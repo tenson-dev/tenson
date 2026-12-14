@@ -112,29 +112,34 @@ BEGIN
   RETURN NEW;
 END;
 $$;--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_users_set_updated_at_trg" ON "sys_users";--> statement-breakpoint
-CREATE TRIGGER "sys_users_set_updated_at_trg" BEFORE UPDATE ON "sys_users" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_sessions_set_updated_at_trg" ON "sys_sessions";--> statement-breakpoint
-CREATE TRIGGER "sys_sessions_set_updated_at_trg" BEFORE UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_departments_set_updated_at_trg" ON "sys_departments";--> statement-breakpoint
-CREATE TRIGGER "sys_departments_set_updated_at_trg" BEFORE UPDATE ON "sys_departments" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_roles_set_updated_at_trg" ON "sys_roles";--> statement-breakpoint
-CREATE TRIGGER "sys_roles_set_updated_at_trg" BEFORE UPDATE ON "sys_roles" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_configs_set_updated_at_trg" ON "sys_configs";--> statement-breakpoint
-CREATE TRIGGER "sys_configs_set_updated_at_trg" BEFORE UPDATE ON "sys_configs" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_dict_types_set_updated_at_trg" ON "sys_dict_types";--> statement-breakpoint
-CREATE TRIGGER "sys_dict_types_set_updated_at_trg" BEFORE UPDATE ON "sys_dict_types" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_dict_data_set_updated_at_trg" ON "sys_dict_data";--> statement-breakpoint
-CREATE TRIGGER "sys_dict_data_set_updated_at_trg" BEFORE UPDATE ON "sys_dict_data" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_jobs_set_updated_at_trg" ON "sys_jobs";--> statement-breakpoint
-CREATE TRIGGER "sys_jobs_set_updated_at_trg" BEFORE UPDATE ON "sys_jobs" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_notices_set_updated_at_trg" ON "sys_notices";--> statement-breakpoint
-CREATE TRIGGER "sys_notices_set_updated_at_trg" BEFORE UPDATE ON "sys_notices" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_translations_set_updated_at_trg" ON "sys_translations";--> statement-breakpoint
-CREATE TRIGGER "sys_translations_set_updated_at_trg" BEFORE UPDATE ON "sys_translations" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_files_set_updated_at_trg" ON "sys_files";--> statement-breakpoint
-CREATE TRIGGER "sys_files_set_updated_at_trg" BEFORE UPDATE ON "sys_files" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
---> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_users_set_updated_at_trg" BEFORE UPDATE ON "sys_users" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_sessions_set_updated_at_trg" BEFORE UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_departments_set_updated_at_trg" BEFORE UPDATE ON "sys_departments" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_roles_set_updated_at_trg" BEFORE UPDATE ON "sys_roles" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_configs_set_updated_at_trg" BEFORE UPDATE ON "sys_configs" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_dict_types_set_updated_at_trg" BEFORE UPDATE ON "sys_dict_types" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_dict_data_set_updated_at_trg" BEFORE UPDATE ON "sys_dict_data" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_jobs_set_updated_at_trg" BEFORE UPDATE ON "sys_jobs" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_notices_set_updated_at_trg" BEFORE UPDATE ON "sys_notices" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_translations_set_updated_at_trg" BEFORE UPDATE ON "sys_translations" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_files_set_updated_at_trg" BEFORE UPDATE ON "sys_files" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
+DO $$ BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'sys_audit_logs'
+      AND column_name = 'ip'
+      AND udt_name = 'inet'
+  ) THEN
+    ALTER TABLE "sys_audit_logs"
+      ALTER COLUMN "ip" TYPE text
+      USING CASE
+        WHEN masklen("ip") = CASE WHEN family("ip") = 4 THEN 32 ELSE 128 END THEN host("ip")
+        ELSE text("ip")
+      END;
+  END IF;
+END $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.validate_inet_ip_text()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -154,7 +159,6 @@ BEGIN
   RETURN NEW;
 END;
 $$;--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_login_logs_validate_ip_trg" ON "sys_login_logs";--> statement-breakpoint
-CREATE TRIGGER "sys_login_logs_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_login_logs" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip');--> statement-breakpoint
-DROP TRIGGER IF EXISTS "sys_sessions_validate_ip_trg" ON "sys_sessions";--> statement-breakpoint
-CREATE TRIGGER "sys_sessions_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip_address');
+CREATE OR REPLACE TRIGGER "sys_audit_logs_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_audit_logs" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip');--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_login_logs_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_login_logs" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip');--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_sessions_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip_address');

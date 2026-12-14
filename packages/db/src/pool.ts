@@ -57,11 +57,15 @@ const URL_SSL_PARAMS = [
   "sslcrl",
   "uselibpqcompat",
 ] as const;
-const BEGIN_STATEMENT_RE = /^\s*(?:begin|start\s+transaction)\b/iu;
-const END_TRANSACTION_RE = /^\s*(?:commit|end|abort)\b|^\s*rollback\b(?!\s+to\b)/iu;
-const SELF_CONTAINED_TX_END_RE = /\b(?:commit|rollback|end|abort)\b\s*;?\s*$/iu;
+const URL_TIMEOUT_PARAMS = [
+  "statement_timeout",
+  "lock_timeout",
+  "idle_in_transaction_session_timeout",
+] as const;
+const BEGIN_STATEMENT_RE = /^(?:begin|start\s+transaction)\b/iu;
+const END_TRANSACTION_RE = /^(?:commit|end|abort)\b|^rollback\b(?!\s+to\b)/iu;
 const NON_TRANSACTIONAL_STATEMENT_RE =
-  /\b(?:create\s+(?:unique\s+)?index|drop\s+index|reindex)\s+concurrently\b|^\s*(?:vacuum|discard|create\s+database|drop\s+database|alter\s+system|prepare\s+transaction|commit\s+prepared|rollback\s+prepared|set\s+(?!local\b)|reset\b)\b/iu;
+  /\b(?:create\s+(?:unique\s+)?index|drop\s+index|reindex)\s+concurrently\b|^(?:vacuum|discard|create\s+database|drop\s+database|alter\s+system|prepare\s+transaction|commit\s+prepared|rollback\s+prepared|set\s+(?!local\b)|reset\b)\b/iu;
 
 interface ClientTimeoutState {
   inTransaction: boolean;
@@ -473,10 +477,61 @@ function defaultPoolErrorHandler(error: Error): void {
   );
 }
 
+function parsePgDurationMs(raw: string | null | undefined): number | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return undefined;
+  const match = /^(\d+)(ms|s|min|h)?$/u.exec(trimmed);
+  if (!match) return undefined;
+  const value = Number(match[1]);
+  if (!Number.isSafeInteger(value) || value < 0) return undefined;
+  switch (match[2]) {
+    case "s":
+      return value * 1_000;
+    case "min":
+      return value * 60_000;
+    case "h":
+      return value * 3_600_000;
+    default:
+      return value;
+  }
+}
+
+interface ExtractedUrlTimeouts {
+  readonly connectionString: string;
+  readonly statementTimeoutMs?: number;
+  readonly lockTimeoutMs?: number;
+  readonly idleInTransactionTimeoutMs?: number;
+}
+
+function extractAndStripUrlTimeoutParams(connectionString: string): ExtractedUrlTimeouts {
+  const parsed = URL.parse(connectionString);
+  if (!parsed) return { connectionString };
+  const statementTimeoutMs = parsePgDurationMs(parsed.searchParams.get("statement_timeout"));
+  const lockTimeoutMs = parsePgDurationMs(parsed.searchParams.get("lock_timeout"));
+  const idleInTransactionTimeoutMs = parsePgDurationMs(
+    parsed.searchParams.get("idle_in_transaction_session_timeout"),
+  );
+  let changed = false;
+  for (const key of URL_TIMEOUT_PARAMS) {
+    if (parsed.searchParams.has(key)) {
+      parsed.searchParams.delete(key);
+      changed = true;
+    }
+  }
+  return {
+    connectionString: changed ? parsed.href : connectionString,
+    statementTimeoutMs,
+    lockTimeoutMs,
+    idleInTransactionTimeoutMs,
+  };
+}
+
 function normalizeTimeoutMs(raw: unknown, fallback: number): number {
   if (raw === undefined) return fallback;
-  const parsed = typeof raw === "number" ? raw : Number(raw);
-  if (!Number.isFinite(parsed) || parsed < 0) return fallback;
+  const parsed =
+    typeof raw === "number" ? raw : typeof raw === "string" ? parsePgDurationMs(raw) : undefined;
+  if (parsed === undefined || !Number.isFinite(parsed) || parsed < 0) return fallback;
   return Math.trunc(parsed);
 }
 
@@ -501,12 +556,260 @@ function extractRawSqlText(firstArg: unknown): string | null {
   return null;
 }
 
+interface TopLevelSqlStatement {
+  readonly start: number;
+  readonly end: number;
+  readonly trimmed: string;
+}
+
+function matchDollarQuoteTag(sql: string, index: number): string | null {
+  if (sql[index] !== "$") return null;
+  let end = index + 1;
+  while (end < sql.length) {
+    const ch = sql[end]!;
+    if (ch === "$") {
+      return sql.slice(index, end + 1);
+    }
+    if (!/[A-Za-z0-9_]/u.test(ch) || (end === index + 1 && /[0-9]/u.test(ch))) {
+      return null;
+    }
+    end += 1;
+  }
+  return null;
+}
+
+function stripLeadingSqlComments(sql: string): string {
+  let i = 0;
+  const len = sql.length;
+  while (i < len) {
+    const ch = sql[i]!;
+    if (/\s/u.test(ch)) {
+      i += 1;
+      continue;
+    }
+    if (ch === "-" && sql[i + 1] === "-") {
+      i += 2;
+      while (i < len && sql[i] !== "\n") {
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && sql[i + 1] === "*") {
+      i += 2;
+      let depth = 1;
+      while (i < len && depth > 0) {
+        if (sql[i] === "/" && sql[i + 1] === "*") {
+          depth += 1;
+          i += 2;
+        } else if (sql[i] === "*" && sql[i + 1] === "/") {
+          depth -= 1;
+          i += 2;
+        } else {
+          i += 1;
+        }
+      }
+      continue;
+    }
+    break;
+  }
+  return sql.slice(i).trim();
+}
+
+function splitTopLevelSqlStatements(sql: string): TopLevelSqlStatement[] {
+  const statements: TopLevelSqlStatement[] = [];
+  let stmtStart = 0;
+  let i = 0;
+  const len = sql.length;
+
+  const pushSlice = (end: number) => {
+    const trimmed = stripLeadingSqlComments(sql.slice(stmtStart, end));
+    if (trimmed.length > 0) {
+      statements.push({ start: stmtStart, end, trimmed });
+    }
+  };
+
+  while (i < len) {
+    const ch = sql[i]!;
+    if (ch === "-" && sql[i + 1] === "-") {
+      i += 2;
+      while (i < len && sql[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && sql[i + 1] === "*") {
+      i += 2;
+      let depth = 1;
+      while (i < len && depth > 0) {
+        if (sql[i] === "/" && sql[i + 1] === "*") {
+          depth += 1;
+          i += 2;
+        } else if (sql[i] === "*" && sql[i + 1] === "/") {
+          depth -= 1;
+          i += 2;
+        } else {
+          i += 1;
+        }
+      }
+      continue;
+    }
+    if (ch === "'") {
+      const prev = i > 0 ? sql[i - 1] : "";
+      const isEscapeString = (prev === "e" || prev === "E") && (i < 2 || !/\w/u.test(sql[i - 2]!));
+      i += 1;
+      while (i < len) {
+        if (isEscapeString && sql[i] === "\\" && i + 1 < len) {
+          i += 2;
+          continue;
+        }
+        if (sql[i] === "'") {
+          if (sql[i + 1] === "'") {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      i += 1;
+      while (i < len) {
+        if (sql[i] === '"') {
+          if (sql[i + 1] === '"') {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "$") {
+      const tag = matchDollarQuoteTag(sql, i);
+      if (tag) {
+        i += tag.length;
+        const closeIdx = sql.indexOf(tag, i);
+        i = closeIdx === -1 ? len : closeIdx + tag.length;
+        continue;
+      }
+    }
+    if (ch === ";") {
+      pushSlice(i);
+      i += 1;
+      stmtStart = i;
+      continue;
+    }
+    i += 1;
+  }
+
+  pushSlice(len);
+  return statements;
+}
+
+type TransactionSqlPlan =
+  | { readonly kind: "noop" }
+  | { readonly kind: "begin-single" }
+  | {
+      readonly kind: "begin-batch";
+      readonly firstStatementEnd: number;
+      readonly endsTransaction: boolean;
+    }
+  | { readonly kind: "end" }
+  | { readonly kind: "non-transactional" }
+  | { readonly kind: "autocommit" };
+
+function analyzeSqlForTransaction(sql: string): TransactionSqlPlan {
+  const statements = splitTopLevelSqlStatements(sql);
+  if (statements.length === 0) {
+    return { kind: "noop" };
+  }
+  const first = statements[0]!;
+  const last = statements.at(-1)!;
+  if (BEGIN_STATEMENT_RE.test(first.trimmed)) {
+    if (statements.length === 1) {
+      return { kind: "begin-single" };
+    }
+    return {
+      kind: "begin-batch",
+      firstStatementEnd: first.end,
+      endsTransaction: END_TRANSACTION_RE.test(last.trimmed),
+    };
+  }
+  if (END_TRANSACTION_RE.test(first.trimmed) || END_TRANSACTION_RE.test(last.trimmed)) {
+    return { kind: "end" };
+  }
+  if (statements.some((stmt) => NON_TRANSACTIONAL_STATEMENT_RE.test(stmt.trimmed))) {
+    return { kind: "non-transactional" };
+  }
+  return { kind: "autocommit" };
+}
+
 function buildSetLocalTimeoutsSql(timeouts: SessionTimeoutSettings): string {
   return (
     `SET LOCAL statement_timeout = '${timeouts.statementTimeoutMs}ms'; ` +
     `SET LOCAL lock_timeout = '${timeouts.lockTimeoutMs}ms'; ` +
     `SET LOCAL idle_in_transaction_session_timeout = '${timeouts.idleInTransactionTimeoutMs}ms'`
   );
+}
+
+const INJECTED_SET_LOCAL_COUNT = 3;
+
+function spliceSetLocalIntoBeginBatch(
+  sql: string,
+  firstStatementEnd: number,
+  setLocalSql: string,
+): string {
+  const afterSemicolon = sql[firstStatementEnd] === ";" ? firstStatementEnd + 1 : firstStatementEnd;
+  return `${sql.slice(0, firstStatementEnd)}; ${setLocalSql}; ${sql.slice(afterSemicolon)}`;
+}
+
+function stripInjectedSetResults(result: unknown): unknown {
+  if (!Array.isArray(result) || result.length <= INJECTED_SET_LOCAL_COUNT) {
+    return result;
+  }
+  const injectedAreSets = result
+    .slice(1, 1 + INJECTED_SET_LOCAL_COUNT)
+    .every((entry) => Boolean(entry) && (entry as { command?: unknown }).command === "SET");
+  if (!injectedAreSets) {
+    return result;
+  }
+  return [result[0], ...result.slice(1 + INJECTED_SET_LOCAL_COUNT)];
+}
+
+function rewriteQueryArgsSql(queryArgs: unknown[], rewrittenSql: string): unknown[] {
+  const first = queryArgs[0];
+  if (typeof first === "string") {
+    return [rewrittenSql, ...queryArgs.slice(1)];
+  }
+  if (first && typeof first === "object" && "text" in first) {
+    return [{ ...(first as Record<string, unknown>), text: rewrittenSql }, ...queryArgs.slice(1)];
+  }
+  return queryArgs;
+}
+
+interface PgSubmittableQuery {
+  submit: unknown;
+  text?: string;
+  callback?: ((err: Error | null, result?: unknown) => void) | null;
+  _results?: unknown;
+  handleReadyForQuery?: (con: unknown) => unknown;
+  handleError?: (err: Error, con?: unknown) => unknown;
+  emit?: (event: string, ...args: unknown[]) => boolean;
+  once?: (event: string, listener: (...args: unknown[]) => void) => unknown;
+}
+
+function deliverSubmittableError(target: PgSubmittableQuery, error: unknown): void {
+  const err = error instanceof Error ? error : new Error(String(error));
+  if (typeof target.handleError === "function") {
+    target.handleError(err);
+  } else if (typeof target.callback === "function") {
+    target.callback(err);
+  } else if (typeof target.emit === "function") {
+    target.emit("error", err);
+  }
 }
 
 function attachClientTransactionTimeouts(
@@ -538,24 +841,45 @@ function attachClientTransactionTimeouts(
 
   const executeQuery = async (queryArgs: unknown[]): Promise<unknown> => {
     const sqlText = extractRawSqlText(queryArgs[0]);
+    const plan = sqlText !== null ? analyzeSqlForTransaction(sqlText) : null;
 
-    if (sqlText !== null && BEGIN_STATEMENT_RE.test(sqlText)) {
-      const isSelfContained = SELF_CONTAINED_TX_END_RE.test(sqlText);
+    if (plan?.kind === "begin-single") {
       const beginResult = await (rawQuery(...queryArgs) as Promise<unknown>);
-      if (!isSelfContained) {
-        state.inTransaction = true;
-        try {
-          await (rawQuery(setLocalSql) as Promise<unknown>);
-        } catch (error) {
-          state.inTransaction = false;
-          await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
-          throw error;
-        }
+      state.inTransaction = true;
+      try {
+        await (rawQuery(setLocalSql) as Promise<unknown>);
+      } catch (error) {
+        state.inTransaction = false;
+        await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+        throw error;
       }
       return beginResult;
     }
 
-    if (sqlText !== null && END_TRANSACTION_RE.test(sqlText)) {
+    if (plan?.kind === "begin-batch" && sqlText !== null) {
+      const rewrittenSql = spliceSetLocalIntoBeginBatch(
+        sqlText,
+        plan.firstStatementEnd,
+        setLocalSql,
+      );
+      try {
+        const batchResult = await (rawQuery(
+          ...rewriteQueryArgsSql(queryArgs, rewrittenSql),
+        ) as Promise<unknown>);
+        state.inTransaction = !plan.endsTransaction;
+        return stripInjectedSetResults(batchResult);
+      } catch (error) {
+        if (plan.endsTransaction) {
+          state.inTransaction = false;
+          await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+        } else {
+          state.inTransaction = true;
+        }
+        throw error;
+      }
+    }
+
+    if (plan?.kind === "end") {
       try {
         return await (rawQuery(...queryArgs) as Promise<unknown>);
       } finally {
@@ -565,9 +889,9 @@ function attachClientTransactionTimeouts(
 
     if (
       state.inTransaction ||
-      sqlText === null ||
-      isSubmittable(queryArgs[0]) ||
-      NON_TRANSACTIONAL_STATEMENT_RE.test(sqlText)
+      plan === null ||
+      plan.kind === "noop" ||
+      plan.kind === "non-transactional"
     ) {
       return await (rawQuery(...queryArgs) as Promise<unknown>);
     }
@@ -586,10 +910,186 @@ function attachClientTransactionTimeouts(
     }
   };
 
+  const executeSubmittable = async (submittable: PgSubmittableQuery): Promise<void> => {
+    const sqlText = extractRawSqlText(submittable);
+    const plan = sqlText !== null ? analyzeSqlForTransaction(sqlText) : null;
+    const shouldWrapAutocommit =
+      !state.inTransaction && plan !== null && plan.kind === "autocommit";
+    const isBeginBatch = plan?.kind === "begin-batch" && sqlText !== null;
+
+    if (shouldWrapAutocommit) {
+      try {
+        await (rawQuery(beginAndSetLocalSql) as Promise<unknown>);
+      } catch (error) {
+        deliverSubmittableError(submittable, error);
+        return;
+      }
+    }
+
+    const originalText = submittable.text;
+    if (isBeginBatch && typeof submittable.text === "string") {
+      submittable.text = spliceSetLocalIntoBeginBatch(
+        submittable.text,
+        plan.firstStatementEnd,
+        setLocalSql,
+      );
+    }
+
+    const origReady = submittable.handleReadyForQuery;
+    const origError = submittable.handleError;
+    const canInterceptHooks = typeof origReady === "function" && typeof origError === "function";
+
+    const finalize = async (
+      outcome:
+        | { readonly ok: true; readonly con: unknown }
+        | { readonly ok: false; readonly err: Error; readonly con: unknown },
+    ): Promise<void> => {
+      if (isBeginBatch && typeof originalText === "string") {
+        submittable.text = originalText;
+      }
+
+      if (outcome.ok) {
+        if (isBeginBatch && submittable._results !== undefined) {
+          submittable._results = stripInjectedSetResults(submittable._results);
+        }
+        if (plan?.kind === "begin-single") {
+          state.inTransaction = true;
+          try {
+            await (rawQuery(setLocalSql) as Promise<unknown>);
+          } catch (error) {
+            state.inTransaction = false;
+            await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+            if (canInterceptHooks) {
+              origError.call(
+                submittable,
+                error instanceof Error ? error : new Error(String(error)),
+                outcome.con,
+              );
+            } else {
+              deliverSubmittableError(submittable, error);
+            }
+            return;
+          }
+        } else if (plan?.kind === "begin-batch") {
+          state.inTransaction = !plan.endsTransaction;
+        } else if (plan?.kind === "end") {
+          state.inTransaction = false;
+        } else if (shouldWrapAutocommit) {
+          try {
+            await (rawQuery("COMMIT") as Promise<unknown>);
+          } catch (error) {
+            await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+            if (canInterceptHooks) {
+              origError.call(
+                submittable,
+                error instanceof Error ? error : new Error(String(error)),
+                outcome.con,
+              );
+            } else {
+              deliverSubmittableError(submittable, error);
+            }
+            return;
+          }
+        }
+
+        if (canInterceptHooks) {
+          origReady.call(submittable, outcome.con);
+        }
+        return;
+      }
+
+      if (plan?.kind === "end") {
+        state.inTransaction = false;
+      } else if (plan?.kind === "begin-batch") {
+        if (plan.endsTransaction) {
+          state.inTransaction = false;
+          await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+        } else {
+          state.inTransaction = true;
+        }
+      } else if (shouldWrapAutocommit) {
+        await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+      }
+
+      if (canInterceptHooks) {
+        origError.call(submittable, outcome.err, outcome.con);
+      }
+    };
+
+    if (canInterceptHooks) {
+      const outcome = await new Promise<
+        | { readonly ok: true; readonly con: unknown }
+        | { readonly ok: false; readonly err: Error; readonly con: unknown }
+      >((resolve) => {
+        let settled = false;
+        const restore = () => {
+          submittable.handleReadyForQuery = origReady;
+          submittable.handleError = origError;
+        };
+        submittable.handleReadyForQuery = (con: unknown) => {
+          if (settled) return;
+          settled = true;
+          restore();
+          resolve({ ok: true, con });
+        };
+        submittable.handleError = (err: Error, con?: unknown) => {
+          if (settled) return;
+          settled = true;
+          restore();
+          resolve({ ok: false, err, con });
+        };
+        try {
+          rawQuery(submittable);
+        } catch (error) {
+          if (!settled) {
+            settled = true;
+            restore();
+            resolve({
+              ok: false,
+              err: error instanceof Error ? error : new Error(String(error)),
+              con: undefined,
+            });
+          }
+        }
+      });
+      await finalize(outcome);
+      return;
+    }
+
+    // Fallback for custom non-pg.Query submittables (e.g. pg-cursor / pg-query-stream)
+    await new Promise<void>((resolve) => {
+      if (typeof submittable.once !== "function") {
+        rawQuery(submittable);
+        resolve();
+        return;
+      }
+      let settled = false;
+      const onEnd = () => {
+        if (settled) return;
+        settled = true;
+        void finalize({ ok: true, con: undefined }).finally(resolve);
+      };
+      const onErr = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        void finalize({
+          ok: false,
+          err: err instanceof Error ? err : new Error(String(err)),
+          con: undefined,
+        }).finally(resolve);
+      };
+      submittable.once("end", onEnd);
+      submittable.once("error", onErr);
+      rawQuery(submittable);
+    });
+  };
+
   (client as unknown as { query: (...args: unknown[]) => unknown }).query =
     function timeoutAwareClientQuery(...args: unknown[]) {
       if (isSubmittable(args[0])) {
-        return rawQuery(...args);
+        const submittable = args[0] as PgSubmittableQuery;
+        void enqueue(() => executeSubmittable(submittable));
+        return submittable;
       }
 
       const lastArg = args.at(-1);
@@ -739,11 +1239,20 @@ export function createDbPool(connectionString: string, config?: CreateDbPoolConf
     effectiveSsl = resolvedTls.ssl;
   }
 
+  const extractedTimeouts = extractAndStripUrlTimeoutParams(effectiveConnectionString);
+  effectiveConnectionString = extractedTimeouts.connectionString;
+
   const timeouts: SessionTimeoutSettings = {
-    statementTimeoutMs: normalizeTimeoutMs(statement_timeout, DEFAULT_DB_STATEMENT_TIMEOUT_MS),
-    lockTimeoutMs: normalizeTimeoutMs(lock_timeout, DEFAULT_DB_LOCK_TIMEOUT_MS),
+    statementTimeoutMs: normalizeTimeoutMs(
+      statement_timeout ?? extractedTimeouts.statementTimeoutMs,
+      DEFAULT_DB_STATEMENT_TIMEOUT_MS,
+    ),
+    lockTimeoutMs: normalizeTimeoutMs(
+      lock_timeout ?? extractedTimeouts.lockTimeoutMs,
+      DEFAULT_DB_LOCK_TIMEOUT_MS,
+    ),
     idleInTransactionTimeoutMs: normalizeTimeoutMs(
-      idle_in_transaction_session_timeout,
+      idle_in_transaction_session_timeout ?? extractedTimeouts.idleInTransactionTimeoutMs,
       DEFAULT_DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
     ),
   };

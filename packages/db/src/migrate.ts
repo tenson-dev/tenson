@@ -22,8 +22,11 @@ const ADD_EXPORT_BIZ_TYPE_FK_RE =
   /\bALTER\s+TABLE\s+"sys_export_jobs"\s+ADD\s+CONSTRAINT\s+"sys_export_jobs_biz_type_sys_export_biz_types_code_fk"/iu;
 const VALIDATE_EXPORT_BIZ_TYPE_FK_RE =
   /\bALTER\s+TABLE\s+"sys_export_jobs"\s+VALIDATE\s+CONSTRAINT\s+"sys_export_jobs_biz_type_sys_export_biz_types_code_fk"/iu;
-const EXPORT_BIZ_TYPE_CODE_RE = /^[a-z][a-z0-9_-]*$/u;
+const EXPORT_BIZ_TYPE_INVALID_CHARS_RE = /[\s\p{Cc}]/u;
+const MAX_EXPORT_BIZ_TYPE_CODE_LENGTH = 128;
 const ADVISORY_LOCK_POLL_INTERVAL_MS = 50;
+const DDL_LOCK_ATTEMPT_TIMEOUT_MS = 100;
+const DDL_LOCK_RETRY_BACKOFF_MS = 50;
 
 export const DEFAULT_MIGRATION_LOCK_TIMEOUT_MS = 10_000;
 export const DEFAULT_MIGRATION_STATEMENT_TIMEOUT_MS = 120_000;
@@ -83,6 +86,7 @@ export function resolveMigrationsFolder(): string {
 export interface ApplyMigrationsOptions {
   readonly migrationsFolder?: string;
   readonly exportBizTypes?: readonly string[];
+  readonly lockTimeoutMs?: number;
 }
 
 export interface RunDatabaseMigrationsOptions {
@@ -99,14 +103,68 @@ function normalizeExportBizTypes(raw: readonly string[] | undefined): string[] {
   for (const item of raw) {
     const code = item.trim();
     if (!code) continue;
-    if (!EXPORT_BIZ_TYPE_CODE_RE.test(code)) {
+    if (
+      code.length > MAX_EXPORT_BIZ_TYPE_CODE_LENGTH ||
+      EXPORT_BIZ_TYPE_INVALID_CHARS_RE.test(code)
+    ) {
       throw new Error(
-        `Invalid export biz_type code "${code}": must match ${EXPORT_BIZ_TYPE_CODE_RE.source}`,
+        `Invalid export biz_type code "${code}": must be a non-empty code without whitespace or control characters (max ${MAX_EXPORT_BIZ_TYPE_CODE_LENGTH} chars)`,
       );
     }
     unique.add(code);
   }
   return [...unique];
+}
+
+function extractPgErrorCode(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth += 1) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string" && code.length > 0) {
+      return code;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+/**
+ * Executes a DDL statement inside a short-bounded `SET LOCAL lock_timeout` retry loop so a
+ * waiting `AccessExclusiveLock` (e.g. `ADD CONSTRAINT ... NOT VALID`) releases its lock-queue
+ * slot every `DDL_LOCK_ATTEMPT_TIMEOUT_MS` instead of starving concurrent production readers
+ * behind an in-flight read transaction.
+ */
+async function executeStatementWithLockRetry(
+  db: Database,
+  statement: string,
+  lockTimeoutMs: number,
+): Promise<void> {
+  const hasDeadline = lockTimeoutMs > 0;
+  const deadline = hasDeadline ? Date.now() + lockTimeoutMs : Number.POSITIVE_INFINITY;
+  for (;;) {
+    const remainingMs = deadline - Date.now();
+    const attemptMs = hasDeadline
+      ? Math.max(1, Math.min(DDL_LOCK_ATTEMPT_TIMEOUT_MS, remainingMs))
+      : DDL_LOCK_ATTEMPT_TIMEOUT_MS;
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql.raw(`SET LOCAL lock_timeout = '${attemptMs}ms'`));
+        await tx.execute(sql.raw(statement));
+      });
+      return;
+    } catch (error) {
+      if (extractPgErrorCode(error) !== "55P03") {
+        throw error;
+      }
+      const leftMs = deadline - Date.now();
+      if (hasDeadline && leftMs <= 0) {
+        throw error;
+      }
+      await delay(
+        hasDeadline ? Math.min(DDL_LOCK_RETRY_BACKOFF_MS, leftMs) : DDL_LOCK_RETRY_BACKOFF_MS,
+      );
+    }
+  }
 }
 
 async function seedConfiguredExportBizTypes(
@@ -318,10 +376,18 @@ async function queryIndexMetadata(db: Database, indexName: string): Promise<Cata
   };
 }
 
-async function executeNonTransactionalStatement(db: Database, statement: string): Promise<void> {
+async function executeNonTransactionalStatement(
+  db: Database,
+  statement: string,
+  lockTimeoutMs: number,
+): Promise<void> {
   const spec = parseCreateConcurrentIndexSpec(statement);
   if (!spec) {
-    await db.execute(sql.raw(statement));
+    if (CONCURRENT_DDL_RE.test(statement)) {
+      await db.execute(sql.raw(statement));
+      return;
+    }
+    await executeStatementWithLockRetry(db, statement, lockTimeoutMs);
     return;
   }
 
@@ -365,6 +431,7 @@ async function applyMigrationsToDb(
   db: Database,
   migrationsFolder: string,
   exportBizTypes: readonly string[] = [],
+  lockTimeoutMs: number = DEFAULT_MIGRATION_LOCK_TIMEOUT_MS,
 ): Promise<void> {
   const migrations = readMigrationFiles({ migrationsFolder });
 
@@ -402,7 +469,7 @@ async function applyMigrationsToDb(
           ) {
             await seedConfiguredExportBizTypes(db, exportBizTypes);
           }
-          await executeNonTransactionalStatement(db, stmt);
+          await executeNonTransactionalStatement(db, stmt, lockTimeoutMs);
         }
       }
       await db.execute(sql`
@@ -412,17 +479,42 @@ async function applyMigrationsToDb(
       continue;
     }
 
-    await db.transaction(async (tx) => {
-      for (const stmt of migration.sql) {
-        if (stmt.trim().length > 0) {
-          await tx.execute(sql.raw(stmt));
+    const txDeadline = lockTimeoutMs > 0 ? Date.now() + lockTimeoutMs : Number.POSITIVE_INFINITY;
+    for (;;) {
+      const remainingMs = txDeadline - Date.now();
+      const attemptMs =
+        lockTimeoutMs > 0
+          ? Math.max(1, Math.min(DDL_LOCK_ATTEMPT_TIMEOUT_MS, remainingMs))
+          : DDL_LOCK_ATTEMPT_TIMEOUT_MS;
+      try {
+        await db.transaction(async (tx) => {
+          await tx.execute(sql.raw(`SET LOCAL lock_timeout = '${attemptMs}ms'`));
+          for (const stmt of migration.sql) {
+            if (stmt.trim().length > 0) {
+              await tx.execute(sql.raw(stmt));
+            }
+          }
+          await tx.execute(sql`
+            INSERT INTO ${sql.identifier(MIGRATIONS_SCHEMA)}.${sql.identifier(MIGRATIONS_TABLE)} ("hash", "created_at")
+            VALUES (${migration.hash}, ${migration.folderMillis})
+          `);
+        });
+        break;
+      } catch (error) {
+        if (extractPgErrorCode(error) !== "55P03") {
+          throw error;
         }
+        const leftMs = txDeadline - Date.now();
+        if (lockTimeoutMs > 0 && leftMs <= 0) {
+          throw error;
+        }
+        await delay(
+          lockTimeoutMs > 0
+            ? Math.min(DDL_LOCK_RETRY_BACKOFF_MS, leftMs)
+            : DDL_LOCK_RETRY_BACKOFF_MS,
+        );
       }
-      await tx.execute(sql`
-        INSERT INTO ${sql.identifier(MIGRATIONS_SCHEMA)}.${sql.identifier(MIGRATIONS_TABLE)} ("hash", "created_at")
-        VALUES (${migration.hash}, ${migration.folderMillis})
-      `);
-    });
+    }
   }
 
   await seedConfiguredExportBizTypes(db, exportBizTypes);
@@ -438,10 +530,15 @@ export async function migrateDatabase(
   options: ApplyMigrationsOptions = {},
 ): Promise<void> {
   const exportBizTypes = normalizeExportBizTypes(options.exportBizTypes);
+  const lockTimeoutMs = Math.max(
+    0,
+    Math.trunc(options.lockTimeoutMs ?? DEFAULT_MIGRATION_LOCK_TIMEOUT_MS),
+  );
   await applyMigrationsToDb(
     db,
     options.migrationsFolder ?? resolveMigrationsFolder(),
     exportBizTypes,
+    lockTimeoutMs,
   );
 }
 
@@ -493,7 +590,7 @@ export async function runDatabaseMigrations(
     lockAcquired = true;
 
     const db = drizzle(client) as unknown as Database;
-    await applyMigrationsToDb(db, migrationsFolder, exportBizTypes);
+    await applyMigrationsToDb(db, migrationsFolder, exportBizTypes, lockTimeoutMs);
 
     return {
       migrationsFolder,

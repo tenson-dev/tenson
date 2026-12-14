@@ -108,15 +108,15 @@ SMTP_SECURE=false
 
 #### `0024 → 0028` 存量升级与前置只读核查
 
-迁移 `0025` 至 `0028` 引入了 **User** 软删除归档（`sys_users.deleted_at`）、并发外键/复合/活跃集唯一索引、非阻塞写入期 IP 格式校验触发器（`sys_login_logs.ip` 与 `sys_sessions.ip_address` 保持 `text` 存储，不执行原位 `ALTER COLUMN TYPE` 锁表重写，也不引入永久兼容操作符，确保旧版 API 的 `ILIKE` 与 **Session** 校验查询在升级全程零中断且历史 IP 原值完整保留）、严格索引/约束校验及 `sys_export_biz_types` 注册表外键。请遵循标准的零停机发布顺序：**只读核查存量数据 → 执行独立 `migrate` → 滚动替换新版 API 与 Worker → 全部副本升级完成后再执行 **User** 离职归档操作**。
+迁移 `0025` 至 `0028` 引入了 **User** 软删除归档（`sys_users.deleted_at`）、并发外键/复合/活跃集唯一索引、统一 `text` IP 列类型与非阻塞 `CREATE OR REPLACE TRIGGER` 写入期 IP 校验触发器（`sys_audit_logs.ip` 平滑转为 `text`，`sys_login_logs.ip` 与 `sys_sessions.ip_address` 保持 `text` 零重写，三表统一为 `text` + `validate_inet_ip_text` 触发器，不引入永久兼容操作符；所有非并发 DDL 通过短周期 `SET LOCAL lock_timeout` 重试避免锁队饿死并发读请求，确保旧版 API 的 `ILIKE` 与 **Session** 校验查询在升级全程零中断且历史 IP 原值完整保留）、严格索引/约束校验及 `sys_export_biz_types` 注册表外键。请遵循标准的零停机发布顺序：**只读核查存量数据 → 执行独立 `migrate` → 滚动替换新版 API 与 Worker → 全部副本升级完成后再执行 **User** 离职归档操作**。
 
 执行 `migrate` 前请先用只读 SQL 核对以下存量前提（迁移器不会自动清理或改写业务数据，违规时会直接中止）：
 
 - `sys_users` 无忽略大小写冲突的 `username` 或 `email`；`sys_departments` 无重复 `path`。
-- `sys_login_logs.ip` 与 `sys_sessions.ip_address` 的历史值将完整保留；迁移后新写入或修改的 IP 值由数据库 `validate_inet_ip_text` 触发器校验必须符合 PostgreSQL `inet` 格式（非法值报 `22P02`）。
+- `sys_audit_logs.ip`、`sys_login_logs.ip` 与 `sys_sessions.ip_address` 在 `0028` 后统一为 `text` 列类型且历史值完整保留；迁移后三表新写入或修改的 IP 值由数据库 `validate_inet_ip_text` 触发器校验必须符合 PostgreSQL `inet` 格式（非法值报 `22P02`）。
 - 存量库未手动创建与目标并发索引同名但定义不符（如非唯一、非 `btree` 访问方法或缺少 `WHERE deleted_at IS NULL` 谓词）的索引；如存在冲突定义，迁移器将直接中止并保留旧约束。
 - `sys_translations` 不包含默认 **Locale**（`zh-CN`）行，也不包含空对象 `'{}'::jsonb` 译文行（`sys_translations_non_default_locale_chk` 与 `sys_translations_non_empty_json_chk` 会拒绝违规存量行，请由运维按业务确认后手工处理）。
-- `sys_export_jobs.biz_type` 仅包含已注册类型（内置默认注册 `'users'`；若按 ADR-0013 扩展了自定义导出模块，首次升级及重试时通过环境变量 `DB_MIGRATION_EXPORT_BIZ_TYPES=projects,...` 传入已注册编码，迁移器会在添加 `NOT VALID` 外键约束之前先写入 `sys_export_biz_types`，确保升级窗口内已支持类型持续可写且保留全部历史记录，未声明的非法类型仍会被外键拒绝）。
+- `sys_export_jobs.biz_type` 仅包含已注册类型（内置默认注册 `'users'`；若按 ADR-0013 扩展了自定义导出模块，首次升级及重试时通过环境变量 `DB_MIGRATION_EXPORT_BIZ_TYPES=projects,salesReports,sales.v2` 按原值传入任意非空无空白编码，迁移器会在添加 `NOT VALID` 外键约束之前先写入 `sys_export_biz_types`，确保升级窗口内已支持类型持续可写且保留全部历史记录，未声明的非法类型仍会被外键拒绝）。
 
 ### 3. 启动生产编排与自动 HTTPS
 

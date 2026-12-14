@@ -319,7 +319,7 @@
         },
         "ip": {
           "name": "ip",
-          "type": "inet",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

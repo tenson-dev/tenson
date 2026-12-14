@@ -106,15 +106,15 @@ API を起動し、ログイン画面で既存の管理者のメールアドレ�
 
 ### `0024` から `0028` へのローリング移行と事前確認
 
-マイグレーション `0025`〜`0028` は、**User** の退職アーカイブ（`sys_users.deleted_at`）、非ブロッキングな外部キー／複合／アクティブ一意インデックス、書き込み時 IP 形式検証トリガー（`sys_login_logs.ip` と `sys_sessions.ip_address` は `text` のまま保持し、テーブル再構築を伴う `ALTER COLUMN TYPE` や恒久的な互換演算子を導入せずに、旧 API の `ILIKE` および **Session** 検証クエリを継続可能にしつつ既存 IP を保持）、厳密なインデックス／制約検証、`sys_export_biz_types` 登録テーブルによる外部キーを導入します。標準の無停止デプロイ手順に従い、**事前データ確認 → 独立 `migrate` 実行 → 新 API・Worker へのローリング更新 → 全レプリカ更新後に退職アーカイブ運用を開始**の順で進めてください。
+マイグレーション `0025`〜`0028` は、**User** の退職アーカイブ（`sys_users.deleted_at`）、非ブロッキングな外部キー／複合／アクティブ一意インデックス、統一された `text` IP 列型と非ブロッキング `CREATE OR REPLACE TRIGGER` による書き込み時 IP 形式検証（`sys_audit_logs.ip` を `text` へ変換し、`sys_login_logs.ip` と `sys_sessions.ip_address` はテーブル再構築なしで `text` のまま統一、恒久的な互換演算子を導入せず、非並列 DDL も短い `SET LOCAL lock_timeout` 再試行により旧 API の `ILIKE` および **Session** 検証クエリの読取飢餓を防ぎつつ既存 IP を保持）、厳密なインデックス／制約検証、`sys_export_biz_types` 登録テーブルによる外部キーを導入します。標準の無停止デプロイ手順に従い、**事前データ確認 → 独立 `migrate` 実行 → 新 API・Worker へのローリング更新 → 全レプリカ更新後に退職アーカイブ運用を開始**の順で進めてください。
 
 `migrate` 実行前に次の前提を読み取り専用 SQL で確認してください（マイグレーターは業務データを自動変更・NULL 化せず、違反時は中断します）：
 
 - `sys_users` に大文字・小文字を区別しない重複 `username` / `email` がなく、`sys_departments` に重複 `path` がないこと。
-- `sys_login_logs.ip` と `sys_sessions.ip_address` の既存値はそのまま保持されます。`0028` 以降の新規書き込み・IP 更新は `validate_inet_ip_text` トリガーにより PostgreSQL `inet` 形式（不正値は `22P02`）が強制されます。
+- `sys_audit_logs.ip`・`sys_login_logs.ip`・`sys_sessions.ip_address` は `0028` 以降すべて `text` 列型に統一され既存値もそのまま保持されます。3 テーブルの新規書き込み・IP 更新は `validate_inet_ip_text` トリガーにより PostgreSQL `inet` 形式（不正値は `22P02`）が強制されます。
 - 既存の同名インデックスに定義不一致（テーブル、`HASH` などのアクセス方式、一意性、キー式、`WHERE` 述語）がないこと。不一致がある場合は記録せず移行を中断し、既存制約を保持します。
 - `sys_translations` に既定 **Locale**（`zh-CN`）行や空の `'{}'::jsonb` オブジェクト行が含まれないこと（`sys_translations_non_default_locale_chk` と `sys_translations_non_empty_json_chk` が違反行を拒否します）。
-- すべての `sys_export_jobs.biz_type` が登録済みの種別を参照していること（既定で `'users'` が登録されます。ADR-0013 に基づく独自エクスポート種別がある場合は初回移行・再実行時に `DB_MIGRATION_EXPORT_BIZ_TYPES=projects,...` を指定すると、`NOT VALID` 外部キー追加前に `sys_export_biz_types` へ登録され、移行中も書き込みを止めず既存履歴を保持しつつ未登録種別を拒否します）。
+- すべての `sys_export_jobs.biz_type` が登録済みの種別を参照していること（既定で `'users'` が登録されます。ADR-0013 に基づく独自エクスポート種別がある場合は初回移行・再実行時に `DB_MIGRATION_EXPORT_BIZ_TYPES=projects,salesReports,sales.v2` のように空白を含まない登録コードそのままを指定すると、`NOT VALID` 外部キー追加前に `sys_export_biz_types` へ登録され、移行中も書き込みを止めず既存履歴を保持しつつ未登録種別を拒否します）。
 
 ## 本番の Compose と HTTPS
 

@@ -72,7 +72,7 @@ export function createLogsService(db: Database) {
           input.keyword,
           audit.action,
           audit.path,
-          sql`host(${audit.ip})`,
+          audit.ip,
           actor.username,
           actor.name,
           impersonator.username,

@@ -493,11 +493,76 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
         );
         expect(shown.rows).toEqual([{ st: "80ms", lt: "120ms" }]);
         await txClient.query("COMMIT");
+
+        // Block-comment and line-comment prefixed BEGIN must preserve explicit transaction rollback boundaries.
+        await txClient.query("CREATE TEMP TABLE IF NOT EXISTS review_rollback (id int)");
+        await txClient.query("TRUNCATE review_rollback");
+
+        for (const beginSql of ["/* trace */ BEGIN", "-- trace\nBEGIN", "BEGIN"]) {
+          await txClient.query(beginSql);
+          await txClient.query("INSERT INTO review_rollback VALUES (1)");
+          await txClient.query("ROLLBACK");
+          const countAfter = await txClient.query<{ cnt: string }>(
+            "SELECT count(*)::text AS cnt FROM review_rollback",
+          );
+          expect(countAfter.rows[0]?.cnt).toBe("0");
+        }
+
+        // pg.Query submittable and single-call explicit transaction batches must enforce the same pool timeout.
+        const slowSubmittable = txClient.query(
+          new Query("SELECT current_setting('statement_timeout') AS st, pg_sleep(0.27)"),
+        );
+        const submittableErr = await new Promise<Error | null>((resolvePromise) => {
+          slowSubmittable.once("end", () => resolvePromise(null));
+          slowSubmittable.once("error", (err) => resolvePromise(err));
+        });
+        expect(submittableErr).toMatchObject({ code: "57014" });
+
+        // Client remains clean and reusable after a timed-out submittable and batch.
+        const fastSubmittable = txClient.query(
+          new Query("SELECT current_setting('statement_timeout') AS st"),
+        );
+        const submittableRows: Array<{ st: string }> = [];
+        fastSubmittable.on("row", (row: { st: string }) => submittableRows.push(row));
+        await once(fastSubmittable, "end");
+        expect(submittableRows).toEqual([{ st: "80ms" }]);
+
+        await expect(txClient.query("BEGIN; SELECT pg_sleep(0.27); COMMIT;")).rejects.toMatchObject(
+          { code: "57014" },
+        );
+
+        const batchOk = await txClient.query(
+          "BEGIN; SELECT current_setting('statement_timeout') AS st; COMMIT;",
+        );
+        expect(Array.isArray(batchOk)).toBe(true);
+        const batchResults = batchOk as unknown as Array<{
+          command: string;
+          rows: Array<{ st?: string }>;
+        }>;
+        expect(batchResults.map((r) => r.command)).toEqual(["BEGIN", "SELECT", "COMMIT"]);
+        expect(batchResults[1]?.rows).toEqual([{ st: "80ms" }]);
       } finally {
         txClient.release();
       }
     } finally {
       await shortTimeoutPool.end();
+    }
+
+    // URL timeout query params are extracted and stripped before connecting (never sent as StartupMessage params).
+    const urlWithTimeout = new URL(pgContainer.getConnectionUri());
+    urlWithTimeout.searchParams.set("statement_timeout", "80");
+    urlWithTimeout.searchParams.set("lock_timeout", "120");
+    const urlTimeoutPool = createDbPool(urlWithTimeout.href, { max: 1 });
+    try {
+      const urlShown = await urlTimeoutPool.query<{ st: string; lt: string }>(
+        "SELECT current_setting('statement_timeout') AS st, current_setting('lock_timeout') AS lt",
+      );
+      expect(urlShown.rows).toEqual([{ st: "80ms", lt: "120ms" }]);
+      await expect(urlTimeoutPool.query("SELECT pg_sleep(0.27)")).rejects.toMatchObject({
+        code: "57014",
+      });
+    } finally {
+      await urlTimeoutPool.end();
     }
 
     // 2. Unified TLS precedence preserves URL client cert/key/passphrase, strips URL SSL params so DB_SSL_CA

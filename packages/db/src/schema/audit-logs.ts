@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, index, inet, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
 
@@ -23,7 +23,7 @@ export const sysAuditLogs = pgTable(
     durationMs: integer("duration_ms").notNull(),
     statusCode: integer("status_code").notNull(),
     payload: jsonb("payload").$type<AuditLogPayload | null>(),
-    ip: inet("ip"),
+    ip: text("ip"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
