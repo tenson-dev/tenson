@@ -9,7 +9,7 @@ import type {
   PresignUploadResponseDto,
 } from "../../../src/modules/storage";
 import { attachmentTest as it, records } from "../../support/attachments";
-import { uploadAttachment as upload } from "../../support/file-upload";
+import { uploadAttachment as upload, zipSample } from "../../support/file-upload";
 
 describe("Business record attachments", () => {
   it("rejects a stale attachment selection without expiring the first editor's File", async ({
@@ -196,7 +196,7 @@ describe("Business record attachments", () => {
       Array.from({ length: 6 }, (_, index) => upload(admin, String(index))),
     );
     const good = files[0]!;
-    const zip = await upload(admin, "archive", "extra.zip", { mimeType: "application/zip" });
+    const zip = await upload(admin, zipSample, "extra.zip", { mimeType: "application/zip" });
     const oversized = await upload(admin, "x".repeat(10 * 1024 * 1024 + 1));
     const save = (supplements: number[]) => admin.json(records, "POST", { recordNo, supplements });
     for (const supplements of [[zip], [oversized], [good, good], files]) {

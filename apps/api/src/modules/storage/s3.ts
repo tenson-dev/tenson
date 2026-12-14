@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 
 import {
   CreateBucketCommand,
@@ -23,6 +23,7 @@ import { create as createContentDisposition } from "content-disposition";
 
 export interface ObjectStorageConfig {
   readonly endpoint: string;
+  readonly publicEndpoint?: string;
   readonly region: string;
   readonly bucket: string;
   readonly accessKey: string;
@@ -31,6 +32,7 @@ export interface ObjectStorageConfig {
 }
 
 export interface PresignedUploadRequest {
+  readonly contentLength: number;
   readonly key: string;
   readonly contentType: string;
   readonly expiresInSeconds?: number;
@@ -74,6 +76,10 @@ export interface ObjectStorageClient {
   ensureBucketExists: () => Promise<void>;
   createPresignedUploadUrl: (request: PresignedUploadRequest) => Promise<string>;
   createPresignedDownloadUrl: (request: PresignedDownloadRequest) => Promise<string>;
+  readObject: (
+    key: string,
+    options?: { maxBytes?: number; signal?: AbortSignal },
+  ) => Promise<Readable>;
   headObject: (key: string) => Promise<HeadObjectResult>;
   putObject: (request: {
     readonly key: string;
@@ -159,18 +165,22 @@ function isBucketAlreadyOwnedError(error: unknown): boolean {
  * S3-compatible gateways accept direct PUT uploads without checksum header mismatches.
  */
 export function createS3ObjectStorageClient(config: ObjectStorageConfig): ObjectStorageClient {
-  const client = new S3Client({
-    endpoint: config.endpoint,
-    region: config.region,
-    forcePathStyle: config.forcePathStyle,
-    credentials: {
-      accessKeyId: config.accessKey,
-      secretAccessKey: config.secretKey,
-    },
-    requestChecksumCalculation: "WHEN_REQUIRED",
-    responseChecksumValidation: "WHEN_REQUIRED",
-  });
+  const createClient = (endpoint: string) =>
+    new S3Client({
+      endpoint,
+      region: config.region,
+      forcePathStyle: config.forcePathStyle,
+      credentials: {
+        accessKeyId: config.accessKey,
+        secretAccessKey: config.secretKey,
+      },
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+    });
 
+  const client = createClient(config.endpoint);
+  // The host is part of the signature. Rewriting an internal URL after signing invalidates it.
+  const signer = config.publicEndpoint ? createClient(config.publicEndpoint) : client;
   const bucket = config.bucket;
 
   return {
@@ -199,8 +209,12 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
         Bucket: bucket,
         Key: request.key,
         ContentType: request.contentType,
+        ContentLength: request.contentLength,
+        // A still-valid URL must never replace bytes that passed confirmation or scanning.
+        IfNoneMatch: "*",
       });
-      return getSignedUrl(client, command, {
+      return getSignedUrl(signer, command, {
+        signableHeaders: new Set(["content-length", "content-type", "if-none-match"]),
         expiresIn: request.expiresInSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS,
       });
     },
@@ -212,9 +226,22 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
         ResponseContentDisposition: buildAttachmentContentDisposition(request.fileName),
         ...(request.contentType ? { ResponseContentType: request.contentType } : {}),
       });
-      return getSignedUrl(client, command, {
+      return getSignedUrl(signer, command, {
         expiresIn: request.expiresInSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS,
       });
+    },
+
+    async readObject(key, { maxBytes, signal } = {}) {
+      const { Body } = await client.send(
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Range: maxBytes === undefined ? undefined : `bytes=0-${maxBytes - 1}`,
+        }),
+        { abortSignal: signal },
+      );
+      if (!(Body instanceof Readable)) throw new Error("S3 did not return an object stream");
+      return Body;
     },
 
     async headObject(key: string): Promise<HeadObjectResult> {
@@ -259,13 +286,8 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
     },
 
     async deleteObject(key: string): Promise<void> {
-      try {
-        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
-      } catch (error) {
-        if (!isS3NotFoundError(error)) {
-          throw error;
-        }
-      }
+      // S3 acknowledges an absent key. A missing bucket is a failed compensation.
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     },
 
     async deleteObjects(
@@ -277,24 +299,16 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
       let deletedCount = 0;
       for (let i = 0; i < keys.length; i += DELETE_OBJECTS_BATCH_SIZE) {
         signal?.throwIfAborted();
-        let output;
-        try {
-          output = await client.send(
-            new DeleteObjectsCommand({
-              Bucket: bucket,
-              Delete: {
-                Objects: keys.slice(i, i + DELETE_OBJECTS_BATCH_SIZE).map((Key) => ({ Key })),
-                Quiet: false,
-              },
-            }),
-            { abortSignal: signal },
-          );
-        } catch {
-          // Without a per-key acknowledgement the entire batch is counted as failed.
-          // Propagate cancellation so the Scheduled Job retains its timeout semantics.
-          signal?.throwIfAborted();
-          continue;
-        }
+        const output = await client.send(
+          new DeleteObjectsCommand({
+            Bucket: bucket,
+            Delete: {
+              Objects: keys.slice(i, i + DELETE_OBJECTS_BATCH_SIZE).map((Key) => ({ Key })),
+              Quiet: false,
+            },
+          }),
+          { abortSignal: signal },
+        );
         for (const { Key } of output.Deleted ?? []) {
           if (Key) {
             confirmedKeys.add(Key);
@@ -310,6 +324,7 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
     },
 
     close(): void {
+      if (signer !== client) signer.destroy();
       client.destroy();
     },
   };
@@ -332,6 +347,7 @@ export function createUnconfiguredObjectStorageClient(): ObjectStorageClient {
     ensureBucketExists: notConfigured,
     createPresignedUploadUrl: notConfigured,
     createPresignedDownloadUrl: notConfigured,
+    readObject: notConfigured,
     headObject: notConfigured,
     putObject: notConfigured,
     uploadStream: notConfigured,

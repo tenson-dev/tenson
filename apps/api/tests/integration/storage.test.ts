@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import { createServer, request } from "node:http";
+
 import { schema } from "@workspace/db";
 import {
   DATA_SCOPES,
@@ -6,10 +9,14 @@ import {
   FILE_STATUSES,
   PERMISSIONS,
 } from "@workspace/shared";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createFileStorageService, type PresignUploadResponseDto } from "../../src/modules/storage";
+import {
+  createS3ObjectStorageClient,
+  createFileStorageService,
+  type PresignUploadResponseDto,
+} from "../../src/modules/storage";
 import { uploadAttachment } from "../support/file-upload";
 import { type ApiTestHarness, createApiTestHarness } from "../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../support/rustfs";
@@ -29,6 +36,85 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
   afterAll(async () => {
     await harness?.dispose();
     await rustfs?.stop();
+  });
+
+  it("signs browser URLs for the public host while using the internal endpoint for S3 operations", async ({
+    onTestFinished,
+  }) => {
+    // Preserve the browser Host so RustFS verifies the signature for the public endpoint.
+    const methods: string[] = [];
+    const proxy = createServer((incoming, outgoing) => {
+      methods.push(incoming.method!);
+      const upstream = request(
+        rustfs.config.endpoint,
+        {
+          method: incoming.method,
+          path: incoming.url,
+          headers: incoming.headers,
+        },
+        (response) => {
+          outgoing.writeHead(response.statusCode!, response.headers);
+          response.pipe(outgoing);
+        },
+      );
+      upstream.on("error", (error) => outgoing.destroy(error));
+      incoming.pipe(upstream);
+    });
+    proxy.listen(0, "127.0.0.1");
+    await once(proxy, "listening");
+    onTestFinished(() => {
+      proxy.close();
+    });
+    const address = proxy.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    const publicEndpoint = `http://127.0.0.1:${address.port}`;
+    const client = createS3ObjectStorageClient({ ...rustfs.config, publicEndpoint });
+    const dual = await createApiTestHarness({ seed: true, objectStorage: client });
+    try {
+      const user = await dual.signIn("admin", "Admin123!");
+      const result = await user.json("/api/files/presign-upload", "POST", {
+        fileName: "info.txt",
+        mimeType: "text/plain",
+        sizeBytes: 4,
+        bizType: "standalone",
+      });
+      const { fileId, uploadUrl, headers } = (await result.json()) as PresignUploadResponseDto;
+      const upload = new URL(uploadUrl);
+      expect(upload.origin).toBe(publicEndpoint);
+      expect(upload.searchParams.get("X-Amz-SignedHeaders")?.split(";")).toContain("host");
+      const put = await fetch(upload, { method: "PUT", headers, body: "test" });
+      expect(put.status).toBe(200);
+      const path = `/api/files/${fileId}`;
+      expect((await user.json(`${path}/confirm`, "POST")).status).toBe(200);
+      for (const action of ["download", "preview"]) {
+        const response = await user.request(`${path}/${action}-url`);
+        const payload = (await response.json()) as Record<string, string>;
+        const url = new URL(payload[`${action}Url`]!);
+        expect(url.origin).toBe(publicEndpoint);
+        expect(url.searchParams.get("X-Amz-SignedHeaders")?.split(";")).toContain("host");
+        const downloaded = await fetch(url);
+        expect(downloaded.status).toBe(200);
+        expect(await downloaded.text()).toBe("test");
+      }
+      // Confirmation's HEAD and ranged GET must use the internal endpoint.
+      expect(methods).toEqual(["PUT", "GET", "GET"]);
+    } finally {
+      await dual.dispose();
+    }
+  });
+
+  it("does not publish or sign historical records from the retired upload source", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const id = await uploadAttachment(admin, "legacy", "legacy.txt");
+    await harness.db
+      .update(schema.sysFiles)
+      .set({ bizType: sql`'user_avatar'` })
+      .where(eq(schema.sysFiles.id, id));
+    const path = `/api/files/${id}`;
+    expect((await admin.json(path + "/confirm", "POST")).status).toBe(404);
+    for (const action of ["download-url", "preview-url", "upload-status"]) {
+      expect((await admin.request(path + "/" + action)).status).toBe(404);
+    }
   });
 
   it("rejects first and repeated confirmation after the attachment deadline", async () => {
@@ -129,19 +215,13 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     });
     expect(badMimeRes.status).toBe(400);
 
-    for (const [fileName, mimeType] of [
-      ["report.doc", "application/msword"],
-      ["slides.ppt", "application/vnd.ms-powerpoint"],
-      ["slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
-    ]) {
-      const avatar = await adminSession.json("/api/files/presign-upload", "POST", {
-        fileName,
-        mimeType,
-        bizType: FILE_BIZ_TYPES.USER_AVATAR,
-        sizeBytes: 1024,
-      });
-      expect(avatar.status).toBe(400);
-    }
+    const retired = await adminSession.json("/api/files/presign-upload", "POST", {
+      fileName: "photo.png",
+      mimeType: "image/png",
+      bizType: "user_avatar",
+      sizeBytes: 128,
+    });
+    expect(retired.status).toBe(400);
 
     const mismatchRes = await adminSession.json("/api/files/presign-upload", "POST", {
       fileName: "trojan.exe",
@@ -234,21 +314,27 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
       "POST",
     );
     expect(crossConfirmRes.status).toBe(403);
+    const crossStatus = await userB.session.request(
+      `/api/files/${presignData.fileId}/upload-status`,
+    );
+    expect(crossStatus.status).toBe(403);
 
-    // 4. Upload mismatched size first -> confirm rejects and purges rogue object
+    const signed = new URL(presignData.uploadUrl);
+    expect(signed.origin).toBe(rustfs.config.endpoint);
+    expect(signed.searchParams.get("X-Amz-SignedHeaders")?.split(";")).toContain("content-length");
     const wrongSizePut = await fetch(presignData.uploadUrl, {
       method: "PUT",
       headers: presignData.headers,
-      body: Buffer.from("wrong-size", "utf8"),
+      body: Buffer.concat([payloadBytes, Buffer.of(0)]),
     });
-    expect(wrongSizePut.ok).toBe(true);
+    expect(wrongSizePut.status).toBe(403);
     const mismatchConfirmRes = await userA.session.json(
       `/api/files/${presignData.fileId}/confirm`,
       "POST",
     );
     expect(mismatchConfirmRes.status).toBe(400);
 
-    // 5. Upload exact bytes directly to RustFS via presigned URL
+    // Only the signed length may be written, and the confirmed bytes must stay immutable.
     const directPut = await fetch(presignData.uploadUrl, {
       method: "PUT",
       headers: presignData.headers,
@@ -276,6 +362,12 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
       expiresAt: string;
     };
     expect(confirmedFile.status).toBe(FILE_STATUSES.READY);
+    const duplicate = await fetch(presignData.uploadUrl, {
+      method: "PUT",
+      headers: presignData.headers,
+      body: payloadBytes,
+    });
+    expect(duplicate.status).toBe(412);
     expect(confirmedFile.sizeBytes).toBe(payloadBytes.byteLength);
     expect(confirmedFile.originalName).toBe("产品说明.txt");
     expect(confirmedFile.expiresAt).toBe(pending!.expiresAt!.toISOString());
@@ -322,37 +414,6 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     const legacyPath = `/api/files/${presignData.fileId}/download-url`;
     expect((await userAColleague.session.request(legacyPath)).status).toBe(200);
     expect((await userB.session.request(legacyPath)).status).toBe(403);
-
-    const avatar = await userA.session.json("/api/files/presign-upload", "POST", {
-      fileName: "profile.png",
-      mimeType: "image/png",
-      sizeBytes: payloadBytes.length,
-      bizType: FILE_BIZ_TYPES.USER_AVATAR,
-    });
-    expect(avatar.status).toBe(201);
-    const avatarUpload = (await avatar.json()) as PresignUploadResponseDto;
-    expect(
-      (
-        await fetch(avatarUpload.uploadUrl, {
-          method: "PUT",
-          headers: avatarUpload.headers,
-          body: payloadBytes,
-        })
-      ).ok,
-    ).toBe(true);
-    const savedAvatar = await userA.session.json(
-      `/api/files/${avatarUpload.fileId}/confirm`,
-      "POST",
-    );
-    expect(savedAvatar.status).toBe(200);
-    expect(await savedAvatar.json()).toMatchObject({
-      status: FILE_STATUSES.READY,
-      expiresAt: null,
-    });
-    expect(
-      (await userAColleague.session.request(`/api/files/${avatarUpload.fileId}/download-url`))
-        .status,
-    ).toBe(200);
 
     // Excel artifacts can only be signed by their business routes, even for the uploader.
     const storageService = createFileStorageService({

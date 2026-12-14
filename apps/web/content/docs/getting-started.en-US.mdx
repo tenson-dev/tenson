@@ -48,7 +48,7 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
-The local `rustfs-init` configures the private bucket to allow presigned uploads (`PUT` with `Content-Type`) and previews (`GET`) from the `APP_URL` origin. Open the admin at that address and make sure both the browser and the API can reach `S3_ENDPOINT`. After changing the admin URL, rerun `pnpm infra:up` to update the local CORS rules while keeping existing files.
+The API uses `S3_ENDPOINT` for private storage. Browser PUT, download and preview URLs use `S3_PUBLIC_ENDPOINT` when configured, otherwise `S3_ENDPOINT`. Preserve the signed Host, path and query at the proxy. Bucket CORS must allow `PUT` and `GET` from `APP_URL` with `Content-Type` and `If-None-Match`. Rerun `pnpm infra:up` after changing the local origin.
 
 `pnpm db:seed` is idempotent. It performs these steps in order.
 

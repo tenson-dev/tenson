@@ -20,43 +20,42 @@ const translateValidation = createTranslator({ locale: "zh-CN", messages });
 beforeEach(() => bindTestRegionalPreferences());
 
 describe("ControlledFileUploader and three-step presigned upload orchestration", () => {
-  it.each([
-    [FILE_BIZ_TYPES.GENERAL_ATTACHMENT, true],
-    [FILE_BIZ_TYPES.STANDALONE, true],
-    [FILE_BIZ_TYPES.USER_AVATAR, false],
-  ] as const)("offers the allowed formats for %s", (bizType, acceptsPresentation) => {
-    const queryClient = new QueryClient();
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={queryClient}>
-        <AuthzProvider
-          initialAuthz={{
-            userId: "u1",
-            deptId: 1,
-            deptPath: "1",
-            deptName: "总公司",
-            isSuperAdmin: false,
-            roleCodes: ["staff"],
-            permissions: [PERMISSIONS.SYSTEM_FILE_UPLOAD, PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
-            dataScopes: [],
-          }}
-        >
-          <IntlProvider locale="zh-CN" messages={messages} timeZone="Asia/Shanghai">
-            <ControlledFileUploader bizType={bizType} />
-          </IntlProvider>
-        </AuthzProvider>
-      </QueryClientProvider>,
-    );
+  it.each([FILE_BIZ_TYPES.GENERAL_ATTACHMENT, FILE_BIZ_TYPES.STANDALONE] as const)(
+    "offers the allowed formats for %s",
+    (bizType) => {
+      const queryClient = new QueryClient();
+      const html = renderToStaticMarkup(
+        <QueryClientProvider client={queryClient}>
+          <AuthzProvider
+            initialAuthz={{
+              userId: "u1",
+              deptId: 1,
+              deptPath: "1",
+              deptName: "总公司",
+              isSuperAdmin: false,
+              roleCodes: ["staff"],
+              permissions: [PERMISSIONS.SYSTEM_FILE_UPLOAD, PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
+              dataScopes: [],
+            }}
+          >
+            <IntlProvider locale="zh-CN" messages={messages} timeZone="Asia/Shanghai">
+              <ControlledFileUploader bizType={bizType} />
+            </IntlProvider>
+          </AuthzProvider>
+        </QueryClientProvider>,
+      );
 
-    expect(html).toContain("拖放文件至此处");
-    expect(html).toContain("选择文件");
-    const accepted = /accept="([^"]+)"/.exec(html)?.[1]?.split(",");
-    expect(accepted).toContain(".png");
-    expect(accepted?.includes(".pptx")).toBe(acceptsPresentation);
-  });
+      expect(html).toContain("拖放文件至此处");
+      expect(html).toContain("选择文件");
+      const accepted = /accept="([^"]+)"/.exec(html)?.[1]?.split(",");
+      expect(accepted).toContain(".png");
+      expect(accepted).toContain(".pptx");
+    },
+  );
 
   it.each([
     [FILE_BIZ_TYPES.GENERAL_ATTACHMENT, "script.sh", "application/x-sh"],
-    [FILE_BIZ_TYPES.USER_AVATAR, "slides.ppt", "application/vnd.ms-powerpoint"],
+    [FILE_BIZ_TYPES.STANDALONE, "document.html", "text/html"],
   ] as const)(
     "rejects disallowed MIME types for %s before presign",
     async (bizType, name, type) => {

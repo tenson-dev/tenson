@@ -93,7 +93,7 @@ The original content held in private storage, with its own identity, source and 
 _Avoid_: Attachment, download link
 
 **Standalone File**:
-A **File** uploaded through file management for reuse across records. Once confirmed, it stays in storage even after its last **Attachment Reference** is removed.
+A **File** uploaded through file management for reuse across records. Once released for use, it stays in storage even after its last **Attachment Reference** is removed.
 _Avoid_: Unlinked file, public file
 
 **Business Attachment**:
@@ -111,6 +111,14 @@ _Avoid_: File copy, upload
 **File Association Status**:
 A **File** in file management is linked if any **Attachment Reference** exists, even if the **User** cannot see it. It is unlinked when none exist.
 _Avoid_: File status, retention status
+
+**Pending Scan**:
+A confirmed **File** awaiting a scan verdict. It keeps the upload deadline and cannot be downloaded, previewed or linked to a record.
+_Avoid_: Unconfirmed, ready
+
+**Quarantined File**:
+A **File** that the scanner flagged. It stays inaccessible until cleanup removes the object.
+_Avoid_: Failed scan, pending scan
 
 **Pending Cleanup**:
 An internal retention stage for a deleted or expired **File** awaiting removal from storage. The **File** has already left file management.

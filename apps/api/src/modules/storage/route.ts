@@ -78,12 +78,24 @@ const confirmUploadRoute = createRoute({
   method: "post",
   path: "/api/files/{id}/confirm",
   tags: ["Files"],
-  summary: "Verify uploaded object via HeadObject and mark file record ready",
+  summary: "Validate uploaded content and return its availability or pending scan status",
   request: {
     params: fileIdParamSchema,
   },
   responses: {
     200: jsonResponse("Confirmed file metadata", fileItemSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
+const uploadStatusRoute = createRoute({
+  method: "get",
+  path: "/api/files/{id}/upload-status",
+  tags: ["Files"],
+  summary: "Check whether a confirmed upload has passed its scan",
+  request: { params: fileIdParamSchema },
+  responses: {
+    200: jsonResponse("Current upload status", fileItemSchema),
     ...errorResponses(400, 401, 403, 404, 409),
   },
 });
@@ -122,6 +134,7 @@ export const storageRouteContracts = [
   deleteFileRoute,
   presignUploadRoute,
   confirmUploadRoute,
+  uploadStatusRoute,
   getDownloadUrlRoute,
   getPreviewUrlRoute,
 ];
@@ -208,6 +221,18 @@ export function createStorageRoute(runtime: ApiRuntime) {
       const { id } = c.req.valid("param");
       const result = await service.confirmUpload(id, actor);
       return c.json(result, 200);
+    },
+  );
+
+  router.openapi(
+    {
+      ...uploadStatusRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_FILE_UPLOAD }),
+    },
+    async (c) => {
+      const file = await service.getUploadStatus(c.req.valid("param").id, requireAuthzContext(c));
+      c.header("Cache-Control", "no-store");
+      return c.json(file, 200);
     },
   );
 

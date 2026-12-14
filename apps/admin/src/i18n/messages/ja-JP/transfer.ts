@@ -39,6 +39,8 @@ export default {
   removeQueued: "アップロード待ちのファイル {fileName} を削除",
   clearQueue: "選択をクリア",
   uploading: "アップロード中…",
+  scanning: "安全性を確認中…",
+  scanPending: "ファイルの安全性を確認しています。しばらくしてからもう一度確認してください。",
   confirming: "確認中…",
   uploadInterrupted:
     "ファイルの転送が中断されました。ネットワーク接続を確認してから再試行してください。",

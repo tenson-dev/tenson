@@ -270,6 +270,36 @@ describe("Profile-scoped startup environment validation", () => {
     expect(() => parseWorkerEnv({ ...blank, S3_BUCKET: "uploads" })).toThrow(/S3_ENDPOINT/);
   });
 
+  it("only enables ClamAV for an explicit host and requires storage on scanning Workers", () => {
+    for (const parse of [parseApiEnv, parseWorkerEnv]) {
+      expect(parse({ ...BASE_API_ENV, CLAMAV_HOST: "" }).CLAMAV_HOST).toBeUndefined();
+      const env = parse({ ...BASE_API_ENV, CLAMAV_HOST: "clamd" });
+      expect(env.CLAMAV_HOST).toBe("clamd");
+      expect(env.CLAMAV_PORT).toBe(3310);
+      expect(() => parse({ ...BASE_API_ENV, CLAMAV_PORT: "65536" })).toThrow(/CLAMAV_PORT/);
+    }
+    expect(() =>
+      parseWorkerEnv({
+        DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+        REDIS_URL: BASE_API_ENV.REDIS_URL,
+        CLAMAV_HOST: "clamd",
+      }),
+    ).toThrow(/S3_ENDPOINT/);
+  });
+
+  it("keeps the public S3 signing endpoint optional on both API and Worker", () => {
+    for (const parse of [parseApiEnv, parseWorkerEnv]) {
+      const url = "https://files.example.com";
+      expect(parse({ ...BASE_API_ENV, S3_PUBLIC_ENDPOINT: url }).storage?.publicEndpoint).toBe(url);
+      expect(
+        parse({ ...BASE_API_ENV, S3_PUBLIC_ENDPOINT: "" }).storage?.publicEndpoint,
+      ).toBeUndefined();
+      expect(() => parse({ ...BASE_API_ENV, S3_PUBLIC_ENDPOINT: "invalid" })).toThrow(
+        /S3_PUBLIC_ENDPOINT/,
+      );
+    }
+  });
+
   it("parses optional S3 storage and Field Crypto key ring on Worker env when provided", () => {
     const workerEnv = parseWorkerEnv({
       NODE_ENV: "development",

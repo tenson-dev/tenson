@@ -1,4 +1,4 @@
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 import { buffer as streamToBuffer } from "node:stream/consumers";
 
 import { DEFAULT_PRESIGNED_URL_TTL_SECONDS } from "@workspace/shared";
@@ -66,6 +66,13 @@ export function createInMemoryObjectStorageClient(options?: {
     async createPresignedDownloadUrl(request: PresignedDownloadRequest) {
       const ttl = request.expiresInSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS;
       return `${baseUrl}/${encodeURIComponent(bucket)}/${encodeURIComponent(request.key)}?op=get&ttl=${ttl}&fileName=${encodeURIComponent(request.fileName)}`;
+    },
+
+    async readObject(key, { maxBytes, signal } = {}) {
+      signal?.throwIfAborted();
+      const entry = store.get(key);
+      if (!entry) throw new Error("Object not found");
+      return Readable.from(entry.body.subarray(0, maxBytes));
     },
 
     async headObject(key: string): Promise<HeadObjectResult> {

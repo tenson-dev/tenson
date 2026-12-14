@@ -90,7 +90,7 @@ services:
           jq -n '{rules: [{
             allowedOrigins: [(env.APP_URL | split("/")[:3] | join("/"))],
             allowedMethods: ["PUT", "GET"],
-            allowedHeaders: ["Content-Type"]
+            allowedHeaders: ["Content-Type", "If-None-Match"]
           }]}' | rc bucket cors set "local/$$S3_BUCKET" -
         fi
 

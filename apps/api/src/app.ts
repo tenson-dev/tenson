@@ -66,6 +66,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     jobHandlerRegistry: deps.jobHandlerRegistry,
     syncExportMaxRows: deps.syncExportMaxRows,
     objectStorage: deps.objectStorage,
+    fileScanner: deps.fileScanner,
     rateLimit: deps.rateLimit,
     permissionCodes: deps.permissionCodes,
   });

@@ -570,7 +570,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect(await exists(abandoned)).toBe(true);
       expect((await readFile(pending.id)).status).toBe(FILE_STATUSES.CLEANED);
       expect((await readFile(missing.id)).status).toBe(FILE_STATUSES.CLEANED);
-      expect((await readFile(abandoned.id)).status).toBe(FILE_STATUSES.READY);
+      expect((await readFile(abandoned.id)).status).toBe(FILE_STATUSES.PENDING_CLEANUP);
       expect(await exists(detached)).toBe(true);
       expect((await admin.request(`/api/files/${detached.id}/download-url`)).status).toBe(404);
       expect(await (await admin.request(path)).json()).toMatchObject({ body: [] });
@@ -683,7 +683,9 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
         );
       expect(states).toHaveLength(names.length);
       for (const state of states) {
-        expect(state.file).toBe(cleaned ? "cleaned" : "ready");
+        expect(state.file).toBe(
+          cleaned ? "cleaned" : state.key.endsWith("locked.xlsx") ? "ready" : "pending_cleanup",
+        );
         if (!state.key.endsWith("report.xlsx")) {
           expect(state.job).toBe(cleaned ? "expired" : "completed");
         }
@@ -802,7 +804,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
         .select({ status: schema.sysFiles.status })
         .from(schema.sysFiles)
         .where(eq(schema.sysFiles.id, file!.id));
-      expect(saved?.status).toBe(FILE_STATUSES.READY);
+      expect(saved?.status).toBe(FILE_STATUSES.PENDING_CLEANUP);
     } finally {
       deletion.mockRestore();
       await worker.close();

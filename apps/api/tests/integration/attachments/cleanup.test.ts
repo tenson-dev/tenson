@@ -1,10 +1,12 @@
 import { schema } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { describe, expect } from "vitest";
+import { describe, expect, vi } from "vitest";
 
 import { withTimeout } from "../../../src/lib/async-utils";
+import { logger } from "../../../src/lib/observability";
 import {
   createFileStorageService,
+  createS3ObjectStorageClient,
   type FileDownloadUrlResponseDto,
 } from "../../../src/modules/storage";
 import { attachmentTest as it, records } from "../../support/attachments";
@@ -73,6 +75,49 @@ describe("Attachment cleanup", () => {
     expect((await admin.request(path)).status).toBe(404);
   });
 
+  it("logs a failed S3 request, keeps the File unavailable and retries it on the next run", async ({
+    admin,
+    harness,
+    rustfs,
+    storage,
+  }) => {
+    const id = await upload(admin, "delete after expiry");
+    const input = { now: new Date(Date.now() + 25 * 3600_000), exportCutoff: new Date(0) };
+    const missingBucket = createS3ObjectStorageClient({
+      ...rustfs.config,
+      bucket: "absent-bucket",
+    });
+    const failed = createFileStorageService({ db: harness.db, storage: missingBucket });
+    const errors = vi.spyOn(logger, "error");
+    try {
+      // A missing bucket is a storage failure even for a single compensating deletion.
+      await expect(missingBucket.deleteObject("missing.txt")).rejects.toMatchObject({
+        name: "NoSuchBucket",
+      });
+      expect(await failed.purgeExpiredFiles(input)).toMatchObject({
+        failedFileCount: 1,
+        updatedFileCount: 0,
+        deletedObjectCount: 0,
+      });
+      expect(errors).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scope: "storage:cleanup",
+          failedFileCount: 1,
+        }),
+        expect.any(String),
+      );
+      expect((await admin.request(`/api/files/${id}/download-url`)).status).toBe(404);
+      expect(await storage.purgeExpiredFiles(input)).toMatchObject({
+        failedFileCount: 0,
+        updatedFileCount: 1,
+        deletedObjectCount: 1,
+      });
+    } finally {
+      errors.mockRestore();
+      missingBucket.close();
+    }
+  });
+
   it("keeps a committed attachment through cleanup and rejects a save while its object is being deleted", async ({
     admin,
     harness,
@@ -103,6 +148,13 @@ describe("Attachment cleanup", () => {
     });
     try {
       await withTimeout(5000, () => entered.promise);
+      const [retired] = await harness.db
+        .select({ status: schema.sysFiles.status })
+        .from(schema.sysFiles)
+        .where(eq(schema.sysFiles.id, removed))
+        .for("update", { noWait: true });
+      expect(retired?.status).toBe("pending_cleanup");
+      expect((await admin.request(`/api/files/${removed}/download-url`)).status).toBe(404);
       const saving = await withTimeout(5000, () =>
         admin.json(records, "POST", { recordNo: "HT-LOSER", supplements: [removed] }),
       );

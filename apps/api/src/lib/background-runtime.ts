@@ -17,7 +17,9 @@ import { createSettingsReader, type SettingsReader } from "../modules/settings/r
 import {
   createFileStorageService,
   createUnconfiguredObjectStorageClient,
+  type FileScanner,
   type FileStorageService,
+  startFileScanWorker,
   type ObjectStorageClient,
 } from "../modules/storage";
 import { reconcileAndStartWorker } from "./bootstrap";
@@ -56,7 +58,7 @@ export interface BackgroundRuntime {
    * Idempotently drains background resources in canonical order:
    * 1. `exportsModule.close()` — drains in-flight Export Jobs while Redis Pub/Sub is STILL open so
    *    final `export.completed` SSE notifications reach connected replicas
-   * 2. `jobsModule.close()` — drains Scheduled Jobs workers and closes registered BullMQ queues
+   * 2. Drain File scans before `jobsModule.close()` — drains Scheduled Jobs workers and closes registered BullMQ queues
    * 3. `eventHub.close()` — terminates remaining SSE streams and quits Redis Pub/Sub
    * 4. `objectStorage.close()` — destroys S3 HTTP agent sockets
    */
@@ -68,6 +70,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly redis: Redis;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly objectStorage?: ObjectStorageClient;
+  readonly fileScanner?: FileScanner;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly syncExportMaxRows?: number;
   readonly excel?: ExcelModules;
@@ -82,7 +85,12 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
   const configValues = createConfigValues(deps.db, deps.redis);
   const settings = createSettingsReader(configValues);
-  const fileStorage = createFileStorageService({ db: deps.db, storage: objectStorage });
+  const fileStorage = createFileStorageService({
+    db: deps.db,
+    storage: objectStorage,
+    scanUploads: !!deps.fileScanner,
+  });
+  let scanWorker: ReturnType<typeof startFileScanWorker> | undefined;
   const eventHub = createRealtimeEventHub({ redis: deps.redis });
   const queueRegistry = createQueueRegistry();
 
@@ -127,6 +135,16 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         logPrefix,
       });
 
+      if (deps.fileScanner) {
+        scanWorker ??= startFileScanWorker({
+          db: deps.db,
+          redis: deps.redis,
+          queueRegistry,
+          storage: objectStorage,
+          scanner: deps.fileScanner,
+        });
+        await scanWorker.waitUntilReady();
+      }
       const shouldStartExports = options?.enableExports ?? fileStorage.isConfigured;
       let exportJobsWorker: ExportJobsWorkerHandle | null = null;
       if (shouldStartExports) {
@@ -155,6 +173,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
               { scope: "[runtime]", err: error },
               "[runtime] error closing ExportsModule",
             );
+          });
+          await scanWorker?.close().catch((err) => {
+            logger.error({ scope: "storage:scan", err }, "Could not close File scan Worker");
           });
           await jobsModule.close().catch((error) => {
             logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");

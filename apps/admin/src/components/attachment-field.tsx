@@ -239,22 +239,27 @@ function useFileQueue(
   function upload(candidate: Candidate): Candidate {
     const { file, id } = candidate;
     const confirmationId = candidate.status === "failed" ? candidate.confirmationId : undefined;
-    const transport =
-      standalone &&
-      progressUploadTransport((progress) => {
-        const item = live.current.find((entry) => entry.id === id);
-        if (item?.status === "uploading" && item.progress !== progress)
-          finish({ ...item, progress });
-      });
+    function onProgress(progress: DirectUploadProgress) {
+      const item = live.current.find((entry) => entry.id === id);
+      if (item?.status === "uploading" && item.progress !== progress) finish({ ...item, progress });
+    }
+    // A scan starts only after confirmation. Losing a poll must not enqueue a second upload.
+    let reuseReservation = !!standalone || confirmationId !== undefined;
+    function onScanning() {
+      reuseReservation = true;
+      onProgress("scanning");
+    }
+    const transport = standalone && progressUploadTransport(onProgress);
     // A lost response can hide a committed standalone file. Retrying the PUT
     // with a new reservation would leave a second permanent original.
     const transfer =
       confirmationId !== undefined
-        ? confirmControlledUpload(confirmationId)
+        ? confirmControlledUpload(confirmationId, undefined, onScanning)
         : uploadControlledFile({
             file,
             bizType: standalone ? FILE_BIZ_TYPES.STANDALONE : FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
             transport,
+            onScanning,
             translateValidation,
             maxSizeBytes: sizeLimit,
           });
@@ -269,7 +274,7 @@ function useFileQueue(
           id,
           status: "failed",
           confirmationId:
-            standalone && error instanceof UploadConfirmationError ? error.fileId : undefined,
+            reuseReservation && error instanceof UploadConfirmationError ? error.fileId : undefined,
           error: formatApiErrorMessage(error, t("uploadFailedWithName", { fileName: file.name })),
         }),
     );
@@ -480,7 +485,15 @@ export function AttachmentField<TKey extends QueryKey>({
           const { id, status } = item;
           const removing = status === "pendingRemoval";
           const confirmationFailed = item.status === "failed" && item.confirmationId !== undefined;
-          const confirming = item.status === "uploading" && item.progress === "accepted";
+          const progress = item.status === "uploading" ? item.progress : undefined;
+          const label =
+            progress === "accepted"
+              ? "confirming"
+              : progress === "scanning"
+                ? "scanning"
+                : confirmationFailed
+                  ? "confirmationFailed"
+                  : status;
           const previewId = isStored(item) ? item.file.id : id;
           const fileName = isStored(item) ? item.file.originalName : item.file.name;
           const bytes = isStored(item) ? item.file.sizeBytes : item.file.size;
@@ -498,20 +511,12 @@ export function AttachmentField<TKey extends QueryKey>({
                       {removing ? <s className="text-muted-foreground">{fileName}</s> : fileName}
                     </span>
                   )}
-                  <DictBadge variant={statusVariants[status]}>
-                    {t(
-                      confirming
-                        ? "confirming"
-                        : confirmationFailed
-                          ? "confirmationFailed"
-                          : status,
-                    )}
-                  </DictBadge>
+                  <DictBadge variant={statusVariants[status]}>{t(label)}</DictBadge>
                 </div>
                 <p className="text-xs text-muted-foreground">{formatBytes(bytes)}</p>
                 {standalone && item.status === "uploading" && (
                   <Progress
-                    value={item.progress === "accepted" ? 100 : item.progress}
+                    value={typeof item.progress === "number" ? item.progress : 100}
                     aria-label={t("uploadProgress", { fileName })}
                     className="mt-1 gap-1"
                   >

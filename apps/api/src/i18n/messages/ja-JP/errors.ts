@@ -193,6 +193,8 @@ export default {
   fileOutsideDataScope: "このファイルはダウンロード可能なデータ範囲外です。",
   temporaryDownloadOwnerOnly:
     "一時保存した添付ファイルをダウンロードできるのはアップロードしたユーザーだけです。",
+  uploadScanPending: "ファイルの安全性を確認しています。しばらくしてからもう一度お試しください。",
+  uploadQuarantined: "安全性の確認に失敗したため、ファイルを隔離しました。",
   fileUploadUnconfirmed: "ダウンロードする前にアップロードを確認してください。",
   fileExpired: "ファイルの有効期限が切れているか、削除済みです。",
   importConflict:
