@@ -189,6 +189,8 @@ export default {
   downloadOwnerOnly: "Only the user who requested the export or import can download this file.",
   temporaryDownloadOwnerOnly: "Only the uploader can download a temporary attachment.",
   fileOutsideDataScope: "Your Data Scope does not allow you to download this file.",
+  uploadScanPending: "The file is being scanned. Try again shortly.",
+  uploadQuarantined: "The file failed the security scan and was quarantined.",
   fileUploadUnconfirmed: "The upload must be confirmed before the file can be downloaded.",
   fileExpired: "The file has expired or been removed.",
   importConflict:

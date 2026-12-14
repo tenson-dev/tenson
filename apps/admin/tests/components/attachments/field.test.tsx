@@ -172,6 +172,23 @@ it("shows standalone upload progress per file and retries a failed PUT without r
   ]);
 });
 
+it("waits for the scan before presenting a standalone upload as available", async () => {
+  const result = Promise.withResolvers<Response>();
+  const { transfers, press, dialog, finish } = await openStandaloneUpload((id, name) =>
+    confirmed(id, name, "pending_scan"),
+  );
+  server.use(api.get("/api/files/{id}/upload-status", () => result.promise));
+  select(textFile("original.txt"));
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(1));
+  await act(async () => finish(transfers[0]!.request, 200));
+  await waitForStatus(dialog, "正在安全检查");
+  expect(dialog.textContent).not.toContain("已上传");
+  result.resolve(confirmed(1, "original.txt"));
+  await waitFor(() => expect(dialog.textContent).toContain("已上传"), { timeout: 3500 });
+  expect(transfers).toHaveLength(1);
+});
+
 it("shows confirmation only once storage accepts the PUT, even if all bytes were sent", async () => {
   const confirmation = Promise.withResolvers<Response>();
   const { transfers, press, dialog, finish } = await openStandaloneUpload(
@@ -318,13 +335,13 @@ function mockStorage(confirm: ConfirmUpload = confirmed) {
   return uploads;
 }
 
-function confirmed(id: number, originalName: string) {
+function confirmed(id: number, originalName: string, status: "ready" | "pending_scan" = "ready") {
   return Response.json({
     id,
     originalName,
     sizeBytes: 4,
     mimeType: "text/plain",
-    status: "ready",
+    status,
     bizType: "general_attachment",
     deptId: 1,
     createdBy: "user",
@@ -366,6 +383,22 @@ async function prepare() {
   });
   return ids;
 }
+
+it("resumes a confirmed Business Attachment after losing a scan response without a second PUT", async () => {
+  const confirmations: number[] = [];
+  const requests = mockStorage((id, name) => {
+    confirmations.push(id);
+    return confirmed(id, name, confirmations.length === 1 ? "pending_scan" : "ready");
+  });
+  server.use(api.get("/api/files/{id}/upload-status", () => Response.error()));
+  renderField({ maxFiles: 1 });
+  select(textFile("pending.txt"));
+  expect(await prepare()).toBeNull();
+  await click("重试");
+  expect(await prepare()).toEqual([1]);
+  expect(confirmations).toEqual([1, 1]);
+  expect(requests).toEqual(["pending.txt"]);
+});
 
 it("keeps success and order on partial failure, blocks saving, and retries only the failed file", async () => {
   const requests = mockStorage(async (id, name) =>

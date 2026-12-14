@@ -1,3 +1,5 @@
+export { createClamAvScanner } from "./clamav";
+export { type FileScanner, startFileScanWorker } from "./scanner";
 export { createStorageRoute } from "./route";
 export {
   buildAttachmentContentDisposition,

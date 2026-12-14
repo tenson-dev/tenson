@@ -1,6 +1,7 @@
 import { schema } from "@workspace/db";
 import { PERMISSIONS, type DataScope, type PermissionCode } from "@workspace/shared";
 import { eq } from "drizzle-orm";
+import { strToU8, zipSync } from "fflate";
 import { describe, expect } from "vitest";
 
 import { attachmentExample } from "../../../src/modules/attachment-examples/definition";
@@ -9,7 +10,7 @@ import { syncAttachments } from "../../../src/modules/attachments/service";
 import type { AuditLogDetailDto, AuditLogItemDto } from "../../../src/modules/logs/schema";
 import type { FileDownloadUrlResponseDto } from "../../../src/modules/storage";
 import { attachmentTest as it, records } from "../../support/attachments";
-import { uploadAttachment as upload } from "../../support/file-upload";
+import { uploadAttachment as upload, zipSample } from "../../support/file-upload";
 
 describe("Selecting and saving existing files", () => {
   it("filters Office originals by field and downloads saved documents in order", async ({
@@ -17,15 +18,24 @@ describe("Selecting and saving existing files", () => {
   }) => {
     const recordNo = "OFFICE-09";
     const detail = `${records}/${recordNo}`;
-    const doc = await upload(admin, "contract", "office.DOC", {
+    const officeHeader = Buffer.from("d0cf11e0a1b11ae1", "hex");
+    const contract = Buffer.concat([officeHeader, Buffer.from("contract")]);
+    const slides = Buffer.concat([officeHeader, Buffer.from("slides")]);
+    const revision = zipSync({
+      "[Content_Types].xml": strToU8(
+        '<Types><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/></Types>',
+      ),
+      "ppt/presentation.xml": strToU8("<p:presentation/>"),
+    });
+    const doc = await upload(admin, contract, "office.DOC", {
       bizType: "standalone",
       mimeType: "application/msword",
     });
-    const ppt = await upload(admin, "slides", "office.ppt", {
+    const ppt = await upload(admin, slides, "office.ppt", {
       bizType: "standalone",
       mimeType: "application/vnd.ms-powerpoint",
     });
-    const pptx = await upload(admin, "revision", "office.pptx", {
+    const pptx = await upload(admin, revision, "office.pptx", {
       mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     });
     for (const [extension, id] of [
@@ -63,14 +73,16 @@ describe("Selecting and saving existing files", () => {
       ],
     });
     for (const [field, id, contents] of [
-      ["body", doc, "contract"],
-      ["supplements", pptx, "revision"],
-      ["supplements", ppt, "slides"],
+      ["body", doc, contract],
+      ["supplements", pptx, revision],
+      ["supplements", ppt, slides],
     ] as const) {
       const signed = await admin.request(`${detail}/${field}/${id}/download-url`);
       expect(signed.status).toBe(200);
       const { downloadUrl } = (await signed.json()) as FileDownloadUrlResponseDto;
-      expect(await (await fetch(downloadUrl)).text()).toBe(contents);
+      expect(Buffer.from(await (await fetch(downloadUrl)).arrayBuffer())).toEqual(
+        Buffer.from(contents),
+      );
     }
   });
 
@@ -141,7 +153,7 @@ describe("Selecting and saving existing files", () => {
     const max = 10 * 1024 * 1024;
     const atLimit = await upload(admin, "1".repeat(max), "mixed-limit.csv", csv);
     const tooLarge = await upload(admin, "1".repeat(max + 1), "mixed-large.csv", csv);
-    const archive = await upload(admin, "zip", "mixed-archive.zip", {
+    const archive = await upload(admin, zipSample, "mixed-archive.zip", {
       mimeType: "application/zip",
       bizType: "standalone",
     });
@@ -292,7 +304,7 @@ describe("Selecting and saving existing files", () => {
       ],
       "ALL",
     );
-    const original = "one private original";
+    const original = "%PDF-1.7\none private original\n%%EOF";
     const name = "reuse-manual.pdf";
     const id = await upload(author.session, original, name, {
       bizType: "standalone",

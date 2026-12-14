@@ -167,6 +167,8 @@ export default {
   downloadOwnerOnly: "仅文件发起人可下载该导出或错误报告文件",
   temporaryDownloadOwnerOnly: "仅上传者可下载暂存附件",
   fileOutsideDataScope: "当前数据范围无权下载该文件",
+  uploadScanPending: "文件正在接受安全检查，请稍后再试。",
+  uploadQuarantined: "文件未通过安全检查，已隔离。",
   fileUploadUnconfirmed: "文件尚未完成上传确认，暂不可下载",
   fileExpired: "文件已过期或已被清理",
   importConflict: "导入期间相关记录发生变化，本批数据未写入。请核对后重试。",

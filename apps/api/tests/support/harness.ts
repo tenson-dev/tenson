@@ -168,6 +168,7 @@ export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissi
   jobHandlerRegistry?: JobHandlerRegistry;
   /** Optional S3-compatible object storage client override (e.g. RustFS Testcontainer). */
   objectStorage?: ObjectStorageClient;
+  fileScanner?: AppDeps["fileScanner"];
   /** Optional sync export row-count threshold override for tests. */
   syncExportMaxRows?: number;
   /** Optional Pino logger override forwarded to backing stores & HTTP request logger. */
@@ -196,6 +197,7 @@ export interface ApiTestHarness {
   jobsModule: JobsModule;
   exportsModule: ExportsModule;
   objectStorage: ObjectStorageClient;
+  startWorkers: ReturnType<typeof createAppWithRuntime>["runtime"]["startWorkers"];
   app: ReturnType<typeof createAppWithRuntime>["app"];
   seeded: SeedSystemResult | null;
   protect: ReturnType<typeof createAppWithRuntime>["runtime"]["protect"];
@@ -364,6 +366,7 @@ export async function createApiTestHarness(
       excel: options.excel,
       permissionCodes: options.permissionCodes,
       objectStorage: options.objectStorage,
+      fileScanner: options.fileScanner,
       syncExportMaxRows: options.syncExportMaxRows,
       sseHeartbeatMs: options.sseHeartbeatMs,
       rateLimit: options.rateLimit,
@@ -421,6 +424,7 @@ export async function createApiTestHarness(
       jobsModule: runtime.jobsModule,
       exportsModule: runtime.exportsModule,
       objectStorage: runtime.objectStorage,
+      startWorkers: runtime.startWorkers,
       app,
       seeded,
       protect: runtime.protect,

@@ -20,7 +20,6 @@ import {
   MANAGED_FILE_BIZ_TYPE_VALUES,
   PERMISSIONS,
   sanitizeFileName,
-  uploadMimeExtensionsFor,
   validateUploadFileMeta,
 } from "@workspace/shared";
 import {
@@ -40,6 +39,7 @@ import {
 } from "drizzle-orm";
 
 import { DomainError, type ErrorMessageKey } from "../../lib/errors";
+import { logger } from "../../lib/observability";
 import { recordAuditDiff } from "../../middlewares/audit";
 import {
   type AttachmentTarget,
@@ -47,6 +47,7 @@ import {
   visibleAttachmentReferences,
 } from "../attachments/references";
 import type { DatabaseTransaction } from "../authz/service";
+import { matchesUploadContent } from "./content";
 import {
   DELETE_OBJECTS_BATCH_SIZE,
   generateObjectKey,
@@ -96,6 +97,7 @@ export type CreateManagedFileFromStreamInput = {
 export interface FileStorageServiceOptions {
   readonly db: Database;
   readonly storage: ObjectStorageClient;
+  readonly scanUploads?: boolean;
   readonly maxUploadSizeBytes?: number;
   readonly presignedUrlTtlSeconds?: number;
 }
@@ -116,6 +118,10 @@ function fileMetadata(row: schema.FileRow) {
 
 function toFileItemDto(row: schema.FileRow): FileItemDto {
   return { ...fileMetadata(row), createdAt: row.createdAt.toISOString() };
+}
+
+function isClientUpload(bizType: FileBizType) {
+  return MANAGED_FILE_BIZ_TYPE_VALUES.some((type) => type === bizType);
 }
 
 function isExcelArtifact(bizType: FileBizType): boolean {
@@ -146,7 +152,10 @@ function hasFileExpired(file: schema.FileRow) {
 }
 
 function assertConfirmable(file: schema.FileRow) {
-  if (file.status === FILE_STATUSES.CLEANED) {
+  if (file.status === FILE_STATUSES.QUARANTINED) {
+    throw DomainError.conflict("errors.uploadQuarantined");
+  }
+  if (file.status === FILE_STATUSES.CLEANED || file.status === FILE_STATUSES.PENDING_CLEANUP) {
     throw DomainError.conflict("errors.uploadRecordRemoved");
   }
   if (hasFileExpired(file)) {
@@ -168,7 +177,7 @@ function uploadedObjectError(
       expected: file.sizeBytes,
     });
   }
-  if (file.bizType === FILE_BIZ_TYPES.STANDALONE && head.contentType !== file.mimeType) {
+  if (head.contentType !== file.mimeType) {
     return DomainError.badRequest("errors.uploadedFileTypeMismatch");
   }
 }
@@ -222,14 +231,13 @@ async function readDownloadFile(
   if (
     !row ||
     (expectedBizType === undefined
-      ? isExcelArtifact(row.bizType)
+      ? !isClientUpload(row.bizType)
       : row.bizType !== expectedBizType) ||
     (row.bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT &&
       (!row.importModule ||
         row.importModule !== downloadOptions.expectedImportModule ||
         row.expiresAt === null)) ||
-    (target &&
-      (!result.readable || !MANAGED_FILE_BIZ_TYPE_VALUES.some((type) => type === row.bizType)))
+    (target && (!result.readable || !isClientUpload(row.bizType)))
   ) {
     throw DomainError.notFound(downloadOptions.notFoundMessageKey ?? "errors.fileRecordNotFound");
   }
@@ -248,6 +256,9 @@ async function readDownloadFile(
     throw DomainError.forbidden("errors.fileOutsideDataScope");
   }
 
+  if (row.status === FILE_STATUSES.PENDING_SCAN) {
+    throw DomainError.conflict("errors.uploadScanPending");
+  }
   if (row.status === FILE_STATUSES.PENDING) {
     throw DomainError.conflict("errors.fileUploadUnconfirmed");
   }
@@ -290,6 +301,26 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
   const maxUploadSizeBytes = options.maxUploadSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
   const presignedUrlTtlSeconds =
     options.presignedUrlTtlSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS;
+
+  async function readUpload(fileId: number, actor: AuthzSnapshot) {
+    const [existing] = await db
+      .select()
+      .from(schema.sysFiles)
+      .where(eq(schema.sysFiles.id, fileId))
+      .limit(1);
+
+    if (!existing || !isClientUpload(existing.bizType)) {
+      throw DomainError.notFound("errors.fileRecordNotFound");
+    }
+
+    requireUploadAccess(existing.bizType, actor);
+    if (existing.createdBy !== actor.userId && !actor.isSuperAdmin) {
+      throw DomainError.forbidden("errors.confirmOwnUpload");
+    }
+
+    assertConfirmable(existing);
+    return existing;
+  }
 
   async function signFile(
     fileId: number,
@@ -358,7 +389,6 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         mimeType: input.mimeType,
         sizeBytes: input.sizeBytes,
         maxSizeBytes: maxUploadSizeBytes,
-        allowedMimeExtensions: uploadMimeExtensionsFor(input.bizType),
       });
 
       if (!validation.ok) {
@@ -397,6 +427,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       const uploadUrl = await storage.createPresignedUploadUrl({
         key: created.objectKey,
         contentType: created.mimeType,
+        contentLength: created.sizeBytes,
         expiresInSeconds: presignedUrlTtlSeconds,
       });
 
@@ -408,30 +439,20 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         method: "PUT",
         headers: {
           "Content-Type": created.mimeType,
+          "If-None-Match": "*",
         },
         expiresInSeconds: presignedUrlTtlSeconds,
         expiresAt: new Date(Date.now() + presignedUrlTtlSeconds * 1000).toISOString(),
       };
     },
 
+    async getUploadStatus(fileId: number, actor: AuthzSnapshot): Promise<FileItemDto> {
+      return toFileItemDto(await readUpload(fileId, actor));
+    },
+
     async confirmUpload(fileId: number, actor: AuthzSnapshot): Promise<FileItemDto> {
-      const [existing] = await db
-        .select()
-        .from(schema.sysFiles)
-        .where(eq(schema.sysFiles.id, fileId))
-        .limit(1);
-
-      if (!existing || isExcelArtifact(existing.bizType)) {
-        throw DomainError.notFound("errors.fileRecordNotFound");
-      }
-
-      requireUploadAccess(existing.bizType, actor);
-      if (existing.createdBy !== actor.userId && !actor.isSuperAdmin) {
-        throw DomainError.forbidden("errors.confirmOwnUpload");
-      }
-
-      assertConfirmable(existing);
-      if (existing.status === FILE_STATUSES.READY) {
+      const existing = await readUpload(fileId, actor);
+      if (existing.status !== FILE_STATUSES.PENDING) {
         return toFileItemDto(existing);
       }
 
@@ -440,9 +461,19 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         throw DomainError.badRequest("errors.uploadedFileMissing");
       }
 
-      const error = uploadedObjectError(existing, head, maxUploadSizeBytes);
+      const error =
+        uploadedObjectError(existing, head, maxUploadSizeBytes) ??
+        ((await matchesUploadContent(storage, existing, maxUploadSizeBytes))
+          ? undefined
+          : DomainError.badRequest("errors.uploadedFileTypeMismatch"));
       if (error) {
-        await storage.deleteObject(existing.objectKey).catch(() => undefined);
+        // Retire the reservation before cleanup so confirmation cannot publish a rejected object.
+        await db
+          .update(schema.sysFiles)
+          .set({ status: FILE_STATUSES.PENDING_CLEANUP, expiresAt: new Date() })
+          .where(
+            and(eq(schema.sysFiles.id, fileId), eq(schema.sysFiles.status, FILE_STATUSES.PENDING)),
+          );
         throw error;
       }
 
@@ -459,19 +490,19 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         }
         // The deadline can pass while RustFS verifies the object or while waiting on the row lock.
         assertConfirmable(locked);
-        if (locked.status === FILE_STATUSES.READY) {
+        if (locked.status !== FILE_STATUSES.PENDING) {
           return { before: null, updated: locked };
         }
 
         const [saved] = await tx
           .update(schema.sysFiles)
           .set({
-            status: FILE_STATUSES.READY,
-            sizeBytes: head.sizeBytes,
-            // Standalone files are permanent on confirmation. Local business
-            // attachments retain their original deadline until a record is saved.
+            status: options.scanUploads ? FILE_STATUSES.PENDING_SCAN : FILE_STATUSES.READY,
+            // Until release, even a Standalone File must expire if the scan never succeeds.
             expiresAt:
-              locked.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT ? locked.expiresAt : null,
+              !options.scanUploads && locked.bizType === FILE_BIZ_TYPES.STANDALONE
+                ? null
+                : locked.expiresAt,
           })
           .where(eq(schema.sysFiles.id, locked.id))
           .returning();
@@ -602,20 +633,24 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           return file;
         });
       } catch (error) {
-        // A failed response to COMMIT may still have published the file. Check its state before
-        // deleting the object, and keep pending metadata if either backing store is unavailable.
-        await db
-          .transaction(async (tx) => {
-            const [unpublished] = await tx
-              .select({ id: schema.sysFiles.id })
-              .from(schema.sysFiles)
-              .where(pendingFile)
-              .for("update");
-            if (!unpublished) return;
+        // Wait for an uncertain COMMIT to settle before compensating. Each attempt owns a
+        // distinct reservation, so no publisher can reuse it after this statement releases the lock.
+        try {
+          const [unpublished] = await db
+            .select({ id: schema.sysFiles.id })
+            .from(schema.sysFiles)
+            .where(pendingFile)
+            .for("update");
+          if (unpublished) {
             await storage.deleteObject(objectKey);
-            await tx.delete(schema.sysFiles).where(pendingFile);
-          })
-          .catch(() => undefined);
+            await db.delete(schema.sysFiles).where(pendingFile);
+          }
+        } catch (err) {
+          logger.error(
+            { scope: "storage:cleanup", err, fileId: pending.id, failedFileCount: 1 },
+            "Managed file compensation failed",
+          );
+        }
         throw error;
       }
     },
@@ -627,8 +662,9 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       const eligible = and(
         ne(files.status, FILE_STATUSES.CLEANED),
         or(
+          inArray(files.status, [FILE_STATUSES.PENDING_CLEANUP, FILE_STATUSES.QUARANTINED]),
           and(
-            eq(files.status, FILE_STATUSES.PENDING),
+            inArray(files.status, [FILE_STATUSES.PENDING, FILE_STATUSES.PENDING_SCAN]),
             or(
               lte(files.expiresAt, input.now),
               and(isNull(files.expiresAt), lte(files.createdAt, pendingCutoff)),
@@ -693,9 +729,9 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         if (candidates.length === 0) break;
         progress.scannedFileCount += candidates.length;
         input.onProgress?.(progress);
-        const deletedBefore = progress.deletedObjectCount;
         const batch = await db.transaction(async (tx) => {
-          // Acquire file locks in the same order as business saves and hold them through deletion.
+          // Serialize retirement with business saves in file ID order. Once committed,
+          // only READY files can be referenced, so the S3 request needs no row locks.
           const lockedIds = await tx
             .select({ id: files.id })
             .from(files)
@@ -710,11 +746,12 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             )
             .orderBy(files.id)
             .for("update", { skipLocked: true });
-          if (!lockedIds.length) return { attempted: 0, updated: 0 };
-          // A reference can commit after the lock statement's snapshot but before it locks a row.
-          const locked = await tx
-            .select({ id: files.id, objectKey: files.objectKey })
-            .from(files)
+          if (!lockedIds.length) return [];
+          input.signal?.throwIfAborted();
+          // A reference may commit while acquiring the locks. Recheck in a fresh snapshot.
+          return tx
+            .update(files)
+            .set({ status: FILE_STATUSES.PENDING_CLEANUP })
             .where(
               and(
                 inArray(
@@ -723,33 +760,60 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
                 ),
                 not(hasAttachmentReference(tx)),
               ),
-            );
-          input.signal?.throwIfAborted();
-          if (!locked.length) return { attempted: 0, updated: 0 };
-          const { confirmedKeys, deletedCount } = await storage.deleteObjects(
-            locked.map(({ objectKey }) => objectKey),
-            input.signal,
-            (deletedCount) => {
-              progress.deletedObjectCount = deletedBefore + deletedCount;
-              input.onProgress?.(progress);
-            },
-          );
-          progress.deletedObjectCount = deletedBefore + deletedCount;
-          const cleanedIds = locked
-            .filter(({ objectKey }) => confirmedKeys.has(objectKey))
-            .map(({ id }) => id);
-          // Persist confirmed outcomes even if the deadline elapsed during the S3 request.
-          if (cleanedIds.length) {
-            await tx
-              .update(files)
-              .set({ status: FILE_STATUSES.CLEANED })
-              .where(inArray(files.id, cleanedIds));
-          }
-          return { attempted: locked.length, updated: cleanedIds.length };
+            )
+            .returning({ id: files.id, objectKey: files.objectKey });
         });
-        progress.skippedFileCount += candidates.length - batch.attempted;
-        progress.updatedFileCount += batch.updated;
-        progress.failedFileCount += batch.attempted - batch.updated;
+        progress.skippedFileCount += candidates.length - batch.length;
+        if (batch.length) {
+          const deletedBefore = progress.deletedObjectCount;
+          let result;
+          try {
+            result = await storage.deleteObjects(
+              batch.map(({ objectKey }) => objectKey),
+              input.signal,
+              (deletedCount) => {
+                progress.deletedObjectCount = deletedBefore + deletedCount;
+                input.onProgress?.(progress);
+              },
+            );
+          } catch (err) {
+            progress.failedFileCount += batch.length;
+            input.onProgress?.(progress);
+            logger.error(
+              { scope: "storage:cleanup", err, failedFileCount: batch.length },
+              "S3 batch deletion failed",
+            );
+            input.signal?.throwIfAborted();
+          }
+          if (result) {
+            progress.deletedObjectCount = deletedBefore + result.deletedCount;
+            const cleanedIds = batch
+              .filter(({ objectKey }) => result.confirmedKeys.has(objectKey))
+              .map(({ id }) => id);
+            const failedFileCount = batch.length - cleanedIds.length;
+            if (failedFileCount) {
+              logger.error(
+                { scope: "storage:cleanup", failedFileCount, batchSize: batch.length },
+                "S3 did not confirm every object deletion",
+              );
+              progress.failedFileCount += failedFileCount;
+            }
+            // Persist confirmed outcomes even if the deadline elapsed during the S3 request.
+            if (cleanedIds.length) {
+              const updated = await db
+                .update(files)
+                .set({ status: FILE_STATUSES.CLEANED })
+                .where(
+                  and(
+                    inArray(files.id, cleanedIds),
+                    eq(files.status, FILE_STATUSES.PENDING_CLEANUP),
+                  ),
+                )
+                .returning({ id: files.id });
+              progress.updatedFileCount += updated.length;
+            }
+          }
+        }
         input.onProgress?.(progress);
         if (candidates.length < DELETE_OBJECTS_BATCH_SIZE) break;
         lastId = candidates.at(-1)!.id;

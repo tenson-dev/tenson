@@ -10,7 +10,7 @@ import {
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
-import { createS3ObjectStorageClient } from "../modules/storage";
+import { createClamAvScanner, createS3ObjectStorageClient } from "../modules/storage";
 import { createBackgroundRuntime } from "./background-runtime";
 import {
   type CloseableHttpServer,
@@ -87,6 +87,7 @@ export async function startApiProcess(
     fieldCryptoKeyRing: env.fieldCryptoKeyRing,
     syncExportMaxRows: env.SYNC_EXPORT_MAX_ROWS,
     objectStorage,
+    fileScanner: createClamAvScanner(env),
     ...(options.jobHandlerRegistry ? { jobHandlerRegistry: options.jobHandlerRegistry } : {}),
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
   });
@@ -162,6 +163,7 @@ export async function startWorkerProcess(
     redis: stores.redis,
     fieldCryptoKeyRing,
     objectStorage,
+    fileScanner: createClamAvScanner(env),
   });
 
   await background.startWorkers(env, { logPrefix });

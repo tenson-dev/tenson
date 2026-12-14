@@ -10,8 +10,12 @@ status: new
 AWS SDK v3 connects to a private bucket. Local Compose runs RustFS. Configure `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_FORCE_PATH_STYLE` for S3, OSS or R2. `sys_files` records `biz_type/YYYY/MM/DD/<uuid>.<ext>`, original name, MIME, size, status, `dept_id`, `created_by` and optional `expires_at`.
 
 1. `POST /api/files/presign-upload` checks permissions, purpose, extension, MIME type and size. File management sends `bizType: "standalone"`. Local uploads from a record use `general_attachment`. The API creates a `pending` row and issues a PUT URL valid for five minutes.
-2. The browser uploads directly to the private bucket with PUT.
-3. `POST /api/files/{id}/confirm` verifies existence and byte count. It also checks the stored MIME type for standalone files. Confirmation sets `ready` and writes an Audit Log. Both upload types expire if unconfirmed 24 hours after the request. Confirming again cannot extend a deadline or restore a deleted file.
+2. Send the file as the PUT body with the returned `Content-Type` and `If-None-Match: *` headers. The browser sets `Content-Length` to the exact signed size. Storage must support conditional writes to prevent replacement after verification.
+3. For both sources, `POST /api/files/{id}/confirm` verifies size, MIME type, extension and the signature in the first 64 KiB. Text and CSV use UTF-8 text checks. Legacy Office formats share a compound file signature. A size or format mismatch rejects the upload and marks it `pending_cleanup`.
+
+Uploads become `ready` immediately after validation by default. Set the same private `CLAMAV_HOST` and `CLAMAV_PORT` (default 3310) on every API and Worker to enable scanning. Confirmation then returns `pending_scan`. The Worker streams files to clamd through the `file-scans` queue. Uploaders can check `GET /api/files/{id}/upload-status`. Downloads, previews and attachment references require a clean result. Scan errors keep the file isolated, with three attempts per job. A detection sets `quarantined`, writes a `system:file:quarantine` audit entry and schedules cleanup. Unconfirmed and unscanned files expire 24 hours after the original request. Reconfirmation does not extend this deadline.
+
+On upgrade, retire old instances and let outstanding upload URLs expire. Review rows with `sys_files.biz_type = 'user_avatar'`. Set `status = 'pending_cleanup'` only on uncleaned rows with no `sys_attachments` references. Run `cleanup-expired-exports` and verify `cleaned`. Resolve references through the owning business module first. The API rejects uploads, confirmations and downloads for this retired source.
 
 File Management accepts Word (DOC, DOCX), Excel (XLS, XLSX) and PowerPoint (PPT, PPTX) files. The extension must match the MIME type. Users can download originals they’re authorized to access. Online preview is unavailable for Office files.
 
@@ -19,17 +23,17 @@ File Management accepts Word (DOC, DOCX), Excel (XLS, XLSX) and PowerPoint (PPT,
 
 **Link status** is either **Linked** or **Unlinked**. Any reference counts, including one the current User cannot read. Deleted and expired files leave the list, search results and totals immediately. Their details return 404 even while storage cleanup is still running.
 
-Two files marked **Unlinked** can have different lifetimes. Under [ADR-0016](/en-US/docs/architecture#adr-0016), check the [file source](/en-US/docs/api-and-conventions#files-and-attachments), references and expiry together. A `ready` status confirms the upload without specifying how long the file will be kept.
+Two files marked **Unlinked** can have different lifetimes. Under [ADR-0016](/en-US/docs/architecture#adr-0016), check the [file source](/en-US/docs/api-and-conventions#files-and-attachments), references and expiry together. A `ready` status confirms that all required checks passed without specifying how long the file will be kept.
 
-| Event                            | Standalone upload (`standalone`)                               | Local upload (`general_attachment`)                                          |
-| -------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Confirmed before saving a record | Kept indefinitely and available for download and reuse         | Kept for 24 hours from the upload request. Only the uploader can download it |
-| Cancel or fail to save           | Original and existing links stay intact                        | Existing links stay intact. New uploads keep their original deadline         |
-| Save a record                    | Add a link and keep the original file, uploader and Department | Link the current User's unexpired, unlinked upload and clear its deadline    |
-| Remove the final link            | Unlinked and available for reuse                               | Leaves file management immediately. No new URLs                              |
-| Manual deletion                  | Available only when no links exist anywhere                    | Manage links from the record                                                 |
+| Event                           | Standalone upload (`standalone`)                               | Local upload (`general_attachment`)                                          |
+| ------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Released before saving a record | Kept indefinitely and available for download and reuse         | Kept for 24 hours from the upload request. Only the uploader can download it |
+| Cancel or fail to save          | Original and existing links stay intact                        | Existing links stay intact. New uploads keep their original deadline         |
+| Save a record                   | Add a link and keep the original file, uploader and Department | Link the current User's unexpired, unlinked upload and clear its deadline    |
+| Remove the final link           | Unlinked and available for reuse                               | Leaves file management immediately. No new URLs                              |
+| Manual deletion                 | Available only when no links exist anywhere                    | Manage links from the record                                                 |
 
-`GET /api/files/{id}/download-url` requires `system:file:download`. Standalone files use the original uploader and Department for Data Scope. Linked local attachments require a readable reference. Unconfirmed, expired and deleted files cannot receive new links. Existing signed URLs retain their original expiration. Permanent legacy files and avatars retain their Data Scope rules. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
+`GET /api/files/{id}/download-url` requires `system:file:download`. Standalone files use the original uploader and Department for Data Scope. Linked local attachments require a readable reference. Unconfirmed, expired and deleted files cannot receive new links. Existing signed URLs retain their original expiration. Permanent legacy files retain their Data Scope rules. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
 
 The generic file endpoint never issues links for exports (`export_artifact`) or import error reports (`import_error_report`). Only the initiating User can download them through the module's own endpoint with its export or import Permission. No file management Permission is required.
 
@@ -54,7 +58,7 @@ pnpm db:seed
 pnpm dev
 ```
 
-Sign in at `APP_URL`, which defaults to `http://localhost:3000`. Both the browser and API need access to `S3_ENDPOINT`. The local `rustfs-init` service configures CORS for the origin of `APP_URL`. If the address changes, rerun `pnpm infra:up` to update the rules and keep existing objects.
+The API uses `S3_ENDPOINT` for private storage. Browser PUT, download and preview URLs use `S3_PUBLIC_ENDPOINT` when configured, otherwise `S3_ENDPOINT`. Preserve the signed Host, path and query at the proxy. Bucket CORS must allow `PUT` and `GET` from `APP_URL` with `Content-Type` and `If-None-Match`. Rerun `pnpm infra:up` after changing the local origin.
 
 ### Grant record and file permissions separately
 
@@ -108,7 +112,7 @@ const fields = {
 
 Use the same `fields` in the API entity definition and the Admin form. Set `allowFileSelection` to `false` or omit it for local uploads only. Omit `queryCandidates` for that field. The server rejects candidate queries and new standalone links to it. The same count, extension, size and ordering rules apply to local, selected and saved files.
 
-Protect the candidate endpoint with `runtime.protect({ permission: FILE_SELECTION_PERMISSIONS })`. `GET /api/attachment-examples/{field}/candidates` checks create permission and the User’s Department for new records. When editing, include `recordNo` to check update permission and record scope. `listFileCandidates` filters by file Data Scope, source, availability and field rules before pagination. Use `keyword`, `fileType`, `page` and `pageSize` to search the eligible set. Already linked standalone files remain selectable. IDs distinguish identical names. Temporary uploads, legacy files, avatars, exports and import reports never appear in the picker.
+Protect the candidate endpoint with `runtime.protect({ permission: FILE_SELECTION_PERMISSIONS })`. `GET /api/attachment-examples/{field}/candidates` checks create permission and the User’s Department for new records. When editing, include `recordNo` to check update permission and record scope. `listFileCandidates` filters by file Data Scope, source, availability and field rules before pagination. Use `keyword`, `fileType`, `page` and `pageSize` to search the eligible set. Already linked standalone files remain selectable. IDs distinguish identical names. Temporary uploads, legacy files, exports and import reports never appear in the picker.
 
 Use `apps/api/src/modules/attachment-examples/definition.ts` as a template. Declare a stable `entityType`, `fields`, four record Permissions and a static `detailPath`. Check the action through `runtime.protect` and scope record queries through `inScope`, which calls `withDataScope`.
 
@@ -372,6 +376,6 @@ If storage is unconfigured or uploading the report fails, both `errorReportFileI
 
 ## Retention
 
-`cleanup-expired-exports` runs daily at 03:00 UTC. Explicit `retentionDays` takes priority over `sys.export.retentionDays`, which defaults to seven days. Export retention does not change attachment deadlines. The job removes expired exports, import reports, pending uploads and temporary attachments, including local files that lost their final link. It also removes standalone files explicitly marked for deletion. It rechecks expiration and all references under lock before deletion. Existing permanent attachments remain intact.
+`cleanup-expired-exports` runs daily at 03:00 UTC. Explicit `retentionDays` takes priority over `sys.export.retentionDays`, which defaults to seven days. Export retention does not change attachment deadlines. The job removes expired exports, import reports, pending uploads and temporary attachments, including local files that lost their final link. It also removes standalone files explicitly marked for deletion. It rechecks expiration and references under lock, commits `pending_cleanup` and releases locks before bulk deletion. Errors include structured logs and failure counts. Existing permanent attachments remain intact.
 
 The job marks a file as `cleaned` only after the store confirms deletion or absence. Failed items remain eligible for retry. The associated Export Job becomes `expired` after successful cleanup. Job Logs report scanned, skipped, cleaned and failed counts. `{"dryRun":true}` reports separate counts for scanned, skipped and eligible files. Files with existing links count as skipped. The preview leaves files and their status unchanged.

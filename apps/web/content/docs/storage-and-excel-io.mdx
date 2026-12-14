@@ -12,8 +12,12 @@ status: new
 本地 Compose 启动私有 RustFS 桶。生产环境通过 `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY` 和 `S3_FORCE_PATH_STYLE` 配置兼容 S3 的存储。服务端用 AWS SDK v3 对接。`sys_files` 保存用途、对象路径 `biz_type/YYYY/MM/DD/<uuid>.<ext>`、原名、MIME、字节数、状态、所属部门、上传者和可选的过期时间。
 
 1. `POST /api/files/presign-upload` 校验上传权限、用途、扩展名、MIME 和体积。文件管理传 `bizType: "standalone"`，业务表单本地上传用 `general_attachment`。服务端登记 `pending` 并签发 5 分钟有效的上传地址。
-2. 浏览器直接向私有桶发起 `PUT`。
-3. `POST /api/files/{id}/confirm` 核对对象和字节数，独立文件还要核对存储的 MIME。确认成功后状态为 `ready`，并记录 **Audit Log**。两种来源未确认的上传都从申请时起计 24 小时，逾期不能确认。重复确认不改变期限或恢复已删除文件。
+2. 浏览器将文件原样 `PUT` 到签名地址，带上返回的 `Content-Type` 和 `If-None-Match: *`。浏览器自动生成 `Content-Length`，必须与申请字节数相同。存储需支持条件写入，防止在确认或检查后覆盖原件。
+3. 两种来源都通过 `POST /api/files/{id}/confirm` 核对对象大小、MIME、扩展名和前 64 KiB 的文件签名。文本和 CSV 检查 UTF-8 文本特征，旧版 Office 识别共用的复合文档签名。类型或大小不符会拒绝确认并标记 `pending_cleanup`。
+
+默认校验通过即为 `ready`。在所有 API 和 Worker 上配置相同的内网 `CLAMAV_HOST` 和 `CLAMAV_PORT`（默认 3310）后，确认返回 `pending_scan`。Worker 通过 `file-scans` 队列将文件流发送到 clamd。上传者可用 `GET /api/files/{id}/upload-status` 查询。只有扫描通过才能下载、预览和关联。扫描出错时保留隔离，队列最多尝试 3 次。检出后状态改为 `quarantined`，写入 `system:file:quarantine` 审计并等待清理。未确认或待扫描的文件保留原申请起 24 小时的期限，重复确认不延长。
+
+升级时停用旧版本，等旧上传链接过期后，核对 `sys_files.biz_type = 'user_avatar'` 的历史记录。仅将没有 `sys_attachments` 引用且尚未清理的记录更新为 `status = 'pending_cleanup'`，运行 `cleanup-expired-exports` 并核实状态为 `cleaned`。有引用的记录先由所属业务解除引用。新 API 拒绝此来源的上传、确认和下载。
 
 文件管理支持上传 Word（DOC、DOCX）、Excel（XLS、XLSX）和 PowerPoint（PPT、PPTX）原件。扩展名必须与 MIME 类型匹配。Office 文档可按权限下载，不提供在线预览。
 
@@ -21,17 +25,17 @@ status: new
 
 「关联状态」只有「已关联」和「未关联」，取决于是否存在业务引用，包括当前用户无权查看的引用。删除或到期后，文件立即从列表、搜索结果和总数中移除，详情返回 404。后台回收原件的进度不影响这些结果。
 
-同样显示「未关联」的两份文件，留存规则可能不同。按 [ADR-0016](/docs/architecture#adr-0016)，先看[文件来源](/docs/api-and-conventions#文件与附件)，再看引用和到期时间。`ready` 表示上传已确认，不能据此判断文件会保留多久。
+同样显示「未关联」的两份文件，留存规则可能不同。按 [ADR-0016](/docs/architecture#adr-0016)，先看[文件来源](/docs/api-and-conventions#文件与附件)，再看引用和到期时间。`ready` 表示上传已通过所有已启用的检查，不能据此判断文件会保留多久。
 
 | 阶段                   | 独立上传 `standalone`        | 表单本地上传 `general_attachment`              |
 | ---------------------- | ---------------------------- | ---------------------------------------------- |
-| 确认成功，尚未保存记录 | 长期保留，可下载和复用       | 从申请时起暂存 24 小时，仅上传者可申请下载     |
+| 检查通过，尚未保存记录 | 长期保留，可下载和复用       | 从申请时起暂存 24 小时，仅上传者可申请下载     |
 | 取消编辑或保存失败     | 原件与已有引用不变           | 原引用不变，新上传仍按原期限暂存               |
 | 业务保存               | 新增引用，原件和上传归属不变 | 绑定本人未过期、未关联的暂存附件，解除暂存期限 |
 | 解除最后引用           | 恢复「未关联」，可再次选择   | 立即退出文件管理，停止签发新链接               |
 | 手动删除               | 全局无引用时可确认删除       | 从原业务记录维护关联                           |
 
-`GET /api/files/{id}/download-url` 需要 `system:file:download`。独立文件按原上传者和所属部门检查 **Data Scope**，已绑定的本地附件要求至少一个可读引用。未确认、已到期或已删除的文件不能取得新链接。已签发的短期链接保留原有效期。历史永久附件和头像沿用原数据范围。签名下载使用 `content-disposition` 和 RFC 5987 文件名。
+`GET /api/files/{id}/download-url` 需要 `system:file:download`。独立文件按原上传者和所属部门检查 **Data Scope**，已绑定的本地附件要求至少一个可读引用。未确认、已到期或已删除的文件不能取得新链接。已签发的短期链接保留原有效期。历史永久附件沿用原数据范围。签名下载使用 `content-disposition` 和 RFC 5987 文件名。
 
 通用文件接口不为导出文件（`export_artifact`）和导入错误报告（`import_error_report`）签发链接。这两类文件只能由发起人凭对应模块的导出或导入权限从业务入口下载，无需文件管理权限。
 
@@ -56,7 +60,7 @@ pnpm db:seed
 pnpm dev
 ```
 
-从 `APP_URL` 登录后台，默认是 `http://localhost:3000`。浏览器和 API 都要能访问 `S3_ENDPOINT`。本地 `rustfs-init` 为 `APP_URL` 的来源配置跨域规则。改地址后重新运行 `pnpm infra:up` 会更新规则并保留对象。
+API 从 `S3_ENDPOINT` 访问私有桶。浏览器上传、下载和预览使用 `S3_PUBLIC_ENDPOINT` 签名，缺省使用 `S3_ENDPOINT`。反向代理保留签名的 Host、路径和查询参数。桶的 CORS 允许 `APP_URL` 来源的 `PUT`、`GET` 和请求头 `Content-Type`、`If-None-Match`。本地更改地址后重新运行 `pnpm infra:up`。
 
 ### 分开授予业务权限和文件权限
 
@@ -110,7 +114,7 @@ const fields = {
 
 将同一份 `fields` 交给 API 实体定义和 Admin 表单。设为 `false` 或省略该选项时，不传 `queryCandidates`，服务端也拒绝查询候选和新增独立引用。两种来源和已保存文件共用数量、扩展名、大小及排序规则。
 
-用 `runtime.protect({ permission: FILE_SELECTION_PERMISSIONS })` 保护候选接口。`GET /api/attachment-examples/{field}/candidates` 在新建时验证创建权限和所属部门，编辑时传 `recordNo` 校验修改权限及目标记录范围。服务端用 `listFileCandidates` 按文件数据范围、来源、可用性和字段规则过滤，再按 `keyword`、`fileType`、`page`、`pageSize` 返回结果和总数。已被使用的独立文件仍可选，同名原件以 ID 区分。表单暂存、历史永久文件、头像和导入导出产物均不进入选择器。
+用 `runtime.protect({ permission: FILE_SELECTION_PERMISSIONS })` 保护候选接口。`GET /api/attachment-examples/{field}/candidates` 在新建时验证创建权限和所属部门，编辑时传 `recordNo` 校验修改权限及目标记录范围。服务端用 `listFileCandidates` 按文件数据范围、来源、可用性和字段规则过滤，再按 `keyword`、`fileType`、`page`、`pageSize` 返回结果和总数。已被使用的独立文件仍可选，同名原件以 ID 区分。表单暂存、历史永久文件和导入导出产物均不进入选择器。
 
 以 `apps/api/src/modules/attachment-examples/definition.ts` 为模板。声明稳定的 `entityType`、`fields`、四个业务权限和静态 `detailPath`。用 `runtime.protect` 校验操作权限，用 `inScope` 包装 `withDataScope` 限定目标记录。
 
@@ -381,6 +385,6 @@ pnpm check
 
 - **导出留存设置**。管理员可在「系统设置 → 数据留存」调整 `sys.export.retentionDays`。保存的值用于新生成的 **Export Job** 过期时间与定时清理扫描窗口。缺少覆盖值时使用注册表默认的 7 天。
 - **每日内置定时任务** `cleanup-expired-exports` 默认启用，每日 03:00 UTC 执行。任务参数 `retentionDays` 可覆盖导出留存设置。
-  - 扫描已过期的 **Export Job** 产物、导入错误报告、超期未确认的上传、暂存到期或已解除最后引用的普通附件，以及已受理删除的独立文件。删除前会在锁内复查到期条件及全部引用。导出留存天数不影响附件期限。永久附件不会因缺少关联被清理。
+  - 扫描已过期的 **Export Job** 产物、导入错误报告、超期未确认的上传、暂存到期或已解除最后引用的普通附件，以及已受理删除的独立文件。锁内复查到期条件及全部引用，提交 `pending_cleanup` 后释放行锁，再向存储批量删除。删除异常会记录结构化错误和失败数。导出留存天数不影响附件期限。永久附件不会因缺少关联被清理。
   - 逐项核对批量删除结果。只对已删除或已确认不存在的对象标记 `cleaned`。失败项留待下次任务重试，对应的导出任务在清理成功后标记为 `expired`。
   - 「系统监控 → 任务日志」记录扫描、跳过、成功和失败数量。`{"dryRun": true}` 分别列出扫描、跳过和待清理数量。仍有引用的文件计入跳过。预演不会删除对象或变更文件状态。

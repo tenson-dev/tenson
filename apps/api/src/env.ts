@@ -123,8 +123,17 @@ const cryptoEnvFields = {
     .default(""),
 };
 
+const scanEnvFields = {
+  CLAMAV_HOST: z.preprocess(emptyStringToUndefined, z.string().trim().min(1).optional()),
+  CLAMAV_PORT: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).max(65535).default(3310),
+  ),
+};
+
 const storageEnvFields = {
   S3_ENDPOINT: z.url(),
+  S3_PUBLIC_ENDPOINT: z.preprocess(emptyStringToUndefined, httpUrlSchema.optional()),
   S3_REGION: z.string().min(1),
   S3_BUCKET: z.string().min(1),
   S3_ACCESS_KEY: z.string().min(1),
@@ -282,10 +291,16 @@ export const workerEnvSchema = z
     ...mailEnvFields,
     ...optionalWorkerCryptoEnvFields,
     ...workerStorageConnection.shape,
+    ...scanEnvFields,
+    S3_PUBLIC_ENDPOINT: storageEnvFields.S3_PUBLIC_ENDPOINT,
     S3_FORCE_PATH_STYLE: storageEnvFields.S3_FORCE_PATH_STYLE,
   })
   .superRefine((data, ctx) => {
-    if (storageKeys.some((key) => data[key] !== undefined)) {
+    if (
+      data.CLAMAV_HOST ||
+      data.S3_PUBLIC_ENDPOINT ||
+      storageKeys.some((key) => data[key] !== undefined)
+    ) {
       for (const key of storageKeys) {
         if (!data[key]) {
           ctx.addIssue({
@@ -353,6 +368,7 @@ export const envSchema = z
     ...authCoreEnvFields,
     ...cryptoEnvFields,
     ...storageEnvFields,
+    ...scanEnvFields,
     ...mailEnvFields,
   })
   .superRefine((data, ctx) => {
@@ -418,6 +434,7 @@ function buildFieldCryptoKeyRingFromEnv(data: CryptoEnv): FieldCryptoKeyRing {
 function buildObjectStorageConfigFromEnv(data: StorageEnv): ObjectStorageConfig {
   return {
     endpoint: data.S3_ENDPOINT,
+    publicEndpoint: data.S3_PUBLIC_ENDPOINT,
     region: data.S3_REGION,
     bucket: data.S3_BUCKET,
     accessKey: data.S3_ACCESS_KEY,

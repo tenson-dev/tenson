@@ -109,7 +109,7 @@ pnpm db:seed
 pnpm dev
 ```
 
-`pnpm infra:up` creates a private local RustFS bucket and configures CORS for presigned uploads (`PUT`) and previews (`GET`) from the `APP_URL` origin. Both the browser and the API must be able to reach `S3_ENDPOINT`. After changing the admin URL, rerun `pnpm infra:up` to replace the local bucket's CORS rules while keeping its objects.
+`pnpm infra:up` creates a private local RustFS bucket and configures CORS for presigned uploads (`PUT`) and previews (`GET`) from the `APP_URL` origin. The API uses `S3_ENDPOINT`. Browser URLs use `S3_PUBLIC_ENDPOINT` when set and `S3_ENDPOINT` otherwise. After changing the admin URL, rerun `pnpm infra:up` to replace the local bucket's CORS rules while keeping its objects.
 
 After signing in, open **Record attachments example** (`/examples/attachments`) from `/components`. Search for the record number in `/system/files`. See the [attachment guide](./apps/web/content/docs/storage-and-excel-io.en-US.mdx#run-the-attachment-example) for field rules, permissions, transactional saves and cleanup checks.
 
@@ -212,7 +212,7 @@ Create a production `.env` at the repository root and point `APP_DOMAIN` at the 
 | `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY` | Separate random 64-character hexadecimal values for field encryption and blind indexes.                                                                                        |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY`          | Production credentials for object storage.                                                                                                                                     |
 
-Direct uploads, previews and signed downloads use URLs generated from `S3_ENDPOINT`. These features require an HTTPS endpoint reachable by both the API and the browser. The bundled RustFS endpoint, `http://rustfs:9000`, is reachable only on the Compose network. For cross-origin uploads and previews, configure object storage to allow `PUT` and `GET` requests from the `APP_URL` origin.
+The bundled RustFS endpoint `http://rustfs:9000` is private to Compose. Set `S3_PUBLIC_ENDPOINT` to a browser-accessible HTTPS endpoint and preserve the signed host, path and query at the proxy. Bucket CORS must allow `PUT` and `GET` from `APP_URL` with `Content-Type` and `If-None-Match`. Set `CLAMAV_HOST` and `CLAMAV_PORT` (default 3310) on the API and Worker to enable asynchronous scans. Before upgrading, review [validation, scanning and legacy cleanup](apps/web/content/docs/storage-and-excel-io.en-US.mdx).
 
 ### 2. Build images and migrate the database
 

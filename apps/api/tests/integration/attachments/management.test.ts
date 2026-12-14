@@ -5,7 +5,7 @@ import { describe, expect } from "vitest";
 
 import { filePreviewUrlResponseSchema } from "../../../src/modules/storage/schema";
 import { attachmentTest as it, records } from "../../support/attachments";
-import { uploadAttachment as upload } from "../../support/file-upload";
+import { uploadAttachment as upload, zipSample } from "../../support/file-upload";
 import type { TestSession } from "../../support/harness";
 
 describe("File management queries and references", () => {
@@ -43,7 +43,7 @@ describe("File management queries and references", () => {
     expect(await (await fetch(previewUrl)).text()).toBe("001,hello");
     expect((await admin.json(`/api/files/${id}`, "DELETE")).status).toBe(202);
     expect((await admin.request(path)).status).toBe(404);
-    const zip = await upload(admin, "zip", "archive.zip", {
+    const zip = await upload(admin, zipSample, "archive.zip", {
       mimeType: "application/zip",
       bizType: "standalone",
     });
@@ -336,7 +336,6 @@ describe("File management queries and references", () => {
         { ...file, objectKey: "permanent", expiresAt: null },
         { ...file, objectKey: "pending", status: FILE_STATUSES.PENDING },
         { ...file, objectKey: "cleaned", status: FILE_STATUSES.CLEANED },
-        { ...file, objectKey: "avatar", expiresAt: null, bizType: FILE_BIZ_TYPES.USER_AVATAR },
         { ...file, objectKey: "export", expiresAt: null, bizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT },
         {
           ...file,
@@ -505,7 +504,9 @@ describe("File management queries and references", () => {
     const first = await upload(admin, "first", "first.v2.TXT");
     const last = await upload(admin, "last", "last.txt");
     const next = await upload(admin, "next", "next.txt");
-    const pdf = await upload(admin, "pdf", "other.pdf", { mimeType: "application/pdf" });
+    const pdf = await upload(admin, "%PDF-1.7\n%%EOF", "other.pdf", {
+      mimeType: "application/pdf",
+    });
     const temporary = await upload(admin, "draft", "RANGE_08.txt");
     const saved = await admin.json(records, "POST", {
       recordNo: "RANGE_08",
