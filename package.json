@@ -68,6 +68,7 @@
     "oxfmt": "0.81.0",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
+    "remark": "catalog:",
     "tsx": "catalog:",
     "turbo": "^2.11.13",
     "typescript": "catalog:",

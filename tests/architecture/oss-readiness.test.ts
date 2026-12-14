@@ -1,6 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, globSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -334,5 +335,86 @@ describe("Open-source baseline and repository hygiene", () => {
     expect(() =>
       validateReleaseMetadata({ tag: "v0.4.0", packageVersion: "0.4.0", changelog }),
     ).toThrow(/missing a non-empty section/u);
+
+    // Markdown AST heading parsing must ignore `## [...]` lines inside fenced code blocks,
+    // both when rejecting a missing real version section and when preserving fences + trailing
+    // entries inside a real version section up to the next real top-level version heading.
+    const fencedOnlyChangelog = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "```markdown",
+      "## [0.1.0] - 2026-12-14",
+      "",
+      "- Example inside fence only.",
+      "```",
+      "",
+    ].join("\n");
+
+    const realWithFencedNextChangelog = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "- Pending work.",
+      "",
+      "## [0.1.0] - 2026-12-14",
+      "",
+      "### Added",
+      "",
+      "- Example snippet:",
+      "",
+      "```markdown",
+      "## [0.2.0] - 2026-12-20",
+      "",
+      "- Fake heading inside fenced code block.",
+      "```",
+      "",
+      "- Real trailing entry after fence.",
+      "",
+      "## [0.2.0] - 2026-12-20",
+      "",
+      "- Next real release.",
+      "",
+    ].join("\n");
+
+    const tempDir = mkdtempSync(join(tmpdir(), "validate-release-cli-"));
+    try {
+      writeFileSync(join(tempDir, "package.json"), JSON.stringify({ version: "0.1.0" }), "utf8");
+
+      writeFileSync(join(tempDir, "CHANGELOG.md"), fencedOnlyChangelog, "utf8");
+      const missingRun = spawnSync(
+        process.execPath,
+        [resolve(repoRoot, "tooling/validate-release.ts")],
+        {
+          cwd: repoRoot,
+          env: { ...process.env, RELEASE_ROOT: tempDir, REF_NAME: "v0.1.0" },
+          encoding: "utf8",
+        },
+      );
+      expect(missingRun.status).toBe(1);
+      expect(missingRun.stderr).toMatch(/missing a non-empty section for \[0\.1\.0\]/u);
+
+      writeFileSync(join(tempDir, "CHANGELOG.md"), realWithFencedNextChangelog, "utf8");
+      const validRun = spawnSync(
+        process.execPath,
+        [resolve(repoRoot, "tooling/validate-release.ts")],
+        {
+          cwd: repoRoot,
+          env: { ...process.env, RELEASE_ROOT: tempDir, REF_NAME: "v0.1.0" },
+          encoding: "utf8",
+        },
+      );
+      expect(validRun.status).toBe(0);
+      const writtenNotes = readFileSync(join(tempDir, "release-notes.md"), "utf8");
+      expect(writtenNotes).toContain(
+        "```markdown\n## [0.2.0] - 2026-12-20\n\n- Fake heading inside fenced code block.\n```",
+      );
+      expect(writtenNotes).toContain("- Real trailing entry after fence.");
+      expect(writtenNotes).not.toContain("- Next real release.");
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

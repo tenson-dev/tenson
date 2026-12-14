@@ -1,6 +1,8 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { remark } from "remark";
+
 // Strict SemVer 2.0.0 core + optional prerelease (without "+build" metadata so Git tags,
 // package.json versions, and OCI/GHCR container tags share a single valid identifier).
 export const STRICT_SEMVER_RE =
@@ -22,8 +24,70 @@ export interface ReleaseValidationResult {
   notes: string;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+interface MdastNode {
+  type: string;
+  depth?: number;
+  children?: MdastNode[];
+  position?: {
+    start?: { offset?: number };
+    end?: { offset?: number };
+  };
+}
+
+const changelogParser = remark();
+const VERSION_HEADING_BRACKET_RE = /^##\s+\[([^\]]+)\]/u;
+
+function extractVersionHeadingLabel(node: MdastNode, changelog: string): string | null {
+  if (node.type !== "heading" || node.depth !== 2) {
+    return null;
+  }
+  const start = node.position?.start?.offset;
+  const end = node.position?.end?.offset;
+  if (typeof start !== "number" || typeof end !== "number") {
+    return null;
+  }
+  const rawHeading = changelog.slice(start, end).trim();
+  const match = VERSION_HEADING_BRACKET_RE.exec(rawHeading);
+  return match?.[1] ?? null;
+}
+
+function extractChangelogSection(changelog: string, version: string): string | null {
+  const tree = changelogParser.parse(changelog) as unknown as MdastNode;
+  const blocks = tree.children ?? [];
+
+  let targetIndex = -1;
+  for (let i = 0; i < blocks.length; i += 1) {
+    if (extractVersionHeadingLabel(blocks[i]!, changelog) === version) {
+      targetIndex = i;
+      break;
+    }
+  }
+  if (targetIndex === -1) {
+    return null;
+  }
+
+  const targetEndOffset = blocks[targetIndex]?.position?.end?.offset;
+  if (typeof targetEndOffset !== "number") {
+    return null;
+  }
+
+  let nextSectionStartOffset = changelog.length;
+  for (let i = targetIndex + 1; i < blocks.length; i += 1) {
+    const candidate = blocks[i]!;
+    if (
+      (candidate.type === "heading" && candidate.depth === 1) ||
+      extractVersionHeadingLabel(candidate, changelog) !== null
+    ) {
+      const start = candidate.position?.start?.offset;
+      if (typeof start === "number") {
+        nextSectionStartOffset = start;
+        break;
+      }
+    }
+  }
+
+  const notes = changelog.slice(targetEndOffset, nextSectionStartOffset).trim();
+  return notes.length > 0 ? notes : null;
 }
 
 export function validateReleaseMetadata(input: ReleaseValidationInput): ReleaseValidationResult {
@@ -39,12 +103,7 @@ export function validateReleaseMetadata(input: ReleaseValidationInput): ReleaseV
     throw new Error(`Tag version ${version} does not match package.json version ${packageVersion}`);
   }
 
-  const sectionRe = new RegExp(
-    `^## \\[${escapeRegExp(version)}\\][^\\n]*\\n([\\s\\S]*?)(?=^## \\[|(?![\\s\\S]))`,
-    "mu",
-  );
-  const match = sectionRe.exec(changelog);
-  const notes = match?.[1]?.trim();
+  const notes = extractChangelogSection(changelog, version);
   if (!notes) {
     throw new Error(`CHANGELOG.md is missing a non-empty section for [${version}]`);
   }

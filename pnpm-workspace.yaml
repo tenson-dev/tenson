@@ -45,6 +45,7 @@ catalog:
   vitest: ^5.1.2
   happy-dom: ^21.0.4
   esbuild: ^0.28.2
+  remark: ^15.0.1
 
 overrides:
   browserslist: ">=4.28.7"
