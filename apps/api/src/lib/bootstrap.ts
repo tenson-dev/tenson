@@ -12,11 +12,8 @@ import {
 import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 
-import type { MailAlertEnv } from "../env";
 import type { JobsModule } from "../modules/jobs";
-import { createJobFailureAlertHandlerFromEnv } from "../modules/jobs/alerts";
-import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
-import type { SettingsReader } from "../modules/settings/reader";
+import type { JobFinalFailureCallback, ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
 import { createSlowQueryHandler, logger } from "./observability";
 import { createRedisClient } from "./redis";
 
@@ -89,8 +86,7 @@ export function createBackingStores(config: {
  */
 export async function reconcileAndStartWorker(
   jobsModule: JobsModule,
-  env: MailAlertEnv,
-  settings: SettingsReader,
+  onFinalFailure: JobFinalFailureCallback,
   options?: { logPrefix?: string },
 ): Promise<ScheduledJobsWorkerHandle> {
   const logPrefix = options?.logPrefix ?? "[jobs]";
@@ -112,7 +108,7 @@ export async function reconcileAndStartWorker(
   }
 
   const workerHandle = jobsModule.startWorker({
-    onFinalFailure: createJobFailureAlertHandlerFromEnv(env, settings),
+    onFinalFailure,
   });
   await workerHandle.waitUntilReady();
   return workerHandle;

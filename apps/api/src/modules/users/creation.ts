@@ -90,6 +90,7 @@ export function createUserCreation(authz: AuthzService, fieldCryptoKeyRing: Fiel
     inputs: readonly UserCreationInput[],
     actor: AuthzSnapshot,
     options: {
+      bulk?: boolean;
       authorize?: (tx: DatabaseTransaction) => Promise<AuthzSnapshot>;
       onConflict: (tx: DatabaseTransaction) => Promise<never>;
       audit: (users: readonly CreatedUser[]) => AuditDiffCapture;
@@ -107,12 +108,14 @@ export function createUserCreation(authz: AuthzService, fieldCryptoKeyRing: Fiel
           email: input.email.trim().toLowerCase(),
           password: input.password,
           banned: input.banned,
+          mustChangePassword: input.mustChangePassword,
           deptId: input.deptId,
           createdBy: actor.userId,
           phoneEncrypted: sealed.encrypted,
           phoneHash: sealed.hash,
         };
       }),
+      options.bulk ?? false,
     );
 
     return authz.withTransaction(

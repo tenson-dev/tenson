@@ -1,4 +1,11 @@
 export default {
+  requiredPasswordTitle: "Change your password to continue",
+  requiredStopImpersonation:
+    "A password change is required. End impersonation to restore your own session.",
+  requiredPasswordDescription: "Update your current password to access the Admin workspace.",
+  forcedSignOut: "Sign out",
+  forcedSignOutFailed: "Could not sign out.",
+
   loginTitle: "Sign in to Admin",
   loginDescription: "Use the username and password assigned by your administrator.",
   username: "Username",

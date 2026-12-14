@@ -143,6 +143,14 @@ DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compo
 
 認証は Caddy の同一オリジンプロキシを経由します。`APP_URL` に外部の HTTPS アドレスを設定すると API が `__Host-sid` を発行します。追加のオリジンは `TRUSTED_ORIGINS` にカンマ区切りで指定し、`TRUSTED_PROXIES` にプロキシのネットワークを指定します。Turnstile は API コンテナに `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY`、`TURNSTILE_SITE_KEY` を設定します。管理画面は `GET /api/auth-config` でサイトキーを取得します。
 
+ALTCHA をセルフホストするには、`CAPTCHA_PROVIDER=altcha` と、32 文字以上の独立した高エントロピーの `ALTCHA_HMAC_KEY` を設定します。
+
+独立した Worker は常にメールキューを処理します。ジョブの通知に `AUTH_SECRET` と `APP_URL` は不要です。メールでパスワードを再設定する場合は、キューを処理するすべての Worker に API と同じ `AUTH_SECRET` と公開 `APP_URL` を設定してください。どちらかが未設定の Worker では、受け取った再設定メールの配信は失敗として記録されます。終了時には最後の失敗通知をキューに登録できるよう、スケジュールジョブの完了を待ってからメール Worker を停止します。
+
+別のブラウザークライアントには `CORS_ALLOWED_ORIGINS=https://client.example.com` を指定します。複数のオリジンはカンマで区切り、スキーム、ホスト、任意のポートだけを記述します。オブジェクトストレージの CORS は別途設定します。
+
+Redis のハッシュタグ付きキーに移行する際は、新規投入を停止し、旧キューと処理中のリクエストが完了してから API と Worker を同時に切り替えます。新しいプレフィックスでは従来のジョブ、冪等性の記録、レート制限のカウンターは参照されません。
+
 全体の言語とタイムゾーンは **システム設定 → 基本設定** で変更します。`APP_DEFAULT_LOCALE` と `APP_DEFAULT_TIMEZONE` は廃止されました。空のデータベースでは `zh-CN` と `Asia/Shanghai` が初期値です。変更は[個人設定の解決](/ja-JP/docs/auth-and-sessions#個人設定)、バックグラウンド処理、アラートにすぐ反映されます。Cron は UTC で動作します。
 
 構成を検証して移行し、サービスを起動します（既存 `0024` からの無停止移行では事前に `DB_MIGRATION_PHASE=expand`、旧レプリカ終了後に `DB_MIGRATION_PHASE=contract` を指定します）。

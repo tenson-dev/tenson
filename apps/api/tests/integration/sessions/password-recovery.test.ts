@@ -35,6 +35,8 @@ function resetToken(mail: MailMessage) {
 
 describe("邮件重置密码", () => {
   const messages: MailMessage[] = [];
+  const failures = new Map<string, "retry" | "dead-letter">();
+  const attempted: MailMessage[] = [];
   let harness: ApiTestHarness;
 
   beforeAll(async () => {
@@ -45,6 +47,12 @@ describe("邮件重置密码", () => {
         provider: "smtp",
         degraded: false,
         async sendMail(message: MailMessage) {
+          attempted.push(message);
+          const [email] = message.to;
+          const failure = email && failures.get(email);
+          if (email && failure === "retry") failures.delete(email);
+          if (failure)
+            return { delivered: false, provider: "smtp", degraded: failure === "dead-letter" };
           messages.push(message);
           return { delivered: true, provider: "smtp", degraded: false };
         },
@@ -106,6 +114,13 @@ describe("邮件重置密码", () => {
     const token = resetToken(messages[1]!);
     expect(token).not.toBe(oldToken);
 
+    await waitForCondition(async () => {
+      const rows = await harness.db
+        .select({ id: schema.sysPasswordResetTokens.id })
+        .from(schema.sysPasswordResetTokens)
+        .where(eq(schema.sysPasswordResetTokens.userId, userId));
+      return rows.length === 1;
+    });
     const tokens = await harness.db
       .select({
         hash: schema.sysPasswordResetTokens.tokenHash,
@@ -176,6 +191,72 @@ describe("邮件重置密码", () => {
       request: { token: REDACTED_VALUE, newPassword: REDACTED_VALUE },
       meta: { allSessionsRevoked: true },
     });
+  });
+
+  it("clears the User's login lock only after a successful email password reset", async () => {
+    const username = "locked_recovery";
+    const email = "locked_recovery@example.com";
+    const password = "Original123!";
+    const newPassword = "Recovered123!";
+    await harness.createUser({ username, email, name: "Locked User", password });
+    const anonymous = createTestSession(harness.app);
+    const signIn = (value: string) =>
+      anonymous.json("/api/auth/sign-in", "POST", { username, password: value });
+    for (let i = 0; i < 5; i++) expect((await signIn("Wrong123!")).status).toBe(401);
+    expect((await signIn(password)).status).toBe(429);
+
+    expect((await anonymous.json("/api/auth/forgot-password", "POST", { email })).status).toBe(200);
+    const delivered = () => messages.find((message) => message.to.includes(email));
+    await waitForCondition(() => Boolean(delivered()));
+    const reset = (token: string) =>
+      anonymous.json("/api/auth/reset-password", "POST", { token, newPassword });
+    expect((await reset("invalid")).status).toBe(400);
+    expect((await signIn(password)).status).toBe(429);
+    expect((await reset(resetToken(delivered()!))).status).toBe(200);
+    expect((await signIn(newPassword)).status).toBe(200);
+  });
+
+  it("retries transient delivery failures and keeps the last delivered link after a terminal failure", async () => {
+    const email = "mail_retry@example.com";
+    const { id } = await harness.createUser({
+      username: "mail_retry",
+      name: "Mail retry",
+      email,
+      password: "Original123!",
+    });
+    const anonymous = createTestSession(harness.app);
+    const request = () => anonymous.json("/api/auth/forgot-password", "POST", { email });
+    const sent = () => messages.filter((message) => message.to.includes(email));
+    const attempts = () => attempted.filter((message) => message.to.includes(email));
+    const tokens = () =>
+      harness.db
+        .select()
+        .from(schema.sysPasswordResetTokens)
+        .where(eq(schema.sysPasswordResetTokens.userId, id));
+
+    expect((await request()).status).toBe(200);
+    await waitForCondition(() => sent().length === 1);
+
+    failures.set(email, "retry");
+    expect((await request()).status).toBe(200);
+    await waitForCondition(() => attempts().length === 2);
+    expect(await tokens()).toHaveLength(2);
+    expect(sent()).toHaveLength(1);
+    await waitForCondition(() => sent().length === 2);
+    expect(attempts()).toHaveLength(3);
+    expect(resetToken(attempts()[1]!)).toBe(resetToken(attempts()[2]!));
+    await waitForCondition(async () => (await tokens()).length === 1);
+
+    failures.set(email, "dead-letter");
+    expect((await request()).status).toBe(200);
+    await waitForCondition(() => attempts().length === 4);
+    expect(sent()).toHaveLength(2);
+    const recovered = await anonymous.json("/api/auth/reset-password", "POST", {
+      token: resetToken(sent()[1]!),
+      newPassword: "Recovered456!",
+    });
+    expect(recovered.status).toBe(200);
+    expect(await tokens()).toHaveLength(0);
   });
 
   it("uses each request's Locale and Time Zone for reset mail", async () => {

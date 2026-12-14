@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { logger } from "../../../src/lib/observability";
 import { createRedisJsonCache } from "../../../src/lib/redis";
+import type { GenerationCommands } from "../../../src/lib/redis-cache-generation";
+import { REDIS_CACHE_NAMESPACES } from "../../../src/lib/redis-namespaces";
 
 function createInMemoryRedisStub() {
   const store = new Map<string, { value: string; ttl: number }>();
@@ -110,6 +112,26 @@ describe("createRedisJsonCache", () => {
     }));
     expect(uncached).toEqual({ name: "Missing" });
     expect(store.has("item:unknown")).toBe(false);
+  });
+
+  it("ignores a previous flush generation before SCAN reaches the key but keeps unrelated entries after a write", async () => {
+    const { redis } = createInMemoryRedisStub();
+    const raw = JSON.stringify({ generation: "1", value: "cached" });
+    const readJsonCacheGeneration = vi
+      .fn<GenerationCommands["readJsonCacheGeneration"]>()
+      .mockResolvedValueOnce([raw, "3", "1"])
+      .mockResolvedValueOnce([raw, "4", "1"])
+      .mockResolvedValueOnce([raw, "4", "2"]);
+    const cache = createRedisJsonCache<string>({
+      ...REDIS_CACHE_NAMESPACES.dict,
+      redis: Object.assign(redis, { readJsonCacheGeneration }),
+      defaultTtlSeconds: 60,
+      isValid: (value): value is string => typeof value === "string",
+    });
+
+    expect(await cache.get("status")).toBe("cached");
+    expect(await cache.get("status")).toBe("cached");
+    expect(await cache.get("status")).toBeNull();
   });
 
   it("degrades gracefully to loader on transient Redis read/write errors when failOpenOnRead=true", async () => {

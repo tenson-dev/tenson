@@ -1,4 +1,4 @@
-import { schema, type DbPool } from "@workspace/db";
+import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
 import {
   defaultLocaleSetting,
@@ -19,6 +19,7 @@ import { CONFIG_PUBLIC_SETTINGS_CACHE_ID } from "../../../src/lib/redis-namespac
 import { seedSystem } from "../../../src/lib/seed";
 import { configCacheKey, createConfigValues } from "../../../src/modules/configs/values";
 import { listSettingsResponseSchema } from "../../../src/modules/settings/schema";
+import { spyOnCacheInvalidation } from "../../support/cache-invalidation";
 import {
   createApiTestHarness,
   createTestSession,
@@ -26,6 +27,7 @@ import {
   type TestSession,
   waitForCondition,
 } from "../../support/harness";
+import { pauseDatabaseRead } from "../../support/pause-database-read";
 
 const { privateSettingKey } = vi.hoisted(() => ({ privateSettingKey: "billing.connection" }));
 const secretConfigKey = "smtp.password";
@@ -66,34 +68,6 @@ function isSettingRead(command: unknown, parameters: unknown, key: string) {
     Array.isArray(parameters) &&
     parameters[0] === key
   );
-}
-
-/** Delay delivery of a real cached-setting query result while allowing commits on the same pool. */
-function pauseSettingRead(pool: DbPool, key: string) {
-  const started = Promise.withResolvers<void>();
-  const resume = Promise.withResolvers<void>();
-  let paused = false;
-  const query = pool.query.bind(pool) as (...args: unknown[]) => unknown;
-  const mock = vi.spyOn(pool, "query").mockImplementation((...args: unknown[]) => {
-    const [command, parameters] = args;
-    const result = query(...args);
-    if (!paused && isSettingRead(command, parameters, key)) {
-      paused = true;
-      return Promise.resolve(result).then(async (rows) => {
-        started.resolve();
-        await resume.promise;
-        return rows;
-      });
-    }
-    return result;
-  });
-  return {
-    started: started.promise,
-    release() {
-      resume.resolve();
-      mock.mockRestore();
-    },
-  };
 }
 
 describe("System Setting management and runtime delivery", () => {
@@ -562,12 +536,9 @@ describe("System Setting management and runtime delivery", () => {
       siteName: publicSettingsDefaults.siteName,
     });
 
-    const redis = harness.redis as typeof harness.redis & {
-      invalidateJsonCacheGeneration: () => Promise<number>;
-    };
-    const invalidation = vi
-      .spyOn(redis, "invalidateJsonCacheGeneration")
-      .mockRejectedValueOnce(new Error("Simulated post-commit Redis outage"));
+    const invalidation = spyOnCacheInvalidation(harness.redis).mockRejectedValueOnce(
+      new Error("Simulated post-commit Redis outage"),
+    );
     try {
       expect((await admin.json("/api/configs", "POST", proposed)).status).toBe(500);
       expect(await readItem(key)).toMatchObject({ value: proposed.configValue });
@@ -608,16 +579,13 @@ describe("System Setting management and runtime delivery", () => {
 
       const started = Promise.withResolvers<void>();
       const fail = Promise.withResolvers<void>();
-      const redis = harness.redis as typeof harness.redis & {
-        invalidateJsonCacheGeneration: () => Promise<number>;
-      };
-      const invalidation = vi
-        .spyOn(redis, "invalidateJsonCacheGeneration")
-        .mockImplementationOnce(async () => {
+      const invalidation = spyOnCacheInvalidation(harness.redis).mockImplementationOnce(
+        async () => {
           started.resolve();
           await fail.promise;
           throw new Error("Simulated post-commit Redis outage");
-        });
+        },
+      );
       const save = admin.json(groupPath, "PATCH", { [key]: newName });
       try {
         await Promise.race([started.promise, save]);
@@ -656,11 +624,11 @@ describe("System Setting management and runtime delivery", () => {
       expect((await admin.json(groupPath, "PATCH", { [key]: "Before invalidation" })).status).toBe(
         200,
       );
-      const generations = pauseSettingRead(harness.pool, key);
+      const paused = pauseDatabaseRead(harness.pool, "Before invalidation");
       const reading = anonymous.request(publicPath);
       const after = kind === "save" ? "Saved while reading" : "Edited before refresh";
       try {
-        await generations.started;
+        await paused.waitForRead(reading);
         if (kind === "save") {
           expect((await admin.json(groupPath, "PATCH", { [key]: after })).status).toBe(200);
         } else {
@@ -673,7 +641,7 @@ describe("System Setting management and runtime delivery", () => {
           ).toBe(200);
         }
       } finally {
-        generations.release();
+        paused.release();
         expect(await (await reading).json()).toMatchObject({ siteName: "Before invalidation" });
       }
       expect(
@@ -830,11 +798,11 @@ describe("System Setting management and runtime delivery", () => {
     ).toBe(201);
 
     expect((await admin.json(settingPath, "PATCH", { [key]: 12 })).status).toBe(200);
-    const paused = pauseSettingRead(harness.pool, key);
+    const paused = pauseDatabaseRead(harness.pool, key);
     const pending = anonymous.request(publicPath);
     const min = 20;
     try {
-      await paused.started;
+      await paused.waitForRead(pending);
       expect((await admin.json(settingPath, "PATCH", { [key]: min })).status).toBe(200);
     } finally {
       paused.release();

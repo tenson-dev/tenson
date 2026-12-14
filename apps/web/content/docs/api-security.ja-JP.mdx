@@ -12,14 +12,23 @@ status: updated
 ```text
 Request
  → requestId & secureHeaders
+ → CORS (任意)
  → bodyLimit
+ → checkSessionOrigin
  → authMiddleware (Session, Impersonation, Authorization Snapshot)
+ → blockImpersonation (ルートごと)
  → rateLimitMiddleware
  → requirePermission
  → idempotencyMiddleware
  → auditLog
  → Zod OpenAPI validation & route handler
 ```
+
+## 書き込み元の確認と任意の CORS 設定
+
+管理画面は同一オリジンのプロキシを使います。認証と Cookie セッションの各 API では `GET`、`HEAD`、`OPTIONS` を除き、`Origin` が `APP_URL` または `TRUSTED_ORIGINS` と一致するか確認します。`Origin` がない場合、`Sec-Fetch-Site: same-origin` は許可し、`same-site` と `cross-site` は `403` で拒否します。このヘッダーがない場合や値が `none` の場合は、送信された `Referer` のオリジンを確認します。CLI では 3 つのヘッダーを省略できます。
+
+`CORS_ALLOWED_ORIGINS` が空の場合、CORS は無効です。有効にすると、`/api/*` は登録済みのオリジンのプリフライトに応答し、未登録のクロスオリジン要求を拒否します。Cookie を使うには `TRUSTED_ORIGINS` にも登録します。ブラウザーの Cookie 制限は引き続き適用されます。
 
 ## HTTP レスポンスヘッダー
 

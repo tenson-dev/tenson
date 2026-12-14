@@ -582,10 +582,4 @@ describe("OpenAPI credential authentication", () => {
       ]);
     }
   });
-
-  it("fails initialization for the reserved ALTCHA provider", async () => {
-    await expect(
-      createApiTestHarness({ captcha: { provider: "altcha", hmacKey: "reserved-hmac-key" } }),
-    ).rejects.toThrow(/ALTCHA/);
-  });
 });

@@ -34,6 +34,8 @@ export function createSessionsRoute(runtime: ApiRuntime) {
     {
       ...stopImpersonatingRoute,
       middleware: runtime.protect({
+        // The operator must leave Impersonation before either User can change their own password.
+        allowPasswordChange: true,
         rateTier: "sensitive",
         audit: "system:session:stop-impersonating",
       }),

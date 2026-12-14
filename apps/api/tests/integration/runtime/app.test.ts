@@ -10,12 +10,17 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";
 import { createOpenApiDocument } from "../../../src/app-routes";
+import { parseWorkerEnv } from "../../../src/env";
 import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
+import { QUEUE_NAMES } from "../../../src/lib/bullmq";
+import type { MailMessage } from "../../../src/lib/mail";
 import {
   type ApiTestHarness,
   createApiTestHarness,
+  createTestSession,
   TEST_BASE_URL,
   TEST_SECRET,
+  waitForCondition,
 } from "../../support/harness";
 
 describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () => {
@@ -130,6 +135,53 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     }
   });
 
+  it("rejects reset mail without a public URL and continues delivering job alerts", async () => {
+    const env = parseWorkerEnv({
+      DATABASE_URL: harness.databaseUrl,
+      REDIS_URL: harness.redisUri,
+      AUTH_SECRET: TEST_SECRET,
+      JOB_ALERT_EMAIL_TO: "ops@example.com",
+    });
+    const sent: MailMessage[] = [];
+    const runtime = createBackgroundRuntime({
+      db: harness.db,
+      redis: harness.redis,
+      fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
+      authSecret: env.AUTH_SECRET,
+      appUrl: env.APP_URL,
+      mail: {
+        provider: "smtp",
+        degraded: false,
+        async sendMail(message) {
+          sent.push(message);
+          return { delivered: true, provider: "smtp", degraded: false };
+        },
+      },
+    });
+    try {
+      await runtime.startWorkers(env);
+      const email = "recovery@example.com";
+      await harness.createUser({ username: "recovery", name: "User", password: "Test123!", email });
+      const request = await createTestSession(harness.app).json(
+        "/api/auth/forgot-password",
+        "POST",
+        { email },
+      );
+      expect(request.status).toBe(200);
+      const queue = harness.jobsModule.queueRegistry.get(QUEUE_NAMES.MAIL)!;
+      await waitForCondition(async () => (await queue.getFailedCount()) === 1);
+      const [failed] = await queue.getFailed();
+      expect(failed?.name).toBe("password-reset");
+      expect(failed?.failedReason).toContain("APP_URL");
+
+      await harness.mailQueue.addAlert({ subject: "Job failed", text: "Failure" }, 1);
+      await waitForCondition(async () => (await queue.getCompletedCount()) === 1);
+      expect(sent).toEqual([{ subject: "Job failed", text: "Failure", to: ["ops@example.com"] }]);
+    } finally {
+      await runtime.close();
+    }
+  });
+
   it("closes the real background modules in order and shares one shutdown promise", async () => {
     const runtime = createBackgroundRuntime({
       db: harness.db,
@@ -143,6 +195,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       await closeExports();
     });
     const jobsClosing = vi.spyOn(runtime.jobsModule, "close");
+    const mailClosing = vi.spyOn(runtime.mailQueue, "close");
     const eventsClosing = vi.spyOn(runtime.eventHub, "close");
     const storageClosing = vi.spyOn(runtime.objectStorage, "close");
 
@@ -160,8 +213,25 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     expect(jobsClosing).toHaveBeenCalledTimes(1);
     expect(eventsClosing).toHaveBeenCalledTimes(1);
     expect(storageClosing).toHaveBeenCalledTimes(1);
-    expect(jobsClosing).toHaveBeenCalledBefore(eventsClosing);
+    expect(jobsClosing).toHaveBeenCalledBefore(mailClosing);
+    expect(mailClosing).toHaveBeenCalledBefore(eventsClosing);
     expect(eventsClosing).toHaveBeenCalledBefore(storageClosing);
+  });
+
+  it("still closes SSE and object storage if the mail queue fails to close", async () => {
+    const runtime = createBackgroundRuntime({
+      db: harness.db,
+      redis: harness.redis,
+      fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
+    });
+    vi.spyOn(runtime.mailQueue, "close").mockRejectedValue(new Error("mail close failed"));
+    const eventsClosing = vi.spyOn(runtime.eventHub, "close");
+    const storageClosing = vi.spyOn(runtime.objectStorage, "close");
+
+    await runtime.close();
+
+    expect(eventsClosing).toHaveBeenCalledOnce();
+    expect(storageClosing).toHaveBeenCalledOnce();
   });
 
   it("exposes OpenAPI 3.1 JSON at /doc and Scalar API docs HTML at /reference", async () => {

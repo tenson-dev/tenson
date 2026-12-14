@@ -38,6 +38,8 @@ icon: ShieldCheck
 - **标准数据列约定**：所有需要行级隔离的业务表必须包含 `dept_id BIGINT NOT NULL` 与 `created_by TEXT NOT NULL`。
 - **Super Admin 绕过与保护**：持有内置 `super_admin` 角色的 **Super Admin** 绕过权限与数据范围限制；同时系统在服务层强制防提权——非 Super Admin 不能授予超出自身集合的权限，也不能修改、禁用或模拟 Super Admin。
 
+系统至少保留一名已启用的超级管理员。更换角色、停用（含批量）或删除用户时，API 在同一事务内串行检查剩余人数。会移除最后一名活跃超级管理员的变更返回 `409`，整笔操作回滚。原有的禁止停用或删除自己的规则仍然生效。
+
 ### 记录可编辑，附件只看得到一部分
 
 乙在一条记录的「补充材料」里放了自己上传的文件和甲的独立文件。后来乙的数据范围缩小到 `SELF`，仍能编辑自己创建的记录，却看不到甲的原件。此时接口只返回乙能看的文件，并把 `supplements` 列入 `restrictedFields`。修改其他字段时，表单必须省略 `supplements`，否则会将局部列表当成完整的替换请求，服务端会拒绝保存。
@@ -50,7 +52,7 @@ API 通过 `modules/authz/bindings.ts` 读写用户角色、角色权限和角�
 
 为避免每次 API 请求都多次联表查询角色、权限与部门路径，服务端将每个用户的有效授权信息聚合为 **Authorization Snapshot** 并缓存在 Redis：
 
-- **Key 规则**：`authz:user:{userId}`，默认 TTL `3600` 秒（`AUTHZ_SNAPSHOT_TTL_SECONDS`）。
+- **Key 规则**：`{authz}:user:{userId}`，默认 TTL `3600` 秒（`AUTHZ_SNAPSHOT_TTL_SECONDS`）。
 - **事务提交后精准失效**：所有角色权限变更、用户角色绑定调整与部门子树移动均通过 `AuthzInvalidationQueue` 收集受影响的 `userId`、`roleId` 或 `deptPath`，在数据库事务 **commit 之后** 批量删除对应快照键，既避免回滚导致的误删，也避免读写竞态下的脏缓存。
 - **无感刷新**：失效快照不会终止用户当前 **Session**，下一次请求会自动从数据库重建最新授权快照。
 

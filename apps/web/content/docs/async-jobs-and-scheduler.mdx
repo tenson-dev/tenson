@@ -11,7 +11,7 @@ status: new
 
 - **`sys_jobs`（`@workspace/db`）**：持久化每个 **Scheduled Job** 的元数据（`id`、`name`、`job_group`、`handler_key`、`cron_expression`、`payload`、`status`、`retry_attempts`、`timeout_ms`、`remark`、`created_by`、`created_at`、`updated_at`），并对 `(job_group, name)` 建立唯一约束。
 - **共享队列注册表**。`scheduled-jobs` 与异步 **Export Job** 的 `export-jobs` 共用 `QueueRegistry`。队列生产者使用有限的 Redis 重试。Worker 的阻塞消费连接使用 `maxRetriesPerRequest: null`。
-- **只读 `bull:` Redis 命名空间**：`bull:` 前缀已登记至统一 Redis 命名空间注册表（`apps/api/src/lib/redis-namespaces.ts`）并标记为 `readOnly: true`——允许在 `/monitor/cache` 中经非阻塞 `SCAN` 只读巡检，但禁止经缓存监控执行单键或整前缀 `UNLINK` 清理，防止误删活跃调度元数据。
+- **只读 `{bull}:` Redis 命名空间**：`{bull}:` 前缀已登记至统一 Redis 命名空间注册表（`apps/api/src/lib/redis-namespaces.ts`）并标记为 `readOnly: true`——允许在 `/monitor/cache` 中经非阻塞 `SCAN` 只读巡检，但禁止经缓存监控执行单键或整前缀 `UNLINK` 清理，防止误删活跃调度元数据。
 
 ## 零反射白名单处理器注册表
 

@@ -6,8 +6,8 @@ import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { formValidation, useAdminForm } from "../../components/admin-form";
+import { AuthCaptcha, captchaRequired } from "../../components/auth-captcha";
 import { AuthPageHeading } from "../../components/auth-page-heading";
-import { TurnstileWidget } from "../../components/turnstile-widget";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_auth/forgot-password")({
 function ForgotPasswordPage() {
   const t = useTranslations("auth");
   const { captcha } = Route.useLoaderData();
-  const siteKey = captcha.provider === "cloudflare-turnstile" ? captcha.siteKey : null;
+  const requireCaptcha = captchaRequired(captcha);
   const action = useApiAction();
   const [submitted, setSubmitted] = useState(false);
   const [captchaReset, setCaptchaReset] = useState(0);
@@ -35,7 +35,7 @@ function ForgotPasswordPage() {
           .string()
           .trim()
           .pipe(z.email(validationMessage("validation.emailInvalid"))),
-        captchaToken: siteKey
+        captchaToken: requireCaptcha
           ? z.string().min(1, validationMessage("validation.captchaRequired"))
           : z.string(),
       }),
@@ -51,7 +51,7 @@ function ForgotPasswordPage() {
       );
       if (sent) {
         setSubmitted(true);
-      } else if (siteKey) {
+      } else if (requireCaptcha) {
         form.setFieldValue("captchaToken", "");
         setCaptchaReset((nonce) => nonce + 1);
       }
@@ -83,15 +83,15 @@ function ForgotPasswordPage() {
                   />
                 )}
               </form.AppField>
-              {siteKey && (
+              {requireCaptcha && (
                 <form.AppField name="captchaToken">
                   {(field) => (
                     <field.Control group>
                       {() => (
-                        <TurnstileWidget
+                        <AuthCaptcha
                           onTokenChange={field.handleChange}
                           resetNonce={captchaReset}
-                          siteKey={siteKey}
+                          captcha={captcha}
                         />
                       )}
                     </field.Control>

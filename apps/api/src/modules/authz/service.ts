@@ -23,7 +23,7 @@ import type { Redis } from "ioredis";
 import { DomainError } from "../../lib/errors";
 import { logger } from "../../lib/observability";
 import { createRedisJsonCache } from "../../lib/redis";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import { REDIS_CACHE_NAMESPACES } from "../../lib/redis-namespaces";
 import { type AuditDiffCapture, recordCommittedAuditDiff } from "../../middlewares/audit";
 import {
   findUsersBoundToRole,
@@ -41,7 +41,7 @@ import {
 export type { TargetScopeAnchor } from "./governance";
 
 export const AUTHZ_SNAPSHOT_TTL_SECONDS = 3600;
-const AUTHZ_KEY_PREFIX = REDIS_KEY_PREFIXES.authz;
+const AUTHZ_KEY_PREFIX = REDIS_CACHE_NAMESPACES.authz.prefix;
 
 export type { DatabaseTransaction };
 
@@ -394,7 +394,7 @@ export async function assertRoleGovernableByActor(
 }
 
 /**
- * Manages per-User Authorization Snapshots in Redis (`authz:user:{userId}`) and transactional
+ * Manages per-User Authorization Snapshots in Redis (`{authz}:user:{userId}`) and transactional
  * governance boundaries. Role, Department, and Permission changes invalidate the
  * Authorization Snapshot after commit because active Sessions do not carry authorization state.
  */
@@ -405,7 +405,7 @@ export function createAuthzService(
 ) {
   const snapshotCache = createRedisJsonCache<AuthzSnapshot>({
     redis,
-    prefix: AUTHZ_KEY_PREFIX,
+    ...REDIS_CACHE_NAMESPACES.authz,
     defaultTtlSeconds: AUTHZ_SNAPSHOT_TTL_SECONDS,
     isValid: isValidSnapshot,
     label: "authz",

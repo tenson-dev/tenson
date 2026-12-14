@@ -322,6 +322,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/altcha/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issue a short-lived ALTCHA challenge */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed proof-of-work challenge */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            parameters: {
+                                /** @enum {string} */
+                                algorithm: "SHA-256";
+                                /** @enum {number} */
+                                cost: 1;
+                                nonce: string;
+                                salt: string;
+                                /** @enum {number} */
+                                keyLength: 32;
+                                /** @enum {string} */
+                                keyPrefix: "000";
+                                expiresAt: number;
+                            };
+                            signature: string;
+                        };
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/sign-in": {
         parameters: {
             query?: never;
@@ -336,7 +414,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Required when Turnstile CAPTCHA is enabled */
+                    /** @description Required when a CAPTCHA provider is enabled */
                     "x-captcha-response"?: string;
                 };
                 path?: never;
@@ -503,7 +581,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Required when Turnstile CAPTCHA is enabled */
+                    /** @description Required when a CAPTCHA provider is enabled */
                     "x-captcha-response"?: string;
                 };
                 path?: never;
@@ -645,6 +723,15 @@ export interface paths {
                         "RateLimit-Reset"?: number;
                         /** @description Seconds until requests may resume */
                         "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
                         [name: string]: unknown;
                     };
                     content: {
@@ -4328,6 +4415,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         options?: never;
@@ -4541,6 +4637,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -4610,6 +4715,15 @@ export interface paths {
                 };
                 /** @description Resource not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4688,6 +4802,89 @@ export interface paths {
                 };
                 /** @description Resource not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/unlock-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear a User's temporary login lock */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Login lock cleared */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ResetUserPasswordResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7914,7 +8111,7 @@ export interface components {
         AuthConfigResponse: {
             captcha: {
                 /** @enum {string} */
-                provider: "none" | "cloudflare-turnstile";
+                provider: "none" | "cloudflare-turnstile" | "altcha";
                 siteKey: string | null;
             };
         };
@@ -8474,6 +8671,7 @@ export interface components {
             email: string;
             phone?: string | null;
             password: string;
+            mustChangePassword?: boolean;
             deptId: number;
             /** @default [] */
             roleIds: number[];
@@ -8502,6 +8700,7 @@ export interface components {
         };
         ResetUserPasswordBody: {
             newPassword: string;
+            mustChangePassword?: boolean;
         };
         DeleteUserResponse: {
             /** @enum {boolean} */

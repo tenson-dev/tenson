@@ -524,24 +524,20 @@ describe("Notice publication receipts", () => {
       "INSERT INTO sys_notice_reads (notice_id, user_id, read_at) VALUES (41, $1, $2), (43, $1, $2)",
       [superAdminUserId, readAt],
     );
+    // The current Session schema is available only after migration, so observe
+    // the public notification channel across the migration itself.
+    const notifications: unknown[] = [];
     const subscriber = harness.redis.duplicate();
-    const publishedDuringUpgrade: string[] = [];
-    subscriber.on("message", (_channel, message) => {
-      publishedDuringUpgrade.push(message);
-    });
-    await subscriber.subscribe(harness.eventHub.channels.broadcast);
+    subscriber.on("message", (_channel, message: string) =>
+      notifications.push(JSON.parse(message)),
+    );
+    let events: Awaited<ReturnType<TestSession["openSseStream"]>> | undefined;
     try {
+      await subscriber.subscribe(harness.eventHub.channels.broadcast);
       await migrateDatabase(db);
       await migrateDatabase(db);
-      expect(publishedDuringUpgrade).toEqual([]);
-    } finally {
-      await subscriber.unsubscribe(harness.eventHub.channels.broadcast).catch(() => undefined);
-      await subscriber.quit().catch(() => undefined);
-    }
-
-    const admin = await harness.signIn("admin", "Admin123!");
-    const events = await admin.openSseStream();
-    try {
+      const admin = await harness.signIn("admin", "Admin123!");
+      events = await admin.openSseStream();
       await events.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
       expect(await (await admin.request("/api/notices/inbox")).json()).toMatchObject({
         items: [
@@ -587,6 +583,12 @@ describe("Notice publication receipts", () => {
       expect(await events.nextRealtimeEvent(REALTIME_EVENT_TYPES.NOTICE_PUBLISHED)).toMatchObject({
         payload: { noticeId: 43 },
       });
+      expect(notifications).toEqual([
+        expect.objectContaining({
+          type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
+          payload: expect.objectContaining({ noticeId: 43 }),
+        }),
+      ]);
       expect(
         await (await admin.request("/api/notices/inbox?unreadOnly=true")).json(),
       ).toMatchObject({
@@ -608,7 +610,8 @@ describe("Notice publication receipts", () => {
         { publicationNumber: 1 },
       ]);
     } finally {
-      await events.close();
+      await events?.close();
+      await subscriber.quit();
     }
   });
 });

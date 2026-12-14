@@ -50,6 +50,7 @@ const createUserSchema = (min: number) =>
       .regex(/^[a-zA-Z0-9_.-]+$/, validationMessage("validation.loginUsernameFormat")),
     ...userProfileFields,
     password: createInitialPasswordSchema(min),
+    mustChangePassword: z.boolean(),
     deptId: z
       .number()
       .int()
@@ -103,6 +104,7 @@ function CreateUserDialogBody({
       email: "",
       phone: "",
       password: "",
+      mustChangePassword: false,
       deptId: defaultDeptId,
       roleIds: [] as number[],
     },
@@ -119,6 +121,7 @@ function CreateUserDialogBody({
               email: value.email.trim(),
               ...(value.phone.trim() ? { phone: value.phone.trim() } : {}),
               password: value.password,
+              mustChangePassword: value.mustChangePassword,
               deptId,
               roleIds: value.roleIds,
             },
@@ -194,6 +197,15 @@ function CreateUserDialogBody({
             )}
           </form.AppField>
         </div>
+
+        <form.AppField name="mustChangePassword">
+          {(field) => (
+            <field.Switch
+              label={tSystem("users.mustChangePassword")}
+              id="user-create-must-change-password"
+            />
+          )}
+        </form.AppField>
 
         <form.AppField name="phone">
           {(field) => (
@@ -425,14 +437,20 @@ function ResetPasswordDialogBody({
   const form = useAdminForm({
     defaultValues: {
       newPassword: "",
+      mustChangePassword: false,
     },
-    ...formValidation(z.object({ newPassword: createAdminResetPasswordSchema(passwordMinLength) })),
+    ...formValidation(
+      z.object({
+        newPassword: createAdminResetPasswordSchema(passwordMinLength),
+        mustChangePassword: z.boolean(),
+      }),
+    ),
     onSubmit: async ({ value }) => {
       await action.run(
         (api) =>
           api.POST("/api/users/{id}/reset-password", {
             params: { path: { id: target.id } },
-            body: { newPassword: value.newPassword },
+            body: value,
           }),
         {
           fallbackError: tSystem("users.resetFailed"),
@@ -460,6 +478,14 @@ function ResetPasswordDialogBody({
               id="user-reset-password"
               label={tSystem("users.newPassword", { min: passwordMinLength })}
               required
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="mustChangePassword">
+          {(field) => (
+            <field.Switch
+              label={tSystem("users.mustChangePassword")}
+              id="user-reset-must-change-password"
             />
           )}
         </form.AppField>

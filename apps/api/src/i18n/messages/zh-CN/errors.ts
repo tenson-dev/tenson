@@ -1,4 +1,9 @@
 export default {
+  passwordReused: "该密码近期已使用，请选择其他密码。",
+  passwordChangeRequired:
+    "{action, select, stopImpersonation {需要修改密码，请先结束模拟登录。} other {请修改密码后继续。}}",
+  passwordChangedConcurrently: "密码刚刚发生变化，请重试。",
+
   recordOutsideDataScope: "目标记录超出您的数据范围",
   recordDepartmentRequired: "请先分配所属部门，再创建记录",
   recordValueExists: "值「{value}」已存在",
@@ -57,6 +62,7 @@ export default {
   scopeOtherUser: "没有部门级权限时，无法授权或管理其他用户的仅本人数据范围。",
   scopePermissions: "不能授予您尚未持有的权限：{permissions}",
   superAdminRoleProtected: "内置超级管理员角色不可修改、停用或删除。",
+  lastSuperAdmin: "系统必须保留至少一名已启用的超级管理员。",
   superAdminImpersonation: "超级管理员不能被模拟登录。",
   superAdminUserProtected: "只有超级管理员可修改、停用或删除超级管理员。",
   userOutsideDataScope: "目标用户超出您的数据范围",

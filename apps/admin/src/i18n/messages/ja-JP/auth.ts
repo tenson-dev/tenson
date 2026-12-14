@@ -1,4 +1,11 @@
 export default {
+  requiredPasswordTitle: "パスワードを変更して続行",
+  requiredStopImpersonation:
+    "パスワードの変更が必要です。代理ログイン中は変更できません。代理ログインを終了し、元のセッションに戻ってください。",
+  requiredPasswordDescription: "管理画面を利用するには、現在のパスワードを変更してください。",
+  forcedSignOut: "ログアウト",
+  forcedSignOutFailed: "ログアウトできませんでした。",
+
   loginTitle: "管理画面にログイン",
   loginDescription: "管理者から割り当てられたユーザー名とパスワードを使用してください。",
   username: "ユーザー名",

@@ -157,6 +157,7 @@ export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissi
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
   trustedOrigins?: string[];
+  corsAllowedOrigins?: string[];
   mail?: MailNotificationAdapter;
   /** Optional field crypto key ring override forwarded to `createAppWithRuntime`. */
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
@@ -201,6 +202,7 @@ export interface ApiTestHarness {
   app: ReturnType<typeof createAppWithRuntime>["app"];
   seeded: SeedSystemResult | null;
   protect: ReturnType<typeof createAppWithRuntime>["runtime"]["protect"];
+  mailQueue: ReturnType<typeof createAppWithRuntime>["runtime"]["mailQueue"];
   createUser: (input: TestUserInput) => Promise<{ id: string }>;
   signIn: (username: string, password: string, options?: { ip?: string }) => Promise<TestSession>;
   dispose: () => Promise<void>;
@@ -359,6 +361,7 @@ export async function createApiTestHarness(
       appUrl: TEST_BASE_URL,
       mail,
       trustedOrigins,
+      corsAllowedOrigins: options.corsAllowedOrigins,
       captcha: options.captcha,
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
@@ -374,6 +377,7 @@ export async function createApiTestHarness(
     });
     closeRuntime = appInstance.close;
     const { app, runtime } = appInstance;
+    if (options.mail) await runtime.mailQueue.startWorker(options.mail, []).waitUntilReady();
 
     const seeded = shouldSeed
       ? await seedSystem({ db, superAdmin: { password: "Admin123!" } })
@@ -428,6 +432,7 @@ export async function createApiTestHarness(
       app,
       seeded,
       protect: runtime.protect,
+      mailQueue: runtime.mailQueue,
       createUser,
       signIn,
       dispose,

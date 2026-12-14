@@ -141,7 +141,7 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
       expect.objectContaining({ configKey: "biz.order.timeoutMinutes", isBuiltin: false }),
     ]);
 
-    // 5. Manual refresh-cache clears all config:key:* keys via SCAN + UNLINK
+    // 5. Manual refresh-cache clears all {config}:key:* keys via SCAN + UNLINK
     const refreshRes = await admin.request("/api/configs/refresh-cache", { method: "POST" });
     expect(refreshRes.status).toBe(200);
     const refreshPayload = (await refreshRes.json()) as { clearedKeys: number };

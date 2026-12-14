@@ -84,6 +84,7 @@ export async function startApiProcess(
     mail: createMailNotificationAdapterFromEnv(env),
     rateLimit: options.rateLimit,
     trustedOrigins: env.trustedOrigins,
+    corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
     captcha: env.captcha.server,
     captchaPublicConfig: env.captcha.publicConfig,
     fieldCryptoKeyRing: env.fieldCryptoKeyRing,
@@ -178,7 +179,7 @@ export async function startWorkerProcess(
 
   const objectStorage = env.storage ? createS3ObjectStorageClient(env.storage) : undefined;
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(env.fieldCryptoKeyRing, {
-    // When S3 is not configured on a Scheduled-Jobs-only Worker, Export Jobs are disabled so a dev ring is never used.
+    // Without S3, Export Jobs are disabled so the Worker never uses the development key ring.
     allowDevFallback: !env.storage,
   });
 
@@ -188,6 +189,8 @@ export async function startWorkerProcess(
     fieldCryptoKeyRing,
     objectStorage,
     fileScanner: createClamAvScanner(env),
+    authSecret: env.AUTH_SECRET,
+    appUrl: env.APP_URL,
   });
 
   await background.startWorkers(env, { logPrefix });

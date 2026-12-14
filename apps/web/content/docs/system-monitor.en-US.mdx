@@ -21,14 +21,16 @@ status: updated
 
 `/monitor/cache` displays metrics and permits inspection only of namespaces in `apps/api/src/lib/redis-namespaces.ts`. The server validates opaque `ref:` handles where required. Enumeration uses `scanStream`, `hscan` and `sscan`. Cleanup uses nonblocking `UNLINK`.
 
-| Prefix        | Content and policy                                        |
-| ------------- | --------------------------------------------------------- |
-| `authz:user:` | Authorization Snapshot JSON                               |
-| `dict:type:`  | Enabled Dictionary Items                                  |
-| `config:key:` | `isSensitiveKey` masks `configValue` and scalars          |
-| `rl:`         | Fixed-window counters                                     |
-| `idemp:`      | Redact nested JSON in `body` and hide unparseable content |
-| `bull:`       | Read-only BullMQ metadata, `SCAN` only                    |
+| Prefix          | Content and policy                                        |
+| --------------- | --------------------------------------------------------- |
+| `{authz}:user:` | Authorization Snapshot JSON                               |
+| `{dict}:type:`  | Enabled Dictionary Items                                  |
+| `{config}:key:` | `isSensitiveKey` masks `configValue` and scalars          |
+| `{rl}:`         | Fixed-window counters                                     |
+| `{idemp}:`      | Redact nested JSON in `body` and hide unparseable content |
+| `{bull}:`       | Read-only BullMQ metadata, `SCAN` only                    |
+
+Authorization Snapshots, Dictionaries and System Configs have separate generation keys. Deleting a key advances the write generation even if the key is absent. Clearing a namespace advances the flush generation before scanning. Earlier lookups cannot refill stale values. Data and generation keys share a Redis hash tag, with generation keys outside the cleared prefix.
 
 ## Server dashboard
 

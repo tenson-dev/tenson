@@ -44,7 +44,7 @@ Export Jobs capture `(locale, timezone)` when queued. Scheduled Jobs always use 
 
 `sys_translations` holds JSONB overrides keyed by `(entity_type, entity_id, locale)`. `TRANSLATABLE_FIELDS` registers `dict_type.name` and `dict_item.label`. Keep Chinese in the base table. Discard blank translations, remove empty rows and call `deleteByEntity` within the deletion transaction. Reads use `NULLIF(btrim(...), '')` to recover the original when needed.
 
-Redis `dict:type:{code}` caches the original and translations. `GET /api/dictionaries/by-code/{code}` returns `label` and `labels`. Excel imports recognize a translated label or the raw `value`.
+Redis `{dict}:type:{code}` caches the original and translations. `GET /api/dictionaries/by-code/{code}` returns `label` and `labels`. Excel imports recognize a translated label or the raw `value`.
 
 ## Validation and API errors
 

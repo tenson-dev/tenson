@@ -48,6 +48,13 @@ function splitCommaSeparated(value: string): string[] {
 }
 
 const httpUrlSchema = z.url({ protocol: /^https?$/ });
+const corsOriginSchema = httpUrlSchema
+  .transform((value) => new URL(value))
+  .refine(
+    (url) => url.href === `${url.origin}/` && !url.hostname.includes("*"),
+    "Expected an explicit HTTP(S) origin without credentials, path, query or fragment",
+  )
+  .transform((url) => url.origin);
 
 const booleanTrueDefaultSchema = createBooleanStringSchema(true);
 const booleanFalseDefaultSchema = createBooleanStringSchema(false);
@@ -113,6 +120,11 @@ const authCoreEnvFields = {
 };
 
 const apiHttpEnvFields = {
+  CORS_ALLOWED_ORIGINS: z
+    .string()
+    .default("")
+    .transform(splitCommaSeparated)
+    .pipe(z.array(corsOriginSchema)),
   TRUSTED_ORIGINS: z
     .string()
     .default("")
@@ -198,14 +210,23 @@ const seedEnvFields = {
   ),
 };
 
-function resolveTurnstileCaptcha(
-  data: Pick<ApiEnv, "CAPTCHA_PROVIDER" | "TURNSTILE_SECRET_KEY" | "TURNSTILE_SITE_KEY">,
+function resolveCaptcha(
+  data: Pick<
+    ApiEnv,
+    "CAPTCHA_PROVIDER" | "TURNSTILE_SECRET_KEY" | "TURNSTILE_SITE_KEY" | "ALTCHA_HMAC_KEY"
+  >,
 ): ApiEnv["captcha"] {
+  if (data.CAPTCHA_PROVIDER === "altcha") {
+    return {
+      server: { provider: "altcha", hmacKey: data.ALTCHA_HMAC_KEY.trim() },
+      publicConfig: { provider: "altcha", siteKey: null },
+    };
+  }
   const secretKey = data.TURNSTILE_SECRET_KEY.trim();
   if (data.CAPTCHA_PROVIDER === "none" || !secretKey) {
     return { server: null, publicConfig: { provider: "none", siteKey: null } };
   }
-  const siteKey = data.TURNSTILE_SITE_KEY.trim() || null;
+  const siteKey = data.TURNSTILE_SITE_KEY.trim();
   return {
     server: { provider: "cloudflare-turnstile", secretKey },
     publicConfig: { provider: "cloudflare-turnstile", siteKey },
@@ -331,6 +352,9 @@ export const workerEnvSchema = z
     ),
     ...mailEnvFields,
     ...optionalWorkerCryptoEnvFields,
+    AUTH_SECRET: authCoreEnvFields.AUTH_SECRET.optional(),
+    // A standalone Worker must never build recovery links from the API's localhost default.
+    APP_URL: httpUrlSchema.optional(),
     ...workerStorageConnection.shape,
     ...scanEnvFields,
     S3_PUBLIC_ENDPOINT: storageEnvFields.S3_PUBLIC_ENDPOINT,
@@ -428,26 +452,28 @@ export const envSchema = z
     validateFieldCryptoConfig(data, ctx);
     validateAuthSecret(data, ctx);
 
-    if (data.CAPTCHA_PROVIDER === "altcha") {
+    if (data.CAPTCHA_PROVIDER === "altcha" && data.ALTCHA_HMAC_KEY.trim().length < 32) {
       ctx.addIssue({
         code: "custom",
-        path: ["CAPTCHA_PROVIDER"],
-        message:
-          "CAPTCHA_PROVIDER=altcha is reserved for intranet self-hosted deployments and requires registering an ALTCHA verifier before enabling",
+        path: ["ALTCHA_HMAC_KEY"],
+        message: "ALTCHA_HMAC_KEY must contain at least 32 characters when CAPTCHA_PROVIDER=altcha",
       });
     }
 
     if (
-      data.NODE_ENV === "production" &&
       data.CAPTCHA_PROVIDER === "turnstile" &&
-      data.TURNSTILE_SECRET_KEY.trim().length === 0
+      (data.NODE_ENV === "production" ||
+        data.TURNSTILE_SECRET_KEY.trim() ||
+        data.TURNSTILE_SITE_KEY.trim())
     ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["TURNSTILE_SECRET_KEY"],
-        message:
-          "TURNSTILE_SECRET_KEY is required in production when CAPTCHA_PROVIDER=turnstile (set CAPTCHA_PROVIDER=none to explicitly disable)",
-      });
+      for (const key of ["TURNSTILE_SECRET_KEY", "TURNSTILE_SITE_KEY"] as const) {
+        if (!data[key].trim())
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when CAPTCHA_PROVIDER=turnstile`,
+          });
+      }
     }
   });
 
@@ -530,7 +556,7 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
     dbPool: buildDbPoolConfigFromEnv(data, "api"),
     trustedOrigins: Array.from(new Set(trustedOrigins)),
     trustedProxies: trustedProxyEntries.length > 0 ? trustedProxyEntries : undefined,
-    captcha: resolveTurnstileCaptcha(data),
+    captcha: resolveCaptcha(data),
     fieldCryptoKeyRing: buildFieldCryptoKeyRingFromEnv(data),
     storage: buildObjectStorageConfigFromEnv(data),
   };

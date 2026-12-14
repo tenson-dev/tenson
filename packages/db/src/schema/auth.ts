@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   bigint,
+  bigserial,
   boolean,
   index,
   pgTable,
@@ -21,6 +22,10 @@ export const sysUsers = pgTable(
     email: text("email").notNull(),
     username: text("username").notNull(),
     passwordHash: text("password_hash").notNull(),
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
+    passwordChangedAt: timestamp("password_changed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     banned: boolean("banned").notNull().default(false),
     banReason: text("ban_reason"),
     deptId: bigint("dept_id", { mode: "number" }).references(() => sysDepartments.id, {
@@ -53,6 +58,18 @@ export const sysUsers = pgTable(
       .on(table.phoneHash)
       .where(sql`${table.phoneHash} IS NOT NULL`),
   ],
+);
+
+export const sysPasswordHistory = pgTable(
+  "sys_password_history",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "cascade" }),
+    passwordHash: text("password_hash").notNull(),
+  },
+  (table) => [index("sys_password_history_user_id_idx").on(table.userId, table.id)],
 );
 
 export const sysSessions = pgTable(

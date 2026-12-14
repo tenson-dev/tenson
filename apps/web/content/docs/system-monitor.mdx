@@ -24,17 +24,19 @@ status: updated
 
 缓存监控（`/monitor/cache`）提供 Redis 运行指标概览、受控命名空间游标浏览、脱敏键值查看与非阻塞清理能力。`apps/api/src/lib/redis-namespaces.ts` 作为全后端唯一的命名空间注册表，集中收敛前缀、敏感策略与句柄规则：
 
-| 命名空间 ID   | 键前缀        | 敏感标记 | 安全与脱敏策略                                                                              |
-| ------------- | ------------- | -------- | ------------------------------------------------------------------------------------------- |
-| `authz`       | `authz:user:` | 否       | **Authorization Snapshot** 缓存，JSON 格式化展示                                            |
-| `dict`        | `dict:type:`  | 否       | 启用态 **Dictionary Item** 按字典编码缓存                                                   |
-| `config`      | `config:key:` | 动态判定 | 命中 `isSensitiveKey` 的 **System Config** 自动遮蔽 `configValue` 与明文标量                |
-| `rateLimit`   | `rl:`         | 否       | API 分级限流固定窗口计数器                                                                  |
-| `idempotency` | `idemp:`      | 是       | 强制脱敏并二次解析嵌套 JSON `body` 字符串，非 JSON 响应体 fail-closed 遮蔽                  |
-| `bull`        | `bull:`       | 否       | BullMQ 调度队列元数据；标记为只读受保护，允许只读 `SCAN` 巡检但禁止经缓存监控 `UNLINK` 清理 |
+| 命名空间 ID   | 键前缀          | 敏感标记 | 安全与脱敏策略                                                                              |
+| ------------- | --------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `authz`       | `{authz}:user:` | 否       | **Authorization Snapshot** 缓存，JSON 格式化展示                                            |
+| `dict`        | `{dict}:type:`  | 否       | 启用态 **Dictionary Item** 按字典编码缓存                                                   |
+| `config`      | `{config}:key:` | 动态判定 | 命中 `isSensitiveKey` 的 **System Config** 自动遮蔽 `configValue` 与明文标量                |
+| `rateLimit`   | `{rl}:`         | 否       | API 分级限流固定窗口计数器                                                                  |
+| `idempotency` | `{idemp}:`      | 是       | 强制脱敏并二次解析嵌套 JSON `body` 字符串，非 JSON 响应体 fail-closed 遮蔽                  |
+| `bull`        | `{bull}:`       | 否       | BullMQ 调度队列元数据；标记为只读受保护，允许只读 `SCAN` 巡检但禁止经缓存监控 `UNLINK` 清理 |
 
 - **原生流式迭代与非阻塞删除**：列表与聚合键基于 `ioredis` 原生 `scanStream`、`hscan`、`sscan` 实现，单键删除与命名空间清空统一使用非阻塞 `UNLINK`，严禁 `KEYS *`。
 - **命名空间白名单**。查看和清理仅适用于注册的 Redis 键。命名空间要求不透明句柄时，服务端按登记策略验证 `ref:` 句柄。
+
+授权快照、字典、系统配置各有独立的代数键。单键删除时，即使数据尚未写入，也会推进写入代数。清空命名空间时先推进清空代数，再扫描删除数据键。先前发起的查询无法回填旧值。数据键和代数键使用相同的 Redis Hash Tag，代数键位于清理范围之外。
 
 ## 服务器监控与按需 ECharts 仪表盘
 

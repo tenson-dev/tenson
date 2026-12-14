@@ -1,4 +1,9 @@
 export default {
+  passwordReused: "Choose a password you have not used recently.",
+  passwordChangeRequired:
+    "{action, select, stopImpersonation {A password change is required. End impersonation first.} other {Change your password to continue.}}",
+  passwordChangedConcurrently: "The password just changed. Try again.",
+
   recordOutsideDataScope: "The record is outside your data scope.",
   recordDepartmentRequired: "You must belong to a department before creating records.",
   recordValueExists: "The value {value} already exists.",
@@ -67,6 +72,7 @@ export default {
     "You need department-level authority to grant or manage another user’s own-records Data Scope.",
   scopePermissions: "You cannot grant permissions you do not have: {permissions}",
   superAdminRoleProtected: "The built-in Super Admin role cannot be edited, disabled, or deleted.",
+  lastSuperAdmin: "At least one Super Admin must remain active.",
   superAdminImpersonation: "Super Admin users cannot be impersonated.",
   superAdminUserProtected: "Only a Super Admin can edit, disable, or delete a Super Admin user.",
   userOutsideDataScope: "The target user is outside your Data Scope.",

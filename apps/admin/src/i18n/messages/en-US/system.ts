@@ -137,6 +137,11 @@ export default {
     delete: "Delete role",
   },
   users: {
+    mustChangePassword: "Require a password change at next sign-in",
+    unlockLogin: "Unlock sign-in",
+    loginUnlocked: "Sign-in unlocked for {name}",
+    unlockFailed: "Could not unlock sign-in",
+
     title: "Users",
     description:
       "View and manage users within your Data Scope. Choosing a department includes its child departments.",

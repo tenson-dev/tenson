@@ -211,6 +211,13 @@
       "when": 1797200040000,
       "tag": "0029_audit_logs_unified_text_ip",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797245394317,
+      "tag": "0030_credential_lifecycle",
+      "breakpoints": true
     }
   ]
 }

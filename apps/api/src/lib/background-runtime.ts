@@ -11,6 +11,7 @@ import {
   type ExportsModule,
 } from "../modules/exports";
 import { createJobsModule, type JobsModule } from "../modules/jobs";
+import { createJobFailureAlertHandler } from "../modules/jobs/alerts";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
 import { createSettingsReader, type SettingsReader } from "../modules/settings/reader";
@@ -25,13 +26,20 @@ import {
 import { reconcileAndStartWorker } from "./bootstrap";
 import { createQueueRegistry } from "./bullmq";
 import { type ExcelModules, productionExcel } from "./excel-modules";
+import { getSystemRegionalPreferences } from "./i18n";
+import {
+  createMailNotificationAdapterFromEnv,
+  type MailNotificationAdapter,
+  parseEmailRecipients,
+} from "./mail";
+import { createMailQueue } from "./mail-queue";
 import { logger } from "./observability";
 
 export interface StartBackgroundWorkersOptions {
   readonly logPrefix?: string;
   /**
    * Whether to start the async Export Jobs BullMQ consumer.
-   * Defaults to `fileStorage.isConfigured` so standalone Workers without S3 run Scheduled Jobs only.
+   * Defaults to `fileStorage.isConfigured` because Export Jobs require S3.
    */
   readonly enableExports?: boolean;
   readonly exportConcurrency?: number;
@@ -50,6 +58,7 @@ export interface BackgroundRuntime {
   readonly eventHub: RealtimeEventHub;
   readonly jobsModule: JobsModule;
   readonly exportsModule: ExportsModule;
+  readonly mailQueue: ReturnType<typeof createMailQueue>;
   startWorkers: (
     env: MailAlertEnv,
     options?: StartBackgroundWorkersOptions,
@@ -59,8 +68,9 @@ export interface BackgroundRuntime {
    * 1. `exportsModule.close()` — drains in-flight Export Jobs while Redis Pub/Sub is STILL open so
    *    final `export.completed` SSE notifications reach connected replicas
    * 2. Drain File scans before `jobsModule.close()` — drains Scheduled Jobs workers and closes registered BullMQ queues
-   * 3. `eventHub.close()` — terminates remaining SSE streams and quits Redis Pub/Sub
-   * 4. `objectStorage.close()` — destroys S3 HTTP agent sockets
+   * 3. `mailQueue.close()` — keep mail consumption active through the last Scheduled Job failure
+   * 4. `eventHub.close()` — terminates remaining SSE streams and quits Redis Pub/Sub
+   * 5. `objectStorage.close()` — destroys S3 HTTP agent sockets
    */
   close: () => Promise<void>;
 }
@@ -74,6 +84,9 @@ export interface CreateBackgroundRuntimeDeps {
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly syncExportMaxRows?: number;
   readonly excel?: ExcelModules;
+  readonly authSecret?: string;
+  readonly appUrl?: string;
+  readonly mail?: MailNotificationAdapter;
   readonly permissionCodes?: readonly PermissionCode[];
 }
 
@@ -93,6 +106,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   let scanWorker: ReturnType<typeof startFileScanWorker> | undefined;
   const eventHub = createRealtimeEventHub({ redis: deps.redis });
   const queueRegistry = createQueueRegistry();
+  const mailQueue = createMailQueue({ ...deps, queueRegistry, settings });
 
   const jobsModule = createJobsModule({
     db: deps.db,
@@ -126,14 +140,23 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     eventHub,
     jobsModule,
     exportsModule,
+    mailQueue,
     async startWorkers(
       env: MailAlertEnv,
       options?: StartBackgroundWorkersOptions,
     ): Promise<StartedBackgroundWorkers> {
       const logPrefix = options?.logPrefix ?? "[worker]";
-      const scheduledJobsWorker = await reconcileAndStartWorker(jobsModule, env, settings, {
-        logPrefix,
-      });
+      const mailer = deps.mail ?? createMailNotificationAdapterFromEnv(env);
+      const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
+      await mailQueue.startWorker(mailer, recipients).waitUntilReady();
+      const scheduledJobsWorker = await reconcileAndStartWorker(
+        jobsModule,
+        createJobFailureAlertHandler({
+          enqueue: (message, logId) => mailQueue.addAlert(message, logId),
+          readPreferences: () => getSystemRegionalPreferences(settings),
+        }),
+        { logPrefix },
+      );
 
       if (deps.fileScanner) {
         scanWorker ??= startFileScanWorker({
@@ -157,10 +180,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           `${logPrefix} Export Jobs Worker ready and listening for export-jobs`,
         );
       } else {
-        logger.info(
-          { scope: logPrefix },
-          `${logPrefix} S3 storage not configured; running Scheduled Jobs Worker only`,
-        );
+        logger.info({ scope: logPrefix }, `${logPrefix} Export Jobs Worker disabled`);
       }
 
       return { scheduledJobsWorker, exportJobsWorker };
@@ -179,6 +199,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           });
           await jobsModule.close().catch((error) => {
             logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");
+          });
+          await mailQueue.close().catch((error) => {
+            logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing mail queue");
           });
           await eventHub.close().catch((error) => {
             logger.error(

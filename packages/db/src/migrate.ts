@@ -552,19 +552,23 @@ async function applyMigrationsToDb(
     )
   `);
 
-  const latest = await db.execute<{ created_at: string | number | null }>(sql`
-    SELECT created_at
+  const applied = await db.execute<{ hash: string; created_at: string | number | null }>(sql`
+    SELECT hash, created_at
     FROM ${sql.identifier(MIGRATIONS_SCHEMA)}.${sql.identifier(MIGRATIONS_TABLE)}
-    ORDER BY created_at DESC
-    LIMIT 1
   `);
-  const lastCreatedAt =
-    latest.rows[0]?.created_at !== undefined && latest.rows[0]?.created_at !== null
-      ? Number(latest.rows[0].created_at)
-      : null;
+  const appliedHashes = new Set<string>();
+  const appliedCreatedAts = new Set<number>();
+  for (const row of applied.rows) {
+    if (typeof row.hash === "string") {
+      appliedHashes.add(row.hash);
+    }
+    if (row.created_at !== undefined && row.created_at !== null) {
+      appliedCreatedAts.add(Number(row.created_at));
+    }
+  }
 
   for (const migration of migrations) {
-    if (lastCreatedAt !== null && lastCreatedAt >= migration.folderMillis) {
+    if (appliedHashes.has(migration.hash) || appliedCreatedAts.has(migration.folderMillis)) {
       continue;
     }
     if (phase === "expand" && isContractPhaseMigration(migration.sql)) {

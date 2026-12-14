@@ -44,6 +44,31 @@ describe("Notice readers by publication", () => {
     return receipt.readAt;
   }
 
+  it("keeps a Notice unread for the target User during Impersonation", async () => {
+    const reader = await harness.createUser({
+      username: "notice_target",
+      name: "Reader",
+      email: "notice-target@example.test",
+      password: "Password123!",
+      deptId: harness.seeded!.rootDepartment.id,
+    });
+    await changeStatus(draft, "publish");
+    const start = await admin.json(`/api/users/${reader.id}/impersonate`, "POST");
+    expect(start.status).toBe(200);
+    admin.applyResponse(start);
+    const path = `/api/notices/inbox/${draft.id}`;
+    expect((await admin.request(path)).status).toBe(200);
+    const blocked = await admin.json(`${path}/read`, "POST", { publicationNumber: 1 });
+    expect(blocked.status).toBe(403);
+    expect(await blocked.json()).toMatchObject({ messageKey: "errors.impersonationReadOnly" });
+    const target = await harness.signIn("notice_target", "Password123!");
+    expect(await (await target.request(path)).json()).toMatchObject({
+      isRead: false,
+      readAt: null,
+    });
+    await mark(target, 1);
+  });
+
   it("requires Notice list Permission and scopes both the page and its total to visible Users", async () => {
     const department = await admin.json("/api/departments", "POST", {
       parentId: harness.seeded!.rootDepartment.id,

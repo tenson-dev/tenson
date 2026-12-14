@@ -1,4 +1,9 @@
 export default {
+  passwordReused: "最近使用したパスワードとは異なるものを指定してください。",
+  passwordChangeRequired:
+    "{action, select, stopImpersonation {パスワードの変更が必要です。先に代理ログインを終了してください。} other {続行する前にパスワードを変更してください。}}",
+  passwordChangedConcurrently: "パスワードが変更されました。もう一度お試しください。",
+
   recordOutsideDataScope: "対象のレコードはデータ範囲外です。",
   recordDepartmentRequired: "レコードを作成するには部門への所属が必要です。",
   recordValueExists: "値「{value}」はすでに存在します。",
@@ -63,6 +68,7 @@ export default {
     "他のユーザーに本人のみのデータ範囲を設定・管理するには、部門レベルの権限が必要です。",
   scopePermissions: "自身が持っていない権限は付与できません。対象: {permissions}",
   superAdminRoleProtected: "組み込みのスーパー管理者ロールは編集、無効化、削除できません。",
+  lastSuperAdmin: "有効なスーパー管理者が少なくとも 1 人必要です。",
   superAdminImpersonation: "スーパー管理者として代理ログインすることはできません。",
   superAdminUserProtected: "スーパー管理者を編集、無効化、削除できるのはスーパー管理者だけです。",
   userOutsideDataScope: "対象ユーザーは操作可能なデータ範囲外です。",

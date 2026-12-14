@@ -24,7 +24,7 @@ export interface ApiRateLimitConfig {
 }
 
 export type RateLimitTier = "general" | "mutation" | "sensitive";
-type ApiRateLimitTier = RateLimitTier | "login" | "passwordRecovery";
+type ApiRateLimitTier = RateLimitTier | "login" | "passwordRecovery" | "passwordReset";
 
 const DEFAULT_RATE_LIMITS: Record<ApiRateLimitTier, RateLimitTierRule> = {
   general: { windowMs: 60_000, max: 300 },
@@ -32,6 +32,7 @@ const DEFAULT_RATE_LIMITS: Record<ApiRateLimitTier, RateLimitTierRule> = {
   sensitive: { windowMs: 60_000, max: 20 },
   login: { windowMs: 60_000, max: 10 },
   passwordRecovery: { windowMs: 60_000, max: 5 },
+  passwordReset: { windowMs: 60_000, max: 20 },
 };
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -71,6 +72,7 @@ export function createRateLimitFactory(
     sensitive: options.config?.sensitive ?? DEFAULT_RATE_LIMITS.sensitive,
     login: options.config?.login ?? DEFAULT_RATE_LIMITS.login,
     passwordRecovery: options.config?.passwordRecovery ?? DEFAULT_RATE_LIMITS.passwordRecovery,
+    passwordReset: options.config?.sensitive ?? DEFAULT_RATE_LIMITS.passwordReset,
   };
 
   const limiters: Record<ApiRateLimitTier, RateLimiterRedis> = {
@@ -79,6 +81,7 @@ export function createRateLimitFactory(
     sensitive: createTierLimiter(options.redis, "sensitive", tiers.sensitive),
     login: createTierLimiter(options.redis, "login", tiers.login),
     passwordRecovery: createTierLimiter(options.redis, "passwordRecovery", tiers.passwordRecovery),
+    passwordReset: createTierLimiter(options.redis, "passwordReset", tiers.passwordReset),
   };
 
   return (tierOverride?: ApiRateLimitTier) =>
@@ -108,8 +111,9 @@ export function createRateLimitFactory(
           return jsonHttpError(c, 429, ERROR_CODES.RATE_LIMITED, "errors.rateLimited");
         }
 
-        // Sign-in and reset email issuance both require a successful rate-limit check.
-        const failClosed = tier === "login" || tier === "passwordRecovery";
+        // Credential entry points require a successful rate-limit check.
+        const failClosed =
+          tier === "login" || tier === "passwordRecovery" || tier === "passwordReset";
         logger.error(
           {
             scope: "[rate-limit]",

@@ -71,7 +71,7 @@ TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际�
 - **表结构与唯一约束**：`sys_translations` 保存 `(entity_type, entity_id, locale, translations JSONB)`，并建立 `sys_translations_entity_locale_uidx` 唯一索引，仅存储非默认语种（`en-US`、`ja-JP`）的覆盖译文；默认语种（`zh-CN`）原文继续保存在各实体主表中。
 - **代码注册表与回退保护**：`apps/api/src/modules/translations/service.ts` 通过 `TRANSLATABLE_FIELDS` 声明可翻译实体及字段（当前已注册 **Dictionary** 的 `dict_type.name` 与 **Dictionary Item** 的 `dict_item.label`）。写入时自动剔除默认语种与空白字符串，所有字段清空后删除对应翻译行，读取时通过 `NULLIF(btrim(...), '')` 无缝回退到主表原文。
 - **事务级孤儿清理**：由于多态 `entity_id` 无 SQL 外键约束，删除已注册实体时必须在同一数据库事务内调用 `deleteByEntity` 清理关联译文。
-- **缓存与 Excel 联动**：`dict:type:{code}` Redis 缓存一次批量加载原文与所有译文；`GET /api/dictionaries/by-code/{code}` 同时返回当前请求语种的 `label` 与全量 `labels` 映射，使管理端热切换语种时字典标签即时刷新无需重拉；Excel 导入同时支持按任意受支持语种的标签或原始 `value` 反向匹配。
+- **缓存与 Excel 联动**：`{dict}:type:{code}` Redis 缓存一次批量加载原文与所有译文；`GET /api/dictionaries/by-code/{code}` 同时返回当前请求语种的 `label` 与全量 `labels` 映射，使管理端热切换语种时字典标签即时刷新无需重拉；Excel 导入同时支持按任意受支持语种的标签或原始 `value` 反向匹配。
 
 ## 校验消息与 API 错误本地化
 

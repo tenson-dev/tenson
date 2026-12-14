@@ -7,7 +7,7 @@ status: new
 
 ## 永続化とキュー
 
-`sys_jobs` は一意の `(job_group, name)`、ハンドラー、Cron、引数、状態、再試行、タイムアウト、備考、作成者、時刻を保存します。`QueueRegistry` は `scheduled-jobs` と `export-jobs` を共有します。投入側の Redis 再試行には上限があり、待機するワーカーは `maxRetriesPerRequest: null` を使います。監視画面の `bull:` は `SCAN` のみ許可し、`UNLINK` は禁止します。
+`sys_jobs` は一意の `(job_group, name)`、ハンドラー、Cron、引数、状態、再試行、タイムアウト、備考、作成者、時刻を保存します。`QueueRegistry` は `scheduled-jobs` と `export-jobs` を共有します。投入側の Redis 再試行には上限があり、待機するワーカーは `maxRetriesPerRequest: null` を使います。監視画面の `{bull}:` は `SCAN` のみ許可し、`UNLINK` は禁止します。
 
 ## ハンドラー登録
 

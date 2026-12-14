@@ -13,7 +13,7 @@ status: updated
 
 既定項目を設定するときは親を `FOR UPDATE` でロックして以前の既定値を同時に解除します。
 
-ログイン済みユーザーは `GET /api/dictionaries/by-code/{code}` を利用できます。Redis は `dict:type:{code}` に有効項目を 3600 秒、無効な辞書を 300 秒保存し、不正・未登録コードは保存しません。書き込み後はコミット後にキーを削除します。`POST /api/dictionaries/refresh-cache` には `system:dict:refresh` が必要で、`SCAN` と一括 `UNLINK` を使います。
+ログイン済みユーザーは `GET /api/dictionaries/by-code/{code}` を利用できます。Redis は `{dict}:type:{code}` に有効項目を 3600 秒、無効な辞書を 300 秒保存し、不正・未登録コードは保存しません。書き込み後はコミット後にキーを削除します。`POST /api/dictionaries/refresh-cache` には `system:dict:refresh` が必要で、`SCAN` と一括 `UNLINK` を使います。
 
 組み込み辞書では業務で定義されたコードのみ使用でき、表示名と翻訳を編集できます。新しいお知らせには有効な既定の種類を使用し、編集時には保存済みの種類を維持します。他の組み込み辞書の既定値は業務状態や絞り込み条件を変更しません。
 
@@ -60,4 +60,4 @@ import { DictSelect, DictTag } from "@/components/dict-tag";
 
 `/system/configs` で任意のテキストを管理します。`GET /api/configs/by-key/{key}` は機密値を隠します。登録済みのキーは検証対象の組み込み項目です。重複作成、削除、登録済みキーへの改名は 409 になります。管理対象の値はシステム設定で初期化します。
 
-どちらの画面でも PostgreSQL のコミット、監査記録、`config:key:{key}` の無効化の順に処理します。同じ値の再試行や重複作成でも無効化します。`POST /api/configs/refresh-cache` には `system:config:update` が必要です。
+どちらの画面でも PostgreSQL のコミット、監査記録、`{config}:key:{key}` の無効化の順に処理します。同じ値の再試行や重複作成でも無効化します。`POST /api/configs/refresh-cache` には `system:config:update` が必要です。

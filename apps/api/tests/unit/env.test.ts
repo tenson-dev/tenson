@@ -36,6 +36,7 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.NODE_ENV).toBe("development");
     expect(parsed.S3_FORCE_PATH_STYLE).toBe(true);
     expect(parsed.trustedOrigins).toEqual(["http://localhost:3000"]);
+    expect(parsed.CORS_ALLOWED_ORIGINS).toEqual([]);
     expect(parsed.trustedProxies).toEqual(["10.0.0.1", "172.16.0.0/12"]);
     expect(parsed.captcha).toEqual({
       server: { provider: "cloudflare-turnstile", secretKey: "turnstile-secret" },
@@ -57,6 +58,35 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.SENTRY_ENVIRONMENT).toBeUndefined();
     expect(parsed.SENTRY_RELEASE).toBeUndefined();
     expect(parsed.SENTRY_TRACES_SAMPLE_RATE).toBe(0);
+  });
+
+  it("resolves all CAPTCHA modes without exposing private keys in public configuration", () => {
+    const hmacKey = "a".repeat(32);
+    expect(
+      parseApiEnv({ ...BASE_API_ENV, CAPTCHA_PROVIDER: "altcha", ALTCHA_HMAC_KEY: hmacKey })
+        .captcha,
+    ).toEqual({
+      server: { provider: "altcha", hmacKey },
+      publicConfig: { provider: "altcha", siteKey: null },
+    });
+    expect(
+      parseApiEnv({
+        ...BASE_API_ENV,
+        CAPTCHA_PROVIDER: "none",
+        TURNSTILE_SITE_KEY: "site-key",
+        TURNSTILE_SECRET_KEY: "unused-secret",
+      }).captcha,
+    ).toEqual({
+      server: null,
+      publicConfig: { provider: "none", siteKey: null },
+    });
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        CAPTCHA_PROVIDER: "turnstile",
+        TURNSTILE_SECRET_KEY: "secret-key",
+      }),
+    ).toThrow(/TURNSTILE_SITE_KEY/);
   });
 
   it("leaves Locale and Time Zone out of infrastructure environment profiles", () => {
@@ -85,6 +115,29 @@ describe("Profile-scoped startup environment validation", () => {
       "http://127.0.0.1:3000",
       "https://sso.example.com",
     ]);
+  });
+
+  it("accepts explicit HTTP(S) CORS origins independently of Cookie Session trust", () => {
+    const parsed = parseApiEnv({
+      ...BASE_API_ENV,
+      CORS_ALLOWED_ORIGINS: "https://APP.example.com:443/, http://localhost:4200",
+    });
+    expect(parsed.CORS_ALLOWED_ORIGINS).toEqual([
+      "https://app.example.com",
+      "http://localhost:4200",
+    ]);
+    expect(parsed.trustedOrigins).toEqual(["http://localhost:3000"]);
+    for (const origin of [
+      "*",
+      "https://*.example.com",
+      "https://example.com/path",
+      "file:///tmp",
+      "null",
+    ]) {
+      expect(() => parseApiEnv({ ...BASE_API_ENV, CORS_ALLOWED_ORIGINS: origin })).toThrow(
+        /CORS_ALLOWED_ORIGINS/,
+      );
+    }
   });
 
   it("rejects invalid APP_URL and additional origins", () => {
@@ -177,13 +230,13 @@ describe("Profile-scoped startup environment validation", () => {
     ).toThrow(/SYNC_EXPORT_MAX_ROWS/);
   });
 
-  it("rejects missing vars, invalid proxies, reserved altcha, production placeholders, and never echoes secrets", () => {
+  it("rejects missing vars, invalid proxies, missing ALTCHA key, production placeholders, and never echoes secrets", () => {
     expect(() => parseApiEnv({})).toThrow(/DATABASE_URL/);
     expect(() =>
       parseApiEnv({ ...BASE_API_ENV, TRUSTED_PROXIES: "127.0.0.1/33,not-a-cidr" }),
     ).toThrow(/TRUSTED_PROXIES/);
     expect(() => parseApiEnv({ ...BASE_API_ENV, CAPTCHA_PROVIDER: "altcha" })).toThrow(
-      /CAPTCHA_PROVIDER/,
+      /ALTCHA_HMAC_KEY/,
     );
     expect(() =>
       parseApiEnv({
@@ -244,6 +297,8 @@ describe("Profile-scoped startup environment validation", () => {
       SMTP_PORT: "",
     });
     expect(workerEnv.NODE_ENV).toBe("production");
+    expect(workerEnv.AUTH_SECRET).toBeUndefined();
+    expect(workerEnv.APP_URL).toBeUndefined();
     expect(workerEnv.MAIL_PROVIDER).toBe("none");
     expect(workerEnv.SMTP_PORT).toBe(587);
     expect(workerEnv.storage).toBeUndefined();

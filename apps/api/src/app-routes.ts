@@ -51,7 +51,6 @@ interface MountOptions {
   healthDeps: HealthRouteDeps;
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
-  trustedOrigins?: readonly string[];
   sseHeartbeatMs?: number;
 }
 

@@ -10,9 +10,8 @@ import { z } from "zod";
 
 import { createRedisJsonCache } from "../../lib/redis";
 import {
-  CONFIG_CACHE_GENERATION_KEY,
   CONFIG_PUBLIC_SETTINGS_CACHE_ID,
-  REDIS_KEY_PREFIXES,
+  REDIS_CACHE_NAMESPACES,
 } from "../../lib/redis-namespaces";
 import { systemConfigValueShape } from "./schema";
 
@@ -23,15 +22,14 @@ const CONFIG_CACHE_TTL_SECONDS = 3600;
 const MISSING_MANAGED_CONFIG = "missing" as const;
 
 export function configCacheKey(key: string): string {
-  return `${REDIS_KEY_PREFIXES.config}${key.trim()}`;
+  return `${REDIS_CACHE_NAMESPACES.config.prefix}${key.trim()}`;
 }
 
 export function createConfigValues(db: Database, redis: Redis) {
   const cache = createRedisJsonCache<ConfigValue | typeof MISSING_MANAGED_CONFIG | null>({
     redis,
-    prefix: REDIS_KEY_PREFIXES.config,
+    ...REDIS_CACHE_NAMESPACES.config,
     defaultTtlSeconds: CONFIG_CACHE_TTL_SECONDS,
-    generationKey: CONFIG_CACHE_GENERATION_KEY,
     normalizeId: (key) => key.trim(),
     isValid(value, expectedKey): value is ConfigValue | typeof MISSING_MANAGED_CONFIG {
       if (value === MISSING_MANAGED_CONFIG) return systemSettings.get(expectedKey) !== undefined;
@@ -43,9 +41,8 @@ export function createConfigValues(db: Database, redis: Redis) {
 
   const publicCache = createRedisJsonCache<PublicSettings>({
     redis,
-    prefix: REDIS_KEY_PREFIXES.config,
+    ...REDIS_CACHE_NAMESPACES.config,
     defaultTtlSeconds: CONFIG_CACHE_TTL_SECONDS,
-    generationKey: CONFIG_CACHE_GENERATION_KEY,
     isValid: (value): value is PublicSettings => publicSettingsSchema.safeParse(value).success,
     label: "public-settings",
   });
