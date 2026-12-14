@@ -586,7 +586,7 @@ describe("@workspace/db standalone production migration CLI", () => {
     }
   });
 
-  it("registers configured ADR-0013 Export Job biz_types before FK validation on 0024->0030 upgrade while still rejecting unknown types", async () => {
+  it("registers configured ADR-0013 Export Job biz_types before NOT VALID FK creation on 0024->0028 upgrade and retries while rejecting unknown types", async () => {
     const adminPool = createDbPool(databaseUrl, { max: 1 });
     try {
       await adminPool.query("CREATE DATABASE custom_export_biz_type_upgrade");
@@ -606,17 +606,48 @@ describe("@workspace/db standalone production migration CLI", () => {
         VALUES ('u-export-owner', 'Export Owner', 'export@example.test', 'export_owner', 'hash');
         INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
         VALUES ('projects', 'legacy-projects.xlsx', 'u-export-owner');
+        INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
+        VALUES ('bad_legacy', 'bad-legacy.xlsx', 'u-export-owner');
       `);
 
-      // First-time upgrade with ADR-0013 module export type declared succeeds and retains historical records.
+      // 1. Even if VALIDATE CONSTRAINT fails due to an unregistered historical row, 'projects' was
+      // already seeded BEFORE ADD CONSTRAINT ... NOT VALID, so live inserts for 'projects' stay writable!
+      await expect(
+        runDatabaseMigrations(upgradeUrl.href, { exportBizTypes: ["projects"] }),
+      ).rejects.toMatchObject({
+        cause: {
+          code: "23503",
+          constraint: "sys_export_jobs_biz_type_sys_export_biz_types_code_fk",
+        },
+      });
+
+      await pool.query(
+        `INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
+         VALUES ('projects', 'during-upgrade-projects.xlsx', 'u-export-owner')`,
+      );
+      await expect(
+        pool.query(
+          `INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
+           VALUES ('unregistered', 'during-upgrade-bad.xlsx', 'u-export-owner')`,
+        ),
+      ).rejects.toMatchObject({
+        code: "23503",
+        constraint: "sys_export_jobs_biz_type_sys_export_biz_types_code_fk",
+      });
+
+      // 2. Remove the invalid historical row and retry -> upgrade completes cleanly and retains all 'projects' rows.
+      await pool.query(`DELETE FROM sys_export_jobs WHERE biz_type = 'bad_legacy'`);
       await runDatabaseMigrations(upgradeUrl.href, { exportBizTypes: ["projects"] });
 
       const retained = await pool.query<{ biz_type: string; file_name: string }>(
-        `SELECT biz_type, file_name FROM sys_export_jobs WHERE file_name = 'legacy-projects.xlsx'`,
+        `SELECT biz_type, file_name FROM sys_export_jobs ORDER BY id`,
       );
-      expect(retained.rows).toEqual([{ biz_type: "projects", file_name: "legacy-projects.xlsx" }]);
+      expect(retained.rows).toEqual([
+        { biz_type: "projects", file_name: "legacy-projects.xlsx" },
+        { biz_type: "projects", file_name: "during-upgrade-projects.xlsx" },
+      ]);
 
-      // Unregistered biz_types are still strictly rejected by the database FK constraint.
+      // Unregistered biz_types remain strictly rejected by the database FK constraint.
       await expect(
         pool.query(
           `INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
@@ -631,7 +662,7 @@ describe("@workspace/db standalone production migration CLI", () => {
     }
   });
 
-  it("refuses to silently nullify non-inet legacy IPs and keeps pre-0025 IP ILIKE queries working after 0024->0030 migration", async () => {
+  it("upgrades 0024->0028 without rewriting Login Log/Session tables or adding custom operators, preserves historical IPs, and validates new writes", async () => {
     const adminPool = createDbPool(databaseUrl, { max: 1 });
     try {
       await adminPool.query("CREATE DATABASE rolling_ip_upgrade");
@@ -641,7 +672,7 @@ describe("@workspace/db standalone production migration CLI", () => {
 
     const upgradeUrl = new URL(databaseUrl);
     upgradeUrl.pathname = "/rolling_ip_upgrade";
-    const pool = createDbPool(upgradeUrl.href, { max: 2 });
+    const pool = createDbPool(upgradeUrl.href, { max: 4 });
     const db = createDb(pool);
 
     try {
@@ -659,46 +690,98 @@ describe("@workspace/db standalone production migration CLI", () => {
           ('sess-bad-ip', 'hash-bad', 'u-ip-check', now() + interval '1 day', 'unknown-proxy');
       `);
 
-      // 1. Non-inet historical IP in sys_login_logs must abort with 22P02 and preserve original text (never NULL).
-      await expect(runDatabaseMigrations(upgradeUrl.href)).rejects.toMatchObject({
-        cause: { code: "22P02" },
-      });
-      const preservedLoginIp = await pool.query<{ ip: string | null }>(
-        `SELECT ip FROM sys_login_logs WHERE status = 'failure'`,
+      const filenodesBefore = await pool.query<{ relname: string; relfilenode: string }>(
+        `SELECT relname, relfilenode::text AS relfilenode
+         FROM pg_class
+         WHERE relname IN ('sys_login_logs', 'sys_sessions')
+         ORDER BY relname`,
       );
-      expect(preservedLoginIp.rows).toEqual([{ ip: "proxy:non-inet" }]);
 
-      // 2. Remediate sys_login_logs bad row -> next 0029 catches non-inet sys_sessions.ip_address without nullifying.
-      await pool.query(`UPDATE sys_login_logs SET ip = '10.0.0.1' WHERE ip = 'proxy:non-inet'`);
-      await expect(runDatabaseMigrations(upgradeUrl.href)).rejects.toMatchObject({
-        cause: { code: "22P02" },
-      });
-      const preservedSessionIp = await pool.query<{ ip_address: string | null }>(
-        `SELECT ip_address FROM sys_sessions WHERE id = 'sess-bad-ip'`,
+      // Hold a real read transaction on sys_sessions during 0024->0028 upgrade:
+      // sys_sessions must NEVER require AccessExclusiveLock, so concurrent token_hash & ILIKE reads never block.
+      const sessionReader = await pool.connect();
+      const concurrentSessionProbe = await pool.connect();
+      try {
+        await sessionReader.query("BEGIN");
+        await sessionReader.query("SELECT id FROM sys_sessions LIMIT 1");
+
+        const migrationPromise = runDatabaseMigrations(upgradeUrl.href, {
+          lockTimeoutMs: 15_000,
+          statementTimeoutMs: 30_000,
+        });
+
+        await concurrentSessionProbe.query("BEGIN");
+        await concurrentSessionProbe.query("SET LOCAL lock_timeout = '200ms'");
+        const probeRow = await concurrentSessionProbe.query<{ id: string }>(
+          `SELECT id FROM sys_sessions WHERE token_hash = 'hash-valid'`,
+        );
+        await concurrentSessionProbe.query("COMMIT");
+        expect(probeRow.rows).toEqual([{ id: "sess-valid-ip" }]);
+
+        // Migration completes even while sessionReader still holds its AccessShareLock on sys_sessions!
+        await migrationPromise;
+        await sessionReader.query("COMMIT");
+      } finally {
+        await sessionReader.query("ROLLBACK").catch(() => undefined);
+        await concurrentSessionProbe.query("ROLLBACK").catch(() => undefined);
+        sessionReader.release();
+        concurrentSessionProbe.release();
+      }
+
+      // Neither sys_login_logs nor sys_sessions underwent a table rewrite (pg_relation_filenode unchanged).
+      const filenodesAfter = await pool.query<{ relname: string; relfilenode: string }>(
+        `SELECT relname, relfilenode::text AS relfilenode
+         FROM pg_class
+         WHERE relname IN ('sys_login_logs', 'sys_sessions')
+         ORDER BY relname`,
       );
-      expect(preservedSessionIp.rows).toEqual([{ ip_address: "unknown-proxy" }]);
+      expect(filenodesAfter.rows).toEqual(filenodesBefore.rows);
 
-      // 3. Remediate sys_sessions bad row -> upgrade succeeds, and BOTH pre-0025 ILIKE and new host() ILIKE work!
-      await pool.query(`UPDATE sys_sessions SET ip_address = '10.0.0.2' WHERE id = 'sess-bad-ip'`);
-      await runDatabaseMigrations(upgradeUrl.href);
+      // No custom compatibility operator public.~~*(inet, text) is installed.
+      const customOp = await pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count
+         FROM pg_operator o
+         JOIN pg_namespace n ON n.oid = o.oprnamespace
+         WHERE n.nspname = 'public' AND o.oprname = '~~*'`,
+      );
+      expect(customOp.rows[0]?.count).toBe("0");
+
+      // All historical IP values (valid & legacy non-inet) are preserved and legacy ILIKE queries continue working natively.
+      const preservedLoginIps = await pool.query<{ ip: string | null }>(
+        `SELECT ip FROM sys_login_logs ORDER BY id`,
+      );
+      expect(preservedLoginIps.rows).toEqual([{ ip: "192.168.42.7" }, { ip: "proxy:non-inet" }]);
 
       const legacyLoginIlike = await pool.query<{ ip: string }>(
-        `SELECT host(ip) AS ip FROM sys_login_logs WHERE ip ILIKE $1 ESCAPE '\\'`,
+        `SELECT ip FROM sys_login_logs WHERE ip ILIKE $1 ESCAPE '\\'`,
         ["%192.168.42%"],
       );
       expect(legacyLoginIlike.rows).toEqual([{ ip: "192.168.42.7" }]);
 
       const legacySessionIlike = await pool.query<{ ip_address: string }>(
-        `SELECT host(ip_address) AS ip_address FROM sys_sessions WHERE ip_address ILIKE $1 ESCAPE '\\'`,
+        `SELECT ip_address FROM sys_sessions WHERE ip_address ILIKE $1 ESCAPE '\\'`,
         ["%192.168.42%"],
       );
       expect(legacySessionIlike.rows).toEqual([{ ip_address: "192.168.42.8" }]);
 
-      const newHostLoginIlike = await pool.query<{ ip: string }>(
-        `SELECT host(ip) AS ip FROM sys_login_logs WHERE host(ip) ILIKE $1 ESCAPE '\\'`,
-        ["%192.168.42%"],
+      // Sliding session renewal on a legacy row with unchanged ip_address succeeds.
+      await pool.query(
+        `UPDATE sys_sessions SET expires_at = now() + interval '2 days' WHERE id = 'sess-bad-ip'`,
       );
-      expect(newHostLoginIlike.rows).toEqual([{ ip: "192.168.42.7" }]);
+
+      // New writes with invalid non-inet IPs are strictly rejected with 22P02 on both tables.
+      await expect(
+        pool.query(
+          `INSERT INTO sys_login_logs (username, user_id, status, ip)
+           VALUES ('ip_user', 'u-ip-check', 'success', 'not-an-ip')`,
+        ),
+      ).rejects.toMatchObject({ code: "22P02" });
+      await expect(
+        pool.query(
+          `INSERT INTO sys_sessions (id, token_hash, user_id, expires_at, ip_address)
+           VALUES ('sess-invalid-new', 'hash-invalid-new', 'u-ip-check', now() + interval '1 day', 'not-an-ip')`,
+        ),
+      ).rejects.toMatchObject({ code: "22P02" });
     } finally {
       await pool.end();
     }

@@ -119,13 +119,7 @@ export function createLogsService(db: Database) {
       input: ListLoginLogsInput,
     ): Promise<z.infer<typeof listLoginLogsResponseSchema>> {
       const whereClause = and(
-        matchesKeyword(
-          input.keyword,
-          login.username,
-          sql`host(${login.ip})`,
-          login.failReason,
-          users.name,
-        ),
+        matchesKeyword(input.keyword, login.username, login.ip, login.failReason, users.name),
         input.status ? eq(login.status, input.status) : undefined,
         timestampRange(login.createdAt, input),
       );

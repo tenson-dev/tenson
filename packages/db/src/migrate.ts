@@ -18,6 +18,8 @@ const PER_STATEMENT_DIRECTIVE_RE = /--\s*drizzle-migration:\s*per-statement\b/iu
 const CREATE_CONCURRENT_INDEX_HEADER_RE =
   /\bCREATE\s+(UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))\s+ON\s+(?:(?:"[^"]+"|[a-z_][a-z0-9_$]*)\.)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))(?:\s+USING\s+([a-z_][a-z0-9_$]*))?\s*\(/iu;
 const INDEXDEF_USING_RE = /\bUSING\s+[a-z_][a-z0-9_$]*\s*\(/iu;
+const ADD_EXPORT_BIZ_TYPE_FK_RE =
+  /\bALTER\s+TABLE\s+"sys_export_jobs"\s+ADD\s+CONSTRAINT\s+"sys_export_jobs_biz_type_sys_export_biz_types_code_fk"/iu;
 const VALIDATE_EXPORT_BIZ_TYPE_FK_RE =
   /\bALTER\s+TABLE\s+"sys_export_jobs"\s+VALIDATE\s+CONSTRAINT\s+"sys_export_jobs_biz_type_sys_export_biz_types_code_fk"/iu;
 const EXPORT_BIZ_TYPE_CODE_RE = /^[a-z][a-z0-9_-]*$/u;
@@ -394,7 +396,10 @@ async function applyMigrationsToDb(
     if (requiresNonTransactionalExecution(migration.sql)) {
       for (const stmt of migration.sql) {
         if (stmt.trim().length > 0) {
-          if (exportBizTypes.length > 0 && VALIDATE_EXPORT_BIZ_TYPE_FK_RE.test(stmt)) {
+          if (
+            exportBizTypes.length > 0 &&
+            (ADD_EXPORT_BIZ_TYPE_FK_RE.test(stmt) || VALIDATE_EXPORT_BIZ_TYPE_FK_RE.test(stmt))
+          ) {
             await seedConfiguredExportBizTypes(db, exportBizTypes);
           }
           await executeNonTransactionalStatement(db, stmt);

@@ -134,3 +134,27 @@ DROP TRIGGER IF EXISTS "sys_translations_set_updated_at_trg" ON "sys_translation
 CREATE TRIGGER "sys_translations_set_updated_at_trg" BEFORE UPDATE ON "sys_translations" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
 DROP TRIGGER IF EXISTS "sys_files_set_updated_at_trg" ON "sys_files";--> statement-breakpoint
 CREATE TRIGGER "sys_files_set_updated_at_trg" BEFORE UPDATE ON "sys_files" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.validate_inet_ip_text()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  col_name text := TG_ARGV[0];
+  new_val text := to_jsonb(NEW) ->> col_name;
+  old_val text := CASE WHEN TG_OP = 'UPDATE' THEN to_jsonb(OLD) ->> col_name ELSE NULL END;
+BEGIN
+  IF TG_OP = 'UPDATE' AND new_val IS NOT DISTINCT FROM old_val THEN
+    RETURN NEW;
+  END IF;
+  IF new_val IS NOT NULL AND NOT pg_input_is_valid(new_val, 'inet') THEN
+    RAISE EXCEPTION 'invalid input syntax for type inet: "%"', new_val
+      USING ERRCODE = '22P02';
+  END IF;
+  RETURN NEW;
+END;
+$$;--> statement-breakpoint
+DROP TRIGGER IF EXISTS "sys_login_logs_validate_ip_trg" ON "sys_login_logs";--> statement-breakpoint
+CREATE TRIGGER "sys_login_logs_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_login_logs" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip');--> statement-breakpoint
+DROP TRIGGER IF EXISTS "sys_sessions_validate_ip_trg" ON "sys_sessions";--> statement-breakpoint
+CREATE TRIGGER "sys_sessions_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip_address');

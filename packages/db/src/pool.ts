@@ -46,17 +46,36 @@ const instrumentedClients = new WeakSet<object>();
 const timeoutInitializedClients = new WeakSet<object>();
 const timeoutWrappedClients = new WeakSet<object>();
 
-const URL_SSL_PARAMS = ["ssl", "sslmode", "sslrootcert", "sslca", "uselibpqcompat"] as const;
-const BEGIN_STATEMENT_RE = /^\s*begin\b/iu;
-const SET_SESSION_TIMEOUTS_SQL =
-  "SELECT set_config('statement_timeout', $1, $4), set_config('lock_timeout', $2, $4), set_config('idle_in_transaction_session_timeout', $3, $4)";
+const URL_SSL_PARAMS = [
+  "ssl",
+  "sslmode",
+  "sslrootcert",
+  "sslca",
+  "sslcert",
+  "sslkey",
+  "sslpassword",
+  "sslcrl",
+  "uselibpqcompat",
+] as const;
+const BEGIN_STATEMENT_RE = /^\s*(?:begin|start\s+transaction)\b/iu;
+const END_TRANSACTION_RE = /^\s*(?:commit|end|abort)\b|^\s*rollback\b(?!\s+to\b)/iu;
+const SELF_CONTAINED_TX_END_RE = /\b(?:commit|rollback|end|abort)\b\s*;?\s*$/iu;
+const NON_TRANSACTIONAL_STATEMENT_RE =
+  /\b(?:create\s+(?:unique\s+)?index|drop\s+index|reindex)\s+concurrently\b|^\s*(?:vacuum|discard|create\s+database|drop\s+database|alter\s+system|prepare\s+transaction|commit\s+prepared|rollback\s+prepared|set\s+(?!local\b)|reset\b)\b/iu;
 
-function readCaPem(caRaw: string): string {
-  return caRaw.includes("-----BEGIN")
-    ? caRaw.replaceAll("\\n", "\n")
-    : existsSync(caRaw)
-      ? readFileSync(caRaw, "utf8")
-      : caRaw;
+interface ClientTimeoutState {
+  inTransaction: boolean;
+  pending: Promise<void>;
+}
+
+const clientTimeoutStates = new WeakMap<PoolClient, ClientTimeoutState>();
+
+function readTlsPem(pemOrPath: string): string {
+  return pemOrPath.includes("-----BEGIN")
+    ? pemOrPath.replaceAll("\\n", "\n")
+    : existsSync(pemOrPath)
+      ? readFileSync(pemOrPath, "utf8")
+      : pemOrPath;
 }
 
 function stripUrlSslParams(connectionString: string): string {
@@ -105,7 +124,7 @@ export function resolveDbSslConfig(
     return undefined;
   }
 
-  const ca = caRaw ? readCaPem(caRaw) : undefined;
+  const ca = caRaw ? readTlsPem(caRaw) : undefined;
   const rejectUnauthorized =
     options.rejectUnauthorized ?? (mode === "verify-full" || Boolean(ca) ? true : false);
 
@@ -134,15 +153,21 @@ export function resolveDbConnectionTls(
     parsed?.searchParams.get("sslrootcert")?.trim() ||
     parsed?.searchParams.get("sslca")?.trim() ||
     undefined;
+  const urlCertRaw = parsed?.searchParams.get("sslcert")?.trim() || undefined;
+  const urlKeyRaw = parsed?.searchParams.get("sslkey")?.trim() || undefined;
+  const urlPassword = parsed?.searchParams.get("sslpassword") ?? undefined;
+  const hasUrlClientCert = Boolean(urlCertRaw || urlKeyRaw || urlPassword !== undefined);
 
   const urlDisablesSsl = urlSslMode === "disable" || urlSslParam === "false" || urlSslParam === "0";
   const urlEnablesSsl =
     (urlSslMode !== undefined && urlSslMode !== "disable") ||
     urlSslParam === "true" ||
     urlSslParam === "1" ||
-    Boolean(urlCaRaw);
+    Boolean(urlCaRaw) ||
+    hasUrlClientCert;
   const urlVerifiesCert =
     urlSslMode === "verify-full" || urlSslMode === "verify-ca" || Boolean(urlCaRaw);
+  const urlExplicitlySkipsVerify = urlSslMode === "no-verify";
 
   const envMode = options?.mode;
   const envCaRaw = options?.ca?.trim() || undefined;
@@ -171,6 +196,25 @@ export function resolveDbConnectionTls(
       `Conflicting database TLS configuration: DB_SSL_REJECT_UNAUTHORIZED=false conflicts with DATABASE_URL certificate verification (sslmode=${urlSslMode ?? "sslrootcert"})`,
     );
   }
+  if ((urlSslMode === "verify-full" || urlSslMode === "verify-ca") && envMode === "require") {
+    throw new Error(
+      `Conflicting database TLS configuration: DATABASE_URL sslmode=${urlSslMode} conflicts with DB_SSL_MODE=require`,
+    );
+  }
+  if (
+    urlExplicitlySkipsVerify &&
+    (envMode === "verify-full" || Boolean(envCaRaw) || envRejectUnauthorized === true)
+  ) {
+    throw new Error(
+      "Conflicting database TLS configuration: DATABASE_URL sslmode=no-verify conflicts with strict certificate verification",
+    );
+  }
+
+  const clientCertOptions: Pick<TlsConnectionOptions, "cert" | "key" | "passphrase"> = {
+    ...(urlCertRaw ? { cert: readTlsPem(urlCertRaw) } : {}),
+    ...(urlKeyRaw ? { key: readTlsPem(urlKeyRaw) } : {}),
+    ...(urlPassword !== undefined ? { passphrase: urlPassword } : {}),
+  };
 
   if (hasEnvSsl) {
     const resolvedSsl = resolveDbSslConfig({
@@ -178,9 +222,13 @@ export function resolveDbConnectionTls(
       ca: envCaRaw ?? urlCaRaw,
       rejectUnauthorized: envRejectUnauthorized,
     });
+    const mergedSsl =
+      resolvedSsl && typeof resolvedSsl === "object"
+        ? { ...resolvedSsl, ...clientCertOptions }
+        : resolvedSsl;
     return {
       connectionString: stripUrlSslParams(connectionString),
-      ssl: resolvedSsl,
+      ssl: mergedSsl,
     };
   }
 
@@ -191,12 +239,16 @@ export function resolveDbConnectionTls(
     };
   }
 
-  if (urlCaRaw) {
+  if (urlCaRaw || hasUrlClientCert) {
+    const rejectUnauthorized = urlExplicitlySkipsVerify
+      ? false
+      : urlVerifiesCert || (urlSslMode !== "require" && urlSslMode !== "prefer");
     return {
       connectionString: stripUrlSslParams(connectionString),
       ssl: {
-        rejectUnauthorized: true,
-        ca: readCaPem(urlCaRaw),
+        rejectUnauthorized,
+        ...(urlCaRaw ? { ca: readTlsPem(urlCaRaw) } : {}),
+        ...clientCertOptions,
       },
     };
   }
@@ -434,9 +486,9 @@ interface SessionTimeoutSettings {
   readonly idleInTransactionTimeoutMs: number;
 }
 
-function isBeginStatement(firstArg: unknown): boolean {
+function extractRawSqlText(firstArg: unknown): string | null {
   if (typeof firstArg === "string") {
-    return BEGIN_STATEMENT_RE.test(firstArg);
+    return firstArg;
   }
   if (
     firstArg &&
@@ -444,14 +496,21 @@ function isBeginStatement(firstArg: unknown): boolean {
     "text" in firstArg &&
     typeof (firstArg as { text?: unknown }).text === "string"
   ) {
-    return BEGIN_STATEMENT_RE.test((firstArg as { text: string }).text);
+    return (firstArg as { text: string }).text;
   }
-  return false;
+  return null;
+}
+
+function buildSetLocalTimeoutsSql(timeouts: SessionTimeoutSettings): string {
+  return (
+    `SET LOCAL statement_timeout = '${timeouts.statementTimeoutMs}ms'; ` +
+    `SET LOCAL lock_timeout = '${timeouts.lockTimeoutMs}ms'; ` +
+    `SET LOCAL idle_in_transaction_session_timeout = '${timeouts.idleInTransactionTimeoutMs}ms'`
+  );
 }
 
 function attachClientTransactionTimeouts(
   client: PoolClient,
-  rawQuery: (...args: unknown[]) => unknown,
   timeouts: SessionTimeoutSettings,
 ): void {
   if (timeoutWrappedClients.has(client)) {
@@ -459,78 +518,112 @@ function attachClientTransactionTimeouts(
   }
   timeoutWrappedClients.add(client);
 
-  const localParams = [
-    String(timeouts.statementTimeoutMs),
-    String(timeouts.lockTimeoutMs),
-    String(timeouts.idleInTransactionTimeoutMs),
-    true,
-  ];
+  const rawQuery = client.query.bind(client) as (...args: unknown[]) => unknown;
+  const setLocalSql = buildSetLocalTimeoutsSql(timeouts);
+  const beginAndSetLocalSql = `BEGIN; ${setLocalSql}`;
+  const state: ClientTimeoutState = {
+    inTransaction: false,
+    pending: Promise.resolve(),
+  };
+  clientTimeoutStates.set(client, state);
+
+  const enqueue = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = state.pending.then(fn, fn);
+    state.pending = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
+
+  const executeQuery = async (queryArgs: unknown[]): Promise<unknown> => {
+    const sqlText = extractRawSqlText(queryArgs[0]);
+
+    if (sqlText !== null && BEGIN_STATEMENT_RE.test(sqlText)) {
+      const isSelfContained = SELF_CONTAINED_TX_END_RE.test(sqlText);
+      const beginResult = await (rawQuery(...queryArgs) as Promise<unknown>);
+      if (!isSelfContained) {
+        state.inTransaction = true;
+        try {
+          await (rawQuery(setLocalSql) as Promise<unknown>);
+        } catch (error) {
+          state.inTransaction = false;
+          await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+          throw error;
+        }
+      }
+      return beginResult;
+    }
+
+    if (sqlText !== null && END_TRANSACTION_RE.test(sqlText)) {
+      try {
+        return await (rawQuery(...queryArgs) as Promise<unknown>);
+      } finally {
+        state.inTransaction = false;
+      }
+    }
+
+    if (
+      state.inTransaction ||
+      sqlText === null ||
+      isSubmittable(queryArgs[0]) ||
+      NON_TRANSACTIONAL_STATEMENT_RE.test(sqlText)
+    ) {
+      return await (rawQuery(...queryArgs) as Promise<unknown>);
+    }
+
+    // Wrap standalone autocommit statements in a transaction-local `SET LOCAL` block so
+    // timeouts hold deterministically on whichever PgBouncer transaction-pool backend handles
+    // the query without ever polluting session-level GUCs for other pools.
+    await (rawQuery(beginAndSetLocalSql) as Promise<unknown>);
+    try {
+      const result = await (rawQuery(...queryArgs) as Promise<unknown>);
+      await (rawQuery("COMMIT") as Promise<unknown>);
+      return result;
+    } catch (error) {
+      await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+      throw error;
+    }
+  };
 
   (client as unknown as { query: (...args: unknown[]) => unknown }).query =
     function timeoutAwareClientQuery(...args: unknown[]) {
-      if (!isBeginStatement(args[0])) {
+      if (isSubmittable(args[0])) {
         return rawQuery(...args);
       }
 
       const lastArg = args.at(-1);
       if (typeof lastArg === "function") {
         const callback = lastArg as (...cbArgs: unknown[]) => unknown;
-        const wrappedCallback = AsyncLocalStorage.bind(function afterBeginCallback(
-          this: unknown,
-          err: unknown,
-          res: unknown,
-        ) {
-          if (err) {
-            return callback.call(this, err, res);
-          }
-          const applyLocal = rawQuery(SET_SESSION_TIMEOUTS_SQL, localParams);
-          if (isPromiseLike(applyLocal)) {
-            void applyLocal.then(
-              () => callback.call(this, undefined, res),
-              (setErr: unknown) => callback.call(this, setErr, undefined),
-            );
-            return;
-          }
-          return callback.call(this, undefined, res);
-        });
-        return rawQuery(...args.with(-1, wrappedCallback));
+        const wrappedCallback = AsyncLocalStorage.bind(callback);
+        const queryArgsWithoutCb = args.slice(0, -1);
+        void enqueue(() => executeQuery(queryArgsWithoutCb)).then(
+          (res) => wrappedCallback(undefined, res),
+          (err: unknown) => wrappedCallback(err, undefined),
+        );
+        return undefined;
       }
 
-      const result = rawQuery(...args);
-      if (isPromiseLike(result)) {
-        return result.then(async (resolved) => {
-          await rawQuery(SET_SESSION_TIMEOUTS_SQL, localParams);
-          return resolved;
-        });
-      }
-      return result;
+      return enqueue(() => executeQuery(args));
     };
 }
 
 /**
  * Applies `statement_timeout`, `lock_timeout`, and `idle_in_transaction_session_timeout` via
- * post-handshake `set_config` instead of PostgreSQL StartupMessage options so connections work
- * through PgBouncer `pool_mode = transaction` with `ignore_startup_parameters = extra_float_digits`.
- * Also applies transaction-local `set_config(..., true)` right after `BEGIN` so timeouts hold
- * deterministically on the pinned PgBouncer backend even under mixed-pool concurrency.
+ * transaction-local `SET LOCAL` instead of PostgreSQL StartupMessage parameters or session-level
+ * `set_config(..., false)`. This works seamlessly through PgBouncer `pool_mode = transaction`
+ * (`ignore_startup_parameters = extra_float_digits`), guarantees every autocommit query and
+ * explicit transaction enforces its own pool's timeouts across backend switches, and never leaks
+ * GUC values onto shared backends.
  */
 function attachSessionTimeoutGuard(pool: Pool, timeouts: SessionTimeoutSettings): void {
   const originalPoolConnect = pool.connect.bind(pool) as (...args: unknown[]) => unknown;
-  const sessionParams = [
-    String(timeouts.statementTimeoutMs),
-    String(timeouts.lockTimeoutMs),
-    String(timeouts.idleInTransactionTimeoutMs),
-    false,
-  ];
 
-  const initializeClient = async (client: PoolClient): Promise<void> => {
-    if (timeoutInitializedClients.has(client)) {
-      return;
+  const ensureWrapped = (client: PoolClient): void => {
+    if (!timeoutInitializedClients.has(client)) {
+      timeoutInitializedClients.add(client);
+      attachClientTransactionTimeouts(client, timeouts);
     }
-    const rawQuery = client.query.bind(client) as (...args: unknown[]) => unknown;
-    await rawQuery(SET_SESSION_TIMEOUTS_SQL, sessionParams);
-    timeoutInitializedClients.add(client);
-    attachClientTransactionTimeouts(client, rawQuery, timeouts);
   };
 
   (pool as unknown as { connect: (...args: unknown[]) => unknown }).connect =
@@ -545,38 +638,19 @@ function attachSessionTimeoutGuard(pool: Pool, timeouts: SessionTimeoutSettings)
             client: PoolClient | undefined,
             done: ((releaseErr?: unknown) => void) | undefined,
           ) => {
-            if (err || !client || timeoutInitializedClients.has(client)) {
-              snapshot(() => callback(err, client, done));
-              return;
+            if (!err && client) {
+              ensureWrapped(client);
             }
-            void initializeClient(client).then(
-              () => {
-                snapshot(() => callback(undefined, client, done));
-              },
-              (initErr: unknown) => {
-                try {
-                  done?.(initErr);
-                } catch {
-                  // Ignore double-release if the client already errored.
-                }
-                snapshot(() => callback(initErr, undefined, done));
-              },
-            );
+            snapshot(() => callback(err, client, done));
           },
         );
       }
 
       const result = originalPoolConnect(...args);
       if (isPromiseLike(result)) {
-        return result.then(async (client) => {
+        return result.then((client) => {
           if (client && typeof client === "object") {
-            const poolClient = client as PoolClient;
-            try {
-              await initializeClient(poolClient);
-            } catch (initErr) {
-              poolClient.release(initErr instanceof Error ? initErr : undefined);
-              throw initErr;
-            }
+            ensureWrapped(client as PoolClient);
           }
           return client;
         });
@@ -606,17 +680,27 @@ export function createDbPool(connectionString: string, config?: CreateDbPoolConf
     effectiveConnectionString = resolvedTls.connectionString;
     effectiveSsl = resolvedTls.ssl;
   } else if (explicitSsl !== undefined) {
-    // Strip URL SSL params so pg-connection-string never overwrites an explicit ssl object/CA.
+    // Strip URL SSL params so pg-connection-string never overwrites an explicit ssl object/CA,
+    // while preserving client cert/key/passphrase from the URL when explicit ssl is an object.
     const parsed = URL.parse(connectionString);
     const urlSslMode = parsed?.searchParams.get("sslmode")?.trim().toLowerCase();
     const urlSslParam = parsed?.searchParams.get("ssl")?.trim().toLowerCase();
+    const urlCaRaw =
+      parsed?.searchParams.get("sslrootcert")?.trim() ||
+      parsed?.searchParams.get("sslca")?.trim() ||
+      undefined;
+    const urlCertRaw = parsed?.searchParams.get("sslcert")?.trim() || undefined;
+    const urlKeyRaw = parsed?.searchParams.get("sslkey")?.trim() || undefined;
+    const urlPassword = parsed?.searchParams.get("sslpassword") ?? undefined;
     const urlDisablesSsl =
       urlSslMode === "disable" || urlSslParam === "false" || urlSslParam === "0";
     const urlEnablesSsl =
       (urlSslMode !== undefined && urlSslMode !== "disable") ||
       urlSslParam === "true" ||
       urlSslParam === "1" ||
-      Boolean(parsed?.searchParams.get("sslrootcert") || parsed?.searchParams.get("sslca"));
+      Boolean(urlCaRaw || urlCertRaw || urlKeyRaw || urlPassword !== undefined);
+    const urlVerifiesCert =
+      urlSslMode === "verify-full" || urlSslMode === "verify-ca" || Boolean(urlCaRaw);
     if (explicitSsl === false && urlEnablesSsl) {
       throw new Error(
         `Conflicting database TLS configuration: explicit ssl=false conflicts with DATABASE_URL TLS parameters (sslmode=${urlSslMode ?? "unset"})`,
@@ -626,6 +710,27 @@ export function createDbPool(connectionString: string, config?: CreateDbPoolConf
       throw new Error(
         "Conflicting database TLS configuration: DATABASE_URL disables SSL while explicit ssl option enables TLS",
       );
+    }
+    if (
+      explicitSsl &&
+      typeof explicitSsl === "object" &&
+      explicitSsl.rejectUnauthorized === false &&
+      urlVerifiesCert
+    ) {
+      throw new Error(
+        `Conflicting database TLS configuration: explicit rejectUnauthorized=false conflicts with DATABASE_URL certificate verification (sslmode=${urlSslMode ?? "sslrootcert"})`,
+      );
+    }
+    if (explicitSsl && typeof explicitSsl === "object") {
+      effectiveSsl = {
+        ...(urlCaRaw && !explicitSsl.ca ? { ca: readTlsPem(urlCaRaw) } : {}),
+        ...(urlCertRaw && !explicitSsl.cert ? { cert: readTlsPem(urlCertRaw) } : {}),
+        ...(urlKeyRaw && !explicitSsl.key ? { key: readTlsPem(urlKeyRaw) } : {}),
+        ...(urlPassword !== undefined && !explicitSsl.passphrase
+          ? { passphrase: urlPassword }
+          : {}),
+        ...explicitSsl,
+      };
     }
     effectiveConnectionString = stripUrlSslParams(connectionString);
   } else {

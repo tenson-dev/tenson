@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, index, inet, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
 
@@ -11,7 +11,7 @@ export const sysLoginLogs = pgTable(
     userId: text("user_id").references(() => sysUsers.id, { onDelete: "set null" }),
     status: text("status", { enum: ["success", "failure"] }).notNull(),
     failReason: text("fail_reason"),
-    ip: inet("ip"),
+    ip: text("ip"),
     userAgent: text("user_agent"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -465,8 +465,8 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
     );
   });
 
-  it("enforces session and transaction timeouts without StartupMessage options and resolves TLS precedence & conflicts", async () => {
-    // 1. Session & transaction timeouts actually fire via PostgreSQL set_config
+  it("enforces transaction-local timeouts without backend leakage and resolves TLS mTLS/conflicts", async () => {
+    // 1. Autocommit and explicit transactions enforce target timeouts via SET LOCAL without polluting session GUCs
     const shortTimeoutPool = createDbPool(pgContainer.getConnectionUri(), {
       max: 1,
       statement_timeout: 80,
@@ -474,6 +474,11 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       idle_in_transaction_session_timeout: 5_000,
     });
     try {
+      const autoSettings = await shortTimeoutPool.query<{ st: string; lt: string }>(
+        "SELECT current_setting('statement_timeout') AS st, current_setting('lock_timeout') AS lt",
+      );
+      expect(autoSettings.rows).toEqual([{ st: "80ms", lt: "120ms" }]);
+
       await expect(shortTimeoutPool.query("SELECT pg_sleep(0.35)")).rejects.toMatchObject({
         code: "57014",
       });
@@ -481,6 +486,8 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       const txClient = await shortTimeoutPool.connect();
       try {
         await txClient.query("BEGIN");
+        // SET LOCAL after BEGIN must not take a snapshot, so SET TRANSACTION ISOLATION LEVEL succeeds.
+        await txClient.query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE");
         const shown = await txClient.query<{ st: string; lt: string }>(
           "SELECT current_setting('statement_timeout') AS st, current_setting('lock_timeout') AS lt",
         );
@@ -493,16 +500,25 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       await shortTimeoutPool.end();
     }
 
-    // 2. Unified TLS precedence strips URL sslmode so DB_SSL_CA is never overwritten, and rejects conflicts eagerly
+    // 2. Unified TLS precedence preserves URL client cert/key/passphrase, strips URL SSL params so DB_SSL_CA
+    // is never overwritten, and rejects contradictory verification modes before connecting.
     const pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----";
+    const clientCertPem = "-----BEGIN CERTIFICATE-----\nCLIENTCERT\n-----END CERTIFICATE-----";
+    const clientKeyPem = "-----BEGIN PRIVATE KEY-----\nCLIENTKEY\n-----END PRIVATE KEY-----";
     const resolvedWithUrlSsl = resolveDbConnectionTls(
-      "postgresql://admin:pass@db.example.test:5432/app?sslmode=require&application_name=api",
+      `postgresql://admin:pass@db.example.test:5432/app?sslmode=require&sslcert=${encodeURIComponent(clientCertPem)}&sslkey=${encodeURIComponent(clientKeyPem)}&sslpassword=secret&application_name=api`,
       { mode: "verify-full", ca: pem },
     );
     expect(resolvedWithUrlSsl.connectionString).toBe(
       "postgresql://admin:pass@db.example.test:5432/app?application_name=api",
     );
-    expect(resolvedWithUrlSsl.ssl).toEqual({ rejectUnauthorized: true, ca: pem });
+    expect(resolvedWithUrlSsl.ssl).toEqual({
+      rejectUnauthorized: true,
+      ca: pem,
+      cert: clientCertPem,
+      key: clientKeyPem,
+      passphrase: "secret",
+    });
 
     expect(() =>
       resolveDbConnectionTls("postgresql://admin:pass@db.example.test:5432/app?sslmode=require", {
@@ -512,6 +528,22 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
 
     expect(() =>
       resolveDbConnectionTls("postgresql://admin:pass@db.example.test:5432/app?sslmode=disable", {
+        mode: "verify-full",
+        ca: pem,
+      }),
+    ).toThrow(/Conflicting database TLS configuration/i);
+
+    expect(() =>
+      resolveDbConnectionTls(
+        "postgresql://admin:pass@db.example.test:5432/app?sslmode=verify-full",
+        {
+          mode: "require",
+        },
+      ),
+    ).toThrow(/Conflicting database TLS configuration/i);
+
+    expect(() =>
+      resolveDbConnectionTls("postgresql://admin:pass@db.example.test:5432/app?sslmode=no-verify", {
         mode: "verify-full",
         ca: pem,
       }),

@@ -7,7 +7,7 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
@@ -59,7 +59,7 @@ export function createOnlineMonitorService(
           schema.sysUsers.username,
           schema.sysUsers.name,
           schema.sysUsers.email,
-          sql`host(${schema.sysSessions.ipAddress})`,
+          schema.sysSessions.ipAddress,
         ),
       );
       const order = input.sortOrder === "asc" ? asc : desc;

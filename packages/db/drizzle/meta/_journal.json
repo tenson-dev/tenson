@@ -202,21 +202,7 @@
       "idx": 28,
       "version": "7",
       "when": 1797200030000,
-      "tag": "0028_login_logs_inet_ip",
-      "breakpoints": true
-    },
-    {
-      "idx": 29,
-      "version": "7",
-      "when": 1797200040000,
-      "tag": "0029_sessions_inet_ip",
-      "breakpoints": true
-    },
-    {
-      "idx": 30,
-      "version": "7",
-      "when": 1797200050000,
-      "tag": "0030_table_check_constraints_and_triggers",
+      "tag": "0028_table_check_constraints_and_triggers",
       "breakpoints": true
     }
   ]
