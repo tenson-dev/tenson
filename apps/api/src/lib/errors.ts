@@ -76,6 +76,28 @@ export function extractPgErrorCode(err: unknown): string | null {
   return null;
 }
 
+export function extractPgConstraintName(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  const direct = err as { constraint?: unknown; constraint_name?: unknown };
+  if (typeof direct.constraint === "string" && direct.constraint.length > 0) {
+    return direct.constraint;
+  }
+  if (typeof direct.constraint_name === "string" && direct.constraint_name.length > 0) {
+    return direct.constraint_name;
+  }
+  const cause = (err as { cause?: unknown }).cause;
+  if (cause && typeof cause === "object") {
+    const nested = cause as { constraint?: unknown; constraint_name?: unknown };
+    if (typeof nested.constraint === "string" && nested.constraint.length > 0) {
+      return nested.constraint;
+    }
+    if (typeof nested.constraint_name === "string" && nested.constraint_name.length > 0) {
+      return nested.constraint_name;
+    }
+  }
+  return null;
+}
+
 const defaultErrorKeys = {
   BAD_REQUEST: "errors.badRequest",
   VALIDATION_ERROR: "errors.invalidInput",

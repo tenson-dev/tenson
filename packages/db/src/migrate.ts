@@ -15,8 +15,9 @@ const MIGRATIONS_SCHEMA = "drizzle";
 const MIGRATIONS_TABLE = "__drizzle_migrations";
 const CONCURRENT_DDL_RE = /\b(?:CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+INDEX)\s+CONCURRENTLY\b/iu;
 const PER_STATEMENT_DIRECTIVE_RE = /--\s*drizzle-migration:\s*per-statement\b/iu;
-const CREATE_CONCURRENT_INDEX_NAME_RE =
-  /\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))/iu;
+const CREATE_CONCURRENT_INDEX_HEADER_RE =
+  /\bCREATE\s+(UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))\s+ON\s+(?:(?:"[^"]+"|[a-z_][a-z0-9_$]*)\.)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))(?:\s+USING\s+[a-z_][a-z0-9_$]*)?\s*\(/iu;
+const INDEXDEF_USING_RE = /\bUSING\s+[a-z_][a-z0-9_$]*\s*\(/iu;
 const ADVISORY_LOCK_POLL_INTERVAL_MS = 50;
 
 export const DEFAULT_MIGRATION_LOCK_TIMEOUT_MS = 10_000;
@@ -91,19 +92,153 @@ function requiresNonTransactionalExecution(statements: readonly string[]): boole
   );
 }
 
-function extractConcurrentIndexName(statement: string): string | null {
-  const match = CREATE_CONCURRENT_INDEX_NAME_RE.exec(statement);
-  return match?.[1] ?? match?.[2] ?? null;
+interface ExpectedConcurrentIndexSpec {
+  readonly indexName: string;
+  readonly tableName: string;
+  readonly isUnique: boolean;
+  readonly keyExpression: string;
+  readonly predicate: string | null;
 }
 
-async function queryIndexValidity(
-  db: Database,
-  indexName: string,
-): Promise<{ exists: boolean; isValid: boolean; isReady: boolean }> {
-  const result = await db.execute<{ indisvalid: boolean; indisready: boolean }>(sql`
-    SELECT i.indisvalid, i.indisready
+interface CatalogIndexMetadata {
+  readonly exists: boolean;
+  readonly isValid: boolean;
+  readonly isReady: boolean;
+  readonly isUnique: boolean;
+  readonly tableName: string | null;
+  readonly indexDef: string | null;
+  readonly predicate: string | null;
+}
+
+function extractBalancedParenthesized(
+  source: string,
+  openParenIndex: number,
+): { content: string; closeIndex: number } | null {
+  let depth = 0;
+  for (let i = openParenIndex; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        return {
+          content: source.slice(openParenIndex + 1, i),
+          closeIndex: i,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+function stripOuterParens(expr: string): string {
+  let current = expr.trim();
+  while (current.startsWith("(") && current.endsWith(")")) {
+    const inner = extractBalancedParenthesized(current, 0);
+    if (!inner || inner.closeIndex !== current.length - 1) {
+      break;
+    }
+    current = inner.content.trim();
+  }
+  return current;
+}
+
+function normalizeSqlFragment(fragment: string | null): string | null {
+  if (fragment === null) return null;
+  const cleaned = stripOuterParens(fragment)
+    .replaceAll('"', "")
+    .replace(/\s+/gu, " ")
+    .replace(/\s*\(\s*/gu, "(")
+    .replace(/\s*\)\s*/gu, ")")
+    .replace(/\s*,\s*/gu, ",")
+    .trim()
+    .toLowerCase();
+  return stripOuterParens(cleaned);
+}
+
+function parseCreateConcurrentIndexSpec(statement: string): ExpectedConcurrentIndexSpec | null {
+  const match = CREATE_CONCURRENT_INDEX_HEADER_RE.exec(statement);
+  if (!match) return null;
+
+  const isUnique = Boolean(match[1]);
+  const indexName = match[2] ?? match[3];
+  const tableName = match[4] ?? match[5];
+  if (!indexName || !tableName) return null;
+
+  const openParenIndex = match.index + match[0].length - 1;
+  const keys = extractBalancedParenthesized(statement, openParenIndex);
+  if (!keys) return null;
+
+  const tail = statement
+    .slice(keys.closeIndex + 1)
+    .replace(/;\s*$/u, "")
+    .trim();
+  const whereMatch = /^WHERE\s+([\s\S]+)$/iu.exec(tail);
+  const predicate = whereMatch?.[1]?.trim() ?? null;
+
+  return {
+    indexName,
+    tableName,
+    isUnique,
+    keyExpression: keys.content,
+    predicate,
+  };
+}
+
+function extractKeyExpressionFromIndexDef(indexDef: string | null): string | null {
+  if (!indexDef) return null;
+  const match = INDEXDEF_USING_RE.exec(indexDef);
+  if (!match) return null;
+  const openParenIndex = match.index + match[0].length - 1;
+  return extractBalancedParenthesized(indexDef, openParenIndex)?.content ?? null;
+}
+
+function verifyIndexDefinitionMatches(
+  spec: ExpectedConcurrentIndexSpec,
+  actual: CatalogIndexMetadata,
+): string | null {
+  if (actual.tableName !== spec.tableName) {
+    return `table mismatch (expected "${spec.tableName}", found "${actual.tableName ?? "none"}")`;
+  }
+  if (actual.isUnique !== spec.isUnique) {
+    return `uniqueness mismatch (expected unique=${spec.isUnique}, found unique=${actual.isUnique})`;
+  }
+
+  const expectedKeys = normalizeSqlFragment(spec.keyExpression);
+  const actualKeys = normalizeSqlFragment(extractKeyExpressionFromIndexDef(actual.indexDef));
+  if (expectedKeys !== actualKeys) {
+    return `key expression mismatch (expected "${expectedKeys ?? ""}", found "${actualKeys ?? ""}")`;
+  }
+
+  const expectedPredicate = normalizeSqlFragment(spec.predicate);
+  const actualPredicate = normalizeSqlFragment(actual.predicate);
+  if (expectedPredicate !== actualPredicate) {
+    return `predicate mismatch (expected "${expectedPredicate ?? "none"}", found "${actualPredicate ?? "none"}")`;
+  }
+
+  return null;
+}
+
+async function queryIndexMetadata(db: Database, indexName: string): Promise<CatalogIndexMetadata> {
+  const result = await db.execute<{
+    indisvalid: boolean;
+    indisready: boolean;
+    indisunique: boolean;
+    table_name: string;
+    index_def: string;
+    predicate: string | null;
+  }>(sql`
+    SELECT
+      i.indisvalid,
+      i.indisready,
+      i.indisunique,
+      t.relname AS table_name,
+      pg_get_indexdef(i.indexrelid) AS index_def,
+      pg_get_expr(i.indpred, i.indrelid) AS predicate
     FROM pg_index i
     JOIN pg_class c ON c.oid = i.indexrelid
+    JOIN pg_class t ON t.oid = i.indrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = current_schema()
       AND c.relname = ${indexName}
@@ -111,35 +246,66 @@ async function queryIndexValidity(
   `);
   const row = result.rows[0];
   if (!row) {
-    return { exists: false, isValid: false, isReady: false };
+    return {
+      exists: false,
+      isValid: false,
+      isReady: false,
+      isUnique: false,
+      tableName: null,
+      indexDef: null,
+      predicate: null,
+    };
   }
   return {
     exists: true,
     isValid: Boolean(row.indisvalid),
     isReady: Boolean(row.indisready),
+    isUnique: Boolean(row.indisunique),
+    tableName: row.table_name,
+    indexDef: row.index_def,
+    predicate: row.predicate ?? null,
   };
 }
 
 async function executeNonTransactionalStatement(db: Database, statement: string): Promise<void> {
-  const indexName = extractConcurrentIndexName(statement);
-  if (!indexName) {
+  const spec = parseCreateConcurrentIndexSpec(statement);
+  if (!spec) {
     await db.execute(sql.raw(statement));
     return;
   }
 
   // A prior failed `CREATE [UNIQUE] INDEX CONCURRENTLY` leaves an INVALID catalog entry behind.
   // `IF NOT EXISTS` would silently skip it on retry, so drop any invalid remnant before rebuilding.
-  const existing = await queryIndexValidity(db, indexName);
-  if (existing.exists && (!existing.isValid || !existing.isReady)) {
-    await db.execute(sql`DROP INDEX CONCURRENTLY IF EXISTS ${sql.identifier(indexName)}`);
+  // Conversely, if a valid index with the same name already exists with a different definition
+  // (e.g. non-unique, wrong table, wrong key expression, or wrong predicate), abort immediately
+  // without mutating existing objects or data so downstream migrations never drop legacy constraints.
+  const existing = await queryIndexMetadata(db, spec.indexName);
+  if (existing.exists) {
+    if (!existing.isValid || !existing.isReady) {
+      await db.execute(sql`DROP INDEX CONCURRENTLY IF EXISTS ${sql.identifier(spec.indexName)}`);
+    } else {
+      const mismatch = verifyIndexDefinitionMatches(spec, existing);
+      if (mismatch) {
+        throw new Error(
+          `Existing index "${spec.indexName}" conflicts with required migration definition (${mismatch}; existing="${existing.indexDef ?? ""}")`,
+        );
+      }
+      return;
+    }
   }
 
   await db.execute(sql.raw(statement));
 
-  const verified = await queryIndexValidity(db, indexName);
+  const verified = await queryIndexMetadata(db, spec.indexName);
   if (!verified.exists || !verified.isValid || !verified.isReady) {
     throw new Error(
-      `Concurrent index "${indexName}" is not valid and ready after creation (exists=${verified.exists}, valid=${verified.isValid}, ready=${verified.isReady})`,
+      `Concurrent index "${spec.indexName}" is not valid and ready after creation (exists=${verified.exists}, valid=${verified.isValid}, ready=${verified.isReady})`,
+    );
+  }
+  const mismatch = verifyIndexDefinitionMatches(spec, verified);
+  if (mismatch) {
+    throw new Error(
+      `Concurrent index "${spec.indexName}" does not match expected definition after creation (${mismatch}; actual="${verified.indexDef ?? ""}")`,
     );
   }
 }

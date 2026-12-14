@@ -52,7 +52,7 @@ const group = defineSettingGroup({
   settings: [siteNameSetting, interval, secret],
 });
 
-const editMetadata = { updatedByName: null, updatedAt: null };
+const editMetadata = { updatedByName: null, updatedByArchived: false, updatedAt: null };
 const items: ComponentProps<typeof SettingsGroupForm>["items"] = [
   {
     ...editMetadata,

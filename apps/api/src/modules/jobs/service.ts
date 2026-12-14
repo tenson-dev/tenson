@@ -110,14 +110,21 @@ export function createScheduledJobService(deps: {
     const creatorIds = Array.from(
       new Set(rows.map((row) => row.createdBy).filter((id): id is string => Boolean(id))),
     );
-    const creatorNameById = new Map<string, string>();
+    const creatorById = new Map<string, { name: string; archived: boolean }>();
     if (creatorIds.length > 0) {
       const creators = await db
-        .select({ id: schema.sysUsers.id, name: schema.sysUsers.name })
+        .select({
+          id: schema.sysUsers.id,
+          name: schema.sysUsers.name,
+          archived: sql<boolean>`${schema.sysUsers.deletedAt} IS NOT NULL`,
+        })
         .from(schema.sysUsers)
         .where(inArray(schema.sysUsers.id, creatorIds));
       for (const creator of creators) {
-        creatorNameById.set(creator.id, creator.name);
+        creatorById.set(creator.id, {
+          name: creator.name,
+          archived: Boolean(creator.archived),
+        });
       }
     }
 
@@ -137,7 +144,10 @@ export function createScheduledJobService(deps: {
       nextRunAt: resolveNextRunIso(row),
       remark: row.remark,
       createdBy: row.createdBy,
-      createdByName: row.createdBy ? (creatorNameById.get(row.createdBy) ?? null) : null,
+      createdByName: row.createdBy ? (creatorById.get(row.createdBy)?.name ?? null) : null,
+      createdByArchived: row.createdBy
+        ? (creatorById.get(row.createdBy)?.archived ?? false)
+        : false,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     }));

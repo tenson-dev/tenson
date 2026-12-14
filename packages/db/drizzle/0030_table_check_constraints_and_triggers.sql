@@ -61,6 +61,21 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;--> statement-breakpoint
 ALTER TABLE "sys_files" VALIDATE CONSTRAINT "sys_files_status_chk";--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "sys_export_biz_types" (
+	"code" text PRIMARY KEY NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);--> statement-breakpoint
+DO $$ BEGIN
+  ALTER TABLE "sys_export_biz_types" ADD CONSTRAINT "sys_export_biz_types_code_chk" CHECK (char_length(btrim("code")) > 0) NOT VALID;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+ALTER TABLE "sys_export_biz_types" VALIDATE CONSTRAINT "sys_export_biz_types_code_chk";--> statement-breakpoint
+INSERT INTO "sys_export_biz_types" ("code") VALUES ('users') ON CONFLICT ("code") DO NOTHING;--> statement-breakpoint
+DO $$ BEGIN
+  ALTER TABLE "sys_export_jobs" ADD CONSTRAINT "sys_export_jobs_biz_type_sys_export_biz_types_code_fk" FOREIGN KEY ("biz_type") REFERENCES "public"."sys_export_biz_types"("code") ON DELETE restrict ON UPDATE no action NOT VALID;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+ALTER TABLE "sys_export_jobs" VALIDATE CONSTRAINT "sys_export_jobs_biz_type_sys_export_biz_types_code_fk";--> statement-breakpoint
 DO $$ BEGIN
   ALTER TABLE "sys_export_jobs" ADD CONSTRAINT "sys_export_jobs_biz_type_chk" CHECK (char_length(btrim("biz_type")) > 0) NOT VALID;
 EXCEPTION WHEN duplicate_object THEN NULL;

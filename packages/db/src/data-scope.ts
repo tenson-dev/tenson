@@ -42,16 +42,17 @@ export function setInvalidLtreePathLogger(customLogger?: InvalidLtreePathLogger)
   invalidLtreePathLogger = customLogger ?? defaultInvalidLtreePathLogger;
 }
 
-function reportInvalidLtreePath(context: string, rawPath: string, userId?: string): void {
+function reportInvalidLtreePath(context: string, rawPath: unknown, userId?: string): void {
+  const pathText = typeof rawPath === "string" ? rawPath : String(rawPath);
   const pathPreview =
-    rawPath.length > MAX_LOGGED_PATH_PREVIEW
-      ? `${rawPath.slice(0, MAX_LOGGED_PATH_PREVIEW)}...`
-      : rawPath;
+    pathText.length > MAX_LOGGED_PATH_PREVIEW
+      ? `${pathText.slice(0, MAX_LOGGED_PATH_PREVIEW)}...`
+      : pathText;
   try {
     invalidLtreePathLogger({
       context,
       pathPreview,
-      pathLength: rawPath.length,
+      pathLength: typeof rawPath === "string" ? rawPath.length : 0,
       ...(userId ? { userId } : {}),
     });
   } catch {

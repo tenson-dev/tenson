@@ -8091,6 +8091,7 @@ export interface components {
             remark: string | null;
             updatedBy: string | null;
             updatedByName: string | null;
+            updatedByArchived: boolean;
             createdAt: string;
             updatedAt: string;
             isSensitive: boolean;
@@ -8138,6 +8139,7 @@ export interface components {
             invalidRawValue?: string;
             updatedAt: string | null;
             updatedByName: string | null;
+            updatedByArchived: boolean;
         };
         SystemSettingPatch: {
             [key: string]: unknown;
@@ -8161,6 +8163,7 @@ export interface components {
             publicationNumber: number;
             publishedAt: string | null;
             publishedByName: string | null;
+            publishedByArchived: boolean;
             isRead: boolean;
             readAt: string | null;
         };
@@ -8173,6 +8176,7 @@ export interface components {
             publicationNumber: number;
             publishedAt: string | null;
             publishedByName: string | null;
+            publishedByArchived: boolean;
             isRead: boolean;
             readAt: string | null;
         };
@@ -8224,12 +8228,15 @@ export interface components {
             publicationNumber: number;
             publishedBy: string | null;
             publishedByName: string | null;
+            publishedByArchived: boolean;
             publishedAt: string | null;
             revokedBy: string | null;
             revokedByName: string | null;
+            revokedByArchived: boolean;
             revokedAt: string | null;
             createdBy: string | null;
             createdByName: string | null;
+            createdByArchived: boolean;
             readCount: number | null;
             createdAt: string;
             updatedAt: string;
@@ -8682,6 +8689,7 @@ export interface components {
             remark: string | null;
             createdBy: string | null;
             createdByName: string | null;
+            createdByArchived: boolean;
             createdAt: string;
             updatedAt: string;
         };
@@ -8859,6 +8867,7 @@ export interface components {
         };
         FileCandidate: components["schemas"]["AttachmentItem"] & {
             uploaderName: string;
+            uploaderArchived: boolean;
             createdAt: string;
         };
         AttachmentItem: {

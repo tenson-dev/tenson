@@ -14,6 +14,7 @@ const publication = {
   noticeType: "notice",
   publicationNumber: 1,
   publishedByName: "乙",
+  publishedByArchived: false,
   publishedAt: "2026-01-01T00:30:01.000Z",
 } as const;
 const withdrawn: ApiComponents["schemas"]["NoticeItem"] = {
@@ -21,10 +22,12 @@ const withdrawn: ApiComponents["schemas"]["NoticeItem"] = {
   status: "revoked",
   createdBy: "creator",
   createdByName: "甲",
+  createdByArchived: false,
   createdAt: "2026-01-01T00:10:00.000Z",
   publishedBy: "publisher",
   revokedBy: "revoker",
   revokedByName: "丙",
+  revokedByArchived: false,
   revokedAt: "2026-01-01T00:40:02.000Z",
   updatedAt: "2026-01-02T00:40:02.000Z",
   readCount: null,
@@ -55,7 +58,9 @@ describe("Notice attribution", () => {
           <NoticeInboxAttribution notice={inbox} />
         </p>
         <p>
-          <NoticeInboxAttribution notice={{ publishedByName: null, publishedAt: null }} />
+          <NoticeInboxAttribution
+            notice={{ publishedByName: null, publishedByArchived: false, publishedAt: null }}
+          />
         </p>
       </IntlProvider>,
     );

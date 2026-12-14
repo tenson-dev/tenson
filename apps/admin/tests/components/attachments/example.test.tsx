@@ -667,6 +667,7 @@ it("selects a standalone main document without upload Permission and discards un
             mimeType: "application/pdf",
             sizeBytes: 1024,
             uploaderName: "李明",
+            uploaderArchived: false,
             createdAt: "2026-12-10T10:00:00.000Z",
           },
         ],
@@ -755,6 +756,7 @@ function csvCandidate(id: number, originalName = "报价.csv") {
     mimeType: "text/csv",
     sizeBytes: 100 + id,
     uploaderName: `User ${id}`,
+    uploaderArchived: false,
     createdAt: "2026-12-11T00:00:00.000Z",
   };
 }
@@ -1085,7 +1087,14 @@ it("keeps partially visible fields read-only while replacing the main document",
         total: 1,
         page: 1,
         pageSize: 10,
-        items: [{ ...replacement, uploaderName: "Emma", createdAt: "2026-12-11T00:00:00.000Z" }],
+        items: [
+          {
+            ...replacement,
+            uploaderName: "Emma",
+            uploaderArchived: false,
+            createdAt: "2026-12-11T00:00:00.000Z",
+          },
+        ],
       });
     }),
     api.get(recordPath, ({ response }) =>

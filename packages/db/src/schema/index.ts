@@ -16,7 +16,14 @@ export {
   type NewDictItemRow,
   type NewDictTypeRow,
 } from "./dictionaries";
-export { sysExportJobs, type ExportJobRow, type NewExportJobRow } from "./exports";
+export {
+  sysExportBizTypes,
+  sysExportJobs,
+  type ExportBizTypeRow,
+  type ExportJobRow,
+  type NewExportBizTypeRow,
+  type NewExportJobRow,
+} from "./exports";
 export { sysFiles, type FileRow, type NewFileRow } from "./files";
 export {
   sysJobLogs,

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type Database, schema, seedRbacCore, type SeedRbacCoreResult } from "@workspace/db";
+import { EXPORT_BIZ_TYPE_VALUES } from "@workspace/shared";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 import { DEFAULT_DEV_SEED_SUPER_ADMIN_PASSWORD } from "../env";
@@ -32,6 +33,11 @@ export interface SeedSystemResult extends SeedRbacCoreResult {
  */
 export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystemResult> {
   const core = await seedRbacCore(options.db);
+
+  await options.db
+    .insert(schema.sysExportBizTypes)
+    .values(EXPORT_BIZ_TYPE_VALUES.map((code) => ({ code })))
+    .onConflictDoNothing({ target: schema.sysExportBizTypes.code });
 
   const username = (options.superAdmin?.username ?? "admin").trim().toLowerCase();
   const email = (options.superAdmin?.email ?? "admin@example.com").trim().toLowerCase();

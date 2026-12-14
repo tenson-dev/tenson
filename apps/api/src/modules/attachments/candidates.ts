@@ -48,6 +48,7 @@ export async function listFileCandidates(
       mimeType: files.mimeType,
       sizeBytes: files.sizeBytes,
       uploaderName: users.name,
+      uploaderArchived: sql<boolean>`${users.deletedAt} IS NOT NULL`,
       createdAt: files.createdAt,
     })
     .from(files)
@@ -76,6 +77,10 @@ export async function listFileCandidates(
     page,
     pageSize,
     total,
-    items: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+    items: rows.map((row) => ({
+      ...row,
+      uploaderArchived: Boolean(row.uploaderArchived),
+      createdAt: row.createdAt.toISOString(),
+    })),
   };
 }

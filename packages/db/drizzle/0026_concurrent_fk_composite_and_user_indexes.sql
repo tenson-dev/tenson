@@ -13,6 +13,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS "sys_audit_logs_session_id_idx" ON "sys_
 CREATE INDEX CONCURRENTLY IF NOT EXISTS "sys_login_logs_username_created_at_idx" ON "sys_login_logs" USING btree ("username", "created_at");--> statement-breakpoint
 CREATE INDEX CONCURRENTLY IF NOT EXISTS "sys_login_logs_user_id_created_at_idx" ON "sys_login_logs" USING btree ("user_id", "created_at");--> statement-breakpoint
 CREATE INDEX CONCURRENTLY IF NOT EXISTS "sys_configs_updated_by_idx" ON "sys_configs" USING btree ("updated_by");--> statement-breakpoint
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "sys_export_jobs_biz_type_idx" ON "sys_export_jobs" USING btree ("biz_type");--> statement-breakpoint
 CREATE INDEX CONCURRENTLY IF NOT EXISTS "sys_export_jobs_file_id_idx" ON "sys_export_jobs" USING btree ("file_id");--> statement-breakpoint
 CREATE INDEX CONCURRENTLY IF NOT EXISTS "sys_jobs_created_by_idx" ON "sys_jobs" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX CONCURRENTLY IF NOT EXISTS "sys_notices_published_by_idx" ON "sys_notices" USING btree ("published_by");--> statement-breakpoint

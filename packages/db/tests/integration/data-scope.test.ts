@@ -459,6 +459,27 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
       }
       expect(warnings.some((event) => event.pathLength === 1_001)).toBe(true);
       expect(warnings.some((event) => event.context === "buildDeptSubtreeFilter")).toBe(true);
+
+      // Missing (undefined) deptPath from an incomplete Authorization Snapshot must also fail closed without TypeError.
+      const missingDeptPath = makeSnapshot({
+        userId: "u_east",
+        deptId: east.id,
+        deptPath: undefined as unknown as string | null,
+        dataScopes: [
+          {
+            roleId: 100,
+            roleCode: "missing_dept_path",
+            dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+            customDeptIds: [],
+          },
+        ],
+      });
+      expect(await queryVisibleUserIds(missingDeptPath)).toEqual([]);
+      expect(isSubtreeInDataScope(missingDeptPath, east.path)).toBe(false);
+      await expect(
+        filterDeptIdsInDataScope(db, missingDeptPath, [east.id, eastDev.id]),
+      ).resolves.toEqual(new Set());
+      expect(warnings.some((event) => event.pathPreview === "undefined")).toBe(true);
     } finally {
       setInvalidLtreePathLogger();
     }

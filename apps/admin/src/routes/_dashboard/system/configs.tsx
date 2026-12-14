@@ -131,8 +131,11 @@ function SystemConfigsPage() {
         <div className="space-y-0.5 text-xs text-muted-foreground">
           <div>{formatDateTime(row.original.updatedAt)}</div>
           {row.original.updatedByName ? (
-            <div className="text-[11px]">
-              {tSystem("configs.updatedBy", { name: row.original.updatedByName })}
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span>{tSystem("configs.updatedBy", { name: row.original.updatedByName })}</span>
+              {row.original.updatedByArchived ? (
+                <DictBadge variant="secondary">{tSystem("common.archivedUser")}</DictBadge>
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -64,18 +64,23 @@ export function authzSnapshotKey(userId: string): string {
 function isValidSnapshot(value: unknown, expectedUserId: string): value is AuthzSnapshot {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<AuthzSnapshot>;
+  const hasDeptPath = Object.hasOwn(candidate, "deptPath");
   const hasValidDeptPath =
-    candidate.deptPath === null ||
-    candidate.deptPath === undefined ||
-    isValidLtreePath(candidate.deptPath);
+    hasDeptPath &&
+    (candidate.deptPath === null ||
+      (typeof candidate.deptPath === "string" && isValidLtreePath(candidate.deptPath)));
   if (!hasValidDeptPath) {
     logger.warn(
       { scope: "[authz]", userId: expectedUserId, deptPath: candidate.deptPath },
-      "[authz] Rejected cached Authorization Snapshot with malformed ltree deptPath",
+      "[authz] Rejected cached Authorization Snapshot with missing or malformed ltree deptPath",
     );
     return false;
   }
+  const hasValidDeptId =
+    Object.hasOwn(candidate, "deptId") &&
+    (candidate.deptId === null || typeof candidate.deptId === "number");
   return (
+    hasValidDeptId &&
     candidate.userId === expectedUserId &&
     typeof candidate.isSuperAdmin === "boolean" &&
     Array.isArray(candidate.permissions) &&

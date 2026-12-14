@@ -29,7 +29,7 @@ import {
 } from "../harness";
 import { projectExport } from "./export";
 import { createProjectImportDefinition } from "./import";
-import { createProjectTable, permissionCodes, projectPermissions } from "./model";
+import { createProjectTable, permissionCodes, projectBizType, projectPermissions } from "./model";
 
 async function createOperator(host: ApiTestHarness, username: string, codes: PermissionCode[]) {
   const password = "Example123!";
@@ -116,6 +116,10 @@ export async function createProjectHarness({
         type: PERMISSION_TYPES.ACTION,
       })),
     );
+    await host.db
+      .insert(schema.sysExportBizTypes)
+      .values({ code: projectBizType })
+      .onConflictDoNothing();
     const editor = await createOperator(host, "project_editor", [
       ...Object.values(projectPermissions),
       PERMISSIONS.SYSTEM_USER_IMPORT,

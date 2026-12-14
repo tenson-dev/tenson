@@ -36,7 +36,10 @@ type NoticePreviewPayload =
 export function NoticeInboxAttribution({
   notice,
 }: {
-  notice: Pick<ApiComponents["schemas"]["NoticeInboxItem"], "publishedByName" | "publishedAt">;
+  notice: Pick<
+    ApiComponents["schemas"]["NoticeInboxItem"],
+    "publishedByName" | "publishedByArchived" | "publishedAt"
+  >;
 }) {
   const formatDateTime = useAdminDateTime();
   const t = useTranslations("notice");
@@ -44,6 +47,12 @@ export function NoticeInboxAttribution({
   return (
     <>
       {notice.publishedByName ?? noRecord}
+      {notice.publishedByArchived ? (
+        <>
+          {" "}
+          <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+        </>
+      ) : null}
       {" · "}
       {notice.publishedAt ? formatDateTime(notice.publishedAt) : noRecord}
     </>
@@ -58,16 +67,26 @@ export function NoticeAttribution({ notice }: { notice: NoticePreviewPayload }) 
   return (
     <span className="grid gap-1 text-xs tabular-nums">
       {admin ? (
-        <span className="flex flex-wrap gap-x-4">
-          <span>{t("createdBy", { name: admin.createdByName ?? noRecord })}</span>
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="inline-flex flex-wrap items-center gap-1">
+            <span>{t("createdBy", { name: admin.createdByName ?? noRecord })}</span>
+            {admin.createdByArchived ? (
+              <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+            ) : null}
+          </span>
           <span>{t("createdAt", { date: formatDateTime(admin.createdAt) })}</span>
         </span>
       ) : null}
       {admin?.status === NOTICE_STATUSES.DRAFT ? (
         t("notPublished")
       ) : (
-        <span className="flex flex-wrap gap-x-4">
-          <span>{t("publishedBy", { name: notice.publishedByName ?? noRecord })}</span>
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="inline-flex flex-wrap items-center gap-1">
+            <span>{t("publishedBy", { name: notice.publishedByName ?? noRecord })}</span>
+            {notice.publishedByArchived ? (
+              <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+            ) : null}
+          </span>
           <span>
             {t("publishedAt", {
               date: notice.publishedAt ? formatDateTime(notice.publishedAt) : noRecord,
@@ -76,8 +95,13 @@ export function NoticeAttribution({ notice }: { notice: NoticePreviewPayload }) 
         </span>
       )}
       {admin?.status === NOTICE_STATUSES.REVOKED ? (
-        <span className="flex flex-wrap gap-x-4">
-          <span>{t("revokedBy", { name: admin.revokedByName ?? noRecord })}</span>
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="inline-flex flex-wrap items-center gap-1">
+            <span>{t("revokedBy", { name: admin.revokedByName ?? noRecord })}</span>
+            {admin.revokedByArchived ? (
+              <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+            ) : null}
+          </span>
           <span>
             {t("revokedAt", { date: admin.revokedAt ? formatDateTime(admin.revokedAt) : noRecord })}
           </span>

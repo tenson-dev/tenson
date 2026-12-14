@@ -1162,6 +1162,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "sys_export_jobs_biz_type_idx": {
+          "name": "sys_export_jobs_biz_type_idx",
+          "columns": [
+            {
+              "expression": "biz_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1187,6 +1202,19 @@
           ],
           "columnsTo": [
             "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "sys_export_jobs_biz_type_sys_export_biz_types_code_fk": {
+          "name": "sys_export_jobs_biz_type_sys_export_biz_types_code_fk",
+          "tableFrom": "sys_export_jobs",
+          "tableTo": "sys_export_biz_types",
+          "columnsFrom": [
+            "biz_type"
+          ],
+          "columnsTo": [
+            "code"
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
@@ -3369,6 +3397,37 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sys_export_biz_types": {
+      "name": "sys_export_biz_types",
+      "schema": "",
+      "columns": {
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sys_export_biz_types_code_chk": {
+          "name": "sys_export_biz_types_code_chk",
+          "value": "char_length(btrim(\"sys_export_biz_types\".\"code\")) > 0"
+        }
+      },
       "isRLSEnabled": false
     }
   },

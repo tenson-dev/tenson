@@ -92,6 +92,7 @@ it("leaves a masked System Config value untouched when editing its name", async 
     remark: null,
     updatedBy: null,
     updatedByName: null,
+    updatedByArchived: false,
   };
   const change = await saveEdit(
     <ConfigFormDialog open editing={editing} onOpenChange={vi.fn()} />,

@@ -242,8 +242,11 @@ function ScheduledJobsPage() {
         <div className="space-y-0.5 text-xs text-muted-foreground">
           <div>{formatDateTime(row.original.updatedAt)}</div>
           {row.original.createdByName ? (
-            <div className="text-[11px]">
-              {t("jobCreatedBy", { name: row.original.createdByName })}
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span>{t("jobCreatedBy", { name: row.original.createdByName })}</span>
+              {row.original.createdByArchived ? (
+                <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+              ) : null}
             </div>
           ) : null}
         </div>

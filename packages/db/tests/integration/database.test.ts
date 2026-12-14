@@ -415,6 +415,7 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       "sys_attachments_linked_by_idx",
       "sys_audit_logs_user_id_created_at_idx",
       "sys_departments_path_uidx",
+      "sys_export_jobs_biz_type_idx",
       "sys_export_jobs_file_id_idx",
       "sys_login_logs_username_created_at_idx",
       "sys_sessions_user_id_expires_at_idx",
@@ -437,6 +438,29 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
     );
     expect(indexes.rows).toEqual(
       expectedIndexes.map((relname) => ({ relname, indisvalid: true, indisready: true })),
+    );
+
+    // Export Job biz_type is enforced at the database level via sys_export_biz_types FK
+    // while still permitting ADR-0013 business modules to register extension types.
+    await expect(
+      pool.query(
+        `INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
+         VALUES ('unregistered', 'review.xlsx', 'soft-user-2')`,
+      ),
+    ).rejects.toMatchObject({
+      code: "23503",
+      constraint: "sys_export_jobs_biz_type_sys_export_biz_types_code_fk",
+    });
+
+    await pool.query(
+      `INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
+       VALUES ('users', 'users.xlsx', 'soft-user-2')`,
+    );
+
+    await pool.query(`INSERT INTO sys_export_biz_types (code) VALUES ('projects')`);
+    await pool.query(
+      `INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
+       VALUES ('projects', 'projects.xlsx', 'soft-user-2')`,
     );
   });
 });

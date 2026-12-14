@@ -13,6 +13,7 @@ export default {
   loading: "Loading notices...",
   noUnread: "No unread notices",
   noRecord: "No record",
+  archivedUser: "Archived",
   markRead: "Mark as read",
   read: "Read",
   pagination:

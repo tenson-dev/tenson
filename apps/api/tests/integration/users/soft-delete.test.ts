@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { schema } from "@workspace/db";
-import { FILE_BIZ_TYPES, FILE_STATUSES } from "@workspace/shared";
-import { eq } from "drizzle-orm";
+import { DATA_SCOPES, FILE_BIZ_TYPES, FILE_STATUSES, PERMISSIONS } from "@workspace/shared";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { authzSnapshotKey } from "../../../src/modules/authz/service";
 import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
 import { writeNoticeUrl } from "../../support/notices";
 
@@ -312,5 +314,313 @@ describe("User soft-delete archival and Department reference pre-checks", () => 
     expect(await delRecordDept.json()).toMatchObject({
       messageKey: "errors.departmentHasRecords",
     });
+  });
+
+  it("rejects an incomplete cached Authorization Snapshot missing deptPath without throwing 500", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const suffix = randomUUID().slice(0, 8);
+    const [listPerm] = await harness.db
+      .select({ id: schema.sysPermissions.id })
+      .from(schema.sysPermissions)
+      .where(inArray(schema.sysPermissions.code, [PERMISSIONS.SYSTEM_USER_LIST]));
+    expect(listPerm).toBeDefined();
+
+    const [role] = await harness.db
+      .insert(schema.sysRoles)
+      .values({
+        code: `subtree_reader_${suffix}`,
+        name: `Subtree Reader ${suffix}`,
+        dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+      })
+      .returning();
+    await harness.db.insert(schema.sysRolePermissions).values({
+      roleId: role!.id,
+      permissionId: listPerm!.id,
+    });
+
+    const username = `snap_user_${suffix}`;
+    const createRes = await admin.json("/api/users", "POST", {
+      username,
+      name: "Snapshot User",
+      email: `${username}@example.com`,
+      password: "Password123!",
+      deptId: harness.seeded!.rootDepartment.id,
+      roleIds: [role!.id],
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { id: string };
+
+    const session = await harness.signIn(username, "Password123!");
+    const baseline = await session.request("/api/users");
+    expect(baseline.status).toBe(200);
+
+    // Strip `deptPath` from the cached Authorization Snapshot in Redis so it becomes undefined.
+    const cacheKey = authzSnapshotKey(created.id);
+    const cachedRaw = await harness.redis.get(cacheKey);
+    expect(cachedRaw).toBeTruthy();
+    const corrupted = JSON.parse(cachedRaw!) as Record<string, unknown>;
+    delete corrupted.deptPath;
+    await harness.redis.set(cacheKey, JSON.stringify(corrupted), "EX", 300);
+
+    // Next request must reject the incomplete snapshot cleanly (reload authoritative snapshot, never 500).
+    const afterCorrupt = await session.request("/api/users");
+    expect(afterCorrupt.status).toBe(200);
+    const healedRaw = await harness.redis.get(cacheKey);
+    expect(JSON.parse(healedRaw!)).toHaveProperty("deptPath");
+  });
+
+  it("returns 409 errors.departmentHasFiles on the very first request when a File is concurrently inserted into an empty Department", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const suffix = randomUUID().slice(0, 8);
+    const deptRes = await admin.json("/api/departments", "POST", {
+      parentId: harness.seeded!.rootDepartment.id,
+      name: `Concurrent File Dept ${suffix}`,
+      sortOrder: 30,
+      status: "active",
+    });
+    expect(deptRes.status).toBe(201);
+    const { id: deptId } = (await deptRes.json()) as { id: number };
+
+    const writer = await harness.pool.connect();
+    try {
+      await writer.query("BEGIN");
+      await writer.query(
+        `INSERT INTO sys_files (object_key, original_name, mime_type, size_bytes, biz_type, status, dept_id, created_by)
+         VALUES ($1, $2, 'text/plain', 16, $3, $4, $5, $6)`,
+        [
+          `test/concurrent-${suffix}.txt`,
+          `concurrent-${suffix}.txt`,
+          FILE_BIZ_TYPES.STANDALONE,
+          FILE_STATUSES.READY,
+          deptId,
+          harness.seeded!.superAdminUserId,
+        ],
+      );
+
+      // Start DELETE concurrently; it must block on the Department row lock until TX A commits.
+      const deletePromise = admin.request(`/api/departments/${deptId}`, { method: "DELETE" });
+
+      for (let i = 0; i < 40; i += 1) {
+        const waitCheck = await harness.pool.query<{ waiting: string }>(
+          `SELECT count(*)::text AS waiting
+           FROM pg_stat_activity
+           WHERE datname = current_database()
+             AND wait_event_type = 'Lock'
+             AND query ILIKE '%sys_departments%'`,
+        );
+        if (Number(waitCheck.rows[0]?.waiting ?? 0) > 0) {
+          break;
+        }
+        await delay(25);
+      }
+
+      await writer.query("COMMIT");
+      const firstResponse = await deletePromise;
+      expect(firstResponse.status).toBe(409);
+      expect(await firstResponse.json()).toMatchObject({
+        messageKey: "errors.departmentHasFiles",
+      });
+    } finally {
+      await writer.query("ROLLBACK").catch(() => undefined);
+      writer.release();
+    }
+  });
+
+  it("exposes archived indicators across attachment candidates, notices/inbox, configs/settings, jobs, and IP keyword searches after archival and recreation", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const suffix = randomUUID().slice(0, 8);
+    const username = `hist_${suffix}`;
+    const email = `${username}@example.com`;
+    const displayName = `历史同名用户 ${suffix}`;
+    const password = "HistoryUser123!";
+
+    const createRes = await admin.json("/api/users", "POST", {
+      username,
+      name: displayName,
+      email,
+      password,
+      deptId: harness.seeded!.rootDepartment.id,
+      roleIds: [harness.seeded!.superAdminRole.id],
+    });
+    expect(createRes.status).toBe(201);
+    const firstUser = (await createRes.json()) as { id: string };
+
+    // Sign in with an IPv4 address so inet IP keyword search ("192") is exercised on logs & online monitor.
+    const firstSession = await harness.signIn(username, password, {
+      ip: "192.168.10.42",
+    });
+
+    // 1. Standalone File candidate owned by firstUser
+    await harness.db.insert(schema.sysFiles).values({
+      objectKey: `test/candidate-${suffix}.pdf`,
+      originalName: `candidate-${suffix}.pdf`,
+      mimeType: "application/pdf",
+      sizeBytes: 32,
+      bizType: FILE_BIZ_TYPES.STANDALONE,
+      status: FILE_STATUSES.READY,
+      deptId: harness.seeded!.rootDepartment.id,
+      createdBy: firstUser.id,
+    });
+
+    // 2. Published Notice created & published by firstUser (visible in admin list & inbox)
+    const createNoticeRes = await firstSession.json("/api/notices", "POST", {
+      title: `历史公告 ${suffix}`,
+      noticeType: "notice",
+      content: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "历史公告正文" }] }],
+      },
+    });
+    expect(createNoticeRes.status).toBe(201);
+    const createdNotice = (await createNoticeRes.json()) as { id: number; updatedAt: string };
+    const publishRes = await firstSession.request(writeNoticeUrl(createdNotice, "publish"), {
+      method: "POST",
+    });
+    expect(publishRes.status).toBe(200);
+
+    // 3. System Config & managed System Setting updated by firstUser
+    const configKey = `custom.history_${suffix}`;
+    const createConfigRes = await firstSession.json("/api/configs", "POST", {
+      configKey,
+      name: `历史参数 ${suffix}`,
+      configValue: "v1",
+      isBuiltin: false,
+    });
+    expect(createConfigRes.status).toBe(201);
+    const settingPatchRes = await firstSession.json("/api/settings/general", "PATCH", {
+      "sys.name": `历史站点 ${suffix}`,
+    });
+    expect(settingPatchRes.status).toBe(200);
+
+    // 4. Scheduled Job created by firstUser
+    const createJobRes = await firstSession.json("/api/monitor/jobs", "POST", {
+      name: `历史任务 ${suffix}`,
+      jobGroup: "maintenance",
+      handlerKey: "system.health-check",
+      cronExpression: "0 0 * * *",
+      status: "paused",
+      retryAttempts: 1,
+    });
+    expect(createJobRes.status).toBe(201);
+
+    // Archive firstUser and recreate an active User with identical username, email, and name.
+    expect((await admin.request(`/api/users/${firstUser.id}`, { method: "DELETE" })).status).toBe(
+      200,
+    );
+    const recreateRes = await admin.json("/api/users", "POST", {
+      username,
+      name: displayName,
+      email,
+      password,
+      deptId: harness.seeded!.rootDepartment.id,
+      roleIds: [],
+    });
+    expect(recreateRes.status).toBe(201);
+    const recreatedUser = (await recreateRes.json()) as { id: string };
+    expect(recreatedUser.id).not.toBe(firstUser.id);
+
+    // Active User listing returns ONLY the recreated ID.
+    const usersListRes = await admin.request(`/api/users?keyword=${username}`);
+    expect(usersListRes.status).toBe(200);
+    const usersList = (await usersListRes.json()) as { items: Array<{ id: string }> };
+    expect(usersList.items.map((item) => item.id)).toEqual([recreatedUser.id]);
+
+    // Attachment candidates flag uploaderArchived=true
+    const candRes = await admin.request(
+      `/api/attachment-examples/body/candidates?keyword=candidate-${suffix}`,
+    );
+    expect(candRes.status).toBe(200);
+    const candBody = (await candRes.json()) as {
+      items: Array<{ originalName: string; uploaderName: string; uploaderArchived: boolean }>;
+    };
+    expect(candBody.items[0]).toMatchObject({
+      originalName: `candidate-${suffix}.pdf`,
+      uploaderName: displayName,
+      uploaderArchived: true,
+    });
+
+    // Notices admin list & inbox list/detail flag createdByArchived & publishedByArchived
+    const noticesRes = await admin.request(`/api/notices?keyword=历史公告 ${suffix}`);
+    expect(noticesRes.status).toBe(200);
+    const noticesBody = (await noticesRes.json()) as {
+      items: Array<{
+        id: number;
+        createdByArchived: boolean;
+        publishedByArchived: boolean;
+        revokedByArchived: boolean;
+      }>;
+    };
+    expect(noticesBody.items[0]).toMatchObject({
+      id: createdNotice.id,
+      createdByArchived: true,
+      publishedByArchived: true,
+      revokedByArchived: false,
+    });
+
+    const inboxRes = await admin.request(`/api/notices/inbox?keyword=历史公告 ${suffix}`);
+    expect(inboxRes.status).toBe(200);
+    const inboxBody = (await inboxRes.json()) as {
+      items: Array<{ id: number; publishedByName: string | null; publishedByArchived: boolean }>;
+    };
+    expect(inboxBody.items[0]).toMatchObject({
+      id: createdNotice.id,
+      publishedByName: displayName,
+      publishedByArchived: true,
+    });
+
+    const inboxDetailRes = await admin.request(`/api/notices/inbox/${createdNotice.id}`);
+    expect(inboxDetailRes.status).toBe(200);
+    expect(await inboxDetailRes.json()).toMatchObject({
+      id: createdNotice.id,
+      publishedByName: displayName,
+      publishedByArchived: true,
+    });
+
+    // Configs & Settings flag updatedByArchived=true
+    const configsRes = await admin.request(`/api/configs?keyword=${configKey}`);
+    expect(configsRes.status).toBe(200);
+    const configsBody = (await configsRes.json()) as {
+      items: Array<{ configKey: string; updatedByName: string | null; updatedByArchived: boolean }>;
+    };
+    expect(configsBody.items[0]).toMatchObject({
+      configKey,
+      updatedByName: displayName,
+      updatedByArchived: true,
+    });
+
+    const settingsRes = await admin.request("/api/settings");
+    expect(settingsRes.status).toBe(200);
+    const settingsBody = (await settingsRes.json()) as {
+      groups: Array<{
+        id: string;
+        items: Array<{ key: string; updatedByName: string | null; updatedByArchived: boolean }>;
+      }>;
+    };
+    const siteNameItem = settingsBody.groups
+      .find((group) => group.id === "general")
+      ?.items.find((item) => item.key === "sys.name");
+    expect(siteNameItem).toMatchObject({
+      key: "sys.name",
+      updatedByName: displayName,
+      updatedByArchived: true,
+    });
+
+    // Scheduled Jobs flag createdByArchived=true
+    const jobsRes = await admin.request(`/api/monitor/jobs?keyword=历史任务 ${suffix}`);
+    expect(jobsRes.status).toBe(200);
+    const jobsBody = (await jobsRes.json()) as {
+      items: Array<{ name: string; createdByName: string | null; createdByArchived: boolean }>;
+    };
+    expect(jobsBody.items[0]).toMatchObject({
+      name: `历史任务 ${suffix}`,
+      createdByName: displayName,
+      createdByArchived: true,
+    });
+
+    // IP keyword search on inet columns works cleanly in both login logs & online monitor.
+    const loginLogsIpRes = await admin.request("/api/logs/login?keyword=192");
+    expect(loginLogsIpRes.status).toBe(200);
+    const onlineIpRes = await admin.request("/api/monitor/online?keyword=192");
+    expect(onlineIpRes.status).toBe(200);
   });
 });

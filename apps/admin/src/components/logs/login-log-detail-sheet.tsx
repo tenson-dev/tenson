@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_CODES } from "@workspace/shared";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import {
   Sheet,
   SheetBody,
@@ -53,11 +54,16 @@ export function LoginLogDetailSheet({ log, open, onOpenChange }: LoginLogDetailS
                 <DictTag code={DICT_CODES.LOGIN_STATUS} value={log.status} />
               </Field>
               <Field label={t("loginUser")}>
-                <div className="font-medium">{log.username}</div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-medium">{log.username}</span>
+                  {log.userArchived ? (
+                    <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+                  ) : null}
+                </div>
                 {log.userName ? (
                   <div className="text-[11px] text-muted-foreground">{log.userName}</div>
                 ) : null}
-                {log.userId ? (
+                {log.userId && !log.userArchived ? (
                   <Link
                     className="text-[11px] text-primary underline-offset-2 hover:underline"
                     search={{ keyword: log.username }}

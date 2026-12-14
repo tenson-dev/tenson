@@ -106,6 +106,17 @@ SMTP_SECURE=false
 
 启动 API 后，在登录页使用旧库中已有管理员的邮箱申请重置密码，从 [Mailpit 收件箱](http://127.0.0.1:8025) 打开邮件链接并设置新密码。
 
+#### `0024 → 0030` 存量升级窗口与前置数据检查
+
+迁移 `0025` 至 `0030` 引入了 **User** 软删除归档（`sys_users.deleted_at`）、`sys_login_logs.ip` / `sys_sessions.ip_address` 原位 `inet` 列类型统一、严格索引/约束校验及 `sys_export_biz_types` 注册表外键。由于 `0024` 版本的旧 API / Worker 进程仍按 `text` 对 IP 列执行 `ILIKE` 且不按 `deleted_at IS NULL` 过滤归档 **User**，**从 `0024` 升级至 `0030` 不支持新旧进程混跑**，请按「**停止/排空旧版 API 与 Worker → 核查存量数据 → 执行独立 `migrate` → 启动新版 API 与 Worker**」顺序切新（升级至 `0030` 后的常规增量迁移遵循非阻塞滚动发布规范）。
+
+执行 `migrate` 前请先用只读 SQL 核对以下存量前提（迁移器不会自动清理或改写业务数据）：
+
+- `sys_users` 无忽略大小写冲突的 `username` 或 `email`；`sys_departments` 无重复 `path`。
+- 存量库未手动创建与 `sys_users_active_username_uidx`、`sys_users_active_email_uidx`、`sys_departments_path_uidx` 同名但定义不符（如非唯一或缺少 `WHERE deleted_at IS NULL` 谓词）的索引；如存在冲突定义，迁移器将直接中止并保留旧唯一约束。
+- `sys_translations` 不包含默认 **Locale**（`zh-CN`）行，也不包含空对象 `'{}'::jsonb` 译文行（`sys_translations_non_default_locale_chk` 与 `sys_translations_non_empty_json_chk` 会拒绝违规存量行，请由运维按业务确认后手工处理）。
+- `sys_export_jobs.biz_type` 仅包含已注册类型（内置默认注册 `'users'`；若按 ADR-0013 扩展了自定义导出模块，请先将对应 `code` 写入 `sys_export_biz_types`）。
+
 ### 3. 启动生产编排与自动 HTTPS
 
 仓库根目录的 `docker-compose.yml` 与 `docker-compose.prod.yml` 专门面向后台生产服务编排，不耦合 `apps/web`：

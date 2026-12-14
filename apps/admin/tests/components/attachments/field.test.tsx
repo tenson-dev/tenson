@@ -511,10 +511,20 @@ it("replaces a single candidate without discarding it on a rejected selection", 
 it("applies a narrower field rule to existing files before confirming a selection", async () => {
   const original = { id: 31, originalName: "valid.txt", sizeBytes: 5, mimeType: "text/plain" };
   const items = [
-    original,
-    { ...original, id: 32, originalName: "large.txt", sizeBytes: 6 },
-    { ...original, id: 33, originalName: "archive.zip", mimeType: "application/zip" },
-  ].map((file) => ({ ...file, uploaderName: "Alex", createdAt: "2026-12-11T00:00:00.000Z" }));
+    { ...original, uploaderArchived: true },
+    { ...original, id: 32, originalName: "large.txt", sizeBytes: 6, uploaderArchived: false },
+    {
+      ...original,
+      id: 33,
+      originalName: "archive.zip",
+      mimeType: "application/zip",
+      uploaderArchived: false,
+    },
+  ].map((file) => ({
+    ...file,
+    uploaderName: "Alex",
+    createdAt: "2026-12-11T00:00:00.000Z",
+  }));
   function Example() {
     field = useAttachmentField({ maxFiles: 2, maxSizeBytes: 5, allowedExtensions: [".txt"] });
     return (
@@ -530,6 +540,9 @@ it("applies a narrower field rule to existing files before confirming a selectio
   render(<Example />, [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
   await click("从文件管理选择");
   await waitForStatus(document.body, "valid.txt");
+  const candidateRows = Array.from(document.querySelectorAll("tbody tr"));
+  expect(candidateRows[0]?.textContent).toContain("已归档");
+  expect(candidateRows[1]?.textContent).not.toContain("已归档");
   const choices = document.querySelectorAll<HTMLButtonElement>('tbody [role="checkbox"]');
   expect(Array.from(choices, (item) => item.disabled)).toEqual([false, true, true]);
   await act(async () => choices[0]!.click());

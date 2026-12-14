@@ -104,6 +104,17 @@ SMTP_SECURE=false
 
 Start the API and request a reset on the sign-in page with the administrator's existing email address. Open the link in the [Mailpit inbox](http://127.0.0.1:8025) and set a new password.
 
+### Upgrading from `0024` to `0030` (cutover window and pre-checks)
+
+Migrations `0025` through `0030` introduce **User** soft-delete archival (`sys_users.deleted_at`), in-place `inet` column conversions for `sys_login_logs.ip` and `sys_sessions.ip_address`, strict unique index / `CHECK` guards, and the `sys_export_biz_types` foreign-key registry. Because pre-0025 API and Worker processes still run `text` `ILIKE` queries against IP columns and do not filter `sys_users.deleted_at IS NULL`, **mixed-version running with pre-0025 replicas is not supported during this transition**. Perform a brief coordinated cutover: **drain/stop pre-0025 API and Worker replicas → run read-only pre-checks → run standalone `migrate` → start new API and Worker replicas**. Subsequent additive migrations (post-0030) follow the non-blocking rolling deployment baseline.
+
+Verify these pre-upgrade data prerequisites before running `migrate` (the migrator never auto-mutates business data):
+
+- No case-insensitive duplicate `sys_users.username` or `sys_users.email`, and no duplicate `sys_departments.path`.
+- No pre-existing same-name index with a conflicting definition for `sys_users_active_username_uidx`, `sys_users_active_email_uidx`, or `sys_departments_path_uidx` (for example, non-unique or missing `WHERE deleted_at IS NULL`); the migrator aborts and preserves legacy constraints if a mismatch is detected.
+- `sys_translations` contains neither default **Locale** (`zh-CN`) rows nor empty `'{}'::jsonb` translation objects (`sys_translations_non_default_locale_chk` and `sys_translations_non_empty_json_chk` reject violating legacy rows without auto-deleting them).
+- Every `sys_export_jobs.biz_type` references a registered export type (`'users'` is seeded automatically; register any custom ADR-0013 export module codes in `sys_export_biz_types` before validation).
+
 ## Production Compose and HTTPS
 
 Use `docker-compose.yml` and `docker-compose.prod.yml` at the repository root for the Admin stack.

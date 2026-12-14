@@ -15,6 +15,7 @@ export const settingItemSchema = z
     invalidRawValue: z.string().optional(),
     updatedAt: z.string().nullable(),
     updatedByName: z.string().nullable(),
+    updatedByArchived: z.boolean(),
   })
   .openapi("SystemSettingItem");
 

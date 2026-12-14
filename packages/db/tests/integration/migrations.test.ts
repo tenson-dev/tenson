@@ -60,8 +60,8 @@ describe("@workspace/db standalone production migration CLI", () => {
 
   it("serializes concurrent migration runs safely via PostgreSQL advisory lock and stays idempotent", async () => {
     const [first, second] = await Promise.all([
-      runDatabaseMigrations(databaseUrl),
-      runDatabaseMigrations(databaseUrl),
+      runDatabaseMigrations(databaseUrl, { lockTimeoutMs: 30_000 }),
+      runDatabaseMigrations(databaseUrl, { lockTimeoutMs: 30_000 }),
     ]);
 
     expect(first.durationMs).toBeGreaterThanOrEqual(0);
@@ -469,6 +469,68 @@ describe("@workspace/db standalone production migration CLI", () => {
         readerOnLogs.release();
         readerOnUsers.release();
       }
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("aborts without dropping legacy unique constraints when a pre-existing same-name index has a non-unique or mismatched definition", async () => {
+    const adminPool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await adminPool.query("CREATE DATABASE mismatched_index_upgrade");
+    } finally {
+      await adminPool.end();
+    }
+
+    const upgradeUrl = new URL(databaseUrl);
+    upgradeUrl.pathname = "/mismatched_index_upgrade";
+    const pool = createDbPool(upgradeUrl.href, { max: 2 });
+    const db = createDb(pool);
+
+    try {
+      await migrateTestDatabaseThrough(db, 24);
+      await pool.query(`
+        INSERT INTO sys_users (id, name, email, username, password_hash)
+        VALUES ('u-lee-1', 'Lee', 'lee1@example.test', 'Lee', 'hash');
+        CREATE INDEX sys_users_active_username_uidx ON sys_users (lower(username));
+      `);
+
+      // 1. Pre-existing non-unique index with same name must abort migration and keep legacy constraint intact.
+      await expect(runDatabaseMigrations(upgradeUrl.href)).rejects.toThrow(
+        /conflicts with required migration definition.*uniqueness mismatch/i,
+      );
+      await expect(
+        pool.query(
+          `INSERT INTO sys_users (id, name, email, username, password_hash)
+           VALUES ('u-lee-dup', 'Lee Dup', 'lee2@example.test', 'Lee', 'hash')`,
+        ),
+      ).rejects.toMatchObject({ code: "23505", constraint: "sys_users_username_unique" });
+
+      // 2. Replace with a unique index that is missing the required WHERE (deleted_at IS NULL) predicate -> still aborts!
+      await pool.query(`
+        DROP INDEX sys_users_active_username_uidx;
+        CREATE UNIQUE INDEX sys_users_active_username_uidx ON sys_users (lower(username));
+      `);
+      await expect(runDatabaseMigrations(upgradeUrl.href)).rejects.toThrow(
+        /conflicts with required migration definition.*predicate mismatch/i,
+      );
+      await expect(
+        pool.query(
+          `INSERT INTO sys_users (id, name, email, username, password_hash)
+           VALUES ('u-lee-dup-2', 'Lee Dup 2', 'lee3@example.test', 'Lee', 'hash')`,
+        ),
+      ).rejects.toMatchObject({ code: "23505", constraint: "sys_users_username_unique" });
+
+      // 3. Once operator drops the conflicting custom index, upgrade succeeds and active uniqueness is enforced.
+      await pool.query(`DROP INDEX sys_users_active_username_uidx`);
+      await runDatabaseMigrations(upgradeUrl.href);
+
+      await expect(
+        pool.query(
+          `INSERT INTO sys_users (id, name, email, username, password_hash)
+           VALUES ('u-lee-dup-3', 'Lee Dup 3', 'lee4@example.test', 'lee', 'hash')`,
+        ),
+      ).rejects.toMatchObject({ code: "23505", constraint: "sys_users_active_username_uidx" });
     } finally {
       await pool.end();
     }

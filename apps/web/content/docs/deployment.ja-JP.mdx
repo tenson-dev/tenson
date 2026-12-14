@@ -104,6 +104,17 @@ SMTP_SECURE=false
 
 API を起動し、ログイン画面で既存の管理者のメールアドレスを使ってパスワードの再設定を申請します。[Mailpit の受信箱](http://127.0.0.1:8025)でリンクを開き、新しいパスワードを設定します。
 
+### `0024` から `0030` への切替手順と事前データ確認
+
+マイグレーション `0025`〜`0030` は、**User** の退職アーカイブ（`sys_users.deleted_at`）、`sys_login_logs.ip` と `sys_sessions.ip_address` の `inet` 型への変換、一意インデックスおよび制約検証、`sys_export_biz_types` 登録テーブルによる外部キーを導入します。`0024` 以前の API・Worker は IP 列に対して `text` の `ILIKE` を実行し、`deleted_at IS NULL` を絞り込まないため、**旧バージョンとの混在稼働はできません**。**旧 API・Worker を停止 → 事前データ確認 → 独立 `migrate` 実行 → 新 API・Worker を起動**の順で切り替えてください（`0030` 以降の通常の追加マイグレーションはノンブロッキングなローリングリリースに対応します）。
+
+`migrate` 実行前に次の前提を読み取り専用 SQL で確認してください（マイグレーターは業務データを自動変更・削除しません）：
+
+- `sys_users` に大文字・小文字を区別しない重複 `username` / `email` がなく、`sys_departments` に重複 `path` がないこと。
+- `sys_users_active_username_uidx`、`sys_users_active_email_uidx`、`sys_departments_path_uidx` と同名で定義が異なる既存インデックス（非一意や `WHERE deleted_at IS NULL` 欠落など）が存在しないこと。不一致がある場合は移行を中断し、既存の制約を保持します。
+- `sys_translations` に既定 **Locale**（`zh-CN`）行や空の `'{}'::jsonb` オブジェクト行が含まれないこと（`sys_translations_non_default_locale_chk` と `sys_translations_non_empty_json_chk` が違反行を拒否します）。
+- すべての `sys_export_jobs.biz_type` が登録済みの種別を参照していること（既定で `'users'` が登録されます。ADR-0013 に基づく独自エクスポート種別がある場合は事前に `sys_export_biz_types` へ登録してください）。
+
 ## 本番の Compose と HTTPS
 
 リポジトリ直下の `docker-compose.yml` と `docker-compose.prod.yml` で管理システムを起動します。
