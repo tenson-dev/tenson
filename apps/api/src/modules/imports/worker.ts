@@ -32,6 +32,7 @@ import { DomainError, localizeError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
 import type { AuthzService, DatabaseTransaction } from "../authz/service";
+import { createConfigValues } from "../configs/values";
 import type { RealtimeEventHub } from "../events/hub";
 import {
   buildTimestampedExcelFileName,
@@ -43,7 +44,7 @@ import {
   normalizeExcelHeader,
   XLSX_MIME_TYPE,
 } from "../excel";
-import type { SettingsReader } from "../settings/reader";
+import { createSettingsReader, type SettingsReader } from "../settings/reader";
 import {
   type FileStorageService,
   ManagedFileUploadError,
@@ -698,16 +699,19 @@ export function createImportJobsWorker(
         };
 
         await authzService.withTransaction(async (outerTx, invalidate) => {
+          const txDb = outerTx as unknown as Database;
           const txAuthzService: AuthzService = {
             ...authzService,
             withTransaction: async (fn) => fn(outerTx, invalidate),
           };
+          const txSettings = createSettingsReader(createConfigValues(txDb, redis));
           const txBatchCtx = {
             ...batchCtx,
             runtime: {
               ...batchCtx.runtime,
-              db: outerTx as unknown as Database,
+              db: txDb,
               authzService: txAuthzService,
+              settings: txSettings,
             },
           };
 

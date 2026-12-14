@@ -8,6 +8,7 @@ import {
   REALTIME_EVENT_TYPES,
   XLSX_MIME_TYPE,
 } from "@workspace/shared";
+import { passwordMinLengthSetting } from "@workspace/shared/settings";
 import { eq, like } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterEach, describe, expect, it } from "vitest";
@@ -474,6 +475,65 @@ describe("Async streaming BullMQ Excel import pipeline", () => {
         .from(schema.sysUsers)
         .where(like(schema.sysUsers.username, "pool1_u%"));
       expect(created).toHaveLength(3);
+
+      // Verify DB_WORKER_POOL_MAX=1 also survives a settings cache invalidation right before/during
+      // commit (reloading password policy via outerTx without deadlocking on the 1-connection pool).
+      const secRes = await admin.json("/api/settings/security", "PATCH", {
+        [passwordMinLengthSetting.key]: 9,
+      });
+      expect(secRes.status).toBe(200);
+
+      const form2 = await buildUsersWorkbookForm(
+        [
+          ["pool1_s1", "Pool1 S1", "pool1_s1@example.test", "ValidPass123!", "", deptId],
+          ["pool1_s2", "Pool1 S2", "pool1_s2@example.test", "ValidPass123!", "", deptId],
+          ["pool1_s3", "Pool1 S3", "pool1_s3@example.test", "ValidPass123!", "", deptId],
+        ],
+        { mode: "async", fileName: "pool1-after-settings.xlsx" },
+      );
+      const res2 = await admin.request("/api/users/import", { method: "POST", body: form2 });
+      expect(res2.status).toBe(202);
+      const accepted2 = (await res2.json()) as ImportJobAccepted;
+
+      await waitForCondition(async () => {
+        const res = await admin.request(`/api/users/import/jobs/${accepted2.jobId}`);
+        const dto = (await res.json()) as ImportJobStatusDto;
+        return dto.status === IMPORT_JOB_STATUSES.COMPLETED;
+      }, 10_000);
+
+      // Verify a chunked upload with Idempotency-Key enforces the 256 KiB ceiling during streaming
+      // without waiting for EOF or buffering the full body.
+      const hangAfterLimit = Promise.withResolvers<void>();
+      let idemPulls = 0;
+      const oversizedIdemStream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          idemPulls += 1;
+          if (idemPulls === 1) {
+            controller.enqueue(new Uint8Array(270 * 1024));
+            return;
+          }
+          await hangAfterLimit.promise;
+          controller.close();
+        },
+      });
+      try {
+        const idemRes = await admin.request("/api/users/import", {
+          method: "POST",
+          headers: {
+            "content-type": `multipart/form-data; boundary=${boundary}`,
+            "idempotency-key": "chunked-import-limit-check",
+          },
+          body: oversizedIdemStream,
+          duplex: "half",
+        });
+        expect(idemRes.status).toBe(400);
+        expect(await idemRes.json()).toMatchObject({
+          code: "VALIDATION_ERROR",
+          messageKey: "errors.idempotencyBodyTooLarge",
+        });
+      } finally {
+        hangAfterLimit.resolve();
+      }
     } finally {
       releaseSecondChunk.resolve();
       await worker.close();
