@@ -917,6 +917,7 @@ interface AutocommitRunWrap {
   readonly endIndex: number;
   readonly startOffset: number;
   readonly endOffset: number;
+  readonly emitCommit: boolean;
 }
 
 type TransactionSqlPlan =
@@ -980,13 +981,14 @@ function analyzeSqlForTransaction(sql: string, currentlyInTx: boolean): Transact
   let txActive = currentlyInTx;
   let runStartIndex: number | null = null;
 
-  const flushAutocommitRun = (endIndex: number) => {
+  const flushAutocommitRun = (endIndex: number, emitCommit: boolean) => {
     if (runStartIndex === null) return;
     autocommitWraps.push({
       startIndex: runStartIndex,
       endIndex,
       startOffset: keywordStatements[runStartIndex]!.start,
       endOffset: keywordStatements[endIndex]!.end,
+      emitCommit,
     });
     runStartIndex = null;
   };
@@ -995,8 +997,14 @@ function analyzeSqlForTransaction(sql: string, currentlyInTx: boolean): Transact
     const stmt = keywordStatements[i]!;
     const hasFollowing = i < keywordStatements.length - 1;
     if (isBegin(stmt.keywords)) {
-      flushAutocommitRun(i - 1);
-      if (!txActive) {
+      const hadLeadingRun = runStartIndex !== null;
+      flushAutocommitRun(i - 1, false);
+      if (hadLeadingRun) {
+        // The leading synthetic `BEGIN; SET LOCAL ...` already opened the same transaction
+        // block that PostgreSQL's implicit multi-statement transaction promotes at `BEGIN`,
+        // so we neither commit before `BEGIN` nor re-inject `SET LOCAL` after it.
+        txActive = true;
+      } else if (!txActive) {
         txActive = true;
         if (hasFollowing) {
           splicePoints.push({ afterStatementIndex: i, offset: stmt.end });
@@ -1007,7 +1015,7 @@ function analyzeSqlForTransaction(sql: string, currentlyInTx: boolean): Transact
       continue;
     }
     if (isChainEnd(stmt.keywords)) {
-      flushAutocommitRun(i - 1);
+      flushAutocommitRun(i - 1, false);
       txActive = true;
       if (hasFollowing) {
         splicePoints.push({ afterStatementIndex: i, offset: stmt.end });
@@ -1017,7 +1025,7 @@ function analyzeSqlForTransaction(sql: string, currentlyInTx: boolean): Transact
       continue;
     }
     if (isPlainEnd(stmt.keywords)) {
-      flushAutocommitRun(i - 1);
+      flushAutocommitRun(i - 1, false);
       txActive = false;
       continue;
     }
@@ -1026,10 +1034,10 @@ function analyzeSqlForTransaction(sql: string, currentlyInTx: boolean): Transact
         runStartIndex = i;
       }
     } else {
-      flushAutocommitRun(i - 1);
+      flushAutocommitRun(i - 1, false);
     }
   }
-  flushAutocommitRun(keywordStatements.length - 1);
+  flushAutocommitRun(keywordStatements.length - 1, true);
 
   return {
     kind: "tx-batch",
@@ -1085,14 +1093,16 @@ function spliceSetLocalIntoTxBatch(
       priority: 2,
       replacement: `BEGIN; ${setLocalSql}; `,
     });
-    const afterSemicolon = sql[wrap.endOffset] === ";" ? wrap.endOffset + 1 : wrap.endOffset;
-    const trailingSemicolon = afterSemicolon > wrap.endOffset ? "; " : "";
-    ops.push({
-      offset: wrap.endOffset,
-      endOffset: afterSemicolon,
-      priority: 0,
-      replacement: `; COMMIT${trailingSemicolon}`,
-    });
+    if (wrap.emitCommit) {
+      const afterSemicolon = sql[wrap.endOffset] === ";" ? wrap.endOffset + 1 : wrap.endOffset;
+      const trailingSemicolon = afterSemicolon > wrap.endOffset ? "; " : "";
+      ops.push({
+        offset: wrap.endOffset,
+        endOffset: afterSemicolon,
+        priority: 0,
+        replacement: `; COMMIT${trailingSemicolon}`,
+      });
+    }
   }
   ops.sort((a, b) => b.offset - a.offset || b.priority - a.priority);
   let rewritten = sql;
@@ -1112,7 +1122,9 @@ function stripInjectedSetResults(
   }
   const splicedAfter = new Set(splicePoints.map((point) => point.afterStatementIndex));
   const wrapStarts = new Set(autocommitWraps.map((wrap) => wrap.startIndex));
-  const wrapEnds = new Set(autocommitWraps.map((wrap) => wrap.endIndex));
+  const wrapCommitEnds = new Set(
+    autocommitWraps.filter((wrap) => wrap.emitCommit).map((wrap) => wrap.endIndex),
+  );
 
   const filtered: unknown[] = [];
   let originalIndex = 0;
@@ -1138,7 +1150,7 @@ function stripInjectedSetResults(
     filtered.push(result[resultIndex]);
     resultIndex += 1;
 
-    if (wrapEnds.has(originalIndex)) {
+    if (wrapCommitEnds.has(originalIndex)) {
       const commitEntry = result[resultIndex] as { command?: unknown } | undefined;
       if (commitEntry?.command !== "COMMIT") {
         return result;

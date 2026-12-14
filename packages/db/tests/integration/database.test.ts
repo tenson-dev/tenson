@@ -662,6 +662,54 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
         }>;
         expect(batchResults.map((r) => r.command)).toEqual(["BEGIN", "SELECT", "COMMIT"]);
         expect(batchResults[1]?.rows).toEqual([{ st: "80ms" }]);
+
+        // Multi-statement prefix writes before BEGIN / ROLLBACK / ROLLBACK AND CHAIN must preserve
+        // PostgreSQL's implicit transaction rollback boundary (never committing before BEGIN/ROLLBACK).
+        await txClient.query("CREATE TEMP TABLE IF NOT EXISTS tx_boundary_events (id integer)");
+        await txClient.query("TRUNCATE tx_boundary_events");
+        const prefixBeginResults = (await txClient.query(
+          "INSERT INTO tx_boundary_events VALUES (1); BEGIN; INSERT INTO tx_boundary_events VALUES (2)",
+        )) as unknown as Array<{ command: string }>;
+        expect(prefixBeginResults.map((r) => r.command)).toEqual(["INSERT", "BEGIN", "INSERT"]);
+        await txClient.query("ROLLBACK");
+        expect(
+          (await txClient.query<{ id: number }>("SELECT id FROM tx_boundary_events ORDER BY id"))
+            .rows,
+        ).toEqual([]);
+
+        await txClient.query(
+          "INSERT INTO tx_boundary_events VALUES (1); BEGIN; INSERT INTO tx_boundary_events VALUES (2)",
+        );
+        await txClient.query("COMMIT");
+        expect(
+          (await txClient.query<{ id: number }>("SELECT id FROM tx_boundary_events ORDER BY id"))
+            .rows,
+        ).toEqual([{ id: 1 }, { id: 2 }]);
+
+        await txClient.query("TRUNCATE tx_boundary_events");
+        await txClient.query("INSERT INTO tx_boundary_events VALUES (1); ROLLBACK");
+        expect(
+          (await txClient.query<{ id: number }>("SELECT id FROM tx_boundary_events ORDER BY id"))
+            .rows,
+        ).toEqual([]);
+
+        await txClient.query(
+          "INSERT INTO tx_boundary_events VALUES (1); ROLLBACK AND CHAIN; INSERT INTO tx_boundary_events VALUES (2)",
+        );
+        await txClient.query("COMMIT");
+        expect(
+          (await txClient.query<{ id: number }>("SELECT id FROM tx_boundary_events ORDER BY id"))
+            .rows,
+        ).toEqual([{ id: 2 }]);
+
+        await txClient.query("TRUNCATE tx_boundary_events");
+        await txClient.query(
+          "BEGIN; INSERT INTO tx_boundary_events VALUES (1); COMMIT; INSERT INTO tx_boundary_events VALUES (2)",
+        );
+        expect(
+          (await txClient.query<{ id: number }>("SELECT id FROM tx_boundary_events ORDER BY id"))
+            .rows,
+        ).toEqual([{ id: 1 }, { id: 2 }]);
       } finally {
         txClient.release();
       }
