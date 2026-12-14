@@ -204,6 +204,13 @@
       "when": 1797200030000,
       "tag": "0028_table_check_constraints_and_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797200040000,
+      "tag": "0029_audit_logs_unified_text_ip",
+      "breakpoints": true
     }
   ]
 }

@@ -72,7 +72,7 @@ export function createLogsService(db: Database) {
           input.keyword,
           audit.action,
           audit.path,
-          audit.ip,
+          sql`${audit.ip}::text`,
           actor.username,
           actor.name,
           impersonator.username,

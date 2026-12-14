@@ -59,4 +59,21 @@ describe("extractClientIp", () => {
     expect(extractClientIp(spoofed, ["127.0.0.0/8"], "127.0.0.1")).toBe("198.51.100.10");
     expect(extractClientIp(new Headers(), ["127.0.0.0/8"], "::ffff:127.0.0.1")).toBe("127.0.0.1");
   });
+
+  it("strips valid RFC 4007 IPv6 zone identifiers and rejects malformed zones", () => {
+    expect(
+      extractClientIp(
+        new Headers({ "x-forwarded-for": "fe80::1%eth0, 127.0.0.1" }),
+        ["127.0.0.0/8"],
+        "127.0.0.1",
+      ),
+    ).toBe("fe80::1");
+    expect(extractClientIp(new Headers({ "x-real-ip": "fe80::2%en0" }), ["127.0.0.0/8"])).toBe(
+      "fe80::2",
+    );
+    expect(extractClientIp(new Headers({ "x-forwarded-for": "2001:db8::3" }))).toBe("2001:db8::3");
+    expect(extractClientIp(new Headers({ "x-forwarded-for": "fe80::1%" }))).toBeNull();
+    expect(extractClientIp(new Headers({ "x-forwarded-for": "fe80::1%bad zone" }))).toBeNull();
+    expect(extractClientIp(new Headers({ "x-forwarded-for": "192.0.2.1%eth0" }))).toBeNull();
+  });
 });

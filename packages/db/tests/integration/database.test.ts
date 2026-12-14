@@ -494,11 +494,17 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
         expect(shown.rows).toEqual([{ st: "80ms", lt: "120ms" }]);
         await txClient.query("COMMIT");
 
-        // Block-comment and line-comment prefixed BEGIN must preserve explicit transaction rollback boundaries.
+        // Comment-prefixed BEGIN, START /* trace */ TRANSACTION, SAVEPOINT rollbacks, and COMMIT AND CHAIN
+        // must preserve exact PostgreSQL transaction boundaries (matching native pg.Pool).
         await txClient.query("CREATE TEMP TABLE IF NOT EXISTS review_rollback (id int)");
         await txClient.query("TRUNCATE review_rollback");
 
-        for (const beginSql of ["/* trace */ BEGIN", "-- trace\nBEGIN", "BEGIN"]) {
+        for (const beginSql of [
+          "/* trace */ BEGIN",
+          "-- trace\nBEGIN",
+          "BEGIN",
+          "START /* trace */ TRANSACTION",
+        ]) {
           await txClient.query(beginSql);
           await txClient.query("INSERT INTO review_rollback VALUES (1)");
           await txClient.query("ROLLBACK");
@@ -507,6 +513,44 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
           );
           expect(countAfter.rows[0]?.cnt).toBe("0");
         }
+
+        // ROLLBACK WORK TO SAVEPOINT and comment-containing ROLLBACK TO SAVEPOINT stay inside the transaction.
+        for (const rollbackToSavepointSql of [
+          "ROLLBACK WORK TO SAVEPOINT sp_keep",
+          "ROLLBACK /* trace */ TO SAVEPOINT sp_keep",
+        ]) {
+          await txClient.query("BEGIN");
+          await txClient.query("SAVEPOINT sp_keep");
+          await txClient.query("INSERT INTO review_rollback VALUES (1)");
+          await txClient.query(rollbackToSavepointSql);
+          await txClient.query("INSERT INTO review_rollback VALUES (2)");
+          await txClient.query("ROLLBACK");
+          const countAfter = await txClient.query<{ cnt: string }>(
+            "SELECT count(*)::text AS cnt FROM review_rollback",
+          );
+          expect(countAfter.rows[0]?.cnt).toBe("0");
+        }
+
+        // COMMIT AND CHAIN starts a new transaction immediately, reapplies SET LOCAL timeouts, and rolls back cleanly.
+        await txClient.query("BEGIN");
+        await txClient.query("INSERT INTO review_rollback VALUES (10)");
+        await txClient.query("COMMIT AND CHAIN");
+        const chainedSetting = await txClient.query<{ st: string }>(
+          "SELECT current_setting('statement_timeout') AS st",
+        );
+        expect(chainedSetting.rows).toEqual([{ st: "80ms" }]);
+        await txClient.query("INSERT INTO review_rollback VALUES (20)");
+        await txClient.query("ROLLBACK");
+        const afterChain = await txClient.query<{ id: number }>(
+          "SELECT id FROM review_rollback ORDER BY id",
+        );
+        expect(afterChain.rows).toEqual([{ id: 10 }]);
+        await txClient.query("TRUNCATE review_rollback");
+
+        // String literals mentioning 'create index concurrently' must NOT bypass statement_timeout.
+        await expect(
+          txClient.query("SELECT 'create index concurrently' AS note, pg_sleep(0.27)"),
+        ).rejects.toMatchObject({ code: "57014" });
 
         // pg.Query submittable and single-call explicit transaction batches must enforce the same pool timeout.
         const slowSubmittable = txClient.query(
@@ -544,6 +588,31 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       } finally {
         txClient.release();
       }
+
+      // pool.query(new Query(...)) must resolve its Promise and release the connection back to a max=1 pool.
+      const pooledSubmittablePromise = shortTimeoutPool.query(
+        new Query("SELECT 1 AS value"),
+      ) as unknown as Promise<{ rows: Array<{ value: number }> }>;
+      expect(pooledSubmittablePromise).toBeInstanceOf(Promise);
+      const pooledSubmittable = await pooledSubmittablePromise;
+      expect(pooledSubmittable.rows).toEqual([{ value: 1 }]);
+      expect(shortTimeoutPool.idleCount).toBe(1);
+      const nextAfterSubmittable = await shortTimeoutPool.query<{ value: number }>(
+        "SELECT 2 AS value",
+      );
+      expect(nextAfterSubmittable.rows).toEqual([{ value: 2 }]);
+
+      const timedOutSubmittablePromise = shortTimeoutPool.query(
+        new Query("SELECT pg_sleep(0.27)"),
+      ) as unknown as Promise<unknown>;
+      expect(timedOutSubmittablePromise).toBeInstanceOf(Promise);
+      await expect(timedOutSubmittablePromise).rejects.toMatchObject({ code: "57014" });
+      expect(shortTimeoutPool.totalCount - shortTimeoutPool.idleCount).toBe(0);
+      const afterTimeoutSubmittable = await shortTimeoutPool.query<{ value: number }>(
+        "SELECT 3 AS value",
+      );
+      expect(afterTimeoutSubmittable.rows).toEqual([{ value: 3 }]);
+      expect(shortTimeoutPool.idleCount).toBe(1);
     } finally {
       await shortTimeoutPool.end();
     }

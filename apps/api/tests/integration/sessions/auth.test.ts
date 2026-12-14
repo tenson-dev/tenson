@@ -374,4 +374,46 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
       }
     },
   );
+
+  it("persists Session and Login Log cleanly when a trusted proxy forwards zoned IPv6 and standard IPv6 addresses", async () => {
+    await harness.createUser({
+      email: "ipv6-zone@example.com",
+      password: "Password123!",
+      name: "IPv6 Zone User",
+      username: "ipv6_zone_user",
+      deptId: deptTargetId,
+    });
+
+    for (const [forwarded, expectedIp] of [
+      ["fe80::1%eth0, 127.0.0.1", "fe80::1"],
+      ["2001:db8::3, 127.0.0.1", "2001:db8::3"],
+    ] as const) {
+      const response = await harness.app.request("/api/auth/sign-in", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": forwarded,
+        },
+        body: JSON.stringify({
+          username: "ipv6_zone_user",
+          password: "Password123!",
+        }),
+      });
+      expect(response.status).toBe(200);
+
+      const sessionRows = await harness.pool.query<{ ip_address: string }>(
+        `SELECT ip_address FROM sys_sessions
+         WHERE user_id = (SELECT id FROM sys_users WHERE username = 'ipv6_zone_user')
+         ORDER BY created_at DESC LIMIT 1`,
+      );
+      expect(sessionRows.rows[0]?.ip_address).toBe(expectedIp);
+
+      const loginRows = await harness.pool.query<{ ip: string; status: string }>(
+        `SELECT ip, status FROM sys_login_logs
+         WHERE username = 'ipv6_zone_user'
+         ORDER BY id DESC LIMIT 1`,
+      );
+      expect(loginRows.rows[0]).toEqual({ ip: expectedIp, status: "success" });
+    }
+  });
 });

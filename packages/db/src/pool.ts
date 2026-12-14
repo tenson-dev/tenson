@@ -63,12 +63,13 @@ const URL_TIMEOUT_PARAMS = [
   "idle_in_transaction_session_timeout",
 ] as const;
 const BEGIN_STATEMENT_RE = /^(?:begin|start\s+transaction)\b/iu;
-const END_TRANSACTION_RE = /^(?:commit|end|abort)\b|^rollback\b(?!\s+to\b)/iu;
+const CHAIN_TRANSACTION_RE = /^(?:commit|end|rollback|abort)\b.*\band\s+chain\b/iu;
+const END_TRANSACTION_RE =
+  /^(?:commit|end|abort)\b|^rollback\b(?!\s+(?:work\s+|transaction\s+)?to\b)/iu;
 const NON_TRANSACTIONAL_STATEMENT_RE =
-  /\b(?:create\s+(?:unique\s+)?index|drop\s+index|reindex)\s+concurrently\b|^(?:vacuum|discard|create\s+database|drop\s+database|alter\s+system|prepare\s+transaction|commit\s+prepared|rollback\s+prepared|set\s+(?!local\b)|reset\b)\b/iu;
+  /^(?:create\s+(?:unique\s+)?index|drop\s+index|reindex)\s+concurrently\b|^(?:vacuum|discard|create\s+database|drop\s+database|alter\s+system|prepare\s+transaction|commit\s+prepared|rollback\s+prepared|set\s+(?!local\b)|reset\b)\b/iu;
 
 interface ClientTimeoutState {
-  inTransaction: boolean;
   pending: Promise<void>;
 }
 
@@ -709,6 +710,122 @@ function splitTopLevelSqlStatements(sql: string): TopLevelSqlStatement[] {
   return statements;
 }
 
+function getClientTransactionStatus(client: PoolClient): string | null {
+  return (
+    (
+      client as PoolClient & {
+        getTransactionStatus?: () => string | null;
+      }
+    ).getTransactionStatus?.() ?? null
+  );
+}
+
+function isClientInTransaction(client: PoolClient): boolean {
+  const status = getClientTransactionStatus(client);
+  return status === "T" || status === "E";
+}
+
+/**
+ * Strips SQL comments (`-- ...`, nested `/* ... *\/`) and quoted literals/identifiers
+ * (`'...'`, `E'...'`, `"..."`, `$tag$...$tag$`) into single spaces so statement classification
+ * inspects real SQL keywords rather than comments or string literal payloads.
+ */
+function extractSqlKeywordStream(sql: string): string {
+  let out = "";
+  let i = 0;
+  const len = sql.length;
+
+  const appendSpace = () => {
+    if (out.length > 0 && !out.endsWith(" ")) {
+      out += " ";
+    }
+  };
+
+  while (i < len) {
+    const ch = sql[i]!;
+    if (/\s/u.test(ch)) {
+      appendSpace();
+      i += 1;
+      continue;
+    }
+    if (ch === "-" && sql[i + 1] === "-") {
+      appendSpace();
+      i += 2;
+      while (i < len && sql[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && sql[i + 1] === "*") {
+      appendSpace();
+      i += 2;
+      let depth = 1;
+      while (i < len && depth > 0) {
+        if (sql[i] === "/" && sql[i + 1] === "*") {
+          depth += 1;
+          i += 2;
+        } else if (sql[i] === "*" && sql[i + 1] === "/") {
+          depth -= 1;
+          i += 2;
+        } else {
+          i += 1;
+        }
+      }
+      continue;
+    }
+    if (ch === "'") {
+      const prev = i > 0 ? sql[i - 1] : "";
+      const isEscapeString = (prev === "e" || prev === "E") && (i < 2 || !/\w/u.test(sql[i - 2]!));
+      appendSpace();
+      i += 1;
+      while (i < len) {
+        if (isEscapeString && sql[i] === "\\" && i + 1 < len) {
+          i += 2;
+          continue;
+        }
+        if (sql[i] === "'") {
+          if (sql[i + 1] === "'") {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      appendSpace();
+      i += 1;
+      while (i < len) {
+        if (sql[i] === '"') {
+          if (sql[i + 1] === '"') {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "$") {
+      const tag = matchDollarQuoteTag(sql, i);
+      if (tag) {
+        appendSpace();
+        i += tag.length;
+        const closeIdx = sql.indexOf(tag, i);
+        i = closeIdx === -1 ? len : closeIdx + tag.length;
+        continue;
+      }
+    }
+    out += ch;
+    i += 1;
+  }
+
+  return out.trim();
+}
+
 type TransactionSqlPlan =
   | { readonly kind: "noop" }
   | { readonly kind: "begin-single" }
@@ -716,8 +833,9 @@ type TransactionSqlPlan =
       readonly kind: "begin-batch";
       readonly firstStatementEnd: number;
       readonly endsTransaction: boolean;
+      readonly chainsTransaction: boolean;
     }
-  | { readonly kind: "end" }
+  | { readonly kind: "end"; readonly chainsTransaction: boolean }
   | { readonly kind: "non-transactional" }
   | { readonly kind: "autocommit" };
 
@@ -726,22 +844,40 @@ function analyzeSqlForTransaction(sql: string): TransactionSqlPlan {
   if (statements.length === 0) {
     return { kind: "noop" };
   }
-  const first = statements[0]!;
-  const last = statements.at(-1)!;
-  if (BEGIN_STATEMENT_RE.test(first.trimmed)) {
-    if (statements.length === 1) {
+  const keywordStatements = statements
+    .map((stmt) => ({
+      ...stmt,
+      keywords: extractSqlKeywordStream(sql.slice(stmt.start, stmt.end)),
+    }))
+    .filter((stmt) => stmt.keywords.length > 0);
+  if (keywordStatements.length === 0) {
+    return { kind: "noop" };
+  }
+
+  const first = keywordStatements[0]!;
+  const last = keywordStatements.at(-1)!;
+  const lastChains = CHAIN_TRANSACTION_RE.test(last.keywords);
+  const lastEnds = END_TRANSACTION_RE.test(last.keywords) && !lastChains;
+
+  if (BEGIN_STATEMENT_RE.test(first.keywords)) {
+    if (keywordStatements.length === 1) {
       return { kind: "begin-single" };
     }
     return {
       kind: "begin-batch",
       firstStatementEnd: first.end,
-      endsTransaction: END_TRANSACTION_RE.test(last.trimmed),
+      endsTransaction: lastEnds,
+      chainsTransaction: lastChains,
     };
   }
-  if (END_TRANSACTION_RE.test(first.trimmed) || END_TRANSACTION_RE.test(last.trimmed)) {
-    return { kind: "end" };
+  if (
+    END_TRANSACTION_RE.test(first.keywords) ||
+    END_TRANSACTION_RE.test(last.keywords) ||
+    lastChains
+  ) {
+    return { kind: "end", chainsTransaction: lastChains };
   }
-  if (statements.some((stmt) => NON_TRANSACTIONAL_STATEMENT_RE.test(stmt.trimmed))) {
+  if (keywordStatements.some((stmt) => NON_TRANSACTIONAL_STATEMENT_RE.test(stmt.keywords))) {
     return { kind: "non-transactional" };
   }
   return { kind: "autocommit" };
@@ -812,6 +948,18 @@ function deliverSubmittableError(target: PgSubmittableQuery, error: unknown): vo
   }
 }
 
+function extractTrailingCallback(
+  queryArgs: unknown[],
+): ((err: Error | null, result?: unknown) => void) | undefined {
+  if (queryArgs.length >= 2 && typeof queryArgs[1] === "function") {
+    return queryArgs[1] as (err: Error | null, result?: unknown) => void;
+  }
+  if (queryArgs.length >= 3 && typeof queryArgs[2] === "function") {
+    return queryArgs[2] as (err: Error | null, result?: unknown) => void;
+  }
+  return undefined;
+}
+
 function attachClientTransactionTimeouts(
   client: PoolClient,
   timeouts: SessionTimeoutSettings,
@@ -825,7 +973,6 @@ function attachClientTransactionTimeouts(
   const setLocalSql = buildSetLocalTimeoutsSql(timeouts);
   const beginAndSetLocalSql = `BEGIN; ${setLocalSql}`;
   const state: ClientTimeoutState = {
-    inTransaction: false,
     pending: Promise.resolve(),
   };
   clientTimeoutStates.set(client, state);
@@ -842,16 +989,29 @@ function attachClientTransactionTimeouts(
   const executeQuery = async (queryArgs: unknown[]): Promise<unknown> => {
     const sqlText = extractRawSqlText(queryArgs[0]);
     const plan = sqlText !== null ? analyzeSqlForTransaction(sqlText) : null;
+    const inTransaction = isClientInTransaction(client);
+
+    if (inTransaction) {
+      const result = await (rawQuery(...queryArgs) as Promise<unknown>);
+      if (
+        (plan?.kind === "end" || plan?.kind === "begin-batch") &&
+        plan.chainsTransaction &&
+        getClientTransactionStatus(client) === "T"
+      ) {
+        await (rawQuery(setLocalSql) as Promise<unknown>);
+      }
+      return result;
+    }
 
     if (plan?.kind === "begin-single") {
       const beginResult = await (rawQuery(...queryArgs) as Promise<unknown>);
-      state.inTransaction = true;
-      try {
-        await (rawQuery(setLocalSql) as Promise<unknown>);
-      } catch (error) {
-        state.inTransaction = false;
-        await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
-        throw error;
+      if (getClientTransactionStatus(client) === "T") {
+        try {
+          await (rawQuery(setLocalSql) as Promise<unknown>);
+        } catch (error) {
+          await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+          throw error;
+        }
       }
       return beginResult;
     }
@@ -866,31 +1026,22 @@ function attachClientTransactionTimeouts(
         const batchResult = await (rawQuery(
           ...rewriteQueryArgsSql(queryArgs, rewrittenSql),
         ) as Promise<unknown>);
-        state.inTransaction = !plan.endsTransaction;
+        if (plan.chainsTransaction && getClientTransactionStatus(client) === "T") {
+          await (rawQuery(setLocalSql) as Promise<unknown>);
+        }
         return stripInjectedSetResults(batchResult);
       } catch (error) {
         if (plan.endsTransaction) {
-          state.inTransaction = false;
           await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
-        } else {
-          state.inTransaction = true;
         }
         throw error;
       }
     }
 
-    if (plan?.kind === "end") {
-      try {
-        return await (rawQuery(...queryArgs) as Promise<unknown>);
-      } finally {
-        state.inTransaction = false;
-      }
-    }
-
     if (
-      state.inTransaction ||
       plan === null ||
       plan.kind === "noop" ||
+      plan.kind === "end" ||
       plan.kind === "non-transactional"
     ) {
       return await (rawQuery(...queryArgs) as Promise<unknown>);
@@ -902,7 +1053,9 @@ function attachClientTransactionTimeouts(
     await (rawQuery(beginAndSetLocalSql) as Promise<unknown>);
     try {
       const result = await (rawQuery(...queryArgs) as Promise<unknown>);
-      await (rawQuery("COMMIT") as Promise<unknown>);
+      if (isClientInTransaction(client)) {
+        await (rawQuery("COMMIT") as Promise<unknown>);
+      }
       return result;
     } catch (error) {
       await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
@@ -910,18 +1063,27 @@ function attachClientTransactionTimeouts(
     }
   };
 
-  const executeSubmittable = async (submittable: PgSubmittableQuery): Promise<void> => {
+  const executeSubmittable = async (
+    submittable: PgSubmittableQuery,
+    queryArgs: unknown[],
+  ): Promise<void> => {
     const sqlText = extractRawSqlText(submittable);
     const plan = sqlText !== null ? analyzeSqlForTransaction(sqlText) : null;
-    const shouldWrapAutocommit =
-      !state.inTransaction && plan !== null && plan.kind === "autocommit";
-    const isBeginBatch = plan?.kind === "begin-batch" && sqlText !== null;
+    const inTransaction = isClientInTransaction(client);
+    const shouldWrapAutocommit = !inTransaction && plan !== null && plan.kind === "autocommit";
+    const isBeginBatch = !inTransaction && plan?.kind === "begin-batch" && sqlText !== null;
+    const trailingCb = extractTrailingCallback(queryArgs);
 
     if (shouldWrapAutocommit) {
       try {
         await (rawQuery(beginAndSetLocalSql) as Promise<unknown>);
       } catch (error) {
-        deliverSubmittableError(submittable, error);
+        const err = error instanceof Error ? error : new Error(String(error));
+        if (trailingCb && !submittable.callback) {
+          trailingCb(err);
+        } else {
+          deliverSubmittableError(submittable, err);
+        }
         return;
       }
     }
@@ -952,13 +1114,20 @@ function attachClientTransactionTimeouts(
         if (isBeginBatch && submittable._results !== undefined) {
           submittable._results = stripInjectedSetResults(submittable._results);
         }
-        if (plan?.kind === "begin-single") {
-          state.inTransaction = true;
+        if (
+          (!inTransaction &&
+            plan?.kind === "begin-single" &&
+            getClientTransactionStatus(client) === "T") ||
+          ((plan?.kind === "end" || plan?.kind === "begin-batch") &&
+            plan.chainsTransaction &&
+            getClientTransactionStatus(client) === "T")
+        ) {
           try {
             await (rawQuery(setLocalSql) as Promise<unknown>);
           } catch (error) {
-            state.inTransaction = false;
-            await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+            if (!inTransaction) {
+              await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+            }
             if (canInterceptHooks) {
               origError.call(
                 submittable,
@@ -970,15 +1139,13 @@ function attachClientTransactionTimeouts(
             }
             return;
           }
-        } else if (plan?.kind === "begin-batch") {
-          state.inTransaction = !plan.endsTransaction;
-        } else if (plan?.kind === "end") {
-          state.inTransaction = false;
-        } else if (shouldWrapAutocommit) {
+        } else if (shouldWrapAutocommit && isClientInTransaction(client)) {
           try {
             await (rawQuery("COMMIT") as Promise<unknown>);
           } catch (error) {
-            await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+            if (isClientInTransaction(client)) {
+              await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
+            }
             if (canInterceptHooks) {
               origError.call(
                 submittable,
@@ -998,15 +1165,8 @@ function attachClientTransactionTimeouts(
         return;
       }
 
-      if (plan?.kind === "end") {
-        state.inTransaction = false;
-      } else if (plan?.kind === "begin-batch") {
-        if (plan.endsTransaction) {
-          state.inTransaction = false;
-          await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
-        } else {
-          state.inTransaction = true;
-        }
+      if (isBeginBatch && plan.endsTransaction) {
+        await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
       } else if (shouldWrapAutocommit) {
         await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
       }
@@ -1039,7 +1199,7 @@ function attachClientTransactionTimeouts(
           resolve({ ok: false, err, con });
         };
         try {
-          rawQuery(submittable);
+          rawQuery(...queryArgs);
         } catch (error) {
           if (!settled) {
             settled = true;
@@ -1059,7 +1219,7 @@ function attachClientTransactionTimeouts(
     // Fallback for custom non-pg.Query submittables (e.g. pg-cursor / pg-query-stream)
     await new Promise<void>((resolve) => {
       if (typeof submittable.once !== "function") {
-        rawQuery(submittable);
+        rawQuery(...queryArgs);
         resolve();
         return;
       }
@@ -1080,7 +1240,7 @@ function attachClientTransactionTimeouts(
       };
       submittable.once("end", onEnd);
       submittable.once("error", onErr);
-      rawQuery(submittable);
+      rawQuery(...queryArgs);
     });
   };
 
@@ -1088,7 +1248,12 @@ function attachClientTransactionTimeouts(
     function timeoutAwareClientQuery(...args: unknown[]) {
       if (isSubmittable(args[0])) {
         const submittable = args[0] as PgSubmittableQuery;
-        void enqueue(() => executeSubmittable(submittable));
+        const boundArgs = args.map((arg, idx) =>
+          idx > 0 && typeof arg === "function"
+            ? AsyncLocalStorage.bind(arg as (...cbArgs: unknown[]) => unknown)
+            : arg,
+        );
+        void enqueue(() => executeSubmittable(submittable, boundArgs));
         return submittable;
       }
 

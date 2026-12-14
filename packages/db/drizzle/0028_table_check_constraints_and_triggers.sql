@@ -123,23 +123,6 @@ CREATE OR REPLACE TRIGGER "sys_jobs_set_updated_at_trg" BEFORE UPDATE ON "sys_jo
 CREATE OR REPLACE TRIGGER "sys_notices_set_updated_at_trg" BEFORE UPDATE ON "sys_notices" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
 CREATE OR REPLACE TRIGGER "sys_translations_set_updated_at_trg" BEFORE UPDATE ON "sys_translations" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
 CREATE OR REPLACE TRIGGER "sys_files_set_updated_at_trg" BEFORE UPDATE ON "sys_files" FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();--> statement-breakpoint
-DO $$ BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'sys_audit_logs'
-      AND column_name = 'ip'
-      AND udt_name = 'inet'
-  ) THEN
-    ALTER TABLE "sys_audit_logs"
-      ALTER COLUMN "ip" TYPE text
-      USING CASE
-        WHEN masklen("ip") = CASE WHEN family("ip") = 4 THEN 32 ELSE 128 END THEN host("ip")
-        ELSE text("ip")
-      END;
-  END IF;
-END $$;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.validate_inet_ip_text()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -152,13 +135,19 @@ BEGIN
   IF TG_OP = 'UPDATE' AND new_val IS NOT DISTINCT FROM old_val THEN
     RETURN NEW;
   END IF;
-  IF new_val IS NOT NULL AND NOT pg_input_is_valid(new_val, 'inet') THEN
+  IF new_val IS NOT NULL AND NOT (
+    pg_input_is_valid(new_val, 'inet')
+    OR (
+      new_val ~ '^[^%]+%[A-Za-z0-9._-]+$'
+      AND pg_input_is_valid(split_part(new_val, '%', 1), 'inet')
+      AND family(split_part(new_val, '%', 1)::inet) = 6
+    )
+  ) THEN
     RAISE EXCEPTION 'invalid input syntax for type inet: "%"', new_val
       USING ERRCODE = '22P02';
   END IF;
   RETURN NEW;
 END;
 $$;--> statement-breakpoint
-CREATE OR REPLACE TRIGGER "sys_audit_logs_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_audit_logs" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip');--> statement-breakpoint
 CREATE OR REPLACE TRIGGER "sys_login_logs_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_login_logs" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip');--> statement-breakpoint
 CREATE OR REPLACE TRIGGER "sys_sessions_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip_address');

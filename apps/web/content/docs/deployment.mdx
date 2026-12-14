@@ -106,17 +106,21 @@ SMTP_SECURE=false
 
 启动 API 后，在登录页使用旧库中已有管理员的邮箱申请重置密码，从 [Mailpit 收件箱](http://127.0.0.1:8025) 打开邮件链接并设置新密码。
 
-#### `0024 → 0028` 存量升级与前置只读核查
+#### `0024 → 0029` 存量零停机滚动升级与前置只读核查
 
-迁移 `0025` 至 `0028` 引入了 **User** 软删除归档（`sys_users.deleted_at`）、并发外键/复合/活跃集唯一索引、统一 `text` IP 列类型与非阻塞 `CREATE OR REPLACE TRIGGER` 写入期 IP 校验触发器（`sys_audit_logs.ip` 平滑转为 `text`，`sys_login_logs.ip` 与 `sys_sessions.ip_address` 保持 `text` 零重写，三表统一为 `text` + `validate_inet_ip_text` 触发器，不引入永久兼容操作符；所有非并发 DDL 通过短周期 `SET LOCAL lock_timeout` 重试避免锁队饿死并发读请求，确保旧版 API 的 `ILIKE` 与 **Session** 校验查询在升级全程零中断且历史 IP 原值完整保留）、严格索引/约束校验及 `sys_export_biz_types` 注册表外键。请遵循标准的零停机发布顺序：**只读核查存量数据 → 执行独立 `migrate` → 滚动替换新版 API 与 Worker → 全部副本升级完成后再执行 **User** 离职归档操作**。
+迁移 `0025` 至 `0029` 采用标准 **Expand / Contract 两阶段在线升级**，引入 **User** 软删除归档（`sys_users.deleted_at`）、并发外键/复合/活跃集唯一索引、统一 `text` IP 列类型（无永久兼容操作符，三表零重写且 `pg_relation_filenode` 均不变）、非阻塞 `CREATE OR REPLACE TRIGGER` 写入期 IP 校验触发器、短尝试 `SET LOCAL lock_timeout` 重试以及 `sys_export_biz_types` 注册表外键：
+
+1. **前置只读核查 → Expand 阶段（`DB_MIGRATION_PHASE=expand` 执行 `0025 → 0028`）**：旧版 API 副本运行期间，`sys_audit_logs.ip` 保持 `inet`（旧版 `host(ip)` 关键词搜索零中断），`sys_login_logs.ip` 与 `sys_sessions.ip_address` 保持 `text` 零重写（旧版 `ILIKE` 与 **Session** 校验零中断），`validate_inet_ip_text` 同时兼容标准 `inet` 与可信代理透传的 RFC 4007 带 zone IPv6 地址（如 `fe80::1%eth0`）。
+2. **滚动替换新版 API 与 Worker**：新版 API 自动规范化 IPv6 zone 并同时兼容 `sys_audit_logs.ip` 为 `inet` 与 `text`，全部旧副本下线后再启用 **User** 离职归档操作。
+3. **Contract 阶段（默认 `migrate` 或 `DB_MIGRATION_PHASE=contract` 执行 `0029`）**：通过「新增 `ip_text` 列 → 同步触发器 → 5,000 行分批回填 → 亚毫秒元数据列交换」将 `sys_audit_logs.ip` 在线平滑统一为 `text`（大表不触发全表重写、不改变 `pg_relation_filenode`、不阻塞读写）。全新空库直接运行一次默认 `migrate` 即可完成 `0000 → 0029`。
 
 执行 `migrate` 前请先用只读 SQL 核对以下存量前提（迁移器不会自动清理或改写业务数据，违规时会直接中止）：
 
 - `sys_users` 无忽略大小写冲突的 `username` 或 `email`；`sys_departments` 无重复 `path`。
-- `sys_audit_logs.ip`、`sys_login_logs.ip` 与 `sys_sessions.ip_address` 在 `0028` 后统一为 `text` 列类型且历史值完整保留；迁移后三表新写入或修改的 IP 值由数据库 `validate_inet_ip_text` 触发器校验必须符合 PostgreSQL `inet` 格式（非法值报 `22P02`）。
+- `sys_audit_logs.ip`、`sys_login_logs.ip` 与 `sys_sessions.ip_address` 在完成 `0029` 后统一为 `text` 列类型且历史原值完整保留；三表新写入或修改的 IP 由 `validate_inet_ip_text` 触发器校验必须符合 PostgreSQL `inet` 或 RFC 4007 IPv6 zone 格式（非法值报 `22P02`）。
 - 存量库未手动创建与目标并发索引同名但定义不符（如非唯一、非 `btree` 访问方法或缺少 `WHERE deleted_at IS NULL` 谓词）的索引；如存在冲突定义，迁移器将直接中止并保留旧约束。
 - `sys_translations` 不包含默认 **Locale**（`zh-CN`）行，也不包含空对象 `'{}'::jsonb` 译文行（`sys_translations_non_default_locale_chk` 与 `sys_translations_non_empty_json_chk` 会拒绝违规存量行，请由运维按业务确认后手工处理）。
-- `sys_export_jobs.biz_type` 仅包含已注册类型（内置默认注册 `'users'`；若按 ADR-0013 扩展了自定义导出模块，首次升级及重试时通过环境变量 `DB_MIGRATION_EXPORT_BIZ_TYPES=projects,salesReports,sales.v2` 按原值传入任意非空无空白编码，迁移器会在添加 `NOT VALID` 外键约束之前先写入 `sys_export_biz_types`，确保升级窗口内已支持类型持续可写且保留全部历史记录，未声明的非法类型仍会被外键拒绝）。
+- `sys_export_jobs.biz_type` 仅包含已注册类型（内置默认注册 `'users'`；若按 ADR-0013 扩展了自定义导出模块，首次升级及重试时可通过 `DB_MIGRATION_EXPORT_BIZ_TYPES='["projects","sales,west","salesReports","sales.v2"]'` JSON 数组、`\,` 转义 CSV 或可重复 `--export-biz-type <原值>` 参数无损传入任意非空无 NUL 编码，迁移器会在添加 `NOT VALID` 外键约束前写入 `sys_export_biz_types`，确保升级窗口内持续可写且保留全部历史记录，未声明的非法类型仍会被外键拒绝）。
 
 ### 3. 启动生产编排与自动 HTTPS
 

@@ -586,7 +586,7 @@ describe("@workspace/db standalone production migration CLI", () => {
     }
   });
 
-  it("registers configured ADR-0013 Export Job biz_types before NOT VALID FK creation on 0024->0028 upgrade and retries while rejecting unknown types", async () => {
+  it("registers configured ADR-0013 Export Job biz_types (including commas and >128-char codes) via production CLI before NOT VALID FK creation and rejects unknown types", async () => {
     const adminPool = createDbPool(databaseUrl, { max: 1 });
     try {
       await adminPool.query("CREATE DATABASE custom_export_biz_type_upgrade");
@@ -598,40 +598,53 @@ describe("@workspace/db standalone production migration CLI", () => {
     upgradeUrl.pathname = "/custom_export_biz_type_upgrade";
     const pool = createDbPool(upgradeUrl.href, { max: 2 });
     const db = createDb(pool);
+    const longBizType = `export_${"a".repeat(122)}`;
+    expect(longBizType.length).toBe(129);
+
+    const pkgDir = resolve(import.meta.dirname, "../..");
+    const builtCli = resolve(pkgDir, "dist/migrate-cli.js");
+    const tsxBin = resolve(pkgDir, "../../node_modules/tsx/dist/cli.mjs");
+    const cliArgs = existsSync(builtCli)
+      ? [builtCli]
+      : [tsxBin, resolve(pkgDir, "src/migrate-cli.ts")];
 
     try {
       await migrateTestDatabaseThrough(db, 24);
-      await pool.query(`
-        INSERT INTO sys_users (id, name, email, username, password_hash)
-        VALUES ('u-export-owner', 'Export Owner', 'export@example.test', 'export_owner', 'hash');
-        INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
-        VALUES
-          ('projects', 'legacy-projects.xlsx', 'u-export-owner'),
-          ('salesReports', 'legacy-sales-reports.xlsx', 'u-export-owner'),
-          ('sales.v2', 'legacy-sales-v2.xlsx', 'u-export-owner');
-        INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
-        VALUES ('bad_legacy', 'bad-legacy.xlsx', 'u-export-owner');
-      `);
+      await pool.query(
+        `INSERT INTO sys_users (id, name, email, username, password_hash)
+         VALUES ('u-export-owner', 'Export Owner', 'export@example.test', 'export_owner', 'hash')`,
+      );
+      await pool.query(
+        `INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
+         VALUES
+           ('sales,west', 'legacy-sales-west.xlsx', 'u-export-owner'),
+           ($1, 'legacy-long-code.xlsx', 'u-export-owner'),
+           ('salesReports', 'legacy-sales-reports.xlsx', 'u-export-owner'),
+           ('sales.v2', 'legacy-sales-v2.xlsx', 'u-export-owner'),
+           ('bad_legacy', 'bad-legacy.xlsx', 'u-export-owner')`,
+        [longBizType],
+      );
 
-      const customTypes = ["projects", "salesReports", "sales.v2"];
+      const customTypes = ["sales,west", longBizType, "salesReports", "sales.v2"];
 
       // 1. Even if VALIDATE CONSTRAINT fails due to an unregistered historical row, configured ADR-0013
-      // types (including mixed-case and dotted codes) were already seeded BEFORE ADD CONSTRAINT ... NOT VALID,
+      // types (including comma-containing and 129-char codes) were already seeded BEFORE ADD CONSTRAINT ... NOT VALID,
       // so live inserts for all configured custom types stay writable!
-      await expect(
-        runDatabaseMigrations(upgradeUrl.href, { exportBizTypes: customTypes }),
-      ).rejects.toMatchObject({
-        cause: {
-          code: "23503",
-          constraint: "sys_export_jobs_biz_type_sys_export_biz_types_code_fk",
+      const failedCliRun = await runNodeScript(
+        [...cliArgs, "--export-biz-type", "sales,west"],
+        {
+          DATABASE_URL: upgradeUrl.href,
+          DB_MIGRATION_EXPORT_BIZ_TYPES: JSON.stringify([longBizType, "salesReports", "sales.v2"]),
         },
-      });
+        pkgDir,
+      );
+      expect(failedCliRun.code).toBe(1);
 
       for (const code of customTypes) {
         await pool.query(
           `INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
            VALUES ($1, $2, 'u-export-owner')`,
-          [code, `during-upgrade-${code}.xlsx`],
+          [code, `during-upgrade-${code.slice(0, 16)}.xlsx`],
         );
       }
       await expect(
@@ -644,18 +657,32 @@ describe("@workspace/db standalone production migration CLI", () => {
         constraint: "sys_export_jobs_biz_type_sys_export_biz_types_code_fk",
       });
 
-      // 2. Remove the invalid historical row and retry -> upgrade completes cleanly and retains all configured rows.
+      // 2. Remove the invalid historical row and retry via production CLI -> upgrade completes cleanly and retains all configured rows.
       await pool.query(`DELETE FROM sys_export_jobs WHERE biz_type = 'bad_legacy'`);
-      await runDatabaseMigrations(upgradeUrl.href, { exportBizTypes: customTypes });
+      const retryCliRun = await runNodeScript(
+        cliArgs,
+        {
+          DATABASE_URL: upgradeUrl.href,
+          DB_MIGRATION_EXPORT_BIZ_TYPES: JSON.stringify(customTypes),
+        },
+        pkgDir,
+      );
+      expect(retryCliRun.code).toBe(0);
+      expect(retryCliRun.stdout).toContain('"Database migrations applied successfully"');
 
       const retained = await pool.query<{ biz_type: string; file_name: string }>(
         `SELECT biz_type, file_name FROM sys_export_jobs ORDER BY id`,
       );
       expect(retained.rows).toEqual([
-        { biz_type: "projects", file_name: "legacy-projects.xlsx" },
+        { biz_type: "sales,west", file_name: "legacy-sales-west.xlsx" },
+        { biz_type: longBizType, file_name: "legacy-long-code.xlsx" },
         { biz_type: "salesReports", file_name: "legacy-sales-reports.xlsx" },
         { biz_type: "sales.v2", file_name: "legacy-sales-v2.xlsx" },
-        { biz_type: "projects", file_name: "during-upgrade-projects.xlsx" },
+        { biz_type: "sales,west", file_name: "during-upgrade-sales,west.xlsx" },
+        {
+          biz_type: longBizType,
+          file_name: `during-upgrade-${longBizType.slice(0, 16)}.xlsx`,
+        },
         { biz_type: "salesReports", file_name: "during-upgrade-salesReports.xlsx" },
         { biz_type: "sales.v2", file_name: "during-upgrade-sales.v2.xlsx" },
       ]);
@@ -675,7 +702,7 @@ describe("@workspace/db standalone production migration CLI", () => {
     }
   });
 
-  it("upgrades 0024->0028 without starving Login Log/Session reads, unifies all IP columns to text, preserves historical IPs, and validates new writes", async () => {
+  it("supports zero-downtime 0024->0028 (expand) -> rollout -> 0029 (contract) IP upgrade without starving legacy Audit/Login/Session queries or rewriting tables", async () => {
     const adminPool = createDbPool(databaseUrl, { max: 1 });
     try {
       await adminPool.query("CREATE DATABASE rolling_ip_upgrade");
@@ -694,7 +721,10 @@ describe("@workspace/db standalone production migration CLI", () => {
         INSERT INTO sys_users (id, name, email, username, password_hash)
         VALUES ('u-ip-check', 'IP User', 'ip@example.test', 'ip_user', 'hash');
         INSERT INTO sys_audit_logs (user_id, action, method, path, duration_ms, status_code, ip)
-        VALUES ('u-ip-check', 'system:user:list', 'GET', '/api/users', 12, 200, '192.168.42.6'::inet);
+        VALUES
+          ('u-ip-check', 'system:user:list', 'GET', '/api/users', 12, 200, '192.168.42.6'::inet),
+          ('u-ip-check', 'system:user:cidr', 'GET', '/api/users', 11, 200, '192.0.2.61/24'::inet),
+          ('u-ip-check', 'system:user:v6', 'GET', '/api/users', 10, 200, '2001:db8::1'::inet);
         INSERT INTO sys_login_logs (username, user_id, status, ip)
         VALUES
           ('ip_user', 'u-ip-check', 'success', '192.168.42.7'),
@@ -708,28 +738,28 @@ describe("@workspace/db standalone production migration CLI", () => {
       const filenodesBefore = await pool.query<{ relname: string; relfilenode: string }>(
         `SELECT relname, relfilenode::text AS relfilenode
          FROM pg_class
-         WHERE relname IN ('sys_login_logs', 'sys_sessions')
+         WHERE relname IN ('sys_audit_logs', 'sys_login_logs', 'sys_sessions')
          ORDER BY relname`,
       );
 
-      // Connection A holds an open read transaction across BOTH sys_login_logs and sys_sessions while B runs
-      // runDatabaseMigrations(). Wait until pg_locks observes B requesting AccessExclusiveLock on sys_login_logs
-      // (ADD CONSTRAINT sys_login_logs_status_chk ... NOT VALID), then verify Connection C (lock_timeout=450ms)
-      // completes legacy Login Log ILIKE and Session lookups without 55P03 starvation!
+      // Phase 1 (expand: 0024 -> 0028): Connection A holds an open read transaction across sys_audit_logs,
+      // sys_login_logs, and sys_sessions while B runs expand migrations. Concurrent reader C (lock_timeout=450ms)
+      // completes legacy Audit Log host(ip) search, Login Log ILIKE, and Session lookups without 55P03 starvation.
       const readerA = await pool.connect();
       const readerC = await pool.connect();
       const lockMonitor = await pool.connect();
       try {
         await readerA.query("BEGIN");
+        await readerA.query("SELECT id FROM sys_audit_logs LIMIT 1");
         await readerA.query("SELECT id FROM sys_login_logs LIMIT 1");
         await readerA.query("SELECT id FROM sys_sessions LIMIT 1");
 
-        const migrationPromise = runDatabaseMigrations(upgradeUrl.href, {
+        const expandPromise = runDatabaseMigrations(upgradeUrl.href, {
+          phase: "expand",
           lockTimeoutMs: 15_000,
           statementTimeoutMs: 30_000,
         });
 
-        // Wait until B enters the AccessExclusiveLock wait on sys_login_logs.
         const monitorDeadline = Date.now() + 10_000;
         let sawLockWait = false;
         while (Date.now() < monitorDeadline) {
@@ -749,9 +779,11 @@ describe("@workspace/db standalone production migration CLI", () => {
         }
         expect(sawLockWait).toBe(true);
 
-        // Concurrent reader C with lock_timeout=450ms must NOT starve behind B's short-attempt lock retries.
         await readerC.query("BEGIN");
         await readerC.query("SET LOCAL lock_timeout = '450ms'");
+        const concurrentAuditRow = await readerC.query<{ ip: string }>(
+          `SELECT host(ip) AS ip FROM sys_audit_logs WHERE host(ip) ILIKE '%192.168.42%'`,
+        );
         const concurrentLoginRow = await readerC.query<{ ip: string }>(
           `SELECT ip FROM sys_login_logs WHERE ip ILIKE '%192.168.42%'`,
         );
@@ -759,14 +791,14 @@ describe("@workspace/db standalone production migration CLI", () => {
           `SELECT id, ip_address FROM sys_sessions WHERE token_hash = 'hash-valid'`,
         );
         await readerC.query("COMMIT");
+        expect(concurrentAuditRow.rows).toEqual([{ ip: "192.168.42.6" }]);
         expect(concurrentLoginRow.rows).toEqual([{ ip: "192.168.42.7" }]);
         expect(concurrentSessionRow.rows).toEqual([
           { id: "sess-valid-ip", ip_address: "192.168.42.8" },
         ]);
 
-        // Release A so B's retry acquires the brief lock and finishes migration cleanly.
         await readerA.query("COMMIT");
-        await migrationPromise;
+        await expandPromise;
       } finally {
         await readerA.query("ROLLBACK").catch(() => undefined);
         await readerC.query("ROLLBACK").catch(() => undefined);
@@ -775,11 +807,41 @@ describe("@workspace/db standalone production migration CLI", () => {
         lockMonitor.release();
       }
 
-      // Neither sys_login_logs nor sys_sessions underwent a table rewrite (pg_relation_filenode unchanged).
+      // Post-expand rolling window (old 0024 replicas + new replicas running side-by-side):
+      // 1. Legacy Audit Log host(ip) search STILL succeeds while sys_audit_logs.ip remains inet.
+      const legacyAuditAfterExpand = await pool.query<{ ip: string }>(
+        `SELECT host(ip) AS ip FROM sys_audit_logs WHERE host(ip) ILIKE '%192.168.42%'`,
+      );
+      expect(legacyAuditAfterExpand.rows).toEqual([{ ip: "192.168.42.6" }]);
+
+      // 2. New API Audit Log ip::text search ALSO succeeds against inet.
+      const newAuditAfterExpand = await pool.query<{ ip: string }>(
+        `SELECT ip::text AS ip FROM sys_audit_logs WHERE ip::text ILIKE '%192.0.2.61/24%'`,
+      );
+      expect(newAuditAfterExpand.rows).toEqual([{ ip: "192.0.2.61/24" }]);
+
+      // 3. Old replicas forwarding RFC 4007 IPv6 zone IDs (fe80::1%eth0) continue to write Session + Login Log cleanly.
+      await pool.query(
+        `INSERT INTO sys_login_logs (username, user_id, status, ip)
+         VALUES ('ip_user', 'u-ip-check', 'success', 'fe80::1%eth0')`,
+      );
+      await pool.query(
+        `INSERT INTO sys_sessions (id, token_hash, user_id, expires_at, ip_address)
+         VALUES ('sess-zone-ip', 'hash-zone', 'u-ip-check', now() + interval '1 day', 'fe80::1%eth0')`,
+      );
+
+      // Phase 2 (contract: 0029 after old replicas drain): online batched column swap unifies sys_audit_logs.ip to text.
+      await runDatabaseMigrations(upgradeUrl.href, {
+        phase: "contract",
+        lockTimeoutMs: 15_000,
+        statementTimeoutMs: 30_000,
+      });
+
+      // None of the three tables underwent a table rewrite (pg_relation_filenode unchanged).
       const filenodesAfter = await pool.query<{ relname: string; relfilenode: string }>(
         `SELECT relname, relfilenode::text AS relfilenode
          FROM pg_class
-         WHERE relname IN ('sys_login_logs', 'sys_sessions')
+         WHERE relname IN ('sys_audit_logs', 'sys_login_logs', 'sys_sessions')
          ORDER BY relname`,
       );
       expect(filenodesAfter.rows).toEqual(filenodesBefore.rows);
@@ -806,7 +868,7 @@ describe("@workspace/db standalone production migration CLI", () => {
         { table_name: "sys_sessions", column_name: "ip_address", udt_name: "text" },
       ]);
 
-      // No custom compatibility operator public.~~*(inet, text) is installed.
+      // No custom compatibility operator public.~~*(inet, text) or public.host(text) function is installed.
       const customOp = await pool.query<{ count: string }>(
         `SELECT count(*)::text AS count
          FROM pg_operator o
@@ -814,17 +876,32 @@ describe("@workspace/db standalone production migration CLI", () => {
          WHERE n.nspname = 'public' AND o.oprname = '~~*'`,
       );
       expect(customOp.rows[0]?.count).toBe("0");
+      const customHostFn = await pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count
+         FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public' AND p.proname = 'host'`,
+      );
+      expect(customHostFn.rows[0]?.count).toBe("0");
 
-      // All historical IP values (valid & legacy non-inet) are preserved across all three tables.
+      // All historical IP values (IPv4, CIDR, IPv6, zone IPv6, and legacy non-inet) are preserved.
       const preservedAuditIps = await pool.query<{ ip: string | null }>(
         `SELECT ip FROM sys_audit_logs ORDER BY id`,
       );
-      expect(preservedAuditIps.rows).toEqual([{ ip: "192.168.42.6" }]);
+      expect(preservedAuditIps.rows).toEqual([
+        { ip: "192.168.42.6" },
+        { ip: "192.0.2.61/24" },
+        { ip: "2001:db8::1" },
+      ]);
 
       const preservedLoginIps = await pool.query<{ ip: string | null }>(
         `SELECT ip FROM sys_login_logs ORDER BY id`,
       );
-      expect(preservedLoginIps.rows).toEqual([{ ip: "192.168.42.7" }, { ip: "proxy:non-inet" }]);
+      expect(preservedLoginIps.rows).toEqual([
+        { ip: "192.168.42.7" },
+        { ip: "proxy:non-inet" },
+        { ip: "fe80::1%eth0" },
+      ]);
 
       const legacyLoginIlike = await pool.query<{ ip: string }>(
         `SELECT ip FROM sys_login_logs WHERE ip ILIKE $1 ESCAPE '\\'`,
@@ -843,25 +920,34 @@ describe("@workspace/db standalone production migration CLI", () => {
         `UPDATE sys_sessions SET expires_at = now() + interval '2 days' WHERE id = 'sess-bad-ip'`,
       );
 
-      // New writes with invalid non-inet IPs are strictly rejected with 22P02 across all three tables.
-      await expect(
-        pool.query(
-          `INSERT INTO sys_audit_logs (user_id, action, method, path, duration_ms, status_code, ip)
-           VALUES ('u-ip-check', 'system:user:list', 'GET', '/api/users', 10, 200, 'not-an-ip')`,
-        ),
-      ).rejects.toMatchObject({ code: "22P02" });
-      await expect(
-        pool.query(
-          `INSERT INTO sys_login_logs (username, user_id, status, ip)
-           VALUES ('ip_user', 'u-ip-check', 'success', 'not-an-ip')`,
-        ),
-      ).rejects.toMatchObject({ code: "22P02" });
-      await expect(
-        pool.query(
-          `INSERT INTO sys_sessions (id, token_hash, user_id, expires_at, ip_address)
-           VALUES ('sess-invalid-new', 'hash-invalid-new', 'u-ip-check', now() + interval '1 day', 'not-an-ip')`,
-        ),
-      ).rejects.toMatchObject({ code: "22P02" });
+      // New writes accept valid IPv4/IPv6/RFC 4007 IPv6 zone and reject invalid IPs or IPv4 zones with 22P02.
+      await pool.query(
+        `INSERT INTO sys_audit_logs (user_id, action, method, path, duration_ms, status_code, ip)
+         VALUES ('u-ip-check', 'system:user:zone', 'GET', '/api/users', 9, 200, 'fe80::1%eth0')`,
+      );
+      for (const badIp of ["not-an-ip", "192.0.2.1%eth0", "fe80::1%", "fe80::1%bad zone"]) {
+        await expect(
+          pool.query(
+            `INSERT INTO sys_audit_logs (user_id, action, method, path, duration_ms, status_code, ip)
+             VALUES ('u-ip-check', 'system:user:list', 'GET', '/api/users', 10, 200, $1)`,
+            [badIp],
+          ),
+        ).rejects.toMatchObject({ code: "22P02" });
+        await expect(
+          pool.query(
+            `INSERT INTO sys_login_logs (username, user_id, status, ip)
+             VALUES ('ip_user', 'u-ip-check', 'success', $1)`,
+            [badIp],
+          ),
+        ).rejects.toMatchObject({ code: "22P02" });
+        await expect(
+          pool.query(
+            `INSERT INTO sys_sessions (id, token_hash, user_id, expires_at, ip_address)
+             VALUES ($1, $2, 'u-ip-check', now() + interval '1 day', $3)`,
+            [`sess-bad-${badIp}`, `hash-bad-${badIp}`, badIp],
+          ),
+        ).rejects.toMatchObject({ code: "22P02" });
+      }
     } finally {
       await pool.end();
     }
