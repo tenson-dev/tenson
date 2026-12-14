@@ -292,4 +292,79 @@ describe("System Settings group form", () => {
       view.close();
     }
   });
+
+  it.each([
+    { locale: "zh-CN" as const, updatedBy: "更新人：离职配置员", archived: "已归档" },
+    { locale: "en-US" as const, updatedBy: "Updated by 离职配置员", archived: "Archived" },
+    { locale: "ja-JP" as const, updatedBy: "更新者：离职配置员", archived: "アーカイブ済み" },
+  ])(
+    "renders historical updater name and archived indicator in $locale",
+    async ({ locale, updatedBy, archived }) => {
+      const messages = await loadAdminMessages(locale);
+      const history = createMemoryHistory({ initialEntries: ["/system/settings"] });
+      const router = createRouter({
+        routeTree: createRootRoute({ component: () => null }),
+        history,
+      });
+      await router.load();
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      const settingItems: ComponentProps<typeof SettingsGroupForm>["items"] = [
+        {
+          key: name,
+          source: "config",
+          value: "Custom Site",
+          defaultValue: siteNameSetting.defaultValue,
+          configured: true,
+          sensitive: false,
+          updatedByName: "离职配置员",
+          updatedByArchived: true,
+          updatedAt: "2026-12-14T00:00:00.000Z",
+        },
+        {
+          key: interval.key,
+          source: "config",
+          value: 5,
+          defaultValue: interval.defaultValue,
+          configured: true,
+          sensitive: false,
+          updatedByName: "在职配置员",
+          updatedByArchived: false,
+          updatedAt: "2026-12-14T00:00:00.000Z",
+        },
+        {
+          key: secret.key,
+          source: "default",
+          value: null,
+          defaultValue: null,
+          configured: false,
+          sensitive: true,
+          updatedByName: null,
+          updatedByArchived: false,
+          updatedAt: null,
+        },
+      ];
+
+      const view = render(
+        <QueryClientProvider client={queryClient}>
+          <IntlProvider locale={locale} messages={messages} timeZone="UTC">
+            <RouterContextProvider router={router}>
+              <SettingsGroupForm canUpdate={false} group={group} items={settingItems} />
+            </RouterContextProvider>
+          </IntlProvider>
+        </QueryClientProvider>,
+      );
+
+      try {
+        expect(view.container.textContent).toContain(updatedBy);
+        expect(view.container.textContent).toContain(archived);
+        expect(view.container.textContent).toContain("在职配置员");
+        expect(screen.getAllByText(archived)).toHaveLength(1);
+      } finally {
+        view.unmount();
+        queryClient.clear();
+      }
+    },
+  );
 });

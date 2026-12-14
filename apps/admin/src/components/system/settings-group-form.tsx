@@ -318,6 +318,14 @@ export function SettingsGroupForm({
                   ) : null}
                 </div>
               ) : null}
+              {item.updatedByName ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  <span>{t("system.configs.updatedBy", { name: item.updatedByName })}</span>
+                  {item.updatedByArchived ? (
+                    <Badge variant="secondary">{t("system.common.archivedUser")}</Badge>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ))}
         </div>

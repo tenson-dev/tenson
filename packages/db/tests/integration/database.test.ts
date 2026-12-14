@@ -11,6 +11,7 @@ import {
   ltree,
   matchesKeyword,
   migrateDatabase,
+  resolveDbConnectionTls,
   schema,
   seedRbacCore,
   withDatabaseRetry,
@@ -462,5 +463,65 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       `INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
        VALUES ('projects', 'projects.xlsx', 'soft-user-2')`,
     );
+  });
+
+  it("enforces session and transaction timeouts without StartupMessage options and resolves TLS precedence & conflicts", async () => {
+    // 1. Session & transaction timeouts actually fire via PostgreSQL set_config
+    const shortTimeoutPool = createDbPool(pgContainer.getConnectionUri(), {
+      max: 1,
+      statement_timeout: 80,
+      lock_timeout: 120,
+      idle_in_transaction_session_timeout: 5_000,
+    });
+    try {
+      await expect(shortTimeoutPool.query("SELECT pg_sleep(0.35)")).rejects.toMatchObject({
+        code: "57014",
+      });
+
+      const txClient = await shortTimeoutPool.connect();
+      try {
+        await txClient.query("BEGIN");
+        const shown = await txClient.query<{ st: string; lt: string }>(
+          "SELECT current_setting('statement_timeout') AS st, current_setting('lock_timeout') AS lt",
+        );
+        expect(shown.rows).toEqual([{ st: "80ms", lt: "120ms" }]);
+        await txClient.query("COMMIT");
+      } finally {
+        txClient.release();
+      }
+    } finally {
+      await shortTimeoutPool.end();
+    }
+
+    // 2. Unified TLS precedence strips URL sslmode so DB_SSL_CA is never overwritten, and rejects conflicts eagerly
+    const pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----";
+    const resolvedWithUrlSsl = resolveDbConnectionTls(
+      "postgresql://admin:pass@db.example.test:5432/app?sslmode=require&application_name=api",
+      { mode: "verify-full", ca: pem },
+    );
+    expect(resolvedWithUrlSsl.connectionString).toBe(
+      "postgresql://admin:pass@db.example.test:5432/app?application_name=api",
+    );
+    expect(resolvedWithUrlSsl.ssl).toEqual({ rejectUnauthorized: true, ca: pem });
+
+    expect(() =>
+      resolveDbConnectionTls("postgresql://admin:pass@db.example.test:5432/app?sslmode=require", {
+        mode: "disable",
+      }),
+    ).toThrow(/Conflicting database TLS configuration/i);
+
+    expect(() =>
+      resolveDbConnectionTls("postgresql://admin:pass@db.example.test:5432/app?sslmode=disable", {
+        mode: "verify-full",
+        ca: pem,
+      }),
+    ).toThrow(/Conflicting database TLS configuration/i);
+
+    expect(() =>
+      resolveDbConnectionTls("postgresql://admin:pass@db.example.test:5432/app", {
+        mode: "verify-full",
+        rejectUnauthorized: false,
+      }),
+    ).toThrow(/Conflicting database TLS configuration/i);
   });
 });

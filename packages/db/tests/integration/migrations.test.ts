@@ -535,4 +535,172 @@ describe("@workspace/db standalone production migration CLI", () => {
       await pool.end();
     }
   });
+
+  it("rejects a pre-existing same-name index with a different access method (HASH vs btree) without recording the migration", async () => {
+    const adminPool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await adminPool.query("CREATE DATABASE hash_index_mismatch_upgrade");
+    } finally {
+      await adminPool.end();
+    }
+
+    const upgradeUrl = new URL(databaseUrl);
+    upgradeUrl.pathname = "/hash_index_mismatch_upgrade";
+    const pool = createDbPool(upgradeUrl.href, { max: 2 });
+    const db = createDb(pool);
+
+    try {
+      await migrateTestDatabaseThrough(db, 24);
+      // 0025 adds deleted_at; simulate an operator creating a HASH index of the same name before 0026.
+      await migrateTestDatabaseThrough(db, 25);
+      await pool.query(
+        `CREATE INDEX sys_users_deleted_at_idx ON sys_users USING hash (deleted_at)`,
+      );
+
+      const beforeCount = await pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM drizzle.__drizzle_migrations`,
+      );
+      await expect(runDatabaseMigrations(upgradeUrl.href)).rejects.toThrow(
+        /conflicts with required migration definition.*access method mismatch/i,
+      );
+      const afterFailCount = await pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM drizzle.__drizzle_migrations`,
+      );
+      expect(afterFailCount.rows[0]?.count).toBe(beforeCount.rows[0]?.count);
+
+      // After dropping the conflicting HASH index, migration builds the expected B-tree index and records completion.
+      await pool.query(`DROP INDEX sys_users_deleted_at_idx`);
+      await runDatabaseMigrations(upgradeUrl.href);
+
+      const accessMethod = await pool.query<{ amname: string }>(
+        `SELECT am.amname
+         FROM pg_index i
+         JOIN pg_class c ON c.oid = i.indexrelid
+         JOIN pg_am am ON am.oid = c.relam
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relname = 'sys_users_deleted_at_idx'`,
+      );
+      expect(accessMethod.rows).toEqual([{ amname: "btree" }]);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("registers configured ADR-0013 Export Job biz_types before FK validation on 0024->0030 upgrade while still rejecting unknown types", async () => {
+    const adminPool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await adminPool.query("CREATE DATABASE custom_export_biz_type_upgrade");
+    } finally {
+      await adminPool.end();
+    }
+
+    const upgradeUrl = new URL(databaseUrl);
+    upgradeUrl.pathname = "/custom_export_biz_type_upgrade";
+    const pool = createDbPool(upgradeUrl.href, { max: 2 });
+    const db = createDb(pool);
+
+    try {
+      await migrateTestDatabaseThrough(db, 24);
+      await pool.query(`
+        INSERT INTO sys_users (id, name, email, username, password_hash)
+        VALUES ('u-export-owner', 'Export Owner', 'export@example.test', 'export_owner', 'hash');
+        INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
+        VALUES ('projects', 'legacy-projects.xlsx', 'u-export-owner');
+      `);
+
+      // First-time upgrade with ADR-0013 module export type declared succeeds and retains historical records.
+      await runDatabaseMigrations(upgradeUrl.href, { exportBizTypes: ["projects"] });
+
+      const retained = await pool.query<{ biz_type: string; file_name: string }>(
+        `SELECT biz_type, file_name FROM sys_export_jobs WHERE file_name = 'legacy-projects.xlsx'`,
+      );
+      expect(retained.rows).toEqual([{ biz_type: "projects", file_name: "legacy-projects.xlsx" }]);
+
+      // Unregistered biz_types are still strictly rejected by the database FK constraint.
+      await expect(
+        pool.query(
+          `INSERT INTO sys_export_jobs (biz_type, file_name, created_by)
+           VALUES ('unregistered', 'bad.xlsx', 'u-export-owner')`,
+        ),
+      ).rejects.toMatchObject({
+        code: "23503",
+        constraint: "sys_export_jobs_biz_type_sys_export_biz_types_code_fk",
+      });
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("refuses to silently nullify non-inet legacy IPs and keeps pre-0025 IP ILIKE queries working after 0024->0030 migration", async () => {
+    const adminPool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await adminPool.query("CREATE DATABASE rolling_ip_upgrade");
+    } finally {
+      await adminPool.end();
+    }
+
+    const upgradeUrl = new URL(databaseUrl);
+    upgradeUrl.pathname = "/rolling_ip_upgrade";
+    const pool = createDbPool(upgradeUrl.href, { max: 2 });
+    const db = createDb(pool);
+
+    try {
+      await migrateTestDatabaseThrough(db, 24);
+      await pool.query(`
+        INSERT INTO sys_users (id, name, email, username, password_hash)
+        VALUES ('u-ip-check', 'IP User', 'ip@example.test', 'ip_user', 'hash');
+        INSERT INTO sys_login_logs (username, user_id, status, ip)
+        VALUES
+          ('ip_user', 'u-ip-check', 'success', '192.168.42.7'),
+          ('ip_user', 'u-ip-check', 'failure', 'proxy:non-inet');
+        INSERT INTO sys_sessions (id, token_hash, user_id, expires_at, ip_address)
+        VALUES
+          ('sess-valid-ip', 'hash-valid', 'u-ip-check', now() + interval '1 day', '192.168.42.8'),
+          ('sess-bad-ip', 'hash-bad', 'u-ip-check', now() + interval '1 day', 'unknown-proxy');
+      `);
+
+      // 1. Non-inet historical IP in sys_login_logs must abort with 22P02 and preserve original text (never NULL).
+      await expect(runDatabaseMigrations(upgradeUrl.href)).rejects.toMatchObject({
+        cause: { code: "22P02" },
+      });
+      const preservedLoginIp = await pool.query<{ ip: string | null }>(
+        `SELECT ip FROM sys_login_logs WHERE status = 'failure'`,
+      );
+      expect(preservedLoginIp.rows).toEqual([{ ip: "proxy:non-inet" }]);
+
+      // 2. Remediate sys_login_logs bad row -> next 0029 catches non-inet sys_sessions.ip_address without nullifying.
+      await pool.query(`UPDATE sys_login_logs SET ip = '10.0.0.1' WHERE ip = 'proxy:non-inet'`);
+      await expect(runDatabaseMigrations(upgradeUrl.href)).rejects.toMatchObject({
+        cause: { code: "22P02" },
+      });
+      const preservedSessionIp = await pool.query<{ ip_address: string | null }>(
+        `SELECT ip_address FROM sys_sessions WHERE id = 'sess-bad-ip'`,
+      );
+      expect(preservedSessionIp.rows).toEqual([{ ip_address: "unknown-proxy" }]);
+
+      // 3. Remediate sys_sessions bad row -> upgrade succeeds, and BOTH pre-0025 ILIKE and new host() ILIKE work!
+      await pool.query(`UPDATE sys_sessions SET ip_address = '10.0.0.2' WHERE id = 'sess-bad-ip'`);
+      await runDatabaseMigrations(upgradeUrl.href);
+
+      const legacyLoginIlike = await pool.query<{ ip: string }>(
+        `SELECT host(ip) AS ip FROM sys_login_logs WHERE ip ILIKE $1 ESCAPE '\\'`,
+        ["%192.168.42%"],
+      );
+      expect(legacyLoginIlike.rows).toEqual([{ ip: "192.168.42.7" }]);
+
+      const legacySessionIlike = await pool.query<{ ip_address: string }>(
+        `SELECT host(ip_address) AS ip_address FROM sys_sessions WHERE ip_address ILIKE $1 ESCAPE '\\'`,
+        ["%192.168.42%"],
+      );
+      expect(legacySessionIlike.rows).toEqual([{ ip_address: "192.168.42.8" }]);
+
+      const newHostLoginIlike = await pool.query<{ ip: string }>(
+        `SELECT host(ip) AS ip FROM sys_login_logs WHERE host(ip) ILIKE $1 ESCAPE '\\'`,
+        ["%192.168.42%"],
+      );
+      expect(newHostLoginIlike.rows).toEqual([{ ip: "192.168.42.7" }]);
+    } finally {
+      await pool.end();
+    }
+  });
 });

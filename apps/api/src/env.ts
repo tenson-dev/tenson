@@ -9,7 +9,7 @@ import {
   DEFAULT_DB_STATEMENT_TIMEOUT_MS,
   type FieldCryptoKeyRing,
   parseLegacyEncryptionKeys,
-  resolveDbSslConfig,
+  resolveDbConnectionTls,
 } from "@workspace/db";
 import { USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
 import { z } from "zod";
@@ -464,11 +464,13 @@ function buildDbPoolConfigFromEnv(
     role === "worker"
       ? (data.DB_WORKER_POOL_MAX ?? data.DB_POOL_MAX ?? defaultMax)
       : (data.DB_POOL_MAX ?? defaultMax);
-  const ssl = resolveDbSslConfig({
+  const sslOptions = {
     mode: data.DB_SSL_MODE,
     ca: data.DB_SSL_CA || undefined,
     rejectUnauthorized: data.DB_SSL_REJECT_UNAUTHORIZED,
-  });
+  };
+  // Validate TLS precedence & conflicts eagerly at process boot before opening any socket.
+  const { ssl } = resolveDbConnectionTls(data.DATABASE_URL, sslOptions);
 
   return {
     max,
@@ -479,6 +481,7 @@ function buildDbPoolConfigFromEnv(
     lock_timeout: data.DB_LOCK_TIMEOUT_MS ?? DEFAULT_DB_LOCK_TIMEOUT_MS,
     idle_in_transaction_session_timeout:
       data.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS ?? DEFAULT_DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    sslOptions,
     ...(ssl !== undefined ? { ssl } : {}),
   };
 }

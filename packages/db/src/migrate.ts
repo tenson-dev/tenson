@@ -8,7 +8,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 
 import type { Database } from "./client";
-import { createDbPool, type DbSslOptions, resolveDbSslConfig } from "./pool";
+import { createDbPool, type DbSslOptions } from "./pool";
 
 const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../drizzle");
 const MIGRATIONS_SCHEMA = "drizzle";
@@ -16,8 +16,11 @@ const MIGRATIONS_TABLE = "__drizzle_migrations";
 const CONCURRENT_DDL_RE = /\b(?:CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+INDEX)\s+CONCURRENTLY\b/iu;
 const PER_STATEMENT_DIRECTIVE_RE = /--\s*drizzle-migration:\s*per-statement\b/iu;
 const CREATE_CONCURRENT_INDEX_HEADER_RE =
-  /\bCREATE\s+(UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))\s+ON\s+(?:(?:"[^"]+"|[a-z_][a-z0-9_$]*)\.)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))(?:\s+USING\s+[a-z_][a-z0-9_$]*)?\s*\(/iu;
+  /\bCREATE\s+(UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))\s+ON\s+(?:(?:"[^"]+"|[a-z_][a-z0-9_$]*)\.)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))(?:\s+USING\s+([a-z_][a-z0-9_$]*))?\s*\(/iu;
 const INDEXDEF_USING_RE = /\bUSING\s+[a-z_][a-z0-9_$]*\s*\(/iu;
+const VALIDATE_EXPORT_BIZ_TYPE_FK_RE =
+  /\bALTER\s+TABLE\s+"sys_export_jobs"\s+VALIDATE\s+CONSTRAINT\s+"sys_export_jobs_biz_type_sys_export_biz_types_code_fk"/iu;
+const EXPORT_BIZ_TYPE_CODE_RE = /^[a-z][a-z0-9_-]*$/u;
 const ADVISORY_LOCK_POLL_INTERVAL_MS = 50;
 
 export const DEFAULT_MIGRATION_LOCK_TIMEOUT_MS = 10_000;
@@ -77,13 +80,47 @@ export function resolveMigrationsFolder(): string {
 
 export interface ApplyMigrationsOptions {
   readonly migrationsFolder?: string;
+  readonly exportBizTypes?: readonly string[];
 }
 
 export interface RunDatabaseMigrationsOptions {
   readonly lockTimeoutMs?: number;
   readonly statementTimeoutMs?: number;
   readonly ssl?: DbSslOptions;
+  readonly exportBizTypes?: readonly string[];
   readonly onPoolError?: (error: Error) => void;
+}
+
+function normalizeExportBizTypes(raw: readonly string[] | undefined): string[] {
+  if (!raw?.length) return [];
+  const unique = new Set<string>();
+  for (const item of raw) {
+    const code = item.trim();
+    if (!code) continue;
+    if (!EXPORT_BIZ_TYPE_CODE_RE.test(code)) {
+      throw new Error(
+        `Invalid export biz_type code "${code}": must match ${EXPORT_BIZ_TYPE_CODE_RE.source}`,
+      );
+    }
+    unique.add(code);
+  }
+  return [...unique];
+}
+
+async function seedConfiguredExportBizTypes(
+  db: Database,
+  exportBizTypes: readonly string[],
+): Promise<void> {
+  if (exportBizTypes.length === 0) return;
+  const exists = await db.execute<{ exists: boolean }>(
+    sql`SELECT to_regclass('public.sys_export_biz_types') IS NOT NULL AS exists`,
+  );
+  if (exists.rows[0]?.exists !== true) return;
+  for (const code of exportBizTypes) {
+    await db.execute(
+      sql`INSERT INTO "sys_export_biz_types" ("code") VALUES (${code}) ON CONFLICT ("code") DO NOTHING`,
+    );
+  }
 }
 
 function requiresNonTransactionalExecution(statements: readonly string[]): boolean {
@@ -95,6 +132,7 @@ function requiresNonTransactionalExecution(statements: readonly string[]): boole
 interface ExpectedConcurrentIndexSpec {
   readonly indexName: string;
   readonly tableName: string;
+  readonly accessMethod: string;
   readonly isUnique: boolean;
   readonly keyExpression: string;
   readonly predicate: string | null;
@@ -106,6 +144,7 @@ interface CatalogIndexMetadata {
   readonly isReady: boolean;
   readonly isUnique: boolean;
   readonly tableName: string | null;
+  readonly accessMethod: string | null;
   readonly indexDef: string | null;
   readonly predicate: string | null;
 }
@@ -164,6 +203,7 @@ function parseCreateConcurrentIndexSpec(statement: string): ExpectedConcurrentIn
   const isUnique = Boolean(match[1]);
   const indexName = match[2] ?? match[3];
   const tableName = match[4] ?? match[5];
+  const accessMethod = (match[6] ?? "btree").toLowerCase();
   if (!indexName || !tableName) return null;
 
   const openParenIndex = match.index + match[0].length - 1;
@@ -180,6 +220,7 @@ function parseCreateConcurrentIndexSpec(statement: string): ExpectedConcurrentIn
   return {
     indexName,
     tableName,
+    accessMethod,
     isUnique,
     keyExpression: keys.content,
     predicate,
@@ -200,6 +241,9 @@ function verifyIndexDefinitionMatches(
 ): string | null {
   if (actual.tableName !== spec.tableName) {
     return `table mismatch (expected "${spec.tableName}", found "${actual.tableName ?? "none"}")`;
+  }
+  if (actual.accessMethod?.toLowerCase() !== spec.accessMethod) {
+    return `access method mismatch (expected "${spec.accessMethod}", found "${actual.accessMethod ?? "none"}")`;
   }
   if (actual.isUnique !== spec.isUnique) {
     return `uniqueness mismatch (expected unique=${spec.isUnique}, found unique=${actual.isUnique})`;
@@ -226,6 +270,7 @@ async function queryIndexMetadata(db: Database, indexName: string): Promise<Cata
     indisready: boolean;
     indisunique: boolean;
     table_name: string;
+    access_method: string;
     index_def: string;
     predicate: string | null;
   }>(sql`
@@ -234,10 +279,12 @@ async function queryIndexMetadata(db: Database, indexName: string): Promise<Cata
       i.indisready,
       i.indisunique,
       t.relname AS table_name,
+      am.amname AS access_method,
       pg_get_indexdef(i.indexrelid) AS index_def,
       pg_get_expr(i.indpred, i.indrelid) AS predicate
     FROM pg_index i
     JOIN pg_class c ON c.oid = i.indexrelid
+    JOIN pg_am am ON am.oid = c.relam
     JOIN pg_class t ON t.oid = i.indrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = current_schema()
@@ -252,6 +299,7 @@ async function queryIndexMetadata(db: Database, indexName: string): Promise<Cata
       isReady: false,
       isUnique: false,
       tableName: null,
+      accessMethod: null,
       indexDef: null,
       predicate: null,
     };
@@ -262,6 +310,7 @@ async function queryIndexMetadata(db: Database, indexName: string): Promise<Cata
     isReady: Boolean(row.indisready),
     isUnique: Boolean(row.indisunique),
     tableName: row.table_name,
+    accessMethod: row.access_method,
     indexDef: row.index_def,
     predicate: row.predicate ?? null,
   };
@@ -310,7 +359,11 @@ async function executeNonTransactionalStatement(db: Database, statement: string)
   }
 }
 
-async function applyMigrationsToDb(db: Database, migrationsFolder: string): Promise<void> {
+async function applyMigrationsToDb(
+  db: Database,
+  migrationsFolder: string,
+  exportBizTypes: readonly string[] = [],
+): Promise<void> {
   const migrations = readMigrationFiles({ migrationsFolder });
 
   await db.execute(sql`CREATE SCHEMA IF NOT EXISTS ${sql.identifier(MIGRATIONS_SCHEMA)}`);
@@ -341,6 +394,9 @@ async function applyMigrationsToDb(db: Database, migrationsFolder: string): Prom
     if (requiresNonTransactionalExecution(migration.sql)) {
       for (const stmt of migration.sql) {
         if (stmt.trim().length > 0) {
+          if (exportBizTypes.length > 0 && VALIDATE_EXPORT_BIZ_TYPE_FK_RE.test(stmt)) {
+            await seedConfiguredExportBizTypes(db, exportBizTypes);
+          }
           await executeNonTransactionalStatement(db, stmt);
         }
       }
@@ -363,6 +419,8 @@ async function applyMigrationsToDb(db: Database, migrationsFolder: string): Prom
       `);
     });
   }
+
+  await seedConfiguredExportBizTypes(db, exportBizTypes);
 }
 
 /**
@@ -374,7 +432,12 @@ export async function migrateDatabase(
   db: Database,
   options: ApplyMigrationsOptions = {},
 ): Promise<void> {
-  await applyMigrationsToDb(db, options.migrationsFolder ?? resolveMigrationsFolder());
+  const exportBizTypes = normalizeExportBizTypes(options.exportBizTypes);
+  await applyMigrationsToDb(
+    db,
+    options.migrationsFolder ?? resolveMigrationsFolder(),
+    exportBizTypes,
+  );
 }
 
 export interface RunDatabaseMigrationsResult {
@@ -394,6 +457,7 @@ export async function runDatabaseMigrations(
   options: RunDatabaseMigrationsOptions = {},
 ): Promise<RunDatabaseMigrationsResult> {
   const migrationsFolder = resolveMigrationsFolder();
+  const exportBizTypes = normalizeExportBizTypes(options.exportBizTypes);
   const startedAt = Date.now();
   const lockTimeoutMs = Math.max(
     0,
@@ -403,7 +467,6 @@ export async function runDatabaseMigrations(
     0,
     Math.trunc(options.statementTimeoutMs ?? DEFAULT_MIGRATION_STATEMENT_TIMEOUT_MS),
   );
-  const ssl = resolveDbSslConfig(options.ssl);
   const pool = createDbPool(databaseUrl, {
     max: 1,
     idleTimeoutMillis: 30_000,
@@ -411,7 +474,7 @@ export async function runDatabaseMigrations(
     lock_timeout: lockTimeoutMs,
     statement_timeout: statementTimeoutMs,
     idle_in_transaction_session_timeout: 0,
-    ...(ssl !== undefined ? { ssl } : {}),
+    ...(options.ssl !== undefined ? { sslOptions: options.ssl } : {}),
     onPoolError: options.onPoolError,
   });
   let client: PoolClient | null = null;
@@ -425,7 +488,7 @@ export async function runDatabaseMigrations(
     lockAcquired = true;
 
     const db = drizzle(client) as unknown as Database;
-    await applyMigrationsToDb(db, migrationsFolder);
+    await applyMigrationsToDb(db, migrationsFolder, exportBizTypes);
 
     return {
       migrationsFolder,

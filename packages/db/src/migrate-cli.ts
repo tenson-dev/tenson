@@ -43,6 +43,15 @@ function parseOptionalBoolean(raw: string | undefined): boolean | undefined {
   return undefined;
 }
 
+function parseOptionalCsv(raw: string | undefined): string[] | undefined {
+  if (!raw?.trim()) return undefined;
+  const items = raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return items.length > 0 ? items : undefined;
+}
+
 async function main(): Promise<void> {
   loadEnvIfMissing();
 
@@ -65,6 +74,7 @@ async function main(): Promise<void> {
       statementTimeoutMs: parseOptionalNonNegativeInt(
         process.env.DB_MIGRATION_STATEMENT_TIMEOUT_MS,
       ),
+      exportBizTypes: parseOptionalCsv(process.env.DB_MIGRATION_EXPORT_BIZ_TYPES),
       ssl: {
         mode: parseOptionalSslMode(process.env.DB_SSL_MODE),
         ca: process.env.DB_SSL_CA?.trim() || undefined,

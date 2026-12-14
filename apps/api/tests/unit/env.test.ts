@@ -385,5 +385,21 @@ describe("Profile-scoped startup environment validation", () => {
     });
     expect(workerEnv.dbPool.max).toBe(8);
     expect(workerEnv.dbPool.ssl).toBe(false);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        DATABASE_URL: "postgresql://admin:pass@db.example.test:5432/app?sslmode=require",
+        DB_SSL_MODE: "disable",
+      }),
+    ).toThrow(/Conflicting database TLS configuration/i);
+
+    expect(() =>
+      parseWorkerEnv({
+        DATABASE_URL: "postgresql://admin:pass@db.example.test:5432/app?sslmode=disable",
+        REDIS_URL: BASE_API_ENV.REDIS_URL,
+        DB_SSL_MODE: "verify-full",
+      }),
+    ).toThrow(/Conflicting database TLS configuration/i);
   });
 });

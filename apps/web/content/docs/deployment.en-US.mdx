@@ -104,16 +104,17 @@ SMTP_SECURE=false
 
 Start the API and request a reset on the sign-in page with the administrator's existing email address. Open the link in the [Mailpit inbox](http://127.0.0.1:8025) and set a new password.
 
-### Upgrading from `0024` to `0030` (cutover window and pre-checks)
+### Upgrading from `0024` to `0030` (rolling pre-checks)
 
-Migrations `0025` through `0030` introduce **User** soft-delete archival (`sys_users.deleted_at`), in-place `inet` column conversions for `sys_login_logs.ip` and `sys_sessions.ip_address`, strict unique index / `CHECK` guards, and the `sys_export_biz_types` foreign-key registry. Because pre-0025 API and Worker processes still run `text` `ILIKE` queries against IP columns and do not filter `sys_users.deleted_at IS NULL`, **mixed-version running with pre-0025 replicas is not supported during this transition**. Perform a brief coordinated cutover: **drain/stop pre-0025 API and Worker replicas → run read-only pre-checks → run standalone `migrate` → start new API and Worker replicas**. Subsequent additive migrations (post-0030) follow the non-blocking rolling deployment baseline.
+Migrations `0025` through `0030` introduce **User** soft-delete archival (`sys_users.deleted_at`), `inet` column conversion for `sys_login_logs.ip` and `sys_sessions.ip_address` (including a `public.~~*(inet, text)` compatibility operator so running pre-0025 API processes issuing IP `ILIKE` queries continue serving without `42883`), strict index/constraint verification, and the `sys_export_biz_types` foreign-key registry. Follow the standard zero-downtime rollout sequence: **run read-only pre-checks → run standalone `migrate` → roll out new API and Worker replicas → enable User soft-delete archival once all replicas run the new version**.
 
-Verify these pre-upgrade data prerequisites before running `migrate` (the migrator never auto-mutates business data):
+Verify these pre-upgrade prerequisites before running `migrate` (the migrator never silently mutates or nullifies business data and aborts on violations):
 
 - No case-insensitive duplicate `sys_users.username` or `sys_users.email`, and no duplicate `sys_departments.path`.
-- No pre-existing same-name index with a conflicting definition for `sys_users_active_username_uidx`, `sys_users_active_email_uidx`, or `sys_departments_path_uidx` (for example, non-unique or missing `WHERE deleted_at IS NULL`); the migrator aborts and preserves legacy constraints if a mismatch is detected.
+- No non-`inet` text values in `sys_login_logs.ip` or `sys_sessions.ip_address` (inspect with `SELECT id, ip FROM sys_login_logs WHERE ip IS NOT NULL AND NOT pg_input_is_valid(ip, 'inet')` and `SELECT id, ip_address FROM sys_sessions WHERE ip_address IS NOT NULL AND NOT pg_input_is_valid(ip_address, 'inet')`; `0028`/`0029` abort with `22P02` instead of silently turning legacy values into `NULL`).
+- No pre-existing same-name index with a conflicting definition (table, access method such as `HASH` vs `btree`, uniqueness, key expression, or `WHERE` predicate); the migrator aborts without recording the migration and preserves legacy constraints.
 - `sys_translations` contains neither default **Locale** (`zh-CN`) rows nor empty `'{}'::jsonb` translation objects (`sys_translations_non_default_locale_chk` and `sys_translations_non_empty_json_chk` reject violating legacy rows without auto-deleting them).
-- Every `sys_export_jobs.biz_type` references a registered export type (`'users'` is seeded automatically; register any custom ADR-0013 export module codes in `sys_export_biz_types` before validation).
+- Every `sys_export_jobs.biz_type` references a registered export type (`'users'` is seeded automatically; for custom ADR-0013 export modules, pass their codes via `DB_MIGRATION_EXPORT_BIZ_TYPES=projects,...` on upgrade so the migrator registers them in `sys_export_biz_types` before FK validation while preserving historical rows and still rejecting unregistered values).
 
 ## Production Compose and HTTPS
 
