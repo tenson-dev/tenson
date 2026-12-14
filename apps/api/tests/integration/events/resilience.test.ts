@@ -3,7 +3,15 @@ import { REALTIME_EVENT_TYPES } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
+import { createAppWithRuntime } from "../../../src/app";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  TEST_BASE_URL,
+  TEST_SECRET,
+  waitForCondition,
+} from "../../support/harness";
+import { openTestSseStream } from "../../support/sse";
 
 describe("SSE server hardening (quotas, natural Session expiry, Last-Event-ID replay)", () => {
   let harness: ApiTestHarness;
@@ -173,6 +181,87 @@ describe("SSE server hardening (quotas, natural Session expiry, Last-Event-ID re
       });
     } finally {
       await reconnected.close();
+    }
+  });
+
+  it("enforces per-User and global SSE quotas across multiple API replicas and preserves Last-Event-ID across rolling drain", async () => {
+    harness = await createApiTestHarness({
+      seed: true,
+      sseLimits: {
+        maxConnectionsPerUser: 1,
+        maxGlobalConnections: 1,
+      },
+    });
+
+    // Replica B is an independent API app instance sharing the same PostgreSQL and Redis.
+    const replicaB = createAppWithRuntime({
+      pool: harness.pool,
+      db: harness.db,
+      redis: harness.redis,
+      authSecret: TEST_SECRET,
+      appUrl: TEST_BASE_URL,
+      sseLimits: {
+        maxConnectionsPerUser: 1,
+        maxGlobalConnections: 1,
+      },
+    });
+    const replicaBApp = replicaB.app;
+    const replicaBHub = replicaB.runtime.eventHub;
+
+    try {
+      const admin = await harness.signIn("admin", "Admin123!");
+      const streamA = await admin.openSseStream();
+      const connectedA = await streamA.nextEvent(REALTIME_EVENT_TYPES.CONNECTED);
+      const cursorBeforeDrain = connectedA.id;
+      expect(cursorBeforeDrain).toMatch(/^\d+$/);
+
+      // Replica B must reject a second concurrent SSE stream for the same deployment quota (429).
+      const replicaBRejected = await replicaBApp.request("/api/events/stream", {
+        headers: { cookie: admin.cookie },
+      });
+      expect(replicaBRejected.status).toBe(429);
+      expect(replicaBRejected.headers.get("retry-after")).toBe("5");
+
+      // Trigger rolling shutdown drain on Replica A. The `server.shutdown` control frame must
+      // omit `id` so the client retains its numeric replay cursor (`cursorBeforeDrain`).
+      const drainPromise = harness.eventHub.drainStreams();
+      const shutdownEvent = await streamA.nextEvent(REALTIME_EVENT_TYPES.SERVER_SHUTDOWN);
+      expect(shutdownEvent.id).toBeUndefined();
+      await drainPromise;
+      await streamA.close();
+
+      // Publish an event during the brief disconnect window before reconnecting to Replica B.
+      await replicaBHub.publishToUser(harness.seeded!.superAdminUserId, {
+        type: REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
+        payload: {
+          jobId: "rolling-drain-export-1",
+          fileName: "after-drain.xlsx",
+          downloadUrl: "/api/exports/88/download-url",
+          completedAt: new Date().toISOString(),
+        },
+      });
+
+      const streamB = await openTestSseStream(
+        (path, init) => {
+          const headers = new Headers(init?.headers);
+          headers.set("cookie", admin.cookie);
+          return Promise.resolve(replicaBApp.request(path, { ...init, headers }));
+        },
+        "/api/events/stream",
+        { "last-event-id": cursorBeforeDrain! },
+      );
+      try {
+        await streamB.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
+        const replayed = await streamB.nextRealtimeEvent(REALTIME_EVENT_TYPES.EXPORT_COMPLETED);
+        expect(replayed.payload).toMatchObject({
+          jobId: "rolling-drain-export-1",
+          fileName: "after-drain.xlsx",
+        });
+      } finally {
+        await streamB.close();
+      }
+    } finally {
+      await replicaB.runtime.close();
     }
   });
 });

@@ -1,6 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
-  ERROR_CODES,
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
   importJobAcceptedSchema,
   importJobStatusSchema,
@@ -18,6 +17,7 @@ import { requireAuthzContext } from "../../middlewares/auth";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
 import type { ImportTarget } from "./matching";
+import { parseStreamingImportMultipart } from "./multipart";
 import { type AnyImportDefinition, createImportService, type ImportDefinition } from "./service";
 
 const binary = z.string().openapi({ format: "binary" });
@@ -142,43 +142,33 @@ export function createImportRoutes<Key extends string, Input, Target extends Imp
         ),
         async (c) => {
           const actor = requireAuthzContext(c);
-          let form: FormData;
+          const parsed = await parseStreamingImportMultipart(c.req.raw, {
+            maxFileSizeBytes: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+            spillThresholdBytes: service.asyncImportThresholdBytes,
+          });
           try {
-            form = await c.req.formData();
-          } catch {
-            throw DomainError.badRequest("errors.importMultipartRequired");
+            const { fields, file } = parsed;
+            const submittedPolicies = fields.get("conflictPolicy") ?? [];
+            const policy = conflictPolicy.safeParse(submittedPolicies[0] ?? "error");
+            if (submittedPolicies.length > 1 || !policy.success) {
+              throw DomainError.badRequest("errors.importPolicyUnsupported");
+            }
+            const submittedModes = fields.get("mode") ?? [];
+            const modeParsed = importModeSchema.safeParse(submittedModes[0] ?? "auto");
+            if (submittedModes.length > 1 || !modeParsed.success) {
+              throw DomainError.badRequest("errors.badRequest");
+            }
+            const preferences = getRequestPreferences(c);
+            if (service.shouldUseAsync(file.size, modeParsed.data)) {
+              const queued = await service.submitAsync(file, policy.data, actor, preferences);
+              return c.json(queued, 202);
+            }
+            const syncFile = await file.toFile();
+            const result = await service.submit(syncFile, policy.data, actor, preferences);
+            return "code" in result ? c.json(result, 422) : c.json(result, 200);
+          } finally {
+            await parsed.cleanup();
           }
-          const files = form.getAll("file");
-          const file = files[0];
-          if (
-            files.length !== 1 ||
-            !(file instanceof File) ||
-            Array.from(form.values()).some((value) => value instanceof File && value !== file)
-          ) {
-            throw DomainError.badRequest("errors.importFileRequired");
-          }
-          if (file.size > DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES) {
-            throw new DomainError(413, ERROR_CODES.VALIDATION_ERROR, "validation.xlsxSizeLimit", {
-              maxMb: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES / 1024 / 1024,
-            });
-          }
-          const submittedPolicies = form.getAll("conflictPolicy");
-          const policy = conflictPolicy.safeParse(submittedPolicies[0] ?? "error");
-          if (submittedPolicies.length > 1 || !policy.success) {
-            throw DomainError.badRequest("errors.importPolicyUnsupported");
-          }
-          const submittedModes = form.getAll("mode");
-          const modeParsed = importModeSchema.safeParse(submittedModes[0] ?? "auto");
-          if (submittedModes.length > 1 || !modeParsed.success) {
-            throw DomainError.badRequest("errors.badRequest");
-          }
-          const preferences = getRequestPreferences(c);
-          if (service.shouldUseAsync(file.size, modeParsed.data)) {
-            const queued = await service.submitAsync(file, policy.data, actor, preferences);
-            return c.json(queued, 202);
-          }
-          const result = await service.submit(file, policy.data, actor, preferences);
-          return "code" in result ? c.json(result, 422) : c.json(result, 200);
         },
       );
       router.openapi(

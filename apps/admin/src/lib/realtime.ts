@@ -182,8 +182,9 @@ export function createRealtimeSubscription(options: RealtimeSubscriptionOptions)
       },
       onmessage(message) {
         if (closed || controller.signal.aborted) return;
-        if (message.id && message.id.trim().length > 0) {
-          lastEventId = message.id.trim();
+        const trimmedId = message.id?.trim();
+        if (trimmedId && /^\d+$/.test(trimmedId)) {
+          lastEventId = trimmedId;
         }
         if (!message.event) return;
         const parsed = parseRealtimeEvent(message.event, message.data);

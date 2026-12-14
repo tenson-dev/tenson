@@ -1,5 +1,4 @@
-import { Readable } from "node:stream";
-import type { ReadableStream as NodeWebReadableStream } from "node:stream/web";
+import type { Readable } from "node:stream";
 
 import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
 import {
@@ -55,6 +54,7 @@ import {
   prepareImportUpdate,
   verifyImportMatches,
 } from "./matching";
+import type { StreamedImportFile } from "./multipart";
 
 const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const SOURCE_FILE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -479,8 +479,10 @@ export function createImportService<Key extends string, Input, Target extends Im
       );
     },
 
+    asyncImportThresholdBytes: runtime.importsModule.asyncImportThresholdBytes,
+
     async submitAsync(
-      file: File,
+      file: Pick<StreamedImportFile, "name" | "type" | "size" | "openStream">,
       policy: ImportConflictPolicy,
       actor: AuthzSnapshot,
       preferences: RegionalPreferences,
@@ -509,12 +511,10 @@ export function createImportService<Key extends string, Input, Target extends Im
         throw DomainError.badRequest(metaCheck.messageKey, metaCheck.messageParams);
       }
 
-      // Stream directly from the multipart File into Object Storage while verifying the 4-byte ZIP
-      // header and size limit — never buffering the workbook or parsed rows in the HTTP request.
+      // Stream directly from the multipart file stream into Object Storage while verifying the
+      // 4-byte ZIP header and size limit — never buffering the workbook in HTTP memory.
       const guard = createXlsxMagicGuardStream(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES);
-      const sourceStream = Readable.fromWeb(
-        file.stream() as unknown as NodeWebReadableStream<Uint8Array>,
-      );
+      const sourceStream: Readable = file.openStream();
       sourceStream.pipe(guard);
       sourceStream.on("error", (err) => guard.destroy(err));
 

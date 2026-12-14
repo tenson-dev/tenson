@@ -427,7 +427,7 @@ export async function seedRbacCore(
     }
 
     // 5. Backfill missing builtinKey on legacy export cleanup jobs before seeding defaults so
-    //    operator-renamed built-in jobs stay idempotent instead of being duplicated on re-seed.
+    //    operator-renamed or regrouped built-in jobs stay idempotent instead of being duplicated on re-seed.
     const [existingExportBuiltin] = await tx
       .select({ id: sysJobs.id })
       .from(sysJobs)
@@ -437,13 +437,7 @@ export async function seedRbacCore(
       const [legacyExportJob] = await tx
         .select({ id: sysJobs.id })
         .from(sysJobs)
-        .where(
-          and(
-            isNull(sysJobs.builtinKey),
-            eq(sysJobs.handlerKey, EXPORT_CLEANUP_BUILTIN_KEY),
-            eq(sysJobs.jobGroup, BUILTIN_EXPORT_CLEANUP_JOB.jobGroup),
-          ),
-        )
+        .where(and(isNull(sysJobs.builtinKey), eq(sysJobs.handlerKey, EXPORT_CLEANUP_BUILTIN_KEY)))
         .orderBy(asc(sysJobs.id))
         .limit(1);
       if (legacyExportJob) {

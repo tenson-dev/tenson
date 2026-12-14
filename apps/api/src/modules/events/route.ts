@@ -69,9 +69,9 @@ export function createEventsRoute(
 ) {
   const router = createOpenAPIApp();
 
-  router.openapi({ ...streamEventsRoute, middleware: runtime.protect() }, (c) => {
+  router.openapi({ ...streamEventsRoute, middleware: runtime.protect() }, async (c) => {
     const authCtx = requireAuthContext(c);
-    const acquired = runtime.eventHub.acquireConnectionSlot(authCtx.userId);
+    const acquired = await runtime.eventHub.acquireConnectionSlot(authCtx.userId);
     if (!acquired.ok) {
       c.header("Retry-After", "5");
       throw new DomainError(429, ERROR_CODES.RATE_LIMITED, "errors.sseConnectionLimit");
@@ -97,7 +97,7 @@ export function createEventsRoute(
         }),
       );
     } catch (error) {
-      acquired.slot.release();
+      await acquired.slot.release();
       throw error;
     }
   });

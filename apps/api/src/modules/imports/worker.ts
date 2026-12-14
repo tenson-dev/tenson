@@ -274,6 +274,9 @@ export function createImportJobsWorker(
           .set({
             status: IMPORT_JOB_STATUSES.FAILED,
             phase: null,
+            createdCount: 0,
+            updatedCount: 0,
+            skippedCount: 0,
             errorCode,
             errorMessage,
             finishedAt,
@@ -666,8 +669,8 @@ export function createImportJobsWorker(
           return { importJobId, status: "validation_failed", totalRows, errorCount };
         }
 
-        // Pass 2: Stream rows in bounded batches and commit each chunk while re-verifying
-        // authoritative permissions & match invariants inside each transaction.
+        // Pass 2: Stream rows in bounded batches inside a single atomic transaction so any
+        // conflict or error in a later chunk rolls back all earlier chunks cleanly (ADR-0013).
         await db
           .update(schema.sysImportJobs)
           .set({ phase: "committing", totalRows, processedRows: 0 })
@@ -691,118 +694,130 @@ export function createImportJobsWorker(
           return current;
         };
 
-        for await (const rows of iterateExcelRowBatchesFromFile({
-          filePath: tempFilePath,
-          requiredHeaders,
-          headerAliases: aliases,
-          headerLabels,
-          locale,
-          batchSize,
-        })) {
-          const source = {
-            rows,
-            candidates(key: string) {
-              const unique = fields.get(key)?.unique;
-              if (!unique) return [];
-              return [
-                ...new Set(
-                  rows.map(({ cells }) => unique.normalize(cells[key] ?? "")).filter(Boolean),
-                ),
-              ];
+        await authzService.withTransaction(async (outerTx, invalidate) => {
+          const txAuthzService: AuthzService = {
+            ...authzService,
+            withTransaction: async (fn) => fn(outerTx, invalidate),
+          };
+          const txBatchCtx = {
+            ...batchCtx,
+            runtime: {
+              ...batchCtx.runtime,
+              db: outerTx as unknown as Database,
+              authzService: txAuthzService,
             },
           };
 
-          const validate = await definition.preload(batchCtx, source);
-          const match = definition.matching
-            ? createImportMatcher(
-                columns,
-                definition.matching.keys,
-                await definition.matching.load(batchCtx, source),
-              )
-            : undefined;
+          for await (const rows of iterateExcelRowBatchesFromFile({
+            filePath: tempFilePath,
+            requiredHeaders,
+            headerAliases: aliases,
+            headerLabels,
+            locale,
+            batchSize,
+          })) {
+            const source = {
+              rows,
+              candidates(key: string) {
+                const unique = fields.get(key)?.unique;
+                if (!unique) return [];
+                return [
+                  ...new Set(
+                    rows.map(({ cells }) => unique.normalize(cells[key] ?? "")).filter(Boolean),
+                  ),
+                ];
+              },
+            };
 
-          const creates: unknown[] = [];
-          const matches: MatchedImportRow<string, ImportTarget<string>>[] = [];
-          let chunkConflict = false;
-          const reportConflict = () => {
-            chunkConflict = true;
-          };
+            const validate = await definition.preload(txBatchCtx, source);
+            const match = definition.matching
+              ? createImportMatcher(
+                  columns,
+                  definition.matching.keys,
+                  await definition.matching.load(txBatchCtx, source),
+                )
+              : undefined;
 
-          for (const row of rows) {
-            const { cells } = row;
-            const hit = match?.(cells);
-            if (!hit || hit.kind === "create") {
-              const input = await validate(row, reportConflict);
-              if (input !== undefined) creates.push(input);
-            } else if (hit.kind !== "matched") {
+            const creates: unknown[] = [];
+            const matches: MatchedImportRow<string, ImportTarget<string>>[] = [];
+            let chunkConflict = false;
+            const reportConflict = () => {
               chunkConflict = true;
-            } else if (job.policy === "error") {
-              chunkConflict = true;
-            } else if (job.policy === "skip") {
-              matches.push({ kind: "skip", target: hit.target, unique: hit.unique, values: {} });
-            } else {
-              const update = definition.matching!.update!;
-              const prepared = prepareImportUpdate(hit.target, update.fields, cells, (values) =>
-                update.validate(batchCtx, values, reportConflict),
-              );
-              if (prepared) matches.push({ ...prepared, unique: hit.unique });
+            };
+
+            for (const row of rows) {
+              const { cells } = row;
+              const hit = match?.(cells);
+              if (!hit || hit.kind === "create") {
+                const input = await validate(row, reportConflict);
+                if (input !== undefined) creates.push(input);
+              } else if (hit.kind !== "matched") {
+                chunkConflict = true;
+              } else if (job.policy === "error") {
+                chunkConflict = true;
+              } else if (job.policy === "skip") {
+                matches.push({ kind: "skip", target: hit.target, unique: hit.unique, values: {} });
+              } else {
+                const update = definition.matching!.update!;
+                const prepared = prepareImportUpdate(hit.target, update.fields, cells, (values) =>
+                  update.validate(txBatchCtx, values, reportConflict),
+                );
+                if (prepared) matches.push({ ...prepared, unique: hit.unique });
+              }
             }
-          }
 
-          if (chunkConflict || creates.length + matches.length !== rows.length) {
-            throw DomainError.conflict("errors.importConflict");
-          }
-
-          const batchUpdated = matches.filter(({ kind }) => kind === "update").length;
-          const batchSkipped = matches.length - batchUpdated;
-          const batchResult = {
-            totalRows: rows.length,
-            createdCount: creates.length,
-            updatedCount: batchUpdated,
-            skippedCount: batchSkipped,
-            importedCount: creates.length + batchUpdated,
-          };
-
-          const verifyMatches = (locked: readonly ImportTarget<string>[]) => {
-            if (definition.matching) {
-              verifyImportMatches(columns, definition.matching.keys, matches, locked);
+            if (chunkConflict || creates.length + matches.length !== rows.length) {
+              throw DomainError.conflict("errors.importConflict");
             }
-          };
 
-          await definition.commit(
-            batchCtx,
-            { creates, matches, authorize, verifyMatches },
-            batchResult,
-          );
+            const batchUpdated = matches.filter(({ kind }) => kind === "update").length;
+            const batchSkipped = matches.length - batchUpdated;
+            const batchResult = {
+              totalRows: rows.length,
+              createdCount: creates.length,
+              updatedCount: batchUpdated,
+              skippedCount: batchSkipped,
+              importedCount: creates.length + batchUpdated,
+            };
 
-          committedProcessedRows += rows.length;
-          createdCount += creates.length;
-          updatedCount += batchUpdated;
-          skippedCount += batchSkipped;
+            const verifyMatches = (locked: readonly ImportTarget<string>[]) => {
+              if (definition.matching) {
+                verifyImportMatches(columns, definition.matching.keys, matches, locked);
+              }
+            };
 
-          await db
-            .update(schema.sysImportJobs)
-            .set({
-              processedRows: committedProcessedRows,
-              createdCount,
-              updatedCount,
-              skippedCount,
-            })
-            .where(eq(schema.sysImportJobs.id, importJobId));
+            await definition.commit(
+              txBatchCtx,
+              { creates, matches, authorize, verifyMatches },
+              batchResult,
+            );
 
-          await eventHub.publishToUser(job.createdBy, {
-            type: REALTIME_EVENT_TYPES.IMPORT_PROGRESS,
-            payload: {
-              jobId: importJobId,
-              module: job.module,
-              phase: "committing",
-              processedRows: committedProcessedRows,
-              totalRows,
-              errorCount: 0,
-              updatedAt: new Date().toISOString(),
-            },
-          });
-        }
+            committedProcessedRows += rows.length;
+            createdCount += creates.length;
+            updatedCount += batchUpdated;
+            skippedCount += batchSkipped;
+
+            await db
+              .update(schema.sysImportJobs)
+              .set({
+                processedRows: committedProcessedRows,
+              })
+              .where(eq(schema.sysImportJobs.id, importJobId));
+
+            await eventHub.publishToUser(job.createdBy, {
+              type: REALTIME_EVENT_TYPES.IMPORT_PROGRESS,
+              payload: {
+                jobId: importJobId,
+                module: job.module,
+                phase: "committing",
+                processedRows: committedProcessedRows,
+                totalRows,
+                errorCount: 0,
+                updatedAt: new Date().toISOString(),
+              },
+            });
+          }
+        });
 
         const finishedAt = new Date();
         const importedCount = createdCount + updatedCount;

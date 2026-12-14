@@ -27,6 +27,7 @@ export const DEFAULT_SSE_MAX_GLOBAL_CONNECTIONS = 1_000;
 export const DEFAULT_SSE_REPLAY_MAX_EVENTS_PER_CHANNEL = 100;
 export const DEFAULT_SSE_REPLAY_TTL_MS = 15 * 60 * 1_000;
 export const DEFAULT_SSE_SESSION_CHECK_INTERVAL_MS = 30_000;
+const DEFAULT_SSE_CONNECTION_LEASE_TTL_MS = 75_000;
 
 const PUSH_REPLAY_EVENT_LUA = `
 redis.call("ZADD", KEYS[1], tonumber(ARGV[1]), ARGV[2])
@@ -39,6 +40,53 @@ redis.call("PEXPIRE", KEYS[1], tonumber(ARGV[4]))
 return 1
 `;
 
+const ACQUIRE_SSE_SLOT_LUA = `
+local globalKey = KEYS[1]
+local userKey = KEYS[2]
+local nowMs = tonumber(ARGV[1])
+local expiresAtMs = tonumber(ARGV[2])
+local maxGlobal = tonumber(ARGV[3])
+local maxPerUser = tonumber(ARGV[4])
+local connId = ARGV[5]
+local ttlMs = tonumber(ARGV[6])
+
+redis.call("ZREMRANGEBYSCORE", globalKey, "-inf", nowMs)
+redis.call("ZREMRANGEBYSCORE", userKey, "-inf", nowMs)
+
+if redis.call("ZCARD", globalKey) >= maxGlobal then
+  return 1
+end
+if redis.call("ZCARD", userKey) >= maxPerUser then
+  return 2
+end
+
+redis.call("ZADD", globalKey, expiresAtMs, connId)
+redis.call("ZADD", userKey, expiresAtMs, connId)
+redis.call("PEXPIRE", globalKey, ttlMs)
+redis.call("PEXPIRE", userKey, ttlMs)
+return 0
+`;
+
+const RENEW_SSE_SLOT_LUA = `
+local globalKey = KEYS[1]
+local userKey = KEYS[2]
+local expiresAtMs = tonumber(ARGV[1])
+local connId = ARGV[2]
+local ttlMs = tonumber(ARGV[3])
+
+redis.call("ZADD", globalKey, "XX", expiresAtMs, connId)
+redis.call("ZADD", userKey, "XX", expiresAtMs, connId)
+redis.call("PEXPIRE", globalKey, ttlMs)
+redis.call("PEXPIRE", userKey, ttlMs)
+return 1
+`;
+
+const RELEASE_SSE_SLOT_LUA = `
+redis.call("ZREM", KEYS[1], ARGV[1])
+redis.call("ZREM", KEYS[2], ARGV[1])
+return 1
+`;
+
 export interface RealtimeChannelNames {
   readonly prefix: string;
   readonly broadcast: string;
@@ -47,7 +95,8 @@ export interface RealtimeChannelNames {
 }
 
 export interface RealtimeConnectionSlot {
-  release: () => void;
+  release: () => Promise<void>;
+  renew: () => Promise<void>;
 }
 
 export type AcquireRealtimeConnectionSlotResult =
@@ -133,9 +182,10 @@ export interface RealtimeEventHub {
   publishToUser: (userId: string, event: RealtimeEnvelope) => Promise<void>;
   publishToSession: (sessionId: string, event: RealtimeEnvelope) => Promise<void>;
   /**
-   * Reserves a per-User and global concurrent SSE connection slot before starting a response stream.
+   * Reserves a cluster-wide per-User and global concurrent SSE connection slot in Redis before
+   * starting a response stream.
    */
-  acquireConnectionSlot: (userId: string) => AcquireRealtimeConnectionSlotResult;
+  acquireConnectionSlot: (userId: string) => Promise<AcquireRealtimeConnectionSlotResult>;
   /**
    * Attaches a Hono SSE stream to the User's broadcast, user, and session channels, owning
    * serialized writes, Last-Event-ID replay, periodic Session expiry checks, keep-alive heartbeats,
@@ -192,25 +242,70 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
   const reservedSlotsByUser = new Map<string, number>();
   let totalReservedSlots = 0;
 
+  const globalConnKey = `${replayPrefix}conn:global`;
+  function userConnKey(userId: string): string {
+    return `${replayPrefix}conn:user:${userId}`;
+  }
+
   function replayScopeKey(scope: "broadcast" | `user:${string}` | `session:${string}`): string {
     return `${replayPrefix}${scope}`;
   }
 
-  function acquireConnectionSlot(userId: string): AcquireRealtimeConnectionSlotResult {
-    if (closed || totalReservedSlots >= maxGlobalConnections) {
+  async function acquireConnectionSlot(
+    userId: string,
+  ): Promise<AcquireRealtimeConnectionSlotResult> {
+    if (closed) {
       return { ok: false, reason: "global_limit" };
     }
-    const currentForUser = reservedSlotsByUser.get(userId) ?? 0;
-    if (currentForUser >= maxConnectionsPerUser) {
+    const connId = randomUUID();
+    const uKey = userConnKey(userId);
+    const nowMs = Date.now();
+    const leaseTtlMs = DEFAULT_SSE_CONNECTION_LEASE_TTL_MS;
+    const expiresAtMs = nowMs + leaseTtlMs;
+
+    const code = Number(
+      await redis.eval(
+        ACQUIRE_SSE_SLOT_LUA,
+        2,
+        globalConnKey,
+        uKey,
+        String(nowMs),
+        String(expiresAtMs),
+        String(maxGlobalConnections),
+        String(maxConnectionsPerUser),
+        connId,
+        String(leaseTtlMs),
+      ),
+    );
+    if (code === 1) {
+      return { ok: false, reason: "global_limit" };
+    }
+    if (code === 2) {
       return { ok: false, reason: "user_limit" };
     }
+
     totalReservedSlots += 1;
-    reservedSlotsByUser.set(userId, currentForUser + 1);
+    reservedSlotsByUser.set(userId, (reservedSlotsByUser.get(userId) ?? 0) + 1);
     let released = false;
     return {
       ok: true,
       slot: {
-        release() {
+        async renew() {
+          if (released || closed) return;
+          const nextExpiresAt = Date.now() + leaseTtlMs;
+          await redis
+            .eval(
+              RENEW_SSE_SLOT_LUA,
+              2,
+              globalConnKey,
+              uKey,
+              String(nextExpiresAt),
+              connId,
+              String(leaseTtlMs),
+            )
+            .catch(() => undefined);
+        },
+        async release() {
           if (released) return;
           released = true;
           totalReservedSlots = Math.max(0, totalReservedSlots - 1);
@@ -220,6 +315,9 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
           } else {
             reservedSlotsByUser.set(userId, count - 1);
           }
+          await redis
+            .eval(RELEASE_SSE_SLOT_LUA, 2, globalConnKey, uKey, connId)
+            .catch(() => undefined);
         },
       },
     };
@@ -513,11 +611,11 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
     async attachStream(stream, streamOptions) {
       let ownedSlot = streamOptions.slot ?? null;
       if (streamOptions.signal.aborted || closed) {
-        ownedSlot?.release();
+        await ownedSlot?.release();
         return;
       }
       if (!ownedSlot) {
-        const acquired = acquireConnectionSlot(streamOptions.userId);
+        const acquired = await acquireConnectionSlot(streamOptions.userId);
         if (!acquired.ok) {
           return;
         }
@@ -567,7 +665,7 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
         if (ownedSlot) {
           const slotToRelease = ownedSlot;
           ownedSlot = null;
-          slotToRelease.release();
+          await slotToRelease.release();
         }
 
         const unsub = unsubscribe;
@@ -658,7 +756,8 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
             .then(async () => {
               if (stream.aborted || stream.closed) return;
               await stream.writeSSE({
-                id: randomUUID(),
+                // Control frame: omit `id` so clients preserve their numeric replay cursor
+                // (`Last-Event-ID`) when reconnecting to a new replica after a rolling drain.
                 event: REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
                 data: JSON.stringify({
                   reason: "draining",
@@ -748,6 +847,7 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
         }
 
         heartbeatTimer = setInterval(() => {
+          void ownedSlot?.renew();
           enqueueWrite(async () => {
             await stream.write(": keep-alive\n\n");
           });

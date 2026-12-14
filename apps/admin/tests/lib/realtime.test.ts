@@ -277,6 +277,24 @@ describe("Admin SSE realtime subscription dispatcher", () => {
     expect(reconnectedCount).toBe(1);
     expect(states.at(-1)).toBe("connected");
 
+    // A rolling server.shutdown control frame (even with a non-numeric id) must preserve
+    // the numeric replay cursor ("45") on reconnect.
+    harness.emit(
+      REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
+      JSON.stringify({
+        reason: "draining",
+        retryAfterMs: 250,
+        shuttingDownAt: "2026-12-14T10:02:00.000Z",
+      }),
+      "non-numeric-shutdown-uuid",
+    );
+    online = false;
+    network.dispatchEvent(new Event("offline"));
+    online = true;
+    network.dispatchEvent(new Event("online"));
+    expect(harness.calls).toHaveLength(3);
+    expect(harness.calls[2]?.init.headers).toMatchObject({ "Last-Event-ID": "45" });
+
     subscription.close();
   });
 });

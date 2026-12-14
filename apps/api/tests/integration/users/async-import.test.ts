@@ -252,4 +252,106 @@ describe("Async streaming BullMQ Excel import pipeline", () => {
       await sse.close();
     }
   }, 30_000);
+
+  it("rolls back all earlier chunks atomically on concurrent conflict and keeps GET status and SSE counts at zero", async () => {
+    const storage = createInMemoryObjectStorageClient();
+    harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: storage,
+    });
+
+    const deptId = String(harness.seeded!.rootDepartment.id);
+    const admin = await harness.signIn("admin", "Admin123!");
+    const sse = await admin.openSseStream();
+    // Concurrency=2 + batchSize=2 forces each 3-row workbook to commit in 2 chunks while racing
+    // on the 3rd row's duplicate username.
+    const worker = harness.importsModule.startWorker({ concurrency: 2, batchSize: 2 });
+
+    try {
+      await sse.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
+      await worker.waitUntilReady();
+
+      const [formA, formB] = await Promise.all([
+        buildUsersWorkbookForm(
+          [
+            ["race_a_1", "Race A1", "race_a_1@example.test", "ValidPass123!", "", deptId],
+            ["race_a_2", "Race A2", "race_a_2@example.test", "ValidPass123!", "", deptId],
+            ["race_shared", "Shared A", "race_shared_a@example.test", "ValidPass123!", "", deptId],
+          ],
+          { mode: "async", fileName: "race-a.xlsx" },
+        ),
+        buildUsersWorkbookForm(
+          [
+            ["race_b_1", "Race B1", "race_b_1@example.test", "ValidPass123!", "", deptId],
+            ["race_b_2", "Race B2", "race_b_2@example.test", "ValidPass123!", "", deptId],
+            ["race_shared", "Shared B", "race_shared_b@example.test", "ValidPass123!", "", deptId],
+          ],
+          { mode: "async", fileName: "race-b.xlsx" },
+        ),
+      ]);
+
+      const [resA, resB] = await Promise.all([
+        admin.request("/api/users/import", { method: "POST", body: formA }),
+        admin.request("/api/users/import", { method: "POST", body: formB }),
+      ]);
+      expect(resA.status).toBe(202);
+      expect(resB.status).toBe(202);
+      const jobA = (await resA.json()) as ImportJobAccepted;
+      const jobB = (await resB.json()) as ImportJobAccepted;
+
+      const sseEvents = [
+        await sse.nextRealtimeEvent(REALTIME_EVENT_TYPES.IMPORT_COMPLETED, 15_000),
+        await sse.nextRealtimeEvent(REALTIME_EVENT_TYPES.IMPORT_COMPLETED, 15_000),
+      ];
+
+      await waitForCondition(async () => {
+        const [a, b] = await Promise.all([
+          admin.request(`/api/users/import/jobs/${jobA.jobId}`).then((r) => r.json()),
+          admin.request(`/api/users/import/jobs/${jobB.jobId}`).then((r) => r.json()),
+        ]);
+        const terminal = new Set<string>([
+          IMPORT_JOB_STATUSES.COMPLETED,
+          IMPORT_JOB_STATUSES.VALIDATION_FAILED,
+          IMPORT_JOB_STATUSES.FAILED,
+        ]);
+        return (
+          terminal.has((a as ImportJobStatusDto).status) &&
+          terminal.has((b as ImportJobStatusDto).status)
+        );
+      }, 10_000);
+
+      const statusA = (await (
+        await admin.request(`/api/users/import/jobs/${jobA.jobId}`)
+      ).json()) as ImportJobStatusDto;
+      const statusB = (await (
+        await admin.request(`/api/users/import/jobs/${jobB.jobId}`)
+      ).json()) as ImportJobStatusDto;
+
+      const statuses = [statusA, statusB];
+      const succeeded = statuses.find((s) => s.status === IMPORT_JOB_STATUSES.COMPLETED);
+      const failed = statuses.find((s) => s.status !== IMPORT_JOB_STATUSES.COMPLETED);
+      expect(succeeded).toBeDefined();
+      expect(failed).toBeDefined();
+      expect(succeeded?.createdCount).toBe(3);
+      expect(failed?.createdCount).toBe(0);
+      expect(failed?.importedCount).toBe(0);
+
+      const failedSse = sseEvents.find((ev) => ev.payload.jobId === failed?.jobId);
+      expect(failedSse?.payload).toMatchObject({
+        createdCount: 0,
+        importedCount: 0,
+      });
+
+      // Exactly 3 users exist in PostgreSQL (all from the winning workbook; ZERO partial rows from the losing workbook).
+      const prefix = succeeded?.jobId === jobA.jobId ? "race_b_%" : "race_a_%";
+      const leaked = await harness.db
+        .select({ username: schema.sysUsers.username })
+        .from(schema.sysUsers)
+        .where(like(schema.sysUsers.username, prefix));
+      expect(leaked).toHaveLength(0);
+    } finally {
+      await worker.close();
+      await sse.close();
+    }
+  }, 30_000);
 });

@@ -658,10 +658,10 @@ export function createScheduledJobService(deps: {
           continue;
         }
 
-        // If the job still holds a fresh distributed lock and hasn't exceeded an extra grace window,
-        // avoid racing with a worker that is still finalizing its timeout cleanup.
-        const hardDeadlineMs = staleDeadlineMs + staleGraceMs;
-        if (redis && now.getTime() < hardDeadlineMs) {
+        // Never recover a Job Log while a live worker still holds and renews the Redis distributed
+        // lock for this Scheduled Job (e.g. a legitimately long-running untimed job). If the worker
+        // crashes, its Redis lock TTL expires and recovery will safely reclaim the orphaned log.
+        if (redis) {
           const lockAlive = await redis
             .exists(scheduledJobLockKey(row.jobId))
             .then((count) => count > 0)

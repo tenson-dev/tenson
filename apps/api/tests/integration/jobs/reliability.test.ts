@@ -179,4 +179,74 @@ describe("Scheduled Job reliability (distributed lock, stale log recovery, sched
       await worker.close();
     }
   });
+
+  it("keeps a long-running untimed Scheduled Job log in running state while its worker holds an active Redis lease", async () => {
+    const gate = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+
+    const registry = createJobHandlerRegistry([
+      {
+        handlerKey: "untimed-long-job",
+        name: "无超时长任务",
+        description: "用于验证活跃租约不被僵死回收误判",
+        payloadHint: "",
+        payloadSchema: z.object({}),
+        defaultPayload: null,
+        async execute() {
+          started.resolve();
+          await gate.promise;
+          return { summary: "done" };
+        },
+      },
+    ]);
+
+    harness = await createApiTestHarness({ seed: true, jobHandlerRegistry: registry });
+    const admin = await harness.signIn("admin", "Admin123!");
+
+    const createRes = await admin.json("/api/monitor/jobs", "POST", {
+      name: "untimed-long-job-test",
+      jobGroup: "ops",
+      handlerKey: "untimed-long-job",
+      cronExpression: "0 0 1 1 *",
+      status: SCHEDULED_JOB_STATUSES.PAUSED,
+      timeoutMs: null,
+    });
+    expect(createRes.status).toBe(201);
+    const { id: jobId } = (await createRes.json()) as { id: number };
+
+    const worker = harness.jobsModule.startWorker({ concurrency: 1, lockTtlMs: 5_000 });
+    try {
+      await worker.waitUntilReady();
+      const triggerRes = await admin.request(`/api/monitor/jobs/${jobId}/run`, { method: "POST" });
+      expect(triggerRes.status).toBe(202);
+      await started.promise;
+
+      // Advance stale-recovery check 8 minutes into the future (> 300s default + grace).
+      // Because the worker still holds an active Redis lease, the running log must NOT be failed.
+      const futureCheck = await harness.jobsModule.service.recoverStaleJobLogs({
+        now: new Date(Date.now() + 8 * 60 * 1_000),
+        staleGraceMs: 60_000,
+      });
+      expect(futureCheck.recoveredCount).toBe(0);
+
+      const logsWhileRunning = await harness.db
+        .select()
+        .from(schema.sysJobLogs)
+        .where(eq(schema.sysJobLogs.jobId, jobId));
+      expect(logsWhileRunning).toHaveLength(1);
+      expect(logsWhileRunning[0]?.status).toBe(JOB_LOG_STATUSES.RUNNING);
+
+      gate.resolve();
+      await waitForCondition(async () => {
+        const [row] = await harness.db
+          .select()
+          .from(schema.sysJobLogs)
+          .where(eq(schema.sysJobLogs.jobId, jobId));
+        return row?.status === JOB_LOG_STATUSES.SUCCESS;
+      }, 10_000);
+    } finally {
+      gate.resolve();
+      await worker.close();
+    }
+  });
 });
