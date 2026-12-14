@@ -151,12 +151,17 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       "/tanstack-admin/docs/deployment?from=readme&lang=en",
     ]);
 
-    // Image alt containing nested bracketed link, image wrapped in link, inline code in label,
-    // and entity-encoded destinations (`&#47;`, `&#41;`, `&#32;`) must all re-parse with exact URLs & titles.
+    // Image alt containing nested bracketed link, image wrapped in link (including title with `](`),
+    // inline code spans with longer inner backtick runs, and entity-encoded destinations (`&#47;`,
+    // `&#41;`, `&#32;`) must all re-parse with exact URLs, code spans, alt text, and titles.
     const tricky = [
       '![view [docs](/docs)](/favicon.svg "logo")',
       "",
       '[![view docs](/favicon.svg "logo")](/docs/deployment "/docs/deployment")',
+      "",
+      '[围栏示例 `a ``` ](/docs/getting-started)` 和说明](/docs "Code example review")',
+      "",
+      '[![标记](/favicon.svg "literal ](")](/docs "Image link review")',
       "",
       '[部署](&#47;docs/deployment?q=a&#41;b "search")',
       "",
@@ -172,6 +177,12 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     expect(rewrittenTricky).toContain(
       '[![view docs](/tanstack-admin/favicon.svg "logo")](/tanstack-admin/docs/deployment "/docs/deployment")',
     );
+    expect(rewrittenTricky).toContain(
+      '[围栏示例 `a ``` ](/docs/getting-started)` 和说明](/tanstack-admin/docs "Code example review")',
+    );
+    expect(rewrittenTricky).toContain(
+      '[![标记](/tanstack-admin/favicon.svg "literal ](")](/tanstack-admin/docs "Image link review")',
+    );
     expect(rewrittenTricky).toContain("`[x](/bad)`");
 
     interface ParsedNode {
@@ -179,6 +190,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       url?: string;
       title?: string | null;
       alt?: string | null;
+      value?: string;
       children?: ParsedNode[];
     }
     const parsedTree = remark().parse(rewrittenTricky) as unknown as ParsedNode;
@@ -187,14 +199,22 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       url?: string;
       title?: string | null;
       alt?: string | null;
+      inlineCodes?: string[];
     }> = [];
     const collect = (node: ParsedNode) => {
       if (node.type === "link" || node.type === "image") {
+        const inlineCodes =
+          node.type === "link"
+            ? (node.children ?? [])
+                .filter((child) => child.type === "inlineCode")
+                .map((child) => child.value ?? "")
+            : undefined;
         collected.push({
           type: node.type,
           url: node.url,
           title: node.title ?? null,
           ...(node.type === "image" ? { alt: node.alt ?? null } : {}),
+          ...(inlineCodes && inlineCodes.length > 0 ? { inlineCodes } : {}),
         });
       }
       for (const child of node.children ?? []) {
@@ -222,6 +242,23 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       },
       {
         type: "link",
+        url: "/tanstack-admin/docs",
+        title: "Code example review",
+        inlineCodes: ["a ``` ](/docs/getting-started)"],
+      },
+      {
+        type: "link",
+        url: "/tanstack-admin/docs",
+        title: "Image link review",
+      },
+      {
+        type: "image",
+        url: "/tanstack-admin/favicon.svg",
+        title: "literal ](",
+        alt: "标记",
+      },
+      {
+        type: "link",
         url: "/tanstack-admin/docs/deployment?q=a)b",
         title: "search",
       },
@@ -239,6 +276,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
         type: "link",
         url: "/tanstack-admin/docs/getting-started",
         title: "title",
+        inlineCodes: ["[x](/bad)"],
       },
     ]);
   });
