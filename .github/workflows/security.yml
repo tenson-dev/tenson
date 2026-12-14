@@ -58,12 +58,16 @@ jobs:
             zricethezav/gitleaks:v8.24.3@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 \
             detect --source=/repo --log-opts="${PR_BASE_SHA}..${PR_HEAD_SHA}" --redact --exit-code=2
 
-      - name: Scan full repository history for leaked secrets (Gitleaks CLI)
+      - name: Fetch all remote branches and tags for full-history scan
+        if: github.event_name != 'pull_request'
+        run: git fetch --prune --tags origin "+refs/heads/*:refs/remotes/origin/*"
+
+      - name: Scan full repository history across all branches and tags (Gitleaks CLI)
         if: github.event_name != 'pull_request'
         run: |
           docker run --rm -v "${{ github.workspace }}:/repo:ro" \
             zricethezav/gitleaks:v8.24.3@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 \
-            detect --source=/repo --log-opts=HEAD --redact --exit-code=2
+            detect --source=/repo --log-opts=--all --redact --exit-code=2
 
   # GitHub Code Scanning accepts SARIF uploads from pull_request runs with read-only permissions.
   codeql-pr:

@@ -115,17 +115,39 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       "[Fenced](/docs/fenced)",
       "```",
       "",
-      '[ref]: /docs/deployment "Deploy"',
+      '[部署](/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+      '[Angle](</docs/deployment?from=readme&amp;lang=en> "/docs/deployment?from=readme&lang=en")',
+      "",
+      '[ref]: /docs/deployment?from=ref&amp;lang=ja "Deploy"',
     ].join("\n");
 
     const rewritten = prefixMarkdownLinks(sample, "/docs");
     expect(rewritten).toContain('[Quick start](/docs/docs/getting-started "Quick start")');
     expect(rewritten).toContain("`[code](/docs/ignored)`");
     expect(rewritten).toContain("[Fenced](/docs/fenced)");
-    expect(rewritten).toContain('[ref]: /docs/docs/deployment "Deploy"');
+    expect(rewritten).toContain(
+      '[部署](/docs/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+    );
+    expect(rewritten).toContain(
+      '[Angle](</docs/docs/deployment?from=readme&amp;lang=en> "/docs/deployment?from=readme&lang=en")',
+    );
+    expect(rewritten).toContain('[ref]: /docs/docs/deployment?from=ref&amp;lang=ja "Deploy"');
     expect(extractRootRelativeMarkdownLinks(rewritten)).toEqual([
       "/docs/docs/getting-started",
-      "/docs/docs/deployment",
+      "/docs/docs/deployment?from=readme&lang=en",
+      "/docs/docs/deployment?from=readme&lang=en",
+      "/docs/docs/deployment?from=ref&lang=ja",
+    ]);
+
+    const tanstackRewritten = prefixMarkdownLinks(
+      '[部署](/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+      "/tanstack-admin",
+    );
+    expect(tanstackRewritten).toBe(
+      '[部署](/tanstack-admin/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+    );
+    expect(extractRootRelativeMarkdownLinks(tanstackRewritten)).toEqual([
+      "/tanstack-admin/docs/deployment?from=readme&lang=en",
     ]);
   });
 });

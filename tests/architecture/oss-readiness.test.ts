@@ -24,6 +24,8 @@ const REQUIRED_OSS_FILES = [
 const FORBIDDEN_TRACKED_DIR_RE =
   /(?:^|\/)(?:\.remember|\.vercel|coverage|playwright-report|test-results)\//u;
 const FORBIDDEN_CLAUDE_LOCAL_RE = /(?:^|\/)\.claude\/settings\.local\.json$/u;
+const FORBIDDEN_ENV_FILE_RE = /(?:^|\/)\.env(?:\..+)?$/u;
+const ALLOWED_ENV_EXAMPLE_RE = /(?:^|\/)\.env\.example$/u;
 const LOG_FILE_RE = /\.log$/iu;
 const FORMAL_SCRATCH_PATH_RE =
   /^\.scratch\/[a-z0-9][a-z0-9-]*\/(?:spec\.md|map\.md|issues\/\d{2}-[a-z0-9-]+\.md|(?:design|evidence)\/[a-zA-Z0-9._-]+\.(?:png|webp|jpg|jpeg|svg))$/u;
@@ -33,6 +35,9 @@ const PINNED_ACTION_RE = /^[^@\s]+@[0-9a-f]{40}$/u;
 export function findForbiddenTrackedFiles(files: readonly string[]): string[] {
   return files.filter((file) => {
     if (FORBIDDEN_TRACKED_DIR_RE.test(file) || FORBIDDEN_CLAUDE_LOCAL_RE.test(file)) {
+      return true;
+    }
+    if (FORBIDDEN_ENV_FILE_RE.test(file) && !ALLOWED_ENV_EXAMPLE_RE.test(file)) {
       return true;
     }
     if (LOG_FILE_RE.test(file)) {
@@ -113,6 +118,12 @@ describe("Open-source baseline and repository hygiene", () => {
       "**/.claude",
       "coverage",
       "**/coverage",
+      ".env",
+      "**/.env",
+      ".env.*",
+      "**/.env.*",
+      "!.env.example",
+      "!**/.env.example",
       "*.log",
       "**/*.log",
     ]) {
@@ -127,6 +138,12 @@ describe("Open-source baseline and repository hygiene", () => {
         "apps/web/.vercel/project.json",
         ".claude/settings.local.json",
         "apps/admin/.claude/settings.local.json",
+        ".env",
+        ".env.local",
+        "apps/admin/.env.local",
+        "apps/web/.env.production.local",
+        ".env.example",
+        "apps/api/.env.example",
         "coverage/summary.json",
         "apps/api/coverage/lcov.info",
         "apps/admin/playwright-report/index.html",
@@ -149,6 +166,10 @@ describe("Open-source baseline and repository hygiene", () => {
       "apps/web/.vercel/project.json",
       ".claude/settings.local.json",
       "apps/admin/.claude/settings.local.json",
+      ".env",
+      ".env.local",
+      "apps/admin/.env.local",
+      "apps/web/.env.production.local",
       "coverage/summary.json",
       "apps/api/coverage/lcov.info",
       "apps/admin/playwright-report/index.html",
@@ -219,6 +240,13 @@ describe("Open-source baseline and repository hygiene", () => {
     expect(releaseWorkflow).toContain("ref: ${{ github.sha }}");
     expect(releaseWorkflow).toContain("ref: ${{ needs.validate-release.outputs.commit }}");
     expect(releaseWorkflow).toContain("node tooling/validate-release.ts");
+    expect(releaseWorkflow).toContain("Verify release tag points to validated commit");
+    expect(releaseWorkflow).toContain(
+      "Verify release tag still points to validated commit before image push",
+    );
+    expect(releaseWorkflow).toContain(
+      "Verify release tag still points to validated commit before Pages deployment",
+    );
     expect(releaseWorkflow).toContain("Verify release tag still points to validated commit");
     expect(releaseWorkflow).toContain("pnpm --filter web test:build");
     expect(
@@ -237,6 +265,10 @@ describe("Open-source baseline and repository hygiene", () => {
     expect(securityWorkflow).toContain("codeql-pr:");
     expect(securityWorkflow).toContain("security-events: read");
     expect(securityWorkflow).toContain("${PR_BASE_SHA}..${PR_HEAD_SHA}");
+    expect(securityWorkflow).toContain(
+      'git fetch --prune --tags origin "+refs/heads/*:refs/remotes/origin/*"',
+    );
+    expect(securityWorkflow).toContain("--log-opts=--all");
     expect(securityWorkflow).toContain("zricethezav/gitleaks:v8.24.3@sha256:");
   });
 
