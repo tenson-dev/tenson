@@ -79,6 +79,11 @@ describe("extractClientIp", () => {
       "fe80::2",
     );
     expect(extractClientIp(new Headers({ "x-forwarded-for": "2001:db8::3" }))).toBe("2001:db8::3");
+    expect(
+      extractClientIp(
+        new Headers({ "x-forwarded-for": "2001:0db8:0000:0000:0000:0000:0000:0001" }),
+      ),
+    ).toBe("2001:db8::1");
     expect(extractClientIp(new Headers({ "x-forwarded-for": "fe80::1%" }))).toBeNull();
     expect(extractClientIp(new Headers({ "x-forwarded-for": "fe80::1%bad zone" }))).toBeNull();
     expect(extractClientIp(new Headers({ "x-forwarded-for": "192.0.2.1%eth0" }))).toBeNull();

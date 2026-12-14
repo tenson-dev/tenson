@@ -66,6 +66,4 @@ BEGIN
         actual.index_def;
     END IF;
   END LOOP;
-END $$;--> statement-breakpoint
-ALTER TABLE "sys_users" DROP CONSTRAINT IF EXISTS "sys_users_email_unique";--> statement-breakpoint
-ALTER TABLE "sys_users" DROP CONSTRAINT IF EXISTS "sys_users_username_unique";
+END $$;

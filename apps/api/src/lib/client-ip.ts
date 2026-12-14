@@ -16,15 +16,24 @@ interface TrustedProxyMatcher {
 const TRUSTED_PROXY_MATCHER_CACHE_LIMIT = 32;
 const trustedProxyMatcherCache = new Map<string, TrustedProxyMatcher>();
 
-function normalizeIp(raw: string): string {
+function canonicalizeIpv6(address: string): string {
+  const parsed = URL.parse(`http://[${address}]`);
+  const hostname = parsed?.hostname;
+  if (hostname && hostname.startsWith("[") && hostname.endsWith("]")) {
+    return hostname.slice(1, -1);
+  }
+  return address;
+}
+
+export function normalizeIpAddress(raw: string): string {
   const trimmed = raw.trim().toLowerCase();
   const zoneIndex = trimmed.indexOf("%");
   if (zoneIndex > 0) {
     // Strip any RFC 4007 IPv6 zone identifier accepted by Node's net.isIP (e.g. `fe80::1%eth0`
-    // or `fe80::1%eth0:1`) so persisted addresses are canonical PostgreSQL `inet`-compatible IPv6
-    // literals; reject invalid or IPv4 zoned values instead of forwarding raw `%` suffixes.
+    // or `fe80::1%eth0:1`) and canonicalize to RFC 5952 IPv6 (matching PostgreSQL `inet`).
+    // Reject invalid or IPv4 zoned values instead of forwarding raw `%` suffixes.
     if (isIP(trimmed) === 6) {
-      return trimmed.slice(0, zoneIndex);
+      return canonicalizeIpv6(trimmed.slice(0, zoneIndex));
     }
     return "";
   }
@@ -32,7 +41,14 @@ function normalizeIp(raw: string): string {
     const mapped = trimmed.slice(7);
     if (isIP(mapped) === 4) return mapped;
   }
+  if (isIP(trimmed) === 6) {
+    return canonicalizeIpv6(trimmed);
+  }
   return trimmed;
+}
+
+function normalizeIp(raw: string): string {
+  return normalizeIpAddress(raw);
 }
 
 export function parseTrustedProxyCidr(entry: string): ParsedCidr | null {

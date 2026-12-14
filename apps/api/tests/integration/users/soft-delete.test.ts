@@ -632,6 +632,9 @@ describe("User soft-delete archival and Department reference pre-checks", () => 
         [firstUser.id],
       ),
     ).rejects.toMatchObject({ code: "23514" });
+    await expect(
+      harness.pool.query(`DELETE FROM sys_users WHERE id = $1`, [firstUser.id]),
+    ).rejects.toMatchObject({ code: "23514" });
 
     // IP keyword search on inet columns works cleanly in both login logs & online monitor.
     const loginLogsIpRes = await admin.request("/api/logs/login?keyword=192");

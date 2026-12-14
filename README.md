@@ -216,12 +216,15 @@ import { Button } from "@workspace/ui/components/button";
 
 ### 2. 构建镜像并迁移数据库
 
-API 启动前先运行独立迁移服务。从旧认证版本升级时，先查看 [旧库迁移与密码恢复](./apps/web/content/docs/deployment.mdx#旧库迁移与密码恢复)。
+API 启动前先运行独立迁移服务。全新部署直接运行单步迁移；存量 `0024` 零停机滚动升级请按两阶段执行（先 `DB_MIGRATION_PHASE=expand`、滚动切新后再 `DB_MIGRATION_PHASE=contract`），详情见 [部署与升级指南](./apps/web/content/docs/deployment.mdx#旧库迁移与密码恢复)。
 
 ```bash
 pnpm prod:config --quiet
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build api admin
+# 全新部署（单步执行 0000 → 0029）
 docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+# 存量 0024 零停机滚动升级：先执行 Expand（停在 0028），完成第 4 步滚动切新后再执行 Contract（0029）
+# DB_MIGRATION_PHASE=expand docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### 3. 初始化首个 Super Admin

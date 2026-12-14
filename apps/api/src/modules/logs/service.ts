@@ -1,8 +1,9 @@
 import { type Database, schema, matchesKeyword } from "@workspace/db";
-import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
+import { normalizeIpAddress } from "../../lib/client-ip";
 import { DomainError } from "../../lib/errors";
 import { timestampRange } from "../../lib/timestamp";
 import type {
@@ -67,20 +68,32 @@ export function createLogsService(db: Database) {
       input: ListAuditLogsInput,
     ): Promise<z.infer<typeof listAuditLogsResponseSchema>> {
       const userId = input.userId?.trim();
+      const trimmedKeyword = input.keyword?.trim();
+      const normalizedKeywordIp = trimmedKeyword ? normalizeIpAddress(trimmedKeyword) : "";
+      const canonicalIpKeyword =
+        normalizedKeywordIp && normalizedKeywordIp !== trimmedKeyword?.toLowerCase()
+          ? normalizedKeywordIp
+          : undefined;
+      // Canonicalize valid inet/IPv6 strings (RFC 5952 compression + stripping full /32 and /128
+      // host masks while preserving non-host CIDRs such as 192.0.2.61/24 and 2001:db8::/32) so
+      // keyword searches return identical records across 0028 (inet) and 0029 (text).
+      const canonicalAuditIpSql = sql`CASE WHEN pg_input_is_valid(${audit.ip}::text, 'inet') THEN CASE WHEN (family(${audit.ip}::inet) = 4 AND masklen(${audit.ip}::inet) = 32) OR (family(${audit.ip}::inet) = 6 AND masklen(${audit.ip}::inet) = 128) THEN host(${audit.ip}::inet) ELSE text(${audit.ip}::inet) END ELSE ${audit.ip}::text END`;
+      const primaryKeywordFilter = matchesKeyword(
+        input.keyword,
+        audit.action,
+        audit.path,
+        canonicalAuditIpSql,
+        actor.username,
+        actor.name,
+        impersonator.username,
+        impersonator.name,
+      );
+      const keywordFilter =
+        canonicalIpKeyword && primaryKeywordFilter
+          ? or(primaryKeywordFilter, matchesKeyword(canonicalIpKeyword, canonicalAuditIpSql))
+          : primaryKeywordFilter;
       const whereClause = and(
-        matchesKeyword(
-          input.keyword,
-          audit.action,
-          audit.path,
-          // Normalize full host masks (/32 for IPv4, /128 for IPv6) so keyword search returns
-          // identical rows during 0028 expand (inet) and after 0029 contract (text) while preserving
-          // non-host CIDRs such as 192.0.2.61/24 and 2001:db8::/32.
-          sql`CASE WHEN ${audit.ip}::text LIKE '%:%' THEN regexp_replace(${audit.ip}::text, '/128$', '') ELSE regexp_replace(${audit.ip}::text, '/32$', '') END`,
-          actor.username,
-          actor.name,
-          impersonator.username,
-          impersonator.name,
-        ),
+        keywordFilter,
         matchesKeyword(input.action, audit.action),
         userId ? eq(audit.userId, userId) : undefined,
         input.statusCode !== undefined ? eq(audit.statusCode, input.statusCode) : undefined,

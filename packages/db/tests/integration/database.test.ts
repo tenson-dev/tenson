@@ -578,10 +578,51 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
         expect(nextInChainedTx.rows).toEqual([{ st: "80ms" }]);
         await txClient.query("ROLLBACK");
 
-        // Non-transactional REINDEX INDEX CONCURRENTLY must execute outside a transaction block (no 25001).
+        // Non-transactional REINDEX INDEX CONCURRENTLY and REINDEX SCHEMA must execute outside a transaction block (no 25001).
         await txClient.query("CREATE TABLE IF NOT EXISTS review_reindex_tbl (id int PRIMARY KEY)");
         await txClient.query("REINDEX INDEX CONCURRENTLY review_reindex_tbl_pkey");
         await txClient.query("DROP TABLE review_reindex_tbl");
+
+        // Savepoint recovery must stay intact when a batch inside an existing transaction errors (no outer ROLLBACK).
+        await txClient.query("CREATE TEMP TABLE IF NOT EXISTS review_sp_tbl (id int PRIMARY KEY)");
+        await txClient.query("TRUNCATE review_sp_tbl");
+        await txClient.query("BEGIN");
+        await txClient.query("INSERT INTO review_sp_tbl VALUES (1)");
+        await txClient.query("SAVEPOINT s_keep");
+        await expect(
+          txClient.query("INSERT INTO review_sp_tbl VALUES (1); COMMIT;"),
+        ).rejects.toMatchObject({ code: "23505" });
+        await txClient.query("ROLLBACK TO SAVEPOINT s_keep");
+        await txClient.query("COMMIT");
+        const spRows = await txClient.query<{ id: number }>("SELECT id FROM review_sp_tbl");
+        expect(spRows.rows).toEqual([{ id: 1 }]);
+
+        // Unicode dollar-quote tags ($标签$) and identifiers containing $ (a$b$) must preserve literals and BEGIN boundaries.
+        const dollarRes = (await txClient.query(
+          "SELECT $标签$one; BEGIN; two$标签$ AS label; SELECT 2 AS n",
+        )) as unknown as Array<{ rows: Array<{ label?: string; n?: number }> }>;
+        expect(dollarRes[0]?.rows).toEqual([{ label: "one; BEGIN; two" }]);
+        expect(dollarRes[1]?.rows).toEqual([{ n: 2 }]);
+
+        await txClient.query("TRUNCATE review_rollback");
+        await txClient.query("SELECT 1 AS a$b$; BEGIN; INSERT INTO review_rollback VALUES (77)");
+        await txClient.query("ROLLBACK");
+        const afterDollarIdent = await txClient.query<{ cnt: string }>(
+          "SELECT count(*)::text AS cnt FROM review_rollback",
+        );
+        expect(afterDollarIdent.rows[0]?.cnt).toBe("0");
+
+        // Autocommit statements BEFORE BEGIN or AFTER COMMIT/ROLLBACK in a batch must still enforce 80ms timeout.
+        await expect(
+          txClient.query(
+            "SELECT current_setting('statement_timeout') AS st, pg_sleep(0.22); BEGIN; COMMIT;",
+          ),
+        ).rejects.toMatchObject({ code: "57014" });
+        await expect(
+          txClient.query(
+            "BEGIN; SELECT 1; COMMIT; SELECT current_setting('statement_timeout') AS st, pg_sleep(0.22)",
+          ),
+        ).rejects.toMatchObject({ code: "57014" });
 
         // String literals mentioning 'create index concurrently' must NOT bypass statement_timeout.
         await expect(

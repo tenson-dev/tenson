@@ -840,10 +840,11 @@ describe("@workspace/db standalone production migration CLI", () => {
            ('sess-zone-colon-ip', 'hash-zone-colon', 'u-ip-check', now() + interval '1 day', 'fe80::1%eth0:1')`,
       );
 
-      // 4. Database trigger blocks creating a Session for an archived User (even from legacy code paths).
+      // 4. Database triggers block creating a Session for OR hard-deleting an archived User during mixed-version rollout,
+      // while legacy unique constraints stay intact until Contract (0029).
       await pool.query(
-        `INSERT INTO sys_users (id, name, email, username, password_hash, deleted_at)
-         VALUES ('u-archived-check', 'Archived', 'archived@example.test', 'archived_check', 'hash', now())`,
+        `INSERT INTO sys_users (id, name, email, username, password_hash, deleted_at, banned)
+         VALUES ('u-archived-check', 'Archived', 'archived@example.test', 'archived_check', 'hash', now(), true)`,
       );
       await expect(
         pool.query(
@@ -851,6 +852,15 @@ describe("@workspace/db standalone production migration CLI", () => {
            VALUES ('sess-archived-user', 'hash-archived-user', 'u-archived-check', now() + interval '1 day')`,
         ),
       ).rejects.toMatchObject({ code: "23514" });
+      await expect(
+        pool.query(`DELETE FROM sys_users WHERE id = 'u-archived-check'`),
+      ).rejects.toMatchObject({ code: "23514" });
+      await expect(
+        pool.query(
+          `INSERT INTO sys_users (id, name, email, username, password_hash)
+           VALUES ('u-archived-reuse-early', 'Early Reuse', 'other@example.test', 'archived_check', 'hash')`,
+        ),
+      ).rejects.toMatchObject({ code: "23505", constraint: "sys_users_username_unique" });
 
       // Phase 2 (contract: 0029 after old replicas drain): online batched column swap unifies sys_audit_logs.ip to text.
       await runDatabaseMigrations(upgradeUrl.href, {

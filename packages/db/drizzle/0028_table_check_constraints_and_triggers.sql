@@ -173,4 +173,17 @@ BEGIN
   RETURN NEW;
 END;
 $$;--> statement-breakpoint
-CREATE OR REPLACE TRIGGER "sys_sessions_block_archived_user_trg" BEFORE INSERT OR UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.prevent_archived_user_session();
+CREATE OR REPLACE TRIGGER "sys_sessions_block_archived_user_trg" BEFORE INSERT OR UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.prevent_archived_user_session();--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.prevent_archived_user_hard_delete()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF OLD.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'cannot hard-delete archived user: "%"', OLD.id
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN OLD;
+END;
+$$;--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_users_protect_archived_delete_trg" BEFORE DELETE ON "sys_users" FOR EACH ROW EXECUTE FUNCTION public.prevent_archived_user_hard_delete();

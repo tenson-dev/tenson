@@ -8,6 +8,7 @@ import {
   DEFAULT_DB_POOL_MAX,
   DEFAULT_DB_STATEMENT_TIMEOUT_MS,
   type FieldCryptoKeyRing,
+  parseDbSslEnv,
   parseLegacyEncryptionKeys,
   resolveDbConnectionTls,
 } from "@workspace/db";
@@ -71,10 +72,6 @@ function optionalIntField(min: number, max?: number) {
   return z.preprocess(emptyStringToUndefined, schema.optional());
 }
 
-function optionalBooleanField() {
-  return z.preprocess(emptyStringToUndefined, z.union([z.boolean(), z.stringbool()]).optional());
-}
-
 const databaseEnvFields = {
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.url(),
@@ -86,12 +83,9 @@ const databaseEnvFields = {
   DB_STATEMENT_TIMEOUT_MS: optionalIntField(0, 3_600_000),
   DB_LOCK_TIMEOUT_MS: optionalIntField(0, 600_000),
   DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: optionalIntField(0, 3_600_000),
-  DB_SSL_MODE: z.preprocess(
-    emptyStringToUndefined,
-    z.enum(["disable", "require", "verify-full"]).optional(),
-  ),
-  DB_SSL_CA: z.string().trim().optional().default(""),
-  DB_SSL_REJECT_UNAUTHORIZED: optionalBooleanField(),
+  DB_SSL_MODE: z.string().optional(),
+  DB_SSL_CA: z.string().optional(),
+  DB_SSL_REJECT_UNAUTHORIZED: z.string().optional(),
 };
 const baseEnvFields = { ...databaseEnvFields, REDIS_URL: z.url() };
 
@@ -464,11 +458,11 @@ function buildDbPoolConfigFromEnv(
     role === "worker"
       ? (data.DB_WORKER_POOL_MAX ?? data.DB_POOL_MAX ?? defaultMax)
       : (data.DB_POOL_MAX ?? defaultMax);
-  const sslOptions = {
-    mode: data.DB_SSL_MODE,
-    ca: data.DB_SSL_CA || undefined,
-    rejectUnauthorized: data.DB_SSL_REJECT_UNAUTHORIZED,
-  };
+  const sslOptions = parseDbSslEnv({
+    DB_SSL_MODE: data.DB_SSL_MODE,
+    DB_SSL_CA: data.DB_SSL_CA,
+    DB_SSL_REJECT_UNAUTHORIZED: data.DB_SSL_REJECT_UNAUTHORIZED,
+  });
   // Validate TLS precedence & conflicts eagerly at process boot before opening any socket.
   const { ssl } = resolveDbConnectionTls(data.DATABASE_URL, sslOptions);
 

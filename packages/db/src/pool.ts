@@ -67,7 +67,7 @@ const CHAIN_TRANSACTION_RE = /^(?:commit|end|rollback|abort)\b.*\band\s+chain\b/
 const END_TRANSACTION_RE =
   /^(?:commit|end|abort)\b|^rollback\b(?!\s+(?:work\s+|transaction\s+)?to\b)/iu;
 const NON_TRANSACTIONAL_STATEMENT_RE =
-  /^(?:create\s+(?:unique\s+)?index\s+concurrently|drop\s+index\s+concurrently)\b|^reindex\b[\s\S]*\bconcurrently\b|^(?:vacuum|discard|create\s+database|drop\s+database|create\s+tablespace|drop\s+tablespace|create\s+subscription|drop\s+subscription|alter\s+system|prepare\s+transaction|commit\s+prepared|rollback\s+prepared|set\s+(?!local\b)|reset\b)\b/iu;
+  /^(?:create\s+(?:unique\s+)?index\s+concurrently|drop\s+index\s+concurrently)\b|^reindex\b|^(?:vacuum|discard|create\s+database|drop\s+database|create\s+tablespace|drop\s+tablespace|create\s+subscription|drop\s+subscription|alter\s+system|prepare\s+transaction|commit\s+prepared|rollback\s+prepared|set\s+(?!local\b)|reset\b)\b/iu;
 
 const TRUTHY_BOOL_ENV_VALUES = new Set(["true", "1", "yes", "y", "on", "enabled"]);
 const FALSY_BOOL_ENV_VALUES = new Set(["false", "0", "no", "n", "off", "disabled"]);
@@ -608,6 +608,18 @@ interface TopLevelSqlStatement {
   readonly trimmed: string;
 }
 
+function isPgIdentStart(ch: string): boolean {
+  return /[A-Za-z_\u0080-\uFFFF]/u.test(ch);
+}
+
+function isPgIdentPart(ch: string): boolean {
+  return /[A-Za-z0-9_$\u0080-\uFFFF]/u.test(ch);
+}
+
+function isPgDollarTagPart(ch: string): boolean {
+  return /[A-Za-z0-9_\u0080-\uFFFF]/u.test(ch);
+}
+
 function matchDollarQuoteTag(sql: string, index: number): string | null {
   if (sql[index] !== "$") return null;
   let end = index + 1;
@@ -616,7 +628,7 @@ function matchDollarQuoteTag(sql: string, index: number): string | null {
     if (ch === "$") {
       return sql.slice(index, end + 1);
     }
-    if (!/[A-Za-z0-9_]/u.test(ch) || (end === index + 1 && /[0-9]/u.test(ch))) {
+    if (!isPgDollarTagPart(ch) || (end === index + 1 && /[0-9]/u.test(ch))) {
       return null;
     }
     end += 1;
@@ -729,6 +741,17 @@ function splitTopLevelSqlStatements(sql: string): TopLevelSqlStatement[] {
           i += 1;
           break;
         }
+        i += 1;
+      }
+      continue;
+    }
+    if (isPgIdentStart(ch)) {
+      if ((ch === "e" || ch === "E") && sql[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      i += 1;
+      while (i < len && isPgIdentPart(sql[i]!)) {
         i += 1;
       }
       continue;
@@ -854,6 +877,19 @@ function extractSqlKeywordStream(sql: string): string {
       }
       continue;
     }
+    if (isPgIdentStart(ch)) {
+      if ((ch === "e" || ch === "E") && sql[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      const start = i;
+      i += 1;
+      while (i < len && isPgIdentPart(sql[i]!)) {
+        i += 1;
+      }
+      out += sql.slice(start, i);
+      continue;
+    }
     if (ch === "$") {
       const tag = matchDollarQuoteTag(sql, i);
       if (tag) {
@@ -876,6 +912,13 @@ interface BatchSplicePoint {
   readonly offset: number;
 }
 
+interface AutocommitRunWrap {
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly startOffset: number;
+  readonly endOffset: number;
+}
+
 type TransactionSqlPlan =
   | { readonly kind: "passthrough" }
   | { readonly kind: "begin-single" }
@@ -883,8 +926,10 @@ type TransactionSqlPlan =
   | {
       readonly kind: "tx-batch";
       readonly splicePoints: readonly BatchSplicePoint[];
+      readonly autocommitWraps: readonly AutocommitRunWrap[];
       readonly needsTrailingSetLocal: boolean;
       readonly endsInIdle: boolean;
+      readonly hasLeadingAutocommitWrap: boolean;
     }
   | { readonly kind: "autocommit" };
 
@@ -906,15 +951,13 @@ function analyzeSqlForTransaction(sql: string, currentlyInTx: boolean): Transact
   const isBegin = (kw: string) => BEGIN_STATEMENT_RE.test(kw);
   const isChainEnd = (kw: string) => CHAIN_TRANSACTION_RE.test(kw);
   const isPlainEnd = (kw: string) => END_TRANSACTION_RE.test(kw) && !isChainEnd(kw);
+  const isNonTx = (kw: string) => NON_TRANSACTIONAL_STATEMENT_RE.test(kw);
   const hasTxControl = keywordStatements.some(
     (stmt) => isBegin(stmt.keywords) || isChainEnd(stmt.keywords) || isPlainEnd(stmt.keywords),
   );
 
   if (!hasTxControl) {
-    if (
-      currentlyInTx ||
-      keywordStatements.some((stmt) => NON_TRANSACTIONAL_STATEMENT_RE.test(stmt.keywords))
-    ) {
+    if (currentlyInTx || keywordStatements.some((stmt) => isNonTx(stmt.keywords))) {
       return { kind: "passthrough" };
     }
     return { kind: "autocommit" };
@@ -932,13 +975,27 @@ function analyzeSqlForTransaction(sql: string, currentlyInTx: boolean): Transact
   }
 
   const splicePoints: BatchSplicePoint[] = [];
+  const autocommitWraps: AutocommitRunWrap[] = [];
   let needsTrailingSetLocal = false;
   let txActive = currentlyInTx;
+  let runStartIndex: number | null = null;
+
+  const flushAutocommitRun = (endIndex: number) => {
+    if (runStartIndex === null) return;
+    autocommitWraps.push({
+      startIndex: runStartIndex,
+      endIndex,
+      startOffset: keywordStatements[runStartIndex]!.start,
+      endOffset: keywordStatements[endIndex]!.end,
+    });
+    runStartIndex = null;
+  };
 
   for (let i = 0; i < keywordStatements.length; i += 1) {
     const stmt = keywordStatements[i]!;
     const hasFollowing = i < keywordStatements.length - 1;
     if (isBegin(stmt.keywords)) {
+      flushAutocommitRun(i - 1);
       if (!txActive) {
         txActive = true;
         if (hasFollowing) {
@@ -950,6 +1007,7 @@ function analyzeSqlForTransaction(sql: string, currentlyInTx: boolean): Transact
       continue;
     }
     if (isChainEnd(stmt.keywords)) {
+      flushAutocommitRun(i - 1);
       txActive = true;
       if (hasFollowing) {
         splicePoints.push({ afterStatementIndex: i, offset: stmt.end });
@@ -959,15 +1017,27 @@ function analyzeSqlForTransaction(sql: string, currentlyInTx: boolean): Transact
       continue;
     }
     if (isPlainEnd(stmt.keywords)) {
+      flushAutocommitRun(i - 1);
       txActive = false;
+      continue;
+    }
+    if (!txActive && !isNonTx(stmt.keywords)) {
+      if (runStartIndex === null) {
+        runStartIndex = i;
+      }
+    } else {
+      flushAutocommitRun(i - 1);
     }
   }
+  flushAutocommitRun(keywordStatements.length - 1);
 
   return {
     kind: "tx-batch",
     splicePoints,
+    autocommitWraps,
     needsTrailingSetLocal,
     endsInIdle: !txActive,
+    hasLeadingAutocommitWrap: autocommitWraps.some((wrap) => wrap.startIndex === 0),
   };
 }
 
@@ -980,20 +1050,54 @@ function buildSetLocalTimeoutsSql(timeouts: SessionTimeoutSettings): string {
 }
 
 const INJECTED_SET_LOCAL_COUNT = 3;
+const INJECTED_WRAP_PREFIX_COUNT = 1 + INJECTED_SET_LOCAL_COUNT;
+const INJECTED_WRAP_SUFFIX_COUNT = 1;
 
 function spliceSetLocalIntoTxBatch(
   sql: string,
   splicePoints: readonly BatchSplicePoint[],
+  autocommitWraps: readonly AutocommitRunWrap[],
   setLocalSql: string,
 ): string {
-  if (splicePoints.length === 0) {
+  if (splicePoints.length === 0 && autocommitWraps.length === 0) {
     return sql;
   }
+  interface EditOp {
+    readonly offset: number;
+    readonly endOffset: number;
+    readonly priority: number;
+    readonly replacement: string;
+  }
+  const ops: EditOp[] = [];
+  for (const point of splicePoints) {
+    const afterSemicolon = sql[point.offset] === ";" ? point.offset + 1 : point.offset;
+    ops.push({
+      offset: point.offset,
+      endOffset: afterSemicolon,
+      priority: 1,
+      replacement: `; ${setLocalSql}; `,
+    });
+  }
+  for (const wrap of autocommitWraps) {
+    ops.push({
+      offset: wrap.startOffset,
+      endOffset: wrap.startOffset,
+      priority: 2,
+      replacement: `BEGIN; ${setLocalSql}; `,
+    });
+    const afterSemicolon = sql[wrap.endOffset] === ";" ? wrap.endOffset + 1 : wrap.endOffset;
+    const trailingSemicolon = afterSemicolon > wrap.endOffset ? "; " : "";
+    ops.push({
+      offset: wrap.endOffset,
+      endOffset: afterSemicolon,
+      priority: 0,
+      replacement: `; COMMIT${trailingSemicolon}`,
+    });
+  }
+  ops.sort((a, b) => b.offset - a.offset || b.priority - a.priority);
   let rewritten = sql;
-  for (let i = splicePoints.length - 1; i >= 0; i -= 1) {
-    const point = splicePoints[i]!;
-    const afterSemicolon = rewritten[point.offset] === ";" ? point.offset + 1 : point.offset;
-    rewritten = `${rewritten.slice(0, point.offset)}; ${setLocalSql}; ${rewritten.slice(afterSemicolon)}`;
+  for (const op of ops) {
+    rewritten = `${rewritten.slice(0, op.offset)}${op.replacement}${rewritten.slice(op.endOffset)}`;
   }
   return rewritten;
 }
@@ -1001,17 +1105,47 @@ function spliceSetLocalIntoTxBatch(
 function stripInjectedSetResults(
   result: unknown,
   splicePoints: readonly BatchSplicePoint[],
+  autocommitWraps: readonly AutocommitRunWrap[],
 ): unknown {
-  if (splicePoints.length === 0 || !Array.isArray(result)) {
+  if ((splicePoints.length === 0 && autocommitWraps.length === 0) || !Array.isArray(result)) {
     return result;
   }
   const splicedAfter = new Set(splicePoints.map((point) => point.afterStatementIndex));
+  const wrapStarts = new Set(autocommitWraps.map((wrap) => wrap.startIndex));
+  const wrapEnds = new Set(autocommitWraps.map((wrap) => wrap.endIndex));
+
   const filtered: unknown[] = [];
   let originalIndex = 0;
   let resultIndex = 0;
   while (resultIndex < result.length) {
+    if (wrapStarts.has(originalIndex)) {
+      const prefixSlice = result.slice(resultIndex, resultIndex + INJECTED_WRAP_PREFIX_COUNT);
+      const validPrefix =
+        prefixSlice.length === INJECTED_WRAP_PREFIX_COUNT &&
+        (prefixSlice[0] as { command?: unknown } | undefined)?.command === "BEGIN" &&
+        prefixSlice
+          .slice(1)
+          .every((entry) => Boolean(entry) && (entry as { command?: unknown }).command === "SET");
+      if (!validPrefix) {
+        return result;
+      }
+      resultIndex += INJECTED_WRAP_PREFIX_COUNT;
+    }
+
+    if (resultIndex >= result.length) {
+      return result;
+    }
     filtered.push(result[resultIndex]);
     resultIndex += 1;
+
+    if (wrapEnds.has(originalIndex)) {
+      const commitEntry = result[resultIndex] as { command?: unknown } | undefined;
+      if (commitEntry?.command !== "COMMIT") {
+        return result;
+      }
+      resultIndex += INJECTED_WRAP_SUFFIX_COUNT;
+    }
+
     if (splicedAfter.has(originalIndex)) {
       const injectedSlice = result.slice(resultIndex, resultIndex + INJECTED_SET_LOCAL_COUNT);
       const allSets =
@@ -1131,7 +1265,12 @@ function attachClientTransactionTimeouts(
     }
 
     if (plan.kind === "tx-batch" && sqlText !== null) {
-      const rewrittenSql = spliceSetLocalIntoTxBatch(sqlText, plan.splicePoints, setLocalSql);
+      const rewrittenSql = spliceSetLocalIntoTxBatch(
+        sqlText,
+        plan.splicePoints,
+        plan.autocommitWraps,
+        setLocalSql,
+      );
       const effectiveArgs =
         rewrittenSql === sqlText ? queryArgs : rewriteQueryArgsSql(queryArgs, rewrittenSql);
       try {
@@ -1139,9 +1278,16 @@ function attachClientTransactionTimeouts(
         if (plan.needsTrailingSetLocal && getClientTransactionStatus(client) === "T") {
           await (rawQuery(setLocalSql) as Promise<unknown>);
         }
-        return stripInjectedSetResults(batchResult, plan.splicePoints);
+        return stripInjectedSetResults(batchResult, plan.splicePoints, plan.autocommitWraps);
       } catch (error) {
-        if (plan.endsInIdle) {
+        // Never roll back a caller-owned outer transaction on batch error (preserving SAVEPOINT
+        // recovery). Only clean up when the caller started idle and either the batch itself was
+        // self-contained or a leading synthetic autocommit wrapper timed out before user BEGIN.
+        const errCode = (error as { code?: unknown } | null)?.code;
+        if (
+          !inTransaction &&
+          (plan.endsInIdle || (plan.hasLeadingAutocommitWrap && errCode === "57014"))
+        ) {
           await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
         }
         throw error;
@@ -1190,10 +1336,15 @@ function attachClientTransactionTimeouts(
     }
 
     const originalText = submittable.text;
-    if (isTxBatch && plan.splicePoints.length > 0 && typeof submittable.text === "string") {
+    if (
+      isTxBatch &&
+      (plan.splicePoints.length > 0 || plan.autocommitWraps.length > 0) &&
+      typeof submittable.text === "string"
+    ) {
       submittable.text = spliceSetLocalIntoTxBatch(
         submittable.text,
         plan.splicePoints,
+        plan.autocommitWraps,
         setLocalSql,
       );
     }
@@ -1213,7 +1364,11 @@ function attachClientTransactionTimeouts(
 
       if (outcome.ok) {
         if (isTxBatch && submittable._results !== undefined) {
-          submittable._results = stripInjectedSetResults(submittable._results, plan.splicePoints);
+          submittable._results = stripInjectedSetResults(
+            submittable._results,
+            plan.splicePoints,
+            plan.autocommitWraps,
+          );
         }
         if (
           (plan?.kind === "begin-single" ||
@@ -1264,7 +1419,12 @@ function attachClientTransactionTimeouts(
         return;
       }
 
-      if (isTxBatch && plan.endsInIdle) {
+      const errCode = (outcome.err as Error & { code?: unknown }).code;
+      if (
+        isTxBatch &&
+        !inTransaction &&
+        (plan.endsInIdle || (plan.hasLeadingAutocommitWrap && errCode === "57014"))
+      ) {
         await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
       } else if (shouldWrapAutocommit) {
         await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);

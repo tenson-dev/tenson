@@ -216,12 +216,15 @@ Direct uploads, previews and signed downloads use URLs generated from `S3_ENDPOI
 
 ### 2. Build images and migrate the database
 
-Run the standalone migration service before starting the API. If you are upgrading from the previous authentication implementation, read [database migration and password recovery](./apps/web/content/docs/deployment.mdx#旧库迁移与密码恢复) first.
+Run the standalone migration service before starting the API. Fresh deployments run the default single-pass migration; existing `0024` zero-downtime rolling upgrades use the two-phase expand/contract sequence (`DB_MIGRATION_PHASE=expand`, roll out new replicas, then `DB_MIGRATION_PHASE=contract`). See [database migration and upgrade guide](./apps/web/content/docs/deployment.en-US.mdx#migration-and-password-recovery).
 
 ```bash
 pnpm prod:config --quiet
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build api admin
+# Fresh deployment (single-pass 0000 -> 0029)
 docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+# Existing 0024 zero-downtime rolling upgrade: run expand first (stops at 0028), roll out in Step 4, then run contract (0029)
+# DB_MIGRATION_PHASE=expand docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### 3. Initialize the first Super Admin

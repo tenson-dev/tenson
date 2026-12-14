@@ -112,9 +112,9 @@ API を起動し、ログイン画面で既存の管理者のメールアドレ�
 
 マイグレーション `0025`〜`0029` は標準的な **Expand / Contract 2 段階オンライン移行**を採用し、**User** の退職アーカイブ（`sys_users.deleted_at`）、非ブロッキングな外部キー／複合／アクティブ一意インデックス、恒久的な互換演算子やテーブル再構築を伴わない統一 `text` IP 列型（3 テーブルとも `pg_relation_filenode` 不変）、`CREATE OR REPLACE TRIGGER` による書き込み時 IP 検証、短い `SET LOCAL lock_timeout` 再試行、`sys_export_biz_types` 登録テーブルによる外部キーを導入します。
 
-1. **事前データ確認 → Expand 段階（`DB_MIGRATION_PHASE=expand` で `0025 → 0028` を適用）**：旧 API レプリカの稼働中は `sys_audit_logs.ip` を `inet` のまま維持し（旧版 `host(ip)` 検索を継続可能）、`sys_login_logs.ip` と `sys_sessions.ip_address` も再構築せず `text` を維持（旧版 `ILIKE`・**Session** 検証を継続可能）します。`validate_inet_ip_text` は標準 `inet` に加え信頼済みプロキシ由来の RFC 4007 IPv6 zone 表記（`fe80::1%eth0`、`fe80::1%eth0:1`）も許容し、`sys_sessions_block_archived_user_trg` はアーカイブ済み **User** に対する **Session** の発行・保持をデータベース層で阻止します。
-2. **新 API・Worker へのローリング更新**：新 API は IPv6 zone を正規化し、**Audit Log** キーワード検索で `/32`・`/128` のフルマスク表記を揃えることで `0028`（`inet`）と `0029`（`text`）で同一の検索結果を返します。また **User** アーカイブ時に `deleted_at` と `banned = true` を同時に設定するため、混在稼働中の旧認証レプリカでもアーカイブ済み **User** に有効な **Session** を発行しません。
-3. **Contract 段階（`DB_MIGRATION_PHASE=contract` で `0029` を適用）**：全旧レプリカの終了後に実行し、`ip_text` 列追加 → 同期トリガー → 5,000 件単位のコミット付きバックフィル → サブミリ秒のメタデータ列切替により、`sys_audit_logs.ip` をテーブル再構築なしで `text` へ統一します。新規環境は既定の `migrate` 1 回で `0000 → 0029` を完了します。
+1. **事前データ確認 → Expand 段階（`DB_MIGRATION_PHASE=expand` で `0025 → 0028` を適用）**：旧 API レプリカの稼働中は `sys_audit_logs.ip` を `inet` のまま維持し（旧版 `host(ip)` 検索を継続可能）、`sys_login_logs.ip` と `sys_sessions.ip_address` も再構築せず `text` を維持し、旧 `sys_users_{username,email}_unique` 制約も Contract まで保持します。`validate_inet_ip_text` は標準 `inet` と RFC 4007 IPv6 zone（`fe80::1%eth0`、`fe80::1%eth0:1`）を許容し、`sys_sessions_block_archived_user_trg` と `sys_users_protect_archived_delete_trg` がアーカイブ済み **User** への **Session** 発行および旧レプリカからの物理削除をデータベース層で阻止します。
+2. **新 API・Worker へのローリング更新**：新 API は IPv6 を RFC 5952 圧縮形式に正規化し、**Audit Log** キーワード検索で `/32`・`/128` のフルマスク表記を揃えることで `0028`（`inet`）と `0029`（`text`）で同一の検索結果を返します。また **User** アーカイブ時に `deleted_at` と `banned = true` を同時設定するため混在稼働中も安全で、退職ユーザー名・メールの再利用は Contract 完了後に解放されます。
+3. **Contract 段階（`DB_MIGRATION_PHASE=contract` で `0029` を適用）**：全旧レプリカの終了後に実行し、旧 `sys_users_{username,email}_unique` 制約を廃止して識別子再利用を解放するとともに、`ip_text` 列追加 → 同期トリガー → 5,000 件単位のコミット付きバックフィル → サブミリ秒のメタデータ列切替で `sys_audit_logs.ip` をテーブル再構築なしで `text` へ統一します。新規環境は既定の `migrate` 1 回で `0000 → 0029` を完了します。
 
 ```bash
 # 1. Expand（0028 で停止し旧レプリカの稼働を維持）
