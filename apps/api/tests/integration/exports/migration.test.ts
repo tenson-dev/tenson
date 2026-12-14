@@ -5,10 +5,10 @@ import { asc, eq } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { expect, it } from "vitest";
 
-import { seedSystem } from "../../../src/lib/seed";
 import { exportQueueJobId } from "../../../src/modules/exports/queue";
 import { createApiTestHarness, waitForCondition } from "../../support/harness";
 import { createInMemoryObjectStorageClient } from "../../support/in-memory-object-storage";
+import { insertLegacyUser, seedLegacySuperAdmin } from "../../support/legacy-user";
 
 it("migrates only active Export Jobs and retries a failed upload using the original filters, order and preferences", async () => {
   const storage = createInMemoryObjectStorageClient();
@@ -31,12 +31,9 @@ it("migrates only active Export Jobs and retries a failed upload using the origi
   const { db, pool, exportsModule } = harness;
   try {
     await migrateTestDatabaseThrough(db, 21);
-    const { superAdminUserId, rootDepartment } = await seedSystem({
-      db,
-      superAdmin: { password: "Admin123!" },
-    });
+    const { superAdminUserId, rootDepartment } = await seedLegacySuperAdmin(db, pool);
     for (const username of ["legacy_a", "legacy_b"]) {
-      await harness.createUser({
+      await insertLegacyUser(pool, {
         username,
         name: "=SUM(1,2)",
         email: username + "@example.test",

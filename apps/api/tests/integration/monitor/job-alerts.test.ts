@@ -79,10 +79,11 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
       },
     );
 
+    const mailWorker = harness.mailQueue.startWorker(mailer, ["ops@example.com"]);
+    await mailWorker.waitUntilReady();
     const worker = harness.jobsModule.startWorker({
       onFinalFailure: createJobFailureAlertHandler({
-        mailer,
-        recipients: ["ops@example.com"],
+        enqueue: (message, logId) => harness.mailQueue.addAlert(message, logId),
         readPreferences: () => getSystemRegionalPreferences(settings),
       }),
     });
@@ -198,6 +199,7 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
       }, 10_000);
     } finally {
       await worker.close();
+      await mailWorker.close();
     }
   });
 });

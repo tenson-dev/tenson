@@ -135,6 +135,27 @@ export default {
         description:
           "0～3650 の整数を入力してください。0 を指定するとジョブログを無期限に保持します。",
       },
+      passwordRequireUppercase: {
+        label: "大文字を必須にする",
+        description: "新しいパスワードに大文字を 1 文字以上含めます。",
+      },
+      passwordRequireLowercase: {
+        label: "小文字を必須にする",
+        description: "新しいパスワードに小文字を 1 文字以上含めます。",
+      },
+      passwordRequireSymbol: {
+        label: "記号を必須にする",
+        description: "新しいパスワードに句読点または記号を 1 文字以上含めます。",
+      },
+      passwordHistory: {
+        label: "再利用できないパスワード数",
+        description:
+          "現在のパスワードを含む直近のパスワードを再利用できません。0 で無効になります。",
+      },
+      passwordExpiryDays: {
+        label: "パスワードの有効日数",
+        description: "期限切れのパスワードは、利用を続ける前に変更が必要です。0 で無効になります。",
+      },
       passwordMinLength: {
         label: "ユーザーパスワードの最小文字数",
         description:

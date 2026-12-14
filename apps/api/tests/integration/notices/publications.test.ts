@@ -9,7 +9,6 @@ import {
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { seedSystem } from "../../../src/lib/seed";
 import { listAuditLogsResponseSchema } from "../../../src/modules/logs/schema";
 import { noticeItemSchema, type NoticeItemDto } from "../../../src/modules/notices/schema";
 import { createNoticeService } from "../../../src/modules/notices/service";
@@ -19,6 +18,7 @@ import {
   type TestSession,
   waitForCondition,
 } from "../../support/harness";
+import { insertLegacyUser, seedLegacySuperAdmin } from "../../support/legacy-user";
 import { writeNoticeUrl } from "../../support/notices";
 
 function content(text: string): RichTextDoc {
@@ -421,11 +421,8 @@ describe("Notice publication receipts", () => {
     harness = await createApiTestHarness({ migrate: false });
     const { db, pool } = harness;
     await migrateTestDatabaseThrough(db, 19);
-    const { superAdminUserId: creator, rootDepartment } = await seedSystem({
-      db,
-      superAdmin: { password: "Admin123!" },
-    });
-    const { id: publisher } = await harness.createUser({
+    const { superAdminUserId: creator, rootDepartment } = await seedLegacySuperAdmin(db, pool);
+    const { id: publisher } = await insertLegacyUser(pool, {
       username: "legacy_publisher",
       name: "发布人乙",
       email: "legacy@example.test",
@@ -505,7 +502,7 @@ describe("Notice publication receipts", () => {
     harness = await createApiTestHarness({ migrate: false });
     const { db, pool } = harness;
     await migrateTestDatabaseThrough(db, 18);
-    const { superAdminUserId } = await seedSystem({ db, superAdmin: { password: "Admin123!" } });
+    const { superAdminUserId } = await seedLegacySuperAdmin(db, pool);
     const publishedAt = "2026-01-01T11:12:13.456Z";
     const readAt = "2026-01-02T11:12:13.789Z";
     await pool.query(
@@ -519,12 +516,21 @@ describe("Notice publication receipts", () => {
       "INSERT INTO sys_notice_reads (notice_id, user_id, read_at) VALUES (41, $1, $2), (43, $1, $2)",
       [superAdminUserId, readAt],
     );
-    const admin = await harness.signIn("admin", "Admin123!");
-    const events = await admin.openSseStream();
+    // The current Session schema is available only after migration, so observe
+    // the public notification channel across the migration itself.
+    const notifications: unknown[] = [];
+    const subscriber = harness.redis.duplicate();
+    subscriber.on("message", (_channel, message: string) =>
+      notifications.push(JSON.parse(message)),
+    );
+    let events: Awaited<ReturnType<TestSession["openSseStream"]>> | undefined;
     try {
+      await subscriber.subscribe(harness.eventHub.channels.broadcast);
+      await migrateDatabase(db);
+      await migrateDatabase(db);
+      const admin = await harness.signIn("admin", "Admin123!");
+      events = await admin.openSseStream();
       await events.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
-      await migrateDatabase(db);
-      await migrateDatabase(db);
       expect(await (await admin.request("/api/notices/inbox")).json()).toMatchObject({
         items: [
           {
@@ -569,6 +575,12 @@ describe("Notice publication receipts", () => {
       expect(await events.nextRealtimeEvent(REALTIME_EVENT_TYPES.NOTICE_PUBLISHED)).toMatchObject({
         payload: { noticeId: 43 },
       });
+      expect(notifications).toEqual([
+        expect.objectContaining({
+          type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
+          payload: expect.objectContaining({ noticeId: 43 }),
+        }),
+      ]);
       expect(
         await (await admin.request("/api/notices/inbox?unreadOnly=true")).json(),
       ).toMatchObject({
@@ -590,7 +602,8 @@ describe("Notice publication receipts", () => {
         { publicationNumber: 1 },
       ]);
     } finally {
-      await events.close();
+      await events?.close();
+      await subscriber.quit();
     }
   });
 });

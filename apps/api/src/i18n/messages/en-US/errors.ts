@@ -1,4 +1,8 @@
 export default {
+  passwordReused: "Choose a password you have not used recently.",
+  passwordChangeRequired: "Change your password to continue.",
+  passwordChangedConcurrently: "The password just changed. Try again.",
+
   recordOutsideDataScope: "The record is outside your data scope.",
   recordDepartmentRequired: "You must belong to a department before creating records.",
   recordValueExists: "The value {value} already exists.",

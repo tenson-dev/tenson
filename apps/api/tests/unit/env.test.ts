@@ -60,6 +60,35 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.SENTRY_TRACES_SAMPLE_RATE).toBe(0);
   });
 
+  it("resolves all CAPTCHA modes without exposing private keys in public configuration", () => {
+    const hmacKey = "a".repeat(32);
+    expect(
+      parseApiEnv({ ...BASE_API_ENV, CAPTCHA_PROVIDER: "altcha", ALTCHA_HMAC_KEY: hmacKey })
+        .captcha,
+    ).toEqual({
+      server: { provider: "altcha", hmacKey },
+      publicConfig: { provider: "altcha", siteKey: null },
+    });
+    expect(
+      parseApiEnv({
+        ...BASE_API_ENV,
+        CAPTCHA_PROVIDER: "none",
+        TURNSTILE_SITE_KEY: "site-key",
+        TURNSTILE_SECRET_KEY: "unused-secret",
+      }).captcha,
+    ).toEqual({
+      server: null,
+      publicConfig: { provider: "none", siteKey: null },
+    });
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        CAPTCHA_PROVIDER: "turnstile",
+        TURNSTILE_SECRET_KEY: "secret-key",
+      }),
+    ).toThrow(/TURNSTILE_SITE_KEY/);
+  });
+
   it("leaves Locale and Time Zone out of infrastructure environment profiles", () => {
     const input = {
       ...BASE_API_ENV,
@@ -201,13 +230,13 @@ describe("Profile-scoped startup environment validation", () => {
     ).toThrow(/SYNC_EXPORT_MAX_ROWS/);
   });
 
-  it("rejects missing vars, invalid proxies, reserved altcha, production placeholders, and never echoes secrets", () => {
+  it("rejects missing vars, invalid proxies, missing ALTCHA key, production placeholders, and never echoes secrets", () => {
     expect(() => parseApiEnv({})).toThrow(/DATABASE_URL/);
     expect(() =>
       parseApiEnv({ ...BASE_API_ENV, TRUSTED_PROXIES: "127.0.0.1/33,not-a-cidr" }),
     ).toThrow(/TRUSTED_PROXIES/);
     expect(() => parseApiEnv({ ...BASE_API_ENV, CAPTCHA_PROVIDER: "altcha" })).toThrow(
-      /CAPTCHA_PROVIDER/,
+      /ALTCHA_HMAC_KEY/,
     );
     expect(() =>
       parseApiEnv({

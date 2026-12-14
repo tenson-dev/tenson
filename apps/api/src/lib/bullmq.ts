@@ -13,6 +13,7 @@ export const BULLMQ_KEY_PREFIX = REDIS_KEY_PREFIXES.bull.replace(/:$/, "");
 export const QUEUE_NAMES = {
   SCHEDULED_JOBS: "scheduled-jobs",
   EXPORT_JOBS: "export-jobs",
+  MAIL: "mail",
 } as const;
 
 /**

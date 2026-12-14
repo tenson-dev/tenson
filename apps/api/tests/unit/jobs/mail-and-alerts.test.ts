@@ -156,26 +156,15 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
     expect(formatted.text).toContain(REDACTED_VALUE);
     expect(formatted.text.length).toBeLessThan(3_500);
 
-    const logSpy = vi.fn();
-    const degradedMailer = createMailNotificationAdapter(
-      { provider: "none", from: "" },
-      { logger: logSpy },
-    );
+    const enqueue = vi.fn(async () => {});
     const handler = createJobFailureAlertHandler({
-      mailer: degradedMailer,
-      recipients: [],
+      enqueue,
       readPreferences: async () => ({ locale: "zh-CN", timezone: "Asia/Shanghai" }),
     });
-
     await expect(handler(SAMPLE_FAILURE_EVENT)).resolves.toBeUndefined();
-    expect(logSpy).toHaveBeenCalledTimes(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: "mail.no_recipients",
-        jobId: 42,
-        jobGroup: "finance",
-        logId: 108,
-      }),
+    expect(enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ context: { jobId: 42, logId: 108, attemptsMade: 3 } }),
+      108,
     );
   });
   it.each([
@@ -185,14 +174,9 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
   ] as const)(
     "delivers alerts in System Setting preferences %s / %s",
     async (locale, timezone, subject, time) => {
-      const wire = vi.fn(async () => ({
-        delivered: true,
-        provider: "smtp" as const,
-        degraded: false,
-      }));
+      const wire = vi.fn(async () => {});
       const handle = createJobFailureAlertHandler({
-        mailer: { provider: "smtp", degraded: false, sendMail: wire },
-        recipients: ["ops@example.com"],
+        enqueue: wire,
         readPreferences: async () => ({ locale, timezone }),
       });
       await handle(SAMPLE_FAILURE_EVENT);
@@ -201,6 +185,7 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
           subject: expect.stringContaining(subject),
           text: expect.stringContaining(time),
         }),
+        108,
       );
       expect(JSON.stringify(wire.mock.calls)).toContain(timezone);
     },

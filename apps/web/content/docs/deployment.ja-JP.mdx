@@ -114,6 +114,8 @@ API を起動し、ログイン画面で既存の管理者のメールアドレ�
 
 認証は Caddy の同一オリジンプロキシを経由します。`APP_URL` に外部の HTTPS アドレスを設定すると API が `__Host-sid` を発行します。追加のオリジンは `TRUSTED_ORIGINS` にカンマ区切りで指定し、`TRUSTED_PROXIES` にプロキシのネットワークを指定します。Turnstile は API コンテナに `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY`、`TURNSTILE_SITE_KEY` を設定します。管理画面は `GET /api/auth-config` でサイトキーを取得します。
 
+ALTCHA をセルフホストするには、`CAPTCHA_PROVIDER=altcha` と、32 文字以上の独立した高エントロピーの `ALTCHA_HMAC_KEY` を設定します。独立したメール Worker には API と同じ `AUTH_SECRET` と公開 `APP_URL` を設定します。
+
 別のブラウザークライアントには `CORS_ALLOWED_ORIGINS=https://client.example.com` を指定します。複数のオリジンはカンマで区切り、スキーム、ホスト、任意のポートだけを記述します。オブジェクトストレージの CORS は別途設定します。
 
 Redis のハッシュタグ付きキーに移行する際は、新規投入を停止し、旧キューと処理中のリクエストが完了してから API と Worker を同時に切り替えます。新しいプレフィックスでは従来のジョブ、冪等性の記録、レート制限のカウンターは参照されません。

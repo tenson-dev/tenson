@@ -48,6 +48,23 @@ export default {
         label: "任务日志保留天数",
         description: "请输入 0 至 3650 之间的整数。0 表示永久保留任务日志。",
       },
+      passwordRequireUppercase: {
+        label: "要求大写字母",
+        description: "新密码至少包含一个大写字母。",
+      },
+      passwordRequireLowercase: {
+        label: "要求小写字母",
+        description: "新密码至少包含一个小写字母。",
+      },
+      passwordRequireSymbol: { label: "要求符号", description: "新密码至少包含一个标点或符号。" },
+      passwordHistory: {
+        label: "密码防复用次数",
+        description: "禁止复用最近使用的密码，包含当前密码。设为 0 时关闭。",
+      },
+      passwordExpiryDays: {
+        label: "密码有效天数",
+        description: "到期后须先修改密码才能继续使用后台。设为 0 时关闭。",
+      },
       passwordMinLength: {
         label: "用户密码最小长度",
         description:

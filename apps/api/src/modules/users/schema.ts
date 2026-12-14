@@ -124,6 +124,7 @@ export const createUserBodySchema = z
     email: emailFieldSchema,
     phone: optionalPhoneInputSchema.nullable().optional(),
     password: initialPasswordInputSchema,
+    mustChangePassword: z.boolean().optional(),
     deptId: z.number().int().positive(validationMessage("validation.departmentRequired")),
     roleIds: z.array(z.number().int().positive()).default([]),
   })
@@ -171,6 +172,7 @@ export type BatchUserStatusInput = z.infer<typeof batchUserStatusBodySchema>;
 export const resetUserPasswordBodySchema = z
   .object({
     newPassword: newPasswordInputSchema,
+    mustChangePassword: z.boolean().optional(),
   })
   .openapi("ResetUserPasswordBody");
 

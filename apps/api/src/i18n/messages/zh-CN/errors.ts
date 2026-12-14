@@ -1,4 +1,8 @@
 export default {
+  passwordReused: "该密码近期已使用，请选择其他密码。",
+  passwordChangeRequired: "请修改密码后继续。",
+  passwordChangedConcurrently: "密码刚刚发生变化，请重试。",
+
   recordOutsideDataScope: "目标记录超出您的数据范围",
   recordDepartmentRequired: "请先分配所属部门，再创建记录",
   recordValueExists: "值「{value}」已存在",

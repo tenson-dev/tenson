@@ -1,27 +1,29 @@
-import { randomUUID } from "node:crypto";
-
 import { type Database, schema } from "@workspace/db";
 import { createNewPasswordSchema, ERROR_CODES, USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
-import { siteNameSetting } from "@workspace/shared/settings";
 import { and, eq, gt, lt, lte, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../lib/errors";
-import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
-import type { MailNotificationAdapter } from "../../lib/mail";
 import { logger } from "../../lib/observability";
 import { recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { SettingsReader } from "../settings/reader";
-import { hashPassword, verifyPassword } from "./password";
-import { validatePasswordForWrite } from "./password-policy";
+import type { LoginLockout } from "./login-lockout";
+import { hashPassword, needsPasswordRehash, verifyPassword } from "./password";
+import {
+  passwordChangeRequired,
+  passwordLifecycle,
+  passwordMatchesHistory,
+  validatePasswordForWrite,
+  writeChangedPassword,
+} from "./password-policy";
+import { preparePasswordReset, type PasswordResetDelivery } from "./reset-mail";
 import { toCurrentSessionDto } from "./schema";
 import {
   activeSession,
   cookieMaxAge,
   type createSessionCookie,
   deleteSessions,
-  generateToken,
   hashToken,
   insertSession,
   regularSessionExpiry,
@@ -42,6 +44,12 @@ const sessions = schema.sysSessions;
 const resetTokens = schema.sysPasswordResetTokens;
 const operator = alias(users, "impersonating_operator");
 const impersonation = alias(sessions, "active_impersonation");
+export class LoginLockedError extends DomainError {
+  constructor(readonly retryAfter: number) {
+    super(429, ERROR_CODES.RATE_LIMITED, "errors.rateLimited");
+  }
+}
+
 const invalidCredentials = "INVALID_USERNAME_OR_PASSWORD";
 const bannedUser = "BANNED_USER";
 type CredentialFailure = typeof bannedUser | typeof invalidCredentials;
@@ -49,13 +57,21 @@ type CredentialFailure = typeof bannedUser | typeof invalidCredentials;
 export function createSessionAuthentication(options: {
   db: Database;
   authSecret: string;
-  appUrl: string;
   cookie: ReturnType<typeof createSessionCookie>;
-  mail?: MailNotificationAdapter;
+  enqueuePasswordReset: (request: PasswordResetDelivery) => Promise<void>;
   settings: SettingsReader;
+  loginLockout: LoginLockout;
   publishPasswordReset: (sessions: readonly RevocableSession[]) => Promise<void>;
 }) {
-  const { db, authSecret, appUrl, cookie, mail, settings, publishPasswordReset } = options;
+  const {
+    db,
+    authSecret,
+    cookie,
+    enqueuePasswordReset,
+    settings,
+    loginLockout,
+    publishPasswordReset,
+  } = options;
 
   async function recordSignInFailure(
     { username, ip, userAgent }: LoginAttempt,
@@ -79,6 +95,14 @@ export function createSessionAuthentication(options: {
     await recordSignInFailure(input, reason);
     if (reason === bannedUser) throw DomainError.forbidden("errors.userDisabled");
     throw new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.invalidCredentials");
+  }
+
+  async function checkLockout(input: LoginAttempt, result: "check" | "success") {
+    const delay = await loginLockout.attempt(input.username, result);
+    if (delay > 0) {
+      await recordSignInFailure(input, "LOGIN_LOCKED");
+      throw new LoginLockedError(Math.ceil(delay / 1000));
+    }
   }
 
   async function renewSession(session: { id: string; createdAt: Date }, tokenHash: string) {
@@ -136,11 +160,16 @@ export function createSessionAuthentication(options: {
           },
           user: {
             ...sessionUser,
+            ...passwordLifecycle,
             banned: users.banned,
             locale: users.locale,
             timezone: users.timezone,
           },
           operatorBanned: operator.banned,
+          operatorPassword: {
+            mustChangePassword: operator.mustChangePassword,
+            passwordChangedAt: operator.passwordChangedAt,
+          },
         })
         .from(sessions)
         .innerJoin(users, eq(users.id, sessions.userId))
@@ -149,7 +178,13 @@ export function createSessionAuthentication(options: {
       if (!record) return { session: null, renew: undefined };
 
       const now = new Date();
+      const restricted = await passwordChangeRequired(
+        settings,
+        record.user,
+        ...(record.operatorPassword ? [record.operatorPassword] : []),
+      );
       const renewalDue =
+        !restricted &&
         !record.user.banned &&
         record.session.impersonatedBy === null &&
         record.session.expiresAt <= regularSessionRenewalCutoff(now) &&
@@ -164,6 +199,7 @@ export function createSessionAuthentication(options: {
       return {
         session: {
           authContext: toCurrentSessionDto(record),
+          passwordChangeRequired: restricted,
           banned: record.user.banned,
           operatorBanned: record.session.impersonatedBy !== null && record.operatorBanned !== false,
           preferences: { locale: record.user.locale, timezone: record.user.timezone },
@@ -178,11 +214,17 @@ export function createSessionAuthentication(options: {
         await recordSignInFailure(input, "PASSWORD_TOO_LONG");
         throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.credentialsFormat");
       }
+      await checkLockout(input, "check");
       const [credential] = await db
-        .select({ id: users.id, passwordHash: users.passwordHash })
+        .select({
+          id: users.id,
+          passwordHash: users.passwordHash,
+          passwordChangedAt: users.passwordChangedAt,
+        })
         .from(users)
         .where(eq(users.username, username.trim().toLowerCase()));
       if (!(await verifyPassword(password, credential?.passwordHash)) || !credential) {
+        await loginLockout.attempt(username, "failure");
         return rejectSignIn(input, invalidCredentials);
       }
 
@@ -190,15 +232,21 @@ export function createSessionAuthentication(options: {
         const [locked] = await tx
           .select({
             user: sessionUser,
-            passwordHash: users.passwordHash,
+            passwordChangedAt: users.passwordChangedAt,
             banned: users.banned,
           })
           .from(users)
           .where(eq(users.id, credential.id))
           .for("update");
         // Verify against the same credential that existed before a concurrent change or reset.
-        if (!locked || locked.passwordHash !== credential.passwordHash) return invalidCredentials;
+        if (
+          !locked ||
+          locked.passwordChangedAt.getTime() !== credential.passwordChangedAt.getTime()
+        )
+          return invalidCredentials;
         if (locked.banned) return bannedUser;
+        const delay = await loginLockout.attempt(username, "success");
+        if (delay > 0) return Math.ceil(delay / 1000);
 
         const issued = await insertSession(tx, authSecret, {
           userId: locked.user.id,
@@ -214,7 +262,24 @@ export function createSessionAuthentication(options: {
         });
         return { user: locked.user, issued };
       });
+      if (typeof result === "number") {
+        await recordSignInFailure(input, "LOGIN_LOCKED");
+        throw new LoginLockedError(result);
+      }
       if (typeof result === "string") return rejectSignIn(input, result);
+      if (needsPasswordRehash(credential.passwordHash)) {
+        // Compare against the verified PHC so an in-flight upgrade cannot reverse a password change.
+        void hashPassword(password, "interactive", credential.passwordHash)
+          .then((passwordHash) =>
+            db
+              .update(users)
+              .set({ passwordHash })
+              .where(
+                and(eq(users.id, credential.id), eq(users.passwordHash, credential.passwordHash)),
+              ),
+          )
+          .catch(() => logger.warn({ userId: credential.id }, "Password hash upgrade failed"));
+      }
       return {
         user: result.user,
         setCookies: [cookie.set(result.issued.token, cookieMaxAge(result.issued.expiresAt))],
@@ -255,33 +320,20 @@ export function createSessionAuthentication(options: {
     },
 
     async requestPasswordReset(email: string, preferences: RegionalPreferences) {
-      const issued = await db.transaction(async (tx) => {
-        const [user] = await tx
-          .select({ id: users.id, email: users.email, banned: users.banned })
-          .from(users)
-          .where(eq(users.email, email.trim().toLowerCase()))
-          .for("update");
-        if (!user || user.banned) return null;
-
-        const token = generateToken();
-        const now = new Date();
-        const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
-        await tx.delete(resetTokens).where(eq(resetTokens.userId, user.id));
-        await tx.insert(resetTokens).values({
-          id: randomUUID(),
-          userId: user.id,
-          tokenHash: hashToken(authSecret, "password-reset", token),
-          createdAt: now,
-          expiresAt,
-        });
-        return { userId: user.id, email: user.email, token, expiresAt };
-      });
-      await recordCommittedAuditDiff({ meta: { accepted: true } });
-      if (issued && mail) {
-        void sendPasswordResetEmail({ appUrl, mail, settings, preferences, ...issued }).catch(() =>
-          logger.error({ userId: issued.userId }, "Password reset email delivery failed"),
-        );
+      const request = await preparePasswordReset(db, authSecret, email, preferences);
+      if (request) {
+        try {
+          await enqueuePasswordReset(request);
+        } catch (error) {
+          // Even when Redis cannot confirm enqueueing, the previous delivered
+          // link survives. Use the same public response for an unknown email.
+          logger.error(
+            { deliveryId: request.id, userId: request.userId, err: error },
+            "Password reset enqueue failed",
+          );
+        }
       }
+      await recordCommittedAuditDiff({ meta: { accepted: true } });
     },
 
     async resetPassword(input: { token: string; newPassword: string }) {
@@ -297,15 +349,32 @@ export function createSessionAuthentication(options: {
         .where(matchingToken);
       if (!candidate) throw DomainError.badRequest("errors.resetTokenInvalid");
 
+      const [credential] = await db
+        .select({ passwordHash: users.passwordHash })
+        .from(users)
+        .where(eq(users.id, candidate.userId));
+      if (!credential) throw DomainError.badRequest("errors.resetTokenInvalid");
+      if (
+        await passwordMatchesHistory(
+          db,
+          settings,
+          candidate.userId,
+          credential.passwordHash,
+          input.newPassword,
+        )
+      ) {
+        throw DomainError.badRequest("errors.passwordReused");
+      }
       const passwordHash = await hashPassword(input.newPassword);
       const revoked = await db.transaction(async (tx) => {
         // Both issuance and consumption lock User before touching the reset token rows.
         const [user] = await tx
-          .select({ banned: users.banned })
+          .select({ banned: users.banned, passwordHash: users.passwordHash })
           .from(users)
           .where(eq(users.id, candidate.userId))
           .for("update");
-        if (!user || user.banned) throw DomainError.badRequest("errors.resetTokenInvalid");
+        if (!user || user.banned || user.passwordHash !== credential.passwordHash)
+          throw DomainError.badRequest("errors.resetTokenInvalid");
 
         const [used] = await tx
           .delete(resetTokens)
@@ -313,10 +382,12 @@ export function createSessionAuthentication(options: {
           .returning({ userId: resetTokens.userId });
         if (!used) throw DomainError.badRequest("errors.resetTokenInvalid");
 
-        await tx
-          .update(users)
-          .set({ passwordHash, updatedAt: new Date() })
-          .where(eq(users.id, used.userId));
+        await writeChangedPassword(tx, {
+          userId: used.userId,
+          currentHash: user.passwordHash,
+          passwordHash,
+          mustChangePassword: false,
+        });
         return deleteSessions(tx, sessionsRelatedTo(used.userId));
       });
       await recordCommittedAuditDiff({
@@ -326,38 +397,4 @@ export function createSessionAuthentication(options: {
       await publishPasswordReset(revoked);
     },
   };
-}
-
-const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
-
-async function sendPasswordResetEmail(options: {
-  appUrl: string;
-  mail: MailNotificationAdapter;
-  settings: SettingsReader;
-  userId: string;
-  email: string;
-  token: string;
-  expiresAt: Date;
-  preferences: RegionalPreferences;
-}) {
-  const { appUrl, mail, settings, userId, email, token, expiresAt, preferences } = options;
-  const t = createApiTranslator(preferences.locale);
-  const formattedExpiry = createApiFormatter(preferences).dateTime(expiresAt, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-  const url = new URL("/reset-password", appUrl);
-  // Fragments keep the credential out of page requests, proxy logs, and referrer headers.
-  url.hash = new URLSearchParams({ token }).toString();
-  await mail.sendMail({
-    to: [email],
-    subject: t("mail.resetSubject", { siteName: await settings.get(siteNameSetting) }),
-    text: t("mail.resetBody", {
-      url: url.href,
-      expiresAt: formattedExpiry,
-      timezone: preferences.timezone,
-    }),
-    sensitiveContent: true,
-    context: { purpose: "password-reset", userId },
-  });
 }

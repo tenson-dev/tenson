@@ -10,9 +10,11 @@ import { formValidation, useAdminForm } from "../admin-form";
 export function ChangePasswordPanel({
   readOnly,
   passwordMinLength,
+  onChanged,
 }: {
   readOnly: boolean;
   passwordMinLength: number;
+  onChanged?: () => void | Promise<void>;
 }) {
   const t = useTranslations("account");
   const auth = useTranslations("auth");
@@ -37,7 +39,10 @@ export function ChangePasswordPanel({
           fallbackError: t("passwordFailed"),
           successMessage: t("passwordChanged"),
           invalidateKeys: INVALIDATE_SCOPES.meSessions,
-          onSuccess: () => form.reset(),
+          onSuccess: async () => {
+            form.reset();
+            await onChanged?.();
+          },
         },
       );
     },

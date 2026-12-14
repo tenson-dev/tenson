@@ -30,7 +30,9 @@ Administrative changes require Permission and Data Scope checks. Disabling a Use
 
 Hono checks the request origin for sign-in, sign-out, recovery and all Cookie Session writes, including the queue dashboard. See [API security](/en-US/docs/api-security). `TRUSTED_PROXIES` defines proxy CIDRs. Redis allows ten sign-in attempts per IP per minute by default. The API returns `429 RATE_LIMITED` with `Retry-After` on excess and `503 SERVICE_UNAVAILABLE` when counting fails.
 
-Turnstile checks `x-captcha-response` and returns 400 on missing or invalid input. `CAPTCHA_PROVIDER=none` disables checks. The reserved value `altcha` fails startup validation. Errors carry `requestId`. Invalid credentials return 401, disabled Users and untrusted origins return 403.
+With Turnstile or self-hosted ALTCHA enabled, send the proof in `x-captcha-response`. Missing and invalid proofs return 400. The signed challenge from `GET /api/auth/altcha/challenge` expires in five minutes and can be used once. Set `CAPTCHA_PROVIDER=none` to disable verification. Errors carry `requestId`. Invalid credentials return 401. Disabled Users and untrusted origins return 403.
+
+Five consecutive failures lock the login name for 30 seconds. Subsequent failures increase the lock up to 15 minutes. Lock denials are recorded in the **Login Log**. Administrators with the password-reset Permission can unlock a User within their Data Scope.
 
 `sys_login_logs` records username, matching ID, result, IP and User-Agent, including CAPTCHA failures. A successful login and its Session commit together before the cookie is issued.
 
@@ -46,7 +48,11 @@ A User with `system:user:impersonate` can start an audited one-hour Session for 
 
 In the profile menu, edit your name or masked phone number, change your password or sign out other devices. A password change keeps the current device by default. During Impersonation, profile and security controls are read-only.
 
-Recovery allows five requests per IP per minute by default. `MAIL_PROVIDER` sends a localized message using the site name, Locale and Time Zone. The `APP_URL` link lasts 30 minutes. A new request supersedes previous links. A successful reset consumes the credential atomically and revokes all Sessions.
+The security **System Setting** group controls password complexity, reuse, and expiry. Administrators can require a change when creating a User or resetting their password. A restricted Session allows password change and sign-out.
+
+Recovery allows five requests per IP per minute by default. Messages use the request Locale and Time Zone and link to `APP_URL`. A successful reset consumes the credential atomically and revokes existing Sessions.
+
+Password resets and final **Scheduled Job** failure alerts use the mail queue. It retries temporary failures with exponential backoff and records terminal failures with a delivery ID. A reset link expires in 30 minutes. Earlier links remain valid until delivery of the replacement succeeds. Reset submissions fail with 503 if Redis rate limiting is unavailable.
 
 ### Preferences
 

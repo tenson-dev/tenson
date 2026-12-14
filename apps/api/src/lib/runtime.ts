@@ -14,6 +14,7 @@ import {
 } from "../middlewares/rate-limit";
 import { createTrustedOriginMiddleware } from "../middlewares/trusted-origin";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
+import { createLoginLockout } from "../modules/sessions/login-lockout";
 import {
   createSessionGovernanceService,
   type SessionGovernanceService,
@@ -39,6 +40,7 @@ export interface RouteSecurityPolicy {
   rateTier?: RateLimitTier;
   /** Disallow changing the target User's personal or security settings during Impersonation. */
   blockImpersonation?: boolean;
+  allowPasswordChange?: boolean;
 }
 
 export interface ApiRuntime extends BackgroundRuntime {
@@ -50,7 +52,7 @@ export interface ApiRuntime extends BackgroundRuntime {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
   publicRateLimit: MiddlewareHandler<AppBindings>;
-  publicSensitiveRateLimit: MiddlewareHandler<AppBindings>;
+  passwordResetRateLimit: MiddlewareHandler<AppBindings>;
   loginRateLimit: MiddlewareHandler<AppBindings>;
   passwordRecoveryRateLimit: MiddlewareHandler<AppBindings>;
   /**
@@ -88,9 +90,10 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     db: deps.db,
     authSecret: deps.authSecret,
     appUrl: deps.appUrl,
-    mail: deps.mail,
+    enqueuePasswordReset: (request) => background.mailQueue.addPasswordReset(request),
     eventHub: background.eventHub,
     settings: background.settings,
+    loginLockout: createLoginLockout(deps.redis, deps.authSecret),
   });
   const checkSessionOrigin = createTrustedOriginMiddleware(deps.trustedOrigins ?? [deps.appUrl]);
   // A future verified Bearer identity can replace this entire Cookie Session chain.
@@ -99,6 +102,10 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     checkSessionOrigin,
     createAuthMiddleware({ sessionGovernance, authzService }),
   ];
+  const changePasswordSession = createAuthMiddleware({
+    sessionGovernance,
+    allowPasswordChange: true,
+  });
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
   });
@@ -119,11 +126,13 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     checkSessionOrigin,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     publicRateLimit: generalRateLimitMiddleware,
-    publicSensitiveRateLimit: sensitiveRateLimitMiddleware,
+    passwordResetRateLimit: rateLimitFactory("passwordReset"),
     loginRateLimit: rateLimitFactory("login"),
     passwordRecoveryRateLimit: rateLimitFactory("passwordRecovery"),
     protect(policy: RouteSecurityPolicy = {}) {
-      const middlewares: MiddlewareHandler<AppBindings>[] = [...cookieSession];
+      const middlewares: MiddlewareHandler<AppBindings>[] = policy.allowPasswordChange
+        ? [checkSessionOrigin, changePasswordSession]
+        : [...cookieSession];
 
       if (policy.blockImpersonation) middlewares.push(blockImpersonation);
       middlewares.push(resolveRateLimit(policy.rateTier));

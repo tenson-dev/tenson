@@ -11,6 +11,7 @@ import {
   type ExportsModule,
 } from "../modules/exports";
 import { createJobsModule, type JobsModule } from "../modules/jobs";
+import { createJobFailureAlertHandler } from "../modules/jobs/alerts";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
 import { createSettingsReader, type SettingsReader } from "../modules/settings/reader";
@@ -23,6 +24,13 @@ import {
 import { reconcileAndStartWorker } from "./bootstrap";
 import { createQueueRegistry } from "./bullmq";
 import { type ExcelModules, productionExcel } from "./excel-modules";
+import { getSystemRegionalPreferences } from "./i18n";
+import {
+  createMailNotificationAdapterFromEnv,
+  type MailNotificationAdapter,
+  parseEmailRecipients,
+} from "./mail";
+import { createMailQueue } from "./mail-queue";
 import { logger } from "./observability";
 
 export interface StartBackgroundWorkersOptions {
@@ -48,6 +56,7 @@ export interface BackgroundRuntime {
   readonly eventHub: RealtimeEventHub;
   readonly jobsModule: JobsModule;
   readonly exportsModule: ExportsModule;
+  readonly mailQueue: ReturnType<typeof createMailQueue>;
   startWorkers: (
     env: MailAlertEnv,
     options?: StartBackgroundWorkersOptions,
@@ -71,6 +80,9 @@ export interface CreateBackgroundRuntimeDeps {
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly syncExportMaxRows?: number;
   readonly excel?: ExcelModules;
+  readonly authSecret?: string;
+  readonly appUrl?: string;
+  readonly mail?: MailNotificationAdapter;
   readonly permissionCodes?: readonly PermissionCode[];
 }
 
@@ -85,6 +97,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   const fileStorage = createFileStorageService({ db: deps.db, storage: objectStorage });
   const eventHub = createRealtimeEventHub({ redis: deps.redis });
   const queueRegistry = createQueueRegistry();
+  const mailQueue = createMailQueue({ ...deps, queueRegistry, settings });
 
   const jobsModule = createJobsModule({
     db: deps.db,
@@ -118,14 +131,25 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     eventHub,
     jobsModule,
     exportsModule,
+    mailQueue,
     async startWorkers(
       env: MailAlertEnv,
       options?: StartBackgroundWorkersOptions,
     ): Promise<StartedBackgroundWorkers> {
       const logPrefix = options?.logPrefix ?? "[worker]";
-      const scheduledJobsWorker = await reconcileAndStartWorker(jobsModule, env, settings, {
-        logPrefix,
-      });
+      const mailer = deps.mail ?? createMailNotificationAdapterFromEnv(env);
+      const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
+      if (deps.authSecret && deps.appUrl) {
+        await mailQueue.startWorker(mailer, recipients).waitUntilReady();
+      }
+      const scheduledJobsWorker = await reconcileAndStartWorker(
+        jobsModule,
+        createJobFailureAlertHandler({
+          enqueue: (message, logId) => mailQueue.addAlert(message, logId),
+          readPreferences: () => getSystemRegionalPreferences(settings),
+        }),
+        { logPrefix },
+      );
 
       const shouldStartExports = options?.enableExports ?? fileStorage.isConfigured;
       let exportJobsWorker: ExportJobsWorkerHandle | null = null;
@@ -156,6 +180,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
               "[runtime] error closing ExportsModule",
             );
           });
+          await mailQueue.close();
           await jobsModule.close().catch((error) => {
             logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");
           });

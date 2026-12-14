@@ -1,4 +1,9 @@
 export default {
+  requiredPasswordTitle: "パスワードを変更して続行",
+  requiredPasswordDescription: "管理画面を利用するには、現在のパスワードを変更してください。",
+  forcedSignOut: "ログアウト",
+  forcedSignOutFailed: "ログアウトできませんでした。",
+
   loginTitle: "管理画面にログイン",
   loginDescription: "管理者から割り当てられたユーザー名とパスワードを使用してください。",
   username: "ユーザー名",

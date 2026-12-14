@@ -163,6 +163,8 @@ export async function startWorkerProcess(
     redis: stores.redis,
     fieldCryptoKeyRing,
     objectStorage,
+    authSecret: env.AUTH_SECRET,
+    appUrl: env.APP_URL,
   });
 
   await background.startWorkers(env, { logPrefix });

@@ -1,4 +1,8 @@
 export default {
+  passwordReused: "最近使用したパスワードとは異なるものを指定してください。",
+  passwordChangeRequired: "続行する前にパスワードを変更してください。",
+  passwordChangedConcurrently: "パスワードが変更されました。もう一度お試しください。",
+
   recordOutsideDataScope: "対象のレコードはデータ範囲外です。",
   recordDepartmentRequired: "レコードを作成するには部門への所属が必要です。",
   recordValueExists: "値「{value}」はすでに存在します。",

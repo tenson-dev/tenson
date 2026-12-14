@@ -1,4 +1,4 @@
-import { argon2, timingSafeEqual } from "node:crypto";
+import { argon2, argon2Sync, timingSafeEqual } from "node:crypto";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -28,6 +28,25 @@ describe("Argon2id passwords", () => {
     expect(await verifyPassword(password, hash)).toBe(true);
     expect(await verifyPassword(`${password}!`, hash)).toBe(false);
     expect(timingSafeEqual).toHaveBeenCalledTimes(2);
+  });
+
+  it("verifies a stored credential created with a lower memory and pass count", async () => {
+    const nonce = Buffer.from("0123456789abcdef");
+    const hash = argon2Sync("argon2id", {
+      nonce,
+      message: password,
+      memory: 8192,
+      passes: 1,
+      parallelism: 1,
+      tagLength: 32,
+    });
+    const phc =
+      "$argon2id$v=19$m=8192,t=1,p=1$" +
+      nonce.toString("base64").replace(/=+$/, "") +
+      "$" +
+      hash.toString("base64").replace(/=+$/, "");
+    expect(await verifyPassword(password, phc)).toBe(true);
+    expect(await verifyPassword("wrong password", phc)).toBe(false);
   });
 
   it("rejects changed tags, unsupported parameters, and invalid PHC values", async () => {

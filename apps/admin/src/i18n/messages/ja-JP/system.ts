@@ -133,6 +133,11 @@ export default {
     delete: "ロールを削除",
   },
   users: {
+    mustChangePassword: "次回ログイン時にパスワード変更を必須にする",
+    unlockLogin: "ログインロックを解除",
+    loginUnlocked: "{name} のログインロックを解除しました",
+    unlockFailed: "ログインロックを解除できませんでした",
+
     title: "ユーザー管理",
     description:
       "設定されたデータ範囲のユーザーを表示・管理できます。部門を選ぶと、その配下の部門も含まれます。",

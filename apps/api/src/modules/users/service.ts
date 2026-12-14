@@ -16,6 +16,7 @@ import { eq, inArray, or } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
+import { recordAuditDiff } from "../../middlewares/audit";
 import {
   assertSuperAdminRemains,
   loadAssignedRoles,
@@ -347,13 +348,24 @@ export function createUserService(
       input: ResetPasswordInput,
       actor: AuthzSnapshot,
     ): Promise<{ success: true }> {
-      await sessionGovernance.resetUserPassword(input.id, input.newPassword, async (tx) => {
-        const { id, username } = await verifyTargetUserGovernable(tx, input.id, actor, {
-          lock: true,
-        });
-        return { id, username };
-      });
+      await sessionGovernance.resetUserPassword(
+        input.id,
+        input.newPassword,
+        input.mustChangePassword ?? false,
+        async (tx) => {
+          const { id, username } = await verifyTargetUserGovernable(tx, input.id, actor, {
+            lock: true,
+          });
+          return { id, username };
+        },
+      );
       return { success: true };
+    },
+
+    async unlockLogin(id: string, actor: AuthzSnapshot) {
+      const target = await verifyTargetUserGovernable(db, id, actor);
+      await sessionGovernance.unlockLogin(target.username);
+      recordAuditDiff({ meta: { userId: target.id, username: target.username } });
     },
 
     async impersonate(input: ImpersonateUserRequest, actor: AuthzSnapshot) {

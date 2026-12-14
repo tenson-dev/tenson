@@ -129,6 +129,11 @@ export default {
     delete: "删除角色",
   },
   users: {
+    mustChangePassword: "下次登录强制修改密码",
+    unlockLogin: "解除登录锁定",
+    loginUnlocked: "已解除 {name} 的登录锁定",
+    unlockFailed: "解除登录锁定失败",
+
     title: "用户管理",
     description: "在您的数据范围内管理用户。选择部门时包含其所有下属部门。",
     exportFileName: "用户列表.xlsx",
