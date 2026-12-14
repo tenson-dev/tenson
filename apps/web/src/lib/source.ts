@@ -6,7 +6,8 @@ import { statusBadgesPlugin } from "fumadocs-core/source/status-badges";
 import { createElement } from "react";
 
 import { i18n, type Locale, localeFromPath, prefix } from "@/i18n/config";
-import { siteBasePath, stripBasePath, withBasePath } from "@/lib/base-path";
+import { stripBasePath, withBasePath } from "@/lib/base-path";
+import { prefixMarkdownLinks } from "@/lib/markdown-links";
 
 import { docs } from "./docs";
 import { docsRoute } from "./shared";
@@ -52,31 +53,6 @@ export function getDocNavigation(url: string, locale: Locale) {
 }
 
 export type DocNavigation = ReturnType<typeof getDocNavigation>;
-
-function prefixMarkdownLinks(markdown: string): string {
-  if (!siteBasePath) return markdown;
-  const lines = markdown.split("\n");
-  let fence: string | null = null;
-  return lines
-    .map((line) => {
-      const trimmed = line.trimStart();
-      const fenceMatch = /^(`{3,}|~{3,})/u.exec(trimmed);
-      if (fenceMatch) {
-        const marker = fenceMatch[1]!;
-        if (!fence) {
-          fence = marker[0]!;
-        } else if (marker[0] === fence) {
-          fence = null;
-        }
-        return line;
-      }
-      if (fence) return line;
-      return line.replaceAll(/\]\((\/(?!\/)[^)\s]+)\)/gu, (_match, href: string) => {
-        return `](${withBasePath(href)})`;
-      });
-    })
-    .join("\n");
-}
 
 export const docsLlms = llms(source, {
   renderUrl: (node) => withBasePath(node.url),

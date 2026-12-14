@@ -21,13 +21,9 @@ const REQUIRED_OSS_FILES = [
   ".github/ISSUE_TEMPLATE/config.yml",
 ] as const;
 
-const FORBIDDEN_TRACKED_PREFIXES = [
-  ".remember/",
-  ".vercel/",
-  ".claude/settings.local.json",
-] as const;
-
-const COVERAGE_DIR_RE = /(?:^|\/)coverage\//u;
+const FORBIDDEN_TRACKED_DIR_RE =
+  /(?:^|\/)(?:\.remember|\.vercel|coverage|playwright-report|test-results)\//u;
+const FORBIDDEN_CLAUDE_LOCAL_RE = /(?:^|\/)\.claude\/settings\.local\.json$/u;
 const LOG_FILE_RE = /\.log$/iu;
 const FORMAL_SCRATCH_PATH_RE =
   /^\.scratch\/[a-z0-9][a-z0-9-]*\/(?:spec\.md|map\.md|issues\/\d{2}-[a-z0-9-]+\.md|(?:design|evidence)\/[a-zA-Z0-9._-]+\.(?:png|webp|jpg|jpeg|svg))$/u;
@@ -36,10 +32,10 @@ const PINNED_ACTION_RE = /^[^@\s]+@[0-9a-f]{40}$/u;
 
 export function findForbiddenTrackedFiles(files: readonly string[]): string[] {
   return files.filter((file) => {
-    if (FORBIDDEN_TRACKED_PREFIXES.some((prefix) => file === prefix || file.startsWith(prefix))) {
+    if (FORBIDDEN_TRACKED_DIR_RE.test(file) || FORBIDDEN_CLAUDE_LOCAL_RE.test(file)) {
       return true;
     }
-    if (COVERAGE_DIR_RE.test(file) || LOG_FILE_RE.test(file)) {
+    if (LOG_FILE_RE.test(file)) {
       return true;
     }
     if (file.startsWith(".scratch/") && !FORMAL_SCRATCH_PATH_RE.test(file)) {
@@ -95,11 +91,14 @@ describe("Open-source baseline and repository hygiene", () => {
       ".remember/",
       ".vercel/",
       ".claude/settings.local.json",
+      "**/.claude/settings.local.json",
       "coverage/",
       "*.log",
       ".scratch/*",
       "!.scratch/*/spec.md",
       "!.scratch/*/issues/[0-9][0-9]-*.md",
+      ".scratch/*/design/*",
+      ".scratch/*/evidence/*",
     ]) {
       expect(gitignore).toContain(entry);
     }
@@ -110,6 +109,8 @@ describe("Open-source baseline and repository hygiene", () => {
       "**/.remember",
       ".vercel",
       "**/.vercel",
+      ".claude",
+      "**/.claude",
       "coverage",
       "**/coverage",
       "*.log",
@@ -121,14 +122,21 @@ describe("Open-source baseline and repository hygiene", () => {
     expect(
       findForbiddenTrackedFiles([
         ".remember/memory.md",
+        "apps/web/.remember/notes.md",
         ".vercel/project.json",
+        "apps/web/.vercel/project.json",
         ".claude/settings.local.json",
+        "apps/admin/.claude/settings.local.json",
         "coverage/summary.json",
         "apps/api/coverage/lcov.info",
+        "apps/admin/playwright-report/index.html",
+        "apps/api/test-results/sample.json",
         "apps/admin/debug.log",
         ".scratch/private-note.md",
         ".scratch/设计笔记.md",
         ".scratch/my-feature/draft.txt",
+        ".scratch/my-feature/design/draft.md",
+        ".scratch/my-feature/evidence/notes.txt",
         ".scratch/01-foundation-and-openapi-pipeline/spec.md",
         ".scratch/01-foundation-and-openapi-pipeline/issues/01-workspace-toolchain-and-catalog.md",
         ".scratch/file-attachments/evidence/file-list.png",
@@ -136,14 +144,21 @@ describe("Open-source baseline and repository hygiene", () => {
       ]),
     ).toEqual([
       ".remember/memory.md",
+      "apps/web/.remember/notes.md",
       ".vercel/project.json",
+      "apps/web/.vercel/project.json",
       ".claude/settings.local.json",
+      "apps/admin/.claude/settings.local.json",
       "coverage/summary.json",
       "apps/api/coverage/lcov.info",
+      "apps/admin/playwright-report/index.html",
+      "apps/api/test-results/sample.json",
       "apps/admin/debug.log",
       ".scratch/private-note.md",
       ".scratch/设计笔记.md",
       ".scratch/my-feature/draft.txt",
+      ".scratch/my-feature/design/draft.md",
+      ".scratch/my-feature/evidence/notes.txt",
     ]);
 
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" })
@@ -204,7 +219,16 @@ describe("Open-source baseline and repository hygiene", () => {
     expect(releaseWorkflow).toContain("ref: ${{ github.sha }}");
     expect(releaseWorkflow).toContain("ref: ${{ needs.validate-release.outputs.commit }}");
     expect(releaseWorkflow).toContain("node tooling/validate-release.ts");
+    expect(releaseWorkflow).toContain("Verify release tag still points to validated commit");
     expect(releaseWorkflow).toContain("pnpm --filter web test:build");
+    expect(
+      releaseWorkflow.match(/VITE_ADMIN_URL:\s*\$\{\{\s*vars\.DOCS_ADMIN_URL\s*\}\}/gu),
+    ).toHaveLength(2);
+    expect(
+      releaseWorkflow.match(
+        /VITE_API_REFERENCE_URL:\s*\$\{\{\s*vars\.DOCS_API_REFERENCE_URL\s*\}\}/gu,
+      ),
+    ).toHaveLength(2);
 
     const securityWorkflow = readFileSync(
       resolve(repoRoot, ".github/workflows/security.yml"),
@@ -212,9 +236,11 @@ describe("Open-source baseline and repository hygiene", () => {
     );
     expect(securityWorkflow).toContain("codeql-pr:");
     expect(securityWorkflow).toContain("security-events: read");
+    expect(securityWorkflow).toContain("${PR_BASE_SHA}..${PR_HEAD_SHA}");
+    expect(securityWorkflow).toContain("zricethezav/gitleaks:v8.24.3@sha256:");
   });
 
-  it("enforces strict SemVer 2.0.0 tags, manifest alignment, and non-empty release notes", () => {
+  it("enforces strict SemVer 2.0.0 core/prerelease tags (without +build), manifest alignment, and non-empty release notes", () => {
     const changelog = `# Changelog
 
 ## [0.1.0] - 2026-12-13
@@ -251,6 +277,7 @@ describe("Open-source baseline and repository hygiene", () => {
       "v0.1.0-rc..1",
       "v0.1.0-01",
       "v0.1.0-",
+      "v0.1.0+build.7",
       "0.1.0",
     ]) {
       expect(

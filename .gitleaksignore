@@ -1,0 +1,20 @@
+# Audited historical false positives from Gitleaks v8.24.3 full-history scan.
+# Every fingerprint below was manually verified as a synthetic test fixture, CI dummy value,
+# or development placeholder (e.g. 0123456789abcdef..., ci_e2e_secret..., DEV_PLACEHOLDER_ENCRYPTION_KEY).
+# Never add real credentials here; rotate and revoke real secrets instead.
+c6ca7ba4604abf842bdf4be3f5ed85f064963d48:.github/workflows/ci.yml:generic-api-key:102
+c6ca7ba4604abf842bdf4be3f5ed85f064963d48:apps/api/src/env.test.ts:generic-api-key:9
+c6ca7ba4604abf842bdf4be3f5ed85f064963d48:apps/api/src/graceful-shutdown.integration.test.ts:generic-api-key:45
+4f8583225eb8f3cf8d89e7e18bbda710854a7031:.github/workflows/ci.yml:generic-api-key:91
+4f8583225eb8f3cf8d89e7e18bbda710854a7031:.github/workflows/ci.yml:generic-api-key:92
+4f8583225eb8f3cf8d89e7e18bbda710854a7031:apps/api/src/graceful-shutdown.integration.test.ts:generic-api-key:46
+4f8583225eb8f3cf8d89e7e18bbda710854a7031:apps/api/src/graceful-shutdown.integration.test.ts:generic-api-key:49
+33e6567672970725fae583717ea7fa9d63da8e25:apps/api/src/modules/jobs/mail-and-alerts.test.ts:generic-api-key:13
+36e7c01b42de1d35990e7d0499636798dcef8f3f:apps/api/src/monitor-job-worker.integration.test.ts:generic-api-key:38
+586f008642143d1ddebe71288c16fdda5b98a630:apps/api/src/env.test.ts:generic-api-key:64
+1d4bc89051b38337afb4ad9463e51cf5673db13d:apps/api/src/app.ts:generic-api-key:35
+1d4bc89051b38337afb4ad9463e51cf5673db13d:apps/api/src/test-utils/harness.ts:generic-api-key:26
+d402205f7dc30bae3f676f3397219bfd54bd46a8:apps/api/src/env.ts:generic-api-key:5
+d402205f7dc30bae3f676f3397219bfd54bd46a8:apps/api/src/env.test.ts:generic-api-key:9
+d402205f7dc30bae3f676f3397219bfd54bd46a8:apps/api/src/env.test.ts:generic-api-key:39
+da81c424c9f552f71f51407aacbbbb3ce58651c1:.env.example:generic-api-key:21

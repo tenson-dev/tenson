@@ -161,5 +161,5 @@ pnpm prod:up
 
 ### 安全扫描与自动发布前置条件
 
-- **安全扫描工作流（`.github/workflows/security.yml`）**：运行依赖漏洞审计（`pnpm audit --audit-level=high`）、Gitleaks 密钥扫描与 CodeQL 静态分析。PR 事件下 CodeQL 仅申请只读权限，推送与定时任务才申请 `security-events: write`。在 GitHub 上接收 CodeQL 告警要求仓库为公开仓库，或在私有仓库启用 GitHub Advanced Security / Code Security。
-- **发布工作流（`.github/workflows/release.yml`）**：推送严格符合 SemVer 2.0.0 的版本标签（如 `v0.1.0`）时锁定同一事件提交 SHA，校验 `package.json` 与 `CHANGELOG.md`，构建多架构 GHCR 镜像、创建 GitHub Release 并部署静态文档站。自动部署 GitHub Pages 要求仓库在 **Settings → Pages** 将发布来源设为 **GitHub Actions**（公开仓库免费可用，私有仓库需 GitHub Pro / Team / Enterprise 套餐）。
+- **安全扫描工作流（`.github/workflows/security.yml`）**：运行依赖漏洞审计（`pnpm audit --audit-level=high`）、固定版本开源 Gitleaks CLI 容器密钥扫描（PR 扫描完整 `base..head` 提交区间且仅需只读 `contents: read`，默认分支与定时任务扫描完整历史，组织仓库无需付费 `GITLEAKS_LICENSE`）与 CodeQL 静态分析。PR 事件下 CodeQL 仅申请只读权限，推送与定时任务才申请 `security-events: write`。在 GitHub 上接收 CodeQL 告警要求仓库为公开仓库，或在私有仓库启用 GitHub Advanced Security / Code Security。
+- **发布工作流（`.github/workflows/release.yml`）**：推送符合 `vMAJOR.MINOR.PATCH[-PRERELEASE]`（SemVer 2.0.0 核心与可选预发布标识，不含 OCI/GHCR 镜像标签不支持的 `+build` 元数据）的版本标签时，全流程锁定同一事件提交 SHA，并在创建 GitHub Release 前再次校验远端标签仍指向该提交（建议在仓库 Rulesets 中为 `v*.*.*` 启用标签防改指/防删除保护）。自动部署 GitHub Pages 要求仓库在 **Settings → Pages** 将发布来源设为 **GitHub Actions**（公开仓库免费可用，私有仓库需 GitHub Pro / Team / Enterprise 套餐）。

@@ -23,7 +23,6 @@ export const siteBasePath = readConfiguredBasePath();
 
 export function withBasePath(path: string, basePath = siteBasePath): string {
   if (!path.startsWith("/") || !basePath) return path;
-  if (path === basePath || path.startsWith(`${basePath}/`)) return path;
   return path === "/" ? `${basePath}/` : `${basePath}${path}`;
 }
 

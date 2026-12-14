@@ -1,6 +1,8 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+// Strict SemVer 2.0.0 core + optional prerelease (without "+build" metadata so Git tags,
+// package.json versions, and OCI/GHCR container tags share a single valid identifier).
 export const STRICT_SEMVER_RE =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?$/u;
 
@@ -27,7 +29,9 @@ function escapeRegExp(value: string): string {
 export function validateReleaseMetadata(input: ReleaseValidationInput): ReleaseValidationResult {
   const { tag, packageVersion, changelog } = input;
   if (!STRICT_RELEASE_TAG_RE.test(tag)) {
-    throw new Error(`Invalid SemVer 2.0.0 release tag: ${tag}`);
+    throw new Error(
+      `Invalid SemVer 2.0.0 release tag (expected vMAJOR.MINOR.PATCH[-PRERELEASE] without +build metadata): ${tag}`,
+    );
   }
 
   const version = tag.slice(1);

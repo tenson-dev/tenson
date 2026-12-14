@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { i18n, prefix } from "@/i18n/config";
+import { i18n, prefix, withBasePath } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { ui } from "@/i18n/ui";
+import { extractRootRelativeMarkdownLinks, prefixMarkdownLinks } from "@/lib/markdown-links";
 import { appName, docsRoute, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
 
 import { docUrls, useDocsSource } from "../support/docs";
@@ -101,5 +102,30 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       new Request(base + "/docs/does-not-exist.md"),
     );
     expect(notFoundRes.status).toBe(404);
+  });
+
+  it("prefixes Markdown AST links safely for colliding base paths, titled links, and inline/fenced code", () => {
+    expect(withBasePath("/docs/getting-started.md", "/docs")).toBe("/docs/docs/getting-started.md");
+    expect(withBasePath("/", "/docs")).toBe("/docs/");
+
+    const sample = [
+      'See [Quick start](/docs/getting-started "Quick start") and inline `[code](/docs/ignored)`.',
+      "",
+      "```md",
+      "[Fenced](/docs/fenced)",
+      "```",
+      "",
+      '[ref]: /docs/deployment "Deploy"',
+    ].join("\n");
+
+    const rewritten = prefixMarkdownLinks(sample, "/docs");
+    expect(rewritten).toContain('[Quick start](/docs/docs/getting-started "Quick start")');
+    expect(rewritten).toContain("`[code](/docs/ignored)`");
+    expect(rewritten).toContain("[Fenced](/docs/fenced)");
+    expect(rewritten).toContain('[ref]: /docs/docs/deployment "Deploy"');
+    expect(extractRootRelativeMarkdownLinks(rewritten)).toEqual([
+      "/docs/docs/getting-started",
+      "/docs/docs/deployment",
+    ]);
   });
 });

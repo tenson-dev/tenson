@@ -7,6 +7,7 @@ import { i18n, prefix } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { ui } from "@/i18n/ui";
 import { normalizeBasePath, withBasePath } from "@/lib/base-path";
+import { extractRootRelativeMarkdownLinks } from "@/lib/markdown-links";
 import { appName, docsRoute, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
 
 import { docUrls, useDocsSource, WEB_ROOT } from "../support/docs";
@@ -17,29 +18,6 @@ const configuredBasePath = normalizeBasePath(process.env.VITE_BASE_PATH);
 
 function readOutput(file: string) {
   return readFileSync(path.join(PUBLIC_OUTPUT_DIR, file), "utf8");
-}
-
-function extractRootRelativeMarkdownLinks(markdown: string): string[] {
-  const links: string[] = [];
-  let fence: string | null = null;
-  for (const line of markdown.split("\n")) {
-    const trimmed = line.trimStart();
-    const fenceMatch = /^(`{3,}|~{3,})/u.exec(trimmed);
-    if (fenceMatch) {
-      const marker = fenceMatch[1]!;
-      if (!fence) {
-        fence = marker[0]!;
-      } else if (marker[0] === fence) {
-        fence = null;
-      }
-      continue;
-    }
-    if (fence) continue;
-    for (const match of line.matchAll(/\]\((\/(?!\/)[^)\s]+)\)/gu)) {
-      if (match[1]) links.push(match[1]);
-    }
-  }
-  return links;
 }
 
 function expectOutputRefResolves(sourceFile: string, ref: string) {

@@ -43,6 +43,7 @@
     "lucide-react": "^1.87.0",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "remark": "^15.0.1",
     "zod": "catalog:"
   },
   "devDependencies": {

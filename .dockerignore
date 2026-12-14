@@ -23,8 +23,11 @@ test-results
 .env.*
 !.env.example
 .scratch
+**/.scratch
 .agents
+**/.agents
 .claude
+**/.claude
 .remember
 **/.remember
 .vercel

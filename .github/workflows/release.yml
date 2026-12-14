@@ -123,6 +123,22 @@ jobs:
           name: release-notes
           path: .
 
+      - name: Verify release tag still points to validated commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+          EXPECTED_COMMIT: ${{ needs.validate-release.outputs.commit }}
+        run: |
+          TAG_REFS=$(git ls-remote "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${RELEASE_TAG}" "refs/tags/${RELEASE_TAG}^{}")
+          PEEL_SHA=$(printf '%s\n' "$TAG_REFS" | awk -v ref="refs/tags/${RELEASE_TAG}^{}" '$2 == ref { print $1; exit }')
+          DIRECT_SHA=$(printf '%s\n' "$TAG_REFS" | awk -v ref="refs/tags/${RELEASE_TAG}" '$2 == ref { print $1; exit }')
+          ACTUAL_COMMIT="${PEEL_SHA:-$DIRECT_SHA}"
+          if [ -z "$ACTUAL_COMMIT" ] || [ "$ACTUAL_COMMIT" != "$EXPECTED_COMMIT" ]; then
+            echo "Release tag ${RELEASE_TAG} resolved to '${ACTUAL_COMMIT:-<missing>}', expected '${EXPECTED_COMMIT}'" >&2
+            exit 1
+          fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
@@ -177,6 +193,8 @@ jobs:
       - name: Verify prerendered docs site with Pages base path
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          VITE_ADMIN_URL: ${{ vars.DOCS_ADMIN_URL }}
+          VITE_API_REFERENCE_URL: ${{ vars.DOCS_API_REFERENCE_URL }}
         run: pnpm --filter web test:build
 
       - name: Upload static docs artifact
