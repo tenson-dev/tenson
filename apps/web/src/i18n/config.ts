@@ -47,8 +47,7 @@ export function prefix(locale: Locale) {
 }
 
 export function localeFromPath(pathname: string) {
-  const normalized = stripBasePath(pathname);
-  const segment = normalized.split("/")[1];
+  const segment = pathname.split("/")[1];
   return i18n.languages.find((locale) => locale === segment) ?? i18n.defaultLanguage;
 }
 

@@ -18,7 +18,7 @@ import { SiteHeader } from "@/components/site-header";
 import { i18n } from "@/i18n/config";
 import { useSite } from "@/i18n/site";
 import { ui } from "@/i18n/ui";
-import { stripBasePath, withBasePath } from "@/lib/base-path";
+import { withBasePath } from "@/lib/base-path";
 
 import appCss from "@/styles/app.css?url";
 
@@ -52,8 +52,7 @@ const fumadocsFramework: Framework = {
   },
   usePathname() {
     return useRouterState({
-      select: (state) =>
-        stripBasePath(((state.isLoading && state.resolvedLocation) || state.location).pathname),
+      select: (state) => ((state.isLoading && state.resolvedLocation) || state.location).pathname,
     });
   },
   useRouter() {

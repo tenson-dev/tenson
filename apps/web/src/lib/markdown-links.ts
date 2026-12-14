@@ -1,6 +1,6 @@
 import { remark } from "remark";
 
-import { siteBasePath, withBasePath } from "@/lib/base-path";
+import { siteBasePath } from "@/lib/base-path";
 
 interface MdastPosition {
   start?: { offset?: number };
@@ -47,19 +47,35 @@ export function extractRootRelativeMarkdownLinks(markdown: string): string[] {
   return links;
 }
 
-function findUnescapedDelimiter(
-  markdown: string,
-  from: number,
-  end: number,
-  target: string,
-): number {
-  for (let i = from; i <= end - target.length; i += 1) {
-    if (markdown[i] === "\\") {
+function findClosingBracketForLabel(markdown: string, openBracket: number, end: number): number {
+  if (markdown[openBracket] !== "[") return -1;
+  let depth = 1;
+  for (let i = openBracket + 1; i < end; i += 1) {
+    const ch = markdown[i];
+    if (ch === "\\") {
       i += 1;
       continue;
     }
-    if (markdown.startsWith(target, i)) {
-      return i;
+    if (ch === "`") {
+      let tickCount = 1;
+      while (i + tickCount < end && markdown[i + tickCount] === "`") {
+        tickCount += 1;
+      }
+      const closing = markdown.indexOf("`".repeat(tickCount), i + tickCount);
+      if (closing !== -1 && closing < end) {
+        i = closing + tickCount - 1;
+        continue;
+      }
+      i += tickCount - 1;
+      continue;
+    }
+    if (ch === "[") {
+      depth += 1;
+    } else if (ch === "]") {
+      depth -= 1;
+      if (depth === 0) {
+        return i;
+      }
     }
   }
   return -1;
@@ -70,19 +86,21 @@ function locateDestinationStart(markdown: string, node: MdastNode, nodeEnd: numb
   if (nodeStart === undefined) return -1;
 
   if (node.type === "link") {
-    const afterChildren = node.children?.at(-1)?.position?.end?.offset ?? nodeStart + 1;
-    const sep = findUnescapedDelimiter(markdown, afterChildren, nodeEnd, "](");
-    return sep === -1 ? -1 : sep + 2;
+    const closeBracket = findClosingBracketForLabel(markdown, nodeStart, nodeEnd);
+    return closeBracket !== -1 && markdown[closeBracket + 1] === "(" ? closeBracket + 2 : -1;
   }
 
   if (node.type === "image") {
-    const sep = findUnescapedDelimiter(markdown, nodeStart + 2, nodeEnd, "](");
-    return sep === -1 ? -1 : sep + 2;
+    const closeBracket =
+      markdown[nodeStart] === "!"
+        ? findClosingBracketForLabel(markdown, nodeStart + 1, nodeEnd)
+        : -1;
+    return closeBracket !== -1 && markdown[closeBracket + 1] === "(" ? closeBracket + 2 : -1;
   }
 
   if (node.type === "definition") {
-    const sep = findUnescapedDelimiter(markdown, nodeStart + 1, nodeEnd, "]:");
-    return sep === -1 ? -1 : sep + 2;
+    const closeBracket = findClosingBracketForLabel(markdown, nodeStart, nodeEnd);
+    return closeBracket !== -1 && markdown[closeBracket + 1] === ":" ? closeBracket + 2 : -1;
   }
 
   return -1;
@@ -160,21 +178,13 @@ export function prefixMarkdownLinks(markdown: string, basePath = siteBasePath): 
     const span = locateDestinationSpan(markdown, node);
     if (!span) return;
 
-    const rawDest = markdown.slice(span.start, span.end);
-    if (rawDest.startsWith("/")) {
-      edits.push({
-        start: span.start,
-        end: rawDest === "/" ? span.end : span.start,
-        replacement: rawDest === "/" ? withBasePath("/", basePath) : basePath,
-      });
-    } else {
-      // Destination begins with an entity/escape representing `/` (e.g. `&#47;docs`).
-      edits.push({
-        start: span.start,
-        end: span.end,
-        replacement: withBasePath(node.url, basePath),
-      });
-    }
+    // Insert basePath directly before the raw destination span so entity-encoded characters
+    // (such as `&#47;`, `&#41;`, `&#32;`, `&amp;`), backslash escapes, titles, and alt text remain intact.
+    edits.push({
+      start: span.start,
+      end: span.start,
+      replacement: basePath,
+    });
   });
 
   if (edits.length === 0) return markdown;
