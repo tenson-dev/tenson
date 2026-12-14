@@ -617,6 +617,22 @@ describe("User soft-delete archival and Department reference pre-checks", () => 
       createdByArchived: true,
     });
 
+    // Archived User is also marked banned=true (so pre-soft-delete replicas reject sign-in during rolling
+    // upgrade) and blocked at the PostgreSQL trigger layer from receiving any new Session rows.
+    const archivedRow = await harness.pool.query<{ deleted_at: Date | null; banned: boolean }>(
+      `SELECT deleted_at, banned FROM sys_users WHERE id = $1`,
+      [firstUser.id],
+    );
+    expect(archivedRow.rows[0]?.deleted_at).toBeInstanceOf(Date);
+    expect(archivedRow.rows[0]?.banned).toBe(true);
+    await expect(
+      harness.pool.query(
+        `INSERT INTO sys_sessions (id, token_hash, user_id, expires_at)
+         VALUES ('sess-archived-blocked', 'hash-archived-blocked', $1, now() + interval '1 day')`,
+        [firstUser.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
     // IP keyword search on inet columns works cleanly in both login logs & online monitor.
     const loginLogsIpRes = await admin.request("/api/logs/login?keyword=192");
     expect(loginLogsIpRes.status).toBe(200);

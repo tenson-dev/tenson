@@ -138,7 +138,7 @@ BEGIN
   IF new_val IS NOT NULL AND NOT (
     pg_input_is_valid(new_val, 'inet')
     OR (
-      new_val ~ '^[^%]+%[A-Za-z0-9._-]+$'
+      new_val ~ '^[^%]+%[A-Za-z0-9.:_-]+$'
       AND pg_input_is_valid(split_part(new_val, '%', 1), 'inet')
       AND family(split_part(new_val, '%', 1)::inet) = 6
     )
@@ -150,4 +150,27 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 CREATE OR REPLACE TRIGGER "sys_login_logs_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_login_logs" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip');--> statement-breakpoint
-CREATE OR REPLACE TRIGGER "sys_sessions_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip_address');
+CREATE OR REPLACE TRIGGER "sys_sessions_validate_ip_trg" BEFORE INSERT OR UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.validate_inet_ip_text('ip_address');--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.prevent_archived_user_session()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.sys_users
+    WHERE id = NEW.user_id AND deleted_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'cannot issue or retain session for archived user: "%"', NEW.user_id
+      USING ERRCODE = '23514';
+  END IF;
+  IF NEW.impersonated_by IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.sys_users
+    WHERE id = NEW.impersonated_by AND deleted_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'cannot issue or retain impersonation session for archived operator: "%"', NEW.impersonated_by
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;--> statement-breakpoint
+CREATE OR REPLACE TRIGGER "sys_sessions_block_archived_user_trg" BEFORE INSERT OR UPDATE ON "sys_sessions" FOR EACH ROW EXECUTE FUNCTION public.prevent_archived_user_session();

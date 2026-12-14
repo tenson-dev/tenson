@@ -19,6 +19,8 @@ export {
   DEFAULT_DB_POOL_MAX,
   DEFAULT_DB_STATEMENT_TIMEOUT_MS,
   DEFAULT_SLOW_QUERY_SQL_MAX_LENGTH,
+  parseDbBooleanEnv,
+  parseDbSslEnv,
   resolveDbConnectionTls,
   resolveDbSslConfig,
   type ResolvedDbConnectionTls,

@@ -396,7 +396,9 @@ export function createUserService(
           const archivedAt = new Date();
           const [archived] = await tx
             .update(schema.sysUsers)
-            .set({ deletedAt: archivedAt, updatedAt: archivedAt })
+            // Also set `banned = true` so pre-soft-delete replicas running during a rolling
+            // upgrade immediately reject sign-in and session validation for archived Users.
+            .set({ deletedAt: archivedAt, banned: true, updatedAt: archivedAt })
             .where(
               withDataScope(
                 USER_DATA_SCOPE_COLS,

@@ -67,7 +67,52 @@ const CHAIN_TRANSACTION_RE = /^(?:commit|end|rollback|abort)\b.*\band\s+chain\b/
 const END_TRANSACTION_RE =
   /^(?:commit|end|abort)\b|^rollback\b(?!\s+(?:work\s+|transaction\s+)?to\b)/iu;
 const NON_TRANSACTIONAL_STATEMENT_RE =
-  /^(?:create\s+(?:unique\s+)?index|drop\s+index|reindex)\s+concurrently\b|^(?:vacuum|discard|create\s+database|drop\s+database|alter\s+system|prepare\s+transaction|commit\s+prepared|rollback\s+prepared|set\s+(?!local\b)|reset\b)\b/iu;
+  /^(?:create\s+(?:unique\s+)?index\s+concurrently|drop\s+index\s+concurrently)\b|^reindex\b[\s\S]*\bconcurrently\b|^(?:vacuum|discard|create\s+database|drop\s+database|create\s+tablespace|drop\s+tablespace|create\s+subscription|drop\s+subscription|alter\s+system|prepare\s+transaction|commit\s+prepared|rollback\s+prepared|set\s+(?!local\b)|reset\b)\b/iu;
+
+const TRUTHY_BOOL_ENV_VALUES = new Set(["true", "1", "yes", "y", "on", "enabled"]);
+const FALSY_BOOL_ENV_VALUES = new Set(["false", "0", "no", "n", "off", "disabled"]);
+
+/**
+ * Parses an optional boolean environment variable using the exact same vocabulary as
+ * Zod v4 `z.stringbool()` (`true`/`1`/`yes`/`y`/`on`/`enabled`, `false`/`0`/`no`/`n`/`off`/`disabled`),
+ * failing fast on unrecognized values so API, Worker, and standalone migration CLI share one contract.
+ */
+export function parseDbBooleanEnv(
+  raw: string | undefined,
+  envName = "DB_SSL_REJECT_UNAUTHORIZED",
+): boolean | undefined {
+  const value = raw?.trim().toLowerCase();
+  if (!value) return undefined;
+  if (TRUTHY_BOOL_ENV_VALUES.has(value)) return true;
+  if (FALSY_BOOL_ENV_VALUES.has(value)) return false;
+  throw new Error(
+    `Invalid ${envName} "${raw}": expected a boolean value (true/false, 1/0, yes/no, on/off)`,
+  );
+}
+
+/**
+ * Parses `DB_SSL_MODE`, `DB_SSL_CA`, and `DB_SSL_REJECT_UNAUTHORIZED` using one shared contract
+ * across API, Worker, and the standalone migration CLI.
+ */
+export function parseDbSslEnv(env: Readonly<Record<string, string | undefined>>): DbSslOptions {
+  const rawMode = env.DB_SSL_MODE?.trim();
+  let mode: DbSslMode | undefined;
+  if (rawMode) {
+    if (rawMode === "disable" || rawMode === "require" || rawMode === "verify-full") {
+      mode = rawMode;
+    } else {
+      throw new Error(
+        `Invalid DB_SSL_MODE "${env.DB_SSL_MODE}": expected "disable", "require", or "verify-full"`,
+      );
+    }
+  }
+  const ca = env.DB_SSL_CA?.trim() || undefined;
+  const rejectUnauthorized = parseDbBooleanEnv(
+    env.DB_SSL_REJECT_UNAUTHORIZED,
+    "DB_SSL_REJECT_UNAUTHORIZED",
+  );
+  return { mode, ca, rejectUnauthorized };
+}
 
 interface ClientTimeoutState {
   pending: Promise<void>;
@@ -826,23 +871,27 @@ function extractSqlKeywordStream(sql: string): string {
   return out.trim();
 }
 
+interface BatchSplicePoint {
+  readonly afterStatementIndex: number;
+  readonly offset: number;
+}
+
 type TransactionSqlPlan =
-  | { readonly kind: "noop" }
+  | { readonly kind: "passthrough" }
   | { readonly kind: "begin-single" }
+  | { readonly kind: "chain-single" }
   | {
-      readonly kind: "begin-batch";
-      readonly firstStatementEnd: number;
-      readonly endsTransaction: boolean;
-      readonly chainsTransaction: boolean;
+      readonly kind: "tx-batch";
+      readonly splicePoints: readonly BatchSplicePoint[];
+      readonly needsTrailingSetLocal: boolean;
+      readonly endsInIdle: boolean;
     }
-  | { readonly kind: "end"; readonly chainsTransaction: boolean }
-  | { readonly kind: "non-transactional" }
   | { readonly kind: "autocommit" };
 
-function analyzeSqlForTransaction(sql: string): TransactionSqlPlan {
+function analyzeSqlForTransaction(sql: string, currentlyInTx: boolean): TransactionSqlPlan {
   const statements = splitTopLevelSqlStatements(sql);
   if (statements.length === 0) {
-    return { kind: "noop" };
+    return { kind: "passthrough" };
   }
   const keywordStatements = statements
     .map((stmt) => ({
@@ -851,36 +900,75 @@ function analyzeSqlForTransaction(sql: string): TransactionSqlPlan {
     }))
     .filter((stmt) => stmt.keywords.length > 0);
   if (keywordStatements.length === 0) {
-    return { kind: "noop" };
+    return { kind: "passthrough" };
   }
 
-  const first = keywordStatements[0]!;
-  const last = keywordStatements.at(-1)!;
-  const lastChains = CHAIN_TRANSACTION_RE.test(last.keywords);
-  const lastEnds = END_TRANSACTION_RE.test(last.keywords) && !lastChains;
+  const isBegin = (kw: string) => BEGIN_STATEMENT_RE.test(kw);
+  const isChainEnd = (kw: string) => CHAIN_TRANSACTION_RE.test(kw);
+  const isPlainEnd = (kw: string) => END_TRANSACTION_RE.test(kw) && !isChainEnd(kw);
+  const hasTxControl = keywordStatements.some(
+    (stmt) => isBegin(stmt.keywords) || isChainEnd(stmt.keywords) || isPlainEnd(stmt.keywords),
+  );
 
-  if (BEGIN_STATEMENT_RE.test(first.keywords)) {
-    if (keywordStatements.length === 1) {
-      return { kind: "begin-single" };
+  if (!hasTxControl) {
+    if (
+      currentlyInTx ||
+      keywordStatements.some((stmt) => NON_TRANSACTIONAL_STATEMENT_RE.test(stmt.keywords))
+    ) {
+      return { kind: "passthrough" };
     }
-    return {
-      kind: "begin-batch",
-      firstStatementEnd: first.end,
-      endsTransaction: lastEnds,
-      chainsTransaction: lastChains,
-    };
+    return { kind: "autocommit" };
   }
-  if (
-    END_TRANSACTION_RE.test(first.keywords) ||
-    END_TRANSACTION_RE.test(last.keywords) ||
-    lastChains
-  ) {
-    return { kind: "end", chainsTransaction: lastChains };
+
+  if (keywordStatements.length === 1) {
+    const only = keywordStatements[0]!;
+    if (isBegin(only.keywords)) {
+      return currentlyInTx ? { kind: "passthrough" } : { kind: "begin-single" };
+    }
+    if (isChainEnd(only.keywords)) {
+      return { kind: "chain-single" };
+    }
+    return { kind: "passthrough" };
   }
-  if (keywordStatements.some((stmt) => NON_TRANSACTIONAL_STATEMENT_RE.test(stmt.keywords))) {
-    return { kind: "non-transactional" };
+
+  const splicePoints: BatchSplicePoint[] = [];
+  let needsTrailingSetLocal = false;
+  let txActive = currentlyInTx;
+
+  for (let i = 0; i < keywordStatements.length; i += 1) {
+    const stmt = keywordStatements[i]!;
+    const hasFollowing = i < keywordStatements.length - 1;
+    if (isBegin(stmt.keywords)) {
+      if (!txActive) {
+        txActive = true;
+        if (hasFollowing) {
+          splicePoints.push({ afterStatementIndex: i, offset: stmt.end });
+        } else {
+          needsTrailingSetLocal = true;
+        }
+      }
+      continue;
+    }
+    if (isChainEnd(stmt.keywords)) {
+      txActive = true;
+      if (hasFollowing) {
+        splicePoints.push({ afterStatementIndex: i, offset: stmt.end });
+      } else {
+        needsTrailingSetLocal = true;
+      }
+      continue;
+    }
+    if (isPlainEnd(stmt.keywords)) {
+      txActive = false;
+    }
   }
-  return { kind: "autocommit" };
+
+  return {
+    kind: "tx-batch",
+    splicePoints,
+    needsTrailingSetLocal,
+    endsInIdle: !txActive,
+  };
 }
 
 function buildSetLocalTimeoutsSql(timeouts: SessionTimeoutSettings): string {
@@ -893,26 +981,52 @@ function buildSetLocalTimeoutsSql(timeouts: SessionTimeoutSettings): string {
 
 const INJECTED_SET_LOCAL_COUNT = 3;
 
-function spliceSetLocalIntoBeginBatch(
+function spliceSetLocalIntoTxBatch(
   sql: string,
-  firstStatementEnd: number,
+  splicePoints: readonly BatchSplicePoint[],
   setLocalSql: string,
 ): string {
-  const afterSemicolon = sql[firstStatementEnd] === ";" ? firstStatementEnd + 1 : firstStatementEnd;
-  return `${sql.slice(0, firstStatementEnd)}; ${setLocalSql}; ${sql.slice(afterSemicolon)}`;
+  if (splicePoints.length === 0) {
+    return sql;
+  }
+  let rewritten = sql;
+  for (let i = splicePoints.length - 1; i >= 0; i -= 1) {
+    const point = splicePoints[i]!;
+    const afterSemicolon = rewritten[point.offset] === ";" ? point.offset + 1 : point.offset;
+    rewritten = `${rewritten.slice(0, point.offset)}; ${setLocalSql}; ${rewritten.slice(afterSemicolon)}`;
+  }
+  return rewritten;
 }
 
-function stripInjectedSetResults(result: unknown): unknown {
-  if (!Array.isArray(result) || result.length <= INJECTED_SET_LOCAL_COUNT) {
+function stripInjectedSetResults(
+  result: unknown,
+  splicePoints: readonly BatchSplicePoint[],
+): unknown {
+  if (splicePoints.length === 0 || !Array.isArray(result)) {
     return result;
   }
-  const injectedAreSets = result
-    .slice(1, 1 + INJECTED_SET_LOCAL_COUNT)
-    .every((entry) => Boolean(entry) && (entry as { command?: unknown }).command === "SET");
-  if (!injectedAreSets) {
-    return result;
+  const splicedAfter = new Set(splicePoints.map((point) => point.afterStatementIndex));
+  const filtered: unknown[] = [];
+  let originalIndex = 0;
+  let resultIndex = 0;
+  while (resultIndex < result.length) {
+    filtered.push(result[resultIndex]);
+    resultIndex += 1;
+    if (splicedAfter.has(originalIndex)) {
+      const injectedSlice = result.slice(resultIndex, resultIndex + INJECTED_SET_LOCAL_COUNT);
+      const allSets =
+        injectedSlice.length === INJECTED_SET_LOCAL_COUNT &&
+        injectedSlice.every(
+          (entry) => Boolean(entry) && (entry as { command?: unknown }).command === "SET",
+        );
+      if (!allSets) {
+        return result;
+      }
+      resultIndex += INJECTED_SET_LOCAL_COUNT;
+    }
+    originalIndex += 1;
   }
-  return [result[0], ...result.slice(1 + INJECTED_SET_LOCAL_COUNT)];
+  return filtered;
 }
 
 function rewriteQueryArgsSql(queryArgs: unknown[], rewrittenSql: string): unknown[] {
@@ -988,22 +1102,14 @@ function attachClientTransactionTimeouts(
 
   const executeQuery = async (queryArgs: unknown[]): Promise<unknown> => {
     const sqlText = extractRawSqlText(queryArgs[0]);
-    const plan = sqlText !== null ? analyzeSqlForTransaction(sqlText) : null;
     const inTransaction = isClientInTransaction(client);
+    const plan = sqlText !== null ? analyzeSqlForTransaction(sqlText, inTransaction) : null;
 
-    if (inTransaction) {
-      const result = await (rawQuery(...queryArgs) as Promise<unknown>);
-      if (
-        (plan?.kind === "end" || plan?.kind === "begin-batch") &&
-        plan.chainsTransaction &&
-        getClientTransactionStatus(client) === "T"
-      ) {
-        await (rawQuery(setLocalSql) as Promise<unknown>);
-      }
-      return result;
+    if (plan === null || plan.kind === "passthrough") {
+      return await (rawQuery(...queryArgs) as Promise<unknown>);
     }
 
-    if (plan?.kind === "begin-single") {
+    if (plan.kind === "begin-single") {
       const beginResult = await (rawQuery(...queryArgs) as Promise<unknown>);
       if (getClientTransactionStatus(client) === "T") {
         try {
@@ -1016,35 +1122,30 @@ function attachClientTransactionTimeouts(
       return beginResult;
     }
 
-    if (plan?.kind === "begin-batch" && sqlText !== null) {
-      const rewrittenSql = spliceSetLocalIntoBeginBatch(
-        sqlText,
-        plan.firstStatementEnd,
-        setLocalSql,
-      );
+    if (plan.kind === "chain-single") {
+      const chainResult = await (rawQuery(...queryArgs) as Promise<unknown>);
+      if (getClientTransactionStatus(client) === "T") {
+        await (rawQuery(setLocalSql) as Promise<unknown>);
+      }
+      return chainResult;
+    }
+
+    if (plan.kind === "tx-batch" && sqlText !== null) {
+      const rewrittenSql = spliceSetLocalIntoTxBatch(sqlText, plan.splicePoints, setLocalSql);
+      const effectiveArgs =
+        rewrittenSql === sqlText ? queryArgs : rewriteQueryArgsSql(queryArgs, rewrittenSql);
       try {
-        const batchResult = await (rawQuery(
-          ...rewriteQueryArgsSql(queryArgs, rewrittenSql),
-        ) as Promise<unknown>);
-        if (plan.chainsTransaction && getClientTransactionStatus(client) === "T") {
+        const batchResult = await (rawQuery(...effectiveArgs) as Promise<unknown>);
+        if (plan.needsTrailingSetLocal && getClientTransactionStatus(client) === "T") {
           await (rawQuery(setLocalSql) as Promise<unknown>);
         }
-        return stripInjectedSetResults(batchResult);
+        return stripInjectedSetResults(batchResult, plan.splicePoints);
       } catch (error) {
-        if (plan.endsTransaction) {
+        if (plan.endsInIdle) {
           await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
         }
         throw error;
       }
-    }
-
-    if (
-      plan === null ||
-      plan.kind === "noop" ||
-      plan.kind === "end" ||
-      plan.kind === "non-transactional"
-    ) {
-      return await (rawQuery(...queryArgs) as Promise<unknown>);
     }
 
     // Wrap standalone autocommit statements in a transaction-local `SET LOCAL` block so
@@ -1068,10 +1169,10 @@ function attachClientTransactionTimeouts(
     queryArgs: unknown[],
   ): Promise<void> => {
     const sqlText = extractRawSqlText(submittable);
-    const plan = sqlText !== null ? analyzeSqlForTransaction(sqlText) : null;
     const inTransaction = isClientInTransaction(client);
-    const shouldWrapAutocommit = !inTransaction && plan !== null && plan.kind === "autocommit";
-    const isBeginBatch = !inTransaction && plan?.kind === "begin-batch" && sqlText !== null;
+    const plan = sqlText !== null ? analyzeSqlForTransaction(sqlText, inTransaction) : null;
+    const shouldWrapAutocommit = plan?.kind === "autocommit";
+    const isTxBatch = plan?.kind === "tx-batch" && sqlText !== null;
     const trailingCb = extractTrailingCallback(queryArgs);
 
     if (shouldWrapAutocommit) {
@@ -1089,10 +1190,10 @@ function attachClientTransactionTimeouts(
     }
 
     const originalText = submittable.text;
-    if (isBeginBatch && typeof submittable.text === "string") {
-      submittable.text = spliceSetLocalIntoBeginBatch(
+    if (isTxBatch && plan.splicePoints.length > 0 && typeof submittable.text === "string") {
+      submittable.text = spliceSetLocalIntoTxBatch(
         submittable.text,
-        plan.firstStatementEnd,
+        plan.splicePoints,
         setLocalSql,
       );
     }
@@ -1106,26 +1207,24 @@ function attachClientTransactionTimeouts(
         | { readonly ok: true; readonly con: unknown }
         | { readonly ok: false; readonly err: Error; readonly con: unknown },
     ): Promise<void> => {
-      if (isBeginBatch && typeof originalText === "string") {
+      if (isTxBatch && typeof originalText === "string") {
         submittable.text = originalText;
       }
 
       if (outcome.ok) {
-        if (isBeginBatch && submittable._results !== undefined) {
-          submittable._results = stripInjectedSetResults(submittable._results);
+        if (isTxBatch && submittable._results !== undefined) {
+          submittable._results = stripInjectedSetResults(submittable._results, plan.splicePoints);
         }
         if (
-          (!inTransaction &&
-            plan?.kind === "begin-single" &&
-            getClientTransactionStatus(client) === "T") ||
-          ((plan?.kind === "end" || plan?.kind === "begin-batch") &&
-            plan.chainsTransaction &&
-            getClientTransactionStatus(client) === "T")
+          (plan?.kind === "begin-single" ||
+            plan?.kind === "chain-single" ||
+            (isTxBatch && plan.needsTrailingSetLocal)) &&
+          getClientTransactionStatus(client) === "T"
         ) {
           try {
             await (rawQuery(setLocalSql) as Promise<unknown>);
           } catch (error) {
-            if (!inTransaction) {
+            if (plan?.kind === "begin-single") {
               await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
             }
             if (canInterceptHooks) {
@@ -1165,7 +1264,7 @@ function attachClientTransactionTimeouts(
         return;
       }
 
-      if (isBeginBatch && plan.endsTransaction) {
+      if (isTxBatch && plan.endsInIdle) {
         await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);
       } else if (shouldWrapAutocommit) {
         await Promise.resolve(rawQuery("ROLLBACK")).catch(() => undefined);

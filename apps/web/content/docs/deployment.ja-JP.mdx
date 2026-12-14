@@ -73,7 +73,11 @@ server {
 Compose の移行サービスを使用します。
 
 ```bash
+# 新規構築または単一段階リリース（既定 DB_MIGRATION_PHASE=all）
 docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+
+# 既存 0024 → 0029 の無停止 2 段階ローリング移行（先に expand、切替後に contract）
+DB_MIGRATION_PHASE=expand docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 ```
 
 独自のオーケストレーターでは API イメージのコマンドを上書きします。
@@ -108,9 +112,18 @@ API を起動し、ログイン画面で既存の管理者のメールアドレ�
 
 マイグレーション `0025`〜`0029` は標準的な **Expand / Contract 2 段階オンライン移行**を採用し、**User** の退職アーカイブ（`sys_users.deleted_at`）、非ブロッキングな外部キー／複合／アクティブ一意インデックス、恒久的な互換演算子やテーブル再構築を伴わない統一 `text` IP 列型（3 テーブルとも `pg_relation_filenode` 不変）、`CREATE OR REPLACE TRIGGER` による書き込み時 IP 検証、短い `SET LOCAL lock_timeout` 再試行、`sys_export_biz_types` 登録テーブルによる外部キーを導入します。
 
-1. **事前データ確認 → Expand 段階（`DB_MIGRATION_PHASE=expand` で `0025 → 0028` を適用）**：旧 API レプリカの稼働中は `sys_audit_logs.ip` を `inet` のまま維持し（旧版 `host(ip)` 検索を継続可能）、`sys_login_logs.ip` と `sys_sessions.ip_address` も再構築せず `text` を維持（旧版 `ILIKE`・**Session** 検証を継続可能）します。`validate_inet_ip_text` は標準 `inet` に加え信頼済みプロキシ由来の RFC 4007 IPv6 zone 表記（`fe80::1%eth0`）も許容します。
-2. **新 API・Worker へのローリング更新**：新 API は IPv6 zone を正規化し、`sys_audit_logs.ip` の `inet`（`0028`）と `text`（`0029`）の両方で同一動作します。全レプリカ更新後に退職アーカイブ運用を開始してください。
-3. **Contract 段階（既定 `migrate` または `DB_MIGRATION_PHASE=contract` で `0029` を適用）**：`ip_text` 列追加 → 同期トリガー → 5,000 件単位のコミット付きバックフィル → サブミリ秒のメタデータ列切替により、`sys_audit_logs.ip` をテーブル再構築なしで `text` へ統一します。新規環境は既定の `migrate` 1 回で `0000 → 0029` を完了します。
+1. **事前データ確認 → Expand 段階（`DB_MIGRATION_PHASE=expand` で `0025 → 0028` を適用）**：旧 API レプリカの稼働中は `sys_audit_logs.ip` を `inet` のまま維持し（旧版 `host(ip)` 検索を継続可能）、`sys_login_logs.ip` と `sys_sessions.ip_address` も再構築せず `text` を維持（旧版 `ILIKE`・**Session** 検証を継続可能）します。`validate_inet_ip_text` は標準 `inet` に加え信頼済みプロキシ由来の RFC 4007 IPv6 zone 表記（`fe80::1%eth0`、`fe80::1%eth0:1`）も許容し、`sys_sessions_block_archived_user_trg` はアーカイブ済み **User** に対する **Session** の発行・保持をデータベース層で阻止します。
+2. **新 API・Worker へのローリング更新**：新 API は IPv6 zone を正規化し、**Audit Log** キーワード検索で `/32`・`/128` のフルマスク表記を揃えることで `0028`（`inet`）と `0029`（`text`）で同一の検索結果を返します。また **User** アーカイブ時に `deleted_at` と `banned = true` を同時に設定するため、混在稼働中の旧認証レプリカでもアーカイブ済み **User** に有効な **Session** を発行しません。
+3. **Contract 段階（`DB_MIGRATION_PHASE=contract` で `0029` を適用）**：全旧レプリカの終了後に実行し、`ip_text` 列追加 → 同期トリガー → 5,000 件単位のコミット付きバックフィル → サブミリ秒のメタデータ列切替により、`sys_audit_logs.ip` をテーブル再構築なしで `text` へ統一します。新規環境は既定の `migrate` 1 回で `0000 → 0029` を完了します。
+
+```bash
+# 1. Expand（0028 で停止し旧レプリカの稼働を維持）
+DB_MIGRATION_PHASE=expand docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+# 2. 新 API / Admin / Caddy へローリング更新し旧レプリカを完全終了
+pnpm prod:up
+# 3. Contract（オンライン分批 0029 で sys_audit_logs.ip を text に統一）
+DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+```
 
 `migrate` 実行前に次の前提を読み取り専用 SQL で確認してください（マイグレーターは業務データを自動変更・NULL 化せず、違反時は中断します）：
 
@@ -132,12 +145,15 @@ API を起動し、ログイン画面で既存の管理者のメールアドレ�
 
 全体の言語とタイムゾーンは **システム設定 → 基本設定** で変更します。`APP_DEFAULT_LOCALE` と `APP_DEFAULT_TIMEZONE` は廃止されました。空のデータベースでは `zh-CN` と `Asia/Shanghai` が初期値です。変更は[個人設定の解決](/ja-JP/docs/auth-and-sessions#個人設定)、バックグラウンド処理、アラートにすぐ反映されます。Cron は UTC で動作します。
 
-構成を検証して移行し、サービスを起動します。
+構成を検証して移行し、サービスを起動します（既存 `0024` からの無停止移行では事前に `DB_MIGRATION_PHASE=expand`、旧レプリカ終了後に `DB_MIGRATION_PHASE=contract` を指定します）。
 
 ```bash
 pnpm prod:config
+# 新規環境は 0000 → 0029 を一括実行。既存 0024 ローリング移行では DB_MIGRATION_PHASE=expand を付与
 docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 pnpm prod:up
+# 既存 0024 ローリング移行で全旧レプリカ終了後に Contract（0029）を実行：
+# DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### 正常終了

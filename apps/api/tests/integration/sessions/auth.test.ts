@@ -386,6 +386,7 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
 
     for (const [forwarded, expectedIp] of [
       ["fe80::1%eth0, 127.0.0.1", "fe80::1"],
+      ["fe80::1%eth0:1, 127.0.0.1", "fe80::1"],
       ["2001:db8::3, 127.0.0.1", "2001:db8::3"],
     ] as const) {
       const response = await harness.app.request("/api/auth/sign-in", {

@@ -11,6 +11,7 @@ import {
   ltree,
   matchesKeyword,
   migrateDatabase,
+  parseDbSslEnv,
   resolveDbConnectionTls,
   schema,
   seedRbacCore,
@@ -531,7 +532,17 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
           expect(countAfter.rows[0]?.cnt).toBe("0");
         }
 
-        // COMMIT AND CHAIN starts a new transaction immediately, reapplies SET LOCAL timeouts, and rolls back cleanly.
+        // Mid-batch BEGIN (`SELECT 1; BEGIN; INSERT ...`) must preserve the explicit transaction
+        // so a subsequent ROLLBACK undoes the insert (matching native pg.Pool).
+        await txClient.query("SELECT 1; BEGIN; INSERT INTO review_rollback VALUES (99)");
+        await txClient.query("ROLLBACK");
+        const afterMidBatchBegin = await txClient.query<{ cnt: string }>(
+          "SELECT count(*)::text AS cnt FROM review_rollback",
+        );
+        expect(afterMidBatchBegin.rows[0]?.cnt).toBe("0");
+
+        // COMMIT AND CHAIN followed by statements in the SAME batch must enforce statement_timeout
+        // inside the chained transaction AND on subsequent statements.
         await txClient.query("BEGIN");
         await txClient.query("INSERT INTO review_rollback VALUES (10)");
         await txClient.query("COMMIT AND CHAIN");
@@ -546,6 +557,31 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
         );
         expect(afterChain.rows).toEqual([{ id: 10 }]);
         await txClient.query("TRUNCATE review_rollback");
+
+        await txClient.query("BEGIN");
+        await expect(
+          txClient.query(
+            "COMMIT AND CHAIN; SELECT current_setting('statement_timeout') AS st, pg_sleep(0.23)",
+          ),
+        ).rejects.toMatchObject({ code: "57014" });
+        await txClient.query("ROLLBACK");
+
+        await txClient.query("BEGIN");
+        const chainedBatchOk = (await txClient.query(
+          "COMMIT AND CHAIN; SELECT current_setting('statement_timeout') AS st",
+        )) as unknown as Array<{ command: string; rows: Array<{ st?: string }> }>;
+        expect(chainedBatchOk.map((entry) => entry.command)).toEqual(["COMMIT", "SELECT"]);
+        expect(chainedBatchOk[1]?.rows).toEqual([{ st: "80ms" }]);
+        const nextInChainedTx = await txClient.query<{ st: string }>(
+          "SELECT current_setting('statement_timeout') AS st",
+        );
+        expect(nextInChainedTx.rows).toEqual([{ st: "80ms" }]);
+        await txClient.query("ROLLBACK");
+
+        // Non-transactional REINDEX INDEX CONCURRENTLY must execute outside a transaction block (no 25001).
+        await txClient.query("CREATE TABLE IF NOT EXISTS review_reindex_tbl (id int PRIMARY KEY)");
+        await txClient.query("REINDEX INDEX CONCURRENTLY review_reindex_tbl_pkey");
+        await txClient.query("DROP TABLE review_reindex_tbl");
 
         // String literals mentioning 'create index concurrently' must NOT bypass statement_timeout.
         await expect(
@@ -689,5 +725,21 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
         rejectUnauthorized: false,
       }),
     ).toThrow(/Conflicting database TLS configuration/i);
+
+    // 3. Shared TLS env parsing accepts Zod stringbool vocabulary (yes/no/on/off/1/0/true/false)
+    // and rejects invalid values across API, Worker, and standalone migration CLI.
+    expect(parseDbSslEnv({ DB_SSL_MODE: "require", DB_SSL_REJECT_UNAUTHORIZED: "yes" })).toEqual({
+      mode: "require",
+      ca: undefined,
+      rejectUnauthorized: true,
+    });
+    expect(parseDbSslEnv({ DB_SSL_MODE: "require", DB_SSL_REJECT_UNAUTHORIZED: "off" })).toEqual({
+      mode: "require",
+      ca: undefined,
+      rejectUnauthorized: false,
+    });
+    expect(() =>
+      parseDbSslEnv({ DB_SSL_MODE: "require", DB_SSL_REJECT_UNAUTHORIZED: "maybe" }),
+    ).toThrow(/Invalid DB_SSL_REJECT_UNAUTHORIZED/i);
   });
 });

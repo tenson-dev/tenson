@@ -814,21 +814,43 @@ describe("@workspace/db standalone production migration CLI", () => {
       );
       expect(legacyAuditAfterExpand.rows).toEqual([{ ip: "192.168.42.6" }]);
 
-      // 2. New API Audit Log ip::text search ALSO succeeds against inet.
-      const newAuditAfterExpand = await pool.query<{ ip: string }>(
-        `SELECT ip::text AS ip FROM sys_audit_logs WHERE ip::text ILIKE '%192.0.2.61/24%'`,
+      // 2. New API Audit Log full-mask-normalized search returns identical results on 0028 (inet) and 0029 (text).
+      const normalizedAuditExpr = `CASE WHEN ip::text LIKE '%:%' THEN regexp_replace(ip::text, '/128$', '') ELSE regexp_replace(ip::text, '/32$', '') END`;
+      const newAuditCidrExpand = await pool.query<{ ip: string }>(
+        `SELECT ip::text AS ip FROM sys_audit_logs WHERE ${normalizedAuditExpr} ILIKE '%192.0.2.61/24%'`,
       );
-      expect(newAuditAfterExpand.rows).toEqual([{ ip: "192.0.2.61/24" }]);
+      expect(newAuditCidrExpand.rows).toEqual([{ ip: "192.0.2.61/24" }]);
+      const newAuditSlash32Expand = await pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM sys_audit_logs WHERE ${normalizedAuditExpr} ILIKE '%/32%'`,
+      );
+      expect(newAuditSlash32Expand.rows[0]?.count).toBe("0");
 
-      // 3. Old replicas forwarding RFC 4007 IPv6 zone IDs (fe80::1%eth0) continue to write Session + Login Log cleanly.
+      // 3. Old replicas forwarding RFC 4007 IPv6 zone IDs (including colon-containing alias fe80::1%eth0:1)
+      // continue to write Session + Login Log cleanly.
       await pool.query(
         `INSERT INTO sys_login_logs (username, user_id, status, ip)
-         VALUES ('ip_user', 'u-ip-check', 'success', 'fe80::1%eth0')`,
+         VALUES
+           ('ip_user', 'u-ip-check', 'success', 'fe80::1%eth0'),
+           ('ip_user', 'u-ip-check', 'success', 'fe80::1%eth0:1')`,
       );
       await pool.query(
         `INSERT INTO sys_sessions (id, token_hash, user_id, expires_at, ip_address)
-         VALUES ('sess-zone-ip', 'hash-zone', 'u-ip-check', now() + interval '1 day', 'fe80::1%eth0')`,
+         VALUES
+           ('sess-zone-ip', 'hash-zone', 'u-ip-check', now() + interval '1 day', 'fe80::1%eth0'),
+           ('sess-zone-colon-ip', 'hash-zone-colon', 'u-ip-check', now() + interval '1 day', 'fe80::1%eth0:1')`,
       );
+
+      // 4. Database trigger blocks creating a Session for an archived User (even from legacy code paths).
+      await pool.query(
+        `INSERT INTO sys_users (id, name, email, username, password_hash, deleted_at)
+         VALUES ('u-archived-check', 'Archived', 'archived@example.test', 'archived_check', 'hash', now())`,
+      );
+      await expect(
+        pool.query(
+          `INSERT INTO sys_sessions (id, token_hash, user_id, expires_at)
+           VALUES ('sess-archived-user', 'hash-archived-user', 'u-archived-check', now() + interval '1 day')`,
+        ),
+      ).rejects.toMatchObject({ code: "23514" });
 
       // Phase 2 (contract: 0029 after old replicas drain): online batched column swap unifies sys_audit_logs.ip to text.
       await runDatabaseMigrations(upgradeUrl.href, {
@@ -894,6 +916,11 @@ describe("@workspace/db standalone production migration CLI", () => {
         { ip: "2001:db8::1" },
       ]);
 
+      const newAuditSlash32Contract = await pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM sys_audit_logs WHERE ${normalizedAuditExpr} ILIKE '%/32%'`,
+      );
+      expect(newAuditSlash32Contract.rows[0]?.count).toBe("0");
+
       const preservedLoginIps = await pool.query<{ ip: string | null }>(
         `SELECT ip FROM sys_login_logs ORDER BY id`,
       );
@@ -901,6 +928,7 @@ describe("@workspace/db standalone production migration CLI", () => {
         { ip: "192.168.42.7" },
         { ip: "proxy:non-inet" },
         { ip: "fe80::1%eth0" },
+        { ip: "fe80::1%eth0:1" },
       ]);
 
       const legacyLoginIlike = await pool.query<{ ip: string }>(
@@ -920,12 +948,20 @@ describe("@workspace/db standalone production migration CLI", () => {
         `UPDATE sys_sessions SET expires_at = now() + interval '2 days' WHERE id = 'sess-bad-ip'`,
       );
 
-      // New writes accept valid IPv4/IPv6/RFC 4007 IPv6 zone and reject invalid IPs or IPv4 zones with 22P02.
+      // New writes accept valid IPv4/IPv6/RFC 4007 IPv6 zone (including colon alias) and reject invalid IPs with 22P02.
       await pool.query(
         `INSERT INTO sys_audit_logs (user_id, action, method, path, duration_ms, status_code, ip)
-         VALUES ('u-ip-check', 'system:user:zone', 'GET', '/api/users', 9, 200, 'fe80::1%eth0')`,
+         VALUES
+           ('u-ip-check', 'system:user:zone', 'GET', '/api/users', 9, 200, 'fe80::1%eth0'),
+           ('u-ip-check', 'system:user:zone2', 'GET', '/api/users', 9, 200, 'fe80::1%eth0:1')`,
       );
-      for (const badIp of ["not-an-ip", "192.0.2.1%eth0", "fe80::1%", "fe80::1%bad zone"]) {
+      for (const badIp of [
+        "not-an-ip",
+        "192.0.2.1%eth0",
+        "192.0.2.1%eth0:1",
+        "fe80::1%",
+        "fe80::1%bad zone",
+      ]) {
         await expect(
           pool.query(
             `INSERT INTO sys_audit_logs (user_id, action, method, path, duration_ms, status_code, ip)

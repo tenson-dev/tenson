@@ -72,7 +72,10 @@ export function createLogsService(db: Database) {
           input.keyword,
           audit.action,
           audit.path,
-          sql`${audit.ip}::text`,
+          // Normalize full host masks (/32 for IPv4, /128 for IPv6) so keyword search returns
+          // identical rows during 0028 expand (inet) and after 0029 contract (text) while preserving
+          // non-host CIDRs such as 192.0.2.61/24 and 2001:db8::/32.
+          sql`CASE WHEN ${audit.ip}::text LIKE '%:%' THEN regexp_replace(${audit.ip}::text, '/128$', '') ELSE regexp_replace(${audit.ip}::text, '/32$', '') END`,
           actor.username,
           actor.name,
           impersonator.username,

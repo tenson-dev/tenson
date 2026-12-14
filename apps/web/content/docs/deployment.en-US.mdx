@@ -73,7 +73,11 @@ Both builds use `node:24-alpine` and `turbo prune --docker`.
 Use the Compose migration service.
 
 ```bash
+# Fresh deployment or single-phase release (default DB_MIGRATION_PHASE=all)
 docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+
+# Existing 0024 -> 0029 zero-downtime rolling upgrade (run expand first, roll out, then contract)
+DB_MIGRATION_PHASE=expand docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 ```
 
 With your own orchestrator, override the API image command.
@@ -108,9 +112,18 @@ Start the API and request a reset on the sign-in page with the administrator's e
 
 Migrations `0025` through `0029` follow a standard **Expand / Contract online rollout** to introduce **User** soft-delete archival (`sys_users.deleted_at`), concurrent FK/composite/active-unique indexes, unified `text` IP columns (zero permanent compatibility operators and zero table rewrites with unchanged `pg_relation_filenode` across all three tables), non-blocking `CREATE OR REPLACE TRIGGER` write-time IP validation, short-attempt `SET LOCAL lock_timeout` DDL retries, and the `sys_export_biz_types` foreign-key registry:
 
-1. **Read-only pre-checks → Expand phase (`DB_MIGRATION_PHASE=expand`, applies `0025 → 0028`)**: While pre-0025 API replicas remain live, `sys_audit_logs.ip` stays `inet` (keeping legacy `host(ip)` keyword searches uninterrupted) and `sys_login_logs.ip` / `sys_sessions.ip_address` stay `text` without rewrites (keeping legacy `ILIKE` and **Session** lookups uninterrupted). `validate_inet_ip_text` accepts both standard PostgreSQL `inet` values and RFC 4007 IPv6 zone addresses (such as `fe80::1%eth0`) from trusted proxies.
-2. **Roll out new API and Worker replicas**: New API replicas normalize IPv6 zones and work identically against both `inet` (`0028`) and `text` (`0029`) on `sys_audit_logs.ip`. Enable **User** soft-delete archival after all replicas run the new version.
-3. **Contract phase (default `migrate` or `DB_MIGRATION_PHASE=contract`, applies `0029`)**: Unifies `sys_audit_logs.ip` to `text` via a zero-rewrite online column swap (add `ip_text`, sync trigger, committed 5,000-row batched backfill, and sub-millisecond metadata column swap preserving `pg_relation_filenode` without blocking reads/writes). Fresh databases run `0000 → 0029` in a single default `migrate` command.
+1. **Read-only pre-checks → Expand phase (`DB_MIGRATION_PHASE=expand`, applies `0025 → 0028`)**: While pre-0025 API replicas remain live, `sys_audit_logs.ip` stays `inet` (keeping legacy `host(ip)` keyword searches uninterrupted) and `sys_login_logs.ip` / `sys_sessions.ip_address` stay `text` without rewrites (keeping legacy `ILIKE` and **Session** lookups uninterrupted). `validate_inet_ip_text` accepts standard PostgreSQL `inet` values as well as RFC 4007 zoned IPv6 addresses (such as `fe80::1%eth0` and `fe80::1%eth0:1`) from trusted proxies, while `sys_sessions_block_archived_user_trg` prevents issuing or retaining **Sessions** for archived **Users** at the database layer.
+2. **Roll out new API and Worker replicas**: New API replicas normalize zoned IPv6 addresses and strip full host masks (`/32`, `/128`) during **Audit Log** keyword searches so search results remain identical across `0028` (`inet`) and `0029` (`text`). Archiving a **User** sets both `deleted_at` and `banned = true`, ensuring legacy replicas still running during mixed-version rollout also refuse sign-in and **Session** validation for archived **Users**.
+3. **Contract phase (`DB_MIGRATION_PHASE=contract`, applies `0029`)**: Run after all legacy replicas exit to unify `sys_audit_logs.ip` to `text` via a zero-rewrite online column swap (add `ip_text`, sync trigger, committed 5,000-row batched backfill, and sub-millisecond metadata column swap preserving `pg_relation_filenode` without blocking reads/writes). Fresh databases run `0000 → 0029` in a single default `migrate` command.
+
+```bash
+# 1. Expand (stops at 0028 while legacy replicas remain live)
+DB_MIGRATION_PHASE=expand docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+# 2. Roll out new API / Admin / Caddy replicas and wait for legacy replicas to drain
+pnpm prod:up
+# 3. Contract (online batched 0029 unifying sys_audit_logs.ip to text)
+DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+```
 
 Verify these pre-upgrade prerequisites before running `migrate` (the migrator never silently mutates or nullifies business data and aborts on violations):
 
@@ -132,12 +145,15 @@ Caddy proxies same-origin authentication. Set `APP_URL` to the public HTTPS addr
 
 Set the global Locale and Time Zone under **System settings → Basic settings**. `APP_DEFAULT_LOCALE` and `APP_DEFAULT_TIMEZONE` have been removed. An empty database starts with `zh-CN` and `Asia/Shanghai`. Changes apply immediately to [preference resolution](/en-US/docs/auth-and-sessions#preferences), background tasks and alerts. Cron uses UTC.
 
-Validate the configuration, migrate and start the stack.
+Validate the configuration, migrate and start the stack (for existing `0024` rolling upgrades, pass `DB_MIGRATION_PHASE=expand` before rollout and run `DB_MIGRATION_PHASE=contract` once legacy replicas exit).
 
 ```bash
 pnpm prod:config
+# Fresh DB: applies 0000 -> 0029; existing 0024 rolling upgrade: prepend DB_MIGRATION_PHASE=expand
 docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 pnpm prod:up
+# Existing 0024 rolling upgrade (after all legacy replicas exit):
+# DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### Graceful shutdown

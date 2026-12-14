@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { type MigrationPhase, runDatabaseMigrations } from "./migrate";
-import type { DbSslMode } from "./pool";
+import { parseDbSslEnv } from "./pool";
 
 function loadEnvIfMissing(): void {
   if (process.env.DATABASE_URL?.trim()) {
@@ -26,21 +26,6 @@ function parseOptionalNonNegativeInt(raw: string | undefined): number | undefine
   const parsed = Number(raw);
   if (!Number.isInteger(parsed) || parsed < 0) return undefined;
   return parsed;
-}
-
-function parseOptionalSslMode(raw: string | undefined): DbSslMode | undefined {
-  const value = raw?.trim();
-  if (value === "disable" || value === "require" || value === "verify-full") {
-    return value;
-  }
-  return undefined;
-}
-
-function parseOptionalBoolean(raw: string | undefined): boolean | undefined {
-  const value = raw?.trim().toLowerCase();
-  if (value === "true" || value === "1") return true;
-  if (value === "false" || value === "0") return false;
-  return undefined;
 }
 
 function parseOptionalPhase(raw: string | undefined): MigrationPhase | undefined {
@@ -159,11 +144,7 @@ async function main(): Promise<void> {
       ),
       exportBizTypes: exportBizTypes.length > 0 ? exportBizTypes : undefined,
       phase,
-      ssl: {
-        mode: parseOptionalSslMode(process.env.DB_SSL_MODE),
-        ca: process.env.DB_SSL_CA?.trim() || undefined,
-        rejectUnauthorized: parseOptionalBoolean(process.env.DB_SSL_REJECT_UNAUTHORIZED),
-      },
+      ssl: parseDbSslEnv(process.env),
     });
     process.stdout.write(
       `${JSON.stringify({

@@ -16,18 +16,17 @@ interface TrustedProxyMatcher {
 const TRUSTED_PROXY_MATCHER_CACHE_LIMIT = 32;
 const trustedProxyMatcherCache = new Map<string, TrustedProxyMatcher>();
 
-const IPV6_ZONE_ID_RE = /^[a-z0-9._-]+$/u;
-
 function normalizeIp(raw: string): string {
   const trimmed = raw.trim().toLowerCase();
   const zoneIndex = trimmed.indexOf("%");
   if (zoneIndex > 0) {
-    const base = trimmed.slice(0, zoneIndex);
-    const zone = trimmed.slice(zoneIndex + 1);
-    if (isIP(base) === 6 && IPV6_ZONE_ID_RE.test(zone)) {
-      return base;
+    // Strip any RFC 4007 IPv6 zone identifier accepted by Node's net.isIP (e.g. `fe80::1%eth0`
+    // or `fe80::1%eth0:1`) so persisted addresses are canonical PostgreSQL `inet`-compatible IPv6
+    // literals; reject invalid or IPv4 zoned values instead of forwarding raw `%` suffixes.
+    if (isIP(trimmed) === 6) {
+      return trimmed.slice(0, zoneIndex);
     }
-    return trimmed;
+    return "";
   }
   if (trimmed.startsWith("::ffff:")) {
     const mapped = trimmed.slice(7);
