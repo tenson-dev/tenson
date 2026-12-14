@@ -1,4 +1,4 @@
-import { schema } from "@workspace/db";
+import { createDb, createDbPool, createFieldCryptoKeyRing, schema } from "@workspace/db";
 import {
   FILE_BIZ_TYPES,
   FILE_STATUSES,
@@ -12,7 +12,14 @@ import { eq, like } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
+import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
+import { productionExcel } from "../../../src/lib/excel-modules";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  TEST_FIELD_ENCRYPTION_KEY,
+  waitForCondition,
+} from "../../support/harness";
 import { createInMemoryObjectStorageClient } from "../../support/in-memory-object-storage";
 
 async function buildUsersWorkbookForm(
@@ -333,11 +340,13 @@ describe("Async streaming BullMQ Excel import pipeline", () => {
       expect(succeeded).toBeDefined();
       expect(failed).toBeDefined();
       expect(succeeded?.createdCount).toBe(3);
+      expect(failed?.totalRows).toBe(3);
       expect(failed?.createdCount).toBe(0);
       expect(failed?.importedCount).toBe(0);
 
       const failedSse = sseEvents.find((ev) => ev.payload.jobId === failed?.jobId);
       expect(failedSse?.payload).toMatchObject({
+        totalRows: 3,
         createdCount: 0,
         importedCount: 0,
       });
@@ -352,6 +361,124 @@ describe("Async streaming BullMQ Excel import pipeline", () => {
     } finally {
       await worker.close();
       await sse.close();
+    }
+  }, 30_000);
+
+  it("streams chunked multipart uploads incrementally without buffering and completes on a single-connection worker pool (DB_WORKER_POOL_MAX=1)", async () => {
+    const storage = createInMemoryObjectStorageClient();
+    harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: storage,
+      asyncImportThresholdBytes: 1_024,
+    });
+
+    const deptId = String(harness.seeded!.rootDepartment.id);
+    const admin = await harness.signIn("admin", "Admin123!");
+
+    // Build a standard ExcelJS workbook (> 1 KiB) and stream it as a chunked multipart body
+    // with no Content-Length header, pausing after the first chunk to prove the server reads
+    // chunks incrementally rather than buffering the entire request in bodyLimit middleware.
+    const book = new ExcelJS.Workbook();
+    book.addWorksheet("users").addRows([
+      ["username", "name", "email", "password", "phone", "dept"],
+      ["pool1_u1", "Pool1 U1", "pool1_u1@example.test", "ValidPass123!", "", deptId],
+      ["pool1_u2", "Pool1 U2", "pool1_u2@example.test", "ValidPass123!", "", deptId],
+      ["pool1_u3", "Pool1 U3", "pool1_u3@example.test", "ValidPass123!", "", deptId],
+    ]);
+    const xlsxBytes = Buffer.from(await book.xlsx.writeBuffer());
+    const boundary = "chunked-stream-boundary";
+    const partHeader = Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="pool1.xlsx"\r\nContent-Type: ${XLSX_MIME_TYPE}\r\n\r\n`,
+    );
+    const partFooter = Buffer.from(`\r\n--${boundary}--\r\n`);
+    const fullPayload = Buffer.concat([partHeader, xlsxBytes, partFooter]);
+    const splitPoint = Math.min(2_048, fullPayload.length - 1);
+
+    const firstChunkConsumed = Promise.withResolvers<void>();
+    const releaseSecondChunk = Promise.withResolvers<void>();
+    let pullCount = 0;
+
+    const chunkedBody = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        pullCount += 1;
+        if (pullCount === 1) {
+          controller.enqueue(new Uint8Array(fullPayload.subarray(0, splitPoint)));
+          return;
+        }
+        if (pullCount === 2) {
+          firstChunkConsumed.resolve();
+          await releaseSecondChunk.promise;
+          controller.enqueue(new Uint8Array(fullPayload.subarray(splitPoint)));
+          return;
+        }
+        controller.close();
+      },
+    });
+
+    // Dedicated standalone worker runtime with DB pool max=1 (DB_WORKER_POOL_MAX=1).
+    const workerPool = createDbPool(harness.databaseUrl, { max: 1 });
+    const workerDb = createDb(workerPool);
+    const workerRuntime = createBackgroundRuntime({
+      db: workerDb,
+      redis: harness.redis,
+      fieldCryptoKeyRing: createFieldCryptoKeyRing({ primaryKeyHex: TEST_FIELD_ENCRYPTION_KEY }),
+      objectStorage: storage,
+      excel: productionExcel,
+    });
+    const worker = workerRuntime.importsModule.startWorker({ concurrency: 1, batchSize: 2 });
+
+    try {
+      await worker.waitUntilReady();
+
+      const uploadPromise = admin.request("/api/users/import", {
+        method: "POST",
+        headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+        body: chunkedBody,
+        duplex: "half",
+      });
+
+      // The route must begin reading the first chunk immediately without waiting for EOF.
+      await Promise.race([
+        firstChunkConsumed.promise,
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error("Server buffered chunked upload before reading")),
+            3_000,
+          ),
+        ),
+      ]);
+      releaseSecondChunk.resolve();
+
+      const uploadRes = await uploadPromise;
+      expect(uploadRes.status).toBe(202);
+      const accepted = (await uploadRes.json()) as ImportJobAccepted;
+
+      await waitForCondition(async () => {
+        const res = await admin.request(`/api/users/import/jobs/${accepted.jobId}`);
+        const dto = (await res.json()) as ImportJobStatusDto;
+        return dto.status === IMPORT_JOB_STATUSES.COMPLETED;
+      }, 10_000);
+
+      const finalStatus = (await (
+        await admin.request(`/api/users/import/jobs/${accepted.jobId}`)
+      ).json()) as ImportJobStatusDto;
+      expect(finalStatus).toMatchObject({
+        status: IMPORT_JOB_STATUSES.COMPLETED,
+        totalRows: 3,
+        createdCount: 3,
+        importedCount: 3,
+      });
+
+      const created = await harness.db
+        .select({ username: schema.sysUsers.username })
+        .from(schema.sysUsers)
+        .where(like(schema.sysUsers.username, "pool1_u%"));
+      expect(created).toHaveLength(3);
+    } finally {
+      releaseSecondChunk.resolve();
+      await worker.close();
+      await workerRuntime.close();
+      await workerPool.end();
     }
   }, 30_000);
 });

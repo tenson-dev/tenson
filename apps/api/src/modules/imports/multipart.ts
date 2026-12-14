@@ -30,6 +30,7 @@ export interface ParsedStreamingImportMultipart {
 
 export interface ParseStreamingImportMultipartOptions {
   readonly maxFileSizeBytes: number;
+  readonly maxBodySizeBytes?: number;
   readonly spillThresholdBytes?: number;
 }
 
@@ -189,6 +190,8 @@ export async function parseStreamingImportMultipart(
   let fileInMemoryChunks: Buffer[] = [];
   let fileInfo: { name: string; type: string; size: number } | null = null;
   let seenFileCount = 0;
+  let totalBodyBytes = 0;
+  let fileLimitExceeded = false;
 
   let currentPart:
     | { kind: "text"; name: string; chunks: Buffer[]; bytes: number }
@@ -215,9 +218,14 @@ export async function parseStreamingImportMultipart(
     if (!currentPart || currentPart.kind !== "file" || chunk.length === 0) return;
     currentPart.bytes += chunk.length;
     if (currentPart.bytes > options.maxFileSizeBytes) {
-      throw new DomainError(413, ERROR_CODES.VALIDATION_ERROR, "validation.xlsxSizeLimit", {
-        maxMb: options.maxFileSizeBytes / 1024 / 1024,
-      });
+      if (!fileLimitExceeded) {
+        fileLimitExceeded = true;
+        fileInMemoryChunks = [];
+        await cleanupTemp();
+      }
+      // Continue counting raw body bytes in O(1) RAM so a request exceeding the 11 MiB body
+      // ceiling still reports `errors.importBodyTooLarge` instead of `validation.xlsxSizeLimit`.
+      return;
     }
     if (!activeFileStream && currentPart.bytes > spillThreshold) {
       tempFilePath = join(tmpdir(), `tanstack-upload-${randomUUID()}.xlsx`);
@@ -259,6 +267,15 @@ export async function parseStreamingImportMultipart(
     currentPart = null;
   };
 
+  const checkBodyLimit = (chunkBytes: number) => {
+    totalBodyBytes += chunkBytes;
+    if (options.maxBodySizeBytes !== undefined && totalBodyBytes > options.maxBodySizeBytes) {
+      throw new DomainError(413, ERROR_CODES.VALIDATION_ERROR, "errors.importBodyTooLarge", {
+        maxMb: options.maxBodySizeBytes / 1024 / 1024,
+      });
+    }
+  };
+
   const reader = request.body.getReader();
   let streamDone = false;
   try {
@@ -268,6 +285,7 @@ export async function parseStreamingImportMultipart(
         streamDone = true;
       }
       if (value && value.byteLength > 0) {
+        checkBodyLimit(value.byteLength);
         buf = buf.length === 0 ? Buffer.from(value) : Buffer.concat([buf, Buffer.from(value)]);
       }
 
@@ -401,6 +419,15 @@ export async function parseStreamingImportMultipart(
         break;
       }
     }
+    // Drain any trailing epilogue bytes after `--boundary--` while still enforcing the raw
+    // body ceiling, without cancelling the socket so Node HTTP/1.1 servers never reset before replying.
+    while (!streamDone) {
+      const { done, value } = await reader.read();
+      if (value && value.byteLength > 0) {
+        checkBodyLimit(value.byteLength);
+      }
+      if (done) streamDone = true;
+    }
   } catch (error) {
     if (!streamDone) {
       await reader.cancel().catch(() => undefined);
@@ -411,13 +438,14 @@ export async function parseStreamingImportMultipart(
     throw error;
   }
 
-  // Drain any trailing epilogue bytes after `--boundary--` without cancelling the socket so
-  // Node HTTP/1.1 servers never reset the connection before sending the response.
-  while (!streamDone) {
-    const { done } = await reader.read();
-    if (done) streamDone = true;
-  }
   reader.releaseLock();
+
+  if (fileLimitExceeded) {
+    await cleanupTemp();
+    throw new DomainError(413, ERROR_CODES.VALIDATION_ERROR, "validation.xlsxSizeLimit", {
+      maxMb: options.maxFileSizeBytes / 1024 / 1024,
+    });
+  }
 
   if (!fileInfo || seenFileCount !== 1) {
     await cleanupTemp();

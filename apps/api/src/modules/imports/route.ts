@@ -5,6 +5,7 @@ import {
   importJobStatusSchema,
   importSuccessSchema,
   importValidationFailureSchema,
+  MAX_IMPORT_BODY_SIZE_BYTES,
   XLSX_MIME_TYPE,
 } from "@workspace/shared";
 import { every } from "hono/combine";
@@ -144,6 +145,7 @@ export function createImportRoutes<Key extends string, Input, Target extends Imp
           const actor = requireAuthzContext(c);
           const parsed = await parseStreamingImportMultipart(c.req.raw, {
             maxFileSizeBytes: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+            maxBodySizeBytes: MAX_IMPORT_BODY_SIZE_BYTES,
             spillThresholdBytes: service.asyncImportThresholdBytes,
           });
           try {

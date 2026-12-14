@@ -263,7 +263,8 @@ describe("Admin SSE realtime subscription dispatcher", () => {
     online = true;
     network.dispatchEvent(new Event("online"));
     expect(harness.calls).toHaveLength(2);
-    expect(harness.calls[1]?.init.headers).toMatchObject({ "Last-Event-ID": "42" });
+    expect(harness.calls[1]?.init.headers).toMatchObject({ "last-event-id": "42" });
+    expect(harness.calls[1]?.init.headers).not.toHaveProperty("Last-Event-ID");
 
     harness.emit(
       REALTIME_EVENT_TYPES.CONNECTED,
@@ -293,7 +294,7 @@ describe("Admin SSE realtime subscription dispatcher", () => {
     online = true;
     network.dispatchEvent(new Event("online"));
     expect(harness.calls).toHaveLength(3);
-    expect(harness.calls[2]?.init.headers).toMatchObject({ "Last-Event-ID": "45" });
+    expect(harness.calls[2]?.init.headers).toMatchObject({ "last-event-id": "45" });
 
     subscription.close();
   });

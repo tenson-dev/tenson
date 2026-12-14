@@ -265,6 +265,7 @@ export function createImportJobsWorker(
       const t = createApiTranslator(locale);
 
       let sourceObjectKey: string | null = null;
+      let knownTotalRows = job.totalRows;
       const tempFilePath = join(tmpdir(), `tanstack-import-${importJobId}-${randomUUID()}.xlsx`);
 
       const failJob = async (errorCode: string, errorMessage: string) => {
@@ -274,6 +275,7 @@ export function createImportJobsWorker(
           .set({
             status: IMPORT_JOB_STATUSES.FAILED,
             phase: null,
+            totalRows: knownTotalRows,
             createdCount: 0,
             updatedCount: 0,
             skippedCount: 0,
@@ -312,7 +314,7 @@ export function createImportJobsWorker(
             module: job.module,
             status: "failed",
             fileName: job.fileName,
-            totalRows: job.totalRows,
+            totalRows: knownTotalRows,
             importedCount: 0,
             createdCount: 0,
             updatedCount: 0,
@@ -671,6 +673,7 @@ export function createImportJobsWorker(
 
         // Pass 2: Stream rows in bounded batches inside a single atomic transaction so any
         // conflict or error in a later chunk rolls back all earlier chunks cleanly (ADR-0013).
+        knownTotalRows = totalRows;
         await db
           .update(schema.sysImportJobs)
           .set({ phase: "committing", totalRows, processedRows: 0 })
@@ -797,7 +800,7 @@ export function createImportJobsWorker(
             updatedCount += batchUpdated;
             skippedCount += batchSkipped;
 
-            await db
+            await outerTx
               .update(schema.sysImportJobs)
               .set({
                 processedRows: committedProcessedRows,

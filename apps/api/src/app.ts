@@ -145,20 +145,28 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     );
   }
 
-  const limitImport = bodyLimit({
-    maxSize: MAX_IMPORT_BODY_SIZE_BYTES,
-    onError: (c) =>
-      jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.importBodyTooLarge", {
-        maxMb: MAX_IMPORT_BODY_SIZE_BYTES / 1024 / 1024,
-      }),
-  });
   const limitStandard = bodyLimit({
     maxSize: 2 * 1024 * 1024,
     onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.bodyTooLarge"),
   });
-  app.use("/api/*", (c, next) =>
-    excel.isImport(c.req.method, c.req.path) ? limitImport(c, next) : limitStandard(c, next),
-  );
+  app.use("/api/*", async (c, next) => {
+    if (excel.isImport(c.req.method, c.req.path)) {
+      // Do not run Hono's `bodyLimit()` on import uploads because it buffers chunked requests
+      // into a single `Uint8Array` before `next()`. Reject oversized Content-Length upfront here
+      // and enforce the exact 11 MiB raw body ceiling while streaming inside the multipart parser.
+      const rawContentLength = c.req.header("content-length");
+      if (rawContentLength !== undefined) {
+        const parsedLength = Number(rawContentLength);
+        if (Number.isFinite(parsedLength) && parsedLength > MAX_IMPORT_BODY_SIZE_BYTES) {
+          return jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.importBodyTooLarge", {
+            maxMb: MAX_IMPORT_BODY_SIZE_BYTES / 1024 / 1024,
+          });
+        }
+      }
+      return next();
+    }
+    return limitStandard(c, next);
+  });
 
   app.use("/api/auth-config", runtime.publicRateLimit);
 

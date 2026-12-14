@@ -147,9 +147,11 @@ export function createRealtimeSubscription(options: RealtimeSubscriptionOptions)
     activeController = controller;
     setConnectionState(hasConnectedOnce ? "reconnecting" : "connecting");
 
+    // Use lowercase `"last-event-id"` so `@microsoft/fetch-event-source` updates the same
+    // header key in-place on subsequent events instead of emitting duplicate headers (`0, 1`).
     const headers: Record<string, string> = {
       ...getBrowserApiHeaders(),
-      ...(lastEventId ? { "Last-Event-ID": lastEventId } : {}),
+      ...(lastEventId ? { "last-event-id": lastEventId } : {}),
     };
 
     void startStream(url, {
