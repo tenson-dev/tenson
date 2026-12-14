@@ -107,6 +107,21 @@ export async function reconcileAndStartWorker(
     );
   }
 
+  try {
+    const recovered = await jobsModule.recoverStaleJobLogs();
+    if (recovered.recoveredCount > 0) {
+      logger.warn(
+        { scope: logPrefix, recoveredCount: recovered.recoveredCount },
+        `${logPrefix} recovered ${recovered.recoveredCount} stale running Job Log(s) on startup`,
+      );
+    }
+  } catch (error) {
+    logger.error(
+      { scope: logPrefix, err: error },
+      `${logPrefix} failed to recover stale Job Logs on startup`,
+    );
+  }
+
   const workerHandle = jobsModule.startWorker({
     onFinalFailure,
   });

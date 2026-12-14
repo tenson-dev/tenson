@@ -279,6 +279,10 @@ export default {
     close: "閉じる",
     failed: "インポートに失敗しました。",
     retryFailed: "インポートに失敗しました。しばらくしてから再試行してください。",
+    asyncQueued: "バックグラウンドインポートを登録しました。順番に処理します…",
+    asyncValidating: "バックグラウンドでデータを検証中（{processedRows, number} 行確認済み）…",
+    asyncCommitting: "データを取り込み中（{processedRows, number} / {totalRows, number} 行）…",
+    asyncProcessing: "バックグラウンドでインポート処理中…",
   },
   dictionaries: {
     title: "データ辞書",

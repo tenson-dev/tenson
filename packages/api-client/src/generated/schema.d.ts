@@ -68,7 +68,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Validate and import an Excel workbook atomically */
+        /** Validate and import an Excel workbook (synchronous for small batches, asynchronous BullMQ streaming for large batches or mode=async) */
         post: {
             parameters: {
                 query?: never;
@@ -83,6 +83,8 @@ export interface paths {
                         file: string;
                         /** @enum {string} */
                         conflictPolicy?: "error";
+                        /** @enum {string} */
+                        mode?: "auto" | "sync" | "async";
                     };
                 };
             };
@@ -94,6 +96,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ImportSuccess"];
+                    };
+                };
+                /** @description Accepted for asynchronous streaming import */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportJobAccepted"];
                     };
                 };
                 /** @description Validation or domain rule error */
@@ -150,8 +161,91 @@ export interface paths {
                         "application/json": components["schemas"]["ImportValidationFailure"];
                     };
                 };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/import/jobs/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect the status and progress of an owned asynchronous import job */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    jobId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Asynchronous import job status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportJobStatus"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5544,7 +5638,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -5756,7 +5850,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay";
                 };
                 cookie?: never;
             };
@@ -7743,7 +7837,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Text/event-stream delivering connected, session.revoked, notice.published, notice.revoked, export.completed, and server.shutdown events */
+                /** @description Text/event-stream delivering connected, session.revoked, notice.published, notice.revoked, export.completed, import.progress, import.completed, and server.shutdown events */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7761,6 +7855,15 @@ export interface paths {
                 };
                 /** @description Forbidden */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8059,6 +8162,15 @@ export interface components {
             updatedCount: number;
             skippedCount: number;
         };
+        ImportJobAccepted: {
+            jobId: number;
+            module: string;
+            /** @enum {string} */
+            status: "pending";
+            fileName: string;
+            /** @enum {string} */
+            policy: "error" | "skip" | "update";
+        };
         ImportValidationFailure: {
             /** @enum {string} */
             code: "IMPORT_VALIDATION_FAILED";
@@ -8079,6 +8191,40 @@ export interface components {
             errorReportFileId: number | null;
             errorReportFileName: string | null;
             errorReportUploadFailed: boolean;
+        };
+        ImportJobStatus: {
+            jobId: number;
+            module: string;
+            fileName: string;
+            /** @enum {string} */
+            policy: "error" | "skip" | "update";
+            /** @enum {string} */
+            status: "pending" | "processing" | "completed" | "validation_failed" | "failed";
+            /** @enum {string|null} */
+            phase: "validating" | "committing" | null;
+            totalRows: number;
+            processedRows: number;
+            importedCount: number;
+            createdCount: number;
+            updatedCount: number;
+            skippedCount: number;
+            failedRowCount: number;
+            errorCount: number;
+            errors: {
+                rowNumber: number;
+                field: string;
+                fieldLabel: string;
+                value: string;
+                message: string;
+            }[];
+            errorsTruncated: boolean;
+            errorReportFileId: number | null;
+            errorReportFileName: string | null;
+            errorReportUploadFailed: boolean;
+            errorCode: string | null;
+            errorMessage: string | null;
+            createdAt: string;
+            finishedAt: string | null;
         };
         FileDownloadUrlResponse: {
             fileId: number;
@@ -8817,7 +8963,7 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            id: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay";
             label: string;
             prefix: string;
             description: string;
@@ -8826,7 +8972,7 @@ export interface components {
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -8836,7 +8982,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay";
             type: string;
             ttlSeconds: number;
         };
@@ -8844,7 +8990,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -8856,11 +9002,11 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay";
             prefix: string;
             clearedKeys: number;
         };
@@ -9129,7 +9275,7 @@ export interface components {
             mimeType: string;
             sizeBytes: number;
             /** @enum {string} */
-            bizType: "general_attachment" | "standalone" | "export_artifact" | "import_error_report";
+            bizType: "general_attachment" | "standalone" | "export_artifact" | "import_error_report" | "import_source";
             /** @enum {string} */
             status: "pending" | "pending_scan" | "quarantined" | "ready" | "pending_cleanup" | "cleaned";
             deptId: number;

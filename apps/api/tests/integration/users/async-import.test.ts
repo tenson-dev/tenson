@@ -1,0 +1,255 @@
+import { schema } from "@workspace/db";
+import {
+  FILE_BIZ_TYPES,
+  FILE_STATUSES,
+  IMPORT_JOB_STATUSES,
+  type ImportJobAccepted,
+  type ImportJobStatusDto,
+  REALTIME_EVENT_TYPES,
+  XLSX_MIME_TYPE,
+} from "@workspace/shared";
+import { eq, like } from "drizzle-orm";
+import ExcelJS from "exceljs";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
+import { createInMemoryObjectStorageClient } from "../../support/in-memory-object-storage";
+
+async function buildUsersWorkbookForm(
+  rows: Array<[string, string, string, string, string, string]>,
+  options?: { mode?: "auto" | "sync" | "async"; fileName?: string },
+): Promise<FormData> {
+  const book = new ExcelJS.Workbook();
+  book
+    .addWorksheet("users")
+    .addRows([["username", "name", "email", "password", "phone", "dept"], ...rows]);
+  const bytes = new Uint8Array(await book.xlsx.writeBuffer());
+  const form = new FormData();
+  form.append(
+    "file",
+    new File([bytes], options?.fileName ?? "batch-users.xlsx", { type: XLSX_MIME_TYPE }),
+  );
+  if (options?.mode) {
+    form.append("mode", options.mode);
+  }
+  return form;
+}
+
+describe("Async streaming BullMQ Excel import pipeline", () => {
+  let harness: ApiTestHarness;
+
+  afterEach(async () => {
+    await harness?.dispose();
+  });
+
+  it("streams large imports through BullMQ in bounded chunks, notifies progress/completion via SSE, and cleans up source files", async () => {
+    const storage = createInMemoryObjectStorageClient();
+    harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: storage,
+      // Low threshold so normal test workbooks trigger automatic async streaming without mode=async.
+      asyncImportThresholdBytes: 1_024,
+    });
+
+    const deptId = String(harness.seeded!.rootDepartment.id);
+    const admin = await harness.signIn("admin", "Admin123!");
+
+    const { id: otherUserId } = await harness.createUser({
+      username: "other_importer",
+      name: "Other Importer",
+      email: "other_importer@example.test",
+      password: "Password123!",
+      deptId: harness.seeded!.rootDepartment.id,
+    });
+    await harness.db.insert(schema.sysUserRoles).values({
+      userId: otherUserId,
+      roleId: harness.seeded!.superAdminRole.id,
+    });
+    const other = await harness.signIn("other_importer", "Password123!");
+
+    const sse = await admin.openSseStream();
+    const worker = harness.importsModule.startWorker({ concurrency: 1, batchSize: 2 });
+    try {
+      await sse.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
+      await worker.waitUntilReady();
+
+      const rows = Array.from(
+        { length: 5 },
+        (_, idx): [string, string, string, string, string, string] => [
+          `async_user_${idx + 1}`,
+          `异步用户${idx + 1}`,
+          `async_user_${idx + 1}@example.test`,
+          "AsyncPass123!",
+          `+861380013800${idx}`,
+          deptId,
+        ],
+      );
+
+      const res = await admin.request("/api/users/import", {
+        method: "POST",
+        body: await buildUsersWorkbookForm(rows),
+      });
+      expect(res.status).toBe(202);
+      const accepted = (await res.json()) as ImportJobAccepted;
+      expect(accepted).toMatchObject({
+        module: "users",
+        status: IMPORT_JOB_STATUSES.PENDING,
+        fileName: "batch-users.xlsx",
+        policy: "error",
+      });
+
+      // Another User cannot inspect the importer's async job status.
+      const forbiddenRes = await other.request(`/api/users/import/jobs/${accepted.jobId}`);
+      expect(forbiddenRes.status).toBe(403);
+
+      // Collect SSE progress and completion events.
+      const progressPhases = new Set<string>();
+      let completedEvent: Extract<
+        Awaited<ReturnType<typeof sse.nextRealtimeEvent>>,
+        { type: typeof REALTIME_EVENT_TYPES.IMPORT_COMPLETED }
+      > | null = null;
+
+      for (let i = 0; i < 20; i += 1) {
+        const chunk = await sse.nextChunk(10_000);
+        if (chunk.event === REALTIME_EVENT_TYPES.IMPORT_PROGRESS && chunk.data) {
+          const parsed = JSON.parse(chunk.data) as { jobId: number; phase: string };
+          if (parsed.jobId === accepted.jobId) {
+            progressPhases.add(parsed.phase);
+          }
+        } else if (chunk.event === REALTIME_EVENT_TYPES.IMPORT_COMPLETED && chunk.data) {
+          const parsed = JSON.parse(chunk.data) as {
+            jobId: number;
+            status: string;
+            totalRows: number;
+            createdCount: number;
+            importedCount: number;
+          };
+          if (parsed.jobId === accepted.jobId) {
+            completedEvent = {
+              type: REALTIME_EVENT_TYPES.IMPORT_COMPLETED,
+              payload: parsed as never,
+            };
+            break;
+          }
+        }
+      }
+
+      expect(progressPhases.has("validating")).toBe(true);
+      expect(progressPhases.has("committing")).toBe(true);
+      expect(completedEvent?.payload).toMatchObject({
+        jobId: accepted.jobId,
+        module: "users",
+        status: "completed",
+        totalRows: 5,
+        createdCount: 5,
+        importedCount: 5,
+        errorCount: 0,
+        errorReportFileId: null,
+      });
+
+      const statusRes = await admin.request(`/api/users/import/jobs/${accepted.jobId}`);
+      expect(statusRes.status).toBe(200);
+      const statusDto = (await statusRes.json()) as ImportJobStatusDto;
+      expect(statusDto).toMatchObject({
+        jobId: accepted.jobId,
+        status: IMPORT_JOB_STATUSES.COMPLETED,
+        totalRows: 5,
+        processedRows: 5,
+        createdCount: 5,
+        importedCount: 5,
+      });
+
+      // Verify all 5 Users were persisted in PostgreSQL.
+      const createdUsers = await harness.db
+        .select({ username: schema.sysUsers.username })
+        .from(schema.sysUsers)
+        .where(like(schema.sysUsers.username, "async_user_%"));
+      expect(createdUsers).toHaveLength(5);
+
+      // Temporary import_source file must be cleaned up after completion so plaintext passwords do not linger.
+      const [sourceFile] = await harness.db
+        .select({ status: schema.sysFiles.status })
+        .from(schema.sysFiles)
+        .where(eq(schema.sysFiles.bizType, FILE_BIZ_TYPES.IMPORT_SOURCE));
+      expect(sourceFile?.status).toBe(FILE_STATUSES.CLEANED);
+      expect(storage.objects.size).toBe(0);
+    } finally {
+      await worker.close();
+      await sse.close();
+    }
+  }, 30_000);
+
+  it("commits zero rows on validation failure, uploads an Import Error Report, and notifies via SSE", async () => {
+    const storage = createInMemoryObjectStorageClient();
+    harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: storage,
+    });
+
+    const deptId = String(harness.seeded!.rootDepartment.id);
+    const admin = await harness.signIn("admin", "Admin123!");
+    const sse = await admin.openSseStream();
+    const worker = harness.importsModule.startWorker({ concurrency: 1, batchSize: 2 });
+
+    try {
+      await sse.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
+      await worker.waitUntilReady();
+
+      const res = await admin.request("/api/users/import", {
+        method: "POST",
+        body: await buildUsersWorkbookForm(
+          [
+            ["valid_batch_1", "Valid One", "valid1@example.test", "ValidPass123!", "", deptId],
+            ["admin", "Duplicate Admin", "dup@example.test", "ValidPass123!", "", deptId],
+            ["valid_batch_2", "Valid Two", "valid2@example.test", "ValidPass123!", "", deptId],
+          ],
+          { mode: "async", fileName: "invalid-batch.xlsx" },
+        ),
+      });
+      expect(res.status).toBe(202);
+      const accepted = (await res.json()) as ImportJobAccepted;
+
+      const completed = await sse.nextRealtimeEvent(REALTIME_EVENT_TYPES.IMPORT_COMPLETED, 10_000);
+      expect(completed.payload).toMatchObject({
+        jobId: accepted.jobId,
+        module: "users",
+        status: "validation_failed",
+        totalRows: 3,
+        failedRowCount: 1,
+        errorCount: 1,
+        importedCount: 0,
+      });
+      expect(completed.payload.errorReportFileId).toBeGreaterThan(0);
+
+      // Zero users from the invalid batch may be committed.
+      const leaked = await harness.db
+        .select({ username: schema.sysUsers.username })
+        .from(schema.sysUsers)
+        .where(like(schema.sysUsers.username, "valid_batch_%"));
+      expect(leaked).toHaveLength(0);
+
+      // Job status endpoint returns inline errors and errorReportFileId.
+      await waitForCondition(async () => {
+        const statusRes = await admin.request(`/api/users/import/jobs/${accepted.jobId}`);
+        const dto = (await statusRes.json()) as ImportJobStatusDto;
+        return dto.status === IMPORT_JOB_STATUSES.VALIDATION_FAILED;
+      }, 5_000);
+
+      const statusRes = await admin.request(`/api/users/import/jobs/${accepted.jobId}`);
+      const statusDto = (await statusRes.json()) as ImportJobStatusDto;
+      expect(statusDto.errors).toHaveLength(1);
+      expect(statusDto.errors[0]?.rowNumber).toBe(3);
+      expect(statusDto.errorReportFileId).toBe(completed.payload.errorReportFileId);
+
+      // Importer can download the generated Import Error Report via the controlled module route.
+      const downloadRes = await admin.request(
+        `/api/users/import/error-reports/${completed.payload.errorReportFileId}/download-url`,
+      );
+      expect(downloadRes.status).toBe(200);
+      expect(await downloadRes.json()).toMatchObject({ downloadUrl: expect.any(String) });
+    } finally {
+      await worker.close();
+      await sse.close();
+    }
+  }, 30_000);
+});

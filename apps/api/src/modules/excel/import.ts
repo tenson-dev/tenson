@@ -1,4 +1,6 @@
-import { Readable } from "node:stream";
+import { createReadStream } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { Readable, Transform } from "node:stream";
 
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
@@ -614,6 +616,264 @@ export interface FailedImportRowRecord {
  * Streams a failed-row `.xlsx` error report with original row number, original columns
  * (excluding sensitive plaintext columns if omitted by caller), and a trailing `错误原因` column.
  */
+export interface StreamExcelRowBatchesOptions extends Omit<StreamReadExcelOptions, "buffer"> {
+  readonly filePath: string;
+  readonly batchSize?: number;
+}
+
+const DEFAULT_STREAM_IMPORT_BATCH_SIZE = 200;
+
+/**
+ * Streaming upload guard verifying the first 4 bytes are the ZIP local header (`PK\x03\x04`)
+ * and enforcing `maxSizeBytes` without buffering the uploaded workbook in HTTP memory.
+ */
+export function createXlsxMagicGuardStream(maxSizeBytes = DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES) {
+  let headerBytes = Buffer.alloc(0);
+  let headerChecked = false;
+  let totalBytes = 0;
+
+  return new Transform({
+    transform(chunk: Buffer | Uint8Array | string, _encoding, callback) {
+      const buf = Buffer.isBuffer(chunk)
+        ? chunk
+        : typeof chunk === "string"
+          ? Buffer.from(chunk)
+          : Buffer.from(chunk);
+      totalBytes += buf.byteLength;
+      if (totalBytes > maxSizeBytes) {
+        const maxMb = Math.max(1, Math.round(maxSizeBytes / (1024 * 1024)));
+        callback(
+          new ExcelImportError("FILE_TOO_LARGE", "validation.xlsxSizeLimit", {
+            maxMb,
+          }),
+        );
+        return;
+      }
+      if (!headerChecked) {
+        const needed = 4 - headerBytes.byteLength;
+        headerBytes = Buffer.concat([headerBytes, buf.subarray(0, needed)]);
+        if (headerBytes.byteLength >= 4) {
+          headerChecked = true;
+          const hasZipMagic =
+            headerBytes[0] === 0x50 &&
+            headerBytes[1] === 0x4b &&
+            headerBytes[2] === 0x03 &&
+            headerBytes[3] === 0x04;
+          if (!hasZipMagic) {
+            callback(new ExcelImportError("INVALID_FILE", "errors.excelInvalidArchive"));
+            return;
+          }
+        }
+      }
+      callback(null, buf);
+    },
+    flush(callback) {
+      if (totalBytes === 0) {
+        callback(new ExcelImportError("INVALID_FILE", "validation.xlsxEmpty"));
+        return;
+      }
+      if (!headerChecked) {
+        callback(new ExcelImportError("INVALID_FILE", "errors.excelInvalidArchive"));
+        return;
+      }
+      callback();
+    },
+  });
+}
+
+/**
+ * Streams a `.xlsx` file from disk through incremental ZIP safety inspection (entry count &
+ * uncompressed byte ceiling) without materializing the entire workbook buffer in RAM.
+ */
+export async function inspectZipArchiveFile(
+  filePath: string,
+  options: { readonly maxUncompressedBytes?: number; readonly maxZipEntries?: number } = {},
+): Promise<ZipInspectionResult> {
+  const maxUncompressedBytes =
+    options.maxUncompressedBytes ?? DEFAULT_MAX_IMPORT_UNCOMPRESSED_BYTES;
+  const maxZipEntries = options.maxZipEntries ?? DEFAULT_MAX_IMPORT_ZIP_ENTRIES;
+
+  let actualUncompressedBytes = 0;
+  let streamedEntryCount = 0;
+  let firstWorksheetIdx = -1;
+  let workbookIdx = -1;
+  let sharedStringsIdx = -1;
+
+  const unzipper = new Unzip((file) => {
+    const idx = streamedEntryCount;
+    streamedEntryCount += 1;
+    if (streamedEntryCount > maxZipEntries) {
+      throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelArchiveEntriesExceeded", {
+        maxEntries: maxZipEntries,
+      });
+    }
+    if (firstWorksheetIdx === -1 && /^xl\/worksheets\/sheet\d+\.xml$/.test(file.name)) {
+      firstWorksheetIdx = idx;
+    } else if (file.name === "xl/workbook.xml") {
+      workbookIdx = idx;
+    } else if (file.name === "xl/sharedStrings.xml") {
+      sharedStringsIdx = idx;
+    }
+
+    file.ondata = (err, chunk) => {
+      if (err) {
+        throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelUnzipFailed");
+      }
+      if (chunk) {
+        actualUncompressedBytes += chunk.byteLength;
+        if (actualUncompressedBytes > maxUncompressedBytes) {
+          throw createZipBombSizeError(maxUncompressedBytes);
+        }
+      }
+    };
+    file.start();
+  });
+  unzipper.register(UnzipPassThrough);
+  unzipper.register(UnzipInflate);
+
+  let totalCompressedBytes = 0;
+  try {
+    const input = createReadStream(filePath, { highWaterMark: ZIP_STREAM_VERIFY_CHUNK_BYTES });
+    for await (const rawChunk of input) {
+      const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+      totalCompressedBytes += chunk.byteLength;
+      unzipper.push(chunk, false);
+    }
+    unzipper.push(new Uint8Array(0), true);
+  } catch (error) {
+    if (error instanceof ExcelImportError) {
+      throw error;
+    }
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelArchiveDamaged");
+  }
+
+  if (totalCompressedBytes < 22 || streamedEntryCount === 0) {
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelArchiveIncomplete");
+  }
+
+  const hasOutOfOrderWorkbookEntries =
+    firstWorksheetIdx !== -1 &&
+    ((workbookIdx !== -1 && firstWorksheetIdx < workbookIdx) ||
+      (sharedStringsIdx !== -1 && firstWorksheetIdx < sharedStringsIdx));
+
+  return {
+    entryCount: streamedEntryCount,
+    totalUncompressedBytes: actualUncompressedBytes,
+    hasOutOfOrderWorkbookEntries,
+  };
+}
+
+/**
+ * True streaming async generator reading `.xlsx` rows from a temporary file in bounded batches
+ * (`batchSize` rows at a time) so large imports never retain the full workbook or all rows in RAM.
+ */
+export async function* iterateExcelRowBatchesFromFile(
+  options: StreamExcelRowBatchesOptions,
+): AsyncGenerator<readonly ParsedExcelRow[]> {
+  const { hasOutOfOrderWorkbookEntries } = await inspectZipArchiveFile(options.filePath, options);
+  const batchSize = Math.max(1, options.batchSize ?? DEFAULT_STREAM_IMPORT_BATCH_SIZE);
+  const maxRows = options.maxRows ?? DEFAULT_MAX_IMPORT_ROWS;
+  const dummyBufferOptions: StreamReadExcelOptions = {
+    ...options,
+    buffer: Buffer.alloc(0),
+  };
+  const readCells = createCellReader(dummyBufferOptions);
+
+  let headers: string[] = [];
+  let emittedRowCount = 0;
+  let currentBatch: ParsedExcelRow[] = [];
+
+  const handleRow = (row: ExcelJS.Row) => {
+    const rowNumber = row.number;
+    const cells = readCells(row);
+    if (rowNumber === 1) {
+      headers = resolveHeaders(cells, dummyBufferOptions);
+      return;
+    }
+    if (headers.length === 0) {
+      requireHeaders(new Set(), dummyBufferOptions);
+      throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersRequired");
+    }
+    const record: Record<string, string> = {};
+    for (let idx = 0; idx < headers.length; idx += 1) {
+      const headerName = headers[idx];
+      if (!headerName) continue;
+      record[headerName] = cells[idx] ?? "";
+    }
+    if (!Object.values(record).some(Boolean)) return;
+    if (emittedRowCount >= maxRows) {
+      throw new ExcelImportError("ROW_LIMIT_EXCEEDED", "errors.excelRowsExceeded", { maxRows });
+    }
+    emittedRowCount += 1;
+    currentBatch.push({ rowNumber, cells: record });
+  };
+
+  if (hasOutOfOrderWorkbookEntries) {
+    const buffer = await readFile(options.filePath);
+    const { rows } = await readExcelRowsStream({ ...options, buffer });
+    for (let i = 0; i < rows.length; i += batchSize) {
+      yield rows.slice(i, i + batchSize);
+    }
+    return;
+  }
+
+  const sourceStream = createReadStream(options.filePath, {
+    highWaterMark: ZIP_STREAM_VERIFY_CHUNK_BYTES,
+  });
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(sourceStream, {
+    entries: "emit",
+    sharedStrings: "cache",
+    worksheets: "emit",
+  });
+
+  let foundWorksheet = false;
+  let abortError: ExcelImportError | null = null;
+  try {
+    for await (const worksheet of reader) {
+      if (foundWorksheet || !("id" in worksheet) || worksheet.id !== reader.model.sheets[0]?.id) {
+        continue;
+      }
+      foundWorksheet = true;
+
+      for await (const row of worksheet) {
+        try {
+          handleRow(row);
+        } catch (err) {
+          if (err instanceof ExcelImportError) {
+            abortError = err;
+            sourceStream.destroy();
+            break;
+          }
+          throw err;
+        }
+        if (currentBatch.length >= batchSize) {
+          const flush = currentBatch;
+          currentBatch = [];
+          yield flush;
+        }
+      }
+      if (abortError) break;
+    }
+  } catch (error) {
+    if (abortError) throw abortError;
+    if (error instanceof ExcelImportError) throw error;
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+  }
+
+  if (abortError) throw abortError;
+  if (currentBatch.length > 0) {
+    yield currentBatch;
+  }
+
+  if (headers.length === 0) {
+    requireHeaders(new Set(), dummyBufferOptions);
+    throw new ExcelImportError("EMPTY_WORKBOOK", "errors.excelNoHeaders");
+  }
+  if (emittedRowCount === 0) {
+    throw new ExcelImportError("EMPTY_WORKBOOK", "errors.excelNoData");
+  }
+}
+
 export function createImportErrorReportStream(options: {
   readonly sheetName?: string;
   readonly columns: readonly {
@@ -622,7 +882,10 @@ export function createImportErrorReportStream(options: {
     readonly width?: number;
     readonly sanitizeValue?: (value: string) => string;
   }[];
-  readonly failedRows: readonly FailedImportRowRecord[];
+  readonly failedRows?: readonly FailedImportRowRecord[];
+  readonly failedRowBatches?:
+    | Iterable<readonly FailedImportRowRecord[]>
+    | AsyncIterable<readonly FailedImportRowRecord[]>;
   readonly preferences?: RegionalPreferences;
 }) {
   const preferences = options.preferences ?? DEFAULT_REGIONAL_PREFERENCES;
@@ -656,6 +919,6 @@ export function createImportErrorReportStream(options: {
     sheetName: options.sheetName ?? t("excel.errorReportSheet"),
     preferences,
     columns: reportColumns,
-    batches: [options.failedRows],
+    batches: options.failedRowBatches ?? [options.failedRows ?? []],
   });
 }

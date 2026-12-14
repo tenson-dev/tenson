@@ -41,9 +41,12 @@ export const sysFiles = pgTable(
     index("sys_files_biz_type_created_at_idx").on(table.bizType, table.createdAt),
     check(
       "sys_files_biz_type_chk",
-      sql`${table.bizType} IN ('general_attachment', 'standalone', 'user_avatar', 'export_artifact', 'import_error_report')`,
+      sql`${table.bizType} IN ('general_attachment', 'standalone', 'user_avatar', 'export_artifact', 'import_error_report', 'import_source')`,
     ),
-    check("sys_files_status_chk", sql`${table.status} IN ('pending', 'ready', 'cleaned')`),
+    check(
+      "sys_files_status_chk",
+      sql`${table.status} IN ('pending', 'pending_scan', 'quarantined', 'ready', 'pending_cleanup', 'cleaned')`,
+    ),
   ],
 );
 

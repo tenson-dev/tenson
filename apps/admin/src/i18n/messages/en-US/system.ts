@@ -283,6 +283,10 @@ export default {
     close: "Close",
     failed: "Import failed.",
     retryFailed: "Import failed. Try again later.",
+    asyncQueued: "Import queued in the background…",
+    asyncValidating: "Validating rows in the background ({processedRows, number} checked)…",
+    asyncCommitting: "Importing records ({processedRows, number} of {totalRows, number} rows)…",
+    asyncProcessing: "Processing import in the background…",
   },
   dictionaries: {
     title: "Dictionaries",

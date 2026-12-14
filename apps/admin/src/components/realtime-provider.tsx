@@ -3,6 +3,8 @@ import { useRouter } from "@tanstack/react-router";
 import {
   type ExportCompletedPayload,
   formatSessionRevocationMessage,
+  type ImportCompletedPayload,
+  type ImportProgressPayload,
   type RealtimeEvent,
   REALTIME_EVENT_TYPES,
   type SessionRevokedPayload,
@@ -21,9 +23,10 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { triggerBrowserDownload } from "../lib/file-transfer";
+import { emitImportRealtimeEvent } from "../lib/import-realtime";
 import { syncNoticeInbox } from "../lib/notice-inbox";
 import { AUTHZ_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
-import { createRealtimeSubscription } from "../lib/realtime";
+import { createRealtimeSubscription, type RealtimeConnectionState } from "../lib/realtime";
 
 type NoticeEvent = Extract<
   RealtimeEvent,
@@ -39,12 +42,14 @@ export interface RealtimeProviderProps {
 /**
  * Mounts a single authenticated SSE subscription for the active dashboard layout.
  * Handles `session.revoked` forced-logout dialogs, `notice.published` and Notice withdrawal updates,
- * and `export.completed` download notifications.
+ * `export.completed` download notifications, async import progress/completion events,
+ * browser offline indicators, and post-reconnect reconciliation of notices, exports, and permissions.
  */
 export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const [revoked, setRevoked] = useState<SessionRevokedPayload | null>(null);
+  const [connectionState, setConnectionState] = useState<RealtimeConnectionState>("connecting");
   const t = useTranslations();
 
   // Keep the subscription open across Locale changes. Event handlers use the current catalog.
@@ -71,6 +76,19 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
       },
     });
   });
+  const onImportProgress = useEffectEvent((payload: ImportProgressPayload) => {
+    emitImportRealtimeEvent({ type: "progress", payload });
+  });
+  const onImportCompleted = useEffectEvent((payload: ImportCompletedPayload) => {
+    emitImportRealtimeEvent({ type: "completed", payload });
+  });
+  const onReconnected = useEffectEvent(() => {
+    void Promise.all([
+      invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices),
+      invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports),
+      queryClient.invalidateQueries({ queryKey: AUTHZ_QUERY_KEY }),
+    ]);
+  });
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -81,6 +99,12 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
       handlers: {
         onAuthError: () => {
           void queryClient.invalidateQueries({ queryKey: AUTHZ_QUERY_KEY });
+        },
+        onConnectionStateChange: (nextState) => {
+          setConnectionState(nextState);
+        },
+        onReconnected: () => {
+          onReconnected();
         },
         onSessionRevoked: (payload) => {
           // Cancel in-flight queries without clearing active cache observers so AuthzProvider does
@@ -93,6 +117,8 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
         onNoticeRevoked: (payload) =>
           onNoticeChange({ type: REALTIME_EVENT_TYPES.NOTICE_REVOKED, payload }),
         onExportCompleted: (payload) => onExportCompleted(payload),
+        onImportProgress: (payload) => onImportProgress(payload),
+        onImportCompleted: (payload) => onImportCompleted(payload),
       },
     });
 
@@ -108,25 +134,40 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
   };
 
   return (
-    <Dialog open={revoked !== null}>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>{t("realtime.revokedTitle")}</DialogTitle>
-          <DialogDescription>
-            {revoked ? formatSessionRevocationMessage(revoked, t) : null}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button
-            onClick={() => {
-              void handleBackToLogin();
-            }}
-            type="button"
-          >
-            {t("realtime.backToLogin")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      {connectionState === "offline" ? (
+        <output
+          aria-live="polite"
+          className="fixed inset-x-0 top-0 z-50 block border-b border-amber-500/30 bg-amber-500/15 px-4 py-2 text-center text-xs text-amber-950 backdrop-blur-sm dark:text-amber-100"
+          data-testid="realtime-offline-banner"
+        >
+          <span className="font-medium">{t("realtime.offlineBannerTitle")}</span>
+          <span className="ms-2 text-amber-900/90 dark:text-amber-100/90">
+            {t("realtime.offlineBannerDescription")}
+          </span>
+        </output>
+      ) : null}
+
+      <Dialog open={revoked !== null}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{t("realtime.revokedTitle")}</DialogTitle>
+            <DialogDescription>
+              {revoked ? formatSessionRevocationMessage(revoked, t) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              onClick={() => {
+                void handleBackToLogin();
+              }}
+              type="button"
+            >
+              {t("realtime.backToLogin")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

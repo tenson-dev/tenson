@@ -32,6 +32,7 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   trustedProxies?: string[];
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   sseHeartbeatMs?: number;
+  sseSessionCheckIntervalMs?: number;
   logger?: Logger;
 }
 
@@ -67,6 +68,8 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     fieldCryptoKeyRing,
     jobHandlerRegistry: deps.jobHandlerRegistry,
     syncExportMaxRows: deps.syncExportMaxRows,
+    asyncImportThresholdBytes: deps.asyncImportThresholdBytes,
+    sseLimits: deps.sseLimits,
     objectStorage: deps.objectStorage,
     fileScanner: deps.fileScanner,
     rateLimit: deps.rateLimit,
@@ -169,6 +172,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     captchaPublicConfig: deps.captchaPublicConfig,
     captcha: deps.captcha,
     sseHeartbeatMs: deps.sseHeartbeatMs,
+    sseSessionCheckIntervalMs: deps.sseSessionCheckIntervalMs,
   });
 
   app.route("/", createQueueBoardRoute(runtime));

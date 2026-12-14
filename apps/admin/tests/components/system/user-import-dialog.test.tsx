@@ -107,6 +107,7 @@ describe("UserImportDialog and ImportController", () => {
       submitting: false,
       failure: null,
       success: counts,
+      asyncJob: null,
     });
     expect(notifyError).not.toHaveBeenCalled();
   });

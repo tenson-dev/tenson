@@ -25,6 +25,7 @@ export interface StartApiProcessOptions {
   readonly rawEnv?: NodeJS.ProcessEnv;
   readonly rateLimit?: ApiRateLimitConfig;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
+  readonly enableEmbeddedWorkers?: boolean;
   readonly enableExports?: boolean;
   readonly logPrefix?: string;
   readonly onReady?: (info: { port: number; url: string }) => void;
@@ -89,16 +90,29 @@ export async function startApiProcess(
     captchaPublicConfig: env.captcha.publicConfig,
     fieldCryptoKeyRing: env.fieldCryptoKeyRing,
     syncExportMaxRows: env.SYNC_EXPORT_MAX_ROWS,
+    asyncImportThresholdBytes: env.ASYNC_IMPORT_THRESHOLD_BYTES,
+    sseLimits: {
+      maxConnectionsPerUser: env.SSE_MAX_CONNECTIONS_PER_USER,
+      maxGlobalConnections: env.SSE_MAX_GLOBAL_CONNECTIONS,
+    },
     objectStorage,
     fileScanner: createClamAvScanner(env),
     ...(options.jobHandlerRegistry ? { jobHandlerRegistry: options.jobHandlerRegistry } : {}),
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
   });
 
-  await runtime.startWorkers(env, {
-    logPrefix: `${logPrefix}:jobs`,
-    enableExports: options.enableExports ?? true,
-  });
+  const enableEmbeddedWorkers = options.enableEmbeddedWorkers ?? env.ENABLE_EMBEDDED_WORKERS;
+  if (enableEmbeddedWorkers) {
+    await runtime.startWorkers(env, {
+      logPrefix: `${logPrefix}:jobs`,
+      enableExports: options.enableExports ?? true,
+    });
+  } else {
+    logger.info(
+      { scope: logPrefix },
+      `${logPrefix} Embedded BullMQ workers disabled (ENABLE_EMBEDDED_WORKERS=false); jobs will be consumed by standalone worker nodes`,
+    );
+  }
 
   const server = serve(
     {

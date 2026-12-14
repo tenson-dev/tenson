@@ -40,6 +40,7 @@ export const FILE_BIZ_TYPES = {
   STANDALONE: "standalone",
   EXPORT_ARTIFACT: "export_artifact",
   IMPORT_ERROR_REPORT: "import_error_report",
+  IMPORT_SOURCE: "import_source",
 } as const;
 
 export const MANAGED_FILE_BIZ_TYPE_VALUES = [
@@ -51,6 +52,7 @@ export const FILE_BIZ_TYPE_VALUES = [
   ...MANAGED_FILE_BIZ_TYPE_VALUES,
   FILE_BIZ_TYPES.EXPORT_ARTIFACT,
   FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+  FILE_BIZ_TYPES.IMPORT_SOURCE,
 ] as const;
 
 export type FileBizType = (typeof FILE_BIZ_TYPE_VALUES)[number];

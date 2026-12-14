@@ -1,25 +1,40 @@
+import { Readable } from "node:stream";
+import type { ReadableStream as NodeWebReadableStream } from "node:stream/web";
+
+import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
 import {
   type AuthzSnapshot,
+  DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+  ERROR_CODES,
   FILE_BIZ_TYPES,
+  FILE_STATUSES,
   hasPermissions,
+  IMPORT_JOB_STATUSES,
   type ImportConflictPolicy,
+  type ImportJobAccepted,
+  type ImportJobStatusDto,
   type ImportRowError,
   type ImportSuccess,
   type ImportValidationFailure,
   type PermissionCode,
+  sanitizeFileName,
+  validateXlsxFileMeta,
 } from "@workspace/shared";
 import { type Locale, type RegionalPreferences, SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
 import type { ApiRuntime } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
-import type { DatabaseTransaction } from "../authz/service";
+import type { AuthzService, DatabaseTransaction } from "../authz/service";
+import type { RealtimeEventHub } from "../events/hub";
 import {
   buildExcelImportTemplateBuffer,
   buildTimestampedExcelFileName,
   createImportErrorReportStream,
+  createXlsxMagicGuardStream,
   type ExcelDictTranslator,
   type ExcelImportColumnSpec,
   ExcelImportError,
@@ -31,7 +46,8 @@ import {
   validateXlsxUploadBuffer,
   XLSX_MIME_TYPE,
 } from "../excel";
-import { ManagedFileUploadError } from "../storage";
+import type { SettingsReader } from "../settings/reader";
+import { type FileStorageService, ManagedFileUploadError } from "../storage";
 import {
   createImportMatcher,
   type ImportTarget,
@@ -41,7 +57,17 @@ import {
 } from "./matching";
 
 const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
+const SOURCE_FILE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_INLINE_ERRORS = 200;
+
+export interface ImportRuntime {
+  readonly db: Database;
+  readonly authzService: AuthzService;
+  readonly fileStorage: FileStorageService;
+  readonly settings: SettingsReader;
+  readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
+  readonly eventHub: RealtimeEventHub;
+}
 
 type Guidance = Pick<ExcelImportColumnSpec, "example" | "description" | "extraHint">;
 export interface ImportColumn<Key extends string> extends Omit<
@@ -57,7 +83,7 @@ export interface ImportColumn<Key extends string> extends Omit<
 }
 
 interface RequestContext {
-  readonly runtime: ApiRuntime;
+  readonly runtime: ImportRuntime;
   readonly actor: AuthzSnapshot;
   readonly locale: Locale;
 }
@@ -136,6 +162,9 @@ export type ImportDefinition<
     result: ImportSuccess,
   ): Promise<void>;
 };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyImportDefinition = ImportDefinition<any, any, any>;
 
 async function readWorkbook(
   file: File,
@@ -439,6 +468,180 @@ export function createImportService<Key extends string, Input, Target extends Im
       };
       await definition.commit(batch, { creates, matches, authorize, verifyMatches }, result);
       return result;
+    },
+
+    shouldUseAsync(fileSize: number, mode: "auto" | "sync" | "async"): boolean {
+      if (mode === "async") return true;
+      if (mode === "sync") return false;
+      return (
+        runtime.fileStorage.isConfigured &&
+        fileSize >= runtime.importsModule.asyncImportThresholdBytes
+      );
+    },
+
+    async submitAsync(
+      file: File,
+      policy: ImportConflictPolicy,
+      actor: AuthzSnapshot,
+      preferences: RegionalPreferences,
+    ): Promise<ImportJobAccepted> {
+      if (!availablePolicies(actor).includes(policy)) {
+        throw DomainError.forbidden("errors.forbidden");
+      }
+      if (actor.deptId === null) {
+        throw DomainError.forbidden("errors.importDepartmentRequired");
+      }
+      if (!runtime.fileStorage.isConfigured) {
+        throw new DomainError(
+          503,
+          ERROR_CODES.SERVICE_UNAVAILABLE,
+          "errors.importStorageUnavailable",
+        );
+      }
+
+      const metaCheck = validateXlsxFileMeta({
+        fileName: file.name,
+        mimeType: file.type,
+        sizeBytes: file.size,
+        maxSizeBytes: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+      });
+      if (!metaCheck.ok) {
+        throw DomainError.badRequest(metaCheck.messageKey, metaCheck.messageParams);
+      }
+
+      // Stream directly from the multipart File into Object Storage while verifying the 4-byte ZIP
+      // header and size limit — never buffering the workbook or parsed rows in the HTTP request.
+      const guard = createXlsxMagicGuardStream(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES);
+      const sourceStream = Readable.fromWeb(
+        file.stream() as unknown as NodeWebReadableStream<Uint8Array>,
+      );
+      sourceStream.pipe(guard);
+      sourceStream.on("error", (err) => guard.destroy(err));
+
+      let sourceFileId: number;
+      try {
+        const managedFile = await runtime.fileStorage.createManagedFileFromStream({
+          originalName: sanitizeFileName(file.name) || "import.xlsx",
+          mimeType: XLSX_MIME_TYPE,
+          extension: ".xlsx",
+          bizType: FILE_BIZ_TYPES.IMPORT_SOURCE,
+          importModule: definition.module,
+          deptId: actor.deptId,
+          createdBy: actor.userId,
+          expiresAt: new Date(Date.now() + SOURCE_FILE_TTL_MS),
+          body: guard,
+        });
+        sourceFileId = managedFile.id;
+      } catch (error) {
+        sourceStream.destroy();
+        guard.destroy();
+        if (error instanceof ExcelImportError) {
+          throw DomainError.badRequest(error.messageKey, error.messageParams);
+        }
+        throw error;
+      }
+
+      const fileName = sanitizeFileName(file.name) || "import.xlsx";
+      const [created] = await runtime.db
+        .insert(schema.sysImportJobs)
+        .values({
+          module: definition.module,
+          fileName,
+          policy,
+          preferences,
+          status: IMPORT_JOB_STATUSES.PENDING,
+          sourceFileId,
+          deptId: actor.deptId,
+          createdBy: actor.userId,
+        })
+        .returning({ id: schema.sysImportJobs.id });
+
+      const jobId = created!.id;
+      try {
+        await runtime.importsModule.queue.enqueue({
+          importJobId: jobId,
+          module: definition.module,
+        });
+      } catch (error) {
+        await runtime.db
+          .update(schema.sysImportJobs)
+          .set({
+            status: IMPORT_JOB_STATUSES.FAILED,
+            errorCode: "QUEUE_UNAVAILABLE",
+            errorMessage: createApiTranslator(preferences.locale)("errors.internal"),
+            finishedAt: new Date(),
+          })
+          .where(eq(schema.sysImportJobs.id, jobId))
+          .catch(() => undefined);
+        await runtime.db
+          .update(schema.sysFiles)
+          .set({ status: FILE_STATUSES.PENDING_CLEANUP })
+          .where(eq(schema.sysFiles.id, sourceFileId))
+          .catch(() => undefined);
+        throw error;
+      }
+
+      recordAuditDiff({
+        meta: { module: definition.module, policy, mode: "async", jobId },
+      });
+
+      return {
+        jobId,
+        module: definition.module,
+        status: IMPORT_JOB_STATUSES.PENDING,
+        fileName,
+        policy,
+      };
+    },
+
+    async getImportJob(jobId: number, actor: AuthzSnapshot): Promise<ImportJobStatusDto> {
+      const [row] = await runtime.db
+        .select({
+          job: schema.sysImportJobs,
+          reportFileName: schema.sysFiles.originalName,
+        })
+        .from(schema.sysImportJobs)
+        .leftJoin(schema.sysFiles, eq(schema.sysFiles.id, schema.sysImportJobs.errorReportFileId))
+        .where(
+          and(
+            eq(schema.sysImportJobs.id, jobId),
+            eq(schema.sysImportJobs.module, definition.module),
+          ),
+        )
+        .limit(1);
+
+      if (!row) {
+        throw DomainError.notFound("errors.importJobNotFound");
+      }
+      if (row.job.createdBy !== actor.userId) {
+        throw DomainError.forbidden("errors.importJobOwnerOnly");
+      }
+
+      return {
+        jobId: row.job.id,
+        module: row.job.module,
+        fileName: row.job.fileName,
+        policy: row.job.policy,
+        status: row.job.status,
+        phase: row.job.phase ?? null,
+        totalRows: row.job.totalRows,
+        processedRows: row.job.processedRows,
+        importedCount: row.job.createdCount + row.job.updatedCount,
+        createdCount: row.job.createdCount,
+        updatedCount: row.job.updatedCount,
+        skippedCount: row.job.skippedCount,
+        failedRowCount: row.job.failedRowCount,
+        errorCount: row.job.errorCount,
+        errors: row.job.inlineErrors ?? [],
+        errorsTruncated: row.job.errorsTruncated,
+        errorReportFileId: row.job.errorReportFileId,
+        errorReportFileName: row.reportFileName ?? null,
+        errorReportUploadFailed: row.job.errorReportUploadFailed,
+        errorCode: row.job.errorCode,
+        errorMessage: row.job.errorMessage,
+        createdAt: row.job.createdAt.toISOString(),
+        finishedAt: row.job.finishedAt ? row.job.finishedAt.toISOString() : null,
+      };
     },
 
     createErrorReportDownloadUrl(fileId: number, actor: AuthzSnapshot) {

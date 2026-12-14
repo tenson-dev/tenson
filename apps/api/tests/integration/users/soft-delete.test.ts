@@ -358,15 +358,20 @@ describe("User soft-delete archival and Department reference pre-checks", () => 
     const cacheKey = authzSnapshotKey(created.id);
     const cachedRaw = await harness.redis.get(cacheKey);
     expect(cachedRaw).toBeTruthy();
-    const corrupted = JSON.parse(cachedRaw!) as Record<string, unknown>;
-    delete corrupted.deptPath;
+    const corrupted = JSON.parse(cachedRaw!) as {
+      generation: string;
+      value: Record<string, unknown>;
+    };
+    delete corrupted.value.deptPath;
     await harness.redis.set(cacheKey, JSON.stringify(corrupted), "EX", 300);
 
     // Next request must reject the incomplete snapshot cleanly (reload authoritative snapshot, never 500).
     const afterCorrupt = await session.request("/api/users");
     expect(afterCorrupt.status).toBe(200);
     const healedRaw = await harness.redis.get(cacheKey);
-    expect(JSON.parse(healedRaw!)).toHaveProperty("deptPath");
+    expect((JSON.parse(healedRaw!) as { value: Record<string, unknown> }).value).toHaveProperty(
+      "deptPath",
+    );
   });
 
   it("returns 409 errors.departmentHasFiles on the very first request when a File is concurrently inserted into an empty Department", async () => {

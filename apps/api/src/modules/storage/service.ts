@@ -100,6 +100,7 @@ export type CreateManagedFileFromStreamInput = {
 } & (
   | { readonly bizType: typeof FILE_BIZ_TYPES.EXPORT_ARTIFACT }
   | { readonly bizType: typeof FILE_BIZ_TYPES.IMPORT_ERROR_REPORT; readonly importModule: string }
+  | { readonly bizType: typeof FILE_BIZ_TYPES.IMPORT_SOURCE; readonly importModule: string }
 );
 
 export interface FileStorageServiceOptions {
@@ -134,7 +135,9 @@ function isClientUpload(bizType: FileBizType) {
 
 function isExcelArtifact(bizType: FileBizType): boolean {
   return (
-    bizType === FILE_BIZ_TYPES.EXPORT_ARTIFACT || bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT
+    bizType === FILE_BIZ_TYPES.EXPORT_ARTIFACT ||
+    bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT ||
+    bizType === FILE_BIZ_TYPES.IMPORT_SOURCE
   );
 }
 
@@ -629,7 +632,10 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
               sizeBytes,
               expiresAt: input.expiresAt,
               importModule:
-                input.bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT ? input.importModule : null,
+                input.bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT ||
+                input.bizType === FILE_BIZ_TYPES.IMPORT_SOURCE
+                  ? input.importModule
+                  : null,
             })
             .where(pendingFile)
             .returning();
@@ -689,6 +695,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             inArray(files.bizType, [
               FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
               FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+              FILE_BIZ_TYPES.IMPORT_SOURCE,
             ]),
             lte(files.expiresAt, input.now),
           ),

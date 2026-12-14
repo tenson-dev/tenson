@@ -169,6 +169,12 @@ export default {
   exportDepartmentRequired: "エクスポートジョブを開始するには部門への所属が必要です。",
   exportTypeUnsupported: "エクスポートの種類「{type}」はサポートされていません。",
   exportJobNotFound: "エクスポートジョブが見つかりません。",
+  sseConnectionLimit:
+    "リアルタイム通知の同時接続数が上限に達しています。不要なタブを閉じて再試行してください。",
+  importJobNotFound: "インポートジョブが見つかりません。",
+  importJobOwnerOnly: "このインポートジョブの状態を確認できるのは開始したユーザーのみです。",
+  importStorageUnavailable:
+    "オブジェクトストレージが設定されていないため、非同期インポートを登録できません。",
   exportJobOwnerOnly:
     "このファイルを表示またはダウンロードできるのは、エクスポートを開始したユーザーだけです。",
   exportJobInProgress: "エクスポートを作成中です。しばらくしてから再試行してください。",

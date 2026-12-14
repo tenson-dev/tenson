@@ -25,6 +25,7 @@ export {
   type NewExportJobRow,
 } from "./exports";
 export { sysFiles, type FileRow, type NewFileRow } from "./files";
+export { sysImportJobs, type ImportJobRow, type NewImportJobRow } from "./imports";
 export {
   sysJobLogs,
   sysJobs,

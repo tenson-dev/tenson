@@ -218,6 +218,13 @@
       "when": 1797245394317,
       "tag": "0030_credential_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797246359290,
+      "tag": "0031_async_import_jobs",
+      "breakpoints": true
     }
   ]
 }

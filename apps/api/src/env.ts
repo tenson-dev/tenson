@@ -12,7 +12,7 @@ import {
   parseLegacyEncryptionKeys,
   resolveDbConnectionTls,
 } from "@workspace/db";
-import { USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
+import { DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES, USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
 import { z } from "zod";
 
 import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
@@ -152,6 +152,24 @@ const apiHttpEnvFields = {
   SYNC_EXPORT_MAX_ROWS: z.preprocess(
     emptyStringToUndefined,
     z.coerce.number().int().min(1).default(5_000),
+  ),
+  ASYNC_IMPORT_THRESHOLD_BYTES: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES)
+      .default(128 * 1024),
+  ),
+  ENABLE_EMBEDDED_WORKERS: booleanTrueDefaultSchema,
+  SSE_MAX_CONNECTIONS_PER_USER: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).max(1_000).default(5),
+  ),
+  SSE_MAX_GLOBAL_CONNECTIONS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).max(100_000).default(1_000),
   ),
 };
 

@@ -17,6 +17,8 @@ export const REDIS_KEY_PREFIXES = {
   rateLimit: "{rl}:",
   idempotency: "{idemp}:",
   bull: "{bull}:",
+  jobLock: "{joblock}:",
+  sseReplay: "{sse}:replay:",
 } as const;
 
 // The tag fixes the slot even when an ID contains braces. Generation hashes must survive data scans.
@@ -33,6 +35,8 @@ export const REDIS_NAMESPACE_IDS = [
   "rateLimit",
   "idempotency",
   "bull",
+  "jobLock",
+  "sseReplay",
 ] as const;
 
 export type RedisNamespaceId = (typeof REDIS_NAMESPACE_IDS)[number];
@@ -163,6 +167,24 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
     id: "bull",
     prefix: REDIS_KEY_PREFIXES.bull,
     sensitive: false,
+    readOnly: true,
+    requireOpaqueHandle: false,
+    formatDisplayKey: identityDisplayKey,
+    redactPreview: defaultRedactPreview,
+  },
+  {
+    id: "jobLock",
+    prefix: REDIS_KEY_PREFIXES.jobLock,
+    sensitive: false,
+    readOnly: true,
+    requireOpaqueHandle: false,
+    formatDisplayKey: identityDisplayKey,
+    redactPreview: defaultRedactPreview,
+  },
+  {
+    id: "sseReplay",
+    prefix: REDIS_KEY_PREFIXES.sseReplay,
+    sensitive: true,
     readOnly: true,
     requireOpaqueHandle: false,
     formatDisplayKey: identityDisplayKey,

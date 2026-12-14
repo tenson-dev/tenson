@@ -13,7 +13,7 @@ import {
   type RateLimitTier,
 } from "../middlewares/rate-limit";
 import { createTrustedOriginMiddleware } from "../middlewares/trusted-origin";
-import { type AuthzService, createAuthzService } from "../modules/authz/service";
+import { type AuthzService } from "../modules/authz/service";
 import { createLoginLockout } from "../modules/sessions/login-lockout";
 import {
   createSessionGovernanceService,
@@ -85,7 +85,7 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
   });
 
   const background = createBackgroundRuntime(deps);
-  const authzService = createAuthzService(deps.db, deps.redis, deps.permissionCodes);
+  const authzService = background.authzService;
   const sessionGovernance = createSessionGovernanceService({
     db: deps.db,
     authSecret: deps.authSecret,

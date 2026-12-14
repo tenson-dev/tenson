@@ -338,6 +338,16 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             throw DomainError.conflict("errors.departmentHasRecords");
           }
 
+          const [importJobRecord] = await tx
+            .select({ id: schema.sysImportJobs.id })
+            .from(schema.sysImportJobs)
+            .where(eq(schema.sysImportJobs.deptId, id))
+            .limit(1);
+
+          if (importJobRecord) {
+            throw DomainError.conflict("errors.departmentHasRecords");
+          }
+
           const before = toDepartmentDto(dept);
 
           // Capture Users holding CUSTOM Roles referencing this Department BEFORE ON DELETE CASCADE fires
@@ -351,7 +361,10 @@ export function createDepartmentService(db: Database, authzService: AuthzService
               if (constraint.includes("sys_files")) {
                 throw DomainError.conflict("errors.departmentHasFiles");
               }
-              if (constraint.includes("example_attachment_records")) {
+              if (
+                constraint.includes("example_attachment_records") ||
+                constraint.includes("sys_import_jobs")
+              ) {
                 throw DomainError.conflict("errors.departmentHasRecords");
               }
               if (constraint.includes("sys_departments_parent_id")) {

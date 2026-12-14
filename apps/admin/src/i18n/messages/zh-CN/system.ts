@@ -265,6 +265,10 @@ export default {
     close: "关闭",
     failed: "批量导入失败",
     retryFailed: "批量导入失败，请稍后重试",
+    asyncQueued: "已提交后台导入，正在排队处理…",
+    asyncValidating: "正在后台校验数据（已校验 {processedRows, number} 行）…",
+    asyncCommitting: "正在写入数据（{processedRows, number} / {totalRows, number} 行）…",
+    asyncProcessing: "后台导入处理中…",
   },
   dictionaries: {
     title: "数据字典",

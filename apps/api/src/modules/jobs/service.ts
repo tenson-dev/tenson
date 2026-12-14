@@ -1,18 +1,23 @@
 import { type Database, schema, matchesKeyword } from "@workspace/db";
 import {
   isBuiltinLogCleanupJob,
+  JOB_LOG_STATUSES,
   JOB_TRIGGER_TYPES,
   redactSensitiveData,
   SCHEDULED_JOB_STATUSES,
   type ScheduledJobStatus,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
+import { defaultLocaleSetting } from "@workspace/shared/settings";
 import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import type { Redis } from "ioredis";
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
 import { timestampParam } from "../../lib/timestamp";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
+import type { SettingsReader } from "../settings/reader";
 import {
   assertValidCronExpression,
   computeNextRunAt,
@@ -31,6 +36,7 @@ import type {
   ScheduledJobItemDto,
   UpdateScheduledJobInput,
 } from "./schema";
+import { scheduledJobLockKey } from "./worker";
 
 const JOB_LOG_BASE_SELECT = {
   id: schema.sysJobLogs.id,
@@ -85,12 +91,26 @@ export interface ReconcileSchedulersResult {
   removedCount: number;
 }
 
+export interface RecoverStaleJobLogsOptions {
+  readonly staleGraceMs?: number;
+  readonly now?: Date;
+}
+
+export interface RecoverStaleJobLogsResult {
+  readonly recoveredCount: number;
+}
+
+const DEFAULT_STALE_JOB_TIMEOUT_MS = 300_000;
+const DEFAULT_STALE_JOB_GRACE_MS = 60_000;
+
 export function createScheduledJobService(deps: {
   db: Database;
+  redis?: Redis;
+  settings?: SettingsReader;
   registry: JobHandlerRegistry;
   queueHandle: ScheduledJobsQueueHandle;
 }) {
-  const { db, registry, queueHandle } = deps;
+  const { db, redis, settings, registry, queueHandle } = deps;
 
   function resolveNextRunIso(row: schema.ScheduledJobRow): string | null {
     if (row.status !== SCHEDULED_JOB_STATUSES.ENABLED) {
@@ -599,6 +619,82 @@ export function createScheduledJobService(deps: {
       }
 
       return { upsertedCount, removedCount };
+    },
+
+    /**
+     * Recovers stale `running` Job Logs orphaned by a crashed worker process.
+     * A running log is eligible once `startedAt + (job.timeoutMs ?? 300s) + staleGraceMs <= now`
+     * and the job does not currently hold an active Redis execution lock within the double-grace ceiling.
+     */
+    async recoverStaleJobLogs(
+      options: RecoverStaleJobLogsOptions = {},
+    ): Promise<RecoverStaleJobLogsResult> {
+      const now = options.now ?? new Date();
+      const staleGraceMs = Math.max(0, options.staleGraceMs ?? DEFAULT_STALE_JOB_GRACE_MS);
+
+      const runningLogs = await db
+        .select({
+          id: schema.sysJobLogs.id,
+          jobId: schema.sysJobLogs.jobId,
+          startedAt: schema.sysJobLogs.startedAt,
+          timeoutMs: schema.sysJobs.timeoutMs,
+        })
+        .from(schema.sysJobLogs)
+        .leftJoin(schema.sysJobs, eq(schema.sysJobLogs.jobId, schema.sysJobs.id))
+        .where(eq(schema.sysJobLogs.status, JOB_LOG_STATUSES.RUNNING));
+
+      if (runningLogs.length === 0) {
+        return { recoveredCount: 0 };
+      }
+
+      const locale = settings ? await settings.get(defaultLocaleSetting) : "zh-CN";
+      const summary = createApiTranslator(locale)("jobLogs.staleRecovered");
+      let recoveredCount = 0;
+
+      for (const row of runningLogs) {
+        const timeoutMs = row.timeoutMs ?? DEFAULT_STALE_JOB_TIMEOUT_MS;
+        const staleDeadlineMs = row.startedAt.getTime() + timeoutMs + staleGraceMs;
+        if (now.getTime() < staleDeadlineMs) {
+          continue;
+        }
+
+        // If the job still holds a fresh distributed lock and hasn't exceeded an extra grace window,
+        // avoid racing with a worker that is still finalizing its timeout cleanup.
+        const hardDeadlineMs = staleDeadlineMs + staleGraceMs;
+        if (redis && now.getTime() < hardDeadlineMs) {
+          const lockAlive = await redis
+            .exists(scheduledJobLockKey(row.jobId))
+            .then((count) => count > 0)
+            .catch(() => false);
+          if (lockAlive) {
+            continue;
+          }
+        }
+
+        const durationMs = Math.max(0, now.getTime() - row.startedAt.getTime());
+        const [updated] = await db
+          .update(schema.sysJobLogs)
+          .set({
+            status: JOB_LOG_STATUSES.FAILED,
+            durationMs,
+            resultSummary: summary,
+            errorStack: `Stale running Job Log recovered after exceeding timeout (${timeoutMs}ms) + grace (${staleGraceMs}ms)`,
+            finishedAt: now,
+          })
+          .where(
+            and(
+              eq(schema.sysJobLogs.id, row.id),
+              eq(schema.sysJobLogs.status, JOB_LOG_STATUSES.RUNNING),
+            ),
+          )
+          .returning({ id: schema.sysJobLogs.id });
+
+        if (updated) {
+          recoveredCount += 1;
+        }
+      }
+
+      return { recoveredCount };
     },
   };
 }

@@ -104,9 +104,10 @@ export interface TestSseStream {
 export async function openTestSseStream(
   requestFn: (path: string, init?: RequestInit) => Promise<Response>,
   path = "/api/events/stream",
+  headers?: RequestInit["headers"],
 ): Promise<TestSseStream> {
   const abortController = new AbortController();
-  const response = await requestFn(path, { signal: abortController.signal });
+  const response = await requestFn(path, { signal: abortController.signal, headers });
   expect(response.status).toBe(200);
   if (!response.body) {
     throw new Error(`Expected readable SSE stream body from ${path}`);

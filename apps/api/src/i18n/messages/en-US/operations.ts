@@ -30,9 +30,20 @@ export default {
       label: "Job scheduling queues",
       description: "Protected, read-only queue metadata for scheduled and background jobs.",
     },
+    jobLock: {
+      label: "Scheduled Job locks",
+      description: "Protected, read-only per-job distributed mutex locks preventing overlap.",
+    },
+    sseReplay: {
+      label: "Realtime event replay buffer",
+      description:
+        "Protected, read-only bounded event replay buffers for Last-Event-ID reconnection.",
+    },
   },
   jobLogs: {
     timedOut: "Scheduled Job timed out after {milliseconds} ms",
+    staleRecovered:
+      "Automatically recovered stale running Job Log after worker process interruption",
     exportCleanup: {
       preview:
         "[dryRun] Export cleanup preview ({days} days of retention, source={source}). Found {scannedExportJobCount} expired Export Jobs. Scanned {scannedFileCount} files and skipped {skippedFileCount}. {eligibleFileCount} files are eligible for cleanup.",

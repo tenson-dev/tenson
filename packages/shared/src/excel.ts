@@ -16,6 +16,27 @@ export const MAX_IMPORT_BODY_SIZE_BYTES = 11 * 1024 * 1024; // 11 MiB including 
 export const IMPORT_CONFLICT_POLICIES = ["error", "skip", "update"] as const;
 export type ImportConflictPolicy = (typeof IMPORT_CONFLICT_POLICIES)[number];
 
+export const IMPORT_JOB_STATUSES = {
+  PENDING: "pending",
+  PROCESSING: "processing",
+  COMPLETED: "completed",
+  VALIDATION_FAILED: "validation_failed",
+  FAILED: "failed",
+} as const;
+
+export const IMPORT_JOB_STATUS_VALUES = [
+  IMPORT_JOB_STATUSES.PENDING,
+  IMPORT_JOB_STATUSES.PROCESSING,
+  IMPORT_JOB_STATUSES.COMPLETED,
+  IMPORT_JOB_STATUSES.VALIDATION_FAILED,
+  IMPORT_JOB_STATUSES.FAILED,
+] as const;
+
+export type ImportJobStatus = (typeof IMPORT_JOB_STATUS_VALUES)[number];
+
+export const IMPORT_JOB_PHASES = ["validating", "committing"] as const;
+export type ImportJobPhase = (typeof IMPORT_JOB_PHASES)[number];
+
 const count = z.number().int().nonnegative();
 
 export const importSuccessSchema = z.object({
@@ -48,9 +69,45 @@ export const importValidationFailureSchema = z.object({
   errorReportUploadFailed: z.boolean(),
 });
 
+export const importJobAcceptedSchema = z.object({
+  jobId: z.number().int().positive(),
+  module: z.string().min(1),
+  status: z.literal(IMPORT_JOB_STATUSES.PENDING),
+  fileName: z.string().min(1),
+  policy: z.enum(IMPORT_CONFLICT_POLICIES),
+});
+
+export const importJobStatusSchema = z.object({
+  jobId: z.number().int().positive(),
+  module: z.string().min(1),
+  fileName: z.string().min(1),
+  policy: z.enum(IMPORT_CONFLICT_POLICIES),
+  status: z.enum(IMPORT_JOB_STATUS_VALUES),
+  phase: z.enum(IMPORT_JOB_PHASES).nullable(),
+  totalRows: count,
+  processedRows: count,
+  importedCount: count,
+  createdCount: count,
+  updatedCount: count,
+  skippedCount: count,
+  failedRowCount: count,
+  errorCount: count,
+  errors: z.array(importRowErrorSchema),
+  errorsTruncated: z.boolean(),
+  errorReportFileId: z.number().int().positive().nullable(),
+  errorReportFileName: z.string().nullable(),
+  errorReportUploadFailed: z.boolean(),
+  errorCode: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+  createdAt: z.string(),
+  finishedAt: z.string().nullable(),
+});
+
 export type ImportRowError = z.infer<typeof importRowErrorSchema>;
 export type ImportSuccess = z.infer<typeof importSuccessSchema>;
 export type ImportValidationFailure = z.infer<typeof importValidationFailureSchema>;
+export type ImportJobAccepted = z.infer<typeof importJobAcceptedSchema>;
+export type ImportJobStatusDto = z.infer<typeof importJobStatusSchema>;
 
 const ALLOWED_XLSX_MIME_TYPES = new Set<string>([
   XLSX_MIME_TYPE,

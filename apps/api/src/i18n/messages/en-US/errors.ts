@@ -173,6 +173,12 @@ export default {
   exportDepartmentRequired: "You must belong to a department to start an export job.",
   exportTypeUnsupported: "The export type {type} is not supported.",
   exportJobNotFound: "Export job not found.",
+  sseConnectionLimit:
+    "Too many active real-time notification connections. Close extra tabs and try again.",
+  importJobNotFound: "Import job not found.",
+  importJobOwnerOnly: "Only the user who started this import job can inspect its status.",
+  importStorageUnavailable:
+    "Object storage is not configured; asynchronous imports cannot be queued.",
   exportJobOwnerOnly: "Only the user who started the export can view or download this file.",
   exportJobInProgress: "The export is still being generated. Try again shortly.",
   exportJobFailed: "The export failed and cannot be downloaded.",

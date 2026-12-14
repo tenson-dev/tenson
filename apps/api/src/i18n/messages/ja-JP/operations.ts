@@ -27,9 +27,20 @@ export default {
       description:
         "スケジュールジョブとバックグラウンドジョブのキューメタデータです。読み取り専用で保護されています。",
     },
+    jobLock: {
+      label: "定期ジョブ排他ロック",
+      description: "定期ジョブの重複実行を防ぐ分散ロックです。読み取り専用で保護されています。",
+    },
+    sseReplay: {
+      label: "リアルタイムイベント再送バッファ",
+      description:
+        "Last-Event-ID 再接続用の有界イベントバッファです。読み取り専用で保護され、機密情報はマスクされます。",
+    },
   },
   jobLogs: {
     timedOut: "定期ジョブがタイムアウトしました（{milliseconds} ms を超過）",
+    staleRecovered:
+      "ワーカー異常終了により滞留した実行中ジョブログを自動的に失敗として回収しました",
     exportCleanup: {
       preview:
         "[dryRun] エクスポートのクリーンアップ試行が完了しました（保持期間 {days} 日、設定元={source}）。期限切れのエクスポートジョブ {scannedExportJobCount} 件、確認したファイル {scannedFileCount} 件、スキップ {skippedFileCount} 件、クリーンアップ対象 {eligibleFileCount} 件。",
