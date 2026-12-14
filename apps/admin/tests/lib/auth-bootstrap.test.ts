@@ -44,27 +44,31 @@ describe("Admin auth bootstrap & protected route guards", () => {
     });
   });
 
-  it("routes a restricted Session to password change and preserves the intended page", async () => {
-    const bootstrap = createAdminAuthBootstrap({
-      baseUrl: "https://admin.example",
-      fetch: async () =>
-        Response.json(
-          {
-            code: "FORBIDDEN",
-            message: "Change your password to continue.",
-            messageKey: "errors.passwordChangeRequired",
-          },
-          { status: 403 },
-        ),
-    });
-    const session = await bootstrap.getBootstrap();
-    expect(session).toEqual({ status: "password-change-required" });
-    expect(evaluateProtectedRoute(session, "/system/users?page=2")).toEqual({
-      allowed: false,
-      redirectTo: "/change-password",
-      search: { redirect: "/system/users?page=2" },
-    });
-  });
+  it.each(["changePassword", "stopImpersonation"])(
+    "preserves the required %s action and the intended page for a restricted Session",
+    async (action) => {
+      const bootstrap = createAdminAuthBootstrap({
+        baseUrl: "https://admin.example",
+        fetch: async () =>
+          Response.json(
+            {
+              code: "FORBIDDEN",
+              message: "Change your password to continue.",
+              messageKey: "errors.passwordChangeRequired",
+              messageParams: { action },
+            },
+            { status: 403 },
+          ),
+      });
+      const session = await bootstrap.getBootstrap();
+      expect(session).toEqual({ status: "password-change-required", action });
+      expect(evaluateProtectedRoute(session, "/system/users?page=2")).toEqual({
+        allowed: false,
+        redirectTo: "/change-password",
+        search: { redirect: "/system/users?page=2" },
+      });
+    },
+  );
 
   it("omits redirect query param when unauthenticated target is root or unsafe", () => {
     expect(evaluateProtectedRoute({ status: "unauthenticated" }, "/")).toEqual({

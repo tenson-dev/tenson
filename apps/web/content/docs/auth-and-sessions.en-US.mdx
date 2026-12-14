@@ -48,9 +48,9 @@ A User with `system:user:impersonate` can start an audited one-hour Session for 
 
 In the profile menu, edit your name or masked phone number, change your password or sign out other devices. A password change keeps the current device by default. During Impersonation, profile and security controls are read-only.
 
-The security **System Setting** group controls password complexity, reuse, and expiry. Administrators can require a change when creating a User or resetting their password. A restricted Session allows password change and sign-out.
+The security **System Setting** group controls password complexity, reuse, and expiry. Administrators can require a change when creating a User or resetting their password. A restricted personal Session allows only a password change or sign-out. If either User needs a password change during Impersonation, select **End impersonation**. The restored Session still enforces the operator’s own password policy.
 
-Recovery allows five requests per IP per minute by default. Messages use the request Locale and Time Zone and link to `APP_URL`. A successful reset consumes the credential atomically and revokes existing Sessions.
+Recovery allows five requests per IP per minute by default. Messages use the request Locale and Time Zone and link to `APP_URL`. A successful reset consumes the credential atomically, revokes existing Sessions and then clears the login lock for that username. Requesting a link or submitting an invalid one leaves the lock in place.
 
 Password resets and final **Scheduled Job** failure alerts use the mail queue. It retries temporary failures with exponential backoff and records terminal failures with a delivery ID. A reset link expires in 30 minutes. Earlier links remain valid until delivery of the replacement succeeds. Reset submissions fail with 503 if Redis rate limiting is unavailable.
 

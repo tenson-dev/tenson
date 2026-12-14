@@ -60,7 +60,10 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
     }
 
     if (session.passwordChangeRequired && !options.allowPasswordChange) {
-      return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.passwordChangeRequired");
+      // /api/me is blocked too. Tell Admin which action is allowed without exposing either User.
+      return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.passwordChangeRequired", {
+        action: impersonatedBy ? "stopImpersonation" : "changePassword",
+      });
     }
 
     c.set("auth", authContext);

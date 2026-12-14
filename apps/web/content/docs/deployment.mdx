@@ -116,7 +116,9 @@ SMTP_SECURE=false
 
 后台认证经 Caddy 的同源 API 代理转发。将 `APP_URL` 设为外部 HTTPS 地址，API 会签发 `__Host-sid`。可通过逗号分隔的 `TRUSTED_ORIGINS` 补充可信来源，并按反代网段设置 `TRUSTED_PROXIES`。启用 Turnstile 时，在 API 容器配置 `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY` 与 `TURNSTILE_SITE_KEY`。后台通过 `GET /api/auth-config` 读取站点公钥。
 
-部署自托管 ALTCHA 时，设置 `CAPTCHA_PROVIDER=altcha` 和至少 32 个字符的独立高熵 `ALTCHA_HMAC_KEY`。使用独立邮件 Worker 时，共享 API 的 `AUTH_SECRET` 和公开 `APP_URL`。
+部署自托管 ALTCHA 时，设置 `CAPTCHA_PROVIDER=altcha` 和至少 32 个字符的独立高熵 `ALTCHA_HMAC_KEY`。
+
+独立 Worker 始终消费邮件队列。任务告警无需 `AUTH_SECRET` 和 `APP_URL`。启用邮件找回密码时，所有消费该队列的 Worker 都要配置与 API 相同的 `AUTH_SECRET` 和公开 `APP_URL`。缺少任一项时，该 Worker 收到的密码重置邮件会标记为投递失败。停机时先等待定时任务结束，再关闭邮件 Worker，以便最后的失败告警入队。
 
 独立浏览器客户端可通过 `CORS_ALLOWED_ORIGINS=https://client.example.com` 访问 API。多个来源用逗号分隔，只填写协议、主机和可选端口。此设置独立于对象存储的 CORS。
 

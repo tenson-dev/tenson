@@ -1,6 +1,7 @@
 export default {
   passwordReused: "最近使用したパスワードとは異なるものを指定してください。",
-  passwordChangeRequired: "続行する前にパスワードを変更してください。",
+  passwordChangeRequired:
+    "{action, select, stopImpersonation {パスワードの変更が必要です。先に代理ログインを終了してください。} other {続行する前にパスワードを変更してください。}}",
   passwordChangedConcurrently: "パスワードが変更されました。もう一度お試しください。",
 
   recordOutsideDataScope: "対象のレコードはデータ範囲外です。",

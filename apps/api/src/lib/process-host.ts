@@ -154,7 +154,7 @@ export async function startWorkerProcess(
 
   const objectStorage = env.storage ? createS3ObjectStorageClient(env.storage) : undefined;
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(env.fieldCryptoKeyRing, {
-    // When S3 is not configured on a Scheduled-Jobs-only Worker, Export Jobs are disabled so a dev ring is never used.
+    // Without S3, Export Jobs are disabled so the Worker never uses the development key ring.
     allowDevFallback: !env.storage,
   });
 

@@ -21,41 +21,77 @@ export const Route = createFileRoute("/_auth/change-password")({
     if (context.bootstrap.status === "ok") throw redirect({ href: search.redirect ?? "/" });
     if (context.bootstrap.status !== "password-change-required")
       throw redirect({ to: "/login", search });
+    return { impersonating: context.bootstrap.action === "stopImpersonation" };
   },
   head: ({ match }) => ({
-    meta: [{ title: getAdminDocumentTitle(match.context, "auth.requiredPasswordTitle") }],
+    meta: [
+      {
+        title: getAdminDocumentTitle(
+          match.context,
+          match.context.impersonating ? "shell.stopImpersonation" : "auth.requiredPasswordTitle",
+        ),
+      },
+    ],
   }),
   component: RequiredPasswordChange,
 });
 
 function RequiredPasswordChange() {
   const t = useTranslations("auth");
+  const shell = useTranslations("shell");
   const router = useRouter();
   const queryClient = useQueryClient();
   const { redirect: target } = Route.useSearch();
-  const { publicSettings } = Route.useRouteContext();
-  const signOut = useApiAction();
+  const { impersonating, publicSettings } = Route.useRouteContext();
+  const exit = useApiAction();
+  const resume = async () => {
+    queryClient.clear();
+    // Re-read the restored Session before showing the requested page. The operator's own password may have expired.
+    await router.navigate({ href: target ?? "/", replace: true });
+  };
 
   return (
     <>
-      <AuthPageHeading
-        title={t("requiredPasswordTitle")}
-        description={t("requiredPasswordDescription")}
-      />
-      <ChangePasswordPanel
-        readOnly={false}
-        passwordMinLength={publicSettings.passwordMinLength}
-        onChanged={async () => {
-          queryClient.clear();
-          await router.navigate({ href: target ?? "/", replace: true });
-        }}
-      />
+      {impersonating ? (
+        <>
+          <AuthPageHeading
+            title={shell("stopImpersonation")}
+            description={t("requiredStopImpersonation")}
+          />
+          <Button
+            className="w-full"
+            type="button"
+            disabled={exit.pending}
+            onClick={() =>
+              void exit.run((api) => api.POST("/api/sessions/stop-impersonating"), {
+                fallbackError: shell("stopImpersonationFailed"),
+                successMessage: shell("stoppedImpersonation"),
+                onSuccess: resume,
+              })
+            }
+          >
+            {shell("stopImpersonation")}
+          </Button>
+        </>
+      ) : (
+        <>
+          <AuthPageHeading
+            title={t("requiredPasswordTitle")}
+            description={t("requiredPasswordDescription")}
+          />
+          <ChangePasswordPanel
+            readOnly={false}
+            passwordMinLength={publicSettings.passwordMinLength}
+            onChanged={resume}
+          />
+        </>
+      )}
       <Button
         variant="ghost"
         type="button"
-        disabled={signOut.pending}
+        disabled={exit.pending}
         onClick={() =>
-          void signOut.run((api) => api.POST("/api/auth/sign-out"), {
+          void exit.run((api) => api.POST("/api/auth/sign-out"), {
             fallbackError: t("forcedSignOutFailed"),
             onSuccess: async () => {
               queryClient.clear();

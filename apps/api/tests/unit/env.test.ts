@@ -297,6 +297,8 @@ describe("Profile-scoped startup environment validation", () => {
       SMTP_PORT: "",
     });
     expect(workerEnv.NODE_ENV).toBe("production");
+    expect(workerEnv.AUTH_SECRET).toBeUndefined();
+    expect(workerEnv.APP_URL).toBeUndefined();
     expect(workerEnv.MAIL_PROVIDER).toBe("none");
     expect(workerEnv.SMTP_PORT).toBe(587);
     expect(workerEnv.storage).toBeUndefined();

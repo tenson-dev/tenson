@@ -388,7 +388,9 @@ export function createSessionGovernanceService(options: {
         if (!original) throw expiredActorSession();
 
         if (await passwordChangeRequired(settings, ...lockedUsers)) {
-          throw DomainError.forbidden("errors.passwordChangeRequired");
+          throw DomainError.forbidden("errors.passwordChangeRequired", {
+            action: "changePassword",
+          });
         }
         const issued = await insertSession(tx, authSecret, {
           userId: target.id,

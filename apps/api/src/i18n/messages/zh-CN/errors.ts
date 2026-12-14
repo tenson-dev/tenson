@@ -1,6 +1,7 @@
 export default {
   passwordReused: "该密码近期已使用，请选择其他密码。",
-  passwordChangeRequired: "请修改密码后继续。",
+  passwordChangeRequired:
+    "{action, select, stopImpersonation {需要修改密码，请先结束模拟登录。} other {请修改密码后继续。}}",
   passwordChangedConcurrently: "密码刚刚发生变化，请重试。",
 
   recordOutsideDataScope: "目标记录超出您的数据范围",

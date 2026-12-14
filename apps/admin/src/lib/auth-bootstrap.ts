@@ -33,10 +33,17 @@ export type AdminBootstrap = ApiComponents["schemas"]["MeResponse"];
 export type DashboardSession = Omit<AdminBootstrap, "authz">;
 type AuthConfig = ApiComponents["schemas"]["AuthConfigResponse"];
 
+const passwordRestrictionSchema = z.object({
+  messageKey: z.literal("errors.passwordChangeRequired"),
+  messageParams: z.object({ action: z.enum(["changePassword", "stopImpersonation"]) }),
+});
+
 type AuthRequestResult<T> =
   | { status: "ok"; data: T }
   | { status: "unauthenticated" }
-  | { status: "password-change-required" }
+  | ({ status: "password-change-required" } & z.output<
+      typeof passwordRestrictionSchema
+    >["messageParams"])
   | { status: "error"; reason: "http"; statusCode: number }
   | { status: "error"; reason: "network" | "malformed" };
 
@@ -221,14 +228,17 @@ export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
       return { status: "error", reason: "network" };
     }
 
-    if (
-      response.status === 403 &&
-      z.object({ messageKey: z.literal("errors.passwordChangeRequired") }).safeParse(failure)
-        .success
-    ) {
-      return { status: "password-change-required" };
+    if (response.status === 403) {
+      const restriction = passwordRestrictionSchema.safeParse(failure);
+      if (restriction.success) {
+        return {
+          status: "password-change-required",
+          action: restriction.data.messageParams.action,
+        };
+      }
+      return { status: "unauthenticated" };
     }
-    if (response.status === 401 || response.status === 403) return { status: "unauthenticated" };
+    if (response.status === 401) return { status: "unauthenticated" };
     if (!response.ok) return { status: "error", reason: "http", statusCode: response.status };
 
     try {

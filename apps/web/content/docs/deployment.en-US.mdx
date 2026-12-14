@@ -114,7 +114,9 @@ Use `docker-compose.yml` and `docker-compose.prod.yml` at the repository root fo
 
 Caddy proxies same-origin authentication. Set `APP_URL` to the public HTTPS address for the `__Host-sid` cookie. `TRUSTED_ORIGINS` accepts additional comma-separated origins. Set `TRUSTED_PROXIES` for the proxy network. For Turnstile, configure `CAPTCHA_PROVIDER=turnstile`, `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY` in the API container. Admin reads the site key from `GET /api/auth-config`.
 
-For self-hosted ALTCHA, set `CAPTCHA_PROVIDER=altcha` and a separate high-entropy `ALTCHA_HMAC_KEY` of at least 32 characters. Configure a standalone mail Worker with the same `AUTH_SECRET` and public `APP_URL` as the API.
+For self-hosted ALTCHA, set `CAPTCHA_PROVIDER=altcha` and a separate high-entropy `ALTCHA_HMAC_KEY` of at least 32 characters.
+
+Standalone Workers always consume the mail queue. Job alerts require neither `AUTH_SECRET` nor `APP_URL`. For email recovery, configure every consumer with the same `AUTH_SECRET` and public `APP_URL` as the API. A Worker missing either setting marks any password reset delivery it receives as failed. Shutdown waits for Scheduled Jobs to finish before stopping the mail Worker so final alerts can enter the queue.
 
 For a separate browser client, set `CORS_ALLOWED_ORIGINS=https://client.example.com`. Separate origins with commas and include only the scheme, host and optional port. Object storage has its own CORS policy.
 

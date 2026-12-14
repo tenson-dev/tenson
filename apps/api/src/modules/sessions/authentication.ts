@@ -350,7 +350,7 @@ export function createSessionAuthentication(options: {
       if (!candidate) throw DomainError.badRequest("errors.resetTokenInvalid");
 
       const [credential] = await db
-        .select({ passwordHash: users.passwordHash })
+        .select({ username: users.username, passwordHash: users.passwordHash })
         .from(users)
         .where(eq(users.id, candidate.userId));
       if (!credential) throw DomainError.badRequest("errors.resetTokenInvalid");
@@ -394,7 +394,7 @@ export function createSessionAuthentication(options: {
         verifiedUserId: candidate.userId,
         meta: { allSessionsRevoked: true },
       });
-      await publishPasswordReset(revoked);
+      await Promise.all([loginLockout.unlock(credential.username), publishPasswordReset(revoked)]);
     },
   };
 }

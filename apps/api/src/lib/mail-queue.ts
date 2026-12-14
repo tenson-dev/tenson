@@ -12,7 +12,7 @@ import {
   type QueueRegistry,
   wrapManagedWorker,
 } from "./bullmq";
-import type { MailMessage, MailNotificationAdapter } from "./mail";
+import type { MailMessage, MailNotificationAdapter, MailSendResult } from "./mail";
 import { logger } from "./observability";
 
 type MailDelivery =
@@ -48,21 +48,25 @@ export function createMailQueue(deps: {
         .add("job-alert", { kind: "job-alert", message, logId }, { jobId: `job-alert-${logId}` });
     },
     startWorker(mail: MailNotificationAdapter, recipients: readonly string[]) {
-      if (!authSecret || !appUrl) {
-        throw new Error("Mail Worker requires AUTH_SECRET and APP_URL");
-      }
       deliveries.getQueue();
       const worker = new Worker<MailDelivery>(
         QUEUE_NAMES.MAIL,
         async (job) => {
           const { data } = job;
-          const result =
-            data.kind === "password-reset"
-              ? await deliverPasswordReset(
-                  { db, secret: authSecret, appUrl, settings, mail },
-                  data.request,
-                )
-              : await mail.sendMail({ ...data.message, to: recipients });
+          let result: MailSendResult | undefined;
+          if (data.kind === "password-reset") {
+            if (!authSecret || !appUrl) {
+              throw new UnrecoverableError(
+                "Password reset delivery requires AUTH_SECRET and APP_URL",
+              );
+            }
+            result = await deliverPasswordReset(
+              { db, secret: authSecret, appUrl, settings, mail },
+              data.request,
+            );
+          } else {
+            result = await mail.sendMail({ ...data.message, to: recipients });
+          }
           if (!result) return { status: "expired-or-superseded" };
           if (!result.delivered) {
             if (result.degraded)

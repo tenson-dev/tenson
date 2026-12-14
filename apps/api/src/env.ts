@@ -303,7 +303,8 @@ export const workerEnvSchema = z
     ...mailEnvFields,
     ...optionalWorkerCryptoEnvFields,
     AUTH_SECRET: authCoreEnvFields.AUTH_SECRET.optional(),
-    APP_URL: authCoreEnvFields.APP_URL,
+    // A standalone Worker must never build recovery links from the API's localhost default.
+    APP_URL: httpUrlSchema.optional(),
     ...workerStorageConnection.shape,
     S3_FORCE_PATH_STYLE: storageEnvFields.S3_FORCE_PATH_STYLE,
   })

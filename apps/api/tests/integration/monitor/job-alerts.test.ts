@@ -11,19 +11,17 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { getSystemRegionalPreferences } from "../../../src/lib/i18n";
+import { parseWorkerEnv } from "../../../src/env";
+import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
 import {
   createMailNotificationAdapter,
   type StructuredNotificationLogEntry,
 } from "../../../src/lib/mail";
-import { createConfigValues } from "../../../src/modules/configs/values";
-import { createJobFailureAlertHandler } from "../../../src/modules/jobs/alerts";
 import {
   BUILTIN_JOB_HANDLER_KEYS,
   createBuiltinJobHandlerRegistry,
   defineJobHandler,
 } from "../../../src/modules/jobs/registry";
-import { createSettingsReader } from "../../../src/modules/settings/reader";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
 
 describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free structured-log degradation", () => {
@@ -57,10 +55,9 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
     await harness?.dispose();
   });
 
-  it("stays silent on intermediate retries, emits exactly one degraded structured-log alert after exhaustion, and keeps Worker healthy", async () => {
+  it("delivers one alert after exhausted retries on a standalone Worker without reset credentials", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
     const degradedLogs: StructuredNotificationLogEntry[] = [];
-    const settings = createSettingsReader(createConfigValues(harness.db, harness.redis));
     expect(
       (
         await admin.json("/api/settings/general", "PATCH", {
@@ -79,17 +76,22 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
       },
     );
 
-    const mailWorker = harness.mailQueue.startWorker(mailer, ["ops@example.com"]);
-    await mailWorker.waitUntilReady();
-    const worker = harness.jobsModule.startWorker({
-      onFinalFailure: createJobFailureAlertHandler({
-        enqueue: (message, logId) => harness.mailQueue.addAlert(message, logId),
-        readPreferences: () => getSystemRegionalPreferences(settings),
-      }),
+    const worker = createBackgroundRuntime({
+      db: harness.db,
+      redis: harness.redis,
+      fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
+      jobHandlerRegistry: harness.jobsModule.jobHandlerRegistry,
+      mail: mailer,
     });
-    await worker.waitUntilReady();
 
     try {
+      await worker.startWorkers(
+        parseWorkerEnv({
+          DATABASE_URL: harness.databaseUrl,
+          REDIS_URL: harness.redisUri,
+          JOB_ALERT_EMAIL_TO: "ops@example.com",
+        }),
+      );
       const createRes = await admin.json("/api/monitor/jobs", "POST", {
         name: "三次重试最终告警任务",
         jobGroup: "ops",
@@ -199,7 +201,6 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
       }, 10_000);
     } finally {
       await worker.close();
-      await mailWorker.close();
     }
   });
 });

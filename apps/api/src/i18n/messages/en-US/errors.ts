@@ -1,6 +1,7 @@
 export default {
   passwordReused: "Choose a password you have not used recently.",
-  passwordChangeRequired: "Change your password to continue.",
+  passwordChangeRequired:
+    "{action, select, stopImpersonation {A password change is required. End impersonation first.} other {Change your password to continue.}}",
   passwordChangedConcurrently: "The password just changed. Try again.",
 
   recordOutsideDataScope: "The record is outside your data scope.",
