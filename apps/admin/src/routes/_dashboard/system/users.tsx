@@ -12,6 +12,7 @@ import {
   createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
+  DataTableSearchInput,
 } from "@workspace/ui/blocks/data-table";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { Button } from "@workspace/ui/components/button";
@@ -46,8 +47,11 @@ import {
 } from "../../../components/system/user-modals";
 import { TableExportButton } from "../../../components/table-export-button";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
+import { createAdminTranslator } from "../../../i18n/messages";
+import { useAdminPreferences } from "../../../i18n/preferences-provider";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
+import { formatApiErrorMessage } from "../../../lib/api-error";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 import { useAdminDateTime } from "../../../lib/date";
@@ -118,6 +122,7 @@ const UserList = memo(function UserList({
   onConfirm,
 }: UserListProps) {
   const tSystem = useTranslations("system");
+  const preferences = useAdminPreferences();
   const formatDateTime = useAdminDateTime();
   const authz = useAuthz();
   const unlockAction = useApiAction();
@@ -133,6 +138,13 @@ const UserList = memo(function UserList({
   const usersQuery = $api.useQuery("get", "/api/users", {
     params: { query },
   });
+  const loadError = tSystem("users.loadFailed");
+  const errorMessage = usersQuery.error
+    ? formatApiErrorMessage(usersQuery.error, loadError, {
+        locale: preferences.locale,
+        translate: createAdminTranslator(preferences),
+      })
+    : loadError;
 
   const exportDownload = useBinaryDownload();
   const exportOptions = {
@@ -179,7 +191,7 @@ const UserList = memo(function UserList({
     },
     {
       accessorKey: "phoneMasked",
-      header: tSystem("users.phone"),
+      header: tSystem("users.phoneMasked"),
       enableSorting: false,
       cell: ({ row }) => {
         const masked = row.original.phoneMasked;
@@ -340,9 +352,15 @@ const UserList = memo(function UserList({
       <ServerDataTable
         columns={columns}
         data={usersQuery.data?.items}
-        errorMessage={tSystem("users.loadFailed")}
+        errorMessage={errorMessage}
         filters={
           <>
+            <DataTableSearchInput
+              aria-label={tSystem("users.phoneSearch")}
+              onValueChange={(phone) => updateSearch({ phone, page: 1 })}
+              placeholder={tSystem("users.phoneSearchPlaceholder")}
+              value={search.phone ?? ""}
+            />
             <DataTableDictionaryFilter
               code={DICT_CODES.USER_STATUS}
               columnId="status"

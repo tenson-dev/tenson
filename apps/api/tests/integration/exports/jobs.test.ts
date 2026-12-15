@@ -159,9 +159,18 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
       const otherSession = await harness.signIn("export_other_user", "Password123!");
 
       // Bulk-insert 20,000 synthetic Users in PostgreSQL with encrypted phone & mixed active/disabled states
-      const encryptedPhone = encryptField("13812345678", harness.fieldCryptoKeyRing);
-      const phoneHash = computeBlindIndex("13812345678", harness.fieldCryptoKeyRing, "user.phone");
       const bulkPrefix = `bulk_${randomUUID().slice(0, 6)}`;
+      const phoneHash = computeBlindIndex("13812345678", harness.fieldCryptoKeyRing, "user.phone");
+      const encryptedPhones = Array.from({ length: 20_000 }, (_, index) => {
+        const row = index + 1;
+        return row % 2
+          ? null
+          : encryptField("13812345678", harness.fieldCryptoKeyRing, {
+              table: "sys_users",
+              column: "phone_encrypted",
+              recordId: `${bulkPrefix}_${row}`,
+            });
+      });
 
       const { passwordHash } = await prepareUserInsert({
         id: bulkPrefix,
@@ -181,17 +190,17 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
              $1 || '_' || g::text || '@bulk.example.com',
              $1 || '_' || g::text,
              $6,
-             CASE WHEN g % 2 = 0 THEN $2 ELSE NULL END,
+             encrypted,
              CASE WHEN g % 2 = 0 THEN $3 ELSE NULL END,
              $4,
              (g % 10 = 0),
              $5,
              NOW() - (g * INTERVAL '1 second'),
              NOW()
-           FROM generate_series(1, 20000) AS g`,
+           FROM unnest($2::text[]) WITH ORDINALITY AS phones(encrypted, g)`,
         [
           bulkPrefix,
-          encryptedPhone,
+          encryptedPhones,
           phoneHash,
           rootDeptId,
           harness.seeded!.superAdminUserId,

@@ -45,9 +45,14 @@ describe("API error localization", () => {
   });
 
   it.each([
-    ["zh-CN", "用户名或密码错误", "请输入合法的手机号", "数字"],
-    ["en-US", "username or password is incorrect", "Enter a valid phone number", "received number"],
-    ["ja-JP", "ユーザー名またはパスワードが正しくありません", "電話番号は 7～20 桁", "数値"],
+    ["zh-CN", "用户名或密码错误", "请输入 7 至 15 位数字的手机号", "数字"],
+    [
+      "en-US",
+      "username or password is incorrect",
+      "Enter a phone number with 7 to 15 digits",
+      "received number",
+    ],
+    ["ja-JP", "ユーザー名またはパスワードが正しくありません", "電話番号は 7～15 桁", "数値"],
   ])(
     "localizes credential errors and static validation in %s",
     async (locale, login, phone, structure) => {
@@ -135,7 +140,7 @@ describe("API error localization", () => {
     expect(first.status).toBe(400);
     expect(first.headers.get("Content-Language")).toBe("en-US");
     const original = errorResponseSchema.parse(await first.json());
-    expect(original.message).toContain("Enter a valid phone number");
+    expect(original.message).toContain("Enter a phone number with 7 to 15 digits");
     const replay = await admin.json("/api/me/profile", "PATCH", body, {
       "Idempotency-Key": idempotencyKey,
       "Accept-Language": "ja-JP",
@@ -148,7 +153,7 @@ describe("API error localization", () => {
       code: original.code,
       messageKey: original.messageKey,
       requestId: original.requestId,
-      message: expect.stringContaining("電話番号は 7～20 桁"),
+      message: expect.stringContaining("電話番号は 7～15 桁"),
       details: expect.arrayContaining([
         expect.objectContaining({ path: ["name"], message: expect.stringContaining("数値") }),
       ]),

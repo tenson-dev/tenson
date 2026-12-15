@@ -85,6 +85,9 @@ _Avoid_: Operation log, activity log
 An append-only record of a **User** authentication attempt—whether succeeded or failed—capturing network and client context, protected from manual modification or deletion until automated retention purge.
 _Avoid_: Auth log, sign-in history
 
+**Blind Index**:
+A keyed lookup value that locates candidate records for a protected field. A match is confirmed against the authenticated field value before it affects results.
+
 **Scheduled Job**:
 A dynamically configurable recurring or on-demand background task whose runs are recorded as **Job Logs**.
 _Avoid_: Cron, task, worker

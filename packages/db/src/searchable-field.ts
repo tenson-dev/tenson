@@ -1,4 +1,13 @@
-import { computeBlindIndex, decryptField, encryptField, type FieldCryptoKeyRing } from "./crypto";
+import {
+  computeBlindIndex,
+  computeBlindIndexCandidates,
+  decryptField,
+  encryptField,
+  FieldCryptoError,
+  type FieldCryptoKeyRing,
+  type FieldEncryptionContext,
+  isCurrentFieldCiphertext,
+} from "./crypto";
 
 export class SearchableFieldValidationError extends Error {
   constructor(message: string) {
@@ -14,6 +23,7 @@ export interface SealedFieldValue {
 
 export interface CreateEncryptedSearchableFieldOptions {
   keyRing: FieldCryptoKeyRing;
+  context: Omit<FieldEncryptionContext, "recordId">;
   /** Domain-separation scope for HMAC-SHA256 blind index, e.g. `"user.phone"`. */
   blindIndexContext: string;
   normalize: (raw: string) => string;
@@ -21,7 +31,12 @@ export interface CreateEncryptedSearchableFieldOptions {
   invalidMessage: string;
   createValidationError?: (message: string) => Error;
   mask: (plaintext: string | null) => string | null;
-  onMaskDecryptError?: (error: unknown, meta?: Record<string, unknown>) => void;
+  onDecryptError?: (error: FieldCryptoError, recordId: string) => void;
+}
+
+export interface BlindIndexLookup {
+  readonly candidates: readonly string[];
+  matches: (recordId: string, ciphertext: string | null) => boolean;
 }
 
 export interface EncryptedSearchableField {
@@ -29,21 +44,22 @@ export interface EncryptedSearchableField {
    * Normalizes, validates, encrypts, and blind-indexes a PII value into an atomic `{ encrypted, hash }`
    * pair. Returns `{ encrypted: null, hash: null }` when empty; throws on invalid non-empty input.
    */
-  seal: (raw: string | null | undefined) => SealedFieldValue;
+  seal: (recordId: string, raw: string | null | undefined) => SealedFieldValue;
   /**
-   * Computes a domain-separated HMAC-SHA256 blind index for exact equality lookup.
-   * Returns `null` when blank or invalid instead of throwing.
+   * Supplies the SQL candidates and the required plaintext check for an already validated query.
    */
-  blindIndex: (raw: string | null | undefined) => string | null;
+  lookup: (raw: string) => BlindIndexLookup;
   /**
    * Decrypts a versioned ciphertext payload back to plaintext (`null` when ciphertext is `null`).
    */
-  unseal: (encrypted: string | null) => string | null;
+  unseal: (recordId: string, encrypted: string | null) => string | null;
   /**
    * Decrypts and masks ciphertext for list/detail display. Fails closed to `null` and invokes
-   * `onMaskDecryptError` when decryption fails (e.g. missing legacy key during misconfigured rotation).
+   * `onDecryptError` when decryption fails (e.g. missing legacy key during misconfigured rotation).
    */
-  maskFromCiphertext: (encrypted: string | null, meta?: Record<string, unknown>) => string | null;
+  maskFromCiphertext: (recordId: string, encrypted: string | null) => string | null;
+  /** Authenticates a stored value and computes its current ciphertext and index. */
+  refresh: (recordId: string, encrypted: string) => { encrypted: string; hash: string };
   /** Masks an already-decrypted plaintext value. */
   mask: (plaintext: string | null) => string | null;
 }
@@ -58,16 +74,17 @@ export function createEncryptedSearchableField(
 ): EncryptedSearchableField {
   const {
     keyRing,
+    context,
     blindIndexContext,
     normalize,
     validate,
     invalidMessage,
     createValidationError = (msg) => new SearchableFieldValidationError(msg),
     mask,
-    onMaskDecryptError,
+    onDecryptError,
   } = options;
 
-  function seal(raw: string | null | undefined): SealedFieldValue {
+  function seal(recordId: string, raw: string | null | undefined): SealedFieldValue {
     if (raw === null || raw === undefined || raw.trim() === "") {
       return { encrypted: null, hash: null };
     }
@@ -76,45 +93,50 @@ export function createEncryptedSearchableField(
       throw createValidationError(invalidMessage);
     }
     return {
-      encrypted: encryptField(normalized, keyRing),
+      encrypted: encryptField(normalized, keyRing, { ...context, recordId }),
       hash: computeBlindIndex(normalized, keyRing, blindIndexContext),
     };
   }
 
-  function blindIndex(raw: string | null | undefined): string | null {
-    if (raw === null || raw === undefined || raw.trim() === "") {
-      return null;
-    }
-    const normalized = normalize(raw);
-    if (!validate(normalized)) {
-      return null;
-    }
-    return computeBlindIndex(normalized, keyRing, blindIndexContext);
+  function unseal(recordId: string, encrypted: string | null): string | null {
+    return encrypted === null ? null : decryptField(encrypted, keyRing, { ...context, recordId });
   }
 
-  function unseal(encrypted: string | null): string | null {
-    if (!encrypted) return null;
-    return decryptField(encrypted, keyRing);
-  }
-
-  function maskFromCiphertext(
-    encrypted: string | null,
-    meta?: Record<string, unknown>,
-  ): string | null {
-    if (!encrypted) return null;
+  function readForDisplayOrLookup(recordId: string, encrypted: string | null): string | null {
     try {
-      return mask(unseal(encrypted));
+      return unseal(recordId, encrypted);
     } catch (error) {
-      onMaskDecryptError?.(error, meta);
+      if (!(error instanceof FieldCryptoError)) throw error;
+      onDecryptError?.(error, recordId);
       return null;
     }
   }
 
   return {
     seal,
-    blindIndex,
     unseal,
-    maskFromCiphertext,
+    lookup(raw) {
+      const normalized = normalize(raw);
+      return {
+        candidates: computeBlindIndexCandidates(normalized, keyRing, blindIndexContext),
+        matches: (recordId, ciphertext) => {
+          const value = readForDisplayOrLookup(recordId, ciphertext);
+          return value !== null && normalize(value) === normalized;
+        },
+      };
+    },
+    maskFromCiphertext: (recordId, encrypted) => mask(readForDisplayOrLookup(recordId, encrypted)),
+    refresh(recordId, encrypted) {
+      const recordContext = { ...context, recordId };
+      const plaintext = decryptField(encrypted, keyRing, recordContext);
+      // Existing values can predate today's input rules. Rotation preserves the stored plaintext.
+      return {
+        encrypted: isCurrentFieldCiphertext(encrypted, keyRing)
+          ? encrypted
+          : encryptField(plaintext, keyRing, recordContext),
+        hash: computeBlindIndex(normalize(plaintext), keyRing, blindIndexContext),
+      };
+    },
     mask,
   };
 }

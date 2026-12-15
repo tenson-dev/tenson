@@ -226,7 +226,7 @@ export function createUserService(
       actor: AuthzSnapshot,
     ): Promise<{ id: string; phone: string | null; phoneMasked: string | null }> {
       const raw = await loadUserRecord(db, id, { actor });
-      const phone = phoneField.unseal(raw.phoneEncrypted);
+      const phone = phoneField.unseal(raw.id, raw.phoneEncrypted);
       return {
         id: raw.id,
         phone,
@@ -268,7 +268,8 @@ export function createUserService(
 
     async update(input: UpdateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
       const normalizedEmail = input.email?.trim().toLowerCase();
-      const sealedPhone = input.phone === undefined ? undefined : phoneField.seal(input.phone);
+      const sealedPhone =
+        input.phone === undefined ? undefined : phoneField.seal(input.id, input.phone);
       const { after } = await authzService.withTransaction(
         async (tx, invalidate) => {
           if (input.roleIds !== undefined) {

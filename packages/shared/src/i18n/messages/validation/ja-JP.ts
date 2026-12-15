@@ -37,7 +37,8 @@ export default {
   emailPrompt: "有効なメールアドレスを入力してください。",
   phoneInvalid: "有効な電話番号を入力してください。",
   internationalPhone: "+ と国番号を含む電話番号を入力してください。",
-  phoneFormat: "電話番号は 7～20 桁の数字で入力してください。先頭に + を付けることもできます。",
+  phoneFormat:
+    "電話番号は 7～15 桁の数字で入力してください。国際電話番号には + と国番号を含めてください。",
   phoneMax: "電話番号は 32 文字以内で入力してください。",
   usernameRequired: "ユーザー名を入力してください。",
   usernameMin: "ユーザー名は 3 文字以上で入力してください。",

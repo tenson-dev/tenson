@@ -139,7 +139,7 @@ DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compo
 
 1. **ネットワーク**。本番では `docker-compose.override.yml` を使わず、PostgreSQL 17、Redis 7、RustFS を Docker 内部ネットワークに限定します。
 2. **リバースプロキシ**。Caddy は `80`、`443` で待ち受け、`APP_DOMAIN=admin.example.com` で証明書を自動発行します。SSE の `/api/events/stream*` は `flush_interval -1` でバッファリングを無効にします。`/api/*`、`/doc`、`/reference*` は `api:3001`（`/api/health`）へ、残りは `admin:3000`（`/healthz`）へ転送します。
-3. **設定**。`.env` またはシークレット管理システムで `AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`APP_DOMAIN`、PostgreSQL と Redis のパスワードを指定します。本番専用の鍵を用意し、鍵の更新時は `FIELD_ENCRYPTION_KEY_VERSION` と `FIELD_ENCRYPTION_LEGACY_KEYS` を設定します。`OTEL_EXPORTER_OTLP_ENDPOINT` と `SENTRY_DSN` は任意です。
+3. **設定**。`.env` またはシークレット管理システムで `AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`APP_DOMAIN`、PostgreSQL と Redis のパスワードを指定します。本番専用の鍵を用意します。フィールド暗号化とインデックスの切替手順は[ローテーションガイド](./audit-and-crypto)を参照してください。`OTEL_EXPORTER_OTLP_ENDPOINT` と `SENTRY_DSN` は任意です。
 
 認証は Caddy の同一オリジンプロキシを経由します。`APP_URL` に外部の HTTPS アドレスを設定すると API が `__Host-sid` を発行します。追加のオリジンは `TRUSTED_ORIGINS` にカンマ区切りで指定し、`TRUSTED_PROXIES` にプロキシのネットワークを指定します。Turnstile は API コンテナに `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY`、`TURNSTILE_SITE_KEY` を設定します。管理画面は `GET /api/auth-config` でサイトキーを取得します。
 

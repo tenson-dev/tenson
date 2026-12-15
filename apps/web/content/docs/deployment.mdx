@@ -140,7 +140,7 @@ DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compo
 
 1. **内网数据隔离**：生产命令显式省略 `docker-compose.override.yml`，使 PostgreSQL 17、Redis 7 与 RustFS 仅暴露在内部 Docker 网络中，不对外开放端口。
 2. **边缘反代与自动 TLS**：`caddy` 监听 `80` / `443`，当设置 `APP_DOMAIN=admin.example.com` 时自动签发 HTTPS 证书；`/api/events/stream*` 关闭响应缓冲（`flush_interval -1`）支持 SSE，`/api/*`、`/doc`、`/reference*` 转发至 `api:3001`（健康探针 `/api/health`），其余路径转发至 `admin:3000`（健康探针 `/healthz`）。
-3. **必填生产环境变量**。通过 `.env` 或密钥管理系统提供 `AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`APP_DOMAIN` 以及 PostgreSQL 和 Redis 密码。使用独立的生产密钥。轮换字段加密密钥时配置 `FIELD_ENCRYPTION_KEY_VERSION` 与 `FIELD_ENCRYPTION_LEGACY_KEYS`。可按需配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 与 `SENTRY_DSN`。
+3. **必填生产环境变量**。通过 `.env` 或密钥管理系统提供 `AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`APP_DOMAIN` 以及 PostgreSQL 和 Redis 密码。使用独立的生产密钥。字段加密和盲索引的变更顺序见[轮换指南](./audit-and-crypto)。可按需配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 与 `SENTRY_DSN`。
 
 后台认证经 Caddy 的同源 API 代理转发。将 `APP_URL` 设为外部 HTTPS 地址，API 会签发 `__Host-sid`。可通过逗号分隔的 `TRUSTED_ORIGINS` 补充可信来源，并按反代网段设置 `TRUSTED_PROXIES`。启用 Turnstile 时，在 API 容器配置 `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY` 与 `TURNSTILE_SITE_KEY`。后台通过 `GET /api/auth-config` 读取站点公钥。
 

@@ -51,17 +51,25 @@ status: updated
 
 「任务日志」的详情显示每类日志的留存天数及来源（`payload`、`config` 或 `default`）、跳过或失败原因、扫描和删除行数，以及是否达到单表上限。超时摘要按表标明已处理、处理中和未处理的情况，并记录截至超时时已确认的扫描与删除行数。已开始的短语句可能在超时后完成。
 
-## 高敏字段 AES-256-GCM 加密与盲索引
+## 字段加密与盲索引
 
-为兼顾备份防泄漏、密钥无停机轮换与按手机号精确检索，平台在 `@workspace/db` 基于 Node 原生 `node:crypto` 封装通用字段加密原语（`packages/db/src/crypto.ts`）：
+**User** 的手机号以 AES-256-GCM 保存在 `sys_users.phone_encrypted`。新密文格式为 `v<N>:aad1:<iv>:<tag>:<ciphertext>`，认证时绑定密钥版本、表名、列名和 User ID。迁移期间仍可读取只绑定版本号的历史密文。
 
-- **版本化密文 format**：`v{N}:<iv>:<authTag>:<ciphertext>`（`base64url` 编码）。每次加密均生成全新的 96 位（12 字节）随机 IV，强制校验 16 字节 GCM AuthTag，并将密钥版本标签（如 `v1`）绑定为 AAD，防篡改且防跨版本重放。
-- **多版本密钥环**：通过 `FIELD_ENCRYPTION_KEY_VERSION`（当前写入版本，默认 `v1`）、`FIELD_ENCRYPTION_KEY`（当前 64 位十六进制密钥）与 `FIELD_ENCRYPTION_LEGACY_KEYS`（历史只读解密密钥，格式 `v1:<64-hex>,v2:<64-hex>`）支持无停机轮换。
-- **独立盲索引密钥与启动期强校验**：盲索引使用 `computeBlindIndex(value, keyRing, context)` 计算带域分离上下文的 HMAC-SHA256。`apps/api/src/env.ts` 在 `NODE_ENV=production` 拒绝占位密钥，并在生产环境或密钥轮换期间强制要求显式配置 `BLIND_INDEX_KEY`。
+`phone_hash` 保存带版本与位宽的 HMAC-SHA256 盲索引。列表和导出先在 **Data Scope** 内匹配索引，再解密核对完整号码，最后计算总数与分页。检索手机号时输入以 `+` 开头、带国际区号的完整号码，可含空格、连字符、圆括号或点。`phone` 参数格式有误时返回 HTTP 400。`keyword` 也可搜索用户名、姓名和邮箱。列表与导出显示脱敏号码。查看完整号码需要 `system:user:view-phone` 和对应的 **Data Scope**，并记录 **Audit Log**。
 
-| 手机号保护环节 | 实现方式与安全边界                                                                                                                                                                                                    |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 落盘存储       | `user` 表扩展 `phone_encrypted TEXT` 与 `phone_hash TEXT`（局部索引 `user_phone_hash_idx`），原始列绝无明文                                                                                                           |
-| 列表与详情     | `UserItem` 仅返回掩码 `phoneMasked`（如 `138****8888`），不返回明文、`phoneEncrypted` 或 `phoneHash`                                                                                                                  |
-| 精确检索       | `GET /api/users` 支持 `phone` 参数或在 `keyword` 输入带 `+` 和国际区号的完整手机号命中 `phone_hash`，严格与五级 **Data Scope** 求交                                                                                   |
-| 明文查看审计   | `GET /api/users/{id}/phone` 双重校验 `system:user:view-phone` 与 **Data Scope**，强制写 `system:user:view-phone` 审计日志（审计载荷仅记录 `phoneMasked`）；前端弹窗禁用 React Query 缓存（`staleTime: 0, gcTime: 0`） |
+### 轮换密钥与核验回填
+
+生产环境为 `FIELD_ENCRYPTION_KEY` 与 `BLIND_INDEX_KEY` 分别提供 64 位十六进制随机密钥。两者的写入版本分别由 `FIELD_ENCRYPTION_KEY_VERSION` 和 `BLIND_INDEX_KEY_VERSION` 指定，默认均为 `v1`。`BLIND_INDEX_BITS` 默认 16，可设 8 至 64。位宽越窄，候选碰撞越多，应结合数据量评估检索开销。
+
+1. 首次升级时，先让使用旧程序的 API 与 Worker 停止处理相关读写，再切换到支持 `aad1` 的副本。保留原来的字段加密密钥和盲索引密钥，使新副本仍能读取和搜索存量。后续密钥轮换可滚动进行。
+2. 预装待启用的密钥。`FIELD_ENCRYPTION_LEGACY_KEYS` 使用逗号分隔的 `v<N>:<64-hex>`，`BLIND_INDEX_SECONDARY_KEY` 使用 `v<N>:<bits>:<64-hex>`。先在全部 API 与 Worker 保留原主键，同时启用新密钥的读取能力。
+3. 提升新密钥为写入主键，同时将原主键、原版本及位宽保留给读取。全部写入副本都在用新主键后，运行 CLI。位宽变更随新盲索引版本生效。
+4. 全量回填后，从头预演，确认 `complete=true` 与 `changed=0`。随后移除旧密钥，并设置 `FIELD_CRYPTO_ALLOW_LEGACY_FORMATS=false` 结束历史格式读取。
+
+```sh
+pnpm --filter api db:reencrypt --dry-run
+pnpm --filter api db:reencrypt --batch-size 200 --max-batches 10
+pnpm --filter api db:reencrypt --batch-size 200 --after-id '<已提交的 afterId>'
+```
+
+生产构建可在 API 镜像内运行 `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run`，沿用服务的数据库与密钥环境变量。CLI 扫描所有含密文的 **User**，包括已归档记录。每个批次提交后输出 `afterId`、`scanned`、`changed`、`unchanged` 和 `complete`。写入遇到解密错误时回滚该批，可修正配置后从上一次提交的 `afterId` 继续。成功后的重跑不会改写已更新的行。实际改写时，数据库会更新该行的 `updated_at`。

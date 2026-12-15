@@ -39,7 +39,7 @@ const listUsersRoute = createRoute({
   request: { query: userListQuerySchema },
   responses: {
     200: jsonResponse("Paginated Users", userListResponseSchema),
-    ...errorResponses(401, 403),
+    ...errorResponses(400, 401, 403),
   },
 });
 
