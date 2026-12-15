@@ -4,7 +4,13 @@ import type { RowData } from "@tanstack/react-table";
 import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "cn";
 import { Fragment, useEffect, useMemo, useRef } from "react";
-import type { ComponentPropsWithoutRef, CSSProperties, MouseEvent, ReactNode } from "react";
+import type {
+  ComponentPropsWithoutRef,
+  CSSProperties,
+  MouseEvent,
+  ReactNode,
+  TouchEvent,
+} from "react";
 
 import { useDataTable } from "./context";
 import {
@@ -184,6 +190,22 @@ const ResizeHandle = <TData extends RowData>({ header }: ResizeHandleProps<TData
     );
   };
 
+  const resolveDirection = (element: HTMLElement): "ltr" | "rtl" =>
+    typeof window !== "undefined" && window.getComputedStyle(element).direction === "rtl"
+      ? "rtl"
+      : "ltr";
+
+  const startPointerResize = (
+    event: MouseEvent<HTMLButtonElement> | TouchEvent<HTMLButtonElement>,
+  ) => {
+    event.stopPropagation();
+    const direction = resolveDirection(event.currentTarget);
+    if (header.table.options.columnResizeDirection !== direction) {
+      header.table.setOptions((prev) => ({ ...prev, columnResizeDirection: direction }));
+    }
+    resizeHandler(event);
+  };
+
   return (
     <button
       aria-label={labels.resizeColumn(getDataTableColumnLabel(header.column, labels))}
@@ -210,9 +232,7 @@ const ResizeHandle = <TData extends RowData>({ header }: ResizeHandleProps<TData
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
         event.stopPropagation();
-        const isRtl =
-          typeof window !== "undefined" &&
-          window.getComputedStyle(event.currentTarget).direction === "rtl";
+        const isRtl = resolveDirection(event.currentTarget) === "rtl";
         const step = event.shiftKey ? KEYBOARD_RESIZE_LARGE_STEP : KEYBOARD_RESIZE_STEP;
         const rawDelta = event.key === "ArrowRight" ? step : -step;
         const delta = isRtl ? -rawDelta : rawDelta;
@@ -230,14 +250,8 @@ const ResizeHandle = <TData extends RowData>({ header }: ResizeHandleProps<TData
           return next;
         });
       }}
-      onMouseDown={(event) => {
-        event.stopPropagation();
-        resizeHandler(event);
-      }}
-      onTouchStart={(event) => {
-        event.stopPropagation();
-        resizeHandler(event);
-      }}
+      onMouseDown={startPointerResize}
+      onTouchStart={startPointerResize}
       type="button"
     >
       <span

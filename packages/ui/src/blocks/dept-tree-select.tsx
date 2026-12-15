@@ -250,12 +250,14 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
         props.mode === "multiple" ? props.value.includes(node.id) : props.value === node.id;
       const isFocused = activeFocusedId === node.id;
       const checkboxId = `${instanceId}-dept-${node.id}`;
+      const labelId = `${instanceId}-label-${node.id}`;
       const entry = entryMap.get(node.id);
 
       return (
         <div
           aria-disabled={isDisabled || undefined}
           aria-expanded={hasChildren ? !isCollapsed : undefined}
+          aria-labelledby={labelId}
           aria-level={depth + 1}
           aria-selected={isSelected}
           className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -325,6 +327,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
                     isDisabled ? "cursor-not-allowed" : "cursor-pointer",
                   )}
                   htmlFor={checkboxId}
+                  id={labelId}
                 >
                   <span className="truncate">{node.name}</span>
                   {node.status === "disabled" ? (
@@ -338,6 +341,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
               <button
                 className="flex flex-1 items-center gap-1.5 text-start"
                 disabled={isDisabled}
+                id={labelId}
                 onClick={() => selectNode(node.id, isDisabled)}
                 tabIndex={-1}
                 type="button"

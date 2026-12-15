@@ -72,6 +72,42 @@ describe("DataTable keyboard column resizing, Intl number formatting, and pagina
     );
   });
 
+  it("aligns RTL keyboard and pointer drag directions on column resize handles", () => {
+    const onViewCommit = vi.fn();
+    render(
+      <div dir="rtl" style={{ direction: "rtl" }}>
+        <DataTable
+          columns={columns}
+          data={[{ id: "1", name: "Alpha" }]}
+          enableColumnResizing
+          locale="en-US"
+          onViewStateCommit={onViewCommit}
+        >
+          <DataTableContent />
+        </DataTable>
+      </div>,
+    );
+
+    const handle = screen.getByRole("button", { name: "Resize Name column" });
+    // In RTL, ArrowLeft widens the column
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    expect(onViewCommit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        state: expect.objectContaining({ columnSizing: { name: 176 } }),
+      }),
+    );
+
+    // Dragging the same handle leftward in RTL also widens the column
+    fireEvent.mouseDown(handle, { clientX: 200 });
+    fireEvent.mouseMove(document, { clientX: 160 });
+    fireEvent.mouseUp(document, { clientX: 160 });
+    expect(onViewCommit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        state: expect.objectContaining({ columnSizing: { name: 216 } }),
+      }),
+    );
+  });
+
   it("formats pagination counts with Intl.NumberFormat(locale) and resolves page size Select value on SSR", () => {
     const enHtml = renderToStaticMarkup(
       <DataTable
@@ -157,6 +193,8 @@ describe("DeptTreeSelect WAI-ARIA tree semantics, keyboard navigation, and logic
     expect(items[0]?.getAttribute("aria-level")).toBe("1");
     expect(items[0]?.getAttribute("aria-expanded")).toBe("true");
     expect(items[1]?.getAttribute("aria-level")).toBe("2");
+    // Parent treeitem accessible name is bound to its own label, not concatenated with descendants
+    expect(screen.getByRole("treeitem", { name: "HQ" })).toBe(items[0]);
 
     // Uses logical paddingInlineStart, never physical paddingLeft
     const html = container.innerHTML;
@@ -225,6 +263,35 @@ describe("DateTimePicker locale, 12/24-hour clock, and timeZone formatting", () 
     fireEvent.click(screen.getByRole("button", { name: "Open date and time picker" }));
     expect(screen.getByText("Asia/Tokyo")).toBeTruthy();
     expect(screen.getByText(/^2\s*PM$/i)).toBeTruthy();
+  });
+
+  it("preserves 4-digit year and parses edited localized 12h/24h values across en-US, ja-JP, and zh-CN", () => {
+    for (const { locale, hourCycle } of [
+      { locale: "en-US", hourCycle: "h12" as const },
+      { locale: "ja-JP", hourCycle: "h12" as const },
+      { locale: "zh-CN", hourCycle: "h12" as const },
+      { locale: "ja-JP", hourCycle: "h23" as const },
+    ]) {
+      const onChange = vi.fn();
+      const { unmount } = render(
+        <DateTimePicker
+          aria-label="Historical time"
+          hourCycle={hourCycle}
+          locale={locale}
+          onValueChange={onChange}
+          value="1999-06-15T14:30"
+        />,
+      );
+      const input = screen.getByRole("textbox", { name: "Historical time" }) as HTMLInputElement;
+      expect(input.value).toContain("1999");
+
+      const edited = input.value.replace(":30", ":31");
+      fireEvent.focus(input);
+      fireEvent.input(input, { target: { value: edited } });
+      fireEvent.change(input, { target: { value: edited } });
+      expect(onChange).toHaveBeenLastCalledWith("1999-06-15T14:31");
+      unmount();
+    }
   });
 });
 

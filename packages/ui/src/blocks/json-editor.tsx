@@ -3,7 +3,7 @@
 import { Alert02Icon, CheckmarkCircle02Icon, CodeIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "cn";
-import { type ComponentProps, type KeyboardEvent, useId, useMemo } from "react";
+import { type ComponentProps, useId, useMemo } from "react";
 
 import { Button } from "../components/button";
 import { Textarea } from "../components/textarea";
@@ -134,20 +134,6 @@ export function JsonEditor({
     updateValue(JSON.stringify(validation.value, null, spaces));
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Tab" || event.shiftKey || disabled || readOnly) return;
-    event.preventDefault();
-    const target = event.currentTarget;
-    const start = target.selectionStart;
-    const end = target.selectionEnd;
-    const next = `${value.slice(0, start)}  ${value.slice(end)}`;
-    updateValue(next);
-    requestAnimationFrame(() => {
-      target.selectionStart = start + 2;
-      target.selectionEnd = start + 2;
-    });
-  };
-
   const describedBy =
     [ariaDescribedBy, isInvalid ? statusId : undefined].filter(Boolean).join(" ") || undefined;
 
@@ -230,7 +216,6 @@ export function JsonEditor({
         id={id}
         onBlur={onBlur}
         onChange={(event) => updateValue(event.target.value)}
-        onKeyDown={handleKeyDown}
         placeholder={placeholder ?? "{}"}
         readOnly={readOnly}
         required={required}

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { validationMessage } from "@workspace/shared";
+import { PERMISSIONS, validationMessage } from "@workspace/shared";
 import { IntlProvider } from "use-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -10,12 +11,19 @@ import { formValidation, useAdminForm } from "@/components/admin-form";
 import { useAttachmentField } from "@/components/attachment-field";
 import enUS from "@/i18n/messages/en-US";
 import zhCN from "@/i18n/messages/zh-CN";
+import { AuthzProvider } from "@/lib/authz";
 
 afterEach(cleanup);
 
 const demoSchema = z.object({
-  dueDate: z.string().nullable(),
-  dateRange: z.tuple([z.string(), z.string()]).nullable(),
+  dueDate: z
+    .string()
+    .nullable()
+    .refine(Boolean, validationMessage("validation.scaffoldFieldRequired")),
+  dateRange: z
+    .tuple([z.string(), z.string()])
+    .nullable()
+    .refine(Boolean, validationMessage("validation.scaffoldFieldRequired")),
   scheduledAt: z.string().min(1, validationMessage("validation.jobPayloadJson")),
   framework: z.string().nullable(),
   assignee: z.string().nullable(),
@@ -30,7 +38,14 @@ const demoSchema = z.object({
       return false;
     }
   }, validationMessage("validation.jobPayloadObject")),
-  attachments: z.array(z.union([z.number(), z.instanceof(File)])).nullable(),
+  attachments: z
+    .array(z.union([z.number(), z.instanceof(File)]))
+    .min(1, validationMessage("validation.scaffoldFieldRequired"))
+    .nullable()
+    .refine(
+      (value) => value !== null && value.length > 0,
+      validationMessage("validation.scaffoldFieldRequired"),
+    ),
 });
 
 function BoundFormInner({ onSubmit }: { onSubmit: (values: unknown) => void }) {
@@ -52,9 +67,9 @@ function BoundFormInner({ onSubmit }: { onSubmit: (values: unknown) => void }) {
     },
   });
 
+  // Intentionally omit onValueChange so field.Attachments itself must sync form state and reset.
   const attachment = useAttachmentField({
     maxFiles: 3,
-    onValueChange: (next) => form.setFieldValue("attachments", next),
   });
 
   const loadUsers = vi.fn(async () => [{ value: "alice", label: "Alice" }]);
@@ -63,11 +78,13 @@ function BoundFormInner({ onSubmit }: { onSubmit: (values: unknown) => void }) {
     <form.AppForm>
       <form.Form>
         <form.AppField name="dueDate">
-          {(field) => <field.DatePicker label="Due date" />}
+          {(field) => <field.DatePicker description="Deadline for review" label="Due date" />}
         </form.AppField>
 
         <form.AppField name="dateRange">
-          {(field) => <field.DateRangePicker label="Active window" />}
+          {(field) => (
+            <field.DateRangePicker description="Effective date window" label="Active window" />
+          )}
         </form.AppField>
 
         <form.AppField name="scheduledAt">
@@ -122,10 +139,19 @@ function BoundFormInner({ onSubmit }: { onSubmit: (values: unknown) => void }) {
         </form.AppField>
 
         <form.AppField name="attachments">
-          {(field) => <field.Attachments attachment={attachment} label="Attachments" />}
+          {(field) => (
+            <field.Attachments
+              attachment={attachment}
+              description="Upload supporting report"
+              label="Attachments"
+            />
+          )}
         </form.AppField>
 
         <button type="submit">Submit</button>
+        <button onClick={() => form.reset()} type="button">
+          Reset form
+        </button>
       </form.Form>
     </form.AppForm>
   );
@@ -139,48 +165,113 @@ function BoundFormHarness({
   locale?: "zh-CN" | "en-US";
 }) {
   return (
-    <IntlProvider
-      locale={locale}
-      messages={locale === "zh-CN" ? zhCN : enUS}
-      timeZone="Asia/Shanghai"
-    >
-      <BoundFormInner onSubmit={onSubmit} />
-    </IntlProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthzProvider
+        initialAuthz={{
+          userId: "u1",
+          deptId: 1,
+          deptName: "HQ",
+          deptPath: "1",
+          roleCodes: ["admin"],
+          permissions: [PERMISSIONS.SYSTEM_FILE_UPLOAD],
+          dataScopes: [],
+          isSuperAdmin: true,
+        }}
+      >
+        <IntlProvider
+          locale={locale}
+          messages={locale === "zh-CN" ? zhCN : enUS}
+          timeZone="Asia/Shanghai"
+        >
+          <BoundFormInner onSubmit={onSubmit} />
+        </IntlProvider>
+      </AuthzProvider>
+    </QueryClientProvider>
   );
 }
 
 describe("useAdminForm extended enterprise field primitives", () => {
-  it("wires accessible labels, blur/submit validation, localized errors, and state updates across all new field controls", async () => {
+  it("wires accessible names/descriptions/errors on DatePicker, DateRangePicker, and Attachments and syncs Attachments value + reset", async () => {
     const onSubmit = vi.fn();
-    render(<BoundFormHarness locale="en-US" onSubmit={onSubmit} />);
+    const { container } = render(<BoundFormHarness locale="en-US" onSubmit={onSubmit} />);
 
-    // Required DateTimePicker fails validation on submit with translated error + aria-invalid
+    // Single DatePicker input is labeled by "Due date" (not generic "Date") and described by its hint
+    const dueDateInput = screen.getByRole("textbox", { name: "Due date" });
+    expect(dueDateInput.getAttribute("aria-describedby")).toBeTruthy();
+    const dueDescId = dueDateInput.getAttribute("aria-describedby")!.split(" ")[0]!;
+    expect(document.getElementById(dueDescId)?.textContent).toBe("Deadline for review");
+
+    // DateRangePicker start and end inputs both expose field label + start/end distinction + description
+    const rangeStartInput = screen.getByRole("textbox", { name: "Active window Start date" });
+    const rangeEndInput = screen.getByRole("textbox", { name: "Active window End date" });
+    expect(rangeStartInput.getAttribute("aria-describedby")).toBeTruthy();
+    expect(rangeEndInput.getAttribute("aria-describedby")).toBeTruthy();
+
+    // Attachments group and upload trigger expose field label and description
+    const attachmentsGroup = screen.getByRole("group", { name: "Attachments" });
+    const uploadTrigger = screen.getByRole("button", { name: /Attachments.*Choose files/i });
+    expect(attachmentsGroup.getAttribute("aria-describedby")).toBeTruthy();
+    expect(uploadTrigger.getAttribute("aria-describedby")).toBeTruthy();
+
+    // Submit empty -> validation marks Due date, Active window inputs, Scheduled time, and Attachments invalid
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
     const scheduleInput = screen.getByLabelText(/Scheduled time/);
-    await waitFor(() => expect(scheduleInput.getAttribute("aria-invalid")).toBe("true"));
+    await waitFor(() => {
+      expect(dueDateInput.getAttribute("aria-invalid")).toBe("true");
+      expect(rangeStartInput.getAttribute("aria-invalid")).toBe("true");
+      expect(rangeEndInput.getAttribute("aria-invalid")).toBe("true");
+      expect(scheduleInput.getAttribute("aria-invalid")).toBe("true");
+      expect(uploadTrigger.getAttribute("aria-invalid")).toBe("true");
+    });
+    const describedText = (el: Element) =>
+      (el.getAttribute("aria-describedby") ?? "")
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ");
+    expect(describedText(dueDateInput)).toContain("Fill in this field.");
+    expect(describedText(rangeStartInput)).toContain("Fill in this field.");
+    expect(describedText(rangeEndInput)).toContain("Fill in this field.");
+    expect(describedText(uploadTrigger)).toContain("Fill in this field.");
     expect(onSubmit).not.toHaveBeenCalled();
 
-    // RadioGroup updates bound field value
-    fireEvent.click(screen.getByRole("radio", { name: "High" }));
+    // Fill Due date and Active window via text inputs
+    fireEvent.input(dueDateInput, { target: { value: "07/01/2026" } });
+    fireEvent.blur(dueDateInput);
+    fireEvent.input(rangeStartInput, { target: { value: "07/01/2026" } });
+    fireEvent.blur(rangeStartInput);
+    fireEvent.input(rangeEndInput, { target: { value: "07/05/2026" } });
+    fireEvent.blur(rangeEndInput);
 
-    // JsonEditor updates bound field value and enforces syntax validation
+    // Select a file via field.Attachments without any manual setFieldValue wiring
+    const report = new File(["quarterly"], "report.txt", { type: "text/plain" });
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(fileInput, { target: { files: [report] } });
+    await waitFor(() => expect(screen.getByText("report.txt")).toBeTruthy());
+
+    // RadioGroup & JsonEditor & DateTimePicker updates
+    fireEvent.click(screen.getByRole("radio", { name: "High" }));
     const payloadInput = screen.getByLabelText(/Job payload/);
     fireEvent.change(payloadInput, { target: { value: '{"retries":3}' } });
-
-    // Fill required DateTimePicker and submit
     fireEvent.input(scheduleInput, { target: { value: "2026-07-01 09:30" } });
     fireEvent.change(scheduleInput, { target: { value: "2026-07-01 09:30" } });
     fireEvent.blur(scheduleInput);
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
 
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
+          dueDate: "2026-07-01",
+          dateRange: ["2026-07-01", "2026-07-05"],
           priority: "high",
           payload: '{"retries":3}',
           scheduledAt: "2026-07-01T09:30",
+          attachments: [report],
         }),
       ),
     );
+
+    // Resetting the form clears the bound AttachmentField UI state too
+    fireEvent.click(screen.getByRole("button", { name: "Reset form" }));
+    await waitFor(() => expect(screen.queryByText("report.txt")).toBeNull());
   });
 });

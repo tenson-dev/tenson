@@ -93,9 +93,9 @@ type TimeInterval = { min: string; max: string };
 const isoDateTimePattern =
   /^(\d{4}-\d{2}-\d{2})(?:[T ]((?:[01]\d|2[0-3]):[0-5]\d)(?::([0-5]\d))?)?$/;
 const slashDateTimePattern =
-  /^(\d{4})\/(\d{1,2})\/(\d{1,2})[\s,]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|am|pm)?$/;
+  /^(\d{4})\/(\d{1,2})\/(\d{1,2})[\s,]+(?:(AM|PM|上午|下午|午前|午後)\s*)?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM|上午|下午|午前|午後))?$/i;
 const usDateTimePattern =
-  /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})[\s,]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|am|pm)?$/;
+  /^(\d{1,2})\/(\d{1,2})\/(\d{4})[\s,]+(?:(AM|PM|上午|下午|午前|午後)\s*)?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM|上午|下午|午前|午後))?$/i;
 
 const timeOptions = (count: number) =>
   Array.from({ length: count }, (_, index) => String(index).padStart(2, "0"));
@@ -127,8 +127,12 @@ function formatLocalizedDateTime(
   const [hour, minute, second = 0] = dateTime.time.split(":").map(Number);
   const utcWallClock = new Date(Date.UTC(year!, month! - 1, day!, hour!, minute!, second));
   return new Intl.DateTimeFormat(locale, {
-    dateStyle: "short",
-    timeStyle: showSeconds ? "medium" : "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: hourCycle === "h12" ? "numeric" : "2-digit",
+    minute: "2-digit",
+    ...(showSeconds ? { second: "2-digit" } : {}),
     hourCycle,
     timeZone: "UTC",
   }).format(utcWallClock);
@@ -153,10 +157,36 @@ function to24Hour(rawHour: number, meridiem: string | undefined): number | null 
   if (!meridiem) {
     return rawHour >= 0 && rawHour <= 23 ? rawHour : null;
   }
-  if (rawHour < 1 || rawHour > 12) return null;
-  const upper = meridiem.toUpperCase();
-  if (upper === "AM") return rawHour === 12 ? 0 : rawHour;
+  const normalized = meridiem.toUpperCase();
+  const isAm = normalized === "AM" || meridiem === "上午" || meridiem === "午前";
+  const isPm = normalized === "PM" || meridiem === "下午" || meridiem === "午後";
+  if (!isAm && !isPm) return null;
+  if (rawHour < 0 || rawHour > 12) return null;
+  if (rawHour === 0) return isAm ? 0 : 12;
+  if (isAm) return rawHour === 12 ? 0 : rawHour;
   return rawHour === 12 ? 12 : rawHour + 12;
+}
+
+function parseLocalizedMatch(
+  year: string,
+  month: string,
+  day: string,
+  prefixMeridiem: string | undefined,
+  hour: string,
+  min: string,
+  sec: string | undefined,
+  suffixMeridiem: string | undefined,
+  showSeconds: boolean,
+): DateTime | undefined {
+  if (prefixMeridiem && suffixMeridiem) return undefined;
+  if (showSeconds !== (sec !== undefined)) return undefined;
+  const hour24 = to24Hour(Number(hour), prefixMeridiem ?? suffixMeridiem);
+  const date = `${year}-${pad2(Number(month))}-${pad2(Number(day))}`;
+  if (hour24 === null || !isISODate(date) || Number(min) > 59 || (sec && Number(sec) > 59)) {
+    return undefined;
+  }
+  const time = showSeconds ? `${pad2(hour24)}:${min}:${sec}` : `${pad2(hour24)}:${min}`;
+  return createDateTime(date, time);
 }
 
 function parseDateTime(raw: string, showSeconds: boolean): DateTime | undefined {
@@ -170,29 +200,14 @@ function parseDateTime(raw: string, showSeconds: boolean): DateTime | undefined 
 
   const slashMatch = slashDateTimePattern.exec(trimmed);
   if (slashMatch) {
-    const [, y, m, d, h, min, sec, meridiem] = slashMatch;
-    if (showSeconds !== (sec !== undefined)) return undefined;
-    const hour24 = to24Hour(Number(h), meridiem);
-    const date = `${y}-${pad2(Number(m))}-${pad2(Number(d))}`;
-    if (hour24 === null || !isISODate(date) || Number(min) > 59 || (sec && Number(sec) > 59)) {
-      return undefined;
-    }
-    const time = showSeconds ? `${pad2(hour24)}:${min}:${sec}` : `${pad2(hour24)}:${min}`;
-    return createDateTime(date, time);
+    const [, y, m, d, preMeridiem, h, min, sec, postMeridiem] = slashMatch;
+    return parseLocalizedMatch(y!, m!, d!, preMeridiem, h!, min!, sec, postMeridiem, showSeconds);
   }
 
   const usMatch = usDateTimePattern.exec(trimmed);
   if (usMatch) {
-    const [, m, d, rawYear, h, min, sec, meridiem] = usMatch;
-    if (showSeconds !== (sec !== undefined)) return undefined;
-    const yearNum = rawYear!.length === 2 ? 2000 + Number(rawYear) : Number(rawYear);
-    const hour24 = to24Hour(Number(h), meridiem);
-    const date = `${yearNum}-${pad2(Number(m))}-${pad2(Number(d))}`;
-    if (hour24 === null || !isISODate(date) || Number(min) > 59 || (sec && Number(sec) > 59)) {
-      return undefined;
-    }
-    const time = showSeconds ? `${pad2(hour24)}:${min}:${sec}` : `${pad2(hour24)}:${min}`;
-    return createDateTime(date, time);
+    const [, m, d, y, preMeridiem, h, min, sec, postMeridiem] = usMatch;
+    return parseLocalizedMatch(y!, m!, d!, preMeridiem, h!, min!, sec, postMeridiem, showSeconds);
   }
 
   return undefined;

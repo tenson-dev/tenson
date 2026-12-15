@@ -82,6 +82,52 @@ describe("AsyncCombobox", () => {
       expect(onSelect).toHaveBeenCalledWith("u3", { value: "u3", label: "Carol Wu" }),
     );
   });
+
+  it("displays initialOptions label on first render in single mode and renders chips in uncontrolled multiple mode", async () => {
+    const loadOptions = vi.fn(async () => [
+      { value: "u1", label: "Alice Chen" },
+      { value: "u2", label: "Bob Sato" },
+    ]);
+
+    const { unmount } = render(
+      <AsyncCombobox
+        aria-label="Single assignee"
+        initialOptions={[{ value: "u1", label: "Alice Chen" }]}
+        loadOptions={loadOptions}
+        locale="en-US"
+        value="u1"
+      />,
+    );
+    const singleInput = screen.getByRole("combobox", {
+      name: "Single assignee",
+    }) as HTMLInputElement;
+    expect(singleInput.value).toBe("Alice Chen");
+    unmount();
+
+    const onMultiChange = vi.fn();
+    render(
+      <AsyncCombobox
+        aria-label="Reviewers"
+        debounceMs={10}
+        loadOptions={loadOptions}
+        locale="en-US"
+        multiple
+        onValueChange={onMultiChange}
+      />,
+    );
+    const multiInput = screen.getByRole("combobox", { name: "Reviewers" });
+    fireEvent.click(multiInput);
+    const aliceOption = await screen.findByText("Alice Chen");
+    fireEvent.click(aliceOption);
+
+    await waitFor(() => {
+      expect(onMultiChange).toHaveBeenCalledWith(["u1"], [{ value: "u1", label: "Alice Chen" }]);
+      expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
+      expect(document.querySelector('[data-slot="combobox-chip"]')?.textContent).toContain(
+        "Alice Chen",
+      );
+    });
+  });
 });
 
 describe("TreeTable (createTreeColumn + TreeTableCell)", () => {
@@ -193,6 +239,13 @@ describe("JsonEditor", () => {
     fireEvent.change(textarea, { target: { value: '{"broken": }' } });
     expect(textarea.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByRole("alert").textContent).toContain("JSON 语法错误");
+
+    // Tab does not trap keyboard focus or mutate textarea value
+    const beforeTab = textarea.value;
+    const tabEvent = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    textarea.dispatchEvent(tabEvent);
+    expect(tabEvent.defaultPrevented).toBe(false);
+    expect(textarea.value).toBe(beforeTab);
   });
 });
 

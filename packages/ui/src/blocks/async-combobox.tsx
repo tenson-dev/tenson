@@ -109,6 +109,9 @@ export function AsyncCombobox<T extends string = string>(props: AsyncComboboxPro
   } = props;
   const text = useUiLabels("asyncCombobox", { locale, labels });
   const anchor = useComboboxAnchor();
+  const [internalMultiValue, setInternalMultiValue] = useState<T[]>(() =>
+    props.multiple ? (props.defaultValue ?? []) : [],
+  );
   const [knownOptions, setKnownOptions] = useState<Map<T, AsyncComboboxOption<T>>>(
     () => new Map(initialOptions.map((item) => [item.value, item])),
   );
@@ -214,12 +217,13 @@ export function AsyncCombobox<T extends string = string>(props: AsyncComboboxPro
   );
 
   if (props.multiple) {
-    const selectedValues = props.value ?? props.defaultValue ?? [];
+    const selectedValues = props.value ?? internalMultiValue;
     return (
       <Combobox<T, true>
         defaultValue={props.defaultValue}
         disabled={disabled}
         filter={false}
+        itemToLabel={labelForValue}
         items={comboboxItems}
         locale={locale}
         multiple
@@ -229,6 +233,9 @@ export function AsyncCombobox<T extends string = string>(props: AsyncComboboxPro
         onQueryChange={asyncState.setQuery}
         onValueChange={(next) => {
           const list = Array.isArray(next) ? next : [];
+          if (props.value === undefined) {
+            setInternalMultiValue(list);
+          }
           props.onValueChange?.(
             list,
             list.map((val) => mergedKnown.get(val) ?? { value: val, label: val }),
@@ -286,6 +293,7 @@ export function AsyncCombobox<T extends string = string>(props: AsyncComboboxPro
       defaultValue={props.defaultValue}
       disabled={disabled}
       filter={false}
+      itemToLabel={labelForValue}
       items={comboboxItems}
       locale={locale}
       name={name}
