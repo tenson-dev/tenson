@@ -248,7 +248,8 @@ export function createAuditMiddlewareFactory(
 
         try {
           await options.db.insert(schema.sysAuditLogs).values({
-            userId: actor?.userId ?? diff?.verifiedUserId ?? null,
+            userId: actor?.userId ?? c.get("authz")?.userId ?? diff?.verifiedUserId ?? null,
+            apiKeyId: c.get("apiKeyId") ?? null,
             impersonatedBy: actor?.impersonatedBy ?? null,
             sessionId: actor?.sessionId ?? null,
             action,

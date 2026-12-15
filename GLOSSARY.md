@@ -7,7 +7,7 @@ An enterprise RBAC back-office platform providing hierarchical organization mana
 ### Identity & Access
 
 **User**:
-A back-office operator provisioned by an administrator and assigned to exactly one **Department**, identified by an immutable login `username` (登录用户名) and a mutable display `name` (姓名). Deleting a **User** archives the record via `deletedAt` (revoking active **Sessions** and **Role** bindings while keeping historical foreign keys traceable) and frees the `username` and `email` for reuse among active **Users**.
+A back-office identity provisioned by an administrator or an enabled **Identity Provider** and assigned to exactly one **Department**, identified by an immutable login `username` (登录用户名) and a mutable display `name` (姓名). Deleting a **User** archives the record via `deletedAt` (revoking active **Sessions** and **Role** bindings while keeping historical foreign keys traceable) and frees the `username` and `email` for reuse among active **Users**.
 _Avoid_: Account, member, employee, staff
 
 **Session**:
@@ -26,6 +26,15 @@ A second authentication factor enrolled by a **User**—either an authenticator 
 
 **Recovery Code**:
 A single-use fallback credential generated in sets for a **User** with enrolled **MFA Factors**, stored only as a keyed hash and permanently consumed upon verification.
+
+**API Key**:
+An expiring, revocable Bearer credential with an explicit **Permission** subset. A Personal Access Token is an API Key issued to a human **User**. An API Key for a **Service Account** uses the same authorization rules.
+
+**Service Account**:
+A dedicated **User** with no interactive sign-in methods. An authorized administrator manages its **API Keys** within **Data Scope** and Role governance.
+
+**Identity Provider**:
+An enterprise identity source that authenticates a **User**. An external identity binding maps the provider, issuer, and stable subject to one **User**.
 
 **Super Admin**:
 A privileged **User** holding the reserved super-administrator **Role** who bypasses **Permission** and **Data Scope** restrictions and cannot be modified, disabled, or impersonated by non-super-admins. At least one enabled **User** must retain the active **Super Admin** **Role**.

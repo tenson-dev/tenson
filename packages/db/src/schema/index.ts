@@ -6,6 +6,8 @@ export {
   type NewAuditLogRow,
 } from "./audit-logs";
 export {
+  sysApiKeys,
+  sysUserIdentities,
   sysMfaChallenges,
   sysMfaRecoveryCodes,
   sysMfaTotp,

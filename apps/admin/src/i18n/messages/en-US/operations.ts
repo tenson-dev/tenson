@@ -297,6 +297,7 @@ export default {
   serverMetricsLoadFailed: "Could not collect server metrics. Please try again.",
   serverMonitoring: "Server monitoring",
   serverSampling: "CPU, memory, disk, and Node.js metrics for the API host. Last sample: {time}",
+  apiKeyId: "API key ID",
   sessionId: "Session ID",
   sessionSamplingTrend: "Session sampling trend",
   sessionSamplingTrendChart: "Session CPU and memory sampling trend chart",

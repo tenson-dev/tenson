@@ -2,7 +2,7 @@ import {
   startAuthentication,
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { validationMessage } from "@workspace/shared";
@@ -19,7 +19,7 @@ import { formValidation, useAdminForm } from "../../components/admin-form";
 import { AuthCaptcha, captchaRequired } from "../../components/auth-captcha";
 import { AuthPageHeading } from "../../components/auth-page-heading";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
-import { apiFetchClient } from "../../lib/api";
+import { $api, apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
@@ -28,6 +28,7 @@ type MfaMethod = ApiComponents["schemas"]["MfaMethod"];
 
 interface LoginSearch {
   redirect?: string;
+  ssoMfa?: boolean;
 }
 
 function createLoginSchema(requireCaptcha: boolean) {
@@ -42,11 +43,14 @@ function createLoginSchema(requireCaptcha: boolean) {
 
 export const Route = createFileRoute("/_auth/login")({
   validateSearch: (search: Record<string, unknown>): LoginSearch => {
-    if (typeof search.redirect !== "string") {
-      return {};
-    }
-    const safe = sanitizeRedirectTarget(search.redirect, "/");
-    return safe === "/" ? {} : { redirect: safe };
+    const redirect = sanitizeRedirectTarget(
+      typeof search.redirect === "string" ? search.redirect : undefined,
+      "/",
+    );
+    return {
+      redirect: redirect === "/" ? undefined : redirect,
+      ssoMfa: search.ssoMfa === true || undefined,
+    };
   },
   beforeLoad: ({ context, search }) => {
     if (context.bootstrap.status === "ok") {
@@ -72,13 +76,24 @@ function LoginPage() {
   // Sign-in issues a new Session and does not use mutation idempotency keys.
   const loginAction = useApiAction(apiFetchClient);
   const mfaAction = useApiAction(apiFetchClient);
+  const ssoAction = useApiAction(apiFetchClient);
+  const credentials = useTranslations("credentials");
+  const providers = $api.useQuery("get", "/api/auth/sso/providers");
+  const ssoChallenge = useQuery({
+    ...$api.queryOptions("get", "/api/auth/mfa/challenge"),
+    enabled: Boolean(search.ssoMfa),
+  });
 
   const requireCaptcha = captchaRequired(captcha);
   const loginSchema = useMemo(() => createLoginSchema(requireCaptcha), [requireCaptcha]);
 
   const [captchaResetNonce, setCaptchaResetNonce] = useState(0);
-  const [mfaMethods, setMfaMethods] = useState<MfaMethod[] | null>(null);
-  const [activeMfaMethod, setActiveMfaMethod] = useState<MfaMethod>("totp");
+  const [passwordMfaMethods, setMfaMethods] = useState<MfaMethod[] | null>(null);
+  const mfaMethods = passwordMfaMethods ?? (search.ssoMfa ? ssoChallenge.data?.methods : null);
+  const [selectedMfaMethod, setActiveMfaMethod] = useState<MfaMethod>("totp");
+  const activeMfaMethod = mfaMethods?.includes(selectedMfaMethod)
+    ? selectedMfaMethod
+    : (mfaMethods?.[0] ?? "totp");
   const [mfaCode, setMfaCode] = useState("");
   const [lastError, setLastError] = useState<{ locale: typeof locale; message: string } | null>(
     null,
@@ -197,7 +212,11 @@ function LoginPage() {
     setMfaCode("");
     setLastError(null);
     void apiFetchClient.POST("/api/auth/sign-out").catch(() => undefined);
+    if (search.ssoMfa)
+      void router.navigate({ to: "/login", search: { redirect: search.redirect }, replace: true });
   };
+
+  if (search.ssoMfa && ssoChallenge.isPending) return <output>{credentials("loading")}</output>;
 
   if (mfaMethods) {
     return (
@@ -419,6 +438,35 @@ function LoginPage() {
             </form.AppForm>
           )}
         </form.Subscribe>
+        {providers.data?.length ? (
+          <div className="mt-5 space-y-2 border-t pt-4" aria-label={credentials("sso")}>
+            {providers.data.map(({ id, name }) => (
+              <Button
+                className="w-full"
+                key={id}
+                type="button"
+                variant="outline"
+                disabled={ssoAction.pending}
+                onClick={() =>
+                  void ssoAction.run(
+                    (api) =>
+                      api.POST("/api/auth/sso/{provider}/start", {
+                        params: { path: { provider: id } },
+                      }),
+                    {
+                      fallbackError: credentials("changeFailed"),
+                      onSuccess: (data) => {
+                        if (data) window.location.assign(data.authorizationUrl);
+                      },
+                    },
+                  )
+                }
+              >
+                {credentials("signInWith", { name })}
+              </Button>
+            ))}
+          </div>
+        ) : null}
       </section>
     </>
   );

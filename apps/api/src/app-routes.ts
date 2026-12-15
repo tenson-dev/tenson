@@ -4,6 +4,7 @@ import { type ExcelModules, productionExcel } from "./lib/excel-modules";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
+import { apiKeyRouteContracts, createApiKeyRoute } from "./modules/api-keys/route";
 import {
   attachmentExampleRouteContracts,
   createAttachmentExampleRoute,
@@ -43,6 +44,7 @@ import {
 } from "./modules/sessions/auth-route";
 import { createSessionsRoute, sessionsRouteContracts } from "./modules/sessions/route";
 import { createSettingsRoute, settingsRouteContracts } from "./modules/settings/route";
+import { createSsoRoute, ssoRouteContracts } from "./modules/sso/route";
 import { createStorageRoute, storageRouteContracts } from "./modules/storage/route";
 import { createUsersRoute, usersRouteContracts } from "./modules/users/route";
 
@@ -71,6 +73,8 @@ const routeGroups = [
     contracts: credentialAuthRouteContracts,
     bind: (runtime, options) => createCredentialAuthRoute(runtime, options),
   },
+  { contracts: ssoRouteContracts, bind: createSsoRoute },
+  { contracts: apiKeyRouteContracts, bind: createApiKeyRoute },
   { contracts: meRouteContracts, bind: createMeRoute },
   { contracts: authzRouteContracts, bind: createAuthzRoute },
   { contracts: departmentsRouteContracts, bind: createDepartmentsRoute },

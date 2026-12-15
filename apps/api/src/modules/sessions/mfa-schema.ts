@@ -56,7 +56,7 @@ export const totpVerifyResponseSchema = z
 
 export const mfaCurrentPasswordBodySchema = z
   .strictObject({
-    currentPassword: z.string().min(1).max(256),
+    currentPassword: z.string().min(1).max(256).optional(),
   })
   .openapi("MfaCurrentPasswordRequest");
 

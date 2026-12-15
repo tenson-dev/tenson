@@ -29,6 +29,7 @@ export default {
       label: "定时任务互斥锁",
       description: "Scheduled Job 单任务分布式防重入锁（只读受保护）",
     },
+    ssoState: { label: "单点登录请求", description: "等待完成的单点登录请求" },
     sseReplay: {
       label: "实时事件补发缓冲",
       description: "SSE 断线重连 Last-Event-ID 有界事件缓冲（只读受保护，自动脱敏）",

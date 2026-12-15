@@ -1,3 +1,4 @@
+import type { PermissionCode } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
 import { sql } from "drizzle-orm";
 import {
@@ -22,7 +23,8 @@ export const sysUsers = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     username: text("username").notNull(),
-    passwordHash: text("password_hash").notNull(),
+    passwordHash: text("password_hash"),
+    serviceAccount: boolean("service_account").notNull().default(false),
     mustChangePassword: boolean("must_change_password").notNull().default(false),
     passwordChangedAt: timestamp("password_changed_at", { withTimezone: true })
       .notNull()
@@ -53,6 +55,10 @@ export const sysUsers = pgTable(
     index("sys_users_deleted_at_idx")
       .on(table.deletedAt)
       .where(sql`${table.deletedAt} IS NOT NULL`),
+    check(
+      "sys_users_service_account_no_password_chk",
+      sql`NOT ${table.serviceAccount} OR ${table.passwordHash} IS NULL`,
+    ),
     index("sys_users_dept_id_idx").on(table.deptId),
     index("sys_users_created_by_idx").on(table.createdBy),
     index("sys_users_phone_hash_idx")
@@ -73,6 +79,52 @@ export const sysPasswordHistory = pgTable(
   (table) => [index("sys_password_history_user_id_idx").on(table.userId, table.id)],
 );
 
+export const sysUserIdentities = pgTable(
+  "sys_user_identities",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "restrict" }),
+    provider: text("provider").notNull(),
+    issuer: text("issuer").notNull(),
+    subject: text("subject").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sys_user_identities_provider_subject_uidx").on(
+      table.provider,
+      table.issuer,
+      table.subject,
+    ),
+    uniqueIndex("sys_user_identities_user_provider_uidx").on(
+      table.userId,
+      table.provider,
+      table.issuer,
+    ),
+  ],
+);
+
+export const sysApiKeys = pgTable(
+  "sys_api_keys",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    prefix: text("prefix").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    permissions: text("permissions").array().$type<PermissionCode[]>().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    lastUsedIp: text("last_used_ip"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [index("sys_api_keys_user_id_idx").on(table.userId)],
+);
+
 export const sysSessions = pgTable(
   "sys_sessions",
   {
@@ -87,6 +139,11 @@ export const sysSessions = pgTable(
     impersonatedBy: text("impersonated_by").references(() => sysUsers.id, {
       onDelete: "cascade",
     }),
+    reauthenticatedIdentityId: text("reauthenticated_identity_id").references(
+      () => sysUserIdentities.id,
+      { onDelete: "set null" },
+    ),
+    reauthenticatedAt: timestamp("reauthenticated_at", { withTimezone: true }),
     impersonatorSessionId: text("impersonator_session_id").references(
       (): AnyPgColumn => sysSessions.id,
       { onDelete: "cascade" },
@@ -104,6 +161,7 @@ export const sysSessions = pgTable(
       .on(table.impersonatorSessionId)
       .where(sql`${table.impersonatorSessionId} IS NOT NULL`),
     index("sys_sessions_expires_at_idx").on(table.expiresAt),
+    index("sys_sessions_reauthenticated_identity_idx").on(table.reauthenticatedIdentityId),
   ],
 );
 

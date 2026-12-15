@@ -1,10 +1,13 @@
 import type { Database, FieldCryptoKeyRing } from "@workspace/db";
 import type { PermissionCheckMode, PermissionCode } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
+import { every } from "hono/combine";
+import { createMiddleware } from "hono/factory";
 import type { Redis } from "ioredis";
 
 import { type AuditRouteOptions, createAuditMiddlewareFactory } from "../middlewares/audit";
 import { blockImpersonation, createAuthMiddleware } from "../middlewares/auth";
+import { createBearerMiddleware, createBearerUsageMiddleware } from "../middlewares/bearer";
 import { createIdempotencyMiddleware } from "../middlewares/idempotency";
 import { requirePermission, requireSuperAdmin } from "../middlewares/permission";
 import {
@@ -13,12 +16,15 @@ import {
   type RateLimitTier,
 } from "../middlewares/rate-limit";
 import { createTrustedOriginMiddleware } from "../middlewares/trusted-origin";
+import { createApiKeyService } from "../modules/api-keys/service";
 import { type AuthzService } from "../modules/authz/service";
 import { createLoginLockout } from "../modules/sessions/login-lockout";
 import {
   createSessionGovernanceService,
   type SessionGovernanceService,
 } from "../modules/sessions/service";
+import type { IdentityProvider } from "../modules/sso/providers";
+import { createSsoService } from "../modules/sso/service";
 import {
   type BackgroundRuntime,
   type CreateBackgroundRuntimeDeps,
@@ -40,6 +46,7 @@ export interface RouteSecurityPolicy {
   rateTier?: RateLimitTier;
   /** Disallow changing the target User's personal or security settings during Impersonation. */
   blockImpersonation?: boolean;
+  cookieOnly?: boolean;
   allowPasswordChange?: boolean;
   allowMfaSetup?: boolean;
 }
@@ -49,6 +56,8 @@ export interface ApiRuntime extends BackgroundRuntime {
   redis: Redis;
   authzService: AuthzService;
   sessionGovernance: SessionGovernanceService;
+  sso: ReturnType<typeof createSsoService>;
+  apiKeys: ReturnType<typeof createApiKeyService>;
   checkSessionOrigin: MiddlewareHandler<AppBindings>;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
@@ -58,7 +67,8 @@ export interface ApiRuntime extends BackgroundRuntime {
   passwordRecoveryRateLimit: MiddlewareHandler<AppBindings>;
   /**
    * Builds a route's complete security middleware pipeline in the unbreakable canonical order:
-   * `Session origin -> Session auth -> optional Impersonation guard -> tiered rate limit -> permissions -> Idempotency -> Audit Log`.
+   * Identity (trusted-origin Cookie Session or verified Bearer), Impersonation guard, tiered limit,
+   * credential use, Permission checks, Idempotency and Audit Log.
    */
   protect: (policy?: RouteSecurityPolicy) => MiddlewareHandler<AppBindings>[];
 }
@@ -69,6 +79,7 @@ export interface CreateApiRuntimeDeps extends CreateBackgroundRuntimeDeps {
   trustedOrigins?: readonly string[];
   mail?: MailNotificationAdapter;
   rateLimit?: ApiRateLimitConfig;
+  identityProviders?: readonly IdentityProvider[];
 }
 
 export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
@@ -99,12 +110,19 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     loginLockout: createLoginLockout(deps.redis, deps.authSecret),
   });
   const checkSessionOrigin = createTrustedOriginMiddleware(deps.trustedOrigins ?? [deps.appUrl]);
-  // A future verified Bearer identity can replace this entire Cookie Session chain.
-  // An Authorization header alone must never exempt a request that still uses a Cookie.
+  const apiKeys = createApiKeyService(deps.db, deps.authSecret, authzService, background.settings);
+  const bearer = createBearerMiddleware(apiKeys);
+  const recordBearerUsage = createBearerUsageMiddleware(apiKeys);
   const cookieSession = [
     checkSessionOrigin,
     createAuthMiddleware({ sessionGovernance, authzService }),
   ];
+  const cookieIdentity = every(...cookieSession);
+  const apiIdentity = createMiddleware<AppBindings>((c, next) =>
+    c.req.header("Authorization")?.toLowerCase().startsWith("bearer tak_")
+      ? bearer(c, next)
+      : cookieIdentity(c, next),
+  );
   const changePasswordSession = createAuthMiddleware({
     sessionGovernance,
     allowPasswordChange: true,
@@ -131,6 +149,8 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     redis: deps.redis,
     authzService,
     sessionGovernance,
+    apiKeys,
+    sso: createSsoService({ ...deps, providers: deps.identityProviders ?? [], sessionGovernance }),
     checkSessionOrigin,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     publicRateLimit: generalRateLimitMiddleware,
@@ -138,14 +158,23 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     loginRateLimit: rateLimitFactory("login"),
     passwordRecoveryRateLimit: rateLimitFactory("passwordRecovery"),
     protect(policy: RouteSecurityPolicy = {}) {
+      const acceptsBearer =
+        policy.permission &&
+        !policy.cookieOnly &&
+        !policy.superAdminOnly &&
+        !policy.allowPasswordChange &&
+        !policy.allowMfaSetup;
       const middlewares: MiddlewareHandler<AppBindings>[] = policy.allowPasswordChange
         ? [checkSessionOrigin, changePasswordSession]
         : policy.allowMfaSetup
           ? [checkSessionOrigin, mfaSetupSession]
-          : [...cookieSession];
+          : acceptsBearer
+            ? [apiIdentity]
+            : [...cookieSession];
 
       if (policy.blockImpersonation) middlewares.push(blockImpersonation);
       middlewares.push(resolveRateLimit(policy.rateTier));
+      if (acceptsBearer) middlewares.push(recordBearerUsage);
 
       if (policy.superAdminOnly) {
         middlewares.push(requireSuperAdmin());

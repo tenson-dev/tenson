@@ -106,6 +106,7 @@ function lockUsers(tx: DatabaseTransaction, userIds: string[]) {
     .select({
       ...sessionUser,
       banned: users.banned,
+      serviceAccount: users.serviceAccount,
       deletedAt: users.deletedAt,
       ...passwordLifecycle,
     })
@@ -272,7 +273,10 @@ export function createSessionGovernanceService(options: {
         .where(eq(users.id, actor.userId));
       if (!credential || credential.banned || credential.deletedAt !== null)
         throw expiredActorSession();
-      if (!(await verifyPassword(input.currentPassword, credential.passwordHash))) {
+      if (
+        !credential.passwordHash ||
+        !(await verifyPassword(input.currentPassword, credential.passwordHash))
+      ) {
         throw DomainError.badRequest("errors.currentPasswordInvalid");
       }
       if (
@@ -307,7 +311,7 @@ export function createSessionGovernanceService(options: {
         if (!current) throw expiredActorSession();
 
         // A password change or reset can win after Argon2id has verified the prior credential.
-        if (user.passwordHash !== credential.passwordHash) {
+        if (user.passwordHash === null || user.passwordHash !== credential.passwordHash) {
           throw DomainError.badRequest("errors.currentPasswordInvalid");
         }
         await writeChangedPassword(tx, {
@@ -356,6 +360,7 @@ export function createSessionGovernanceService(options: {
         if (!current || current.passwordHash !== credential?.passwordHash) {
           throw DomainError.conflict("errors.passwordChangedConcurrently");
         }
+        if (!current.passwordHash) throw DomainError.forbidden("errors.noLocalPassword");
         if (reused) throw DomainError.badRequest("errors.passwordReused");
         await writeChangedPassword(tx, {
           userId,
@@ -436,6 +441,7 @@ export function createSessionGovernanceService(options: {
 
         await input.authorize(tx);
         if (target.banned) throw DomainError.conflict("errors.impersonateDisabled");
+        if (target.serviceAccount) throw DomainError.forbidden("errors.serviceAccountInteractive");
 
         const [original] = await tx
           .select({ id: sessions.id })

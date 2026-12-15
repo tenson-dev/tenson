@@ -1,4 +1,18 @@
 export default {
+  apiKeyExpiry: "将来の有効期限を指定してください。",
+  apiKeyNotFound: "API キーが見つかりません。",
+  serviceAccountRequired: "サービスアカウントを選択してください。",
+  serviceAccountInteractive: "サービスアカウントで対話型ログインはできません。",
+  noLocalPassword: "このユーザーにはローカルパスワードがありません。",
+  ssoReauthenticationRequired: "連携済みの ID プロバイダーで再認証してください。",
+  ssoProviderUnavailable: "ID プロバイダーを利用できません。",
+  ssoIdentityAlreadyBound: "この外部 ID はすでに連携されています。",
+  ssoIdentityNotBound: "この外部 ID はユーザーに連携されていません。",
+  ssoProvisioningUnavailable: "既定の部門またはロールを利用できません。",
+  ssoFlowInvalid: "このログイン要求は期限切れか、すでに使用されています。",
+  ssoVerificationFailed: "ID プロバイダーがこの要求を検証できませんでした。",
+  ssoLastLoginMethod: "利用可能なログイン方法を少なくとも 1 つ残してください。",
+
   passwordReused: "最近使用したパスワードとは異なるものを指定してください。",
   passwordChangeRequired:
     "{action, select, stopImpersonation {パスワードの変更が必要です。先に代理ログインを終了してください。} other {続行する前にパスワードを変更してください。}}",

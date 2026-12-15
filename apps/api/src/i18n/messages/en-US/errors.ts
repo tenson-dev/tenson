@@ -1,4 +1,18 @@
 export default {
+  apiKeyExpiry: "Choose a future expiry date.",
+  apiKeyNotFound: "API key not found.",
+  serviceAccountRequired: "Select a Service Account.",
+  serviceAccountInteractive: "Service Accounts cannot sign in interactively.",
+  noLocalPassword: "This User does not have a local password.",
+  ssoReauthenticationRequired: "Reauthenticate with a linked Identity Provider to continue.",
+  ssoProviderUnavailable: "The Identity Provider is unavailable.",
+  ssoIdentityAlreadyBound: "This external identity is already linked.",
+  ssoIdentityNotBound: "This external identity is not linked to the User.",
+  ssoProvisioningUnavailable: "The default Department or Role is unavailable.",
+  ssoFlowInvalid: "This sign-in request has expired or was already used.",
+  ssoVerificationFailed: "The Identity Provider could not verify this request.",
+  ssoLastLoginMethod: "Keep at least one available sign-in method.",
+
   passwordReused: "Choose a password you have not used recently.",
   passwordChangeRequired:
     "{action, select, stopImpersonation {A password change is required. End impersonation first.} other {Change your password to continue.}}",

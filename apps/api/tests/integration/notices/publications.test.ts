@@ -454,7 +454,7 @@ describe("Notice publication receipts", () => {
         after: { id, status: "published", publishedAt: time },
       },
     });
-    await db.insert(schema.sysAuditLogs).values([
+    const legacyAuditRows = [
       legacyPublish(51, publisher),
       // 旧接口重复发布也曾返回 200，只有真正改变状态的请求能证明发布人。
       legacyPublish(51, creator, "published"),
@@ -475,7 +475,14 @@ describe("Notice publication receipts", () => {
           after: { id: 54, status: "revoked", publishedAt },
         },
       },
-    ]);
+    ];
+    for (const row of legacyAuditRows) {
+      await pool.query(
+        `INSERT INTO sys_audit_logs (user_id, action, method, path, duration_ms, status_code, payload)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [row.userId, row.action, row.method, row.path, row.durationMs, row.statusCode, row.payload],
+      );
+    }
     await migrateDatabase(db);
     await migrateDatabase(db);
     const admin = await harness.signIn("admin", "Admin123!");

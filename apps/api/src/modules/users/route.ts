@@ -18,6 +18,7 @@ import {
   batchUserStatusBodySchema,
   batchUserStatusResponseSchema,
   createUserBodySchema,
+  createServiceAccountBodySchema,
   deleteUserResponseSchema,
   resetUserPasswordBodySchema,
   resetUserPasswordResponseSchema,
@@ -79,6 +80,13 @@ const createUserRoute = createRoute({
     201: jsonResponse("Created User", userItemSchema),
     ...errorResponses(400, 401, 403, 409),
   },
+});
+
+const createServiceAccountRoute = createRoute({
+  ...createUserRoute,
+  path: "/api/service-accounts",
+  summary: "Create a non-interactive Service Account",
+  request: { body: requiredJsonBody(createServiceAccountBodySchema) },
 });
 
 const updateUserRoute = createRoute({
@@ -192,6 +200,7 @@ export const usersRouteContracts = [
   getUserRoute,
   getUserPhoneRoute,
   createUserRoute,
+  createServiceAccountRoute,
   updateUserRoute,
   updateUserStatusRoute,
   batchUserStatusRoute,
@@ -273,6 +282,23 @@ export function createUsersRoute(runtime: ApiRuntime) {
       const created = await service.create(body, actor);
       return c.json(created, 201);
     },
+  );
+
+  router.openapi(
+    {
+      ...createServiceAccountRoute,
+      middleware: runtime.protect({
+        permission: [PERMISSIONS.SYSTEM_USER_CREATE, PERMISSIONS.SYSTEM_USER_MANAGE_API_KEYS],
+        cookieOnly: true,
+        blockImpersonation: true,
+        audit: "system:user:create-service-account",
+      }),
+    },
+    async (c) =>
+      c.json(
+        await service.create({ ...c.req.valid("json"), password: null }, requireAuthzContext(c)),
+        201,
+      ),
   );
 
   router.openapi(
@@ -364,6 +390,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
       ...impersonateUserRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_USER_IMPERSONATE,
+        cookieOnly: true,
         rateTier: "sensitive",
         audit: "system:user:impersonate",
       }),

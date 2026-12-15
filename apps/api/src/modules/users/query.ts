@@ -81,6 +81,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       deptId: row.deptId,
       deptName: row.deptName,
       banned: row.banned,
+      serviceAccount: row.serviceAccount,
       banReason: row.banReason,
       isSuperAdmin: assignedRoles.some((role) => role.code === SUPER_ADMIN_ROLE_CODE),
       roleIds: assignedRoles.map((role) => role.id).sort((a, b) => a - b),

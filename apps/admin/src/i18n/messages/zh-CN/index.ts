@@ -2,6 +2,7 @@ import shared from "@workspace/shared/i18n/messages/zh-CN";
 
 import account from "./account";
 import auth from "./auth";
+import credentials from "./credentials";
 import dictionaryTranslations from "./dictionary-translations";
 import exports from "./exports";
 import files from "./files";
@@ -19,6 +20,7 @@ import workbench from "./workbench";
 export default {
   ...shared,
   account,
+  credentials,
   auth,
   dictionaryTranslations,
   exports,

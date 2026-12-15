@@ -59,6 +59,7 @@
     "ioredis": "catalog:",
     "libphonenumber-js": "^1.13.18",
     "nodemailer": "^10.6.3",
+    "openid-client": "catalog:",
     "otpauth": "^9.6.0",
     "p-limit": "^7.3.3",
     "pino": "^10.4.0",

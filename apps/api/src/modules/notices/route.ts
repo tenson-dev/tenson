@@ -263,7 +263,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const body = c.req.valid("json");
-      const actorUserId = requireAuthContext(c).userId;
+      const actorUserId = requireAuthzContext(c).userId;
       return c.json(await service.create(body, actorUserId), 201);
     },
   );
@@ -296,7 +296,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
       const { id } = c.req.valid("param");
       const { expectedUpdatedAt } = c.req.valid("query");
       return c.json(
-        await service.publish(id, expectedUpdatedAt, requireAuthContext(c).userId),
+        await service.publish(id, expectedUpdatedAt, requireAuthzContext(c).userId),
         200,
       );
     },
@@ -313,7 +313,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       const { expectedUpdatedAt } = c.req.valid("query");
-      return c.json(await service.revoke(id, expectedUpdatedAt, requireAuthContext(c).userId), 200);
+      return c.json(
+        await service.revoke(id, expectedUpdatedAt, requireAuthzContext(c).userId),
+        200,
+      );
     },
   );
 

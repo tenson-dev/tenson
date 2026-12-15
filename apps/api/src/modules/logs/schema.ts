@@ -51,6 +51,7 @@ export const auditLogItemSchema = z
     impersonatedByUsername: z.string().nullable(),
     impersonatedByArchived: z.boolean(),
     sessionId: z.string().nullable(),
+    apiKeyId: z.string().nullable(),
     action: z.string(),
     method: z.string(),
     path: z.string(),

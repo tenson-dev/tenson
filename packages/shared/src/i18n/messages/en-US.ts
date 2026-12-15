@@ -18,6 +18,7 @@ export default {
     [PERMISSIONS.SYSTEM_USER_UPDATE]: "Edit user",
     [PERMISSIONS.SYSTEM_USER_DELETE]: "Delete user",
     [PERMISSIONS.SYSTEM_USER_RESET_PASSWORD]: "Reset password",
+    [PERMISSIONS.SYSTEM_USER_MANAGE_API_KEYS]: "Manage service account API keys",
     [PERMISSIONS.SYSTEM_USER_RESET_MFA]: "Reset multi-factor authentication",
     [PERMISSIONS.SYSTEM_USER_IMPERSONATE]: "Impersonate user",
     [PERMISSIONS.SYSTEM_USER_VIEW_PHONE]: "View unmasked phone number",

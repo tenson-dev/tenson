@@ -11,6 +11,7 @@ import {
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import { createOidcProvider } from "../modules/sso/providers";
 import { createClamAvScanner, createS3ObjectStorageClient } from "../modules/storage";
 import { createBackgroundRuntime } from "./background-runtime";
 import {
@@ -82,6 +83,7 @@ export async function startApiProcess(
     db: stores.db,
     redis: stores.redis,
     authSecret: env.AUTH_SECRET,
+    identityProviders: env.OIDC_PROVIDERS.map((provider) => createOidcProvider(provider)),
     appUrl: env.APP_URL,
     mail: createMailNotificationAdapterFromEnv(env),
     rateLimit: options.rateLimit,

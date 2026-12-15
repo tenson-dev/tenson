@@ -295,6 +295,7 @@ export default {
   serverMetricsLoadFailed: "サーバーメトリクスを取得できませんでした。もう一度お試しください。",
   serverMonitoring: "サーバー監視",
   serverSampling: "API ホストの CPU、メモリ、ディスク、Node.js のメトリクス。最終計測：{time}",
+  apiKeyId: "API キー ID",
   sessionId: "セッション ID",
   sessionSamplingTrend: "セッション計測推移",
   sessionSamplingTrendChart: "セッション CPU・メモリ計測推移グラフ",

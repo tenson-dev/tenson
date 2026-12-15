@@ -22,6 +22,7 @@ import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
 import { loadWorkspaceEnvFile, observabilityEnvFields } from "./lib/observability";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
+import { oidcProvidersSchema } from "./modules/sso/providers";
 import type { ObjectStorageConfig } from "./modules/storage/s3";
 import { usernameFieldSchema } from "./modules/users/schema";
 
@@ -512,6 +513,18 @@ export const envSchema = z
     ...storageEnvFields,
     ...scanEnvFields,
     ...mailEnvFields,
+    OIDC_PROVIDERS: z
+      .string()
+      .default("[]")
+      .transform((value, ctx): unknown => {
+        try {
+          return JSON.parse(value);
+        } catch {
+          ctx.addIssue({ code: "custom", message: "OIDC_PROVIDERS must be valid JSON" });
+          return z.NEVER;
+        }
+      })
+      .pipe(oidcProvidersSchema),
   })
   .superRefine((data, ctx) => {
     const trustedProxies = splitCommaSeparated(data.TRUSTED_PROXIES);

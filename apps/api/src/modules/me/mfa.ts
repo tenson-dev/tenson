@@ -180,7 +180,7 @@ export function createMeMfaRoute(runtime: ApiRuntime) {
     async (c) => {
       c.header("Cache-Control", "no-store");
       return c.json(
-        await mfa.startTotpSetup(requireAuthContext(c).userId, c.req.valid("json").currentPassword),
+        await mfa.startTotpSetup(requireAuthContext(c), c.req.valid("json").currentPassword),
         200,
       );
     },
@@ -217,7 +217,7 @@ export function createMeMfaRoute(runtime: ApiRuntime) {
     async (c) => {
       c.header("Cache-Control", "no-store");
       return c.json(
-        await mfa.disableTotp(requireAuthContext(c).userId, c.req.valid("json").currentPassword),
+        await mfa.disableTotp(requireAuthContext(c), c.req.valid("json").currentPassword),
         200,
       );
     },
@@ -240,7 +240,7 @@ export function createMeMfaRoute(runtime: ApiRuntime) {
       c.header("Cache-Control", "no-store");
       return c.json(
         await mfa.startPasskeyRegistration(
-          requireAuthContext(c).userId,
+          requireAuthContext(c),
           c.req.valid("json").currentPassword,
         ),
         200,
@@ -296,7 +296,7 @@ export function createMeMfaRoute(runtime: ApiRuntime) {
     async (c) => {
       return c.json(
         await mfa.deletePasskey(
-          requireAuthContext(c).userId,
+          requireAuthContext(c),
           c.req.valid("param").id,
           c.req.valid("json").currentPassword,
         ),
@@ -321,7 +321,7 @@ export function createMeMfaRoute(runtime: ApiRuntime) {
       c.header("Cache-Control", "no-store");
       return c.json(
         await mfa.regenerateRecoveryCodes(
-          requireAuthContext(c).userId,
+          requireAuthContext(c),
           c.req.valid("json").currentPassword,
         ),
         200,

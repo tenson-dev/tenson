@@ -122,7 +122,13 @@ export async function deleteSessions(tx: DatabaseTransaction, condition: SQL) {
     .map(({ id, userId, impersonatedBy }) => ({ id, userId, impersonatedBy }));
 }
 
-type TokenPurpose = "session" | "password-reset" | "mfa-challenge" | "mfa-recovery";
+type TokenPurpose =
+  | "api-key"
+  | "sso-state"
+  | "session"
+  | "password-reset"
+  | "mfa-challenge"
+  | "mfa-recovery";
 
 export function generateToken(): string {
   return randomBytes(32).toString("base64url");
@@ -157,6 +163,10 @@ function createAuthCookie(appUrl: string, baseName: string) {
 
 export function createSessionCookie(appUrl: string) {
   return createAuthCookie(appUrl, "sid");
+}
+
+export function createSsoCookie(appUrl: string) {
+  return createAuthCookie(appUrl, "sso");
 }
 
 export function createMfaChallengeCookie(appUrl: string) {

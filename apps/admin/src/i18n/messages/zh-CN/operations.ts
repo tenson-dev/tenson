@@ -287,6 +287,7 @@ export default {
   serverMetricsLoadFailed: "采集服务器监控指标失败，请稍后重试。",
   serverMonitoring: "服务监控",
   serverSampling: "采集 API 节点的 CPU、内存、磁盘和 Node.js 进程指标。最近采样：{time}",
+  apiKeyId: "API Key ID",
   sessionId: "会话 ID",
   sessionSamplingTrend: "本次会话采样趋势",
   sessionSamplingTrendChart: "本次会话 CPU 与内存采样趋势图",

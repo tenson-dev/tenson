@@ -31,6 +31,7 @@ export default {
       label: "定期ジョブ排他ロック",
       description: "定期ジョブの重複実行を防ぐ分散ロックです。読み取り専用で保護されています。",
     },
+    ssoState: { label: "SSO リクエスト", description: "処理待ちのシングルサインオン要求" },
     sseReplay: {
       label: "リアルタイムイベント再送バッファ",
       description:

@@ -239,6 +239,13 @@
       "when": 1797315750911,
       "tag": "0033_add_mfa_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797345877380,
+      "tag": "0034_api_keys_and_external_identities",
+      "breakpoints": true
     }
   ]
 }

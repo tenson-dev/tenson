@@ -1,4 +1,18 @@
 export default {
+  apiKeyExpiry: "请选择未来的过期时间。",
+  apiKeyNotFound: "未找到 API Key。",
+  serviceAccountRequired: "请选择服务用户。",
+  serviceAccountInteractive: "服务用户无法交互式登录。",
+  noLocalPassword: "该用户没有本地密码。",
+  ssoReauthenticationRequired: "请通过已绑定的身份提供商重新认证后继续。",
+  ssoProviderUnavailable: "身份提供商暂不可用。",
+  ssoIdentityAlreadyBound: "此外部身份已被绑定。",
+  ssoIdentityNotBound: "此外部身份尚未绑定到该用户。",
+  ssoProvisioningUnavailable: "默认部门或角色不可用。",
+  ssoFlowInvalid: "此单点登录请求已过期或已使用。",
+  ssoVerificationFailed: "身份提供商未能验证该请求。",
+  ssoLastLoginMethod: "请保留至少一种可用的登录方式。",
+
   passwordReused: "该密码近期已使用，请选择其他密码。",
   passwordChangeRequired:
     "{action, select, stopImpersonation {需要修改密码，请先结束模拟登录。} other {请修改密码后继续。}}",

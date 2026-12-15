@@ -81,6 +81,7 @@ export const userItemSchema = z
     banned: z.boolean(),
     banReason: z.string().nullable(),
     isSuperAdmin: z.boolean(),
+    serviceAccount: z.boolean(),
     roleIds: z.array(z.number().int()),
     roleNames: z.array(z.string()),
     createdBy: z.string().nullable(),
@@ -143,6 +144,10 @@ export const createUserBodySchema = z
     roleIds: z.array(z.number().int().positive()).default([]),
   })
   .openapi("CreateUserBody");
+
+export const createServiceAccountBodySchema = createUserBodySchema
+  .omit({ password: true, mustChangePassword: true })
+  .openapi("CreateServiceAccountBody");
 
 export const updateUserBodySchema = z
   .object({

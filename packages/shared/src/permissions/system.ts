@@ -18,6 +18,7 @@ const SYSTEM_PERMISSIONS = {
   SYSTEM_USER_UPDATE: "system:user:update",
   SYSTEM_USER_DELETE: "system:user:delete",
   SYSTEM_USER_RESET_PASSWORD: "system:user:reset-password",
+  SYSTEM_USER_MANAGE_API_KEYS: "system:user:manage-api-keys",
   SYSTEM_USER_RESET_MFA: "system:user:reset-mfa",
   SYSTEM_USER_IMPERSONATE: "system:user:impersonate",
   SYSTEM_USER_VIEW_PHONE: "system:user:view-phone",
@@ -168,6 +169,14 @@ export const systemPermissionModule = definePermissionModule({
       routeKey: null,
       icon: null,
       sortOrder: 40,
+    },
+    {
+      code: SYSTEM_PERMISSIONS.SYSTEM_USER_MANAGE_API_KEYS,
+      parentCode: SYSTEM_PERMISSIONS.SYSTEM_USER_LIST,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 46,
     },
     {
       code: SYSTEM_PERMISSIONS.SYSTEM_USER_RESET_MFA,

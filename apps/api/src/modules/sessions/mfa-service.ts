@@ -28,7 +28,11 @@ import {
 } from "./mfa-crypto";
 import { evaluateMfaPolicy, getUserMfaSummary } from "./mfa-policy";
 import type { mfaLoginVerifyBodySchema } from "./mfa-schema";
-import { verifyPassword } from "./password";
+import {
+  type PersonalSession,
+  requireRecentSso,
+  verifySensitiveCredential,
+} from "./reauthentication";
 import {
   cookieMaxAge,
   type createMfaChallengeCookie,
@@ -99,28 +103,10 @@ export function createMfaService(options: {
   } = options;
   const rp = resolveWebAuthnRp(appUrl, trustedOrigins);
 
-  async function verifyCurrentPassword(userId: string, currentPassword: string) {
-    const [credential] = await db
-      .select({
-        passwordHash: users.passwordHash,
-        banned: users.banned,
-        deletedAt: users.deletedAt,
-      })
-      .from(users)
-      .where(eq(users.id, userId));
-    if (!credential || credential.banned || credential.deletedAt !== null) {
-      throw expiredActorSession();
-    }
-    if (!(await verifyPassword(currentPassword, credential.passwordHash))) {
-      throw DomainError.badRequest("errors.currentPasswordInvalid");
-    }
-    return credential.passwordHash;
-  }
-
   async function lockActiveUser(
     tx: DatabaseTransaction,
     userId: string,
-    expectedPasswordHash?: string,
+    expectedPasswordHash?: string | null,
   ) {
     const [user] = await tx
       .select({
@@ -136,6 +122,16 @@ export function createMfaService(options: {
     if (expectedPasswordHash !== undefined && user.passwordHash !== expectedPasswordHash) {
       throw DomainError.badRequest("errors.currentPasswordInvalid");
     }
+    return user;
+  }
+
+  async function lockReauthenticatedUser(
+    tx: DatabaseTransaction,
+    actor: PersonalSession,
+    passwordHash: string | null,
+  ) {
+    const user = await lockActiveUser(tx, actor.userId, passwordHash);
+    if (passwordHash === null) await requireRecentSso(tx, actor);
     return user;
   }
 
@@ -287,16 +283,17 @@ export function createMfaService(options: {
       };
     },
 
-    async startTotpSetup(userId: string, currentPassword: string) {
+    async startTotpSetup(actor: PersonalSession, currentPassword: string | undefined) {
+      const { userId } = actor;
       const { policy } = await evaluateMfaPolicy(db, settings, userId);
       if (policy === "off") throw DomainError.forbidden("errors.mfaDisabledByPolicy");
-      const passwordHash = await verifyCurrentPassword(userId, currentPassword);
+      const passwordHash = await verifySensitiveCredential(db, actor, currentPassword);
 
       const secret = generateTotpSecret();
       const secretEncrypted = encryptTotpSecret(secret, userId, fieldCryptoKeyRing);
 
       const user = await db.transaction(async (tx) => {
-        const locked = await lockActiveUser(tx, userId, passwordHash);
+        const locked = await lockReauthenticatedUser(tx, actor, passwordHash);
         const [existing] = await tx
           .select({ verifiedAt: totpTable.verifiedAt })
           .from(totpTable)
@@ -367,11 +364,12 @@ export function createMfaService(options: {
       return { enabled: true as const, recoveryCodes };
     },
 
-    async disableTotp(userId: string, currentPassword: string) {
-      const passwordHash = await verifyCurrentPassword(userId, currentPassword);
+    async disableTotp(actor: PersonalSession, currentPassword: string | undefined) {
+      const { userId } = actor;
+      const passwordHash = await verifySensitiveCredential(db, actor, currentPassword);
 
       await db.transaction(async (tx) => {
-        await lockActiveUser(tx, userId, passwordHash);
+        await lockReauthenticatedUser(tx, actor, passwordHash);
         const [{ required }, summary] = await Promise.all([
           evaluateMfaPolicy(tx, settings, userId),
           getUserMfaSummary(tx, userId),
@@ -391,10 +389,11 @@ export function createMfaService(options: {
       return { disabled: true as const };
     },
 
-    async startPasskeyRegistration(userId: string, currentPassword: string) {
+    async startPasskeyRegistration(actor: PersonalSession, currentPassword: string | undefined) {
+      const { userId } = actor;
       const { policy } = await evaluateMfaPolicy(db, settings, userId);
       if (policy === "off") throw DomainError.forbidden("errors.mfaDisabledByPolicy");
-      await verifyCurrentPassword(userId, currentPassword);
+      const passwordHash = await verifySensitiveCredential(db, actor, currentPassword);
 
       const [user] = await db
         .select({
@@ -422,15 +421,17 @@ export function createMfaService(options: {
       const challengeId = randomUUID();
       const expiresAt = new Date(Date.now() + MFA_CHALLENGE_TTL_MS);
 
-      await db.insert(challengesTable).values({
-        id: challengeId,
-        userId,
-        purpose: "webauthn_register",
-        tokenHash: hashToken(authSecret, "mfa-challenge", challengeId),
-        webauthnChallenge: regOptions.challenge,
-        expiresAt,
+      await db.transaction(async (tx) => {
+        await lockReauthenticatedUser(tx, actor, passwordHash);
+        await tx.insert(challengesTable).values({
+          id: challengeId,
+          userId,
+          purpose: "webauthn_register",
+          tokenHash: hashToken(authSecret, "mfa-challenge", challengeId),
+          webauthnChallenge: regOptions.challenge,
+          expiresAt,
+        });
       });
-
       return {
         challengeId,
         options: regOptions as unknown as Record<string, unknown>,
@@ -530,11 +531,16 @@ export function createMfaService(options: {
       return toPasskeyDto(updated);
     },
 
-    async deletePasskey(userId: string, passkeyId: string, currentPassword: string) {
-      const passwordHash = await verifyCurrentPassword(userId, currentPassword);
+    async deletePasskey(
+      actor: PersonalSession,
+      passkeyId: string,
+      currentPassword: string | undefined,
+    ) {
+      const { userId } = actor;
+      const passwordHash = await verifySensitiveCredential(db, actor, currentPassword);
 
       await db.transaction(async (tx) => {
-        await lockActiveUser(tx, userId, passwordHash);
+        await lockReauthenticatedUser(tx, actor, passwordHash);
         const [{ required }, summary] = await Promise.all([
           evaluateMfaPolicy(tx, settings, userId),
           getUserMfaSummary(tx, userId),
@@ -559,11 +565,12 @@ export function createMfaService(options: {
       return { deleted: true as const };
     },
 
-    async regenerateRecoveryCodes(userId: string, currentPassword: string) {
-      const passwordHash = await verifyCurrentPassword(userId, currentPassword);
+    async regenerateRecoveryCodes(actor: PersonalSession, currentPassword: string | undefined) {
+      const { userId } = actor;
+      const passwordHash = await verifySensitiveCredential(db, actor, currentPassword);
 
       const recoveryCodes = await db.transaction(async (tx) => {
-        await lockActiveUser(tx, userId, passwordHash);
+        await lockReauthenticatedUser(tx, actor, passwordHash);
         const summary = await getUserMfaSummary(tx, userId);
         if (!summary.enrolled) throw DomainError.badRequest("errors.mfaNotEnrolled");
         return insertRecoveryCodes(tx, userId);

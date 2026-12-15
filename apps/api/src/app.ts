@@ -63,6 +63,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     db,
     redis: deps.redis,
     authSecret: deps.authSecret,
+    identityProviders: deps.identityProviders,
     appUrl: deps.appUrl,
     trustedOrigins: deps.trustedOrigins,
     mail: deps.mail,

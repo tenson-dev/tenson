@@ -34,6 +34,7 @@ export default {
       label: "Scheduled Job locks",
       description: "Protected, read-only per-job distributed mutex locks preventing overlap.",
     },
+    ssoState: { label: "SSO requests", description: "Pending single sign-on requests" },
     sseReplay: {
       label: "Realtime event replay buffer",
       description:

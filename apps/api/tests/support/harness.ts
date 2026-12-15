@@ -153,7 +153,10 @@ export function createTestSession(
   return session;
 }
 
-export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissionCodes"> {
+export interface ApiTestHarnessOptions extends Pick<
+  AppDeps,
+  "excel" | "permissionCodes" | "identityProviders"
+> {
   /** Whether to clone/apply DB migrations. Defaults to true. */
   migrate?: boolean;
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
@@ -376,6 +379,7 @@ export async function createApiTestHarness(
       db,
       redis,
       authSecret,
+      identityProviders: options.identityProviders,
       appUrl: TEST_BASE_URL,
       mail,
       trustedOrigins,

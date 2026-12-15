@@ -120,7 +120,7 @@ describe("Credential resilience", () => {
       expect(bulkFinished).toBe(false);
       await waitForCondition(async () => {
         const [user] = await h.db.select().from(schema.sysUsers).where(eq(schema.sysUsers.id, id));
-        return user?.passwordHash.startsWith("$argon2id$v=19$m=19456,t=2,p=1$") ?? false;
+        return user?.passwordHash?.startsWith("$argon2id$v=19$m=19456,t=2,p=1$") ?? false;
       });
     } finally {
       await bulk;

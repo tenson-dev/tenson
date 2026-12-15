@@ -34,6 +34,7 @@ import { useApiAction } from "../../lib/api-action";
 import { useAdminDateTime } from "../../lib/date";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { QueryErrorAlert } from "../query-error-alert";
+import { SsoReauthentication, useIdentityAccount } from "./external-identities";
 
 type PasskeyItem = ApiComponents["schemas"]["MfaPasskeyItem"];
 
@@ -61,6 +62,8 @@ export function MfaSecurityPanel({
   const t = useTranslations("account");
   const formatDateTime = useAdminDateTime();
   const action = useApiAction();
+  const credentials = useTranslations("credentials");
+  const identityQuery = useIdentityAccount(!readOnly);
 
   const statusQuery = useQuery({
     ...$api.queryOptions("get", "/api/me/mfa"),
@@ -85,17 +88,25 @@ export function MfaSecurityPanel({
     );
   }
 
-  if (statusQuery.isPending) {
+  if (statusQuery.isPending || identityQuery.isPending) {
     return <p className="text-sm text-muted-foreground">{t("mfaLoading")}</p>;
   }
 
-  if (statusQuery.isError) {
+  if (statusQuery.isError || identityQuery.isError) {
     return (
-      <QueryErrorAlert message={t("mfaLoadFailed")} onRetry={() => void statusQuery.refetch()} />
+      <QueryErrorAlert
+        message={t("mfaLoadFailed")}
+        onRetry={() => {
+          void statusQuery.refetch();
+          void identityQuery.refetch();
+        }}
+      />
     );
   }
 
   const status = statusQuery.data;
+  const identity = identityQuery.data;
+  const hasPassword = identity.hasPassword;
 
   const openPasswordModal = (next: PasswordModalState) => {
     setPasswordModal(next);
@@ -118,11 +129,12 @@ export function MfaSecurityPanel({
   };
 
   const handlePasswordConfirmed = async () => {
-    if (!passwordModal || !currentPassword) return;
+    if (!passwordModal || (hasPassword && !currentPassword)) return;
+    const confirmation = hasPassword ? { currentPassword } : {};
     const modal = passwordModal;
 
     if (modal.kind === "totp-setup") {
-      await action.run((api) => api.POST("/api/me/mfa/totp/setup", { body: { currentPassword } }), {
+      await action.run((api) => api.POST("/api/me/mfa/totp/setup", { body: confirmation }), {
         fallbackError: t("mfaTotpSetupFailed"),
         onSuccess: async (setup) => {
           if (!setup) return;
@@ -140,15 +152,12 @@ export function MfaSecurityPanel({
     }
 
     if (modal.kind === "totp-disable") {
-      await action.run(
-        (api) => api.POST("/api/me/mfa/totp/disable", { body: { currentPassword } }),
-        {
-          fallbackError: t("mfaTotpDisableFailed"),
-          successMessage: t("mfaTotpDisabledToast"),
-          invalidateKeys: INVALIDATE_SCOPES.meMfa,
-          onSuccess: () => setPasswordModal(null),
-        },
-      );
+      await action.run((api) => api.POST("/api/me/mfa/totp/disable", { body: confirmation }), {
+        fallbackError: t("mfaTotpDisableFailed"),
+        successMessage: t("mfaTotpDisabledToast"),
+        invalidateKeys: INVALIDATE_SCOPES.meMfa,
+        onSuccess: () => setPasswordModal(null),
+      });
       return;
     }
 
@@ -157,7 +166,7 @@ export function MfaSecurityPanel({
       if (!trimmedName) return;
       let started: ApiComponents["schemas"]["PasskeyRegistrationOptionsResponse"] | undefined;
       const startedOk = await action.run(
-        (api) => api.POST("/api/me/mfa/webauthn/register/options", { body: { currentPassword } }),
+        (api) => api.POST("/api/me/mfa/webauthn/register/options", { body: confirmation }),
         {
           fallbackError: t("mfaPasskeyRegisterFailed"),
           onSuccess: (data) => {
@@ -205,7 +214,7 @@ export function MfaSecurityPanel({
         (api) =>
           api.POST("/api/me/mfa/webauthn/{id}/delete", {
             params: { path: { id: modal.passkey.id } },
-            body: { currentPassword },
+            body: confirmation,
           }),
         {
           fallbackError: t("mfaPasskeyDeleteFailed"),
@@ -219,7 +228,7 @@ export function MfaSecurityPanel({
 
     if (modal.kind === "recovery-regenerate") {
       await action.run(
-        (api) => api.POST("/api/me/mfa/recovery-codes/regenerate", { body: { currentPassword } }),
+        (api) => api.POST("/api/me/mfa/recovery-codes/regenerate", { body: confirmation }),
         {
           fallbackError: t("mfaRecoveryRegenerateFailed"),
           successMessage: t("mfaRecoveryRegeneratedToast"),
@@ -483,7 +492,9 @@ export function MfaSecurityPanel({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("mfa")}</DialogTitle>
-            <DialogDescription>{t("mfaPasswordConfirmPrompt")}</DialogDescription>
+            <DialogDescription>
+              {hasPassword ? t("mfaPasswordConfirmPrompt") : credentials("confirmIdentityChange")}
+            </DialogDescription>
           </DialogHeader>
           <form
             className="space-y-4"
@@ -506,19 +517,23 @@ export function MfaSecurityPanel({
                 />
               </div>
             ) : null}
-            <div className="space-y-1.5">
-              <Label htmlFor="mfa-confirm-password">{t("currentPassword")}</Label>
-              <Input
-                autoComplete="current-password"
-                disabled={action.pending}
-                id="mfa-confirm-password"
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                placeholder={t("mfaCurrentPasswordRequired")}
-                required
-                type="password"
-                value={currentPassword}
-              />
-            </div>
+            {hasPassword ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="mfa-confirm-password">{t("currentPassword")}</Label>
+                <Input
+                  autoComplete="current-password"
+                  disabled={action.pending}
+                  id="mfa-confirm-password"
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  placeholder={t("mfaCurrentPasswordRequired")}
+                  required
+                  type="password"
+                  value={currentPassword}
+                />
+              </div>
+            ) : (
+              <SsoReauthentication account={identity} fromSetup={Boolean(onEnrolled)} />
+            )}
             <DialogFooter>
               <Button
                 disabled={action.pending}
@@ -531,7 +546,7 @@ export function MfaSecurityPanel({
               <Button
                 disabled={
                   action.pending ||
-                  !currentPassword ||
+                  (hasPassword ? !currentPassword : !identity.recentSso) ||
                   (passwordModal?.kind === "passkey-register" && !passkeyName.trim())
                 }
                 type="submit"

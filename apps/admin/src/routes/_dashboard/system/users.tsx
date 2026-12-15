@@ -16,9 +16,11 @@ import {
 } from "@workspace/ui/blocks/data-table";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { Button } from "@workspace/ui/components/button";
+import { Dialog, DialogContent, DialogTitle } from "@workspace/ui/components/dialog";
 import { memo, type Ref, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { ApiKeysPanel } from "../../../components/account/api-keys-panel";
 import { preloadPhoneInput } from "../../../components/admin-form";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -107,6 +109,8 @@ interface UserListProps {
   selectionRef: Ref<ServerTableSelectionHandle>;
   deptTreeOptions: readonly DeptTreeNode[];
   onEdit: (user: UserItem) => void;
+  onManageKeys: (user: UserItem) => void;
+  impersonating: boolean;
   onResetPassword: (user: UserItem) => void;
   onRevealPhone: (user: UserItem) => void;
   onConfirm: (action: UserConfirmAction) => void;
@@ -118,11 +122,15 @@ const UserList = memo(function UserList({
   selectionRef,
   deptTreeOptions,
   onEdit,
+  onManageKeys,
+  impersonating,
   onResetPassword,
   onRevealPhone,
   onConfirm,
 }: UserListProps) {
   const tSystem = useTranslations("system");
+  const credentials = useTranslations("credentials");
+  const canManageKeys = useHasPermission(PERMISSIONS.SYSTEM_USER_MANAGE_API_KEYS);
   const preferences = useAdminPreferences();
   const formatDateTime = useAdminDateTime();
   const authz = useAuthz();
@@ -174,6 +182,11 @@ const UserList = memo(function UserList({
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 font-medium">
             <span>{row.original.username}</span>
+            {row.original.serviceAccount && (
+              <span className="rounded bg-muted px-1.5 py-0.5 text-xs">
+                {credentials("serviceAccount")}
+              </span>
+            )}
             {row.original.isSuperAdmin ? (
               <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                 {tSystem("users.superAdmin")}
@@ -301,23 +314,29 @@ const UserList = memo(function UserList({
             onSelect: (targetRow) => onConfirm({ kind: "status", user: targetRow.original }),
           },
           {
+            id: "api-keys",
+            label: credentials("keys"),
+            hidden: !canManageKeys || !user.serviceAccount || impersonating,
+            onSelect: (targetRow) => onManageKeys(targetRow.original),
+          },
+          {
             id: "reset-password",
             label: tSystem("users.resetPassword"),
             menuIcon: rowActionIcons.resetPassword,
-            hidden: !canResetPassword,
+            hidden: !canResetPassword || user.serviceAccount,
             onSelect: (targetRow) => onResetPassword(targetRow.original),
           },
           {
             id: "reset-mfa",
             label: tSystem("users.resetMfa"),
-            hidden: !canResetMfa || isSelf,
+            hidden: !canResetMfa || isSelf || user.serviceAccount,
             destructive: true,
             onSelect: (targetRow) => onConfirm({ kind: "reset-mfa", user: targetRow.original }),
           },
           {
             id: "unlock-login",
             label: tSystem("users.unlockLogin"),
-            hidden: !canResetPassword,
+            hidden: !canResetPassword || user.serviceAccount,
             onSelect: () => {
               void unlockAction.run(
                 (api) =>
@@ -333,7 +352,8 @@ const UserList = memo(function UserList({
             id: "impersonate",
             label: tSystem("users.impersonate"),
             menuIcon: rowActionIcons.impersonate,
-            hidden: !canImpersonate || user.isSuperAdmin || user.banned || isSelf,
+            hidden:
+              !canImpersonate || user.isSuperAdmin || user.banned || isSelf || user.serviceAccount,
             onSelect: (targetRow) => onConfirm({ kind: "impersonate", user: targetRow.original }),
           },
           { type: "separator" },
@@ -427,7 +447,8 @@ const UserList = memo(function UserList({
 });
 
 function UsersPage() {
-  const { publicSettings } = Route.useRouteContext();
+  const { publicSettings, session } = Route.useRouteContext();
+  const credentials = useTranslations("credentials");
   const tSystem = useTranslations("system");
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -451,7 +472,8 @@ function UsersPage() {
     [roles, authz?.isSuperAdmin],
   );
 
-  const [createOpen, setCreateOpen] = useState(false);
+  const [creation, setCreation] = useState<"user" | "service" | null>(null);
+  const [keyTarget, setKeyTarget] = useState<UserItem | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const selectionRef = useRef<ServerTableSelectionHandle>(null);
   const removeSelectedUser = (id: string) => selectionRef.current?.removeRow(id);
@@ -461,9 +483,9 @@ function UsersPage() {
   const [revealPhoneTarget, setRevealPhoneTarget] = useState<UserItem | null>(null);
   const userConfirm = useConfirmAction<UserConfirmAction>();
 
-  const openCreateModal = () => {
+  const openCreateModal = (kind: "user" | "service") => {
     setCreateDefaultDeptId(search.deptId ?? authz?.deptId ?? departments[0]?.id ?? null);
-    setCreateOpen(true);
+    setCreation(kind);
   };
 
   return (
@@ -475,9 +497,23 @@ function UsersPage() {
               {tSystem("users.import")}
             </Button>
           </Can>
+          {session.impersonatedBy === null && (
+            <Can permission={PERMISSIONS.SYSTEM_USER_MANAGE_API_KEYS}>
+              <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>
+                <Button
+                  onClick={() => openCreateModal("service")}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {credentials("createService")}
+                </Button>
+              </Can>
+            </Can>
+          )}
           <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>
             <Button
-              onClick={openCreateModal}
+              onClick={() => openCreateModal("user")}
               onFocus={preloadPhoneInput}
               onPointerEnter={preloadPhoneInput}
               size="sm"
@@ -496,24 +532,42 @@ function UsersPage() {
         selectionRef={selectionRef}
         deptTreeOptions={deptTreeOptions}
         onEdit={setEditTarget}
+        onManageKeys={setKeyTarget}
+        impersonating={session.impersonatedBy !== null}
         onResetPassword={setResetTarget}
         onRevealPhone={setRevealPhoneTarget}
         onConfirm={userConfirm.request}
       />
 
       <CreateUserDialog
-        assignableRoles={assignableRoles}
+        assignableRoles={
+          creation === "service"
+            ? assignableRoles.filter((role) => role.code !== SUPER_ADMIN_ROLE_CODE)
+            : assignableRoles
+        }
+        serviceAccount={creation === "service"}
         defaultDeptId={createDefaultDeptId}
         deptTreeOptions={deptTreeOptions}
-        onOpenChange={setCreateOpen}
-        open={createOpen}
+        onOpenChange={(open) => !open && setCreation(null)}
+        open={creation !== null}
         passwordMinLength={publicSettings.passwordMinLength}
       />
+
+      <Dialog open={keyTarget !== null} onOpenChange={(open) => !open && setKeyTarget(null)}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogTitle>{keyTarget?.name}</DialogTitle>
+          {keyTarget && <ApiKeysPanel userId={keyTarget.id} />}
+        </DialogContent>
+      </Dialog>
 
       <UserImportDialog onOpenChange={setImportOpen} open={importOpen} />
 
       <EditUserDialog
-        assignableRoles={assignableRoles}
+        assignableRoles={
+          editTarget?.serviceAccount
+            ? assignableRoles.filter((role) => role.code !== SUPER_ADMIN_ROLE_CODE)
+            : assignableRoles
+        }
         deptTreeOptions={deptTreeOptions}
         onClose={() => setEditTarget(null)}
         target={editTarget}

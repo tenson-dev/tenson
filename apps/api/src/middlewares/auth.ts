@@ -34,7 +34,7 @@ export function requireAuthzContext(c: Context<AppBindings>): AuthzSnapshot {
 }
 
 export const blockImpersonation = createMiddleware<AppBindings>(async (c, next) => {
-  if (requireAuthContext(c).impersonatedBy) {
+  if (c.get("auth")?.impersonatedBy) {
     throw DomainError.forbidden("errors.impersonationReadOnly");
   }
   await next();
