@@ -1,0 +1,9 @@
+# Default repository owners
+* @huanancaoo
+
+# Security, CI/CD, and release infrastructure
+/.github/ @huanancaoo
+/SECURITY.md @huanancaoo
+/docker/ @huanancaoo
+/docker-compose*.yml @huanancaoo
+/packages/db/ @huanancaoo

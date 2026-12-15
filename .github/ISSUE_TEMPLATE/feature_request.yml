@@ -1,0 +1,33 @@
+name: Feature Request
+description: Propose a new capability or architectural improvement
+title: "[Feature]: "
+labels: ["needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What problem or use case does this address? Please use domain terminology from `GLOSSARY.md` where applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the expected user-facing behavior, API contract, or operational capability.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Have you checked existing ADRs in `docs/adr/`? Mention any tradeoffs or alternatives.
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Additional context
+      options:
+        - label: I checked existing issues and ADRs (`docs/adr/`) to avoid duplicates
+          required: true
+        - label: I am willing to help implement or test this feature
+          required: false

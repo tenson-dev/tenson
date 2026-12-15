@@ -1,7 +1,27 @@
 {
   "name": "admin",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
+  "description": "TanStack Start enterprise admin console",
+  "keywords": [
+    "admin",
+    "rbac",
+    "react",
+    "tanstack-router",
+    "tanstack-start",
+    "tanstack-table"
+  ],
+  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "bugs": {
+    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+  },
+  "license": "MIT",
+  "author": "Alan Cao <huanan.caoo@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "directory": "apps/admin"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite dev --port 3000 --host 0.0.0.0",

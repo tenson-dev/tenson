@@ -1,7 +1,26 @@
 {
   "name": "web",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
+  "description": "Fumadocs marketing website and multilingual documentation site for TanStack Admin",
+  "keywords": [
+    "documentation",
+    "fumadocs",
+    "i18n",
+    "static-site",
+    "tanstack-start"
+  ],
+  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "bugs": {
+    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+  },
+  "license": "MIT",
+  "author": "Alan Cao <huanan.caoo@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "directory": "apps/web"
+  },
   "type": "module",
   "sideEffects": false,
   "scripts": {
@@ -18,13 +37,13 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
-    "@tanstack/start-static-server-functions": "1.167.44",
     "fumadocs-core": "16.19.11",
     "fumadocs-mdx": "15.6.6",
     "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.11",
     "lucide-react": "^1.87.0",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "remark": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -7,6 +7,8 @@
 - 每个特性独占一个目录：`.scratch/<feature-slug>/`
 - 规格文档路径：`.scratch/<feature-slug>/spec.md`
 - 实现工单按单文件拆分：`.scratch/<feature-slug>/issues/<NN>-<slug>.md`（从 `01` 顺序编号，禁止合并成单个 tickets 文件）
+- 设计图与验证截图（可选）：`.scratch/<feature-slug>/design/*` 与 `.scratch/<feature-slug>/evidence/*`
+- 私人临时笔记或非正式草稿禁止直接提交到 `.scratch/` 根目录或非约定子路径（架构测试 `tests/architecture/oss-readiness.test.ts` 会拦截未遵循上述正式结构的已跟踪 `.scratch/` 文件）
 - 分诊状态记录在每个工单文件顶部的 `Status:` 行（合法角色字符串见 `docs/agents/triage-labels.md`）
 - 评论与讨论记录追加到文件底部的 `## Comments` 标题下
 

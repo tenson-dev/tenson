@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { ArrowDown, ArrowRight, ArrowUpRight, GitBranch } from "lucide-react";
 
@@ -13,7 +12,9 @@ import { TechStackShowcase } from "@/components/tech-stack-showcase";
 import { alternates, type Locale } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { routeLocale, useSite } from "@/i18n/site";
+import { withBasePath } from "@/lib/base-path";
 import { appName, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
+import { staticFunctionMiddleware } from "@/lib/static-fn-middleware";
 
 const directory = createServerFn({ method: "GET" })
   .validator((locale: Locale) => locale)
@@ -120,8 +121,8 @@ function HomePage() {
               {t.api}
               <ArrowUpRight aria-hidden />
             </a>
-            <a href={base + "/llms.txt"}>llms.txt</a>
-            <a href={base + "/llms-full.txt"}>llms-full.txt</a>
+            <a href={withBasePath(base + "/llms.txt")}>llms.txt</a>
+            <a href={withBasePath(base + "/llms-full.txt")}>llms-full.txt</a>
           </div>
         </div>
       </footer>

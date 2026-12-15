@@ -1,7 +1,25 @@
 {
   "name": "@workspace/tsconfig",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "description": "Shared TypeScript compiler presets for TanStack Admin workspaces",
+  "keywords": [
+    "monorepo",
+    "presets",
+    "tsconfig",
+    "typescript"
+  ],
+  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "bugs": {
+    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+  },
+  "license": "MIT",
+  "author": "Alan Cao <huanan.caoo@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "directory": "tooling/tsconfig"
+  },
   "exports": {
     "./base.json": "./base.json",
     "./node.json": "./node.json",

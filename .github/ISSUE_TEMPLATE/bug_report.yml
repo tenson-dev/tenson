@@ -1,0 +1,64 @@
+name: Bug Report
+description: Report a reproducible bug in TanStack Admin
+title: "[Bug]: "
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please make sure this is not a security vulnerability (see `SECURITY.md` for private vulnerability reporting).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - apps/admin (Admin Console)
+        - apps/api (Hono OpenAPI Backend)
+        - apps/web (Docs Site)
+        - packages/db (Drizzle Schema & Migrations)
+        - packages/shared (Shared Schemas & Permissions)
+        - packages/ui (UI Components)
+        - packages/api-client (OpenAPI Client)
+        - tooling / Docker / CI
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start local stack with `pnpm infra:up && pnpm dev`
+        2. Navigate to ...
+        3. Trigger ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: |
+        - OS:
+        - Node.js version:
+        - pnpm version:
+        - Docker / PostgreSQL / Redis versions:
+        - Browser (if applicable):
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      description: Redact any secrets, cookies, or personal data before pasting.
+      render: shell

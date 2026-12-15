@@ -10,17 +10,34 @@ node_modules
 **/.output
 **/.tanstack
 coverage
+**/coverage
 playwright-report
+**/playwright-report
 test-results
+**/test-results
 
 # Git, docs scratch & local env
 .git
 .gitignore
 .env
+**/.env
 .env.*
+**/.env.*
 !.env.example
+!**/.env.example
 .scratch
+**/.scratch
 .agents
+**/.agents
 .claude
+**/.claude
+.remember
+**/.remember
+.vercel
+**/.vercel
+*.tsbuildinfo
+**/*.tsbuildinfo
 *.log
+**/*.log
 .DS_Store
+**/.DS_Store

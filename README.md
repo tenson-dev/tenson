@@ -3,6 +3,9 @@
   <h1>TanStack Admin</h1>
   <p><strong>基于 TanStack Start、Hono 与 Drizzle 的企业级 RBAC 后台管理平台 Monorepo</strong></p>
   <p>
+    <a href="https://github.com/huanancaoo/tanstack-admin/actions/workflows/ci.yml"><img src="https://github.com/huanancaoo/tanstack-admin/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+    <a href="https://github.com/huanancaoo/tanstack-admin/releases"><img src="https://img.shields.io/github/v/release/huanancaoo/tanstack-admin?include_prereleases&amp;label=Release" alt="Release" /></a>
     <img src="https://img.shields.io/badge/Node.js-%3E%3D24.10-339933?logo=node.js&logoColor=white" alt="Node.js >= 24.10" />
     <img src="https://img.shields.io/badge/pnpm-11.25-F69220?logo=pnpm&logoColor=white" alt="pnpm 11" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
@@ -263,3 +266,10 @@ pnpm prod:up
   - [ADR-0015](./docs/adr/0015-polymorphic-attachment-references.md) · 通用附件引用与业务事务
   - [ADR-0016](./docs/adr/0016-source-based-file-retention.md) · 按文件来源决定留存与回收
   - [ADR-0017](./docs/adr/0017-file-and-record-authorization.md) · 文件和业务记录分别授权
+
+## 参与贡献、安全与许可证
+
+- **参与贡献**：欢迎提交 Issue 与 Pull Request，贡献流程、分支规范与本地门禁详见 [CONTRIBUTING.md](./CONTRIBUTING.md)，社区互动请遵守 [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)。
+- **安全披露**：如发现安全漏洞，请勿在公开 Issue 中披露，请按 [SECURITY.md](./SECURITY.md) 指引通过私密渠道报告。
+- **变更日志**：各版本更新记录见 [CHANGELOG.md](./CHANGELOG.md)。
+- **开源协议**：本项目基于 [MIT License](./LICENSE) 开源。

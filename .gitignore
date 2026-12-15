@@ -24,3 +24,37 @@ todos.json
 # playwright
 playwright-report/
 test-results/
+
+# coverage & logs
+coverage/
+*.log
+
+# local tooling & agent state
+.remember/
+.vercel/
+.claude/settings.local.json
+**/.claude/settings.local.json
+
+# local scratch drafts (keep formal .scratch/<feature>/{spec,map,issues,design/*.img,evidence/*.img} trackable)
+.scratch/*
+!.scratch/*/
+.scratch/*/*
+!.scratch/*/spec.md
+!.scratch/*/map.md
+!.scratch/*/issues/
+.scratch/*/issues/*
+!.scratch/*/issues/[0-9][0-9]-*.md
+!.scratch/*/design/
+.scratch/*/design/*
+!.scratch/*/design/*.png
+!.scratch/*/design/*.webp
+!.scratch/*/design/*.jpg
+!.scratch/*/design/*.jpeg
+!.scratch/*/design/*.svg
+!.scratch/*/evidence/
+.scratch/*/evidence/*
+!.scratch/*/evidence/*.png
+!.scratch/*/evidence/*.webp
+!.scratch/*/evidence/*.jpg
+!.scratch/*/evidence/*.jpeg
+!.scratch/*/evidence/*.svg

@@ -1,7 +1,28 @@
 {
   "name": "api",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "description": "Standalone Hono OpenAPI backend service and background workers for TanStack Admin",
+  "keywords": [
+    "api",
+    "bullmq",
+    "hono",
+    "openapi",
+    "postgresql",
+    "rbac",
+    "redis"
+  ],
+  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "bugs": {
+    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+  },
+  "license": "MIT",
+  "author": "Alan Cao <huanan.caoo@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "directory": "apps/api"
+  },
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",

@@ -2,7 +2,17 @@
   "$schema": "https://turborepo.com/schema.json",
   "ui": "tui",
   "globalDependencies": [".env", "tsconfig.json"],
-  "globalPassThroughEnv": ["NODE_ENV", "CI"],
+  "globalPassThroughEnv": [
+    "NODE_ENV",
+    "CI",
+    "GITHUB_ACTIONS",
+    "GITHUB_ACTOR",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_EVENT_PATH",
+    "GITHUB_HEAD_REF",
+    "GITHUB_REF_NAME",
+    "GITHUB_REPOSITORY"
+  ],
   "tasks": {
     "generate": {},
     "api#openapi:export": {
@@ -34,6 +44,9 @@
       "dependsOn": ["^build", "^generate"],
       "env": [
         "SENTRY_RELEASE",
+        "VITE_ADMIN_URL",
+        "VITE_API_REFERENCE_URL",
+        "VITE_BASE_PATH",
         "VITE_SENTRY_DSN",
         "VITE_SENTRY_ENVIRONMENT",
         "VITE_SENTRY_RELEASE",

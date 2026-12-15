@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -6,15 +6,37 @@ import { describe, expect, it } from "vitest";
 import { i18n, prefix } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { ui } from "@/i18n/ui";
+import { normalizeBasePath, withBasePath } from "@/lib/base-path";
+import { extractRootRelativeMarkdownLinks } from "@/lib/markdown-links";
 import { appName, docsRoute, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
 
 import { docUrls, useDocsSource, WEB_ROOT } from "../support/docs";
 import { expectSearchIndex } from "../support/search";
 
 const PUBLIC_OUTPUT_DIR = path.join(WEB_ROOT, ".output/public");
+const configuredBasePath = normalizeBasePath(process.env.VITE_BASE_PATH);
 
 function readOutput(file: string) {
   return readFileSync(path.join(PUBLIC_OUTPUT_DIR, file), "utf8");
+}
+
+function expectOutputRefResolves(sourceFile: string, ref: string) {
+  if (configuredBasePath) {
+    expect(
+      ref === configuredBasePath || ref.startsWith(`${configuredBasePath}/`),
+      `${sourceFile} unprefixed ref: ${ref}`,
+    ).toBe(true);
+  }
+  const stripped = (configuredBasePath ? ref.slice(configuredBasePath.length) : ref)
+    .split("#")[0]!
+    .split("?")[0]!
+    .replace(/^\/+/u, "");
+  const targetExists =
+    stripped === ""
+      ? existsSync(path.join(PUBLIC_OUTPUT_DIR, "index.html"))
+      : existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped)) ||
+        existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped, "index.html"));
+  expect(targetExists, `${sourceFile} missing target for ${ref}`).toBe(true);
 }
 
 describe("apps/web localized docs, Markdown, search and navigation", () => {
@@ -45,15 +67,37 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       expect(sidebar).toBeDefined();
       const links = Array.from(sidebar?.matchAll(/href="([^"]+)"/g) ?? [], (match) => match[1]);
       const pages = getSource().source.getPages(locale);
-      expect(links).toEqual(docUrls(locale));
+      expect(links).toEqual(docUrls(locale).map((url) => withBasePath(url, configuredBasePath)));
       const index = readOutput(base + "/llms.txt");
       const full = readOutput(base + "/llms-full.txt");
+      const indexLinks = extractRootRelativeMarkdownLinks(index);
+      expect(indexLinks).toEqual(
+        docUrls(locale).map((url) => withBasePath(`${url}.md`, configuredBasePath)),
+      );
+      for (const href of indexLinks) {
+        expectOutputRefResolves(base + "/llms.txt", href);
+      }
+
+      const fullLinks = extractRootRelativeMarkdownLinks(full);
+      expect(fullLinks.length).toBeGreaterThan(0);
+      for (const href of new Set(fullLinks)) {
+        expectOutputRefResolves(base + "/llms-full.txt", href);
+      }
+
       for (const page of pages) {
         expect(sidebar).toContain(page.data.title);
         expect(readOutput(page.url + "/index.html")).toContain(lang);
-        expect(readOutput(page.url + ".md")).toContain(page.data.title);
-        expect(index).toContain(page.url + ".md");
-        expect(full).toContain(page.data.title);
+        const pageMarkdown = readOutput(page.url + ".md");
+        expect(pageMarkdown).toContain(
+          `# ${page.data.title} (${withBasePath(page.url, configuredBasePath)})`,
+        );
+        for (const href of new Set(extractRootRelativeMarkdownLinks(pageMarkdown))) {
+          expectOutputRefResolves(page.url + ".md", href);
+        }
+        expect(index).toContain(withBasePath(`${page.url}.md`, configuredBasePath));
+        expect(full).toContain(
+          `# ${page.data.title} (${withBasePath(page.url, configuredBasePath)})`,
+        );
       }
     },
   );
@@ -86,7 +130,44 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
 
     const overview = readOutput("docs.md");
     expect(overview).toContain("### 快速上手");
-    expect(overview).toContain("[快速开始](/docs/getting-started)");
+    expect(overview).toContain(
+      `[快速开始](${withBasePath("/docs/getting-started", configuredBasePath)})`,
+    );
     expect(overview).not.toMatch(/<\/?Cards?\b/);
+  });
+
+  it("resolves every root-relative asset and navigation URL against the configured base path", () => {
+    for (const htmlFile of [
+      "index.html",
+      "docs/index.html",
+      "en-US/docs/index.html",
+      "ja-JP/docs/index.html",
+    ]) {
+      const html = readOutput(htmlFile);
+      const refs = Array.from(html.matchAll(/(?:href|src)="(\/[^"]*)"/g), (match) => match[1]!);
+      expect(refs.length, htmlFile).toBeGreaterThan(0);
+
+      for (const ref of new Set(refs)) {
+        expectOutputRefResolves(htmlFile, ref);
+      }
+    }
+
+    const staticCacheDir = path.join(PUBLIC_OUTPUT_DIR, "__tsr/staticServerFnCache");
+    expect(existsSync(staticCacheDir)).toBe(true);
+    expect(
+      readdirSync(staticCacheDir).filter((file) => file.endsWith(".json")).length,
+    ).toBeGreaterThan(0);
+
+    if (configuredBasePath) {
+      const jsFiles = readdirSync(path.join(PUBLIC_OUTPUT_DIR, "assets")).filter((file) =>
+        file.endsWith(".js"),
+      );
+      const staticFnChunk = jsFiles
+        .map((file) => readOutput(path.join("assets", file)))
+        .find((content) => content.includes("/__tsr/staticServerFnCache/"));
+      expect(staticFnChunk).toBeDefined();
+      const assetsBundle = jsFiles.map((file) => readOutput(path.join("assets", file))).join("\n");
+      expect(assetsBundle).toContain(configuredBasePath);
+    }
   });
 });

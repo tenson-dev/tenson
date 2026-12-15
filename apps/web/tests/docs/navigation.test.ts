@@ -1,8 +1,10 @@
+import { remark } from "remark";
 import { describe, expect, it } from "vitest";
 
-import { i18n, prefix } from "@/i18n/config";
+import { i18n, localeFromPath, prefix, stripBasePath, withBasePath } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { ui } from "@/i18n/ui";
+import { extractRootRelativeMarkdownLinks, prefixMarkdownLinks } from "@/lib/markdown-links";
 import { appName, docsRoute, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
 
 import { docUrls, useDocsSource } from "../support/docs";
@@ -101,5 +103,202 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       new Request(base + "/docs/does-not-exist.md"),
     );
     expect(notFoundRes.status).toBe(404);
+  });
+
+  it("prefixes Markdown AST links safely for colliding base paths, titled links, and inline/fenced code", () => {
+    expect(withBasePath("/docs/getting-started.md", "/docs")).toBe("/docs/docs/getting-started.md");
+    expect(withBasePath("/", "/docs")).toBe("/docs/");
+
+    const sample = [
+      'See [Quick start](/docs/getting-started "Quick start") and inline `[code](/docs/ignored)`.',
+      "",
+      "```md",
+      "[Fenced](/docs/fenced)",
+      "```",
+      "",
+      '[部署](/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+      '[Angle](</docs/deployment?from=readme&amp;lang=en> "/docs/deployment?from=readme&lang=en")',
+      "",
+      '[ref]: /docs/deployment?from=ref&amp;lang=ja "Deploy"',
+    ].join("\n");
+
+    const rewritten = prefixMarkdownLinks(sample, "/docs");
+    expect(rewritten).toContain('[Quick start](/docs/docs/getting-started "Quick start")');
+    expect(rewritten).toContain("`[code](/docs/ignored)`");
+    expect(rewritten).toContain("[Fenced](/docs/fenced)");
+    expect(rewritten).toContain(
+      '[部署](/docs/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+    );
+    expect(rewritten).toContain(
+      '[Angle](</docs/docs/deployment?from=readme&amp;lang=en> "/docs/deployment?from=readme&lang=en")',
+    );
+    expect(rewritten).toContain('[ref]: /docs/docs/deployment?from=ref&amp;lang=ja "Deploy"');
+    expect(extractRootRelativeMarkdownLinks(rewritten)).toEqual([
+      "/docs/docs/getting-started",
+      "/docs/docs/deployment?from=readme&lang=en",
+      "/docs/docs/deployment?from=readme&lang=en",
+      "/docs/docs/deployment?from=ref&lang=ja",
+    ]);
+
+    const tanstackRewritten = prefixMarkdownLinks(
+      '[部署](/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+      "/tanstack-admin",
+    );
+    expect(tanstackRewritten).toBe(
+      '[部署](/tanstack-admin/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+    );
+    expect(extractRootRelativeMarkdownLinks(tanstackRewritten)).toEqual([
+      "/tanstack-admin/docs/deployment?from=readme&lang=en",
+    ]);
+
+    // Image alt containing nested bracketed link, image wrapped in link (including title with `](`),
+    // inline code spans with longer inner backtick runs, and entity-encoded destinations (`&#47;`,
+    // `&#41;`, `&#32;`) must all re-parse with exact URLs, code spans, alt text, and titles.
+    const tricky = [
+      '![view [docs](/docs)](/favicon.svg "logo")',
+      "",
+      '[![view docs](/favicon.svg "logo")](/docs/deployment "/docs/deployment")',
+      "",
+      '[围栏示例 `a ``` ](/docs/getting-started)` 和说明](/docs "Code example review")',
+      "",
+      '[![标记](/favicon.svg "literal ](")](/docs "Image link review")',
+      "",
+      '[部署](&#47;docs/deployment?q=a&#41;b "search")',
+      "",
+      '[空格](&#47;docs/deployment?q=hello&#32;world "space")',
+      "",
+      "[首页](&#47;)",
+      "",
+      '[code `[x](/bad)` text](/docs/getting-started "title")',
+    ].join("\n");
+
+    const rewrittenTricky = prefixMarkdownLinks(tricky, "/tanstack-admin");
+    expect(rewrittenTricky).toContain('![view [docs](/docs)](/tanstack-admin/favicon.svg "logo")');
+    expect(rewrittenTricky).toContain(
+      '[![view docs](/tanstack-admin/favicon.svg "logo")](/tanstack-admin/docs/deployment "/docs/deployment")',
+    );
+    expect(rewrittenTricky).toContain(
+      '[围栏示例 `a ``` ](/docs/getting-started)` 和说明](/tanstack-admin/docs "Code example review")',
+    );
+    expect(rewrittenTricky).toContain(
+      '[![标记](/tanstack-admin/favicon.svg "literal ](")](/tanstack-admin/docs "Image link review")',
+    );
+    expect(rewrittenTricky).toContain("`[x](/bad)`");
+
+    interface ParsedNode {
+      type: string;
+      url?: string;
+      title?: string | null;
+      alt?: string | null;
+      value?: string;
+      children?: ParsedNode[];
+    }
+    const parsedTree = remark().parse(rewrittenTricky) as unknown as ParsedNode;
+    const collected: Array<{
+      type: string;
+      url?: string;
+      title?: string | null;
+      alt?: string | null;
+      inlineCodes?: string[];
+    }> = [];
+    const collect = (node: ParsedNode) => {
+      if (node.type === "link" || node.type === "image") {
+        const inlineCodes =
+          node.type === "link"
+            ? (node.children ?? [])
+                .filter((child) => child.type === "inlineCode")
+                .map((child) => child.value ?? "")
+            : undefined;
+        collected.push({
+          type: node.type,
+          url: node.url,
+          title: node.title ?? null,
+          ...(node.type === "image" ? { alt: node.alt ?? null } : {}),
+          ...(inlineCodes && inlineCodes.length > 0 ? { inlineCodes } : {}),
+        });
+      }
+      for (const child of node.children ?? []) {
+        collect(child);
+      }
+    };
+    collect(parsedTree);
+    expect(collected).toEqual([
+      {
+        type: "image",
+        url: "/tanstack-admin/favicon.svg",
+        title: "logo",
+        alt: "view docs",
+      },
+      {
+        type: "link",
+        url: "/tanstack-admin/docs/deployment",
+        title: "/docs/deployment",
+      },
+      {
+        type: "image",
+        url: "/tanstack-admin/favicon.svg",
+        title: "logo",
+        alt: "view docs",
+      },
+      {
+        type: "link",
+        url: "/tanstack-admin/docs",
+        title: "Code example review",
+        inlineCodes: ["a ``` ](/docs/getting-started)"],
+      },
+      {
+        type: "link",
+        url: "/tanstack-admin/docs",
+        title: "Image link review",
+      },
+      {
+        type: "image",
+        url: "/tanstack-admin/favicon.svg",
+        title: "literal ](",
+        alt: "标记",
+      },
+      {
+        type: "link",
+        url: "/tanstack-admin/docs/deployment?q=a)b",
+        title: "search",
+      },
+      {
+        type: "link",
+        url: "/tanstack-admin/docs/deployment?q=hello world",
+        title: "space",
+      },
+      {
+        type: "link",
+        url: "/tanstack-admin/",
+        title: null,
+      },
+      {
+        type: "link",
+        url: "/tanstack-admin/docs/getting-started",
+        title: "title",
+        inlineCodes: ["[x](/bad)"],
+      },
+    ]);
+  });
+
+  it("keeps siteBasePath stripping separate from locale detection when basePath matches a locale", () => {
+    for (const localeBase of ["/en-US", "/ja-JP"] as const) {
+      const expectedLocale = localeBase.slice(1);
+      // Default zh-CN pages live directly under `${localeBase}/...` -> stripped once to `/...` -> zh-CN.
+      expect(localeFromPath(stripBasePath(`${localeBase}/`, localeBase))).toBe("zh-CN");
+      expect(localeFromPath(stripBasePath(`${localeBase}/docs.md`, localeBase))).toBe("zh-CN");
+      expect(localeFromPath(stripBasePath(`${localeBase}/llms.txt`, localeBase))).toBe("zh-CN");
+
+      // Same-named locale pages live under `${localeBase}${localeBase}/...` -> stripped once to `${localeBase}/...` -> expectedLocale.
+      expect(localeFromPath(stripBasePath(`${localeBase}${localeBase}`, localeBase))).toBe(
+        expectedLocale,
+      );
+      expect(localeFromPath(stripBasePath(`${localeBase}${localeBase}/docs.md`, localeBase))).toBe(
+        expectedLocale,
+      );
+      expect(localeFromPath(stripBasePath(`${localeBase}${localeBase}/llms.txt`, localeBase))).toBe(
+        expectedLocale,
+      );
+    }
   });
 });

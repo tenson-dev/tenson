@@ -1,7 +1,27 @@
 {
   "name": "@workspace/shared",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "description": "Isomorphic Zod v4 contracts, Permission catalog, Data Scope definitions, and shared utilities",
+  "keywords": [
+    "i18n",
+    "permissions",
+    "rbac",
+    "shared",
+    "typescript",
+    "zod"
+  ],
+  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "bugs": {
+    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+  },
+  "license": "MIT",
+  "author": "Alan Cao <huanan.caoo@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "directory": "packages/shared"
+  },
   "type": "module",
   "exports": {
     ".": {

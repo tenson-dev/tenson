@@ -1,7 +1,26 @@
 {
   "name": "@workspace/api-client",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "description": "Statically generated OpenAPI 3.1 openapi-fetch and React Query client",
+  "keywords": [
+    "api-client",
+    "openapi",
+    "openapi-fetch",
+    "tanstack-query",
+    "typescript"
+  ],
+  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "bugs": {
+    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+  },
+  "license": "MIT",
+  "author": "Alan Cao <huanan.caoo@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "directory": "packages/api-client"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
