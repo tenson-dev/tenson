@@ -1,11 +1,16 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { createDbPool, schema } from "@workspace/db";
+import { createDbPool, schema, withDataScope } from "@workspace/db";
 import {
   ALL_PERMISSION_CODES,
   EXPORT_BIZ_TYPE_VALUES,
   ERROR_CODES,
+  FILE_BIZ_TYPES,
+  FILE_STATUSES,
+  hasPermissions,
+  PERMISSIONS,
   errorResponseSchema,
 } from "@workspace/shared";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";
@@ -14,6 +19,8 @@ import { parseWorkerEnv } from "../../../src/env";
 import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
 import { QUEUE_NAMES } from "../../../src/lib/bullmq";
 import type { MailMessage } from "../../../src/lib/mail";
+import { entities as attachmentEntities } from "../../../src/modules/attachments/references";
+import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import {
   type ApiTestHarness,
   createApiTestHarness,
@@ -22,16 +29,23 @@ import {
   TEST_SECRET,
   waitForCondition,
 } from "../../support/harness";
+import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
 
 describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () => {
   let harness: ApiTestHarness;
+  let rustfs: RustFsTestContainer;
 
   beforeAll(async () => {
-    harness = await createApiTestHarness({ seed: true });
+    rustfs = await startRustFsTestContainer();
+    harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: createS3ObjectStorageClient(rustfs.config),
+    });
   });
 
   afterAll(async () => {
     await harness?.dispose();
+    await rustfs?.stop();
   });
 
   it("returns 200 healthy from /api/health with real DB and Redis checks", async () => {
@@ -320,5 +334,90 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       paths: Record<string, unknown>;
     };
     expect(demoDoc.paths["/api/attachment-examples"]).toBeDefined();
+
+    // Non-demo business attachment entities remain queryable & downloadable when demo modules are disabled
+    const objectKey = "general_attachment/2026/12/15/contract-test.txt";
+    await harness.objectStorage.putObject({
+      key: objectKey,
+      body: "contract-body-content",
+      contentType: "text/plain",
+    });
+    const [fileRow] = await harness.db
+      .insert(schema.sysFiles)
+      .values({
+        bizType: FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+        objectKey,
+        originalName: "contract.txt",
+        mimeType: "text/plain",
+        sizeBytes: 21,
+        status: FILE_STATUSES.READY,
+        deptId: harness.seeded!.rootDepartment.id,
+        createdBy: harness.seeded!.superAdminUserId,
+      })
+      .returning({ id: schema.sysFiles.id });
+    await harness.db.insert(schema.sysAttachments).values({
+      fileId: fileRow!.id,
+      entityType: "business_contract",
+      entityId: harness.seeded!.superAdminUserId,
+      field: "body",
+      sortOrder: 0,
+      linkedBy: harness.seeded!.superAdminUserId,
+    });
+
+    attachmentEntities.push({
+      entityType: "business_contract",
+      detailPath: "/biz/contracts",
+      fields: { body: true },
+      visibleRecords(db, actor) {
+        const canRead = hasPermissions(
+          actor.permissions,
+          actor.isSuperAdmin,
+          PERMISSIONS.SYSTEM_USER_LIST,
+        );
+        return db
+          .select({
+            entityId: sql<string>`${schema.sysUsers.id}::text`.as("visible_record_id"),
+            recordNo: sql<string>`'CONTRACT-2026-001'`.as("visible_record_no"),
+          })
+          .from(schema.sysUsers)
+          .where(
+            canRead
+              ? withDataScope(
+                  { deptId: schema.sysUsers.deptId, createdBy: schema.sysUsers.createdBy },
+                  actor,
+                )
+              : sql`false`,
+          )
+          .as("visible_records");
+      },
+      summary(recordNo) {
+        return { entityName: "Contract", recordNo, fieldNames: { body: "Body" } };
+      },
+    });
+    try {
+      const searchRes = await admin.request("/api/files?keyword=CONTRACT-2026-001");
+      expect(searchRes.status).toBe(200);
+      const searchBody = (await searchRes.json()) as { items: { id: number }[]; total: number };
+      expect(searchBody.total).toBe(1);
+      expect(searchBody.items[0]?.id).toBe(fileRow!.id);
+
+      const detailRes = await admin.request(`/api/files/${fileRow!.id}`);
+      expect(detailRes.status).toBe(200);
+      const detailBody = (await detailRes.json()) as {
+        references: { recordNo: string; entityName: string }[];
+      };
+      expect(detailBody.references).toEqual([
+        expect.objectContaining({ recordNo: "CONTRACT-2026-001", entityName: "Contract" }),
+      ]);
+
+      const downloadRes = await admin.request(`/api/files/${fileRow!.id}/download-url`);
+      expect(downloadRes.status).toBe(200);
+      const { downloadUrl } = (await downloadRes.json()) as { downloadUrl: string };
+      const fetched = await fetch(downloadUrl);
+      expect(fetched.status).toBe(200);
+      expect(await fetched.text()).toBe("contract-body-content");
+    } finally {
+      attachmentEntities.pop();
+    }
   });
 });

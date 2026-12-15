@@ -16,6 +16,7 @@ const records = attachmentExamples;
 export const attachmentExample = {
   entityType: "attachment_example",
   detailPath: "/examples/attachments",
+  demoOnly: true,
   fields: ATTACHMENT_EXAMPLE_FIELDS,
   readPermission: PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
   createPermission: PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE,

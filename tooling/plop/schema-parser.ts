@@ -60,6 +60,7 @@ const DRIZZLE_PG_CORE_TYPES = new Map<string, FieldDescriptor["pgType"] | "json"
   ["bigint", "bigint"],
   ["bigserial", "bigint"],
   ["numeric", "numeric"],
+  ["decimal", "numeric"],
   ["real", "real"],
   ["doublePrecision", "doublePrecision"],
   ["boolean", "boolean"],
@@ -245,21 +246,24 @@ function parseColumnDefinition(
   const sqlName = extractStringLiteral(rootCall.arguments[0]) ?? propertyName;
   let drizzleFn = rootName;
   let enumValues: string[] = [];
+  let columnMode: string | undefined;
 
   if (localPgEnums.has(rootName)) {
     drizzleFn = "text";
     enumValues = localPgEnums.get(rootName) ?? [];
   } else {
-    const optionsArg = rootCall.arguments[1];
+    const optionsArg =
+      extractStringLiteral(rootCall.arguments[0]) !== null
+        ? rootCall.arguments[1]
+        : rootCall.arguments[0];
     const options = optionsArg && unwrapExpression(optionsArg);
     if (options && ts.isObjectLiteralExpression(options)) {
       for (const prop of options.properties) {
-        if (
-          ts.isPropertyAssignment(prop) &&
-          ts.isIdentifier(prop.name) &&
-          prop.name.text === "enum"
-        ) {
+        if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) continue;
+        if (prop.name.text === "enum") {
           enumValues = extractEnumValues(prop.initializer, localPgEnums, checker);
+        } else if (prop.name.text === "mode") {
+          columnMode = extractStringLiteral(prop.initializer) ?? undefined;
         }
       }
     }
@@ -308,9 +312,9 @@ function parseColumnDefinition(
   } else if (
     pgKind === "integer" ||
     pgKind === "bigint" ||
-    pgKind === "numeric" ||
     pgKind === "real" ||
-    pgKind === "doublePrecision"
+    pgKind === "doublePrecision" ||
+    (pgKind === "numeric" && columnMode === "number")
   ) {
     kind = "number";
   } else if (pgKind === "timestamp") {
@@ -359,7 +363,7 @@ function toFieldDescriptor(col: ParsedColumnInfo): FieldDescriptor | null {
       ? "bigint"
       : col.drizzleFn === "integer" || col.drizzleFn === "smallint" || col.drizzleFn === "serial"
         ? "integer"
-        : col.drizzleFn === "numeric"
+        : col.drizzleFn === "numeric" || col.drizzleFn === "decimal"
           ? "numeric"
           : col.drizzleFn === "real"
             ? "real"

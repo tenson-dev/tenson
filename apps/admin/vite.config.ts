@@ -1,4 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { parseEnv } from "node:util";
 
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
@@ -34,36 +36,62 @@ if (sentryAuthToken && sentryOrg && sentryProject) {
   );
 }
 
-export default defineConfig({
-  envDir: resolve(import.meta.dirname, "../.."),
-  // CSV 解析器只由预览 Worker 引用。预先优化，避免首次打开 CSV 时开发服务器刷新整个页面。
-  optimizeDeps: { include: ["@workspace/ui > papaparse"] },
-  resolve: { tsconfigPaths: true },
-  ssr: { noExternal: ssrBundledDeps },
-  environments: {
-    ssr: { optimizeDeps: { include: ssrBundledDeps }, build: { target: "node24" } },
-  },
-  build: {
-    sourcemap: "hidden",
-  },
-  server: {
-    proxy: {
-      "/api": {
-        target: apiTarget,
-        changeOrigin: false,
-        xfwd: true,
-      },
-      "/doc": {
-        target: apiTarget,
-        changeOrigin: false,
-        xfwd: true,
-      },
-      "/reference": {
-        target: apiTarget,
-        changeOrigin: false,
-        xfwd: true,
+function readViteEnvKeysFromDir(dir: string, mode: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const file of [".env", ".env.local", `.env.${mode}`, `.env.${mode}.local`]) {
+    const filePath = resolve(dir, file);
+    if (!existsSync(filePath)) continue;
+    for (const [key, value] of Object.entries(parseEnv(readFileSync(filePath, "utf8")))) {
+      if (key.startsWith("VITE_") && value !== undefined) {
+        result[key] = value;
+      }
+    }
+  }
+  return result;
+}
+
+export default defineConfig(({ mode }) => {
+  // Inherit only `VITE_*` variables from repo-root `.env*` without letting root `NODE_ENV=development`
+  // override production `vite build` / SSR JSX runtime. Shell env and `apps/admin/.env*` take precedence.
+  const rootDir = resolve(import.meta.dirname, "../..");
+  const adminViteEnv = readViteEnvKeysFromDir(import.meta.dirname, mode);
+  const rootViteEnv = readViteEnvKeysFromDir(rootDir, mode);
+  for (const [key, value] of Object.entries(rootViteEnv)) {
+    if (process.env[key] === undefined && adminViteEnv[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+
+  return {
+    // CSV 解析器只由预览 Worker 引用。预先优化，避免首次打开 CSV 时开发服务器刷新整个页面。
+    optimizeDeps: { include: ["@workspace/ui > papaparse"] },
+    resolve: { tsconfigPaths: true },
+    ssr: { noExternal: ssrBundledDeps },
+    environments: {
+      ssr: { optimizeDeps: { include: ssrBundledDeps }, build: { target: "node24" } },
+    },
+    build: {
+      sourcemap: "hidden",
+    },
+    server: {
+      proxy: {
+        "/api": {
+          target: apiTarget,
+          changeOrigin: false,
+          xfwd: true,
+        },
+        "/doc": {
+          target: apiTarget,
+          changeOrigin: false,
+          xfwd: true,
+        },
+        "/reference": {
+          target: apiTarget,
+          changeOrigin: false,
+          xfwd: true,
+        },
       },
     },
-  },
-  plugins,
+    plugins,
+  };
 });

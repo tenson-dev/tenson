@@ -7,8 +7,27 @@ import { attachmentExample } from "../attachment-examples/definition";
 
 const { sysAttachments: links } = schema;
 
+export interface AttachmentEntityRegistration {
+  readonly entityType: string;
+  readonly detailPath: string;
+  readonly fields: Readonly<Record<string, unknown>>;
+  readonly demoOnly?: boolean;
+  readonly visibleRecords: (
+    db: DbSelectable,
+    actor: AuthzSnapshot,
+  ) => ReturnType<typeof attachmentExample.visibleRecords>;
+  readonly summary: (
+    recordNo: string,
+    locale: Locale,
+  ) => {
+    readonly entityName: string;
+    readonly recordNo: string;
+    readonly fieldNames: Readonly<Record<string, string>>;
+  };
+}
+
 // Register each business module once. Both SQL visibility and presentation use this declaration.
-const entities = [attachmentExample] as const;
+export const entities: AttachmentEntityRegistration[] = [attachmentExample];
 
 // Keep recordNo separate so the router can preserve numeric-looking strings in search.
 export const ATTACHMENT_DETAIL_PATHS = entities.map((entity) => entity.detailPath);
@@ -32,7 +51,9 @@ export function visibleAttachmentReferences(
   actor: AuthzSnapshot,
   enableDemoModules = false,
 ) {
-  const activeEntities = enableDemoModules ? entities : [];
+  const activeEntities = enableDemoModules
+    ? entities
+    : entities.filter((entity) => !entity.demoOnly);
   if (activeEntities.length === 0) {
     return db
       .select({
@@ -77,6 +98,5 @@ export function attachmentReferenceSummary(reference: AttachmentTarget, locale: 
   if (!entity || !Object.hasOwn(entity.fields, reference.field))
     throw new Error("Unregistered attachment reference");
   const { fieldNames, ...record } = entity.summary(reference.recordNo, locale);
-  const labels: Record<string, string> = fieldNames;
-  return { ...record, fieldName: labels[reference.field]!, detailPath: entity.detailPath };
+  return { ...record, fieldName: fieldNames[reference.field]!, detailPath: entity.detailPath };
 }

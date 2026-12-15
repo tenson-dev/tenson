@@ -540,17 +540,19 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(contractsPerm).toContain("parentCode: projectsPermissionModule.permissions.BIZ,");
   });
 
-  it("keeps numeric, real, and doublePrecision columns as numbers when deriving from an existing Drizzle schema", () => {
+  it("respects Drizzle numeric default string mode, numeric mode:number, real, and doublePrecision when deriving from an existing schema", () => {
     const tmpRoot = createTempRepoFixture();
     const sourceSchemaFile = "packages/db/src/schema/invoices.ts";
     writeFileSync(
       resolve(tmpRoot, sourceSchemaFile),
       `
-      import { doublePrecision, numeric, pgTable, real, serial, text } from "drizzle-orm/pg-core";
+      import { decimal, doublePrecision, numeric, pgTable, real, serial, text } from "drizzle-orm/pg-core";
       export const invoices = pgTable("invoices", {
         id: serial("id").primaryKey(),
         invoiceNo: text("invoice_no").notNull(),
-        unitPrice: numeric("unit_price", { mode: "number" }).notNull().unique(),
+        listPrice: numeric("list_price", { precision: 12, scale: 2 }).notNull().unique(),
+        grossAmount: decimal("gross_amount", { precision: 12, scale: 2 }),
+        unitPrice: numeric("unit_price", { precision: 12, scale: 2, mode: "number" }).notNull().unique(),
         discountRate: real("discount_rate"),
         taxTotal: doublePrecision("tax_total"),
       });
@@ -576,6 +578,8 @@ describe("Module Scaffolder programmatic interface", () => {
       resolve(tmpRoot, "apps/api/src/modules/invoices/schema.ts"),
       "utf8",
     );
+    expect(apiSchemaSrc).toContain("listPrice: z.string(),");
+    expect(apiSchemaSrc).toContain("grossAmount: z.string().nullable(),");
     expect(apiSchemaSrc).toContain("unitPrice: z.number(),");
     expect(apiSchemaSrc).toContain("discountRate: z.number().nullable(),");
     expect(apiSchemaSrc).toContain("taxTotal: z.number().nullable(),");
@@ -584,6 +588,7 @@ describe("Module Scaffolder programmatic interface", () => {
       resolve(tmpRoot, "apps/api/src/modules/invoices/service.ts"),
       "utf8",
     );
+    expect(serviceSrc).toContain("const normalizedListPrice = input.listPrice.trim();");
     expect(serviceSrc).not.toContain("input.unitPrice.trim()");
     expect(serviceSrc).toContain("const normalizedUnitPrice = input.unitPrice;");
   });
