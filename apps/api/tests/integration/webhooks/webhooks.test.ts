@@ -4,12 +4,13 @@ import type { AddressInfo } from "node:net";
 import { promisify } from "node:util";
 
 import { createFieldCryptoKeyRing, schema } from "@workspace/db";
-import { DATA_SCOPES, WEBHOOK_HEADERS } from "@workspace/shared";
+import { DATA_SCOPES, REDACTED_VALUE, WEBHOOK_HEADERS } from "@workspace/shared";
 import { desc, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";
 import { verifyWebhookSignature } from "../../../src/modules/webhooks/signing";
+import { createWebhookDeliveriesWorker } from "../../../src/modules/webhooks/worker";
 import {
   type ApiTestHarness,
   createApiTestHarness,
@@ -381,6 +382,7 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
 
     const receiverPort = new URL(receiver.url).port;
     const pinnedHostnameUrl = `http://hooks.example.test:${receiverPort}/hooks`;
+    let dnsDown = false;
 
     harness = await createApiTestHarness({
       seed: true,
@@ -391,6 +393,9 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
         urlValidation: {
           allowPrivateTargets: true,
           lookup: async (hostname) => {
+            if (dnsDown) {
+              throw new Error(`getaddrinfo ENOTFOUND ${hostname}`);
+            }
             expect(hostname).toBe("hooks.example.test");
             return [{ address: "127.0.0.1" }];
           },
@@ -402,21 +407,44 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
 
     const admin = await harness.signIn("admin", "Admin123!");
 
-    // 1. Create & rotate with Idempotency-Key -> Redis must NOT cache signingSecret
-    const createRes = await admin.json(
-      "/api/webhooks",
-      "POST",
-      {
-        name: "Pinned Host Hook",
-        url: pinnedHostnameUrl,
-        events: ["role.created"],
-        maxAttempts: 2,
-        timeoutMs: 1_000,
-      },
-      { "Idempotency-Key": "webhook-idem-create-1" },
-    );
+    // 1. Create & rotate with Idempotency-Key -> same-key retries never duplicate writes,
+    //    Redis never caches plaintext signingSecret, and replay returns redacted safe response.
+    const createPayload = {
+      name: "Pinned Host Hook",
+      url: pinnedHostnameUrl,
+      events: ["role.created"],
+      maxAttempts: 2,
+      timeoutMs: 1_000,
+    };
+    const createRes = await admin.json("/api/webhooks", "POST", createPayload, {
+      "Idempotency-Key": "webhook-idem-create-1",
+    });
     expect(createRes.status).toBe(201);
-    const created = (await createRes.json()) as { id: number; signingSecret: string };
+    const created = (await createRes.json()) as {
+      id: number;
+      secretPrefix: string;
+      signingSecret: string;
+    };
+
+    const createReplayRes = await admin.json("/api/webhooks", "POST", createPayload, {
+      "Idempotency-Key": "webhook-idem-create-1",
+    });
+    expect(createReplayRes.status).toBe(201);
+    expect(createReplayRes.headers.get("idempotency-replayed")).toBe("true");
+    expect(createReplayRes.headers.get("cache-control")).toBe("no-store");
+    const createReplayed = (await createReplayRes.json()) as {
+      id: number;
+      secretPrefix: string;
+      signingSecret: string;
+    };
+    expect(createReplayed.id).toBe(created.id);
+    expect(createReplayed.secretPrefix).toBe(created.secretPrefix);
+    expect(createReplayed.signingSecret).toBe(REDACTED_VALUE);
+    const subsAfterReplay = await harness.db
+      .select({ id: schema.sysWebhookSubscriptions.id })
+      .from(schema.sysWebhookSubscriptions)
+      .where(eq(schema.sysWebhookSubscriptions.name, "Pinned Host Hook"));
+    expect(subsAfterReplay).toHaveLength(1);
 
     const rotateRes = await admin.json(
       `/api/webhooks/${created.id}/rotate-secret`,
@@ -425,7 +453,29 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
       { "Idempotency-Key": "webhook-idem-rotate-1" },
     );
     expect(rotateRes.status).toBe(200);
-    const rotated = (await rotateRes.json()) as { signingSecret: string };
+    const rotated = (await rotateRes.json()) as {
+      id: number;
+      secretPrefix: string;
+      signingSecret: string;
+    };
+
+    const rotateReplayRes = await admin.json(
+      `/api/webhooks/${created.id}/rotate-secret`,
+      "POST",
+      undefined,
+      { "Idempotency-Key": "webhook-idem-rotate-1" },
+    );
+    expect(rotateReplayRes.status).toBe(200);
+    expect(rotateReplayRes.headers.get("idempotency-replayed")).toBe("true");
+    expect(rotateReplayRes.headers.get("cache-control")).toBe("no-store");
+    const rotateReplayed = (await rotateReplayRes.json()) as {
+      id: number;
+      secretPrefix: string;
+      signingSecret: string;
+    };
+    expect(rotateReplayed.id).toBe(created.id);
+    expect(rotateReplayed.secretPrefix).toBe(rotated.secretPrefix);
+    expect(rotateReplayed.signingSecret).toBe(REDACTED_VALUE);
 
     const idemKeys = await harness.redis.keys("*idem*");
     const cachedValues = idemKeys.length > 0 ? await harness.redis.mget(...idemKeys) : [];
@@ -434,6 +484,7 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
     expect(serializedCache).not.toContain(rotated.signingSecret);
 
     // 2. Timeout on attempt 1 retries and succeeds on attempt 2 using pinned IP + original Host header
+    //    and verifies the FIRST rotated secret is still active (idempotent retry did not re-rotate).
     const roleRes = await admin.json("/api/roles", "POST", {
       code: "timeout_retry_role",
       name: "Timeout Retry Role",
@@ -451,8 +502,16 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
     }, 15_000);
     expect(receiver.requests.length).toBeGreaterThanOrEqual(2);
     expect(receiver.requests[1]?.headers.host).toBe(`hooks.example.test:${receiverPort}`);
+    expect(
+      verifyWebhookSignature(
+        rotated.signingSecret,
+        String(receiver.requests[1]?.headers[WEBHOOK_HEADERS.SIGNATURE] ?? ""),
+        receiver.requests[1]!.rawBody,
+      ),
+    ).toBe(true);
 
-    // 3. Disable subscription during retry backoff stops subsequent attempts and blocks manual replay
+    // 3. Disable subscription during retry backoff even when target DNS is failing and Admin form
+    //    sends back the unchanged URL; stops subsequent attempts and blocks manual replay.
     mode = "always-503";
     const beforeDisableRequests = receiver.requests.length;
     const role2Res = await admin.json("/api/roles", "POST", {
@@ -464,9 +523,28 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
     expect(role2Res.status).toBe(201);
 
     await waitForCondition(() => receiver.requests.length > beforeDisableRequests, 10_000);
-    // Disable subscription immediately during retry backoff
-    const disableRes = await admin.json(`/api/webhooks/${created.id}`, "PATCH", { enabled: false });
+    dnsDown = true;
+    const disableRes = await admin.json(`/api/webhooks/${created.id}`, "PATCH", {
+      name: "Pinned Host Hook",
+      url: pinnedHostnameUrl,
+      events: ["role.created"],
+      enabled: false,
+      timeoutMs: 1_000,
+      maxAttempts: 2,
+    });
     expect(disableRes.status).toBe(200);
+    const [disabledSub] = await harness.db
+      .select({ enabled: schema.sysWebhookSubscriptions.enabled })
+      .from(schema.sysWebhookSubscriptions)
+      .where(eq(schema.sysWebhookSubscriptions.id, created.id));
+    expect(disabledSub?.enabled).toBe(false);
+
+    // Changing URL to a different unresolvable host while DNS is down must still be rejected
+    const badUrlChangeRes = await admin.json(`/api/webhooks/${created.id}`, "PATCH", {
+      url: `http://other-down-host.example.test:${receiverPort}/hooks`,
+    });
+    expect(badUrlChangeRes.status).toBe(400);
+    dnsDown = false;
 
     let disabledDeliveryId = "";
     await waitForCondition(async () => {
@@ -517,6 +595,127 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
         .where(eq(schema.sysWebhookDeliveries.id, orphanId));
       return row?.status === "succeeded";
     }, 10_000);
+  }, 30_000);
+
+  it("recovers pending deliveries after a PostgreSQL outage even when BullMQ retains a failed job with the same jobId", async () => {
+    let receiverStatus = 500;
+    const receiver = await startTestWebhookReceiver((_req, res) => {
+      res.statusCode = receiverStatus;
+      res.end(receiverStatus === 200 ? "recovered-after-pg-outage" : "still-failing");
+    });
+    receiverClose = receiver.close;
+
+    harness = await createApiTestHarness({
+      seed: true,
+      webhooks: {
+        retryBaseDelayMs: 40,
+        pendingStaleMs: 10,
+        pendingSweepIntervalMs: 60_000,
+        urlValidation: { allowPrivateTargets: true },
+      },
+    });
+    const admin = await harness.signIn("admin", "Admin123!");
+    const createRes = await admin.json("/api/webhooks", "POST", {
+      name: "PG Outage Recovery Hook",
+      url: receiver.url,
+      events: ["role.created"],
+      maxAttempts: 2,
+      timeoutMs: 3_000,
+    });
+    expect(createRes.status).toBe(201);
+    const sub = (await createRes.json()) as { id: number };
+
+    // Simulate a Worker whose PG connection is temporarily down when the BullMQ job runs
+    let pgOutage = true;
+    const flakyDb = new Proxy(harness.db, {
+      get(target, prop, receiverProxy) {
+        if (pgOutage && prop === "select") {
+          return () => {
+            throw new Error("Simulated PostgreSQL connection refusal");
+          };
+        }
+        return Reflect.get(target, prop, receiverProxy);
+      },
+    });
+
+    const outageWorker = createWebhookDeliveriesWorker({
+      db: flakyDb,
+      redis: harness.redis,
+      fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
+      queue: harness.webhooksModule.queue,
+      queueName: harness.webhooksModule.queue.queueName,
+      prefix: harness.webhooksModule.queue.prefix,
+      retryBaseDelayMs: 40,
+      pendingStaleMs: 0,
+      pendingSweepIntervalMs: 60_000,
+      urlValidation: { allowPrivateTargets: true },
+    });
+    await outageWorker.waitUntilReady();
+
+    try {
+      const roleRes = await admin.json("/api/roles", "POST", {
+        code: "pg_outage_recovery_role",
+        name: "PG Outage Recovery Role",
+        dataScope: DATA_SCOPES.SELF,
+        permissionCodes: [],
+      });
+      expect(roleRes.status).toBe(201);
+
+      const [pendingDelivery] = await harness.db
+        .select()
+        .from(schema.sysWebhookDeliveries)
+        .where(eq(schema.sysWebhookDeliveries.subscriptionId, sub.id));
+      expect(pendingDelivery).toBeDefined();
+      const jobId = `webhook-delivery-${pendingDelivery!.id}`;
+
+      // Wait until BullMQ exhausts its 2 attempts during the PG outage and retains the `failed` job
+      await waitForCondition(async () => {
+        const job = await harness!.webhooksModule.queue.getQueue().getJob(jobId);
+        return Boolean(job && (await job.isFailed()));
+      }, 10_000);
+
+      const [stillPending] = await harness.db
+        .select()
+        .from(schema.sysWebhookDeliveries)
+        .where(eq(schema.sysWebhookDeliveries.id, pendingDelivery!.id));
+      expect(stillPending?.status).toBe("pending");
+      expect(receiver.requests).toHaveLength(0);
+
+      // PostgreSQL recovers: outbox sweep removes the retained failed BullMQ job and re-enqueues it
+      pgOutage = false;
+      const recovered = await outageWorker.recoverPendingDeliveries();
+      expect(recovered).toBeGreaterThanOrEqual(1);
+
+      // Receiver returns 500 -> delivery actually executes 2 attempts and lands in `dead_letter`
+      await waitForCondition(async () => {
+        const [row] = await harness!.db
+          .select()
+          .from(schema.sysWebhookDeliveries)
+          .where(eq(schema.sysWebhookDeliveries.id, pendingDelivery!.id));
+        return row?.status === "dead_letter";
+      }, 15_000);
+      expect(receiver.requests.length).toBe(2);
+
+      // Once in `dead_letter`, manual replay succeeds when the receiver recovers
+      receiverStatus = 200;
+      const replayRes = await admin.json(
+        `/api/webhooks/deliveries/${pendingDelivery!.id}/replay`,
+        "POST",
+      );
+      expect(replayRes.status).toBe(202);
+      const replayed = (await replayRes.json()) as { id: string };
+
+      await waitForCondition(async () => {
+        const [row] = await harness!.db
+          .select()
+          .from(schema.sysWebhookDeliveries)
+          .where(eq(schema.sysWebhookDeliveries.id, replayed.id));
+        return row?.status === "succeeded";
+      }, 15_000);
+      expect(receiver.requests.length).toBe(3);
+    } finally {
+      await outageWorker.close();
+    }
   }, 30_000);
 
   it("rotates webhook signing secrets via db:reencrypt CLI so retiring the old key preserves delivery", async () => {

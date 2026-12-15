@@ -132,9 +132,14 @@ export async function resolveSafeWebhookTarget(
     if (ipVersion === 4 || ipVersion === 6) {
       return { url: parsed, address: bareHost, family: ipVersion };
     }
-    const resolved = options.lookup
-      ? await options.lookup(bareHost)
-      : await dnsLookup(bareHost, { all: true });
+    let resolved: ReadonlyArray<{ address: string }>;
+    try {
+      resolved = options.lookup
+        ? await options.lookup(bareHost)
+        : await dnsLookup(bareHost, { all: true });
+    } catch {
+      throw DomainError.badRequest("errors.webhookUrlBlocked");
+    }
     const first = resolved[0]?.address;
     const firstFamily = first ? isIP(first) : 0;
     if (!first || (firstFamily !== 4 && firstFamily !== 6)) {

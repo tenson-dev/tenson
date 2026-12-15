@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import {
   PERMISSIONS,
+  REDACTED_VALUE,
   WEBHOOK_DELIVERY_STATUSES,
   WEBHOOK_EVENT_TYPES,
   type WebhookDeliveryStatus,
@@ -171,7 +172,9 @@ function WebhookSubscriptionModal({
       successMessage: t("webhooksCreated", { name: body.name }),
       invalidateKeys: INVALIDATE_SCOPES.webhooks,
       onSuccess: (created) => {
-        if (created) onCreatedSecret(created.signingSecret);
+        if (created?.signingSecret && created.signingSecret !== REDACTED_VALUE) {
+          onCreatedSecret(created.signingSecret);
+        }
       },
     });
     if (ok) onOpenChange(false);
@@ -871,7 +874,9 @@ function WebhooksPage() {
               successMessage: t("webhooksRotateSecretSucceeded", { name: item.subscription.name }),
               invalidateKeys: INVALIDATE_SCOPES.webhooks,
               onSuccess: (rotated) => {
-                if (rotated) setRevealedSecret(rotated.signingSecret);
+                if (rotated?.signingSecret && rotated.signingSecret !== REDACTED_VALUE) {
+                  setRevealedSecret(rotated.signingSecret);
+                }
               },
             },
           );

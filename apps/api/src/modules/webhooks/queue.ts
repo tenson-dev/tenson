@@ -53,6 +53,13 @@ export function createWebhookDeliveriesQueueHandle(
     async enqueue(payload, enqueueOptions) {
       const queue = managedQueue.getQueue();
       const jobId = `webhook-delivery-${payload.deliveryId}`;
+      const existing = await queue.getJob(jobId);
+      if (existing) {
+        const state = await existing.getState();
+        if (state === "failed" || state === "completed") {
+          await existing.remove();
+        }
+      }
       const job = await queue.add(`webhook:${payload.deliveryId}`, payload, {
         jobId,
         attempts: enqueueOptions?.attempts ?? 5,

@@ -237,10 +237,17 @@ export function createWebhooksService(options: {
       input: z.output<typeof updateWebhookBodySchema>,
       actorUserId: string,
     ) {
-      const validatedUrl =
-        input.url !== undefined ? await assertSafeWebhookUrl(input.url, urlValidation) : undefined;
       const [existing] = await db.select().from(subscriptions).where(eq(subscriptions.id, id));
       if (!existing) throw DomainError.notFound("errors.webhookNotFound");
+
+      const trimmedUrl = input.url?.trim();
+      const normalizedInputUrl = trimmedUrl
+        ? (URL.parse(trimmedUrl)?.toString() ?? trimmedUrl)
+        : undefined;
+      const validatedUrl =
+        trimmedUrl !== undefined && normalizedInputUrl !== existing.url
+          ? await assertSafeWebhookUrl(trimmedUrl, urlValidation)
+          : undefined;
 
       const [updated] = await db
         .update(subscriptions)

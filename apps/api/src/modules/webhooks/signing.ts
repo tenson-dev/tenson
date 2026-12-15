@@ -57,10 +57,12 @@ export function refreshWebhookSecret(
 export async function* rotateWebhookSecrets(
   db: Database,
   keyRing: FieldCryptoKeyRing,
-  options: { batchSize: number; maxBatches: number; dryRun: boolean },
+  options: { batchSize: number; maxBatches: number; afterId?: string; dryRun: boolean },
 ) {
   const table = schema.sysWebhookSubscriptions;
-  let afterId = 0;
+  const parsedAfterId =
+    options.afterId && /^\d+$/.test(options.afterId) ? Number(options.afterId) : 0;
+  let afterId = Number.isSafeInteger(parsedAfterId) ? parsedAfterId : 0;
   let scanned = 0;
   let changed = 0;
 
