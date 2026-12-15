@@ -1,3 +1,5 @@
+"use client";
+
 import { cn } from "cn";
 import * as React from "react";
 
@@ -27,6 +29,46 @@ function filterTreeByKeyword(nodes: readonly DeptTreeNode[], keyword: string): D
     }
   }
   return results;
+}
+
+interface VisibleTreeNode {
+  node: DeptTreeNode;
+  depth: number;
+  parentId: number | null;
+  hasChildren: boolean;
+  isCollapsed: boolean;
+  isDisabled: boolean;
+}
+
+function flattenVisibleTree(
+  nodes: readonly DeptTreeNode[],
+  collapsedIds: ReadonlySet<number>,
+  keyword: string,
+  disabledIds: ReadonlySet<number> | undefined,
+  depth = 0,
+  parentId: number | null = null,
+): VisibleTreeNode[] {
+  const result: VisibleTreeNode[] = [];
+  const forceExpanded = keyword.trim().length > 0;
+  for (const node of nodes) {
+    const hasChildren = Boolean(node.children && node.children.length > 0);
+    const isCollapsed = hasChildren && collapsedIds.has(node.id) && !forceExpanded;
+    const isDisabled = Boolean(disabledIds?.has(node.id));
+    result.push({ node, depth, parentId, hasChildren, isCollapsed, isDisabled });
+    if (hasChildren && !isCollapsed) {
+      result.push(
+        ...flattenVisibleTree(
+          node.children!,
+          collapsedIds,
+          keyword,
+          disabledIds,
+          depth + 1,
+          node.id,
+        ),
+      );
+    }
+  }
+  return result;
 }
 
 interface SingleDeptTreeSelectProps extends UiLabelProps<"departmentTree"> {
@@ -61,20 +103,143 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
   const instanceId = React.useId();
   const [keyword, setKeyword] = React.useState("");
   const [collapsedIds, setCollapsedIds] = React.useState<Set<number>>(() => new Set());
+  const itemRefs = React.useRef(new Map<number, HTMLDivElement>());
 
   const filteredNodes = React.useMemo(() => filterTreeByKeyword(nodes, keyword), [nodes, keyword]);
+  const visibleNodes = React.useMemo(
+    () => flattenVisibleTree(filteredNodes, collapsedIds, keyword, disabledIds),
+    [filteredNodes, collapsedIds, keyword, disabledIds],
+  );
+
+  const selectedAnchorId =
+    props.mode === "multiple" ? (props.value[0] ?? null) : (props.value ?? null);
+  const [focusedId, setFocusedId] = React.useState<number | null>(selectedAnchorId);
+
+  const activeFocusedId = React.useMemo(() => {
+    if (focusedId !== null && visibleNodes.some((entry) => entry.node.id === focusedId)) {
+      return focusedId;
+    }
+    if (
+      selectedAnchorId !== null &&
+      visibleNodes.some((entry) => entry.node.id === selectedAnchorId)
+    ) {
+      return selectedAnchorId;
+    }
+    return visibleNodes[0]?.node.id ?? null;
+  }, [focusedId, selectedAnchorId, visibleNodes]);
+
+  const focusNodeById = (id: number) => {
+    setFocusedId(id);
+    const target = itemRefs.current.get(id);
+    target?.focus();
+  };
+
+  const setCollapsed = (id: number, collapsed: boolean) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (collapsed) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
 
   const toggleCollapse = (id: number) => {
     setCollapsedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
+
+  const selectNode = (nodeId: number, isDisabled: boolean) => {
+    if (isDisabled) return;
+    if (props.mode === "multiple") {
+      const isSelected = props.value.includes(nodeId);
+      const next = isSelected
+        ? props.value.filter((id) => id !== nodeId)
+        : [...props.value, nodeId];
+      props.onChange(next);
+    } else {
+      const isSelected = props.value === nodeId;
+      props.onChange(isSelected && props.allowClear ? null : nodeId);
+    }
+  };
+
+  const handleTreeItemKeyDown = (
+    event: React.KeyboardEvent<HTMLDivElement>,
+    entry: VisibleTreeNode,
+  ) => {
+    if (event.target !== event.currentTarget) return;
+    const currentIndex = visibleNodes.findIndex((item) => item.node.id === entry.node.id);
+    if (currentIndex === -1) return;
+
+    const isRtl =
+      typeof window !== "undefined" &&
+      window.getComputedStyle(event.currentTarget).direction === "rtl";
+    const expandKey = isRtl ? "ArrowLeft" : "ArrowRight";
+    const collapseKey = isRtl ? "ArrowRight" : "ArrowLeft";
+
+    switch (event.key) {
+      case "ArrowDown": {
+        event.preventDefault();
+        const next = visibleNodes[currentIndex + 1];
+        if (next) focusNodeById(next.node.id);
+        return;
+      }
+      case "ArrowUp": {
+        event.preventDefault();
+        const prev = visibleNodes[currentIndex - 1];
+        if (prev) focusNodeById(prev.node.id);
+        return;
+      }
+      case "Home": {
+        event.preventDefault();
+        const first = visibleNodes[0];
+        if (first) focusNodeById(first.node.id);
+        return;
+      }
+      case "End": {
+        event.preventDefault();
+        const last = visibleNodes.at(-1);
+        if (last) focusNodeById(last.node.id);
+        return;
+      }
+      case expandKey: {
+        if (!entry.hasChildren) return;
+        event.preventDefault();
+        if (entry.isCollapsed) {
+          setCollapsed(entry.node.id, false);
+        } else {
+          const firstChild = entry.node.children?.[0];
+          if (firstChild) focusNodeById(firstChild.id);
+        }
+        return;
+      }
+      case collapseKey: {
+        event.preventDefault();
+        if (entry.hasChildren && !entry.isCollapsed) {
+          setCollapsed(entry.node.id, true);
+        } else if (entry.parentId !== null) {
+          focusNodeById(entry.parentId);
+        }
+        return;
+      }
+      case "Enter":
+      case " ": {
+        event.preventDefault();
+        selectNode(entry.node.id, entry.isDisabled);
+        return;
+      }
+      default:
+        return;
+    }
+  };
+
+  const entryMap = React.useMemo(
+    () => new Map(visibleNodes.map((entry) => [entry.node.id, entry])),
+    [visibleNodes],
+  );
 
   const renderNodes = (list: readonly DeptTreeNode[], depth: number): React.ReactNode =>
     list.map((node) => {
@@ -83,23 +248,33 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
       const isDisabled = Boolean(disabledIds?.has(node.id));
       const isSelected =
         props.mode === "multiple" ? props.value.includes(node.id) : props.value === node.id;
-
-      const handleSelect = () => {
-        if (isDisabled) return;
-        if (props.mode === "multiple") {
-          const next = isSelected
-            ? props.value.filter((id) => id !== node.id)
-            : [...props.value, node.id];
-          props.onChange(next);
-        } else {
-          props.onChange(isSelected && props.allowClear ? null : node.id);
-        }
-      };
-
+      const isFocused = activeFocusedId === node.id;
       const checkboxId = `${instanceId}-dept-${node.id}`;
+      const entry = entryMap.get(node.id);
 
       return (
-        <div key={node.id}>
+        <div
+          aria-disabled={isDisabled || undefined}
+          aria-expanded={hasChildren ? !isCollapsed : undefined}
+          aria-level={depth + 1}
+          aria-selected={isSelected}
+          className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          key={node.id}
+          onFocus={(event) => {
+            if (event.target === event.currentTarget) {
+              setFocusedId(node.id);
+            }
+          }}
+          onKeyDown={(event) => {
+            if (entry) handleTreeItemKeyDown(event, entry);
+          }}
+          ref={(el) => {
+            if (el) itemRefs.current.set(node.id, el);
+            else itemRefs.current.delete(node.id);
+          }}
+          role="treeitem"
+          tabIndex={isFocused ? 0 : -1}
+        >
           <div
             className={cn(
               "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm transition-colors",
@@ -110,20 +285,26 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
                 ? "bg-primary/10 font-medium text-primary"
                 : "",
             )}
-            style={{ paddingLeft: `${depth * 16 + 8}px` }}
+            style={{ paddingInlineStart: `${depth * 16 + 8}px` }}
           >
             {hasChildren ? (
               <button
-                aria-label={isCollapsed ? text.expand : text.collapse}
                 aria-expanded={!isCollapsed}
+                aria-label={isCollapsed ? text.expand : text.collapse}
                 className="flex size-4 items-center justify-center rounded text-xs text-muted-foreground hover:bg-muted-foreground/15"
                 onClick={(event) => {
                   event.stopPropagation();
                   toggleCollapse(node.id);
                 }}
+                tabIndex={-1}
                 type="button"
               >
-                {isCollapsed ? "▸" : "▾"}
+                <span
+                  aria-hidden="true"
+                  className={cn("inline-block", isCollapsed && "rtl:rotate-180")}
+                >
+                  {isCollapsed ? "▸" : "▾"}
+                </span>
               </button>
             ) : (
               <span className="inline-block size-4 shrink-0" />
@@ -135,11 +316,12 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
                   checked={isSelected}
                   disabled={isDisabled}
                   id={checkboxId}
-                  onCheckedChange={handleSelect}
+                  onCheckedChange={() => selectNode(node.id, isDisabled)}
+                  tabIndex={-1}
                 />
                 <label
                   className={cn(
-                    "flex flex-1 items-center gap-1.5 truncate",
+                    "flex flex-1 items-center gap-1.5 truncate text-start",
                     isDisabled ? "cursor-not-allowed" : "cursor-pointer",
                   )}
                   htmlFor={checkboxId}
@@ -154,9 +336,10 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
               </div>
             ) : (
               <button
-                className="flex flex-1 items-center gap-1.5 text-left"
+                className="flex flex-1 items-center gap-1.5 text-start"
                 disabled={isDisabled}
-                onClick={handleSelect}
+                onClick={() => selectNode(node.id, isDisabled)}
+                tabIndex={-1}
                 type="button"
               >
                 <span className="truncate">{node.name}</span>
@@ -168,7 +351,10 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
               </button>
             )}
           </div>
-          {hasChildren && !isCollapsed ? renderNodes(node.children!, depth + 1) : null}
+          {hasChildren && !isCollapsed ? (
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- WAI-ARIA tree requires role="group" for nested treeitems
+            <div role="group">{renderNodes(node.children!, depth + 1)}</div>
+          ) : null}
         </div>
       );
     });
@@ -191,7 +377,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
           {props.mode !== "multiple" && props.allowClear ? (
             <button
               className={cn(
-                "flex w-full items-center rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted",
+                "flex w-full items-center rounded-md px-2 py-1.5 text-start text-xs transition-colors hover:bg-muted",
                 props.value === null
                   ? "bg-primary/10 font-medium text-primary"
                   : "text-muted-foreground",
@@ -204,7 +390,14 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
           ) : null}
 
           {filteredNodes.length > 0 ? (
-            renderNodes(filteredNodes, 0)
+            <div
+              aria-label={text.treeLabel}
+              aria-multiselectable={props.mode === "multiple" || undefined}
+              className="space-y-0.5"
+              role="tree"
+            >
+              {renderNodes(filteredNodes, 0)}
+            </div>
           ) : (
             <div className="px-2 py-4 text-center text-xs text-muted-foreground">{text.empty}</div>
           )}

@@ -64,7 +64,7 @@ export function FilePreview(props: FilePreviewProps) {
           }
         }}
       >
-        <header className="flex h-16 shrink-0 items-center gap-2 border-b bg-background pr-14 pl-4 sm:gap-3 sm:pl-6">
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b bg-background ps-4 pe-14 sm:gap-3 sm:ps-6">
           <FileTypeIcon fileName={name} size={32} />
           <div className="min-w-0 flex-1">
             <DialogTitle className="truncate text-sm" title={name}>

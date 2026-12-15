@@ -6,7 +6,7 @@ import { cn } from "cn";
 import type { ComponentProps } from "react";
 
 export const tableVariants = cva(
-  "w-full border-separate border-spacing-0 text-left font-sans text-sm text-foreground",
+  "w-full border-separate border-spacing-0 text-start font-sans text-sm text-foreground",
   {
     variants: {
       density: {
@@ -147,8 +147,8 @@ TableRow.displayName = "TableRow";
 
 const alignClassMap = {
   center: "text-center",
-  left: "text-left",
-  right: "text-right",
+  left: "text-start",
+  right: "text-end",
 } as const;
 
 export interface TableHeadProps extends ComponentProps<"th"> {

@@ -1,9 +1,8 @@
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { DICT_CODES, filterTree, PERMISSIONS, type TreeNode } from "@workspace/shared";
 import {
   createActionsColumn,
+  createTreeColumn,
   type DataTableColumnDefList,
   DataTableContent,
   DataTableSearchInput,
@@ -95,59 +94,26 @@ function DepartmentsPage() {
   };
 
   const columns: DataTableColumnDefList<DepartmentTreeNode> = [
-    {
+    createTreeColumn<DepartmentTreeNode>({
       accessorKey: "name",
       header: tSystem("departments.name"),
-      enableHiding: false,
-      enableSorting: false,
+      expandLabel: tSystem("departments.expandChildren"),
+      collapseLabel: tSystem("departments.collapseChildren"),
       cell: ({ row }) => {
         const dept = row.original;
-        const canExpand = row.getCanExpand();
-        const isExpanded = row.getIsExpanded();
         const isRoot = dept.parentId === null;
-
         return (
-          <div className="flex items-center gap-1.5" style={{ paddingLeft: `${row.depth * 20}px` }}>
-            {canExpand ? (
-              <Button
-                aria-expanded={isExpanded}
-                aria-label={
-                  isExpanded
-                    ? tSystem("departments.collapseChildren")
-                    : tSystem("departments.expandChildren")
-                }
-                onClick={(event) => {
-                  event.stopPropagation();
-                  row.toggleExpanded();
-                }}
-                size="icon-xs"
-                type="button"
-                variant="ghost"
-              >
-                <HugeiconsIcon
-                  aria-hidden
-                  className={
-                    isExpanded
-                      ? "size-3.5 rotate-90 transition-transform duration-150"
-                      : "size-3.5 transition-transform duration-150"
-                  }
-                  icon={ArrowRight01Icon}
-                  strokeWidth={2}
-                />
-              </Button>
-            ) : (
-              <span className="inline-block size-6 shrink-0" />
-            )}
+          <>
             <span className="font-medium text-foreground">{dept.name}</span>
             {isRoot ? (
               <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                 {tSystem("departments.root")}
               </span>
             ) : null}
-          </div>
+          </>
         );
       },
-    },
+    }),
     {
       accessorKey: "path",
       header: tSystem("departments.organizationPath"),

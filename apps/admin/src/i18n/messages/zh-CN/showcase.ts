@@ -44,6 +44,7 @@ export default {
     deleteFailed: "删除记录失败，请重试。",
     deleted: "记录已删除",
     recordNo: "业务单号",
+    recordNoExample: "例如 HT-2026-0186",
     count: "{count, number} / {max, number}",
     saved: "记录已保存",
     saveFailed: "保存记录失败，请重试。",

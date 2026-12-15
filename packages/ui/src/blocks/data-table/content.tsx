@@ -14,6 +14,7 @@ import {
   type DataTableRow,
 } from "./features";
 import {
+  clampColumnSize,
   columnWidth,
   computeColumnSizeVars,
   getColumnPinningStyle,
@@ -164,10 +165,24 @@ interface ResizeHandleProps<TData extends RowData> {
   header: DataTableHeader<TData, unknown>;
 }
 
+const KEYBOARD_RESIZE_STEP = 16;
+const KEYBOARD_RESIZE_LARGE_STEP = 32;
+
 const ResizeHandle = <TData extends RowData>({ header }: ResizeHandleProps<TData>) => {
   const { labels } = useDataTable<TData>();
   const isResizing = header.column.getIsResizing();
   const resizeHandler = header.getResizeHandler();
+
+  const resetColumnWidths = () => {
+    // TanStack stores a grouped resize under the visible leaf IDs.
+    const leafIds = new Set(header.getLeafHeaders().map((leaf) => leaf.column.id));
+    header.table.setColumnSizing((current) =>
+      Object.fromEntries([
+        ...Object.entries(current).filter(([id]) => !leafIds.has(id)),
+        ...Object.entries(header.table.initialState.columnSizing).filter(([id]) => leafIds.has(id)),
+      ]),
+    );
+  };
 
   return (
     <button
@@ -183,16 +198,37 @@ const ResizeHandle = <TData extends RowData>({ header }: ResizeHandleProps<TData
       }}
       onDoubleClick={(event) => {
         event.stopPropagation();
-        // TanStack stores a grouped resize under the visible leaf IDs.
-        const leafIds = new Set(header.getLeafHeaders().map((leaf) => leaf.column.id));
-        header.table.setColumnSizing((current) =>
-          Object.fromEntries([
-            ...Object.entries(current).filter(([id]) => !leafIds.has(id)),
-            ...Object.entries(header.table.initialState.columnSizing).filter(([id]) =>
-              leafIds.has(id),
-            ),
-          ]),
-        );
+        resetColumnWidths();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Home") {
+          event.preventDefault();
+          event.stopPropagation();
+          resetColumnWidths();
+          return;
+        }
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        event.stopPropagation();
+        const isRtl =
+          typeof window !== "undefined" &&
+          window.getComputedStyle(event.currentTarget).direction === "rtl";
+        const step = event.shiftKey ? KEYBOARD_RESIZE_LARGE_STEP : KEYBOARD_RESIZE_STEP;
+        const rawDelta = event.key === "ArrowRight" ? step : -step;
+        const delta = isRtl ? -rawDelta : rawDelta;
+        const leafColumns = header
+          .getLeafHeaders()
+          .map((leaf) => leaf.column)
+          .filter((column) => column.getCanResize());
+        if (leafColumns.length === 0) return;
+
+        header.table.setColumnSizing((current) => {
+          const next = { ...current };
+          for (const column of leafColumns) {
+            next[column.id] = clampColumnSize(column.getSize() + delta, column.columnDef);
+          }
+          return next;
+        });
       }}
       onMouseDown={(event) => {
         event.stopPropagation();
@@ -202,13 +238,12 @@ const ResizeHandle = <TData extends RowData>({ header }: ResizeHandleProps<TData
         event.stopPropagation();
         resizeHandler(event);
       }}
-      tabIndex={-1}
       type="button"
     >
       <span
         aria-hidden="true"
         className={cn(
-          "absolute inset-y-1.5 inset-e-0.5 w-0.5 rounded-full bg-border/70 transition-colors group-hover/resizer:bg-primary",
+          "absolute inset-y-1.5 inset-e-0.5 w-0.5 rounded-full bg-border/70 transition-colors group-hover/resizer:bg-primary group-focus-visible/resizer:bg-primary",
           isResizing && "w-0.5 bg-primary opacity-100",
         )}
       />
@@ -303,7 +338,7 @@ const DataTableVirtualizedBody = <TData extends RowData>({
 
         const positionStyle: CSSProperties = {
           display: "flex",
-          left: 0,
+          insetInlineStart: 0,
           position: "absolute",
           top: 0,
           transform: `translateY(${virtualItem.start}px)`,
@@ -334,6 +369,7 @@ const DataTableVirtualizedBody = <TData extends RowData>({
           <TableRow
             className={cn("items-stretch", extraRowClass)}
             data-clickable={onRowClick ? "" : undefined}
+            data-depth={row.depth > 0 ? row.depth : undefined}
             data-expanded={isExpanded ? "" : undefined}
             data-index={virtualItem.index}
             data-selected={isSelected ? "" : undefined}

@@ -45,6 +45,7 @@ export default {
     deleteFailed: "Could not delete the record. Please try again.",
     deleted: "Record deleted",
     recordNo: "Record number",
+    recordNoExample: "e.g. HT-2026-0186",
     count: "{count, number} / {max, number}",
     saved: "Record saved",
     saveFailed: "Could not save the record. Please try again.",

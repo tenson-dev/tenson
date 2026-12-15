@@ -507,7 +507,7 @@ export const EditorLinkButton = ({ shortcut = false }: { shortcut?: boolean }) =
             setInvalid(false);
           }}
           onKeyDown={handleFieldKeyDown}
-          placeholder="https://example.com"
+          placeholder={messages.linkAddressPlaceholder}
           value={href}
         />
         {needsText && (
@@ -533,7 +533,7 @@ export const EditorLinkButton = ({ shortcut = false }: { shortcut?: boolean }) =
           {openableHref && (
             <a
               aria-label={messages.openLink}
-              className="mr-auto inline-flex items-center gap-1 rounded-md text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+              className="me-auto inline-flex items-center gap-1 rounded-md text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
               href={openableHref}
               rel="noopener noreferrer"
               target="_blank"

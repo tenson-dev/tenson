@@ -224,7 +224,7 @@ const UrlMediaPopoverButton = ({
   const addressLabel = kind === "image" ? messages.imageAddress : messages.videoAddress;
   const secondaryLabel = kind === "image" ? messages.imageAlt : messages.videoPoster;
   const addressPlaceholder =
-    kind === "image" ? "https://example.com/image.png" : "https://example.com/video.mp4";
+    kind === "image" ? messages.imageAddressPlaceholder : messages.videoAddressPlaceholder;
 
   let submitLabel = messages.insertVideo;
   if (kind === "image") {
@@ -301,7 +301,7 @@ const UrlMediaPopoverButton = ({
                 setErrorKey(null);
               }}
               onKeyDown={handleFieldKeyDown}
-              placeholder={kind === "video" ? "https://example.com/poster.jpg" : secondaryLabel}
+              placeholder={kind === "video" ? messages.videoPosterPlaceholder : secondaryLabel}
               value={secondary}
             />
           </>
@@ -314,7 +314,7 @@ const UrlMediaPopoverButton = ({
         <div className="flex items-center justify-end gap-2">
           {config.hasFile && (
             <Button
-              className="mr-auto"
+              className="me-auto"
               onClick={() => {
                 setOpen(false);
                 openFilePicker(kind);

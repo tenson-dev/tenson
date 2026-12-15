@@ -529,7 +529,7 @@ export function AttachmentField<TKey extends QueryKey>({
                   </p>
                 )}
               </div>
-              <div className="ml-auto flex items-center gap-1">
+              <div className="ms-auto flex items-center gap-1">
                 {!standalone && index !== -1 && field.sortable.length > 1 && (
                   <>
                     <Button

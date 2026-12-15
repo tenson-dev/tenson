@@ -141,7 +141,7 @@ function RoleFormDialogBody({
           <label
             className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted"
             htmlFor={checkboxId}
-            style={{ paddingLeft: `${depth * 18 + 8}px` }}
+            style={{ paddingInlineStart: `${depth * 18 + 8}px` }}
           >
             <Checkbox
               checked={checked}

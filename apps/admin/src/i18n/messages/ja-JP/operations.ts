@@ -181,6 +181,8 @@ export default {
   jobLogTrigger: "実行方法：",
   jobName: "ジョブ名",
   jobNameExample: "例：システムヘルスチェック",
+  jobGroupExample: "例：default",
+  cronExpressionExample: "例：*/5 * * * *",
   jobNotes: "備考",
   jobNotesPlaceholder: "ジョブの目的や運用上の注意事項を入力。",
   jobPayloadJson: "JSON ペイロード（任意）",

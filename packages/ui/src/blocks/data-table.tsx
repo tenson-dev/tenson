@@ -17,13 +17,13 @@ import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
-import { UiLocaleProvider, uiLanguage, useUiLocale } from "../lib/locale";
+import { UiLocaleProvider, useUiLocale } from "../lib/locale";
 import { useActionColumnSizing } from "./data-table/action-column-sizing";
 import { DataTableContent } from "./data-table/content";
 import { DataTableProvider, type DataTableContextValue } from "./data-table/context";
 import { dataTableFeatures } from "./data-table/features";
 import type { DataTableFeatures, DataTableInstance } from "./data-table/features";
-import { DATA_TABLE_LABELS } from "./data-table/labels";
+import { createDataTableLabels } from "./data-table/labels";
 import { DataTablePagination } from "./data-table/pagination";
 import {
   DataTableSearch,
@@ -226,10 +226,9 @@ const DataTableShell = <TData extends RowData>({
   } = props;
 
   const currentLocale = useUiLocale(locale);
-  const language = uiLanguage(currentLocale);
   const labels = useMemo(
-    () => ({ ...DATA_TABLE_LABELS[language], ...labelOverrides }),
-    [language, labelOverrides],
+    () => ({ ...createDataTableLabels(currentLocale), ...labelOverrides }),
+    [currentLocale, labelOverrides],
   );
 
   const resolvedEstimateRowHeight = estimateRowHeight ?? DENSITY_ROW_HEIGHT_MAP[density];
@@ -246,6 +245,7 @@ const DataTableShell = <TData extends RowData>({
       getRowClassName,
       labels,
       loading,
+      locale: currentLocale,
       maxHeight,
       onRowClick,
       overscan,
@@ -270,6 +270,7 @@ const DataTableShell = <TData extends RowData>({
       getRowClassName,
       labels,
       loading,
+      currentLocale,
       maxHeight,
       onRowClick,
       overscan,
@@ -700,8 +701,14 @@ export type {
   DataTableViewOptionsProps,
   SearchDraftState,
 } from "./data-table/toolbar";
-export { DEFAULT_DATA_TABLE_LABELS } from "./data-table/labels";
+export { createDataTableLabels, DEFAULT_DATA_TABLE_LABELS } from "./data-table/labels";
 export type { DataTableLabels, DataTableLocale } from "./data-table/labels";
+export {
+  createTreeColumn,
+  TreeTableCell,
+  type CreateTreeColumnOptions,
+  type TreeTableCellProps,
+} from "./tree-table";
 export type {
   DataTableDensity,
   DataTableOwnProps,

@@ -178,7 +178,7 @@ export default function PdfPreview({ content, labels, onError }: RendererProps) 
             onClick={() => viewer.current?.increaseScale()}
           />
         </div>
-        <div className="flex items-center gap-1 sm:ml-4">
+        <div className="flex items-center gap-1 sm:ms-4">
           <Input
             className="h-8 w-40"
             type="search"

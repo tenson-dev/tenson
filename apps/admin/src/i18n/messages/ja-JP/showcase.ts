@@ -45,6 +45,7 @@ export default {
     deleteFailed: "伝票を削除できませんでした。もう一度お試しください。",
     deleted: "伝票を削除しました",
     recordNo: "伝票番号",
+    recordNoExample: "例：HT-2026-0186",
     count: "{count, number} / {max, number}",
     saved: "伝票を保存しました",
     saveFailed: "伝票を保存できませんでした。もう一度お試しください。",

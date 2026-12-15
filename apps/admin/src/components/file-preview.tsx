@@ -119,7 +119,7 @@ export function PreviewName({ name, onClick }: { name: string; onClick: () => vo
       size="xs"
       variant="link"
       title={name}
-      className="h-auto max-w-full min-w-0 shrink justify-start border-0 p-0 text-left text-sm text-foreground underline-offset-4 hover:text-primary"
+      className="h-auto max-w-full min-w-0 shrink justify-start border-0 p-0 text-start text-sm text-foreground underline-offset-4 hover:text-primary"
       aria-label={t("previewFile", { fileName: name })}
       onClick={onClick}
     >
