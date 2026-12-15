@@ -26,7 +26,7 @@ const FORBIDDEN_TRACKED_DIR_RE =
   /(?:^|\/)(?:\.remember|\.vercel|coverage|playwright-report|test-results)\//u;
 const FORBIDDEN_CLAUDE_LOCAL_RE = /(?:^|\/)\.claude\/settings\.local\.json$/u;
 const FORBIDDEN_ENV_FILE_RE = /(?:^|\/)\.env(?:\..+)?$/u;
-const ALLOWED_ENV_EXAMPLE_RE = /(?:^|\/)\.env\.example$/u;
+const ALLOWED_ENV_EXAMPLE_RE = /(?:^|\/)\.env(?:\.[^/]+)?\.example$/u;
 const LOG_FILE_RE = /\.log$/iu;
 const FORMAL_SCRATCH_PATH_RE =
   /^\.scratch\/[a-z0-9][a-z0-9-]*\/(?:spec\.md|map\.md|issues\/\d{2}-[a-z0-9-]+\.md|(?:design|evidence)\/[a-zA-Z0-9._-]+\.(?:png|webp|jpg|jpeg|svg))$/u;
@@ -144,6 +144,7 @@ describe("Open-source baseline and repository hygiene", () => {
         "apps/admin/.env.local",
         "apps/web/.env.production.local",
         ".env.example",
+        ".env.production.example",
         "apps/api/.env.example",
         "coverage/summary.json",
         "apps/api/coverage/lcov.info",

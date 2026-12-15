@@ -335,14 +335,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/health": {
+    "/livez": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Check API, PostgreSQL, and Redis health */
+        /** Check whether the API process responds */
         get: {
             parameters: {
                 query?: never;
@@ -352,7 +352,55 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Service and dependencies are healthy */
+                /** @description Process is alive */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            status: "ok";
+                        };
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check API readiness and dependency availability */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Service and dependencies are ready */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -361,7 +409,16 @@ export interface paths {
                         "application/json": components["schemas"]["HealthResponse"];
                     };
                 };
-                /** @description Service is draining or one or more dependencies are degraded */
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service is draining or a dependency is unavailable */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -7780,7 +7837,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "ssoState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -7992,7 +8049,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "ssoState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
                 };
                 cookie?: never;
             };
@@ -8048,7 +8105,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read throttled host CPU, memory, disk, and Node.js runtime telemetry */
+        /** Read telemetry for active API and Worker nodes */
         get: {
             parameters: {
                 query?: never;
@@ -8058,7 +8115,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Host and Node.js process telemetry snapshot */
+                /** @description Active node telemetry snapshots */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -11277,12 +11334,14 @@ export interface components {
                 database: {
                     ok: boolean;
                     latencyMs: number;
-                    error?: string;
                 };
                 redis: {
                     ok: boolean;
                     latencyMs: number;
-                    error?: string;
+                };
+                objectStorage: {
+                    ok: boolean;
+                    latencyMs: number;
                 };
             };
         };
@@ -12147,7 +12206,7 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "ssoState";
+            id: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
             label: string;
             prefix: string;
             description: string;
@@ -12156,7 +12215,7 @@ export interface components {
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -12166,7 +12225,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
             type: string;
             ttlSeconds: number;
         };
@@ -12174,7 +12233,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -12186,18 +12245,26 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
             prefix: string;
             clearedKeys: number;
         };
         ServerMonitorResponse: {
+            nodes: components["schemas"]["ServerMonitorNode"][];
+        };
+        ServerMonitorNode: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            role: "api" | "worker";
+            /** @enum {string} */
+            state: "running" | "draining";
+            /** Format: date-time */
             collectedAt: string;
-            cached: boolean;
-            cacheTtlMs: number;
             host: {
                 hostname: string;
                 platform: string;

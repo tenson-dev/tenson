@@ -239,12 +239,11 @@ helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yam
 
 仅当推送到 `main`、四个作业全部通过且已配置 Sentry 凭据时，`sentry-source-maps` 才会重新构建 API 和 Admin 并上传该版本的 SourceMap。
 
-<<<<<<< HEAD
 ### 安全扫描与自动发布前置条件
 
 - **安全扫描工作流（`.github/workflows/security.yml`）**：运行依赖漏洞审计（`pnpm audit --audit-level=high`）、固定版本开源 Gitleaks CLI 容器密钥扫描（PR 扫描完整 `base..head` 提交区间且仅需只读 `contents: read`，默认分支与定时任务扫描完整历史，组织仓库无需付费 `GITLEAKS_LICENSE`）与 CodeQL 静态分析。PR 事件下 CodeQL 仅申请只读权限，推送与定时任务才申请 `security-events: write`。在 GitHub 上接收 CodeQL 告警要求仓库为公开仓库，或在私有仓库启用 GitHub Advanced Security / Code Security。
 - **发布工作流（`.github/workflows/release.yml`）**：推送符合 `vMAJOR.MINOR.PATCH[-PRERELEASE]`（SemVer 2.0.0 核心与可选预发布标识，不含 OCI/GHCR 镜像标签不支持的 `+build` 元数据）的版本标签时，全流程锁定同一事件提交 SHA，并在创建 GitHub Release 前再次校验远端标签仍指向该提交（建议在仓库 Rulesets 中为 `v*.*.*` 启用标签防改指/防删除保护）。自动部署 GitHub Pages 要求仓库在 **Settings → Pages** 将发布来源设为 **GitHub Actions**（公开仓库免费可用，私有仓库需 GitHub Pro / Team / Enterprise 套餐）。
-=======
+
 ## 官网文档站（`apps/web`）生产构建与 SEO 配置
 
 构建静态官网文档站（`.output/public`）时，可通过以下构建期环境变量覆盖默认的本地地址与规范域名：
@@ -260,4 +259,3 @@ pnpm --filter web build
 - `VITE_ADMIN_URL`：文档站头部与首页指向后台系统的外部链接（默认 `http://localhost:3000`）。
 - `VITE_API_REFERENCE_URL`：文档站指向 Scalar API 文档的外部链接（默认 `http://localhost:3001/reference`）。
 - 预渲染产物同时包含静态 `/404.html`、`/sitemap.xml`、`/api/search` 与多语言 `/llms.txt` / `/llms-full.txt`，可直接托管到任意静态对象存储或 CDN。
->>>>>>> feat/api-key-bearer-and-oidc-sso

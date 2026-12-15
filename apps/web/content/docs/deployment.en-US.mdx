@@ -235,12 +235,11 @@ Direct pushes to `develop` run only `quality-gates`. This job runs `pnpm archite
 
 On pushes to `main`, `sentry-source-maps` rebuilds API and Admin and uploads release source maps only if all four jobs pass and Sentry credentials are configured.
 
-<<<<<<< HEAD
 ### Security scanning & release prerequisites
 
 - **Security workflow (`.github/workflows/security.yml`)**: Runs `pnpm audit --audit-level=high`, secret scanning via a pinned open-source Gitleaks CLI container (scanning the full PR `base..head` commit range with read-only `contents: read` and full repository history on default-branch/scheduled runs, requiring no organization `GITLEAKS_LICENSE`), and CodeQL SAST. Pull request CodeQL runs request read-only `security-events: read`, while default-branch and scheduled runs request `security-events: write`. Receiving CodeQL alerts requires a public repository or GitHub Advanced Security / Code Security on a private repository.
 - **Release workflow (`.github/workflows/release.yml`)**: On `vMAJOR.MINOR.PATCH[-PRERELEASE]` tag pushes (SemVer 2.0.0 core + optional prerelease, excluding `+build` metadata for OCI/GHCR tag compatibility), pins all validation, multi-arch GHCR builds, GitHub Release creation (after re-verifying the remote tag still resolves to the validated commit SHA), and static docs deployment to the same immutable commit SHA. Enable a GitHub Tag Ruleset protecting `v*.*.*` against force-updates/deletions, and set **Settings → Pages → Source: GitHub Actions** (available on public repositories, or private repositories on GitHub Pro, Team, or Enterprise plans).
-=======
+
 ## Documentation site (`apps/web`) production build and SEO
 
 When building the static documentation site (`.output/public`), set these build-time environment variables to override local defaults and configure canonical SEO URLs:
@@ -256,4 +255,3 @@ pnpm --filter web build
 - `VITE_ADMIN_URL`: External link to the deployed Admin console (defaults to `http://localhost:3000`).
 - `VITE_API_REFERENCE_URL`: External link to the Scalar API Reference (defaults to `http://localhost:3001/reference`).
 - The prerendered bundle includes static `/404.html`, `/sitemap.xml`, `/api/search`, and localized `/llms.txt` / `/llms-full.txt` files for direct CDN or object-storage hosting.
->>>>>>> feat/api-key-bearer-and-oidc-sso
