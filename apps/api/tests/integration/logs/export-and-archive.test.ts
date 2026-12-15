@@ -488,4 +488,52 @@ describe("Audit & Login Log Export and Cold Archive Before Purge", () => {
       .where(eq(schema.sysAuditLogs.action, `${FIXTURE_ACTION}:unconfigured-s3`));
     expect(survivingAudit).toHaveLength(1);
   });
+
+  it("enforces global coldArchiveEnabled=true even when Scheduled Job payload sets coldArchive=false", async () => {
+    const storage = createInMemoryObjectStorageClient();
+    harness = await createApiTestHarness({ seed: true, objectStorage: storage });
+    const worker = harness.jobsModule.startWorker();
+    await worker.waitUntilReady();
+
+    const admin = await harness.signIn("admin", "Admin123!");
+    await admin.json("/api/settings/retention", "PATCH", {
+      "sys.log.auditRetentionDays": 30,
+      "sys.log.loginRetentionDays": 30,
+      "sys.log.coldArchiveEnabled": true,
+      "sys.log.coldArchivePrefix": "mandatory/logs",
+    });
+
+    const [cleanupJob] = await harness.db
+      .select()
+      .from(schema.sysJobs)
+      .where(eq(schema.sysJobs.handlerKey, BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_LOGS));
+    expect(cleanupJob).toBeDefined();
+
+    // Explicitly try to disable coldArchive via Scheduled Job payload
+    const patchJobRes = await admin.json(`/api/monitor/jobs/${cleanupJob!.id}`, "PATCH", {
+      status: SCHEDULED_JOB_STATUSES.PAUSED,
+      payload: { coldArchive: false, dryRun: false },
+    });
+    expect(patchJobRes.status).toBe(200);
+
+    await harness.db.insert(schema.sysAuditLogs).values({
+      action: `${FIXTURE_ACTION}:no-bypass`,
+      method: "POST",
+      path: "/api/no-bypass",
+      statusCode: 200,
+      durationMs: 7,
+      createdAt: daysAgo(45),
+    });
+
+    const jobLog = await runCleanupJob(harness, admin);
+    expect(jobLog.status).toBe(JOB_LOG_STATUSES.SUCCESS);
+
+    const keys = [...storage.objects.keys()];
+    expect(
+      keys.some((k) => k.startsWith("mandatory/logs/audit/") && k.endsWith(".ndjson.gz")),
+    ).toBe(true);
+    expect(
+      keys.some((k) => k.startsWith("mandatory/logs/audit/") && k.endsWith(".manifest.json")),
+    ).toBe(true);
+  });
 });

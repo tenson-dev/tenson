@@ -116,7 +116,14 @@ export function createWebhooksService(options: {
       })
       .returning();
 
-    await queue.enqueue({ deliveryId: id }, { attempts: input.maxAttempts, retryBaseDelayMs });
+    try {
+      await queue.enqueue({ deliveryId: id }, { attempts: input.maxAttempts, retryBaseDelayMs });
+    } catch (error) {
+      logger.error(
+        { scope: "webhooks:service", deliveryId: id, err: error },
+        "Failed to enqueue webhook delivery; row remains pending for outbox recovery",
+      );
+    }
     return inserted!;
   }
 
@@ -406,6 +413,7 @@ export function createWebhooksService(options: {
         .from(subscriptions)
         .where(eq(subscriptions.id, original.subscriptionId));
       if (!sub) throw DomainError.notFound("errors.webhookNotFound");
+      if (!sub.enabled) throw DomainError.badRequest("errors.webhookSubscriptionDisabled");
       await assertSafeWebhookUrl(sub.url, urlValidation);
 
       const replayed = await enqueueDeliveryRecord({

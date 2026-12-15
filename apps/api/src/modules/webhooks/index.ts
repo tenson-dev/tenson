@@ -13,12 +13,20 @@ import { createWebhookDeliveriesWorker, type WebhookWorkerHandle } from "./worke
 
 export { createWebhooksRoute, webhooksRouteContracts } from "./route";
 export { signWebhookPayload, verifyWebhookSignature } from "./signing";
-export { assertSafeWebhookUrl, isBlockedIpAddress, type WebhookUrlValidationOptions } from "./ssrf";
+export {
+  assertSafeWebhookUrl,
+  isBlockedIpAddress,
+  resolveSafeWebhookTarget,
+  type ValidatedWebhookTarget,
+  type WebhookUrlValidationOptions,
+} from "./ssrf";
 export { type WebhookDispatcher, type WebhooksService } from "./service";
 export { type WebhookWorkerHandle } from "./worker";
 
 export interface WebhooksModuleConfig {
   readonly retryBaseDelayMs?: number;
+  readonly pendingSweepIntervalMs?: number;
+  readonly pendingStaleMs?: number;
   readonly urlValidation?: WebhookUrlValidationOptions;
   readonly fetchImpl?: typeof fetch;
 }
@@ -58,19 +66,25 @@ export function createWebhooksModule(deps: {
     dispatch: (eventType, data) => service.dispatch(eventType, data),
     startWorker(options) {
       queue.getQueue();
-      return workerPool.track(
-        createWebhookDeliveriesWorker({
-          db: deps.db,
-          redis: deps.redis,
-          fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
-          queueName: queue.queueName,
-          prefix: queue.prefix,
-          concurrency: options?.concurrency,
-          retryBaseDelayMs,
-          urlValidation: deps.config?.urlValidation,
-          fetchImpl: deps.config?.fetchImpl,
-        }),
-      );
+      const rawHandle = createWebhookDeliveriesWorker({
+        db: deps.db,
+        redis: deps.redis,
+        fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+        queue,
+        queueName: queue.queueName,
+        prefix: queue.prefix,
+        concurrency: options?.concurrency,
+        retryBaseDelayMs,
+        pendingSweepIntervalMs: deps.config?.pendingSweepIntervalMs,
+        pendingStaleMs: deps.config?.pendingStaleMs,
+        urlValidation: deps.config?.urlValidation,
+        fetchImpl: deps.config?.fetchImpl,
+      });
+      const tracked = workerPool.track(rawHandle);
+      return {
+        ...tracked,
+        recoverPendingDeliveries: rawHandle.recoverPendingDeliveries,
+      };
     },
     async close() {
       await workerPool.drainAll();

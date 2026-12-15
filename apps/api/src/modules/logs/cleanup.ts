@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { gzipSync } from "node:zlib";
+import { Readable, Transform } from "node:stream";
+import { createGzip } from "node:zlib";
 
 import { type Database, schema } from "@workspace/db";
 import {
@@ -98,15 +99,31 @@ async function archiveLogBatch(options: {
   const maxId = rows[rows.length - 1]!.id;
   const archivedAt = new Date();
   const archiveKey = buildArchiveObjectKey(prefix, kind, minId, maxId, archivedAt);
-  const ndjson = `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`;
-  const gzipped = gzipSync(Buffer.from(ndjson, "utf8"));
-  const sha256 = createHash("sha256").update(gzipped).digest("hex");
+
+  const hash = createHash("sha256");
+  let compressedBytes = 0;
+  const meter = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      hash.update(chunk);
+      compressedBytes += chunk.byteLength;
+      callback(null, chunk);
+    },
+  });
+  const ndjsonStream = Readable.from(
+    (function* () {
+      for (const row of rows) {
+        yield `${JSON.stringify(row)}\n`;
+      }
+    })(),
+  );
+  const compressedStream = ndjsonStream.pipe(createGzip()).pipe(meter);
 
   await objectStorage.uploadStream({
     key: archiveKey,
-    body: gzipped,
+    body: compressedStream,
     contentType: "application/gzip",
   });
+  const sha256 = hash.digest("hex");
 
   const manifest = {
     version: 1,
@@ -115,7 +132,7 @@ async function archiveLogBatch(options: {
     rowCount: rows.length,
     minId,
     maxId,
-    compressedBytes: gzipped.byteLength,
+    compressedBytes,
     sha256,
     archivedAt: archivedAt.toISOString(),
   };
@@ -153,16 +170,14 @@ export async function executeExpiredLogsCleanup({
   const now = Date.now();
   const t = createApiTranslator(locale);
   const mode = dryRun ? "[dryRun] " : "";
-  const coldArchiveResolved =
-    payload.coldArchive !== undefined
-      ? { value: payload.coldArchive, source: "payload" as const }
-      : await settings.resolve(logColdArchiveEnabledSetting);
+  const coldArchiveResolved = await settings.resolve(logColdArchiveEnabledSetting);
   if (coldArchiveResolved.source === "invalid") {
     throw new Error(
       t("jobLogs.logCleanup.invalidRetention", { key: logColdArchiveEnabledSetting.key }),
     );
   }
-  const coldArchiveEnabled = coldArchiveResolved.value;
+  // Global cold archive cannot be disabled by a Scheduled Job payload override.
+  const coldArchiveEnabled = coldArchiveResolved.value || payload.coldArchive === true;
   let archivePrefix: string = logColdArchivePrefixSetting.defaultValue;
   if (coldArchiveEnabled) {
     const prefixResolved = await settings.resolve(logColdArchivePrefixSetting);

@@ -1,6 +1,15 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { decryptField, encryptField, type FieldCryptoKeyRing } from "@workspace/db";
+import {
+  type Database,
+  decryptField,
+  encryptField,
+  FieldCryptoError,
+  type FieldCryptoKeyRing,
+  isCurrentFieldCiphertext,
+  schema,
+} from "@workspace/db";
+import { asc, gt, sql } from "drizzle-orm";
 
 function webhookSecretContext(subscriptionId: number) {
   return {
@@ -32,6 +41,85 @@ export function decryptWebhookSecret(
   keyRing: FieldCryptoKeyRing,
 ): string {
   return decryptField(encrypted, keyRing, webhookSecretContext(subscriptionId));
+}
+
+export function refreshWebhookSecret(
+  encrypted: string,
+  subscriptionId: number,
+  keyRing: FieldCryptoKeyRing,
+): string {
+  const plaintext = decryptWebhookSecret(encrypted, subscriptionId, keyRing);
+  return isCurrentFieldCiphertext(encrypted, keyRing)
+    ? encrypted
+    : encryptWebhookSecret(plaintext, subscriptionId, keyRing);
+}
+
+export async function* rotateWebhookSecrets(
+  db: Database,
+  keyRing: FieldCryptoKeyRing,
+  options: { batchSize: number; maxBatches: number; dryRun: boolean },
+) {
+  const table = schema.sysWebhookSubscriptions;
+  let afterId = 0;
+  let scanned = 0;
+  let changed = 0;
+
+  for (let batch = 1; batch <= options.maxBatches; batch++) {
+    const result = await db.transaction(async (tx) => {
+      const query = tx
+        .select({ id: table.id, secretEncrypted: table.secretEncrypted })
+        .from(table)
+        .where(gt(table.id, afterId))
+        .orderBy(asc(table.id))
+        .limit(options.batchSize);
+      const rows = await (options.dryRun ? query : query.for("update"));
+      const updates: Array<{ id: number; encrypted: string }> = [];
+
+      for (const { id, secretEncrypted } of rows) {
+        try {
+          const refreshed = refreshWebhookSecret(secretEncrypted, id, keyRing);
+          if (refreshed !== secretEncrypted) {
+            updates.push({ id, encrypted: refreshed });
+          }
+        } catch (error) {
+          if (!(error instanceof FieldCryptoError)) throw error;
+          throw new FieldCryptoError(`Webhook ${id}: ${error.message}`);
+        }
+      }
+
+      if (!options.dryRun && updates.length > 0) {
+        const values = sql.join(
+          updates.map(({ id, encrypted }) => sql`(${id}::int, ${encrypted})`),
+          sql`, `,
+        );
+        await tx
+          .update(table)
+          .set({ secretEncrypted: sql`rotation.encrypted`, updatedAt: new Date() })
+          .from(sql`(values ${values}) as rotation(id, encrypted)`)
+          .where(sql`${table.id} = rotation.id`);
+      }
+
+      return { count: rows.length, changed: updates.length, lastId: rows.at(-1)?.id };
+    });
+
+    if (result.count === 0 && batch === 1) return;
+
+    afterId = result.lastId ?? afterId;
+    scanned += result.count;
+    changed += result.changed;
+    const complete = result.count < options.batchSize;
+    yield {
+      target: "webhooks" as const,
+      batch,
+      afterId: String(afterId),
+      scanned,
+      changed,
+      unchanged: scanned - changed,
+      complete,
+      dryRun: options.dryRun,
+    };
+    if (complete) return;
+  }
 }
 
 export function signWebhookPayload(

@@ -100,14 +100,20 @@ function isBlockedHostname(hostname: string): boolean {
   );
 }
 
+export interface ValidatedWebhookTarget {
+  readonly url: URL;
+  readonly address: string;
+  readonly family: 4 | 6;
+}
+
 /**
  * Validates that a Webhook destination URL uses HTTP(S) without embedded credentials and
- * does not target loopback, private, link-local, or cloud metadata addresses (SSRF defense).
+ * resolves exclusively to non-blocked IP addresses, returning the pinned address for socket dial.
  */
-export async function assertSafeWebhookUrl(
+export async function resolveSafeWebhookTarget(
   rawUrl: string,
   options?: WebhookUrlValidationOptions,
-): Promise<URL> {
+): Promise<ValidatedWebhookTarget> {
   const parsed = URL.parse(rawUrl.trim());
   if (
     !parsed ||
@@ -119,18 +125,33 @@ export async function assertSafeWebhookUrl(
     throw DomainError.badRequest("errors.webhookUrlInvalid");
   }
 
-  if (options?.allowPrivateTargets) return parsed;
-
   const bareHost = parsed.hostname.replace(/^\[|\]$/g, "");
+  const ipVersion = isIP(bareHost);
+
+  if (options?.allowPrivateTargets) {
+    if (ipVersion === 4 || ipVersion === 6) {
+      return { url: parsed, address: bareHost, family: ipVersion };
+    }
+    const resolved = options.lookup
+      ? await options.lookup(bareHost)
+      : await dnsLookup(bareHost, { all: true });
+    const first = resolved[0]?.address;
+    const firstFamily = first ? isIP(first) : 0;
+    if (!first || (firstFamily !== 4 && firstFamily !== 6)) {
+      throw DomainError.badRequest("errors.webhookUrlBlocked");
+    }
+    return { url: parsed, address: first, family: firstFamily };
+  }
+
   if (isBlockedHostname(bareHost)) {
     throw DomainError.badRequest("errors.webhookUrlBlocked");
   }
 
-  if (isIP(bareHost) !== 0) {
+  if (ipVersion === 4 || ipVersion === 6) {
     if (isBlockedIpAddress(bareHost)) {
       throw DomainError.badRequest("errors.webhookUrlBlocked");
     }
-    return parsed;
+    return { url: parsed, address: bareHost, family: ipVersion };
   }
 
   let resolved: ReadonlyArray<{ address: string }>;
@@ -145,5 +166,18 @@ export async function assertSafeWebhookUrl(
   if (resolved.length === 0 || resolved.some(({ address }) => isBlockedIpAddress(address))) {
     throw DomainError.badRequest("errors.webhookUrlBlocked");
   }
-  return parsed;
+  const pinned = resolved[0]!.address;
+  const pinnedFamily = isIP(pinned);
+  if (pinnedFamily !== 4 && pinnedFamily !== 6) {
+    throw DomainError.badRequest("errors.webhookUrlBlocked");
+  }
+  return { url: parsed, address: pinned, family: pinnedFamily };
+}
+
+export async function assertSafeWebhookUrl(
+  rawUrl: string,
+  options?: WebhookUrlValidationOptions,
+): Promise<URL> {
+  const target = await resolveSafeWebhookTarget(rawUrl, options);
+  return target.url;
 }

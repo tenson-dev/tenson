@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { loadAndParseFieldRotationEnv } from "../env";
 import { rotateUserPhones } from "../modules/users/rotate-phone";
+import { rotateWebhookSecrets } from "../modules/webhooks/signing";
 
 async function main() {
   const { values } = parseArgs({
@@ -41,8 +42,16 @@ async function main() {
       afterId,
       dryRun: values["dry-run"] ?? false,
     };
-    for await (const progress of rotateUserPhones(createDb(pool), fieldCryptoKeyRing, options)) {
+    const db = createDb(pool);
+    let phonesComplete = true;
+    for await (const progress of rotateUserPhones(db, fieldCryptoKeyRing, options)) {
+      phonesComplete = progress.complete;
       console.info(JSON.stringify(progress));
+    }
+    if (phonesComplete) {
+      for await (const progress of rotateWebhookSecrets(db, fieldCryptoKeyRing, options)) {
+        console.info(JSON.stringify(progress));
+      }
     }
   } finally {
     await pool.end();

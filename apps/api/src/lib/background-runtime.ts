@@ -285,12 +285,6 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     close(): Promise<void> {
       if (!closePromise) {
         closePromise = (async () => {
-          await webhooksModule.close().catch((error) => {
-            logger.error(
-              { scope: "[runtime]", err: error },
-              "[runtime] error closing WebhooksModule",
-            );
-          });
           await exportsModule.close().catch((error) => {
             logger.error(
               { scope: "[runtime]", err: error },
@@ -301,6 +295,12 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
             logger.error(
               { scope: "[runtime]", err: error },
               "[runtime] error closing ImportsModule",
+            );
+          });
+          await webhooksModule.close().catch((error) => {
+            logger.error(
+              { scope: "[runtime]", err: error },
+              "[runtime] error closing WebhooksModule",
             );
           });
           await scanWorker?.close().catch((err) => {

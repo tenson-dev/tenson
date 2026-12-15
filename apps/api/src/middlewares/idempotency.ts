@@ -329,7 +329,9 @@ export function createIdempotencyMiddleware(
       normalizedContentType === "application/xml" ||
       normalizedContentType.endsWith("+xml");
 
-    if (!isNoBodyStatus && !isTextLikeContentType) {
+    const cacheControl = c.res.headers.get("cache-control")?.toLowerCase() ?? "";
+    const isNoStore = cacheControl.split(",").some((directive) => directive.trim() === "no-store");
+    if (isNoStore || (!isNoBodyStatus && !isTextLikeContentType)) {
       await releaseOwnedLock(redisKey, pendingJson);
       return undefined;
     }

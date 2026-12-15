@@ -1,13 +1,22 @@
+import { execFile } from "node:child_process";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { promisify } from "node:util";
 
-import { schema } from "@workspace/db";
+import { createFieldCryptoKeyRing, schema } from "@workspace/db";
 import { DATA_SCOPES, WEBHOOK_HEADERS } from "@workspace/shared";
 import { desc, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { createAppWithRuntime } from "../../../src/app";
 import { verifyWebhookSignature } from "../../../src/modules/webhooks/signing";
-import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  TEST_BASE_URL,
+  TEST_SECRET,
+  waitForCondition,
+} from "../../support/harness";
 
 interface ReceivedWebhookRequest {
   readonly method: string;
@@ -344,4 +353,316 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
       .where(eq(schema.sysAuditLogs.action, "system:webhook:replay"));
     expect(replayAudits.length).toBeGreaterThanOrEqual(1);
   });
+
+  it("never stores webhook signing secrets in Redis idempotency cache, pins resolved IP, stops retries/replay when disabled, retries timeouts, and recovers orphaned pending rows", async () => {
+    let mode: "timeout-then-ok" | "always-503" | "ok" = "timeout-then-ok";
+    let requestCount = 0;
+    const receiver = await startTestWebhookReceiver((_req, res) => {
+      requestCount += 1;
+      if (mode === "timeout-then-ok" && requestCount === 1) {
+        // Hold open longer than timeoutMs (1000ms) so AbortSignal.timeout fires
+        setTimeout(() => {
+          if (!res.writableEnded) {
+            res.statusCode = 200;
+            res.end("too-late");
+          }
+        }, 1_500);
+        return;
+      }
+      if (mode === "always-503") {
+        res.statusCode = 503;
+        res.end("temporarily-unavailable");
+        return;
+      }
+      res.statusCode = 200;
+      res.end("ok");
+    });
+    receiverClose = receiver.close;
+
+    const receiverPort = new URL(receiver.url).port;
+    const pinnedHostnameUrl = `http://hooks.example.test:${receiverPort}/hooks`;
+
+    harness = await createApiTestHarness({
+      seed: true,
+      webhooks: {
+        retryBaseDelayMs: 350,
+        pendingStaleMs: 50,
+        pendingSweepIntervalMs: 150,
+        urlValidation: {
+          allowPrivateTargets: true,
+          lookup: async (hostname) => {
+            expect(hostname).toBe("hooks.example.test");
+            return [{ address: "127.0.0.1" }];
+          },
+        },
+      },
+    });
+    const worker = harness.webhooksModule.startWorker();
+    await worker.waitUntilReady();
+
+    const admin = await harness.signIn("admin", "Admin123!");
+
+    // 1. Create & rotate with Idempotency-Key -> Redis must NOT cache signingSecret
+    const createRes = await admin.json(
+      "/api/webhooks",
+      "POST",
+      {
+        name: "Pinned Host Hook",
+        url: pinnedHostnameUrl,
+        events: ["role.created"],
+        maxAttempts: 2,
+        timeoutMs: 1_000,
+      },
+      { "Idempotency-Key": "webhook-idem-create-1" },
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { id: number; signingSecret: string };
+
+    const rotateRes = await admin.json(
+      `/api/webhooks/${created.id}/rotate-secret`,
+      "POST",
+      undefined,
+      { "Idempotency-Key": "webhook-idem-rotate-1" },
+    );
+    expect(rotateRes.status).toBe(200);
+    const rotated = (await rotateRes.json()) as { signingSecret: string };
+
+    const idemKeys = await harness.redis.keys("*idem*");
+    const cachedValues = idemKeys.length > 0 ? await harness.redis.mget(...idemKeys) : [];
+    const serializedCache = cachedValues.filter(Boolean).join("\n");
+    expect(serializedCache).not.toContain(created.signingSecret);
+    expect(serializedCache).not.toContain(rotated.signingSecret);
+
+    // 2. Timeout on attempt 1 retries and succeeds on attempt 2 using pinned IP + original Host header
+    const roleRes = await admin.json("/api/roles", "POST", {
+      code: "timeout_retry_role",
+      name: "Timeout Retry Role",
+      dataScope: DATA_SCOPES.SELF,
+      permissionCodes: [],
+    });
+    expect(roleRes.status).toBe(201);
+
+    await waitForCondition(async () => {
+      const rows = await harness!.db
+        .select()
+        .from(schema.sysWebhookDeliveries)
+        .where(eq(schema.sysWebhookDeliveries.subscriptionId, created.id));
+      return rows[0]?.status === "succeeded";
+    }, 15_000);
+    expect(receiver.requests.length).toBeGreaterThanOrEqual(2);
+    expect(receiver.requests[1]?.headers.host).toBe(`hooks.example.test:${receiverPort}`);
+
+    // 3. Disable subscription during retry backoff stops subsequent attempts and blocks manual replay
+    mode = "always-503";
+    const beforeDisableRequests = receiver.requests.length;
+    const role2Res = await admin.json("/api/roles", "POST", {
+      code: "disable_backoff_role",
+      name: "Disable Backoff Role",
+      dataScope: DATA_SCOPES.SELF,
+      permissionCodes: [],
+    });
+    expect(role2Res.status).toBe(201);
+
+    await waitForCondition(() => receiver.requests.length > beforeDisableRequests, 10_000);
+    // Disable subscription immediately during retry backoff
+    const disableRes = await admin.json(`/api/webhooks/${created.id}`, "PATCH", { enabled: false });
+    expect(disableRes.status).toBe(200);
+
+    let disabledDeliveryId = "";
+    await waitForCondition(async () => {
+      const rows = await harness!.db
+        .select()
+        .from(schema.sysWebhookDeliveries)
+        .where(eq(schema.sysWebhookDeliveries.subscriptionId, created.id))
+        .orderBy(desc(schema.sysWebhookDeliveries.createdAt));
+      const latest = rows[0];
+      if (latest) disabledDeliveryId = latest.id;
+      return latest?.status === "dead_letter";
+    }, 10_000);
+
+    // Receiver must NOT receive a second request after disable
+    expect(receiver.requests.length).toBe(beforeDisableRequests + 1);
+
+    // Manual replay while disabled must be rejected with 400
+    const blockedReplay = await admin.json(
+      `/api/webhooks/deliveries/${disabledDeliveryId}/replay`,
+      "POST",
+    );
+    expect(blockedReplay.status).toBe(400);
+
+    // 4. Re-enable and verify orphaned `pending` delivery is recovered by outbox sweep
+    mode = "ok";
+    expect(
+      (await admin.json(`/api/webhooks/${created.id}`, "PATCH", { enabled: true })).status,
+    ).toBe(200);
+    const orphanId = "orphan-pending-delivery-test";
+    await harness.db.insert(schema.sysWebhookDeliveries).values({
+      id: orphanId,
+      subscriptionId: created.id,
+      eventType: "webhook.test",
+      eventId: "orphan-event-1",
+      targetUrl: pinnedHostnameUrl,
+      payload: { id: "orphan-event-1", event: "webhook.test", data: { orphan: true } },
+      status: "pending",
+      attemptCount: 0,
+      maxAttempts: 2,
+      createdAt: new Date(Date.now() - 1_000),
+    });
+
+    // Automatic periodic outbox sweep picks up the orphaned pending delivery without manual intervention
+    await waitForCondition(async () => {
+      const [row] = await harness!.db
+        .select()
+        .from(schema.sysWebhookDeliveries)
+        .where(eq(schema.sysWebhookDeliveries.id, orphanId));
+      return row?.status === "succeeded";
+    }, 10_000);
+  }, 30_000);
+
+  it("rotates webhook signing secrets via db:reencrypt CLI so retiring the old key preserves delivery", async () => {
+    const AES_V1 = "11".repeat(32);
+    const AES_V2 = "22".repeat(32);
+    const INDEX_V1 = "33".repeat(32);
+    const INDEX_V2 = "44".repeat(32);
+
+    const receiver = await startTestWebhookReceiver((_req, res) => {
+      res.statusCode = 200;
+      res.end("rotated-ok");
+    });
+    receiverClose = receiver.close;
+
+    harness = await createApiTestHarness({
+      seed: true,
+      fieldCryptoKeyRing: createFieldCryptoKeyRing({
+        primaryVersion: "v1",
+        primaryKeyHex: AES_V1,
+        blindIndexVersion: "v1",
+        blindIndexKeyHex: INDEX_V1,
+      }),
+      webhooks: {
+        retryBaseDelayMs: 80,
+        urlValidation: { allowPrivateTargets: true },
+      },
+    });
+    const admin = await harness.signIn("admin", "Admin123!");
+
+    const createRes = await admin.json("/api/webhooks", "POST", {
+      name: "Key Rotation Hook",
+      url: receiver.url,
+      events: ["user.created"],
+      maxAttempts: 2,
+      timeoutMs: 3000,
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { id: number; signingSecret: string };
+
+    const [beforeRow] = await harness.db
+      .select({ secretEncrypted: schema.sysWebhookSubscriptions.secretEncrypted })
+      .from(schema.sysWebhookSubscriptions)
+      .where(eq(schema.sysWebhookSubscriptions.id, created.id));
+    expect(beforeRow?.secretEncrypted.startsWith("v1:aad1:")).toBe(true);
+
+    const runCli = async (...args: string[]) => {
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        ["--import", "tsx", "src/scripts/reencrypt-fields.ts", ...args],
+        {
+          env: {
+            ...process.env,
+            NODE_ENV: "test",
+            DATABASE_URL: harness!.databaseUrl,
+            FIELD_ENCRYPTION_KEY: AES_V2,
+            FIELD_ENCRYPTION_KEY_VERSION: "v2",
+            FIELD_ENCRYPTION_LEGACY_KEYS: `v1:${AES_V1}`,
+            BLIND_INDEX_KEY: INDEX_V2,
+            BLIND_INDEX_KEY_VERSION: "v2",
+            BLIND_INDEX_BITS: "16",
+            BLIND_INDEX_SECONDARY_KEY: `v1:16:${INDEX_V1}`,
+            FIELD_CRYPTO_ALLOW_LEGACY_FORMATS: "true",
+          },
+        },
+      );
+      return stdout
+        .trim()
+        .split("\n")
+        .map(
+          (line) =>
+            JSON.parse(line) as {
+              target?: string;
+              scanned: number;
+              changed: number;
+              complete: boolean;
+            },
+        );
+    };
+
+    const dryBefore = await runCli("--dry-run");
+    expect(dryBefore.find((r) => r.target === "webhooks")).toMatchObject({
+      scanned: 1,
+      changed: 1,
+      complete: true,
+    });
+
+    const rotated = await runCli();
+    expect(rotated.find((r) => r.target === "webhooks")).toMatchObject({
+      scanned: 1,
+      changed: 1,
+      complete: true,
+    });
+
+    const [afterRow] = await harness.db
+      .select({ secretEncrypted: schema.sysWebhookSubscriptions.secretEncrypted })
+      .from(schema.sysWebhookSubscriptions)
+      .where(eq(schema.sysWebhookSubscriptions.id, created.id));
+    expect(afterRow?.secretEncrypted.startsWith("v2:aad1:")).toBe(true);
+
+    const dryAfter = await runCli("--dry-run");
+    expect(dryAfter.find((r) => r.target === "webhooks")).toMatchObject({
+      scanned: 1,
+      changed: 0,
+      complete: true,
+    });
+
+    // Boot v2-only runtime (v1 retired!) -> worker decrypts rotated secret and receiver verifies HMAC
+    const v2App = createAppWithRuntime({
+      pool: harness.pool,
+      db: harness.db,
+      redis: harness.redis,
+      authSecret: TEST_SECRET,
+      appUrl: TEST_BASE_URL,
+      trustedOrigins: [TEST_BASE_URL],
+      fieldCryptoKeyRing: createFieldCryptoKeyRing({
+        primaryVersion: "v2",
+        primaryKeyHex: AES_V2,
+        blindIndexVersion: "v2",
+        blindIndexKeyHex: INDEX_V2,
+        allowLegacyFormats: false,
+      }),
+      webhooks: {
+        retryBaseDelayMs: 80,
+        urlValidation: { allowPrivateTargets: true },
+      },
+    });
+    try {
+      const v2Worker = v2App.runtime.webhooksModule.startWorker();
+      await v2Worker.waitUntilReady();
+      const testRes = await admin.json(`/api/webhooks/${created.id}/test`, "POST");
+      expect(testRes.status).toBe(202);
+      const delivery = (await testRes.json()) as { id: string };
+
+      await waitForCondition(async () => {
+        const [row] = await harness!.db
+          .select()
+          .from(schema.sysWebhookDeliveries)
+          .where(eq(schema.sysWebhookDeliveries.id, delivery.id));
+        return row?.status === "succeeded";
+      }, 15_000);
+
+      const req = receiver.requests.at(-1)!;
+      const sig = String(req.headers[WEBHOOK_HEADERS.SIGNATURE] ?? "");
+      expect(verifyWebhookSignature(created.signingSecret, sig, req.rawBody)).toBe(true);
+    } finally {
+      await v2App.runtime.close();
+    }
+  }, 60_000);
 });
