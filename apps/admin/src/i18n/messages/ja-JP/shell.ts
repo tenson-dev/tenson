@@ -66,6 +66,7 @@ export default {
   kwSettings: "システム設定, サイト名, 既定値",
   kwNotices: "お知らせ, 通知, リッチテキスト",
   kwFiles: "ファイル, 添付ファイル, 伝票番号",
+  kwWebhooks: "Webhook, イベント配信, コールバック, 購読",
   kwAudit: "監査, 操作ログ, 変更履歴",
   kwLogin: "ログイン, サインイン, 認証ログ",
   kwOnline: "オンライン, セッション, 強制ログアウト",

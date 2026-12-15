@@ -16,3 +16,4 @@ export * from "./sentry-redaction";
 export * from "./system";
 export * from "./tree";
 export * from "./validation";
+export * from "./webhooks";

@@ -246,6 +246,13 @@
       "when": 1797345877380,
       "tag": "0034_api_keys_and_external_identities",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797345900000,
+      "tag": "0035_add_outbound_webhooks",
+      "breakpoints": true
     }
   ]
 }

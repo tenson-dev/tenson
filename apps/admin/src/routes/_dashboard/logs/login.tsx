@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
+import type { ApiComponents, ApiPaths } from "@workspace/api-client";
+import { DICT_CODES, LOGIN_LOG_EXPORT_COLUMNS, PERMISSIONS } from "@workspace/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
@@ -10,15 +10,18 @@ import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { Can } from "../../../components/can";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { LoginLogDetailSheet } from "../../../components/logs/login-log-detail-sheet";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { TableExportButton } from "../../../components/table-export-button";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
-import { requirePermission } from "../../../lib/authz";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useAdminDateTime } from "../../../lib/date";
+import { useBinaryDownload } from "../../../lib/file-transfer";
 import {
   defineTableSearch,
   enumFilter,
@@ -27,11 +30,14 @@ import {
 } from "../../../lib/table-search";
 
 type LoginLogItem = ApiComponents["schemas"]["LoginLogItem"];
+type LoginLogExportRequest =
+  ApiPaths["/api/logs/login/export"]["post"]["requestBody"]["content"]["application/json"];
 
 const loginStatusFilter = enumFilter(["success", "failure"] as const);
 
 const loginTableSearch = defineTableSearch({
   sortBy: ["createdAt", "status"] as const,
+  defaultSortBy: "createdAt",
   columnFilters: ["status"],
   filters: {
     keyword: stringFilter,
@@ -66,6 +72,26 @@ function LoginLogsPage() {
   const loginLogsQuery = $api.useQuery("get", "/api/logs/login", {
     params: { query },
   });
+  const canExport = useHasPermission(PERMISSIONS.LOG_LOGIN_EXPORT);
+  const exportDownload = useBinaryDownload();
+  const exportOptions = {
+    pageColumns: LOGIN_LOG_EXPORT_COLUMNS,
+    pending: exportDownload.pending,
+    onExport: ({ rows, columns }: Pick<LoginLogExportRequest, "rows" | "columns">) => {
+      const { page: _page, pageSize: _pageSize, ...restFilters } = query;
+      const filters: LoginLogExportRequest["filters"] = {
+        ...restFilters,
+        sortBy: restFilters.sortBy ?? "createdAt",
+        sortOrder: restFilters.sortOrder ?? "desc",
+      };
+      return exportDownload.download({
+        url: "/api/logs/login/export",
+        exportBody: { filters, rows, columns } satisfies LoginLogExportRequest,
+        fallbackFileName: t("loginExportFileName"),
+        errorPrefix: t("loginExportFailed"),
+      });
+    },
+  };
 
   const [selectedLog, setSelectedLog] = useState<LoginLogItem | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -182,6 +208,27 @@ function LoginLogsPage() {
         onRetry={() => void loginLogsQuery.refetch()}
         searchAriaLabel={t("loginSearchLabel")}
         searchPlaceholder={t("loginSearchPlaceholder")}
+        toolbarActions={
+          <Can permission={PERMISSIONS.LOG_LOGIN_EXPORT}>
+            <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />
+          </Can>
+        }
+        selection={
+          canExport
+            ? {
+                selectRowLabel: (item) => t("loginSelectRow", { id: item.id }),
+                actions: (selection) => (
+                  <TableExportButton
+                    {...exportOptions}
+                    rows={{
+                      kind: "selected",
+                      ids: selection.selectedRows.map((item) => item.id),
+                    }}
+                  />
+                ),
+              }
+            : undefined
+        }
         tableState={tableState}
         total={loginLogsQuery.data?.total}
       />

@@ -67,6 +67,10 @@ export default {
       invalidRetention: "システム設定 {key} が無効です（設定元=config）",
       retention: "保持期間 {days} 日（設定元={source}）",
       tableSummary: "{label}：{policy}、確認 {scanned} 件、削除 {deleted} 件、{outcome}",
+      tableSummaryArchived:
+        "{label}：{policy}、確認 {scanned} 件、アーカイブ {archived} 件（{files} ファイル）、削除 {deleted} 件、{outcome}",
+      archiveStorageUnconfigured:
+        "コールドアーカイブが有効ですがオブジェクトストレージが未構成のため、データ消失防止のため削除を中止しました。",
       truncated: "テーブルごとの削除上限に達しました（truncated: true）",
       tableFailed: "処理に失敗しました：{error}",
       timeoutProgress:

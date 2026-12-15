@@ -17,6 +17,7 @@ export const QUEUE_NAMES = {
   IMPORT_JOBS: "import-jobs",
   FILE_SCANS: "file-scans",
   MAIL: "mail",
+  WEBHOOK_DELIVERIES: "webhook-deliveries",
 } as const;
 
 /**

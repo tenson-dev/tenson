@@ -19,6 +19,10 @@ export const auditLogIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+export const loginLogIdParamSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
 export const listAuditLogsQuerySchema = z.object({
   ...logPageFields,
   action: z.string().trim().max(120).optional(),
@@ -109,6 +113,14 @@ export const listLoginLogsResponseSchema = z
     pageSize: z.number().int().min(1),
   })
   .openapi("ListLoginLogsResponse");
+
+export const auditLogExportQuerySchema = listAuditLogsQuerySchema
+  .omit({ page: true, pageSize: true })
+  .openapi("AuditLogExportQuery");
+
+export const loginLogExportQuerySchema = listLoginLogsQuerySchema
+  .omit({ page: true, pageSize: true })
+  .openapi("LoginLogExportQuery");
 
 export type AuditLogItemDto = z.infer<typeof auditLogItemSchema>;
 export type AuditLogDetailDto = z.infer<typeof auditLogDetailSchema>;

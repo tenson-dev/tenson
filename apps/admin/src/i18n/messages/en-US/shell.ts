@@ -65,6 +65,7 @@ export default {
   kwSettings: "system settings, site name, defaults",
   kwNotices: "notice, announcement, rich text",
   kwFiles: "files, attachments, record number",
+  kwWebhooks: "webhooks, outbound, events, callbacks, delivery",
   kwAudit: "audit, log, change, diff",
   kwLogin: "login, log, authentication",
   kwOnline: "session, online, monitor",

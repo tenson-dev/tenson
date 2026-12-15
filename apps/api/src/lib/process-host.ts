@@ -232,7 +232,14 @@ export async function startWorkerProcess(
     permissionCodes: getPermissionCodes({ includeDemoModules: env.ENABLE_DEMO_MODULES }),
   });
 
-  await background.startWorkers(env, { logPrefix });
+  const canConsumeWebhooks = env.NODE_ENV !== "production" || Boolean(env.fieldCryptoKeyRing);
+  if (!canConsumeWebhooks) {
+    logger.warn(
+      { scope: logPrefix },
+      `${logPrefix} Webhook Deliveries Worker disabled because FIELD_ENCRYPTION_KEY is not configured in production`,
+    );
+  }
+  await background.startWorkers(env, { logPrefix, enableWebhooks: canConsumeWebhooks });
   const heartbeat = startServerNodeHeartbeat(stores.redis, "worker");
   logger.info(
     { scope: logPrefix },

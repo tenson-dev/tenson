@@ -70,6 +70,10 @@ export default {
       invalidRetention: "Invalid System Config {key} (source=config)",
       retention: "Retention: {days} days (source={source})",
       tableSummary: "{label}: {policy}, scanned {scanned}, deleted {deleted}, {outcome}",
+      tableSummaryArchived:
+        "{label}: {policy}, scanned {scanned}, archived {archived} ({files} files), deleted {deleted}, {outcome}",
+      archiveStorageUnconfigured:
+        "Log cold archive is enabled but object storage is not configured; skipped deletion to prevent data loss.",
       truncated: "Per-table deletion limit reached (truncated: true)",
       tableFailed: "Failed: {error}",
       timeoutProgress:

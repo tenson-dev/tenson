@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { ERROR_CODES } from "@workspace/shared";
+import { ERROR_CODES, redactSensitiveData, redactSensitiveText } from "@workspace/shared";
 import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -54,6 +54,7 @@ const completedIdempotencyRecordSchema = z.object({
   status: z.number(),
   contentType: z.string(),
   contentLanguage: z.string().optional(),
+  cacheControl: z.string().optional(),
   body: z.union([z.string(), z.record(z.enum(SUPPORTED_LOCALES), z.string())]),
 });
 
@@ -295,6 +296,9 @@ export function createIdempotencyMiddleware(
       }
 
       c.header("Idempotency-Replayed", "true");
+      if (existing.cacheControl) {
+        c.header("Cache-Control", existing.cacheControl);
+      }
       const { locale } = getRequestPreferences(c);
       const isOriginalRepresentation = typeof existing.body === "string";
       c.header("Content-Language", isOriginalRepresentation ? existing.contentLanguage : locale);
@@ -331,9 +335,12 @@ export function createIdempotencyMiddleware(
       normalizedContentType === "application/xml" ||
       normalizedContentType.endsWith("+xml");
 
-    const cacheControl = c.res.headers.get("cache-control")?.toLowerCase() ?? "";
-    const isNoStore = cacheControl.split(",").some((directive) => directive.trim() === "no-store");
-    if (isNoStore || (!isNoBodyStatus && !isTextLikeContentType)) {
+    const rawCacheControl = c.res.headers.get("cache-control");
+    const isNoStore = (rawCacheControl ?? "")
+      .toLowerCase()
+      .split(",")
+      .some((directive) => directive.trim() === "no-store");
+    if (!isNoBodyStatus && !isTextLikeContentType) {
       await releaseOwnedLock(redisKey, pendingJson);
       return undefined;
     }
@@ -341,15 +348,31 @@ export function createIdempotencyMiddleware(
     try {
       // Localize while the request's validation context is still in memory. Redis only
       // receives the public representations, and replay retains the original RequestId.
-      const responseBody = renderLocalizedError
-        ? ({
-            "zh-CN": JSON.stringify(renderLocalizedError("zh-CN")),
-            "en-US": JSON.stringify(renderLocalizedError("en-US")),
-            "ja-JP": JSON.stringify(renderLocalizedError("ja-JP")),
-          } satisfies Record<(typeof SUPPORTED_LOCALES)[number], string>)
-        : isNoBodyStatus
-          ? ""
-          : await c.res.clone().text();
+      // For `Cache-Control: no-store` responses (e.g. one-time secrets), persist a redacted
+      // snapshot so same-key retries never duplicate writes and Redis never holds plaintext secrets.
+      let responseBody: string | Record<(typeof SUPPORTED_LOCALES)[number], string>;
+      if (renderLocalizedError) {
+        responseBody = {
+          "zh-CN": JSON.stringify(renderLocalizedError("zh-CN")),
+          "en-US": JSON.stringify(renderLocalizedError("en-US")),
+          "ja-JP": JSON.stringify(renderLocalizedError("ja-JP")),
+        } satisfies Record<(typeof SUPPORTED_LOCALES)[number], string>;
+      } else if (isNoBodyStatus) {
+        responseBody = "";
+      } else {
+        const rawBody = await c.res.clone().text();
+        if (isNoStore && rawBody.length > 0) {
+          const isJson =
+            normalizedContentType === "application/json" || normalizedContentType.endsWith("+json");
+          if (isJson) {
+            responseBody = JSON.stringify(redactSensitiveData(JSON.parse(rawBody)));
+          } else {
+            responseBody = redactSensitiveText(rawBody);
+          }
+        } else {
+          responseBody = rawBody;
+        }
+      }
       const serializedBody =
         typeof responseBody === "string" ? responseBody : JSON.stringify(responseBody);
       if (Buffer.byteLength(serializedBody, "utf8") > MAX_IDEMPOTENCY_RESPONSE_BYTES) {
@@ -363,6 +386,7 @@ export function createIdempotencyMiddleware(
         status,
         contentType,
         contentLanguage: c.res.headers.get("content-language") ?? undefined,
+        cacheControl: isNoStore ? (rawCacheControl ?? "no-store") : undefined,
         body: responseBody,
       };
       const completedJson = JSON.stringify(completedRecord);

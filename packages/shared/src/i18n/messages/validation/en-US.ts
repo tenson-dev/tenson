@@ -1,6 +1,8 @@
 export default {
   exportRetentionDaysRange: "Export file retention must be a whole number from 1 to 365 days.",
   logRetentionDaysRange: "Log retention must be a whole number from 0 to 3650 days.",
+  logColdArchivePrefixFormat:
+    "Archive prefix may contain only letters, digits, /, _, and - without leading slashes or '..'.",
   passwordMinLengthRange: "Enter a whole number from 8 to 64",
   mfaRequiredRolesFormat:
     "Enter comma-separated role codes. Each code may contain letters, numbers, underscores, or hyphens and must have 2 to 64 characters.",

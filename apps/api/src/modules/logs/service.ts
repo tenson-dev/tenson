@@ -1,5 +1,5 @@
 import { type Database, schema, matchesKeyword } from "@workspace/db";
-import { and, asc, desc, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
@@ -8,10 +8,14 @@ import { DomainError } from "../../lib/errors";
 import { timestampRange } from "../../lib/timestamp";
 import type {
   AuditLogDetailDto,
+  AuditLogItemDto,
+  auditLogExportQuerySchema,
   listAuditLogsResponseSchema,
   listAuditLogsQuerySchema,
   listLoginLogsQuerySchema,
   listLoginLogsResponseSchema,
+  loginLogExportQuerySchema,
+  LoginLogItemDto,
 } from "./schema";
 
 export type ListAuditLogsInput = Omit<
@@ -20,7 +24,9 @@ export type ListAuditLogsInput = Omit<
 > & {
   impersonatedOnly?: boolean;
 };
+export type AuditLogExportFilters = z.output<typeof auditLogExportQuerySchema>;
 export type ListLoginLogsInput = z.infer<typeof listLoginLogsQuerySchema>;
+export type LoginLogExportFilters = z.output<typeof loginLogExportQuerySchema>;
 
 const { sysAuditLogs: audit, sysLoginLogs: login, sysUsers: users } = schema;
 const actor = alias(users, "audit_actor_user");
@@ -64,43 +70,80 @@ export function createLogsService(db: Database) {
       .leftJoin(users, eq(login.userId, users.id));
   }
 
+  function buildAuditWhere(input: {
+    keyword?: string;
+    action?: string;
+    userId?: string;
+    statusCode?: number;
+    impersonatedOnly?: boolean;
+    startAt?: string;
+    endAt?: string;
+    endBefore?: string;
+  }) {
+    const userId = input.userId?.trim();
+    const trimmedKeyword = input.keyword?.trim();
+    const normalizedKeywordIp = trimmedKeyword ? normalizeIpAddress(trimmedKeyword) : "";
+    const canonicalIpKeyword =
+      normalizedKeywordIp && normalizedKeywordIp !== trimmedKeyword?.toLowerCase()
+        ? normalizedKeywordIp
+        : undefined;
+    // Canonicalize valid inet/IPv6 strings so keyword searches match consistently across 0028/0029.
+    const canonicalAuditIpSql = sql`CASE WHEN pg_input_is_valid(${audit.ip}::text, 'inet') THEN CASE WHEN (family(${audit.ip}::inet) = 4 AND masklen(${audit.ip}::inet) = 32) OR (family(${audit.ip}::inet) = 6 AND masklen(${audit.ip}::inet) = 128) THEN host(${audit.ip}::inet) ELSE text(${audit.ip}::inet) END ELSE ${audit.ip}::text END`;
+    const primaryKeywordFilter = matchesKeyword(
+      input.keyword,
+      audit.action,
+      audit.path,
+      canonicalAuditIpSql,
+      actor.username,
+      actor.name,
+      impersonator.username,
+      impersonator.name,
+    );
+    const keywordFilter =
+      canonicalIpKeyword && primaryKeywordFilter
+        ? or(primaryKeywordFilter, matchesKeyword(canonicalIpKeyword, canonicalAuditIpSql))
+        : primaryKeywordFilter;
+    return and(
+      keywordFilter,
+      matchesKeyword(input.action, audit.action),
+      userId ? eq(audit.userId, userId) : undefined,
+      input.statusCode !== undefined ? eq(audit.statusCode, input.statusCode) : undefined,
+      input.impersonatedOnly ? isNotNull(audit.impersonatedBy) : undefined,
+      timestampRange(audit.createdAt, input),
+    );
+  }
+
+  function buildLoginWhere(input: {
+    keyword?: string;
+    status?: "success" | "failure";
+    startAt?: string;
+    endAt?: string;
+    endBefore?: string;
+  }) {
+    return and(
+      matchesKeyword(input.keyword, login.username, login.ip, login.failReason, users.name),
+      input.status ? eq(login.status, input.status) : undefined,
+      timestampRange(login.createdAt, input),
+    );
+  }
+
+  const loginSummary = {
+    username: login.username,
+    userId: login.userId,
+    userName: users.name,
+    userArchived: sql<boolean>`${users.deletedAt} IS NOT NULL`,
+    status: login.status,
+    failReason: login.failReason,
+    ip: login.ip,
+    userAgent: login.userAgent,
+    createdAt: login.createdAt,
+  };
+
   return {
     async listAuditLogs(
       input: ListAuditLogsInput,
     ): Promise<z.infer<typeof listAuditLogsResponseSchema>> {
-      const userId = input.userId?.trim();
-      const trimmedKeyword = input.keyword?.trim();
-      const normalizedKeywordIp = trimmedKeyword ? normalizeIpAddress(trimmedKeyword) : "";
-      const canonicalIpKeyword =
-        normalizedKeywordIp && normalizedKeywordIp !== trimmedKeyword?.toLowerCase()
-          ? normalizedKeywordIp
-          : undefined;
-      // Canonicalize valid inet/IPv6 strings (RFC 5952 compression + stripping full /32 and /128
-      // host masks while preserving non-host CIDRs such as 192.0.2.61/24 and 2001:db8::/32) so
-      // keyword searches return identical records across 0028 (inet) and 0029 (text).
-      const canonicalAuditIpSql = sql`CASE WHEN pg_input_is_valid(${audit.ip}::text, 'inet') THEN CASE WHEN (family(${audit.ip}::inet) = 4 AND masklen(${audit.ip}::inet) = 32) OR (family(${audit.ip}::inet) = 6 AND masklen(${audit.ip}::inet) = 128) THEN host(${audit.ip}::inet) ELSE text(${audit.ip}::inet) END ELSE ${audit.ip}::text END`;
-      const primaryKeywordFilter = matchesKeyword(
-        input.keyword,
-        audit.action,
-        audit.path,
-        canonicalAuditIpSql,
-        actor.username,
-        actor.name,
-        impersonator.username,
-        impersonator.name,
-      );
-      const keywordFilter =
-        canonicalIpKeyword && primaryKeywordFilter
-          ? or(primaryKeywordFilter, matchesKeyword(canonicalIpKeyword, canonicalAuditIpSql))
-          : primaryKeywordFilter;
-      const whereClause = and(
-        keywordFilter,
-        matchesKeyword(input.action, audit.action),
-        userId ? eq(audit.userId, userId) : undefined,
-        input.statusCode !== undefined ? eq(audit.statusCode, input.statusCode) : undefined,
-        input.impersonatedOnly ? isNotNull(audit.impersonatedBy) : undefined,
-        timestampRange(audit.createdAt, input),
-      );
+      const whereClause = buildAuditWhere(input);
       const order = input.sortOrder === "asc" ? asc : desc;
       const matchingLogs = selectAuditLogs({}).where(whereClause).as("matching_audit_logs");
       const [total, rows] = await Promise.all([
@@ -120,6 +163,52 @@ export function createLogsService(db: Database) {
       };
     },
 
+    async countAuditLogsForExport(
+      filters: AuditLogExportFilters,
+      selectedIds?: readonly number[],
+    ): Promise<number> {
+      if (selectedIds && selectedIds.length === 0) return 0;
+      const whereClause = and(
+        buildAuditWhere({ ...filters, impersonatedOnly: filters.impersonatedOnly === "true" }),
+        selectedIds ? inArray(audit.id, [...selectedIds]) : undefined,
+      );
+      const matchingLogs = selectAuditLogs({}).where(whereClause).as("matching_audit_export");
+      return db.$count(matchingLogs);
+    },
+
+    async *iterateAuditLogExportBatches(
+      filters: AuditLogExportFilters,
+      options?: { readonly batchSize?: number; readonly selectedIds?: readonly number[] },
+    ): AsyncGenerator<readonly AuditLogItemDto[]> {
+      const batchSize = options?.batchSize ?? 500;
+      const selectedIds = options?.selectedIds;
+      if (selectedIds && selectedIds.length === 0) return;
+
+      const baseWhere = and(
+        buildAuditWhere({ ...filters, impersonatedOnly: filters.impersonatedOnly === "true" }),
+        selectedIds ? inArray(audit.id, [...selectedIds]) : undefined,
+      );
+      const ascending = filters.sortOrder === "asc";
+      let cursorId: number | undefined;
+
+      while (true) {
+        const cursorFilter: SQL | undefined =
+          cursorId === undefined
+            ? undefined
+            : ascending
+              ? gt(audit.id, cursorId)
+              : lt(audit.id, cursorId);
+        const rows = await selectAuditLogs(auditSummary)
+          .where(and(baseWhere, cursorFilter))
+          .orderBy(ascending ? asc(audit.id) : desc(audit.id))
+          .limit(batchSize);
+        if (rows.length === 0) break;
+        cursorId = rows[rows.length - 1]!.id;
+        yield rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+        if (rows.length < batchSize) break;
+      }
+    },
+
     async getAuditLogById(id: number): Promise<AuditLogDetailDto> {
       const [row] = await selectAuditLogs({ ...auditSummary, payload: audit.payload })
         .where(eq(audit.id, id))
@@ -135,26 +224,12 @@ export function createLogsService(db: Database) {
     async listLoginLogs(
       input: ListLoginLogsInput,
     ): Promise<z.infer<typeof listLoginLogsResponseSchema>> {
-      const whereClause = and(
-        matchesKeyword(input.keyword, login.username, login.ip, login.failReason, users.name),
-        input.status ? eq(login.status, input.status) : undefined,
-        timestampRange(login.createdAt, input),
-      );
+      const whereClause = buildLoginWhere(input);
       const order = input.sortOrder === "asc" ? asc : desc;
       const matchingLogs = selectLoginLogs({}).where(whereClause).as("matching_login_logs");
       const [total, rows] = await Promise.all([
         db.$count(matchingLogs),
-        selectLoginLogs({
-          username: login.username,
-          userId: login.userId,
-          userName: users.name,
-          userArchived: sql<boolean>`${users.deletedAt} IS NOT NULL`,
-          status: login.status,
-          failReason: login.failReason,
-          ip: login.ip,
-          userAgent: login.userAgent,
-          createdAt: login.createdAt,
-        })
+        selectLoginLogs(loginSummary)
           .where(whereClause)
           .orderBy(order(login[input.sortBy]), desc(login.id))
           .limit(input.pageSize)
@@ -171,6 +246,56 @@ export function createLogsService(db: Database) {
         page: input.page,
         pageSize: input.pageSize,
       };
+    },
+
+    async countLoginLogsForExport(
+      filters: LoginLogExportFilters,
+      selectedIds?: readonly number[],
+    ): Promise<number> {
+      if (selectedIds && selectedIds.length === 0) return 0;
+      const whereClause = and(
+        buildLoginWhere(filters),
+        selectedIds ? inArray(login.id, [...selectedIds]) : undefined,
+      );
+      const matchingLogs = selectLoginLogs({}).where(whereClause).as("matching_login_export");
+      return db.$count(matchingLogs);
+    },
+
+    async *iterateLoginLogExportBatches(
+      filters: LoginLogExportFilters,
+      options?: { readonly batchSize?: number; readonly selectedIds?: readonly number[] },
+    ): AsyncGenerator<readonly LoginLogItemDto[]> {
+      const batchSize = options?.batchSize ?? 500;
+      const selectedIds = options?.selectedIds;
+      if (selectedIds && selectedIds.length === 0) return;
+
+      const baseWhere = and(
+        buildLoginWhere(filters),
+        selectedIds ? inArray(login.id, [...selectedIds]) : undefined,
+      );
+      const ascending = filters.sortOrder === "asc";
+      let cursorId: number | undefined;
+
+      while (true) {
+        const cursorFilter: SQL | undefined =
+          cursorId === undefined
+            ? undefined
+            : ascending
+              ? gt(login.id, cursorId)
+              : lt(login.id, cursorId);
+        const rows = await selectLoginLogs(loginSummary)
+          .where(and(baseWhere, cursorFilter))
+          .orderBy(ascending ? asc(login.id) : desc(login.id))
+          .limit(batchSize);
+        if (rows.length === 0) break;
+        cursorId = rows[rows.length - 1]!.id;
+        yield rows.map((row) => ({
+          ...row,
+          status: row.status === "failure" ? "failure" : "success",
+          createdAt: row.createdAt.toISOString(),
+        }));
+        if (rows.length < batchSize) break;
+      }
     },
   };
 }

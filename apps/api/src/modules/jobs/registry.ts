@@ -233,10 +233,11 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
       metadataKey: "cleanupExpiredLogs",
       payloadSchema: cleanupExpiredLogsPayloadSchema,
       defaultPayload: { dryRun: false },
-      execute(payload, { db, locale, settings, signal, registerTimeoutSummary }) {
+      execute(payload, { db, locale, settings, objectStorage, signal, registerTimeoutSummary }) {
         return executeExpiredLogsCleanup({
           db,
           settings,
+          objectStorage,
           locale,
           signal,
           payload,

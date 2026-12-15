@@ -46,11 +46,19 @@ export default {
     [PERMISSIONS.SYSTEM_FILE_UPLOAD]: "Upload managed files",
     [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]: "Download managed files",
     [PERMISSIONS.SYSTEM_FILE_DELETE]: "Delete standalone files",
+    [PERMISSIONS.SYSTEM_WEBHOOK_LIST]: "Webhooks",
+    [PERMISSIONS.SYSTEM_WEBHOOK_CREATE]: "Add webhook",
+    [PERMISSIONS.SYSTEM_WEBHOOK_UPDATE]: "Edit and rotate webhooks",
+    [PERMISSIONS.SYSTEM_WEBHOOK_DELETE]: "Delete webhook",
+    [PERMISSIONS.SYSTEM_WEBHOOK_TEST]: "Send test webhook event",
+    [PERMISSIONS.SYSTEM_WEBHOOK_REPLAY]: "Replay webhook delivery",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE]: "Edit attachment example records",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE]: "Delete attachment example records",
     [PERMISSIONS.LOG]: "Logs",
     [PERMISSIONS.LOG_AUDIT_LIST]: "Audit logs",
+    [PERMISSIONS.LOG_AUDIT_EXPORT]: "Export audit logs",
     [PERMISSIONS.LOG_LOGIN_LIST]: "Login logs",
+    [PERMISSIONS.LOG_LOGIN_EXPORT]: "Export login logs",
     [PERMISSIONS.MONITOR]: "System monitoring",
     [PERMISSIONS.MONITOR_ONLINE_LIST]: "Online users",
     [PERMISSIONS.MONITOR_ONLINE_REVOKE]: "Revoke session",
@@ -75,6 +83,7 @@ export default {
     "system:notice:": "Notices",
     "example:attachment:": "Attachment examples",
     "system:file:": "File storage",
+    "system:webhook:": "Webhooks",
     "system:export:": "Exports",
     "system:session:": "Session switching",
     "monitor:online:": "Online users",
@@ -134,6 +143,16 @@ export default {
       jobRetentionDays: {
         label: "Job Log retention days",
         description: "Enter a whole number from 0 to 3650. Use 0 to keep Job Logs indefinitely.",
+      },
+      logColdArchiveEnabled: {
+        label: "Cold archive logs before purge",
+        description:
+          "When enabled, scheduled log cleanup compresses and uploads expired Audit Logs and Login Logs to private object storage before deleting them.",
+      },
+      logColdArchivePrefix: {
+        label: "Log archive object prefix",
+        description:
+          "Private object storage prefix for compressed log archives (e.g. archives/logs).",
       },
       passwordRequireUppercase: {
         label: "Require an uppercase letter",

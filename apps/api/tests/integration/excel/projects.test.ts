@@ -116,7 +116,9 @@ describe.each(["import", "export", "both"] as const)("Project Excel routes (%s)"
           ]),
     ]);
     expect(doc.components.schemas.ExportJobItem.properties.bizType.enum).toEqual(
-      mode === "import" ? ["users"] : ["users", "projects"],
+      mode === "import"
+        ? ["users", "audit_logs", "login_logs"]
+        : ["users", "audit_logs", "login_logs", "projects"],
     );
     const expectedImport = mode === "export" ? 404 : 403;
     expect((await request(reader, upload + "/template")).status).toBe(expectedImport);

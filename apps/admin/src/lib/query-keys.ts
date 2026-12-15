@@ -111,6 +111,10 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/monitor/cache/keys"],
     ["get", "/api/monitor/cache/value"],
   ],
+  webhooks: [
+    ["get", "/api/webhooks"],
+    ["get", "/api/webhooks/deliveries"],
+  ],
 } as const satisfies Record<string, readonly AppQueryKey[]>;
 
 export function invalidateQueryScope(

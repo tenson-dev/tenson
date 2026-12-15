@@ -1,6 +1,8 @@
 export default {
   exportRetentionDaysRange: "エクスポートファイルの保持日数には 1～365 の整数を入力してください。",
   logRetentionDaysRange: "ログの保持日数には 0～3650 の整数を入力してください。",
+  logColdArchivePrefixFormat:
+    "アーカイブプレフィックスには英数字、/、_、- のみ使用でき、先頭スラッシュや「..」は指定できません。",
   passwordMinLengthRange: "8～64 の整数を入力してください",
   mfaRequiredRolesFormat:
     "カンマ区切りでロールコードを入力してください。各コードは英数字・アンダースコア・ハイフンのみで 2～64 文字にしてください。",

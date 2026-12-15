@@ -13,6 +13,8 @@ export default {
   createdAt: "创建于 {date}",
   expiresIn: "有效期：{countdown}",
   users: "用户列表",
+  audit_logs: "操作审计日志",
+  login_logs: "登录日志",
   exporting: "导出中...",
   exportFiltered: "导出筛选结果",
   exportSelected: "导出已选 {count, number} 条",

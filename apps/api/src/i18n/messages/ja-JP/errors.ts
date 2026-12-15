@@ -173,6 +173,15 @@ export default {
   revokeUserWithCurrentSession:
     "現在使用しているセッションを含むユーザーのセッションは強制終了できません。",
   auditLogNotFound: "監査ログが見つかりません。",
+  webhookNotFound: "Webhook 購読が見つかりません。",
+  webhookDeliveryNotFound: "Webhook 配信ログが見つかりません。",
+  webhookUrlInvalid:
+    "Webhook の送信先 URL は認証情報を含まない有効な HTTP または HTTPS アドレスである必要があります。",
+  webhookUrlBlocked:
+    "Webhook の送信先 URL がプライベート・ループバック・リンクローカルアドレスを指しているためブロックしました。",
+  webhookReplayInvalidStatus: "再送できるのは失敗またはデッドレター状態の配信ログのみです。",
+  webhookSubscriptionDisabled:
+    "この Webhook 購読は無効化されているため、テストイベントを送信できません。",
   cacheHandleInvalid: "キャッシュキーのハンドルが無効です。",
   cacheKeyNotAllowed: "対象キャッシュキーは管理対象の名前空間に含まれていません。",
   cacheNamespaceUnknown: "不明なキャッシュ名前空間です。",
