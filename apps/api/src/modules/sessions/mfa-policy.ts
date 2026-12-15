@@ -36,7 +36,7 @@ export async function evaluateMfaPolicy(
   return {
     policy,
     required: assignedRoles.some(
-      ({ status, code }) => status === "active" && requiredRoles.has(code),
+      ({ status, code }) => status === "active" && requiredRoles.has(code.toLowerCase()),
     ),
   };
 }

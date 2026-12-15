@@ -3,7 +3,7 @@ export default {
   logRetentionDaysRange: "ログの保持日数には 0～3650 の整数を入力してください。",
   passwordMinLengthRange: "8～64 の整数を入力してください",
   mfaRequiredRolesFormat:
-    "カンマ区切りでロールコードを入力してください。各コードは英字で始まり、2～64 文字にしてください。",
+    "カンマ区切りでロールコードを入力してください。各コードは英数字・アンダースコア・ハイフンのみで 2～64 文字にしてください。",
   mfaCodeFormat: "6 桁のコードを入力してください。",
   mfaRecoveryCodeFormat: "有効なリカバリーコードを入力してください。",
   mfaFactorNameRequired: "認証情報の名前を入力してください。",

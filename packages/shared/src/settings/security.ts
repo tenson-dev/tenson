@@ -96,9 +96,16 @@ export const mfaRequiredRolesSetting = defineSetting({
     .string()
     .trim()
     .max(500, mfaRequiredRolesMessage)
-    .regex(
-      /^(?:|[a-zA-Z][a-zA-Z0-9_-]{1,63}(?:\s*,\s*[a-zA-Z][a-zA-Z0-9_-]{1,63})*)$/,
-      mfaRequiredRolesMessage,
+    .regex(/^(?:|[a-zA-Z0-9_-]{2,64}(?:\s*,\s*[a-zA-Z0-9_-]{2,64})*)$/, mfaRequiredRolesMessage)
+    .transform((raw) =>
+      Array.from(
+        new Set(
+          raw
+            .split(",")
+            .map((code) => code.trim().toLowerCase())
+            .filter((code) => code.length > 0),
+        ),
+      ).join(","),
     ),
   defaultValue: "",
   labelKey: "settings.fields.mfaRequiredRoles.label",
@@ -109,7 +116,7 @@ export function parseMfaRequiredRoles(raw: string): Set<string> {
   return new Set(
     raw
       .split(",")
-      .map((code) => code.trim())
+      .map((code) => code.trim().toLowerCase())
       .filter((code) => code.length > 0),
   );
 }

@@ -72,4 +72,4 @@ pnpm --filter api db:reencrypt --batch-size 200 --max-batches 10
 pnpm --filter api db:reencrypt --batch-size 200 --after-id '<已提交的 afterId>'
 ```
 
-生产构建可在 API 镜像内运行 `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run`，沿用服务的数据库与密钥环境变量。CLI 扫描所有含密文的 **User**，包括已归档记录。每个批次提交后输出 `afterId`、`scanned`、`changed`、`unchanged` 和 `complete`。写入遇到解密错误时回滚该批，可修正配置后从上一次提交的 `afterId` 继续。成功后的重跑不会改写已更新的行。实际改写时，数据库会更新该行的 `updated_at`。
+生产构建可在 API 镜像内运行 `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run`，沿用服务的数据库与密钥环境变量。CLI 扫描所有含密文的 **User**（涵盖手机号与 MFA TOTP 密钥密文，包括已归档记录）。每个批次提交后输出 `afterId`、`scanned`、`changed`、`unchanged` 和 `complete`。写入遇到解密错误时回滚该批，可修正配置后从上一次提交的 `afterId` 继续。成功后的重跑不会改写已更新的行。实际改写时，数据库会更新该行的 `updated_at`。

@@ -39,6 +39,7 @@ export {
   FieldCryptoError,
   type FieldCryptoKeyRing,
   type FieldEncryptionContext,
+  isCurrentFieldCiphertext,
   MAX_BLIND_INDEX_BITS,
   MIN_BLIND_INDEX_BITS,
   parseLegacyEncryptionKeys,

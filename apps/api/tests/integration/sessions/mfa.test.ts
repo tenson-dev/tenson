@@ -1,15 +1,20 @@
-import { decryptField, schema } from "@workspace/db";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+import { createFieldCryptoKeyRing, decryptField, schema } from "@workspace/db";
 import { ERROR_CODES, PERMISSIONS, REALTIME_EVENT_TYPES } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createAppWithRuntime } from "../../../src/app";
 import { executeExpiredAuthRecordsCleanup } from "../../../src/modules/sessions/cleanup";
 import {
   type ApiTestHarness,
   createApiTestHarness,
   createTestSession,
   TEST_BASE_URL,
+  TEST_SECRET,
 } from "../../support/harness";
 import { createSoftwarePasskey } from "../../support/webauthn";
 
@@ -622,4 +627,366 @@ describe("Multi-factor authentication (TOTP, WebAuthn/Passkey, Recovery Codes, P
     });
     expect(cleanup.summary).toContain("MFA challenges deleted: 1");
   });
+
+  it("never stores no-store MFA credential responses in Redis idempotency cache", async () => {
+    await setMfaPolicy("optional");
+    await harness.createUser({
+      username: "mfa_idem_user",
+      email: "mfa_idem@example.com",
+      password: PASSWORD,
+      name: "Idem User",
+    });
+    const session = await harness.signIn("mfa_idem_user", PASSWORD);
+
+    // 1. TOTP setup with Idempotency-Key (mirrors Admin useApiAction)
+    const setupKey = "mfa-idem-totp-setup-1";
+    const setupRes = await session.json(
+      "/api/me/mfa/totp/setup",
+      "POST",
+      { currentPassword: PASSWORD },
+      { "Idempotency-Key": setupKey },
+    );
+    expect(setupRes.status).toBe(200);
+    expect(setupRes.headers.get("cache-control")).toBe("no-store");
+    const setupBody = (await setupRes.json()) as { secret: string };
+
+    // 2. TOTP verify (first-time recovery codes) with Idempotency-Key
+    const verifyKey = "mfa-idem-totp-verify-1";
+    const verifyRes = await session.json(
+      "/api/me/mfa/totp/verify",
+      "POST",
+      { code: generateTotpToken(setupBody.secret) },
+      { "Idempotency-Key": verifyKey },
+    );
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.headers.get("cache-control")).toBe("no-store");
+    const verifyBody = (await verifyRes.json()) as { recoveryCodes?: string[] };
+    expect(verifyBody.recoveryCodes?.length).toBe(10);
+
+    // 3. Recovery code regeneration with Idempotency-Key
+    const regenKey = "mfa-idem-regen-1";
+    const regenRes = await session.json(
+      "/api/me/mfa/recovery-codes/regenerate",
+      "POST",
+      { currentPassword: PASSWORD },
+      { "Idempotency-Key": regenKey },
+    );
+    expect(regenRes.status).toBe(200);
+    expect(regenRes.headers.get("cache-control")).toBe("no-store");
+    const regenBody = (await regenRes.json()) as { recoveryCodes: string[] };
+
+    // 4. First Passkey registration (when no TOTP) with Idempotency-Key
+    await harness.createUser({
+      username: "mfa_idem_passkey",
+      email: "mfa_idem_pk@example.com",
+      password: PASSWORD,
+      name: "Idem Passkey",
+    });
+    const pkSession = await harness.signIn("mfa_idem_passkey", PASSWORD);
+    const pkOptsRes = await pkSession.json(
+      "/api/me/mfa/webauthn/register/options",
+      "POST",
+      { currentPassword: PASSWORD },
+      { "Idempotency-Key": "mfa-idem-pk-opts-1" },
+    );
+    expect(pkOptsRes.status).toBe(200);
+    const pkOpts = (await pkOptsRes.json()) as {
+      challengeId: string;
+      options: { challenge: string };
+    };
+    const passkey = createSoftwarePasskey(RP_ID, TEST_BASE_URL);
+    const pkVerifyRes = await pkSession.json(
+      "/api/me/mfa/webauthn/register/verify",
+      "POST",
+      {
+        challengeId: pkOpts.challengeId,
+        name: "Laptop Key",
+        response: passkey.createRegistrationResponse(pkOpts.options.challenge),
+      },
+      { "Idempotency-Key": "mfa-idem-pk-verify-1" },
+    );
+    expect(pkVerifyRes.status).toBe(200);
+    expect(pkVerifyRes.headers.get("cache-control")).toBe("no-store");
+    const pkVerifyBody = (await pkVerifyRes.json()) as { recoveryCodes?: string[] };
+    expect(pkVerifyBody.recoveryCodes?.length).toBe(10);
+
+    // Inspect all Redis idempotency keys: zero credential plaintext may exist in Redis
+    const idemKeys = await harness.redis.keys("*idem*");
+    const values = idemKeys.length > 0 ? await harness.redis.mget(...idemKeys) : [];
+    const serialized = values.filter(Boolean).join("\n");
+    expect(serialized).not.toContain(setupBody.secret);
+    for (const code of [
+      ...(verifyBody.recoveryCodes ?? []),
+      ...regenBody.recoveryCodes,
+      ...(pkVerifyBody.recoveryCodes ?? []),
+    ]) {
+      expect(serialized).not.toContain(code);
+    }
+  });
+
+  it("invalidates pending MFA login challenges on self-password-change and admin password reset", async () => {
+    await setMfaPolicy("optional");
+    const user = await harness.createUser({
+      username: "mfa_pwd_inval",
+      email: "mfa_pwd_inval@example.com",
+      password: PASSWORD,
+      name: "Pwd Invalidate",
+    });
+    const activeSession = await harness.signIn("mfa_pwd_inval", PASSWORD);
+    const { secret } = (await (
+      await activeSession.json("/api/me/mfa/totp/setup", "POST", { currentPassword: PASSWORD })
+    ).json()) as { secret: string };
+    await activeSession.json("/api/me/mfa/totp/verify", "POST", {
+      code: generateTotpToken(secret),
+    });
+
+    // 1. Self password change invalidates pending MFA login challenge
+    const pendingClient1 = createTestSession(harness.app);
+    const signIn1 = pendingClient1.applyResponse(
+      await pendingClient1.json("/api/auth/sign-in", "POST", {
+        username: "mfa_pwd_inval",
+        password: PASSWORD,
+      }),
+    );
+    expect(signIn1.status).toBe(200);
+    expect(await signIn1.json()).toMatchObject({ mfaRequired: true });
+
+    const newPassword = "NewPassword123!";
+    const changeRes = await activeSession.json("/api/me/password", "POST", {
+      currentPassword: PASSWORD,
+      newPassword,
+      revokeOtherSessions: false,
+    });
+    expect(changeRes.status).toBe(200);
+
+    const staleVerify1 = await pendingClient1.json("/api/auth/mfa/verify", "POST", {
+      method: "totp",
+      code: generateTotpToken(secret),
+    });
+    expect(staleVerify1.status).toBe(401);
+
+    // 2. Admin password reset invalidates pending MFA login challenge
+    const pendingClient2 = createTestSession(harness.app);
+    const signIn2 = pendingClient2.applyResponse(
+      await pendingClient2.json("/api/auth/sign-in", "POST", {
+        username: "mfa_pwd_inval",
+        password: newPassword,
+      }),
+    );
+    expect(signIn2.status).toBe(200);
+    expect(await signIn2.json()).toMatchObject({ mfaRequired: true });
+
+    const admin = await signInAsAdmin();
+    const adminResetRes = await admin.json(`/api/users/${user.id}/reset-password`, "POST", {
+      newPassword: "ResetPassword123!",
+      mustChangePassword: false,
+    });
+    expect(adminResetRes.status).toBe(200);
+
+    const staleVerify2 = await pendingClient2.json("/api/auth/mfa/verify", "POST", {
+      method: "totp",
+      code: generateTotpToken(secret, 1),
+    });
+    expect(staleVerify2.status).toBe(401);
+  });
+
+  it("matches digit-leading and mixed-case Role codes in required_roles policy and enforces required_all", async () => {
+    const digitRole = await createRoleViaApi({
+      code: "01_Finance",
+      name: "01 Finance",
+      permissions: [],
+    });
+    await createUserWithRoles({
+      username: "mfa_digit_role_user",
+      email: "mfa_digit_role@example.com",
+      name: "Digit Role User",
+      roleIds: [digitRole.id],
+    });
+    await harness.createUser({
+      username: "mfa_no_role_user",
+      email: "mfa_no_role@example.com",
+      password: PASSWORD,
+      name: "No Role User",
+    });
+
+    // Save with uppercase & digit-leading role code -> should succeed and normalize to lowercase
+    const admin = await signInAsAdmin();
+    const saveRes = await admin.json("/api/settings/security", "PATCH", {
+      "sys.security.mfaPolicy": "required_roles",
+      "sys.security.mfaRequiredRoles": "01_FINANCE, 02_AUDIT",
+    });
+    expect(saveRes.status).toBe(200);
+
+    const settingsRes = await admin.request("/api/settings");
+    expect(settingsRes.status).toBe(200);
+    const settingsJson = (await settingsRes.json()) as {
+      groups: Array<{ id: string; items: Array<{ key: string; value: unknown }> }>;
+    };
+    const savedRoles = settingsJson.groups
+      .find((g) => g.id === "security")
+      ?.items.find((i) => i.key === "sys.security.mfaRequiredRoles")?.value;
+    expect(savedRoles).toBe("01_finance,02_audit");
+
+    const digitSession = await harness.signIn("mfa_digit_role_user", PASSWORD);
+    const digitMe = await digitSession.request("/api/me");
+    expect(digitMe.status).toBe(403);
+    expect(await digitMe.json()).toMatchObject({
+      code: ERROR_CODES.FORBIDDEN,
+      messageKey: "errors.mfaSetupRequired",
+    });
+    expect(await (await digitSession.request("/api/me/mfa")).json()).toMatchObject({
+      policy: "required_roles",
+      mfaRequired: true,
+      mfaEnabled: false,
+    });
+
+    // required_all forces even a User without any Roles into mfaSetupRequired
+    await setMfaPolicy("required_all");
+    const noRoleSession = await harness.signIn("mfa_no_role_user", PASSWORD);
+    const noRoleMe = await noRoleSession.request("/api/me");
+    expect(noRoleMe.status).toBe(403);
+    expect(await noRoleMe.json()).toMatchObject({
+      code: ERROR_CODES.FORBIDDEN,
+      messageKey: "errors.mfaSetupRequired",
+    });
+    expect(await (await noRoleSession.request("/api/me/mfa")).json()).toMatchObject({
+      policy: "required_all",
+      mfaRequired: true,
+      mfaEnabled: false,
+    });
+
+    // Reset policy back via DB (since required_all also requires MFA for admin without a factor)
+    await harness.db
+      .update(schema.sysConfigs)
+      .set({ configValue: "optional" })
+      .where(eq(schema.sysConfigs.configKey, "sys.security.mfaPolicy"));
+    await harness.redis.flushdb();
+  });
+
+  it("rotates TOTP secrets via db:reencrypt CLI so retiring the old key preserves TOTP login", async () => {
+    const AES_V1 = "11".repeat(32);
+    const AES_V2 = "22".repeat(32);
+    const INDEX_V1 = "33".repeat(32);
+    const INDEX_V2 = "44".repeat(32);
+
+    const rotHarness = await createApiTestHarness({
+      seed: true,
+      fieldCryptoKeyRing: createFieldCryptoKeyRing({
+        primaryVersion: "v1",
+        primaryKeyHex: AES_V1,
+        blindIndexVersion: "v1",
+        blindIndexKeyHex: INDEX_V1,
+      }),
+    });
+
+    try {
+      const user = await rotHarness.createUser({
+        username: "mfa_rotate_user",
+        email: "mfa_rotate@example.com",
+        password: PASSWORD,
+        name: "Rotate TOTP",
+      });
+      const session = await rotHarness.signIn("mfa_rotate_user", PASSWORD);
+      const { secret } = (await (
+        await session.json("/api/me/mfa/totp/setup", "POST", { currentPassword: PASSWORD })
+      ).json()) as { secret: string };
+      expect(
+        (await session.json("/api/me/mfa/totp/verify", "POST", { code: generateTotpToken(secret) }))
+          .status,
+      ).toBe(200);
+
+      const [beforeRow] = await rotHarness.db
+        .select({ secretEncrypted: schema.sysMfaTotp.secretEncrypted })
+        .from(schema.sysMfaTotp)
+        .where(eq(schema.sysMfaTotp.userId, user.id));
+      expect(beforeRow?.secretEncrypted.startsWith("v1:aad1:")).toBe(true);
+
+      const runReencrypt = async (...args: string[]) => {
+        const { stdout } = await promisify(execFile)(
+          process.execPath,
+          ["--import", "tsx", "src/scripts/reencrypt-fields.ts", ...args],
+          {
+            env: {
+              ...process.env,
+              NODE_ENV: "test",
+              DATABASE_URL: rotHarness.databaseUrl,
+              FIELD_ENCRYPTION_KEY: AES_V2,
+              FIELD_ENCRYPTION_KEY_VERSION: "v2",
+              FIELD_ENCRYPTION_LEGACY_KEYS: `v1:${AES_V1}`,
+              BLIND_INDEX_KEY: INDEX_V2,
+              BLIND_INDEX_KEY_VERSION: "v2",
+              BLIND_INDEX_BITS: "16",
+              BLIND_INDEX_SECONDARY_KEY: `v1:16:${INDEX_V1}`,
+              FIELD_CRYPTO_ALLOW_LEGACY_FORMATS: "true",
+            },
+          },
+        );
+        return stdout
+          .trim()
+          .split("\n")
+          .map(
+            (line) => JSON.parse(line) as { scanned: number; changed: number; complete: boolean },
+          );
+      };
+
+      // Dry-run detects unrotated TOTP ciphertext
+      const dryBefore = await runReencrypt("--dry-run");
+      expect(dryBefore.at(-1)).toMatchObject({ scanned: 1, changed: 1, complete: true });
+
+      // Real run re-encrypts TOTP secret under v2
+      const rotated = await runReencrypt();
+      expect(rotated.at(-1)).toMatchObject({ scanned: 1, changed: 1, complete: true });
+
+      const [afterRow] = await rotHarness.db
+        .select({ secretEncrypted: schema.sysMfaTotp.secretEncrypted })
+        .from(schema.sysMfaTotp)
+        .where(eq(schema.sysMfaTotp.userId, user.id));
+      expect(afterRow?.secretEncrypted.startsWith("v2:aad1:")).toBe(true);
+
+      // Post-rotation dry-run reports complete=true and changed=0
+      const dryAfter = await runReencrypt("--dry-run");
+      expect(dryAfter.at(-1)).toMatchObject({ scanned: 1, changed: 0, complete: true });
+
+      // Boot replica with v1 RETIRED (v2-only, allowLegacyFormats=false) -> TOTP login still succeeds
+      const retiredApp = createAppWithRuntime({
+        pool: rotHarness.pool,
+        db: rotHarness.db,
+        redis: rotHarness.redis,
+        authSecret: TEST_SECRET,
+        appUrl: TEST_BASE_URL,
+        trustedOrigins: [TEST_BASE_URL],
+        fieldCryptoKeyRing: createFieldCryptoKeyRing({
+          primaryVersion: "v2",
+          primaryKeyHex: AES_V2,
+          blindIndexVersion: "v2",
+          blindIndexKeyHex: INDEX_V2,
+          allowLegacyFormats: false,
+        }),
+      });
+      try {
+        const retiredClient = createTestSession(retiredApp.app);
+        const signInRes = retiredClient.applyResponse(
+          await retiredClient.json("/api/auth/sign-in", "POST", {
+            username: "mfa_rotate_user",
+            password: PASSWORD,
+          }),
+        );
+        expect(signInRes.status).toBe(200);
+        expect(await signInRes.json()).toMatchObject({ mfaRequired: true });
+
+        const verifyRes = retiredClient.applyResponse(
+          await retiredClient.json("/api/auth/mfa/verify", "POST", {
+            method: "totp",
+            code: generateTotpToken(secret, 1),
+          }),
+        );
+        expect(verifyRes.status).toBe(200);
+        expect((await retiredClient.request("/api/me")).status).toBe(200);
+      } finally {
+        await retiredApp.runtime.close();
+      }
+    } finally {
+      await rotHarness.dispose();
+    }
+  }, 60_000);
 });

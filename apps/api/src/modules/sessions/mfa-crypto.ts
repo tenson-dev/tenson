@@ -9,7 +9,12 @@ import {
   type AuthenticatorTransport,
   type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
-import { decryptField, encryptField, type FieldCryptoKeyRing } from "@workspace/db";
+import {
+  decryptField,
+  encryptField,
+  type FieldCryptoKeyRing,
+  isCurrentFieldCiphertext,
+} from "@workspace/db";
 import { Secret, TOTP } from "otpauth";
 
 import { hashToken } from "./store";
@@ -47,6 +52,17 @@ export function decryptTotpSecret(
   keyRing: FieldCryptoKeyRing,
 ): string {
   return decryptField(encrypted, keyRing, totpCryptoContext(userId));
+}
+
+export function refreshTotpSecret(
+  encrypted: string,
+  userId: string,
+  keyRing: FieldCryptoKeyRing,
+): string {
+  const plaintext = decryptTotpSecret(encrypted, userId, keyRing);
+  return isCurrentFieldCiphertext(encrypted, keyRing)
+    ? encrypted
+    : encryptTotpSecret(plaintext, userId, keyRing);
 }
 
 export function buildTotpUri(secret: string, accountName: string, issuer = TOTP_ISSUER): string {

@@ -1,6 +1,7 @@
 import { type Database, FieldCryptoError, type FieldCryptoKeyRing, schema } from "@workspace/db";
-import { and, asc, gt, isNotNull, sql } from "drizzle-orm";
+import { and, asc, gt, inArray, isNotNull, sql } from "drizzle-orm";
 
+import { findUsersWithEncryptedTotp, rotateTotpSecretsForUsers } from "../sessions/rotate-mfa";
 import { createUserPhoneField } from "./schema";
 
 export async function* rotateUserPhones(
@@ -16,39 +17,62 @@ export async function* rotateUserPhones(
 
   for (let batch = 1; batch <= options.maxBatches; batch++) {
     const result = await db.transaction(async (tx) => {
-      const query = tx
+      const [phoneCandidates, totpUserIds] = await Promise.all([
+        tx
+          .select({ id: users.id })
+          .from(users)
+          .where(
+            and(
+              isNotNull(users.phoneEncrypted),
+              afterId === undefined ? undefined : gt(users.id, afterId),
+            ),
+          )
+          .orderBy(asc(users.id))
+          .limit(options.batchSize),
+        findUsersWithEncryptedTotp(tx, afterId, options.batchSize),
+      ]);
+
+      const batchIds = Array.from(
+        new Set([...phoneCandidates.map((row) => row.id), ...totpUserIds]),
+      )
+        .toSorted()
+        .slice(0, options.batchSize);
+
+      if (batchIds.length === 0) {
+        return { count: 0, changed: 0, lastId: undefined };
+      }
+
+      const userQuery = tx
         .select({
           id: users.id,
-          encrypted: sql<string>`${users.phoneEncrypted}`,
-          hash: users.phoneHash,
+          phoneEncrypted: users.phoneEncrypted,
+          phoneHash: users.phoneHash,
         })
         .from(users)
-        .where(
-          and(
-            isNotNull(users.phoneEncrypted),
-            afterId === undefined ? undefined : gt(users.id, afterId),
-          ),
-        )
-        .orderBy(asc(users.id))
-        .limit(options.batchSize);
-      // Lock the whole batch until both columns are written. Skipping a lock would advance the
-      // cursor past an unprocessed User, and a concurrent profile change could otherwise be lost.
-      const rows = await (options.dryRun ? query : query.for("update"));
-      const changes = rows.flatMap(({ id, encrypted, hash }) => {
+        .where(inArray(users.id, batchIds))
+        .orderBy(asc(users.id));
+      const rows = await (options.dryRun ? userQuery : userQuery.for("update"));
+
+      const phoneChanges: Array<{ id: string; encrypted: string; hash: string }> = [];
+      const changedUserIds = new Set<string>();
+
+      for (const { id, phoneEncrypted, phoneHash } of rows) {
+        if (phoneEncrypted === null) continue;
         try {
-          const updated = phone.refresh(id, encrypted);
-          return encrypted === updated.encrypted && hash === updated.hash
-            ? []
-            : [{ id, ...updated }];
+          const updated = phone.refresh(id, phoneEncrypted);
+          if (phoneEncrypted !== updated.encrypted || phoneHash !== updated.hash) {
+            phoneChanges.push({ id, ...updated });
+            changedUserIds.add(id);
+          }
         } catch (error) {
           if (!(error instanceof FieldCryptoError)) throw error;
           throw new FieldCryptoError(`User ${id}: ${error.message}`);
         }
-      });
+      }
 
-      if (!options.dryRun && changes.length) {
+      if (!options.dryRun && phoneChanges.length > 0) {
         const values = sql.join(
-          changes.map(({ id, encrypted, hash }) => sql`(${id}, ${encrypted}, ${hash})`),
+          phoneChanges.map(({ id, encrypted, hash }) => sql`(${id}, ${encrypted}, ${hash})`),
           sql`, `,
         );
         await tx
@@ -58,7 +82,10 @@ export async function* rotateUserPhones(
           .where(sql`${users.id} = rotation.id`);
       }
 
-      return { count: rows.length, changed: changes.length, lastId: rows.at(-1)?.id };
+      const totpChangedIds = await rotateTotpSecretsForUsers(tx, batchIds, keyRing, options.dryRun);
+      for (const id of totpChangedIds) changedUserIds.add(id);
+
+      return { count: rows.length, changed: changedUserIds.size, lastId: rows.at(-1)?.id };
     });
 
     afterId = result.lastId ?? afterId;

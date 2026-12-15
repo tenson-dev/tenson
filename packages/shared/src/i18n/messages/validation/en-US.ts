@@ -3,7 +3,7 @@ export default {
   logRetentionDaysRange: "Log retention must be a whole number from 0 to 3650 days.",
   passwordMinLengthRange: "Enter a whole number from 8 to 64",
   mfaRequiredRolesFormat:
-    "Enter comma-separated role codes. Each code starts with a letter and has 2 to 64 characters.",
+    "Enter comma-separated role codes. Each code may contain letters, numbers, underscores, or hyphens and must have 2 to 64 characters.",
   mfaCodeFormat: "Enter the 6-digit code.",
   mfaRecoveryCodeFormat: "Enter a valid recovery code.",
   mfaFactorNameRequired: "Enter a name for this credential.",

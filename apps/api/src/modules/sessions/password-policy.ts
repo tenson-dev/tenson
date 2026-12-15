@@ -102,6 +102,7 @@ export async function writeChangedPassword(
   await tx
     .delete(schema.sysPasswordResetTokens)
     .where(eq(schema.sysPasswordResetTokens.userId, userId));
+  await tx.delete(schema.sysMfaChallenges).where(eq(schema.sysMfaChallenges.userId, userId));
   // Every credential change keeps the same bounded history, so raising the
   // configured reuse window can also protect passwords changed before that edit.
   await tx.insert(history).values({ userId, passwordHash: currentHash });

@@ -460,9 +460,6 @@ export function createSessionAuthentication(options: {
           passwordHash,
           mustChangePassword: false,
         });
-        await tx
-          .delete(schema.sysMfaChallenges)
-          .where(eq(schema.sysMfaChallenges.userId, used.userId));
         return deleteSessions(tx, sessionsRelatedTo(used.userId));
       });
       await recordCommittedAuditDiff({
