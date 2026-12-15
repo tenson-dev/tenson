@@ -176,6 +176,10 @@ test("附件按字段保存并可从文件管理追溯，只有成功保存才�
       });
       await expect(undo).toBeDisabled();
       await dialog.getByRole("button", { name: "取消", exact: true }).click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "放弃改动", exact: true })
+        .click();
       await expect(dialog).toBeHidden();
       await page.reload();
       await expect(heading).toBeVisible();
@@ -266,6 +270,11 @@ test("从表单调整补充材料顺序，取消时恢复，保存后按新顺�
     await field.getByRole("button", { name: "上移 B.txt" }).press("Enter");
     await expect(draft).toContainText([b.name, a.name]);
     await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "放弃改动", exact: true })
+      .click();
+    await expect(dialog).toBeHidden();
     await edit.click();
     await expect(draft).toContainText([a.name, b.name]);
     await field.getByRole("button", { name: "下移 A.txt" }).press("Space");

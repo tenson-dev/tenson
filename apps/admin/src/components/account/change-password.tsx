@@ -1,5 +1,14 @@
+import { LockPasswordIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Alert, AlertDescription } from "@workspace/ui/components/alert";
 import { Button } from "@workspace/ui/components/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card";
 import { useTranslations } from "use-intl";
 
 import { useApiAction } from "../../lib/api-action";
@@ -10,10 +19,12 @@ import { formValidation, useAdminForm } from "../admin-form";
 export function ChangePasswordPanel({
   readOnly,
   passwordMinLength,
+  hasPassword = true,
   onChanged,
 }: {
   readOnly: boolean;
   passwordMinLength: number;
+  hasPassword?: boolean;
   onChanged?: () => void | Promise<void>;
 }) {
   const t = useTranslations("account");
@@ -49,61 +60,77 @@ export function ChangePasswordPanel({
   });
 
   return (
-    <Card className="max-w-2xl">
-      <CardHeader>
-        <CardTitle>{t("updatePasswordTitle")}</CardTitle>
+    <Card>
+      <CardHeader className="flex flex-row items-start gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-foreground">
+          <HugeiconsIcon aria-hidden="true" className="size-4" icon={LockPasswordIcon} />
+        </div>
+        <div className="min-w-0 space-y-1">
+          <CardTitle>{t("updatePasswordTitle")}</CardTitle>
+          <CardDescription>{t("updatePasswordDescription")}</CardDescription>
+        </div>
       </CardHeader>
       <CardContent>
-        <form.AppForm>
-          <form.Form className="space-y-5" blocked={disabled} protectUnsaved>
-            <form.AppField name="currentPassword">
-              {(field) => (
-                <field.Password
-                  required
-                  autoComplete="current-password"
-                  disabled={disabled}
-                  id="current-password"
-                  label={t("currentPassword")}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="newPassword">
-              {(field) => (
-                <field.Password
-                  required
-                  description={auth("passwordRequirements", { min: passwordMinLength })}
-                  disabled={disabled}
-                  id="new-password"
-                  label={auth("newPassword")}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="confirmPassword">
-              {(field) => (
-                <field.Password
-                  required
-                  disabled={disabled}
-                  id="confirm-new-password"
-                  label={auth("confirmNewPassword")}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="revokeOtherSessions">
-              {(field) => (
-                <field.Switch
-                  id="revoke-other-devices"
-                  label={t("revokeOther")}
-                  description={t("staySignedIn")}
-                  disabled={disabled}
-                  fieldClassName="justify-between gap-4 rounded-xl border bg-muted/30 px-4 py-3"
-                />
-              )}
-            </form.AppField>
-            <Button disabled={disabled} type="submit">
-              {action.pending ? t("changing") : t("password")}
-            </Button>
-          </form.Form>
-        </form.AppForm>
+        {!hasPassword ? (
+          <Alert>
+            <AlertDescription>{t("ssoOnlyPasswordNotice")}</AlertDescription>
+          </Alert>
+        ) : (
+          <form.AppForm>
+            <form.Form className="space-y-5" blocked={disabled} protectUnsaved>
+              <form.AppField name="currentPassword">
+                {(field) => (
+                  <field.Password
+                    required
+                    autoComplete="current-password"
+                    disabled={disabled}
+                    id="current-password"
+                    label={t("currentPassword")}
+                  />
+                )}
+              </form.AppField>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <form.AppField name="newPassword">
+                  {(field) => (
+                    <field.Password
+                      required
+                      description={auth("passwordRequirements", { min: passwordMinLength })}
+                      disabled={disabled}
+                      id="new-password"
+                      label={auth("newPassword")}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="confirmPassword">
+                  {(field) => (
+                    <field.Password
+                      required
+                      disabled={disabled}
+                      id="confirm-new-password"
+                      label={auth("confirmNewPassword")}
+                    />
+                  )}
+                </form.AppField>
+              </div>
+              <form.AppField name="revokeOtherSessions">
+                {(field) => (
+                  <field.Switch
+                    id="revoke-other-devices"
+                    label={t("revokeOther")}
+                    description={t("staySignedIn")}
+                    disabled={disabled}
+                    fieldClassName="justify-between gap-4 rounded-xl border bg-muted/30 px-4 py-3"
+                  />
+                )}
+              </form.AppField>
+              <div className="flex justify-end pt-1">
+                <Button disabled={disabled} type="submit">
+                  {action.pending ? t("changing") : t("password")}
+                </Button>
+              </div>
+            </form.Form>
+          </form.AppForm>
+        )}
       </CardContent>
     </Card>
   );

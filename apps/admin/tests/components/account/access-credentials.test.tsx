@@ -62,6 +62,8 @@ describe("Access and sign-in settings", () => {
     renderSettings(<ApiKeysPanel />);
     expect(await screen.findByText("tak_qAYq4NxH…")).toBeTruthy();
     expect(screen.getByText("192.0.2.44")).toBeTruthy();
+    expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.getByText(en.permissions[PERMISSIONS.SYSTEM_USER_LIST])).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Revoke key" }));
     expect(calls.some(({ method }) => method === "DELETE")).toBe(false);
     const dialog = await screen.findByRole("alertdialog");
@@ -72,6 +74,60 @@ describe("Access and sign-in settings", () => {
       ).toEqual([`/api/me/api-keys/${item.id}`]),
     );
     expect(await screen.findByText("Revoked")).toBeTruthy();
+  });
+
+  it("creates an API key with preset expiration and searchable grouped permissions", async () => {
+    let createdBody: Record<string, unknown> | undefined;
+    server.use(
+      api.get("/api/me/api-keys", ({ response }) =>
+        response(200).json({
+          items: [],
+          grantablePermissions: [PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_ROLE_LIST],
+        }),
+      ),
+      api.post("/api/me/api-keys", async ({ request, response }) => {
+        createdBody = (await request.json()) as Record<string, unknown>;
+        return response(201).json({
+          id: "8d2ef5b0-bc42-4b8e-a0eb-45394d2e460b",
+          name: String(createdBody.name),
+          prefix: "tak_newkey12",
+          permissions: createdBody.permissions as string[],
+          createdAt: "2026-12-01T12:00:00.000Z",
+          expiresAt: String(createdBody.expiresAt),
+          lastUsedAt: null,
+          lastUsedIp: null,
+          revokedAt: null,
+          token: "tak_newkey12_secret_value",
+        });
+      }),
+    );
+
+    renderSettings(<ApiKeysPanel />);
+    const createTrigger = await screen.findByRole("button", { name: "Create key" });
+    await waitFor(() => expect((createTrigger as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(createTrigger);
+
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Key name/i), {
+      target: { value: "CI Deploy" },
+    });
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search permissions…" }), {
+      target: { value: "role" },
+    });
+    expect(
+      within(dialog).queryByLabelText(en.permissions[PERMISSIONS.SYSTEM_USER_LIST]),
+    ).toBeNull();
+    const roleCheckbox = within(dialog).getByLabelText(
+      en.permissions[PERMISSIONS.SYSTEM_ROLE_LIST],
+    );
+    fireEvent.click(roleCheckbox);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create key" }));
+
+    expect(await screen.findByText("tak_newkey12_secret_value")).toBeTruthy();
+    expect(createdBody?.name).toBe("CI Deploy");
+    expect(createdBody?.permissions).toEqual([PERMISSIONS.SYSTEM_ROLE_LIST]);
+    expect(typeof createdBody?.expiresAt).toBe("string");
   });
 
   it("disables unlinking the final enabled Identity Provider without a local password", async () => {
@@ -96,5 +152,6 @@ describe("Access and sign-in settings", () => {
     expect(await screen.findByText("Company Directory")).toBeTruthy();
     const unlink = screen.getByRole<HTMLButtonElement>("button", { name: "Unlink identity" });
     expect(unlink.disabled).toBe(true);
+    expect(screen.getByText(en.credentials.lastSignInMethodHint)).toBeTruthy();
   });
 });

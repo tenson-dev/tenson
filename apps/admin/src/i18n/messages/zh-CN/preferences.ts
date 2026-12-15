@@ -3,6 +3,7 @@ export default {
   language: "语言",
   timezone: "时区",
   title: "偏好设置",
+  description: "自定义界面显示语言与日期时间展示时区。",
   impersonationNotice: "模拟登录期间只能查看个人资料与安全设置。",
   localOnlyNotice: "偏好设置仅在当前浏览器生效。",
   automaticTimezone: "{timezone}（自动）",

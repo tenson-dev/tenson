@@ -78,6 +78,11 @@ describe("Standard library and test utilities", () => {
       "MSW",
     ],
     ["apps/admin/tests/components/system/files.test.tsx", 'vi.stubGlobal("fetch", mock)', "MSW"],
+    [
+      "apps/admin/tests/components/unsaved-changes.test.tsx",
+      'vi.stubGlobal("confirm", mock)',
+      "ConfirmDialog",
+    ],
     ["apps/admin/src/routes/example.tsx", 'formatDateTime(value).split(" ")', "formatDateTime"],
     [
       "apps/admin/src/routes/example.tsx",

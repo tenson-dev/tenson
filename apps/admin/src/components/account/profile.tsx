@@ -1,14 +1,20 @@
+import { User02Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "@tanstack/react-router";
 import { nameFieldSchema, optionalPhoneInputSchema } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
-import type { ReactNode } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
 import type { DashboardSession } from "../../lib/auth-bootstrap";
-import { useAdminDateTime } from "../../lib/date";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm } from "../admin-form";
 
@@ -16,15 +22,6 @@ const profileSchema = z.object({
   name: nameFieldSchema,
   phone: optionalPhoneInputSchema,
 });
-
-function IdentityValue({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="font-medium wrap-anywhere">{children}</dd>
-    </div>
-  );
-}
 
 function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnly: boolean }) {
   const t = useTranslations("account");
@@ -116,9 +113,11 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
           }
         >
           {(unchanged) => (
-            <Button disabled={disabled || unchanged} type="submit">
-              {action.pending ? t("saving") : t("saveProfile")}
-            </Button>
+            <div className="flex justify-end pt-1">
+              <Button disabled={disabled || unchanged} type="submit">
+                {action.pending ? t("saving") : t("saveProfile")}
+              </Button>
+            </div>
           )}
         </form.Subscribe>
       </form.Form>
@@ -133,39 +132,22 @@ export function ProfilePanel({
   profile: DashboardSession;
   readOnly: boolean;
 }) {
-  const formatDateTime = useAdminDateTime();
   const t = useTranslations("account");
-  const shell = useTranslations("shell");
+
   return (
-    <div className="grid max-w-5xl items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,0.7fr)]">
-      <Card>
-        <CardHeader>
+    <Card>
+      <CardHeader className="flex flex-row items-start gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-foreground">
+          <HugeiconsIcon aria-hidden="true" className="size-4" icon={User02Icon} />
+        </div>
+        <div className="min-w-0 space-y-1">
           <CardTitle>{t("profile")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ProfileForm profile={profile} readOnly={readOnly} />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("identity")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-            <IdentityValue label={t("loginUsername")}>{profile.username}</IdentityValue>
-            <IdentityValue label={t("email")}>{profile.email}</IdentityValue>
-            <IdentityValue label={t("department")}>
-              {profile.departmentName ?? t("unassigned")}
-            </IdentityValue>
-            <IdentityValue label={t("role")}>
-              {profile.roleNames.join(shell("roleSeparator")) || t("unassigned")}
-            </IdentityValue>
-            <IdentityValue label={t("createdAt")}>
-              {formatDateTime(profile.createdAt)}
-            </IdentityValue>
-          </dl>
-        </CardContent>
-      </Card>
-    </div>
+          <CardDescription>{t("profileDescription")}</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <ProfileForm profile={profile} readOnly={readOnly} />
+      </CardContent>
+    </Card>
   );
 }

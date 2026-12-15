@@ -12,7 +12,7 @@ import { useUiLocale } from "@workspace/ui/lib/locale";
 import { cn } from "@workspace/ui/lib/utils";
 import type { ReactNode } from "react";
 
-import { useUnsavedChanges } from "./unsaved-changes";
+import { useDiscardConfirmDialog, useUnsavedChanges } from "./unsaved-changes";
 
 export interface FormDialogProps extends UiLabelProps<"form"> {
   open: boolean;
@@ -53,52 +53,72 @@ export function FormDialog({
 }: FormDialogProps) {
   const currentLocale = useUiLocale(locale);
   const text = useUiLabels("form", { locale: currentLocale, labels });
+  const { confirmDiscard, dialog: discardDialog } = useDiscardConfirmDialog({
+    locale: currentLocale,
+    labels,
+  });
   useUnsavedChanges(() => open && isDirty());
   const changeOpen = (nextOpen: boolean) => {
-    if (!nextOpen && (pending || (isDirty() && !window.confirm(text.discardChanges)))) return;
-    onOpenChange(nextOpen);
+    if (nextOpen) {
+      onOpenChange(true);
+      return;
+    }
+    if (pending) return;
+    if (!isDirty()) {
+      onOpenChange(false);
+      return;
+    }
+    void confirmDiscard().then((confirmed) => {
+      if (confirmed) onOpenChange(false);
+    });
   };
 
   return (
-    <Dialog onOpenChange={changeOpen} open={open}>
-      <DialogContent
-        locale={currentLocale}
-        className={cn("flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-lg", contentClassName)}
-      >
-        <DialogHeader className="shrink-0 pr-8">
-          <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription>{description}</DialogDescription> : null}
-        </DialogHeader>
-
-        <form
-          className="flex min-h-0 flex-1 flex-col"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (pending || submitDisabled) return;
-            void onSubmit();
-          }}
+    <>
+      <Dialog onOpenChange={changeOpen} open={open}>
+        <DialogContent
+          locale={currentLocale}
+          className={cn(
+            "flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-lg",
+            contentClassName,
+          )}
         >
-          <div className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 py-0.5">
-            {children}
-          </div>
+          <DialogHeader className="shrink-0 pr-8">
+            <DialogTitle>{title}</DialogTitle>
+            {description ? <DialogDescription>{description}</DialogDescription> : null}
+          </DialogHeader>
 
-          <DialogFooter className="shrink-0 pt-4">
-            <Button
-              disabled={pending}
-              onClick={() => changeOpen(false)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {cancelLabel ?? text.cancel}
-            </Button>
-            <Button disabled={pending || submitDisabled} size="sm" type="submit">
-              {pending ? (submitPendingLabel ?? text.saving) : submitLabel}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          <form
+            className="flex min-h-0 flex-1 flex-col"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (pending || submitDisabled) return;
+              void onSubmit();
+            }}
+          >
+            <div className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 py-0.5">
+              {children}
+            </div>
+
+            <DialogFooter className="shrink-0 pt-4">
+              <Button
+                disabled={pending}
+                onClick={() => changeOpen(false)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {cancelLabel ?? text.cancel}
+              </Button>
+              <Button disabled={pending || submitDisabled} size="sm" type="submit">
+                {pending ? (submitPendingLabel ?? text.saving) : submitLabel}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      {discardDialog}
+    </>
   );
 }

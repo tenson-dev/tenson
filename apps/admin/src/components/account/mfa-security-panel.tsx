@@ -1,11 +1,21 @@
 import {
+  Add01Icon,
+  Copy01Icon,
+  Delete02Icon,
+  Key01Icon,
+  PencilEdit02Icon,
+  ShieldKeyIcon,
+  SmartPhone01Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
   startRegistration,
   type PublicKeyCredentialCreationOptionsJSON,
 } from "@simplewebauthn/browser";
 import { useQuery } from "@tanstack/react-query";
 import type { ApiComponents } from "@workspace/api-client";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Alert, AlertDescription } from "@workspace/ui/components/alert";
-import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import {
   Card,
@@ -22,8 +32,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
+import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toast } from "@workspace/ui/components/toast";
 import QRCode from "qrcode";
 import { useState } from "react";
@@ -34,11 +45,12 @@ import { useApiAction } from "../../lib/api-action";
 import { useAdminDateTime } from "../../lib/date";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { QueryErrorAlert } from "../query-error-alert";
-import { SsoReauthentication, useIdentityAccount } from "./external-identities";
+import { useIdentityAccount } from "./external-identities";
+import { StepUpAuthDialog } from "./step-up-auth-dialog";
 
 type PasskeyItem = ApiComponents["schemas"]["MfaPasskeyItem"];
 
-type PasswordModalState =
+type StepUpModalState =
   | { kind: "totp-setup" }
   | { kind: "totp-disable" }
   | { kind: "passkey-register" }
@@ -60,9 +72,9 @@ export function MfaSecurityPanel({
   onEnrolled?: () => void | Promise<void>;
 }) {
   const t = useTranslations("account");
+  const credentials = useTranslations("credentials");
   const formatDateTime = useAdminDateTime();
   const action = useApiAction();
-  const credentials = useTranslations("credentials");
   const identityQuery = useIdentityAccount(!readOnly);
 
   const statusQuery = useQuery({
@@ -70,8 +82,7 @@ export function MfaSecurityPanel({
     enabled: !readOnly,
   });
 
-  const [passwordModal, setPasswordModal] = useState<PasswordModalState>(null);
-  const [currentPassword, setCurrentPassword] = useState("");
+  const [stepUpModal, setStepUpModal] = useState<StepUpModalState>(null);
   const [passkeyName, setPasskeyName] = useState("");
   const [pendingTotp, setPendingTotp] = useState<PendingTotpSetup | null>(null);
   const [totpCode, setTotpCode] = useState("");
@@ -82,14 +93,32 @@ export function MfaSecurityPanel({
 
   if (readOnly) {
     return (
-      <Alert className="max-w-2xl">
+      <Alert>
         <AlertDescription>{t("mfaImpersonationBlocked")}</AlertDescription>
       </Alert>
     );
   }
 
   if (statusQuery.isPending || identityQuery.isPending) {
-    return <p className="text-sm text-muted-foreground">{t("mfaLoading")}</p>;
+    return (
+      <div className="space-y-5" aria-busy="true" aria-label={t("mfaLoading")}>
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-4 w-72" />
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-5 w-44" />
+            <Skeleton className="h-4 w-64" />
+          </CardHeader>
+          <CardContent>
+            <Skeleton className="h-12 w-full rounded-lg" />
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   if (statusQuery.isError || identityQuery.isError) {
@@ -106,12 +135,10 @@ export function MfaSecurityPanel({
 
   const status = statusQuery.data;
   const identity = identityQuery.data;
-  const hasPassword = identity.hasPassword;
 
-  const openPasswordModal = (next: PasswordModalState) => {
-    setPasswordModal(next);
-    setCurrentPassword("");
+  const openStepUpModal = (next: StepUpModalState) => {
     setPasskeyName("");
+    setStepUpModal(next);
   };
 
   const copyText = async (text: string) => {
@@ -128,10 +155,9 @@ export function MfaSecurityPanel({
     await onEnrolled?.();
   };
 
-  const handlePasswordConfirmed = async () => {
-    if (!passwordModal || (hasPassword && !currentPassword)) return;
-    const confirmation = hasPassword ? { currentPassword } : {};
-    const modal = passwordModal;
+  const handleStepUpConfirmed = async (confirmation: { currentPassword?: string }) => {
+    const modal = stepUpModal;
+    if (!modal) return;
 
     if (modal.kind === "totp-setup") {
       await action.run((api) => api.POST("/api/me/mfa/totp/setup", { body: confirmation }), {
@@ -142,8 +168,7 @@ export function MfaSecurityPanel({
             width: 192,
             margin: 2,
           }).catch(() => null);
-          setPasswordModal(null);
-          setCurrentPassword("");
+          setStepUpModal(null);
           setPendingTotp({ secret: setup.secret, otpauthUri: setup.otpauthUri, qrDataUrl });
           setTotpCode("");
         },
@@ -156,7 +181,7 @@ export function MfaSecurityPanel({
         fallbackError: t("mfaTotpDisableFailed"),
         successMessage: t("mfaTotpDisabledToast"),
         invalidateKeys: INVALIDATE_SCOPES.meMfa,
-        onSuccess: () => setPasswordModal(null),
+        onSuccess: () => setStepUpModal(null),
       });
       return;
     }
@@ -201,7 +226,7 @@ export function MfaSecurityPanel({
           successMessage: t("mfaPasskeyRegisteredToast"),
           invalidateKeys: INVALIDATE_SCOPES.meMfa,
           onSuccess: async (verified) => {
-            setPasswordModal(null);
+            setStepUpModal(null);
             await handleFactorEnrolled(verified?.recoveryCodes ?? null);
           },
         },
@@ -220,7 +245,7 @@ export function MfaSecurityPanel({
           fallbackError: t("mfaPasskeyDeleteFailed"),
           successMessage: t("mfaPasskeyDeletedToast"),
           invalidateKeys: INVALIDATE_SCOPES.meMfa,
-          onSuccess: () => setPasswordModal(null),
+          onSuccess: () => setStepUpModal(null),
         },
       );
       return;
@@ -234,7 +259,7 @@ export function MfaSecurityPanel({
           successMessage: t("mfaRecoveryRegeneratedToast"),
           invalidateKeys: INVALIDATE_SCOPES.meMfa,
           onSuccess: (regenerated) => {
-            setPasswordModal(null);
+            setStepUpModal(null);
             if (regenerated) setRevealedCodes(regenerated.recoveryCodes);
           },
         },
@@ -277,8 +302,58 @@ export function MfaSecurityPanel({
 
   const policyDisabled = status.policy === "off";
 
+  const stepUpCopy = (() => {
+    const fallbackPrompt = identity.hasPassword
+      ? t("mfaPasswordConfirmPrompt")
+      : credentials("confirmIdentityChange");
+    switch (stepUpModal?.kind) {
+      case "totp-setup":
+        return {
+          title: t("mfaSetupTotp"),
+          description: fallbackPrompt,
+          confirmLabel: t("mfaConfirmAction"),
+          destructive: false,
+        };
+      case "totp-disable":
+        return {
+          title: t("mfaDisableTotp"),
+          description: t("mfaDisableTotpPrompt"),
+          confirmLabel: t("mfaDisableTotp"),
+          destructive: true,
+        };
+      case "passkey-register":
+        return {
+          title: t("mfaAddPasskey"),
+          description: fallbackPrompt,
+          confirmLabel: t("mfaConfirmAction"),
+          destructive: false,
+        };
+      case "passkey-delete":
+        return {
+          title: t("mfaPasskeyDelete"),
+          description: t("mfaDeletePasskeyPrompt", { name: stepUpModal.passkey.name }),
+          confirmLabel: t("mfaPasskeyDelete"),
+          destructive: true,
+        };
+      case "recovery-regenerate":
+        return {
+          title: t("mfaRecoveryRegenerate"),
+          description: t("mfaRegenerateRecoveryPrompt"),
+          confirmLabel: t("mfaRecoveryRegenerate"),
+          destructive: false,
+        };
+      default:
+        return {
+          title: t("mfa"),
+          description: fallbackPrompt,
+          confirmLabel: t("mfaConfirmAction"),
+          destructive: false,
+        };
+    }
+  })();
+
   return (
-    <div className="max-w-2xl space-y-5">
+    <div className="space-y-5">
       {policyDisabled ? (
         <Alert>
           <AlertDescription>{t("mfaDisabledByPolicy")}</AlertDescription>
@@ -286,27 +361,33 @@ export function MfaSecurityPanel({
       ) : null}
 
       {status.mfaRequired && !status.mfaEnabled ? (
-        <Alert>
+        <Alert variant="destructive">
           <AlertDescription>{t("mfaRequiredBanner")}</AlertDescription>
         </Alert>
       ) : null}
 
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <CardTitle>{t("mfaTotpTitle")}</CardTitle>
-              <Badge variant={status.totp.enabled ? "default" : "outline"}>
-                {status.totp.enabled ? t("mfaEnabled") : t("mfaNotEnabled")}
-              </Badge>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-foreground">
+              <HugeiconsIcon aria-hidden="true" className="size-4" icon={SmartPhone01Icon} />
             </div>
-            <CardDescription>{t("mfaTotpDescription")}</CardDescription>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle>{t("mfaTotpTitle")}</CardTitle>
+                <DictBadge variant={status.totp.enabled ? "success" : "secondary"}>
+                  {status.totp.enabled ? t("mfaEnabled") : t("mfaNotEnabled")}
+                </DictBadge>
+              </div>
+              <CardDescription>{t("mfaTotpDescription")}</CardDescription>
+            </div>
           </div>
           {!policyDisabled && !pendingTotp ? (
             status.totp.enabled ? (
               <Button
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                 disabled={action.pending}
-                onClick={() => openPasswordModal({ kind: "totp-disable" })}
+                onClick={() => openStepUpModal({ kind: "totp-disable" })}
                 size="sm"
                 type="button"
                 variant="outline"
@@ -316,7 +397,7 @@ export function MfaSecurityPanel({
             ) : (
               <Button
                 disabled={action.pending}
-                onClick={() => openPasswordModal({ kind: "totp-setup" })}
+                onClick={() => openStepUpModal({ kind: "totp-setup" })}
                 size="sm"
                 type="button"
               >
@@ -327,94 +408,122 @@ export function MfaSecurityPanel({
         </CardHeader>
 
         {pendingTotp ? (
-          <CardContent className="space-y-4 border-t pt-4">
-            <p className="text-sm text-muted-foreground">{t("mfaScanQrHint")}</p>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-              {pendingTotp.qrDataUrl ? (
-                <img
-                  alt={t("mfaTotpTitle")}
-                  className="size-48 rounded-lg border bg-white p-2"
-                  src={pendingTotp.qrDataUrl}
-                />
-              ) : null}
-              <div className="space-y-2">
-                <Label>{t("mfaManualSecret")}</Label>
-                <div className="flex items-center gap-2">
-                  <code className="rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs break-all">
-                    {pendingTotp.secret}
-                  </code>
-                  <Button
-                    onClick={() => void copyText(pendingTotp.secret)}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    {t("mfaCopySecret")}
-                  </Button>
+          <CardContent className="space-y-5 border-t pt-5">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5 text-sm font-medium">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                  1
+                </span>
+                <span>{t("mfaTotpStep1")}</span>
+              </div>
+              <p className="ps-7 text-xs text-muted-foreground">{t("mfaScanQrHint")}</p>
+              <div className="flex flex-col gap-4 ps-7 sm:flex-row sm:items-center">
+                {pendingTotp.qrDataUrl ? (
+                  <img
+                    alt={t("mfaTotpTitle")}
+                    className="size-44 shrink-0 rounded-xl border bg-white p-2 shadow-xs"
+                    src={pendingTotp.qrDataUrl}
+                  />
+                ) : null}
+                <div className="min-w-0 space-y-2">
+                  <FieldLabel>{t("mfaManualSecret")}</FieldLabel>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <code className="rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs break-all select-all">
+                      {pendingTotp.secret}
+                    </code>
+                    <Button
+                      onClick={() => void copyText(pendingTotp.secret)}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={Copy01Icon} />
+                      {t("mfaCopySecret")}
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <form
-              className="flex flex-wrap items-end gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void handleVerifyTotp();
-              }}
-            >
-              <div className="space-y-1.5">
-                <Label htmlFor="mfa-setup-totp-code">{t("mfaVerifyCodeLabel")}</Label>
-                <Input
-                  autoComplete="one-time-code"
-                  disabled={action.pending}
-                  id="mfa-setup-totp-code"
-                  inputMode="numeric"
-                  maxLength={12}
-                  onChange={(event) => setTotpCode(event.target.value)}
-                  placeholder={t("mfaVerifyCodePlaceholder")}
-                  required
-                  value={totpCode}
-                />
+            <div className="space-y-3 border-t pt-4">
+              <div className="flex items-center gap-2.5 text-sm font-medium">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                  2
+                </span>
+                <span>{t("mfaTotpStep2")}</span>
               </div>
-              <Button disabled={action.pending || totpCode.trim().length < 6} type="submit">
-                {action.pending ? t("mfaWorking") : t("mfaVerifyAndEnable")}
-              </Button>
-              <Button
-                disabled={action.pending}
-                onClick={() => {
-                  setPendingTotp(null);
-                  setTotpCode("");
+              <form
+                className="flex flex-wrap items-end gap-3 ps-7"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void handleVerifyTotp();
                 }}
-                type="button"
-                variant="ghost"
               >
-                {t("mfaCancelSetup")}
-              </Button>
-            </form>
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="mfa-setup-totp-code" required>
+                    {t("mfaVerifyCodeLabel")}
+                  </FieldLabel>
+                  <Input
+                    autoComplete="one-time-code"
+                    className="w-48 font-mono tracking-widest"
+                    disabled={action.pending}
+                    id="mfa-setup-totp-code"
+                    inputMode="numeric"
+                    maxLength={12}
+                    onChange={(event) => setTotpCode(event.target.value)}
+                    placeholder={t("mfaVerifyCodePlaceholder")}
+                    required
+                    value={totpCode}
+                  />
+                </div>
+                <Button disabled={action.pending || totpCode.trim().length < 6} type="submit">
+                  {action.pending ? t("mfaWorking") : t("mfaVerifyAndEnable")}
+                </Button>
+                <Button
+                  disabled={action.pending}
+                  onClick={() => {
+                    setPendingTotp(null);
+                    setTotpCode("");
+                  }}
+                  type="button"
+                  variant="ghost"
+                >
+                  {t("mfaCancelSetup")}
+                </Button>
+              </form>
+            </div>
           </CardContent>
         ) : null}
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-4">
-          <div className="space-y-1">
-            <CardTitle>{t("mfaPasskeysTitle")}</CardTitle>
-            <CardDescription>{t("mfaPasskeysDescription")}</CardDescription>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-foreground">
+              <HugeiconsIcon aria-hidden="true" className="size-4" icon={Key01Icon} />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <CardTitle>{t("mfaPasskeysTitle")}</CardTitle>
+              <CardDescription>{t("mfaPasskeysDescription")}</CardDescription>
+            </div>
           </div>
           {!policyDisabled ? (
             <Button
               disabled={action.pending}
-              onClick={() => openPasswordModal({ kind: "passkey-register" })}
+              onClick={() => openStepUpModal({ kind: "passkey-register" })}
               size="sm"
               type="button"
             >
+              <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={Add01Icon} />
               {t("mfaAddPasskey")}
             </Button>
           ) : null}
         </CardHeader>
         <CardContent>
           {status.passkeys.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("mfaPasskeyEmpty")}</p>
+            <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+              {t("mfaPasskeyEmpty")}
+            </div>
           ) : (
             <ul className="divide-y rounded-lg border">
               {status.passkeys.map((passkey) => (
@@ -422,15 +531,15 @@ export function MfaSecurityPanel({
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                   key={passkey.id}
                 >
-                  <div className="space-y-0.5">
-                    <div className="font-medium">{passkey.name}</div>
-                    <div className="text-xs text-muted-foreground">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="font-medium wrap-anywhere">{passkey.name}</div>
+                    <div className="text-xs text-muted-foreground tabular-nums">
                       {passkey.lastUsedAt
                         ? t("mfaPasskeyLastUsed", { date: formatDateTime(passkey.lastUsedAt) })
                         : t("mfaPasskeyNeverUsed")}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <Button
                       disabled={action.pending}
                       onClick={() => {
@@ -441,15 +550,22 @@ export function MfaSecurityPanel({
                       type="button"
                       variant="ghost"
                     >
+                      <HugeiconsIcon
+                        aria-hidden="true"
+                        className="size-3.5"
+                        icon={PencilEdit02Icon}
+                      />
                       {t("mfaPasskeyRename")}
                     </Button>
                     <Button
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                       disabled={action.pending}
-                      onClick={() => openPasswordModal({ kind: "passkey-delete", passkey })}
+                      onClick={() => openStepUpModal({ kind: "passkey-delete", passkey })}
                       size="sm"
                       type="button"
                       variant="ghost"
                     >
+                      <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={Delete02Icon} />
                       {t("mfaPasskeyDelete")}
                     </Button>
                   </div>
@@ -462,14 +578,19 @@ export function MfaSecurityPanel({
 
       {status.mfaEnabled ? (
         <Card>
-          <CardHeader className="flex flex-row items-start justify-between gap-4">
-            <div className="space-y-1">
-              <CardTitle>{t("mfaRecoveryTitle")}</CardTitle>
-              <CardDescription>{t("mfaRecoveryDescription")}</CardDescription>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-foreground">
+                <HugeiconsIcon aria-hidden="true" className="size-4" icon={ShieldKeyIcon} />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <CardTitle>{t("mfaRecoveryTitle")}</CardTitle>
+                <CardDescription>{t("mfaRecoveryDescription")}</CardDescription>
+              </div>
             </div>
             <Button
               disabled={action.pending}
-              onClick={() => openPasswordModal({ kind: "recovery-regenerate" })}
+              onClick={() => openStepUpModal({ kind: "recovery-regenerate" })}
               size="sm"
               type="button"
               variant="outline"
@@ -478,85 +599,50 @@ export function MfaSecurityPanel({
             </Button>
           </CardHeader>
           <CardContent>
-            <p className="text-sm font-medium">
-              {t("mfaRecoveryRemaining", { count: status.recoveryCodesRemaining })}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-4 py-3">
+              <span className="text-sm font-medium tabular-nums">
+                {t("mfaRecoveryRemaining", { count: status.recoveryCodesRemaining })}
+              </span>
+              <DictBadge variant={status.recoveryCodesRemaining <= 2 ? "warning" : "success"}>
+                {status.recoveryCodesRemaining}
+              </DictBadge>
+            </div>
           </CardContent>
         </Card>
       ) : null}
 
-      <Dialog
-        open={passwordModal !== null}
-        onOpenChange={(open) => !open && setPasswordModal(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("mfa")}</DialogTitle>
-            <DialogDescription>
-              {hasPassword ? t("mfaPasswordConfirmPrompt") : credentials("confirmIdentityChange")}
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void handlePasswordConfirmed();
-            }}
-          >
-            {passwordModal?.kind === "passkey-register" ? (
-              <div className="space-y-1.5">
-                <Label htmlFor="mfa-passkey-name">{t("mfaPasskeyNameLabel")}</Label>
-                <Input
-                  disabled={action.pending}
-                  id="mfa-passkey-name"
-                  maxLength={80}
-                  onChange={(event) => setPasskeyName(event.target.value)}
-                  placeholder={t("mfaPasskeyNamePlaceholder")}
-                  required
-                  value={passkeyName}
-                />
-              </div>
-            ) : null}
-            {hasPassword ? (
-              <div className="space-y-1.5">
-                <Label htmlFor="mfa-confirm-password">{t("currentPassword")}</Label>
-                <Input
-                  autoComplete="current-password"
-                  disabled={action.pending}
-                  id="mfa-confirm-password"
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                  placeholder={t("mfaCurrentPasswordRequired")}
-                  required
-                  type="password"
-                  value={currentPassword}
-                />
-              </div>
-            ) : (
-              <SsoReauthentication account={identity} fromSetup={Boolean(onEnrolled)} />
-            )}
-            <DialogFooter>
-              <Button
+      <StepUpAuthDialog
+        open={stepUpModal !== null}
+        onOpenChange={(open) => !open && setStepUpModal(null)}
+        title={stepUpCopy.title}
+        description={stepUpCopy.description}
+        confirmLabel={stepUpCopy.confirmLabel}
+        cancelLabel={t("mfaCancelSetup")}
+        destructive={stepUpCopy.destructive}
+        pending={action.pending}
+        confirmDisabled={stepUpModal?.kind === "passkey-register" && !passkeyName.trim()}
+        account={identity}
+        fromSetup={Boolean(onEnrolled)}
+        extraFields={
+          stepUpModal?.kind === "passkey-register" ? (
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="mfa-passkey-name" required>
+                {t("mfaPasskeyNameLabel")}
+              </FieldLabel>
+              <Input
                 disabled={action.pending}
-                onClick={() => setPasswordModal(null)}
-                type="button"
-                variant="outline"
-              >
-                {t("mfaCancelSetup")}
-              </Button>
-              <Button
-                disabled={
-                  action.pending ||
-                  (hasPassword ? !currentPassword : !identity.recentSso) ||
-                  (passwordModal?.kind === "passkey-register" && !passkeyName.trim())
-                }
-                type="submit"
-              >
-                {action.pending ? t("mfaWorking") : t("mfaConfirmAction")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+                id="mfa-passkey-name"
+                maxLength={80}
+                onChange={(event) => setPasskeyName(event.target.value)}
+                placeholder={t("mfaPasskeyNamePlaceholder")}
+                required
+                value={passkeyName}
+              />
+            </div>
+          ) : null
+        }
+        onConfirm={handleStepUpConfirmed}
+      />
 
       <Dialog open={renameTarget !== null} onOpenChange={(open) => !open && setRenameTarget(null)}>
         <DialogContent>
@@ -571,7 +657,9 @@ export function MfaSecurityPanel({
             }}
           >
             <div className="space-y-1.5">
-              <Label htmlFor="mfa-rename-passkey">{t("mfaPasskeyNameLabel")}</Label>
+              <FieldLabel htmlFor="mfa-rename-passkey" required>
+                {t("mfaPasskeyNameLabel")}
+              </FieldLabel>
               <Input
                 disabled={action.pending}
                 id="mfa-rename-passkey"
@@ -616,9 +704,9 @@ export function MfaSecurityPanel({
             <DialogDescription>{t("mfaRecoveryOnceNotice")}</DialogDescription>
           </DialogHeader>
           {revealedCodes ? (
-            <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/30 p-3 font-mono text-sm">
+            <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/30 p-3.5 font-mono text-sm">
               {revealedCodes.map((code) => (
-                <div className="text-center" key={code}>
+                <div className="rounded bg-background/80 py-1 text-center select-all" key={code}>
                   {code}
                 </div>
               ))}
@@ -631,6 +719,7 @@ export function MfaSecurityPanel({
                 type="button"
                 variant="outline"
               >
+                <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={Copy01Icon} />
                 {t("mfaCopyAllCodes")}
               </Button>
             ) : null}

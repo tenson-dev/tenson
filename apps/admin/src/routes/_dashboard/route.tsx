@@ -318,7 +318,7 @@ function DashboardShell() {
   const visibleMenus = useMemo(() => filterMenuTree(menuTree, authz), [authz, menuTree]);
 
   const handleSignOut = async () => {
-    if (!confirmLeave()) return;
+    if (!(await confirmLeave())) return;
     await signOutAction.run((api) => api.POST("/api/auth/sign-out"), {
       fallbackError: t("signOutFailed"),
       networkError: t("signOutFailed"),
@@ -331,7 +331,7 @@ function DashboardShell() {
   };
 
   const handleStopImpersonating = async () => {
-    if (!confirmLeave()) return;
+    if (!(await confirmLeave())) return;
     await stopImpersonationAction.run((api) => api.POST("/api/sessions/stop-impersonating"), {
       fallbackError: t("stopImpersonationFailed"),
       successMessage: t("stoppedImpersonation"),

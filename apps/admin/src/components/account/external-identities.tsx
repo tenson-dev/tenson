@@ -1,16 +1,16 @@
+import { Add01Icon, LinkSquare01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { FieldLabel } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card";
+import { Skeleton } from "@workspace/ui/components/skeleton";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -18,54 +18,12 @@ import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { QueryErrorAlert } from "../query-error-alert";
+import { SsoReauthentication, StepUpAuthDialog } from "./step-up-auth-dialog";
 
-type IdentityAccount = ApiComponents["schemas"]["AccountIdentities"];
+export { SsoReauthentication };
 
 export function useIdentityAccount(enabled: boolean) {
   return useQuery({ ...$api.queryOptions("get", "/api/me/identities"), enabled });
-}
-
-export function SsoReauthentication({
-  account,
-  fromSetup,
-}: {
-  account: IdentityAccount;
-  fromSetup: boolean;
-}) {
-  const t = useTranslations("credentials");
-  const action = useApiAction();
-  const providers = account.providers.filter(({ id }) =>
-    account.identities.some((identity) => identity.provider === id && identity.enabled),
-  );
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {providers.map(({ id, name }) => (
-        <Button
-          key={id}
-          type="button"
-          variant="outline"
-          disabled={action.pending}
-          onClick={() =>
-            void action.run(
-              (api) =>
-                api.POST("/api/me/identities/{provider}/reauthenticate", {
-                  params: { path: { provider: id } },
-                  body: { fromSetup },
-                }),
-              {
-                fallbackError: t("changeFailed"),
-                onSuccess: (data) => {
-                  if (data) window.location.assign(data.authorizationUrl);
-                },
-              },
-            )
-          }
-        >
-          {t("verifyWith", { name })}
-        </Button>
-      ))}
-    </div>
-  );
 }
 
 type IdentityAction = { kind: "bind"; provider: string } | { kind: "unlink"; identityId: string };
@@ -75,144 +33,155 @@ export function ExternalIdentitiesPanel() {
   const query = useIdentityAccount(true);
   const action = useApiAction();
   const [selected, setSelected] = useState<IdentityAction | null>(null);
-  const [currentPassword, setCurrentPassword] = useState("");
   const account = query.data;
-  const request = (target: IdentityAction) => {
-    setCurrentPassword("");
-    setSelected(target);
-  };
+
+  const availableProviders = account
+    ? account.providers.filter(
+        ({ id }) =>
+          !account.identities.some((identity) => identity.provider === id && identity.enabled),
+      )
+    : [];
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>{t("identities")}</CardTitle>
+      <CardHeader className="flex flex-row items-start gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-foreground">
+          <HugeiconsIcon aria-hidden="true" className="size-4" icon={LinkSquare01Icon} />
+        </div>
+        <div className="min-w-0 space-y-1">
+          <CardTitle>{t("identities")}</CardTitle>
+          <CardDescription>{t("identitiesDescription")}</CardDescription>
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         {query.isError ? (
           <QueryErrorAlert message={t("loadFailed")} onRetry={() => void query.refetch()} />
-        ) : null}
-        {query.isPending ? <p className="text-sm text-muted-foreground">{t("loading")}</p> : null}
-        {account?.identities.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("noIdentities")}</p>
-        ) : null}
-        <ul className="divide-y">
-          {account?.identities.map(({ id, provider, enabled }) => (
-            <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <div>
-                {account.providers.find((item) => item.id === provider)?.name ?? provider}
-                {!enabled ? (
-                  <span className="ms-2 text-sm text-muted-foreground">
-                    {t("inactiveProvider")}
-                  </span>
-                ) : null}
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={
-                  !account.hasPassword &&
-                  !account.identities.some((other) => other.id !== id && other.enabled)
-                }
-                onClick={() => request({ kind: "unlink", identityId: id })}
-              >
-                {t("unlink")}
-              </Button>
-            </li>
-          ))}
-        </ul>
-        {account && (
-          <div className="flex flex-wrap gap-2">
-            {account.providers
-              .filter(
-                ({ id }) =>
-                  !account.identities.some(
-                    (identity) => identity.provider === id && identity.enabled,
-                  ),
-              )
-              .map(({ id, name }) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant="outline"
-                  onClick={() => request({ kind: "bind", provider: id })}
-                >
-                  {t("bindWith", { name })}
-                </Button>
-              ))}
+        ) : query.isPending ? (
+          <div className="space-y-2.5" aria-busy="true" aria-label={t("loading")}>
+            <Skeleton className="h-12 w-full rounded-lg" />
+            <Skeleton className="h-12 w-full rounded-lg" />
           </div>
-        )}
-      </CardContent>
-      <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{selected?.kind === "unlink" ? t("unlink") : t("bind")}</DialogTitle>
-            <DialogDescription>{t("confirmIdentityChange")}</DialogDescription>
-          </DialogHeader>
-          {account && (
-            <form
-              className="space-y-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!selected) return;
-                const body = account.hasPassword ? { currentPassword } : {};
-                if (selected.kind === "bind") {
-                  void action.run(
-                    (api) =>
-                      api.POST("/api/me/identities/{provider}/bind", {
-                        params: { path: { provider: selected.provider } },
-                        body,
-                      }),
-                    {
-                      fallbackError: t("changeFailed"),
-                      onSuccess: (data) => {
-                        if (data) window.location.assign(data.authorizationUrl);
-                      },
-                    },
+        ) : account ? (
+          <>
+            {account.identities.length === 0 ? (
+              <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                {t("noIdentities")}
+              </div>
+            ) : (
+              <ul className="divide-y rounded-lg border">
+                {account.identities.map(({ id, provider, enabled }) => {
+                  const providerName =
+                    account.providers.find((item) => item.id === provider)?.name ?? provider;
+                  const isLastSignInMethod =
+                    !account.hasPassword &&
+                    !account.identities.some((other) => other.id !== id && other.enabled);
+
+                  return (
+                    <li
+                      key={id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium">{providerName}</span>
+                          {enabled ? (
+                            <DictBadge variant="success">{t("linked")}</DictBadge>
+                          ) : (
+                            <DictBadge variant="warning">{t("inactiveProvider")}</DictBadge>
+                          )}
+                        </div>
+                        {isLastSignInMethod ? (
+                          <p className="text-xs text-muted-foreground">
+                            {t("lastSignInMethodHint")}
+                          </p>
+                        ) : null}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isLastSignInMethod || action.pending}
+                        onClick={() => setSelected({ kind: "unlink", identityId: id })}
+                      >
+                        {t("unlink")}
+                      </Button>
+                    </li>
                   );
-                } else {
-                  void action.run(
-                    (api) =>
-                      api.POST("/api/me/identities/{identityId}/unlink", {
-                        params: { path: { identityId: selected.identityId } },
-                        body,
-                      }),
-                    {
-                      fallbackError: t("changeFailed"),
-                      invalidateKeys: INVALIDATE_SCOPES.identities,
-                      onSuccess: () => setSelected(null),
-                    },
-                  );
-                }
-              }}
-            >
-              {account.hasPassword ? (
-                <div>
-                  <FieldLabel required htmlFor="identity-password">
-                    {t("password")}
-                  </FieldLabel>
-                  <Input
-                    id="identity-password"
-                    autoComplete="current-password"
-                    type="password"
-                    required
-                    value={currentPassword}
-                    onChange={(event) => setCurrentPassword(event.target.value)}
-                  />
+                })}
+              </ul>
+            )}
+
+            {availableProviders.length > 0 ? (
+              <div className="space-y-2 pt-1">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t("availableProviders")}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {availableProviders.map(({ id, name }) => (
+                    <Button
+                      key={id}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={action.pending}
+                      onClick={() => setSelected({ kind: "bind", provider: id })}
+                    >
+                      <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={Add01Icon} />
+                      {t("bindWith", { name })}
+                    </Button>
+                  ))}
                 </div>
-              ) : (
-                <SsoReauthentication account={account} fromSetup={false} />
-              )}
-              <Button
-                type="submit"
-                disabled={action.pending || (!account.hasPassword && !account.recentSso)}
-              >
-                {t("continue")}
-              </Button>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </CardContent>
+
+      {account ? (
+        <StepUpAuthDialog
+          open={selected !== null}
+          onOpenChange={(open) => !open && setSelected(null)}
+          title={selected?.kind === "unlink" ? t("unlink") : t("bind")}
+          description={t("confirmIdentityChange")}
+          confirmLabel={selected?.kind === "unlink" ? t("unlink") : t("continue")}
+          cancelLabel={t("cancel")}
+          destructive={selected?.kind === "unlink"}
+          pending={action.pending}
+          account={account}
+          fromSetup={false}
+          onConfirm={async (body) => {
+            if (!selected) return;
+            if (selected.kind === "bind") {
+              await action.run(
+                (api) =>
+                  api.POST("/api/me/identities/{provider}/bind", {
+                    params: { path: { provider: selected.provider } },
+                    body,
+                  }),
+                {
+                  fallbackError: t("changeFailed"),
+                  onSuccess: (data) => {
+                    if (data) window.location.assign(data.authorizationUrl);
+                  },
+                },
+              );
+              return;
+            }
+            await action.run(
+              (api) =>
+                api.POST("/api/me/identities/{identityId}/unlink", {
+                  params: { path: { identityId: selected.identityId } },
+                  body,
+                }),
+              {
+                fallbackError: t("changeFailed"),
+                invalidateKeys: INVALIDATE_SCOPES.identities,
+                onSuccess: () => setSelected(null),
+              },
+            );
+          }}
+        />
+      ) : null}
     </Card>
   );
 }

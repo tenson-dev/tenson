@@ -3,6 +3,7 @@ export default {
   language: "Language",
   timezone: "Time zone",
   title: "Preferences",
+  description: "Customize display language and date-time timezone preferences.",
   impersonationNotice: "During impersonation, profile and security settings are read-only.",
   localOnlyNotice: "Preference changes apply to this browser.",
   automaticTimezone: "{timezone} (automatic)",

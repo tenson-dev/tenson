@@ -1,4 +1,13 @@
+import { SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@workspace/ui/components/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -58,75 +67,98 @@ export function PreferencesPanel() {
   });
 
   return (
-    <form.AppForm>
-      <form.Form className="max-w-lg space-y-5" blocked={pending} protectUnsaved>
-        <form.AppField name="locale">
-          {(field) => (
-            <field.Select
-              id="preferences-locale"
-              label={t("language")}
-              disabled={pending}
-              fieldClassName="gap-3"
-              items={LOCALE_ITEMS}
-              onValueChange={(value) => field.handleChange(value === locale ? undefined : value)}
-              value={field.state.value ?? locale}
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="timezone">
-          {(field) => {
-            const draftTimezone = field.state.value;
-            const selectedTimezone =
-              draftTimezone === undefined ? timezonePreference : draftTimezone;
-
-            return (
-              <field.Control
-                id="preferences-timezone"
-                label={t("timezone")}
-                fieldClassName="gap-3"
-                labelAction={
-                  selectedTimezone !== null ? (
-                    <Button
-                      className="h-auto p-0"
-                      disabled={pending}
-                      onClick={() => {
-                        field.handleChange(timezonePreference === null ? undefined : null);
-                      }}
-                      size="sm"
-                      type="button"
-                      variant="link"
-                    >
-                      {t("restoreAutomaticTimezone")}
-                    </Button>
-                  ) : undefined
-                }
-              >
-                {(attrs) => (
-                  <TimeZoneCombobox
-                    {...attrs}
-                    className="w-full [&_input]:placeholder:text-foreground"
+    <Card>
+      <CardHeader className="flex flex-row items-start gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-foreground">
+          <HugeiconsIcon aria-hidden="true" className="size-4" icon={SlidersHorizontalIcon} />
+        </div>
+        <div className="min-w-0 space-y-1">
+          <CardTitle>{t("title")}</CardTitle>
+          <CardDescription>{t("description")}</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <form.AppForm>
+          <form.Form className="space-y-5" blocked={pending} protectUnsaved>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <form.AppField name="locale">
+                {(field) => (
+                  <field.Select
+                    id="preferences-locale"
+                    label={t("language")}
                     disabled={pending}
+                    fieldClassName="gap-3"
+                    items={LOCALE_ITEMS}
                     onValueChange={(value) =>
-                      field.handleChange(value === timezonePreference ? undefined : value)
+                      field.handleChange(value === locale ? undefined : value)
                     }
-                    placeholder={selectedTimezone === null ? automaticTimezoneLabel : undefined}
-                    value={selectedTimezone}
+                    value={field.state.value ?? locale}
                   />
                 )}
-              </field.Control>
-            );
-          }}
-        </form.AppField>
-        <form.Subscribe
-          selector={({ values }) => values.locale !== undefined || values.timezone !== undefined}
-        >
-          {(hasDraft) => (
-            <Button disabled={pending || !hasDraft} type="submit">
-              {t(pending ? "saving" : "save")}
-            </Button>
-          )}
-        </form.Subscribe>
-      </form.Form>
-    </form.AppForm>
+              </form.AppField>
+              <form.AppField name="timezone">
+                {(field) => {
+                  const draftTimezone = field.state.value;
+                  const selectedTimezone =
+                    draftTimezone === undefined ? timezonePreference : draftTimezone;
+
+                  return (
+                    <field.Control
+                      id="preferences-timezone"
+                      label={t("timezone")}
+                      fieldClassName="gap-3"
+                      labelAction={
+                        selectedTimezone !== null ? (
+                          <Button
+                            className="h-auto p-0"
+                            disabled={pending}
+                            onClick={() => {
+                              field.handleChange(timezonePreference === null ? undefined : null);
+                            }}
+                            size="sm"
+                            type="button"
+                            variant="link"
+                          >
+                            {t("restoreAutomaticTimezone")}
+                          </Button>
+                        ) : undefined
+                      }
+                    >
+                      {(attrs) => (
+                        <TimeZoneCombobox
+                          {...attrs}
+                          className="w-full [&_input]:placeholder:text-foreground"
+                          disabled={pending}
+                          onValueChange={(value) =>
+                            field.handleChange(value === timezonePreference ? undefined : value)
+                          }
+                          placeholder={
+                            selectedTimezone === null ? automaticTimezoneLabel : undefined
+                          }
+                          value={selectedTimezone}
+                        />
+                      )}
+                    </field.Control>
+                  );
+                }}
+              </form.AppField>
+            </div>
+            <form.Subscribe
+              selector={({ values }) =>
+                values.locale !== undefined || values.timezone !== undefined
+              }
+            >
+              {(hasDraft) => (
+                <div className="flex justify-end pt-1">
+                  <Button disabled={pending || !hasDraft} type="submit">
+                    {t(pending ? "saving" : "save")}
+                  </Button>
+                </div>
+              )}
+            </form.Subscribe>
+          </form.Form>
+        </form.AppForm>
+      </CardContent>
+    </Card>
   );
 }

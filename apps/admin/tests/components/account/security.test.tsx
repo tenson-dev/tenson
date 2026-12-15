@@ -1,7 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
+import { ChangePasswordPanel } from "@/components/account/change-password";
 import { LoginDeviceList } from "@/components/account/login-devices";
 import zh from "@/i18n/messages/zh-CN";
 import { createChangePasswordFormSchema, createResetPasswordFormSchema } from "@/lib/password-form";
@@ -83,5 +85,18 @@ describe("账号安全表单", () => {
     expect(html).not.toContain("退出设备 Chrome");
     expect(html.match(/<button[^>]+>/u)?.[0]).toContain('disabled=""');
     expect(html).toContain("退出设备 Firefox");
+  });
+
+  it("仅通过外部身份登录的用户显示无本地密码提示", () => {
+    const queryClient = new QueryClient();
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={queryClient}>
+        <IntlProvider locale="zh-CN" messages={zh} timeZone="Asia/Shanghai">
+          <ChangePasswordPanel hasPassword={false} passwordMinLength={8} readOnly={false} />
+        </IntlProvider>
+      </QueryClientProvider>,
+    );
+    expect(html).toContain(zh.account.ssoOnlyPasswordNotice);
+    expect(html).not.toContain('id="current-password"');
   });
 });

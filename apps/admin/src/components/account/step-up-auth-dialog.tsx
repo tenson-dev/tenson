@@ -1,0 +1,171 @@
+import type { ApiComponents } from "@workspace/api-client";
+import { Button } from "@workspace/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/dialog";
+import { FieldLabel } from "@workspace/ui/components/field";
+import { PasswordInput } from "@workspace/ui/components/password-input";
+import { type ReactNode, useState } from "react";
+import { useTranslations } from "use-intl";
+
+import { useApiAction } from "../../lib/api-action";
+
+type IdentityAccount = ApiComponents["schemas"]["AccountIdentities"];
+
+export function SsoReauthentication({
+  account,
+  fromSetup,
+}: {
+  account: IdentityAccount;
+  fromSetup: boolean;
+}) {
+  const t = useTranslations("credentials");
+  const action = useApiAction();
+  const providers = account.providers.filter(({ id }) =>
+    account.identities.some((identity) => identity.provider === id && identity.enabled),
+  );
+
+  return (
+    <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+      <p className="text-xs text-muted-foreground">
+        {account.recentSso ? t("ssoReauthVerified") : t("ssoReauthRequired")}
+      </p>
+      {providers.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {providers.map(({ id, name }) => (
+            <Button
+              key={id}
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={action.pending}
+              onClick={() =>
+                void action.run(
+                  (api) =>
+                    api.POST("/api/me/identities/{provider}/reauthenticate", {
+                      params: { path: { provider: id } },
+                      body: { fromSetup },
+                    }),
+                  {
+                    fallbackError: t("changeFailed"),
+                    onSuccess: (data) => {
+                      if (data) window.location.assign(data.authorizationUrl);
+                    },
+                  },
+                )
+              }
+            >
+              {t("verifyWith", { name })}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+interface StepUpAuthDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  pendingLabel?: string;
+  destructive?: boolean;
+  pending: boolean;
+  confirmDisabled?: boolean;
+  account: IdentityAccount;
+  fromSetup?: boolean;
+  extraFields?: ReactNode;
+  onConfirm: (payload: { currentPassword?: string }) => Promise<void> | void;
+}
+
+function StepUpAuthDialogBody({
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  cancelLabel,
+  pendingLabel,
+  destructive = false,
+  pending,
+  confirmDisabled = false,
+  account,
+  fromSetup = false,
+  extraFields,
+  onConfirm,
+}: Omit<StepUpAuthDialogProps, "open">) {
+  const accountT = useTranslations("account");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const hasPassword = account.hasPassword;
+
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void onConfirm(hasPassword ? { currentPassword } : {});
+        }}
+      >
+        {extraFields}
+        {hasPassword ? (
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="step-up-current-password" required>
+              {accountT("currentPassword")}
+            </FieldLabel>
+            <PasswordInput
+              autoComplete="current-password"
+              disabled={pending}
+              inputId="step-up-current-password"
+              onValueChange={setCurrentPassword}
+              placeholder={accountT("mfaCurrentPasswordRequired")}
+              required
+              value={currentPassword}
+            />
+          </div>
+        ) : (
+          <SsoReauthentication account={account} fromSetup={fromSetup} />
+        )}
+        <DialogFooter>
+          <Button
+            disabled={pending}
+            onClick={() => onOpenChange(false)}
+            type="button"
+            variant="outline"
+          >
+            {cancelLabel}
+          </Button>
+          <Button
+            disabled={
+              pending || confirmDisabled || (hasPassword ? !currentPassword : !account.recentSso)
+            }
+            type="submit"
+            variant={destructive ? "destructive" : "default"}
+          >
+            {pending ? (pendingLabel ?? accountT("mfaWorking")) : confirmLabel}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  );
+}
+
+export function StepUpAuthDialog(props: StepUpAuthDialogProps) {
+  const { open, onOpenChange } = props;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open ? <StepUpAuthDialogBody {...props} /> : null}
+    </Dialog>
+  );
+}

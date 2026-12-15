@@ -56,6 +56,22 @@ function RequiredPasswordChange() {
     await router.navigate({ href: target ?? "/", replace: true });
   };
 
+  const handleForcedSignOut = async () => {
+    if (!(await confirmLeave())) return;
+    await exit.run((api) => api.POST("/api/auth/sign-out"), {
+      fallbackError: t("forcedSignOutFailed"),
+      onSuccess: async () => {
+        queryClient.clear();
+        await router.navigate({
+          to: "/login",
+          search: {},
+          replace: true,
+          ignoreBlocker: true,
+        });
+      },
+    });
+  };
+
   return (
     <>
       {impersonating ? (
@@ -96,21 +112,7 @@ function RequiredPasswordChange() {
         variant="ghost"
         type="button"
         disabled={exit.pending}
-        onClick={() => {
-          if (!confirmLeave()) return;
-          void exit.run((api) => api.POST("/api/auth/sign-out"), {
-            fallbackError: t("forcedSignOutFailed"),
-            onSuccess: async () => {
-              queryClient.clear();
-              await router.navigate({
-                to: "/login",
-                search: {},
-                replace: true,
-                ignoreBlocker: true,
-              });
-            },
-          });
-        }}
+        onClick={() => void handleForcedSignOut()}
       >
         {t("forcedSignOut")}
       </Button>

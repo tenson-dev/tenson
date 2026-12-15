@@ -39,7 +39,6 @@ beforeEach(() => {
   HTMLElement.prototype.showPopover = () => {};
   HTMLElement.prototype.hidePopover = () => {};
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("confirm", () => true);
   user = userEvent.setup();
   host = document.createElement("div");
   document.body.append(host);
@@ -356,6 +355,8 @@ it("discards the draft without uploading or creating a record on cancel", async 
   selectFile();
   expect(document.body.textContent).toContain("quote.txt");
   await press("取消");
+  await press("放弃改动");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await press("新建记录");
   expect(
     document.querySelector<HTMLInputElement>('[role="dialog"] input[name="recordNo"]')!.value,
@@ -562,6 +563,8 @@ it("cancels an edit without a write and submits only the cleared field again aft
   await remove();
   expect(screen.queryByRole("dialog")?.textContent).toContain("0 / 1");
   await press("取消");
+  await press("放弃改动");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(requests).toEqual([]);
   await press("编辑");
   expect(screen.queryByRole("dialog")?.textContent).toContain("1 / 1");

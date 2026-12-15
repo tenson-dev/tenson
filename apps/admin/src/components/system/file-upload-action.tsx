@@ -13,6 +13,7 @@ import {
   DialogTrigger,
 } from "@workspace/ui/components/dialog";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { INVALIDATE_SCOPES, restartQueryScope } from "../../lib/query-keys";
@@ -23,11 +24,19 @@ import { useConfirmLeave, useUnsavedChanges } from "../unsaved-changes";
 export function FileUploadAction() {
   const t = useTranslations("files");
   const confirmLeave = useConfirmLeave();
+  const [open, setOpen] = useState(false);
   return (
     <Can permission={[PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_UPLOAD]}>
       <Dialog
-        onOpenChange={(open, details) => {
-          if (!open && !confirmLeave()) details.cancel();
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen) {
+            setOpen(true);
+            return;
+          }
+          void confirmLeave().then((confirmed) => {
+            if (confirmed) setOpen(false);
+          });
         }}
       >
         <DialogTrigger render={<Button type="button" />}>

@@ -151,6 +151,104 @@ function findCheckboxesWithoutId(source: string, filePath: string): string[] {
   return violations;
 }
 
+const BROWSER_DIALOG_NAMES = new Set(["alert", "confirm", "prompt"]);
+const GLOBAL_DIALOG_RECEIVERS = new Set(["window", "globalThis", "self"]);
+
+function collectDeclaredNames(node: ts.Node, into: Set<string>) {
+  const collectBinding = (name: ts.BindingName) => {
+    if (ts.isIdentifier(name)) {
+      into.add(name.text);
+      return;
+    }
+    for (const element of name.elements) {
+      if (ts.isBindingElement(element)) collectBinding(element.name);
+    }
+  };
+  if (ts.isVariableDeclaration(node) || ts.isParameter(node)) {
+    collectBinding(node.name);
+  } else if ((ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) && node.name) {
+    into.add(node.name.text);
+  } else if (ts.isImportClause(node)) {
+    if (node.name) into.add(node.name.text);
+    if (node.namedBindings) {
+      if (ts.isNamespaceImport(node.namedBindings)) {
+        into.add(node.namedBindings.name.text);
+      } else {
+        for (const spec of node.namedBindings.elements) {
+          into.add(spec.name.text);
+        }
+      }
+    }
+  }
+}
+
+function findBrowserDialogCalls(source: string, filePath: string): string[] {
+  const sf = parseTsx(source, filePath);
+  const violations: string[] = [];
+
+  const visit = (node: ts.Node, declared: ReadonlySet<string>) => {
+    let nextDeclared = declared;
+    if (
+      ts.isSourceFile(node) ||
+      ts.isBlock(node) ||
+      ts.isFunctionLike(node) ||
+      ts.isModuleBlock(node)
+    ) {
+      const scopeNames = new Set(declared);
+      const collectInScope = (child: ts.Node) => {
+        collectDeclaredNames(child, scopeNames);
+        if (ts.isVariableStatement(child) || ts.isVariableDeclarationList(child)) {
+          ts.forEachChild(child, collectInScope);
+        } else if (ts.isImportDeclaration(child) && child.importClause) {
+          collectDeclaredNames(child.importClause, scopeNames);
+        }
+      };
+      if (ts.isFunctionLike(node)) {
+        for (const param of node.parameters) collectDeclaredNames(param, scopeNames);
+      }
+      if (ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node)) {
+        for (const stmt of node.statements) collectInScope(stmt);
+      }
+      nextDeclared = scopeNames;
+    }
+
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression;
+      if (
+        ts.isIdentifier(expr) &&
+        BROWSER_DIALOG_NAMES.has(expr.text) &&
+        !nextDeclared.has(expr.text)
+      ) {
+        violations.push(`${filePath}:${getLineNumber(sf, node)} (${expr.text})`);
+      } else if (
+        ts.isPropertyAccessExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        GLOBAL_DIALOG_RECEIVERS.has(expr.expression.text) &&
+        BROWSER_DIALOG_NAMES.has(expr.name.text)
+      ) {
+        violations.push(
+          `${filePath}:${getLineNumber(sf, node)} (${expr.expression.text}.${expr.name.text})`,
+        );
+      } else if (
+        ts.isElementAccessExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        GLOBAL_DIALOG_RECEIVERS.has(expr.expression.text) &&
+        ts.isStringLiteralLike(expr.argumentExpression) &&
+        BROWSER_DIALOG_NAMES.has(expr.argumentExpression.text)
+      ) {
+        violations.push(
+          `${filePath}:${getLineNumber(sf, node)} (${expr.expression.text}.${expr.argumentExpression.text})`,
+        );
+      }
+    }
+
+    ts.forEachChild(node, (child) => visit(child, nextDeclared));
+  };
+
+  visit(sf, new Set());
+  return violations;
+}
+
 describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
   it("keeps auth engine references out of admin source", () => {
     const sourceFiles = [
@@ -245,6 +343,37 @@ describe("Admin UI design system & accessibility architecture guards", () => {
     expect(
       violations,
       "Pass an explicit id (paired with <label htmlFor>) or {...attrs} to every <Checkbox>",
+    ).toEqual([]);
+  });
+
+  it("forbids browser native alert/confirm/prompt dialogs in admin source", () => {
+    expect(
+      findBrowserDialogCalls(
+        `window.confirm("Leave?"); globalThis.alert("Hi"); self["prompt"]("Name"); confirm("Sure?");`,
+        "fixture.tsx",
+      ),
+    ).toEqual([
+      "fixture.tsx:1 (window.confirm)",
+      "fixture.tsx:1 (globalThis.alert)",
+      "fixture.tsx:1 (self.prompt)",
+      "fixture.tsx:1 (confirm)",
+    ]);
+    expect(
+      findBrowserDialogCalls(
+        `function run(confirm: () => void) { confirm(); controller.confirm(); }`,
+        "ok.tsx",
+      ),
+    ).toEqual([]);
+
+    const violations: string[] = [];
+    for (const filePath of listFiles(srcDir, /\.(ts|tsx)$/)) {
+      violations.push(
+        ...findBrowserDialogCalls(readFileSync(filePath, "utf8"), relative(srcDir, filePath)),
+      );
+    }
+    expect(
+      violations,
+      "Use @workspace/ui ConfirmDialog / AlertDialog / toast instead of browser native dialogs (window.confirm / alert / prompt)",
     ).toEqual([]);
   });
 });

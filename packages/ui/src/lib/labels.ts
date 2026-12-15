@@ -57,7 +57,10 @@ const english = {
   form: {
     cancel: "Cancel",
     saving: "Saving...",
+    discardChangesTitle: "Discard unsaved changes?",
     discardChanges: "Discard your unsaved changes and leave?",
+    discardChangesConfirm: "Discard changes",
+    discardChangesCancel: "Keep editing",
   },
   toast: {
     close: "Close notification",
@@ -205,7 +208,10 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
     form: {
       cancel: "キャンセル",
       saving: "保存中...",
+      discardChangesTitle: "未保存の変更を破棄しますか？",
       discardChanges: "保存されていない変更を破棄して移動しますか？",
+      discardChangesConfirm: "変更を破棄",
+      discardChangesCancel: "編集を続ける",
     },
     toast: { close: "通知を閉じる", region: "通知" },
     state: { loading: "読み込み中", pending: "処理中..." },
@@ -326,7 +332,10 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
     form: {
       cancel: "取消",
       saving: "保存中...",
+      discardChangesTitle: "放弃未保存的改动？",
       discardChanges: "有未保存的改动。要放弃这些改动并离开吗？",
+      discardChangesConfirm: "放弃改动",
+      discardChangesCancel: "继续编辑",
     },
     toast: { close: "关闭通知", region: "通知" },
     state: { loading: "加载中", pending: "处理中..." },

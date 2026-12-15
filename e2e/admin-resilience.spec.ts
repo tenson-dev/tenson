@@ -165,28 +165,34 @@ test("prompts before discarding form edits on dialog close, navigation and reloa
   const formDialog = page.getByRole("dialog", { name: "新增用户" });
   const username = formDialog.locator("#user-create-username");
   await username.fill("unsubmitted");
-  page.once("dialog", async (dialog) => {
-    expect(dialog.message()).toContain("未保存");
-    await dialog.dismiss();
-  });
   await page.keyboard.press("Escape");
+  const dialogConfirm = page.getByRole("alertdialog");
+  await expect(dialogConfirm).toContainText("未保存");
+  await dialogConfirm.getByRole("button", { name: "继续编辑", exact: true }).click();
+  await expect(dialogConfirm).toBeHidden();
   await expect(username).toHaveValue("unsubmitted");
-  page.once("dialog", (dialog) => dialog.accept());
   await formDialog.getByRole("button", { name: "取消", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "放弃改动", exact: true })
+    .click();
   await expect(formDialog).toBeHidden();
 
   await page.goto("/system/settings");
   const siteName = page.getByRole("textbox", { name: "站点名称" });
   await siteName.fill("待保存的品牌");
   const brandTab = page.getByRole("tab", { name: "品牌外观" });
-  page.once("dialog", async (dialog) => {
-    expect(dialog.message()).toContain("未保存");
-    await dialog.dismiss();
-  });
   await brandTab.click();
+  const routeConfirm = page.getByRole("alertdialog");
+  await expect(routeConfirm).toContainText("未保存");
+  await routeConfirm.getByRole("button", { name: "继续编辑", exact: true }).click();
+  await expect(routeConfirm).toBeHidden();
   await expect(siteName).toHaveValue("待保存的品牌");
-  page.once("dialog", (dialog) => dialog.accept());
   await brandTab.click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "放弃改动", exact: true })
+    .click();
   await expect(brandTab).toHaveAttribute("aria-selected", "true");
 
   await page.goto("/account");
@@ -267,16 +273,18 @@ test("keeps selected Files until discarding the standalone upload is confirmed",
     mimeType: "text/csv",
     buffer: Buffer.from("name\nExample\n"),
   });
-  const keep = page.waitForEvent("dialog", { timeout: 5000 });
-  const escape = page.keyboard.press("Escape");
-  const confirmation = await keep;
-  expect(confirmation.message()).toContain("未保存");
-  await confirmation.dismiss();
-  await escape;
+  await page.keyboard.press("Escape");
+  const uploadConfirm = page.getByRole("alertdialog");
+  await expect(uploadConfirm).toContainText("未保存");
+  await uploadConfirm.getByRole("button", { name: "继续编辑", exact: true }).click();
+  await expect(uploadConfirm).toBeHidden();
   await expect(upload.getByText("未上传.csv", { exact: true })).toBeVisible();
 
-  page.once("dialog", (dialog) => dialog.accept());
   await page.keyboard.press("Escape");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "放弃改动", exact: true })
+    .click();
   await expect(upload).toBeHidden();
   await expect(launch).toBeFocused();
 });

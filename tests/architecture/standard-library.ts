@@ -104,6 +104,13 @@ function callError(file: string, node: ts.CallExpression) {
     return "SSE 帧边界请交给 eventsource-parser 处理";
   if (
     name.text === "stubGlobal" &&
+    ["alert", "confirm", "prompt"].includes(first.text) &&
+    receiver.getText() === "vi" &&
+    /^(apps\/(admin|web)|packages\/ui)\/tests\//u.test(file)
+  )
+    return "请使用 @workspace/ui 的 ConfirmDialog / AlertDialog / toast，不要 mock 浏览器原生弹窗";
+  if (
+    name.text === "stubGlobal" &&
     first.text === "fetch" &&
     receiver.getText() === "vi" &&
     /^apps\/admin\/tests\/components\/(attachments\/|system\/files\.test\.tsx$)/u.test(file)

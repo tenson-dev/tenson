@@ -3,6 +3,7 @@ export default {
   language: "言語",
   timezone: "タイムゾーン",
   title: "表示設定",
+  description: "表示言語と日時のタイムゾーンを設定します。",
   impersonationNotice: "代理ログイン中はプロフィールとセキュリティ設定の閲覧のみ可能です。",
   localOnlyNotice: "表示設定の変更はこのブラウザーに適用されます。",
   automaticTimezone: "{timezone}（自動）",

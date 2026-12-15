@@ -1,26 +1,49 @@
+import { TZDate } from "@date-fns/tz";
+import { Add01Icon, Copy01Icon, Key02Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { ApiComponents } from "@workspace/api-client";
-import type { PermissionCode } from "@workspace/shared";
+import type { AuditActionModuleValue, PermissionCode } from "@workspace/shared";
 import { DEFAULT_TIMEZONE } from "@workspace/shared/i18n";
 import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+import { Alert, AlertDescription } from "@workspace/ui/components/alert";
+import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card";
+import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { Input } from "@workspace/ui/components/input";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@workspace/ui/components/segmented-control";
+import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toast } from "@workspace/ui/components/toast";
-import { useState } from "react";
+import { addDays, format } from "date-fns";
+import { useEffect, useMemo, useState } from "react";
 import { useTimeZone, useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { useConfirmAction } from "../../lib/confirm-action";
-import { parseDateTimeInput, useAdminDateTime } from "../../lib/date";
+import { DATE_TIME_INPUT_PATTERN, parseDateTimeInput, useAdminDateTime } from "../../lib/date";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm } from "../admin-form";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
@@ -28,9 +51,119 @@ import { QueryErrorAlert } from "../query-error-alert";
 
 type ApiKey = ApiComponents["schemas"]["ApiKey"];
 
+type ExpiryPreset = "7d" | "30d" | "90d" | "1y" | "custom";
+
+const PRESET_DAYS: Record<Exclude<ExpiryPreset, "custom">, number> = {
+  "7d": 7,
+  "30d": 30,
+  "90d": 90,
+  "1y": 365,
+};
+
+const VISIBLE_PERMISSION_LIMIT = 4;
+
+function formatPresetInputValue(days: number, timezone: string): string {
+  const target = addDays(new TZDate(Date.now(), timezone), days);
+  return format(target, DATE_TIME_INPUT_PATTERN);
+}
+
+function getPermissionGroupKey(code: string): string {
+  const parts = code.split(":");
+  return parts.length >= 2 ? `${parts[0]}:${parts[1]}` : (parts[0] ?? "other");
+}
+
+function ApiKeyRow({
+  apiKey,
+  nowMs,
+  onRevoke,
+}: {
+  apiKey: ApiKey;
+  nowMs: number | null;
+  onRevoke: (key: ApiKey) => void;
+}) {
+  const t = useTranslations("credentials");
+  const permissionLabels = useTranslations("permissions");
+  const formatDate = useAdminDateTime();
+  const [expanded, setExpanded] = useState(false);
+
+  const isExpired = !apiKey.revokedAt && nowMs !== null && Date.parse(apiKey.expiresAt) <= nowMs;
+  const hiddenCount = Math.max(0, apiKey.permissions.length - VISIBLE_PERMISSION_LIMIT);
+  const visiblePermissions = expanded
+    ? apiKey.permissions
+    : apiKey.permissions.slice(0, VISIBLE_PERMISSION_LIMIT);
+
+  return (
+    <li className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium wrap-anywhere">{apiKey.name}</span>
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+            {apiKey.prefix}…
+          </code>
+          {apiKey.revokedAt ? (
+            <DictBadge variant="secondary">{t("revoked")}</DictBadge>
+          ) : isExpired ? (
+            <DictBadge variant="warning">{t("expired")}</DictBadge>
+          ) : (
+            <DictBadge variant="success">{t("active")}</DictBadge>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+          <span>{t("expiresOn", { date: formatDate(apiKey.expiresAt) })}</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {apiKey.lastUsedAt
+              ? t("usedOn", { date: formatDate(apiKey.lastUsedAt) })
+              : t("neverUsed")}
+          </span>
+          {apiKey.lastUsedIp ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-foreground/80">{apiKey.lastUsedIp}</span>
+            </>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {visiblePermissions.map((code) => (
+            <Badge className="font-normal" key={code} variant="secondary">
+              {permissionLabels.has(code as PermissionCode)
+                ? permissionLabels(code as PermissionCode)
+                : code}
+            </Badge>
+          ))}
+          {hiddenCount > 0 ? (
+            <Button
+              className="h-5 px-1.5 text-xs text-muted-foreground"
+              onClick={() => setExpanded((prev) => !prev)}
+              size="xs"
+              type="button"
+              variant="ghost"
+            >
+              {expanded ? t("showLess") : t("morePermissions", { count: hiddenCount })}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {!apiKey.revokedAt ? (
+        <Button
+          className="shrink-0 self-start text-destructive hover:bg-destructive/10 hover:text-destructive"
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => onRevoke(apiKey)}
+        >
+          {t("revoke")}
+        </Button>
+      ) : null}
+    </li>
+  );
+}
+
 export function ApiKeysPanel({ userId }: { userId?: string }) {
   const t = useTranslations("credentials");
-  const formatDate = useAdminDateTime();
   const personal = useQuery({ ...$api.queryOptions("get", "/api/me/api-keys"), enabled: !userId });
   const service = useQuery({
     ...$api.queryOptions("get", "/api/users/{id}/api-keys", {
@@ -43,60 +176,49 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
   const [creating, setCreating] = useState(false);
   const [revealed, setRevealed] = useState<string | null>(null);
   const data = query.data;
+  const nowMs = query.dataUpdatedAt || null;
 
   return (
     <Card>
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-        <CardTitle>{t("keys")}</CardTitle>
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-foreground">
+            <HugeiconsIcon aria-hidden="true" className="size-4" icon={Key02Icon} />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <CardTitle>{t("keys")}</CardTitle>
+            <CardDescription>{t("keysDescription")}</CardDescription>
+          </div>
+        </div>
         <Button
           type="button"
+          size="sm"
           disabled={!data?.grantablePermissions.length}
           onClick={() => setCreating(true)}
         >
+          <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={Add01Icon} />
           {t("createKey")}
         </Button>
       </CardHeader>
       <CardContent>
         {query.isError ? (
           <QueryErrorAlert message={t("loadFailed")} onRetry={() => void query.refetch()} />
-        ) : null}
-        {query.isPending ? <p className="text-sm text-muted-foreground">{t("loading")}</p> : null}
-        {data?.items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("noKeys")}</p>
-        ) : null}
-        <ul className="divide-y">
-          {data?.items.map((key) => (
-            <li className="flex flex-wrap items-start justify-between gap-3 py-3" key={key.id}>
-              <div className="min-w-0 space-y-1">
-                <p className="font-medium">
-                  {key.name} <code className="text-xs text-muted-foreground">{key.prefix}…</code>
-                </p>
-                <p className="text-sm">{t("expiresOn", { date: formatDate(key.expiresAt) })}</p>
-                <p className="text-sm text-muted-foreground">
-                  {key.lastUsedAt
-                    ? t("usedOn", { date: formatDate(key.lastUsedAt) })
-                    : t("neverUsed")}
-                  {key.lastUsedIp ? <span className="ms-2 font-mono">{key.lastUsedIp}</span> : null}
-                </p>
-                <p className="text-xs break-all text-muted-foreground">
-                  {key.permissions.join(", ")}
-                </p>
-              </div>
-              {key.revokedAt ? (
-                <span className="text-sm text-muted-foreground">{t("revoked")}</span>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => revocation.request(key)}
-                >
-                  {t("revoke")}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+        ) : query.isPending ? (
+          <div className="space-y-2.5" aria-busy="true" aria-label={t("loading")}>
+            <Skeleton className="h-16 w-full rounded-lg" />
+            <Skeleton className="h-16 w-full rounded-lg" />
+          </div>
+        ) : data?.items.length === 0 ? (
+          <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+            {t("noKeys")}
+          </div>
+        ) : (
+          <ul className="divide-y rounded-lg border">
+            {data?.items.map((key) => (
+              <ApiKeyRow apiKey={key} key={key.id} nowMs={nowMs} onRevoke={revocation.request} />
+            ))}
+          </ul>
+        )}
       </CardContent>
       {creating && data ? (
         <CreateApiKeyDialog
@@ -111,6 +233,7 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
         title={t("revoke")}
         description={(key) => t("confirmRevoke", { name: key.name })}
         confirmText={t("revoke")}
+        variant="destructive"
         onConfirm={(key, run) =>
           run(
             (api) =>
@@ -130,8 +253,17 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
             <DialogDescription>{t("copyNow")}</DialogDescription>
           </DialogHeader>
           {revealed ? (
-            <>
-              <code className="rounded bg-muted p-3 break-all select-all">{revealed}</code>
+            <div className="space-y-3">
+              <Alert>
+                <AlertDescription>{t("copyNow")}</AlertDescription>
+              </Alert>
+              <code className="block rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all select-all">
+                {revealed}
+              </code>
+            </div>
+          ) : null}
+          <DialogFooter>
+            {revealed ? (
               <Button
                 type="button"
                 variant="outline"
@@ -141,10 +273,14 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
                     .then(() => toast.success(t("copied")));
                 }}
               >
+                <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={Copy01Icon} />
                 {t("copyKey")}
               </Button>
-            </>
-          ) : null}
+            ) : null}
+            <Button type="button" onClick={() => setRevealed(null)}>
+              {t("savedKeyConfirm")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </Card>
@@ -164,8 +300,13 @@ function CreateApiKeyDialog({
 }) {
   const t = useTranslations("credentials");
   const timezone = useTimeZone() ?? DEFAULT_TIMEZONE;
+  const formatDate = useAdminDateTime();
   const permissionLabels = useTranslations("permissions");
+  const auditModuleLabels = useTranslations("auditModules");
   const action = useApiAction();
+  const [preset, setPreset] = useState<ExpiryPreset>("30d");
+  const [search, setSearch] = useState("");
+
   const form = useAdminForm({
     defaultValues: { name: "", expiresAt: "", permissions: [] as string[] },
     ...formValidation(
@@ -195,10 +336,54 @@ function CreateApiKeyDialog({
       );
     },
   });
+
+  useEffect(() => {
+    form.setFieldValue("expiresAt", formatPresetInputValue(PRESET_DAYS["30d"], timezone));
+  }, [form, timezone]);
+
+  const permissionItems = useMemo(
+    () =>
+      permissions.map((value) => {
+        const label = permissionLabels.has(value as PermissionCode)
+          ? permissionLabels(value as PermissionCode)
+          : value;
+        const groupKey = getPermissionGroupKey(value);
+        const modulePrefix = `${groupKey}:` as AuditActionModuleValue;
+        const topSegment = value.split(":")[0] as PermissionCode;
+        const groupLabel = auditModuleLabels.has(modulePrefix)
+          ? auditModuleLabels(modulePrefix)
+          : permissionLabels.has(topSegment)
+            ? permissionLabels(topSegment)
+            : t("otherPermissionsGroup");
+        return { value, label, groupKey, groupLabel };
+      }),
+    [permissions, permissionLabels, auditModuleLabels, t],
+  );
+
+  const filteredGroups = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    const matched = keyword
+      ? permissionItems.filter(
+          (item) =>
+            item.label.toLowerCase().includes(keyword) ||
+            item.value.toLowerCase().includes(keyword) ||
+            item.groupLabel.toLowerCase().includes(keyword),
+        )
+      : permissionItems;
+    return Array.from(Map.groupBy(matched, (item) => item.groupKey).entries()).map(
+      ([groupKey, items]) => ({
+        groupKey,
+        groupLabel: items[0]?.groupLabel ?? t("otherPermissionsGroup"),
+        items,
+      }),
+    );
+  }, [permissionItems, search, t]);
+
   return (
     <form.AppForm>
       <form.Dialog
         open
+        contentClassName="sm:max-w-lg"
         title={t("createKey")}
         onOpenChange={(open) => !open && onClose()}
         submitLabel={t("createKey")}
@@ -207,35 +392,201 @@ function CreateApiKeyDialog({
         <form.AppField name="name">
           {(field) => <field.Text label={t("keyName")} required />}
         </form.AppField>
+
         <form.AppField name="expiresAt">
-          {(field) => (
-            <field.Control label={t("expiration", { timezone })} required>
-              {(attributes) => (
-                <DateTimePicker
-                  {...attributes}
-                  required
-                  showSeconds
-                  value={field.state.value}
-                  onValueChange={field.handleChange}
-                />
-              )}
-            </field.Control>
-          )}
+          {(field) => {
+            const parsedIso = field.state.value
+              ? parseDateTimeInput(field.state.value, timezone)
+              : null;
+            return (
+              <field.Control label={t("expiration", { timezone })} required>
+                {(attributes) => (
+                  <div className="space-y-2.5">
+                    <SegmentedControl<ExpiryPreset>
+                      fullWidth
+                      size="sm"
+                      value={preset}
+                      onValueChange={(next) => {
+                        if (!next) return;
+                        setPreset(next);
+                        if (next !== "custom") {
+                          field.handleChange(formatPresetInputValue(PRESET_DAYS[next], timezone));
+                        }
+                      }}
+                    >
+                      <SegmentedControlIndicator />
+                      <SegmentedControlItem value="7d">{t("expiryPreset7d")}</SegmentedControlItem>
+                      <SegmentedControlItem value="30d">
+                        {t("expiryPreset30d")}
+                      </SegmentedControlItem>
+                      <SegmentedControlItem value="90d">
+                        {t("expiryPreset90d")}
+                      </SegmentedControlItem>
+                      <SegmentedControlItem value="1y">{t("expiryPreset1y")}</SegmentedControlItem>
+                      <SegmentedControlItem value="custom">
+                        {t("expiryPresetCustom")}
+                      </SegmentedControlItem>
+                    </SegmentedControl>
+                    {preset === "custom" ? (
+                      <DateTimePicker
+                        {...attributes}
+                        required
+                        showSeconds
+                        value={field.state.value}
+                        onValueChange={field.handleChange}
+                      />
+                    ) : parsedIso ? (
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {t("expiresOn", { date: formatDate(parsedIso) })}
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+              </field.Control>
+            );
+          }}
         </form.AppField>
+
         <form.AppField name="permissions">
-          {(field) => (
-            <field.CheckboxGroup
-              id="api-key-permissions"
-              label={t("permissions")}
-              required
-              items={permissions.map((value) => ({
-                value,
-                label: permissionLabels.has(value as PermissionCode)
-                  ? permissionLabels(value as PermissionCode)
-                  : value,
-              }))}
-            />
-          )}
+          {(field) => {
+            const selectedSet = new Set(field.state.value);
+            const toggleOne = (code: string, checked: boolean) => {
+              const next = new Set(selectedSet);
+              if (checked) next.add(code);
+              else next.delete(code);
+              field.handleChange([...next]);
+            };
+            const toggleGroup = (codes: string[]) => {
+              const allChecked = codes.every((code) => selectedSet.has(code));
+              const next = new Set(selectedSet);
+              for (const code of codes) {
+                if (allChecked) next.delete(code);
+                else next.add(code);
+              }
+              field.handleChange([...next]);
+            };
+
+            return (
+              <field.Control
+                group
+                id="api-key-permissions"
+                label={t("permissions")}
+                required
+                labelAction={
+                  <div className="flex items-center gap-2 text-xs">
+                    <Badge variant="secondary">
+                      {t("selectedCount", { count: field.state.value.length })}
+                    </Badge>
+                    <Button
+                      className="h-auto p-0 text-xs"
+                      onClick={() => field.handleChange(permissions)}
+                      size="xs"
+                      type="button"
+                      variant="link"
+                    >
+                      {t("selectAll")}
+                    </Button>
+                    {field.state.value.length > 0 ? (
+                      <Button
+                        className="h-auto p-0 text-xs text-muted-foreground"
+                        onClick={() => field.handleChange([])}
+                        size="xs"
+                        type="button"
+                        variant="link"
+                      >
+                        {t("clearAll")}
+                      </Button>
+                    ) : null}
+                  </div>
+                }
+              >
+                {(attrs) => (
+                  <fieldset
+                    aria-describedby={attrs["aria-describedby"]}
+                    aria-labelledby={attrs["aria-labelledby"]}
+                    className="space-y-2.5"
+                    id={attrs.id}
+                  >
+                    <div className="relative">
+                      <HugeiconsIcon
+                        aria-hidden="true"
+                        className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                        icon={Search01Icon}
+                      />
+                      <Input
+                        aria-label={t("searchPermissions")}
+                        className="h-8 ps-8 text-xs"
+                        onChange={(event) => setSearch(event.target.value)}
+                        placeholder={t("searchPermissions")}
+                        type="search"
+                        value={search}
+                      />
+                    </div>
+                    <ScrollArea className="h-56 rounded-lg border">
+                      {filteredGroups.length === 0 ? (
+                        <p className="p-4 text-center text-xs text-muted-foreground">
+                          {t("noMatchingPermissions")}
+                        </p>
+                      ) : (
+                        <div className="divide-y">
+                          {filteredGroups.map((group) => {
+                            const groupCodes = group.items.map((item) => item.value);
+                            const allGroupSelected = groupCodes.every((code) =>
+                              selectedSet.has(code),
+                            );
+                            return (
+                              <div className="space-y-2 p-3" key={group.groupKey}>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-medium text-muted-foreground">
+                                    {group.groupLabel}
+                                  </span>
+                                  <Button
+                                    className="h-auto p-0 text-xs"
+                                    onClick={() => toggleGroup(groupCodes)}
+                                    size="xs"
+                                    type="button"
+                                    variant="link"
+                                  >
+                                    {allGroupSelected ? t("clearAll") : t("selectAll")}
+                                  </Button>
+                                </div>
+                                <div className="grid gap-1.5 sm:grid-cols-2">
+                                  {group.items.map((item) => {
+                                    const checkboxId = `api-key-perm-${item.value}`;
+                                    return (
+                                      <div
+                                        className="flex items-center gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-muted/50"
+                                        key={item.value}
+                                      >
+                                        <Checkbox
+                                          checked={selectedSet.has(item.value)}
+                                          id={checkboxId}
+                                          onCheckedChange={(checked) =>
+                                            toggleOne(item.value, Boolean(checked))
+                                          }
+                                        />
+                                        <label
+                                          className="min-w-0 flex-1 cursor-pointer truncate"
+                                          htmlFor={checkboxId}
+                                          title={item.value}
+                                        >
+                                          {item.label}
+                                        </label>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </ScrollArea>
+                  </fieldset>
+                )}
+              </field.Control>
+            );
+          }}
         </form.AppField>
       </form.Dialog>
     </form.AppForm>

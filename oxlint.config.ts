@@ -32,6 +32,7 @@ export default defineConfig({
     "packages/db/drizzle/**",
   ],
   rules: {
+    "no-alert": "error",
     "prefer-object-has-own": "error",
     "unicorn/prefer-array-find": "error",
     "unicorn/prefer-array-flat-map": "error",
