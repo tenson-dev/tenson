@@ -34,7 +34,7 @@ export function createQueueBoardRoute(runtime: ApiRuntime) {
     serverAdapter,
     options: {
       uiConfig: {
-        boardTitle: "TanStack Admin 队列看板",
+        boardTitle: "TanStack Admin Queues",
       },
     },
   });

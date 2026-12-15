@@ -5,6 +5,28 @@ import type { RegionalPresentation } from "../i18n/regional-preferences-controll
 
 const validationSeparators = { "zh-CN": "；", "en-US": "; ", "ja-JP": "。" } as const;
 
+export class ApiHttpError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly requestId: string | null,
+    readonly body?: ErrorResponse,
+  ) {
+    super(body?.message ?? `Failed to load the Admin Session or data (HTTP ${statusCode})`);
+    this.name = "ApiHttpError";
+    // Existing generated-client consumers still read the OpenAPI error fields directly.
+    Object.assign(this, body);
+  }
+
+  static async fromResponse(response: Response) {
+    const parsed = errorResponseSchema.safeParse(await response.json().catch(() => undefined));
+    return new ApiHttpError(
+      response.status,
+      parsed.data?.requestId ?? response.headers.get("x-request-id"),
+      parsed.data,
+    );
+  }
+}
+
 function readMessage(
   error: unknown,
   translate: RegionalPresentation["translate"],
@@ -29,6 +51,10 @@ export function formatApiErrorMessage(
   { locale, translate } = getBrowserPresentation(),
 ): string {
   if (error instanceof TypeError) return translate("shell.networkError");
+  if (error instanceof ApiHttpError) {
+    if (error.statusCode === 403) fallback = translate("shell.forbiddenTitle");
+    error = error.body;
+  }
 
   if (error && typeof error === "object" && "details" in error && Array.isArray(error.details)) {
     const messages = new Set(

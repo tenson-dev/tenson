@@ -7,6 +7,7 @@ import {
 import { type ApiComponents, createApiClient } from "@workspace/api-client";
 import {
   DATA_SCOPE_VALUES,
+  errorResponseSchema,
   hasPermissions,
   type PermissionCheckMode,
   type PermissionCode,
@@ -26,7 +27,9 @@ import { z } from "zod";
 
 import { getBrowserApiHeaders } from "../i18n/browser-regional-preferences";
 import { readPreferenceCookies } from "../i18n/preferences";
+import { ApiHttpError } from "./api-error";
 import { sanitizeRedirectTarget } from "./redirect";
+import { sessionResponseMiddleware } from "./session-sync";
 
 export type AuthzMe = ApiComponents["schemas"]["AuthzMeResponse"];
 export type AdminBootstrap = ApiComponents["schemas"]["MeResponse"];
@@ -44,8 +47,7 @@ type AuthRequestResult<T> =
   | ({ status: "password-change-required" } & z.output<
       typeof passwordRestrictionSchema
     >["messageParams"])
-  | { status: "error"; reason: "http"; statusCode: number }
-  | { status: "error"; reason: "network" | "malformed" };
+  | { status: "error"; statusCode: number; requestId: string | null };
 
 type BootstrapResult = AuthRequestResult<AdminBootstrap>;
 type AuthzRefreshResult = AuthRequestResult<AuthzMe>;
@@ -155,8 +157,7 @@ export function evaluateProtectedRoute(
   locationHref: string,
 ): ProtectedRouteDecision {
   if (bootstrap.status === "error") {
-    const reason = bootstrap.reason === "http" ? bootstrap.statusCode : bootstrap.reason;
-    throw new Error(`Failed to load the Admin Session (${reason})`);
+    throw new ApiHttpError(bootstrap.statusCode, bootstrap.requestId);
   }
   if (bootstrap.status === "unauthenticated" || bootstrap.status === "password-change-required") {
     const target = sanitizeRedirectTarget(locationHref, "/");
@@ -208,6 +209,8 @@ export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
           }
         },
       });
+    } else if (path === "/api/authz/me") {
+      client.use(sessionResponseMiddleware);
     }
 
     let response: Response;
@@ -225,7 +228,11 @@ export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
         cache: isPublicSettings ? "no-store" : undefined,
       }));
     } catch {
-      return { status: "error", reason: "network" };
+      return {
+        status: "error",
+        statusCode: 503,
+        requestId: ssr?.readHeader("x-request-id") ?? null,
+      };
     }
 
     if (response.status === 403) {
@@ -236,19 +243,30 @@ export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
           action: restriction.data.messageParams.action,
         };
       }
-      return { status: "unauthenticated" };
     }
     if (response.status === 401) return { status: "unauthenticated" };
-    if (!response.ok) return { status: "error", reason: "http", statusCode: response.status };
+    if (!response.ok) {
+      const parsed = errorResponseSchema.safeParse(failure);
+      return {
+        status: "error",
+        statusCode: response.status,
+        requestId: parsed.data?.requestId ?? response.headers.get("x-request-id"),
+      };
+    }
 
+    const malformed = {
+      status: "error",
+      statusCode: 502,
+      requestId: response.headers.get("x-request-id"),
+    } as const;
     try {
       const value: unknown = JSON.parse(payload ?? "");
       const parsed = schema.safeParse(value);
       if (parsed.success) return { status: "ok", data: parsed.data };
     } catch {
-      return { status: "error", reason: "malformed" };
+      return malformed;
     }
-    return { status: "error", reason: "malformed" };
+    return malformed;
   }
 
   return {

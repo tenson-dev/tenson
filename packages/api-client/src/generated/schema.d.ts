@@ -8548,6 +8548,15 @@ export interface components {
             /** @enum {string} */
             defaultLocale: "zh-CN" | "en-US" | "ja-JP";
             defaultTimezone: string;
+            logoUrl: string;
+            faviconUrl: string;
+            loginSubtitle: string;
+            loginBackgroundUrl: string;
+            footerCopyright: string;
+            /** @enum {string} */
+            primaryColor: "default" | "blue" | "emerald";
+            /** @enum {string} */
+            radiusPreset: "default" | "compact" | "rounded";
             passwordMinLength: number;
         };
         SystemSettingGroup: {

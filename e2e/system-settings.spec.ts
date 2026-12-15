@@ -68,7 +68,7 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
 
   for (const [tab, count] of [
     ["基础设置", 3],
-    ["安全策略", 1],
+    ["安全策略", 6],
     ["数据留存", 4],
   ] as const) {
     await selectTab(page.getByRole("tab", { name: tab, exact: true }));
@@ -134,6 +134,60 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
     await expect(page).toHaveTitle("管理后台登录 - " + original);
   } finally {
     await restoreDefaults(settingsAdmin, "general");
+  }
+});
+
+test("品牌外观保存后立即生效，登录首屏直接输出品牌设置", async ({
+  page,
+  browser,
+  baseURL,
+  settingsAdmin,
+}) => {
+  await loginViaUI(page, adminCredentials);
+  await openSettings(page, "branding");
+  try {
+    await page.getByRole("textbox", { name: "站点 Logo", exact: true }).fill("/favicon.png?logo");
+    await page
+      .getByRole("textbox", { name: "浏览器标签图标", exact: true })
+      .fill("/favicon.png?brand");
+    await page.getByRole("textbox", { name: "登录页副标题", exact: true }).fill("欢迎使用品牌门户");
+    await page
+      .getByRole("textbox", { name: "登录背景图片", exact: true })
+      .fill("/favicon.png?backdrop");
+    await page.getByRole("textbox", { name: "页脚版权", exact: true }).fill("© 品牌门户");
+    await page.getByRole("combobox", { name: "主题主色" }).click();
+    await page.getByRole("option", { name: "蓝色", exact: true }).click();
+    await page.getByRole("combobox", { name: "圆角预设" }).click();
+    await page.getByRole("option", { name: "圆润", exact: true }).click();
+    await page.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-brand-primary", "blue");
+    await expect(page.locator("html")).toHaveAttribute("data-brand-radius", "rounded");
+    await expect(page.locator("aside img")).toHaveAttribute("src", "/favicon.png?logo");
+    await expect(page.locator("link[rel=icon]")).toHaveAttribute("href", "/favicon.png?brand");
+    await expect(page.locator("footer")).toHaveText("© 品牌门户");
+    await expect
+      .poll(() =>
+        page
+          .locator("html")
+          .evaluate((element) => getComputedStyle(element).getPropertyValue("--radius").trim()),
+      )
+      .toBe("0.75rem");
+
+    const anonymous = await browser.newContext({ baseURL, javaScriptEnabled: false, ...E2E_ZH_CN });
+    try {
+      const login = await anonymous.newPage();
+      await login.goto("/login");
+      await expect(login.locator("html")).toHaveAttribute("data-brand-primary", "blue");
+      await expect(login.locator("img[src='/favicon.png?backdrop']")).toBeVisible();
+      await expect(login.getByText("欢迎使用品牌门户")).toBeVisible();
+      await expect(login.locator("footer")).toHaveText("© 品牌门户");
+      await expect(login.locator("link[rel=icon]")).toHaveAttribute("href", "/favicon.png?brand");
+      await expect(login.locator("iframe[src*='challenges.cloudflare.com']")).toHaveCount(0);
+    } finally {
+      await anonymous.close();
+    }
+  } finally {
+    await restoreDefaults(settingsAdmin, "branding");
   }
 });
 
@@ -350,7 +404,9 @@ test("参数管理标注受管键并阻止越界、改名占用和删除", async
       await edit.getByRole("button", { name: "保存", exact: true }).click();
       expect((await saved).status()).toBe(400);
       await expect(page.getByText("设置值不符合键 " + managedKey + " 的要求")).toBeVisible();
+      page.once("dialog", (dialog) => dialog.accept());
       await page.keyboard.press("Escape");
+      await expect(edit).toBeHidden();
 
       const customRow = page.getByRole("row").filter({ hasText: customKey });
       await customRow.getByRole("button", { name: "编辑", exact: true }).click();
@@ -363,7 +419,9 @@ test("参数管理标注受管键并阻止越界、改名占用和删除", async
       await edit.getByRole("button", { name: "保存", exact: true }).click();
       expect((await renamed).status()).toBe(409);
       await expect(page.getByText("系统参数键「sys.i18n.defaultLocale」已存在")).toBeVisible();
+      page.once("dialog", (dialog) => dialog.accept());
       await page.keyboard.press("Escape");
+      await expect(edit).toBeHidden();
 
       await openMenu(managedRow.getByRole("button", { name: "行操作", exact: true }));
       await expect(page.getByRole("menuitem", { name: "删除", exact: true })).toBeDisabled();

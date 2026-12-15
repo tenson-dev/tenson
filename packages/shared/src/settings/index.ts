@@ -1,5 +1,6 @@
 import type { z } from "zod";
 
+import { brandingSettings } from "./branding";
 import { generalSettings } from "./general";
 import { defineSettingsRegistry } from "./registry";
 import { retentionSettings } from "./retention";
@@ -33,6 +34,7 @@ export {
 
 export const systemSettings = defineSettingsRegistry([
   generalSettings,
+  brandingSettings,
   securitySettings,
   retentionSettings,
 ]);

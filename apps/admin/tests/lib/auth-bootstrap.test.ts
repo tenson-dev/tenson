@@ -213,45 +213,62 @@ describe("Admin auth bootstrap & protected route guards", () => {
     await expect(bootstrap.getBootstrap()).resolves.toMatchObject({ status: "ok" });
   });
 
-  it.each([401, 403])(
-    "classifies HTTP %i as unauthenticated on both protected endpoints",
-    async (status) => {
-      const bootstrap = createAdminAuthBootstrap({
-        fetch: async () => new Response(null, { status }),
-        baseUrl: "https://admin.example",
-      });
-      const result = await bootstrap.getBootstrap();
-      expect(result).toEqual({ status: "unauthenticated" });
-      expect(evaluateProtectedRoute(result, "/system/roles")).toMatchObject({
-        allowed: false,
-        redirectTo: "/login",
-      });
-      await expect(bootstrap.refreshAuthz()).resolves.toEqual({ status: "unauthenticated" });
-    },
-  );
+  it("redirects to login on HTTP 401 from either protected endpoint", async () => {
+    const bootstrap = createAdminAuthBootstrap({
+      fetch: async () => new Response(null, { status: 401 }),
+      baseUrl: "https://admin.example",
+    });
+    const result = await bootstrap.getBootstrap();
+    expect(result).toEqual({ status: "unauthenticated" });
+    expect(evaluateProtectedRoute(result, "/system/roles")).toMatchObject({
+      allowed: false,
+      redirectTo: "/login",
+    });
+    await expect(bootstrap.refreshAuthz()).resolves.toEqual({ status: "unauthenticated" });
+  });
+
+  it("exposes HTTP 403 and the request ID without treating the Session as expired", async () => {
+    const bootstrap = createAdminAuthBootstrap({
+      fetch: async () =>
+        Response.json(
+          { code: "FORBIDDEN", message: "Forbidden", requestId: "permission-request" },
+          { status: 403 },
+        ),
+      baseUrl: "https://admin.example",
+    });
+    const result = await bootstrap.getBootstrap();
+    expect(() => evaluateProtectedRoute(result, "/system/roles")).toThrow(
+      expect.objectContaining({ statusCode: 403, requestId: "permission-request" }),
+    );
+    await expect(bootstrap.refreshAuthz()).resolves.toMatchObject({
+      status: "error",
+      statusCode: 403,
+      requestId: "permission-request",
+    });
+  });
 
   it.each([
     {
       scenario: "HTTP 503",
       fetch: async () => new Response(null, { status: 503 }),
-      result: { status: "error", reason: "http", statusCode: 503 },
+      result: { status: "error", statusCode: 503, requestId: null },
     },
     {
       scenario: "network failure",
       fetch: async () => {
         throw new TypeError("Failed to fetch");
       },
-      result: { status: "error", reason: "network" },
+      result: { status: "error", statusCode: 503, requestId: null },
     },
     {
       scenario: "invalid JSON",
       fetch: async () => new Response("<html>Error</html>"),
-      result: { status: "error", reason: "malformed" },
+      result: { status: "error", statusCode: 502, requestId: null },
     },
     {
       scenario: "malformed payload",
       fetch: async () => Response.json({ name: "missing identity and permissions" }),
-      result: { status: "error", reason: "malformed" },
+      result: { status: "error", statusCode: 502, requestId: null },
     },
   ])("fails closed for $scenario on both protected endpoints", async ({ fetch, result }) => {
     const bootstrap = createAdminAuthBootstrap({ fetch, baseUrl: "https://admin.example" });
@@ -278,7 +295,8 @@ describe("Admin auth bootstrap & protected route guards", () => {
       });
       await expect(bootstrap.getBootstrap()).resolves.toEqual({
         status: "error",
-        reason: "malformed",
+        statusCode: 502,
+        requestId: null,
       });
     },
   );

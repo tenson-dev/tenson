@@ -18,6 +18,7 @@ import {
   UserStatusIcon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
+import type { StaticDataRouteOption } from "@tanstack/react-router";
 import {
   hasPermissions,
   PERMISSION_CATALOG,
@@ -25,6 +26,7 @@ import {
   type PermissionCode,
 } from "@workspace/shared";
 
+import type { PageTitleKey } from "../i18n/document-title";
 import type { AdminMessages } from "../i18n/messages";
 import type { FileRouteTypes } from "../routeTree.gen";
 import { isDemoModulesEnabled } from "./demo-modules";
@@ -36,6 +38,7 @@ export interface AdminMenuItem {
   id: string;
   label: string;
   to?: AdminRoutePath;
+  pathPrefix?: string;
   icon?: AdminMenuIcon;
   keywords?: readonly string[];
   requiredPermission?: PermissionCode | readonly PermissionCode[];
@@ -54,7 +57,13 @@ export interface FlattenedMenuItem {
 export interface AdminBreadcrumbItem {
   id: string;
   label: string;
-  to?: AdminRoutePath;
+  to?: string;
+}
+
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    breadcrumb?: PageTitleKey;
+  }
 }
 
 /**
@@ -143,6 +152,7 @@ export function buildAdminMenuTree(
     return {
       id: dir.routeKey ? routeKeyToMenuId(dir.routeKey) : dir.code,
       label: messages.permissions[dir.code],
+      pathPrefix: dir.routeKey ?? undefined,
       children,
     };
   });
@@ -254,7 +264,7 @@ function findMenuTrail(
   targetPath: string,
 ): AdminMenuItem[] | null {
   for (const item of items) {
-    if (item.to === targetPath) {
+    if (item.to === targetPath || item.pathPrefix === targetPath) {
       return [item];
     }
     if (item.children && item.children.length > 0) {
@@ -270,48 +280,54 @@ function findMenuTrail(
 export function resolveAdminBreadcrumbs(
   pathname: string,
   menuTree: readonly AdminMenuItem[],
-  labels: {
-    dashboard: string;
-    account: string;
-    forbidden: string;
-  },
+  matches: readonly { pathname: string; staticData: StaticDataRouteOption }[],
+  translate: (key: PageTitleKey) => string,
 ): AdminBreadcrumbItem[] {
   const normalized = normalizePathname(pathname);
   const rootItem = menuTree.find((item) => item.to === "/");
-  const dashboardLabel = rootItem?.label ?? labels.dashboard;
+  const dashboardLabel = rootItem?.label ?? translate("shell.dashboard");
 
   if (normalized === "/") {
     return [{ id: "dashboard", label: dashboardLabel }];
   }
 
-  const dashboardCrumb: AdminBreadcrumbItem = {
-    id: "dashboard",
-    label: dashboardLabel,
-    to: "/",
-  };
-
-  if (normalized === "/account") {
-    return [dashboardCrumb, { id: "account", label: labels.account }];
+  // File routes can be flat even when their URLs descend from a menu page.
+  let ancestor = normalized;
+  let trail = findMenuTrail(menuTree, ancestor);
+  while (!trail && ancestor !== "/") {
+    ancestor = ancestor.slice(0, ancestor.lastIndexOf("/")) || "/";
+    if (ancestor !== "/") trail = findMenuTrail(menuTree, ancestor);
   }
 
-  if (normalized === "/403") {
-    return [dashboardCrumb, { id: "forbidden", label: labels.forbidden }];
+  const breadcrumbs: AdminBreadcrumbItem[] = [{ id: "dashboard", label: dashboardLabel, to: "/" }];
+  for (const item of trail ?? []) {
+    breadcrumbs.push({
+      id: item.id,
+      label: item.label,
+      ...(item.to && item.to !== normalized ? { to: item.to } : {}),
+    });
   }
 
-  const trail = findMenuTrail(menuTree, normalized);
-  if (!trail) {
-    return [dashboardCrumb];
+  const routePaths = new Map<string, PageTitleKey>();
+  for (const { pathname: matchedPath, staticData } of matches) {
+    const path = normalizePathname(matchedPath);
+    if (
+      staticData.breadcrumb &&
+      path.startsWith(ancestor === "/" ? "/" : `${ancestor}/`) &&
+      path !== ancestor
+    )
+      routePaths.set(path, staticData.breadcrumb);
   }
 
-  return [
-    dashboardCrumb,
-    ...trail.map((item, index): AdminBreadcrumbItem => {
-      const isLast = index === trail.length - 1;
-      return {
-        id: item.id,
-        label: item.label,
-        ...(isLast || !item.to ? {} : { to: item.to }),
-      };
-    }),
-  ];
+  for (const [path, label] of routePaths) {
+    breadcrumbs.push({
+      id: path,
+      label: translate(label),
+      ...(path === normalized ? {} : { to: path }),
+    });
+  }
+  if (ancestor !== normalized && !routePaths.has(normalized)) {
+    breadcrumbs.push({ id: normalized, label: normalized.slice(normalized.lastIndexOf("/") + 1) });
+  }
+  return breadcrumbs;
 }

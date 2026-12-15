@@ -113,8 +113,46 @@ export default {
       "管理者が代理ログインの操作者をログアウトさせたため、現在のセッションは終了しました。",
   },
   settings: {
-    groups: { general: "基本設定", security: "セキュリティ", retention: "データ保持" },
+    groups: {
+      general: "基本設定",
+      branding: "ブランド外観",
+      security: "セキュリティ",
+      retention: "データ保持",
+    },
     fields: {
+      logoUrl: {
+        label: "サイトロゴ",
+        description:
+          "ログイン画面とダッシュボードに表示します。HTTPS の画像 URL またはサイト内パスを入力してください。",
+      },
+      faviconUrl: {
+        label: "ブラウザータブのアイコン",
+        description:
+          "HTTPS の画像 URL またはサイト内パスを入力してください。空欄の場合は既定のアイコンを使用します。",
+      },
+      loginSubtitle: {
+        label: "ログイン画面の副見出し",
+        description: "ログインの見出しの下に表示します。空欄の場合は既定の文言を使用します。",
+      },
+      loginBackgroundUrl: {
+        label: "ログイン画面の背景画像",
+        description:
+          "HTTPS の画像 URL またはサイト内パスを入力してください。空欄の場合は既定の背景を使用します。",
+      },
+      footerCopyright: {
+        label: "フッターの著作権表示",
+        description: "ログイン画面とダッシュボードのフッターに表示します。",
+      },
+      primaryColor: {
+        label: "テーマのメインカラー",
+        description: "主要ボタン、選択中のナビゲーション、フォーカス表示に適用します。",
+        options: { default: "既定", blue: "青", emerald: "エメラルド" },
+      },
+      radiusPreset: {
+        label: "角の丸み",
+        description: "コントロール、パネル、ダイアログの角の丸みを調整します。",
+        options: { default: "既定", compact: "控えめ", rounded: "丸め" },
+      },
       exportRetentionDays: {
         label: "エクスポートファイルの保持日数",
         description:

@@ -7,7 +7,7 @@ type AdminTitleContext = {
   regional: Parameters<typeof createAdminTranslator>[0];
 };
 
-type PageTitleKey = Parameters<ReturnType<typeof createAdminTranslator>>[0];
+export type PageTitleKey = Parameters<ReturnType<typeof createAdminTranslator>>[0];
 
 export function getAdminDocumentTitle(
   { regional, publicSettings }: AdminTitleContext,

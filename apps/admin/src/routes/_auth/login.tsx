@@ -56,6 +56,7 @@ function LoginPage() {
   const locale = useLocale();
   const search = Route.useSearch();
   const { captcha } = Route.useLoaderData();
+  const { publicSettings } = Route.useRouteContext();
   const router = useRouter();
   const queryClient = useQueryClient();
   // Sign-in issues a new Session and does not use mutation idempotency keys.
@@ -113,7 +114,10 @@ function LoginPage() {
 
   return (
     <>
-      <AuthPageHeading description={t("loginDescription")} title={t("loginTitle")} />
+      <AuthPageHeading
+        description={publicSettings.loginSubtitle || t("loginDescription")}
+        title={t("loginTitle")}
+      />
       <section className="rounded-xl border bg-card p-6 shadow-xs">
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(isSubmitting) => (

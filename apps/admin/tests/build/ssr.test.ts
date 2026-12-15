@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readdirSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { publicSettingsDefaults } from "@workspace/shared/settings";
 import { describe, expect, it } from "vitest";
 
 async function allocateFreePort(): Promise<number> {
@@ -75,7 +77,64 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
 
       const loginRes = await fetch(`${baseUrl}/login`, { headers: { connection: "close" } });
       expect(loginRes.status).toBe(200);
-      expect(await loginRes.text()).toContain("TanStack Admin");
+      expect(await loginRes.text()).toContain('rel="icon" href="/favicon.png"');
+      expect((await fetch(`${baseUrl}/favicon.png`)).headers.get("content-type")).toContain(
+        "image/png",
+      );
+
+      await using api = createHttpServer((request, response) => {
+        response.setHeader("content-type", "application/json");
+        if (request.url === "/api/public/settings") {
+          response.end(
+            JSON.stringify({
+              ...publicSettingsDefaults,
+              siteName: "Build Test Brand",
+              logoUrl: "/favicon.png?logo",
+              faviconUrl: "/favicon.png?brand",
+              loginBackgroundUrl: "/favicon.png?backdrop",
+              loginSubtitle: "Welcome <script>BRAND</script>",
+              footerCopyright: "Build Test Copyright",
+              primaryColor: "emerald",
+              radiusPreset: "compact",
+            }),
+          );
+        } else if (request.url === "/api/auth-config") {
+          response.end(JSON.stringify({ captcha: { provider: "none", siteKey: null } }));
+        } else {
+          const status = request.headers.cookie === "sid=forbidden" ? 403 : 503;
+          response.writeHead(status);
+          response.end(
+            JSON.stringify({
+              code: status === 403 ? "FORBIDDEN" : "SERVICE_UNAVAILABLE",
+              message: "Upstream failure",
+              requestId: "upstream-build-test",
+            }),
+          );
+        }
+      });
+      await once(api.listen(closedApiPort, "127.0.0.1"), "listening");
+
+      const branded = await fetch(`${baseUrl}/login`);
+      const html = await branded.text();
+      expect(branded.status).toBe(200);
+      expect(html).toContain('data-brand-primary="emerald"');
+      expect(html).toContain('data-brand-radius="compact"');
+      expect(html).toContain('rel="icon" href="/favicon.png?brand"');
+      expect(html).toContain('src="/favicon.png?logo"');
+      expect(html).toContain('src="/favicon.png?backdrop"');
+      expect(html).toContain("Welcome &lt;script&gt;BRAND&lt;/script&gt;");
+      expect(html).toContain("Build Test Copyright");
+      expect(html).not.toContain("challenges.cloudflare.com");
+
+      const forbidden = await fetch(baseUrl, { headers: { cookie: "sid=forbidden" } });
+      expect(forbidden.status).toBe(403);
+      expect(await forbidden.text()).toContain("暂无访问权限");
+      const unavailable = await fetch(baseUrl, { headers: { cookie: "sid=unavailable" } });
+      expect(unavailable.status).toBe(503);
+      const errorHtml = await unavailable.text();
+      expect(errorHtml).toContain("HTTP 状态码");
+      expect(errorHtml).toContain(">503</dd>");
+      expect(errorHtml).toContain("upstream-build-test");
 
       const assetsDir = resolve(adminDir, "dist/client/assets");
       const files = readdirSync(assetsDir);

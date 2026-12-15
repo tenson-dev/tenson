@@ -59,7 +59,7 @@ export function PreferencesPanel() {
 
   return (
     <form.AppForm>
-      <form.Form className="max-w-lg space-y-5" blocked={pending}>
+      <form.Form className="max-w-lg space-y-5" blocked={pending} protectUnsaved>
         <form.AppField name="locale">
           {(field) => (
             <field.Select

@@ -113,6 +113,40 @@ describe("System Setting management and runtime delivery", () => {
     return logs.map(({ payload }) => payload);
   }
 
+  it("publishes valid branding overrides and restores the default public branding", async () => {
+    const path = "/api/settings/branding";
+    const logo = "sys.branding.logoUrl";
+    const color = "sys.branding.primaryColor";
+    const radius = "sys.branding.radiusPreset";
+    const invalid = await admin.json(path, "PATCH", {
+      [logo]: "data:text/html,ignored",
+      [color]: "blue",
+    });
+    expect(invalid.status).toBe(400);
+    expect(await (await anonymous.request(publicPath)).json()).toEqual(publicSettingsDefaults);
+
+    expect(
+      (
+        await admin.json(path, "PATCH", {
+          [logo]: "/brand/team.png",
+          [color]: "blue",
+          [radius]: "rounded",
+        })
+      ).status,
+    ).toBe(200);
+    try {
+      expect(await (await anonymous.request(publicPath)).json()).toEqual({
+        ...publicSettingsDefaults,
+        logoUrl: "/brand/team.png",
+        primaryColor: "blue",
+        radiusPreset: "rounded",
+      });
+    } finally {
+      expect((await admin.json(`${path}/reset`, "POST", {})).status).toBe(200);
+    }
+    expect(await (await anonymous.request(publicPath)).json()).toEqual(publicSettingsDefaults);
+  });
+
   it("starts with code defaults and persists only valid, explicit retention overrides", async () => {
     const path = "/api/settings/retention";
     const reset = "/api/settings/retention/reset";

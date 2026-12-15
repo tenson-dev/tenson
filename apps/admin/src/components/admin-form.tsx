@@ -52,6 +52,7 @@ import {
   useApiAction,
 } from "../lib/api-action";
 import { FormDialog, type FormDialogProps } from "./form-dialog";
+import { useUnsavedChanges } from "./unsaved-changes";
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts();
 
@@ -551,9 +552,15 @@ function CheckboxGroup<T extends string | number>({
 
 function BoundForm({
   blocked,
+  protectUnsaved = false,
   ...props
-}: Omit<ComponentProps<"form">, "onSubmit" | "noValidate"> & { blocked?: boolean }) {
+}: Omit<ComponentProps<"form">, "onSubmit" | "noValidate"> & {
+  blocked?: boolean;
+  protectUnsaved?: boolean;
+}) {
   const form = useFormContext();
+  const dirty = useSelector(form.store, (state) => protectUnsaved && !state.isDefaultValue);
+  useUnsavedChanges(dirty);
   return (
     <form
       {...props}
@@ -566,12 +573,14 @@ function BoundForm({
   );
 }
 
-function BoundDialog(props: Omit<FormDialogProps, "onSubmit" | "pending">) {
+function BoundDialog(props: Omit<FormDialogProps, "onSubmit" | "pending" | "dirty">) {
   const form = useFormContext();
   const pending = useSelector(form.store, (state) => state.isSubmitting);
+  const dirty = useSelector(form.store, (state) => !state.isDefaultValue);
   return (
     <FormDialog
       {...props}
+      dirty={dirty}
       onSubmit={() => {
         if (!form.state.isSubmitting) return form.handleSubmit();
       }}

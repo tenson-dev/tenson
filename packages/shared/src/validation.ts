@@ -31,9 +31,12 @@ export function isValidationKey(key: string): key is ValidationKey {
 
 export function getValidationIssueParams(issue: $ZodIssue): MessageParams | undefined {
   if (issue.code === "custom") return issue.params;
-  // Zod reports .min() limits on the issue instead of in custom params.
+  // Zod reports .min() and .max() limits on the issue instead of in custom params.
   if (issue.code === "too_small" && typeof issue.minimum === "number") {
     return { min: issue.minimum };
+  }
+  if (issue.code === "too_big" && typeof issue.maximum === "number") {
+    return { max: issue.maximum };
   }
   return undefined;
 }

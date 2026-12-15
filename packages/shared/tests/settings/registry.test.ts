@@ -1,3 +1,4 @@
+import { getValidationIssueParams } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
 import {
   defineSetting,
@@ -41,6 +42,40 @@ describe("System Setting registry", () => {
     expect(passwordMinLengthSetting.parseStored("64")).toEqual({ success: true, data: 64 });
     for (const invalid of ["7", "65", "10.5", "1e1"]) {
       expect(passwordMinLengthSetting.parseStored(invalid).success).toBe(false);
+    }
+  });
+
+  it("projects public brand assets and rejects unsafe URLs and unsupported theme presets", () => {
+    const branding = {
+      ...publicSettingsDefaults,
+      logoUrl: "https://assets.example.test/logo.png",
+      faviconUrl: "/images/favicon.png",
+      primaryColor: "emerald",
+      radiusPreset: "rounded",
+    };
+    expect(publicSettingsSchema.parse(branding)).toEqual(branding);
+    for (const logoUrl of [
+      "javascript:alert(1)",
+      "http://assets.example.test/logo.png",
+      "//assets.example.test/logo.png",
+      "/\\assets.example.test/logo.png",
+      "https://user:password@assets.example.test/logo.png",
+    ]) {
+      expect(publicSettingsSchema.safeParse({ ...branding, logoUrl }).success).toBe(false);
+    }
+    expect(publicSettingsSchema.safeParse({ ...branding, primaryColor: "red" }).success).toBe(
+      false,
+    );
+    expect(publicSettingsSchema.safeParse({ ...branding, radiusPreset: "999rem" }).success).toBe(
+      false,
+    );
+  });
+
+  it("exposes the Zod upper limit for localized validation", () => {
+    const invalid = siteNameSetting.schema.safeParse("x".repeat(61));
+    expect(invalid.success).toBe(false);
+    if (!invalid.success) {
+      expect(getValidationIssueParams(invalid.error.issues[0]!)).toEqual({ max: 60 });
     }
   });
 

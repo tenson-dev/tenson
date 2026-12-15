@@ -53,7 +53,11 @@ const english = {
     close: "Close",
     resize: "Resize",
   },
-  form: { cancel: "Cancel", saving: "Saving..." },
+  form: {
+    cancel: "Cancel",
+    saving: "Saving...",
+    discardChanges: "Discard your unsaved changes and leave?",
+  },
   toast: {
     close: "Close notification",
     region: "Notifications",
@@ -160,7 +164,11 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
       empty: "該当する部署がありません",
     },
     overlay: { close: "閉じる", resize: "サイズを変更" },
-    form: { cancel: "キャンセル", saving: "保存中..." },
+    form: {
+      cancel: "キャンセル",
+      saving: "保存中...",
+      discardChanges: "保存されていない変更を破棄して移動しますか？",
+    },
     toast: { close: "通知を閉じる", region: "通知" },
     state: { loading: "読み込み中", pending: "処理中..." },
     numberInput: { increment: "値を増やす", decrement: "値を減らす" },
@@ -240,7 +248,11 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
       empty: "未找到匹配部门",
     },
     overlay: { close: "关闭", resize: "调整大小" },
-    form: { cancel: "取消", saving: "保存中..." },
+    form: {
+      cancel: "取消",
+      saving: "保存中...",
+      discardChanges: "有未保存的改动。要放弃这些改动并离开吗？",
+    },
     toast: { close: "关闭通知", region: "通知" },
     state: { loading: "加载中", pending: "处理中..." },
     numberInput: { increment: "增大数值", decrement: "减小数值" },

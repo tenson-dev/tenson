@@ -126,6 +126,7 @@ function ImportDialogBody({
     <FormDialog
       contentClassName="sm:max-w-2xl"
       description={description}
+      dirty={!controller.success && (controller.files.length > 0 || policy !== "error")}
       cancelLabel={controller.success ? tSystem("imports.close") : undefined}
       onOpenChange={handleOpenChange}
       onSubmit={() => {
