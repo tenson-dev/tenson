@@ -3,6 +3,19 @@ export default {
   passwordChangeRequired:
     "{action, select, stopImpersonation {需要修改密码，请先结束模拟登录。} other {请修改密码后继续。}}",
   passwordChangedConcurrently: "密码刚刚发生变化，请重试。",
+  mfaSetupRequired:
+    "{action, select, stopImpersonation {当前安全策略要求启用多因素认证，请先结束模拟登录。} other {当前安全策略要求启用多因素认证（MFA），请完成绑定后继续。}}",
+  mfaDisabledByPolicy: "系统已关闭多因素认证（MFA），当前不可执行此操作。",
+  mfaChallengeInvalid: "多因素认证挑战已失效或过期，请重新登录。",
+  mfaCodeInvalid: "动态验证码不正确或已失效，请核对后重试。",
+  mfaPasskeyNotFound: "通行密钥（Passkey）不存在。",
+  mfaPasskeyInvalid: "通行密钥（Passkey）验证未通过，请重试。",
+  mfaRecoveryCodeInvalid: "恢复码无效或已被使用。",
+  mfaNotEnrolled: "尚未绑定任何多因素认证方式。",
+  mfaPolicyRequiresFactor: "当前安全策略要求至少保留一种多因素认证方式，无法移除最后一个验证因子。",
+  mfaResetSelf: "不能重置自己的多因素认证，请前往个人安全设置管理。",
+  mfaTotpNotPending: "请先重新生成 TOTP 二维码后再完成验证。",
+  mfaTotpAlreadyEnabled: "当前用户已启用身份验证器（TOTP）。",
 
   recordOutsideDataScope: "目标记录超出您的数据范围",
   recordDepartmentRequired: "请先分配所属部门，再创建记录",

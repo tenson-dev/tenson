@@ -3,6 +3,22 @@ export default {
   passwordChangeRequired:
     "{action, select, stopImpersonation {パスワードの変更が必要です。先に代理ログインを終了してください。} other {続行する前にパスワードを変更してください。}}",
   passwordChangedConcurrently: "パスワードが変更されました。もう一度お試しください。",
+  mfaSetupRequired:
+    "{action, select, stopImpersonation {多要素認証の設定が必要です。先に代理ログインを終了してください。} other {続行する前に多要素認証（MFA）を設定してください。}}",
+  mfaDisabledByPolicy: "ポリシーにより多要素認証（MFA）は無効化されています。",
+  mfaChallengeInvalid:
+    "多要素認証チャレンジが無効または期限切れです。もう一度ログインしてください。",
+  mfaCodeInvalid: "認証コードが正しくないか、すでに使用されています。",
+  mfaPasskeyNotFound: "パスキーが見つかりません。",
+  mfaPasskeyInvalid: "パスキーの検証に失敗しました。もう一度お試しください。",
+  mfaRecoveryCodeInvalid: "リカバリーコードが無効または使用済みです。",
+  mfaNotEnrolled: "多要素認証方式が登録されていません。",
+  mfaPolicyRequiresFactor:
+    "セキュリティポリシーにより少なくとも 1 つの MFA 要素が必要です。削除前に別の認証方式を追加してください。",
+  mfaResetSelf:
+    "ユーザー管理から自身の MFA をリセットすることはできません。アカウント設定から管理してください。",
+  mfaTotpNotPending: "検証する前に認証アプリのセットアップをやり直してください。",
+  mfaTotpAlreadyEnabled: "このアカウントでは認証アプリ（TOTP）がすでに有効です。",
 
   recordOutsideDataScope: "対象のレコードはデータ範囲外です。",
   recordDepartmentRequired: "レコードを作成するには部門への所属が必要です。",

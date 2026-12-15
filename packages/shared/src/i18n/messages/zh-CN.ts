@@ -19,6 +19,7 @@ export default {
     [PERMISSIONS.SYSTEM_USER_UPDATE]: "编辑用户",
     [PERMISSIONS.SYSTEM_USER_DELETE]: "删除用户",
     [PERMISSIONS.SYSTEM_USER_RESET_PASSWORD]: "重置密码",
+    [PERMISSIONS.SYSTEM_USER_RESET_MFA]: "重置多因素认证",
     [PERMISSIONS.SYSTEM_USER_IMPERSONATE]: "模拟登录",
     [PERMISSIONS.SYSTEM_USER_VIEW_PHONE]: "查看明文手机号",
     [PERMISSIONS.SYSTEM_USER_EXPORT]: "导出用户",
@@ -97,6 +98,7 @@ export default {
     ownDevice: "此设备已从账户安全页退出，请重新登录",
     passwordChanged: "密码已修改，此设备已退出，请重新登录",
     passwordReset: "密码已重置，请使用新密码重新登录",
+    mfaReset: "管理员已重置您的多因素认证，当前会话已退出，请重新登录",
     banned: "您的用户已被管理员停用，当前会话已强制下线",
     bannedWithReason: "您的用户已被管理员停用（{reason}），当前会话已强制下线",
     deleted: "您的用户已被管理员删除，当前会话已强制下线",
@@ -137,6 +139,21 @@ export default {
       passwordExpiryDays: {
         label: "密码有效天数",
         description: "到期后须先修改密码才能继续使用后台。设为 0 时关闭。",
+      },
+      mfaPolicy: {
+        label: "多因素认证策略",
+        description:
+          "关闭后用户无法使用多因素认证；可选时由用户自行绑定；强制时未绑定的用户登录后只能完成绑定或退出。",
+        options: {
+          off: "关闭",
+          optional: "可选",
+          required_all: "全员强制",
+          required_roles: "按角色强制",
+        },
+      },
+      mfaRequiredRoles: {
+        label: "强制多因素认证的角色",
+        description: "策略为「按角色强制」时生效。填写角色编码，多个编码以英文逗号分隔。",
       },
       passwordMinLength: {
         label: "用户密码最小长度",

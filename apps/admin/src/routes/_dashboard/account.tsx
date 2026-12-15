@@ -5,6 +5,7 @@ import { useTranslations } from "use-intl";
 
 import { ChangePasswordPanel } from "../../components/account/change-password";
 import { LoginDevicesPanel } from "../../components/account/login-devices";
+import { MfaSecurityPanel } from "../../components/account/mfa-security-panel";
 import { PreferencesPanel } from "../../components/account/preferences";
 import { ProfilePanel } from "../../components/account/profile";
 import { AdminPage } from "../../components/server-data-table";
@@ -37,6 +38,7 @@ function AccountPage() {
         <TabsList aria-label={t("settings")} className="border-b" variant="line">
           <TabsTrigger value="profile">{t("profile")}</TabsTrigger>
           <TabsTrigger value="password">{t("password")}</TabsTrigger>
+          <TabsTrigger value="mfa">{t("mfa")}</TabsTrigger>
           <TabsTrigger value="devices">{t("devices")}</TabsTrigger>
           <TabsTrigger value="preferences">{preferences("title")}</TabsTrigger>
         </TabsList>
@@ -48,6 +50,9 @@ function AccountPage() {
             readOnly={readOnly}
             passwordMinLength={publicSettings.passwordMinLength}
           />
+        </TabsContent>
+        <TabsContent value="mfa">
+          <MfaSecurityPanel readOnly={readOnly} />
         </TabsContent>
         <TabsContent value="devices">
           <LoginDevicesPanel readOnly={readOnly} />

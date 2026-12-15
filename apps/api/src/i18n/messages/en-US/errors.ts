@@ -3,6 +3,21 @@ export default {
   passwordChangeRequired:
     "{action, select, stopImpersonation {A password change is required. End impersonation first.} other {Change your password to continue.}}",
   passwordChangedConcurrently: "The password just changed. Try again.",
+  mfaSetupRequired:
+    "{action, select, stopImpersonation {Multi-factor authentication is required. End impersonation first.} other {Set up multi-factor authentication (MFA) to continue.}}",
+  mfaDisabledByPolicy: "Multi-factor authentication (MFA) is currently disabled by policy.",
+  mfaChallengeInvalid: "The MFA challenge has expired or is invalid. Sign in again.",
+  mfaCodeInvalid: "The verification code is incorrect or has already been used.",
+  mfaPasskeyNotFound: "Passkey not found.",
+  mfaPasskeyInvalid: "Passkey verification failed. Try again.",
+  mfaRecoveryCodeInvalid: "The recovery code is invalid or has already been used.",
+  mfaNotEnrolled: "No MFA factor is currently enrolled.",
+  mfaPolicyRequiresFactor:
+    "Security policy requires at least one active MFA factor. Add another factor before removing this one.",
+  mfaResetSelf:
+    "You cannot reset your own MFA from user management. Manage it in account settings.",
+  mfaTotpNotPending: "Start authenticator setup again before verifying a code.",
+  mfaTotpAlreadyEnabled: "An authenticator app (TOTP) is already enabled for this account.",
 
   recordOutsideDataScope: "The record is outside your data scope.",
   recordDepartmentRequired: "You must belong to a department before creating records.",

@@ -5,7 +5,16 @@ export {
   type AuditLogRow,
   type NewAuditLogRow,
 } from "./audit-logs";
-export { sysPasswordHistory, sysPasswordResetTokens, sysSessions, sysUsers } from "./auth";
+export {
+  sysMfaChallenges,
+  sysMfaRecoveryCodes,
+  sysMfaTotp,
+  sysMfaWebauthnCredentials,
+  sysPasswordHistory,
+  sysPasswordResetTokens,
+  sysSessions,
+  sysUsers,
+} from "./auth";
 export { sysConfigs, type NewSystemConfigRow, type SystemConfigRow } from "./configs";
 export { sysDepartments, type DepartmentRow, type NewDepartmentRow } from "./departments";
 export {

@@ -14,6 +14,12 @@ const SENSITIVE_KEY_EXACT = new Set([
   "sentrydsn",
   "sid",
   "hostsid",
+  "totpsecret",
+  "recoverycode",
+  "recoverycodes",
+  "otpauthuri",
+  "mfachallenge",
+  "mfachallengetoken",
 ]);
 
 const SENSITIVE_KEY_SUBSTRINGS = [
@@ -48,6 +54,10 @@ export const SENSITIVE_LOG_FIELDS = [
   "set-cookie",
   "sid",
   "__Host-sid",
+  "totpSecret",
+  "recoveryCode",
+  "recoveryCodes",
+  "otpauthUri",
   "x-api-key",
   "credential",
   "encryptionKey",

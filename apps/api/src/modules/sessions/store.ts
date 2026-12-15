@@ -13,6 +13,7 @@ const SESSION_LIFETIME_MS = 7 * SESSION_REFRESH_MS;
 const SESSION_MAX_AGE_HOURS = 720;
 const SESSION_MAX_AGE_MS = SESSION_MAX_AGE_HOURS * HOUR_MS;
 const IMPERSONATION_LIFETIME_MS = HOUR_MS;
+export const MFA_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 export const sessionUser = {
   id: schema.sysUsers.id,
@@ -121,7 +122,7 @@ export async function deleteSessions(tx: DatabaseTransaction, condition: SQL) {
     .map(({ id, userId, impersonatedBy }) => ({ id, userId, impersonatedBy }));
 }
 
-type TokenPurpose = "session" | "password-reset";
+type TokenPurpose = "session" | "password-reset" | "mfa-challenge" | "mfa-recovery";
 
 export function generateToken(): string {
   return randomBytes(32).toString("base64url");
@@ -131,9 +132,9 @@ export function hashToken(secret: string, purpose: TokenPurpose, rawToken: strin
   return createHmac("sha256", secret).update(`${purpose}:${rawToken}`).digest("hex");
 }
 
-export function createSessionCookie(appUrl: string) {
+function createAuthCookie(appUrl: string, baseName: string) {
   const secure = new URL(appUrl).protocol === "https:";
-  const name = secure ? "__Host-sid" : "sid";
+  const name = secure ? `__Host-${baseName}` : baseName;
 
   function set(rawToken: string, maxAge: number): string {
     return serialize(name, rawToken, {
@@ -152,4 +153,12 @@ export function createSessionCookie(appUrl: string) {
     set,
     clear: () => set("", 0),
   };
+}
+
+export function createSessionCookie(appUrl: string) {
+  return createAuthCookie(appUrl, "sid");
+}
+
+export function createMfaChallengeCookie(appUrl: string) {
+  return createAuthCookie(appUrl, "mfa");
 }

@@ -371,6 +371,19 @@ export function createUserService(
       return { success: true };
     },
 
+    async resetMfa(id: string, actor: AuthzSnapshot): Promise<{ success: true }> {
+      if (id === actor.userId) {
+        throw DomainError.badRequest("errors.mfaResetSelf");
+      }
+      await sessionGovernance.mfa.resetUserMfa(id, async (tx) => {
+        const { id: targetId, username } = await verifyTargetUserGovernable(tx, id, actor, {
+          lock: true,
+        });
+        return { id: targetId, username };
+      });
+      return { success: true };
+    },
+
     async unlockLogin(id: string, actor: AuthzSnapshot) {
       const target = await verifyTargetUserGovernable(db, id, actor);
       await sessionGovernance.unlockLogin(target.username);
@@ -411,6 +424,7 @@ export function createUserService(
           });
           const revoked = await sessionGovernance.revokeSessionsForUsers(tx, [governableTarget.id]);
           await sessionGovernance.deleteResetTokensForUsers(tx, [governableTarget.id]);
+          await sessionGovernance.mfa.deleteMfaDataForUsers(tx, [governableTarget.id]);
           await replaceUserRoleBindings(tx, governableTarget.id, []);
           const archivedAt = new Date();
           const [archived] = await tx

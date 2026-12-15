@@ -63,6 +63,57 @@ export const passwordExpiryDaysSetting = defineSetting({
   descriptionKey: "settings.fields.passwordExpiryDays.description",
 });
 
+export const MFA_POLICY_VALUES = ["off", "optional", "required_all", "required_roles"] as const;
+export type MfaPolicy = (typeof MFA_POLICY_VALUES)[number];
+
+const mfaRequiredRolesMessage = validationMessage("validation.mfaRequiredRolesFormat");
+
+export const mfaPolicySetting = defineSetting({
+  key: "sys.security.mfaPolicy",
+  group: "security",
+  name: "多因素认证（MFA）策略",
+  type: "enum",
+  schema: z.enum(MFA_POLICY_VALUES),
+  options: [
+    { value: "off", labelKey: "settings.fields.mfaPolicy.options.off" },
+    { value: "optional", labelKey: "settings.fields.mfaPolicy.options.optional" },
+    { value: "required_all", labelKey: "settings.fields.mfaPolicy.options.required_all" },
+    { value: "required_roles", labelKey: "settings.fields.mfaPolicy.options.required_roles" },
+  ],
+  defaultValue: "optional",
+  labelKey: "settings.fields.mfaPolicy.label",
+  descriptionKey: "settings.fields.mfaPolicy.description",
+  visibility: "public",
+  publicName: "mfaPolicy",
+});
+
+export const mfaRequiredRolesSetting = defineSetting({
+  key: "sys.security.mfaRequiredRoles",
+  group: "security",
+  name: "强制启用 MFA 的角色编码",
+  type: "string",
+  schema: z
+    .string()
+    .trim()
+    .max(500, mfaRequiredRolesMessage)
+    .regex(
+      /^(?:|[a-zA-Z][a-zA-Z0-9_-]{1,63}(?:\s*,\s*[a-zA-Z][a-zA-Z0-9_-]{1,63})*)$/,
+      mfaRequiredRolesMessage,
+    ),
+  defaultValue: "",
+  labelKey: "settings.fields.mfaRequiredRoles.label",
+  descriptionKey: "settings.fields.mfaRequiredRoles.description",
+});
+
+export function parseMfaRequiredRoles(raw: string): Set<string> {
+  return new Set(
+    raw
+      .split(",")
+      .map((code) => code.trim())
+      .filter((code) => code.length > 0),
+  );
+}
+
 export const securitySettings = defineSettingGroup({
   id: "security",
   labelKey: "settings.groups.security",
@@ -73,5 +124,7 @@ export const securitySettings = defineSettingGroup({
     passwordRequireSymbolSetting,
     passwordHistorySetting,
     passwordExpiryDaysSetting,
+    mfaPolicySetting,
+    mfaRequiredRolesSetting,
   ],
 });

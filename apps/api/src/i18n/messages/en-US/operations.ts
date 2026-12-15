@@ -78,6 +78,7 @@ export default {
         "Progress confirmed before timeout. An in-flight database operation may still finish.",
       sessions: "Sessions",
       resetTokens: "Password reset tokens",
+      mfaChallenges: "MFA challenges",
       pending: "{label} pending cleanup: {count}",
       deleted: "{label} deleted: {count}",
     },

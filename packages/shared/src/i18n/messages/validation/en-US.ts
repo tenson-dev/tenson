@@ -2,6 +2,12 @@ export default {
   exportRetentionDaysRange: "Export file retention must be a whole number from 1 to 365 days.",
   logRetentionDaysRange: "Log retention must be a whole number from 0 to 3650 days.",
   passwordMinLengthRange: "Enter a whole number from 8 to 64",
+  mfaRequiredRolesFormat:
+    "Enter comma-separated role codes. Each code starts with a letter and has 2 to 64 characters.",
+  mfaCodeFormat: "Enter the 6-digit code.",
+  mfaRecoveryCodeFormat: "Enter a valid recovery code.",
+  mfaFactorNameRequired: "Enter a name for this credential.",
+  mfaFactorNameMax: "The credential name must contain at most 60 characters.",
   settingsWrongGroup: "This setting does not belong to this group",
   settingsInvalidValue: "Enter a valid value for this setting",
   siteNameRequired: "Enter a site name",

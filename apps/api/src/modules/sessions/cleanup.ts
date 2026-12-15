@@ -18,8 +18,10 @@ export const cleanupExpiredAuthRecordsPayloadSchema = z.strictObject({
 const sessions = schema.sysSessions;
 const childSession = alias(sessions, "child_session");
 const passwordResetTokens = schema.sysPasswordResetTokens;
+const mfaChallenges = schema.sysMfaChallenges;
 const expiredSession = not(activeSession());
 const expiredPasswordResetToken = lte(passwordResetTokens.expiresAt, sql`now()`);
+const expiredMfaChallenge = lte(mfaChallenges.expiresAt, sql`now()`);
 
 function childSessions(db: Pick<Database, "select">, activeOnly = false) {
   return db
@@ -75,6 +77,18 @@ async function deleteExpiredPasswordResetTokens(db: Database, limit: number) {
   return result.rowCount ?? 0;
 }
 
+async function deleteExpiredMfaChallenges(db: Database, limit: number) {
+  const batch = db
+    .select({ id: mfaChallenges.id })
+    .from(mfaChallenges)
+    .where(expiredMfaChallenge)
+    .orderBy(mfaChallenges.expiresAt, mfaChallenges.id)
+    .limit(limit)
+    .for("update", { skipLocked: true });
+  const result = await db.delete(mfaChallenges).where(inArray(mfaChallenges.id, batch));
+  return result.rowCount ?? 0;
+}
+
 export async function executeExpiredAuthRecordsCleanup({
   db,
   locale,
@@ -103,6 +117,12 @@ export async function executeExpiredAuthRecordsCleanup({
       count: 0,
       preview: () => db.$count(passwordResetTokens, expiredPasswordResetToken),
       deleteBatch: (limit: number) => deleteExpiredPasswordResetTokens(db, limit),
+    },
+    {
+      label: t("jobLogs.authCleanup.mfaChallenges"),
+      count: 0,
+      preview: () => db.$count(mfaChallenges, expiredMfaChallenge),
+      deleteBatch: (limit: number) => deleteExpiredMfaChallenges(db, limit),
     },
   ];
   const formatSummary = (title: string) =>

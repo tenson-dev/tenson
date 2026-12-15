@@ -100,6 +100,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/me/sessions"],
     ["get", "/api/monitor/online"],
   ],
+  meMfa: [["get", "/api/me/mfa"]],
   cache: [
     ["get", "/api/monitor/cache/overview"],
     ["get", "/api/monitor/cache/keys"],

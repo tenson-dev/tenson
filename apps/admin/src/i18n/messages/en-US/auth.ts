@@ -3,6 +3,27 @@ export default {
   requiredStopImpersonation:
     "A password change is required. End impersonation to restore your own session.",
   requiredPasswordDescription: "Update your current password to access the Admin workspace.",
+  requiredMfaTitle: "Set up multi-factor authentication to continue",
+  requiredMfaStopImpersonation:
+    "Multi-factor authentication is required by policy. End impersonation to restore your own session.",
+  requiredMfaDescription:
+    "Security policy requires multi-factor authentication (MFA) on your account before accessing Admin.",
+  mfaChallengeTitle: "Two-step verification",
+  mfaChallengeDescription: "Complete multi-factor verification to finish signing in.",
+  mfaTabTotp: "Authenticator",
+  mfaTabPasskey: "Passkey",
+  mfaTabRecovery: "Recovery code",
+  mfaTotpCode: "6-digit verification code",
+  mfaTotpPlaceholder: "Enter 6-digit code",
+  mfaRecoveryCode: "One-time recovery code",
+  mfaRecoveryPlaceholder: "e.g. ABCD-EFGH",
+  mfaVerify: "Verify and sign in",
+  mfaVerifying: "Verifying…",
+  mfaVerifyFailed: "Verification failed. Check your code and try again.",
+  mfaPasskeyButton: "Verify with passkey",
+  mfaPasskeyHint: "Use Touch ID, Face ID, Windows Hello, or a hardware security key to verify.",
+  mfaPasskeyCancelled: "Passkey verification was cancelled or is unsupported on this device.",
+  mfaBackToLogin: "Back to password sign-in",
   forcedSignOut: "Sign out",
   forcedSignOutFailed: "Could not sign out.",
 

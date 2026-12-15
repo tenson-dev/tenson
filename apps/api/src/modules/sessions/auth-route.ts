@@ -21,6 +21,11 @@ import { createAuditMiddlewareFactory } from "../../middlewares/audit";
 import { type CaptchaConfig, createCaptchaMiddleware } from "../../middlewares/captcha";
 import { usernameFieldSchema } from "../users/schema";
 import { LoginLockedError } from "./authentication";
+import {
+  mfaLoginChallengeResponseSchema,
+  mfaLoginVerifyBodySchema,
+  mfaMethodSchema,
+} from "./mfa-schema";
 import { currentSessionResponseSchema } from "./schema";
 
 const loginUsernameSchema = z.object({ username: usernameFieldSchema });
@@ -30,8 +35,19 @@ const signInBodySchema = loginUsernameSchema
   .strict()
   .openapi("SignInRequest");
 
-const signInResponseSchema = currentSessionResponseSchema
-  .pick({ userId: true, username: true, name: true })
+const signInAuthenticatedResponseSchema = currentSessionResponseSchema.pick({
+  userId: true,
+  username: true,
+  name: true,
+});
+
+const signInMfaRequiredResponseSchema = z.object({
+  mfaRequired: z.literal(true),
+  methods: z.array(mfaMethodSchema).min(1),
+});
+
+const signInResponseSchema = z
+  .union([signInAuthenticatedResponseSchema, signInMfaRequiredResponseSchema])
   .openapi("SignInResponse");
 
 const signOutResponseSchema = z.object({ signedOut: z.literal(true) }).openapi("SignOutResponse");
@@ -160,12 +176,56 @@ const altchaChallengeRoute = createRoute({
   },
 });
 
+const getMfaChallengeRoute = createRoute({
+  method: "get",
+  path: "/api/auth/mfa/challenge",
+  tags: ["Auth"],
+  summary: "Inspect the current pending MFA login challenge",
+  responses: {
+    200: jsonResponse("Pending MFA login challenge metadata", mfaLoginChallengeResponseSchema),
+    ...errorResponses(401, 429),
+  },
+});
+
+const mfaWebAuthnOptionsRoute = createRoute({
+  method: "post",
+  path: "/api/auth/mfa/webauthn/options",
+  tags: ["Auth"],
+  summary: "Generate WebAuthn authentication options for a pending MFA login challenge",
+  responses: {
+    200: jsonResponse("PublicKeyCredentialRequestOptions JSON", z.record(z.string(), z.unknown())),
+    ...errorResponses(400, 401, 403, 429),
+  },
+});
+
+const verifyMfaLoginRoute = createRoute({
+  method: "post",
+  path: "/api/auth/mfa/verify",
+  tags: ["Auth"],
+  summary: "Verify a second factor (TOTP, Passkey, or Recovery Code) to issue a Session",
+  request: {
+    body: requiredJsonBody(mfaLoginVerifyBodySchema),
+  },
+  responses: {
+    200: {
+      description: "MFA verified and full Session Cookie issued",
+      content: { "application/json": { schema: signInAuthenticatedResponseSchema } },
+      headers: sessionCookieHeaders,
+    },
+    ...errorResponses(400, 401, 403, 503),
+    429: rateLimitResponse,
+  },
+});
+
 export const credentialAuthRouteContracts = [
   altchaChallengeRoute,
   signInRoute,
   signOutRoute,
   forgotPasswordRoute,
   resetPasswordRoute,
+  getMfaChallengeRoute,
+  mfaWebAuthnOptionsRoute,
+  verifyMfaLoginRoute,
 ];
 
 export function createCredentialAuthRoute(
@@ -209,13 +269,19 @@ export function createCredentialAuthRoute(
     { ...signInRoute, middleware: [checkOrigin, runtime.loginRateLimit, verifySignInCaptcha] },
     async (c) => {
       const { username, password } = c.req.valid("json");
-      const { user, setCookies } = await runtime.sessionGovernance.signIn({
+      const result = await runtime.sessionGovernance.signIn({
         ...getLoginAttempt(c, username),
         password,
       });
-      appendSetCookies(c, setCookies);
+      appendSetCookies(c, result.setCookies);
       c.header("Cache-Control", "no-store");
-      return c.json({ userId: user.id, username: user.username, name: user.name }, 200);
+      if (result.mfaRequired) {
+        return c.json({ mfaRequired: true as const, methods: result.methods }, 200);
+      }
+      return c.json(
+        { userId: result.user.id, username: result.user.username, name: result.user.name },
+        200,
+      );
     },
     (result) => {
       if (!result.success) {
@@ -267,6 +333,43 @@ export function createCredentialAuthRoute(
       await runtime.sessionGovernance.resetPassword(c.req.valid("json"));
       c.header("Cache-Control", "no-store");
       return c.json({ accepted: true as const }, 200);
+    },
+  );
+
+  router.openapi({ ...getMfaChallengeRoute, middleware: [runtime.publicRateLimit] }, async (c) => {
+    const result = await runtime.sessionGovernance.mfa.getLoginMfaChallenge(c.req.raw.headers);
+    c.header("Cache-Control", "no-store");
+    return c.json(result, 200);
+  });
+
+  router.openapi(
+    { ...mfaWebAuthnOptionsRoute, middleware: [checkOrigin, runtime.publicRateLimit] },
+    async (c) => {
+      const result = await runtime.sessionGovernance.mfa.startLoginPasskeyOptions(
+        c.req.raw.headers,
+      );
+      c.header("Cache-Control", "no-store");
+      return c.json(result, 200);
+    },
+  );
+
+  router.openapi(
+    { ...verifyMfaLoginRoute, middleware: [checkOrigin, runtime.loginRateLimit] },
+    async (c) => {
+      const result = await runtime.sessionGovernance.mfa.verifyLoginMfa(
+        c.req.raw.headers,
+        c.req.valid("json"),
+        {
+          ip: resolveRequestClientIp(c),
+          userAgent: c.req.header("user-agent") ?? null,
+        },
+      );
+      appendSetCookies(c, result.setCookies);
+      c.header("Cache-Control", "no-store");
+      return c.json(
+        { userId: result.user.id, username: result.user.username, name: result.user.name },
+        200,
+      );
     },
   );
 

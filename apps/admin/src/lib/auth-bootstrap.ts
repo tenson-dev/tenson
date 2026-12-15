@@ -38,12 +38,18 @@ const passwordRestrictionSchema = z.object({
   messageParams: z.object({ action: z.enum(["changePassword", "stopImpersonation"]) }),
 });
 
+const mfaRestrictionSchema = z.object({
+  messageKey: z.literal("errors.mfaSetupRequired"),
+  messageParams: z.object({ action: z.enum(["setupMfa", "stopImpersonation"]) }),
+});
+
 type AuthRequestResult<T> =
   | { status: "ok"; data: T }
   | { status: "unauthenticated" }
   | ({ status: "password-change-required" } & z.output<
       typeof passwordRestrictionSchema
     >["messageParams"])
+  | ({ status: "mfa-setup-required" } & z.output<typeof mfaRestrictionSchema>["messageParams"])
   | { status: "error"; reason: "http"; statusCode: number }
   | { status: "error"; reason: "network" | "malformed" };
 
@@ -52,7 +58,11 @@ type AuthzRefreshResult = AuthRequestResult<AuthzMe>;
 
 type ProtectedRouteDecision =
   | { allowed: true; session: DashboardSession; authz: AuthzMe }
-  | { allowed: false; redirectTo: "/login" | "/change-password"; search: { redirect?: string } };
+  | {
+      allowed: false;
+      redirectTo: "/login" | "/change-password" | "/mfa-setup";
+      search: { redirect?: string };
+    };
 
 export type PermissionGuardDecision = { allowed: true } | { allowed: false; redirectTo: "/403" };
 
@@ -158,11 +168,20 @@ export function evaluateProtectedRoute(
     const reason = bootstrap.reason === "http" ? bootstrap.statusCode : bootstrap.reason;
     throw new Error(`Failed to load the Admin Session (${reason})`);
   }
-  if (bootstrap.status === "unauthenticated" || bootstrap.status === "password-change-required") {
+  if (
+    bootstrap.status === "unauthenticated" ||
+    bootstrap.status === "password-change-required" ||
+    bootstrap.status === "mfa-setup-required"
+  ) {
     const target = sanitizeRedirectTarget(locationHref, "/");
     return {
       allowed: false,
-      redirectTo: bootstrap.status === "password-change-required" ? "/change-password" : "/login",
+      redirectTo:
+        bootstrap.status === "password-change-required"
+          ? "/change-password"
+          : bootstrap.status === "mfa-setup-required"
+            ? "/mfa-setup"
+            : "/login",
       search: target === "/" ? {} : { redirect: target },
     };
   }
@@ -234,6 +253,13 @@ export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
         return {
           status: "password-change-required",
           action: restriction.data.messageParams.action,
+        };
+      }
+      const mfaRestriction = mfaRestrictionSchema.safeParse(failure);
+      if (mfaRestriction.success) {
+        return {
+          status: "mfa-setup-required",
+          action: mfaRestriction.data.messageParams.action,
         };
       }
       return { status: "unauthenticated" };

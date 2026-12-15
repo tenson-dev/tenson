@@ -138,6 +138,12 @@ export default {
     unlockLogin: "ログインロックを解除",
     loginUnlocked: "{name} のログインロックを解除しました",
     unlockFailed: "ログインロックを解除できませんでした",
+    resetMfa: "MFA をリセット",
+    resetMfaConfirm: "MFA をリセット",
+    resetMfaDescription:
+      "「{name}」の多要素認証をリセットしますか？認証アプリ、パスキー、リカバリーコードを削除し、すべての有効なセッションからログアウトします。",
+    resetMfaFailed: "MFA をリセットできませんでした",
+    mfaResetSuccess: "{name} の MFA をリセットし、有効なセッションを終了しました",
 
     title: "ユーザー管理",
     description:

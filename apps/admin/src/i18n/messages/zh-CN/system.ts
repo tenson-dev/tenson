@@ -134,6 +134,12 @@ export default {
     unlockLogin: "解除登录锁定",
     loginUnlocked: "已解除 {name} 的登录锁定",
     unlockFailed: "解除登录锁定失败",
+    resetMfa: "重置 MFA",
+    resetMfaConfirm: "确认重置 MFA",
+    resetMfaDescription:
+      "确认重置用户「{name}」的多因素认证吗？将清除其 TOTP、Passkey 与恢复码并立即下线全部活跃会话。",
+    resetMfaFailed: "重置 MFA 失败",
+    mfaResetSuccess: "已重置 {name} 的 MFA 并下线其活跃会话",
 
     title: "用户管理",
     description: "在您的数据范围内管理用户。选择部门时包含其所有下属部门。",

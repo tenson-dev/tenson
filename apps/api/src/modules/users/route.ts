@@ -139,6 +139,18 @@ const resetUserPasswordRoute = createRoute({
   },
 });
 
+const resetUserMfaRoute = createRoute({
+  method: "post",
+  path: "/api/users/{id}/reset-mfa",
+  tags: ["Users"],
+  summary: "Reset a User's MFA factors and Recovery Codes and revoke active Sessions",
+  request: { params: userIdParamSchema },
+  responses: {
+    200: jsonResponse("MFA reset succeeded", resetUserPasswordResponseSchema),
+    ...errorResponses(400, 401, 403, 404, 429),
+  },
+});
+
 const unlockUserLoginRoute = createRoute({
   method: "post",
   path: "/api/users/{id}/unlock-login",
@@ -184,6 +196,7 @@ export const usersRouteContracts = [
   updateUserStatusRoute,
   batchUserStatusRoute,
   resetUserPasswordRoute,
+  resetUserMfaRoute,
   unlockUserLoginRoute,
   impersonateUserRoute,
   deleteUserRoute,
@@ -310,6 +323,22 @@ export function createUsersRoute(runtime: ApiRuntime) {
       const { newPassword, mustChangePassword } = c.req.valid("json");
       const actor = requireAuthzContext(c);
       const result = await service.resetPassword({ id, newPassword, mustChangePassword }, actor);
+      return c.json(result, 200);
+    },
+  );
+
+  router.openapi(
+    {
+      ...resetUserMfaRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_RESET_MFA,
+        blockImpersonation: true,
+        rateTier: "sensitive",
+        audit: "system:user:reset-mfa",
+      }),
+    },
+    async (c) => {
+      const result = await service.resetMfa(c.req.valid("param").id, requireAuthzContext(c));
       return c.json(result, 200);
     },
   );

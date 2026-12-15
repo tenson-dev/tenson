@@ -1,4 +1,4 @@
-import { type Database, schema } from "@workspace/db";
+import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
 import {
   createAdminResetPasswordSchema,
   createNewPasswordSchema,
@@ -18,6 +18,8 @@ import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
 import { createSessionAuthentication } from "./authentication";
 import type { LoginLockout } from "./login-lockout";
+import { isMfaSetupRequired } from "./mfa-policy";
+import { createMfaService } from "./mfa-service";
 import { verifyPassword, hashPassword } from "./password";
 import {
   passwordChangeRequired,
@@ -30,6 +32,7 @@ import type { PasswordResetDelivery } from "./reset-mail";
 import {
   activeSession,
   cookieMaxAge,
+  createMfaChallengeCookie,
   createSessionCookie,
   deleteSessions,
   generateToken,
@@ -129,13 +132,25 @@ export function createSessionGovernanceService(options: {
   eventHub: RealtimeEventHub;
   authSecret: string;
   appUrl: string;
+  trustedOrigins?: readonly string[];
+  fieldCryptoKeyRing: FieldCryptoKeyRing;
   enqueuePasswordReset: (request: PasswordResetDelivery) => Promise<void>;
   settings: SettingsReader;
   loginLockout: LoginLockout;
 }) {
-  const { db, eventHub, authSecret, appUrl, enqueuePasswordReset, settings, loginLockout } =
-    options;
+  const {
+    db,
+    eventHub,
+    authSecret,
+    appUrl,
+    trustedOrigins,
+    fieldCryptoKeyRing,
+    enqueuePasswordReset,
+    settings,
+    loginLockout,
+  } = options;
   const cookie = createSessionCookie(appUrl);
+  const mfaCookie = createMfaChallengeCookie(appUrl);
 
   async function publishSessionRevocations(
     rows: readonly RevocableSession[],
@@ -159,6 +174,23 @@ export function createSessionGovernanceService(options: {
     return { revokedCount: rows.filter((row) => row.userId === actor.userId).length };
   }
 
+  const mfa = createMfaService({
+    db,
+    authSecret,
+    appUrl,
+    trustedOrigins,
+    fieldCryptoKeyRing,
+    settings,
+    loginLockout,
+    sessionCookie: cookie,
+    mfaCookie,
+    publishMfaReset: (rows) =>
+      publishSessionRevocations(rows, {
+        reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+        copy: { messageKey: "sessionRevocation.mfaReset" },
+      }),
+  });
+
   return {
     ...createSessionAuthentication({
       db,
@@ -172,8 +204,11 @@ export function createSessionGovernanceService(options: {
           reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
           copy: { messageKey: "sessionRevocation.passwordReset" },
         }),
+      issueMfaLoginChallenge: (tx, input) => mfa.issueLoginChallenge(tx, input),
+      clearMfaLoginChallenge: (headers) => mfa.clearLoginChallenge(headers),
     }),
 
+    mfa,
     publishSessionRevocations,
     unlockLogin: (username: string) => loginLockout.unlock(username),
 
@@ -412,6 +447,17 @@ export function createSessionGovernanceService(options: {
         if (await passwordChangeRequired(settings, ...lockedUsers)) {
           throw DomainError.forbidden("errors.passwordChangeRequired", {
             action: "changePassword",
+          });
+        }
+        if (
+          await isMfaSetupRequired(
+            tx,
+            settings,
+            lockedUsers.map(({ id }) => id),
+          )
+        ) {
+          throw DomainError.forbidden("errors.mfaSetupRequired", {
+            action: "setupMfa",
           });
         }
         const issued = await insertSession(tx, authSecret, {

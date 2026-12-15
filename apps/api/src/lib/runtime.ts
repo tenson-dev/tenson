@@ -41,6 +41,7 @@ export interface RouteSecurityPolicy {
   /** Disallow changing the target User's personal or security settings during Impersonation. */
   blockImpersonation?: boolean;
   allowPasswordChange?: boolean;
+  allowMfaSetup?: boolean;
 }
 
 export interface ApiRuntime extends BackgroundRuntime {
@@ -90,6 +91,8 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     db: deps.db,
     authSecret: deps.authSecret,
     appUrl: deps.appUrl,
+    trustedOrigins: deps.trustedOrigins,
+    fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     enqueuePasswordReset: (request) => background.mailQueue.addPasswordReset(request),
     eventHub: background.eventHub,
     settings: background.settings,
@@ -105,6 +108,11 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
   const changePasswordSession = createAuthMiddleware({
     sessionGovernance,
     allowPasswordChange: true,
+    allowMfaSetup: true,
+  });
+  const mfaSetupSession = createAuthMiddleware({
+    sessionGovernance,
+    allowMfaSetup: true,
   });
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
@@ -132,7 +140,9 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     protect(policy: RouteSecurityPolicy = {}) {
       const middlewares: MiddlewareHandler<AppBindings>[] = policy.allowPasswordChange
         ? [checkSessionOrigin, changePasswordSession]
-        : [...cookieSession];
+        : policy.allowMfaSetup
+          ? [checkSessionOrigin, mfaSetupSession]
+          : [...cookieSession];
 
       if (policy.blockImpersonation) middlewares.push(blockImpersonation);
       middlewares.push(resolveRateLimit(policy.rateTier));

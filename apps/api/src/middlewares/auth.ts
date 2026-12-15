@@ -14,6 +14,7 @@ export interface AuthMiddlewareOptions {
   sessionGovernance: Pick<SessionGovernanceService, "readSession">;
   authzService?: AuthzService;
   allowPasswordChange?: boolean;
+  allowMfaSetup?: boolean;
 }
 
 export function requireAuthContext(c: Context<AppBindings>): CurrentSessionDto {
@@ -63,6 +64,12 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
       // /api/me is blocked too. Tell Admin which action is allowed without exposing either User.
       return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.passwordChangeRequired", {
         action: impersonatedBy ? "stopImpersonation" : "changePassword",
+      });
+    }
+
+    if (session.mfaSetupRequired && !options.allowMfaSetup) {
+      return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.mfaSetupRequired", {
+        action: impersonatedBy ? "stopImpersonation" : "setupMfa",
       });
     }
 

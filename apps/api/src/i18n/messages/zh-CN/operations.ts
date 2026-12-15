@@ -69,6 +69,7 @@ export default {
       timeoutProgress: "截至超时已确认的分表进度。已开始的短语句可能在超时后完成。",
       sessions: "会话",
       resetTokens: "密码重置令牌",
+      mfaChallenges: "MFA 认证挑战",
       pending: "{label}：待清理 {count} 条",
       deleted: "{label}：删除 {count} 条",
     },

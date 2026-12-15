@@ -18,6 +18,7 @@ export default {
     [PERMISSIONS.SYSTEM_USER_UPDATE]: "ユーザーを編集",
     [PERMISSIONS.SYSTEM_USER_DELETE]: "ユーザーを削除",
     [PERMISSIONS.SYSTEM_USER_RESET_PASSWORD]: "パスワードをリセット",
+    [PERMISSIONS.SYSTEM_USER_RESET_MFA]: "多要素認証をリセット",
     [PERMISSIONS.SYSTEM_USER_IMPERSONATE]: "ユーザーの代理ログイン",
     [PERMISSIONS.SYSTEM_USER_VIEW_PHONE]: "電話番号を表示",
     [PERMISSIONS.SYSTEM_USER_EXPORT]: "ユーザーをエクスポート",
@@ -106,6 +107,7 @@ export default {
     passwordChanged:
       "パスワードが変更され、この端末はログアウトしました。もう一度ログインしてください。",
     passwordReset: "パスワードがリセットされました。新しいパスワードでログインしてください。",
+    mfaReset: "管理者が多要素認証をリセットし、ログアウトしました。もう一度ログインしてください。",
     banned: "管理者がアカウントを無効にし、現在のセッションを終了しました。",
     bannedWithReason: "管理者がアカウントを無効にし、現在のセッションを終了しました（{reason}）。",
     deleted: "管理者がアカウントを削除し、現在のセッションを終了しました。",
@@ -155,6 +157,22 @@ export default {
       passwordExpiryDays: {
         label: "パスワードの有効日数",
         description: "期限切れのパスワードは、利用を続ける前に変更が必要です。0 で無効になります。",
+      },
+      mfaPolicy: {
+        label: "多要素認証ポリシー",
+        description:
+          "オフでは多要素認証を利用できません。任意ではユーザーが自分で登録します。必須の場合、未登録のユーザーはログイン後に登録またはログアウトのみ行えます。",
+        options: {
+          off: "オフ",
+          optional: "任意",
+          required_all: "全員必須",
+          required_roles: "ロール別に必須",
+        },
+      },
+      mfaRequiredRoles: {
+        label: "多要素認証を必須にするロール",
+        description:
+          "ポリシーが「ロール別に必須」のときに適用されます。ロールコードをカンマ区切りで入力してください。",
       },
       passwordMinLength: {
         label: "ユーザーパスワードの最小文字数",

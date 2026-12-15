@@ -7,8 +7,11 @@ import { alias } from "drizzle-orm/pg-core";
 import { DomainError } from "../../lib/errors";
 import { logger } from "../../lib/observability";
 import { recordCommittedAuditDiff } from "../../middlewares/audit";
+import type { DatabaseTransaction } from "../authz/service";
 import type { SettingsReader } from "../settings/reader";
 import type { LoginLockout } from "./login-lockout";
+import { evaluateMfaPolicy, getUserMfaSummary, isMfaSetupRequired } from "./mfa-policy";
+import type { MfaMethod } from "./mfa-schema";
 import { hashPassword, needsPasswordRehash, verifyPassword } from "./password";
 import {
   passwordChangeRequired,
@@ -62,6 +65,11 @@ export function createSessionAuthentication(options: {
   settings: SettingsReader;
   loginLockout: LoginLockout;
   publishPasswordReset: (sessions: readonly RevocableSession[]) => Promise<void>;
+  issueMfaLoginChallenge: (
+    tx: DatabaseTransaction,
+    input: { userId: string; ipAddress: string | null; userAgent: string | null },
+  ) => Promise<{ setCookie: string }>;
+  clearMfaLoginChallenge: (headers: Headers) => Promise<string[]>;
 }) {
   const {
     db,
@@ -71,6 +79,8 @@ export function createSessionAuthentication(options: {
     settings,
     loginLockout,
     publishPasswordReset,
+    issueMfaLoginChallenge,
+    clearMfaLoginChallenge,
   } = options;
 
   async function recordSignInFailure(
@@ -185,13 +195,20 @@ export function createSessionAuthentication(options: {
       if (!record || record.user.deletedAt !== null) return { session: null, renew: undefined };
 
       const now = new Date();
-      const restricted = await passwordChangeRequired(
-        settings,
-        record.user,
-        ...(record.operatorPassword ? [record.operatorPassword] : []),
-      );
+      const [restricted, mfaSetupRequired] = await Promise.all([
+        passwordChangeRequired(
+          settings,
+          record.user,
+          ...(record.operatorPassword ? [record.operatorPassword] : []),
+        ),
+        isMfaSetupRequired(db, settings, [
+          record.user.id,
+          ...(record.session.impersonatedBy ? [record.session.impersonatedBy] : []),
+        ]),
+      ]);
       const renewalDue =
         !restricted &&
+        !mfaSetupRequired &&
         !record.user.banned &&
         record.session.impersonatedBy === null &&
         record.session.expiresAt <= regularSessionRenewalCutoff(now) &&
@@ -207,6 +224,7 @@ export function createSessionAuthentication(options: {
         session: {
           authContext: toCurrentSessionDto(record),
           passwordChangeRequired: restricted,
+          mfaSetupRequired,
           banned: record.user.banned,
           operatorBanned:
             record.session.impersonatedBy !== null &&
@@ -263,6 +281,24 @@ export function createSessionAuthentication(options: {
         )
           return invalidCredentials;
         if (locked.banned) return bannedUser;
+
+        const [{ policy }, mfaSummary] = await Promise.all([
+          evaluateMfaPolicy(tx, settings, locked.user.id),
+          getUserMfaSummary(tx, locked.user.id),
+        ]);
+        if (policy !== "off" && mfaSummary.enrolled) {
+          const challenge = await issueMfaLoginChallenge(tx, {
+            userId: locked.user.id,
+            ipAddress: ip,
+            userAgent,
+          });
+          return {
+            mfaRequired: true as const,
+            methods: mfaSummary.methods as MfaMethod[],
+            setCookie: challenge.setCookie,
+          };
+        }
+
         const delay = await loginLockout.attempt(username, "success");
         if (delay > 0) return Math.ceil(delay / 1000);
 
@@ -278,7 +314,7 @@ export function createSessionAuthentication(options: {
           userAgent,
           status: "success",
         });
-        return { user: locked.user, issued };
+        return { mfaRequired: false as const, user: locked.user, issued };
       });
       if (typeof result === "number") {
         await recordSignInFailure(input, "LOGIN_LOCKED");
@@ -298,7 +334,15 @@ export function createSessionAuthentication(options: {
           )
           .catch(() => logger.warn({ userId: credential.id }, "Password hash upgrade failed"));
       }
+      if (result.mfaRequired) {
+        return {
+          mfaRequired: true as const,
+          methods: result.methods,
+          setCookies: [result.setCookie],
+        };
+      }
       return {
+        mfaRequired: false as const,
         user: result.user,
         setCookies: [cookie.set(result.issued.token, cookieMaxAge(result.issued.expiresAt))],
       };
@@ -334,7 +378,8 @@ export function createSessionAuthentication(options: {
           );
         }
       }
-      return { setCookies: [cookie.clear()] };
+      const clearedMfaCookies = await clearMfaLoginChallenge(headers).catch(() => []);
+      return { setCookies: [cookie.clear(), ...clearedMfaCookies] };
     },
 
     async requestPasswordReset(email: string, preferences: RegionalPreferences) {
@@ -415,6 +460,9 @@ export function createSessionAuthentication(options: {
           passwordHash,
           mustChangePassword: false,
         });
+        await tx
+          .delete(schema.sysMfaChallenges)
+          .where(eq(schema.sysMfaChallenges.userId, used.userId));
         return deleteSessions(tx, sessionsRelatedTo(used.userId));
       });
       await recordCommittedAuditDiff({

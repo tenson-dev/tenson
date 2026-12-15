@@ -89,6 +89,7 @@ type UserExportRequest =
 
 type UserConfirmAction =
   | { kind: "status"; user: UserItem }
+  | { kind: "reset-mfa"; user: UserItem }
   | { kind: "impersonate"; user: UserItem }
   | { kind: "delete"; user: UserItem };
 
@@ -129,6 +130,7 @@ const UserList = memo(function UserList({
   const canExport = useHasPermission(PERMISSIONS.SYSTEM_USER_EXPORT);
   const canUpdateUser = useHasPermission(PERMISSIONS.SYSTEM_USER_UPDATE);
   const canResetPassword = useHasPermission(PERMISSIONS.SYSTEM_USER_RESET_PASSWORD);
+  const canResetMfa = useHasPermission(PERMISSIONS.SYSTEM_USER_RESET_MFA);
   const canImpersonate = useHasPermission(PERMISSIONS.SYSTEM_USER_IMPERSONATE);
   const canDeleteUser = useHasPermission(PERMISSIONS.SYSTEM_USER_DELETE);
   const canMutate = (user: UserItem) => !user.isSuperAdmin || Boolean(authz?.isSuperAdmin);
@@ -304,6 +306,13 @@ const UserList = memo(function UserList({
             menuIcon: rowActionIcons.resetPassword,
             hidden: !canResetPassword,
             onSelect: (targetRow) => onResetPassword(targetRow.original),
+          },
+          {
+            id: "reset-mfa",
+            label: tSystem("users.resetMfa"),
+            hidden: !canResetMfa || isSelf,
+            destructive: true,
+            onSelect: (targetRow) => onConfirm({ kind: "reset-mfa", user: targetRow.original }),
           },
           {
             id: "unlock-login",
@@ -527,23 +536,42 @@ function UsersPage() {
         confirmText={(action) =>
           action.kind === "delete"
             ? tSystem("common.deleteConfirm")
-            : action.kind === "impersonate"
-              ? tSystem("users.impersonateStart")
-              : action.user.banned
-                ? tSystem("users.enableConfirm")
-                : tSystem("users.disableConfirm")
+            : action.kind === "reset-mfa"
+              ? tSystem("users.resetMfaConfirm")
+              : action.kind === "impersonate"
+                ? tSystem("users.impersonateStart")
+                : action.user.banned
+                  ? tSystem("users.enableConfirm")
+                  : tSystem("users.disableConfirm")
         }
         controller={userConfirm}
         description={(action) =>
           action.kind === "delete"
             ? tSystem("users.deleteDescription", { name: action.user.name })
-            : action.kind === "impersonate"
-              ? tSystem("users.impersonateDescription", { name: action.user.name })
-              : action.user.banned
-                ? tSystem("users.enableDescription", { name: action.user.name })
-                : tSystem("users.disableDescription", { name: action.user.name })
+            : action.kind === "reset-mfa"
+              ? tSystem("users.resetMfaDescription", { name: action.user.name })
+              : action.kind === "impersonate"
+                ? tSystem("users.impersonateDescription", { name: action.user.name })
+                : action.user.banned
+                  ? tSystem("users.enableDescription", { name: action.user.name })
+                  : tSystem("users.disableDescription", { name: action.user.name })
         }
         onConfirm={(action, run) => {
+          if (action.kind === "reset-mfa") {
+            const target = action.user;
+            return run(
+              (api) =>
+                api.POST("/api/users/{id}/reset-mfa", {
+                  params: { path: { id: target.id } },
+                }),
+              {
+                fallbackError: tSystem("users.resetMfaFailed"),
+                successMessage: tSystem("users.mfaResetSuccess", { name: target.name }),
+                invalidateKeys: INVALIDATE_SCOPES.users,
+              },
+            );
+          }
+
           if (action.kind === "status") {
             const target = action.user;
             const nextBanned = !target.banned;
@@ -602,14 +630,18 @@ function UsersPage() {
         title={(action) =>
           action.kind === "delete"
             ? tSystem("users.delete")
-            : action.kind === "impersonate"
-              ? tSystem("users.impersonate")
-              : action.user.banned
-                ? tSystem("users.enable")
-                : tSystem("users.disable")
+            : action.kind === "reset-mfa"
+              ? tSystem("users.resetMfa")
+              : action.kind === "impersonate"
+                ? tSystem("users.impersonate")
+                : action.user.banned
+                  ? tSystem("users.enable")
+                  : tSystem("users.disable")
         }
         variant={(action) =>
-          action.kind === "delete" || (action.kind === "status" && !action.user.banned)
+          action.kind === "delete" ||
+          action.kind === "reset-mfa" ||
+          (action.kind === "status" && !action.user.banned)
             ? "destructive"
             : "default"
         }

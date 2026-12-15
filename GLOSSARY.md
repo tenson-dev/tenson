@@ -21,6 +21,12 @@ _Avoid_: Trusted domain, CORS origin
 **Password History**:
 A bounded record of a **User**'s retired password hashes, consulted by the password reuse **System Setting** when changing credentials.
 
+**MFA Factor**:
+A second authentication factor enrolled by a **User**—either an authenticator app (TOTP secret encrypted with record-bound AAD) or a WebAuthn Passkey—required during sign-in when the **System Setting** MFA policy is active.
+
+**Recovery Code**:
+A single-use fallback credential generated in sets for a **User** with enrolled **MFA Factors**, stored only as a keyed hash and permanently consumed upon verification.
+
 **Super Admin**:
 A privileged **User** holding the reserved super-administrator **Role** who bypasses **Permission** and **Data Scope** restrictions and cannot be modified, disabled, or impersonated by non-super-admins. At least one enabled **User** must retain the active **Super Admin** **Role**.
 _Avoid_: Root, admin, system user

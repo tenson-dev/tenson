@@ -2,6 +2,12 @@ export default {
   exportRetentionDaysRange: "エクスポートファイルの保持日数には 1～365 の整数を入力してください。",
   logRetentionDaysRange: "ログの保持日数には 0～3650 の整数を入力してください。",
   passwordMinLengthRange: "8～64 の整数を入力してください",
+  mfaRequiredRolesFormat:
+    "カンマ区切りでロールコードを入力してください。各コードは英字で始まり、2～64 文字にしてください。",
+  mfaCodeFormat: "6 桁のコードを入力してください。",
+  mfaRecoveryCodeFormat: "有効なリカバリーコードを入力してください。",
+  mfaFactorNameRequired: "認証情報の名前を入力してください。",
+  mfaFactorNameMax: "認証情報の名前は 60 文字以内で入力してください。",
   settingsWrongGroup: "この設定はこのグループに属していません",
   settingsInvalidValue: "有効な設定値を入力してください",
   siteNameRequired: "サイト名を入力してください",

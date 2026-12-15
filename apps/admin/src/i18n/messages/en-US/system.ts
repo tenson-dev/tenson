@@ -141,6 +141,12 @@ export default {
     unlockLogin: "Unlock sign-in",
     loginUnlocked: "Sign-in unlocked for {name}",
     unlockFailed: "Could not unlock sign-in",
+    resetMfa: "Reset MFA",
+    resetMfaConfirm: "Reset MFA",
+    resetMfaDescription:
+      "Reset multi-factor authentication for {name}? This removes their authenticator, passkeys, and recovery codes and signs out all active sessions.",
+    resetMfaFailed: "Could not reset MFA",
+    mfaResetSuccess: "MFA reset for {name} and active sessions signed out",
 
     title: "Users",
     description:

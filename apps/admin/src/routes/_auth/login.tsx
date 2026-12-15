@@ -1,7 +1,16 @@
+import {
+  startAuthentication,
+  type PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
+import type { ApiComponents } from "@workspace/api-client";
 import { validationMessage } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
+import { Input } from "@workspace/ui/components/input";
+import { Label } from "@workspace/ui/components/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs";
+import { toast } from "@workspace/ui/components/toast";
 import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
@@ -14,6 +23,8 @@ import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
+
+type MfaMethod = ApiComponents["schemas"]["MfaMethod"];
 
 interface LoginSearch {
   redirect?: string;
@@ -60,17 +71,28 @@ function LoginPage() {
   const queryClient = useQueryClient();
   // Sign-in issues a new Session and does not use mutation idempotency keys.
   const loginAction = useApiAction(apiFetchClient);
+  const mfaAction = useApiAction(apiFetchClient);
 
   const requireCaptcha = captchaRequired(captcha);
   const loginSchema = useMemo(() => createLoginSchema(requireCaptcha), [requireCaptcha]);
 
   const [captchaResetNonce, setCaptchaResetNonce] = useState(0);
+  const [mfaMethods, setMfaMethods] = useState<MfaMethod[] | null>(null);
+  const [activeMfaMethod, setActiveMfaMethod] = useState<MfaMethod>("totp");
+  const [mfaCode, setMfaCode] = useState("");
   const [lastError, setLastError] = useState<{ locale: typeof locale; message: string } | null>(
     null,
   );
   // The API localizes each sign-in response for its request. A response from the old Locale is
   // no longer relevant to the translated form.
   const errorMessage = lastError?.locale === locale ? lastError.message : null;
+
+  const completeLogin = async () => {
+    toast.success(t("signedIn"));
+    queryClient.clear();
+    const target = sanitizeRedirectTarget(search.redirect, "/");
+    await router.navigate({ href: target, replace: true });
+  };
 
   const form = useAdminForm({
     defaultValues: {
@@ -100,16 +122,221 @@ function LoginPage() {
               setCaptchaResetNonce((prev) => prev + 1);
             }
           },
-          successMessage: t("signedIn"),
-          onSuccess: async () => {
-            queryClient.clear();
-            const target = sanitizeRedirectTarget(search.redirect, "/");
-            await router.navigate({ href: target, replace: true });
+          onSuccess: async (data) => {
+            if (data && "mfaRequired" in data && data.mfaRequired) {
+              setMfaMethods(data.methods);
+              setActiveMfaMethod(data.methods[0] ?? "totp");
+              setMfaCode("");
+              return;
+            }
+            await completeLogin();
           },
         },
       );
     },
   });
+
+  const handleCodeVerify = async (method: "totp" | "recovery_code") => {
+    setLastError(null);
+    await mfaAction.run(
+      (api) =>
+        api.POST("/api/auth/mfa/verify", {
+          body: { method, code: mfaCode.trim() },
+        }),
+      {
+        fallbackError: t("mfaVerifyFailed"),
+        networkError: t("signInNetwork"),
+        notifyError: (message) => setLastError({ locale, message }),
+        onSuccess: completeLogin,
+      },
+    );
+  };
+
+  const handlePasskeyVerify = async () => {
+    setLastError(null);
+    let options: Record<string, unknown> | undefined;
+    const ok = await mfaAction.run((api) => api.POST("/api/auth/mfa/webauthn/options"), {
+      fallbackError: t("mfaVerifyFailed"),
+      networkError: t("signInNetwork"),
+      notifyError: (message) => setLastError({ locale, message }),
+      onSuccess: (data) => {
+        options = data;
+      },
+    });
+    if (!ok || !options) return;
+
+    let assertion;
+    try {
+      assertion = await startAuthentication({
+        optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
+      });
+    } catch {
+      setLastError({ locale, message: t("mfaPasskeyCancelled") });
+      return;
+    }
+
+    await mfaAction.run(
+      (api) =>
+        api.POST("/api/auth/mfa/verify", {
+          body: {
+            method: "webauthn",
+            response: assertion as unknown as Record<string, unknown>,
+          },
+        }),
+      {
+        fallbackError: t("mfaVerifyFailed"),
+        networkError: t("signInNetwork"),
+        notifyError: (message) => setLastError({ locale, message }),
+        onSuccess: completeLogin,
+      },
+    );
+  };
+
+  const handleBackToPassword = () => {
+    setMfaMethods(null);
+    setMfaCode("");
+    setLastError(null);
+    void apiFetchClient.POST("/api/auth/sign-out").catch(() => undefined);
+  };
+
+  if (mfaMethods) {
+    return (
+      <>
+        <AuthPageHeading
+          description={t("mfaChallengeDescription")}
+          title={t("mfaChallengeTitle")}
+        />
+        <section className="space-y-4 rounded-xl border bg-card p-6 shadow-xs">
+          <Tabs
+            onValueChange={(value) => {
+              setActiveMfaMethod(value as MfaMethod);
+              setMfaCode("");
+              setLastError(null);
+            }}
+            value={activeMfaMethod}
+          >
+            <TabsList className="w-full">
+              {mfaMethods.includes("totp") ? (
+                <TabsTrigger className="flex-1" value="totp">
+                  {t("mfaTabTotp")}
+                </TabsTrigger>
+              ) : null}
+              {mfaMethods.includes("webauthn") ? (
+                <TabsTrigger className="flex-1" value="webauthn">
+                  {t("mfaTabPasskey")}
+                </TabsTrigger>
+              ) : null}
+              {mfaMethods.includes("recovery_code") ? (
+                <TabsTrigger className="flex-1" value="recovery_code">
+                  {t("mfaTabRecovery")}
+                </TabsTrigger>
+              ) : null}
+            </TabsList>
+
+            {mfaMethods.includes("totp") ? (
+              <TabsContent className="pt-4" value="totp">
+                <form
+                  className="space-y-4"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleCodeVerify("totp");
+                  }}
+                >
+                  <div className="space-y-2">
+                    <Label htmlFor="mfa-totp-code">{t("mfaTotpCode")}</Label>
+                    <Input
+                      autoComplete="one-time-code"
+                      disabled={mfaAction.pending}
+                      id="mfa-totp-code"
+                      inputMode="numeric"
+                      maxLength={12}
+                      onChange={(event) => setMfaCode(event.target.value)}
+                      placeholder={t("mfaTotpPlaceholder")}
+                      required
+                      value={mfaCode}
+                    />
+                  </div>
+                  <Button
+                    className="w-full"
+                    disabled={mfaAction.pending || mfaCode.trim().length < 6}
+                    type="submit"
+                  >
+                    {mfaAction.pending ? t("mfaVerifying") : t("mfaVerify")}
+                  </Button>
+                </form>
+              </TabsContent>
+            ) : null}
+
+            {mfaMethods.includes("webauthn") ? (
+              <TabsContent className="space-y-4 pt-4" value="webauthn">
+                <p className="text-sm text-muted-foreground">{t("mfaPasskeyHint")}</p>
+                <Button
+                  className="w-full"
+                  disabled={mfaAction.pending}
+                  onClick={() => void handlePasskeyVerify()}
+                  type="button"
+                >
+                  {mfaAction.pending ? t("mfaVerifying") : t("mfaPasskeyButton")}
+                </Button>
+              </TabsContent>
+            ) : null}
+
+            {mfaMethods.includes("recovery_code") ? (
+              <TabsContent className="pt-4" value="recovery_code">
+                <form
+                  className="space-y-4"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleCodeVerify("recovery_code");
+                  }}
+                >
+                  <div className="space-y-2">
+                    <Label htmlFor="mfa-recovery-code">{t("mfaRecoveryCode")}</Label>
+                    <Input
+                      autoComplete="off"
+                      disabled={mfaAction.pending}
+                      id="mfa-recovery-code"
+                      maxLength={32}
+                      onChange={(event) => setMfaCode(event.target.value)}
+                      placeholder={t("mfaRecoveryPlaceholder")}
+                      required
+                      value={mfaCode}
+                    />
+                  </div>
+                  <Button
+                    className="w-full"
+                    disabled={mfaAction.pending || mfaCode.trim().length < 4}
+                    type="submit"
+                  >
+                    {mfaAction.pending ? t("mfaVerifying") : t("mfaVerify")}
+                  </Button>
+                </form>
+              </TabsContent>
+            ) : null}
+          </Tabs>
+
+          {errorMessage ? (
+            <div
+              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              role="alert"
+            >
+              {errorMessage}
+            </div>
+          ) : null}
+
+          <Button
+            className="w-full"
+            disabled={mfaAction.pending}
+            onClick={handleBackToPassword}
+            type="button"
+            variant="ghost"
+          >
+            {t("mfaBackToLogin")}
+          </Button>
+        </section>
+      </>
+    );
+  }
 
   return (
     <>
