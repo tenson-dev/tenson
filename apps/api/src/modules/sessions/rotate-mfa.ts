@@ -4,23 +4,21 @@ import {
   type FieldCryptoKeyRing,
   schema,
 } from "@workspace/db";
-import { asc, gt, inArray, sql } from "drizzle-orm";
+import { eq, exists, inArray, sql } from "drizzle-orm";
 
 import { refreshTotpSecret } from "./mfa-crypto";
 
-export async function findUsersWithEncryptedTotp(
+export function hasEncryptedTotpCondition(
   tx: DatabaseTransaction,
-  afterId: string | undefined,
-  limit: number,
-): Promise<string[]> {
+  userIdColumn: typeof schema.sysUsers.id,
+) {
   const totp = schema.sysMfaTotp;
-  const rows = await tx
-    .select({ userId: totp.userId })
-    .from(totp)
-    .where(afterId === undefined ? undefined : gt(totp.userId, afterId))
-    .orderBy(asc(totp.userId))
-    .limit(limit);
-  return rows.map((row) => row.userId);
+  return exists(
+    tx
+      .select({ one: sql`1` })
+      .from(totp)
+      .where(eq(totp.userId, userIdColumn)),
+  );
 }
 
 export async function rotateTotpSecretsForUsers(

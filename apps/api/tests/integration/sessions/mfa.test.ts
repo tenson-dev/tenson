@@ -863,7 +863,7 @@ describe("Multi-factor authentication (TOTP, WebAuthn/Passkey, Recovery Codes, P
     await harness.redis.flushdb();
   });
 
-  it("rotates TOTP secrets via db:reencrypt CLI so retiring the old key preserves TOTP login", async () => {
+  it("rotates mixed phone and TOTP secrets across batches with legacy mixed-case User IDs so retiring the old key preserves TOTP login", async () => {
     const AES_V1 = "11".repeat(32);
     const AES_V2 = "22".repeat(32);
     const INDEX_V1 = "33".repeat(32);
@@ -880,26 +880,72 @@ describe("Multi-factor authentication (TOTP, WebAuthn/Passkey, Recovery Codes, P
     });
 
     try {
-      const user = await rotHarness.createUser({
-        username: "mfa_rotate_user",
-        email: "mfa_rotate@example.com",
-        password: PASSWORD,
-        name: "Rotate TOTP",
-      });
-      const session = await rotHarness.signIn("mfa_rotate_user", PASSWORD);
-      const { secret } = (await (
-        await session.json("/api/me/mfa/totp/setup", "POST", { currentPassword: PASSWORD })
-      ).json()) as { secret: string };
-      expect(
-        (await session.json("/api/me/mfa/totp/verify", "POST", { code: generateTotpToken(secret) }))
-          .status,
-      ).toBe(200);
+      const admin = await rotHarness.signIn(rotHarness.seeded!.superAdminUsername, "Admin123!");
+      const legacyIds = [
+        "a1LegacyId001",
+        "B2LegacyId002",
+        "c3LegacyId003",
+        "D4LegacyId004",
+        "z5LegacyId005",
+      ] as const;
+      const totpUsers: Array<{ id: string; username: string; secret: string }> = [];
 
-      const [beforeRow] = await rotHarness.db
-        .select({ secretEncrypted: schema.sysMfaTotp.secretEncrypted })
-        .from(schema.sysMfaTotp)
-        .where(eq(schema.sysMfaTotp.userId, user.id));
-      expect(beforeRow?.secretEncrypted.startsWith("v1:aad1:")).toBe(true);
+      for (const [idx, legacyId] of legacyIds.entries()) {
+        const username = `mfa_rot_${idx}`;
+        const hasPhone = idx % 2 === 0;
+        const hasTotp = idx !== 2;
+        const createRes = await admin.json("/api/users", "POST", {
+          username,
+          name: `Rotate ${idx}`,
+          email: `${username}@example.com`,
+          password: PASSWORD,
+          deptId: rotHarness.seeded!.rootDepartment.id,
+          roleIds: [],
+        });
+        expect(createRes.status).toBe(201);
+        const { id: originalId } = (await createRes.json()) as { id: string };
+
+        const [userRow] = await rotHarness.db
+          .select()
+          .from(schema.sysUsers)
+          .where(eq(schema.sysUsers.id, originalId));
+        expect(userRow).toBeDefined();
+        await rotHarness.db.insert(schema.sysUsers).values({
+          ...userRow!,
+          id: legacyId,
+          username: `${username}_legacy`,
+          email: `${username}_legacy@example.com`,
+          phoneEncrypted: null,
+          phoneHash: null,
+        });
+        await rotHarness.db.delete(schema.sysUsers).where(eq(schema.sysUsers.id, originalId));
+        await rotHarness.db
+          .update(schema.sysUsers)
+          .set({ username, email: `${username}@example.com` })
+          .where(eq(schema.sysUsers.id, legacyId));
+
+        if (hasPhone) {
+          const patchPhone = await admin.json(`/api/users/${legacyId}`, "PATCH", {
+            phone: `+861380000000${idx}`,
+          });
+          expect(patchPhone.status).toBe(200);
+        }
+
+        if (hasTotp) {
+          const session = await rotHarness.signIn(username, PASSWORD);
+          const { secret } = (await (
+            await session.json("/api/me/mfa/totp/setup", "POST", { currentPassword: PASSWORD })
+          ).json()) as { secret: string };
+          expect(
+            (
+              await session.json("/api/me/mfa/totp/verify", "POST", {
+                code: generateTotpToken(secret),
+              })
+            ).status,
+          ).toBe(200);
+          totpUsers.push({ id: legacyId, username, secret });
+        }
+      }
 
       const runReencrypt = async (...args: string[]) => {
         const { stdout } = await promisify(execFile)(
@@ -929,25 +975,28 @@ describe("Multi-factor authentication (TOTP, WebAuthn/Passkey, Recovery Codes, P
           );
       };
 
-      // Dry-run detects unrotated TOTP ciphertext
-      const dryBefore = await runReencrypt("--dry-run");
-      expect(dryBefore.at(-1)).toMatchObject({ scanned: 1, changed: 1, complete: true });
+      const dryBefore = await runReencrypt("--dry-run", "--batch-size", "2");
+      expect(dryBefore.at(-1)).toMatchObject({ scanned: 5, changed: 5, complete: true });
 
-      // Real run re-encrypts TOTP secret under v2
-      const rotated = await runReencrypt();
-      expect(rotated.at(-1)).toMatchObject({ scanned: 1, changed: 1, complete: true });
+      const rotated = await runReencrypt("--batch-size", "2");
+      expect(rotated.at(-1)).toMatchObject({ scanned: 5, changed: 5, complete: true });
 
-      const [afterRow] = await rotHarness.db
+      const totpAfter = await rotHarness.db
         .select({ secretEncrypted: schema.sysMfaTotp.secretEncrypted })
-        .from(schema.sysMfaTotp)
-        .where(eq(schema.sysMfaTotp.userId, user.id));
-      expect(afterRow?.secretEncrypted.startsWith("v2:aad1:")).toBe(true);
+        .from(schema.sysMfaTotp);
+      expect(totpAfter).toHaveLength(totpUsers.length);
+      expect(totpAfter.every((row) => row.secretEncrypted.startsWith("v2:aad1:"))).toBe(true);
 
-      // Post-rotation dry-run reports complete=true and changed=0
-      const dryAfter = await runReencrypt("--dry-run");
-      expect(dryAfter.at(-1)).toMatchObject({ scanned: 1, changed: 0, complete: true });
+      const phonesAfter = await rotHarness.db
+        .select({ phoneEncrypted: schema.sysUsers.phoneEncrypted })
+        .from(schema.sysUsers);
+      const nonNullPhones = phonesAfter.map((r) => r.phoneEncrypted).filter(Boolean);
+      expect(nonNullPhones).toHaveLength(3);
+      expect(nonNullPhones.every((p) => p!.startsWith("v2:aad1:"))).toBe(true);
 
-      // Boot replica with v1 RETIRED (v2-only, allowLegacyFormats=false) -> TOTP login still succeeds
+      const dryAfter = await runReencrypt("--dry-run", "--batch-size", "2");
+      expect(dryAfter.at(-1)).toMatchObject({ scanned: 5, changed: 0, complete: true });
+
       const retiredApp = createAppWithRuntime({
         pool: rotHarness.pool,
         db: rotHarness.db,
@@ -964,24 +1013,26 @@ describe("Multi-factor authentication (TOTP, WebAuthn/Passkey, Recovery Codes, P
         }),
       });
       try {
-        const retiredClient = createTestSession(retiredApp.app);
-        const signInRes = retiredClient.applyResponse(
-          await retiredClient.json("/api/auth/sign-in", "POST", {
-            username: "mfa_rotate_user",
-            password: PASSWORD,
-          }),
-        );
-        expect(signInRes.status).toBe(200);
-        expect(await signInRes.json()).toMatchObject({ mfaRequired: true });
+        for (const { username, secret } of totpUsers) {
+          const retiredClient = createTestSession(retiredApp.app);
+          const signInRes = retiredClient.applyResponse(
+            await retiredClient.json("/api/auth/sign-in", "POST", {
+              username,
+              password: PASSWORD,
+            }),
+          );
+          expect(signInRes.status).toBe(200);
+          expect(await signInRes.json()).toMatchObject({ mfaRequired: true });
 
-        const verifyRes = retiredClient.applyResponse(
-          await retiredClient.json("/api/auth/mfa/verify", "POST", {
-            method: "totp",
-            code: generateTotpToken(secret, 1),
-          }),
-        );
-        expect(verifyRes.status).toBe(200);
-        expect((await retiredClient.request("/api/me")).status).toBe(200);
+          const verifyRes = retiredClient.applyResponse(
+            await retiredClient.json("/api/auth/mfa/verify", "POST", {
+              method: "totp",
+              code: generateTotpToken(secret, 1),
+            }),
+          );
+          expect(verifyRes.status).toBe(200);
+          expect((await retiredClient.request("/api/me")).status).toBe(200);
+        }
       } finally {
         await retiredApp.runtime.close();
       }

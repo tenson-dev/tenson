@@ -1,7 +1,7 @@
 import { type Database, FieldCryptoError, type FieldCryptoKeyRing, schema } from "@workspace/db";
-import { and, asc, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, gt, isNotNull, or, sql } from "drizzle-orm";
 
-import { findUsersWithEncryptedTotp, rotateTotpSecretsForUsers } from "../sessions/rotate-mfa";
+import { hasEncryptedTotpCondition, rotateTotpSecretsForUsers } from "../sessions/rotate-mfa";
 import { createUserPhoneField } from "./schema";
 
 export async function* rotateUserPhones(
@@ -17,31 +17,8 @@ export async function* rotateUserPhones(
 
   for (let batch = 1; batch <= options.maxBatches; batch++) {
     const result = await db.transaction(async (tx) => {
-      const [phoneCandidates, totpUserIds] = await Promise.all([
-        tx
-          .select({ id: users.id })
-          .from(users)
-          .where(
-            and(
-              isNotNull(users.phoneEncrypted),
-              afterId === undefined ? undefined : gt(users.id, afterId),
-            ),
-          )
-          .orderBy(asc(users.id))
-          .limit(options.batchSize),
-        findUsersWithEncryptedTotp(tx, afterId, options.batchSize),
-      ]);
-
-      const batchIds = Array.from(
-        new Set([...phoneCandidates.map((row) => row.id), ...totpUserIds]),
-      )
-        .toSorted()
-        .slice(0, options.batchSize);
-
-      if (batchIds.length === 0) {
-        return { count: 0, changed: 0, lastId: undefined };
-      }
-
+      // Let PostgreSQL evaluate the candidate union, ordering, limit, and cursor under a single
+      // database collation so mixed-case legacy User IDs never get skipped across batch boundaries.
       const userQuery = tx
         .select({
           id: users.id,
@@ -49,9 +26,19 @@ export async function* rotateUserPhones(
           phoneHash: users.phoneHash,
         })
         .from(users)
-        .where(inArray(users.id, batchIds))
-        .orderBy(asc(users.id));
+        .where(
+          and(
+            or(isNotNull(users.phoneEncrypted), hasEncryptedTotpCondition(tx, users.id)),
+            afterId === undefined ? undefined : gt(users.id, afterId),
+          ),
+        )
+        .orderBy(asc(users.id))
+        .limit(options.batchSize);
       const rows = await (options.dryRun ? userQuery : userQuery.for("update"));
+
+      if (rows.length === 0) {
+        return { count: 0, changed: 0, lastId: undefined };
+      }
 
       const phoneChanges: Array<{ id: string; encrypted: string; hash: string }> = [];
       const changedUserIds = new Set<string>();
@@ -82,6 +69,7 @@ export async function* rotateUserPhones(
           .where(sql`${users.id} = rotation.id`);
       }
 
+      const batchIds = rows.map((row) => row.id);
       const totpChangedIds = await rotateTotpSecretsForUsers(tx, batchIds, keyRing, options.dryRun);
       for (const id of totpChangedIds) changedUserIds.add(id);
 
