@@ -410,7 +410,4 @@ export default {
   webhooksStatusSucceeded: "Succeeded",
   webhooksStatusFailed: "Failed",
   webhooksStatusDeadLetter: "Dead letter",
-  webhooksFilterAllSubscriptions: "All subscriptions",
-  webhooksFilterAllEvents: "All events",
-  webhooksFilterAllStatuses: "All statuses",
 };

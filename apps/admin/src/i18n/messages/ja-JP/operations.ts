@@ -407,7 +407,4 @@ export default {
   webhooksStatusSucceeded: "成功",
   webhooksStatusFailed: "失敗",
   webhooksStatusDeadLetter: "デッドレター",
-  webhooksFilterAllSubscriptions: "すべての購読",
-  webhooksFilterAllEvents: "すべてのイベント",
-  webhooksFilterAllStatuses: "すべてのステータス",
 };

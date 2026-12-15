@@ -396,7 +396,4 @@ export default {
   webhooksStatusSucceeded: "成功",
   webhooksStatusFailed: "失败",
   webhooksStatusDeadLetter: "死信",
-  webhooksFilterAllSubscriptions: "全部订阅",
-  webhooksFilterAllEvents: "全部事件",
-  webhooksFilterAllStatuses: "全部状态",
 };

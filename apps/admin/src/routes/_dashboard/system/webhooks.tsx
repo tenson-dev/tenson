@@ -8,7 +8,12 @@ import {
   type WebhookDeliveryStatus,
   type WebhookEventType,
 } from "@workspace/shared";
-import { createActionsColumn, type DataTableColumnDefList } from "@workspace/ui/blocks/data-table";
+import {
+  createActionsColumn,
+  type DataTableColumnDefList,
+  DataTableFacetedFilter,
+  type DataTableFacetedFilterOption,
+} from "@workspace/ui/blocks/data-table";
 import { DictBadge, type DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
@@ -20,16 +25,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui/components/select";
 import {
   Sheet,
   SheetContent,
@@ -71,6 +70,8 @@ type WebhookConfirmAction =
 
 const TAB_VALUES = ["subscriptions", "deliveries"] as const;
 const webhooksTableSearch = defineTableSearch({
+  sortBy: [] as const,
+  columnFilters: ["subscriptionId", "status", "eventType"],
   filters: {
     tab: enumFilter(TAB_VALUES),
     keyword: stringFilter,
@@ -94,6 +95,7 @@ const DELIVERY_STATUS_BADGE: Record<
 export const Route = createFileRoute("/_dashboard/system/webhooks")({
   validateSearch: webhooksTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_WEBHOOK_LIST),
+  staticData: { breadcrumb: "operations.webhooksTitle" },
   head: ({ match }) => ({
     meta: [{ title: getAdminDocumentTitle(match.context, "operations.webhooksTitle") }],
   }),
@@ -193,7 +195,9 @@ function WebhookSubscriptionModal({
     >
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="webhook-name">{t("webhooksName")}</Label>
+          <FieldLabel htmlFor="webhook-name" required>
+            {t("webhooksName")}
+          </FieldLabel>
           <Input
             id="webhook-name"
             onChange={(e) => setName(e.target.value)}
@@ -202,7 +206,9 @@ function WebhookSubscriptionModal({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="webhook-url">{t("webhooksUrl")}</Label>
+          <FieldLabel htmlFor="webhook-url" required>
+            {t("webhooksUrl")}
+          </FieldLabel>
           <Input
             id="webhook-url"
             onChange={(e) => setUrl(e.target.value)}
@@ -211,23 +217,33 @@ function WebhookSubscriptionModal({
             value={url}
           />
         </div>
-        <div className="space-y-2">
-          <Label>{t("webhooksEvents")}</Label>
-          <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto rounded-md border p-3 sm:grid-cols-2">
-            {availableEvents.map((eventType) => {
-              const checked = selectedEvents.includes(eventType);
-              return (
-                <label className="flex items-center gap-2 text-xs" key={eventType}>
-                  <Checkbox
-                    checked={checked}
-                    onCheckedChange={(value) => toggleEvent(eventType, value === true)}
-                  />
-                  <code className="font-mono text-[11px]">{eventType}</code>
-                </label>
-              );
-            })}
-          </div>
-        </div>
+        <fieldset aria-labelledby="webhook-events-label" className="space-y-2">
+          <FieldTitle id="webhook-events-label" required>
+            {t("webhooksEvents")}
+          </FieldTitle>
+          <ScrollArea className="max-h-44 rounded-md border">
+            <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2">
+              {availableEvents.map((eventType) => {
+                const checked = selectedEvents.includes(eventType);
+                const checkboxId = `webhook-event-${eventType}`;
+                return (
+                  <label
+                    className="flex cursor-pointer items-center gap-2 text-xs"
+                    htmlFor={checkboxId}
+                    key={eventType}
+                  >
+                    <Checkbox
+                      checked={checked}
+                      id={checkboxId}
+                      onCheckedChange={(value) => toggleEvent(eventType, value === true)}
+                    />
+                    <code className="font-mono text-[11px]">{eventType}</code>
+                  </label>
+                );
+              })}
+            </div>
+          </ScrollArea>
+        </fieldset>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="webhook-timeout">{t("webhooksTimeoutMs")}</Label>
@@ -287,7 +303,7 @@ function WebhookDeliveryDetailSheet({
           <SheetTitle>{t("webhooksDeliveriesDetailTitle")}</SheetTitle>
           <SheetDescription>{t("webhooksDeliveriesDetailDescription")}</SheetDescription>
         </SheetHeader>
-        <ScrollArea className="mt-4 h-[calc(100vh-8rem)] pr-3">
+        <ScrollArea className="mt-4 h-[calc(100vh-8rem)] pe-3">
           {detailQuery.isError ? (
             <QueryErrorAlert
               message={t("webhooksDeliveriesDetailLoadFailed")}
@@ -428,6 +444,31 @@ function WebhooksPage() {
     { enabled: activeTab === "deliveries" },
   );
 
+  const subscriptionFilterOptions: DataTableFacetedFilterOption[] = [];
+  const seenSubscriptions = new Set<number>();
+  for (const sub of subscriptionsQuery.data?.items ?? []) {
+    seenSubscriptions.add(sub.id);
+    subscriptionFilterOptions.push({ value: String(sub.id), label: sub.name });
+  }
+  if (search.subscriptionId !== undefined && !seenSubscriptions.has(search.subscriptionId)) {
+    subscriptionFilterOptions.push({
+      value: String(search.subscriptionId),
+      label: `#${search.subscriptionId}`,
+    });
+  }
+
+  const statusFilterOptions: DataTableFacetedFilterOption[] = WEBHOOK_DELIVERY_STATUSES.map(
+    (status) => ({
+      value: status,
+      label: t(DELIVERY_STATUS_BADGE[status].labelKey as "webhooksStatusPending"),
+    }),
+  );
+
+  const eventTypeFilterOptions: DataTableFacetedFilterOption[] = WEBHOOK_EVENT_TYPES.map((evt) => ({
+    value: evt,
+    label: evt,
+  }));
+
   const subscriptionColumns: DataTableColumnDefList<WebhookSubscriptionItem> = [
     {
       accessorKey: "name",
@@ -536,7 +577,13 @@ function WebhooksPage() {
           {
             id: "deliveries",
             label: t("webhooksTabDeliveries"),
-            onSelect: () => updateSearch({ tab: "deliveries", subscriptionId: sub.id, page: 1 }),
+            onSelect: () =>
+              updateSearch({
+                tab: "deliveries",
+                subscriptionId: sub.id,
+                keyword: undefined,
+                page: 1,
+              }),
           },
           {
             id: "delete",
@@ -555,6 +602,7 @@ function WebhooksPage() {
       accessorKey: "createdAt",
       header: t("webhooksDeliveriesCreatedAt"),
       enableSorting: false,
+      meta: { label: t("webhooksDeliveriesCreatedAt") },
       cell: ({ row }) => (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -562,9 +610,11 @@ function WebhooksPage() {
       ),
     },
     {
+      id: "subscriptionId",
       accessorKey: "subscriptionName",
       header: t("webhooksDeliveriesSubscription"),
       enableSorting: false,
+      meta: { label: t("webhooksDeliveriesSubscription") },
       cell: ({ row }) => (
         <span className="text-xs font-medium">
           {row.original.subscriptionName ?? `#${row.original.subscriptionId}`}
@@ -575,6 +625,7 @@ function WebhooksPage() {
       accessorKey: "eventType",
       header: t("webhooksDeliveriesEventType"),
       enableSorting: false,
+      meta: { label: t("webhooksDeliveriesEventType") },
       cell: ({ row }) => (
         <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
           {row.original.eventType}
@@ -585,6 +636,7 @@ function WebhooksPage() {
       accessorKey: "status",
       header: t("webhooksDeliveriesStatus"),
       enableSorting: false,
+      meta: { label: t("webhooksDeliveriesStatus") },
       cell: ({ row }) => {
         const meta = DELIVERY_STATUS_BADGE[row.original.status];
         return (
@@ -598,6 +650,7 @@ function WebhooksPage() {
       accessorKey: "lastStatusCode",
       header: t("webhooksDeliveriesHttpStatus"),
       enableSorting: false,
+      meta: { label: t("webhooksDeliveriesHttpStatus") },
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">
           {row.original.lastStatusCode ?? "-"}
@@ -608,6 +661,7 @@ function WebhooksPage() {
       id: "attempts",
       header: t("webhooksDeliveriesAttempts"),
       enableSorting: false,
+      meta: { label: t("webhooksDeliveriesAttempts") },
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">
           {row.original.attemptCount} / {row.original.maxAttempts}
@@ -692,7 +746,14 @@ function WebhooksPage() {
         className="gap-4"
         onValueChange={(next) => {
           if (next === "subscriptions" || next === "deliveries") {
-            updateSearch({ tab: next, page: 1 });
+            updateSearch({
+              tab: next,
+              page: 1,
+              keyword: next === "subscriptions" ? search.keyword : undefined,
+              subscriptionId: next === "deliveries" ? search.subscriptionId : undefined,
+              status: next === "deliveries" ? search.status : undefined,
+              eventType: next === "deliveries" ? search.eventType : undefined,
+            });
           }
         }}
         value={activeTab}
@@ -706,11 +767,13 @@ function WebhooksPage() {
           <ServerDataTable
             columns={subscriptionColumns}
             data={subscriptionsQuery.data?.items}
+            enableSorting={false}
             errorMessage={t("webhooksLoadFailed")}
             getRowId={(row) => String(row.id)}
             isError={subscriptionsQuery.isError}
             loading={subscriptionsQuery.isPending}
             onRetry={() => void subscriptionsQuery.refetch()}
+            preferenceKey="/system/webhooks#subscriptions"
             searchAriaLabel={t("webhooksSearchLabel")}
             searchPlaceholder={t("webhooksSearchPlaceholder")}
             tableState={tableState}
@@ -722,78 +785,39 @@ function WebhooksPage() {
           <ServerDataTable
             columns={deliveryColumns}
             data={deliveriesQuery.data?.items}
+            enableSorting={false}
             errorMessage={t("webhooksDeliveriesLoadFailed")}
             filters={
               <>
-                <Select
-                  onValueChange={(value) =>
-                    updateSearch({
-                      subscriptionId: value === "all" ? undefined : Number(value),
-                      page: 1,
-                    })
-                  }
-                  value={search.subscriptionId ? String(search.subscriptionId) : "all"}
-                >
-                  <SelectTrigger className="h-8 w-44 text-xs">
-                    <SelectValue placeholder={t("webhooksFilterAllSubscriptions")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t("webhooksFilterAllSubscriptions")}</SelectItem>
-                    {(subscriptionsQuery.data?.items ?? []).map((sub) => (
-                      <SelectItem key={sub.id} value={String(sub.id)}>
-                        {sub.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  onValueChange={(value) =>
-                    updateSearch({
-                      status: value === "all" ? undefined : (value as WebhookDeliveryStatus),
-                      page: 1,
-                    })
-                  }
-                  value={search.status ?? "all"}
-                >
-                  <SelectTrigger className="h-8 w-36 text-xs">
-                    <SelectValue placeholder={t("webhooksFilterAllStatuses")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t("webhooksFilterAllStatuses")}</SelectItem>
-                    {WEBHOOK_DELIVERY_STATUSES.map((status) => (
-                      <SelectItem key={status} value={status}>
-                        {t(DELIVERY_STATUS_BADGE[status].labelKey as "webhooksStatusPending")}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  onValueChange={(value) =>
-                    updateSearch({
-                      eventType: value === "all" ? undefined : (value as WebhookEventType),
-                      page: 1,
-                    })
-                  }
-                  value={search.eventType ?? "all"}
-                >
-                  <SelectTrigger className="h-8 w-44 text-xs">
-                    <SelectValue placeholder={t("webhooksFilterAllEvents")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t("webhooksFilterAllEvents")}</SelectItem>
-                    {WEBHOOK_EVENT_TYPES.map((evt) => (
-                      <SelectItem key={evt} value={evt}>
-                        {evt}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <DataTableFacetedFilter
+                  columnId="subscriptionId"
+                  disabled={subscriptionsQuery.isPending && subscriptionFilterOptions.length === 0}
+                  options={subscriptionFilterOptions}
+                  selectionMode="single"
+                  showCounts={false}
+                  title={t("webhooksDeliveriesSubscription")}
+                />
+                <DataTableFacetedFilter
+                  columnId="status"
+                  options={statusFilterOptions}
+                  selectionMode="single"
+                  showCounts={false}
+                  title={t("webhooksDeliveriesStatus")}
+                />
+                <DataTableFacetedFilter
+                  columnId="eventType"
+                  options={eventTypeFilterOptions}
+                  selectionMode="single"
+                  showCounts={false}
+                  title={t("webhooksDeliveriesEventType")}
+                />
               </>
             }
             getRowId={(row) => row.id}
             isError={deliveriesQuery.isError}
             loading={deliveriesQuery.isPending}
             onRetry={() => void deliveriesQuery.refetch()}
+            preferenceKey="/system/webhooks#deliveries"
             tableState={tableState}
             total={deliveriesQuery.data?.total}
           />
@@ -803,7 +827,6 @@ function WebhooksPage() {
       {modalOpen ? (
         <WebhookSubscriptionModal
           availableEvents={eventsQuery.data?.events ?? []}
-          key={editTarget?.id ?? "new"}
           onCreatedSecret={setRevealedSecret}
           onOpenChange={setModalOpen}
           open={modalOpen}
