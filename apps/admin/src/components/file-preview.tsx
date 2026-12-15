@@ -8,7 +8,7 @@ import { useCallback, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { apiFetchClient } from "../lib/api";
-import { formatApiErrorMessage } from "../lib/api-error";
+import { ApiHttpError, formatApiErrorMessage } from "../lib/api-error";
 import { useAttachmentQueryOptions } from "../lib/attachment-query";
 import { useHasPermission } from "../lib/authz";
 import {
@@ -24,7 +24,11 @@ export interface FileAccess {
   requestPreview: (
     id: number,
     signal: AbortSignal,
-  ) => Promise<{ data?: ApiComponents["schemas"]["FilePreviewUrlResponse"]; error?: unknown }>;
+  ) => Promise<{
+    data?: ApiComponents["schemas"]["FilePreviewUrlResponse"];
+    error?: unknown;
+    response: Response;
+  }>;
 }
 
 export const managedFileAccess: FileAccess = {
@@ -54,14 +58,14 @@ export function storedPreview(
     sizeBytes: file.sizeBytes,
     kind,
     async load(signal) {
-      const { data, error } = await access.requestPreview(file.id, signal);
-      if (!data) throw error;
+      const { data, error, response: linkResponse } = await access.requestPreview(file.id, signal);
+      if (!data) throw ApiHttpError.fromPayload(linkResponse, error);
       const response = await fetch(data.previewUrl, {
         signal,
         cache: "no-store",
         credentials: "omit",
       });
-      if (!response.ok) throw new Error();
+      if (!response.ok) throw await ApiHttpError.fromResponse(response);
       return response.blob();
     },
     download: () => access.requestDownload(file.id),

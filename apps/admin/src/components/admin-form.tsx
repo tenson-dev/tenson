@@ -559,8 +559,8 @@ function BoundForm({
   protectUnsaved?: boolean;
 }) {
   const form = useFormContext();
-  const dirty = useSelector(form.store, (state) => protectUnsaved && !state.isDefaultValue);
-  useUnsavedChanges(dirty);
+  // 提交成功后可能在 React 重新渲染前重置表单并跳转。
+  useUnsavedChanges(() => protectUnsaved && !form.state.isDefaultValue);
   return (
     <form
       {...props}
@@ -573,14 +573,13 @@ function BoundForm({
   );
 }
 
-function BoundDialog(props: Omit<FormDialogProps, "onSubmit" | "pending" | "dirty">) {
+function BoundDialog(props: Omit<FormDialogProps, "onSubmit" | "pending" | "isDirty">) {
   const form = useFormContext();
   const pending = useSelector(form.store, (state) => state.isSubmitting);
-  const dirty = useSelector(form.store, (state) => !state.isDefaultValue);
   return (
     <FormDialog
       {...props}
-      dirty={dirty}
+      isDirty={() => !form.state.isDefaultValue}
       onSubmit={() => {
         if (!form.state.isSubmitting) return form.handleSubmit();
       }}

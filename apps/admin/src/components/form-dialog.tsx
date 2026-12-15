@@ -21,7 +21,7 @@ export interface FormDialogProps extends UiLabelProps<"form"> {
   description?: ReactNode;
   contentClassName?: string;
   pending?: boolean;
-  dirty?: boolean;
+  isDirty?: () => boolean;
   submitLabel: string;
   submitPendingLabel?: string;
   submitDisabled?: boolean;
@@ -41,7 +41,7 @@ export function FormDialog({
   description,
   contentClassName,
   pending = false,
-  dirty = false,
+  isDirty = () => false,
   submitLabel,
   submitPendingLabel,
   submitDisabled = false,
@@ -53,9 +53,9 @@ export function FormDialog({
 }: FormDialogProps) {
   const currentLocale = useUiLocale(locale);
   const text = useUiLabels("form", { locale: currentLocale, labels });
-  useUnsavedChanges(open && dirty);
+  useUnsavedChanges(() => open && isDirty());
   const changeOpen = (nextOpen: boolean) => {
-    if (!nextOpen && (pending || (dirty && !window.confirm(text.discardChanges)))) return;
+    if (!nextOpen && (pending || (isDirty() && !window.confirm(text.discardChanges)))) return;
     onOpenChange(nextOpen);
   };
 

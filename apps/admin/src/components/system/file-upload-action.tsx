@@ -18,12 +18,18 @@ import { useTranslations } from "use-intl";
 import { INVALIDATE_SCOPES, restartQueryScope } from "../../lib/query-keys";
 import { AttachmentField, useStandaloneUploadQueue } from "../attachment-field";
 import { Can } from "../can";
+import { useConfirmLeave, useUnsavedChanges } from "../unsaved-changes";
 
 export function FileUploadAction() {
   const t = useTranslations("files");
+  const confirmLeave = useConfirmLeave();
   return (
     <Can permission={[PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_UPLOAD]}>
-      <Dialog>
+      <Dialog
+        onOpenChange={(open, details) => {
+          if (!open && !confirmLeave()) details.cancel();
+        }}
+      >
         <DialogTrigger render={<Button type="button" />}>
           <HugeiconsIcon icon={CloudUploadIcon} aria-hidden="true" />
           {t("upload")}
@@ -47,6 +53,7 @@ function UploadQueue() {
     // A refresh failure cannot roll back the confirmed original or warrant another upload.
     void restartQueryScope(client, INVALIDATE_SCOPES.files).catch(() => undefined);
   });
+  useUnsavedChanges(() => field.items.some((file) => file.status !== "uploaded"));
   return (
     <>
       <ScrollArea className="-mx-1 min-h-0 px-1">

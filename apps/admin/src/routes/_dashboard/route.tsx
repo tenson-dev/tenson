@@ -10,8 +10,6 @@ import {
   useMatches,
   useRouter,
 } from "@tanstack/react-router";
-import { createIsomorphicFn } from "@tanstack/react-start";
-import { setResponseStatus } from "@tanstack/react-start/server";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import {
   Breadcrumb,
@@ -53,7 +51,7 @@ import { useConfirmLeave } from "../../components/unsaved-changes";
 import { UserMenu } from "../../components/user-menu";
 import { useAdminPreferences } from "../../i18n/preferences-provider";
 import { useApiAction } from "../../lib/api-action";
-import { evaluateProtectedRoute } from "../../lib/auth-bootstrap";
+import { evaluateProtectedRoute, rejectFailedBootstrap } from "../../lib/auth-bootstrap";
 import { AuthzProvider, useAuthz } from "../../lib/authz";
 import {
   type AdminMenuItem,
@@ -64,7 +62,6 @@ import {
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "admin.sidebar.collapsed";
 const sidebarListeners = new Set<() => void>();
-const setBootstrapHttpStatus = createIsomorphicFn().server(setResponseStatus);
 
 function readSidebarCollapsed(): boolean {
   try {
@@ -101,7 +98,7 @@ function writeSidebarCollapsed(next: boolean): void {
 
 export const Route = createFileRoute("/_dashboard")({
   beforeLoad: ({ context, location }) => {
-    if (context.bootstrap.status === "error") setBootstrapHttpStatus(context.bootstrap.statusCode);
+    rejectFailedBootstrap(context.bootstrap);
     const decision = evaluateProtectedRoute(context.bootstrap, location.href);
     if (!decision.allowed) {
       throw redirect({

@@ -54,6 +54,7 @@ import {
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api, apiFetchClient } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
+import { ApiHttpError } from "../../../lib/api-error";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 import { getDictionaryText } from "../../../lib/dict";
@@ -98,11 +99,11 @@ function DictionariesPage() {
     queryFn: async ({ signal }) => {
       const types: DictTypeItem[] = [];
       for (let page = 1; ; page++) {
-        const { data, error } = await apiFetchClient.GET("/api/dictionaries", {
+        const { data, error, response } = await apiFetchClient.GET("/api/dictionaries", {
           params: { query: { page, pageSize: 100, keyword: keyword || undefined } },
           signal,
         });
-        if (error) throw error;
+        if (!data) throw ApiHttpError.fromPayload(response, error);
         types.push(...data.items);
         if (page * data.pageSize >= data.total) return types;
       }

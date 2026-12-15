@@ -8,6 +8,7 @@ import { AuthPageHeading } from "../../components/auth-page-heading";
 import { useConfirmLeave } from "../../components/unsaved-changes";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { useApiAction } from "../../lib/api-action";
+import { rejectFailedBootstrap } from "../../lib/auth-bootstrap";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
 
 export const Route = createFileRoute("/_auth/change-password")({
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/_auth/change-password")({
     return target === "/" || target === "/change-password" ? {} : { redirect: target };
   },
   beforeLoad: ({ context, search }) => {
+    rejectFailedBootstrap(context.bootstrap);
     if (context.bootstrap.status === "ok") throw redirect({ href: search.redirect ?? "/" });
     if (context.bootstrap.status !== "password-change-required")
       throw redirect({ to: "/login", search });

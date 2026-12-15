@@ -3,6 +3,7 @@ import {
   getRequestHeader,
   getResponseHeaders,
   setResponseHeader,
+  setResponseStatus,
 } from "@tanstack/react-start/server";
 import { type ApiComponents, createApiClient } from "@workspace/api-client";
 import {
@@ -73,6 +74,7 @@ interface AuthBootstrapAdapters {
 }
 
 const SSR_FETCH_TIMEOUT_MS = 5000;
+const setBootstrapHttpStatus = createIsomorphicFn().server(setResponseStatus);
 
 const DEFAULT_AUTH_CONFIG: AuthConfig = {
   captcha: { provider: "none", siteKey: null },
@@ -152,6 +154,13 @@ function buildForwardedHeaders(
   return headers;
 }
 
+export function rejectFailedBootstrap(bootstrap: BootstrapResult) {
+  if (bootstrap.status === "error") {
+    setBootstrapHttpStatus(bootstrap.statusCode);
+    throw new ApiHttpError(bootstrap.statusCode, bootstrap.requestId);
+  }
+}
+
 export function evaluateProtectedRoute(
   bootstrap: BootstrapResult,
   locationHref: string,
@@ -209,7 +218,7 @@ export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
           }
         },
       });
-    } else if (path === "/api/authz/me") {
+    } else if (requiresSession) {
       client.use(sessionResponseMiddleware);
     }
 

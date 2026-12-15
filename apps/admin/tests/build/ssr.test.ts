@@ -126,15 +126,21 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
       expect(html).toContain("Build Test Copyright");
       expect(html).not.toContain("challenges.cloudflare.com");
 
-      const forbidden = await fetch(baseUrl, { headers: { cookie: "sid=forbidden" } });
-      expect(forbidden.status).toBe(403);
-      expect(await forbidden.text()).toContain("暂无访问权限");
-      const unavailable = await fetch(baseUrl, { headers: { cookie: "sid=unavailable" } });
-      expect(unavailable.status).toBe(503);
-      const errorHtml = await unavailable.text();
-      expect(errorHtml).toContain("HTTP 状态码");
-      expect(errorHtml).toContain(">503</dd>");
-      expect(errorHtml).toContain("upstream-build-test");
+      for (const path of ["/", "/change-password?redirect=%2Faccount"]) {
+        const forbidden = await fetch(`${baseUrl}${path}`, {
+          headers: { cookie: "sid=forbidden" },
+        });
+        expect(forbidden.status).toBe(403);
+        expect(await forbidden.text()).toContain("暂无访问权限");
+        const unavailable = await fetch(`${baseUrl}${path}`, {
+          headers: { cookie: "sid=unavailable" },
+        });
+        expect(unavailable.status).toBe(503);
+        const errorHtml = await unavailable.text();
+        expect(errorHtml).toContain("HTTP 状态码");
+        expect(errorHtml).toContain(">503</dd>");
+        expect(errorHtml).toContain("upstream-build-test");
+      }
 
       const assetsDir = resolve(adminDir, "dist/client/assets");
       const files = readdirSync(assetsDir);

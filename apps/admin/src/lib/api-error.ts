@@ -6,24 +6,27 @@ import type { RegionalPresentation } from "../i18n/regional-preferences-controll
 const validationSeparators = { "zh-CN": "；", "en-US": "; ", "ja-JP": "。" } as const;
 
 export class ApiHttpError extends Error {
+  readonly requestId: string | null;
+
   constructor(
     readonly statusCode: number,
-    readonly requestId: string | null,
-    readonly body?: ErrorResponse,
+    requestId: string | null,
+    readonly body?: unknown,
   ) {
-    super(body?.message ?? `Failed to load the Admin Session or data (HTTP ${statusCode})`);
+    const error = errorResponseSchema.safeParse(body).data;
+    super(error?.message ?? `Failed to load the Admin Session or data (HTTP ${statusCode})`);
     this.name = "ApiHttpError";
-    // Existing generated-client consumers still read the OpenAPI error fields directly.
-    Object.assign(this, body);
+    // Query consumers use the OpenAPI ErrorResponse fields to select recovery actions.
+    Object.assign(this, error);
+    this.requestId = error?.requestId ?? requestId;
+  }
+
+  static fromPayload(response: Response, body: unknown) {
+    return new ApiHttpError(response.status, response.headers.get("x-request-id"), body);
   }
 
   static async fromResponse(response: Response) {
-    const parsed = errorResponseSchema.safeParse(await response.json().catch(() => undefined));
-    return new ApiHttpError(
-      response.status,
-      parsed.data?.requestId ?? response.headers.get("x-request-id"),
-      parsed.data,
-    );
+    return ApiHttpError.fromPayload(response, await response.json().catch(() => undefined));
   }
 }
 

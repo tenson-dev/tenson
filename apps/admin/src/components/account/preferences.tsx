@@ -68,6 +68,7 @@ export function PreferencesPanel() {
               disabled={pending}
               fieldClassName="gap-3"
               items={LOCALE_ITEMS}
+              onValueChange={(value) => field.handleChange(value === locale ? undefined : value)}
               value={field.state.value ?? locale}
             />
           )}

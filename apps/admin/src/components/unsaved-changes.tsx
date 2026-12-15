@@ -2,7 +2,13 @@ import { useBlocker } from "@tanstack/react-router";
 import { useUiLabels } from "@workspace/ui/lib/labels";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
-const UnsavedForms = createContext<Set<symbol> | null>(null);
+type DirtyCheck = () => boolean;
+
+const UnsavedForms = createContext<Set<DirtyCheck> | null>(null);
+
+function hasUnsavedChanges(forms: ReadonlySet<DirtyCheck> | null) {
+  return forms !== null && Array.from(forms).some((isDirty) => isDirty());
+}
 
 function useConfirmDiscard() {
   const { discardChanges } = useUiLabels("form", {});
@@ -12,28 +18,27 @@ function useConfirmDiscard() {
 export function useConfirmLeave() {
   const forms = useContext(UnsavedForms);
   const confirm = useConfirmDiscard();
-  return () => !forms?.size || confirm();
+  return () => !hasUnsavedChanges(forms) || confirm();
 }
 
-export function useUnsavedChanges(dirty: boolean) {
+export function useUnsavedChanges(isDirty: DirtyCheck) {
   const forms = useContext(UnsavedForms);
   useEffect(() => {
-    if (!dirty || !forms) return;
-    const form = Symbol();
-    forms.add(form);
+    if (!forms) return;
+    forms.add(isDirty);
     return () => {
-      forms.delete(form);
+      forms.delete(isDirty);
     };
-  }, [dirty, forms]);
+  }, [forms, isDirty]);
 }
 
 export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
-  const [forms] = useState(() => new Set<symbol>());
+  const [forms] = useState(() => new Set<DirtyCheck>());
   const confirm = useConfirmDiscard();
   // A single blocker covers all mounted forms, including dialogs nested in a page form.
   useBlocker({
-    shouldBlockFn: () => forms.size > 0 && !confirm(),
-    enableBeforeUnload: () => forms.size > 0,
+    shouldBlockFn: () => hasUnsavedChanges(forms) && !confirm(),
+    enableBeforeUnload: () => hasUnsavedChanges(forms),
   });
   return <UnsavedForms value={forms}>{children}</UnsavedForms>;
 }

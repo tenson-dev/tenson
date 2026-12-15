@@ -101,13 +101,14 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   const [colorScheme] = useState(() => createAdminColorScheme(initialColorScheme));
   const { value } = usePreference(colorScheme);
   const [queryClient] = useState(() => createQueryClient());
+  const hasSession = bootstrap.status === "ok" || bootstrap.status === "password-change-required";
 
   useEffect(() => {
     let redirecting = false;
     return connectBrowserSession(
       () => {
         const location = router.state.location;
-        if (redirecting || location.pathname === "/login") return;
+        if (!hasSession || redirecting || location.pathname === "/login") return;
         redirecting = true;
         const target = sanitizeRedirectTarget(location.href);
         queryClient.clear();
@@ -127,7 +128,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         void router.invalidate();
       },
     );
-  }, [queryClient, router]);
+  }, [hasSession, queryClient, router]);
 
   useEffect(() => {
     if (bootstrap.status === "unauthenticated") queryClient.clear();

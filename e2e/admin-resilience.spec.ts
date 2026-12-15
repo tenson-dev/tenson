@@ -51,6 +51,44 @@ test("keeps the Session on 403 and returns to the original location after a subs
   await expect(page).toHaveURL(new RegExp(settingsPath.replace("?", "\\?")));
 });
 
+test("redirects an expired Session when route preloading receives a 401", async ({
+  page,
+  context,
+}) => {
+  await signIn(page.request);
+  const connected = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/events/stream" && response.ok(),
+  );
+  await page.goto("/account");
+  await connected;
+  await context.clearCookies({ name: "sid" });
+
+  const unauthorized = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/me" && response.status() === 401,
+  );
+  await page.locator("aside").getByRole("link", { name: "工作台", exact: true }).hover();
+  await unauthorized;
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/login" && url.searchParams.get("redirect") === "/account",
+  );
+});
+
+test("reports a Dictionary directory 403 once without expiring the Session", async ({ page }) => {
+  await signIn(page.request);
+  let denied = 0;
+  await page.route(/\/api\/dictionaries(?:\?|$)/u, (route) => {
+    denied += 1;
+    return route.fulfill({
+      status: 403,
+      json: { code: "FORBIDDEN", message: "Permission denied" },
+    });
+  });
+  await page.goto("/system/dictionaries");
+  await expect(page.getByRole("region", { name: "通知" }).getByText("暂无访问权限")).toBeVisible();
+  expect(denied).toBe(1);
+  await expect(await page.request.get("/api/me")).toBeOK();
+});
+
 test("synchronizes Impersonation start, stop and logout between browser tabs", async ({
   page,
   context,
@@ -213,4 +251,32 @@ test("finds a User in the command palette and clears the mobile drawer state on 
   await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
   await page.getByRole("link", { name: "返回工作台" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/");
+});
+
+test("keeps selected Files until discarding the standalone upload is confirmed", async ({
+  page,
+}) => {
+  await signIn(page.request);
+  await page.goto("/system/files");
+  await waitForTableReady(page);
+  const launch = page.getByRole("button", { name: "上传文件", exact: true });
+  await launch.click();
+  const upload = page.getByRole("dialog", { name: "上传文件" });
+  await upload.locator('input[type="file"]').setInputFiles({
+    name: "未上传.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("name\nExample\n"),
+  });
+  const keep = page.waitForEvent("dialog", { timeout: 5000 });
+  const escape = page.keyboard.press("Escape");
+  const confirmation = await keep;
+  expect(confirmation.message()).toContain("未保存");
+  await confirmation.dismiss();
+  await escape;
+  await expect(upload.getByText("未上传.csv", { exact: true })).toBeVisible();
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.keyboard.press("Escape");
+  await expect(upload).toBeHidden();
+  await expect(launch).toBeFocused();
 });
