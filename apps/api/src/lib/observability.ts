@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { register } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -571,6 +572,7 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
   const sdk = new NodeSDK({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: serviceName,
+      "service.instance.id": randomUUID(),
     }),
     spanProcessors: [slowSqlProcessor, exportProcessor],
     metricReaders: metricReader ? [metricReader] : [],

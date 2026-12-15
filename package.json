@@ -7,7 +7,7 @@
     "prepare": "test -d .git && command -v git >/dev/null 2>&1 && lefthook install || true",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
-    "prod:config": "docker compose --env-file .env.production -f docker-compose.prod.yml config",
+    "prod:config": "docker compose --env-file .env.production -f docker-compose.prod.yml config --quiet",
     "prod:up": "docker compose --env-file .env.production -f docker-compose.prod.yml up -d",
     "prod:down": "docker compose --env-file .env.production -f docker-compose.prod.yml down",
     "dev": "turbo run dev --filter=api --filter=admin",

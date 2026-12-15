@@ -139,7 +139,7 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 生产脚本读取独立的 `.env.production` 和 `docker-compose.prod.yml`。复制 `.env.production.example` 后填入独立密钥、S3 内网端点和后台 HTTPS 域名。使用默认命名的生产项目 `tanstack-admin-prod`，其数据库和 Redis 卷与开发环境独立。升级现有 Compose 部署时，将 `COMPOSE_PROJECT_NAME` 设置为原生产项目名，迁移将使用该项目的现有数据卷。
 
 - 将 `APP_DOMAIN` 指向 Caddy，`APP_URL` 填同一公开 HTTPS 来源。只有 Caddy 公开 80/443。Caddy 覆写代理来源头，Admin 校验公开来源及单个客户端 IP 后再转给 SSR。仅在 Admin 入口隔离于受信任代理后时启用 `ADMIN_TRUST_PROXY=true`。
-- 默认使用外部 S3。启用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs`、`S3_ENDPOINT=http://rustfs:9000`，并将 `S3_PUBLIC_ENDPOINT` 设为浏览器可达的独立 HTTPS 入口。S3 反代保留原始 Host、路径和查询参数。初始化器使用 `APP_URL` 配置桶 CORS。
+- 默认使用外部 S3。启用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs`、`S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为与 Admin 不同的 HTTPS 域名，两个域名都指向 Caddy。Caddy 自动为对象存储启用独立站点，保留签名的 Host、路径和查询参数。初始化器使用 `APP_URL` 配置桶 CORS。
 - `POSTGRES_PASSWORD`、`REDIS_PASSWORD` 必填。内置服务的连接 URL 使用 URL 安全的随机密码。使用其他字符时，通过 `DATABASE_URL`、`REDIS_URL` 显式传入正确编码的凭据。API 与独立 Worker 共享 Redis、PostgreSQL、S3 和加密配置。Compose 默认 `ENABLE_EMBEDDED_WORKERS=false`。
 - `/livez` 检查进程存活。将 `/readyz` 用于接流量前的检查，它要求 PostgreSQL、Redis、对象桶可读且 API 未排水。两条探针都限制请求频率，依赖异常只公开状态与延迟。S3 凭据需要对桶执行 `HeadBucket` 的权限。
 
@@ -193,8 +193,8 @@ Admin 收到同样的信号后，`/healthz` 和新进来的页面请求先返回
 准备 PostgreSQL 客户端、`redis-cli`、`redis-check-rdb`、`rclone` 和 `shasum`。备份覆盖单个 PostgreSQL 库、单个 Redis 实例的 RDB 及 S3 当前对象与元数据。为取得一致恢复点，暂停所有写入来源并排空 Worker，记录备份时间，同时保存在密钥管理系统中的字段加密和盲索引密钥版本。S3 桶策略、CORS、版本留存与加密配置随基础设施配置一并保管。 [PostgreSQL pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [Redis 持久化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 
 1. 以 libpq 环境变量设置 `PGHOST`、`PGUSER`、`PGDATABASE` 和连接凭据。以 `REDIS_HOST`、`REDISCLI_AUTH` 连接 Redis，需要 TLS 时提供 `REDIS_CA_FILE`。在 rclone 配置中设置私有 S3 源和备份存储，再通过 `S3_SOURCE` 与 `S3_BACKUP_ROOT` 指定对应的 `remote:bucket` 路径。保持备份桶独立，限制访问权限。 [rclone copy](https://rclone.org/commands/rclone_copy/)
-2. 在新的快照目录运行 `ops/backup.sh ./backup-2026-12-15`。确认 `SHA256SUMS` 存在，并将该目录与对应的 S3 备份前缀一并纳入留存。
-3. 建立空 PostgreSQL 库、私有 S3 恢复桶和新的 Redis 数据目录路径。将数据库连接与 `S3_RESTORE_TARGET` 改为演练目标，运行 `ops/restore.sh ./backup-2026-12-15 /srv/redis-recovery`。脚本校验备份、用单事务恢复数据库并逐对象核对内容。 [rclone check](https://rclone.org/commands/rclone_check/)
+2. 在新的快照目录运行 `ops/backup.sh /srv/private-backups/tanstack-admin/2026-12-15`。确认 `SHA256SUMS` 存在，并将该目录与对应的 S3 备份前缀一并纳入留存。
+3. 建立空 PostgreSQL 库、私有 S3 恢复桶和新的 Redis 数据目录路径。将数据库连接与 `S3_RESTORE_TARGET` 改为演练目标，运行 `ops/restore.sh /srv/private-backups/tanstack-admin/2026-12-15 /srv/redis-recovery`。脚本按备份时记录的逐对象 SHA-256 校验源备份和恢复桶，并用单事务恢复 PostgreSQL。 [rclone check](https://rclone.org/commands/rclone_checksum/)
 4. 让独立 Redis 用恢复目录的 `dump.rdb` 启动，首次设置 `appendonly no` 以载入 RDB。若生产使用 AOF，执行 `redis-cli CONFIG SET appendonly yes`，等待 `INFO persistence` 报告 `aof_enabled:1`、`aof_rewrite_in_progress:0` 和 `aof_last_bgrewrite_status:ok`，再以 `appendonly yes` 重启验证。 [Redis 持久化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 5. 用恢复环境启动 API 和 Worker。检查 `/readyz`、登录、既有 File 的下载内容、队列和节点心跳，记录恢复点与耗时。确认通过后一起切换三个数据源。
 
@@ -206,10 +206,22 @@ Admin 收到同样的信号后，`/healthz` 和新进来的页面请求先返回
 chart=ops/helm/tanstack-admin
 helm lint "$chart" -f values.production.yaml
 migration_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
-  --set migration.enabled=true --show-only templates/migrate.yaml |
+  --set databaseJob.operation=migrate --show-only templates/database-job.yaml |
   kubectl -n admin create -f - -o name)
-kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job" &&
-  helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yaml
+kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job"
+```
+
+首次安装时，在目标命名空间创建 `tanstack-admin-seed` Secret 并设置 `SEED_SUPER_ADMIN_PASSWORD`。迁移完成后运行 Seed Job，初始化根 Department、Permission 目录和首个 Super Admin。已有初始化数据的部署可以直接进入升级命令。
+
+```bash
+seed_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+  --set databaseJob.operation=seed --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
+```
+
+```bash
+helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yaml
 ```
 
 执行升级命令前，先确认迁移 Job 已成功。滚动升级使用对应的 Expand/Contract 阶段。探针直接检查 API 的 `/livez`、`/readyz` 以及 Admin 的 `/livez`、`/healthz`。Worker 通过服务器监控的 Redis 心跳查看。终止宽限期应大于停机超时，停机超时应大于摘流延迟。 [Helm template](https://helm.sh/docs/helm/helm_template/)

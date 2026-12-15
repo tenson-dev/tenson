@@ -36,10 +36,11 @@ if [[ -n $target_objects ]]; then
   echo "Restore requires an empty S3 recovery bucket" >&2
   exit 1
 fi
+rclone checksum sha256 --download "$backup_dir/objects.sha256" "$s3_backup"
 
 # The stores can be promoted together after verification because this script touches only recovery targets.
 mkdir -- "$redis_data_dir"
 cp -- "$backup_dir/redis.rdb" "$redis_data_dir/dump.rdb"
 pg_restore --exit-on-error --single-transaction --no-owner --no-privileges --dbname="$PGDATABASE" "$backup_dir/postgres.dump"
 rclone copy --metadata --immutable "$s3_backup" "$S3_RESTORE_TARGET"
-rclone check --download "$s3_backup" "$S3_RESTORE_TARGET"
+rclone checksum sha256 --download "$backup_dir/objects.sha256" "$S3_RESTORE_TARGET"

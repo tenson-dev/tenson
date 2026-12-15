@@ -296,10 +296,26 @@ services:
       - "${CADDY_HTTPS_PORT:-443}:443/udp"
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.production}
+      APP_URL: ${APP_URL:?Set APP_URL in .env.production}
+      S3_ENDPOINT: ${S3_ENDPOINT:?Set S3_ENDPOINT to the internal S3 endpoint}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+      S3_BUCKET: ${S3_BUCKET:-tanstack-admin-uploads}
     volumes:
       - ./docker/caddy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - ./docker/caddy/Caddyfile.rustfs:/etc/caddy/Caddyfile.rustfs:ro
       - caddy_data:/data
       - caddy_config:/config
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        caddy_config=/etc/caddy/Caddyfile
+        if [ "$${S3_ENDPOINT%/}" = http://rustfs:9000 ]; then
+          : "$${S3_PUBLIC_ENDPOINT:?Set the dedicated RustFS browser origin}"
+          cat "$$caddy_config" /etc/caddy/Caddyfile.rustfs > /tmp/Caddyfile
+          caddy_config=/tmp/Caddyfile
+        fi
+        exec caddy run --config "$$caddy_config" --adapter caddyfile
 
 volumes:
   pg_data:

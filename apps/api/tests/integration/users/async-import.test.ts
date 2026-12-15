@@ -174,12 +174,14 @@ describe("Async streaming BullMQ Excel import pipeline", () => {
         .where(like(schema.sysUsers.username, "async_user_%"));
       expect(createdUsers).toHaveLength(5);
 
-      // Temporary import_source file must be cleaned up after completion so plaintext passwords do not linger.
-      const [sourceFile] = await harness.db
-        .select({ status: schema.sysFiles.status })
-        .from(schema.sysFiles)
-        .where(eq(schema.sysFiles.bizType, FILE_BIZ_TYPES.IMPORT_SOURCE));
-      expect(sourceFile?.status).toBe(FILE_STATUSES.CLEANED);
+      // Source cleanup runs after the terminal SSE event and removes the temporary workbook.
+      await waitForCondition(async () => {
+        const [sourceFile] = await harness.db
+          .select({ status: schema.sysFiles.status })
+          .from(schema.sysFiles)
+          .where(eq(schema.sysFiles.bizType, FILE_BIZ_TYPES.IMPORT_SOURCE));
+        return sourceFile?.status === FILE_STATUSES.CLEANED;
+      });
       expect(storage.objects.size).toBe(0);
     } finally {
       await worker.close();

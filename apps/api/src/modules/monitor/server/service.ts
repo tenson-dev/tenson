@@ -5,6 +5,7 @@ import type { Redis } from "ioredis";
 import si from "systeminformation";
 
 import { logger } from "../../../lib/observability";
+import { createRedisMonitorClient } from "../../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
 import { type ServerMonitorNode, serverMonitorNodeSchema } from "./schema";
 
@@ -147,6 +148,8 @@ export async function collectHostTelemetry(): Promise<TelemetryPayload> {
 export function startServerNodeHeartbeat(redis: Redis, role: ServerMonitorNode["role"]) {
   const id = randomUUID();
   const key = `${REDIS_KEY_PREFIXES.serverNodes}${id}`;
+  const monitorRedis = createRedisMonitorClient(redis);
+  void monitorRedis.connect().catch(() => undefined);
   let state: ServerMonitorNode["state"] = "running";
   let sample: TelemetryPayload | undefined;
   let pending = Promise.resolve();
@@ -155,7 +158,12 @@ export function startServerNodeHeartbeat(redis: Redis, role: ServerMonitorNode["
 
   async function publish() {
     if (sample && !stopped) {
-      await redis.set(key, JSON.stringify({ ...sample, id, role, state }), "PX", HEARTBEAT_TTL_MS);
+      await monitorRedis.set(
+        key,
+        JSON.stringify({ ...sample, id, role, state }),
+        "PX",
+        HEARTBEAT_TTL_MS,
+      );
     }
   }
 
@@ -191,7 +199,11 @@ export function startServerNodeHeartbeat(redis: Redis, role: ServerMonitorNode["
       clearInterval(timer);
       // Order removal after the last write so a graceful exit disappears immediately.
       await pending;
-      await redis.del(key).catch(logFailure);
+      try {
+        await monitorRedis.del(key).catch(logFailure);
+      } finally {
+        monitorRedis.disconnect();
+      }
     },
   };
 }

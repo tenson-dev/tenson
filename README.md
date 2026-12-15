@@ -212,7 +212,7 @@ import { Button } from "@workspace/ui/components/button";
 | `FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY` | 分别生成 64 个十六进制字符的随机值，用于字段加密和盲索引。                                                             |
 | `S3_ACCESS_KEY`、`S3_SECRET_KEY`          | 对象存储的生产访问凭据。                                                                                               |
 
-配置 `S3_ENDPOINT` 指向对象存储的内网入口。使用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs` 与 `S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为浏览器能访问的 HTTPS 端点，反向代理保留签名的 Host、路径和查询参数。桶的 CORS 需允许 `APP_URL` 来源的 `PUT` 和 `GET`，允许请求头 `Content-Type` 和 `If-None-Match`。可在 API 和 Worker 上配置 `CLAMAV_HOST` 和 `CLAMAV_PORT`（默认 3310）启用异步扫描。升级前请阅读[文件校验、扫描与历史数据清理](apps/web/content/docs/storage-and-excel-io.mdx)。
+配置 `S3_ENDPOINT` 指向对象存储的内网入口。使用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs` 与 `S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为与 Admin 不同、同样指向 Caddy 的 HTTPS 域名，Caddy 会启用独立对象存储站点。桶的 CORS 需允许 `APP_URL` 来源的 `PUT` 和 `GET`，允许请求头 `Content-Type` 和 `If-None-Match`。可在 API 和 Worker 上配置 `CLAMAV_HOST` 和 `CLAMAV_PORT`（默认 3310）启用异步扫描。升级前请阅读[文件校验、扫描与历史数据清理](apps/web/content/docs/storage-and-excel-io.mdx)。
 
 ### 2. 构建镜像并迁移数据库
 

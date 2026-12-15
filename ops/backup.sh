@@ -33,12 +33,13 @@ fi
 pg_dump --format=custom --file="$backup_dir/postgres.dump"
 redis-cli "${redis_args[@]}" --rdb "$backup_dir/redis.rdb"
 redis-check-rdb "$backup_dir/redis.rdb" >/dev/null
+rclone hashsum sha256 --download "$S3_SOURCE" > "$backup_dir/objects.sha256"
 rclone copy --metadata --immutable "$S3_SOURCE" "$s3_backup"
-rclone check --download "$S3_SOURCE" "$s3_backup"
+rclone checksum sha256 --download "$backup_dir/objects.sha256" "$s3_backup"
 
 printf '%s\n' "$s3_backup" > "$backup_dir/objects.location"
 (
   cd -- "$backup_dir"
-  shasum -a 256 postgres.dump redis.rdb objects.location > SHA256SUMS.tmp
+  shasum -a 256 postgres.dump redis.rdb objects.location objects.sha256 > SHA256SUMS.tmp
   mv -- SHA256SUMS.tmp SHA256SUMS
 )

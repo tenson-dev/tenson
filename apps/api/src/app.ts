@@ -17,6 +17,7 @@ import { createRequestPreferencesMiddleware, getRequestPreferences } from "./lib
 import { createApiMetrics, type MetricsOptions } from "./lib/metrics";
 import { captureApiException } from "./lib/observability";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG, tryGetRemoteAddress } from "./lib/openapi";
+import { checkRedisHealth, createRedisMonitorClient } from "./lib/redis";
 import { type ApiRuntime, type CreateApiRuntimeDeps, createApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import { requestLoggerMiddleware } from "./middlewares/request-logger";
@@ -83,6 +84,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     permissionCodes: deps.permissionCodes,
   });
   const metrics = createApiMetrics(deps.metrics, { ...deps, eventHub: runtime.eventHub });
+  const probeRedis = createRedisMonitorClient(deps.redis);
 
   const apiSecureHeaders = secureHeaders({
     ...BASE_SECURE_HEADERS,
@@ -183,7 +185,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     excel,
     healthDeps: {
       pool: deps.pool,
-      redis: deps.redis,
+      checkRedis: () => checkRedisHealth(probeRedis),
       objectStorage: runtime.objectStorage,
       isDraining: () => draining,
     },
@@ -263,6 +265,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     },
     close() {
       closePromise ??= (async () => {
+        probeRedis.disconnect();
         try {
           await runtime.close();
         } finally {

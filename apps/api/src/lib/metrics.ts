@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { PrometheusExporter, PrometheusSerializer } from "@opentelemetry/exporter-prometheus";
 import { resourceFromAttributes } from "@opentelemetry/resources";
@@ -14,6 +14,7 @@ import type { RealtimeEventHub } from "../modules/events/hub";
 import { BULLMQ_KEY_PREFIX, QUEUE_NAMES } from "./bullmq";
 import { createOtlpMetricReader, logger } from "./observability";
 import type { AppBindings } from "./openapi";
+import { createRedisMonitorClient } from "./redis";
 
 export interface MetricsOptions {
   token?: string;
@@ -48,6 +49,7 @@ export function createApiMetrics(
   const provider = new MeterProvider({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: options.serviceName ?? "tanstack-admin-api",
+      "service.instance.id": randomUUID(),
     }),
     readers: [prometheus, otlp].filter((reader) => reader !== undefined),
   });
@@ -72,14 +74,8 @@ export function createApiMetrics(
 
   // Sampling uses a shared Redis connection with a short command deadline so scrapes
   // continue to return process metrics if Redis is unavailable.
-  const sampler = redis.duplicate({
-    enableOfflineQueue: false,
-    commandTimeout: 1_000,
-    maxRetriesPerRequest: 0,
-  });
-  sampler.on("error", (err) =>
-    logger.warn({ err, scope: "metrics" }, "Metrics Redis connection failed"),
-  );
+  const sampler = createRedisMonitorClient(redis);
+  void sampler.connect().catch(() => undefined);
   const queues = Object.values(QUEUE_NAMES).map((name) => {
     const queue = new Queue(name, {
       connection: sampler,

@@ -2,7 +2,6 @@ import { createRoute } from "@hono/zod-openapi";
 import { checkDatabaseHealth, type DbPool } from "@workspace/db";
 import { ERROR_CODES, measureHealthCheck } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
-import type { Redis } from "ioredis";
 import { RateLimiterMemory, type RateLimiterRes } from "rate-limiter-flexible";
 
 import { jsonHttpError } from "../../lib/errors";
@@ -12,13 +11,13 @@ import {
   errorResponses,
   jsonResponse,
 } from "../../lib/openapi";
-import { checkRedisHealth } from "../../lib/redis";
+import type { RedisHealthResult } from "../../lib/redis";
 import type { ObjectStorageClient } from "../storage";
 import { healthResponseSchema, livenessResponseSchema } from "./schema";
 
 export interface HealthRouteDeps {
   pool: DbPool;
-  redis: Redis;
+  checkRedis: () => Promise<RedisHealthResult>;
   objectStorage: ObjectStorageClient;
   isDraining: () => boolean;
 }
@@ -53,25 +52,23 @@ const skippedCheck = { ok: false, latencyMs: 0 };
 
 function boundedProbe(check: () => Promise<{ ok: boolean; latencyMs: number }>) {
   let pending: ReturnType<typeof check> | undefined;
-  return async () => {
-    // Keep at most one probe per dependency in flight even when its client keeps retrying.
-    pending ??= check().finally(() => {
-      pending = undefined;
-    });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        pending.then(({ ok, latencyMs }) => ({ ok, latencyMs })),
-        new Promise<{ ok: boolean; latencyMs: number }>((resolve) => {
-          timer = setTimeout(
-            () => resolve({ ok: false, latencyMs: PROBE_TIMEOUT_MS }),
-            PROBE_TIMEOUT_MS,
-          );
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
+  return () => {
+    if (pending) return pending;
+
+    // Share one deadline and result until the underlying I/O settles.
+    const deadline = Promise.withResolvers<{ ok: boolean; latencyMs: number }>();
+    const timer = setTimeout(
+      () => deadline.resolve({ ok: false, latencyMs: PROBE_TIMEOUT_MS }),
+      PROBE_TIMEOUT_MS,
+    );
+    const measured = check()
+      .then(({ ok, latencyMs }) => ({ ok, latencyMs }))
+      .finally(() => {
+        clearTimeout(timer);
+        pending = undefined;
+      });
+    pending = Promise.race([measured, deadline.promise]);
+    return pending;
   };
 }
 
@@ -79,7 +76,7 @@ export function createHealthRoute(deps: HealthRouteDeps) {
   const router = createOpenAPIApp();
   const limiter = new RateLimiterMemory({ points: 60, duration: 10 });
   const database = boundedProbe(() => checkDatabaseHealth(deps.pool, PROBE_TIMEOUT_MS));
-  const redis = boundedProbe(() => checkRedisHealth(deps.redis));
+  const redis = boundedProbe(deps.checkRedis);
   const objectStorage = boundedProbe(() =>
     measureHealthCheck(() => deps.objectStorage.checkBucket(AbortSignal.timeout(PROBE_TIMEOUT_MS))),
   );

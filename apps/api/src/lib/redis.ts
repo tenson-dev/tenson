@@ -6,6 +6,7 @@ import { createRedisCacheGeneration, type RedisCacheGenerations } from "./redis-
 import type { RedisNamespaceSpec } from "./redis-namespaces";
 
 export type RedisHealthResult = HealthCheckResult;
+export const REDIS_MONITOR_TIMEOUT_MS = 1_500;
 
 export function createRedisClient(redisUrl: string, options?: RedisOptions): Redis {
   return new Redis(redisUrl, {
@@ -15,12 +16,26 @@ export function createRedisClient(redisUrl: string, options?: RedisOptions): Red
   });
 }
 
-export function checkRedisHealth(redis: Redis): Promise<RedisHealthResult> {
+export function createRedisMonitorClient(redis: Redis) {
+  // Close an unresponsive socket so expired probe commands leave the queue without disrupting business traffic.
+  const client = redis.duplicate({
+    lazyConnect: true,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 0,
+    connectTimeout: REDIS_MONITOR_TIMEOUT_MS,
+    socketTimeout: REDIS_MONITOR_TIMEOUT_MS,
+    commandTimeout: REDIS_MONITOR_TIMEOUT_MS,
+  });
+  client.on("error", (err) =>
+    logger.warn({ err, scope: "redis:monitor" }, "Redis monitoring connection failed"),
+  );
+  return client;
+}
+
+export function checkRedisHealth(client: Redis): Promise<RedisHealthResult> {
   return measureHealthCheck(async () => {
-    const response: string = await redis.ping();
-    if (response !== "PONG") {
-      throw new Error(`Unexpected Redis PING response: ${response}`);
-    }
+    if (client.status === "wait") await client.connect();
+    if ((await client.ping()) !== "PONG") throw new Error("Unexpected Redis PING response");
   });
 }
 

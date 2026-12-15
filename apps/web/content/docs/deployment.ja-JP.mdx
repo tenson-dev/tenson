@@ -138,7 +138,7 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 本番コマンドは `.env.production` と `docker-compose.prod.yml` を読み込みます。`.env.production.example` をコピーし、専用のシークレット、S3 の内部エンドポイント、管理画面の HTTPS ドメインを設定します。既定のプロジェクト `tanstack-admin-prod` は本番専用の PostgreSQL と Redis ボリュームを使います。既存の本番環境を更新するときは `COMPOSE_PROJECT_NAME` に現在のプロジェクト名を設定し、既存のデータボリュームを使って移行します。
 
 - `APP_DOMAIN` を Caddy に向け、`APP_URL` に同じ公開 HTTPS オリジンを設定します。80 と 443 を公開するのは Caddy です。Caddy は転送ヘッダーを上書きし、Admin は公開オリジンと単一のクライアント IP を検証してから SSR に渡します。`ADMIN_TRUST_PROXY=true` は信頼するプロキシだけが到達できるリスナーで有効にします。
-- 既定では外部 S3 を使います。同梱の RustFS を使う場合は `COMPOSE_PROFILES=rustfs` と `S3_ENDPOINT=http://rustfs:9000` を指定し、`S3_PUBLIC_ENDPOINT` にブラウザーから到達できる別の HTTPS エンドポイントを設定します。プロキシは署名対象の Host、パス、クエリーを維持します。初期化処理は `APP_URL` をバケット CORS に登録します。
+- 既定では外部 S3 を使います。同梱の RustFS を使う場合は `COMPOSE_PROFILES=rustfs` と `S3_ENDPOINT=http://rustfs:9000` を指定します。`S3_PUBLIC_ENDPOINT` に管理画面とは別の HTTPS ホスト名を設定し、両方のホスト名を Caddy に向けます。Caddy は専用のオブジェクトストレージサイトを提供し、署名対象の Host、パス、クエリーを維持します。初期化処理は `APP_URL` をバケット CORS に登録します。
 - `POSTGRES_PASSWORD` と `REDIS_PASSWORD` は必須です。生成される接続 URL には URL 安全なランダム値を使用します。その他の文字を使う場合は `DATABASE_URL` と `REDIS_URL` にパーセントエンコード済みの認証情報を設定します。API と Worker は PostgreSQL、Redis、S3、暗号化設定を共有します。Compose の既定値は `ENABLE_EMBEDDED_WORKERS=false` です。
 - `/livez` はプロセスの応答のみを確認します。`/readyz` は PostgreSQL、Redis、バケットへのアクセスとドレイン状態を確認します。両方のプローブにレート制限があり、依存先のエラーは状態と応答時間に絞って返されます。S3 認証情報には `HeadBucket` を実行できる権限が必要です。
 
@@ -189,8 +189,8 @@ API や Worker の複数レプリカで PostgreSQL 接続が不足する場合�
 PostgreSQL クライアント、`redis-cli`、`redis-check-rdb`、`rclone`、`shasum` を用意します。PostgreSQL の 1 データベース、Redis の 1 インスタンスの RDB、S3 の現在のオブジェクトとメタデータを取得します。復旧点をそろえるため、書き込みを停止し、Worker をドレインし、取得時刻を記録します。対応するフィールド暗号化キーとブラインドインデックスキーをシークレット管理に保持します。バケットのポリシー、CORS、バージョン管理、暗号化設定はインフラ設定として保管します。 [PostgreSQL pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [Redis の永続化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 
 1. `PGHOST`、`PGUSER`、`PGDATABASE` などの libpq 接続変数を設定します。`REDIS_HOST` と `REDISCLI_AUTH` で Redis に接続し、TLS を使う場合は `REDIS_CA_FILE` を指定します。rclone に非公開の S3 ソースとバックアップ先を設定し、`S3_SOURCE` と `S3_BACKUP_ROOT` に `remote:bucket` のパスを指定します。 [rclone copy](https://rclone.org/commands/rclone_copy/)
-2. 新しいディレクトリを指定して `ops/backup.sh ./backup-2026-12-15` を実行します。`SHA256SUMS` を含むディレクトリと S3 のバックアッププレフィックスを一緒に保管します。
-3. 空の PostgreSQL データベースと非公開の復旧用バケットを作成し、新しい Redis データディレクトリを指定します。接続先と `S3_RESTORE_TARGET` を演習先に変更し、`ops/restore.sh ./backup-2026-12-15 /srv/redis-recovery` を実行します。バックアップを検証し、PostgreSQL は単一トランザクションで復元し、S3 はオブジェクト単位で内容を照合します。 [rclone check](https://rclone.org/commands/rclone_check/)
+2. 新しいディレクトリを指定して `ops/backup.sh /srv/private-backups/tanstack-admin/2026-12-15` を実行します。`SHA256SUMS` を含むディレクトリと S3 のバックアッププレフィックスを一緒に保管します。
+3. 空の PostgreSQL データベースと非公開の復旧用バケットを作成し、新しい Redis データディレクトリを指定します。接続先と `S3_RESTORE_TARGET` を演習先に変更し、`ops/restore.sh /srv/private-backups/tanstack-admin/2026-12-15 /srv/redis-recovery` を実行します。バックアップ時に記録したオブジェクトごとの SHA-256 でバックアップ先と復旧バケットを検証し、PostgreSQL は単一トランザクションで復元します。 [rclone check](https://rclone.org/commands/rclone_checksum/)
 4. 復旧環境の Redis を `appendonly no` で起動し、`dump.rdb` を読み込みます。AOF を使う環境では `redis-cli CONFIG SET appendonly yes` を実行します。`INFO persistence` に `aof_enabled:1`、`aof_rewrite_in_progress:0`、`aof_last_bgrewrite_status:ok` が表示されたら `appendonly yes` で再起動し、データを確認します。 [Redis の永続化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 5. 復元先を使って API と Worker を起動します。`/readyz`、ログイン、既存ファイルのダウンロード、キュー、ノードのハートビートを確認し、復旧点と所要時間を記録してから三つのデータソースをまとめて切り替えます。
 
@@ -202,10 +202,22 @@ PostgreSQL クライアント、`redis-cli`、`redis-check-rdb`、`rclone`、`sh
 chart=ops/helm/tanstack-admin
 helm lint "$chart" -f values.production.yaml
 migration_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
-  --set migration.enabled=true --show-only templates/migrate.yaml |
+  --set databaseJob.operation=migrate --show-only templates/database-job.yaml |
   kubectl -n admin create -f - -o name)
-kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job" &&
-  helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yaml
+kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job"
+```
+
+初回インストールでは、対象の名前空間に `tanstack-admin-seed` Secret を作成し、`SEED_SUPER_ADMIN_PASSWORD` を設定します。移行後に Seed Job を実行し、ルート部門、権限カタログ、最初の Super Admin を作成します。初期データのある環境ではアップグレードに進めます。
+
+```bash
+seed_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+  --set databaseJob.operation=seed --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
+```
+
+```bash
+helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yaml
 ```
 
 アップグレードの前に移行 Job の成功を確認します。ローリングアップグレードでは該当する Expand または Contract を指定します。API は `/livez` と `/readyz`、Admin は `/livez` と `/healthz` を使います。Worker は Redis のハートビートで確認します。終了猶予は停止タイムアウトより長くし、停止タイムアウトはドレイン待機より長くします。 [Helm template](https://helm.sh/docs/helm/helm_template/)

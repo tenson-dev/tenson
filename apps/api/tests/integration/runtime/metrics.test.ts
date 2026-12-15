@@ -24,13 +24,15 @@ describe("Prometheus scrape over the API boundary", () => {
   });
 
   it("requires a scrape credential and reports request, pool, cache, queue and SSE measurements", async () => {
-    const api = createAppWithRuntime({
+    const deps = {
       pool: harness.pool,
       redis: harness.redis,
       authSecret: TEST_SECRET,
       appUrl: TEST_BASE_URL,
       metrics: { token: TOKEN },
-    });
+    };
+    const api = createAppWithRuntime(deps);
+    const otherApi = createAppWithRuntime(deps);
 
     try {
       const admin = await harness.signIn("admin", "Admin123!");
@@ -92,11 +94,20 @@ describe("Prometheus scrape over the API boundary", () => {
         expect(body).toMatch(/^redis_cache_lookups_total\{[^\n]*result="hit"/mu);
         expect(body).toMatch(/^bullmq_jobs\{[^\n]*state="failed"/mu);
         expect(body).toMatch(/^sse_connections_active(?:\{[^\n]*\})? 1$/mu);
+        const other = await otherApi.app.request("/metrics", {
+          headers: { authorization: `Bearer ${TOKEN}` },
+        });
+        const targetId = /target_info\{[^\n]*service_instance_id="([a-f\d-]{36})"/u;
+        const firstId = body.match(targetId)?.[1];
+        const otherId = (await other.text()).match(targetId)?.[1];
+        expect(firstId).toBeDefined();
+        expect(otherId).toBeDefined();
+        expect(firstId).not.toBe(otherId);
       } finally {
         await stream.close();
       }
     } finally {
-      await api.close();
+      await Promise.all([api.close(), otherApi.close()]);
     }
   });
 });

@@ -92,21 +92,20 @@ export function checkDatabaseHealth(
 ): Promise<DatabaseHealthResult> {
   return measureHealthCheck(async () => {
     const client = await pool.connect();
-    let inTransaction = false;
+    const deadline = Promise.withResolvers<never>();
+    const timeout = setTimeout(
+      () => deadline.reject(new Error("PostgreSQL probe timed out")),
+      Math.max(100, Math.trunc(timeoutMs)),
+    );
     try {
-      await client.query("BEGIN READ ONLY");
-      inTransaction = true;
-      await client.query(`SET LOCAL statement_timeout = ${Math.max(100, Math.trunc(timeoutMs))}`);
-      await client.query("SELECT 1");
-      await client.query("COMMIT");
-      inTransaction = false;
+      await Promise.race([client.query("SELECT 1"), deadline.promise]);
     } catch (error) {
-      if (inTransaction) {
-        await client.query("ROLLBACK").catch(() => undefined);
-      }
+      // A client-side deadline must discard the socket so the next probe can reconnect.
+      client.release(true);
       throw error;
     } finally {
-      client.release();
+      clearTimeout(timeout);
     }
+    client.release();
   });
 }

@@ -29,6 +29,8 @@ icon: Activity
 
 在 API 中配置独立的 `METRICS_TOKEN`，让采集器从内网用 `Authorization: Bearer` 访问 `/metrics`。Caddy 的公开入口返回 404。每个 API 副本单独采集，HTTP 标签仅使用路由模板、方法与状态码。配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 后，API 的指标和 Worker 的 BullMQ 单次执行耗时也会发送到采集器的 `/v1/metrics`。 [OpenTelemetry JavaScript Metrics](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/metrics.md)
 
+每个 OTLP 指标生产实例有独立的 `service.instance.id`，采集器以它区分累计时序。
+
 - 从 `http_server_request_duration_bucket` 计算延迟分位数，从 `http_server_requests_total` 按状态码计算 5xx 比例。
 - `db_pool_active`、`db_pool_waiting` 和 `sse_connections_active` 为进程本地值。
 - `redis_cache_lookups_total` 按 `result=hit|miss` 计算命中率。Redis 和 `bullmq_jobs` 按共享后端统计，多副本采集时按同一后端取一份数据。BullMQ 以 `queue` 和 `state` 区分积压与保留的失败作业。

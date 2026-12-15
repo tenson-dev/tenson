@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { once } from "node:events";
+import { createConnection, createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
@@ -152,6 +153,38 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       expect(result.ok).toBe(false);
     } finally {
       await badPool.end();
+    }
+  });
+
+  it("replaces an established connection after a silent PostgreSQL socket failure", async () => {
+    let discardResponses = false;
+    await using proxy = createServer((client) => {
+      const server = createConnection({ host: pgContainer.getHost(), port: pgContainer.getPort() });
+      client.pipe(server);
+      server.on("data", (data) => {
+        if (!discardResponses) client.write(data);
+      });
+      client.on("close", () => server.destroy());
+      client.on("error", () => server.destroy());
+      server.on("close", () => client.destroy());
+      server.on("error", () => client.destroy());
+    });
+    await once(proxy.listen(0, "127.0.0.1"), "listening");
+    const address = proxy.address();
+    if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
+
+    const uri = new URL(pgContainer.getConnectionUri());
+    uri.hostname = "127.0.0.1";
+    uri.port = String(address.port);
+    const probePool = createDbPool(uri.href, { max: 1 });
+    try {
+      expect((await checkDatabaseHealth(probePool)).ok).toBe(true);
+      discardResponses = true;
+      expect((await checkDatabaseHealth(probePool, 150)).ok).toBe(false);
+      discardResponses = false;
+      expect((await checkDatabaseHealth(probePool)).ok).toBe(true);
+    } finally {
+      await probePool.end();
     }
   });
 

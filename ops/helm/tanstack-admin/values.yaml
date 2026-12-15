@@ -4,9 +4,10 @@ apiTrustedProxies: ""
 shutdownDrainDelayMs: 3000
 shutdownTimeoutMs: 30000
 terminationGracePeriodSeconds: 35
-migration:
-  enabled: false
-  phase: all
+databaseJob:
+  operation: ""
+  migrationPhase: all
+  seedSecret: tanstack-admin-seed
 ingress:
   enabled: false
   className: ""

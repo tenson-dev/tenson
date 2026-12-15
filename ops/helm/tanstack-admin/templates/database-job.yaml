@@ -1,0 +1,42 @@
+{{- with .Values.databaseJob.operation }}
+{{- $scripts := dict "migrate" "packages/db/dist/migrate-cli.js" "seed" "apps/api/dist/scripts/seed.js" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: {{ $.Release.Name }}-{{ . }}-
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ . }}
+          image: {{ $.Values.api.image | quote }}
+          command: ["node", "--conditions=production", "--enable-source-maps", {{ required "databaseJob.operation must be migrate or seed" (index $scripts .) | quote }}]
+          envFrom:
+            - secretRef:
+                name: {{ $.Values.runtimeSecret }}
+          env:
+            - {name: NODE_ENV, value: production}
+            {{- if eq . "migrate" }}
+            - {name: DB_MIGRATION_PHASE, value: {{ $.Values.databaseJob.migrationPhase | quote }}}
+            {{- else }}
+            - name: SEED_SUPER_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.databaseJob.seedSecret }}
+                  key: SEED_SUPER_ADMIN_PASSWORD
+            {{- end }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources: {{- toYaml $.Values.api.resources | nindent 12 }}
+{{- end }}

@@ -29,6 +29,8 @@ API と Worker は `pg`、`ioredis`、`node:http` を読み込む前に ESM フ�
 
 API に専用の `METRICS_TOKEN` を設定し、プライベートネットワーク内の収集器から `Authorization: Bearer` で `/metrics` に接続します。Caddy の公開エンドポイントは 404 を返します。API の各レプリカを個別に収集し、HTTP のラベルにはルートテンプレート、メソッド、ステータスコードを使います。`OTEL_EXPORTER_OTLP_ENDPOINT` を設定すると、API の指標と BullMQ Worker の実行試行ごとの時間を収集器の `/v1/metrics` に送ります。 [OpenTelemetry JavaScript Metrics](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/metrics.md)
 
+OTLP 指標の送信元ごとに固有の `service.instance.id` を割り当て、収集器が累積時系列を識別できるようにします。
+
 - `http_server_request_duration_bucket` でレイテンシの分位点、`http_server_requests_total` のステータスコードで 5xx の割合を求めます。
 - `db_pool_active`、`db_pool_waiting`、`sse_connections_active` はプロセス単位です。
 - `redis_cache_lookups_total` の `result=hit|miss` からヒット率を求めます。Redis と `bullmq_jobs` は共有バックエンド単位のため、複数の API を収集するときは各バックエンドの 1 系列を使います。BullMQ は `queue` と `state` で滞留中のジョブと保持された失敗を区別します。
