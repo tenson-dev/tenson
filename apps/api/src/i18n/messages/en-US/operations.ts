@@ -34,6 +34,10 @@ export default {
       label: "Scheduled Job locks",
       description: "Protected, read-only per-job distributed mutex locks preventing overlap.",
     },
+    serverNodes: {
+      label: "Server node heartbeats",
+      description: "Read-only, redacted API and Worker telemetry snapshots",
+    },
     sseReplay: {
       label: "Realtime event replay buffer",
       description:

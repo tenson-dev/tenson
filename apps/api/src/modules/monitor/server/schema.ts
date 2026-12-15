@@ -12,11 +12,12 @@ export const serverDiskItemSchema = z
   })
   .openapi("ServerDiskItem");
 
-export const serverMonitorResponseSchema = z
+export const serverMonitorNodeSchema = z
   .object({
-    collectedAt: z.string(),
-    cached: z.boolean(),
-    cacheTtlMs: z.number().int().positive(),
+    id: z.uuid(),
+    role: z.enum(["api", "worker"]),
+    state: z.enum(["running", "draining"]),
+    collectedAt: z.iso.datetime(),
     host: z.object({
       hostname: z.string(),
       platform: z.string(),
@@ -56,6 +57,10 @@ export const serverMonitorResponseSchema = z
       arrayBuffersBytes: z.number().nonnegative(),
     }),
   })
+  .openapi("ServerMonitorNode");
+
+export const serverMonitorResponseSchema = z
+  .object({ nodes: z.array(serverMonitorNodeSchema) })
   .openapi("ServerMonitorResponse");
 
-export type ServerMonitorResponseDto = z.infer<typeof serverMonitorResponseSchema>;
+export type ServerMonitorNode = z.infer<typeof serverMonitorNodeSchema>;

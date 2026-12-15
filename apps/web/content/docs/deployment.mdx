@@ -65,7 +65,7 @@ server {
 
 API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --docker` 裁剪依赖：
 
-- **`docker/api.Dockerfile`** 裁剪并构建 `@workspace/shared`、`@workspace/db` 与 `apps/api`。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/api/health` 探针。
+- **`docker/api.Dockerfile`** 裁剪并构建 `@workspace/shared`、`@workspace/db` 与 `apps/api`。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/readyz` 探针。
 - **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@workspace/shared`、`@workspace/api-client` 与 `@workspace/ui`，构建 SSR 和客户端静态产物并剥离隐藏的 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
 
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
@@ -78,10 +78,10 @@ API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --doc
 
 ```bash
 # 全新部署或常规单阶段发版（默认 DB_MIGRATION_PHASE=all）
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 
 # 存量 0024 → 0029 零停机两阶段滚动升级（先 expand 停在 0028，再切新副本，最后 contract 执行 0029）
-DB_MIGRATION_PHASE=expand docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 
 # 或在自有编排中直接覆写 API 镜像命令执行
 node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.js
@@ -119,11 +119,11 @@ SMTP_SECURE=false
 
 ```bash
 # 1. Expand（停在 0028，旧副本持续服务）
-DB_MIGRATION_PHASE=expand docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 # 2. 滚动替换新版 API / Admin / Caddy 并等待旧副本全部退出
 pnpm prod:up
 # 3. Contract（在线分批执行 0029，统一 sys_audit_logs.ip 为 text）
-DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 执行 `migrate` 前请先用只读 SQL 核对以下存量前提（迁移器不会自动清理或改写业务数据，违规时会直接中止）：
@@ -136,11 +136,12 @@ DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compo
 
 ### 3. 启动生产编排与自动 HTTPS
 
-仓库根目录的 `docker-compose.yml` 与 `docker-compose.prod.yml` 专门面向后台生产服务编排，不耦合 `apps/web`：
+生产脚本读取独立的 `.env.production` 和 `docker-compose.prod.yml`。复制 `.env.production.example` 后填入独立密钥、S3 内网端点和后台 HTTPS 域名。使用默认命名的生产项目 `tanstack-admin-prod`，其数据库和 Redis 卷与开发环境独立。升级现有 Compose 部署时，将 `COMPOSE_PROJECT_NAME` 设置为原生产项目名，迁移将使用该项目的现有数据卷。
 
-1. **内网数据隔离**：生产命令显式省略 `docker-compose.override.yml`，使 PostgreSQL 17、Redis 7 与 RustFS 仅暴露在内部 Docker 网络中，不对外开放端口。
-2. **边缘反代与自动 TLS**：`caddy` 监听 `80` / `443`，当设置 `APP_DOMAIN=admin.example.com` 时自动签发 HTTPS 证书；`/api/events/stream*` 关闭响应缓冲（`flush_interval -1`）支持 SSE，`/api/*`、`/doc`、`/reference*` 转发至 `api:3001`（健康探针 `/api/health`），其余路径转发至 `admin:3000`（健康探针 `/healthz`）。
-3. **必填生产环境变量**。通过 `.env` 或密钥管理系统提供 `AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`APP_DOMAIN` 以及 PostgreSQL 和 Redis 密码。使用独立的生产密钥。轮换字段加密密钥时配置 `FIELD_ENCRYPTION_KEY_VERSION` 与 `FIELD_ENCRYPTION_LEGACY_KEYS`。可按需配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 与 `SENTRY_DSN`。
+- 将 `APP_DOMAIN` 指向 Caddy，`APP_URL` 填同一公开 HTTPS 来源。只有 Caddy 公开 80/443。Caddy 覆写代理来源头，Admin 校验公开来源及单个客户端 IP 后再转给 SSR。仅在 Admin 入口隔离于受信任代理后时启用 `ADMIN_TRUST_PROXY=true`。
+- 默认使用外部 S3。启用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs`、`S3_ENDPOINT=http://rustfs:9000`，并将 `S3_PUBLIC_ENDPOINT` 设为浏览器可达的独立 HTTPS 入口。S3 反代保留原始 Host、路径和查询参数。初始化器使用 `APP_URL` 配置桶 CORS。
+- `POSTGRES_PASSWORD`、`REDIS_PASSWORD` 必填。内置服务的连接 URL 使用 URL 安全的随机密码。使用其他字符时，通过 `DATABASE_URL`、`REDIS_URL` 显式传入正确编码的凭据。API 与独立 Worker 共享 Redis、PostgreSQL、S3 和加密配置。Compose 默认 `ENABLE_EMBEDDED_WORKERS=false`。
+- `/livez` 检查进程存活。将 `/readyz` 用于接流量前的检查，它要求 PostgreSQL、Redis、对象桶可读且 API 未排水。两条探针都限制请求频率，依赖异常只公开状态与延迟。S3 凭据需要对桶执行 `HeadBucket` 的权限。
 
 后台认证经 Caddy 的同源 API 代理转发。将 `APP_URL` 设为外部 HTTPS 地址，API 会签发 `__Host-sid`。可通过逗号分隔的 `TRUSTED_ORIGINS` 补充可信来源，并按反代网段设置 `TRUSTED_PROXIES`。启用 Turnstile 时，在 API 容器配置 `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY` 与 `TURNSTILE_SITE_KEY`。后台通过 `GET /api/auth-config` 读取站点公钥。
 
@@ -159,21 +160,23 @@ DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compo
 ```bash
 pnpm prod:config
 # 全新环境：单步执行 0000 → 0029；存量 0024 滚动升级请改为 DB_MIGRATION_PHASE=expand
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 pnpm prod:up
 # 存量 0024 滚动升级待旧副本全部下线后补跑 Contract（0029）：
-# DB_MIGRATION_PHASE=contract docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+# DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### 4. `SIGTERM` 优雅停机与零中断发版
 
 滚动发版向 `apps/api` 容器发送 `SIGTERM` / `SIGINT` 时，生命周期管理器按严格顺序排空资源（Compose 已配置 `stop_grace_period: 35s`）：
 
-1. 将 `/api/health` 切换为 `503` 及 `status: "draining"`，等待 `SHUTDOWN_DRAIN_DELAY_MS`（生产默认 `2000ms`）供边缘反代摘除流量。
+1. 将 `/readyz` 切换为 `503` 及 `status: "draining"`，等待 `SHUTDOWN_DRAIN_DELAY_MS`（生产默认 `2000ms`）供边缘反代摘除流量。
 2. 停止接收新 HTTP 连接，向所有活跃 SSE 流广播 `server.shutdown` 事件并关闭流（管理端识别后静默重连，不误弹强退提示）。
 3. 等待正在执行的 BullMQ **Export Job** 与 **Scheduled Job** 完整执行并持久化结果日志。
 4. 刷新 OpenTelemetry、Sentry 与 Pino 缓冲。
 5. 依次关闭 Redis 与 PostgreSQL 连接池，最终以退出码 `0` 退出（超 `SHUTDOWN_TIMEOUT_MS` 触发全局保底看门狗输出阶段诊断并强制退出）。
+
+Admin 收到同样的信号后，`/healthz` 和新进来的页面请求先返回 503，已开始的 SSR 请求继续完成。延迟结束后关闭 HTTP 监听。部署中应让 `SHUTDOWN_GRACE_PERIOD` 大于 `SHUTDOWN_TIMEOUT_MS`。
 
 ### 5. 多副本水平扩容与 PgBouncer 连接池建议
 
@@ -184,6 +187,32 @@ pnpm prod:up
   - **独立迁移直连 PostgreSQL**：发版前独立迁移 CLI 使用会话级非阻塞轮询咨询锁（`pg_try_advisory_lock` + `DB_MIGRATION_LOCK_TIMEOUT_MS` / `DB_MIGRATION_STATEMENT_TIMEOUT_MS`），兼容 `CREATE INDEX CONCURRENTLY` 并发建索引且不会与等待中的副本发生死锁，但仍须直连 PostgreSQL 主库地址、不经过 Transaction Pooling。
   - **组织树更新**：部门树写操作使用事务级咨询锁（`pg_advisory_xact_lock`），完全兼容 `pool_mode = transaction`。
   - **建议参数**：PgBouncer 侧设置 `pool_mode = transaction`、`max_client_conn = 1000`、`default_pool_size = 25`、`ignore_startup_parameters = extra_float_digits`；API 与 Worker 连接池可通过 `DB_POOL_MAX`、`DB_WORKER_POOL_MAX`、`DB_STATEMENT_TIMEOUT_MS`、`DB_LOCK_TIMEOUT_MS`、`DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` 与 `DB_SSL_MODE` 按单副本并发和云库 TLS 要求精细调节。
+
+## 备份与恢复演练
+
+准备 PostgreSQL 客户端、`redis-cli`、`redis-check-rdb`、`rclone` 和 `shasum`。备份覆盖单个 PostgreSQL 库、单个 Redis 实例的 RDB 及 S3 当前对象与元数据。为取得一致恢复点，暂停所有写入来源并排空 Worker，记录备份时间，同时保存在密钥管理系统中的字段加密和盲索引密钥版本。S3 桶策略、CORS、版本留存与加密配置随基础设施配置一并保管。 [PostgreSQL pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [Redis 持久化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
+
+1. 以 libpq 环境变量设置 `PGHOST`、`PGUSER`、`PGDATABASE` 和连接凭据。以 `REDIS_HOST`、`REDISCLI_AUTH` 连接 Redis，需要 TLS 时提供 `REDIS_CA_FILE`。在 rclone 配置中设置私有 S3 源和备份存储，再通过 `S3_SOURCE` 与 `S3_BACKUP_ROOT` 指定对应的 `remote:bucket` 路径。保持备份桶独立，限制访问权限。 [rclone copy](https://rclone.org/commands/rclone_copy/)
+2. 在新的快照目录运行 `ops/backup.sh ./backup-2026-12-15`。确认 `SHA256SUMS` 存在，并将该目录与对应的 S3 备份前缀一并纳入留存。
+3. 建立空 PostgreSQL 库、私有 S3 恢复桶和新的 Redis 数据目录路径。将数据库连接与 `S3_RESTORE_TARGET` 改为演练目标，运行 `ops/restore.sh ./backup-2026-12-15 /srv/redis-recovery`。脚本校验备份、用单事务恢复数据库并逐对象核对内容。 [rclone check](https://rclone.org/commands/rclone_check/)
+4. 让独立 Redis 用恢复目录的 `dump.rdb` 启动，首次设置 `appendonly no` 以载入 RDB。若生产使用 AOF，执行 `redis-cli CONFIG SET appendonly yes`，等待 `INFO persistence` 报告 `aof_enabled:1`、`aof_rewrite_in_progress:0` 和 `aof_last_bgrewrite_status:ok`，再以 `appendonly yes` 重启验证。 [Redis 持久化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
+5. 用恢复环境启动 API 和 Worker。检查 `/readyz`、登录、既有 File 的下载内容、队列和节点心跳，记录恢复点与耗时。确认通过后一起切换三个数据源。
+
+## Kubernetes 与 Helm 参考部署
+
+工作树中的 `ops/helm/tanstack-admin` 提供独立的 API、Admin、Worker Deployment，以及 Service、NetworkPolicy 和可选 HTTPS Ingress。先建立目标命名空间、外部 PostgreSQL、Redis 和 S3。创建 `tanstack-admin-runtime` Secret，写入 `DATABASE_URL`、`REDIS_URL`、`AUTH_SECRET`、字段加密与盲索引密钥及 `S3_*` 配置。按需添加 `METRICS_TOKEN`。在自己的 values 文件中设置镜像标签、公开来源、Ingress TLS Secret、代理与监控命名空间。Ingress 需覆盖转发头为单一客户端 IP 和规范来源、关闭 SSE 缓冲，并将代理超时设为大于 SSE 心跳间隔。将 `apiTrustedProxies` 设置为 Admin 与 Ingress 的实际地址段。 [Kubernetes 探针](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+
+```bash
+chart=ops/helm/tanstack-admin
+helm lint "$chart" -f values.production.yaml
+migration_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+  --set migration.enabled=true --show-only templates/migrate.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job" &&
+  helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yaml
+```
+
+执行升级命令前，先确认迁移 Job 已成功。滚动升级使用对应的 Expand/Contract 阶段。探针直接检查 API 的 `/livez`、`/readyz` 以及 Admin 的 `/livez`、`/healthz`。Worker 通过服务器监控的 Redis 心跳查看。终止宽限期应大于停机超时，停机超时应大于摘流延迟。 [Helm template](https://helm.sh/docs/helm/helm_template/)
 
 ## GitHub Actions CI/CD 质量门禁
 

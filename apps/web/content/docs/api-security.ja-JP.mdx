@@ -34,6 +34,8 @@ Request
 
 `secureHeaders` で `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-XSS-Protection: 0` を適用します。標準の CSP は `default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'` です。`/reference` の Scalar と `/api/monitor/queues` 配下の Super Admin 用画面には個別のポリシーを適用します。
 
+本番の `/doc` と `/reference` には Super Admin の有効なセッションが必要です。契約を公開する場合は `OPENAPI_PUBLIC=true` を設定します。
+
 ## Redis のレート制限
 
 `rate-limit.ts` では `RateLimiterRedis` とアトミックなスクリプトを使います。認証済みは `userId`、匿名は `getConnInfo` と `TRUSTED_PROXIES` で判定した IP で集計します。

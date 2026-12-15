@@ -34,6 +34,6 @@ status: updated
 
 ## サーバーダッシュボード
 
-`/monitor/server` は `monitor:server:view` で `GET /api/monitor/server` を呼び出します。`getStaticHostInfo` は CPU と OS の情報をプロセス内で共有し、失敗時に再取得します。`normalizeDiskTelemetry` は重複マウントと容量ゼロのディスクを除外します。`systeminformation`、`os`、`process` で負荷、メモリ、ヒープを取得し、`process.env` は公開しません。
+`/monitor/server` は `monitor:server:view` 権限で `GET /api/monitor/server` を呼び出します。Redis を共有する稼働中の API と Worker のノードおよびドレイン状態を表示します。ノードを選択すると負荷、メモリ、ディスク、Node.js プロセスの指標を確認できます。
 
-4 秒の TTL と `inFlight` で同時要求をまとめます。`@workspace/ui/blocks/chart` はブラウザーで ECharts と `CanvasRenderer` を読み込み、テーマとサイズに追従し、アンマウント時に `dispose()` を呼びます。
+各ノードは 10 秒ごとにサンプリングし、Redis のハートビートを更新します。正常終了時に記録を削除し、異常終了時は最後の書き込みから 30 秒で期限切れになります。キャッシュ監視では、読み取り専用の `serverNodes` 名前空間の内容をマスクします。

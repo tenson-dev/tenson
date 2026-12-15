@@ -149,6 +149,15 @@ const apiHttpEnvFields = {
   TURNSTILE_SITE_KEY: z.string().optional().default(""),
   ALTCHA_HMAC_KEY: z.string().optional().default(""),
   TRUSTED_PROXIES: z.string().optional().default(""),
+  OPENAPI_PUBLIC: booleanFalseDefaultSchema,
+  METRICS_TOKEN: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .min(32)
+      .regex(/^[\x21-\x7e]+$/u)
+      .optional(),
+  ),
   SYNC_EXPORT_MAX_ROWS: z.preprocess(
     emptyStringToUndefined,
     z.coerce.number().int().min(1).default(5_000),

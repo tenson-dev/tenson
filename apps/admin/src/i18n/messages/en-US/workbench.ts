@@ -18,6 +18,7 @@ export default {
   healthTitle: "Service health",
   healthDescription: "Check the connection to the database and cache.",
   database: "Database",
+  objectStorage: "Object storage",
   cache: "Cache",
   checking: "Checking...",
   refreshCheck: "Check again",

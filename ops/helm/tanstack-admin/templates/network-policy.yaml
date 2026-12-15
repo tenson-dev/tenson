@@ -1,0 +1,35 @@
+{{- range $role := list "api" "admin" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $.Release.Name }}-{{ $role }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      app.kubernetes.io/component: {{ $role }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- if $.Values.ingress.enabled }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.ingress.namespace | quote }}
+        {{- end }}
+        {{- if eq $role "api" }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+              app.kubernetes.io/component: admin
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.metricsNamespace | quote }}
+        {{- else if not $.Values.ingress.enabled }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: {{ ternary 3001 3000 (eq $role "api") }}}
+{{- end }}

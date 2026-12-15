@@ -284,10 +284,12 @@ function ServerMonitorPage() {
   const [diskKeyword, setDiskKeyword] = useState("");
   const [diskSortBy, setDiskSortBy] = useState<DiskSortKey>("usage");
   const [copiedHostname, setCopiedHostname] = useState(false);
+  const [selectedNodeId, setSelectedNodeId] = useState<string>();
   const [trendState, setTrendState] = useState<{
+    nodeId: string | null;
     lastCollectedAt: string | null;
     samples: MonitorTrendSample[];
-  }>({ lastCollectedAt: null, samples: [] });
+  }>({ nodeId: null, lastCollectedAt: null, samples: [] });
 
   const refreshOptions = SERVER_REFRESH_INTERVAL_OPTIONS.map(({ value }) => ({
     value: String(value),
@@ -303,12 +305,14 @@ function ServerMonitorPage() {
     },
   );
 
-  const data = serverQuery.data;
+  const nodes = serverQuery.data?.nodes;
+  const data = nodes?.find((node) => node.id === selectedNodeId) ?? nodes?.[0];
 
-  if (data && data.collectedAt !== trendState.lastCollectedAt) {
+  if (data && (data.id !== trendState.nodeId || data.collectedAt !== trendState.lastCollectedAt)) {
     setTrendState({
+      nodeId: data.id,
       lastCollectedAt: data.collectedAt,
-      samples: appendMonitorSample(trendState.samples, {
+      samples: appendMonitorSample(trendState.nodeId === data.id ? trendState.samples : [], {
         collectedAt: data.collectedAt,
         cpuPercent: Number(data.cpu.usagePercent.toFixed(1)),
         memoryPercent: Number(data.memory.usagePercent.toFixed(1)),
@@ -524,25 +528,9 @@ function ServerMonitorPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight">{t("serverMonitoring")}</h1>
             {data ? <SeverityBadge severity={overallSeverity} /> : null}
-            {data ? (
-              <DictBadge className="gap-1.5" variant={data.cached ? "secondary" : "info"}>
-                {refreshIntervalMs > 0 ? (
-                  <span className="relative flex size-1.5">
-                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-75" />
-                    <span className="relative inline-flex size-1.5 rounded-full bg-current" />
-                  </span>
-                ) : null}
-                {data.cached ? t("cachedSample") : t("liveSample")}
-              </DictBadge>
-            ) : null}
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">
             {t("serverSampling", { time: data ? formatDateTime(data.collectedAt) : "-" })}
-            {data?.cached ? (
-              <span className="ml-2 text-muted-foreground/80">
-                · {t("serverCacheTtlHint", { seconds: Math.round(data.cacheTtlMs / 1000) })}
-              </span>
-            ) : null}
           </p>
         </div>
 
@@ -597,8 +585,38 @@ function ServerMonitorPage() {
         />
       ) : null}
 
+      {nodes?.length ? (
+        <ul className="flex flex-wrap gap-2">
+          {nodes.map((node) => (
+            <li key={node.id}>
+              <Button
+                aria-pressed={data?.id === node.id}
+                onClick={() => setSelectedNodeId(node.id)}
+                size="sm"
+                type="button"
+                variant={data?.id === node.id ? "secondary" : "outline"}
+              >
+                <span>{t(node.role === "api" ? "serverNodeApi" : "serverNodeWorker")}</span>
+                <span className="font-mono text-xs">
+                  {node.host.hostname} / {node.nodeProcess.pid}
+                </span>
+                <DictBadge variant={node.state === "running" ? "success" : "warning"}>
+                  {t(node.state === "running" ? "serverNodeRunning" : "serverNodeDraining")}
+                </DictBadge>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       {serverQuery.isPending && !data ? (
         <ServerMonitorSkeleton />
+      ) : !data ? (
+        !serverQuery.isError && (
+          <p className="rounded-lg border px-4 py-3 text-sm text-muted-foreground">
+            {t("serverNodesEmpty")}
+          </p>
+        )
       ) : (
         <>
           {/* At-a-glance KPI Summary Strip */}

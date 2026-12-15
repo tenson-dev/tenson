@@ -73,6 +73,7 @@ export interface ObjectDeletionResult {
 export interface ObjectStorageClient {
   readonly isConfigured: boolean;
   readonly bucket: string;
+  checkBucket: (signal: AbortSignal) => Promise<void>;
   ensureBucketExists: () => Promise<void>;
   createPresignedUploadUrl: (request: PresignedUploadRequest) => Promise<string>;
   createPresignedDownloadUrl: (request: PresignedDownloadRequest) => Promise<string>;
@@ -186,6 +187,10 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
   return {
     isConfigured: true,
     bucket,
+
+    async checkBucket(signal) {
+      await client.send(new HeadBucketCommand({ Bucket: bucket }), { abortSignal: signal });
+    },
 
     async ensureBucketExists(): Promise<void> {
       try {
@@ -344,6 +349,7 @@ export function createUnconfiguredObjectStorageClient(): ObjectStorageClient {
   return {
     isConfigured: false,
     bucket: "",
+    checkBucket: notConfigured,
     ensureBucketExists: notConfigured,
     createPresignedUploadUrl: notConfigured,
     createPresignedDownloadUrl: notConfigured,

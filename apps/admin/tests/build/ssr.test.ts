@@ -36,6 +36,7 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
           PATH: process.env.PATH,
           HOME: process.env.HOME,
           NODE_ENV: "production",
+          SHUTDOWN_DRAIN_DELAY_MS: "800",
           PORT: String(port),
           HOST: "127.0.0.1",
           API_INTERNAL_URL: `http://127.0.0.1:${closedApiPort}`,
@@ -100,6 +101,19 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
       });
 
       child.kill("SIGTERM");
+      await expect
+        .poll(
+          async () => {
+            const res = await fetch(`${baseUrl}/healthz`, { headers: { connection: "close" } });
+            await res.arrayBuffer();
+            return res.status;
+          },
+          { timeout: 600, interval: 40 },
+        )
+        .toBe(503);
+      expect((await fetch(`${baseUrl}/livez`, { headers: { connection: "close" } })).status).toBe(
+        200,
+      );
       expect(await exitPromise).toBe(0);
     } finally {
       if (child.exitCode === null && child.signalCode === null) {

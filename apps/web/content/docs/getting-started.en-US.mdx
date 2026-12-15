@@ -85,7 +85,7 @@ Use `pnpm dev:all` to run all three apps.
 | Service      | URL                                           | Purpose                                               |
 | ------------ | --------------------------------------------- | ----------------------------------------------------- |
 | `apps/admin` | [localhost:3000](http://localhost:3000)       | Same-origin proxy for `/api`, `/doc` and `/reference` |
-| `apps/api`   | [Health](http://localhost:3001/api/health)    | Hono REST API health check                            |
+| `apps/api`   | [Health](http://localhost:3001/readyz)        | Hono REST API health check                            |
 | Scalar       | [Reference](http://localhost:3001/reference)  | Interactive API reference from `/doc`                 |
 | `apps/web`   | [localhost:3002](http://localhost:3002/en-US) | Docs, static search and `/en-US/llms.txt`             |
 
@@ -97,7 +97,7 @@ Use `pnpm dev:all` to run all three apps.
 Check API health, code quality, tests and the OpenAPI contract. `pnpm test` includes integration tests and requires Docker. Use `pnpm test:unit` to run without Docker or an application build. See [API contracts and conventions](/en-US/docs/api-and-conventions) for the other suites.
 
 ```bash
-curl -s http://localhost:3001/api/health
+curl -s http://localhost:3001/readyz
 pnpm check
 pnpm test
 pnpm openapi:check

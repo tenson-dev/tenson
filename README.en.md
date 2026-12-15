@@ -202,7 +202,7 @@ The production Docker Compose stack serves the admin console over HTTPS through 
 
 ### 1. Configure the production environment
 
-Create a production `.env` at the repository root and point `APP_DOMAIN` at the deployment host. With the default configuration, Caddy serves traffic on host ports `80` and `443`.
+Create a production `.env.production` from `.env.production.example` at the repository root and point `APP_DOMAIN` at the deployment host. With the default configuration, Caddy serves traffic on host ports `80` and `443`. For an existing deployment, set `COMPOSE_PROJECT_NAME` to its current production project name to keep using the existing data volumes.
 
 | Environment variables                     | Configuration                                                                                                                                                                  |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -212,7 +212,7 @@ Create a production `.env` at the repository root and point `APP_DOMAIN` at the 
 | `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY` | Separate random 64-character hexadecimal values for field encryption and blind indexes.                                                                                        |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY`          | Production credentials for object storage.                                                                                                                                     |
 
-The bundled RustFS endpoint `http://rustfs:9000` is private to Compose. Set `S3_PUBLIC_ENDPOINT` to a browser-accessible HTTPS endpoint and preserve the signed host, path and query at the proxy. Bucket CORS must allow `PUT` and `GET` from `APP_URL` with `Content-Type` and `If-None-Match`. Set `CLAMAV_HOST` and `CLAMAV_PORT` (default 3310) on the API and Worker to enable asynchronous scans. Before upgrading, review [validation, scanning and legacy cleanup](apps/web/content/docs/storage-and-excel-io.en-US.mdx).
+Set `S3_ENDPOINT` to the private S3 endpoint. To run bundled RustFS, set `COMPOSE_PROFILES=rustfs` and `S3_ENDPOINT=http://rustfs:9000`. The bundled RustFS endpoint `http://rustfs:9000` is private to Compose. Set `S3_PUBLIC_ENDPOINT` to a browser-accessible HTTPS endpoint and preserve the signed host, path and query at the proxy. Bucket CORS must allow `PUT` and `GET` from `APP_URL` with `Content-Type` and `If-None-Match`. Set `CLAMAV_HOST` and `CLAMAV_PORT` (default 3310) on the API and Worker to enable asynchronous scans. Before upgrading, review [validation, scanning and legacy cleanup](apps/web/content/docs/storage-and-excel-io.en-US.mdx).
 
 ### 2. Build images and migrate the database
 
@@ -220,11 +220,11 @@ Run the standalone migration service before starting the API. Fresh deployments 
 
 ```bash
 pnpm prod:config --quiet
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build api admin
+docker compose --env-file .env.production -f docker-compose.prod.yml build api admin
 # Fresh deployment (single-pass 0000 -> 0029)
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 # Existing 0024 zero-downtime rolling upgrade: run expand first (stops at 0028), roll out in Step 4, then run contract (0029)
-# DB_MIGRATION_PHASE=expand docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+# DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### 3. Initialize the first Super Admin
@@ -232,7 +232,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 For a fresh deployment, export `SEED_SUPER_ADMIN_PASSWORD` in the shell that runs the command. The seed script creates the root **Department**, syncs the **Permission** catalog, and provisions the Super Admin with the default username `admin`. Run it when a release changes `PERMISSION_CATALOG` as well.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps \
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
   --env SEED_SUPER_ADMIN_PASSWORD \
   api node --conditions=production --enable-source-maps apps/api/dist/scripts/seed.js
 ```
@@ -243,7 +243,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-de
 pnpm prod:up
 ```
 
-Sign in at `APP_URL` and check `/api/health` on the same origin to verify the API status. Use `pnpm prod:down` to stop the production stack.
+Sign in at `APP_URL` and check `/livez` and `/readyz` on the same origin. Compose starts a dedicated Worker by default. Use `pnpm prod:down` to stop the production stack.
 
 ## Documentation & ADRs
 

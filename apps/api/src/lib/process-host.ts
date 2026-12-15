@@ -10,6 +10,7 @@ import {
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import { startServerNodeHeartbeat } from "../modules/monitor/server/service";
 import { createClamAvScanner, createS3ObjectStorageClient } from "../modules/storage";
 import { createBackgroundRuntime } from "./background-runtime";
 import {
@@ -82,6 +83,14 @@ export async function startApiProcess(
     redis: stores.redis,
     authSecret: env.AUTH_SECRET,
     appUrl: env.APP_URL,
+    production: env.NODE_ENV === "production",
+    openapiPublic: env.OPENAPI_PUBLIC,
+    metrics: {
+      token: env.METRICS_TOKEN,
+      serviceName: env.OTEL_SERVICE_NAME,
+      otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+      otlpHeaders: env.OTEL_EXPORTER_OTLP_HEADERS,
+    },
     mail: createMailNotificationAdapterFromEnv(env),
     rateLimit: options.rateLimit,
     trustedOrigins: env.trustedOrigins,
@@ -114,6 +123,7 @@ export async function startApiProcess(
     );
   }
 
+  const heartbeat = startServerNodeHeartbeat(stores.redis, "api");
   const server = serve(
     {
       fetch: app.fetch,
@@ -137,14 +147,23 @@ export async function startApiProcess(
   }
 
   const lifecycle = installGracefulShutdown({
-    markDraining,
+    markDraining: () => {
+      markDraining();
+      heartbeat.markDraining();
+    },
     drainDelayMs: env.SHUTDOWN_DRAIN_DELAY_MS,
     shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
     server,
     // Notify & drain active SSE HTTP streams so `server.close()` completes without closing Redis Pub/Sub early;
     // in-flight Export Jobs can still publish final `export.completed` events before `close()` runs.
     drainConnections: () => runtime.eventHub.drainStreams(),
-    closeRuntime: close,
+    closeRuntime: async () => {
+      try {
+        await close();
+      } finally {
+        await heartbeat.close();
+      }
+    },
     flushTelemetry: () => shutdownObservability(),
     closeStores: stores.close,
     logPrefix,
@@ -208,6 +227,7 @@ export async function startWorkerProcess(
   });
 
   await background.startWorkers(env, { logPrefix });
+  const heartbeat = startServerNodeHeartbeat(stores.redis, "worker");
   logger.info(
     { scope: logPrefix },
     `${logPrefix} Scheduled Jobs Worker ready and listening for jobs`,
@@ -215,7 +235,14 @@ export async function startWorkerProcess(
 
   const lifecycle = installGracefulShutdown({
     shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
-    closeRuntime: background.close,
+    markDraining: () => heartbeat.markDraining(),
+    closeRuntime: async () => {
+      try {
+        await background.close();
+      } finally {
+        await heartbeat.close();
+      }
+    },
     flushTelemetry: () => shutdownObservability(),
     closeStores: stores.close,
     logPrefix,

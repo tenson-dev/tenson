@@ -3,8 +3,9 @@ import { z } from "@hono/zod-openapi";
 export const dependencyCheckSchema = z.object({
   ok: z.boolean(),
   latencyMs: z.number().int().min(0),
-  error: z.string().optional(),
 });
+
+export const livenessResponseSchema = z.object({ status: z.literal("ok") });
 
 export const healthResponseSchema = z
   .object({
@@ -13,6 +14,7 @@ export const healthResponseSchema = z
     checks: z.object({
       database: dependencyCheckSchema,
       redis: dependencyCheckSchema,
+      objectStorage: dependencyCheckSchema,
     }),
   })
   .openapi("HealthResponse");

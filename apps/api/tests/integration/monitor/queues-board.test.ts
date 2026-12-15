@@ -189,7 +189,7 @@ describe("Spec 07-04 — Super Admin-only @bull-board/hono dashboard & scoped CS
     expect(boardCsp).toContain("frame-ancestors 'none'");
     expect(boardCsp).toContain("object-src 'none'");
 
-    const healthRes = await harness.app.request("/api/health");
+    const healthRes = await harness.app.request("/livez");
     expect(healthRes.status).toBe(200);
     const apiCsp = healthRes.headers.get("content-security-policy") ?? "";
     expect(apiCsp).toContain("default-src 'self'");

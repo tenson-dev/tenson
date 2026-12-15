@@ -38,7 +38,8 @@ function isHealthResponse(value: unknown): value is HealthResponse {
       candidate.status === "draining") &&
     typeof candidate.timestamp === "string" &&
     typeof candidate.checks?.database?.ok === "boolean" &&
-    typeof candidate.checks?.redis?.ok === "boolean"
+    typeof candidate.checks?.redis?.ok === "boolean" &&
+    typeof candidate.checks?.objectStorage?.ok === "boolean"
   );
 }
 
@@ -89,7 +90,7 @@ function DashboardHomePage() {
   const tShell = useTranslations("shell");
   const { session } = Route.useRouteContext();
   const authz = useAuthz();
-  const healthQuery = $api.useQuery("get", "/api/health");
+  const healthQuery = $api.useQuery("get", "/readyz");
 
   const handleRefresh = async () => {
     const result = await healthQuery.refetch();
@@ -138,20 +139,22 @@ function DashboardHomePage() {
           <Link className={cn(buttonVariants({ size: "sm", variant: "outline" }))} to="/account">
             {tShell("account")}
           </Link>
-          <a
-            className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
-            href="/reference"
-            rel="noreferrer"
-            target="_blank"
-          >
-            {t("apiDocs")}
-            <HugeiconsIcon
-              aria-hidden
-              className="size-3.5"
-              icon={ArrowUpRight01Icon}
-              strokeWidth={2}
-            />
-          </a>
+          {authz?.isSuperAdmin && !session.impersonatedBy ? (
+            <a
+              className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+              href="/reference"
+              rel="noreferrer"
+              target="_blank"
+            >
+              {t("apiDocs")}
+              <HugeiconsIcon
+                aria-hidden
+                className="size-3.5"
+                icon={ArrowUpRight01Icon}
+                strokeWidth={2}
+              />
+            </a>
+          ) : null}
         </div>
       </header>
 
@@ -224,6 +227,7 @@ function DashboardHomePage() {
                 <div className="space-y-2.5">
                   <Skeleton className="h-8 w-full rounded-lg" />
                   <Skeleton className="h-8 w-full rounded-lg" />
+                  <Skeleton className="h-8 w-full rounded-lg" />
                 </div>
               ) : health ? (
                 <div className="divide-y divide-border/70">
@@ -236,6 +240,11 @@ function DashboardHomePage() {
                     latencyLabel={t("latency", { ms: health.checks.redis.latencyMs })}
                     name={t("cache")}
                     ok={health.checks.redis.ok}
+                  />
+                  <HealthProbeRow
+                    latencyLabel={t("latency", { ms: health.checks.objectStorage.latencyMs })}
+                    name={t("objectStorage")}
+                    ok={health.checks.objectStorage.ok}
                   />
                 </div>
               ) : (

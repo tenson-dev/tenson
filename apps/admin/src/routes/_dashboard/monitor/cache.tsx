@@ -97,6 +97,7 @@ const NAMESPACE_ICONS: Record<CacheNamespaceId, IconSvgElement> = {
   bull: ServerStack01Icon,
   jobLock: LockIcon,
   sseReplay: RotateLeft01Icon,
+  serverNodes: ServerStack01Icon,
 };
 
 export const Route = createFileRoute("/_dashboard/monitor/cache")({

@@ -34,6 +34,8 @@ Leave `CORS_ALLOWED_ORIGINS` empty to disable CORS. Once enabled, `/api/*` handl
 
 `secureHeaders` applies `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` and `X-XSS-Protection: 0`. The standard CSP is `default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`. Scalar at `/reference` and the Super Admin dashboard under `/api/monitor/queues` each have a dedicated policy.
 
+In production, `/doc` and `/reference` require a Super Admin Session. Set `OPENAPI_PUBLIC=true` to publish the contract.
+
 ## Redis rate limits
 
 `rate-limit.ts` uses `RateLimiterRedis` and atomic scripts. It keys authenticated traffic by `userId` and anonymous traffic by IP from `getConnInfo` and `TRUSTED_PROXIES`.

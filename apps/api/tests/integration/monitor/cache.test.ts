@@ -152,6 +152,7 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
       "bull",
       "jobLock",
       "sseReplay",
+      "serverNodes",
     ]);
     expect((await viewer.request("/api/monitor/cache/keys?namespace=auth")).status).toBe(400);
     expect((await admin.json("/api/monitor/cache/namespace/auth", "DELETE")).status).toBe(400);

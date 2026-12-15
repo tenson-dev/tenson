@@ -4,11 +4,13 @@ import { register } from "node:module";
 import { dirname, resolve } from "node:path";
 
 import { type Context, isSpanContextValid, trace } from "@opentelemetry/api";
+import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { HttpInstrumentation } from "@opentelemetry/instrumentation-http";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { PgInstrumentation } from "@opentelemetry/instrumentation-pg";
 import { resourceFromAttributes } from "@opentelemetry/resources";
+import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import {
   BatchSpanProcessor,
@@ -478,6 +480,20 @@ function resolveOtlpTracesUrl(endpoint: string): string {
   return trimmed.endsWith("/v1/traces") ? trimmed : `${trimmed}/v1/traces`;
 }
 
+export function createOtlpMetricReader(endpoint?: string, headers?: string) {
+  if (!endpoint?.trim()) return;
+  const base = endpoint
+    .trim()
+    .replace(/\/+$/u, "")
+    .replace(/\/v1\/traces$/u, "");
+  return new PeriodicExportingMetricReader({
+    exporter: new OTLPMetricExporter({
+      url: `${base}/v1/metrics`,
+      headers: parseOtlpHeaders(headers),
+    }),
+  });
+}
+
 /**
  * Enriches PostgreSQL spans exceeding `slowSqlThresholdMs` with `db.slow=true`,
  * `db.slow_threshold_ms`, and `db.duration_ms` BEFORE the export SpanProcessor serializes them.
@@ -551,12 +567,13 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
 
   const slowSqlProcessor = new SlowSqlSpanProcessor(slowSqlThresholdMs);
 
+  const metricReader = createOtlpMetricReader(otlpEndpoint, options.otlpHeaders);
   const sdk = new NodeSDK({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: serviceName,
     }),
     spanProcessors: [slowSqlProcessor, exportProcessor],
-    metricReaders: [],
+    metricReaders: metricReader ? [metricReader] : [],
     logRecordProcessors: [],
     instrumentations: [
       new HttpInstrumentation(),

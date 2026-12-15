@@ -26,6 +26,8 @@ Request
   -> Zod OpenAPI Validation & Route Handler
 ```
 
+生产的 `/doc` 和 `/reference` 要求 **Super Admin** 的有效 **Session**。确需公开契约时，设置 `OPENAPI_PUBLIC=true`。
+
 ## 写请求来源与可选 CORS
 
 后台沿用同源代理。除 `GET`、`HEAD`、`OPTIONS` 外，认证接口和 Cookie 会话接口会先检查 `Origin`，仅信任 `APP_URL` 和 `TRUSTED_ORIGINS`。缺少 `Origin` 时，`Sec-Fetch-Site: same-origin` 通过，同站子域和跨站请求返回 `403`。缺少该标头或值为 `none` 时，检查随请求提供的 `Referer` 来源。命令行客户端可以省略这三项标头。

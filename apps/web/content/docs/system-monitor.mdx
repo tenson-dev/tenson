@@ -1,6 +1,6 @@
 ---
 title: 系统与缓存监控
-description: 在线用户会话监控与防提权强退、非阻塞 Redis SCAN/UNLINK 缓存治理、静态主机遥测缓存与按需 ECharts 仪表盘。
+description: 在线用户会话监控与防提权强退、非阻塞 Redis SCAN/UNLINK 缓存治理、多副本服务器监控与按需 ECharts 仪表盘。
 icon: Activity
 status: updated
 ---
@@ -40,11 +40,6 @@ status: updated
 
 ## 服务器监控与按需 ECharts 仪表盘
 
-服务器监控（`/monitor/server`）通过 `GET /api/monitor/server`（`monitor:server:view`）实时呈现 API 节点运行态资源指标：
+服务器监控（`/monitor/server`）凭 `monitor:server:view` 调用 `GET /api/monitor/server`。页面列出共享 Redis 的活跃 API 与 Worker 节点及排水状态。选择节点可查看该节点的负载、内存、磁盘和 Node.js 进程指标。
 
-- **静态信息永久缓存与挂载点去重（`apps/api/src/modules/monitor/server/service.ts`）**：
-  - 将不会在进程周期内变化的 `si.cpu()` 与 `si.osInfo()` 抽出至模块级 `getStaticHostInfo()` 单飞缓存（仅在失败时清空重试），避免每次 TTL 轮询重复采样静态硬件与系统信息；
-  - 磁盘列表由 `normalizeDiskTelemetry` 通过单次 `for...of` 循环即时写入 `seenMounts` 完成挂载点去重（过滤零容量虚拟文件系统），避免重复挂载点污染视图；
-  - 结合 `systeminformation` 与 Node.js `os` / `process` 采集负载、内存与进程堆指标，服务层显式禁止读取或透出 `process.env`。
-- **短时 TTL 缓存与单飞合并**：内置 `DEFAULT_SERVER_TELEMETRY_TTL_MS`（4 秒）缓存与 `inFlight` 并发请求合并，多人同时打开监控页不会放大宿主机开销。
-- **客户端安全按需 ECharts（`@workspace/ui/blocks/chart`）**：全仓图表统一收敛至 ECharts 按需组件与 `CanvasRenderer`（移除 `recharts` 避免双图表库膨胀），严格隔离 SSR 渲染、自动响应暗黑模式与容器缩放并在卸载时幂等 `dispose()`。
+每个节点每 10 秒采集一次并刷新 Redis 心跳，正常退出时移除记录，异常退出的记录在最后一次采样写入后 30 秒过期。缓存监控中的 `serverNodes` 命名空间只读、预览脱敏。

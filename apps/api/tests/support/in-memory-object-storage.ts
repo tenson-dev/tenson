@@ -43,6 +43,7 @@ export function createInMemoryObjectStorageClient(options?: {
 
   return {
     isConfigured: true,
+    async checkBucket() {},
     bucket,
     objects: store,
 

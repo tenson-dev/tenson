@@ -29,6 +29,10 @@ export default {
       label: "定时任务互斥锁",
       description: "Scheduled Job 单任务分布式防重入锁（只读受保护）",
     },
+    serverNodes: {
+      label: "服务器节点心跳",
+      description: "API 与 Worker 节点监控快照（只读，内容自动脱敏）",
+    },
     sseReplay: {
       label: "实时事件补发缓冲",
       description: "SSE 断线重连 Last-Event-ID 有界事件缓冲（只读受保护，自动脱敏）",

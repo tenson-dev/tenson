@@ -31,6 +31,10 @@ export default {
       label: "定期ジョブ排他ロック",
       description: "定期ジョブの重複実行を防ぐ分散ロックです。読み取り専用で保護されています。",
     },
+    serverNodes: {
+      label: "サーバーノードのハートビート",
+      description: "API と Worker の監視情報（読み取り専用、内容はマスク）",
+    },
     sseReplay: {
       label: "リアルタイムイベント再送バッファ",
       description:

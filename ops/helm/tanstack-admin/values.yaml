@@ -1,0 +1,35 @@
+appUrl: https://admin.example.com
+runtimeSecret: tanstack-admin-runtime
+apiTrustedProxies: ""
+shutdownDrainDelayMs: 3000
+shutdownTimeoutMs: 30000
+terminationGracePeriodSeconds: 35
+migration:
+  enabled: false
+  phase: all
+ingress:
+  enabled: false
+  className: ""
+  host: admin.example.com
+  tlsSecret: tanstack-admin-tls
+  namespace: ingress-nginx
+metricsNamespace: monitoring
+
+api:
+  image: tanstack-admin/api:0.0.1
+  replicas: 2
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+admin:
+  image: tanstack-admin/admin:0.0.1
+  replicas: 2
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+worker:
+  image: tanstack-admin/api:0.0.1
+  replicas: 1
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }

@@ -14,6 +14,7 @@ import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/client-ip";
 import { resolveHttpError, jsonHttpError } from "./lib/errors";
 import { productionExcel } from "./lib/excel-modules";
 import { createRequestPreferencesMiddleware, getRequestPreferences } from "./lib/i18n";
+import { createApiMetrics, type MetricsOptions } from "./lib/metrics";
 import { captureApiException } from "./lib/observability";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG, tryGetRemoteAddress } from "./lib/openapi";
 import { type ApiRuntime, type CreateApiRuntimeDeps, createApiRuntime } from "./lib/runtime";
@@ -33,6 +34,9 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   sseHeartbeatMs?: number;
   sseSessionCheckIntervalMs?: number;
+  production?: boolean;
+  openapiPublic?: boolean;
+  metrics?: MetricsOptions;
   logger?: Logger;
 }
 
@@ -47,12 +51,15 @@ const BASE_SECURE_HEADERS = {
   xContentTypeOptions: "nosniff",
   xFrameOptions: "DENY",
   referrerPolicy: "strict-origin-when-cross-origin",
+  strictTransportSecurity: "max-age=31536000",
+  permissionsPolicy: { camera: false, microphone: false, geolocation: false },
   xXssProtection: "0",
 } as const;
 
 export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const app = createOpenAPIApp();
   let draining = false;
+  let closePromise: Promise<void> | undefined;
   const db = deps.db ?? createDb(deps.pool);
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(deps.fieldCryptoKeyRing);
   const trustedProxies = deps.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
@@ -75,6 +82,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     rateLimit: deps.rateLimit,
     permissionCodes: deps.permissionCodes,
   });
+  const metrics = createApiMetrics(deps.metrics, { ...deps, eventHub: runtime.eventHub });
 
   const apiSecureHeaders = secureHeaders({
     ...BASE_SECURE_HEADERS,
@@ -118,8 +126,9 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
 
   app.use("*", requestId());
   app.use("*", httpInstrumentationMiddleware());
+  if (metrics) app.use("*", metrics.middleware);
   app.use("*", requestLoggerMiddleware({ logger: deps.logger }));
-  app.use("/api/*", except("/api/health", createRequestPreferencesMiddleware(runtime.settings)));
+  app.use("/api/*", createRequestPreferencesMiddleware(runtime.settings));
 
   app.use("*", async (c, next) => {
     c.set("clientIp", extractClientIp(c.req.raw.headers, trustedProxies, tryGetRemoteAddress(c)));
@@ -175,6 +184,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     healthDeps: {
       pool: deps.pool,
       redis: deps.redis,
+      objectStorage: runtime.objectStorage,
       isDraining: () => draining,
     },
     captchaPublicConfig: deps.captchaPublicConfig,
@@ -185,6 +195,29 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
 
   app.route("/", createQueueBoardRoute(runtime));
 
+  const scrape = metrics?.scrape;
+  if (scrape) {
+    app.get("/metrics", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const body = await scrape(c.req.header("authorization"));
+      if (body === undefined) {
+        c.header("WWW-Authenticate", 'Bearer realm="metrics"');
+        return c.body(null, 401);
+      }
+      c.header("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+      return c.body(body, 200);
+    });
+  }
+
+  for (const path of ["/doc", "/reference"]) {
+    app.use(path, async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      await next();
+    });
+    if ((deps.production ?? process.env.NODE_ENV === "production") && !deps.openapiPublic) {
+      app.use(path, ...runtime.protect({ superAdminOnly: true, blockImpersonation: true }));
+    }
+  }
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
   app.get(
     "/reference",
@@ -228,6 +261,15 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     markDraining: () => {
       draining = true;
     },
-    close: runtime.close,
+    close() {
+      closePromise ??= (async () => {
+        try {
+          await runtime.close();
+        } finally {
+          await metrics?.close();
+        }
+      })();
+      return closePromise;
+    },
   };
 }

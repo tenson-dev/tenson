@@ -25,6 +25,14 @@ An ESM instrumentation hook initializes `@opentelemetry/sdk-node` in the API and
 | `OTEL_EXPORTER_OTLP_HEADERS`  | Empty                                          | Optional headers in `k1=v1,k2=v2` format.                                                                          |
 | `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | Queries above this duration in milliseconds set `db.slow=true` on the PostgreSQL span and emit a redacted warning. |
 
+## Prometheus and OTLP metrics
+
+Set a dedicated `METRICS_TOKEN` on the API. Scrape `/metrics` inside the private network using an `Authorization: Bearer` credential. The public Caddy endpoint returns 404. Scrape each API replica separately. HTTP labels use route templates, methods and status codes. Setting `OTEL_EXPORTER_OTLP_ENDPOINT` sends API metrics and BullMQ Worker attempt durations to the collector at `/v1/metrics`. [OpenTelemetry JavaScript Metrics](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/metrics.md)
+
+- Use `http_server_request_duration_bucket` for latency quantiles and `http_server_requests_total` by status code for the 5xx ratio.
+- `db_pool_active`, `db_pool_waiting`, and `sse_connections_active` are process-local.
+- Calculate hit rate from `redis_cache_lookups_total` with `result=hit|miss`. Redis and `bullmq_jobs` describe shared backends, so use one sample per backend when scraping multiple API replicas. BullMQ labels by `queue` and `state` identify the backlog and retained failures.
+
 ## 3. Sentry and source maps
 
 **API and Worker** use `@sentry/node` with duplicate global OpenTelemetry registration disabled. They report unexpected `5xx` errors and final failures of Scheduled Jobs and Export Jobs. Events include `requestId`, `userId`, `impersonatedBy`, `traceId` and `release`. `beforeSend` removes sensitive headers and personal data.

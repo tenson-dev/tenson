@@ -1,7 +1,7 @@
 import type { ApiComponents } from "@workspace/api-client";
 import type { DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
 
-export type ServerMonitorData = ApiComponents["schemas"]["ServerMonitorResponse"];
+export type ServerMonitorData = ApiComponents["schemas"]["ServerMonitorNode"];
 export type ServerDiskItem = ApiComponents["schemas"]["ServerDiskItem"];
 
 export type UsageSeverity = "healthy" | "elevated" | "critical";

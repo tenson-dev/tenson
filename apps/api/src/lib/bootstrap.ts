@@ -148,7 +148,7 @@ export interface CloseableHttpServer {
 }
 
 export interface GracefulShutdownOptions {
-  /** Optional hook invoked FIRST to switch `/api/health` into `draining` (503) for probe removal. */
+  /** Runs before the drain delay so readiness probes can remove the node from traffic. */
   markDraining?: () => void;
   /** Optional delay (ms) after marking draining before stopping HTTP listener so probes see 503. */
   drainDelayMs?: number;

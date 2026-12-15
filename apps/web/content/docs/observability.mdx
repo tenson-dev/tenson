@@ -25,6 +25,14 @@ icon: Activity
 | `OTEL_EXPORTER_OTLP_HEADERS`  | 空                                             | 可选认证头（`k1=v1,k2=v2` 格式）                                                                   |
 | `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | 慢 SQL 阈值（毫秒），超阈值查询在 PostgreSQL Span 标记 `db.slow=true` 并输出脱敏结构化告警日志     |
 
+## Prometheus 与 OTLP 指标
+
+在 API 中配置独立的 `METRICS_TOKEN`，让采集器从内网用 `Authorization: Bearer` 访问 `/metrics`。Caddy 的公开入口返回 404。每个 API 副本单独采集，HTTP 标签仅使用路由模板、方法与状态码。配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 后，API 的指标和 Worker 的 BullMQ 单次执行耗时也会发送到采集器的 `/v1/metrics`。 [OpenTelemetry JavaScript Metrics](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/metrics.md)
+
+- 从 `http_server_request_duration_bucket` 计算延迟分位数，从 `http_server_requests_total` 按状态码计算 5xx 比例。
+- `db_pool_active`、`db_pool_waiting` 和 `sse_connections_active` 为进程本地值。
+- `redis_cache_lookups_total` 按 `result=hit|miss` 计算命中率。Redis 和 `bullmq_jobs` 按共享后端统计，多副本采集时按同一后端取一份数据。BullMQ 以 `queue` 和 `state` 区分积压与保留的失败作业。
+
 ## 3. 前后端 Sentry 异常告警与 SourceMap
 
 - **后端（`apps/api` & Worker）**：按需初始化 `@sentry/node`（显式关闭重复 OpenTelemetry 全局注册，与 OTel `NodeSDK` 无冲突共存）。仅上报未预期 `5xx` 异常与 **Scheduled Job** / **Export Job** 最终失败，自动附带 `requestId`、`userId`、`impersonatedBy`、`traceId` 与 `release` 标签，并通过 `beforeSend` 剥离敏感请求头与 PII。

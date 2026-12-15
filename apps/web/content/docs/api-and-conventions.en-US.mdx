@@ -21,6 +21,8 @@ The static website builds independently of the API. Start `apps/api` to explore 
 - **Admin proxy** · [http://localhost:3000/reference](http://localhost:3000/reference)
 - **Production** · `https://<admin-domain>/reference` is routed to `api:3001` by `docker/caddy/Caddyfile.prod`.
 
+In production, `/doc` and `/reference` require a Super Admin Session. Set `OPENAPI_PUBLIC=true` to publish the contract.
+
 ## Error responses
 
 Every API error includes the `X-Request-Id` response header and a JSON body.

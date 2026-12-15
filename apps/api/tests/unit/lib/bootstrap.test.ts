@@ -142,7 +142,7 @@ describe("Backend process host & static OpenAPI assembly", () => {
     try {
       const doc = createOpenApiDocument();
       expect(doc.openapi).toBe("3.1.0");
-      expect(Object.keys(doc.paths ?? {})).toContain("/api/health");
+      expect(Object.keys(doc.paths ?? {})).toContain("/readyz");
       expect(Object.keys(doc.paths ?? {})).toContain("/api/monitor/jobs");
       expect(Object.keys(doc.paths ?? {})).toContain("/api/events/stream");
     } finally {
