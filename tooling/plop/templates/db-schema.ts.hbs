@@ -3,13 +3,22 @@ import {
   {{#if hasBooleanField}}
   boolean,
   {{/if}}
+  {{#if hasDoublePrecisionField}}
+  doublePrecision,
+  {{/if}}
   {{#if enableDataScope}}
   index,
   {{/if}}
   {{#if hasIntegerField}}
   integer,
   {{/if}}
+  {{#if hasNumericField}}
+  numeric,
+  {{/if}}
   pgTable,
+  {{#if hasRealField}}
+  real,
+  {{/if}}
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
@@ -27,13 +36,19 @@ export const {{tableExport}} = pgTable(
     {{#if (eq kind "enum")}}
     {{name}}: text("{{columnName}}", { enum: [{{{joinQuoted enumValues}}}] }){{#if required}}.notNull(){{/if}}{{#if defaultValue}}.default("{{defaultValue}}"){{/if}},
     {{else if (eq kind "boolean")}}
-    {{name}}: boolean("{{columnName}}").notNull().default(false),
+    {{name}}: boolean("{{columnName}}"){{#if required}}.notNull().default(false){{/if}}{{#if unique}}.unique(){{/if}},
     {{else if (eq pgType "integer")}}
     {{name}}: integer("{{columnName}}"){{#if required}}.notNull(){{/if}}{{#if unique}}.unique(){{/if}},
     {{else if (eq pgType "bigint")}}
     {{name}}: bigint("{{columnName}}", { mode: "number" }){{#if required}}.notNull(){{/if}}{{#if unique}}.unique(){{/if}},
+    {{else if (eq pgType "numeric")}}
+    {{name}}: numeric("{{columnName}}", { mode: "number" }){{#if required}}.notNull(){{/if}}{{#if unique}}.unique(){{/if}},
+    {{else if (eq pgType "real")}}
+    {{name}}: real("{{columnName}}"){{#if required}}.notNull(){{/if}}{{#if unique}}.unique(){{/if}},
+    {{else if (eq pgType "doublePrecision")}}
+    {{name}}: doublePrecision("{{columnName}}"){{#if required}}.notNull(){{/if}}{{#if unique}}.unique(){{/if}},
     {{else if (eq pgType "timestamp")}}
-    {{name}}: timestamp("{{columnName}}", { withTimezone: true }){{#if required}}.notNull(){{/if}},
+    {{name}}: timestamp("{{columnName}}", { withTimezone: true }){{#if required}}.notNull(){{/if}}{{#if unique}}.unique(){{/if}},
     {{else}}
     {{name}}: text("{{columnName}}"){{#if required}}.notNull(){{/if}}{{#if unique}}.unique(){{/if}},
     {{/if}}

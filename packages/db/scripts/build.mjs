@@ -8,6 +8,7 @@ await build({
   entryPoints: [
     "src/index.ts",
     "src/schema/index.ts",
+    "src/schema/examples/index.ts",
     "src/custom-types/ltree.ts",
     "src/migrate-cli.ts",
   ],

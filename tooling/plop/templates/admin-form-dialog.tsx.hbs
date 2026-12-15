@@ -21,23 +21,12 @@ import { z } from "zod";
 import { DATE_TIME_INPUT_PATTERN, parseDateTimeInput, useAdminDateTime } from "../../lib/date";
 {{/if}}
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-{{#if hasNumberField}}
+{{#if hasIntegerLikeField}}
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
 {{/if}}
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 
 export type {{pascalSingular}}Item = ApiComponents["schemas"]["{{pascalSingular}}Item"];
-
-{{#each enumFields}}
-const {{upperSnakeName}}_SELECT_ITEMS: Array<{
-  value: NonNullable<{{../pascalSingular}}Item["{{name}}"]>;
-  label: string;
-}> = [
-  {{#each enumValues}}
-  { value: "{{this}}", label: "{{this}}" },
-  {{/each}}
-];
-{{/each}}
 
 const {{camelSingular}}FormSchema = z.object({
   {{#if enableDataScope}}
@@ -254,7 +243,9 @@ function {{pascalSingular}}FormDialogBody({
               labelClassName="text-xs"
               {{#if required}}required{{/if}}
               controls="stacked"
+              {{#if isInteger}}
               format={INTEGER_NUMBER_FORMAT}
+              {{/if}}
               size="sm"
             />
             {{else if (eq kind "enum")}}
@@ -264,7 +255,11 @@ function {{pascalSingular}}FormDialogBody({
               labelClassName="text-xs"
               {{#if required}}required{{/if}}
               className="text-xs"
-              items={ {{upperSnakeName}}_SELECT_ITEMS }
+              items={[
+                {{#each enumValues}}
+                { value: "{{this}}", label: t("options.{{../name}}.{{this}}") },
+                {{/each}}
+              ]}
               placeholder={t("choose")}
               size="sm"
               value={field.state.value || null}

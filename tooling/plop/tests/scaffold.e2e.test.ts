@@ -20,7 +20,8 @@ const BIN_PATH = resolve(import.meta.dirname, "../bin.mjs");
 
 const WIRED_FILES = [
   "packages/db/src/schema/index.ts",
-  "packages/shared/src/permissions.ts",
+  "packages/shared/src/permissions/index.ts",
+  "packages/shared/src/i18n/messages/zh-CN.ts",
   "packages/shared/src/i18n/messages/en-US.ts",
   "packages/shared/src/i18n/messages/ja-JP.ts",
   ...SUPPORTED_LOCALES.flatMap((locale) => [
@@ -63,10 +64,14 @@ describe("Plop full-repo scaffold E2E", () => {
 
     const createdPaths = [
       "packages/db/src/schema/scaffold-orders.ts",
+      "packages/shared/src/permissions/scaffold-orders.ts",
+      "packages/shared/src/permissions/scaffold-files.ts",
       "apps/api/src/modules/scaffold-orders",
+      "apps/api/tests/unit/modules/scaffold-orders.schema.test.ts",
       "apps/admin/src/routes/_dashboard/biz/scaffold-orders.tsx",
       "apps/admin/src/components/biz/scaffold-order-form-dialog.tsx",
       "apps/api/src/modules/scaffold-files",
+      "apps/api/tests/unit/modules/scaffold-files.schema.test.ts",
       "apps/admin/src/routes/_dashboard/system/scaffold-files.tsx",
       "apps/admin/src/components/system/scaffold-file-form-dialog.tsx",
       ...SUPPORTED_LOCALES.flatMap((locale) => [
@@ -125,7 +130,7 @@ describe("Plop full-repo scaffold E2E", () => {
         "--schemaSource",
         "new",
         "--fields",
-        "title:string:required:unique,status:enum(draft|approved):required,amount:number,isUrgent:boolean,remark:text,dueAt:datetime",
+        "title:string:required:unique,orderSeq:number:required:unique:label=订单序号,unitPrice:numeric:required,status:enum(draft|approved):required,amount:number,isUrgent:boolean,isArchived:boolean:optional,remark:text,dueAt:datetime",
         "--runRouteGen",
         "false",
       ];
@@ -189,12 +194,17 @@ describe("Plop full-repo scaffold E2E", () => {
   });
 
   it("registers permissions and translations only once when regenerating a module", () => {
-    const permAfterRepeat = readFileSync(
-      resolve(REPO_ROOT, "packages/shared/src/permissions.ts"),
+    const permIndexAfterRepeat = readFileSync(
+      resolve(REPO_ROOT, "packages/shared/src/permissions/index.ts"),
       "utf8",
     );
-    expect(permAfterRepeat.match(/BIZ_SCAFFOLD_ORDER_LIST:/g)?.length).toBe(1);
-    for (const locale of ["en-US", "ja-JP"]) {
+    const permModuleAfterRepeat = readFileSync(
+      resolve(REPO_ROOT, "packages/shared/src/permissions/scaffold-orders.ts"),
+      "utf8",
+    );
+    expect(permIndexAfterRepeat.match(/scaffoldOrdersPermissionModule/g)?.length).toBe(3);
+    expect(permModuleAfterRepeat.match(/BIZ_SCAFFOLD_ORDER_LIST:/g)?.length).toBe(1);
+    for (const locale of SUPPORTED_LOCALES) {
       const catalog = readFileSync(
         resolve(REPO_ROOT, `packages/shared/src/i18n/messages/${locale}.ts`),
         "utf8",
@@ -227,7 +237,11 @@ describe("Plop full-repo scaffold E2E", () => {
       readFileSync(resolve(REPO_ROOT, "apps/api/dist/openapi.json"), "utf8"),
     );
     const schemas = "components.schemas";
-    expect(document).toHaveProperty(`${schemas}.CreateScaffoldOrderRequest.required`, ["title"]);
+    expect(document).toHaveProperty(`${schemas}.CreateScaffoldOrderRequest.required`, [
+      "title",
+      "orderSeq",
+      "unitPrice",
+    ]);
     expect(document).not.toHaveProperty(`${schemas}.UpdateScaffoldOrderRequest.required`);
     for (const [field, value] of Object.entries({ status: "draft", isUrgent: false })) {
       expect(document).toHaveProperty(

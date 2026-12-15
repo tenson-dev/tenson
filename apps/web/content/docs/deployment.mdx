@@ -197,3 +197,19 @@ pnpm prod:up
 - `docker-images` 直接用 Docker Compose 校验生产配置，依次构建 API 和 Admin 镜像，验证两者都以非 root 用户运行，并检查迁移 CLI 和 Admin 服务入口。
 
 仅当推送到 `main`、四个作业全部通过且已配置 Sentry 凭据时，`sentry-source-maps` 才会重新构建 API 和 Admin 并上传该版本的 SourceMap。
+
+## 官网文档站（`apps/web`）生产构建与 SEO 配置
+
+构建静态官网文档站（`.output/public`）时，可通过以下构建期环境变量覆盖默认的本地地址与规范域名：
+
+```bash
+VITE_SITE_URL=https://docs.example.com \
+VITE_ADMIN_URL=https://admin.example.com \
+VITE_API_REFERENCE_URL=https://api.example.com/reference \
+pnpm --filter web build
+```
+
+- `VITE_SITE_URL`：文档站规范域名（默认 `https://tanstack-admin.dev`），用于生成 `rel="canonical"`、Open Graph `og:url`、绝对路径 `hrefLang` / `x-default` 以及静态 `sitemap.xml`。
+- `VITE_ADMIN_URL`：文档站头部与首页指向后台系统的外部链接（默认 `http://localhost:3000`）。
+- `VITE_API_REFERENCE_URL`：文档站指向 Scalar API 文档的外部链接（默认 `http://localhost:3001/reference`）。
+- 预渲染产物同时包含静态 `/404.html`、`/sitemap.xml`、`/api/search` 与多语言 `/llms.txt` / `/llms-full.txt`，可直接托管到任意静态对象存储或 CDN。

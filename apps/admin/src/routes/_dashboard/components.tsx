@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { PERMISSIONS } from "@workspace/shared";
 import {
   CascadeSelect,
@@ -47,8 +47,14 @@ import {
   type UploadedFileItem,
 } from "../../components/controlled-file-uploader";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
+import { isDemoModulesEnabled } from "../../lib/demo-modules";
 
 export const Route = createFileRoute("/_dashboard/components")({
+  beforeLoad: () => {
+    if (!isDemoModulesEnabled()) {
+      throw notFound();
+    }
+  },
   head: ({ match }) => ({
     meta: [{ title: getAdminDocumentTitle(match.context, "showcase.title") }],
   }),

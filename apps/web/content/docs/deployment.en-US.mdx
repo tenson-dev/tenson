@@ -193,3 +193,19 @@ Direct pushes to `develop` run only `quality-gates`. This job runs `pnpm archite
 - `docker-images` validates the production configuration with Docker Compose, then builds the API and Admin images in sequence. It verifies that both run as non-root users and checks the migration CLI and Admin server entry points.
 
 On pushes to `main`, `sentry-source-maps` rebuilds API and Admin and uploads release source maps only if all four jobs pass and Sentry credentials are configured.
+
+## Documentation site (`apps/web`) production build and SEO
+
+When building the static documentation site (`.output/public`), set these build-time environment variables to override local defaults and configure canonical SEO URLs:
+
+```bash
+VITE_SITE_URL=https://docs.example.com \
+VITE_ADMIN_URL=https://admin.example.com \
+VITE_API_REFERENCE_URL=https://api.example.com/reference \
+pnpm --filter web build
+```
+
+- `VITE_SITE_URL`: Canonical base URL for the docs site (defaults to `https://tanstack-admin.dev`). Used for `rel="canonical"`, Open Graph `og:url`, absolute `hrefLang` / `x-default` links, and the prerendered `sitemap.xml`.
+- `VITE_ADMIN_URL`: External link to the deployed Admin console (defaults to `http://localhost:3000`).
+- `VITE_API_REFERENCE_URL`: External link to the Scalar API Reference (defaults to `http://localhost:3001/reference`).
+- The prerendered bundle includes static `/404.html`, `/sitemap.xml`, `/api/search`, and localized `/llms.txt` / `/llms-full.txt` files for direct CDN or object-storage hosting.

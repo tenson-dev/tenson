@@ -10,9 +10,9 @@
       "default": "./src/index.ts"
     },
     "./permissions": {
-      "types": "./src/permissions.ts",
-      "production": "./dist/permissions.js",
-      "default": "./src/permissions.ts"
+      "types": "./src/permissions/index.ts",
+      "production": "./dist/permissions/index.js",
+      "default": "./src/permissions/index.ts"
     },
     "./data-scope": {
       "types": "./src/data-scope.ts",

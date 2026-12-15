@@ -93,6 +93,7 @@ const databaseEnvFields = {
   DB_SSL_MODE: z.string().optional(),
   DB_SSL_CA: z.string().optional(),
   DB_SSL_REJECT_UNAUTHORIZED: z.string().optional(),
+  ENABLE_DEMO_MODULES: booleanFalseDefaultSchema,
 };
 const baseEnvFields = { ...databaseEnvFields, REDIS_URL: z.url() };
 

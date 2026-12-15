@@ -1,0 +1,65 @@
+import { definePermissionModule, PERMISSION_TYPES } from "./registry";
+{{#if existingGroupModule}}
+import { {{existingGroupModule}} } from "./{{group}}";
+{{/if}}
+
+const {{upperSnakePlural}}_PERMISSIONS = {
+  {{#unless existingGroupModule}}
+  {{groupUpper}}: "{{group}}",
+  {{/unless}}
+  {{permissionConstBase}}_LIST: "{{permissionPrefix}}:list",
+  {{permissionConstBase}}_CREATE: "{{permissionPrefix}}:create",
+  {{permissionConstBase}}_UPDATE: "{{permissionPrefix}}:update",
+  {{permissionConstBase}}_DELETE: "{{permissionPrefix}}:delete",
+} as const;
+
+export const {{camelPlural}}PermissionModule = definePermissionModule({
+  id: "{{kebabPlural}}",
+  permissions: {{upperSnakePlural}}_PERMISSIONS,
+  entries: [
+    {{#unless existingGroupModule}}
+    {
+      code: {{upperSnakePlural}}_PERMISSIONS.{{groupUpper}},
+      parentCode: null,
+      type: PERMISSION_TYPES.DIR,
+      routeKey: "/{{group}}",
+      icon: "folder",
+      sortOrder: 40,
+    },
+    {{/unless}}
+    {
+      code: {{upperSnakePlural}}_PERMISSIONS.{{permissionConstBase}}_LIST,
+      parentCode: {{#if existingGroupModule}}{{existingGroupModule}}.permissions.{{groupUpper}}{{else}}{{upperSnakePlural}}_PERMISSIONS.{{groupUpper}}{{/if}},
+      type: PERMISSION_TYPES.MENU,
+      routeKey: "{{routePath}}",
+      icon: "layers",
+      sortOrder: 90,
+      menuKeywordKey: "kw{{pascalPlural}}",
+    },
+    {
+      code: {{upperSnakePlural}}_PERMISSIONS.{{permissionConstBase}}_CREATE,
+      parentCode: {{upperSnakePlural}}_PERMISSIONS.{{permissionConstBase}}_LIST,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 10,
+    },
+    {
+      code: {{upperSnakePlural}}_PERMISSIONS.{{permissionConstBase}}_UPDATE,
+      parentCode: {{upperSnakePlural}}_PERMISSIONS.{{permissionConstBase}}_LIST,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 20,
+    },
+    {
+      code: {{upperSnakePlural}}_PERMISSIONS.{{permissionConstBase}}_DELETE,
+      parentCode: {{upperSnakePlural}}_PERMISSIONS.{{permissionConstBase}}_LIST,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 30,
+    },
+  ],
+  auditModules: [{ value: "{{permissionPrefix}}:" }],
+});

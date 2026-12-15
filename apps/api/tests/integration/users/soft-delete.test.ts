@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { schema } from "@workspace/db";
+import { attachmentExamples } from "@workspace/db/examples";
 import { DATA_SCOPES, FILE_BIZ_TYPES, FILE_STATUSES, PERMISSIONS } from "@workspace/shared";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -14,7 +15,7 @@ describe("User soft-delete archival and Department reference pre-checks", () => 
   let harness: ApiTestHarness;
 
   beforeAll(async () => {
-    harness = await createApiTestHarness({ seed: true });
+    harness = await createApiTestHarness({ seed: true, enableDemoModules: true });
   }, 120_000);
 
   afterAll(async () => {
@@ -302,7 +303,7 @@ describe("User soft-delete archival and Department reference pre-checks", () => 
 
     // 3. Department with ONLY an Attachment Example record -> errors.departmentHasRecords
     const recordOnlyDeptId = await createDept("Record Only");
-    await harness.db.insert(schema.attachmentExamples).values({
+    await harness.db.insert(attachmentExamples).values({
       recordNo: `REC-${suffix}`,
       deptId: recordOnlyDeptId,
       createdBy: harness.seeded!.superAdminUserId,

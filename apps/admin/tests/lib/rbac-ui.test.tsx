@@ -45,7 +45,18 @@ function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
 
 describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guard", () => {
   it("derives ADMIN_MENU_TREE from PERMISSION_CATALOG with complete keyword and icon coverage", () => {
-    const catalogMenus = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.MENU);
+    const dirOrder = new Map(
+      PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.DIR).map((entry) => [
+        entry.code,
+        entry.sortOrder,
+      ]),
+    );
+    const catalogMenus = PERMISSION_CATALOG.filter(
+      (entry) => entry.type === PERMISSION_TYPES.MENU,
+    ).toSorted((a, b) => {
+      const parentDiff = (dirOrder.get(a.parentCode!) ?? 0) - (dirOrder.get(b.parentCode!) ?? 0);
+      return parentDiff !== 0 ? parentDiff : a.sortOrder - b.sortOrder;
+    });
     const superFlattened = flattenAuthorizedMenus(
       adminMenu,
       makeAuthz({ isSuperAdmin: true }),
@@ -53,14 +64,22 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     );
 
     expect(superFlattened.map(({ to }) => to)).not.toContain("/examples/projects");
+    expect(superFlattened.map(({ to }) => to)).not.toContain("/components");
     expect(superFlattened[0]?.to).toBe("/");
-    expect(superFlattened[1]?.to).toBe("/components");
-    expect(superFlattened.slice(2).map((item) => item.to)).toEqual(
+    expect(superFlattened.slice(1).map((item) => item.to)).toEqual(
       catalogMenus.map((entry) => entry.routeKey),
     );
-    expect(superFlattened.slice(2).map((item) => item.label)).toEqual(
-      catalogMenus.map((entry) => entry.name),
+    expect(superFlattened.slice(1).map((item) => item.label)).toEqual(
+      catalogMenus.map((entry) => zh.permissions[entry.code]),
     );
+
+    const demoMenu = buildAdminMenuTree(zh, { includeDemoModules: true });
+    const demoFlattened = flattenAuthorizedMenus(
+      demoMenu,
+      makeAuthz({ isSuperAdmin: true }),
+      zh.shell.quickNavigation,
+    );
+    expect(demoFlattened[1]?.to).toBe("/components");
 
     for (const item of superFlattened) {
       expect(item.keywords.length).toBeGreaterThan(0);
@@ -112,7 +131,8 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       { id: "system-users", label: zh.permissions["system:user:list"] },
     ]);
 
-    expect(resolveAdminBreadcrumbs("/components", adminMenu, labels)).toEqual([
+    const demoMenu = buildAdminMenuTree(zh, { includeDemoModules: true });
+    expect(resolveAdminBreadcrumbs("/components", demoMenu, labels)).toEqual([
       { id: "dashboard", label: zh.shell.dashboard, to: "/" },
       { id: "components", label: zh.shell.components },
     ]);
@@ -129,24 +149,24 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
   });
 
   it("recursively filters sidebar menus and prunes empty parent directories", () => {
-    // 1. User with no permissions sees only Dashboard and Components; empty directories are pruned
+    // 1. User with no permissions sees only Dashboard; demo items and empty directories are omitted
     const noPermTree = filterMenuTree(adminMenu, makeAuthz());
-    expect(noPermTree.map((item) => item.id)).toEqual(["dashboard", "components"]);
+    expect(noPermTree.map((item) => item.id)).toEqual(["dashboard"]);
 
-    // 2. Single-permission user sees Dashboard, Components, and only the parent directory containing that leaf
+    // 2. Single-permission user sees Dashboard and only the parent directory containing that leaf
     const userOnlyTree = filterMenuTree(
       adminMenu,
       makeAuthz({ permissions: [PERMISSIONS.SYSTEM_USER_LIST] }),
     );
-    expect(userOnlyTree.map((item) => item.id)).toEqual(["dashboard", "components", "system"]);
-    expect(userOnlyTree[2]?.children?.map((child) => child.id)).toEqual(["system-users"]);
+    expect(userOnlyTree.map((item) => item.id)).toEqual(["dashboard", "system"]);
+    expect(userOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["system-users"]);
 
     const jobLogOnlyTree = filterMenuTree(
       adminMenu,
       makeAuthz({ permissions: [PERMISSIONS.MONITOR_JOB_LOG_LIST] }),
     );
-    expect(jobLogOnlyTree.map((item) => item.id)).toEqual(["dashboard", "components", "monitor"]);
-    expect(jobLogOnlyTree[2]?.children?.map((child) => child.id)).toEqual(["monitor-job-logs"]);
+    expect(jobLogOnlyTree.map((item) => item.id)).toEqual(["dashboard", "monitor"]);
+    expect(jobLogOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["monitor-job-logs"]);
   });
 
   it("only lists file management under System for a User with file list permission", () => {

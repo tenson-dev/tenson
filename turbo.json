@@ -9,8 +9,11 @@
       "dependsOn": ["^build"],
       "inputs": [
         "src/modules/**",
+        "src/middlewares/**",
         "src/lib/openapi.ts",
+        "src/lib/excel-modules.ts",
         "src/app.ts",
+        "src/app-routes.ts",
         "src/scripts/export-openapi.ts"
       ],
       "outputs": ["dist/openapi.json"]

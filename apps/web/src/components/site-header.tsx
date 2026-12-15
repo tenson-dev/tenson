@@ -9,7 +9,7 @@ import { useI18n } from "fumadocs-ui/contexts/i18n";
 import { useSearchContext } from "fumadocs-ui/contexts/search";
 import { useTheme } from "fumadocs-ui/provider/base";
 import { ArrowUpRight, Check, Languages, Menu, Moon, Search, ShieldCheck, Sun } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
 import { useSite } from "@/i18n/site";
 import { appName, localApiReferenceUrl, localAdminUrl } from "@/lib/shared";
@@ -60,11 +60,32 @@ function LocaleMenu() {
   );
 }
 
+function subscribeNoop() {
+  return () => {};
+}
+
+function getClientShortcutLabel(): string {
+  const platform =
+    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ??
+    navigator.platform ??
+    navigator.userAgent;
+  return /(mac|iphone|ipad|ipod)/i.test(platform) ? "⌘ K" : "Ctrl K";
+}
+
+function getServerShortcutLabel(): string {
+  return "⌘ K";
+}
+
 export function SiteHeader() {
   const { base, t, labels } = useSite();
   const { resolvedTheme, setTheme } = useTheme();
   const { setOpenSearch } = useSearchContext();
   const path = useLocation({ select: (l) => l.pathname });
+  const shortcutLabel = useSyncExternalStore(
+    subscribeNoop,
+    getClientShortcutLabel,
+    getServerShortcutLabel,
+  );
   const menu = useRef<HTMLElement>(null);
   const closeMenu = () => menu.current?.hidePopover();
   const links = [
@@ -112,7 +133,7 @@ export function SiteHeader() {
           >
             <Search aria-hidden />
             <span>{labels["Search(search trigger)"]}</span>
-            <kbd>⌘ K</kbd>
+            <kbd>{shortcutLabel}</kbd>
           </button>
           <i aria-hidden />
           <LocaleMenu />

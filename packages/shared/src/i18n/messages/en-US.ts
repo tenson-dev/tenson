@@ -1,5 +1,5 @@
 import type { DataScope } from "../../data-scope";
-import { PERMISSIONS, type PermissionCode } from "../../permissions";
+import { type AuditActionModuleValue, PERMISSIONS, type PermissionCode } from "../../permissions";
 import validation from "./validation/en-US";
 
 export default {
@@ -79,7 +79,7 @@ export default {
     "monitor:cache:": "Cache monitoring",
     "monitor:job:": "Scheduled jobs",
     "monitor:queue:": "Queue dashboard",
-  },
+  } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: {
     "* * * * *": { label: "Every minute", description: "Run at the start of every minute" },
     "*/5 * * * *": { label: "Every 5 minutes", description: "Run every 5 minutes" },

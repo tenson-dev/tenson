@@ -1,4 +1,4 @@
-export { attachmentExamples, sysAttachments } from "./attachments";
+export { sysAttachments } from "./attachments";
 export {
   sysAuditLogs,
   type AuditLogPayload,

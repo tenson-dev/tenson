@@ -53,6 +53,7 @@ interface MountOptions {
   captcha?: CaptchaConfig | null;
   sseHeartbeatMs?: number;
   sseSessionCheckIntervalMs?: number;
+  enableDemoModules?: boolean;
 }
 
 interface RouteGroup {
@@ -86,7 +87,6 @@ const routeGroups = [
   { contracts: serverMonitorRouteContracts, bind: (runtime) => createServerMonitorRoute(runtime) },
   { contracts: jobsRouteContracts, bind: createJobsRoute },
   { contracts: storageRouteContracts, bind: createStorageRoute },
-  { contracts: attachmentExampleRouteContracts, bind: createAttachmentExampleRoute },
   {
     contracts: eventsRouteContracts,
     bind: (runtime, options) =>
@@ -97,8 +97,17 @@ const routeGroups = [
   },
 ] satisfies readonly RouteGroup[];
 
-function getRouteGroups(excel: ExcelModules): readonly RouteGroup[] {
-  return [...excel.imports, ...routeGroups, excel.exports];
+const demoRouteGroups = [
+  { contracts: attachmentExampleRouteContracts, bind: createAttachmentExampleRoute },
+] satisfies readonly RouteGroup[];
+
+function getRouteGroups(excel: ExcelModules, enableDemoModules = false): readonly RouteGroup[] {
+  return [
+    ...excel.imports,
+    ...routeGroups,
+    ...(enableDemoModules ? demoRouteGroups : []),
+    excel.exports,
+  ];
 }
 
 export function mountOpenApiRoutes(
@@ -106,13 +115,15 @@ export function mountOpenApiRoutes(
   runtime: ApiRuntime,
   options: MountOptions,
 ) {
-  for (const { bind } of getRouteGroups(options.excel)) app.route("/", bind(runtime, options));
+  for (const { bind } of getRouteGroups(options.excel, options.enableDemoModules ?? false)) {
+    app.route("/", bind(runtime, options));
+  }
 }
 
-export function createOpenApiDocument() {
+export function createOpenApiDocument(options: { readonly includeDemoModules?: boolean } = {}) {
   const app = createOpenAPIApp();
   // The CLI needs only schemas. Constructing routers here would also construct their services.
-  for (const { contracts } of getRouteGroups(productionExcel)) {
+  for (const { contracts } of getRouteGroups(productionExcel, options.includeDemoModules ?? true)) {
     for (const contract of contracts) app.openAPIRegistry.registerPath(contract);
   }
   return app.getOpenAPI31Document(OPENAPI_DOCUMENT_CONFIG);

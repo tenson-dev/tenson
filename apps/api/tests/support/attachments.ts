@@ -19,6 +19,7 @@ export const attachmentTest = test
   .extend("harness", async ({ rustfs }, { onCleanup }) => {
     const harness = await createApiTestHarness({
       seed: true,
+      enableDemoModules: true,
       objectStorage: createS3ObjectStorageClient(rustfs.config),
     });
     onCleanup(harness.dispose);

@@ -23,6 +23,7 @@
     "api-and-conventions",
     "observability",
     "scaffolding",
+    "downstream-customization",
     "deployment"
   ]
 }

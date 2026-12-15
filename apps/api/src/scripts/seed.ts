@@ -11,6 +11,7 @@ async function main() {
     const result = await seedSystem({
       db: createDb(pool),
       superAdmin: env.superAdmin,
+      includeDemoModules: env.ENABLE_DEMO_MODULES,
     });
 
     console.info(

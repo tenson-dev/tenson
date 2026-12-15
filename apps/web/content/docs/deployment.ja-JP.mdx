@@ -193,3 +193,19 @@ API や Worker の複数レプリカで PostgreSQL 接続が不足する場合�
 - `docker-images` は Docker Compose で本番設定を検証し、API と Admin のイメージを順にビルドします。両方が非 root ユーザーで動作することを確認し、マイグレーション CLI と Admin サーバーのエントリーポイントを検証します。
 
 `main` へのプッシュ時に 4 つのジョブがすべて成功し、Sentry の認証情報が設定されている場合に限り、`sentry-source-maps` が API と Admin を再ビルドし、リリース用のソースマップをアップロードします。
+
+## ドキュメントサイト（`apps/web`）の本番ビルドと SEO 設定
+
+静的ドキュメントサイト（`.output/public`）を本番ビルドする際は、以下のビルド時環境変数でローカル既定値と正規ドメインを上書きできます。
+
+```bash
+VITE_SITE_URL=https://docs.example.com \
+VITE_ADMIN_URL=https://admin.example.com \
+VITE_API_REFERENCE_URL=https://api.example.com/reference \
+pnpm --filter web build
+```
+
+- `VITE_SITE_URL`: ドキュメントサイトの正規ベース URL（既定値 `https://tanstack-admin.dev`）。`rel="canonical"`、Open Graph の `og:url`、絶対 URL の `hrefLang` / `x-default`、および事前生成される `sitemap.xml` に使用されます。
+- `VITE_ADMIN_URL`: 管理画面への外部リンク（既定値 `http://localhost:3000`）。
+- `VITE_API_REFERENCE_URL`: Scalar API リファレンスへの外部リンク（既定値 `http://localhost:3001/reference`）。
+- 事前レンダリング成果物には `/404.html`、`/sitemap.xml`、`/api/search`、および各言語の `/llms.txt` / `/llms-full.txt` が含まれ、CDN やオブジェクトストレージへそのまま配信できます。

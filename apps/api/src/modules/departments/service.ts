@@ -6,6 +6,7 @@ import {
   schema,
   matchesKeyword,
 } from "@workspace/db";
+import { attachmentExamples } from "@workspace/db/examples";
 import type { AuthzSnapshot } from "@workspace/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -329,9 +330,9 @@ export function createDepartmentService(db: Database, authzService: AuthzService
           }
 
           const [exampleRecord] = await tx
-            .select({ id: schema.attachmentExamples.id })
-            .from(schema.attachmentExamples)
-            .where(eq(schema.attachmentExamples.deptId, id))
+            .select({ id: attachmentExamples.id })
+            .from(attachmentExamples)
+            .where(eq(attachmentExamples.deptId, id))
             .limit(1);
 
           if (exampleRecord) {

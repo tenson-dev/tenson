@@ -1,4 +1,5 @@
-import { type DbSelectable, schema, withDataScope } from "@workspace/db";
+import { type DbSelectable, withDataScope } from "@workspace/db";
+import { attachmentExamples } from "@workspace/db/examples";
 import {
   ATTACHMENT_EXAMPLE_FIELDS,
   type AuthzSnapshot,
@@ -10,7 +11,7 @@ import { type SQL, sql } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/i18n";
 
-const records = schema.attachmentExamples;
+const records = attachmentExamples;
 
 export const attachmentExample = {
   entityType: "attachment_example",

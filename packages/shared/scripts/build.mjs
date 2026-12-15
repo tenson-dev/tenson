@@ -7,7 +7,7 @@ await rm("dist", { recursive: true, force: true });
 await build({
   entryPoints: [
     "src/index.ts",
-    "src/permissions.ts",
+    "src/permissions/index.ts",
     "src/data-scope.ts",
     "src/schemas/index.ts",
     "src/settings/index.ts",

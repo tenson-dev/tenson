@@ -15,15 +15,18 @@ const { docsLlms, source } = (
   })
 ).module;
 
-const nitroRoutes = (
-  await Promise.all(
-    i18n.languages.map(async (locale) =>
-      (await docsLlms.files(locale)).map((path) =>
-        path.endsWith(".txt") ? prefix(locale) + path : path,
+const nitroRoutes = [
+  ...(
+    await Promise.all(
+      i18n.languages.map(async (locale) =>
+        (await docsLlms.files(locale)).map((path) =>
+          path.endsWith(".txt") ? prefix(locale) + path : path,
+        ),
       ),
-    ),
-  )
-).flat();
+    )
+  ).flat(),
+  "/sitemap.xml",
+];
 
 export default defineConfig({
   environments: { ssr: { build: { target: "node24" } } },
@@ -44,6 +47,7 @@ export default defineConfig({
       pages: [
         ...i18n.languages.map((locale) => ({ path: prefix(locale) || "/" })),
         ...source.getPages().map(({ url }) => ({ path: url })),
+        { path: "/404", prerender: { outputPath: "/404.html" } },
         { path: "/api/search" },
       ],
     }),

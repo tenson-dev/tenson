@@ -89,6 +89,35 @@ export function wireSchemaIndex(source: string, ctx: WiringContext) {
   return file.getFullText();
 }
 
+export function wirePermissionRegistryIndex(source: string, ctx: WiringContext) {
+  const file = parse(source);
+  const moduleExport = `${ctx.camelPlural}PermissionModule`;
+  const moduleSpecifier = `./${ctx.kebabPlural}`;
+
+  if (!file.getImportDeclaration(moduleSpecifier)) {
+    file.addImportDeclaration({
+      moduleSpecifier,
+      namedImports: [moduleExport],
+    });
+  }
+
+  const coreModules = variable(file, "CORE_PERMISSION_MODULES").asKindOrThrow(
+    SyntaxKind.ArrayLiteralExpression,
+  );
+  if (!coreModules.getElements().some((element) => element.getText() === moduleExport)) {
+    coreModules.addElement(moduleExport);
+  }
+
+  if (!file.getExportDeclaration(moduleSpecifier)) {
+    file.addExportDeclaration({
+      moduleSpecifier,
+      namedExports: [moduleExport],
+    });
+  }
+
+  return file.getFullText();
+}
+
 export function wirePermissionsFile(source: string, ctx: WiringContext) {
   const file = parse(source);
   const labels = buildModuleLabels("zh-CN", ctx.labels);
@@ -209,11 +238,7 @@ export function wireAdminSearchMessages(source: string, ctx: WiringContext) {
   return file.getFullText();
 }
 
-export function wireSharedMessages(
-  source: string,
-  ctx: WiringContext,
-  locale: Exclude<Locale, "zh-CN">,
-) {
+export function wireSharedMessages(source: string, ctx: WiringContext, locale: Locale) {
   const file = parse(source);
   const messages = messagesObject(file);
   const permissions = property(messages, "permissions");

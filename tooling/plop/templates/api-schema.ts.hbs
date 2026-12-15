@@ -18,7 +18,7 @@ export const {{camelSingular}}ItemSchema = z
     {{else if (eq kind "boolean")}}
     {{name}}: z.boolean(){{#unless required}}.nullable(){{/unless}},
     {{else if (eq kind "number")}}
-    {{name}}: z.number().int(){{#unless required}}.nullable(){{/unless}},
+    {{name}}: z.number(){{#if isInteger}}.int(){{/if}}{{#unless required}}.nullable(){{/unless}},
     {{else if (eq kind "datetime")}}
     {{name}}: z.iso.datetime(){{#unless required}}.nullable(){{/unless}},
     {{else}}
@@ -81,7 +81,7 @@ const {{camelSingular}}WriteSchema = z.object({
     {{else if (eq kind "boolean")}}
     {{name}}: z.boolean(){{#unless required}}.nullable().optional(){{/unless}},
     {{else if (eq kind "number")}}
-    {{name}}: z.number().int(){{#unless required}}.nullable().optional(){{/unless}},
+    {{name}}: z.number(){{#if isInteger}}.int(){{/if}}{{#unless required}}.nullable().optional(){{/unless}},
     {{else if (eq kind "datetime")}}
     {{name}}: z.iso.datetime({ offset: true }){{#unless required}}.nullable().optional(){{/unless}},
     {{else if (eq kind "text")}}

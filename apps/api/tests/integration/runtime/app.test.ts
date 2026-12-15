@@ -243,8 +243,8 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     };
     expect(doc.openapi).toMatch(/^3\.1\./);
     expect(doc.paths["/api/health"]).toBeDefined();
-    expect(doc).toEqual(createOpenApiDocument());
-    expect(doc.paths["/api/attachment-examples"]).toBeDefined();
+    expect(doc).toEqual(createOpenApiDocument({ includeDemoModules: false }));
+    expect(doc.paths["/api/attachment-examples"]).toBeUndefined();
     expect(Object.keys(doc.paths).filter((path) => path.startsWith("/api/projects/"))).toEqual([]);
     expect(doc).toMatchObject({
       components: {
@@ -288,16 +288,21 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     expect(html.toLowerCase()).toContain("scalar");
   });
 
-  it("migrates and seeds only production business modules, including the attachment example", async () => {
+  it("migrates and seeds only production business modules by default, excluding demo attachment examples", async () => {
     const relation = await harness.pool.query("SELECT to_regclass('test_excel_projects') AS name");
     expect(relation.rows).toEqual([{ name: null }]);
     const seeded = await harness.db
       .select({ code: schema.sysPermissions.code })
       .from(schema.sysPermissions);
     for (const codes of [seeded.map(({ code }) => code), ALL_PERMISSION_CODES]) {
-      expect(codes).toContain("example:attachment:read");
+      expect(codes).not.toContain("example:attachment:read");
       expect(codes.some((code) => code.startsWith("example:project:"))).toBe(false);
     }
     expect(EXPORT_BIZ_TYPE_VALUES).not.toContain("projects");
+
+    const demoDoc = createOpenApiDocument({ includeDemoModules: true }) as {
+      paths: Record<string, unknown>;
+    };
+    expect(demoDoc.paths["/api/attachment-examples"]).toBeDefined();
   });
 });

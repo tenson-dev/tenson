@@ -89,4 +89,22 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     expect(overview).toContain("[快速开始](/docs/getting-started)");
     expect(overview).not.toMatch(/<\/?Cards?\b/);
   });
+
+  it("prerenders static /404.html, /sitemap.xml, canonical, Open Graph, and absolute hrefLang metadata", () => {
+    const notFoundHtml = readOutput("404.html");
+    expect(notFoundHtml).toContain("404");
+    expect(notFoundHtml).toContain("noindex, follow");
+
+    const sitemapXml = readOutput("sitemap.xml");
+    expect(sitemapXml).toContain("<urlset");
+    expect(sitemapXml).toContain("<loc>https://");
+    expect(sitemapXml).toContain('hreflang="x-default"');
+    expect(sitemapXml).toContain("/docs/downstream-customization");
+
+    const homeHtml = readOutput("index.html");
+    expect(homeHtml).toContain('rel="canonical" href="https://');
+    expect(homeHtml).toContain('property="og:title"');
+    expect(homeHtml).toContain('property="og:url" content="https://');
+    expect(homeHtml).toContain('rel="alternate" hrefLang="x-default" href="https://');
+  });
 });

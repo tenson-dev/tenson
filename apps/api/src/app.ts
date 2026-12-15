@@ -1,7 +1,7 @@
 import { httpInstrumentationMiddleware } from "@hono/otel";
 import { Scalar } from "@scalar/hono-api-reference";
 import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@workspace/db";
-import { ERROR_CODES, MAX_IMPORT_BODY_SIZE_BYTES } from "@workspace/shared";
+import { ERROR_CODES, getPermissionCodes, MAX_IMPORT_BODY_SIZE_BYTES } from "@workspace/shared";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { requestId } from "hono/request-id";
@@ -33,6 +33,7 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   sseHeartbeatMs?: number;
   sseSessionCheckIntervalMs?: number;
+  enableDemoModules?: boolean;
   logger?: Logger;
 }
 
@@ -73,7 +74,8 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     objectStorage: deps.objectStorage,
     fileScanner: deps.fileScanner,
     rateLimit: deps.rateLimit,
-    permissionCodes: deps.permissionCodes,
+    permissionCodes:
+      deps.permissionCodes ?? getPermissionCodes({ includeDemoModules: deps.enableDemoModules }),
   });
 
   const apiSecureHeaders = secureHeaders({
@@ -181,6 +183,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     captcha: deps.captcha,
     sseHeartbeatMs: deps.sseHeartbeatMs,
     sseSessionCheckIntervalMs: deps.sseSessionCheckIntervalMs,
+    enableDemoModules: deps.enableDemoModules,
   });
 
   app.route("/", createQueueBoardRoute(runtime));

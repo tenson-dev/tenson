@@ -59,9 +59,9 @@ const DRIZZLE_PG_CORE_TYPES = new Map<string, FieldDescriptor["pgType"] | "json"
   ["serial", "integer"],
   ["bigint", "bigint"],
   ["bigserial", "bigint"],
-  ["numeric", "integer"],
-  ["real", "integer"],
-  ["doublePrecision", "integer"],
+  ["numeric", "numeric"],
+  ["real", "real"],
+  ["doublePrecision", "doublePrecision"],
   ["boolean", "boolean"],
   ["timestamp", "timestamp"],
   ["date", "timestamp"],
@@ -349,15 +349,21 @@ function toFieldDescriptor(col: ParsedColumnInfo): FieldDescriptor | null {
 
   const kind: FieldKind = col.kind;
   const pgType: FieldDescriptor["pgType"] =
-    col.drizzleFn === "bigint"
+    col.drizzleFn === "bigint" || col.drizzleFn === "bigserial"
       ? "bigint"
       : col.drizzleFn === "integer" || col.drizzleFn === "smallint" || col.drizzleFn === "serial"
         ? "integer"
-        : col.drizzleFn === "boolean"
-          ? "boolean"
-          : col.drizzleFn === "timestamp" || col.drizzleFn === "date"
-            ? "timestamp"
-            : "text";
+        : col.drizzleFn === "numeric"
+          ? "numeric"
+          : col.drizzleFn === "real"
+            ? "real"
+            : col.drizzleFn === "doublePrecision"
+              ? "doublePrecision"
+              : col.drizzleFn === "boolean"
+                ? "boolean"
+                : col.drizzleFn === "timestamp" || col.drizzleFn === "date"
+                  ? "timestamp"
+                  : "text";
 
   return buildFieldDescriptor({
     name: col.propertyName,

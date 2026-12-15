@@ -17,7 +17,7 @@ import { Suspense, use } from "react";
 
 import { DocStatusBadge } from "@/components/doc-status-badge";
 import { useMDXComponents } from "@/components/mdx";
-import { alternates, type Locale, prefix } from "@/i18n/config";
+import { alternates, canonicalLink, type Locale, openGraphMeta, prefix } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { routeLocale, useSite } from "@/i18n/site";
 import { docs, type DocStatus } from "@/lib/docs";
@@ -32,24 +32,32 @@ export const Route = createFileRoute("/{-$locale}/docs/$")({
     await docs.getPage(data.path)?.preload();
     return data;
   },
-  head: ({ loaderData }) => ({
-    links: loaderData ? alternates(loaderData.url.slice(prefix(loaderData.locale).length)) : [],
-    meta: loaderData
-      ? [
-          {
-            title: `${loaderData.title} — ${appName} ${messages[loaderData.locale].docs}`,
-          },
-          ...(loaderData.description
-            ? [
-                {
-                  name: "description",
-                  content: loaderData.description,
-                },
-              ]
-            : []),
-        ]
-      : [],
-  }),
+  head: ({ loaderData }) => {
+    if (!loaderData) return { links: [], meta: [] };
+    const relativePath = loaderData.url.slice(prefix(loaderData.locale).length);
+    const title = `${loaderData.title} — ${appName} ${messages[loaderData.locale].docs}`;
+    return {
+      links: [canonicalLink(loaderData.locale, relativePath), ...alternates(relativePath)],
+      meta: [
+        { title },
+        ...(loaderData.description
+          ? [
+              {
+                name: "description",
+                content: loaderData.description,
+              },
+            ]
+          : []),
+        ...openGraphMeta({
+          title,
+          description: loaderData.description || undefined,
+          locale: loaderData.locale,
+          path: relativePath,
+          type: "article",
+        }),
+      ],
+    };
+  },
 });
 
 const loader = createServerFn({

@@ -1,4 +1,5 @@
-import { type Database, type DbSelectable, isDeptInDataScope, schema } from "@workspace/db";
+import { type Database, type DbSelectable, isDeptInDataScope } from "@workspace/db";
+import { attachmentExamples } from "@workspace/db/examples";
 import { type AuthzSnapshot, hasPermissions } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 
@@ -13,7 +14,7 @@ import type {
   UpdateAttachmentExample,
 } from "./schema";
 
-const records = schema.attachmentExamples;
+const records = attachmentExamples;
 const summary = { id: records.id, recordNo: records.recordNo };
 
 async function creationDepartment(db: DbSelectable, actor: AuthzSnapshot) {

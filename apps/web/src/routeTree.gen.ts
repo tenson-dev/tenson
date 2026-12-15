@@ -9,6 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as R404RouteImport } from './routes/404'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
 import { Route as Char123LocaleChar125IndexRouteImport } from './routes/{-$locale}/index'
 import { Route as Char123LocaleChar125DocsDotmdRouteImport } from './routes/{-$locale}/docs[.]md'
@@ -17,6 +19,16 @@ import { Route as Char123LocaleChar125LlmsDottxtRouteImport } from './routes/{-$
 import { Route as Char123LocaleChar125DocsSplatRouteImport } from './routes/{-$locale}/docs/$'
 import { Route as Char123LocaleChar125DocsChar123Char125DotmdRouteImport } from './routes/{-$locale}/docs/{$}[.]md'
 
+const R404Route = R404RouteImport.update({
+  id: '/404',
+  path: '/404',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSearchRoute = ApiSearchRouteImport.update({
   id: '/api/search',
   path: '/api/search',
@@ -60,6 +72,8 @@ const Char123LocaleChar125DocsChar123Char125DotmdRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
+  '/404': typeof R404Route
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/search': typeof ApiSearchRoute
   '/{-$locale}/docs.md': typeof Char123LocaleChar125DocsDotmdRoute
   '/{-$locale}/llms-full.txt': typeof Char123LocaleChar125LlmsFullDottxtRoute
@@ -69,6 +83,8 @@ export interface FileRoutesByFullPath {
   '/{-$locale}/docs/{$}.md': typeof Char123LocaleChar125DocsChar123Char125DotmdRoute
 }
 export interface FileRoutesByTo {
+  '/404': typeof R404Route
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/search': typeof ApiSearchRoute
   '/{-$locale}/docs.md': typeof Char123LocaleChar125DocsDotmdRoute
   '/{-$locale}/llms-full.txt': typeof Char123LocaleChar125LlmsFullDottxtRoute
@@ -79,6 +95,8 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/404': typeof R404Route
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/search': typeof ApiSearchRoute
   '/{-$locale}/docs.md': typeof Char123LocaleChar125DocsDotmdRoute
   '/{-$locale}/llms-full.txt': typeof Char123LocaleChar125LlmsFullDottxtRoute
@@ -90,6 +108,8 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/404'
+    | '/sitemap.xml'
     | '/api/search'
     | '/{-$locale}/docs.md'
     | '/{-$locale}/llms-full.txt'
@@ -99,6 +119,8 @@ export interface FileRouteTypes {
     | '/{-$locale}/docs/{$}.md'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/404'
+    | '/sitemap.xml'
     | '/api/search'
     | '/{-$locale}/docs.md'
     | '/{-$locale}/llms-full.txt'
@@ -108,6 +130,8 @@ export interface FileRouteTypes {
     | '/{-$locale}/docs/{$}.md'
   id:
     | '__root__'
+    | '/404'
+    | '/sitemap.xml'
     | '/api/search'
     | '/{-$locale}/docs.md'
     | '/{-$locale}/llms-full.txt'
@@ -118,6 +142,8 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  R404Route: typeof R404Route
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ApiSearchRoute: typeof ApiSearchRoute
   Char123LocaleChar125DocsDotmdRoute: typeof Char123LocaleChar125DocsDotmdRoute
   Char123LocaleChar125LlmsFullDottxtRoute: typeof Char123LocaleChar125LlmsFullDottxtRoute
@@ -129,6 +155,20 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/404': {
+      id: '/404'
+      path: '/404'
+      fullPath: '/404'
+      preLoaderRoute: typeof R404RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/search': {
       id: '/api/search'
       path: '/api/search'
@@ -182,6 +222,8 @@ declare module '@tanstack/react-router' {
 }
 
 const rootRouteChildren: RootRouteChildren = {
+  R404Route: R404Route,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   ApiSearchRoute: ApiSearchRoute,
   Char123LocaleChar125DocsDotmdRoute: Char123LocaleChar125DocsDotmdRoute,
   Char123LocaleChar125LlmsFullDottxtRoute:

@@ -1,0 +1,48 @@
+---
+title: ダウンストリームカスタマイズとアップストリーム同期
+description: ブランド識別子の変更、サンプルモジュールの切り替え・削除、およびアップストリーム更新の同期手順。
+icon: Wrench
+status: new
+---
+
+本リポジトリを社内基盤や商用プロダクトのテンプレートとして採用する場合、以下の手順でブランド変更・サンプル分離・アップストリーム同期を行うことで、コンフリクトを最小限に抑えながら最新版の改善を取り込めます。
+
+## 1. ブランド識別子の変更
+
+1. **実行時のサイト名**: 管理画面の「システム設定 → 基本設定」から `siteName`（**System Setting**）を変更すると、再ビルドなしでログイン画面・ナビゲーション・ページタイトル・パスワード再設定メールの署名に反映されます。
+2. **コードおよびパッケージ設定**:
+   - 各 `package.json` のメタデータと `apps/web/src/lib/shared.ts` の `appName` を更新します。
+   - `apps/api/src/lib/openapi.ts` の OpenAPI タイトル・説明文を更新します。
+   - `docker-compose.yml` / `docker-compose.prod.yml` のコンテナ名・データベース名・イメージ名を自組織向けに変更します。
+3. **ビジュアルとアイコン**: `apps/admin/public/` や `apps/web/public/favicon.svg` を差し替え、必要に応じて `packages/ui/src/styles/` のデザイントークンを調整します。
+
+## 2. サンプルモジュールの切り替えと削除
+
+コンポーネント紹介ページ（`/components`）、添付ファイルサンプル画面（`/examples/attachments`）、サンプル API（`/api/attachment-examples*`）、サンプルテーブル（`@workspace/db/examples`）、および `example:attachment:*` **Permission** は本番コアから分離されており、既定では無効です。
+
+- **本番既定値**: `ENABLE_DEMO_MODULES=false` および `VITE_ENABLE_DEMO_MODULES=false`。API は `/api/attachment-examples*` を公開せず、シード処理も `example:attachment:*` を登録しません。管理画面のサイドバーにも表示されず、直接アクセス時は `404` を返します。
+- **ローカル確認用に有効化**: `.env` で `ENABLE_DEMO_MODULES=true` と `VITE_ENABLE_DEMO_MODULES=true` を設定し、`pnpm db:seed` を再実行します。
+- **完全削除（任意）**: サンプルコード自体を削除する場合は、以下の独立ファイルを削除してください。
+  1. `packages/shared/src/permissions/example.ts` と `packages/shared/src/permissions/index.ts`・翻訳辞書からの参照。
+  2. `packages/db/src/schema/examples/` と `packages/db/package.json` の `./examples` エクスポート。
+  3. `apps/api/src/modules/attachment-examples/`、`apps/admin/src/routes/_dashboard/components.tsx`、`apps/admin/src/routes/_dashboard/examples/attachments.tsx`、`apps/admin/src/components/attachment-example.tsx`。
+
+## 3. 業務モジュールの追加とアップストリーム同期
+
+1. **コアと業務モジュールの分離を維持**:
+   - `pnpm gen:module` で生成したモジュールは独立ファイル（`packages/shared/src/permissions/<module>.ts`、`packages/db/src/schema/<module>.ts`、`apps/api/src/modules/<module>/`）に配置され、コア実装との競合を防ぎます。
+   - 登録入口（`packages/shared/src/permissions/index.ts`、`apps/api/src/app-routes.ts`、`apps/admin/src/lib/menu.ts`）のみ最小限の追記に留めます。
+2. **アップストリームの取り込み**:
+
+```bash
+git remote add upstream <アップストリームのリポジトリURL>
+git fetch upstream
+git checkout -b chore/sync-upstream
+git merge upstream/main
+```
+
+3. **同期後の検証ゲート**:
+
+```bash
+pnpm check && pnpm openapi:check && pnpm architecture:check
+```

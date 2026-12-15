@@ -46,7 +46,11 @@ async function duplicateUsernameForm(username: string, deptId: number) {
 
 it("does not turn a database failure publishing the report into a validation response", async () => {
   const storage = createInMemoryObjectStorageClient();
-  const harness = await createApiTestHarness({ seed: true, objectStorage: storage });
+  const harness = await createApiTestHarness({
+    seed: true,
+    enableDemoModules: true,
+    objectStorage: storage,
+  });
   try {
     const admin = await harness.signIn("admin", "Admin123!");
     await harness.pool.query(`
@@ -106,7 +110,11 @@ it("retains the original owner and expiry of a legacy report without trusting it
 
 it("authorizes only the current module's importer, including after Impersonation and Permission changes", async () => {
   const storage = createInMemoryObjectStorageClient();
-  const harness = await createApiTestHarness({ seed: true, objectStorage: storage });
+  const harness = await createApiTestHarness({
+    seed: true,
+    enableDemoModules: true,
+    objectStorage: storage,
+  });
   try {
     const admin = await harness.signIn("admin", "Admin123!");
     const permission = PERMISSIONS.SYSTEM_USER_IMPORT;

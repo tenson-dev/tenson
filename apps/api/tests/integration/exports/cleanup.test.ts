@@ -32,6 +32,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
     rustfs = await startRustFsTestContainer();
     harness = await createApiTestHarness({
       seed: true,
+      enableDemoModules: true,
       objectStorage: rustfs.storage,
       syncExportMaxRows: 0,
     });

@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
-import { AUDIT_ACTION_MODULES, PERMISSIONS } from "@workspace/shared";
+import { getAuditActionModules, PERMISSIONS } from "@workspace/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
@@ -22,6 +22,7 @@ import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
 import { useAdminDateTime } from "../../../lib/date";
+import { isDemoModulesEnabled } from "../../../lib/demo-modules";
 import { useAdminFormat } from "../../../lib/format";
 import {
   booleanStringFilter,
@@ -208,10 +209,12 @@ function AuditLogsPage() {
           <>
             <DataTableFacetedFilter
               columnId="action"
-              options={AUDIT_ACTION_MODULES.map(({ value }) => ({
-                value,
-                label: moduleLabel(value),
-              }))}
+              options={getAuditActionModules({ includeDemoModules: isDemoModulesEnabled() }).map(
+                ({ value }) => ({
+                  value,
+                  label: moduleLabel(value),
+                }),
+              )}
               selectionMode="single"
               showCounts={false}
               title={t("module")}

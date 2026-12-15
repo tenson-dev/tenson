@@ -1,5 +1,5 @@
 import type { DataScope } from "../../data-scope";
-import { PERMISSIONS, type PermissionCode } from "../../permissions";
+import { type AuditActionModuleValue, PERMISSIONS, type PermissionCode } from "../../permissions";
 import validation from "./validation/ja-JP";
 
 export default {
@@ -79,7 +79,7 @@ export default {
     "monitor:cache:": "キャッシュ監視",
     "monitor:job:": "定期ジョブ",
     "monitor:queue:": "キューダッシュボード",
-  },
+  } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: {
     "* * * * *": { label: "毎分", description: "毎分 0 秒に実行" },
     "*/5 * * * *": { label: "5 分ごと", description: "5 分間隔で実行" },

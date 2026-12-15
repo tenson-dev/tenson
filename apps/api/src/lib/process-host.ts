@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import { getPermissionCodes } from "@workspace/shared";
 
 import { createAppWithRuntime } from "../app";
 import {
@@ -97,6 +98,7 @@ export async function startApiProcess(
     },
     objectStorage,
     fileScanner: createClamAvScanner(env),
+    enableDemoModules: env.ENABLE_DEMO_MODULES,
     ...(options.jobHandlerRegistry ? { jobHandlerRegistry: options.jobHandlerRegistry } : {}),
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
   });
@@ -205,6 +207,7 @@ export async function startWorkerProcess(
     fileScanner: createClamAvScanner(env),
     authSecret: env.AUTH_SECRET,
     appUrl: env.APP_URL,
+    permissionCodes: getPermissionCodes({ includeDemoModules: env.ENABLE_DEMO_MODULES }),
   });
 
   await background.startWorkers(env, { logPrefix });
