@@ -5,7 +5,7 @@ import { validationMessage } from "@workspace/shared";
 {{#if hasDatetimeField}}
 import { DEFAULT_TIMEZONE } from "@workspace/shared/i18n";
 {{/if}}
-{{#if hasBooleanField}}
+{{#if hasRequiredBooleanField}}
 import { Checkbox } from "@workspace/ui/components/checkbox";
 {{/if}}
 {{#if hasDatetimeField}}
@@ -39,7 +39,11 @@ const {{camelSingular}}FormSchema = z.object({
   {{/if}}
   {{#each fields}}
   {{#if (eq kind "boolean")}}
+  {{#if required}}
   {{name}}: z.boolean(),
+  {{else}}
+  {{name}}: z.enum(["", "true", "false"]),
+  {{/if}}
   {{else if (eq kind "number")}}
   {{#if required}}
   {{name}}: z
@@ -107,7 +111,14 @@ function {{pascalSingular}}FormDialogBody({
       {{/if}}
       {{#each fields}}
       {{#if (eq kind "boolean")}}
+      {{#if required}}
       {{name}}: editing?.{{name}} ?? false,
+      {{else}}
+      {{name}}: (editing?.{{name}} === true ? "true" : editing?.{{name}} === false ? "false" : "") as
+        | ""
+        | "true"
+        | "false",
+      {{/if}}
       {{else if (eq kind "number")}}
       {{name}}: (editing?.{{name}} ?? {{#if required}}0{{else}}null{{/if}}) as number | null,
       {{else if (eq kind "enum")}}
@@ -129,7 +140,11 @@ function {{pascalSingular}}FormDialogBody({
         {{/if}}
         {{#each fields}}
         {{#if (eq kind "boolean")}}
+        {{#if required}}
         {{name}}: value.{{name}},
+        {{else}}
+        {{name}}: value.{{name}} === "true" ? true : value.{{name}} === "false" ? false : null,
+        {{/if}}
         {{else if (eq kind "number")}}
         {{#if required}}
         {{name}}: value.{{name}} ?? 0,
@@ -214,6 +229,7 @@ function {{pascalSingular}}FormDialogBody({
         <form.AppField name="{{name}}">
           {(field) => (
             {{#if (eq kind "boolean")}}
+            {{#if required}}
             <field.Control
               id="{{../kebabSingular}}-{{name}}"
               label={t("fields.{{name}}")}
@@ -236,6 +252,21 @@ function {{pascalSingular}}FormDialogBody({
                 </label>
               )}
             </field.Control>
+            {{else}}
+            <field.Select
+              id="{{../kebabSingular}}-{{name}}"
+              label={t("fields.{{name}}")}
+              labelClassName="text-xs"
+              className="text-xs"
+              items={[
+                { value: "true", label: t("yes") },
+                { value: "false", label: t("no") },
+              ]}
+              placeholder={t("choose")}
+              size="sm"
+              value={field.state.value || null}
+            />
+            {{/if}}
             {{else if (eq kind "number")}}
             <field.Number
               id="{{../kebabSingular}}-{{name}}"

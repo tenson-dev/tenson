@@ -207,6 +207,7 @@ export async function startWorkerProcess(
     fileScanner: createClamAvScanner(env),
     authSecret: env.AUTH_SECRET,
     appUrl: env.APP_URL,
+    enableDemoModules: env.ENABLE_DEMO_MODULES,
     permissionCodes: getPermissionCodes({ includeDemoModules: env.ENABLE_DEMO_MODULES }),
   });
 

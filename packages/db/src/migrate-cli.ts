@@ -144,6 +144,7 @@ async function main(): Promise<void> {
       ),
       exportBizTypes: exportBizTypes.length > 0 ? exportBizTypes : undefined,
       phase,
+      includeDemoModules: process.env.ENABLE_DEMO_MODULES === "true",
       ssl: parseDbSslEnv(process.env),
     });
     process.stdout.write(

@@ -1,7 +1,7 @@
 import { type DbSelectable, schema } from "@workspace/db";
 import type { AuthzSnapshot } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
-import { and, eq, exists, inArray } from "drizzle-orm";
+import { and, eq, exists, inArray, sql } from "drizzle-orm";
 
 import { attachmentExample } from "../attachment-examples/definition";
 
@@ -27,8 +27,26 @@ export interface AttachmentTarget {
 }
 
 /** The file manager and download checks must resolve the same visible business records. */
-export function visibleAttachmentReferences(db: DbSelectable, actor: AuthzSnapshot) {
-  return entities
+export function visibleAttachmentReferences(
+  db: DbSelectable,
+  actor: AuthzSnapshot,
+  enableDemoModules = false,
+) {
+  const activeEntities = enableDemoModules ? entities : [];
+  if (activeEntities.length === 0) {
+    return db
+      .select({
+        fileId: links.fileId,
+        entityType: links.entityType,
+        entityId: links.entityId,
+        recordNo: sql<string>`''`.as("visible_record_no"),
+        field: links.field,
+      })
+      .from(links)
+      .where(sql`false`)
+      .as("visible_attachments");
+  }
+  return activeEntities
     .map((entity) => {
       const records = entity.visibleRecords(db, actor);
       return db

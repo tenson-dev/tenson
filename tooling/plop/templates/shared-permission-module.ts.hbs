@@ -1,6 +1,6 @@
 import { definePermissionModule, PERMISSION_TYPES } from "./registry";
 {{#if existingGroupModule}}
-import { {{existingGroupModule}} } from "./{{group}}";
+import { {{existingGroupModule}} } from "./{{existingGroupFile}}";
 {{/if}}
 
 const {{upperSnakePlural}}_PERMISSIONS = {

@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -33,6 +35,7 @@ if (sentryAuthToken && sentryOrg && sentryProject) {
 }
 
 export default defineConfig({
+  envDir: resolve(import.meta.dirname, "../.."),
   // CSV 解析器只由预览 Worker 引用。预先优化，避免首次打开 CSV 时开发服务器刷新整个页面。
   optimizeDeps: { include: ["@workspace/ui > papaparse"] },
   resolve: { tsconfigPaths: true },

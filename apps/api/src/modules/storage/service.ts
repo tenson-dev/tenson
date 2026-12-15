@@ -107,6 +107,7 @@ export interface FileStorageServiceOptions {
   readonly db: Database;
   readonly storage: ObjectStorageClient;
   readonly scanUploads?: boolean;
+  readonly enableDemoModules?: boolean;
   readonly maxUploadSizeBytes?: number;
   readonly presignedUrlTtlSeconds?: number;
 }
@@ -209,10 +210,11 @@ async function readDownloadFile(
   fileId: number,
   actor: AuthzSnapshot,
   downloadOptions: FileReadOptions,
+  enableDemoModules: boolean,
 ) {
   const { sysFiles } = schema;
   const target = downloadOptions.attachment;
-  const visible = visibleAttachmentReferences(db, actor);
+  const visible = visibleAttachmentReferences(db, actor, enableDemoModules);
   // Read the lifecycle and both reference checks in one snapshot. An unreadable
   // attachment must never be treated as an unlinked historical file.
   const [result] = await db
@@ -309,6 +311,7 @@ export interface PurgeExpiredFilesResult {
 
 export function createFileStorageService(options: FileStorageServiceOptions) {
   const { db, storage } = options;
+  const enableDemoModules = Boolean(options.enableDemoModules);
   const maxUploadSizeBytes = options.maxUploadSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
   const presignedUrlTtlSeconds =
     options.presignedUrlTtlSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS;
@@ -346,7 +349,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         contentType: row.mimeType,
         expiresInSeconds: presignedUrlTtlSeconds,
       });
-    const candidate = await readDownloadFile(db, fileId, actor, downloadOptions);
+    const candidate = await readDownloadFile(db, fileId, actor, downloadOptions, enableDemoModules);
     const { row, downloadUrl } =
       candidate.bizType === FILE_BIZ_TYPES.STANDALONE
         ? await db.transaction(async (tx) => {
@@ -357,7 +360,13 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
               .from(schema.sysFiles)
               .where(eq(schema.sysFiles.id, fileId))
               .for("key share");
-            const row = await readDownloadFile(tx, fileId, actor, downloadOptions);
+            const row = await readDownloadFile(
+              tx,
+              fileId,
+              actor,
+              downloadOptions,
+              enableDemoModules,
+            );
             return { row, downloadUrl: await sign(row) };
           })
         : { row: candidate, downloadUrl: await sign(candidate) };

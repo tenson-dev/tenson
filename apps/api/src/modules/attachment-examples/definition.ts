@@ -29,7 +29,7 @@ export const attachmentExample = {
     return db
       .select({
         entityId: sql<string>`${records.id}::text`.as("visible_record_id"),
-        recordNo: records.recordNo,
+        recordNo: sql<string>`${records.recordNo}`.as("visible_record_no"),
       })
       .from(records)
       .where(canRead ? this.inScope(actor) : sql`false`)

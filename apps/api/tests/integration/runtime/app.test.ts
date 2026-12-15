@@ -289,8 +289,10 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
   });
 
   it("migrates and seeds only production business modules by default, excluding demo attachment examples", async () => {
-    const relation = await harness.pool.query("SELECT to_regclass('test_excel_projects') AS name");
-    expect(relation.rows).toEqual([{ name: null }]);
+    const relation = await harness.pool.query(
+      "SELECT to_regclass('test_excel_projects') AS excel_name, to_regclass('example_attachment_records') AS demo_name",
+    );
+    expect(relation.rows).toEqual([{ excel_name: null, demo_name: null }]);
     const seeded = await harness.db
       .select({ code: schema.sysPermissions.code })
       .from(schema.sysPermissions);
@@ -299,6 +301,20 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       expect(codes.some((code) => code.startsWith("example:project:"))).toBe(false);
     }
     expect(EXPORT_BIZ_TYPE_VALUES).not.toContain("projects");
+
+    // Core File listing and leaf Department deletion succeed without the optional demo table
+    const admin = await harness.signIn("admin", "Admin123!");
+    const filesRes = await admin.request("/api/files");
+    expect(filesRes.status).toBe(200);
+
+    const createdDept = await admin.json("/api/departments", "POST", {
+      parentId: harness.seeded!.rootDepartment.id,
+      name: "无示例表可删子部门",
+    });
+    expect(createdDept.status).toBe(201);
+    const deptId = ((await createdDept.json()) as { id: number }).id;
+    const deleteDeptRes = await admin.request(`/api/departments/${deptId}`, { method: "DELETE" });
+    expect(deleteDeptRes.status).toBe(200);
 
     const demoDoc = createOpenApiDocument({ includeDemoModules: true }) as {
       paths: Record<string, unknown>;

@@ -126,11 +126,14 @@ function {{pascalPlural}}Page() {
       enableSorting: false,
       {{/if}}
       {{#if (eq kind "boolean")}}
-      cell: ({ row }) => (
-        <DictBadge variant={row.original.{{name}} ? "success" : "secondary"}>
-          {row.original.{{name}} ? t("yes") : t("no")}
-        </DictBadge>
-      ),
+      cell: ({ row }) =>
+        row.original.{{name}} === null ? (
+          <span className="text-xs text-muted-foreground">-</span>
+        ) : (
+          <DictBadge variant={row.original.{{name}} ? "success" : "secondary"}>
+            {row.original.{{name}} ? t("yes") : t("no")}
+          </DictBadge>
+        ),
       {{else if (eq kind "enum")}}
       cell: ({ row }) => (
         <DictBadge variant="info">

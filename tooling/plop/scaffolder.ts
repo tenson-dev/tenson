@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
@@ -91,6 +91,7 @@ export interface ModuleContext extends WiringContext {
   readonly sortableFieldNames: readonly string[];
   readonly defaultSortBy: string;
   readonly hasBooleanField: boolean;
+  readonly hasRequiredBooleanField: boolean;
   readonly hasIntegerField: boolean;
   readonly hasIntegerLikeField: boolean;
   readonly hasNumericField: boolean;
@@ -100,6 +101,7 @@ export interface ModuleContext extends WiringContext {
   readonly hasStringField: boolean;
   readonly hasTextField: boolean;
   readonly existingGroupModule: string | null;
+  readonly existingGroupFile: string | null;
   readonly needsFormValidation: boolean;
   readonly hasDatetimeField: boolean;
   readonly wireIntegrationPoints: boolean;
@@ -203,6 +205,38 @@ function buildPermissionNames(
     .replace(/^_+|_+$/g, "")
     .toUpperCase();
   return { permissionPrefix, permissionConstBase };
+}
+
+function findExistingGroupModule(
+  repoRoot: string,
+  group: string,
+  groupUpper: string,
+  currentFileStem: string,
+): { readonly moduleExport: string; readonly fileStem: string } | null {
+  if (group === "system" || group === "log" || group === "monitor") {
+    return { moduleExport: `${group}PermissionModule`, fileStem: group };
+  }
+  const permissionsDir = resolve(repoRoot, "packages/shared/src/permissions");
+  if (!existsSync(permissionsDir)) return null;
+  const dirKeyPattern = new RegExp(`\\b${groupUpper}\\s*:\\s*["']${group}["']`);
+  const exportPattern = /export const (\w+PermissionModule)\s*=\s*definePermissionModule\(/;
+  for (const entry of readdirSync(permissionsDir).toSorted()) {
+    if (
+      !entry.endsWith(".ts") ||
+      entry === "index.ts" ||
+      entry === "registry.ts" ||
+      entry === `${currentFileStem}.ts`
+    ) {
+      continue;
+    }
+    const content = readFileSync(resolve(permissionsDir, entry), "utf8");
+    if (!dirKeyPattern.test(content)) continue;
+    const match = exportPattern.exec(content);
+    if (match?.[1]) {
+      return { moduleExport: match[1], fileStem: entry.slice(0, -".ts".length) };
+    }
+  }
+  return null;
 }
 
 export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string): ModuleContext {
@@ -346,6 +380,7 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     sortableFieldNames,
     defaultSortBy,
     hasBooleanField: fields.some((f) => f.kind === "boolean"),
+    hasRequiredBooleanField: fields.some((f) => f.kind === "boolean" && f.required),
     hasIntegerField: fields.some((f) => f.pgType === "integer"),
     hasIntegerLikeField: fields.some((f) => f.isInteger),
     hasNumericField: fields.some((f) => f.pgType === "numeric"),
@@ -354,14 +389,18 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     hasNumberField: fields.some((f) => f.kind === "number"),
     hasStringField: fields.some((f) => f.kind === "string"),
     hasTextField: fields.some((f) => f.kind === "text"),
-    existingGroupModule:
-      group === "system"
-        ? "systemPermissionModule"
-        : group === "log"
-          ? "logPermissionModule"
-          : group === "monitor"
-            ? "monitorPermissionModule"
-            : null,
+    ...(() => {
+      const existingGroup = findExistingGroupModule(
+        repoRoot,
+        group,
+        groupUpper,
+        naming.kebabPlural,
+      );
+      return {
+        existingGroupModule: existingGroup?.moduleExport ?? null,
+        existingGroupFile: existingGroup?.fileStem ?? null,
+      };
+    })(),
     needsFormValidation:
       enableDataScope ||
       fields.some(

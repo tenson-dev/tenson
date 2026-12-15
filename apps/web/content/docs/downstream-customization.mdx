@@ -21,7 +21,7 @@ status: new
 组件展示页（`/components`）、附件示例页面（`/examples/attachments`）、附件示例接口（`/api/attachment-examples*`）、示例数据表（`@workspace/db/examples`）以及 `example:attachment:*` **Permission** 已与生产核心完全解耦，生产环境默认关闭：
 
 - **默认生产状态**：`ENABLE_DEMO_MODULES=false` 且 `VITE_ENABLE_DEMO_MODULES=false`。此时 API 不挂载 `/api/attachment-examples*`、种子脚本不写入 `example:attachment:*` 权限、管理端侧边栏不展示组件展示页且直接访问返回 `404`。
-- **本地联调临时开启**：在 `.env` 中显式设置 `ENABLE_DEMO_MODULES=true` 与 `VITE_ENABLE_DEMO_MODULES=true`，并重新执行 `pnpm db:seed` 即可体验完整示例。
+- **本地联调临时开启**：在根目录 `.env` 中显式设置 `ENABLE_DEMO_MODULES=true` 与 `VITE_ENABLE_DEMO_MODULES=true`，并执行 `pnpm db:migrate && pnpm db:seed` 创建示例表与权限后重启服务即可体验完整示例。
 - **彻底删除示例模块**（可选）：若下游团队希望永久移除示例代码，只需删除以下独立文件与引用：
   1. `packages/shared/src/permissions/example.ts` 及其在 `packages/shared/src/permissions/index.ts` 与三语译文中的引用。
   2. `packages/db/src/schema/examples/` 与 `packages/db/package.json` 中的 `./examples` 导出。

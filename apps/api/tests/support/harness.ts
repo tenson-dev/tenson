@@ -6,6 +6,7 @@ import {
   type Database,
   type DbPool,
   type FieldCryptoKeyRing,
+  migrateDatabase,
   schema,
 } from "@workspace/db";
 import type { Redis } from "ioredis";
@@ -357,6 +358,9 @@ export async function createApiTestHarness(
   };
 
   try {
+    if (shouldMigrate && options.enableDemoModules) {
+      await migrateDatabase(db, { includeDemoModules: true });
+    }
     await redis.flushdb();
     const trustedOrigins = options.trustedOrigins ?? [TEST_BASE_URL];
     const authSecret = options.authSecret ?? TEST_SECRET;

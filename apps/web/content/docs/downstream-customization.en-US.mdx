@@ -21,7 +21,7 @@ When adopting this repository as the foundation for an internal platform or comm
 The component showcase (`/components`), attachment example page (`/examples/attachments`), example API routes (`/api/attachment-examples*`), example table (`@workspace/db/examples`), and `example:attachment:*` **Permissions** are decoupled from production core code and disabled by default:
 
 - **Production default**: `ENABLE_DEMO_MODULES=false` and `VITE_ENABLE_DEMO_MODULES=false`. The API does not mount `/api/attachment-examples*`, seeding omits `example:attachment:*`, and Admin hides `/components` from navigation while returning `404` for direct visits.
-- **Opt-in for local exploration**: Set `ENABLE_DEMO_MODULES=true` and `VITE_ENABLE_DEMO_MODULES=true` in `.env` and re-run `pnpm db:seed`.
+- **Opt-in for local exploration**: Set `ENABLE_DEMO_MODULES=true` and `VITE_ENABLE_DEMO_MODULES=true` in the repository root `.env`, run `pnpm db:migrate && pnpm db:seed` to create the example table and permissions, and restart the dev servers.
 - **Permanent removal** (optional): Remove these isolated artifacts if you never need the showcase:
   1. `packages/shared/src/permissions/example.ts` and its references in `packages/shared/src/permissions/index.ts` and shared locale messages.
   2. `packages/db/src/schema/examples/` and the `./examples` export in `packages/db/package.json`.

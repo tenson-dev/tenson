@@ -305,7 +305,13 @@ function parseColumnDefinition(
     kind = "enum";
   } else if (pgKind === "boolean") {
     kind = "boolean";
-  } else if (pgKind === "integer" || pgKind === "bigint") {
+  } else if (
+    pgKind === "integer" ||
+    pgKind === "bigint" ||
+    pgKind === "numeric" ||
+    pgKind === "real" ||
+    pgKind === "doublePrecision"
+  ) {
     kind = "number";
   } else if (pgKind === "timestamp") {
     kind = "datetime";

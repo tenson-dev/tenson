@@ -225,6 +225,13 @@
       "when": 1797246359290,
       "tag": "0031_async_import_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797247000000,
+      "tag": "0032_decouple_demo_attachment_table",
+      "breakpoints": true
     }
   ]
 }

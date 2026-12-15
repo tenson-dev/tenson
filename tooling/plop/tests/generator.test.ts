@@ -487,6 +487,105 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(zhMessages).toContain('"serialNo": "序列号"');
     expect(zhMessages).toContain('"draft": "草稿"');
     expect(zhMessages).toContain('"published": "已发布"');
+
+    const dialogSrc = readFileSync(
+      resolve(tmpRoot, "apps/admin/src/components/biz/price-quote-form-dialog.tsx"),
+      "utf8",
+    );
+    // Optional boolean preserves null instead of silently coercing to false
+    expect(dialogSrc).toContain('isApproved: z.enum(["", "true", "false"])');
+    expect(dialogSrc).toContain(
+      'isApproved: value.isApproved === "true" ? true : value.isApproved === "false" ? false : null',
+    );
+  });
+
+  it("shares the DIR permission when generating multiple modules under the same custom group", () => {
+    const tmpRoot = createTempRepoFixture();
+    scaffoldModule(
+      {
+        name: "projects",
+        label: "项目",
+        labelEn: "Project",
+        labelJa: "プロジェクト",
+        group: "biz",
+        fields: "title:string:required",
+        runRouteGen: false,
+      },
+      { targetRoot: tmpRoot, postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() } },
+    );
+    scaffoldModule(
+      {
+        name: "contracts",
+        label: "合同",
+        labelEn: "Contract",
+        labelJa: "契約",
+        group: "biz",
+        fields: "title:string:required",
+        runRouteGen: false,
+      },
+      { targetRoot: tmpRoot, postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() } },
+    );
+
+    const projectsPerm = readFileSync(
+      resolve(tmpRoot, "packages/shared/src/permissions/projects.ts"),
+      "utf8",
+    );
+    const contractsPerm = readFileSync(
+      resolve(tmpRoot, "packages/shared/src/permissions/contracts.ts"),
+      "utf8",
+    );
+    expect(projectsPerm).toContain('BIZ: "biz"');
+    expect(contractsPerm).not.toContain('BIZ: "biz"');
+    expect(contractsPerm).toContain('import { projectsPermissionModule } from "./projects";');
+    expect(contractsPerm).toContain("parentCode: projectsPermissionModule.permissions.BIZ,");
+  });
+
+  it("keeps numeric, real, and doublePrecision columns as numbers when deriving from an existing Drizzle schema", () => {
+    const tmpRoot = createTempRepoFixture();
+    const sourceSchemaFile = "packages/db/src/schema/invoices.ts";
+    writeFileSync(
+      resolve(tmpRoot, sourceSchemaFile),
+      `
+      import { doublePrecision, numeric, pgTable, real, serial, text } from "drizzle-orm/pg-core";
+      export const invoices = pgTable("invoices", {
+        id: serial("id").primaryKey(),
+        invoiceNo: text("invoice_no").notNull(),
+        unitPrice: numeric("unit_price", { mode: "number" }).notNull().unique(),
+        discountRate: real("discount_rate"),
+        taxTotal: doublePrecision("tax_total"),
+      });
+    `,
+    );
+
+    scaffoldModule(
+      {
+        name: "invoices",
+        label: "发票",
+        labelEn: "Invoice",
+        labelJa: "請求書",
+        group: "biz",
+        schemaSource: "existing",
+        sourceSchemaFile,
+        wireIntegrationPoints: false,
+        runRouteGen: false,
+      },
+      { targetRoot: tmpRoot, postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() } },
+    );
+
+    const apiSchemaSrc = readFileSync(
+      resolve(tmpRoot, "apps/api/src/modules/invoices/schema.ts"),
+      "utf8",
+    );
+    expect(apiSchemaSrc).toContain("unitPrice: z.number(),");
+    expect(apiSchemaSrc).toContain("discountRate: z.number().nullable(),");
+    expect(apiSchemaSrc).toContain("taxTotal: z.number().nullable(),");
+
+    const serviceSrc = readFileSync(
+      resolve(tmpRoot, "apps/api/src/modules/invoices/service.ts"),
+      "utf8",
+    );
+    expect(serviceSrc).not.toContain("input.unitPrice.trim()");
+    expect(serviceSrc).toContain("const normalizedUnitPrice = input.unitPrice;");
   });
 
   it("wires CLI flags through bin.mjs into scaffoldModule cleanly", () => {
