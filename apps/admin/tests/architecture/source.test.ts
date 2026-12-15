@@ -1,11 +1,155 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { forbiddenAuthReference, listFiles } from "../support/architecture";
 
 const srcDir = resolve(import.meta.dirname, "../../src");
+const routesDir = resolve(srcDir, "routes");
+const TABLE_SHELL_TAGS = new Set(["ServerDataTable", "AdminDataTable"]);
+
+function parseTsx(source: string, filePath: string): ts.SourceFile {
+  return ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+}
+
+function getLineNumber(sourceFile: ts.SourceFile, node: ts.Node): number {
+  return sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+}
+
+function getJsxTagName(node: ts.JsxOpeningLikeElement): string {
+  return node.tagName.getText(node.getSourceFile());
+}
+
+function getJsxAttribute(
+  node: ts.JsxOpeningLikeElement,
+  name: string,
+): ts.JsxAttribute | undefined {
+  for (const prop of node.attributes.properties) {
+    if (ts.isJsxAttribute(prop) && ts.isIdentifier(prop.name) && prop.name.text === name) {
+      return prop;
+    }
+  }
+  return undefined;
+}
+
+function readStaticStringAttr(attr: ts.JsxAttribute | undefined): string | null {
+  if (!attr?.initializer) return null;
+  if (ts.isStringLiteral(attr.initializer)) return attr.initializer.text;
+  if (
+    ts.isJsxExpression(attr.initializer) &&
+    attr.initializer.expression &&
+    (ts.isStringLiteral(attr.initializer.expression) ||
+      ts.isNoSubstitutionTemplateLiteral(attr.initializer.expression))
+  ) {
+    return attr.initializer.expression.text;
+  }
+  return null;
+}
+
+function isFalseBooleanAttr(attr: ts.JsxAttribute | undefined): boolean {
+  return Boolean(
+    attr?.initializer &&
+    ts.isJsxExpression(attr.initializer) &&
+    attr.initializer.expression?.kind === ts.SyntaxKind.FalseKeyword,
+  );
+}
+
+function findSelectInTableFilters(source: string, filePath: string): string[] {
+  const sf = parseTsx(source, filePath);
+  const violations: string[] = [];
+
+  const checkFiltersSubtree = (node: ts.Node) => {
+    if (
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      getJsxTagName(node) === "Select"
+    ) {
+      violations.push(`${filePath}:${getLineNumber(sf, node)}`);
+    }
+    ts.forEachChild(node, checkFiltersSubtree);
+  };
+
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      TABLE_SHELL_TAGS.has(getJsxTagName(node))
+    ) {
+      const filtersAttr = getJsxAttribute(node, "filters");
+      if (filtersAttr?.initializer) {
+        checkFiltersSubtree(filtersAttr.initializer);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sf);
+  return violations;
+}
+
+function findMultiTablePreferenceKeyViolations(source: string, filePath: string): string[] {
+  const sf = parseTsx(source, filePath);
+  const tables: ts.JsxOpeningLikeElement[] = [];
+
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      TABLE_SHELL_TAGS.has(getJsxTagName(node))
+    ) {
+      tables.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+
+  if (tables.length < 2) return [];
+
+  const violations: string[] = [];
+  const seenKeys = new Set<string>();
+  for (const table of tables) {
+    if (isFalseBooleanAttr(getJsxAttribute(table, "persistPreferences"))) continue;
+    const prefAttr = getJsxAttribute(table, "preferenceKey");
+    if (!prefAttr?.initializer) {
+      violations.push(`${filePath}:${getLineNumber(sf, table)} missing preferenceKey`);
+      continue;
+    }
+    const staticKey = readStaticStringAttr(prefAttr);
+    if (staticKey !== null) {
+      if (staticKey.trim().length === 0) {
+        violations.push(`${filePath}:${getLineNumber(sf, table)} empty preferenceKey`);
+      } else if (seenKeys.has(staticKey)) {
+        violations.push(
+          `${filePath}:${getLineNumber(sf, table)} duplicate preferenceKey "${staticKey}"`,
+        );
+      } else {
+        seenKeys.add(staticKey);
+      }
+    }
+  }
+  return violations;
+}
+
+function findCheckboxesWithoutId(source: string, filePath: string): string[] {
+  const sf = parseTsx(source, filePath);
+  const violations: string[] = [];
+
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      getJsxTagName(node) === "Checkbox"
+    ) {
+      const hasId = Boolean(getJsxAttribute(node, "id"));
+      const hasSpread = node.attributes.properties.some(ts.isJsxSpreadAttribute);
+      if (!hasId && !hasSpread) {
+        violations.push(`${filePath}:${getLineNumber(sf, node)}`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sf);
+  return violations;
+}
 
 describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
   it("keeps auth engine references out of admin source", () => {
@@ -34,5 +178,73 @@ describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
         ).not.toContain("操作日志");
       }
     }
+  });
+});
+
+describe("Admin UI design system & accessibility architecture guards", () => {
+  it("forbids <Select> inside ServerDataTable/AdminDataTable toolbar filters", () => {
+    expect(
+      findSelectInTableFilters(
+        `<ServerDataTable filters={<><Select value="all"><SelectTrigger /></Select></>} />`,
+        "fixture.tsx",
+      ),
+    ).toEqual(["fixture.tsx:1"]);
+
+    const violations: string[] = [];
+    for (const filePath of listFiles(srcDir, /\.tsx$/)) {
+      violations.push(
+        ...findSelectInTableFilters(readFileSync(filePath, "utf8"), relative(srcDir, filePath)),
+      );
+    }
+    expect(
+      violations,
+      "Use DataTableFacetedFilter / DataTableDictionaryFilter instead of <Select> in table toolbar filters",
+    ).toEqual([]);
+  });
+
+  it("requires unique preferenceKey when a route renders multiple data tables", () => {
+    expect(
+      findMultiTablePreferenceKeyViolations(
+        `export function Page() { return <><ServerDataTable /><ServerDataTable /></>; }`,
+        "fixture.tsx",
+      ),
+    ).toHaveLength(2);
+    expect(
+      findMultiTablePreferenceKeyViolations(
+        `export function Page() { return <><ServerDataTable preferenceKey="same" /><ServerDataTable preferenceKey="same" /></>; }`,
+        "fixture.tsx",
+      ),
+    ).toEqual(['fixture.tsx:1 duplicate preferenceKey "same"']);
+
+    const violations: string[] = [];
+    for (const filePath of listFiles(routesDir, /\.tsx$/)) {
+      violations.push(
+        ...findMultiTablePreferenceKeyViolations(
+          readFileSync(filePath, "utf8"),
+          relative(srcDir, filePath),
+        ),
+      );
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("requires explicit id (or bound field attrs spread) on every <Checkbox>", () => {
+    expect(findCheckboxesWithoutId(`<label><Checkbox checked /></label>`, "fixture.tsx")).toEqual([
+      "fixture.tsx:1",
+    ]);
+    expect(
+      findCheckboxesWithoutId(`<Checkbox id="opt-1" checked /><Checkbox {...attrs} />`, "ok.tsx"),
+    ).toEqual([]);
+
+    const violations: string[] = [];
+    for (const filePath of listFiles(srcDir, /\.tsx$/)) {
+      violations.push(
+        ...findCheckboxesWithoutId(readFileSync(filePath, "utf8"), relative(srcDir, filePath)),
+      );
+    }
+    expect(
+      violations,
+      "Pass an explicit id (paired with <label htmlFor>) or {...attrs} to every <Checkbox>",
+    ).toEqual([]);
   });
 });

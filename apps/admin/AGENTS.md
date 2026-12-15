@@ -31,6 +31,7 @@
 
 ## 测试边界
 
+- `tests/architecture/source.test.ts` 除守卫认证边界与 `GLOSSARY.md` 术语外，同时以 AST 强制校验表格工具栏禁止使用 `<Select>`（必须走 `DataTableFacetedFilter` / `DataTableDictionaryFilter`）、同路由多表必须传唯一 `preferenceKey` 以及 `<Checkbox>` 必须绑定 `id`。
 - 在 `tests/components` 按业务主题验证表单绑定、`ServerDataTable`、`DictTag` 和 `LogDateRangeFilter` 等消费端行为。一个模块同时覆盖交互与 SSR 时，在该模块目录内分文件验证。通用控件、跨控件 **Locale** 与无障碍行为由 `packages/ui` 验证。
 - `tests/lib` 验证请求、状态、**Permission** 守卫与按 **User** 持久化表格视图等规则，`tests/i18n` 验证词条和地区偏好。真实浏览器刷新与重新登录后的视图恢复由 `e2e/table-view-preferences.spec.ts` 验证，可在同源服务就绪后执行 `pnpm test:e2e e2e/table-view-preferences.spec.ts`。
 - 共用的测试准备逻辑归入 `tests/support`。Vitest 默认使用 Node，DOM 交互测试在文件顶部标明 `// @vitest-environment happy-dom`。
