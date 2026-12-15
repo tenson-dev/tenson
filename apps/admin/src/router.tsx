@@ -2,12 +2,14 @@ import {
   createRouter as createTanStackRouter,
   type ErrorComponentProps,
   Link,
+  useRouter,
 } from "@tanstack/react-router";
 import type { PublicSettings } from "@workspace/shared/settings";
 import { Button, buttonVariants } from "@workspace/ui/components/button";
 import { useEffect } from "react";
 import { useTranslations } from "use-intl";
 
+import { ApiHttpError } from "./lib/api-error";
 import { captureAdminException, initAdminSentry } from "./lib/sentry";
 import { routeTree } from "./routeTree.gen";
 
@@ -22,19 +24,43 @@ export function reportRouterError(error: unknown, scope: string, extra?: Record<
 
 function AdminDefaultErrorComponent({ error, reset }: ErrorComponentProps) {
   const t = useTranslations("shell");
+  const router = useRouter();
+  const httpError = error instanceof ApiHttpError ? error : null;
+  const forbidden = httpError?.statusCode === 403;
   useEffect(() => {
-    reportRouterError(error, "router:errorComponent");
-  }, [error]);
+    if (!forbidden) reportRouterError(error, "router:errorComponent");
+  }, [error, forbidden]);
 
   return (
     <main className="mx-auto flex min-h-[60vh] max-w-lg flex-col items-start justify-center gap-4 p-6">
       <div className="rounded-full bg-destructive/10 px-3 py-1 text-xs font-semibold text-destructive">
-        {t("pageError")}
+        {forbidden ? t("forbiddenBadge") : t("pageError")}
       </div>
-      <h1 className="text-2xl font-semibold tracking-tight">{t("pageErrorTitle")}</h1>
-      <p className="text-sm text-muted-foreground">{t("pageErrorDescription")}</p>
+      <h1 className="text-2xl font-semibold tracking-tight">
+        {forbidden ? t("forbiddenTitle") : t("pageErrorTitle")}
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        {forbidden ? t("forbiddenDescription") : t("pageErrorDescription")}
+      </p>
+      {httpError && !forbidden ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+          <dt>{t("httpStatus")}</dt>
+          <dd>{httpError.statusCode}</dd>
+          {httpError.requestId ? (
+            <>
+              <dt>{t("requestId")}</dt>
+              <dd className="font-mono wrap-anywhere">{httpError.requestId}</dd>
+            </>
+          ) : null}
+        </dl>
+      ) : null}
       <div className="flex items-center gap-2">
-        <Button onClick={() => reset()} size="sm" type="button" variant="outline">
+        <Button
+          onClick={() => void router.invalidate().then(reset)}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
           {t("retryPage")}
         </Button>
         <Link className={buttonVariants({ size: "sm" })} to="/">

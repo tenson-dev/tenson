@@ -115,8 +115,43 @@ export default {
     operatorRevoked: "模拟登录操作人的会话已被管理员强制下线，当前会话已终止",
   },
   settings: {
-    groups: { general: "基础设置", security: "安全策略", retention: "数据留存" },
+    groups: {
+      general: "基础设置",
+      branding: "品牌外观",
+      security: "安全策略",
+      retention: "数据留存",
+    },
     fields: {
+      logoUrl: {
+        label: "站点 Logo",
+        description: "用于登录页和工作台。填写 HTTPS 图片地址或站内路径。",
+      },
+      faviconUrl: {
+        label: "浏览器标签图标",
+        description: "填写 HTTPS 图片地址或站内路径。留空使用默认图标。",
+      },
+      loginSubtitle: {
+        label: "登录页副标题",
+        description: "显示在登录标题下方。留空使用系统文案。",
+      },
+      loginBackgroundUrl: {
+        label: "登录背景图片",
+        description: "填写 HTTPS 图片地址或站内路径。留空使用默认背景。",
+      },
+      footerCopyright: {
+        label: "页脚版权",
+        description: "显示在登录页和工作台页脚。",
+      },
+      primaryColor: {
+        label: "主题主色",
+        description: "用于主要按钮、导航选中态和焦点指示。",
+        options: { default: "默认", blue: "蓝色", emerald: "翠绿" },
+      },
+      radiusPreset: {
+        label: "圆角预设",
+        description: "调整控件、面板和弹窗的圆角。",
+        options: { default: "默认", compact: "紧凑", rounded: "圆润" },
+      },
       exportRetentionDays: {
         label: "导出文件保留天数",
         description: "异步导出文件在对象存储中的保留天数。请输入 1 至 365 之间的整数。",

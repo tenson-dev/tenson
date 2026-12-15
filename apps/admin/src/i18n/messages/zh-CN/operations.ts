@@ -175,6 +175,8 @@ export default {
   jobLogTrigger: "触发方式：",
   jobName: "任务名称",
   jobNameExample: "例如 系统依赖健康巡检",
+  jobGroupExample: "例如 default",
+  cronExpressionExample: "例如 */5 * * * *",
   jobNotes: "备注说明",
   jobNotesPlaceholder: "补充任务用途、值班注意事项等",
   jobPayloadJson: "JSON 参数载荷（可选）",

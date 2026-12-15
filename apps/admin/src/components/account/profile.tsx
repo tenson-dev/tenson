@@ -68,7 +68,7 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
 
   return (
     <form.AppForm>
-      <form.Form className="space-y-5" blocked={disabled}>
+      <form.Form className="space-y-5" blocked={disabled} protectUnsaved>
         <form.AppField name="name">
           {(field) => (
             <field.Text

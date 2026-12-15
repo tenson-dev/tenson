@@ -5,7 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { clampDate, isISODate, todayDate } from "@ui-sdk/react/date";
 import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
 import { cn } from "cn";
-import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "../components/button";
 import { Calendar } from "../components/calendar";
@@ -22,7 +22,7 @@ import { type UiLanguage, uiLanguage, useUiLocale } from "../lib/locale";
 const dateTimeLabels = {
   zh: {
     open: "打开日期时间选择器",
-    invalid: (format: string) => `请输入有效日期时间（${format}），并确认在允许范围内。`,
+    invalid: (format: string) => `请输入有效日期时间（例如 ${format}），并确认在允许范围内。`,
     hours: "小时",
     minutes: "分钟",
     seconds: "秒",
@@ -32,7 +32,7 @@ const dateTimeLabels = {
   en: {
     open: "Open date and time picker",
     invalid: (format: string) =>
-      `Enter a valid date and time in ${format} within the allowed range.`,
+      `Enter a valid date and time (for example, ${format}) within the allowed range.`,
     hours: "Hours",
     minutes: "Minutes",
     seconds: "Seconds",
@@ -41,7 +41,7 @@ const dateTimeLabels = {
   },
   ja: {
     open: "日時選択を開く",
-    invalid: (format: string) => `有効範囲内の日時を ${format} 形式で入力してください。`,
+    invalid: (format: string) => `有効範囲内の日時を入力してください（例：${format}）。`,
     hours: "時",
     minutes: "分",
     seconds: "秒",
@@ -54,6 +54,8 @@ export type DateTimePickerLabels = (typeof dateTimeLabels)["en"] & {
   previous: string;
   next: string;
 };
+
+export type DateTimePickerHourCycle = "auto" | "h12" | "h23";
 
 export type DateTimePickerProps = Pick<
   ComponentProps<"input">,
@@ -70,6 +72,10 @@ export type DateTimePickerProps = Pick<
   | "aria-invalid"
 > & {
   locale?: string;
+  /** Optional IANA time zone (e.g. `"Asia/Tokyo"`, `"America/New_York"`). */
+  timeZone?: string;
+  /** Clock format: `"auto"` follows the active locale, or force `"h12"` / `"h23"`. */
+  hourCycle?: DateTimePickerHourCycle;
   labels?: Partial<DateTimePickerLabels>;
   value?: string;
   defaultValue?: string;
@@ -84,31 +90,131 @@ type DateTime = { date: string; time: string; iso: string; timestamp: number };
 type TimeBounds = { min?: string; max?: string };
 type TimeInterval = { min: string; max: string };
 
-const dateTimePattern = /^(\d{4}-\d{2}-\d{2})(?:[T ]((?:[01]\d|2[0-3]):[0-5]\d)(?::([0-5]\d))?)?$/;
-const timeFormats = {
-  minute: new Intl.DateTimeFormat("en-GB", { hourCycle: "h23", timeStyle: "short" }),
-  second: new Intl.DateTimeFormat("en-GB", { hourCycle: "h23", timeStyle: "medium" }),
-};
+const isoDateTimePattern =
+  /^(\d{4}-\d{2}-\d{2})(?:[T ]((?:[01]\d|2[0-3]):[0-5]\d)(?::([0-5]\d))?)?$/;
+const slashDateTimePattern =
+  /^(\d{4})\/(\d{1,2})\/(\d{1,2})[\s,]+(?:(AM|PM|上午|下午|午前|午後)\s*)?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM|上午|下午|午前|午後))?$/i;
+const usDateTimePattern =
+  /^(\d{1,2})\/(\d{1,2})\/(\d{4})[\s,]+(?:(AM|PM|上午|下午|午前|午後)\s*)?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM|上午|下午|午前|午後))?$/i;
 
 const timeOptions = (count: number) =>
   Array.from({ length: count }, (_, index) => String(index).padStart(2, "0"));
 const hours = timeOptions(24);
 const minutesAndSeconds = timeOptions(60);
 
+function pad2(n: number) {
+  return String(n).padStart(2, "0");
+}
+
+function resolveHourCycle(locale: string, hourCycle: DateTimePickerHourCycle): "h12" | "h23" {
+  if (hourCycle !== "auto") return hourCycle;
+  try {
+    const resolved = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions()
+      .hourCycle;
+    return resolved === "h11" || resolved === "h12" ? "h12" : "h23";
+  } catch {
+    return "h23";
+  }
+}
+
+function formatLocalizedDateTime(
+  dateTime: DateTime,
+  locale: string,
+  showSeconds: boolean,
+  hourCycle: "h12" | "h23",
+): string {
+  const [year, month, day] = dateTime.date.split("-").map(Number);
+  const [hour, minute, second = 0] = dateTime.time.split(":").map(Number);
+  const utcWallClock = new Date(Date.UTC(year!, month! - 1, day!, hour!, minute!, second));
+  return new Intl.DateTimeFormat(locale, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: hourCycle === "h12" ? "numeric" : "2-digit",
+    minute: "2-digit",
+    ...(showSeconds ? { second: "2-digit" } : {}),
+    hourCycle,
+    timeZone: "UTC",
+  }).format(utcWallClock);
+}
+
+function formatHourOption(hour: string, locale: string, hourCycle: "h12" | "h23"): string {
+  if (hourCycle === "h23") return hour;
+  const numericHour = Number(hour);
+  return new Intl.DateTimeFormat(locale, {
+    hour: "numeric",
+    hourCycle: "h12",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2026, 0, 1, numericHour, 0, 0)));
+}
+
 function createDateTime(date: string, time: string): DateTime {
   const iso = `${date}T${time}`;
-  // 日期时间字符串按本地时间整体解析，保持夏令时切换时的比较语义。
   return { date, time, iso, timestamp: Date.parse(iso) };
 }
 
-function parseDateTime(raw: string, showSeconds: boolean) {
-  const [, date, time, second] = dateTimePattern.exec(raw) ?? [];
-  if (!isISODate(date) || !time || showSeconds !== (second !== undefined)) return undefined;
-  return createDateTime(date, second === undefined ? time : `${time}:${second}`);
+function to24Hour(rawHour: number, meridiem: string | undefined): number | null {
+  if (!meridiem) {
+    return rawHour >= 0 && rawHour <= 23 ? rawHour : null;
+  }
+  const normalized = meridiem.toUpperCase();
+  const isAm = normalized === "AM" || meridiem === "上午" || meridiem === "午前";
+  const isPm = normalized === "PM" || meridiem === "下午" || meridiem === "午後";
+  if (!isAm && !isPm) return null;
+  if (rawHour < 0 || rawHour > 12) return null;
+  if (rawHour === 0) return isAm ? 0 : 12;
+  if (isAm) return rawHour === 12 ? 0 : rawHour;
+  return rawHour === 12 ? 12 : rawHour + 12;
+}
+
+function parseLocalizedMatch(
+  year: string,
+  month: string,
+  day: string,
+  prefixMeridiem: string | undefined,
+  hour: string,
+  min: string,
+  sec: string | undefined,
+  suffixMeridiem: string | undefined,
+  showSeconds: boolean,
+): DateTime | undefined {
+  if (prefixMeridiem && suffixMeridiem) return undefined;
+  if (showSeconds !== (sec !== undefined)) return undefined;
+  const hour24 = to24Hour(Number(hour), prefixMeridiem ?? suffixMeridiem);
+  const date = `${year}-${pad2(Number(month))}-${pad2(Number(day))}`;
+  if (hour24 === null || !isISODate(date) || Number(min) > 59 || (sec && Number(sec) > 59)) {
+    return undefined;
+  }
+  const time = showSeconds ? `${pad2(hour24)}:${min}:${sec}` : `${pad2(hour24)}:${min}`;
+  return createDateTime(date, time);
+}
+
+function parseDateTime(raw: string, showSeconds: boolean): DateTime | undefined {
+  const trimmed = raw.trim();
+  const [, isoDate, isoTime, isoSecond] = isoDateTimePattern.exec(trimmed) ?? [];
+  if (isISODate(isoDate) && isoTime) {
+    if (showSeconds && isoSecond === undefined) return undefined;
+    if (!showSeconds && isoSecond !== undefined) return undefined;
+    return createDateTime(isoDate, isoSecond === undefined ? isoTime : `${isoTime}:${isoSecond}`);
+  }
+
+  const slashMatch = slashDateTimePattern.exec(trimmed);
+  if (slashMatch) {
+    const [, y, m, d, preMeridiem, h, min, sec, postMeridiem] = slashMatch;
+    return parseLocalizedMatch(y!, m!, d!, preMeridiem, h!, min!, sec, postMeridiem, showSeconds);
+  }
+
+  const usMatch = usDateTimePattern.exec(trimmed);
+  if (usMatch) {
+    const [, m, d, y, preMeridiem, h, min, sec, postMeridiem] = usMatch;
+    return parseLocalizedMatch(y!, m!, d!, preMeridiem, h!, min!, sec, postMeridiem, showSeconds);
+  }
+
+  return undefined;
 }
 
 function parseBound(raw: string | undefined, showSeconds: boolean, edge: "min" | "max") {
-  const [, date, time, second] = dateTimePattern.exec(raw ?? "") ?? [];
+  const [, date, time, second] = isoDateTimePattern.exec(raw ?? "") ?? [];
   if (!isISODate(date)) return undefined;
 
   const minutes = time ?? (edge === "min" ? "00:00" : "23:59");
@@ -122,15 +228,42 @@ function isWithinBounds(dateTime: DateTime, min: DateTime | undefined, max: Date
   );
 }
 
-function getInitialEntry(raw: string, showSeconds: boolean): Entry {
+function getInitialEntry(
+  raw: string,
+  showSeconds: boolean,
+  locale: string,
+  hourCycle: "h12" | "h23",
+): Entry {
   const parsed = parseDateTime(raw, showSeconds);
   return parsed
-    ? { value: parsed.iso, text: `${parsed.date} ${parsed.time}` }
+    ? { value: parsed.iso, text: formatLocalizedDateTime(parsed, locale, showSeconds, hourCycle) }
     : { value: "", text: raw };
 }
 
-function getCurrentDateTime(showSeconds: boolean) {
-  return createDateTime(todayDate(), timeFormats[showSeconds ? "second" : "minute"].format());
+function getCurrentDateTime(showSeconds: boolean, timeZone?: string): DateTime {
+  if (!timeZone) {
+    const now = new Date();
+    const time = showSeconds
+      ? `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`
+      : `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+    return createDateTime(todayDate(), time);
+  }
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const byType = new Map(parts.map((part) => [part.type, part.value]));
+  const date = `${byType.get("year")}-${byType.get("month")}-${byType.get("day")}`;
+  const hh = byType.get("hour") === "24" ? "00" : (byType.get("hour") ?? "00");
+  const mm = byType.get("minute") ?? "00";
+  const ss = byType.get("second") ?? "00";
+  return createDateTime(date, showSeconds ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`);
 }
 
 function getDayBounds(
@@ -165,8 +298,13 @@ function clampTime(time: string, bounds: TimeBounds) {
   return time;
 }
 
+const SAMPLE_DATE_TIME_MINUTE = createDateTime("2026-01-15", "14:30");
+const SAMPLE_DATE_TIME_SECOND = createDateTime("2026-01-15", "14:30:45");
+
 export function DateTimePicker({
   locale,
+  timeZone,
+  hourCycle = "auto",
   labels,
   value,
   defaultValue = "",
@@ -182,8 +320,16 @@ export function DateTimePicker({
   "aria-invalid": ariaInvalid,
   ...props
 }: DateTimePickerProps) {
+  const currentLocale = useUiLocale(locale);
+  const resolvedHourCycle = useMemo(
+    () => resolveHourCycle(currentLocale, hourCycle),
+    [currentLocale, hourCycle],
+  );
   const initialValue = value ?? defaultValue;
-  const [entry, setEntry] = useState(() => getInitialEntry(initialValue, showSeconds));
+  const [entry, setEntry] = useState(() =>
+    getInitialEntry(initialValue, showSeconds, currentLocale, resolvedHourCycle),
+  );
+  const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [nowSnapshot, setNowSnapshot] = useState<ReturnType<typeof getCurrentDateTime> | null>(
     null,
@@ -191,12 +337,15 @@ export function DateTimePicker({
   const inputRef = useRef<HTMLInputElement>(null);
 
   if (value !== undefined) {
-    const nextEntry = getInitialEntry(value, showSeconds);
-    // 提交值一致时保留正在编辑的文本，避免父级回传的格式化值重置输入。
-    if (entry.value !== nextEntry.value) setEntry(nextEntry);
+    const nextEntry = getInitialEntry(value, showSeconds, currentLocale, resolvedHourCycle);
+    if (entry.value !== nextEntry.value) {
+      setEntry(nextEntry);
+    } else if (!editing && entry.value !== "" && entry.text !== nextEntry.text) {
+      setEntry(nextEntry);
+    }
   }
 
-  const parsed = parseDateTime(entry.text, showSeconds);
+  const parsed = parseDateTime(entry.value || entry.text, showSeconds);
   const minBound = parseBound(min, showSeconds, "min");
   const maxBound = parseBound(max, showSeconds, "max");
   const fallbackDate = minBound?.date ?? maxBound?.date ?? "1970-01-01";
@@ -205,8 +354,16 @@ export function DateTimePicker({
     (nowSnapshot ? clampDate(nowSnapshot.date, minBound?.date, maxBound?.date) : fallbackDate);
   const bounds = getDayBounds(activeDate, minBound, maxBound);
   const [activeHour, activeMinute, activeSecond] = parsed?.time.split(":") ?? [];
-  const placeholder = showSeconds ? "YYYY-MM-DD HH:mm:ss" : "YYYY-MM-DD HH:mm";
-  const currentLocale = useUiLocale(locale);
+  const placeholder = useMemo(
+    () =>
+      formatLocalizedDateTime(
+        showSeconds ? SAMPLE_DATE_TIME_SECOND : SAMPLE_DATE_TIME_MINUTE,
+        currentLocale,
+        showSeconds,
+        resolvedHourCycle,
+      ),
+    [currentLocale, showSeconds, resolvedHourCycle],
+  );
   const text = { ...dateTimeLabels[uiLanguage(currentLocale)], ...labels };
   const invalid = entry.text !== "" && (!parsed || !isWithinBounds(parsed, minBound, maxBound));
   const error = invalid ? text.invalid(placeholder) : "";
@@ -219,12 +376,12 @@ export function DateTimePicker({
   useEffect(() => {
     const owner = inputRef.current?.form;
     const reset = () => {
-      setEntry(getInitialEntry(initialValue, showSeconds));
+      setEntry(getInitialEntry(initialValue, showSeconds, currentLocale, resolvedHourCycle));
       setOpen(false);
     };
     owner?.addEventListener("reset", reset);
     return () => owner?.removeEventListener("reset", reset);
-  }, [form, initialValue, showSeconds]);
+  }, [form, initialValue, showSeconds, currentLocale, resolvedHourCycle]);
 
   function update(next: Entry) {
     setEntry(next);
@@ -236,7 +393,11 @@ export function DateTimePicker({
   }
 
   function commitDateTime(date: string, time: string) {
-    update({ value: `${date}T${time}`, text: `${date} ${time}` });
+    const nextDt = createDateTime(date, time);
+    update({
+      value: nextDt.iso,
+      text: formatLocalizedDateTime(nextDt, currentLocale, showSeconds, resolvedHourCycle),
+    });
   }
 
   function hourForMinute(minute: string) {
@@ -258,7 +419,6 @@ export function DateTimePicker({
   }
 
   function selectDate(date: string) {
-    // 切换日期时保留已选时间，并将边界日的时间限制在允许范围内。
     const time = parsed?.time ?? (showSeconds ? "00:00:00" : "00:00");
     commitDateTime(date, clampTime(time, getDayBounds(date, minBound, maxBound)));
   }
@@ -287,7 +447,7 @@ export function DateTimePicker({
   }
 
   function selectNow() {
-    const current = getCurrentDateTime(showSeconds);
+    const current = getCurrentDateTime(showSeconds, timeZone);
     if (!isWithinBounds(current, minBound, maxBound)) return;
     commitDateTime(current.date, current.time);
     setOpen(false);
@@ -295,19 +455,34 @@ export function DateTimePicker({
 
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) {
-      setNowSnapshot(getCurrentDateTime(showSeconds));
+      setNowSnapshot(getCurrentDateTime(showSeconds, timeZone));
     }
     setOpen(nextOpen);
   }
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <InputGroup className={cn(showSeconds ? "min-w-52" : "min-w-44", className)}>
+      <InputGroup className={cn(showSeconds ? "min-w-56" : "min-w-48", className)}>
         <InputGroupInput
           {...props}
           ref={inputRef}
           form={form}
           value={entry.text}
+          onBlur={() => {
+            setEditing(false);
+            if (parsed) {
+              const formatted = formatLocalizedDateTime(
+                parsed,
+                currentLocale,
+                showSeconds,
+                resolvedHourCycle,
+              );
+              if (formatted !== entry.text) {
+                setEntry({ value: parsed.iso, text: formatted });
+              }
+            }
+          }}
+          onFocus={() => setEditing(true)}
           onValueChange={commitText}
           placeholder={placeholder}
           autoComplete="off"
@@ -329,7 +504,6 @@ export function DateTimePicker({
           <input type="hidden" name={name} form={form} value={entry.value} disabled={disabled} />
         )}
       </InputGroup>
-      {/* Portal 内的点击仍沿 React 组件树冒泡，弹层在附加区外保留选项焦点。 */}
       <PopoverContent
         align="end"
         className="w-auto gap-0 overflow-hidden p-0"
@@ -353,14 +527,15 @@ export function DateTimePicker({
           />
           <div
             className={cn(
-              "grid divide-x divide-border border-t border-border sm:border-t-0 sm:border-l",
-              showSeconds ? "grid-cols-3 sm:w-44" : "grid-cols-2 sm:w-32",
+              "grid divide-x divide-border border-t border-border sm:border-s sm:border-t-0",
+              showSeconds ? "grid-cols-3 sm:w-48" : "grid-cols-2 sm:w-36",
             )}
           >
             <TimeColumn
               label={text.hours}
               value={activeHour}
               options={hours}
+              formatOption={(hour) => formatHourOption(hour, currentLocale, resolvedHourCycle)}
               disabled={interactionDisabled}
               isDisabled={(hour) => !intersects(hourInterval(hour, showSeconds), bounds)}
               onSelect={selectHour}
@@ -395,6 +570,14 @@ export function DateTimePicker({
           >
             {text.clear}
           </Button>
+          {timeZone ? (
+            <span
+              className="truncate font-mono text-[11px] text-muted-foreground"
+              data-slot="datetime-timezone"
+            >
+              {timeZone}
+            </span>
+          ) : null}
           <Button
             type="button"
             variant="ghost"
@@ -417,6 +600,7 @@ function TimeColumn({
   label,
   value,
   options,
+  formatOption,
   disabled,
   isDisabled,
   onSelect,
@@ -424,6 +608,7 @@ function TimeColumn({
   label: string;
   value: string | undefined;
   options: string[];
+  formatOption?: (option: string) => string;
   disabled?: boolean;
   isDisabled: (option: string) => boolean;
   onSelect: (option: string) => void;
@@ -433,7 +618,6 @@ function TimeColumn({
       <div className="border-b border-border px-2 py-1.5 text-center text-xs font-medium text-muted-foreground select-none">
         {label}
       </div>
-      {/* 列表与 ScrollArea 共用视口，键盘焦点和选中项由 Listbox 滚动到可见位置。 */}
       <ScrollArea
         className="h-44 sm:h-60"
         viewportRender={
@@ -455,9 +639,9 @@ function TimeColumn({
             key={option}
             value={option}
             disabled={isDisabled(option)}
-            className="flex h-7 shrink-0 items-center justify-center rounded-md text-sm tabular-nums select-none not-aria-selected:hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:focus-visible:outline-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-35"
+            className="flex h-7 shrink-0 items-center justify-center rounded-md px-1 text-xs tabular-nums select-none not-aria-selected:hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:focus-visible:outline-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-35"
           >
-            {option}
+            {formatOption ? formatOption(option) : option}
           </ListboxItem>
         ))}
       </ScrollArea>

@@ -25,7 +25,7 @@ import {
   type FileRejection,
 } from "@workspace/ui/components/file-input";
 import { Progress, ProgressValue } from "@workspace/ui/components/progress";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { formatApiErrorMessage } from "../lib/api-error";
@@ -103,6 +103,17 @@ function selection(items: Entry[]): AttachmentValue {
   return value;
 }
 
+function initialEntries(saved: AttachmentOptions["saved"]): Entry[] {
+  return (
+    saved?.files.map((file) => ({
+      id: `saved-${file.id}`,
+      status: "saved" as const,
+      file,
+      access: saved,
+    })) ?? []
+  );
+}
+
 export function useAttachmentField(options: AttachmentOptions) {
   return useFileQueue(options);
 }
@@ -129,16 +140,10 @@ function useFileQueue(
   const translateValidation = useTranslations();
   // A background refresh must not overwrite the selection in an open edit dialog.
   const [saved] = useState(initial);
+  const initialSelection = useMemo(() => selection(initialEntries(saved)), [saved]);
   // 已保存文件和上传队列共享同一个顺序。确认仅更新对应项，不按响应顺序追加。
-  const [items, setItems] = useState<Entry[]>(
-    () =>
-      saved?.files.map((file) => ({
-        id: `saved-${file.id}`,
-        status: "saved" as const,
-        file,
-        access: saved,
-      })) ?? [],
-  );
+  const [items, setItems] = useState<Entry[]>(() => initialEntries(saved));
+  const [resetCount, setResetCount] = useState(0);
   const retainedIds = new Set(
     items.flatMap((item) =>
       item.status === "saved" || item.status === "picked" ? [item.file.id] : [],
@@ -154,6 +159,11 @@ function useFileQueue(
   // selection counts, even when the confirmation arrives after a removal.
   const live = useRef(items);
   const mounted = useRef(true);
+  const onValueChangeRef = useRef(onValueChange);
+  const listeners = useRef(new Set<(value: AttachmentValue) => void>());
+  useEffect(() => {
+    onValueChangeRef.current = onValueChange;
+  }, [onValueChange]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -161,11 +171,50 @@ function useFileQueue(
     };
   }, []);
 
+  const notify = useCallback((nextValue: AttachmentValue) => {
+    onValueChangeRef.current?.(nextValue);
+    for (const listener of listeners.current) {
+      listener(nextValue);
+    }
+  }, []);
+
+  const subscribe = useCallback((listener: (value: AttachmentValue) => void) => {
+    listeners.current.add(listener);
+    return () => {
+      listeners.current.delete(listener);
+    };
+  }, []);
+
   function update(next: Entry[]) {
     live.current = next;
     setItems(next);
-    onValueChange?.(selection(next));
+    notify(selection(next));
   }
+
+  const reset = useCallback(
+    (options?: { silent?: boolean }) => {
+      const next = initialEntries(saved);
+      live.current = next;
+      setItems(next);
+      setResetCount((count) => count + 1);
+      if (!options?.silent) {
+        notify(selection(next));
+      }
+    },
+    [notify, saved],
+  );
+
+  const clear = useCallback(
+    (options?: { silent?: boolean }) => {
+      live.current = [];
+      setItems([]);
+      setResetCount((count) => count + 1);
+      if (!options?.silent) {
+        notify([]);
+      }
+    },
+    [notify],
+  );
 
   function select(files: File[]) {
     // FileInput 只发布校验通过的选择。单文件替换时保留原件，直到保存或撤销。
@@ -341,6 +390,12 @@ function useFileQueue(
     maxFiles,
     extensions,
     sizeLimit,
+    value: selection(items),
+    initialValue: initialSelection,
+    resetCount,
+    subscribe,
+    reset,
+    clear,
     validate,
     select,
     pick,
@@ -389,14 +444,29 @@ export function AttachmentField<TKey extends QueryKey>({
   field,
   disabled,
   queryCandidates,
+  id,
+  "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
 }: {
   field: ReturnType<typeof useAttachmentField>;
   disabled?: boolean;
   queryCandidates?: FilePickerQuery<TKey>;
+  id?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }) {
   const t = useTranslations("transfer");
   const { formatBytes } = useAdminFormat();
-  const [rejected, setRejected] = useState<FileRejection[]>([]);
+  const [rejectionState, setRejectionState] = useState<{
+    resetCount: number;
+    items: FileRejection[];
+  }>({ resetCount: field.resetCount, items: [] });
+  const rejected = rejectionState.resetCount === field.resetCount ? rejectionState.items : [];
+  const setRejected = (items: FileRejection[]) =>
+    setRejectionState({ resetCount: field.resetCount, items });
+  const triggerTextId = useId();
   const size = formatBytes(field.sizeLimit);
   const formats = field.extensions.join(", ");
   function rejectionMessage(reason: string) {
@@ -423,7 +493,10 @@ export function AttachmentField<TKey extends QueryKey>({
     <div className="min-w-0 space-y-2">
       <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
         <FileInput
-          aria-label={t("chooseFiles")}
+          aria-describedby={ariaDescribedBy}
+          aria-invalid={ariaInvalid}
+          aria-label={ariaLabelledBy ? undefined : t("chooseFiles")}
+          aria-labelledby={ariaLabelledBy}
           announcement={() => null}
           disabled={disabled}
           accept={field.extensions.join(",")}
@@ -442,8 +515,14 @@ export function AttachmentField<TKey extends QueryKey>({
             <HugeiconsIcon aria-hidden="true" icon={CloudUploadIcon} size={32} />
             <div>
               {t("dropFiles")}{" "}
-              <FileInputTrigger className="h-auto border-0 bg-transparent p-0 font-medium underline underline-offset-4 shadow-none">
-                {t("chooseFiles")}
+              <FileInputTrigger
+                aria-describedby={ariaDescribedBy}
+                aria-invalid={ariaInvalid}
+                aria-labelledby={ariaLabelledBy ? `${ariaLabelledBy} ${triggerTextId}` : undefined}
+                className="h-auto border-0 bg-transparent p-0 font-medium underline underline-offset-4 shadow-none"
+                id={id}
+              >
+                <span id={triggerTextId}>{t("chooseFiles")}</span>
               </FileInputTrigger>
             </div>
             <p className="text-xs text-muted-foreground">
@@ -529,7 +608,7 @@ export function AttachmentField<TKey extends QueryKey>({
                   </p>
                 )}
               </div>
-              <div className="ml-auto flex items-center gap-1">
+              <div className="ms-auto flex items-center gap-1">
                 {!standalone && index !== -1 && field.sortable.length > 1 && (
                   <>
                     <Button

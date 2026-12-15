@@ -97,7 +97,7 @@ export function HeaderNoticeBell() {
             ) : (
               items.map((item) => (
                 <button
-                  className="w-full rounded-lg border border-border/70 p-3 text-left transition-colors hover:bg-muted/50"
+                  className="w-full rounded-lg border border-border/70 p-3 text-start transition-colors hover:bg-muted/50"
                   key={item.id}
                   onClick={() => setPublication(item)}
                   onFocus={preloadNoticePreview}

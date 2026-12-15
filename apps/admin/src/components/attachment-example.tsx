@@ -188,7 +188,7 @@ function RecordDialog({
           {(field) => (
             <field.Text
               label={t("recordNo")}
-              placeholder="HT-2026-0186"
+              placeholder={t("recordNoExample")}
               required={!record}
               disabled={!!record || submitting}
             />
@@ -284,7 +284,7 @@ function RecordLookup({ recordNo, onOpen }: AttachmentExampleProps) {
             <field.Text
               fieldClassName="min-w-0 flex-1"
               label={t("lookup")}
-              placeholder="HT-2026-0186"
+              placeholder={t("recordNoExample")}
               required
             />
           )}

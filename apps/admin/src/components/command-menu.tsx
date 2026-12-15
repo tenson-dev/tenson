@@ -4,9 +4,11 @@ import {
   CornerDownLeftIcon,
   Search01Icon,
   SearchRemoveIcon,
+  User02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "@tanstack/react-router";
+import { usePreference } from "@ui-sdk/react/preferences";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import { Button } from "@workspace/ui/components/button";
@@ -25,8 +27,11 @@ import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { type AdminMessages, loadAdminMessages } from "../i18n/messages";
+import { ADMIN_LOCALE_OPTIONS, type AdminMessages, loadAdminMessages } from "../i18n/messages";
+import { useAdminPreferences } from "../i18n/preferences-provider";
 import { useAuthz } from "../lib/authz";
+import { useAdminColorScheme } from "../lib/color-scheme";
+import { useCommandEntitySearch } from "../lib/command-entity-search";
 import {
   type AdminMenuItem,
   type AdminRoutePath,
@@ -70,30 +75,123 @@ function CommandMenuHints() {
   );
 }
 
-export function CommandMenu({ menuTree }: { menuTree: readonly AdminMenuItem[] }) {
+function QuickActions({
+  onDone,
+  onSignOut,
+  signingOut,
+}: {
+  onDone: () => void;
+  onSignOut: () => Promise<void>;
+  signingOut: boolean;
+}) {
+  const t = useTranslations();
+  const colorScheme = useAdminColorScheme();
+  const { resolved } = usePreference(colorScheme);
+  const { locale, pending, savePreferences } = useAdminPreferences();
+  const nextScheme = resolved === "dark" ? "light" : "dark";
+  const itemClass = "h-11 cursor-pointer gap-3 data-highlighted:bg-primary/10 sm:h-10";
+
+  return (
+    <CommandGroup className="px-2 py-1" heading={t("shell.commandActions")}>
+      <CommandItem
+        className={itemClass}
+        keywords={[t("shell.appearance")]}
+        label={t("shell.commandTheme", { theme: t(`shell.${nextScheme}`) })}
+        onSelect={() => {
+          colorScheme.set(nextScheme);
+          onDone();
+        }}
+        value="action-theme"
+      >
+        {t("shell.commandTheme", { theme: t(`shell.${nextScheme}`) })}
+      </CommandItem>
+      {ADMIN_LOCALE_OPTIONS.filter((option) => option.value !== locale).map((option) => {
+        const label = t("shell.commandLocale", { language: option.label });
+        return (
+          <CommandItem
+            className={itemClass}
+            disabled={pending}
+            key={option.value}
+            keywords={[t("preferences.language"), option.value]}
+            label={label}
+            onSelect={() => {
+              onDone();
+              void savePreferences({ locale: option.value }, true);
+            }}
+            value={`action-locale-${option.value}`}
+          >
+            {label}
+          </CommandItem>
+        );
+      })}
+      <CommandItem
+        className={itemClass}
+        disabled={signingOut}
+        label={t("shell.signOut")}
+        onSelect={() => {
+          onDone();
+          void onSignOut();
+        }}
+        value="action-sign-out"
+      >
+        {t("shell.signOut")}
+      </CommandItem>
+    </CommandGroup>
+  );
+}
+
+export function CommandMenu({
+  menuTree,
+  onSignOut,
+  signingOut,
+}: {
+  menuTree: readonly AdminMenuItem[];
+  onSignOut: () => Promise<void>;
+  signingOut: boolean;
+}) {
   const t = useTranslations("shell");
   const authz = useAuthz();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const [searchCatalogs, setSearchCatalogs] = useState<AdminMessages[]>([]);
   const shortcutHint = useShortcutHint("mod+k");
+  const entities = useCommandEntitySearch(query, open);
 
   const rootGroup = t("quickNavigation");
+  const accountLabel = t("account");
   const items = useMemo(
-    () => flattenAuthorizedMenus(menuTree, authz, rootGroup),
-    [authz, menuTree, rootGroup],
+    () => [
+      ...flattenAuthorizedMenus(menuTree, authz, rootGroup),
+      {
+        id: "account",
+        to: "/account" as const,
+        label: accountLabel,
+        group: rootGroup,
+        icon: User02Icon,
+        keywords: [],
+      },
+    ],
+    [accountLabel, authz, menuTree, rootGroup],
   );
   const searchTerms = useMemo(
     () =>
       collectMenuSearchTerms([
         ...items,
-        ...searchCatalogs.flatMap((messages) =>
-          flattenAuthorizedMenus(
+        ...searchCatalogs.flatMap((messages) => [
+          ...flattenAuthorizedMenus(
             buildAdminMenuTree(messages),
             authz,
             messages.shell.quickNavigation,
           ),
-        ),
+          {
+            id: "account",
+            to: "/account" as const,
+            label: messages.shell.account,
+            group: messages.shell.quickNavigation,
+            keywords: [],
+          },
+        ]),
       ]),
     [authz, items, searchCatalogs],
   );
@@ -117,13 +215,18 @@ export function CommandMenu({ menuTree }: { menuTree: readonly AdminMenuItem[] }
     [items],
   );
 
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    if (!next) setQuery("");
+  };
+
   useShortcut("mod+k", (event) => {
     event.preventDefault();
-    setOpen((prev) => !prev);
+    changeOpen(!open);
   });
 
   const handleSelect = (to: AdminRoutePath) => {
-    setOpen(false);
+    changeOpen(false);
     void router.navigate({ to });
   };
 
@@ -155,12 +258,12 @@ export function CommandMenu({ menuTree }: { menuTree: readonly AdminMenuItem[] }
       <CommandDialog
         className="top-4 w-lg sm:top-[clamp(1rem,50dvh-17rem,20dvh)] sm:max-w-lg"
         description={t("commandDescription")}
-        onOpenChange={setOpen}
+        onOpenChange={changeOpen}
         open={open}
         showCloseButton
         title={t("commandTitle")}
       >
-        <Command className="group/palette h-auto p-0">
+        <Command className="group/palette h-auto p-0" onQueryChange={setQuery}>
           <div className="h-16 content-center border-b pr-14 pl-1 *:pt-0 **:data-[slot=input-group]:bg-transparent [&_svg]:size-5 [&_svg]:opacity-100">
             <CommandInput
               className="min-w-0 text-base placeholder:text-muted-foreground"
@@ -202,15 +305,47 @@ export function CommandMenu({ menuTree }: { menuTree: readonly AdminMenuItem[] }
                 ))}
               </CommandGroup>
             ))}
+            <QuickActions
+              onDone={() => changeOpen(false)}
+              onSignOut={onSignOut}
+              signingOut={signingOut}
+            />
+            {entities.groups
+              .filter(({ items }) => items.length > 0)
+              .map((group) => (
+                <CommandGroup className="px-2 py-1" heading={group.title} key={group.id}>
+                  {group.items.map((item) => (
+                    <CommandItem
+                      className="h-11 cursor-pointer gap-3 data-highlighted:bg-primary/10 sm:h-10"
+                      key={item.id}
+                      keywords={[query.trim()]}
+                      label={item.label}
+                      onSelect={() => {
+                        changeOpen(false);
+                        void router.navigate({ to: group.to, search: { keyword: item.keyword } });
+                      }}
+                      value={`entity-${group.id}-${item.id}`}
+                    >
+                      <span className="truncate">{item.label}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ))}
           </ScrollArea>
-          <CommandEmpty className="flex flex-col items-center gap-3 py-10">
+          <CommandEmpty className="flex flex-col items-center gap-3 py-10 empty:p-0">
             <HugeiconsIcon
               aria-hidden
               className="size-7"
               icon={SearchRemoveIcon}
               strokeWidth={1.5}
             />
-            {t("commandEmpty")}
+            {t(
+              entities.pending
+                ? "commandSearching"
+                : entities.failed
+                  ? "commandSearchFailed"
+                  : "commandEmpty",
+            )}
           </CommandEmpty>
           <CommandMenuHints />
         </Command>

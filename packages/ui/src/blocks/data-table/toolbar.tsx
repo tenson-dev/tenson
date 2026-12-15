@@ -347,7 +347,8 @@ export const DataTableFacetedFilter = ({
   showCounts = true,
   title,
 }: DataTableFacetedFilterProps) => {
-  const { labels, table } = useDataTable();
+  const { labels, locale, table } = useDataTable();
+  const numberFormat = new Intl.NumberFormat(locale);
   const [open, setOpen] = useState(false);
   const column = table.getColumn(columnId);
 
@@ -364,7 +365,9 @@ export const DataTableFacetedFilter = ({
   );
   const selectedLabel = singleSelection
     ? (options.find((option) => option.value === selectedValue)?.label ?? selectedValue)
-    : selectedValues.size || undefined;
+    : selectedValues.size > 0
+      ? numberFormat.format(selectedValues.size)
+      : undefined;
   const { entries: groupedOptions, hasGroups } = groupFacetedOptions(options);
   const useSearchPopover = searchable ?? options.length >= FACETED_FILTER_SEARCH_THRESHOLD;
 
@@ -399,7 +402,7 @@ export const DataTableFacetedFilter = ({
       />
       <span>{title}</span>
       {selectedLabel ? (
-        <span className="ml-0.5 max-w-40 truncate rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] leading-none font-medium text-secondary-foreground tabular-nums">
+        <span className="ms-0.5 max-w-40 truncate rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] leading-none font-medium text-secondary-foreground tabular-nums">
           {selectedLabel}
         </span>
       ) : null}
@@ -432,7 +435,9 @@ export const DataTableFacetedFilter = ({
           {option.icon}
           <span className="flex-1 truncate">{option.label}</span>
           {count !== undefined ? (
-            <span className="pl-2 text-xs text-muted-foreground tabular-nums">{count}</span>
+            <span className="ps-2 text-xs text-muted-foreground tabular-nums">
+              {numberFormat.format(count)}
+            </span>
           ) : null}
         </CommandItem>
       );
@@ -490,7 +495,9 @@ export const DataTableFacetedFilter = ({
         {option.icon}
         <span className="flex-1 truncate">{option.label}</span>
         {count !== undefined ? (
-          <span className="ml-auto pl-2 text-xs text-muted-foreground tabular-nums">{count}</span>
+          <span className="ms-auto ps-2 text-xs text-muted-foreground tabular-nums">
+            {numberFormat.format(count)}
+          </span>
         ) : null}
       </>
     );

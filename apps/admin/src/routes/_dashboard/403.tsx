@@ -5,6 +5,7 @@ import { useTranslations } from "use-intl";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 
 export const Route = createFileRoute("/_dashboard/403")({
+  staticData: { breadcrumb: "shell.forbiddenTitle" },
   head: ({ match }) => ({
     meta: [{ title: getAdminDocumentTitle(match.context, "shell.forbiddenTitle") }],
   }),

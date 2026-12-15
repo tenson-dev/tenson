@@ -3,6 +3,7 @@ import { redirect } from "@tanstack/react-router";
 import { hasPermissions, type PermissionCheckMode, type PermissionCode } from "@workspace/shared";
 import * as React from "react";
 
+import { ApiHttpError } from "./api-error";
 import {
   adminAuth,
   type AuthzMe,
@@ -36,19 +37,12 @@ const AuthzReactContext = React.createContext<AuthzMe | null>(null);
 
 export function AuthzProvider({
   initialAuthz,
-  onUnauthenticated,
   children,
 }: {
   initialAuthz: AuthzMe;
-  onUnauthenticated?: () => void;
   children: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const onUnauthenticatedRef = React.useRef(onUnauthenticated);
-
-  React.useEffect(() => {
-    onUnauthenticatedRef.current = onUnauthenticated;
-  }, [onUnauthenticated]);
 
   React.useEffect(() => {
     queryClient.setQueryData(authzQueryKey(initialAuthz.userId), initialAuthz);
@@ -61,13 +55,10 @@ export function AuthzProvider({
       if (result.status === "ok") {
         return result.data;
       }
-      if (result.status === "unauthenticated") {
-        onUnauthenticatedRef.current?.();
-        throw new Error("Session expired or unauthorized");
-      }
       // Throw on transient network/5xx failures so TanStack Query retains the latest
       // cached query.data rather than reverting to an older initialAuthz closure.
-      throw new Error("Failed to refresh Authorization Snapshot");
+      if (result.status === "error") throw new ApiHttpError(result.statusCode, result.requestId);
+      throw new ApiHttpError(result.status === "unauthenticated" ? 401 : 403, null);
     },
     initialData: initialAuthz,
     retry: false,

@@ -234,7 +234,7 @@ export function SettingsGroupForm({
 
   return (
     <form.AppForm>
-      <form.Form className="max-w-2xl space-y-5" blocked={!canUpdate || pending}>
+      <form.Form className="max-w-2xl space-y-5" blocked={!canUpdate || pending} protectUnsaved>
         <div className="divide-y rounded-xl border bg-card">
           {fields.map(({ definition, item }, index) => (
             <div key={item.key} className="space-y-2 p-4 sm:p-5">
@@ -298,7 +298,9 @@ export function SettingsGroupForm({
                         definition={definition}
                         disabled={!canUpdate || pending}
                         item={item}
-                        onChange={field.handleChange}
+                        onChange={(value) =>
+                          field.handleChange(hasSettingDraft(item, value) ? value : undefined)
+                        }
                         value={field.state.value}
                       />
                     )}

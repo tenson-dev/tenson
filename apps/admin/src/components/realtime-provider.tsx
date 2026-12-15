@@ -130,7 +130,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
   const handleBackToLogin = async () => {
     setRevoked(null);
     queryClient.clear();
-    await router.navigate({ to: "/login", replace: true });
+    await router.navigate({ to: "/login", search: {}, replace: true, ignoreBlocker: true });
   };
 
   return (

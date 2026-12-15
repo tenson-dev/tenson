@@ -12,6 +12,8 @@ import { useUiLocale } from "@workspace/ui/lib/locale";
 import { cn } from "@workspace/ui/lib/utils";
 import type { ReactNode } from "react";
 
+import { useUnsavedChanges } from "./unsaved-changes";
+
 export interface FormDialogProps extends UiLabelProps<"form"> {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -19,6 +21,7 @@ export interface FormDialogProps extends UiLabelProps<"form"> {
   description?: ReactNode;
   contentClassName?: string;
   pending?: boolean;
+  isDirty?: () => boolean;
   submitLabel: string;
   submitPendingLabel?: string;
   submitDisabled?: boolean;
@@ -38,6 +41,7 @@ export function FormDialog({
   description,
   contentClassName,
   pending = false,
+  isDirty = () => false,
   submitLabel,
   submitPendingLabel,
   submitDisabled = false,
@@ -49,14 +53,14 @@ export function FormDialog({
 }: FormDialogProps) {
   const currentLocale = useUiLocale(locale);
   const text = useUiLabels("form", { locale: currentLocale, labels });
+  useUnsavedChanges(() => open && isDirty());
+  const changeOpen = (nextOpen: boolean) => {
+    if (!nextOpen && (pending || (isDirty() && !window.confirm(text.discardChanges)))) return;
+    onOpenChange(nextOpen);
+  };
+
   return (
-    <Dialog
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen && pending) return;
-        onOpenChange(nextOpen);
-      }}
-      open={open}
-    >
+    <Dialog onOpenChange={changeOpen} open={open}>
       <DialogContent
         locale={currentLocale}
         className={cn("flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-lg", contentClassName)}
@@ -82,7 +86,7 @@ export function FormDialog({
           <DialogFooter className="shrink-0 pt-4">
             <Button
               disabled={pending}
-              onClick={() => onOpenChange(false)}
+              onClick={() => changeOpen(false)}
               size="sm"
               type="button"
               variant="outline"

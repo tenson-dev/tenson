@@ -59,7 +59,7 @@ export function PreferencesPanel() {
 
   return (
     <form.AppForm>
-      <form.Form className="max-w-lg space-y-5" blocked={pending}>
+      <form.Form className="max-w-lg space-y-5" blocked={pending} protectUnsaved>
         <form.AppField name="locale">
           {(field) => (
             <field.Select
@@ -68,6 +68,7 @@ export function PreferencesPanel() {
               disabled={pending}
               fieldClassName="gap-3"
               items={LOCALE_ITEMS}
+              onValueChange={(value) => field.handleChange(value === locale ? undefined : value)}
               value={field.state.value ?? locale}
             />
           )}

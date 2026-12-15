@@ -182,6 +182,8 @@ export default {
   jobLogTrigger: "Trigger: ",
   jobName: "Job name",
   jobNameExample: "e.g. System health check",
+  jobGroupExample: "e.g. default",
+  cronExpressionExample: "e.g. */5 * * * *",
   jobNotes: "Notes",
   jobNotesPlaceholder: "Add the job's purpose or operational notes.",
   jobPayloadJson: "JSON payload (optional)",

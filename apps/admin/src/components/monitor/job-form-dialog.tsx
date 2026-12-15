@@ -148,7 +148,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                 disabled={identityLocked}
                 id="job-group"
                 maxLength={50}
-                placeholder="default"
+                placeholder={t("jobGroupExample")}
               />
             )}
           </form.AppField>
@@ -189,7 +189,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
               }
               className="font-mono text-xs"
               maxLength={100}
-              placeholder="*/5 * * * *"
+              placeholder={t("cronExpressionExample")}
               required
             >
               <div className="flex flex-wrap gap-1.5">
@@ -229,7 +229,8 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
 
         <form.AppField name="payloadText">
           {(field) => (
-            <field.Textarea
+            <field.JsonEditor
+              expectObject
               id="job-payload"
               label={t("jobPayloadJson")}
               labelClassName="text-xs"
@@ -245,8 +246,8 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                   </Button>
                 ) : undefined
               }
-              className="min-h-24 p-2.5 font-mono text-xs"
               placeholder={selectedHandler?.payloadHint ?? "{}"}
+              rows={5}
             />
           )}
         </form.AppField>

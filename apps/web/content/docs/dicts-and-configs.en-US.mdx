@@ -38,6 +38,7 @@ import { DictSelect, DictTag } from "@/components/dict-tag";
 `/system/settings` requires `system:setting:read` to view and `system:setting:update` to save or reset. These Permissions are independent.
 
 - General settings control the site name on sign-in pages, navigation, browser titles and reset emails, plus the global Locale and Time Zone.
+- Branding controls the site logo, browser tab icon, sign-in subtitle and background, footer copyright, primary color and corner radius. Image URLs can use HTTPS or a path on the same site starting with `/`. The sign-in page and dashboard render the saved branding on first load.
 - The minimum password length applies immediately to creation, imports, password changes and resets. Existing passwords still work.
 - Retention covers exports and three log types. Job payloads take priority. Zero keeps logs indefinitely.
 

@@ -5,6 +5,31 @@ import type { RegionalPresentation } from "../i18n/regional-preferences-controll
 
 const validationSeparators = { "zh-CN": "；", "en-US": "; ", "ja-JP": "。" } as const;
 
+export class ApiHttpError extends Error {
+  readonly requestId: string | null;
+
+  constructor(
+    readonly statusCode: number,
+    requestId: string | null,
+    readonly body?: unknown,
+  ) {
+    const error = errorResponseSchema.safeParse(body).data;
+    super(error?.message ?? `Failed to load the Admin Session or data (HTTP ${statusCode})`);
+    this.name = "ApiHttpError";
+    // Query consumers use the OpenAPI ErrorResponse fields to select recovery actions.
+    Object.assign(this, error);
+    this.requestId = error?.requestId ?? requestId;
+  }
+
+  static fromPayload(response: Response, body: unknown) {
+    return new ApiHttpError(response.status, response.headers.get("x-request-id"), body);
+  }
+
+  static async fromResponse(response: Response) {
+    return ApiHttpError.fromPayload(response, await response.json().catch(() => undefined));
+  }
+}
+
 function readMessage(
   error: unknown,
   translate: RegionalPresentation["translate"],
@@ -29,6 +54,10 @@ export function formatApiErrorMessage(
   { locale, translate } = getBrowserPresentation(),
 ): string {
   if (error instanceof TypeError) return translate("shell.networkError");
+  if (error instanceof ApiHttpError) {
+    if (error.statusCode === 403) fallback = translate("shell.forbiddenTitle");
+    error = error.body;
+  }
 
   if (error && typeof error === "object" && "details" in error && Array.isArray(error.details)) {
     const messages = new Set(

@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createApiClient } from "@workspace/api-client";
+import type { createApiClient } from "@workspace/api-client";
 import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useRef, useState } from "react";
 
-import { getBrowserApiHeaders, getBrowserPresentation } from "../i18n/browser-regional-preferences";
+import { getBrowserPresentation } from "../i18n/browser-regional-preferences";
+import { createAdminApiClient } from "./api";
 import { formatApiErrorMessage } from "./api-error";
 import { type AppQueryKey, invalidateQueryScope } from "./query-keys";
 import { useIsMounted } from "./use-is-mounted";
@@ -126,9 +127,8 @@ export function createIdempotentApiClient(
   baseFetch: typeof fetch = (...args) => globalThis.fetch(...args),
   options?: { baseUrl?: string },
 ): ApiFetchClient {
-  const { fetchClient } = createApiClient({
+  const { fetchClient } = createAdminApiClient({
     fetch: baseFetch,
-    getHeaders: getBrowserApiHeaders,
     ...(options?.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
   });
 
@@ -178,7 +178,12 @@ export async function executeApiAction<TData = unknown>(
       result.response.status === 409 &&
       result.response.headers?.get("Idempotency-In-Flight") === "true";
     idempotencyTracker.onOutcome({ ok: false, status: result.response.status, inFlight });
-    notifyError(formatApiErrorMessage(result.error, options.fallbackError));
+    const presentation = getBrowserPresentation();
+    const fallback =
+      result.response.status === 403
+        ? presentation.translate("shell.forbiddenTitle")
+        : options.fallbackError;
+    notifyError(formatApiErrorMessage(result.error, fallback, presentation));
     return { ok: false };
   }
 

@@ -7,6 +7,7 @@ import {
 } from "@workspace/shared";
 
 import { apiFetchClient } from "./api";
+import { ApiHttpError } from "./api-error";
 import {
   INVALIDATE_SCOPES,
   restartQueryScope,
@@ -29,7 +30,7 @@ export function noticeInboxDetailOptions({ id, publicationNumber }: NoticePublic
         signal,
       });
       if (response.status === 404) return null;
-      if (error) throw error;
+      if (!data) throw ApiHttpError.fromPayload(response, error);
       // A stale inbox row may be opened after republication but before the event reaches this tab.
       return data.publicationNumber === publicationNumber ? data : null;
     },

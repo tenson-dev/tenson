@@ -7,6 +7,7 @@ import {
   Outlet,
   redirect,
   useLocation,
+  useMatches,
   useRouter,
 } from "@tanstack/react-router";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
@@ -41,14 +42,16 @@ import { cn } from "@workspace/ui/lib/utils";
 import { Fragment, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 
+import { BrandMark } from "../../components/brand-mark";
 import { CommandMenu } from "../../components/command-menu";
 import { HeaderExportCenter } from "../../components/header-export-center";
 import { HeaderNoticeBell } from "../../components/header-notice-bell";
 import { RealtimeProvider } from "../../components/realtime-provider";
+import { useConfirmLeave } from "../../components/unsaved-changes";
 import { UserMenu } from "../../components/user-menu";
 import { useAdminPreferences } from "../../i18n/preferences-provider";
 import { useApiAction } from "../../lib/api-action";
-import { evaluateProtectedRoute } from "../../lib/auth-bootstrap";
+import { evaluateProtectedRoute, rejectFailedBootstrap } from "../../lib/auth-bootstrap";
 import { AuthzProvider, useAuthz } from "../../lib/authz";
 import {
   type AdminMenuItem,
@@ -93,15 +96,9 @@ function writeSidebarCollapsed(next: boolean): void {
   }
 }
 
-function getSiteMonogram(siteName: string): string {
-  const trimmed = siteName.trim();
-  if (!trimmed) return "A";
-  const [firstChar] = Array.from(trimmed);
-  return (firstChar ?? "A").toUpperCase();
-}
-
 export const Route = createFileRoute("/_dashboard")({
   beforeLoad: ({ context, location }) => {
+    rejectFailedBootstrap(context.bootstrap);
     const decision = evaluateProtectedRoute(context.bootstrap, location.href);
     if (!decision.allowed) {
       throw redirect({
@@ -119,18 +116,9 @@ export const Route = createFileRoute("/_dashboard")({
 });
 
 function DashboardLayoutWrapper() {
-  const { authz } = Route.useRouteContext();
-  const router = useRouter();
-  const queryClient = useQueryClient();
-
+  const { authz, session } = Route.useRouteContext();
   return (
-    <AuthzProvider
-      initialAuthz={authz}
-      onUnauthenticated={() => {
-        queryClient.clear();
-        void router.invalidate();
-      }}
-    >
+    <AuthzProvider key={session.sessionId} initialAuthz={authz}>
       <DashboardShell />
     </AuthzProvider>
   );
@@ -226,17 +214,13 @@ function SidebarNav({
 }
 
 function HeaderBreadcrumb({ menuTree }: { menuTree: readonly AdminMenuItem[] }) {
-  const t = useTranslations("shell");
+  const t = useTranslations();
   const pathname = useLocation({ select: (location) => location.pathname });
+  const matches = useMatches();
 
   const breadcrumbs = useMemo(
-    () =>
-      resolveAdminBreadcrumbs(pathname, menuTree, {
-        dashboard: t("dashboard"),
-        account: t("account"),
-        forbidden: t("forbiddenTitle"),
-      }),
-    [menuTree, pathname, t],
+    () => resolveAdminBreadcrumbs(pathname, menuTree, matches, t),
+    [matches, menuTree, pathname, t],
   );
 
   return (
@@ -266,13 +250,20 @@ function HeaderBreadcrumb({ menuTree }: { menuTree: readonly AdminMenuItem[] }) 
   );
 }
 
-function MobileNavigation({ items }: { items: readonly AdminMenuItem[] }) {
+function MobileNavigation({
+  items,
+  siteName,
+  logoUrl,
+}: {
+  items: readonly AdminMenuItem[];
+  siteName: string;
+  logoUrl: string;
+}) {
   const t = useTranslations("shell");
-  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
 
   return (
-    <Sheet onOpenChange={setOpen} open={isMobile && open}>
+    <Sheet onOpenChange={setOpen} open={open}>
       <SheetTrigger
         render={
           <Button aria-label={t("openNav")} className="md:hidden" size="icon-sm" variant="ghost" />
@@ -281,8 +272,9 @@ function MobileNavigation({ items }: { items: readonly AdminMenuItem[] }) {
         <HugeiconsIcon aria-hidden className="size-4" icon={Menu01Icon} strokeWidth={2} />
       </SheetTrigger>
       <SheetContent side="left">
-        <SheetHeader className="h-14 shrink-0 justify-center border-b px-4 py-0">
-          <SheetTitle>{t("navTitle")}</SheetTitle>
+        <SheetHeader className="min-h-14 shrink-0 flex-row items-center gap-2.5 border-b py-2 ps-4 pe-12">
+          <BrandMark logoUrl={logoUrl} siteName={siteName} />
+          <SheetTitle className="truncate">{siteName}</SheetTitle>
         </SheetHeader>
         <ScrollArea className="min-h-0 flex-1">
           <SidebarNav items={items} onNavigate={() => setOpen(false)} />
@@ -298,6 +290,7 @@ function DashboardShell() {
   const authz = useAuthz();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
   const sidebarCollapsed = useSyncExternalStore(
     subscribeSidebarCollapsed,
     readSidebarCollapsed,
@@ -318,24 +311,27 @@ function DashboardShell() {
 
   const signOutAction = useApiAction();
   const stopImpersonationAction = useApiAction();
+  const confirmLeave = useConfirmLeave();
 
   const { messages } = useAdminPreferences();
   const menuTree = useMemo(() => buildAdminMenuTree(messages), [messages]);
   const visibleMenus = useMemo(() => filterMenuTree(menuTree, authz), [authz, menuTree]);
 
   const handleSignOut = async () => {
+    if (!confirmLeave()) return;
     await signOutAction.run((api) => api.POST("/api/auth/sign-out"), {
       fallbackError: t("signOutFailed"),
       networkError: t("signOutFailed"),
       successMessage: t("signedOut"),
       onSuccess: async () => {
         queryClient.clear();
-        await router.navigate({ to: "/login", replace: true });
+        await router.navigate({ to: "/login", search: {}, replace: true, ignoreBlocker: true });
       },
     });
   };
 
   const handleStopImpersonating = async () => {
+    if (!confirmLeave()) return;
     await stopImpersonationAction.run((api) => api.POST("/api/sessions/stop-impersonating"), {
       fallbackError: t("stopImpersonationFailed"),
       successMessage: t("stoppedImpersonation"),
@@ -347,7 +343,6 @@ function DashboardShell() {
   };
 
   const displayTarget = `${session.name} (@${session.username})`;
-  const siteMonogram = getSiteMonogram(publicSettings.siteName);
   const sidebarToggleLabel = sidebarCollapsed ? t("expandSidebar") : t("collapseSidebar");
 
   return (
@@ -401,12 +396,7 @@ function DashboardShell() {
                 />
               }
             >
-              <span
-                aria-hidden
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-semibold text-primary-foreground"
-              >
-                {siteMonogram}
-              </span>
+              <BrandMark {...publicSettings} />
               <span
                 className={cn(
                   "min-w-0 truncate text-sm font-semibold tracking-tight whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
@@ -435,7 +425,12 @@ function DashboardShell() {
           <header className="h-14 shrink-0 border-b bg-card px-4 sm:px-6">
             <div className="mx-auto flex h-full w-full items-center justify-between gap-3">
               <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
-                <MobileNavigation items={visibleMenus} />
+                <MobileNavigation
+                  key={isMobile ? "mobile" : "desktop"}
+                  items={visibleMenus}
+                  logoUrl={publicSettings.logoUrl}
+                  siteName={publicSettings.siteName}
+                />
                 <Tooltip>
                   <TooltipTrigger
                     render={
@@ -473,7 +468,11 @@ function DashboardShell() {
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                <CommandMenu menuTree={menuTree} />
+                <CommandMenu
+                  menuTree={menuTree}
+                  onSignOut={handleSignOut}
+                  signingOut={signOutAction.pending}
+                />
                 <HeaderExportCenter />
                 <HeaderNoticeBell />
                 <UserMenu
@@ -505,6 +504,11 @@ function DashboardShell() {
           >
             <div className="overflow-x-clip px-4 sm:px-6">
               <Outlet />
+              {publicSettings.footerCopyright ? (
+                <footer className="border-t py-3 text-center text-xs text-muted-foreground">
+                  {publicSettings.footerCopyright}
+                </footer>
+              ) : null}
             </div>
           </ScrollArea>
         </div>

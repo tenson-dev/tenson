@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { Can } from "@/components/can";
-import { loadAdminMessages } from "@/i18n/messages";
+import { createAdminTranslator, loadAdminMessages } from "@/i18n/messages";
 import zh from "@/i18n/messages/zh-CN";
 import {
   type AuthzMe,
@@ -115,36 +115,68 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
   });
 
   it("resolves header breadcrumbs for workbench, nested menu leaves, account, and 403 routes", () => {
-    const labels = {
-      dashboard: zh.shell.dashboard,
-      account: zh.shell.account,
-      forbidden: zh.shell.forbiddenTitle,
-    };
+    const translate = createAdminTranslator({
+      locale: "zh-CN",
+      timezone: "Asia/Shanghai",
+      messages: zh,
+    });
 
-    expect(resolveAdminBreadcrumbs("/", adminMenu, labels)).toEqual([
+    expect(resolveAdminBreadcrumbs("/", adminMenu, [], translate)).toEqual([
       { id: "dashboard", label: zh.shell.dashboard },
     ]);
 
-    expect(resolveAdminBreadcrumbs("/system/users/", adminMenu, labels)).toEqual([
+    expect(resolveAdminBreadcrumbs("/system/users/", adminMenu, [], translate)).toEqual([
       { id: "dashboard", label: zh.shell.dashboard, to: "/" },
       { id: "system", label: zh.permissions["system"] },
       { id: "system-users", label: zh.permissions["system:user:list"] },
     ]);
 
     const demoMenu = buildAdminMenuTree(zh, { includeDemoModules: true });
-    expect(resolveAdminBreadcrumbs("/components", demoMenu, labels)).toEqual([
+    expect(resolveAdminBreadcrumbs("/components", demoMenu, [], translate)).toEqual([
       { id: "dashboard", label: zh.shell.dashboard, to: "/" },
       { id: "components", label: zh.shell.components },
     ]);
 
-    expect(resolveAdminBreadcrumbs("/account", adminMenu, labels)).toEqual([
+    expect(
+      resolveAdminBreadcrumbs(
+        "/account",
+        adminMenu,
+        [{ pathname: "/account", staticData: { breadcrumb: "shell.account" } }],
+        translate,
+      ),
+    ).toEqual([
       { id: "dashboard", label: zh.shell.dashboard, to: "/" },
-      { id: "account", label: zh.shell.account },
+      { id: "/account", label: zh.shell.account },
     ]);
 
-    expect(resolveAdminBreadcrumbs("/403", adminMenu, labels)).toEqual([
+    expect(
+      resolveAdminBreadcrumbs(
+        "/403",
+        adminMenu,
+        [{ pathname: "/403", staticData: { breadcrumb: "shell.forbiddenTitle" } }],
+        translate,
+      ),
+    ).toEqual([
       { id: "dashboard", label: zh.shell.dashboard, to: "/" },
-      { id: "forbidden", label: zh.shell.forbiddenTitle },
+      { id: "/403", label: zh.shell.forbiddenTitle },
+    ]);
+
+    expect(
+      resolveAdminBreadcrumbs(
+        "/system/users/u-1/devices",
+        adminMenu,
+        [
+          { pathname: "/system/users/u-1", staticData: { breadcrumb: "account.profile" } },
+          { pathname: "/system/users/u-1/devices", staticData: { breadcrumb: "account.devices" } },
+        ],
+        translate,
+      ),
+    ).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "system", label: zh.permissions["system"] },
+      { id: "system-users", label: zh.permissions["system:user:list"], to: "/system/users" },
+      { id: "/system/users/u-1", label: zh.account.profile, to: "/system/users/u-1" },
+      { id: "/system/users/u-1/devices", label: zh.account.devices },
     ]);
   });
 

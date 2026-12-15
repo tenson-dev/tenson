@@ -17,6 +17,7 @@ import { getUserInitials } from "../../components/user-menu";
 import { NoticeInboxCard } from "../../components/workbench/notice-inbox-card";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { $api } from "../../lib/api";
+import { ApiHttpError } from "../../lib/api-error";
 import { useAuthz } from "../../lib/authz";
 import { useAdminDateTime } from "../../lib/date";
 
@@ -41,6 +42,11 @@ function isHealthResponse(value: unknown): value is HealthResponse {
     typeof candidate.checks?.redis?.ok === "boolean" &&
     typeof candidate.checks?.objectStorage?.ok === "boolean"
   );
+}
+
+function readHealthFailure(error: unknown) {
+  // The health endpoint returns dependency results for degraded and draining responses.
+  return error instanceof ApiHttpError && isHealthResponse(error.body) ? error.body : undefined;
 }
 
 function StatusBadge({ ok }: { ok: boolean }) {
@@ -96,7 +102,7 @@ function DashboardHomePage() {
     const result = await healthQuery.refetch();
     if (result.isSuccess && result.data?.status === "ok") {
       toast.success(t("checkPassed"));
-    } else if (isHealthResponse(result.error)) {
+    } else if (readHealthFailure(result.error)) {
       toast.error(t("checkDegraded"));
     } else {
       toast.error(t("checkFailed"));
@@ -104,11 +110,7 @@ function DashboardHomePage() {
   };
 
   // 刷新失败时查询仍保留上一次成功数据，不能用它报告当前服务健康。
-  const health = healthQuery.isError
-    ? isHealthResponse(healthQuery.error)
-      ? healthQuery.error
-      : undefined
-    : healthQuery.data;
+  const health = healthQuery.isError ? readHealthFailure(healthQuery.error) : healthQuery.data;
 
   const departmentLabel =
     authz?.deptName ?? (session.deptId != null ? String(session.deptId) : t("unassigned"));

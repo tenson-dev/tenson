@@ -5,11 +5,46 @@ import {
   useSelector,
   type ValidationLogicFn,
 } from "@tanstack/react-form";
+import type { QueryKey } from "@tanstack/react-query";
 import { lazyRouteComponent } from "@tanstack/react-router";
 import { formatFieldValidation } from "@workspace/shared";
+import {
+  AsyncCombobox as UiAsyncCombobox,
+  type AsyncComboboxOption,
+  type AsyncComboboxProps,
+} from "@workspace/ui/blocks/async-combobox";
+import {
+  CascadeSelect as UiCascadeSelect,
+  CascadeSelectContent,
+  CascadeSelectInput,
+  CascadeSelectItems,
+  CascadeSelectList,
+  CascadeSelectNav,
+  CascadeSelectTrigger,
+  CascadeSelectValue,
+  type CascadeSelectNode,
+} from "@workspace/ui/blocks/cascade-select";
+import {
+  DateTimePicker as UiDateTimePicker,
+  type DateTimePickerProps,
+} from "@workspace/ui/blocks/datetime-picker";
 import { DeptTreeSelect, type DeptTreeSelectProps } from "@workspace/ui/blocks/dept-tree-select";
+import { JsonEditor as UiJsonEditor, type JsonEditorProps } from "@workspace/ui/blocks/json-editor";
 import type { PhoneInputProps } from "@workspace/ui/blocks/phone-input";
+import type { JSONContent, RichTextEditorProps } from "@workspace/ui/blocks/rich-text-editor";
 import { Checkbox } from "@workspace/ui/components/checkbox";
+import {
+  Combobox as UiCombobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@workspace/ui/components/combobox";
+import {
+  DatePicker as UiDatePicker,
+  type DatePickerProps,
+} from "@workspace/ui/components/date-picker";
 import {
   Field,
   FieldDescription,
@@ -25,6 +60,7 @@ import {
   type PasswordInputProps,
   PasswordInputToggle,
 } from "@workspace/ui/components/password-input";
+import { RadioGroup as UiRadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -43,7 +79,7 @@ import { Textarea } from "@workspace/ui/components/textarea";
 import { cn } from "@workspace/ui/lib/utils";
 import diff from "microdiff";
 import { type ComponentProps, type ReactNode, Suspense, useEffect, useId, useRef } from "react";
-import { useLocale, useTranslations } from "use-intl";
+import { useLocale, useTimeZone, useTranslations } from "use-intl";
 
 import {
   type ApiActionOptions,
@@ -51,7 +87,10 @@ import {
   type ApiFetchResult,
   useApiAction,
 } from "../lib/api-action";
+import { AttachmentField, type AttachmentValue, type useAttachmentField } from "./attachment-field";
+import type { FilePickerQuery } from "./file-picker";
 import { FormDialog, type FormDialogProps } from "./form-dialog";
+import { useUnsavedChanges } from "./unsaved-changes";
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts();
 
@@ -549,11 +588,550 @@ function CheckboxGroup<T extends string | number>({
   );
 }
 
+const LazyRichTextEditor = lazyRouteComponent(
+  () => import("@workspace/ui/blocks/rich-text-editor"),
+  "RichTextEditor",
+);
+
+export function preloadRichTextEditor() {
+  void LazyRichTextEditor.preload?.();
+}
+
+function DatePickerField({
+  clearable = true,
+  disabled,
+  max,
+  min,
+  placeholder,
+  size,
+  className,
+  fieldClassName: dateFieldClassName,
+  ...presentation
+}: FieldPresentation &
+  Pick<DatePickerProps, "clearable" | "disabled" | "max" | "min" | "placeholder" | "size"> & {
+    className?: string;
+    dateFieldClassName?: string;
+  }) {
+  const field = useFieldContext<string | null>();
+  const locale = useLocale();
+  return (
+    <Control {...presentation}>
+      {(attrs) => (
+        <UiDatePicker
+          {...attrs}
+          className={cn("w-full", className)}
+          clearable={clearable}
+          disabled={disabled}
+          fieldClassName={cn("w-full", dateFieldClassName)}
+          locale={locale}
+          max={max}
+          min={min}
+          mode="single"
+          name={field.name}
+          onOpenChange={(open) => {
+            if (!open) field.handleBlur();
+          }}
+          onValueChange={(next) => {
+            field.handleChange(typeof next === "string" ? next : null);
+          }}
+          placeholder={placeholder}
+          required={presentation.required}
+          size={size}
+          value={field.state.value ?? null}
+        />
+      )}
+    </Control>
+  );
+}
+
+function DateRangePickerField({
+  clearable = true,
+  disabled,
+  endPlaceholder,
+  max,
+  min,
+  months = 2,
+  placeholder,
+  size,
+  className,
+  ...presentation
+}: FieldPresentation &
+  Pick<
+    DatePickerProps,
+    "clearable" | "disabled" | "endPlaceholder" | "max" | "min" | "months" | "placeholder" | "size"
+  > & { className?: string }) {
+  const field = useFieldContext<[string, string] | null>();
+  const locale = useLocale();
+  return (
+    <Control {...presentation} group>
+      {(attrs) => (
+        <UiDatePicker
+          {...attrs}
+          className={cn("w-full", className)}
+          clearable={clearable}
+          disabled={disabled}
+          endPlaceholder={endPlaceholder}
+          locale={locale}
+          max={max}
+          min={min}
+          mode="range"
+          months={months}
+          name={field.name}
+          onOpenChange={(open) => {
+            if (!open) field.handleBlur();
+          }}
+          onValueChange={(next) => {
+            field.handleChange(Array.isArray(next) ? (next as [string, string]) : null);
+          }}
+          placeholder={placeholder}
+          required={presentation.required}
+          size={size}
+          value={field.state.value ?? null}
+        />
+      )}
+    </Control>
+  );
+}
+
+function DateTimePickerField({
+  className,
+  disabled,
+  hourCycle,
+  max,
+  min,
+  readOnly,
+  showSeconds,
+  timeZone,
+  ...presentation
+}: FieldPresentation &
+  Pick<
+    DateTimePickerProps,
+    "className" | "disabled" | "hourCycle" | "max" | "min" | "readOnly" | "showSeconds" | "timeZone"
+  >) {
+  const field = useFieldContext<string>();
+  const locale = useLocale();
+  const activeTimeZone = useTimeZone();
+  return (
+    <Control {...presentation}>
+      {(attrs) => (
+        <UiDateTimePicker
+          {...attrs}
+          className={cn("w-full", className)}
+          disabled={disabled}
+          hourCycle={hourCycle}
+          locale={locale}
+          max={max}
+          min={min}
+          name={field.name}
+          onValueChange={field.handleChange}
+          readOnly={readOnly}
+          required={presentation.required}
+          showSeconds={showSeconds}
+          timeZone={timeZone ?? activeTimeZone}
+          value={field.state.value}
+        />
+      )}
+    </Control>
+  );
+}
+
+function ComboboxField<T extends string>({
+  items,
+  disabled,
+  placeholder,
+  showClear = true,
+  emptyMessage,
+  className,
+  ...presentation
+}: FieldPresentation & {
+  items: readonly { value: T; label: string; disabled?: boolean }[];
+  disabled?: boolean;
+  placeholder?: string;
+  showClear?: boolean;
+  emptyMessage?: string;
+  className?: string;
+}) {
+  const field = useFieldContext<T | null>();
+  const locale = useLocale();
+  const mutableItems = items.map((item) => ({
+    value: item.value,
+    label: item.label,
+    disabled: item.disabled,
+  }));
+  return (
+    <Control {...presentation}>
+      {(attrs) => (
+        <UiCombobox<T, false>
+          disabled={disabled}
+          items={mutableItems}
+          locale={locale}
+          name={field.name}
+          onOpenChange={(open) => {
+            if (!open) field.handleBlur();
+          }}
+          onValueChange={(next) => field.handleChange((next ?? null) as T | null)}
+          value={field.state.value ?? null}
+        >
+          <ComboboxInput
+            {...attrs}
+            className={cn("w-full", className)}
+            disabled={disabled}
+            locale={locale}
+            placeholder={placeholder}
+            required={presentation.required}
+            showClear={showClear}
+          />
+          <ComboboxContent>
+            <ComboboxList>
+              {mutableItems.map((item) => (
+                <ComboboxItem
+                  disabled={item.disabled}
+                  key={item.value}
+                  label={item.label}
+                  value={item.value}
+                >
+                  {item.label}
+                </ComboboxItem>
+              ))}
+            </ComboboxList>
+            <ComboboxEmpty>{emptyMessage}</ComboboxEmpty>
+          </ComboboxContent>
+        </UiCombobox>
+      )}
+    </Control>
+  );
+}
+
+function AsyncComboboxField<T extends string>({
+  loadOptions,
+  initialOptions,
+  debounceMs,
+  minLength,
+  immediate,
+  placeholder,
+  disabled,
+  showClear = true,
+  className,
+  ...presentation
+}: FieldPresentation & {
+  loadOptions: AsyncComboboxProps<T>["loadOptions"];
+  initialOptions?: readonly AsyncComboboxOption<T>[];
+  debounceMs?: number;
+  minLength?: number;
+  immediate?: boolean;
+  placeholder?: string;
+  disabled?: boolean;
+  showClear?: boolean;
+  className?: string;
+}) {
+  const field = useFieldContext<T | null>();
+  const locale = useLocale();
+  return (
+    <Control {...presentation}>
+      {(attrs) => (
+        <UiAsyncCombobox<T>
+          {...attrs}
+          className={className}
+          debounceMs={debounceMs}
+          disabled={disabled}
+          immediate={immediate}
+          initialOptions={initialOptions}
+          loadOptions={loadOptions}
+          locale={locale}
+          minLength={minLength}
+          name={field.name}
+          onBlur={field.handleBlur}
+          onValueChange={(next) => field.handleChange(next)}
+          placeholder={placeholder}
+          required={presentation.required}
+          showClear={showClear}
+          value={field.state.value ?? null}
+        />
+      )}
+    </Control>
+  );
+}
+
+function CascadeSelectField({
+  items,
+  disabled,
+  placeholder,
+  searchable = true,
+  selectable = "leaf",
+  className,
+  ...presentation
+}: FieldPresentation & {
+  items: CascadeSelectNode[];
+  disabled?: boolean;
+  placeholder?: string;
+  searchable?: boolean;
+  selectable?: "leaf" | "any";
+  className?: string;
+}) {
+  const field = useFieldContext<string | null>();
+  return (
+    <Control {...presentation}>
+      {(attrs) => (
+        <UiCascadeSelect
+          disabled={disabled}
+          items={items}
+          name={field.name}
+          onOpenChange={(open) => {
+            if (!open) field.handleBlur();
+          }}
+          onValueChange={(next) =>
+            field.handleChange(typeof next === "string" && next ? next : null)
+          }
+          selectable={selectable}
+          value={field.state.value ?? ""}
+        >
+          <CascadeSelectTrigger
+            {...attrs}
+            aria-required={presentation.required}
+            className={cn("w-full", className)}
+          >
+            <CascadeSelectValue placeholder={placeholder} />
+          </CascadeSelectTrigger>
+          <CascadeSelectContent>
+            {searchable ? (
+              <CascadeSelectNav>
+                <CascadeSelectInput />
+              </CascadeSelectNav>
+            ) : null}
+            <CascadeSelectList>
+              <CascadeSelectItems />
+            </CascadeSelectList>
+          </CascadeSelectContent>
+        </UiCascadeSelect>
+      )}
+    </Control>
+  );
+}
+
+function RadioGroupField<T extends string>({
+  items,
+  disabled,
+  orientation = "vertical",
+  className,
+  ...presentation
+}: FieldPresentation & {
+  items: readonly { value: T; label: string; description?: string; disabled?: boolean }[];
+  disabled?: boolean;
+  orientation?: "horizontal" | "vertical";
+  className?: string;
+}) {
+  const field = useFieldContext<T>();
+  return (
+    <Control {...presentation} group>
+      {(attrs) => (
+        <UiRadioGroup
+          aria-describedby={attrs["aria-describedby"]}
+          aria-invalid={attrs["aria-invalid"]}
+          aria-labelledby={attrs["aria-labelledby"]}
+          className={cn(
+            orientation === "horizontal" ? "flex flex-wrap items-center gap-4" : "grid gap-2",
+            className,
+          )}
+          disabled={disabled}
+          name={field.name}
+          onValueChange={(next) => {
+            if (typeof next === "string") field.handleChange(next as T);
+          }}
+          value={field.state.value}
+        >
+          {items.map((item) => {
+            const radioId = `${attrs.id}-${item.value}`;
+            const itemDisabled = disabled || item.disabled;
+            return (
+              <label
+                className={cn(
+                  "flex items-start gap-2 text-sm",
+                  itemDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+                )}
+                htmlFor={radioId}
+                key={item.value}
+              >
+                <RadioGroupItem
+                  className="mt-0.5"
+                  disabled={itemDisabled}
+                  id={radioId}
+                  value={item.value}
+                />
+                <span className="space-y-0.5 text-start">
+                  <span className="block font-medium text-foreground">{item.label}</span>
+                  {item.description ? (
+                    <span className="block text-xs text-muted-foreground">{item.description}</span>
+                  ) : null}
+                </span>
+              </label>
+            );
+          })}
+        </UiRadioGroup>
+      )}
+    </Control>
+  );
+}
+
+function RichTextEditorField({
+  className,
+  disabled,
+  image,
+  placeholder,
+  readOnly,
+  video,
+  ...presentation
+}: FieldPresentation &
+  Pick<
+    RichTextEditorProps,
+    "className" | "disabled" | "image" | "placeholder" | "readOnly" | "video"
+  >) {
+  const field = useFieldContext<JSONContent>();
+  const locale = useLocale();
+  return (
+    <Control {...presentation} group>
+      {(attrs) => (
+        <Suspense fallback={<Skeleton className="h-44 w-full rounded-lg" />}>
+          <LazyRichTextEditor
+            aria-describedby={attrs["aria-describedby"]}
+            aria-invalid={attrs["aria-invalid"]}
+            aria-labelledby={attrs["aria-labelledby"]}
+            className={className}
+            disabled={disabled}
+            image={image}
+            locale={locale}
+            onBlur={field.handleBlur}
+            onChange={field.handleChange}
+            placeholder={placeholder}
+            readOnly={readOnly}
+            value={field.state.value}
+            video={video}
+          />
+        </Suspense>
+      )}
+    </Control>
+  );
+}
+
+function JsonEditorField({
+  allowEmpty,
+  className,
+  disabled,
+  expectObject,
+  placeholder,
+  readOnly,
+  rows,
+  showToolbar,
+  ...presentation
+}: FieldPresentation &
+  Pick<
+    JsonEditorProps,
+    | "allowEmpty"
+    | "className"
+    | "disabled"
+    | "expectObject"
+    | "placeholder"
+    | "readOnly"
+    | "rows"
+    | "showToolbar"
+  >) {
+  const field = useFieldContext<string>();
+  const locale = useLocale();
+  return (
+    <Control {...presentation}>
+      {(attrs) => (
+        <UiJsonEditor
+          {...attrs}
+          allowEmpty={allowEmpty}
+          className={className}
+          disabled={disabled}
+          expectObject={expectObject}
+          locale={locale}
+          name={field.name}
+          onBlur={field.handleBlur}
+          onValueChange={field.handleChange}
+          placeholder={placeholder}
+          readOnly={readOnly}
+          required={presentation.required}
+          rows={rows}
+          showToolbar={showToolbar}
+          value={field.state.value}
+        />
+      )}
+    </Control>
+  );
+}
+
+function attachmentValuesEqual(
+  a: AttachmentValue | undefined,
+  b: AttachmentValue | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  return a.every((item, index) => item === b[index]);
+}
+
+function AttachmentsField<TKey extends QueryKey>({
+  attachment,
+  disabled,
+  queryCandidates,
+  ...presentation
+}: FieldPresentation & {
+  attachment: ReturnType<typeof useAttachmentField>;
+  disabled?: boolean;
+  queryCandidates?: FilePickerQuery<TKey>;
+}) {
+  const field = useFieldContext<AttachmentValue>();
+  const lastAttachmentValueRef = useRef<AttachmentValue>(attachment.value);
+  const { clear, initialValue, reset, subscribe } = attachment;
+
+  useEffect(() => {
+    return subscribe((next) => {
+      lastAttachmentValueRef.current = next;
+      if (!attachmentValuesEqual(field.state.value, next)) {
+        field.handleChange(next);
+      }
+    });
+  }, [field, subscribe]);
+
+  useEffect(() => {
+    if (attachmentValuesEqual(field.state.value, lastAttachmentValueRef.current)) return;
+    if (attachmentValuesEqual(field.state.value, initialValue)) {
+      lastAttachmentValueRef.current = initialValue;
+      reset({ silent: true });
+    } else if (Array.isArray(field.state.value) && field.state.value.length === 0) {
+      lastAttachmentValueRef.current = [];
+      clear({ silent: true });
+    }
+  }, [clear, field.state.value, initialValue, reset]);
+
+  return (
+    <Control {...presentation} group>
+      {(attrs) => (
+        <AttachmentField
+          aria-describedby={attrs["aria-describedby"]}
+          aria-invalid={attrs["aria-invalid"]}
+          aria-labelledby={attrs["aria-labelledby"]}
+          disabled={disabled}
+          field={attachment}
+          id={attrs.id}
+          queryCandidates={queryCandidates}
+        />
+      )}
+    </Control>
+  );
+}
+
 function BoundForm({
   blocked,
+  protectUnsaved = false,
   ...props
-}: Omit<ComponentProps<"form">, "onSubmit" | "noValidate"> & { blocked?: boolean }) {
+}: Omit<ComponentProps<"form">, "onSubmit" | "noValidate"> & {
+  blocked?: boolean;
+  protectUnsaved?: boolean;
+}) {
   const form = useFormContext();
+  // 提交成功后可能在 React 重新渲染前重置表单并跳转。
+  useUnsavedChanges(() => protectUnsaved && !form.state.isDefaultValue);
   return (
     <form
       {...props}
@@ -566,12 +1144,13 @@ function BoundForm({
   );
 }
 
-function BoundDialog(props: Omit<FormDialogProps, "onSubmit" | "pending">) {
+function BoundDialog(props: Omit<FormDialogProps, "onSubmit" | "pending" | "isDirty">) {
   const form = useFormContext();
   const pending = useSelector(form.store, (state) => state.isSubmitting);
   return (
     <FormDialog
       {...props}
+      isDirty={() => !form.state.isDefaultValue}
       onSubmit={() => {
         if (!form.state.isSubmitting) return form.handleSubmit();
       }}
@@ -584,17 +1163,27 @@ export const { useAppForm: useAdminForm } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: {
-    Control,
+    Attachments: AttachmentsField,
+    AsyncCombobox: AsyncComboboxField,
+    CascadeSelect: CascadeSelectField,
     CheckboxGroup,
-    Text,
-    Textarea: TextArea,
+    Combobox: ComboboxField,
+    Control,
+    DatePicker: DatePickerField,
+    DateRangePicker: DateRangePickerField,
+    DateTimePicker: DateTimePickerField,
+    Department,
+    JsonEditor: JsonEditorField,
+    Number: Numeric,
     Password,
     Phone,
-    Department,
-    Select: SelectField,
+    RadioGroup: RadioGroupField,
+    RichTextEditor: RichTextEditorField,
     Segmented,
-    Number: Numeric,
+    Select: SelectField,
     Switch: SwitchField,
+    Text,
+    Textarea: TextArea,
   },
   formComponents: { Dialog: BoundDialog, Form: BoundForm },
 });

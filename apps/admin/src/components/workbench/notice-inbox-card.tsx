@@ -125,7 +125,7 @@ export function NoticeInboxCard() {
                 key={item.id}
               >
                 <button
-                  className="min-w-0 flex-1 space-y-1 text-left"
+                  className="min-w-0 flex-1 space-y-1 text-start"
                   onClick={() => setPublication(item)}
                   onFocus={preloadNoticePreview}
                   onPointerEnter={preloadNoticePreview}

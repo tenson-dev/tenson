@@ -26,6 +26,7 @@ export interface DataTableContextValue<TData extends RowData = RowData> {
   enablePagination: boolean;
   enableColumnResizing: boolean;
   pageSizeOptions: readonly number[];
+  locale: string;
   labels: DataTableLabels;
   empty?: ReactNode;
   renderSubComponent?: (props: { row: DataTableRow<TData> }) => ReactNode;

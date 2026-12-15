@@ -21,7 +21,7 @@ import {
 } from "@ui-sdk/react/date-picker";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 
 import { useUiLabels, type UiLabelProps } from "../lib/labels";
 import { UiLocaleProvider, useUiLocale } from "../lib/locale";
@@ -99,6 +99,10 @@ export type DatePickerProps = Omit<UiDatePickerProps, keyof DatePickerOwnProps> 
 
 export const DatePicker = ({
   align = "start",
+  "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
   captionLayout = "label",
   calendarLabels,
   children,
@@ -109,6 +113,7 @@ export const DatePicker = ({
   endInputAriaLabel,
   endPlaceholder,
   fieldClassName,
+  id,
   inputAriaLabel,
   labels,
   locale,
@@ -128,13 +133,25 @@ export const DatePicker = ({
 }: DatePickerProps) => {
   const currentLocale = useUiLocale(locale);
   const text = useUiLabels("datePicker", { locale: currentLocale, labels });
+  const generatedId = useId();
   const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
   const resolvedMonths = months ?? (mode === "range" ? 2 : 1);
   const resolvedPlaceholder = placeholder ?? (mode === "range" ? text.start : text.choose);
-  const resolvedInputAriaLabel = inputAriaLabel ?? (mode === "range" ? text.start : text.date);
+  const resolvedStartLabel = inputAriaLabel ?? text.start;
+  const resolvedEndLabel = endInputAriaLabel ?? text.end;
   const isRange = mode === "range";
+  const startLabelId = `${id ?? generatedId}-start-label`;
+  const endLabelId = `${id ?? generatedId}-end-label`;
   // Keep range inputs compact for 10-char dates while still expanding when stretched by fieldClassName.
   const inputClassName = isRange ? "w-[6.25em] flex-auto text-center" : "w-34 flex-1";
+  const singleInputAriaLabel =
+    inputAriaLabel ?? ariaLabel ?? (ariaLabelledBy ? undefined : text.date);
+  const rangeStartAriaLabel = ariaLabelledBy
+    ? undefined
+    : (inputAriaLabel ?? (ariaLabel ? `${ariaLabel} ${text.start}` : text.start));
+  const rangeEndAriaLabel = ariaLabelledBy
+    ? undefined
+    : (endInputAriaLabel ?? (ariaLabel ? `${ariaLabel} ${text.end}` : text.end));
 
   return (
     <UiLocaleProvider locale={currentLocale}>
@@ -147,10 +164,29 @@ export const DatePicker = ({
         mode={mode}
         months={resolvedMonths}
         weekdayFormat={weekdayFormat}
+        {...(children
+          ? {
+              "aria-describedby": ariaDescribedBy,
+              "aria-invalid": ariaInvalid,
+              "aria-label": ariaLabel,
+              "aria-labelledby": ariaLabelledBy,
+              id,
+            }
+          : undefined)}
         {...props}
       >
         {children ?? (
           <>
+            {isRange && ariaLabelledBy ? (
+              <>
+                <span className="sr-only" id={startLabelId}>
+                  {resolvedStartLabel}
+                </span>
+                <span className="sr-only" id={endLabelId}>
+                  {resolvedEndLabel}
+                </span>
+              </>
+            ) : null}
             <div
               className={cn(
                 datePickerFieldVariants({ size, variant }),
@@ -162,8 +198,18 @@ export const DatePicker = ({
             >
               {isRange ? <DatePickerTrigger aria-label={triggerLabel ?? text.choose} /> : null}
               <DatePickerInput
-                aria-label={resolvedInputAriaLabel}
+                aria-describedby={ariaDescribedBy}
+                aria-invalid={ariaInvalid}
+                aria-label={isRange ? rangeStartAriaLabel : singleInputAriaLabel}
+                aria-labelledby={
+                  isRange
+                    ? ariaLabelledBy
+                      ? `${ariaLabelledBy} ${startLabelId}`
+                      : undefined
+                    : ariaLabelledBy
+                }
                 className={inputClassName}
+                id={id}
                 placeholder={resolvedPlaceholder}
               />
               {isRange ? (
@@ -176,9 +222,13 @@ export const DatePicker = ({
                     {rangeSeparator}
                   </span>
                   <DatePickerInput
-                    aria-label={endInputAriaLabel ?? text.end}
+                    aria-describedby={ariaDescribedBy}
+                    aria-invalid={ariaInvalid}
+                    aria-label={rangeEndAriaLabel}
+                    aria-labelledby={ariaLabelledBy ? `${ariaLabelledBy} ${endLabelId}` : undefined}
                     className={inputClassName}
                     end
+                    id={id ? `${id}-end` : undefined}
                     placeholder={endPlaceholder ?? text.end}
                   />
                 </>
@@ -236,6 +286,8 @@ DatePicker.displayName = "DatePicker";
 export type DatePickerInputProps = UiDatePickerInputProps & UiLabelProps<"datePicker">;
 
 export const DatePickerInput = ({
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
   className,
   end,
   locale,
@@ -246,7 +298,8 @@ export const DatePickerInput = ({
   return (
     <UiDatePickerInput
       end={end}
-      aria-label={end ? text.end : text.date}
+      aria-label={ariaLabel ?? (ariaLabelledBy ? undefined : end ? text.end : text.date)}
+      aria-labelledby={ariaLabelledBy}
       className={mergePartClassName<DatePickerInputState>(
         "h-full min-w-0 bg-transparent tabular-nums outline-none placeholder:text-muted-foreground data-disabled:cursor-not-allowed",
         className,

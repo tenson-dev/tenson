@@ -39,6 +39,7 @@ beforeEach(() => {
   HTMLElement.prototype.showPopover = () => {};
   HTMLElement.prototype.hidePopover = () => {};
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("confirm", () => true);
   user = userEvent.setup();
   host = document.createElement("div");
   document.body.append(host);

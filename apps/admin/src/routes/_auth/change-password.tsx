@@ -5,8 +5,10 @@ import { useTranslations } from "use-intl";
 
 import { ChangePasswordPanel } from "../../components/account/change-password";
 import { AuthPageHeading } from "../../components/auth-page-heading";
+import { useConfirmLeave } from "../../components/unsaved-changes";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { useApiAction } from "../../lib/api-action";
+import { rejectFailedBootstrap } from "../../lib/auth-bootstrap";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
 
 export const Route = createFileRoute("/_auth/change-password")({
@@ -18,6 +20,7 @@ export const Route = createFileRoute("/_auth/change-password")({
     return target === "/" || target === "/change-password" ? {} : { redirect: target };
   },
   beforeLoad: ({ context, search }) => {
+    rejectFailedBootstrap(context.bootstrap);
     if (context.bootstrap.status === "ok") throw redirect({ href: search.redirect ?? "/" });
     if (context.bootstrap.status === "mfa-setup-required")
       throw redirect({ to: "/mfa-setup", search });
@@ -46,6 +49,7 @@ function RequiredPasswordChange() {
   const { redirect: target } = Route.useSearch();
   const { impersonating, publicSettings } = Route.useRouteContext();
   const exit = useApiAction();
+  const confirmLeave = useConfirmLeave();
   const resume = async () => {
     queryClient.clear();
     // Re-read the restored Session before showing the requested page. The operator's own password may have expired.
@@ -92,15 +96,21 @@ function RequiredPasswordChange() {
         variant="ghost"
         type="button"
         disabled={exit.pending}
-        onClick={() =>
+        onClick={() => {
+          if (!confirmLeave()) return;
           void exit.run((api) => api.POST("/api/auth/sign-out"), {
             fallbackError: t("forcedSignOutFailed"),
             onSuccess: async () => {
               queryClient.clear();
-              await router.navigate({ to: "/login", search: {}, replace: true });
+              await router.navigate({
+                to: "/login",
+                search: {},
+                replace: true,
+                ignoreBlocker: true,
+              });
             },
-          })
-        }
+          });
+        }}
       >
         {t("forcedSignOut")}
       </Button>

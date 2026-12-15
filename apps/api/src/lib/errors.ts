@@ -113,6 +113,10 @@ const defaultErrorKeys = {
 export function mapStatusToErrorCode(status: number): ErrorCode {
   switch (status) {
     case 400:
+    case 413:
+    case 415:
+      return ERROR_CODES.BAD_REQUEST;
+    case 422:
       return ERROR_CODES.VALIDATION_ERROR;
     case 401:
       return ERROR_CODES.UNAUTHORIZED;

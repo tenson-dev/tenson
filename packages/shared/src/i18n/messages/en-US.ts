@@ -125,8 +125,46 @@ export default {
     operatorRevoked: "An administrator signed out the impersonating user and ended this session.",
   },
   settings: {
-    groups: { general: "General", security: "Security", retention: "Data retention" },
+    groups: {
+      general: "General",
+      branding: "Branding",
+      security: "Security",
+      retention: "Data retention",
+    },
     fields: {
+      logoUrl: {
+        label: "Site logo",
+        description:
+          "Shown on sign-in and the dashboard. Enter an HTTPS image URL or a path on this site.",
+      },
+      faviconUrl: {
+        label: "Browser tab icon",
+        description:
+          "Enter an HTTPS image URL or a path on this site. Leave blank to use the default icon.",
+      },
+      loginSubtitle: {
+        label: "Sign-in subtitle",
+        description: "Shown below the sign-in heading. Leave blank to use the default text.",
+      },
+      loginBackgroundUrl: {
+        label: "Sign-in background image",
+        description:
+          "Enter an HTTPS image URL or a path on this site. Leave blank to use the default background.",
+      },
+      footerCopyright: {
+        label: "Footer copyright",
+        description: "Shown in the footer on sign-in and the dashboard.",
+      },
+      primaryColor: {
+        label: "Primary color",
+        description: "Applies to primary buttons, active navigation and focus indicators.",
+        options: { default: "Default", blue: "Blue", emerald: "Emerald" },
+      },
+      radiusPreset: {
+        label: "Corner radius",
+        description: "Adjusts the corners of controls, panels and dialogs.",
+        options: { default: "Default", compact: "Compact", rounded: "Rounded" },
+      },
       exportRetentionDays: {
         label: "Export file retention days",
         description:

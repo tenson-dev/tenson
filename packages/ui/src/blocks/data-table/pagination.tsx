@@ -65,9 +65,14 @@ export const DataTablePagination = ({
   showSummary = true,
   ...props
 }: DataTablePaginationProps) => {
-  const { labels, pageSizeOptions: contextPageSizeOptions, table } = useDataTable();
+  const { labels, locale, pageSizeOptions: contextPageSizeOptions, table } = useDataTable();
+  const numberFormat = new Intl.NumberFormat(locale);
 
   const resolvedPageSizeOptions = pageSizeOptions ?? contextPageSizeOptions;
+  const pageSizeItems = resolvedPageSizeOptions.map((optionSize) => ({
+    label: numberFormat.format(optionSize),
+    value: String(optionSize),
+  }));
   const { pageIndex, pageSize } = table.state.pagination;
   const isFinitePageSize = Number.isFinite(pageSize);
   const totalRows = table.getRowCount();
@@ -121,6 +126,7 @@ export const DataTablePagination = ({
           <div className="flex items-center gap-2">
             <span className="whitespace-nowrap text-muted-foreground">{labels.rowsPerPage}</span>
             <Select
+              items={pageSizeItems}
               onValueChange={(nextValue) => {
                 const parsed = Number(nextValue);
                 if (Number.isFinite(parsed) && parsed > 0) {
@@ -133,9 +139,9 @@ export const DataTablePagination = ({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {resolvedPageSizeOptions.map((optionSize) => (
-                  <SelectItem key={optionSize} value={String(optionSize)}>
-                    {optionSize}
+                {pageSizeItems.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -161,7 +167,12 @@ export const DataTablePagination = ({
                       aria-label={labels.firstPage}
                       render={<Button size="icon-sm" variant="outline" />}
                     >
-                      <HugeiconsIcon aria-hidden icon={ArrowLeftDoubleIcon} strokeWidth={2} />
+                      <HugeiconsIcon
+                        aria-hidden
+                        className="rtl:rotate-180"
+                        icon={ArrowLeftDoubleIcon}
+                        strokeWidth={2}
+                      />
                     </PaginationFirst>
                   </PaginationItem>
                 ) : null}
@@ -170,7 +181,12 @@ export const DataTablePagination = ({
                     aria-label={labels.previousPage}
                     render={<Button size="icon-sm" variant="outline" />}
                   >
-                    <HugeiconsIcon aria-hidden icon={ArrowLeft01Icon} strokeWidth={2} />
+                    <HugeiconsIcon
+                      aria-hidden
+                      className="rtl:rotate-180"
+                      icon={ArrowLeft01Icon}
+                      strokeWidth={2}
+                    />
                   </PaginationPrevious>
                 </PaginationItem>
                 {items.map((item) => (
@@ -185,7 +201,9 @@ export const DataTablePagination = ({
                             variant={item === currentPage ? "outline" : "ghost"}
                           />
                         }
-                      />
+                      >
+                        {numberFormat.format(item)}
+                      </PaginationLink>
                     ) : (
                       <PaginationEllipsis className="size-8" />
                     )}
@@ -196,7 +214,12 @@ export const DataTablePagination = ({
                     aria-label={labels.nextPage}
                     render={<Button size="icon-sm" variant="outline" />}
                   >
-                    <HugeiconsIcon aria-hidden icon={ArrowRight01Icon} strokeWidth={2} />
+                    <HugeiconsIcon
+                      aria-hidden
+                      className="rtl:rotate-180"
+                      icon={ArrowRight01Icon}
+                      strokeWidth={2}
+                    />
                   </PaginationNext>
                 </PaginationItem>
                 {showFirstLast ? (
@@ -205,7 +228,12 @@ export const DataTablePagination = ({
                       aria-label={labels.lastPage}
                       render={<Button size="icon-sm" variant="outline" />}
                     >
-                      <HugeiconsIcon aria-hidden icon={ArrowRightDoubleIcon} strokeWidth={2} />
+                      <HugeiconsIcon
+                        aria-hidden
+                        className="rtl:rotate-180"
+                        icon={ArrowRightDoubleIcon}
+                        strokeWidth={2}
+                      />
                     </PaginationLast>
                   </PaginationItem>
                 ) : null}

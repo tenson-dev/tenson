@@ -65,6 +65,7 @@ export function TableExportButton<
       ) : null}
       {kind ? (
         <FormDialog
+          isDirty={() => kind !== "standard"}
           open
           onOpenChange={(open) => {
             if (!open) setKind(null);

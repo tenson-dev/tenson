@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Alert, AlertDescription } from "@workspace/ui/components/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ApiKeysPanel } from "../../components/account/api-keys-panel";
@@ -11,11 +12,13 @@ import { MfaSecurityPanel } from "../../components/account/mfa-security-panel";
 import { PreferencesPanel } from "../../components/account/preferences";
 import { ProfilePanel } from "../../components/account/profile";
 import { AdminPage } from "../../components/server-data-table";
+import { useConfirmLeave } from "../../components/unsaved-changes";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 
 export const Route = createFileRoute("/_dashboard/account")({
   validateSearch: (search: Record<string, unknown>): { tab?: "credentials" | "mfa" } =>
     search.tab === "credentials" || search.tab === "mfa" ? { tab: search.tab } : {},
+  staticData: { breadcrumb: "shell.account" },
   head: ({ match }) => ({
     meta: [{ title: getAdminDocumentTitle(match.context, "account.title") }],
   }),
@@ -27,8 +30,10 @@ function AccountPage() {
   const credentials = useTranslations("credentials");
   const preferences = useTranslations("preferences");
   const { session, publicSettings } = Route.useRouteContext();
-  const { tab } = Route.useSearch();
+  const { tab: searchTab } = Route.useSearch();
   const readOnly = session.impersonatedBy !== null;
+  const [tab, setTab] = useState<string>(() => (!readOnly && searchTab ? searchTab : "profile"));
+  const confirmLeave = useConfirmLeave();
 
   return (
     <AdminPage title={t("title")}>
@@ -40,7 +45,13 @@ function AccountPage() {
           </AlertDescription>
         </Alert>
       )}
-      <Tabs className="gap-5" defaultValue={!readOnly && tab ? tab : "profile"}>
+      <Tabs
+        className="gap-5"
+        value={tab}
+        onValueChange={(next) => {
+          if (typeof next === "string" && next !== tab && confirmLeave()) setTab(next);
+        }}
+      >
         <TabsList aria-label={t("settings")} className="border-b" variant="line">
           <TabsTrigger value="profile">{t("profile")}</TabsTrigger>
           <TabsTrigger value="password">{t("password")}</TabsTrigger>
