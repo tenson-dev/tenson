@@ -22,6 +22,8 @@ import { recordAuditDiff } from "../../../middlewares/audit";
 import type { CacheNamespaceId } from "./schema";
 
 const OPAQUE_KEY_REF_PREFIX = "ref:";
+// Stateless handles share a fixed purpose context, separate from every database field.
+const CACHE_KEY_HANDLE_CONTEXT = { table: "redis", column: "key", recordId: "cache-monitor" };
 const MAX_SCAN_ROUNDS = 12;
 const MAX_PREVIEW_CHARS = 8_192;
 
@@ -52,7 +54,7 @@ function truncatePreview(text: string): { preview: string; truncated: boolean } 
 export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: FieldCryptoKeyRing) {
   function encodeKeyHandle(rawKey: string, namespace: RedisNamespaceSpec): string {
     if (namespace.requireOpaqueHandle) {
-      return `${OPAQUE_KEY_REF_PREFIX}${encryptField(rawKey, fieldCryptoKeyRing)}`;
+      return `${OPAQUE_KEY_REF_PREFIX}${encryptField(rawKey, fieldCryptoKeyRing, CACHE_KEY_HANDLE_CONTEXT)}`;
     }
     return rawKey;
   }
@@ -65,7 +67,11 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
     let rawKey = inputKey;
     if (inputKey.startsWith(OPAQUE_KEY_REF_PREFIX)) {
       try {
-        rawKey = decryptField(inputKey.slice(OPAQUE_KEY_REF_PREFIX.length), fieldCryptoKeyRing);
+        rawKey = decryptField(
+          inputKey.slice(OPAQUE_KEY_REF_PREFIX.length),
+          fieldCryptoKeyRing,
+          CACHE_KEY_HANDLE_CONTEXT,
+        );
       } catch (error) {
         if (error instanceof FieldCryptoError) {
           throw DomainError.badRequest("errors.cacheHandleInvalid");

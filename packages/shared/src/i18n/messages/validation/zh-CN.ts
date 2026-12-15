@@ -37,7 +37,7 @@ export default {
   emailPrompt: "请输入有效的邮箱地址",
   phoneInvalid: "请输入合法的手机号",
   internationalPhone: "请填写以 + 开头、含国际区号的完整手机号",
-  phoneFormat: "请输入合法的手机号（7-20 位数字，可选国际区号前缀 +）",
+  phoneFormat: "请输入 7 至 15 位数字的手机号。国际号码以 + 开头并包含区号。",
   phoneMax: "手机号长度不能超过 32 个字符",
   usernameRequired: "请输入用户名",
   usernameMin: "用户名至少 3 个字符",

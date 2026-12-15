@@ -1,133 +1,152 @@
 import {
   computeBlindIndex,
+  computeBlindIndexCandidates,
+  createEncryptedSearchableField,
   createFieldCryptoKeyRing,
   decryptField,
   encryptField,
   FieldCryptoError,
   parseLegacyEncryptionKeys,
-  createEncryptedSearchableField,
   SearchableFieldValidationError,
 } from "@workspace/db";
 import { describe, expect, it } from "vitest";
 
-const KEY_V1 = "1111111111111111111111111111111111111111111111111111111111111111";
-const KEY_V2 = "2222222222222222222222222222222222222222222222222222222222222222";
-const BLIND_KEY = "3333333333333333333333333333333333333333333333333333333333333333";
+const KEY_V1 = "11".repeat(32);
+const KEY_V2 = "22".repeat(32);
+const BLIND_KEY = "33".repeat(32);
+const CONTEXT = { table: "sys_users", column: "phone_encrypted", recordId: "user-1" };
+const PHONE = "+8613812348888";
+const HISTORICAL_CIPHERTEXT = "v1:AAAAAAAAAAAAAAAA:Z5mmOZrHVo_bkZe9hVtVZA:7_IoVtKXrKsyLoU948o";
 
-describe("Spec 05-01 — AES-256-GCM field encryption, key rotation & HMAC-SHA256 blind index", () => {
-  it("encrypts with fresh random IVs and round-trips UTF-8 plaintext cleanly", () => {
-    const ring = createFieldCryptoKeyRing({ primaryKeyHex: KEY_V1, primaryVersion: "v1" });
+describe("Record-bound field encryption and blind index rotation", () => {
+  it("authenticates the table, column and stable record ID", () => {
+    const ring = createFieldCryptoKeyRing({ primaryKeyHex: KEY_V1 });
+    const ciphertext = encryptField(PHONE, ring, CONTEXT);
 
-    const cipher1 = encryptField("13812348888", ring);
-    const cipher2 = encryptField("13812348888", ring);
-
-    expect(cipher1.startsWith("v1:")).toBe(true);
-    expect(cipher2.startsWith("v1:")).toBe(true);
-    expect(cipher1).not.toBe(cipher2);
-    expect(cipher1).not.toContain("13812348888");
-    expect(decryptField(cipher1, ring)).toBe("13812348888");
-    expect(decryptField(cipher2, ring)).toBe("13812348888");
+    expect(decryptField(ciphertext, ring, CONTEXT)).toBe(PHONE);
+    for (const context of [
+      { ...CONTEXT, table: "other_users" },
+      { ...CONTEXT, column: "other_phone" },
+      { ...CONTEXT, recordId: "user-2" },
+    ]) {
+      expect(() => decryptField(ciphertext, ring, context)).toThrow(FieldCryptoError);
+    }
   });
 
-  it("rejects tampered ciphertext, auth tag, IV, or swapped version AAD", () => {
+  it("uses fresh IVs and rejects tampered ciphertext, tag, IV and format", () => {
     const ring = createFieldCryptoKeyRing({
       primaryKeyHex: KEY_V2,
       primaryVersion: "v2",
-      legacyKeys: { v1: KEY_V1 },
+      legacyKeys: { v1: KEY_V2 },
     });
 
-    const encrypted = encryptField("13900001111", ring);
-    const [version, iv, tag, ciphertext] = encrypted.split(":") as [string, string, string, string];
+    const encrypted = encryptField(PHONE, ring, CONTEXT);
+    expect(encrypted).toMatch(/^v2:aad1:/);
+    expect(encrypted).not.toBe(encryptField(PHONE, ring, CONTEXT));
+    expect(encrypted).not.toContain(PHONE);
 
-    const flipFirstChar = (segment: string) =>
-      `${segment[0] === "A" ? "B" : "A"}${segment.slice(1)}`;
-
-    expect(() =>
-      decryptField(`${version}:${iv}:${tag}:${flipFirstChar(ciphertext)}`, ring),
-    ).toThrow(FieldCryptoError);
-    expect(() =>
-      decryptField(`${version}:${iv}:${flipFirstChar(tag)}:${ciphertext}`, ring),
-    ).toThrow(FieldCryptoError);
-    expect(() =>
-      decryptField(`${version}:${flipFirstChar(iv)}:${tag}:${ciphertext}`, ring),
-    ).toThrow(FieldCryptoError);
-    // Version prefix is bound via AAD, so relabeling v2 -> v1 fails auth
-    expect(() => decryptField(`v1:${iv}:${tag}:${ciphertext}`, ring)).toThrow(FieldCryptoError);
-    expect(() => decryptField("malformed-payload", ring)).toThrow(FieldCryptoError);
+    const parts = encrypted.split(":");
+    for (const index of [2, 3, 4]) {
+      const tampered = parts.slice();
+      const segment = tampered[index]!;
+      tampered[index] = (segment[0] === "A" ? "B" : "A") + segment.slice(1);
+      expect(() => decryptField(tampered.join(":"), ring, CONTEXT)).toThrow(FieldCryptoError);
+    }
+    expect(() => decryptField(encrypted.replace("v2:", "v1:"), ring, CONTEXT)).toThrow(
+      FieldCryptoError,
+    );
+    expect(() => decryptField(encrypted.replace(":aad1:", ":"), ring, CONTEXT)).toThrow(
+      FieldCryptoError,
+    );
+    expect(() => decryptField("malformed-payload", ring, CONTEXT)).toThrow(FieldCryptoError);
   });
 
-  it("supports zero-downtime key rotation by decrypting v1 payloads after promoting v2", () => {
-    const v1Ring = createFieldCryptoKeyRing({
-      primaryKeyHex: KEY_V1,
-      primaryVersion: "v1",
-      blindIndexKeyHex: BLIND_KEY,
-    });
-    const oldCipher = encryptField("13699998888", v1Ring);
-
-    const rotatedRing = createFieldCryptoKeyRing({
+  it("reads historical version-only AAD during promotion and can retire the format", () => {
+    const v1 = createFieldCryptoKeyRing({ primaryKeyHex: KEY_V1 });
+    const oldContextual = encryptField(PHONE, v1, CONTEXT);
+    const options = {
       primaryKeyHex: KEY_V2,
       primaryVersion: "v2",
       legacyKeys: parseLegacyEncryptionKeys(`v1:${KEY_V1}`),
-      blindIndexKeyHex: BLIND_KEY,
-    });
-    const newCipher = encryptField("13699998888", rotatedRing);
+    };
+    const promoted = createFieldCryptoKeyRing(options);
+    expect(decryptField(HISTORICAL_CIPHERTEXT, promoted, CONTEXT)).toBe(PHONE);
+    expect(decryptField(oldContextual, promoted, CONTEXT)).toBe(PHONE);
 
-    expect(oldCipher.startsWith("v1:")).toBe(true);
-    expect(newCipher.startsWith("v2:")).toBe(true);
-    expect(decryptField(oldCipher, rotatedRing)).toBe("13699998888");
-    expect(decryptField(newCipher, rotatedRing)).toBe("13699998888");
+    const retired = createFieldCryptoKeyRing({ ...options, allowLegacyFormats: false });
+    expect(() => decryptField(HISTORICAL_CIPHERTEXT, retired, CONTEXT)).toThrow(FieldCryptoError);
+    const rewritten = encryptField(PHONE, promoted, CONTEXT);
+    expect(decryptField(rewritten, retired, CONTEXT)).toBe(PHONE);
   });
 
-  it("computes deterministic, domain-separated HMAC-SHA256 blind indexes", () => {
-    const ring = createFieldCryptoKeyRing({
-      primaryKeyHex: KEY_V1,
-      blindIndexKeyHex: BLIND_KEY,
-    });
+  it("looks up both key versions and their configured widths across promotion", () => {
+    const old = { version: "v1", bits: 9, keyHex: BLIND_KEY };
+    const next = { version: "v2", bits: 20, keyHex: KEY_V2 };
+    const makeRing = (primary: typeof old, secondary: typeof old) =>
+      createFieldCryptoKeyRing({
+        primaryKeyHex: KEY_V1,
+        blindIndexKeyHex: primary.keyHex,
+        blindIndexVersion: primary.version,
+        blindIndexBits: primary.bits,
+        secondaryBlindIndex: secondary,
+        allowLegacyFormats: false,
+      });
+    const before = makeRing(old, next);
+    const after = makeRing(next, old);
+    const oldIndex = computeBlindIndex(PHONE, before, "user.phone");
+    const newIndex = computeBlindIndex(PHONE, after, "user.phone");
 
-    const hashA = computeBlindIndex("13812348888", ring, "user.phone");
-    const hashB = computeBlindIndex(" 13812348888 ", ring, "user.phone");
-    const hashOtherScope = computeBlindIndex("13812348888", ring, "other.phone");
-
-    expect(hashA).toMatch(/^[0-9a-f]{64}$/);
-    expect(hashA).toBe(hashB);
-    expect(hashA).not.toBe(hashOtherScope);
+    expect(oldIndex).toMatch(/^v1:9:[0-9a-f]{2}[08]0$/);
+    expect(newIndex).toMatch(/^v2:20:[0-9a-f]{5}0$/);
+    expect(computeBlindIndex(PHONE, before, "other.phone")).not.toBe(oldIndex);
+    expect(computeBlindIndexCandidates(` ${PHONE} `, before, "user.phone")).toEqual([
+      oldIndex,
+      newIndex,
+    ]);
+    expect(computeBlindIndexCandidates(PHONE, after, "user.phone")).toEqual([newIndex, oldIndex]);
   });
 
-  it("seals, blind-indexes, unseals, and safely masks values via createEncryptedSearchableField", () => {
-    const ring = createFieldCryptoKeyRing({
-      primaryKeyHex: KEY_V1,
-      blindIndexKeyHex: BLIND_KEY,
-    });
-    const wrongRing = createFieldCryptoKeyRing({
-      primaryKeyHex: KEY_V2,
-      blindIndexKeyHex: BLIND_KEY,
-    });
-    const decryptErrors: Array<{ meta?: Record<string, unknown> }> = [];
+  it("keeps key material immutable after constructing the ring", () => {
+    const ring = createFieldCryptoKeyRing({ primaryKeyHex: KEY_V1, blindIndexKeyHex: BLIND_KEY });
+    const ciphertext = encryptField(PHONE, ring, CONTEXT);
+    const index = computeBlindIndex(PHONE, ring, "user.phone");
 
-    const phoneField = createEncryptedSearchableField({
+    expect(Reflect.set(ring, "currentVersion", "v2")).toBe(false);
+    expect(Reflect.set(ring.keys, "v1", ring.blindIndexes[0].key)).toBe(false);
+    expect(Reflect.set(ring.blindIndexes[0], "bits", 32)).toBe(false);
+    expect(Reflect.set(ring.blindIndexes, "0", null)).toBe(false);
+    (ring.keys.v1!.export() as Buffer).fill(0);
+    (ring.blindIndexes[0].key.export() as Buffer).fill(0);
+    expect(decryptField(ciphertext, ring, CONTEXT)).toBe(PHONE);
+    expect(computeBlindIndex(PHONE, ring, "user.phone")).toBe(index);
+  });
+
+  it("seals, authenticates and masks a phone while checking lookup candidates against plaintext", () => {
+    const ring = createFieldCryptoKeyRing({ primaryKeyHex: KEY_V1, blindIndexKeyHex: BLIND_KEY });
+    const decryptErrors: string[] = [];
+    const field = createEncryptedSearchableField({
       keyRing: ring,
+      context: CONTEXT,
       blindIndexContext: "user.phone",
       normalize: (raw) => raw.replace(/[\s-]/g, ""),
-      validate: (normalized) => /^1[3-9]\d{9}$/.test(normalized),
+      validate: (normalized) => /^\+861[3-9]\d{9}$/.test(normalized),
       invalidMessage: "Invalid phone",
-      mask: (value) => (value ? `${value.slice(0, 3)}****${value.slice(-4)}` : null),
-      onMaskDecryptError: (_error, meta) => decryptErrors.push({ meta }),
+      mask: (value) => (value ? `${value.slice(0, 6)}****${value.slice(-4)}` : null),
+      onDecryptError: (_error, id) => decryptErrors.push(id),
     });
 
-    expect(phoneField.seal(null)).toEqual({ encrypted: null, hash: null });
-    expect(phoneField.seal("   ")).toEqual({ encrypted: null, hash: null });
-    expect(() => phoneField.seal("12345")).toThrow(SearchableFieldValidationError);
+    expect(field.seal("user-1", null)).toEqual({ encrypted: null, hash: null });
+    expect(field.seal("user-1", "   ")).toEqual({ encrypted: null, hash: null });
+    expect(() => field.seal("user-1", "12345")).toThrow(SearchableFieldValidationError);
 
-    const sealed = phoneField.seal(" 138-1234-8888 ");
-    expect(sealed.encrypted).not.toBeNull();
-    expect(sealed.hash).toBe(phoneField.blindIndex("138 1234 8888"));
-    expect(phoneField.blindIndex("not-a-phone")).toBeNull();
-    expect(phoneField.unseal(sealed.encrypted)).toBe("13812348888");
-    expect(phoneField.maskFromCiphertext(sealed.encrypted)).toBe("138****8888");
-
-    // Corrupt or wrong-key ciphertext fails closed to null on maskFromCiphertext and reports error
-    const wrongCipher = encryptField("13812348888", wrongRing);
-    expect(phoneField.maskFromCiphertext(wrongCipher, { userId: "u-1" })).toBeNull();
-    expect(decryptErrors).toEqual([{ meta: { userId: "u-1" } }]);
+    const sealed = field.seal("user-1", "+86 138-1234-8888");
+    const lookup = field.lookup(PHONE);
+    expect(lookup.candidates).toContain(sealed.hash);
+    expect(lookup.matches("user-1", sealed.encrypted)).toBe(true);
+    expect(field.lookup("+8613812348889").matches("user-1", sealed.encrypted)).toBe(false);
+    expect(field.unseal("user-1", sealed.encrypted)).toBe(PHONE);
+    expect(field.maskFromCiphertext("user-1", sealed.encrypted)).toBe("+86138****8888");
+    expect(field.maskFromCiphertext("user-2", sealed.encrypted)).toBeNull();
+    expect(decryptErrors).toEqual(["user-2"]);
   });
 });

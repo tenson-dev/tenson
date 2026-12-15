@@ -34,6 +34,14 @@ export type RawUserRecord = Readonly<
   Pick<UserRecord, keyof typeof userRecordFields> & Partial<Pick<UserRecord, "deptPath">>
 >;
 
+type SearchRow = RawUserRecord & { textMatch: boolean };
+interface UserFilter {
+  whereClause: SQL | undefined;
+  orderExpr: SQL;
+  textMatch: SQL<boolean>;
+  matchesPhone?: (row: SearchRow) => boolean;
+}
+
 /**
  * Read-only User query & export batching repository decoupled from Session writes so both
  * HTTP User routes and background Export Job definitions share identical Data Scope filtering,
@@ -69,7 +77,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       username: row.username,
       name: row.name,
       email: row.email,
-      phoneMasked: phoneField.maskFromCiphertext(row.phoneEncrypted, { userId: row.id }),
+      phoneMasked: phoneField.maskFromCiphertext(row.id, row.phoneEncrypted),
       deptId: row.deptId,
       deptName: row.deptName,
       banned: row.banned,
@@ -83,15 +91,11 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     };
   }
 
-  function internationalPhoneHash(input: string) {
-    return isInternationalPhoneNumber(input) ? phoneField.blindIndex(input) : null;
-  }
-
   async function resolveUserFilterQuery(
     input: UserFilterInput,
     actor: AuthzSnapshot,
     selectedIds?: readonly string[],
-  ): Promise<{ empty: true } | { empty: false; whereClause: SQL | undefined; orderExpr: SQL }> {
+  ): Promise<UserFilter | undefined> {
     const conditions: SQL[] = [isNull(schema.sysUsers.deletedAt)];
 
     const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
@@ -105,32 +109,26 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
     if (input.deptId !== undefined) {
       const deptFilter = await resolveDeptSubtreeFilter(db, schema.sysUsers.deptId, input.deptId);
-      if (!deptFilter) {
-        return { empty: true };
-      }
+      if (!deptFilter) return undefined;
       conditions.push(deptFilter);
     }
 
-    if (input.phone?.trim()) {
-      const phoneHash = internationalPhoneHash(input.phone);
-      if (!phoneHash) {
-        return { empty: true };
-      }
-      conditions.push(eq(schema.sysUsers.phoneHash, phoneHash));
-    }
-
-    const keyword = input.keyword?.trim();
-    const keywordPhoneHash = keyword ? internationalPhoneHash(keyword) : undefined;
+    const phone = input.phone === undefined ? undefined : phoneField.lookup(input.phone);
+    const keyword = input.keyword;
+    const keywordPhone =
+      keyword && isInternationalPhoneNumber(keyword) ? phoneField.lookup(keyword) : undefined;
+    const keywordText = matchesKeyword(
+      keyword,
+      schema.sysUsers.username,
+      schema.sysUsers.name,
+      schema.sysUsers.email,
+    );
     const whereClause = and(
       ...conditions,
+      phone ? inArray(schema.sysUsers.phoneHash, phone.candidates) : undefined,
       or(
-        matchesKeyword(
-          keyword,
-          schema.sysUsers.username,
-          schema.sysUsers.name,
-          schema.sysUsers.email,
-        ),
-        keywordPhoneHash ? eq(schema.sysUsers.phoneHash, keywordPhoneHash) : undefined,
+        keywordText,
+        keywordPhone ? inArray(schema.sysUsers.phoneHash, keywordPhone.candidates) : undefined,
       ),
       input.status ? eq(schema.sysUsers.banned, input.status === "disabled") : undefined,
       timestampRange(schema.sysUsers.createdAt, input),
@@ -138,7 +136,57 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     const sortColumn = schema.sysUsers[input.sortBy];
     const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
 
-    return { empty: false, whereClause, orderExpr };
+    return {
+      whereClause,
+      orderExpr,
+      // SQL supplies the textual side of the OR using PostgreSQL's matching and collation rules.
+      textMatch: keywordPhone ? sql<boolean>`coalesce(${keywordText}, false)` : sql<boolean>`false`,
+      matchesPhone:
+        phone || keywordPhone
+          ? (row) =>
+              (!phone || phone.matches(row.id, row.phoneEncrypted)) &&
+              (!keywordPhone || row.textMatch || keywordPhone.matches(row.id, row.phoneEncrypted))
+          : undefined,
+    };
+  }
+
+  async function* scanMatchingUsers(
+    input: UserFilterInput,
+    { whereClause, orderExpr, textMatch, matchesPhone }: UserFilter,
+    batchSize: number,
+  ): AsyncGenerator<readonly RawUserRecord[]> {
+    // The database cursor follows every candidate, even when an entire batch collides.
+    // Preserve PostgreSQL's timestamp precision rather than using the DTO's millisecond Date.
+    const fields = {
+      ...userRecordFields,
+      textMatch,
+      cursorValue:
+        input.sortBy === "createdAt"
+          ? sql<string>`${schema.sysUsers.createdAt}::text`
+          : schema.sysUsers[input.sortBy],
+    };
+    let afterCursor: SQL | undefined;
+
+    while (true) {
+      const rows = await selectUsers(fields)
+        .where(and(whereClause, afterCursor))
+        .orderBy(orderExpr, asc(schema.sysUsers.id))
+        .limit(batchSize);
+
+      const matches = matchesPhone ? rows.filter(matchesPhone) : rows;
+      if (matches.length) yield matches;
+      if (rows.length < batchSize) return;
+
+      const last = rows[rows.length - 1]!;
+      const column = schema.sysUsers[input.sortBy];
+      const value =
+        input.sortBy === "createdAt" ? timestampParam(last.cursorValue) : sql`${last.cursorValue}`;
+      const compare = input.sortOrder === "asc" ? gt : lt;
+      afterCursor = or(
+        compare(column, value),
+        and(eq(column, value), gt(schema.sysUsers.id, last.id)),
+      );
+    }
   }
 
   return {
@@ -148,11 +196,32 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
     async list(input: ListUsersInput, actor: AuthzSnapshot) {
       const resolved = await resolveUserFilterQuery(input, actor);
-      if (resolved.empty) {
+      if (!resolved) {
         return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
       }
 
       const { whereClause, orderExpr } = resolved;
+      const offset = (input.page - 1) * input.pageSize;
+      if (resolved.matchesPhone) {
+        const rows: RawUserRecord[] = [];
+        let total = 0;
+        for await (const batch of scanMatchingUsers(
+          input,
+          resolved,
+          DEFAULT_USER_EXPORT_BATCH_SIZE,
+        )) {
+          const from = Math.max(0, offset - total);
+          const to = Math.max(0, offset + input.pageSize - total);
+          rows.push(...batch.slice(from, to));
+          total += batch.length;
+        }
+        return {
+          items: await hydrateUsers(rows),
+          total,
+          page: input.page,
+          pageSize: input.pageSize,
+        };
+      }
 
       const [total, rows] = await Promise.all([
         db.$count(schema.sysUsers, whereClause),
@@ -160,7 +229,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
           .where(whereClause)
           .orderBy(orderExpr, asc(schema.sysUsers.id))
           .limit(input.pageSize)
-          .offset((input.page - 1) * input.pageSize),
+          .offset(offset),
       ]);
 
       return {
@@ -177,10 +246,17 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       selectedIds?: readonly string[],
     ): Promise<number> {
       const resolved = await resolveUserFilterQuery(input, actor, selectedIds);
-      if (resolved.empty) {
-        return 0;
+      if (!resolved) return 0;
+      if (!resolved.matchesPhone) return db.$count(schema.sysUsers, resolved.whereClause);
+      let total = 0;
+      for await (const batch of scanMatchingUsers(
+        input,
+        resolved,
+        DEFAULT_USER_EXPORT_BATCH_SIZE,
+      )) {
+        total += batch.length;
       }
-      return db.$count(schema.sysUsers, resolved.whereClause);
+      return total;
     },
 
     async *iterateExportBatches(
@@ -189,53 +265,14 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       options: { batchSize?: number; selectedIds?: readonly string[] } = {},
     ): AsyncGenerator<readonly UserItemDto[]> {
       const resolved = await resolveUserFilterQuery(input, actor, options.selectedIds);
-      if (resolved.empty) {
-        return;
-      }
+      if (!resolved) return;
 
       const batchSize = Math.max(
         1,
         Math.min(options.batchSize ?? DEFAULT_USER_EXPORT_BATCH_SIZE, 2000),
       );
-      const { whereClause, orderExpr } = resolved;
-      // Keep the exact PostgreSQL sort key separate from the millisecond Date used by the DTO.
-      // A rounded cursor repeats rows in ascending order and skips them in descending order.
-      const fields = {
-        ...userRecordFields,
-        cursorValue:
-          input.sortBy === "createdAt"
-            ? sql<string>`${schema.sysUsers.createdAt}::text`
-            : schema.sysUsers[input.sortBy],
-      };
-      let afterCursor: SQL | undefined;
-
-      while (true) {
-        const rows = await selectUsers(fields)
-          .where(and(whereClause, afterCursor))
-          .orderBy(orderExpr, asc(schema.sysUsers.id))
-          .limit(batchSize);
-
-        if (rows.length === 0) {
-          break;
-        }
-
+      for await (const rows of scanMatchingUsers(input, resolved, batchSize)) {
         yield await hydrateUsers(rows);
-
-        if (rows.length < batchSize) {
-          break;
-        }
-
-        const last = rows[rows.length - 1]!;
-        const column = schema.sysUsers[input.sortBy];
-        const value =
-          input.sortBy === "createdAt"
-            ? timestampParam(last.cursorValue)
-            : sql`${last.cursorValue}`;
-        const compare = input.sortOrder === "asc" ? gt : lt;
-        afterCursor = or(
-          compare(column, value),
-          and(eq(column, value), gt(schema.sysUsers.id, last.id)),
-        );
       }
     },
   };

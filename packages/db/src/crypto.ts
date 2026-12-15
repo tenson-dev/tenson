@@ -1,12 +1,24 @@
-import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  createSecretKey,
+  hkdfSync,
+  type KeyObject,
+  randomBytes,
+} from "node:crypto";
 
 const AES_GCM_ALGORITHM = "aes-256-gcm";
 const AES_GCM_IV_BYTES = 12;
 const AES_GCM_AUTH_TAG_BYTES = 16;
 const HEX_KEY_PATTERN = /^[0-9a-fA-F]{64}$/;
 const KEY_VERSION_PATTERN = /^v[1-9]\d*$/;
+const CONTEXT_FORMAT = "aad1";
 const BLIND_INDEX_HKDF_SALT = Buffer.from("tanstack-admin:blind-index:salt:v1", "utf8");
 const BLIND_INDEX_HKDF_INFO = Buffer.from("tanstack-admin:blind-index:hmac-sha256:v1", "utf8");
+export const DEFAULT_BLIND_INDEX_BITS = 16;
+export const MIN_BLIND_INDEX_BITS = 8;
+export const MAX_BLIND_INDEX_BITS = 64;
 
 export class FieldCryptoError extends Error {
   constructor(message: string) {
@@ -17,8 +29,21 @@ export class FieldCryptoError extends Error {
 
 export interface FieldCryptoKeyRing {
   readonly currentVersion: string;
-  readonly keys: Readonly<Record<string, Buffer>>;
-  readonly blindIndexKey: Buffer;
+  readonly keys: Readonly<Record<string, KeyObject>>;
+  readonly blindIndexes: readonly [BlindIndexKey, ...BlindIndexKey[]];
+  readonly allowLegacyFormats: boolean;
+}
+
+interface BlindIndexKey {
+  readonly version: string;
+  readonly bits: number;
+  readonly key: KeyObject;
+}
+
+export interface FieldEncryptionContext {
+  readonly table: string;
+  readonly column: string;
+  readonly recordId: string;
 }
 
 export interface CreateFieldCryptoKeyRingOptions {
@@ -30,6 +55,11 @@ export interface CreateFieldCryptoKeyRingOptions {
   legacyKeys?: Record<string, string>;
   /** Optional dedicated 64-char hex HMAC-SHA256 blind-index key; derived via HKDF when omitted. */
   blindIndexKeyHex?: string;
+  blindIndexVersion?: string;
+  blindIndexBits?: number;
+  /** Readable on both sides of a rolling key promotion. Only the active key writes indexes. */
+  secondaryBlindIndex?: { version: string; bits: number; keyHex: string };
+  allowLegacyFormats?: boolean;
 }
 
 function parseHexKey(hex: string, label: string): Buffer {
@@ -43,9 +73,23 @@ function parseHexKey(hex: string, label: string): Buffer {
 function assertValidVersion(version: string): string {
   const trimmed = version.trim();
   if (!KEY_VERSION_PATTERN.test(trimmed)) {
-    throw new FieldCryptoError('Invalid encryption key version (expected format "v<N>", e.g. v1)');
+    throw new FieldCryptoError('Invalid key version (expected format "v<N>", e.g. v1)');
   }
   return trimmed;
+}
+
+function createBlindIndexKey(version: string, bits: number, bytes: Buffer): BlindIndexKey {
+  if (!Number.isInteger(bits) || bits < MIN_BLIND_INDEX_BITS || bits > MAX_BLIND_INDEX_BITS) {
+    throw new FieldCryptoError(
+      `Blind index width must be an integer from ${MIN_BLIND_INDEX_BITS} to ${MAX_BLIND_INDEX_BITS}`,
+    );
+  }
+  return Object.freeze({ version: assertValidVersion(version), bits, key: secretKey(bytes) });
+}
+
+function secretKey(bytes: Buffer) {
+  // KeyObject does not expose a mutable view of the key bytes, including through export().
+  return Object.freeze(createSecretKey(bytes));
 }
 
 /**
@@ -72,7 +116,7 @@ export function parseLegacyEncryptionKeys(raw: string | undefined): Record<strin
     const version = assertValidVersion(entry.slice(0, colonIndex));
     const keyHex = entry.slice(colonIndex + 1).trim();
     parseHexKey(keyHex, `Legacy key ${version}`);
-    if (version in parsed) {
+    if (Object.hasOwn(parsed, version)) {
       throw new FieldCryptoError(`Duplicate legacy encryption key version "${version}"`);
     }
     parsed[version] = keyHex;
@@ -91,19 +135,17 @@ export function createFieldCryptoKeyRing(
   const currentVersion = assertValidVersion(options.primaryVersion ?? "v1");
   const primaryKey = parseHexKey(options.primaryKeyHex, "Primary field encryption key");
 
-  const keys: Record<string, Buffer> = {};
+  const keys: Record<string, KeyObject> = {};
   if (options.legacyKeys) {
     for (const [rawVersion, keyHex] of Object.entries(options.legacyKeys)) {
       const version = assertValidVersion(rawVersion);
-      if (version === currentVersion) {
-        throw new FieldCryptoError(
-          `Legacy field encryption key version "${version}" collides with primary version`,
-        );
+      if (version === currentVersion || Object.hasOwn(keys, version)) {
+        throw new FieldCryptoError(`Duplicate field encryption key version "${version}"`);
       }
-      keys[version] = parseHexKey(keyHex, `Legacy field encryption key (${version})`);
+      keys[version] = secretKey(parseHexKey(keyHex, `Legacy field encryption key (${version})`));
     }
   }
-  keys[currentVersion] = primaryKey;
+  keys[currentVersion] = secretKey(primaryKey);
 
   const blindIndexKey =
     options.blindIndexKeyHex && options.blindIndexKeyHex.trim().length > 0
@@ -112,63 +154,91 @@ export function createFieldCryptoKeyRing(
           hkdfSync("sha256", primaryKey, BLIND_INDEX_HKDF_SALT, BLIND_INDEX_HKDF_INFO, 32),
         );
 
-  return {
-    currentVersion,
-    keys,
+  const primaryIndex = createBlindIndexKey(
+    options.blindIndexVersion ?? "v1",
+    options.blindIndexBits ?? DEFAULT_BLIND_INDEX_BITS,
     blindIndexKey,
-  };
-}
-
-/**
- * Encrypts a UTF-8 plaintext value with AES-256-GCM using a fresh 96-bit random IV and binds
- * the key version label as AAD. Output format: `v{N}:<iv>:<authTag>:<ciphertext>` (base64url).
- */
-export function encryptField(plaintext: string, keyRing: FieldCryptoKeyRing): string {
-  const key = keyRing.keys[keyRing.currentVersion];
-  if (!key) {
-    throw new FieldCryptoError(`Active key version "${keyRing.currentVersion}" missing from ring`);
+  );
+  const blindIndexes: [BlindIndexKey, ...BlindIndexKey[]] = [primaryIndex];
+  if (options.secondaryBlindIndex) {
+    const { version, bits, keyHex } = options.secondaryBlindIndex;
+    const secondary = createBlindIndexKey(
+      version,
+      bits,
+      parseHexKey(keyHex, "Secondary blind index key"),
+    );
+    if (secondary.version === primaryIndex.version) {
+      throw new FieldCryptoError(`Duplicate blind index key version "${secondary.version}"`);
+    }
+    blindIndexes.push(secondary);
   }
 
+  return Object.freeze({
+    currentVersion,
+    keys: Object.freeze(keys),
+    blindIndexes: Object.freeze(blindIndexes),
+    allowLegacyFormats: options.allowLegacyFormats ?? true,
+  });
+}
+
+function fieldAad(version: string, { table, column, recordId }: FieldEncryptionContext) {
+  return Buffer.from(JSON.stringify([CONTEXT_FORMAT, version, table, column, recordId]));
+}
+
+/** Output format: `v<N>:aad1:<iv>:<authTag>:<ciphertext>` with base64url binary segments. */
+export function encryptField(
+  plaintext: string,
+  keyRing: FieldCryptoKeyRing,
+  context: FieldEncryptionContext,
+): string {
+  const { currentVersion } = keyRing;
   const iv = randomBytes(AES_GCM_IV_BYTES);
-  const cipher = createCipheriv(AES_GCM_ALGORITHM, key, iv);
-  cipher.setAAD(Buffer.from(keyRing.currentVersion, "utf8"));
+  const cipher = createCipheriv(AES_GCM_ALGORITHM, keyRing.keys[currentVersion]!, iv, {
+    authTagLength: AES_GCM_AUTH_TAG_BYTES,
+  });
+  cipher.setAAD(fieldAad(currentVersion, context));
 
   const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const authTag = cipher.getAuthTag();
 
   return [
-    keyRing.currentVersion,
+    currentVersion,
+    CONTEXT_FORMAT,
     iv.toString("base64url"),
     authTag.toString("base64url"),
     ciphertext.toString("base64url"),
   ].join(":");
 }
 
-/**
- * Decrypts a versioned AES-256-GCM field payload using the matching version key in `keyRing`.
- * Throws `FieldCryptoError` on unknown key version, malformed framing, or tampered IV/tag/ciphertext.
- */
-export function decryptField(payload: string, keyRing: FieldCryptoKeyRing): string {
-  const parts = payload.split(":");
-  if (parts.length !== 4) {
+/** Call after successful authentication when deciding whether a row needs re-encryption. */
+export function isCurrentFieldCiphertext(payload: string, keyRing: FieldCryptoKeyRing) {
+  return payload.startsWith(`${keyRing.currentVersion}:${CONTEXT_FORMAT}:`);
+}
+
+export function decryptField(
+  payload: string,
+  keyRing: FieldCryptoKeyRing,
+  context: FieldEncryptionContext,
+): string {
+  const [version = "", ...body] = payload.split(":");
+  const contextual = body.length === 4 && body[0] === CONTEXT_FORMAT;
+  if (!contextual && !(body.length === 3 && keyRing.allowLegacyFormats)) {
     throw new FieldCryptoError("Malformed encrypted field payload");
   }
-
-  const [version, ivEncoded, authTagEncoded, ciphertextEncoded] = parts as [
-    string,
-    string,
-    string,
-    string,
-  ];
   if (!KEY_VERSION_PATTERN.test(version)) {
-    throw new FieldCryptoError(`Invalid encrypted field key version "${version}"`);
+    throw new FieldCryptoError("Invalid encrypted field key version");
   }
 
   const key = keyRing.keys[version];
   if (!key) {
-    throw new FieldCryptoError(`Unknown encrypted field key version "${version}"`);
+    throw new FieldCryptoError("Unknown encrypted field key version");
   }
 
+  const [ivEncoded, authTagEncoded, ciphertextEncoded] = (contextual ? body.slice(1) : body) as [
+    string,
+    string,
+    string,
+  ];
   const iv = Buffer.from(ivEncoded, "base64url");
   const authTag = Buffer.from(authTagEncoded, "base64url");
   const ciphertext = Buffer.from(ciphertextEncoded, "base64url");
@@ -178,8 +248,11 @@ export function decryptField(payload: string, keyRing: FieldCryptoKeyRing): stri
   }
 
   try {
-    const decipher = createDecipheriv(AES_GCM_ALGORITHM, key, iv);
-    decipher.setAAD(Buffer.from(version, "utf8"));
+    const decipher = createDecipheriv(AES_GCM_ALGORITHM, key, iv, {
+      authTagLength: AES_GCM_AUTH_TAG_BYTES,
+    });
+    // Select the AAD from the framing, never retry with legacy AAD after authentication fails.
+    decipher.setAAD(contextual ? fieldAad(version, context) : Buffer.from(version));
     decipher.setAuthTag(authTag);
     const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
     return decrypted.toString("utf8");
@@ -188,16 +261,40 @@ export function decryptField(payload: string, keyRing: FieldCryptoKeyRing): stri
   }
 }
 
-/**
- * Computes a deterministic, domain-separated HMAC-SHA256 blind index for exact equality lookups
- * on encrypted columns without exposing plaintext.
- */
+function versionedBlindIndex(value: string, scope: string, { version, bits, key }: BlindIndexKey) {
+  const digest = createHmac("sha256", key)
+    .update(JSON.stringify(["blind-index", scope, version, bits, value]))
+    .digest();
+  const truncated = digest.subarray(0, Math.ceil(bits / 8));
+  // Clear unused low bits so non-byte-aligned widths disclose exactly the configured bits.
+  const unused = truncated.length * 8 - bits;
+  const last = truncated.length - 1;
+  truncated[last] = truncated[last]! & (0xff << unused);
+  return `${version}:${bits}:${truncated.toString("hex")}`;
+}
+
+/** Computes the index written with the active key. A hit must be checked against plaintext. */
 export function computeBlindIndex(
   value: string,
   keyRing: FieldCryptoKeyRing,
   scope = "default",
 ): string {
-  return createHmac("sha256", keyRing.blindIndexKey)
-    .update(`${scope}:${value.trim().toLowerCase()}`)
-    .digest("hex");
+  return versionedBlindIndex(value.trim().toLowerCase(), scope, keyRing.blindIndexes[0]);
+}
+
+export function computeBlindIndexCandidates(
+  value: string,
+  keyRing: FieldCryptoKeyRing,
+  scope: string,
+): string[] {
+  const normalized = value.trim().toLowerCase();
+  return keyRing.blindIndexes.flatMap((index) => {
+    const candidate = versionedBlindIndex(normalized, scope, index);
+    if (!keyRing.allowLegacyFormats) return [candidate];
+    // Pre-versioned indexes stored the entire digest using the configured key at the time.
+    const historical = createHmac("sha256", index.key)
+      .update(`${scope}:${normalized}`)
+      .digest("hex");
+    return [candidate, historical];
+  });
 }

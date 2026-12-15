@@ -111,7 +111,7 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
     const userB = (await createUserBRes.json()) as { id: string; phoneMasked: string | null };
     expect(userB.phoneMasked).toBe("139****5432");
 
-    // 1. Inspect raw PostgreSQL columns: zero plaintext phone, versioned AES-GCM ciphertext, 64-hex blind index
+    // Stored values carry the context format and the active blind index version and width.
     const [rawUserA] = await harness.db
       .select({
         phoneEncrypted: schema.sysUsers.phoneEncrypted,
@@ -120,9 +120,9 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
       .from(schema.sysUsers)
       .where(eq(schema.sysUsers.id, userA.id))
       .limit(1);
-    expect(rawUserA?.phoneEncrypted).toMatch(/^v1:/);
+    expect(rawUserA?.phoneEncrypted).toMatch(/^v1:aad1:/);
     expect(rawUserA?.phoneEncrypted).not.toContain(phoneA);
-    expect(rawUserA?.phoneHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(rawUserA?.phoneHash).toMatch(/^v1:16:[0-9a-f]{4}$/);
     expect(rawUserA?.phoneHash).not.toContain(phoneA);
 
     // 2. Blind-index exact search via both `phone` param and `keyword` param finds User A
@@ -150,9 +150,13 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
     expect(searchByKeywordBody.items[0]?.id).toBe(userA.id);
 
     // A local number stored without a calling code must not match phone searches.
-    for (const key of ["keyword", "phone"]) {
-      const local = await adminSession.request(`/api/users?${key}=${phoneB}`);
-      expect(await local.json()).toMatchObject({ total: 0 });
+    const local = await adminSession.request(`/api/users?keyword=${phoneB}`);
+    expect(await local.json()).toMatchObject({ total: 0 });
+    for (const invalid of [phoneB, "8888", "+1234567890123456", "+86 138-ABC-8888"]) {
+      const invalidFilter = await adminSession.request(
+        `/api/users?phone=${encodeURIComponent(invalid)}`,
+      );
+      expect(invalidFilter.status).toBe(400);
     }
 
     // 3. Data Scope enforcement on blind-index phone search:
@@ -194,6 +198,11 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
       phoneMasked: "+86138****8888",
     });
 
+    const invalidCallingCode = await adminSession.json(`/api/users/${userA.id}`, "PATCH", {
+      phone: "+99913812348888",
+    });
+    expect(invalidCallingCode.status).toBe(400);
+
     // Update User A's phone and verify masked Diff & zero plaintext in sys_audit_logs
     const updatedPhoneA = "13700009999";
     const updateRes = await adminSession.json(`/api/users/${userA.id}`, "PATCH", {
@@ -223,7 +232,9 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
       phoneMasked: "+86138****8888",
     });
 
-    const userUpdateLog = auditRows.find((row) => row.action === "system:user:update");
+    const userUpdateLog = auditRows.find(
+      (row) => row.action === "system:user:update" && row.statusCode === 200,
+    );
     expect((userUpdateLog?.payload?.request as { phone?: string })?.phone).toBe(REDACTED_VALUE);
     expect((userUpdateLog?.payload?.before as { phoneMasked?: string })?.phoneMasked).toBe(
       "+86138****8888",

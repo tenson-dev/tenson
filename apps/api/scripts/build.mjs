@@ -46,6 +46,7 @@ await build({
     "src/server-main.ts",
     "src/worker-main.ts",
     "src/scripts/seed.ts",
+    "src/scripts/reencrypt-fields.ts",
   ],
   outdir: "dist",
   outbase: "src",

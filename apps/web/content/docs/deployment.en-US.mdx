@@ -139,7 +139,7 @@ Use `docker-compose.yml` and `docker-compose.prod.yml` at the repository root fo
 
 1. **Network.** Production omits `docker-compose.override.yml`. PostgreSQL 17, Redis 7 and RustFS stay on the internal Docker network.
 2. **Reverse proxy.** Caddy listens on ports `80` and `443` and issues a certificate for `APP_DOMAIN=admin.example.com`. `/api/events/stream*` disables buffering with `flush_interval -1` for SSE. `/api/*`, `/doc` and `/reference*` go to `api:3001` with health check `/api/health`. Other paths go to `admin:3000` with `/healthz`.
-3. **Configuration.** Supply `AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `APP_URL`, `APP_DOMAIN` and the PostgreSQL and Redis passwords via `.env` or a secret manager. Use independent production keys. Configure `FIELD_ENCRYPTION_KEY_VERSION` and `FIELD_ENCRYPTION_LEGACY_KEYS` during key rotation. `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` are optional.
+3. **Configuration.** Supply `AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `APP_URL`, `APP_DOMAIN` and the PostgreSQL and Redis passwords via `.env` or a secret manager. Use independent production keys. See the [rotation guide](./audit-and-crypto) for the field encryption and blind index cutover sequence. `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` are optional.
 
 Caddy proxies same-origin authentication. Set `APP_URL` to the public HTTPS address for the `__Host-sid` cookie. `TRUSTED_ORIGINS` accepts additional comma-separated origins. Set `TRUSTED_PROXIES` for the proxy network. For Turnstile, configure `CAPTCHA_PROVIDER=turnstile`, `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY` in the API container. Admin reads the site key from `GET /api/auth-config`.
 

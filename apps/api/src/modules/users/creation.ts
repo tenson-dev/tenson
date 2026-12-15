@@ -100,9 +100,10 @@ export function createUserCreation(authz: AuthzService, fieldCryptoKeyRing: Fiel
     // Hashing and encryption are independent of the state protected by the write transaction.
     const prepared = await prepareUserInserts(
       inputs.map((input) => {
-        const sealed = phone.seal(input.phone);
+        const id = randomUUID();
+        const sealed = phone.seal(id, input.phone);
         return {
-          id: randomUUID(),
+          id,
           username: input.username.trim().toLowerCase(),
           name: input.name.trim(),
           email: input.email.trim().toLowerCase(),

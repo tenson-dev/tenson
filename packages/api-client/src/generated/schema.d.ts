@@ -4278,7 +4278,9 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Partial username, name or email, or an exact international phone number. */
                     keyword?: string;
+                    /** @description Exact international phone number, including + and the calling code. */
                     phone?: string;
                     deptId?: number;
                     status?: "active" | "disabled";
@@ -4303,6 +4305,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["UserListResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Unauthenticated */
@@ -8034,7 +8045,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         filters: {
+                            /** @description Partial username, name or email, or an exact international phone number. */
                             keyword?: string;
+                            /** @description Exact international phone number, including + and the calling code. */
                             phone?: string;
                             deptId?: number;
                             /** @enum {string} */

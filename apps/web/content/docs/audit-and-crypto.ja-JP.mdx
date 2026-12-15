@@ -47,8 +47,25 @@ status: updated
 
 開始時刻から保存日数を引いた時刻以前が対象です。ジョブログは `success` と `failed` のみです。バッチ単位でコミットし、タイムアウト後は実行中の短い処理だけが完了する場合があります。詳細には設定元、進捗、件数、エラー、上限到達を記録し、次回に残りを確認します。
 
-## AES-256-GCM とブラインドインデックス
+## フィールド暗号化とブラインドインデックス
 
-- `packages/db/src/crypto.ts` は毎回新しい 12 バイトの IV、16 バイトのタグ、バージョンの AAD を使い、base64url の `v{N}:<iv>:<authTag>:<ciphertext>` で保存します。
-- `FIELD_ENCRYPTION_KEY_VERSION` の初期値は `v1` です。`FIELD_ENCRYPTION_KEY` は 16 進数 64 桁です。`FIELD_ENCRYPTION_LEGACY_KEYS` に読取用の旧鍵を `v1:<64-hex>,v2:<64-hex>` で指定します。本番は仮の鍵を拒否します。本番と鍵の更新時には `computeBlindIndex` が用途別 HMAC-SHA256 に使う `BLIND_INDEX_KEY` が必要です。
-- `phone_encrypted` と索引付きの `phone_hash` を保存し、`UserItem` は `phoneMasked` のみ返します。`GET /api/users` は `phone` または `keyword` で `+` と国番号を含む完全な電話番号のみをデータ範囲内で照合します。`GET /api/users/{id}/phone` は `system:user:view-phone` とデータ範囲を検証し、マスク値だけを監査し、`staleTime: 0, gcTime: 0` を使います。
+**User** の電話番号は AES-256-GCM で暗号化し、`sys_users.phone_encrypted` に保存します。新しい `v<N>:aad1:<iv>:<tag>:<ciphertext>` 形式では鍵のバージョン、テーブル、列、User ID を認証します。移行期間中はバージョンだけを認証した旧形式も読み取れます。
+
+`phone_hash` はバージョンとビット幅を含む短縮 HMAC-SHA256 ブラインドインデックスです。一覧とエクスポートは **Data Scope** 内で候補を絞り、復号した電話番号を確認してから件数とページを決定します。電話番号の検索には `+` と国番号を含む番号全体を入力します。空白、ハイフン、丸括弧、ピリオドを使用できます。無効な `phone` は HTTP 400 を返します。`keyword` はユーザー名、氏名、メールアドレスにも対応します。一覧とエクスポートは番号をマスクして表示します。番号全体の閲覧には `system:user:view-phone` と該当する **Data Scope** が必要で、**Audit Log** に記録されます。
+
+### 鍵のローテーションと再暗号化の確認
+
+本番では `FIELD_ENCRYPTION_KEY` と `BLIND_INDEX_KEY` に別々のランダムな 64 桁の 16 進数を指定します。書き込みバージョンは `FIELD_ENCRYPTION_KEY_VERSION` と `BLIND_INDEX_KEY_VERSION` で指定し、初期値はどちらも `v1` です。`BLIND_INDEX_BITS` は 8～64 ビットで、初期値は 16 です。ビット幅が短いほど候補が増えるため、データ量と検索時間に合わせて設定します。
+
+1. 初回アップグレードでは、旧形式だけを扱う API と Worker をドレインしてから `aad1` 対応のレプリカに切り替えます。既存データの読取と検索のため、元の暗号鍵とインデックス鍵を維持します。以降はローリング方式で鍵を更新できます。
+2. すべての API と Worker に次の鍵を読取用として事前設定し、書き込みには現在の鍵を使い続けます。`FIELD_ENCRYPTION_LEGACY_KEYS` はカンマ区切りの `v<N>:<64-hex>`、`BLIND_INDEX_SECONDARY_KEY` は `v<N>:<bits>:<64-hex>` 形式です。
+3. 新しい鍵を書き込み用に昇格させ、旧鍵、バージョン、ビット幅を読取用に残します。すべての書き込みレプリカを切り替えてから CLI を実行します。新しいインデックスバージョンの昇格時にビット幅を変更できます。
+4. 再暗号化後、先頭からドライランを行い、`complete=true` と `changed=0` を確認します。旧鍵を取り除き、`FIELD_CRYPTO_ALLOW_LEGACY_FORMATS=false` にして旧形式の読取を終了します。
+
+```sh
+pnpm --filter api db:reencrypt --dry-run
+pnpm --filter api db:reencrypt --batch-size 200 --max-batches 10
+pnpm --filter api db:reencrypt --batch-size 200 --after-id '<コミット済みの afterId>'
+```
+
+本番 API イメージでは、サービスと同じデータベースと鍵の設定で `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run` を実行します。対象には暗号化済みの電話番号を持つアーカイブ済み **User** も含まれます。バッチをコミットするごとに `afterId`、`scanned`、`changed`、`unchanged`、`complete` を出力します。復号エラー時はそのバッチをロールバックします。設定を修正して最後にコミットされた `afterId` から再開できます。再実行しても更新済みの行は維持されます。実際に更新された行の `updated_at` は PostgreSQL が更新します。
