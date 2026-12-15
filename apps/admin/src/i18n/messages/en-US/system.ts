@@ -35,6 +35,7 @@ export default {
     enableAction: "Enable",
     disableAction: "Disable",
     actions: "Actions",
+    archivedUser: "Archived",
     edit: "Edit",
     delete: "Delete",
     deleteConfirm: "Confirm deletion",
@@ -136,6 +137,11 @@ export default {
     delete: "Delete role",
   },
   users: {
+    mustChangePassword: "Require a password change at next sign-in",
+    unlockLogin: "Unlock sign-in",
+    loginUnlocked: "Sign-in unlocked for {name}",
+    unlockFailed: "Could not unlock sign-in",
+
     title: "Users",
     description:
       "View and manage users within your Data Scope. Choosing a department includes its child departments.",
@@ -198,7 +204,7 @@ export default {
     enableConfirm: "Enable user",
     disableConfirm: "Disable user",
     deleteDescription:
-      "Permanently delete {name}? All of this user’s active sessions will end immediately.",
+      "Archive {name} (soft delete)? All of this user’s active sessions will end immediately and role assignments will be removed. Historical files, audit logs, and export records are preserved, and their username and email can be reused by a new user.",
     impersonateDescription: "Start impersonating {name}?",
     enableDescription: "Enable {name} again?",
     disableDescription: "Disable {name} and end their active sessions now?",
@@ -218,7 +224,7 @@ export default {
     impersonateFailed: "Could not start impersonation.",
     impersonated: "You are now acting as {name}.",
     deleteFailed: "Could not delete the user.",
-    deleted: "User {name} deleted.",
+    deleted: "User {name} archived.",
     delete: "Delete user",
     enable: "Enable user",
     disable: "Disable user",
@@ -277,6 +283,10 @@ export default {
     close: "Close",
     failed: "Import failed.",
     retryFailed: "Import failed. Try again later.",
+    asyncQueued: "Import queued in the background…",
+    asyncValidating: "Validating rows in the background ({processedRows, number} checked)…",
+    asyncCommitting: "Importing records ({processedRows, number} of {totalRows, number} rows)…",
+    asyncProcessing: "Processing import in the background…",
   },
   dictionaries: {
     title: "Dictionaries",
@@ -437,6 +447,7 @@ export default {
     noVisibleReaders: "No readers are visible to you.",
     readersLoadFailed: "Could not load reader details. Please try again.",
     readerCount: "Readers",
+    archivedReader: "Archived",
     numberOfReaders: "{count, plural, one {# reader} other {# readers}}",
     notPublished: "Unpublished",
     withdraw: "Withdraw",

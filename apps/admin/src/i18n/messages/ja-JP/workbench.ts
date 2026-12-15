@@ -18,6 +18,7 @@ export default {
   healthTitle: "サービスの稼働状況",
   healthDescription: "データベースとキャッシュの接続状態を確認できます。",
   database: "データベース",
+  objectStorage: "オブジェクトストレージ",
   cache: "キャッシュ",
   checking: "確認中...",
   refreshCheck: "再確認",

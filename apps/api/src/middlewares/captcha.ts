@@ -1,10 +1,12 @@
 import { ERROR_CODES } from "@workspace/shared";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
+import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import { DomainError } from "../lib/errors";
 import { type AppBindings, resolveRequestClientIp } from "../lib/openapi";
+import { verifyAltchaProof } from "./altcha";
 
 const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const TURNSTILE_VERIFY_TIMEOUT_MS = 5_000;
@@ -46,22 +48,26 @@ async function verifyTurnstile(
 }
 
 export function createCaptchaMiddleware(
+  redis: Redis,
   config?: CaptchaConfig | null,
   onFailure?: OnCaptchaFailure,
 ) {
-  if (config?.provider === "altcha") {
-    throw new Error("CAPTCHA_PROVIDER=altcha requires an ALTCHA verifier before enabling");
-  }
-
-  const secret = config?.secretKey.trim();
-  const verifyUrl = config?.siteVerifyURLOverride ?? TURNSTILE_VERIFY_URL;
   return createMiddleware<AppBindings>(async (c, next) => {
-    if (secret) {
+    if (config) {
       const token = c.req.header("x-captcha-response");
       const verified =
         token &&
         token.length <= TURNSTILE_MAX_RESPONSE_LENGTH &&
-        (await verifyTurnstile(c, verifyUrl, secret, token).catch(() => false));
+        (await (
+          config.provider === "altcha"
+            ? verifyAltchaProof(redis, config.hmacKey, token)
+            : verifyTurnstile(
+                c,
+                config.siteVerifyURLOverride ?? TURNSTILE_VERIFY_URL,
+                config.secretKey,
+                token,
+              )
+        ).catch(() => false));
       if (!verified) {
         await onFailure?.(c, token ? "CAPTCHA_VERIFICATION_FAILED" : "CAPTCHA_REQUIRED");
         throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.captchaFailed");

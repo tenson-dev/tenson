@@ -7,6 +7,8 @@ export interface AdminProdServerOptions {
   readonly port?: number;
   readonly drainDelayMs?: number;
   readonly shutdownTimeoutMs?: number;
+  readonly trustProxy?: boolean;
+  readonly appUrl?: string;
   readonly signalTarget?: {
     on: (event: string, listener: () => void) => unknown;
     off: (event: string, listener: () => void) => unknown;

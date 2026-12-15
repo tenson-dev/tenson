@@ -1,4 +1,9 @@
-import { Readable } from "node:stream";
+import { randomUUID } from "node:crypto";
+import { createReadStream, createWriteStream } from "node:fs";
+import { open, stat, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable, Transform } from "node:stream";
 
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
@@ -614,6 +619,550 @@ export interface FailedImportRowRecord {
  * Streams a failed-row `.xlsx` error report with original row number, original columns
  * (excluding sensitive plaintext columns if omitted by caller), and a trailing `错误原因` column.
  */
+export interface StreamExcelRowBatchesOptions extends Omit<StreamReadExcelOptions, "buffer"> {
+  readonly filePath: string;
+  readonly batchSize?: number;
+}
+
+const DEFAULT_STREAM_IMPORT_BATCH_SIZE = 200;
+
+/**
+ * Streaming upload guard verifying the first 4 bytes are the ZIP local header (`PK\x03\x04`)
+ * and enforcing `maxSizeBytes` without buffering the uploaded workbook in HTTP memory.
+ */
+export function createXlsxMagicGuardStream(maxSizeBytes = DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES) {
+  let headerBytes = Buffer.alloc(0);
+  let headerChecked = false;
+  let totalBytes = 0;
+
+  return new Transform({
+    transform(chunk: Buffer | Uint8Array | string, _encoding, callback) {
+      const buf = Buffer.isBuffer(chunk)
+        ? chunk
+        : typeof chunk === "string"
+          ? Buffer.from(chunk)
+          : Buffer.from(chunk);
+      totalBytes += buf.byteLength;
+      if (totalBytes > maxSizeBytes) {
+        const maxMb = Math.max(1, Math.round(maxSizeBytes / (1024 * 1024)));
+        callback(
+          new ExcelImportError("FILE_TOO_LARGE", "validation.xlsxSizeLimit", {
+            maxMb,
+          }),
+        );
+        return;
+      }
+      if (!headerChecked) {
+        const needed = 4 - headerBytes.byteLength;
+        headerBytes = Buffer.concat([headerBytes, buf.subarray(0, needed)]);
+        if (headerBytes.byteLength >= 4) {
+          headerChecked = true;
+          const hasZipMagic =
+            headerBytes[0] === 0x50 &&
+            headerBytes[1] === 0x4b &&
+            headerBytes[2] === 0x03 &&
+            headerBytes[3] === 0x04;
+          if (!hasZipMagic) {
+            callback(new ExcelImportError("INVALID_FILE", "errors.excelInvalidArchive"));
+            return;
+          }
+        }
+      }
+      callback(null, buf);
+    },
+    flush(callback) {
+      if (totalBytes === 0) {
+        callback(new ExcelImportError("INVALID_FILE", "validation.xlsxEmpty"));
+        return;
+      }
+      if (!headerChecked) {
+        callback(new ExcelImportError("INVALID_FILE", "errors.excelInvalidArchive"));
+        return;
+      }
+      callback();
+    },
+  });
+}
+
+/**
+ * Streams a `.xlsx` file from disk through incremental ZIP safety inspection (entry count &
+ * uncompressed byte ceiling) without materializing the entire workbook buffer in RAM.
+ */
+export async function inspectZipArchiveFile(
+  filePath: string,
+  options: { readonly maxUncompressedBytes?: number; readonly maxZipEntries?: number } = {},
+): Promise<ZipInspectionResult> {
+  const maxUncompressedBytes =
+    options.maxUncompressedBytes ?? DEFAULT_MAX_IMPORT_UNCOMPRESSED_BYTES;
+  const maxZipEntries = options.maxZipEntries ?? DEFAULT_MAX_IMPORT_ZIP_ENTRIES;
+
+  let actualUncompressedBytes = 0;
+  let streamedEntryCount = 0;
+  let firstWorksheetIdx = -1;
+  let workbookIdx = -1;
+  let sharedStringsIdx = -1;
+
+  const unzipper = new Unzip((file) => {
+    const idx = streamedEntryCount;
+    streamedEntryCount += 1;
+    if (streamedEntryCount > maxZipEntries) {
+      throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelArchiveEntriesExceeded", {
+        maxEntries: maxZipEntries,
+      });
+    }
+    if (firstWorksheetIdx === -1 && /^xl\/worksheets\/sheet\d+\.xml$/.test(file.name)) {
+      firstWorksheetIdx = idx;
+    } else if (file.name === "xl/workbook.xml") {
+      workbookIdx = idx;
+    } else if (file.name === "xl/sharedStrings.xml") {
+      sharedStringsIdx = idx;
+    }
+
+    file.ondata = (err, chunk) => {
+      if (err) {
+        throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelUnzipFailed");
+      }
+      if (chunk) {
+        actualUncompressedBytes += chunk.byteLength;
+        if (actualUncompressedBytes > maxUncompressedBytes) {
+          throw createZipBombSizeError(maxUncompressedBytes);
+        }
+      }
+    };
+    file.start();
+  });
+  unzipper.register(UnzipPassThrough);
+  unzipper.register(UnzipInflate);
+
+  let totalCompressedBytes = 0;
+  try {
+    const input = createReadStream(filePath, { highWaterMark: ZIP_STREAM_VERIFY_CHUNK_BYTES });
+    for await (const rawChunk of input) {
+      const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+      totalCompressedBytes += chunk.byteLength;
+      unzipper.push(chunk, false);
+    }
+    unzipper.push(new Uint8Array(0), true);
+  } catch (error) {
+    if (error instanceof ExcelImportError) {
+      throw error;
+    }
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelArchiveDamaged");
+  }
+
+  if (totalCompressedBytes < 22 || streamedEntryCount === 0) {
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelArchiveIncomplete");
+  }
+
+  const hasOutOfOrderWorkbookEntries =
+    firstWorksheetIdx !== -1 &&
+    ((workbookIdx !== -1 && firstWorksheetIdx < workbookIdx) ||
+      (sharedStringsIdx !== -1 && firstWorksheetIdx < sharedStringsIdx));
+
+  return {
+    entryCount: streamedEntryCount,
+    totalUncompressedBytes: actualUncompressedBytes,
+    hasOutOfOrderWorkbookEntries,
+  };
+}
+
+const ZIP_EOCD_SIGNATURE = 0x06054b50;
+const ZIP_CD_SIGNATURE = 0x02014b50;
+const ZIP_LOCAL_SIGNATURE = 0x04034b50;
+const ZIP_COPY_CHUNK_BYTES = 64 * 1024;
+
+interface ZipCentralEntry {
+  readonly nameBytes: Buffer;
+  readonly extraBytes: Buffer;
+  readonly commentBytes: Buffer;
+  readonly name: string;
+  readonly versionMadeBy: number;
+  readonly versionNeeded: number;
+  readonly generalPurposeBitFlag: number;
+  readonly compressionMethod: number;
+  readonly lastModTime: number;
+  readonly lastModDate: number;
+  readonly crc32: number;
+  readonly compressedSize: number;
+  readonly uncompressedSize: number;
+  readonly internalAttrs: number;
+  readonly externalAttrs: number;
+  readonly localHeaderOffset: number;
+  readonly originalIndex: number;
+}
+
+function zipStreamingPriority(entryName: string): number {
+  const normalized = entryName.toLowerCase();
+  if (normalized === "[content_types].xml" || normalized === "_rels/.rels") return 0;
+  if (normalized === "xl/workbook.xml" || normalized === "xl/_rels/workbook.xml.rels") return 1;
+  if (normalized === "xl/styles.xml" || normalized === "xl/sharedstrings.xml") return 2;
+  if (normalized.startsWith("xl/worksheets/")) return 4;
+  return 3;
+}
+
+async function writeBufferToStream(
+  stream: ReturnType<typeof createWriteStream>,
+  chunk: Buffer,
+): Promise<void> {
+  if (stream.write(chunk)) return;
+  await new Promise<void>((resolve, reject) => {
+    const onDrain = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = (err: Error) => {
+      cleanup();
+      reject(err);
+    };
+    const cleanup = () => {
+      stream.off("drain", onDrain);
+      stream.off("error", onError);
+    };
+    stream.once("drain", onDrain);
+    stream.once("error", onError);
+  });
+}
+
+/**
+ * Reorders ZIP entries on disk in constant (~64 KiB) memory so ExcelJS's streaming
+ * `WorkbookReader` always sees `workbook.xml`, `styles.xml`, and `sharedStrings.xml`
+ * before any `xl/worksheets/*.xml` entry, without decompressing or buffering the workbook.
+ */
+async function reorderZipArchiveFileForStreaming(
+  sourcePath: string,
+  targetPath: string,
+): Promise<void> {
+  const fileStat = await stat(sourcePath);
+  if (fileStat.size < 22) {
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+  }
+
+  const fd = await open(sourcePath, "r");
+  try {
+    const tailLen = Math.min(fileStat.size, 65_557);
+    const tailStart = fileStat.size - tailLen;
+    const tailBuf = Buffer.allocUnsafe(tailLen);
+    await fd.read(tailBuf, 0, tailLen, tailStart);
+
+    let eocdOffsetInTail = -1;
+    for (let i = tailLen - 22; i >= 0; i -= 1) {
+      if (tailBuf.readUInt32LE(i) === ZIP_EOCD_SIGNATURE) {
+        const commentLen = tailBuf.readUInt16LE(i + 20);
+        if (i + 22 + commentLen === tailLen) {
+          eocdOffsetInTail = i;
+          break;
+        }
+      }
+    }
+    if (eocdOffsetInTail === -1) {
+      throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+    }
+
+    const totalEntries = tailBuf.readUInt16LE(eocdOffsetInTail + 10);
+    const cdSize = tailBuf.readUInt32LE(eocdOffsetInTail + 12);
+    const cdOffset = tailBuf.readUInt32LE(eocdOffsetInTail + 16);
+    if (
+      totalEntries === 0xffff ||
+      cdSize === 0xffffffff ||
+      cdOffset === 0xffffffff ||
+      cdOffset + cdSize > fileStat.size
+    ) {
+      throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+    }
+
+    const cdBuf = Buffer.allocUnsafe(cdSize);
+    await fd.read(cdBuf, 0, cdSize, cdOffset);
+
+    const entries: ZipCentralEntry[] = [];
+    let cursor = 0;
+    for (let index = 0; index < totalEntries; index += 1) {
+      if (cursor + 46 > cdSize || cdBuf.readUInt32LE(cursor) !== ZIP_CD_SIGNATURE) {
+        throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+      }
+      const versionMadeBy = cdBuf.readUInt16LE(cursor + 4);
+      const versionNeeded = cdBuf.readUInt16LE(cursor + 6);
+      const generalPurposeBitFlag = cdBuf.readUInt16LE(cursor + 8);
+      const compressionMethod = cdBuf.readUInt16LE(cursor + 10);
+      const lastModTime = cdBuf.readUInt16LE(cursor + 12);
+      const lastModDate = cdBuf.readUInt16LE(cursor + 14);
+      const crc32 = cdBuf.readUInt32LE(cursor + 16);
+      const compressedSize = cdBuf.readUInt32LE(cursor + 20);
+      const uncompressedSize = cdBuf.readUInt32LE(cursor + 24);
+      const nameLen = cdBuf.readUInt16LE(cursor + 28);
+      const extraLen = cdBuf.readUInt16LE(cursor + 30);
+      const commentLen = cdBuf.readUInt16LE(cursor + 32);
+      const internalAttrs = cdBuf.readUInt16LE(cursor + 36);
+      const externalAttrs = cdBuf.readUInt32LE(cursor + 38);
+      const localHeaderOffset = cdBuf.readUInt32LE(cursor + 42);
+
+      const nameStart = cursor + 46;
+      const extraStart = nameStart + nameLen;
+      const commentStart = extraStart + extraLen;
+      const nextCursor = commentStart + commentLen;
+      if (nextCursor > cdSize) {
+        throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+      }
+
+      const nameBytes = Buffer.from(cdBuf.subarray(nameStart, extraStart));
+      const extraBytes = Buffer.from(cdBuf.subarray(extraStart, commentStart));
+      const commentBytes = Buffer.from(cdBuf.subarray(commentStart, nextCursor));
+
+      entries.push({
+        nameBytes,
+        extraBytes,
+        commentBytes,
+        name: nameBytes.toString("utf8"),
+        versionMadeBy,
+        versionNeeded,
+        generalPurposeBitFlag,
+        compressionMethod,
+        lastModTime,
+        lastModDate,
+        crc32,
+        compressedSize,
+        uncompressedSize,
+        internalAttrs,
+        externalAttrs,
+        localHeaderOffset,
+        originalIndex: index,
+      });
+      cursor = nextCursor;
+    }
+
+    entries.sort((a, b) => {
+      const diff = zipStreamingPriority(a.name) - zipStreamingPriority(b.name);
+      return diff !== 0 ? diff : a.originalIndex - b.originalIndex;
+    });
+
+    const out = createWriteStream(targetPath, { highWaterMark: ZIP_COPY_CHUNK_BYTES });
+    const copyBuf = Buffer.allocUnsafe(ZIP_COPY_CHUNK_BYTES);
+    const localHeaderProbe = Buffer.allocUnsafe(30);
+    const newCentralRecords: Buffer[] = [];
+    let writeOffset = 0;
+
+    try {
+      for (const entry of entries) {
+        if (entry.localHeaderOffset + 30 > fileStat.size) {
+          throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+        }
+        await fd.read(localHeaderProbe, 0, 30, entry.localHeaderOffset);
+        if (localHeaderProbe.readUInt32LE(0) !== ZIP_LOCAL_SIGNATURE) {
+          throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+        }
+        const localNameLen = localHeaderProbe.readUInt16LE(26);
+        const localExtraLen = localHeaderProbe.readUInt16LE(28);
+        const dataOffset = entry.localHeaderOffset + 30 + localNameLen + localExtraLen;
+        if (dataOffset + entry.compressedSize > fileStat.size) {
+          throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+        }
+
+        // Clear bit 3 (data descriptor) since we write exact CRC/sizes in the local header.
+        const flags = entry.generalPurposeBitFlag & ~0x0008;
+        const newLocalHeader = Buffer.allocUnsafe(30);
+        newLocalHeader.writeUInt32LE(ZIP_LOCAL_SIGNATURE, 0);
+        newLocalHeader.writeUInt16LE(entry.versionNeeded, 4);
+        newLocalHeader.writeUInt16LE(flags, 6);
+        newLocalHeader.writeUInt16LE(entry.compressionMethod, 8);
+        newLocalHeader.writeUInt16LE(entry.lastModTime, 10);
+        newLocalHeader.writeUInt16LE(entry.lastModDate, 12);
+        newLocalHeader.writeUInt32LE(entry.crc32, 14);
+        newLocalHeader.writeUInt32LE(entry.compressedSize, 18);
+        newLocalHeader.writeUInt32LE(entry.uncompressedSize, 22);
+        newLocalHeader.writeUInt16LE(entry.nameBytes.length, 26);
+        newLocalHeader.writeUInt16LE(0, 28);
+
+        const newLocalOffset = writeOffset;
+        await writeBufferToStream(out, newLocalHeader);
+        await writeBufferToStream(out, entry.nameBytes);
+        writeOffset += 30 + entry.nameBytes.length;
+
+        let remaining = entry.compressedSize;
+        let readPos = dataOffset;
+        while (remaining > 0) {
+          const toRead = Math.min(remaining, ZIP_COPY_CHUNK_BYTES);
+          const { bytesRead } = await fd.read(copyBuf, 0, toRead, readPos);
+          if (bytesRead <= 0) {
+            throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+          }
+          await writeBufferToStream(out, Buffer.from(copyBuf.subarray(0, bytesRead)));
+          remaining -= bytesRead;
+          readPos += bytesRead;
+          writeOffset += bytesRead;
+        }
+
+        const cdRec = Buffer.allocUnsafe(
+          46 + entry.nameBytes.length + entry.extraBytes.length + entry.commentBytes.length,
+        );
+        cdRec.writeUInt32LE(ZIP_CD_SIGNATURE, 0);
+        cdRec.writeUInt16LE(entry.versionMadeBy, 4);
+        cdRec.writeUInt16LE(entry.versionNeeded, 6);
+        cdRec.writeUInt16LE(flags, 8);
+        cdRec.writeUInt16LE(entry.compressionMethod, 10);
+        cdRec.writeUInt16LE(entry.lastModTime, 12);
+        cdRec.writeUInt16LE(entry.lastModDate, 14);
+        cdRec.writeUInt32LE(entry.crc32, 16);
+        cdRec.writeUInt32LE(entry.compressedSize, 20);
+        cdRec.writeUInt32LE(entry.uncompressedSize, 24);
+        cdRec.writeUInt16LE(entry.nameBytes.length, 28);
+        cdRec.writeUInt16LE(entry.extraBytes.length, 30);
+        cdRec.writeUInt16LE(entry.commentBytes.length, 32);
+        cdRec.writeUInt16LE(0, 34);
+        cdRec.writeUInt16LE(entry.internalAttrs, 36);
+        cdRec.writeUInt32LE(entry.externalAttrs, 38);
+        cdRec.writeUInt32LE(newLocalOffset, 42);
+        entry.nameBytes.copy(cdRec, 46);
+        entry.extraBytes.copy(cdRec, 46 + entry.nameBytes.length);
+        entry.commentBytes.copy(cdRec, 46 + entry.nameBytes.length + entry.extraBytes.length);
+        newCentralRecords.push(cdRec);
+      }
+
+      const newCdOffset = writeOffset;
+      let newCdSize = 0;
+      for (const rec of newCentralRecords) {
+        await writeBufferToStream(out, rec);
+        newCdSize += rec.length;
+      }
+
+      const eocd = Buffer.allocUnsafe(22);
+      eocd.writeUInt32LE(ZIP_EOCD_SIGNATURE, 0);
+      eocd.writeUInt16LE(0, 4);
+      eocd.writeUInt16LE(0, 6);
+      eocd.writeUInt16LE(entries.length, 8);
+      eocd.writeUInt16LE(entries.length, 10);
+      eocd.writeUInt32LE(newCdSize, 12);
+      eocd.writeUInt32LE(newCdOffset, 16);
+      eocd.writeUInt16LE(0, 20);
+      await writeBufferToStream(out, eocd);
+
+      await new Promise<void>((resolve, reject) => {
+        out.once("error", reject);
+        out.end(() => resolve());
+      });
+    } catch (error) {
+      out.destroy();
+      await unlink(targetPath).catch(() => undefined);
+      throw error;
+    }
+  } finally {
+    await fd.close();
+  }
+}
+
+/**
+ * True streaming async generator reading `.xlsx` rows from a temporary file in bounded batches
+ * (`batchSize` rows at a time) so large imports never retain the full workbook or all rows in RAM.
+ */
+export async function* iterateExcelRowBatchesFromFile(
+  options: StreamExcelRowBatchesOptions,
+): AsyncGenerator<readonly ParsedExcelRow[]> {
+  const { hasOutOfOrderWorkbookEntries } = await inspectZipArchiveFile(options.filePath, options);
+  const batchSize = Math.max(1, options.batchSize ?? DEFAULT_STREAM_IMPORT_BATCH_SIZE);
+  const maxRows = options.maxRows ?? DEFAULT_MAX_IMPORT_ROWS;
+  const dummyBufferOptions: StreamReadExcelOptions = {
+    ...options,
+    buffer: Buffer.alloc(0),
+  };
+  const readCells = createCellReader(dummyBufferOptions);
+
+  let headers: string[] = [];
+  let emittedRowCount = 0;
+  let currentBatch: ParsedExcelRow[] = [];
+
+  const handleRow = (row: ExcelJS.Row) => {
+    const rowNumber = row.number;
+    const cells = readCells(row);
+    if (rowNumber === 1) {
+      headers = resolveHeaders(cells, dummyBufferOptions);
+      return;
+    }
+    if (headers.length === 0) {
+      requireHeaders(new Set(), dummyBufferOptions);
+      throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersRequired");
+    }
+    const record: Record<string, string> = {};
+    for (let idx = 0; idx < headers.length; idx += 1) {
+      const headerName = headers[idx];
+      if (!headerName) continue;
+      record[headerName] = cells[idx] ?? "";
+    }
+    if (!Object.values(record).some(Boolean)) return;
+    if (emittedRowCount >= maxRows) {
+      throw new ExcelImportError("ROW_LIMIT_EXCEEDED", "errors.excelRowsExceeded", { maxRows });
+    }
+    emittedRowCount += 1;
+    currentBatch.push({ rowNumber, cells: record });
+  };
+
+  let reorderedTempPath: string | null = null;
+  let streamFilePath = options.filePath;
+  if (hasOutOfOrderWorkbookEntries) {
+    reorderedTempPath = join(tmpdir(), `tanstack-import-ordered-${randomUUID()}.xlsx`);
+    await reorderZipArchiveFileForStreaming(options.filePath, reorderedTempPath);
+    streamFilePath = reorderedTempPath;
+  }
+
+  const sourceStream = createReadStream(streamFilePath, {
+    highWaterMark: ZIP_STREAM_VERIFY_CHUNK_BYTES,
+  });
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(sourceStream, {
+    entries: "emit",
+    sharedStrings: "cache",
+    worksheets: "emit",
+  });
+
+  let foundWorksheet = false;
+  let abortError: ExcelImportError | null = null;
+  try {
+    for await (const worksheet of reader) {
+      if (foundWorksheet || !("id" in worksheet) || worksheet.id !== reader.model.sheets[0]?.id) {
+        continue;
+      }
+      foundWorksheet = true;
+
+      for await (const row of worksheet) {
+        try {
+          handleRow(row);
+        } catch (err) {
+          if (err instanceof ExcelImportError) {
+            abortError = err;
+            sourceStream.destroy();
+            break;
+          }
+          throw err;
+        }
+        if (currentBatch.length >= batchSize) {
+          const flush = currentBatch;
+          currentBatch = [];
+          yield flush;
+        }
+      }
+      if (abortError) break;
+    }
+  } catch (error) {
+    if (abortError) throw abortError;
+    if (error instanceof ExcelImportError) throw error;
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+  } finally {
+    sourceStream.destroy();
+    if (reorderedTempPath) {
+      await unlink(reorderedTempPath).catch(() => undefined);
+    }
+  }
+
+  if (abortError) throw abortError;
+  if (currentBatch.length > 0) {
+    yield currentBatch;
+  }
+
+  if (headers.length === 0) {
+    requireHeaders(new Set(), dummyBufferOptions);
+    throw new ExcelImportError("EMPTY_WORKBOOK", "errors.excelNoHeaders");
+  }
+  if (emittedRowCount === 0) {
+    throw new ExcelImportError("EMPTY_WORKBOOK", "errors.excelNoData");
+  }
+}
+
 export function createImportErrorReportStream(options: {
   readonly sheetName?: string;
   readonly columns: readonly {
@@ -622,7 +1171,10 @@ export function createImportErrorReportStream(options: {
     readonly width?: number;
     readonly sanitizeValue?: (value: string) => string;
   }[];
-  readonly failedRows: readonly FailedImportRowRecord[];
+  readonly failedRows?: readonly FailedImportRowRecord[];
+  readonly failedRowBatches?:
+    | Iterable<readonly FailedImportRowRecord[]>
+    | AsyncIterable<readonly FailedImportRowRecord[]>;
   readonly preferences?: RegionalPreferences;
 }) {
   const preferences = options.preferences ?? DEFAULT_REGIONAL_PREFERENCES;
@@ -656,6 +1208,6 @@ export function createImportErrorReportStream(options: {
     sheetName: options.sheetName ?? t("excel.errorReportSheet"),
     preferences,
     columns: reportColumns,
-    batches: [options.failedRows],
+    batches: options.failedRowBatches ?? [options.failedRows ?? []],
   });
 }

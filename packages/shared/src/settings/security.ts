@@ -22,8 +22,56 @@ export const passwordMinLengthSetting = defineSetting({
   publicName: "passwordMinLength",
 });
 
+function definePasswordRule(rule: "Uppercase" | "Lowercase" | "Symbol", name: string) {
+  return defineSetting({
+    key: `sys.user.passwordRequire${rule}`,
+    group: "security",
+    name,
+    type: "boolean",
+    schema: z.boolean(),
+    defaultValue: false,
+    labelKey: `settings.fields.passwordRequire${rule}.label`,
+    descriptionKey: `settings.fields.passwordRequire${rule}.description`,
+  });
+}
+
+export const passwordRequireUppercaseSetting = definePasswordRule("Uppercase", "密码要求大写字母");
+export const passwordRequireLowercaseSetting = definePasswordRule("Lowercase", "密码要求小写字母");
+export const passwordRequireSymbolSetting = definePasswordRule("Symbol", "密码要求符号");
+
+export const MAX_PASSWORD_HISTORY = 24;
+
+export const passwordHistorySetting = defineSetting({
+  key: "sys.user.passwordHistory",
+  group: "security",
+  name: "密码防复用次数",
+  type: "integer",
+  schema: z.int().min(0).max(MAX_PASSWORD_HISTORY),
+  defaultValue: 0,
+  labelKey: "settings.fields.passwordHistory.label",
+  descriptionKey: "settings.fields.passwordHistory.description",
+});
+
+export const passwordExpiryDaysSetting = defineSetting({
+  key: "sys.user.passwordExpiryDays",
+  group: "security",
+  name: "密码有效天数",
+  type: "integer",
+  schema: z.int().min(0).max(3650),
+  defaultValue: 0,
+  labelKey: "settings.fields.passwordExpiryDays.label",
+  descriptionKey: "settings.fields.passwordExpiryDays.description",
+});
+
 export const securitySettings = defineSettingGroup({
   id: "security",
   labelKey: "settings.groups.security",
-  settings: [passwordMinLengthSetting],
+  settings: [
+    passwordMinLengthSetting,
+    passwordRequireUppercaseSetting,
+    passwordRequireLowercaseSetting,
+    passwordRequireSymbolSetting,
+    passwordHistorySetting,
+    passwordExpiryDaysSetting,
+  ],
 });

@@ -47,6 +47,7 @@ import {
 import { TableExportButton } from "../../../components/table-export-button";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
+import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 import { useAdminDateTime } from "../../../lib/date";
@@ -119,6 +120,7 @@ const UserList = memo(function UserList({
   const tSystem = useTranslations("system");
   const formatDateTime = useAdminDateTime();
   const authz = useAuthz();
+  const unlockAction = useApiAction();
   const canExport = useHasPermission(PERMISSIONS.SYSTEM_USER_EXPORT);
   const canUpdateUser = useHasPermission(PERMISSIONS.SYSTEM_USER_UPDATE);
   const canResetPassword = useHasPermission(PERMISSIONS.SYSTEM_USER_RESET_PASSWORD);
@@ -290,6 +292,21 @@ const UserList = memo(function UserList({
             menuIcon: rowActionIcons.resetPassword,
             hidden: !canResetPassword,
             onSelect: (targetRow) => onResetPassword(targetRow.original),
+          },
+          {
+            id: "unlock-login",
+            label: tSystem("users.unlockLogin"),
+            hidden: !canResetPassword,
+            onSelect: () => {
+              void unlockAction.run(
+                (api) =>
+                  api.POST("/api/users/{id}/unlock-login", { params: { path: { id: user.id } } }),
+                {
+                  fallbackError: tSystem("users.unlockFailed"),
+                  successMessage: tSystem("users.loginUnlocked", { name: user.name }),
+                },
+              );
+            },
           },
           {
             id: "impersonate",

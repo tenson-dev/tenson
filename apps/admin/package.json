@@ -50,6 +50,7 @@
     "@workspace/api-client": "workspace:*",
     "@workspace/shared": "workspace:*",
     "@workspace/ui": "workspace:*",
+    "altcha": "^3.9.0",
     "content-disposition": "catalog:",
     "date-fns": "^4.4.0",
     "microdiff": "^1.6.0",

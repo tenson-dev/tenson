@@ -108,7 +108,12 @@ describe.each(["import", "export", "both"] as const)("Project Excel routes (%s)"
       ...(mode === "import" ? [] : [download]),
       ...(mode === "export"
         ? []
-        : [upload, upload + "/error-reports/{fileId}/download-url", upload + "/template"]),
+        : [
+            upload,
+            upload + "/error-reports/{fileId}/download-url",
+            upload + "/jobs/{jobId}",
+            upload + "/template",
+          ]),
     ]);
     expect(doc.components.schemas.ExportJobItem.properties.bizType.enum).toEqual(
       mode === "import" ? ["users"] : ["users", "projects"],
@@ -151,7 +156,9 @@ describe.each(["import", "export", "both"] as const)("Project Excel routes (%s)"
         ["code", "name"],
         ["B001", "边界"],
       ]);
-      const sized = sizedWorkbookUpload(new Uint8Array(await book.xlsx.writeBuffer()));
+      const sized = sizedWorkbookUpload(new Uint8Array(await book.xlsx.writeBuffer()), {
+        mode: "sync",
+      });
       for (const [bytes, messageKey] of [
         [11 * mib + 1, "errors.importBodyTooLarge"],
         [11 * mib, "validation.xlsxSizeLimit"],

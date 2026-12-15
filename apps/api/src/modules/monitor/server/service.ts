@@ -1,12 +1,18 @@
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 
+import type { Redis } from "ioredis";
 import si from "systeminformation";
 
-import type { ServerMonitorResponseDto } from "./schema";
+import { logger } from "../../../lib/observability";
+import { createRedisMonitorClient } from "../../../lib/redis";
+import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
+import { type ServerMonitorNode, serverMonitorNodeSchema } from "./schema";
 
-export const DEFAULT_SERVER_TELEMETRY_TTL_MS = 4_000;
+const HEARTBEAT_INTERVAL_MS = 10_000;
+const HEARTBEAT_TTL_MS = 3 * HEARTBEAT_INTERVAL_MS;
 
-type TelemetryPayload = Omit<ServerMonitorResponseDto, "cached" | "cacheTtlMs">;
+type TelemetryPayload = Omit<ServerMonitorNode, "id" | "role" | "state">;
 
 interface StaticHostInfo {
   readonly cpuInfo: si.Systeminformation.CpuData;
@@ -139,57 +145,90 @@ export async function collectHostTelemetry(): Promise<TelemetryPayload> {
   };
 }
 
-export interface CreateServerMonitorServiceOptions {
-  throttleTtlMs?: number;
-  collector?: () => Promise<TelemetryPayload>;
-  now?: () => number;
-}
+export function startServerNodeHeartbeat(redis: Redis, role: ServerMonitorNode["role"]) {
+  const id = randomUUID();
+  const key = `${REDIS_KEY_PREFIXES.serverNodes}${id}`;
+  const monitorRedis = createRedisMonitorClient(redis);
+  void monitorRedis.connect().catch(() => undefined);
+  let state: ServerMonitorNode["state"] = "running";
+  let sample: TelemetryPayload | undefined;
+  let pending = Promise.resolve();
+  let sampling = false;
+  let stopped = false;
 
-/**
- * Throttled host & Node.js runtime telemetry service with in-memory TTL caching and single-flight
- * deduplication so concurrent or frequent refreshes never overwhelm underlying OS probes.
- */
-export function createServerMonitorService(options: CreateServerMonitorServiceOptions = {}) {
-  const throttleTtlMs = Math.max(500, options.throttleTtlMs ?? DEFAULT_SERVER_TELEMETRY_TTL_MS);
-  const collector = options.collector ?? collectHostTelemetry;
-  const now = options.now ?? (() => Date.now());
+  async function publish() {
+    if (sample && !stopped) {
+      await monitorRedis.set(
+        key,
+        JSON.stringify({ ...sample, id, role, state }),
+        "PX",
+        HEARTBEAT_TTL_MS,
+      );
+    }
+  }
 
-  let cachedSnapshot: { data: TelemetryPayload; expiresAt: number } | null = null;
-  let inFlight: Promise<TelemetryPayload> | null = null;
+  function logFailure(err: unknown) {
+    logger.warn({ err, scope: "monitor:heartbeat", role }, "Could not publish server heartbeat");
+  }
+
+  function tick() {
+    if (sampling || stopped) return;
+    sampling = true;
+    pending = pending
+      .then(async () => {
+        sample = await collectHostTelemetry();
+        await publish();
+      })
+      .catch(logFailure)
+      .finally(() => {
+        sampling = false;
+      });
+  }
+
+  tick();
+  const timer = setInterval(tick, HEARTBEAT_INTERVAL_MS);
+  timer.unref();
 
   return {
-    async getSnapshot(): Promise<ServerMonitorResponseDto> {
-      const currentMs = now();
-      if (cachedSnapshot && currentMs < cachedSnapshot.expiresAt) {
-        return {
-          ...cachedSnapshot.data,
-          cached: true,
-          cacheTtlMs: throttleTtlMs,
-        };
+    markDraining() {
+      state = "draining";
+      pending = pending.then(publish).catch(logFailure);
+    },
+    async close() {
+      stopped = true;
+      clearInterval(timer);
+      // Order removal after the last write so a graceful exit disappears immediately.
+      await pending;
+      try {
+        await monitorRedis.del(key).catch(logFailure);
+      } finally {
+        monitorRedis.disconnect();
       }
-
-      if (!inFlight) {
-        inFlight = collector()
-          .then((data) => {
-            cachedSnapshot = {
-              data,
-              expiresAt: now() + throttleTtlMs,
-            };
-            return data;
-          })
-          .finally(() => {
-            inFlight = null;
-          });
-      }
-
-      const fresh = await inFlight;
-      return {
-        ...fresh,
-        cached: false,
-        cacheTtlMs: throttleTtlMs,
-      };
     },
   };
 }
 
-export type ServerMonitorService = ReturnType<typeof createServerMonitorService>;
+export async function listServerNodes(redis: Redis): Promise<ServerMonitorNode[]> {
+  const nodes = new Map<string, ServerMonitorNode>();
+  const stream = redis.scanStream({ match: `${REDIS_KEY_PREFIXES.serverNodes}*`, count: 100 });
+  for await (const keys of stream as AsyncIterable<string[]>) {
+    if (!keys.length) continue;
+    const values = await redis.mget(...keys);
+    for (const value of values) {
+      if (!value) continue;
+      try {
+        const node = serverMonitorNodeSchema.safeParse(JSON.parse(value));
+        if (node.success) nodes.set(node.data.id, node.data);
+      } catch (err) {
+        logger.warn({ err, scope: "monitor:heartbeat" }, "Ignored malformed server heartbeat");
+      }
+    }
+  }
+  return Array.from(nodes.values()).sort(
+    (a, b) =>
+      a.role.localeCompare(b.role) ||
+      a.host.hostname.localeCompare(b.host.hostname) ||
+      a.nodeProcess.pid - b.nodeProcess.pid ||
+      a.id.localeCompare(b.id),
+  );
+}

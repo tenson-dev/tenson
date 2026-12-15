@@ -130,19 +130,27 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
               {detail.impersonatedBy ? (
                 <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200">
                   <div className="font-medium">{t("activityDuringImpersonation")}</div>
-                  <div className="mt-1 text-[11px]">
-                    {t("impersonatingActor")}
+                  <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                    <span>{t("impersonatingActor")}</span>
                     <span className="font-semibold">
                       {detail.impersonatedByName ??
                         detail.impersonatedByUsername ??
                         detail.impersonatedBy}
                     </span>
-                    {detail.impersonatedByUsername ? ` (@${detail.impersonatedByUsername})` : ""}
-                    {" → "}
-                    {t("impersonatedUser")}
+                    {detail.impersonatedByUsername ? (
+                      <span>(@{detail.impersonatedByUsername})</span>
+                    ) : null}
+                    {detail.impersonatedByArchived ? (
+                      <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+                    ) : null}
+                    <span>→</span>
+                    <span>{t("impersonatedUser")}</span>
                     <span className="font-semibold">
                       {detail.userName ?? detail.username ?? detail.userId ?? "-"}
                     </span>
+                    {detail.userArchived ? (
+                      <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+                    ) : null}
                   </div>
                 </div>
               ) : null}
@@ -173,10 +181,13 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
                 </div>
                 <div>
                   <div className="text-[11px] text-muted-foreground">{t("actorUser")}</div>
-                  <div>
-                    {detail.userName ?? detail.username ?? detail.userId ?? "-"}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span>{detail.userName ?? detail.username ?? detail.userId ?? "-"}</span>
                     {detail.username ? (
-                      <span className="ml-1 text-muted-foreground">@{detail.username}</span>
+                      <span className="text-muted-foreground">@{detail.username}</span>
+                    ) : null}
+                    {detail.userArchived ? (
+                      <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
                     ) : null}
                   </div>
                 </div>

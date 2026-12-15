@@ -51,8 +51,8 @@ interface MountOptions {
   healthDeps: HealthRouteDeps;
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
-  trustedOrigins?: readonly string[];
   sseHeartbeatMs?: number;
+  sseSessionCheckIntervalMs?: number;
 }
 
 interface RouteGroup {
@@ -89,7 +89,11 @@ const routeGroups = [
   { contracts: attachmentExampleRouteContracts, bind: createAttachmentExampleRoute },
   {
     contracts: eventsRouteContracts,
-    bind: (runtime, options) => createEventsRoute(runtime, { heartbeatMs: options.sseHeartbeatMs }),
+    bind: (runtime, options) =>
+      createEventsRoute(runtime, {
+        heartbeatMs: options.sseHeartbeatMs,
+        sessionCheckIntervalMs: options.sseSessionCheckIntervalMs,
+      }),
   },
 ] satisfies readonly RouteGroup[];
 

@@ -59,7 +59,7 @@ server {
 
 どちらのビルドも `node:24-alpine` と `turbo prune --docker` を使います。
 
-- `docker/api.Dockerfile` は `@workspace/shared`、`@workspace/db`、`apps/api` をビルドします。API は Node.js の Argon2id と PostgreSQL によるセッション検証を使います。イメージには本番依存、ビルド成果物、ソースマップ、SQL マイグレーションを含めます。UID `1001` で実行し、`/api/health` を公開します。
+- `docker/api.Dockerfile` は `@workspace/shared`、`@workspace/db`、`apps/api` をビルドします。API は Node.js の Argon2id と PostgreSQL によるセッション検証を使います。イメージには本番依存、ビルド成果物、ソースマップ、SQL マイグレーションを含めます。UID `1001` で実行し、`/readyz` を公開します。
 - `docker/admin.Dockerfile` は `apps/admin` と `@workspace/shared`、`@workspace/api-client`、`@workspace/ui` から SSR とブラウザー用のファイルを生成し、非公開の `.map` を削除します。一般ユーザーで `apps/admin/server.mjs` を起動し、`/healthz` と `SIGTERM` による正常終了をサポートします。
 
 ### リリース前のマイグレーション
@@ -73,7 +73,11 @@ server {
 Compose の移行サービスを使用します。
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+# 新規構築または単一段階リリース（既定 DB_MIGRATION_PHASE=all）
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+
+# 既存 0024 → 0029 の無停止 2 段階ローリング移行（先に expand、切替後に contract）
+DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 独自のオーケストレーターでは API イメージのコマンドを上書きします。
@@ -104,42 +108,119 @@ SMTP_SECURE=false
 
 API を起動し、ログイン画面で既存の管理者のメールアドレスを使ってパスワードの再設定を申請します。[Mailpit の受信箱](http://127.0.0.1:8025)でリンクを開き、新しいパスワードを設定します。
 
+### `0024` から `0029` への無停止 Expand / Contract ローリング移行
+
+マイグレーション `0025`〜`0029` は標準的な **Expand / Contract 2 段階オンライン移行**を採用し、**User** の退職アーカイブ（`sys_users.deleted_at`）、非ブロッキングな外部キー／複合／アクティブ一意インデックス、恒久的な互換演算子やテーブル再構築を伴わない統一 `text` IP 列型（3 テーブルとも `pg_relation_filenode` 不変）、`CREATE OR REPLACE TRIGGER` による書き込み時 IP 検証、短い `SET LOCAL lock_timeout` 再試行、`sys_export_biz_types` 登録テーブルによる外部キーを導入します。
+
+1. **事前データ確認 → Expand 段階（`DB_MIGRATION_PHASE=expand` で `0025 → 0028` を適用）**：旧 API レプリカの稼働中は `sys_audit_logs.ip` を `inet` のまま維持し（旧版 `host(ip)` 検索を継続可能）、`sys_login_logs.ip` と `sys_sessions.ip_address` も再構築せず `text` を維持し、旧 `sys_users_{username,email}_unique` 制約も Contract まで保持します。`validate_inet_ip_text` は標準 `inet` と RFC 4007 IPv6 zone（`fe80::1%eth0`、`fe80::1%eth0:1`）を許容し、`sys_sessions_block_archived_user_trg` と `sys_users_protect_archived_delete_trg` がアーカイブ済み **User** への **Session** 発行および旧レプリカからの物理削除をデータベース層で阻止します。
+2. **新 API・Worker へのローリング更新**：新 API は IPv6 を RFC 5952 圧縮形式に正規化し、**Audit Log** キーワード検索で `/32`・`/128` のフルマスク表記を揃えることで `0028`（`inet`）と `0029`（`text`）で同一の検索結果を返します。また **User** アーカイブ時に `deleted_at` と `banned = true` を同時設定するため混在稼働中も安全で、退職ユーザー名・メールの再利用は Contract 完了後に解放されます。
+3. **Contract 段階（`DB_MIGRATION_PHASE=contract` で `0029` を適用）**：全旧レプリカの終了後に実行し、旧 `sys_users_{username,email}_unique` 制約を廃止して識別子再利用を解放するとともに、`ip_text` 列追加 → 同期トリガー → 5,000 件単位のコミット付きバックフィル → サブミリ秒のメタデータ列切替で `sys_audit_logs.ip` をテーブル再構築なしで `text` へ統一します。新規環境は既定の `migrate` 1 回で `0000 → 0029` を完了します。
+
+```bash
+# 1. Expand（0028 で停止し旧レプリカの稼働を維持）
+DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+# 2. 新 API / Admin / Caddy へローリング更新し旧レプリカを完全終了
+pnpm prod:up
+# 3. Contract（オンライン分批 0029 で sys_audit_logs.ip を text に統一）
+DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+```
+
+`migrate` 実行前に次の前提を読み取り専用 SQL で確認してください（マイグレーターは業務データを自動変更・NULL 化せず、違反時は中断します）：
+
+- `sys_users` に大文字・小文字を区別しない重複 `username` / `email` がなく、`sys_departments` に重複 `path` がないこと。
+- `sys_audit_logs.ip`・`sys_login_logs.ip`・`sys_sessions.ip_address` は `0029` 完了後にすべて `text` 列型に統一され既存値もそのまま保持されます。3 テーブルの新規書き込み・IP 更新は `validate_inet_ip_text` トリガーにより PostgreSQL `inet` または RFC 4007 IPv6 zone 形式（不正値は `22P02`）が強制されます。
+- 既存の同名インデックスに定義不一致（テーブル、`HASH` などのアクセス方式、一意性、キー式、`WHERE` 述語）がないこと。不一致がある場合は記録せず移行を中断し、既存制約を保持します。
+- `sys_translations` に既定 **Locale**（`zh-CN`）行や空の `'{}'::jsonb` オブジェクト行が含まれないこと（`sys_translations_non_default_locale_chk` と `sys_translations_non_empty_json_chk` が違反行を拒否します）。
+- すべての `sys_export_jobs.biz_type` が登録済みの種別を参照していること（既定で `'users'` が登録されます。ADR-0013 に基づく独自エクスポート種別がある場合は初回移行・再実行時に JSON 配列 `DB_MIGRATION_EXPORT_BIZ_TYPES='["projects","sales,west","salesReports","sales.v2"]'`、`\,` エスケープ CSV、または反復可能な `--export-biz-type <コード>` 引数で NUL を含まない任意の非空白コードを原値のまま指定でき、`NOT VALID` 外部キー追加前に `sys_export_biz_types` へ登録して未登録種別を引き続き拒否します）。
+
 ## 本番の Compose と HTTPS
 
-リポジトリ直下の `docker-compose.yml` と `docker-compose.prod.yml` で管理システムを起動します。
+本番コマンドは `.env.production` と `docker-compose.prod.yml` を読み込みます。`.env.production.example` をコピーし、専用のシークレット、S3 の内部エンドポイント、管理画面の HTTPS ドメインを設定します。既定のプロジェクト `tanstack-admin-prod` は本番専用の PostgreSQL と Redis ボリュームを使います。既存の本番環境を更新するときは `COMPOSE_PROJECT_NAME` に現在のプロジェクト名を設定し、既存のデータボリュームを使って移行します。
 
-1. **ネットワーク**。本番では `docker-compose.override.yml` を使わず、PostgreSQL 17、Redis 7、RustFS を Docker 内部ネットワークに限定します。
-2. **リバースプロキシ**。Caddy は `80`、`443` で待ち受け、`APP_DOMAIN=admin.example.com` で証明書を自動発行します。SSE の `/api/events/stream*` は `flush_interval -1` でバッファリングを無効にします。`/api/*`、`/doc`、`/reference*` は `api:3001`（`/api/health`）へ、残りは `admin:3000`（`/healthz`）へ転送します。
-3. **設定**。`.env` またはシークレット管理システムで `AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`APP_DOMAIN`、PostgreSQL と Redis のパスワードを指定します。本番専用の鍵を用意し、鍵の更新時は `FIELD_ENCRYPTION_KEY_VERSION` と `FIELD_ENCRYPTION_LEGACY_KEYS` を設定します。`OTEL_EXPORTER_OTLP_ENDPOINT` と `SENTRY_DSN` は任意です。
+- `APP_DOMAIN` を Caddy に向け、`APP_URL` に同じ公開 HTTPS オリジンを設定します。80 と 443 を公開するのは Caddy です。Caddy は転送ヘッダーを上書きし、Admin は公開オリジンと単一のクライアント IP を検証してから SSR に渡します。`ADMIN_TRUST_PROXY=true` は信頼するプロキシだけが到達できるリスナーで有効にします。
+- 既定では外部 S3 を使います。同梱の RustFS を使う場合は `COMPOSE_PROFILES=rustfs` と `S3_ENDPOINT=http://rustfs:9000` を指定します。`S3_PUBLIC_ENDPOINT` に管理画面とは別の HTTPS ホスト名を設定し、両方のホスト名を Caddy に向けます。Caddy は専用のオブジェクトストレージサイトを提供し、署名対象の Host、パス、クエリーを維持します。初期化処理は `APP_URL` をバケット CORS に登録します。
+- `POSTGRES_PASSWORD` と `REDIS_PASSWORD` は必須です。生成される接続 URL には URL 安全なランダム値を使用します。その他の文字を使う場合は `DATABASE_URL` と `REDIS_URL` にパーセントエンコード済みの認証情報を設定します。API と Worker は PostgreSQL、Redis、S3、暗号化設定を共有します。Compose の既定値は `ENABLE_EMBEDDED_WORKERS=false` です。
+- `/livez` はプロセスの応答のみを確認します。`/readyz` は PostgreSQL、Redis、バケットへのアクセスとドレイン状態を確認します。両方のプローブにレート制限があり、依存先のエラーは状態と応答時間に絞って返されます。S3 認証情報には `HeadBucket` を実行できる権限が必要です。
 
 認証は Caddy の同一オリジンプロキシを経由します。`APP_URL` に外部の HTTPS アドレスを設定すると API が `__Host-sid` を発行します。追加のオリジンは `TRUSTED_ORIGINS` にカンマ区切りで指定し、`TRUSTED_PROXIES` にプロキシのネットワークを指定します。Turnstile は API コンテナに `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY`、`TURNSTILE_SITE_KEY` を設定します。管理画面は `GET /api/auth-config` でサイトキーを取得します。
 
+ALTCHA をセルフホストするには、`CAPTCHA_PROVIDER=altcha` と、32 文字以上の独立した高エントロピーの `ALTCHA_HMAC_KEY` を設定します。
+
+独立した Worker は常にメールキューを処理します。ジョブの通知に `AUTH_SECRET` と `APP_URL` は不要です。メールでパスワードを再設定する場合は、キューを処理するすべての Worker に API と同じ `AUTH_SECRET` と公開 `APP_URL` を設定してください。どちらかが未設定の Worker では、受け取った再設定メールの配信は失敗として記録されます。終了時には最後の失敗通知をキューに登録できるよう、スケジュールジョブの完了を待ってからメール Worker を停止します。
+
+別のブラウザークライアントには `CORS_ALLOWED_ORIGINS=https://client.example.com` を指定します。複数のオリジンはカンマで区切り、スキーム、ホスト、任意のポートだけを記述します。オブジェクトストレージの CORS は別途設定します。
+
+Redis のハッシュタグ付きキーに移行する際は、新規投入を停止し、旧キューと処理中のリクエストが完了してから API と Worker を同時に切り替えます。新しいプレフィックスでは従来のジョブ、冪等性の記録、レート制限のカウンターは参照されません。
+
 全体の言語とタイムゾーンは **システム設定 → 基本設定** で変更します。`APP_DEFAULT_LOCALE` と `APP_DEFAULT_TIMEZONE` は廃止されました。空のデータベースでは `zh-CN` と `Asia/Shanghai` が初期値です。変更は[個人設定の解決](/ja-JP/docs/auth-and-sessions#個人設定)、バックグラウンド処理、アラートにすぐ反映されます。Cron は UTC で動作します。
 
-構成を検証して移行し、サービスを起動します。
+構成を検証して移行し、サービスを起動します（既存 `0024` からの無停止移行では事前に `DB_MIGRATION_PHASE=expand`、旧レプリカ終了後に `DB_MIGRATION_PHASE=contract` を指定します）。
 
 ```bash
 pnpm prod:config
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+# 新規環境は 0000 → 0029 を一括実行。既存 0024 ローリング移行では DB_MIGRATION_PHASE=expand を付与
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 pnpm prod:up
+# 既存 0024 ローリング移行で全旧レプリカ終了後に Contract（0029）を実行：
+# DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### 正常終了
 
 API が `SIGTERM` または `SIGINT` を受け取ると、次の順で終了処理を行います。Compose の設定は `stop_grace_period: 35s` です。
 
-1. `/api/health` を `503`、`status: "draining"` に切り替え、プロキシが転送を止めるまで `SHUTDOWN_DRAIN_DELAY_MS`（本番既定値 `2000ms`）待ちます。
+1. `/readyz` を `503`、`status: "draining"` に切り替え、プロキシが転送を止めるまで `SHUTDOWN_DRAIN_DELAY_MS`（本番既定値 `2000ms`）待ちます。
 2. 接続の受付を終了し、`server.shutdown` を送信して SSE を閉じます。管理画面は自動的に再接続します。
 3. 実行中のエクスポートジョブと定期ジョブが結果を保存するまで待ちます。
 4. OpenTelemetry、Sentry、Pino のバッファを書き出します。
 5. Redis、PostgreSQL の順に接続を閉じ、コード `0` で終了します。`SHUTDOWN_TIMEOUT_MS` を超えると現在の段階を記録し、強制終了します。
 
+同じシグナルを受けた Admin は `/healthz` と新しいページ要求に 503 を返し、処理中の SSR は完了まで続行します。設定したドレイン待機時間の後にリスナーを閉じます。`SHUTDOWN_GRACE_PERIOD` は `SHUTDOWN_TIMEOUT_MS` より長く設定します。
+
 ### PgBouncer と水平スケーリング
 
 API や Worker の複数レプリカで PostgreSQL 接続が不足する場合は PgBouncer を使用できます。Drizzle は `SET LOCAL` を使わずに SQL でデータ範囲を絞り込みます。部門ツリーの更新はトランザクション単位の `pg_advisory_xact_lock` を使うため、通常の通信はトランザクションプーリングに対応します。
 
-- **移行処理**の `pg_advisory_lock` はセッション単位のため、PostgreSQL のプライマリに直接接続します。
-- 設定例は `pool_mode = transaction`、`max_client_conn = 1000`、`default_pool_size = 25`、`ignore_startup_parameters = extra_float_digits` です。並行数に応じてレプリカごとの API 接続数を制限します。
+- **移行処理**の `pg_try_advisory_lock` はセッション単位のため、PostgreSQL のプライマリに直接接続します。`DB_MIGRATION_LOCK_TIMEOUT_MS` と `DB_MIGRATION_STATEMENT_TIMEOUT_MS` を組み合わせた非ブロッキングポーリングにより、`CREATE INDEX CONCURRENTLY` とのデッドロックを防ぎます。
+- 設定例は `pool_mode = transaction`、`max_client_conn = 1000`、`default_pool_size = 25`、`ignore_startup_parameters = extra_float_digits` です。レプリカごとの接続数上限、各種タイムアウト、クラウド DB の TLS は `DB_POOL_MAX`、`DB_WORKER_POOL_MAX`、`DB_STATEMENT_TIMEOUT_MS`、`DB_LOCK_TIMEOUT_MS`、`DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`、`DB_SSL_MODE` で調整できます。
+
+## バックアップと復旧演習
+
+PostgreSQL クライアント、`redis-cli`、`redis-check-rdb`、`rclone`、`shasum` を用意します。PostgreSQL の 1 データベース、Redis の 1 インスタンスの RDB、S3 の現在のオブジェクトとメタデータを取得します。復旧点をそろえるため、書き込みを停止し、Worker をドレインし、取得時刻を記録します。対応するフィールド暗号化キーとブラインドインデックスキーをシークレット管理に保持します。バケットのポリシー、CORS、バージョン管理、暗号化設定はインフラ設定として保管します。 [PostgreSQL pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [Redis の永続化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
+
+1. `PGHOST`、`PGUSER`、`PGDATABASE` などの libpq 接続変数を設定します。`REDIS_HOST` と `REDISCLI_AUTH` で Redis に接続し、TLS を使う場合は `REDIS_CA_FILE` を指定します。rclone に非公開の S3 ソースとバックアップ先を設定し、`S3_SOURCE` と `S3_BACKUP_ROOT` に `remote:bucket` のパスを指定します。 [rclone copy](https://rclone.org/commands/rclone_copy/)
+2. 新しいディレクトリを指定して `ops/backup.sh /srv/private-backups/tanstack-admin/2026-12-15` を実行します。`SHA256SUMS` を含むディレクトリと S3 のバックアッププレフィックスを一緒に保管します。
+3. 空の PostgreSQL データベースと非公開の復旧用バケットを作成し、新しい Redis データディレクトリを指定します。接続先と `S3_RESTORE_TARGET` を演習先に変更し、`ops/restore.sh /srv/private-backups/tanstack-admin/2026-12-15 /srv/redis-recovery` を実行します。バックアップ時に記録したオブジェクトごとの SHA-256 でバックアップ先と復旧バケットを検証し、PostgreSQL は単一トランザクションで復元します。 [rclone check](https://rclone.org/commands/rclone_checksum/)
+4. 復旧環境の Redis を `appendonly no` で起動し、`dump.rdb` を読み込みます。AOF を使う環境では `redis-cli CONFIG SET appendonly yes` を実行します。`INFO persistence` に `aof_enabled:1`、`aof_rewrite_in_progress:0`、`aof_last_bgrewrite_status:ok` が表示されたら `appendonly yes` で再起動し、データを確認します。 [Redis の永続化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
+5. 復元先を使って API と Worker を起動します。`/readyz`、ログイン、既存ファイルのダウンロード、キュー、ノードのハートビートを確認し、復旧点と所要時間を記録してから三つのデータソースをまとめて切り替えます。
+
+## Kubernetes と Helm の参考構成
+
+`ops/helm/tanstack-admin` は API・Admin・Worker の独立した Deployment、内部 Service、NetworkPolicy、任意の HTTPS Ingress を定義します。名前空間、外部 PostgreSQL、Redis、S3 を準備します。`tanstack-admin-runtime` Secret に `DATABASE_URL`、`REDIS_URL`、`AUTH_SECRET`、暗号化キー、ブラインドインデックスキー、`S3_*` を設定します。収集を有効にするには `METRICS_TOKEN` を追加します。values にイメージ、公開オリジン、TLS Secret、プロキシと監視の名前空間を設定します。Ingress は転送ヘッダーを単一のクライアント IP と公開オリジンで上書きし、SSE のバッファリングを無効にし、ハートビート間隔を超えるタイムアウトを設定します。`apiTrustedProxies` には Ingress と Admin の実際の CIDR を指定します。 [Kubernetes のプローブ](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+
+```bash
+chart=ops/helm/tanstack-admin
+helm lint "$chart" -f values.production.yaml
+migration_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+  --set databaseJob.operation=migrate --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job"
+```
+
+初回インストールでは、対象の名前空間に `tanstack-admin-seed` Secret を作成し、`SEED_SUPER_ADMIN_PASSWORD` を設定します。移行後に Seed Job を実行し、ルート部門、権限カタログ、最初の Super Admin を作成します。初期データのある環境ではアップグレードに進めます。
+
+```bash
+seed_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+  --set databaseJob.operation=seed --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
+```
+
+```bash
+helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yaml
+```
+
+アップグレードの前に移行 Job の成功を確認します。ローリングアップグレードでは該当する Expand または Contract を指定します。API は `/livez` と `/readyz`、Admin は `/livez` と `/healthz` を使います。Worker は Redis のハートビートで確認します。終了猶予は停止タイムアウトより長くし、停止タイムアウトはドレイン待機より長くします。 [Helm template](https://helm.sh/docs/helm/helm_template/)
 
 ## GitHub Actions CI/CD
 

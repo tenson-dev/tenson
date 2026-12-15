@@ -108,7 +108,7 @@ const updateUserStatusRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Updated User status", userItemSchema),
-    ...errorResponses(400, 401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -120,7 +120,7 @@ const batchUserStatusRoute = createRoute({
   request: { body: requiredJsonBody(batchUserStatusBodySchema) },
   responses: {
     200: jsonResponse("Number of Users whose status changed", batchUserStatusResponseSchema),
-    ...errorResponses(400, 401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -135,7 +135,19 @@ const resetUserPasswordRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Password reset succeeded", resetUserPasswordResponseSchema),
-    ...errorResponses(400, 401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
+const unlockUserLoginRoute = createRoute({
+  method: "post",
+  path: "/api/users/{id}/unlock-login",
+  tags: ["Users"],
+  summary: "Clear a User's temporary login lock",
+  request: { params: userIdParamSchema },
+  responses: {
+    200: jsonResponse("Login lock cleared", resetUserPasswordResponseSchema),
+    ...errorResponses(401, 403, 404, 429),
   },
 });
 
@@ -159,7 +171,7 @@ const deleteUserRoute = createRoute({
   request: { params: userIdParamSchema },
   responses: {
     200: jsonResponse("Deleted User", deleteUserResponseSchema),
-    ...errorResponses(400, 401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -172,6 +184,7 @@ export const usersRouteContracts = [
   updateUserStatusRoute,
   batchUserStatusRoute,
   resetUserPasswordRoute,
+  unlockUserLoginRoute,
   impersonateUserRoute,
   deleteUserRoute,
 ];
@@ -294,10 +307,26 @@ export function createUsersRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const { id } = c.req.valid("param");
-      const { newPassword } = c.req.valid("json");
+      const { newPassword, mustChangePassword } = c.req.valid("json");
       const actor = requireAuthzContext(c);
-      const result = await service.resetPassword({ id, newPassword }, actor);
+      const result = await service.resetPassword({ id, newPassword, mustChangePassword }, actor);
       return c.json(result, 200);
+    },
+  );
+
+  router.openapi(
+    {
+      ...unlockUserLoginRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_RESET_PASSWORD,
+        blockImpersonation: true,
+        rateTier: "sensitive",
+        audit: "system:user:unlock-login",
+      }),
+    },
+    async (c) => {
+      await service.unlockLogin(c.req.valid("param").id, requireAuthzContext(c));
+      return c.json({ success: true }, 200);
     },
   );
 

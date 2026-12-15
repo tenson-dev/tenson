@@ -12,7 +12,9 @@ import {
   createRateLimitFactory,
   type RateLimitTier,
 } from "../middlewares/rate-limit";
-import { type AuthzService, createAuthzService } from "../modules/authz/service";
+import { createTrustedOriginMiddleware } from "../middlewares/trusted-origin";
+import { type AuthzService } from "../modules/authz/service";
+import { createLoginLockout } from "../modules/sessions/login-lockout";
 import {
   createSessionGovernanceService,
   type SessionGovernanceService,
@@ -38,6 +40,7 @@ export interface RouteSecurityPolicy {
   rateTier?: RateLimitTier;
   /** Disallow changing the target User's personal or security settings during Impersonation. */
   blockImpersonation?: boolean;
+  allowPasswordChange?: boolean;
 }
 
 export interface ApiRuntime extends BackgroundRuntime {
@@ -45,15 +48,16 @@ export interface ApiRuntime extends BackgroundRuntime {
   redis: Redis;
   authzService: AuthzService;
   sessionGovernance: SessionGovernanceService;
+  checkSessionOrigin: MiddlewareHandler<AppBindings>;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
   publicRateLimit: MiddlewareHandler<AppBindings>;
-  publicSensitiveRateLimit: MiddlewareHandler<AppBindings>;
+  passwordResetRateLimit: MiddlewareHandler<AppBindings>;
   loginRateLimit: MiddlewareHandler<AppBindings>;
   passwordRecoveryRateLimit: MiddlewareHandler<AppBindings>;
   /**
    * Builds a route's complete security middleware pipeline in the unbreakable canonical order:
-   * `Session auth -> optional Impersonation guard -> tiered rate limit -> permissions -> Idempotency -> Audit Log`.
+   * `Session origin -> Session auth -> optional Impersonation guard -> tiered rate limit -> permissions -> Idempotency -> Audit Log`.
    */
   protect: (policy?: RouteSecurityPolicy) => MiddlewareHandler<AppBindings>[];
 }
@@ -61,6 +65,7 @@ export interface ApiRuntime extends BackgroundRuntime {
 export interface CreateApiRuntimeDeps extends CreateBackgroundRuntimeDeps {
   authSecret: string;
   appUrl: string;
+  trustedOrigins?: readonly string[];
   mail?: MailNotificationAdapter;
   rateLimit?: ApiRateLimitConfig;
 }
@@ -80,18 +85,26 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
   });
 
   const background = createBackgroundRuntime(deps);
-  const authzService = createAuthzService(deps.db, deps.redis, deps.permissionCodes);
+  const authzService = background.authzService;
   const sessionGovernance = createSessionGovernanceService({
     db: deps.db,
     authSecret: deps.authSecret,
     appUrl: deps.appUrl,
-    mail: deps.mail,
+    enqueuePasswordReset: (request) => background.mailQueue.addPasswordReset(request),
     eventHub: background.eventHub,
     settings: background.settings,
+    loginLockout: createLoginLockout(deps.redis, deps.authSecret),
   });
-  const authMiddleware = createAuthMiddleware({
+  const checkSessionOrigin = createTrustedOriginMiddleware(deps.trustedOrigins ?? [deps.appUrl]);
+  // A future verified Bearer identity can replace this entire Cookie Session chain.
+  // An Authorization header alone must never exempt a request that still uses a Cookie.
+  const cookieSession = [
+    checkSessionOrigin,
+    createAuthMiddleware({ sessionGovernance, authzService }),
+  ];
+  const changePasswordSession = createAuthMiddleware({
     sessionGovernance,
-    authzService,
+    allowPasswordChange: true,
   });
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
@@ -110,13 +123,16 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     redis: deps.redis,
     authzService,
     sessionGovernance,
+    checkSessionOrigin,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     publicRateLimit: generalRateLimitMiddleware,
-    publicSensitiveRateLimit: sensitiveRateLimitMiddleware,
+    passwordResetRateLimit: rateLimitFactory("passwordReset"),
     loginRateLimit: rateLimitFactory("login"),
     passwordRecoveryRateLimit: rateLimitFactory("passwordRecovery"),
     protect(policy: RouteSecurityPolicy = {}) {
-      const middlewares: MiddlewareHandler<AppBindings>[] = [authMiddleware];
+      const middlewares: MiddlewareHandler<AppBindings>[] = policy.allowPasswordChange
+        ? [checkSessionOrigin, changePasswordSession]
+        : [...cookieSession];
 
       if (policy.blockImpersonation) middlewares.push(blockImpersonation);
       middlewares.push(resolveRateLimit(policy.rateTier));

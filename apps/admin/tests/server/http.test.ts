@@ -91,6 +91,12 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
       expect(cssRes.status).toBe(200);
       expect(cssRes.headers.get("content-type")).toContain("text/css");
       expect(cssRes.headers.get("cache-control")).toContain("immutable");
+      expect(cssRes.headers.get("strict-transport-security")).toBe("max-age=31536000");
+      expect(cssRes.headers.get("x-frame-options")).toBe("DENY");
+      expect(cssRes.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+      expect(cssRes.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+      expect(cssRes.headers.get("permissions-policy")).toContain("camera=()");
+      expect(cssRes.headers.get("x-content-type-options")).toBe("nosniff");
       expect(await cssRes.text()).toContain("body");
 
       // HEAD request returns headers with empty body
@@ -138,7 +144,7 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
     expect(exitCodes).toEqual([0]);
   });
 
-  it("bridges X-Forwarded-Proto, POST bodies, multiple Set-Cookie headers, and contains SSR 500 errors", async () => {
+  it("uses the configured proxy origin and client address and rejects invalid forwarded requests", async () => {
     const { clientDir } = createTempStaticFixture();
     const signalTarget = new EventEmitter();
 
@@ -147,6 +153,8 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
       host: "127.0.0.1",
       port: 0,
       signalTarget,
+      trustProxy: true,
+      appUrl: "https://admin.example.com",
       exit: () => {},
       quiet: true,
       fetchHandler: async (req) => {
@@ -158,21 +166,35 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
         const headers = new Headers({ "content-type": "application/json; charset=utf-8" });
         headers.append("set-cookie", "a=1; Path=/; HttpOnly");
         headers.append("set-cookie", "b=2; Path=/; SameSite=Lax");
-        return new Response(JSON.stringify({ protocol: url.protocol, method: req.method, body }), {
-          status: 201,
-          headers,
-        });
+        return new Response(
+          JSON.stringify({
+            origin: url.origin,
+            ip: req.headers.get("x-forwarded-for"),
+            method: req.method,
+            body,
+          }),
+          {
+            status: 201,
+            headers,
+          },
+        );
       },
     });
 
     const { port } = await prodServer.listen();
     const baseUrl = `http://127.0.0.1:${port}`;
+    const proxyHeaders = {
+      "x-forwarded-host": "admin.example.com",
+      "x-forwarded-proto": "https",
+      "x-forwarded-for": "2001:db8::123",
+      connection: "close",
+    };
 
     try {
       const postRes = await fetch(`${baseUrl}/submit`, {
         method: "POST",
         headers: {
-          "x-forwarded-proto": "https, http",
+          ...proxyHeaders,
           "content-type": "text/plain",
           connection: "close",
         },
@@ -184,18 +206,61 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
         "b=2; Path=/; SameSite=Lax",
       ]);
       expect(await postRes.json()).toEqual({
-        protocol: "https:",
+        origin: "https://admin.example.com",
+        ip: "2001:db8::123",
         method: "POST",
         body: "hello-ssr",
       });
+      for (const invalid of [
+        { "x-forwarded-proto": "https, http" },
+        { "x-forwarded-proto": "ftp" },
+        { "x-forwarded-host": "evil.example.com" },
+        { "x-forwarded-host": "admin.example.com@evil.example.com" },
+        { "x-forwarded-for": "203.0.113.1, 203.0.113.2" },
+      ]) {
+        const response = await fetch(`${baseUrl}/submit`, {
+          headers: { ...proxyHeaders, ...invalid },
+        });
+        expect(response.status).toBe(400);
+        expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      }
 
       const crashRes = await fetch(`${baseUrl}/crash`, { headers: { connection: "close" } });
       expect(crashRes.status).toBe(500);
+      expect(crashRes.headers.get("x-frame-options")).toBe("DENY");
       expect(await crashRes.text()).toBe("Internal Server Error");
     } finally {
       await prodServer.shutdown("SIGTERM");
       prodServer.uninstallSignals();
     }
+  });
+
+  it("uses the socket peer and direct HTTP origin when proxy trust is disabled", async () => {
+    const app = createAdminProdServer({
+      clientDistDir: createTempStaticFixture().clientDir,
+      host: "127.0.0.1",
+      port: 0,
+      installSignals: false,
+      quiet: true,
+      fetchHandler: (req) =>
+        Response.json({
+          url: req.url,
+          ip: req.headers.get("x-forwarded-for"),
+          forwarded: req.headers.get("forwarded"),
+        }),
+    });
+    await using _server = app.server;
+    const { port } = await app.listen();
+    const url = `http://127.0.0.1:${port}/request`;
+    const res = await fetch(url, {
+      headers: {
+        "x-forwarded-for": "203.0.113.5",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "evil.example.com",
+        forwarded: "for=203.0.113.5",
+      },
+    });
+    expect(await res.json()).toEqual({ url, ip: "127.0.0.1", forwarded: null });
   });
 
   it("switches /healthz to 503 draining while an in-flight SSR request completes, then exits 0", async () => {

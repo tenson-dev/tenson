@@ -106,14 +106,22 @@ function AuditLogsPage() {
               {item.username ? (
                 <span className="text-[11px] text-muted-foreground">@{item.username}</span>
               ) : null}
+              {item.userArchived ? (
+                <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+              ) : null}
             </div>
             {item.impersonatedBy ? (
-              <DictBadge variant="warning">
-                {t("impersonatedBy", {
-                  name:
-                    item.impersonatedByName ?? item.impersonatedByUsername ?? item.impersonatedBy,
-                })}
-              </DictBadge>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <DictBadge variant="warning">
+                  {t("impersonatedBy", {
+                    name:
+                      item.impersonatedByName ?? item.impersonatedByUsername ?? item.impersonatedBy,
+                  })}
+                </DictBadge>
+                {item.impersonatedByArchived ? (
+                  <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+                ) : null}
+              </div>
             ) : null}
           </div>
         );

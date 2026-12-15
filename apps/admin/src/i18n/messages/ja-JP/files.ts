@@ -16,6 +16,7 @@ export default {
   name: "ファイル名",
   reference: "関連レコード",
   uploader: "登録者",
+  archivedUploader: "アーカイブ済み",
   uploadedAt: "アップロード日時",
   uploadDatePattern: "M月d日 HH:mm",
   states: {

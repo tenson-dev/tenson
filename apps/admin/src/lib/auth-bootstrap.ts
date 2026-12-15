@@ -33,9 +33,17 @@ export type AdminBootstrap = ApiComponents["schemas"]["MeResponse"];
 export type DashboardSession = Omit<AdminBootstrap, "authz">;
 type AuthConfig = ApiComponents["schemas"]["AuthConfigResponse"];
 
+const passwordRestrictionSchema = z.object({
+  messageKey: z.literal("errors.passwordChangeRequired"),
+  messageParams: z.object({ action: z.enum(["changePassword", "stopImpersonation"]) }),
+});
+
 type AuthRequestResult<T> =
   | { status: "ok"; data: T }
   | { status: "unauthenticated" }
+  | ({ status: "password-change-required" } & z.output<
+      typeof passwordRestrictionSchema
+    >["messageParams"])
   | { status: "error"; reason: "http"; statusCode: number }
   | { status: "error"; reason: "network" | "malformed" };
 
@@ -44,7 +52,7 @@ type AuthzRefreshResult = AuthRequestResult<AuthzMe>;
 
 type ProtectedRouteDecision =
   | { allowed: true; session: DashboardSession; authz: AuthzMe }
-  | { allowed: false; redirectTo: "/login"; search: { redirect?: string } };
+  | { allowed: false; redirectTo: "/login" | "/change-password"; search: { redirect?: string } };
 
 export type PermissionGuardDecision = { allowed: true } | { allowed: false; redirectTo: "/403" };
 
@@ -108,7 +116,7 @@ const bootstrapSchema = z
 
 const authConfigSchema = z.object({
   captcha: z.object({
-    provider: z.enum(["none", "cloudflare-turnstile"]),
+    provider: z.enum(["none", "cloudflare-turnstile", "altcha"]),
     siteKey: z.string().nullable(),
   }),
 }) satisfies z.ZodType<AuthConfig>;
@@ -150,11 +158,11 @@ export function evaluateProtectedRoute(
     const reason = bootstrap.reason === "http" ? bootstrap.statusCode : bootstrap.reason;
     throw new Error(`Failed to load the Admin Session (${reason})`);
   }
-  if (bootstrap.status === "unauthenticated") {
+  if (bootstrap.status === "unauthenticated" || bootstrap.status === "password-change-required") {
     const target = sanitizeRedirectTarget(locationHref, "/");
     return {
       allowed: false,
-      redirectTo: "/login",
+      redirectTo: bootstrap.status === "password-change-required" ? "/change-password" : "/login",
       search: target === "/" ? {} : { redirect: target },
     };
   }
@@ -204,9 +212,14 @@ export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
 
     let response: Response;
     let payload: string | undefined;
+    let failure: unknown;
     try {
       const isPublicSettings = path === "/api/public/settings";
-      ({ response, data: payload } = await client.GET(path, {
+      ({
+        response,
+        data: payload,
+        error: failure,
+      } = await client.GET(path, {
         parseAs: "text",
         signal: ssr || isPublicSettings ? AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS) : undefined,
         cache: isPublicSettings ? "no-store" : undefined,
@@ -215,7 +228,17 @@ export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
       return { status: "error", reason: "network" };
     }
 
-    if (response.status === 401 || response.status === 403) return { status: "unauthenticated" };
+    if (response.status === 403) {
+      const restriction = passwordRestrictionSchema.safeParse(failure);
+      if (restriction.success) {
+        return {
+          status: "password-change-required",
+          action: restriction.data.messageParams.action,
+        };
+      }
+      return { status: "unauthenticated" };
+    }
+    if (response.status === 401) return { status: "unauthenticated" };
     if (!response.ok) return { status: "error", reason: "http", statusCode: response.status };
 
     try {

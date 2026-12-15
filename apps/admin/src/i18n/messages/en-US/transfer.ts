@@ -39,6 +39,8 @@ export default {
   removeQueued: "Remove {fileName} from the upload queue",
   clearQueue: "Clear selection",
   uploading: "Uploading…",
+  scanning: "Scanning…",
+  scanPending: "The file is still being scanned. Retry confirmation shortly.",
   confirming: "Confirming…",
   uploadInterrupted: "File transfer interrupted. Check your connection and try again.",
   confirmationFailed: "Confirmation failed",

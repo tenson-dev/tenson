@@ -23,6 +23,8 @@ status: updated
 - **通过 Admin 同源代理**：[http://localhost:3000/reference](http://localhost:3000/reference)
 - **生产环境**：`https://<你的后台域名>/reference`（由 `docker/caddy/Caddyfile.prod` 自动路由至 `api:3001`）
 
+生产的 `/doc` 和 `/reference` 要求 **Super Admin** 的有效 **Session**。确需公开契约时，设置 `OPENAPI_PUBLIC=true`。
+
 ### 统一错误响应格式
 
 所有 `apps/api` 错误响应均携带 `X-Request-Id` 响应头，并返回结构化 JSON：

@@ -14,13 +14,19 @@ export interface AttachmentFieldRule {
 
 export const FILE_STATUSES = {
   PENDING: "pending",
+  PENDING_SCAN: "pending_scan",
+  QUARANTINED: "quarantined",
   READY: "ready",
+  PENDING_CLEANUP: "pending_cleanup",
   CLEANED: "cleaned",
 } as const;
 
 export const FILE_STATUS_VALUES = [
   FILE_STATUSES.PENDING,
+  FILE_STATUSES.PENDING_SCAN,
+  FILE_STATUSES.QUARANTINED,
   FILE_STATUSES.READY,
+  FILE_STATUSES.PENDING_CLEANUP,
   FILE_STATUSES.CLEANED,
 ] as const;
 
@@ -32,9 +38,9 @@ export type FileAssociationStatus = (typeof FILE_ASSOCIATION_STATUS_VALUES)[numb
 export const FILE_BIZ_TYPES = {
   GENERAL_ATTACHMENT: "general_attachment",
   STANDALONE: "standalone",
-  USER_AVATAR: "user_avatar",
   EXPORT_ARTIFACT: "export_artifact",
   IMPORT_ERROR_REPORT: "import_error_report",
+  IMPORT_SOURCE: "import_source",
 } as const;
 
 export const MANAGED_FILE_BIZ_TYPE_VALUES = [
@@ -44,9 +50,9 @@ export const MANAGED_FILE_BIZ_TYPE_VALUES = [
 
 export const FILE_BIZ_TYPE_VALUES = [
   ...MANAGED_FILE_BIZ_TYPE_VALUES,
-  FILE_BIZ_TYPES.USER_AVATAR,
   FILE_BIZ_TYPES.EXPORT_ARTIFACT,
   FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+  FILE_BIZ_TYPES.IMPORT_SOURCE,
 ] as const;
 
 export type FileBizType = (typeof FILE_BIZ_TYPE_VALUES)[number];
@@ -55,17 +61,14 @@ export type FileBizType = (typeof FILE_BIZ_TYPE_VALUES)[number];
  * Business categories allowed for browser-initiated presigned uploads.
  * System-generated categories (`export_artifact`, `import_error_report`) are reserved for server workers.
  */
-export const CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES = [
-  ...MANAGED_FILE_BIZ_TYPE_VALUES,
-  FILE_BIZ_TYPES.USER_AVATAR,
-] as const;
+export const CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES = MANAGED_FILE_BIZ_TYPE_VALUES;
 
 export type ClientUploadFileBizType = (typeof CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES)[number];
 
 export const DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 export const DEFAULT_PRESIGNED_URL_TTL_SECONDS = 5 * 60;
 
-const commonUploadMimeExtensions = {
+export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
   "image/png": [".png"],
   "image/jpeg": [".jpg", ".jpeg"],
   "image/webp": [".webp"],
@@ -77,11 +80,6 @@ const commonUploadMimeExtensions = {
   "application/vnd.ms-excel": [".xls"],
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
   "application/zip": [".zip"],
-} as const;
-
-// File management and business attachments can add formats without changing avatar uploads.
-export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
-  ...commonUploadMimeExtensions,
   "application/msword": [".doc"],
   "application/vnd.ms-powerpoint": [".ppt"],
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
@@ -105,16 +103,10 @@ export const ALLOWED_UPLOAD_EXTENSIONS = Object.freeze([
   ...new Set(Object.values(ALLOWED_UPLOAD_MIME_EXTENSIONS).flat()),
 ]);
 
-export function uploadMimeExtensionsFor(bizType: ClientUploadFileBizType) {
-  return bizType === FILE_BIZ_TYPES.USER_AVATAR
-    ? commonUploadMimeExtensions
-    : ALLOWED_UPLOAD_MIME_EXTENSIONS;
-}
-
-export function fileUploadAcceptAttribute(bizType: ClientUploadFileBizType) {
-  const formats = uploadMimeExtensionsFor(bizType);
-  return [...Object.keys(formats), ...new Set(Object.values(formats).flat())].join(",");
-}
+export const FILE_UPLOAD_ACCEPT = [
+  ...Object.keys(ALLOWED_UPLOAD_MIME_EXTENSIONS),
+  ...ALLOWED_UPLOAD_EXTENSIONS,
+].join(",");
 
 const CONTROL_CHARS_RE = /[\p{Cc}\p{Cf}]/gu;
 const UNSAFE_FILENAME_CHARS_RE = /[<>:"/\\|?*]+/g;
@@ -176,11 +168,9 @@ export function validateUploadFileMeta(input: {
   mimeType: string;
   sizeBytes: number;
   maxSizeBytes?: number;
-  allowedMimeExtensions?: Readonly<Record<string, readonly string[]>>;
 }): UploadFileMetaValidationResult {
   const maxSizeBytes = input.maxSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
-  const allowlist: Readonly<Record<string, readonly string[]>> =
-    input.allowedMimeExtensions ?? ALLOWED_UPLOAD_MIME_EXTENSIONS;
+  const allowlist: Readonly<Record<string, readonly string[]>> = ALLOWED_UPLOAD_MIME_EXTENSIONS;
 
   const normalizedFileName = sanitizeFileName(input.fileName);
   const extension = extractFileExtension(normalizedFileName);

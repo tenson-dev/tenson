@@ -1,7 +1,6 @@
 import { REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
 import { isSensitiveConfigKey } from "@workspace/shared/settings";
 
-export const CONFIG_CACHE_GENERATION_KEY = "config:generation";
 export const CONFIG_PUBLIC_SETTINGS_CACHE_ID = "!public-settings";
 
 /**
@@ -12,12 +11,22 @@ export const CONFIG_PUBLIC_SETTINGS_CACHE_ID = "!public-settings";
  * opaque-handle enforcement, and value redaction policy in one place.
  */
 export const REDIS_KEY_PREFIXES = {
-  authz: "authz:user:",
-  dict: "dict:type:",
-  config: "config:key:",
-  rateLimit: "rl:",
-  idempotency: "idemp:",
-  bull: "bull:",
+  authz: "{authz}:user:",
+  dict: "{dict}:type:",
+  config: "{config}:key:",
+  rateLimit: "{rl}:",
+  idempotency: "{idemp}:",
+  bull: "{bull}:",
+  jobLock: "{joblock}:",
+  sseReplay: "{sse}:replay:",
+  serverNodes: "{monitor}:node:",
+} as const;
+
+// The tag fixes the slot even when an ID contains braces. Generation hashes must survive data scans.
+export const REDIS_CACHE_NAMESPACES = {
+  authz: { prefix: REDIS_KEY_PREFIXES.authz, generationKey: "{authz}:generation" },
+  dict: { prefix: REDIS_KEY_PREFIXES.dict, generationKey: "{dict}:generation" },
+  config: { prefix: REDIS_KEY_PREFIXES.config, generationKey: "{config}:generation" },
 } as const;
 
 export const REDIS_NAMESPACE_IDS = [
@@ -27,6 +36,9 @@ export const REDIS_NAMESPACE_IDS = [
   "rateLimit",
   "idempotency",
   "bull",
+  "jobLock",
+  "sseReplay",
+  "serverNodes",
 ] as const;
 
 export type RedisNamespaceId = (typeof REDIS_NAMESPACE_IDS)[number];
@@ -39,6 +51,7 @@ export interface RedactPreviewResult {
 export interface RedisNamespaceSpec {
   readonly id: RedisNamespaceId;
   readonly prefix: string;
+  readonly generationKey?: string;
   readonly sensitive: boolean;
   /** When true, Cache Monitor allows inspection only and blocks single-key or prefix UNLINK deletes. */
   readonly readOnly: boolean;
@@ -109,7 +122,7 @@ function redactConfigPreview(rawValue: string, rawKey: string): RedactPreviewRes
 export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   {
     id: "authz",
-    prefix: REDIS_KEY_PREFIXES.authz,
+    ...REDIS_CACHE_NAMESPACES.authz,
     sensitive: false,
     readOnly: false,
     requireOpaqueHandle: false,
@@ -118,7 +131,7 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   },
   {
     id: "dict",
-    prefix: REDIS_KEY_PREFIXES.dict,
+    ...REDIS_CACHE_NAMESPACES.dict,
     sensitive: false,
     readOnly: false,
     requireOpaqueHandle: false,
@@ -127,7 +140,7 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   },
   {
     id: "config",
-    prefix: REDIS_KEY_PREFIXES.config,
+    ...REDIS_CACHE_NAMESPACES.config,
     sensitive: false,
     readOnly: false,
     requireOpaqueHandle: false,
@@ -160,6 +173,33 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
     requireOpaqueHandle: false,
     formatDisplayKey: identityDisplayKey,
     redactPreview: defaultRedactPreview,
+  },
+  {
+    id: "jobLock",
+    prefix: REDIS_KEY_PREFIXES.jobLock,
+    sensitive: false,
+    readOnly: true,
+    requireOpaqueHandle: false,
+    formatDisplayKey: identityDisplayKey,
+    redactPreview: defaultRedactPreview,
+  },
+  {
+    id: "sseReplay",
+    prefix: REDIS_KEY_PREFIXES.sseReplay,
+    sensitive: true,
+    readOnly: true,
+    requireOpaqueHandle: false,
+    formatDisplayKey: identityDisplayKey,
+    redactPreview: defaultRedactPreview,
+  },
+  {
+    id: "serverNodes",
+    prefix: REDIS_KEY_PREFIXES.serverNodes,
+    sensitive: true,
+    readOnly: true,
+    requireOpaqueHandle: true,
+    formatDisplayKey: identityDisplayKey,
+    redactPreview: () => ({ preview: REDACTED_VALUE, redacted: true }),
   },
 ] as const;
 

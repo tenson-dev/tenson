@@ -68,6 +68,7 @@ export const scheduledJobItemSchema = z
     remark: z.string().nullable(),
     createdBy: z.string().nullable(),
     createdByName: z.string().nullable(),
+    createdByArchived: z.boolean(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })

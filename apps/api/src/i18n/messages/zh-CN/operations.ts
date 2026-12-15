@@ -25,9 +25,22 @@ export default {
       label: "作业调度队列",
       description: "BullMQ 定时任务与异步作业队列元数据（只读受保护，禁止经缓存监控清理）",
     },
+    jobLock: {
+      label: "定时任务互斥锁",
+      description: "Scheduled Job 单任务分布式防重入锁（只读受保护）",
+    },
+    serverNodes: {
+      label: "服务器节点心跳",
+      description: "API 与 Worker 节点监控快照（只读，内容自动脱敏）",
+    },
+    sseReplay: {
+      label: "实时事件补发缓冲",
+      description: "SSE 断线重连 Last-Event-ID 有界事件缓冲（只读受保护，自动脱敏）",
+    },
   },
   jobLogs: {
     timedOut: "定时任务执行超时（超过 {milliseconds} ms）",
+    staleRecovered: "检测到执行节点异常中断，已自动回收超期滞留的运行中任务日志",
     exportCleanup: {
       preview:
         "[dryRun] 过期清理试运行完成（保留期 {days} 天，来源={source}）。扫描到过期导出任务 {scannedExportJobCount} 条、扫描文件 {scannedFileCount} 个、跳过 {skippedFileCount} 个、待清理文件对象 {eligibleFileCount} 个（未删除对象或修改状态）",

@@ -179,6 +179,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
           String(harness.seeded!.rootDepartment.id),
         ],
       ]),
+      { mode: "sync" },
     );
     const send = (fileSize: number, bodySize: number) =>
       admin.request("/api/users/import", upload(fileSize, bodySize));
@@ -1167,14 +1168,17 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
       index === 4999 ? "short" : "Password123!",
       dept,
     ]);
-    const send = async () =>
-      admin.request("/api/users/import", {
+    const send = async () => {
+      const form = buildMultipartUpload(
+        "rows.xlsx",
+        await createXlsxBuffer(IMPORT_HEADERS, [[], ...rows]),
+      );
+      form.set("mode", "sync");
+      return admin.request("/api/users/import", {
         method: "POST",
-        body: buildMultipartUpload(
-          "rows.xlsx",
-          await createXlsxBuffer(IMPORT_HEADERS, [[], ...rows]),
-        ),
+        body: form,
       });
+    };
     const atLimit = await send();
     expect(atLimit.status).toBe(422);
     expect(await atLimit.json()).toMatchObject({

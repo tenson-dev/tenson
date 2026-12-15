@@ -52,6 +52,7 @@ const MAX_IMPORT_MB = Math.max(1, Math.round(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES 
 export interface ImportDialogProps {
   readonly templateUrl: ExcelTemplatePath;
   readonly requestImport: ImportControllerPorts["requestImport"];
+  readonly requestJobStatus?: ImportControllerPorts["requestJobStatus"];
   readonly policies?: readonly ImportConflictPolicy[];
   readonly canUpdate?: boolean;
   readonly title: string;
@@ -74,6 +75,7 @@ function ImportDialogBody({
   onOpenChange,
   templateUrl,
   requestImport,
+  requestJobStatus,
   policies = ["error"],
   canUpdate = false,
   title,
@@ -90,7 +92,7 @@ function ImportDialogBody({
   const available = policies.filter((item) => item !== "update" || canUpdate);
   if (policy !== "error" && !available.includes(policy)) setPolicy("error");
   const { formatBytes } = useAdminFormat();
-  const controller = useImportController({ requestImport, invalidateKeys });
+  const controller = useImportController({ requestImport, requestJobStatus, invalidateKeys });
   const templateDownload = useBinaryDownload();
   const errorReportDownload = useControlledDownload<number>();
 
@@ -230,6 +232,57 @@ function ImportDialogBody({
             </FileInputList>
           </FileInput>
         </div>
+
+        {controller.asyncJob ? (
+          <output
+            aria-live="polite"
+            className="block space-y-2 rounded-lg border bg-muted/30 p-3 text-xs"
+            data-testid="import-async-progress"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">
+                {controller.asyncJob.phase === "validating"
+                  ? tSystem("imports.asyncValidating", {
+                      processedRows: controller.asyncJob.processedRows,
+                    })
+                  : controller.asyncJob.phase === "committing" &&
+                      controller.asyncJob.totalRows !== null &&
+                      controller.asyncJob.totalRows > 0
+                    ? tSystem("imports.asyncCommitting", {
+                        processedRows: controller.asyncJob.processedRows,
+                        totalRows: controller.asyncJob.totalRows,
+                      })
+                    : tSystem("imports.asyncQueued")}
+              </span>
+              {controller.asyncJob.phase === "committing" &&
+              controller.asyncJob.totalRows !== null &&
+              controller.asyncJob.totalRows > 0 ? (
+                <span className="font-mono text-muted-foreground">
+                  {Math.min(
+                    100,
+                    Math.round(
+                      (controller.asyncJob.processedRows / controller.asyncJob.totalRows) * 100,
+                    ),
+                  )}
+                  %
+                </span>
+              ) : null}
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full bg-primary transition-all duration-300"
+                style={{
+                  width:
+                    controller.asyncJob.phase === "committing" &&
+                    controller.asyncJob.totalRows !== null &&
+                    controller.asyncJob.totalRows > 0
+                      ? `${Math.min(100, Math.round((controller.asyncJob.processedRows / controller.asyncJob.totalRows) * 100))}%`
+                      : "35%",
+                }}
+              />
+            </div>
+          </output>
+        ) : null}
 
         {controller.success ? (
           <output className="text-sm font-medium">

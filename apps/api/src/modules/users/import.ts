@@ -11,12 +11,13 @@ import {
   validationMessage,
 } from "@workspace/shared";
 import { passwordMinLengthSetting } from "@workspace/shared/settings";
-import { asc, inArray } from "drizzle-orm";
+import { and, asc, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import type { ImportDefinition } from "../imports/service";
+import { loadPasswordRules } from "../sessions/password-policy";
 import { createUserCreation, loadUserCreationPolicy, type UserCreationInput } from "./creation";
 import { emailFieldSchema, isInternationalPhoneNumber, usernameFieldSchema } from "./schema";
 
@@ -28,7 +29,10 @@ function hideValue(value: string) {
   return value ? "******" : "";
 }
 
-export function createUserImportRowSchema(min: number) {
+export function createUserImportRowSchema(
+  min: number,
+  passwordRules = createInitialPasswordSchema(min),
+) {
   return z.object({
     username: usernameFieldSchema.transform(normalizeIdentity),
     name: nameFieldSchema,
@@ -41,7 +45,7 @@ export function createUserImportRowSchema(min: number) {
         validationMessage("validation.internationalPhone"),
       )
       .transform((value) => (value === "" ? null : normalizePhoneNumber(value))),
-    password: createInitialPasswordSchema(min),
+    password: passwordRules,
     dept: z.string().trim().min(1, validationMessage("validation.departmentMissing")),
     roleCodes: z
       .string()
@@ -222,25 +226,35 @@ export const userImportDefinition: ImportDefinition<UserImportKey, UserCreationI
   async preload({ runtime, actor, locale, dictionaries }, { candidates }) {
     const t = createApiTranslator(locale);
     const { db } = runtime;
-    const [{ departments, roles, departmentError, canAssign }, min, usernames, emails] =
+    const [{ departments, roles, departmentError, canAssign }, passwordRules, usernames, emails] =
       await Promise.all([
         loadAssignments(db, actor),
-        runtime.settings.get(passwordMinLengthSetting),
+        loadPasswordRules(runtime.settings, createInitialPasswordSchema),
         db
           .select({ username: schema.sysUsers.username })
           .from(schema.sysUsers)
-          .where(inArray(schema.sysUsers.username, candidates("username"))),
+          .where(
+            and(
+              isNull(schema.sysUsers.deletedAt),
+              inArray(sql`lower(${schema.sysUsers.username})`, candidates("username")),
+            ),
+          ),
         db
           .select({ email: schema.sysUsers.email })
           .from(schema.sysUsers)
-          .where(inArray(schema.sysUsers.email, candidates("email"))),
+          .where(
+            and(
+              isNull(schema.sysUsers.deletedAt),
+              inArray(sql`lower(${schema.sysUsers.email})`, candidates("email")),
+            ),
+          ),
       ]);
     const deptById = new Map(departments.map((dept) => [dept.id, dept]));
     const byName = Map.groupBy(departments, (dept) => dept.name.trim().toLowerCase());
     const roleByCode = new Map(roles.map((role) => [role.code.trim().toLowerCase(), role]));
-    const existingUsernames = new Set(usernames.map(({ username }) => username));
-    const existingEmails = new Set(emails.map(({ email }) => email));
-    const rowSchema = createUserImportRowSchema(min);
+    const existingUsernames = new Set(usernames.map(({ username }) => username.toLowerCase()));
+    const existingEmails = new Set(emails.map(({ email }) => email.toLowerCase()));
+    const rowSchema = createUserImportRowSchema(8, passwordRules);
 
     return async ({ cells }, report) => {
       const raw = {
@@ -332,6 +346,7 @@ export const userImportDefinition: ImportDefinition<UserImportKey, UserCreationI
     const createUsers = createUserCreation(runtime.authzService, runtime.fieldCryptoKeyRing);
     try {
       await createUsers(creates, actor, {
+        bulk: true,
         authorize,
         async onConflict() {
           throw DomainError.conflict("errors.importConflict");

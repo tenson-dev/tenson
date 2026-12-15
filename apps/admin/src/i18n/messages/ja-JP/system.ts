@@ -35,6 +35,7 @@ export default {
     enableAction: "有効にする",
     disableAction: "無効にする",
     actions: "操作",
+    archivedUser: "アーカイブ済み",
     edit: "編集",
     delete: "削除",
     deleteConfirm: "削除を確認",
@@ -133,6 +134,11 @@ export default {
     delete: "ロールを削除",
   },
   users: {
+    mustChangePassword: "次回ログイン時にパスワード変更を必須にする",
+    unlockLogin: "ログインロックを解除",
+    loginUnlocked: "{name} のログインロックを解除しました",
+    unlockFailed: "ログインロックを解除できませんでした",
+
     title: "ユーザー管理",
     description:
       "設定されたデータ範囲のユーザーを表示・管理できます。部門を選ぶと、その配下の部門も含まれます。",
@@ -195,7 +201,7 @@ export default {
     enableConfirm: "ユーザーを有効にする",
     disableConfirm: "ユーザーを無効にする",
     deleteDescription:
-      "ユーザー「{name}」を完全に削除しますか？このユーザーのすべての有効なセッションがすぐに終了します。",
+      "ユーザー「{name}」を退職アーカイブしますか？すべての有効なセッションが直ちに終了し、ロール割り当ては解除されます。過去のファイル・監査ログ・エクスポート履歴は保持され、ユーザー名とメールアドレスは新規ユーザーで再利用できます。",
     impersonateDescription: "「{name}」として代理ログインを開始しますか？",
     enableDescription: "ユーザー「{name}」を再度有効にしますか？",
     disableDescription: "ユーザー「{name}」を無効にし、有効なセッションをすぐに終了しますか？",
@@ -214,7 +220,7 @@ export default {
     impersonateFailed: "代理ログインを開始できませんでした。",
     impersonated: "「{name}」として代理ログインしました。",
     deleteFailed: "ユーザーを削除できませんでした。",
-    deleted: "ユーザー「{name}」を削除しました。",
+    deleted: "ユーザー「{name}」を退職アーカイブしました。",
     delete: "ユーザーを削除",
     enable: "ユーザーを有効にする",
     disable: "ユーザーを無効にする",
@@ -273,6 +279,10 @@ export default {
     close: "閉じる",
     failed: "インポートに失敗しました。",
     retryFailed: "インポートに失敗しました。しばらくしてから再試行してください。",
+    asyncQueued: "バックグラウンドインポートを登録しました。順番に処理します…",
+    asyncValidating: "バックグラウンドでデータを検証中（{processedRows, number} 行確認済み）…",
+    asyncCommitting: "データを取り込み中（{processedRows, number} / {totalRows, number} 行）…",
+    asyncProcessing: "バックグラウンドでインポート処理中…",
   },
   dictionaries: {
     title: "データ辞書",
@@ -428,6 +438,7 @@ export default {
     noVisibleReaders: "閲覧できる範囲に既読者はいません。",
     readersLoadFailed: "既読の詳細を読み込めませんでした。もう一度お試しください。",
     readerCount: "既読者数",
+    archivedReader: "アーカイブ済み",
     numberOfReaders: "{count, number} 人",
     notPublished: "未公開",
     withdraw: "取り下げ",

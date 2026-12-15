@@ -18,6 +18,7 @@ import type { SettingGroupDto, SettingItemDto } from "./schema";
 
 type SettingRow = Pick<schema.SystemConfigRow, "configKey" | "configValue" | "updatedAt"> & {
   updatedByName: string | null;
+  updatedByArchived: boolean;
 };
 
 const configs = schema.sysConfigs;
@@ -42,6 +43,7 @@ function toSettingItem(definition: SettingDefinition, row?: SettingRow): Setting
     ...(row && parsed && !parsed.success && !sensitive ? { invalidRawValue: row.configValue } : {}),
     updatedAt: row?.updatedAt.toISOString() ?? null,
     updatedByName: row?.updatedByName ?? null,
+    updatedByArchived: Boolean(row?.updatedByArchived),
   };
 }
 
@@ -61,11 +63,17 @@ export function createSettingsService(db: Database, values: ConfigValues) {
         configValue: configs.configValue,
         updatedAt: configs.updatedAt,
         updatedByName: schema.sysUsers.name,
+        updatedByArchived: sql<boolean>`${schema.sysUsers.deletedAt} IS NOT NULL`,
       })
       .from(configs)
       .leftJoin(schema.sysUsers, eq(configs.updatedBy, schema.sysUsers.id))
       .where(inArray(configs.configKey, keys));
-    return new Map(rows.map((row) => [row.configKey, row]));
+    return new Map(
+      rows.map((row) => [
+        row.configKey,
+        { ...row, updatedByArchived: Boolean(row.updatedByArchived) },
+      ]),
+    );
   }
 
   function toGroup(group: SettingGroup, rows: ReadonlyMap<string, SettingRow>): SettingGroupDto {

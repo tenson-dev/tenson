@@ -1,6 +1,7 @@
 import {
   buildDataScopeFilter,
   type Database,
+  type DatabaseTransaction,
   type DbSelectable,
   filterDeptIdsInDataScope,
   schema,
@@ -12,15 +13,17 @@ import {
   type AuthzSnapshot,
   DATA_SCOPES,
   type DataScope,
+  isValidLtreePath,
   type PermissionCode,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
+import { logger } from "../../lib/observability";
 import { createRedisJsonCache } from "../../lib/redis";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import { REDIS_CACHE_NAMESPACES } from "../../lib/redis-namespaces";
 import { type AuditDiffCapture, recordCommittedAuditDiff } from "../../middlewares/audit";
 import {
   findUsersBoundToRole,
@@ -38,9 +41,9 @@ import {
 export type { TargetScopeAnchor } from "./governance";
 
 export const AUTHZ_SNAPSHOT_TTL_SECONDS = 3600;
-const AUTHZ_KEY_PREFIX = REDIS_KEY_PREFIXES.authz;
+const AUTHZ_KEY_PREFIX = REDIS_CACHE_NAMESPACES.authz.prefix;
 
-export type DatabaseTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+export type { DatabaseTransaction };
 
 export interface AuthzInvalidationQueue {
   user: (userId: string) => void;
@@ -61,7 +64,23 @@ export function authzSnapshotKey(userId: string): string {
 function isValidSnapshot(value: unknown, expectedUserId: string): value is AuthzSnapshot {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<AuthzSnapshot>;
+  const hasDeptPath = Object.hasOwn(candidate, "deptPath");
+  const hasValidDeptPath =
+    hasDeptPath &&
+    (candidate.deptPath === null ||
+      (typeof candidate.deptPath === "string" && isValidLtreePath(candidate.deptPath)));
+  if (!hasValidDeptPath) {
+    logger.warn(
+      { scope: "[authz]", userId: expectedUserId, deptPath: candidate.deptPath },
+      "[authz] Rejected cached Authorization Snapshot with missing or malformed ltree deptPath",
+    );
+    return false;
+  }
+  const hasValidDeptId =
+    Object.hasOwn(candidate, "deptId") &&
+    (candidate.deptId === null || typeof candidate.deptId === "number");
   return (
+    hasValidDeptId &&
     candidate.userId === expectedUserId &&
     typeof candidate.isSuperAdmin === "boolean" &&
     Array.isArray(candidate.permissions) &&
@@ -114,7 +133,7 @@ async function loadUserRecords(
     })
     .from(users)
     .leftJoin(departments, eq(users.deptId, departments.id))
-    .where(inArray(users.id, userIds))
+    .where(and(inArray(users.id, userIds), isNull(users.deletedAt)))
     // 与 Impersonation 一样按 ID 顺序锁定 User，避免重叠批次按勾选顺序互相等待。
     .orderBy(users.id);
   const records = options.lock ? await query.for("update", { of: users }) : await query;
@@ -134,7 +153,10 @@ export async function loadUserAuthzSnapshot(
     .select({ deptId: users.deptId, deptPath: departments.path, deptName: departments.name })
     .from(users)
     .leftJoin(departments, eq(users.deptId, departments.id))
-    .where(eq(users.id, userId));
+    .where(and(eq(users.id, userId), isNull(users.deletedAt)));
+  if (!user) {
+    return buildUserAuthzSnapshot(userId, undefined, [], new Map(), permissionCodes);
+  }
   const roles = await loadAssignedRoles(db, [userId]);
   return buildUserAuthzSnapshot(
     userId,
@@ -247,11 +269,23 @@ async function findUserIdsInDeptSubtree(
   db: DbSelectable,
   deptPath: string,
 ): Promise<Array<{ userId: string }>> {
+  if (!isValidLtreePath(deptPath)) {
+    logger.warn(
+      { scope: "[authz]", deptPath },
+      "[authz] Refused Department subtree lookup with malformed ltree path",
+    );
+    return [];
+  }
   return db
     .select({ userId: schema.sysUsers.id })
     .from(schema.sysUsers)
     .innerJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
-    .where(sql`${schema.sysDepartments.path} <@ ${deptPath}::ltree`);
+    .where(
+      and(
+        isNull(schema.sysUsers.deletedAt),
+        sql`${schema.sysDepartments.path} <@ ${deptPath}::ltree`,
+      ),
+    );
 }
 
 /** Checks existence, Data Scope and authority with one target User lookup. */
@@ -360,7 +394,7 @@ export async function assertRoleGovernableByActor(
 }
 
 /**
- * Manages per-User Authorization Snapshots in Redis (`authz:user:{userId}`) and transactional
+ * Manages per-User Authorization Snapshots in Redis (`{authz}:user:{userId}`) and transactional
  * governance boundaries. Role, Department, and Permission changes invalidate the
  * Authorization Snapshot after commit because active Sessions do not carry authorization state.
  */
@@ -371,7 +405,7 @@ export function createAuthzService(
 ) {
   const snapshotCache = createRedisJsonCache<AuthzSnapshot>({
     redis,
-    prefix: AUTHZ_KEY_PREFIX,
+    ...REDIS_CACHE_NAMESPACES.authz,
     defaultTtlSeconds: AUTHZ_SNAPSHOT_TTL_SECONDS,
     isValid: isValidSnapshot,
     label: "authz",
@@ -392,11 +426,11 @@ export function createAuthzService(
       // User edits lock the User before replacing Role assignments. Role edits lock each
       // Role before changing its Permissions or Data Scope. Read the snapshot after both.
       const [user] = await tx
-        .select({ deptId: users.deptId, banned: users.banned })
+        .select({ deptId: users.deptId, banned: users.banned, deletedAt: users.deletedAt })
         .from(users)
         .where(eq(users.id, userId))
         .for("share");
-      if (!user || user.banned || user.deptId === null) return;
+      if (!user || user.banned || user.deletedAt !== null || user.deptId === null) return;
       const [department] = await tx
         .select({ status: departments.status })
         .from(departments)

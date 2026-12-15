@@ -18,6 +18,7 @@ export default {
   healthTitle: "服务健康状态",
   healthDescription: "查看数据库和缓存的连接状态。",
   database: "数据库",
+  objectStorage: "对象存储",
   cache: "缓存",
   checking: "检测中...",
   refreshCheck: "刷新检测",

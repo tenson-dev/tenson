@@ -188,7 +188,7 @@ describe("OpenAPI credential authentication", () => {
     } finally {
       await close();
     }
-    expect((await harness.app.request("/api/health")).status).toBe(200);
+    expect((await harness.app.request("/livez")).status).toBe(200);
   });
 
   it("rolls back the new Session when the successful Login Log fails", async () => {
@@ -581,11 +581,5 @@ describe("OpenAPI credential authentication", () => {
         new Promise<void>((resolve) => verifier.close(() => resolve())),
       ]);
     }
-  });
-
-  it("fails initialization for the reserved ALTCHA provider", async () => {
-    await expect(
-      createApiTestHarness({ captcha: { provider: "altcha", hmacKey: "reserved-hmac-key" } }),
-    ).rejects.toThrow(/ALTCHA/);
   });
 });

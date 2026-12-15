@@ -23,6 +23,7 @@ it("keeps the generated Excel client specific to the registered production modul
   expectTypeOf<Upload["requestBody"]["content"]["multipart/form-data"]>().toEqualTypeOf<{
     file: string;
     conflictPolicy?: "error";
+    mode?: "auto" | "async" | "sync";
   }>();
   expectTypeOf<
     Upload["responses"][200]["content"]["application/json"]

@@ -1,9 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
-  ERROR_CODES,
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+  importJobAcceptedSchema,
+  importJobStatusSchema,
   importSuccessSchema,
   importValidationFailureSchema,
+  MAX_IMPORT_BODY_SIZE_BYTES,
   XLSX_MIME_TYPE,
 } from "@workspace/shared";
 import { every } from "hono/combine";
@@ -16,11 +18,15 @@ import { requireAuthzContext } from "../../middlewares/auth";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
 import type { ImportTarget } from "./matching";
-import { createImportService, type ImportDefinition } from "./service";
+import { parseStreamingImportMultipart } from "./multipart";
+import { type AnyImportDefinition, createImportService, type ImportDefinition } from "./service";
 
 const binary = z.string().openapi({ format: "binary" });
 const success = z.object(importSuccessSchema.shape).openapi("ImportSuccess");
+const accepted = z.object(importJobAcceptedSchema.shape).openapi("ImportJobAccepted");
+const jobStatus = z.object(importJobStatusSchema.shape).openapi("ImportJobStatus");
 const failure = z.object(importValidationFailureSchema.shape).openapi("ImportValidationFailure");
+const importModeSchema = z.enum(["auto", "sync", "async"]);
 
 export function createImportContracts({
   path,
@@ -47,21 +53,38 @@ export function createImportContracts({
     method: "post",
     path,
     tags,
-    summary: "Validate and import an Excel workbook atomically",
+    summary:
+      "Validate and import an Excel workbook (synchronous for small batches, asynchronous BullMQ streaming for large batches or mode=async)",
     request: {
       body: {
         required: true,
         content: {
           "multipart/form-data": {
-            schema: z.object({ file: binary, conflictPolicy: conflictPolicy.optional() }),
+            schema: z.object({
+              file: binary,
+              conflictPolicy: conflictPolicy.optional(),
+              mode: importModeSchema.optional(),
+            }),
           },
         },
       },
     },
     responses: {
       200: jsonResponse("Committed import", success),
+      202: jsonResponse("Accepted for asynchronous streaming import", accepted),
       422: jsonResponse("Validation failed, no records changed", failure),
-      ...errorResponses(400, 401, 403, 409, 413),
+      ...errorResponses(400, 401, 403, 409, 413, 503),
+    },
+  });
+  const status = createRoute({
+    method: "get",
+    path: `${path}/jobs/{jobId}`,
+    tags,
+    summary: "Inspect the status and progress of an owned asynchronous import job",
+    request: { params: z.object({ jobId: z.coerce.number().int().positive() }) },
+    responses: {
+      200: jsonResponse("Asynchronous import job status", jobStatus),
+      ...errorResponses(400, 401, 403, 404),
     },
   });
   const report = createRoute({
@@ -78,9 +101,10 @@ export function createImportContracts({
   return {
     template,
     submit,
+    status,
     report,
     conflictPolicy,
-    contracts: [template, submit, report] as const,
+    contracts: [template, submit, status, report] as const,
   };
 }
 
@@ -88,8 +112,10 @@ export function createImportRoutes<Key extends string, Input, Target extends Imp
   definition: ImportDefinition<Key, Input, Target>,
 ) {
   const { permission } = definition;
-  const { template, submit, report, conflictPolicy, contracts } = createImportContracts(definition);
+  const { template, submit, status, report, conflictPolicy, contracts } =
+    createImportContracts(definition);
   return {
+    definition: definition as AnyImportDefinition,
     submit,
     contracts,
     bind: (runtime: ApiRuntime) => {
@@ -117,33 +143,45 @@ export function createImportRoutes<Key extends string, Input, Target extends Imp
         ),
         async (c) => {
           const actor = requireAuthzContext(c);
-          let form: FormData;
+          const parsed = await parseStreamingImportMultipart(c.req.raw, {
+            maxFileSizeBytes: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+            maxBodySizeBytes: MAX_IMPORT_BODY_SIZE_BYTES,
+            spillThresholdBytes: service.asyncImportThresholdBytes,
+          });
           try {
-            form = await c.req.formData();
-          } catch {
-            throw DomainError.badRequest("errors.importMultipartRequired");
+            const { fields, file } = parsed;
+            const submittedPolicies = fields.get("conflictPolicy") ?? [];
+            const policy = conflictPolicy.safeParse(submittedPolicies[0] ?? "error");
+            if (submittedPolicies.length > 1 || !policy.success) {
+              throw DomainError.badRequest("errors.importPolicyUnsupported");
+            }
+            const submittedModes = fields.get("mode") ?? [];
+            const modeParsed = importModeSchema.safeParse(submittedModes[0] ?? "auto");
+            if (submittedModes.length > 1 || !modeParsed.success) {
+              throw DomainError.badRequest("errors.badRequest");
+            }
+            const preferences = getRequestPreferences(c);
+            if (service.shouldUseAsync(file.size, modeParsed.data)) {
+              const queued = await service.submitAsync(file, policy.data, actor, preferences);
+              return c.json(queued, 202);
+            }
+            const syncFile = await file.toFile();
+            const result = await service.submit(syncFile, policy.data, actor, preferences);
+            return "code" in result ? c.json(result, 422) : c.json(result, 200);
+          } finally {
+            await parsed.cleanup();
           }
-          const files = form.getAll("file");
-          const file = files[0];
-          if (
-            files.length !== 1 ||
-            !(file instanceof File) ||
-            Array.from(form.values()).some((value) => value instanceof File && value !== file)
-          ) {
-            throw DomainError.badRequest("errors.importFileRequired");
-          }
-          if (file.size > DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES) {
-            throw new DomainError(413, ERROR_CODES.VALIDATION_ERROR, "validation.xlsxSizeLimit", {
-              maxMb: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES / 1024 / 1024,
-            });
-          }
-          const submittedPolicies = form.getAll("conflictPolicy");
-          const policy = conflictPolicy.safeParse(submittedPolicies[0] ?? "error");
-          if (submittedPolicies.length > 1 || !policy.success) {
-            throw DomainError.badRequest("errors.importPolicyUnsupported");
-          }
-          const result = await service.submit(file, policy.data, actor, getRequestPreferences(c));
-          return "code" in result ? c.json(result, 422) : c.json(result, 200);
+        },
+      );
+      router.openapi(
+        {
+          ...status,
+          middleware: runtime.protect({ permission }),
+        },
+        async (c) => {
+          const { jobId } = c.req.valid("param");
+          const result = await service.getImportJob(jobId, requireAuthzContext(c));
+          return c.json(result, 200);
         },
       );
       router.openapi(

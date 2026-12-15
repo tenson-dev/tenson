@@ -9,7 +9,7 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
-import { and, asc, desc, eq, gt, inArray, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
@@ -92,7 +92,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     actor: AuthzSnapshot,
     selectedIds?: readonly string[],
   ): Promise<{ empty: true } | { empty: false; whereClause: SQL | undefined; orderExpr: SQL }> {
-    const conditions: SQL[] = [];
+    const conditions: SQL[] = [isNull(schema.sysUsers.deletedAt)];
 
     const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
     if (scopeFilter) {

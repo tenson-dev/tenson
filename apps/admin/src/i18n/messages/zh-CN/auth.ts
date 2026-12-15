@@ -1,4 +1,10 @@
 export default {
+  requiredPasswordTitle: "修改密码后继续",
+  requiredStopImpersonation: "需要修改密码。模拟登录期间无法改密，请先结束模拟，恢复原会话。",
+  requiredPasswordDescription: "修改当前密码后即可使用后台。",
+  forcedSignOut: "退出登录",
+  forcedSignOutFailed: "退出登录失败。",
+
   loginTitle: "管理后台登录",
   loginDescription: "请使用管理员分配的用户名和密码登录系统",
   username: "用户名",

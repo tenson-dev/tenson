@@ -13,6 +13,7 @@ export default {
   loading: "正在加载最新通知公告...",
   noUnread: "暂无未读通知公告",
   noRecord: "无记录",
+  archivedUser: "已归档",
   markRead: "标记已读",
   read: "已读",
   pagination: "共 {count, number} 条公告 · 第 {page, number} / {totalPages, number} 页",

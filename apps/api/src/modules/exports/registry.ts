@@ -105,6 +105,11 @@ export function createExportDefinitionRegistry(
   function register<TFilters, TRow extends ExportRow>(
     definition: ExportDefinition<TFilters, TRow>,
   ): void {
+    if (definition.bizType.trim().length === 0 || definition.bizType.includes("\0")) {
+      throw new Error(
+        `Invalid export bizType "${definition.bizType}": must be non-empty and must not contain NUL bytes`,
+      );
+    }
     if (definitions.has(definition.bizType)) {
       throw new Error(
         `Export definition for bizType "${definition.bizType}" is already registered`,

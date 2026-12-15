@@ -1,20 +1,19 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
+  type CreateDbPoolConfig,
   createDb,
   createDbPool,
   type Database,
   type DbPool,
+  setInvalidLtreePathLogger,
   type SlowQueryEvent,
 } from "@workspace/db";
 import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 
-import type { MailAlertEnv } from "../env";
 import type { JobsModule } from "../modules/jobs";
-import { createJobFailureAlertHandlerFromEnv } from "../modules/jobs/alerts";
-import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
-import type { SettingsReader } from "../modules/settings/reader";
+import type { JobFinalFailureCallback, ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
 import { createSlowQueryHandler, logger } from "./observability";
 import { createRedisClient } from "./redis";
 
@@ -34,23 +33,36 @@ export interface BackingStores {
 export function createBackingStores(config: {
   databaseUrl: string;
   redisUrl: string;
+  dbPool?: CreateDbPoolConfig;
   slowQueryThresholdMs?: number;
   onSlowQuery?: DbPoolSlowQueryHandler;
   logger?: Logger;
 }): BackingStores {
+  const log = config.logger ?? logger;
+  setInvalidLtreePathLogger((event) => {
+    log.warn(
+      { scope: "db:data-scope", ...event },
+      "Rejected malformed Department ltree path; failing closed",
+    );
+  });
   const onSlowQuery: DbPoolSlowQueryHandler | undefined =
     config.onSlowQuery ??
-    (config.slowQueryThresholdMs !== undefined ? createSlowQueryHandler(config.logger) : undefined);
+    (config.slowQueryThresholdMs !== undefined ? createSlowQueryHandler(log) : undefined);
 
-  const pool = createDbPool(
-    config.databaseUrl,
-    config.slowQueryThresholdMs !== undefined
+  const pool = createDbPool(config.databaseUrl, {
+    ...config.dbPool,
+    onPoolError:
+      config.dbPool?.onPoolError ??
+      ((error) => {
+        log.error({ scope: "db:pool", err: error }, "Unexpected idle PostgreSQL client error");
+      }),
+    ...(config.slowQueryThresholdMs !== undefined
       ? {
           slowQueryThresholdMs: config.slowQueryThresholdMs,
           onSlowQuery,
         }
-      : undefined,
-  );
+      : {}),
+  });
   const db = createDb(pool);
   const redis = createRedisClient(config.redisUrl);
 
@@ -74,8 +86,7 @@ export function createBackingStores(config: {
  */
 export async function reconcileAndStartWorker(
   jobsModule: JobsModule,
-  env: MailAlertEnv,
-  settings: SettingsReader,
+  onFinalFailure: JobFinalFailureCallback,
   options?: { logPrefix?: string },
 ): Promise<ScheduledJobsWorkerHandle> {
   const logPrefix = options?.logPrefix ?? "[jobs]";
@@ -96,8 +107,23 @@ export async function reconcileAndStartWorker(
     );
   }
 
+  try {
+    const recovered = await jobsModule.recoverStaleJobLogs();
+    if (recovered.recoveredCount > 0) {
+      logger.warn(
+        { scope: logPrefix, recoveredCount: recovered.recoveredCount },
+        `${logPrefix} recovered ${recovered.recoveredCount} stale running Job Log(s) on startup`,
+      );
+    }
+  } catch (error) {
+    logger.error(
+      { scope: logPrefix, err: error },
+      `${logPrefix} failed to recover stale Job Logs on startup`,
+    );
+  }
+
   const workerHandle = jobsModule.startWorker({
-    onFinalFailure: createJobFailureAlertHandlerFromEnv(env, settings),
+    onFinalFailure,
   });
   await workerHandle.waitUntilReady();
   return workerHandle;
@@ -122,7 +148,7 @@ export interface CloseableHttpServer {
 }
 
 export interface GracefulShutdownOptions {
-  /** Optional hook invoked FIRST to switch `/api/health` into `draining` (503) for probe removal. */
+  /** Runs before the drain delay so readiness probes can remove the node from traffic. */
   markDraining?: () => void;
   /** Optional delay (ms) after marking draining before stopping HTTP listener so probes see 503. */
   drainDelayMs?: number;
@@ -189,8 +215,55 @@ function closeHttpServer(server: CloseableHttpServer, timeoutMs: number): Promis
  * 7. Quit Redis & end PostgreSQL pool
  * 8. Exit process cleanly with code 0 (or force-exit 1 with stage diagnostics if global watchdog expires)
  */
+export interface ProcessCrashHandlerOptions {
+  readonly logPrefix?: string;
+  readonly onFatal: (error: unknown, origin: "unhandledRejection" | "uncaughtException") => void;
+  readonly processTarget?: Pick<NodeJS.Process, "on" | "off">;
+}
+
+/**
+ * Installs process-level `unhandledRejection` and `uncaughtException` guards so crashes are
+ * always logged structurally and routed into graceful shutdown (even when Sentry is disabled).
+ */
+export function installProcessCrashHandlers(options: ProcessCrashHandlerOptions): {
+  uninstall: () => void;
+} {
+  const target = options.processTarget ?? process;
+  const prefix = options.logPrefix ?? "[process]";
+  let handled = false;
+
+  const handleFatal = (
+    error: unknown,
+    origin: "unhandledRejection" | "uncaughtException",
+  ): void => {
+    logger.fatal({ scope: prefix, origin, err: error }, `${prefix} fatal ${origin}`);
+    logger.flush();
+    if (handled) return;
+    handled = true;
+    options.onFatal(error, origin);
+  };
+
+  const onUnhandledRejection = (reason: unknown) => {
+    handleFatal(reason, "unhandledRejection");
+  };
+
+  const onUncaughtException = (error: Error) => {
+    handleFatal(error, "uncaughtException");
+  };
+
+  target.on("unhandledRejection", onUnhandledRejection);
+  target.on("uncaughtException", onUncaughtException);
+
+  return {
+    uninstall() {
+      target.off("unhandledRejection", onUnhandledRejection);
+      target.off("uncaughtException", onUncaughtException);
+    },
+  };
+}
+
 export function installGracefulShutdown(options: GracefulShutdownOptions): {
-  shutdown: () => Promise<void>;
+  shutdown: (exitCode?: number) => Promise<void>;
   uninstall: () => void;
 } {
   const exit = options.exit ?? ((code: number) => process.exit(code));
@@ -205,7 +278,7 @@ export function installGracefulShutdown(options: GracefulShutdownOptions): {
     exit(code);
   };
 
-  const shutdown = (): Promise<void> => {
+  const shutdown = (exitCode = 0): Promise<void> => {
     if (!shutdownPromise) {
       shutdownPromise = (async () => {
         const prefix = options.logPrefix ?? "[shutdown]";
@@ -281,7 +354,7 @@ export function installGracefulShutdown(options: GracefulShutdownOptions): {
             clearTimeout(watchdog);
           }
           logger.flush();
-          exitOnce(0);
+          exitOnce(exitCode);
         } finally {
           if (watchdog) {
             clearTimeout(watchdog);

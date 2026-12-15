@@ -10,7 +10,8 @@ import type { Redis } from "ioredis";
 import { truncateText } from "../../../lib/async-utils";
 import { DomainError } from "../../../lib/errors";
 import { createApiTranslator } from "../../../lib/i18n";
-import { deleteRedisKeysByPrefix } from "../../../lib/redis";
+import { clearRedisNamespace } from "../../../lib/redis";
+import { createRedisCacheGeneration } from "../../../lib/redis-cache-generation";
 import {
   getRedisNamespace,
   REDIS_NAMESPACES,
@@ -264,7 +265,9 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
       if (namespace.readOnly) {
         throw DomainError.forbidden("errors.cacheNamespaceReadOnly", { namespace: namespace.id });
       }
-      const unlinked = await redis.unlink(rawKey);
+      const unlinked = namespace.generationKey
+        ? await createRedisCacheGeneration(redis, namespace.generationKey).invalidate([rawKey])
+        : await redis.unlink(rawKey);
 
       recordAuditDiff({
         meta: {
@@ -290,7 +293,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
         throw DomainError.forbidden("errors.cacheNamespaceBulkReadOnly", { namespace: spec.id });
       }
 
-      const clearedKeys = await deleteRedisKeysByPrefix(redis, spec.prefix);
+      const clearedKeys = await clearRedisNamespace(redis, spec);
       recordAuditDiff({
         meta: {
           namespace: spec.id,

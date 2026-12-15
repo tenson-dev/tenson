@@ -25,6 +25,16 @@ API と Worker は `pg`、`ioredis`、`node:http` を読み込む前に ESM フ�
 | `OTEL_EXPORTER_OTLP_HEADERS`  | 空                                             | `k1=v1,k2=v2` 形式の任意の認証ヘッダー。                                                                          |
 | `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | この時間（ミリ秒）を超える SQL は PostgreSQL スパンに `db.slow=true` を設定し、マスキング済みの警告を記録します。 |
 
+## Prometheus と OTLP の指標
+
+API に専用の `METRICS_TOKEN` を設定し、プライベートネットワーク内の収集器から `Authorization: Bearer` で `/metrics` に接続します。Caddy の公開エンドポイントは 404 を返します。API の各レプリカを個別に収集し、HTTP のラベルにはルートテンプレート、メソッド、ステータスコードを使います。`OTEL_EXPORTER_OTLP_ENDPOINT` を設定すると、API の指標と BullMQ Worker の実行試行ごとの時間を収集器の `/v1/metrics` に送ります。 [OpenTelemetry JavaScript Metrics](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/metrics.md)
+
+OTLP 指標の送信元ごとに固有の `service.instance.id` を割り当て、収集器が累積時系列を識別できるようにします。
+
+- `http_server_request_duration_bucket` でレイテンシの分位点、`http_server_requests_total` のステータスコードで 5xx の割合を求めます。
+- `db_pool_active`、`db_pool_waiting`、`sse_connections_active` はプロセス単位です。
+- `redis_cache_lookups_total` の `result=hit|miss` からヒット率を求めます。Redis と `bullmq_jobs` は共有バックエンド単位のため、複数の API を収集するときは各バックエンドの 1 系列を使います。BullMQ は `queue` と `state` で滞留中のジョブと保持された失敗を区別します。
+
 ## 3. Sentry とソースマップ
 
 **API と Worker** は OpenTelemetry の二重登録を無効にして `@sentry/node` を利用します。予期しない `5xx` と、定期ジョブおよびエクスポートジョブの最終的な失敗を通知します。イベントに `requestId`、`userId`、`impersonatedBy`、`traceId`、`release` を付け、`beforeSend` で機密ヘッダーと個人情報を除去します。

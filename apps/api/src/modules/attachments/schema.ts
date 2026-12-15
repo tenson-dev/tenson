@@ -19,7 +19,11 @@ export const candidateQuerySchema = listFilesQuerySchema.pick({
 });
 
 const fileCandidateSchema = attachmentItemSchema
-  .extend({ uploaderName: z.string(), createdAt: z.string() })
+  .extend({
+    uploaderName: z.string(),
+    uploaderArchived: z.boolean(),
+    createdAt: z.string(),
+  })
   .openapi("FileCandidate");
 
 export const fileCandidatesSchema = z

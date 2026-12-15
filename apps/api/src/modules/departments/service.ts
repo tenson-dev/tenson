@@ -10,7 +10,7 @@ import type { AuthzSnapshot } from "@workspace/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
-import { DomainError } from "../../lib/errors";
+import { DomainError, extractPgConstraintName, extractPgErrorCode } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { findUserIdsBoundToDeptCustomRoles } from "../authz/bindings";
 import type { AuthzService, DatabaseTransaction } from "../authz/service";
@@ -270,10 +270,14 @@ export function createDepartmentService(db: Database, authzService: AuthzService
       await authzService.withTransaction(
         async (tx, invalidate) => {
           await lockDepartmentTree(tx);
+          // Lock the target Department row FOR UPDATE before pre-checking child tables so any
+          // concurrent INSERT holding a FOR KEY SHARE FK lock (e.g. sys_files / sys_users /
+          // attachment_examples) finishes before pre-checks run, preventing race-induced generic 23503 errors.
           const [dept] = await tx
             .select()
             .from(schema.sysDepartments)
             .where(eq(schema.sysDepartments.id, id))
+            .for("update")
             .limit(1);
 
           if (!dept) {
@@ -300,13 +304,48 @@ export function createDepartmentService(db: Database, authzService: AuthzService
           }
 
           const [assignedUser] = await tx
-            .select({ id: schema.sysUsers.id })
+            .select({ id: schema.sysUsers.id, deletedAt: schema.sysUsers.deletedAt })
             .from(schema.sysUsers)
             .where(eq(schema.sysUsers.deptId, id))
+            .orderBy(sql`${schema.sysUsers.deletedAt} NULLS FIRST`)
             .limit(1);
 
           if (assignedUser) {
-            throw DomainError.conflict("errors.departmentHasUsers");
+            throw DomainError.conflict(
+              assignedUser.deletedAt === null
+                ? "errors.departmentHasUsers"
+                : "errors.departmentHasArchivedUsers",
+            );
+          }
+
+          const [attachedFile] = await tx
+            .select({ id: schema.sysFiles.id })
+            .from(schema.sysFiles)
+            .where(eq(schema.sysFiles.deptId, id))
+            .limit(1);
+
+          if (attachedFile) {
+            throw DomainError.conflict("errors.departmentHasFiles");
+          }
+
+          const [exampleRecord] = await tx
+            .select({ id: schema.attachmentExamples.id })
+            .from(schema.attachmentExamples)
+            .where(eq(schema.attachmentExamples.deptId, id))
+            .limit(1);
+
+          if (exampleRecord) {
+            throw DomainError.conflict("errors.departmentHasRecords");
+          }
+
+          const [importJobRecord] = await tx
+            .select({ id: schema.sysImportJobs.id })
+            .from(schema.sysImportJobs)
+            .where(eq(schema.sysImportJobs.deptId, id))
+            .limit(1);
+
+          if (importJobRecord) {
+            throw DomainError.conflict("errors.departmentHasRecords");
           }
 
           const before = toDepartmentDto(dept);
@@ -314,7 +353,29 @@ export function createDepartmentService(db: Database, authzService: AuthzService
           // Capture Users holding CUSTOM Roles referencing this Department BEFORE ON DELETE CASCADE fires
           const customScopeUserIds = await findUserIdsBoundToDeptCustomRoles(tx, id);
 
-          await tx.delete(schema.sysDepartments).where(eq(schema.sysDepartments.id, id));
+          try {
+            await tx.delete(schema.sysDepartments).where(eq(schema.sysDepartments.id, id));
+          } catch (error) {
+            if (extractPgErrorCode(error) === "23503") {
+              const constraint = extractPgConstraintName(error) ?? "";
+              if (constraint.includes("sys_files")) {
+                throw DomainError.conflict("errors.departmentHasFiles");
+              }
+              if (
+                constraint.includes("example_attachment_records") ||
+                constraint.includes("sys_import_jobs")
+              ) {
+                throw DomainError.conflict("errors.departmentHasRecords");
+              }
+              if (constraint.includes("sys_departments_parent_id")) {
+                throw DomainError.conflict("errors.departmentHasChildren");
+              }
+              if (constraint.includes("sys_users")) {
+                throw DomainError.conflict("errors.departmentHasUsers");
+              }
+            }
+            throw error;
+          }
           invalidate.users(customScopeUserIds);
           return before;
         },

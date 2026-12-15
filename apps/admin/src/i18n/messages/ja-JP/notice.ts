@@ -13,6 +13,7 @@ export default {
   loading: "お知らせを読み込み中...",
   noUnread: "未読のお知らせはありません",
   noRecord: "記録なし",
+  archivedUser: "アーカイブ済み",
   markRead: "既読にする",
   read: "既読",
   pagination: "お知らせ {count, number} 件 · {page, number} / {totalPages, number} ページ",

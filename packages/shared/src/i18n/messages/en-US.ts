@@ -131,6 +131,28 @@ export default {
         label: "Job Log retention days",
         description: "Enter a whole number from 0 to 3650. Use 0 to keep Job Logs indefinitely.",
       },
+      passwordRequireUppercase: {
+        label: "Require an uppercase letter",
+        description: "New passwords must include at least one uppercase letter.",
+      },
+      passwordRequireLowercase: {
+        label: "Require a lowercase letter",
+        description: "New passwords must include at least one lowercase letter.",
+      },
+      passwordRequireSymbol: {
+        label: "Require a symbol",
+        description: "New passwords must include at least one punctuation mark or symbol.",
+      },
+      passwordHistory: {
+        label: "Password reuse limit",
+        description:
+          "Blocks this many recent passwords, including the current one. Set to 0 to disable.",
+      },
+      passwordExpiryDays: {
+        label: "Password lifetime in days",
+        description:
+          "Users must change an expired password before continuing. Set to 0 to disable.",
+      },
       passwordMinLength: {
         label: "Minimum user password length",
         description:

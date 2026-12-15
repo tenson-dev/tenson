@@ -1,6 +1,6 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7.1
 
-FROM node:24-alpine AS base
+FROM node:24.24.0-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 ENV LEFTHOOK="0"
@@ -29,7 +29,7 @@ WORKDIR /app
 COPY --from=pruner /app/out/json/ .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --prod --ignore-scripts
 
-FROM node:24-alpine AS runner
+FROM node:24.24.0-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV API_PORT=3001
@@ -59,10 +59,10 @@ USER appuser
 EXPOSE 3001
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:' + (process.env.API_PORT || '3001') + '/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.API_PORT || '3001') + '/livez').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 # Standalone pre-deploy migration command (never executed automatically on API boot):
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+#   docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 # or:
 #   node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.js
 CMD ["node", "--conditions=production", "--enable-source-maps", "apps/api/dist/index.js"]

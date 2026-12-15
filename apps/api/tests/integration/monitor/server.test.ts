@@ -1,15 +1,30 @@
-import { setTimeout as delay } from "node:timers/promises";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { resolve } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { startApiProcess } from "../../../src/lib/process-host";
 import { serverMonitorResponseSchema } from "../../../src/modules/monitor/server/schema";
+import { normalizeDiskTelemetry } from "../../../src/modules/monitor/server/service";
 import {
-  createServerMonitorService,
-  normalizeDiskTelemetry,
-} from "../../../src/modules/monitor/server/service";
-import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
+  type ApiTestHarness,
+  createApiTestHarness,
+  TEST_FIELD_ENCRYPTION_KEY,
+  TEST_SECRET,
+  waitForCondition,
+} from "../../support/harness";
 
-describe("Spec 06-04 — Server Monitor telemetry, throttling & RBAC", () => {
+async function availablePort() {
+  await using listener = createServer();
+  await once(listener.listen(0, "127.0.0.1"), "listening");
+  const address = listener.address();
+  if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
+  return address.port;
+}
+
+describe("Server Monitor across API and Worker replicas", () => {
   let harness: ApiTestHarness;
 
   beforeAll(async () => {
@@ -20,10 +35,9 @@ describe("Spec 06-04 — Server Monitor telemetry, throttling & RBAC", () => {
     await harness?.dispose();
   });
 
-  it("enforces monitor:server:view RBAC, returns valid OpenAPI telemetry, and serves short-window cached snapshots", async () => {
+  it("applies Session and Permission checks and returns the same active nodes across API replicas", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
-
-    const createUserRes = await admin.json("/api/users", "POST", {
+    const created = await admin.json("/api/users", "POST", {
       username: "server_no_perm",
       name: "No Server Perm",
       email: "server-no-perm@example.com",
@@ -31,107 +45,104 @@ describe("Spec 06-04 — Server Monitor telemetry, throttling & RBAC", () => {
       deptId: harness.seeded!.rootDepartment.id,
       roleIds: [],
     });
-    expect(createUserRes.status).toBe(201);
-    const regularUser = await harness.signIn("server_no_perm", "Password123!");
+    expect(created.status).toBe(201);
+    const regular = await harness.signIn("server_no_perm", "Password123!");
 
-    // 1. Unauthorized User gets 403; unauthenticated gets 401
-    expect((await harness.app.request("/api/monitor/server")).status).toBe(401);
-    expect((await regularUser.request("/api/monitor/server")).status).toBe(403);
+    const rawEnv = {
+      PATH: process.env.PATH,
+      NODE_ENV: "test",
+      LOG_LEVEL: "silent",
+      DATABASE_URL: harness.databaseUrl,
+      REDIS_URL: harness.redisUri,
+      AUTH_SECRET: TEST_SECRET,
+      FIELD_ENCRYPTION_KEY: TEST_FIELD_ENCRYPTION_KEY,
+      APP_URL: "http://localhost:3000",
+      CAPTCHA_PROVIDER: "none",
+      ENABLE_EMBEDDED_WORKERS: "false",
+      SHUTDOWN_DRAIN_DELAY_MS: "1000",
+      S3_ENDPOINT: "http://127.0.0.1:1",
+      S3_REGION: "us-east-1",
+      S3_BUCKET: "test-uploads",
+      S3_ACCESS_KEY: "fixture",
+      S3_SECRET_KEY: "fixture-secret",
+    };
+    const processes: Awaited<ReturnType<typeof startApiProcess>>[] = [];
+    async function startApi() {
+      const ready = Promise.withResolvers<{ url: string }>();
+      processes.push(
+        await startApiProcess({
+          rawEnv: { ...rawEnv, API_HOST: "127.0.0.1", API_PORT: String(await availablePort()) },
+          exit: () => {},
+          onReady: ready.resolve,
+        }),
+      );
+      return (await ready.promise).url;
+    }
 
-    // 2. Super Admin receives complete schema-compliant telemetry
-    const firstRes = await admin.request("/api/monitor/server");
-    expect(firstRes.status).toBe(200);
-    const firstBody = serverMonitorResponseSchema.parse(await firstRes.json());
-    expect(firstBody.cached).toBe(false);
-    expect(firstBody.cpu.cores).toBeGreaterThanOrEqual(1);
-    expect(firstBody.memory.totalBytes).toBeGreaterThan(0);
-    expect(firstBody.nodeProcess.pid).toBe(process.pid);
-    expect(firstBody.nodeProcess.version).toBe(process.version);
-
-    // 3. Immediate follow-up request hits the short-window in-memory throttle cache
-    const secondRes = await admin.request("/api/monitor/server");
-    expect(secondRes.status).toBe(200);
-    const secondBody = serverMonitorResponseSchema.parse(await secondRes.json());
-    expect(secondBody.cached).toBe(true);
-    expect(secondBody.collectedAt).toBe(firstBody.collectedAt);
-  });
-
-  it("deduplicates concurrent telemetry calls via single-flight and refreshes after TTL expiry", async () => {
-    let clock = 1_000;
-    let collectCalls = 0;
-
-    const service = createServerMonitorService({
-      throttleTtlMs: 3_000,
-      now: () => clock,
-      collector: async () => {
-        collectCalls += 1;
-        await delay(25);
-        return {
-          collectedAt: new Date(clock).toISOString(),
-          host: {
-            hostname: "node-1",
-            platform: "linux",
-            distro: "Alpine",
-            release: "6.8",
-            arch: "x64",
-            uptimeSeconds: 100,
-          },
-          cpu: {
-            manufacturer: "Test",
-            brand: "Virtual CPU",
-            cores: 4,
-            physicalCores: 4,
-            speedGhz: 2.5,
-            usagePercent: 12.5,
-            userPercent: 10,
-            systemPercent: 2.5,
-            loadAvg: [0.5, 0.4, 0.3],
-          },
-          memory: {
-            totalBytes: 1_000,
-            usedBytes: 400,
-            freeBytes: 600,
-            availableBytes: 600,
-            usagePercent: 40,
-          },
-          disks: [],
-          nodeProcess: {
-            version: "v22.0.0",
-            pid: 123,
-            uptimeSeconds: 50,
-            rssBytes: 200,
-            heapTotalBytes: 100,
-            heapUsedBytes: 50,
-            heapUsagePercent: 50,
-            externalBytes: 10,
-            arrayBuffersBytes: 5,
-          },
-        };
-      },
+    const child = spawn(process.execPath, ["--import", "tsx", "src/worker.ts"], {
+      cwd: resolve(import.meta.dirname, "../../.."),
+      env: rawEnv,
+      stdio: ["ignore", "ignore", "pipe"],
     });
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    const childExit = once(child, "exit");
 
-    // Three concurrent calls share a single collector invocation
-    const [a, b, c] = await Promise.all([
-      service.getSnapshot(),
-      service.getSnapshot(),
-      service.getSnapshot(),
-    ]);
-    expect(collectCalls).toBe(1);
-    expect(a.collectedAt).toBe(b.collectedAt);
-    expect(b.collectedAt).toBe(c.collectedAt);
+    try {
+      const firstUrl = await startApi();
+      const secondUrl = await startApi();
+      const path = "/api/monitor/server";
+      async function readNodes(base: string) {
+        const res = await fetch(base + path, { headers: admin.headers });
+        expect(res.status).toBe(200);
+        return serverMonitorResponseSchema.parse(await res.json()).nodes;
+      }
 
-    // Within TTL -> cached hit
-    clock += 2_000;
-    const cached = await service.getSnapshot();
-    expect(cached.cached).toBe(true);
-    expect(collectCalls).toBe(1);
+      expect((await fetch(firstUrl + path)).status).toBe(401);
+      expect((await fetch(secondUrl + path, { headers: regular.headers })).status).toBe(403);
 
-    // Past TTL -> fresh sample
-    clock += 2_000;
-    const refreshed = await service.getSnapshot();
-    expect(refreshed.cached).toBe(false);
-    expect(collectCalls).toBe(2);
-  });
+      await waitForCondition(async () => {
+        if (child.exitCode !== null) throw new Error(stderr);
+        return (await readNodes(firstUrl)).length === 3;
+      }, 12_000);
+      const nodes = await readNodes(firstUrl);
+      expect(nodes.map(({ role }) => role)).toEqual(["api", "api", "worker"]);
+      expect(new Set(nodes.map(({ id }) => id)).size).toBe(3);
+      expect(nodes.every((node) => node.state === "running" && node.memory.totalBytes > 0)).toBe(
+        true,
+      );
+      expect((await readNodes(secondUrl)).map(({ id }) => id)).toEqual(nodes.map(({ id }) => id));
+
+      const stopping = processes[0]!.shutdown();
+      await waitForCondition(async () =>
+        (await readNodes(secondUrl)).some((node) => node.state === "draining"),
+      );
+      await stopping;
+      expect((await readNodes(secondUrl)).map(({ role }) => role)).toEqual(["api", "worker"]);
+
+      // An abrupt Worker exit leaves no deregistration write. Redis expiry removes it.
+      child.kill("SIGKILL");
+      await childExit;
+      await expect
+        .poll(async () => (await readNodes(secondUrl)).map(({ role }) => role), {
+          timeout: 35_000,
+          interval: 500,
+        })
+        .toEqual(["api"]);
+      expect((await readNodes(secondUrl)).map(({ role }) => role)).toEqual(["api"]);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      await childExit;
+      await Promise.all(
+        processes.map(async (process) => {
+          await process.shutdown();
+          process.uninstall();
+        }),
+      );
+    }
+  }, 60_000);
 
   it("deduplicates repeated disk mount points and filters zero-size filesystems", () => {
     const disks = normalizeDiskTelemetry([

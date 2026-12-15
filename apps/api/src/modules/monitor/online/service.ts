@@ -7,7 +7,7 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
@@ -38,7 +38,11 @@ export function createOnlineMonitorService(
       actor: AuthzSnapshot,
       currentSessionId: string,
     ): Promise<z.infer<typeof onlineSessionListResponseSchema>> {
-      const conditions = [activeSession(), buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor)];
+      const conditions = [
+        activeSession(),
+        isNull(schema.sysUsers.deletedAt),
+        buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor),
+      ];
       if (input.deptId !== undefined) {
         const deptFilter = await resolveDeptSubtreeFilter(db, schema.sysUsers.deptId, input.deptId);
         if (!deptFilter) {

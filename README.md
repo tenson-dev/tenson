@@ -112,7 +112,7 @@ pnpm db:seed
 pnpm dev
 ```
 
-`pnpm infra:up` 在本地 RustFS 创建私有桶，允许 `APP_URL` 来源使用预签名 `PUT` 上传和 `GET` 预览。浏览器和 API 都要能访问 `S3_ENDPOINT`。更改后台地址后，重新运行 `pnpm infra:up` 会重设本地桶的跨域规则，保留已有对象。
+`pnpm infra:up` 在本地 RustFS 创建私有桶，允许 `APP_URL` 来源使用预签名 `PUT` 上传和 `GET` 预览。API 使用 `S3_ENDPOINT` 读写，浏览器使用 `S3_PUBLIC_ENDPOINT`（留空时使用 `S3_ENDPOINT`）。更改后台地址后，重新运行 `pnpm infra:up` 会重设本地桶的跨域规则，保留已有对象。
 
 登录后从 `/components` 打开「业务附件示例」(`/examples/attachments`)，在 `/system/files` 按单号追溯。参见[业务附件接入指南](./apps/web/content/docs/storage-and-excel-io.mdx#运行业务附件示例)，了解字段规则、权限、事务内保存和回收验证。
 
@@ -205,7 +205,7 @@ import { Button } from "@workspace/ui/components/button";
 
 ### 1. 配置生产环境
 
-在仓库根目录准备生产 `.env`，并将 `APP_DOMAIN` 对应的域名指向部署主机。使用默认端口时，Caddy 通过主机的 `80` 和 `443` 对外提供服务。
+将仓库根目录的 `.env.production.example` 复制为 `.env.production`，填入独立的生产密钥，并将 `APP_DOMAIN` 对应的域名指向部署主机。使用默认端口时，Caddy 通过主机的 `80` 和 `443` 对外提供服务。升级现有 Compose 部署时，将 `COMPOSE_PROJECT_NAME` 设为当前生产项目名，以继续使用原有数据卷。
 
 | 环境变量                                  | 配置                                                                                                                   |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -215,16 +215,19 @@ import { Button } from "@workspace/ui/components/button";
 | `FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY` | 分别生成 64 个十六进制字符的随机值，用于字段加密和盲索引。                                                             |
 | `S3_ACCESS_KEY`、`S3_SECRET_KEY`          | 对象存储的生产访问凭据。                                                                                               |
 
-文件直传、预览和签名下载使用 `S3_ENDPOINT` 生成地址。这些功能需要 API 和浏览器都能访问的 HTTPS 端点。内置 RustFS 的默认地址 `http://rustfs:9000` 仅在 Compose 网络内可用。跨域访问时，在对象存储中允许来自 `APP_URL` 的 `PUT` 和 `GET` 请求。
+配置 `S3_ENDPOINT` 指向对象存储的内网入口。使用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs` 与 `S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为与 Admin 不同、同样指向 Caddy 的 HTTPS 域名，Caddy 会启用独立对象存储站点。桶的 CORS 需允许 `APP_URL` 来源的 `PUT` 和 `GET`，允许请求头 `Content-Type` 和 `If-None-Match`。可在 API 和 Worker 上配置 `CLAMAV_HOST` 和 `CLAMAV_PORT`（默认 3310）启用异步扫描。升级前请阅读[文件校验、扫描与历史数据清理](apps/web/content/docs/storage-and-excel-io.mdx)。
 
 ### 2. 构建镜像并迁移数据库
 
-API 启动前先运行独立迁移服务。从旧认证版本升级时，先查看 [旧库迁移与密码恢复](./apps/web/content/docs/deployment.mdx#旧库迁移与密码恢复)。
+API 启动前先运行独立迁移服务。全新部署直接运行单步迁移；存量 `0024` 零停机滚动升级请按两阶段执行（先 `DB_MIGRATION_PHASE=expand`、滚动切新后再 `DB_MIGRATION_PHASE=contract`），详情见 [部署与升级指南](./apps/web/content/docs/deployment.mdx#旧库迁移与密码恢复)。
 
 ```bash
 pnpm prod:config --quiet
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build api admin
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+docker compose --env-file .env.production -f docker-compose.prod.yml build api admin
+# 全新部署（单步执行 0000 → 0029）
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+# 存量 0024 零停机滚动升级：先执行 Expand（停在 0028），完成第 4 步滚动切新后再执行 Contract（0029）
+# DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### 3. 初始化首个 Super Admin
@@ -232,7 +235,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 首次部署时，在执行命令的 Shell 环境中提供 `SEED_SUPER_ADMIN_PASSWORD`。Seed 会创建根 **Department**、同步 **Permission** 目录并初始化 Super Admin，默认登录用户名为 `admin`。发布涉及 `PERMISSION_CATALOG` 变更时，也运行此命令同步目录。
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps \
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
   --env SEED_SUPER_ADMIN_PASSWORD \
   api node --conditions=production --enable-source-maps apps/api/dist/scripts/seed.js
 ```
@@ -243,7 +246,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-de
 pnpm prod:up
 ```
 
-通过 `APP_URL` 打开后台并登录，访问同源 `/api/health` 确认 API 状态。使用 `pnpm prod:down` 停止生产服务栈。
+通过 `APP_URL` 打开后台并登录，依次查看 `/livez` 与 `/readyz`，核对 API 存活、依赖连通和排水状态。Compose 默认启动独立 Worker。使用 `pnpm prod:down` 停止生产服务栈。
 
 ## 文档与架构决策
 

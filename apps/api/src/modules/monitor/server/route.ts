@@ -4,27 +4,23 @@ import { PERMISSIONS } from "@workspace/shared";
 import { errorResponses, createOpenAPIApp, jsonResponse } from "../../../lib/openapi";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { serverMonitorResponseSchema } from "./schema";
-import { createServerMonitorService, type CreateServerMonitorServiceOptions } from "./service";
+import { listServerNodes } from "./service";
 
 const getServerMonitorRoute = createRoute({
   method: "get",
   path: "/api/monitor/server",
   tags: ["Monitor"],
-  summary: "Read throttled host CPU, memory, disk, and Node.js runtime telemetry",
+  summary: "Read telemetry for active API and Worker nodes",
   responses: {
-    200: jsonResponse("Host and Node.js process telemetry snapshot", serverMonitorResponseSchema),
+    200: jsonResponse("Active node telemetry snapshots", serverMonitorResponseSchema),
     ...errorResponses(401, 403),
   },
 });
 
 export const serverMonitorRouteContracts = [getServerMonitorRoute];
 
-export function createServerMonitorRoute(
-  runtime: ApiRuntime,
-  options?: CreateServerMonitorServiceOptions,
-) {
+export function createServerMonitorRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const service = createServerMonitorService(options);
 
   router.openapi(
     {
@@ -32,8 +28,8 @@ export function createServerMonitorRoute(
       middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_SERVER_VIEW }),
     },
     async (c) => {
-      const snapshot = await service.getSnapshot();
-      return c.json(snapshot, 200);
+      c.header("Cache-Control", "no-store");
+      return c.json({ nodes: await listServerNodes(runtime.redis) }, 200);
     },
   );
 

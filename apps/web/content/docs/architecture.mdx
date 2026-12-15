@@ -43,23 +43,25 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 
 ## 架构决策记录
 
-| ADR          | 标题                                              | 核心结论                                                                                                                       |
-| ------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| **ADR-0001** | 独立 Hono API 与 Admin 前端边界                   | `apps/api` 独立部署。后台工作台通过同源代理访问 API。                                                                          |
-| **ADR-0002** | 静态 OpenAPI 契约生成优先于 Hono RPC / tRPC       | 使用 `@hono/zod-openapi` 导出 `openapi.json` 并生成静态 `.d.ts` 客户端，在大规模接口下保持 IDE/编译速度并强制显式响应 DTO      |
-| **ADR-0004** | PostgreSQL `ltree` 组织树与应用层 Data Scope 过滤 | 以 `ltree` + GiST 索引替代递归 CTE，以类型安全的 `buildDataScopeFilter` 统一约束读/写操作，默认 Fail-Closed                    |
-| **ADR-0005** | 代码即权限目录与静态路由                          | `PERMISSION_CATALOG` 声明在 `@workspace/shared` 中，TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking                  |
-| **ADR-0006** | 单租户优先与独立多租户 SaaS 演进                  | 核心模块聚焦单租户洁净实现，所有查询经由集中式边界，在多租户版本引入 `tenant_id` 与 PostgreSQL RLS                             |
-| **ADR-0007** | 基于 Fumadocs on TanStack Start 的官网与文档站    | `apps/web` 采用 TanStack Start + Fumadocs MDX，与工作区共用 Vite / Tailwind v4 / React 19 工具链，静态预渲染并输出 `/llms.txt` |
-| **ADR-0008** | 偏好驱动的全栈国际化                              | 静态路由、按语种加载的管理端词条与请求级 API 翻译共用偏好契约。                                                                |
-| **ADR-0009** | 用户时区与 UTC 调度                               | 展示、自然日筛选与 Excel 使用有效 **Time Zone**，**Scheduled Job** 的 Cron 以 UTC 执行。                                       |
-| **ADR-0010** | 动态实体翻译                                      | **Entity Translation** 写入 `sys_translations`，主表保存默认语种原文。                                                         |
-| **ADR-0011** | 原生 Cookie Session 与 Argon2id                   | Hono OpenAPI 提供认证入口。PostgreSQL 保存会话与凭证摘要，自定义 RBAC 和 Data Scope 控制业务访问。                             |
-| **ADR-0012** | 系统设置与配置覆盖                                | 代码声明设置类型和默认值，系统配置只保存覆盖值。                                                                               |
-| **ADR-0013** | 模块化 Excel 导入与导出                           | <span id="adr-0013">模块独立声明导入和导出。整批校验后，在同一事务中复核授权并写入。同步与异步导出共用查询规则。</span>        |
-| **ADR-0014** | <span id="adr-0014">Excel 文件下载授权</span>     | 导出时按当前数据范围读取。每次签发下载链接都核对本人和来源模块的权限，通用文件接口不签发导出文件或导入错误报告的链接。         |
-| **ADR-0015** | <span id="adr-0015">通用附件引用与业务事务</span> | 各模块共用附件引用表，按记录和字段保存顺序。业务模块在同一事务中提交记录与引用，任一步失败都回滚。                             |
-| **ADR-0016** | <span id="adr-0016">按文件来源决定留存</span>     | 解除最后一条引用后，独立文件继续保留，业务附件立即退出文件管理。后台回收原件前复查全部引用。                                   |
-| **ADR-0017** | <span id="adr-0017">文件和记录分别授权</span>     | 读取记录不会扩大独立文件的数据范围。只展示可读记录的引用，隐藏引用同样阻止删除原件。                                           |
+| ADR          | 标题                                                   | 核心结论                                                                                                                       |
+| ------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| **ADR-0001** | 独立 Hono API 与 Admin 前端边界                        | `apps/api` 独立部署。后台工作台通过同源代理访问 API。                                                                          |
+| **ADR-0002** | 静态 OpenAPI 契约生成优先于 Hono RPC / tRPC            | 使用 `@hono/zod-openapi` 导出 `openapi.json` 并生成静态 `.d.ts` 客户端，在大规模接口下保持 IDE/编译速度并强制显式响应 DTO      |
+| **ADR-0004** | PostgreSQL `ltree` 组织树与应用层 Data Scope 过滤      | 以 `ltree` + GiST 索引替代递归 CTE，以类型安全的 `buildDataScopeFilter` 统一约束读/写操作，默认 Fail-Closed                    |
+| **ADR-0005** | 代码即权限目录与静态路由                               | `PERMISSION_CATALOG` 声明在 `@workspace/shared` 中，TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking                  |
+| **ADR-0006** | 单租户优先与独立多租户 SaaS 演进                       | 核心模块聚焦单租户洁净实现，所有查询经由集中式边界，在多租户版本引入 `tenant_id` 与 PostgreSQL RLS                             |
+| **ADR-0007** | 基于 Fumadocs on TanStack Start 的官网与文档站         | `apps/web` 采用 TanStack Start + Fumadocs MDX，与工作区共用 Vite / Tailwind v4 / React 19 工具链，静态预渲染并输出 `/llms.txt` |
+| **ADR-0008** | 偏好驱动的全栈国际化                                   | 静态路由、按语种加载的管理端词条与请求级 API 翻译共用偏好契约。                                                                |
+| **ADR-0009** | 用户时区与 UTC 调度                                    | 展示、自然日筛选与 Excel 使用有效 **Time Zone**，**Scheduled Job** 的 Cron 以 UTC 执行。                                       |
+| **ADR-0010** | 动态实体翻译                                           | **Entity Translation** 写入 `sys_translations`，主表保存默认语种原文。                                                         |
+| **ADR-0011** | 原生 Cookie Session 与 Argon2id                        | Hono OpenAPI 提供认证入口。PostgreSQL 保存会话与凭证摘要，自定义 RBAC 和 Data Scope 控制业务访问。                             |
+| **ADR-0012** | 系统设置与配置覆盖                                     | 代码声明设置类型和默认值，系统配置只保存覆盖值。                                                                               |
+| **ADR-0013** | 模块化 Excel 导入与导出                                | <span id="adr-0013">模块独立声明导入和导出。整批校验后，在同一事务中复核授权并写入。同步与异步导出共用查询规则。</span>        |
+| **ADR-0014** | <span id="adr-0014">Excel 文件下载授权</span>          | 导出时按当前数据范围读取。每次签发下载链接都核对本人和来源模块的权限，通用文件接口不签发导出文件或导入错误报告的链接。         |
+| **ADR-0015** | <span id="adr-0015">通用附件引用与业务事务</span>      | 各模块共用附件引用表，按记录和字段保存顺序。业务模块在同一事务中提交记录与引用，任一步失败都回滚。                             |
+| **ADR-0016** | <span id="adr-0016">按文件来源决定留存</span>          | 解除最后一条引用后，独立文件继续保留，业务附件立即退出文件管理。后台回收原件前复查全部引用。                                   |
+| **ADR-0017** | <span id="adr-0017">文件和记录分别授权</span>          | 读取记录不会扩大独立文件的数据范围。只展示可读记录的引用，隐藏引用同样阻止删除原件。                                           |
+| **ADR-0018** | <span id="adr-0018">Cookie 会话来源与可选 CORS</span>  | 后台保持同源。跨域访问和使用 Cookie 的写请求分别校验来源。                                                                     |
+| **ADR-0018** | <span id="adr-0018-upload">直传文件的校验与放行</span> | 启用扫描后，确认上传的文件先隔离。检查通过后才能下载、预览和关联。                                                             |
 
 用[业务附件示例](/docs/storage-and-excel-io#运行业务附件示例)验证这三项决策。两名用户分别上传和引用同一份文件，再解除引用，观察各自能看到的记录和原件的留存状态。

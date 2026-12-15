@@ -12,6 +12,7 @@ import {
   type DataTableColumnDefList,
   DataTableFacetedFilter,
 } from "@workspace/ui/blocks/data-table";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
@@ -122,8 +123,13 @@ function NoticesPage() {
           >
             {row.original.title}
           </button>
-          <span className="text-xs text-muted-foreground">
-            {tNotice("createdBy", { name: row.original.createdByName ?? tNotice("noRecord") })}
+          <span className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <span>
+              {tNotice("createdBy", { name: row.original.createdByName ?? tNotice("noRecord") })}
+            </span>
+            {row.original.createdByArchived ? (
+              <DictBadge variant="secondary">{tNotice("archivedUser")}</DictBadge>
+            ) : null}
           </span>
         </div>
       ),
@@ -181,8 +187,13 @@ function NoticesPage() {
               <div className="tabular-nums">
                 {notice.publishedAt ? formatDateTime(notice.publishedAt) : tNotice("noRecord")}
               </div>
-              <div>
-                {tNotice("publishedBy", { name: notice.publishedByName ?? tNotice("noRecord") })}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span>
+                  {tNotice("publishedBy", { name: notice.publishedByName ?? tNotice("noRecord") })}
+                </span>
+                {notice.publishedByArchived ? (
+                  <DictBadge variant="secondary">{tNotice("archivedUser")}</DictBadge>
+                ) : null}
               </div>
             </>
           )}
@@ -200,8 +211,13 @@ function NoticesPage() {
               <div className="tabular-nums">
                 {notice.revokedAt ? formatDateTime(notice.revokedAt) : tNotice("noRecord")}
               </div>
-              <div>
-                {tNotice("revokedBy", { name: notice.revokedByName ?? tNotice("noRecord") })}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span>
+                  {tNotice("revokedBy", { name: notice.revokedByName ?? tNotice("noRecord") })}
+                </span>
+                {notice.revokedByArchived ? (
+                  <DictBadge variant="secondary">{tNotice("archivedUser")}</DictBadge>
+                ) : null}
               </div>
             </>
           ) : (

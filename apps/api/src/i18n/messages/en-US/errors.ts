@@ -1,4 +1,9 @@
 export default {
+  passwordReused: "Choose a password you have not used recently.",
+  passwordChangeRequired:
+    "{action, select, stopImpersonation {A password change is required. End impersonation first.} other {Change your password to continue.}}",
+  passwordChangedConcurrently: "The password just changed. Try again.",
+
   recordOutsideDataScope: "The record is outside your data scope.",
   recordDepartmentRequired: "You must belong to a department before creating records.",
   recordValueExists: "The value {value} already exists.",
@@ -67,6 +72,7 @@ export default {
     "You need department-level authority to grant or manage another user’s own-records Data Scope.",
   scopePermissions: "You cannot grant permissions you do not have: {permissions}",
   superAdminRoleProtected: "The built-in Super Admin role cannot be edited, disabled, or deleted.",
+  lastSuperAdmin: "At least one Super Admin must remain active.",
   superAdminImpersonation: "Super Admin users cannot be impersonated.",
   superAdminUserProtected: "Only a Super Admin can edit, disable, or delete a Super Admin user.",
   userOutsideDataScope: "The target user is outside your Data Scope.",
@@ -132,6 +138,11 @@ export default {
   deleteRootDepartment: "The root department cannot be deleted.",
   departmentHasChildren: "Remove or move the child departments before deleting this department.",
   departmentHasUsers: "Reassign the department’s users before deleting it.",
+  departmentHasArchivedUsers:
+    "This department is still referenced by archived users and cannot be deleted.",
+  departmentHasFiles: "This department is still referenced by stored files and cannot be deleted.",
+  departmentHasRecords:
+    "This department is still referenced by business records and cannot be deleted.",
   revokeCurrentSession: "You cannot force the current session to sign out.",
   revokeSelf: "You cannot force yourself to sign out.",
   revokeUserWithCurrentSession:
@@ -162,6 +173,12 @@ export default {
   exportDepartmentRequired: "You must belong to a department to start an export job.",
   exportTypeUnsupported: "The export type {type} is not supported.",
   exportJobNotFound: "Export job not found.",
+  sseConnectionLimit:
+    "Too many active real-time notification connections. Close extra tabs and try again.",
+  importJobNotFound: "Import job not found.",
+  importJobOwnerOnly: "Only the user who started this import job can inspect its status.",
+  importStorageUnavailable:
+    "Object storage is not configured; asynchronous imports cannot be queued.",
   exportJobOwnerOnly: "Only the user who started the export can view or download this file.",
   exportJobInProgress: "The export is still being generated. Try again shortly.",
   exportJobFailed: "The export failed and cannot be downloaded.",
@@ -189,6 +206,8 @@ export default {
   downloadOwnerOnly: "Only the user who requested the export or import can download this file.",
   temporaryDownloadOwnerOnly: "Only the uploader can download a temporary attachment.",
   fileOutsideDataScope: "Your Data Scope does not allow you to download this file.",
+  uploadScanPending: "The file is being scanned. Try again shortly.",
+  uploadQuarantined: "The file failed the security scan and was quarantined.",
   fileUploadUnconfirmed: "The upload must be confirmed before the file can be downloaded.",
   fileExpired: "The file has expired or been removed.",
   importConflict:

@@ -124,8 +124,55 @@ describe("Standalone file upload and download", () => {
     expect((await session.request(`/api/files/${id}`)).status).toBe(403);
   });
 
+  it("accepts UTF-8 text containing a replacement character and a split character at the header boundary", async ({
+    admin,
+  }) => {
+    const text = "�" + "a".repeat(64 * 1024 - 4) + "界";
+    const id = await upload(admin, text, "notes.txt", { bizType: "standalone" });
+    expect((await admin.request(`/api/files/${id}/download-url`)).status).toBe(200);
+
+    const invalid = await upload(admin, Uint8Array.of(0xe4, 0xb8), "truncated.txt", {
+      confirm: false,
+    });
+    expect((await admin.json(`/api/files/${invalid}/confirm`, "POST")).status).toBe(400);
+  });
+
+  it("rejects mismatched contents from both upload sources and schedules removal", async ({
+    admin,
+    storage,
+  }) => {
+    for (const bizType of ["standalone", "general_attachment"] as const) {
+      for (const [fileName, mimeType, sample] of [
+        ["manual.pdf", "application/pdf", "<html>sample</html>"],
+        ["picture.png", "image/png", "<svg></svg>"],
+        ["picture.jpg", "image/jpeg", "MZ\0\0"],
+        ["book.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "plain"],
+        ["note.txt", "text/plain", "\0binary"],
+        ["note.csv", "text/csv", "<svg></svg>"],
+      ] as const) {
+        const id = await upload(admin, sample, fileName, { bizType, mimeType, confirm: false });
+        const path = `/api/files/${id}`;
+        const response = await admin.json(`${path}/confirm`, "POST");
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({
+          messageKey: "errors.uploadedFileTypeMismatch",
+        });
+        expect((await admin.json(`${path}/confirm`, "POST")).status).toBe(409);
+        expect((await admin.request(`${path}/download-url`)).status).toBe(404);
+      }
+    }
+    expect(
+      await storage.purgeExpiredFiles({ now: new Date(), exportCutoff: new Date(0) }),
+    ).toMatchObject({
+      updatedFileCount: 12,
+      deletedObjectCount: 12,
+      failedFileCount: 0,
+    });
+  });
+
   it("requires the declared type and byte count before permanently retaining a standalone upload", async ({
     admin,
+    rustfs,
   }) => {
     const request = (mimeType: string, sizeBytes: number) =>
       admin.json("/api/files/presign-upload", "POST", {
@@ -136,29 +183,41 @@ describe("Standalone file upload and download", () => {
       });
     expect((await request("text/plain", 3)).status).toBe(400);
     expect((await request("application/pdf", 20 * 1024 * 1024 + 1)).status).toBe(400);
-    const response = await request("application/pdf", 3);
-    expect(response.status).toBe(201);
-    const { fileId, uploadUrl, headers } = (await response.json()) as PresignUploadResponseDto;
-    const path = `/api/files/${fileId}`;
-    const expectRejection = async (messageKey: string) => {
-      const rejected = await admin.json(`${path}/confirm`, "POST");
-      expect(rejected.status).toBe(400);
-      expect(await rejected.json()).toMatchObject({ code: "VALIDATION_ERROR", messageKey });
+    const reserve = async () => {
+      const response = await request("application/pdf", 3);
+      expect(response.status).toBe(201);
+      return (await response.json()) as PresignUploadResponseDto;
     };
-    await expectRejection("errors.uploadedFileMissing");
-    for (const [type, body, messageKey] of [
+    const { fileId } = await reserve();
+    const missing = await admin.json(`/api/files/${fileId}/confirm`, "POST");
+    expect(await missing.json()).toMatchObject({ messageKey: "errors.uploadedFileMissing" });
+
+    // Write via the storage client to exercise confirmation independently of signed PUT restrictions.
+    for (const [contentType, body, messageKey] of [
       ["application/pdf", "", "errors.uploadedFileSizeLimit"],
       ["application/pdf", "too many bytes", "errors.uploadedFileSizeMismatch"],
       ["text/plain", "abc", "errors.uploadedFileTypeMismatch"],
     ] as const) {
-      const put = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { ...headers, "Content-Type": type },
-        body,
-      });
-      expect(put.ok).toBe(true);
-      await expectRejection(messageKey);
+      const { fileId: id, uploadUrl } = await reserve();
+      const path = `/api/files/${id}`;
+      const key = new URL(uploadUrl).pathname.slice(rustfs.config.bucket.length + 2);
+      await rustfs.storage.putObject({ key, contentType, body });
+      const rejected = await admin.json(`${path}/confirm`, "POST");
+      expect(rejected.status).toBe(400);
+      expect(await rejected.json()).toMatchObject({ code: "VALIDATION_ERROR", messageKey });
       expect((await admin.request(path)).status).toBe(404);
+      const { items } = (await (await admin.request("/api/logs/audit")).json()) as {
+        items: AuditLogItemDto[];
+      };
+      const entry = items.find((log) => log.path === path + "/confirm");
+      expect(entry).toMatchObject({ statusCode: 400, hasDiff: true });
+      const detail = await admin.request(`/api/logs/audit/${entry!.id}`);
+      expect(await detail.json()).toMatchObject({
+        payload: {
+          before: { id, status: "pending" },
+          after: { id, status: "pending_cleanup" },
+        },
+      });
     }
   });
 

@@ -3,6 +3,7 @@ import type { PermissionCode } from "@workspace/shared";
 import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
+import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
 import {
@@ -10,37 +11,60 @@ import {
   type ExportJobsWorkerHandle,
   type ExportsModule,
 } from "../modules/exports";
+import {
+  createImportsModule,
+  type ImportJobsWorkerHandle,
+  type ImportsModule,
+} from "../modules/imports";
 import { createJobsModule, type JobsModule } from "../modules/jobs";
+import { createJobFailureAlertHandler } from "../modules/jobs/alerts";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
 import { createSettingsReader, type SettingsReader } from "../modules/settings/reader";
 import {
   createFileStorageService,
   createUnconfiguredObjectStorageClient,
+  type FileScanner,
   type FileStorageService,
+  startFileScanWorker,
   type ObjectStorageClient,
 } from "../modules/storage";
 import { reconcileAndStartWorker } from "./bootstrap";
 import { createQueueRegistry } from "./bullmq";
 import { type ExcelModules, productionExcel } from "./excel-modules";
+import { getSystemRegionalPreferences } from "./i18n";
+import {
+  createMailNotificationAdapterFromEnv,
+  type MailNotificationAdapter,
+  parseEmailRecipients,
+} from "./mail";
+import { createMailQueue } from "./mail-queue";
 import { logger } from "./observability";
 
 export interface StartBackgroundWorkersOptions {
   readonly logPrefix?: string;
   /**
    * Whether to start the async Export Jobs BullMQ consumer.
-   * Defaults to `fileStorage.isConfigured` so standalone Workers without S3 run Scheduled Jobs only.
+   * Defaults to `fileStorage.isConfigured` because Export Jobs require S3.
    */
   readonly enableExports?: boolean;
   readonly exportConcurrency?: number;
+  /**
+   * Whether to start the async Import Jobs BullMQ consumer.
+   * Defaults to `fileStorage.isConfigured` because async Import Jobs read source workbooks from S3.
+   */
+  readonly enableImports?: boolean;
+  readonly importConcurrency?: number;
 }
 
 export interface StartedBackgroundWorkers {
   readonly scheduledJobsWorker: ScheduledJobsWorkerHandle;
   readonly exportJobsWorker: ExportJobsWorkerHandle | null;
+  readonly importJobsWorker: ImportJobsWorkerHandle | null;
 }
 
 export interface BackgroundRuntime {
+  readonly authzService: AuthzService;
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
   readonly configValues: ConfigValues;
@@ -48,6 +72,8 @@ export interface BackgroundRuntime {
   readonly eventHub: RealtimeEventHub;
   readonly jobsModule: JobsModule;
   readonly exportsModule: ExportsModule;
+  readonly importsModule: ImportsModule;
+  readonly mailQueue: ReturnType<typeof createMailQueue>;
   startWorkers: (
     env: MailAlertEnv,
     options?: StartBackgroundWorkersOptions,
@@ -56,9 +82,10 @@ export interface BackgroundRuntime {
    * Idempotently drains background resources in canonical order:
    * 1. `exportsModule.close()` — drains in-flight Export Jobs while Redis Pub/Sub is STILL open so
    *    final `export.completed` SSE notifications reach connected replicas
-   * 2. `jobsModule.close()` — drains Scheduled Jobs workers and closes registered BullMQ queues
-   * 3. `eventHub.close()` — terminates remaining SSE streams and quits Redis Pub/Sub
-   * 4. `objectStorage.close()` — destroys S3 HTTP agent sockets
+   * 2. Drain File scans before `jobsModule.close()` — drains Scheduled Jobs workers and closes registered BullMQ queues
+   * 3. `mailQueue.close()` — keep mail consumption active through the last Scheduled Job failure
+   * 4. `eventHub.close()` — terminates remaining SSE streams and quits Redis Pub/Sub
+   * 5. `objectStorage.close()` — destroys S3 HTTP agent sockets
    */
   close: () => Promise<void>;
 }
@@ -68,9 +95,21 @@ export interface CreateBackgroundRuntimeDeps {
   readonly redis: Redis;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly objectStorage?: ObjectStorageClient;
+  readonly fileScanner?: FileScanner;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly syncExportMaxRows?: number;
+  readonly asyncImportThresholdBytes?: number;
+  readonly sseLimits?: {
+    readonly maxConnectionsPerUser?: number;
+    readonly maxGlobalConnections?: number;
+    readonly replayMaxEventsPerChannel?: number;
+    readonly replayTtlMs?: number;
+    readonly sessionCheckIntervalMs?: number;
+  };
   readonly excel?: ExcelModules;
+  readonly authSecret?: string;
+  readonly appUrl?: string;
+  readonly mail?: MailNotificationAdapter;
   readonly permissionCodes?: readonly PermissionCode[];
 }
 
@@ -79,12 +118,23 @@ export interface CreateBackgroundRuntimeDeps {
  * standalone Worker (`worker.ts`), and integration test harness (`harness.ts`).
  */
 export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): BackgroundRuntime {
+  const authzService = createAuthzService(deps.db, deps.redis, deps.permissionCodes);
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
   const configValues = createConfigValues(deps.db, deps.redis);
   const settings = createSettingsReader(configValues);
-  const fileStorage = createFileStorageService({ db: deps.db, storage: objectStorage });
-  const eventHub = createRealtimeEventHub({ redis: deps.redis });
+  const fileStorage = createFileStorageService({
+    db: deps.db,
+    storage: objectStorage,
+    scanUploads: !!deps.fileScanner,
+  });
+  let scanWorker: ReturnType<typeof startFileScanWorker> | undefined;
+  const eventHub = createRealtimeEventHub({
+    redis: deps.redis,
+    ...deps.sseLimits,
+  });
   const queueRegistry = createQueueRegistry();
+  const mailQueue = createMailQueue({ ...deps, queueRegistry, settings });
+  const excel = deps.excel ?? productionExcel;
 
   const jobsModule = createJobsModule({
     db: deps.db,
@@ -101,16 +151,31 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     redis: deps.redis,
     fileStorage,
     eventHub,
-    registry: (deps.excel ?? productionExcel).createExportRegistry(deps),
+    registry: excel.createExportRegistry(deps),
     permissionCodes: deps.permissionCodes,
     settings,
     queueRegistry,
     syncExportMaxRows: deps.syncExportMaxRows,
   });
 
+  const importsModule = createImportsModule({
+    db: deps.db,
+    redis: deps.redis,
+    authzService,
+    objectStorage,
+    fileStorage,
+    settings,
+    eventHub,
+    fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+    definitions: excel.importDefinitions,
+    queueRegistry,
+    asyncImportThresholdBytes: deps.asyncImportThresholdBytes,
+  });
+
   let closePromise: Promise<void> | null = null;
 
   return {
+    authzService,
     objectStorage,
     fileStorage,
     configValues,
@@ -118,15 +183,35 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     eventHub,
     jobsModule,
     exportsModule,
+    importsModule,
+    mailQueue,
     async startWorkers(
       env: MailAlertEnv,
       options?: StartBackgroundWorkersOptions,
     ): Promise<StartedBackgroundWorkers> {
       const logPrefix = options?.logPrefix ?? "[worker]";
-      const scheduledJobsWorker = await reconcileAndStartWorker(jobsModule, env, settings, {
-        logPrefix,
-      });
+      const mailer = deps.mail ?? createMailNotificationAdapterFromEnv(env);
+      const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
+      await mailQueue.startWorker(mailer, recipients).waitUntilReady();
+      const scheduledJobsWorker = await reconcileAndStartWorker(
+        jobsModule,
+        createJobFailureAlertHandler({
+          enqueue: (message, logId) => mailQueue.addAlert(message, logId),
+          readPreferences: () => getSystemRegionalPreferences(settings),
+        }),
+        { logPrefix },
+      );
 
+      if (deps.fileScanner) {
+        scanWorker ??= startFileScanWorker({
+          db: deps.db,
+          redis: deps.redis,
+          queueRegistry,
+          storage: objectStorage,
+          scanner: deps.fileScanner,
+        });
+        await scanWorker.waitUntilReady();
+      }
       const shouldStartExports = options?.enableExports ?? fileStorage.isConfigured;
       let exportJobsWorker: ExportJobsWorkerHandle | null = null;
       if (shouldStartExports) {
@@ -139,13 +224,25 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           `${logPrefix} Export Jobs Worker ready and listening for export-jobs`,
         );
       } else {
-        logger.info(
-          { scope: logPrefix },
-          `${logPrefix} S3 storage not configured; running Scheduled Jobs Worker only`,
-        );
+        logger.info({ scope: logPrefix }, `${logPrefix} Export Jobs Worker disabled`);
       }
 
-      return { scheduledJobsWorker, exportJobsWorker };
+      const shouldStartImports = options?.enableImports ?? fileStorage.isConfigured;
+      let importJobsWorker: ImportJobsWorkerHandle | null = null;
+      if (shouldStartImports) {
+        importJobsWorker = importsModule.startWorker({
+          concurrency: options?.importConcurrency,
+        });
+        await importJobsWorker.waitUntilReady();
+        logger.info(
+          { scope: logPrefix },
+          `${logPrefix} Import Jobs Worker ready and listening for import-jobs`,
+        );
+      } else {
+        logger.info({ scope: logPrefix }, `${logPrefix} Import Jobs Worker disabled`);
+      }
+
+      return { scheduledJobsWorker, exportJobsWorker, importJobsWorker };
     },
     close(): Promise<void> {
       if (!closePromise) {
@@ -156,8 +253,20 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
               "[runtime] error closing ExportsModule",
             );
           });
+          await importsModule.close().catch((error) => {
+            logger.error(
+              { scope: "[runtime]", err: error },
+              "[runtime] error closing ImportsModule",
+            );
+          });
+          await scanWorker?.close().catch((err) => {
+            logger.error({ scope: "storage:scan", err }, "Could not close File scan Worker");
+          });
           await jobsModule.close().catch((error) => {
             logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");
+          });
+          await mailQueue.close().catch((error) => {
+            logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing mail queue");
           });
           await eventHub.close().catch((error) => {
             logger.error(

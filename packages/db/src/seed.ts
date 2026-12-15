@@ -1,16 +1,19 @@
 import {
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
+  BUILTIN_EXPORT_CLEANUP_JOB,
   BUILTIN_LOG_CLEANUP_JOB,
   DICT_CODES,
   DICT_TAG_VARIANTS,
   type DictTagVariant,
+  EXPORT_CLEANUP_BUILTIN_KEY,
   LOG_CLEANUP_BUILTIN_KEY,
   PERMISSION_CATALOG,
+  type PermissionCatalogEntry,
   SCHEDULED_JOB_STATUSES,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
 import { ENTITY_TRANSLATION_LOCALES, type EntityTranslationLocale } from "@workspace/shared/i18n";
-import { eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 
 import type { Database } from "./client";
 import { DEPT_TREE_ADVISORY_LOCK_KEY } from "./data-scope";
@@ -20,10 +23,16 @@ import { sysJobs } from "./schema/jobs";
 import { sysPermissions, sysRoles, type RoleRow } from "./schema/rbac";
 import { sysTranslations } from "./schema/translations";
 
+export interface SeedRbacCoreOptions {
+  /** Optional catalog override for testing unordered declarations or deprecated Permission cleanup. */
+  readonly permissionCatalog?: readonly PermissionCatalogEntry[];
+}
+
 export interface SeedRbacCoreResult {
   rootDepartment: DepartmentRow;
   superAdminRole: RoleRow;
   syncedPermissionCount: number;
+  removedPermissionCount: number;
   seededDictionaryCount: number;
   seededJobCount: number;
 }
@@ -191,9 +200,7 @@ const DEFAULT_DICTIONARIES: readonly DefaultDictionarySeed[] = [
 
 const DEFAULT_SCHEDULED_JOBS = [
   {
-    name: "清理过期导出与临时文件",
-    jobGroup: "system",
-    handlerKey: "cleanup-expired-exports",
+    ...BUILTIN_EXPORT_CLEANUP_JOB,
     cronExpression: "0 3 * * *",
     payload: { dryRun: false },
     status: SCHEDULED_JOB_STATUSES.ENABLED,
@@ -229,7 +236,12 @@ const DEFAULT_SCHEDULED_JOBS = [
  * `super_admin` Role, base Dictionaries/Dictionary Items, and built-in System Configs
  * without duplicating records or overwriting operator-modified settings.
  */
-export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
+export async function seedRbacCore(
+  db: Database,
+  options: SeedRbacCoreOptions = {},
+): Promise<SeedRbacCoreResult> {
+  const permissionCatalog = options.permissionCatalog ?? PERMISSION_CATALOG;
+
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${DEPT_TREE_ADVISORY_LOCK_KEY})`);
 
@@ -269,10 +281,19 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
       rootDepartment = updated;
     }
 
-    // 2. Sync code-owned Permission catalog (parent-before-child) into sys_permissions
+    // 2. Sync code-owned Permission catalog (strict parent-before-child order) into sys_permissions
     const codeToId = new Map<string, number>();
-    for (const entry of PERMISSION_CATALOG) {
-      const parentId = entry.parentCode ? (codeToId.get(entry.parentCode) ?? null) : null;
+    for (const entry of permissionCatalog) {
+      let parentId: number | null = null;
+      if (entry.parentCode) {
+        const resolvedParentId = codeToId.get(entry.parentCode);
+        if (resolvedParentId === undefined) {
+          throw new Error(
+            `Permission "${entry.code}" declares parentCode "${entry.parentCode}" before its parent is declared in the permission catalog`,
+          );
+        }
+        parentId = resolvedParentId;
+      }
       const [upserted] = await tx
         .insert(sysPermissions)
         .values({
@@ -301,6 +322,27 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
         throw new Error(`Failed to upsert permission ${entry.code}`);
       }
       codeToId.set(entry.code, upserted.id);
+    }
+
+    // Remove deprecated Permissions that are no longer declared in the code-owned catalog.
+    // `sys_role_permissions` cascades on Permission delete; clear self-referencing parent links first
+    // so multi-level deprecated subtrees delete safely regardless of row order.
+    const activePermissionCodes = Array.from(codeToId.keys());
+    const deprecatedPermissions =
+      activePermissionCodes.length > 0
+        ? await tx
+            .select({ id: sysPermissions.id })
+            .from(sysPermissions)
+            .where(notInArray(sysPermissions.code, activePermissionCodes))
+        : await tx.select({ id: sysPermissions.id }).from(sysPermissions);
+
+    if (deprecatedPermissions.length > 0) {
+      const deprecatedIds = deprecatedPermissions.map((row) => row.id);
+      await tx
+        .update(sysPermissions)
+        .set({ parentId: null })
+        .where(inArray(sysPermissions.id, deprecatedIds));
+      await tx.delete(sysPermissions).where(inArray(sysPermissions.id, deprecatedIds));
     }
 
     // 3. Ensure built-in `super_admin` Role exists
@@ -384,7 +426,29 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
         });
     }
 
-    // 5. Ensure built-in Scheduled Jobs exist (preserve operator cron/status edits via onConflictDoNothing)
+    // 5. Backfill missing builtinKey on legacy export cleanup jobs before seeding defaults so
+    //    operator-renamed or regrouped built-in jobs stay idempotent instead of being duplicated on re-seed.
+    const [existingExportBuiltin] = await tx
+      .select({ id: sysJobs.id })
+      .from(sysJobs)
+      .where(eq(sysJobs.builtinKey, EXPORT_CLEANUP_BUILTIN_KEY))
+      .limit(1);
+    if (!existingExportBuiltin) {
+      const [legacyExportJob] = await tx
+        .select({ id: sysJobs.id })
+        .from(sysJobs)
+        .where(and(isNull(sysJobs.builtinKey), eq(sysJobs.handlerKey, EXPORT_CLEANUP_BUILTIN_KEY)))
+        .orderBy(asc(sysJobs.id))
+        .limit(1);
+      if (legacyExportJob) {
+        await tx
+          .update(sysJobs)
+          .set({ builtinKey: EXPORT_CLEANUP_BUILTIN_KEY })
+          .where(eq(sysJobs.id, legacyExportJob.id));
+      }
+    }
+
+    // Ensure built-in Scheduled Jobs exist (preserve operator cron/status/name edits via onConflictDoNothing)
     await tx
       .insert(sysJobs)
       .values(
@@ -392,7 +456,7 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
           name: job.name,
           jobGroup: job.jobGroup,
           handlerKey: job.handlerKey,
-          builtinKey: "builtinKey" in job ? job.builtinKey : null,
+          builtinKey: job.builtinKey,
           cronExpression: job.cronExpression,
           payload: job.payload,
           status: job.status,
@@ -407,6 +471,7 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
       rootDepartment,
       superAdminRole,
       syncedPermissionCount: codeToId.size,
+      removedPermissionCount: deprecatedPermissions.length,
       seededDictionaryCount: DEFAULT_DICTIONARIES.length,
       seededJobCount: DEFAULT_SCHEDULED_JOBS.length,
     };

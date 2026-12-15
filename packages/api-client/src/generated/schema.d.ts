@@ -68,7 +68,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Validate and import an Excel workbook atomically */
+        /** Validate and import an Excel workbook (synchronous for small batches, asynchronous BullMQ streaming for large batches or mode=async) */
         post: {
             parameters: {
                 query?: never;
@@ -83,6 +83,8 @@ export interface paths {
                         file: string;
                         /** @enum {string} */
                         conflictPolicy?: "error";
+                        /** @enum {string} */
+                        mode?: "auto" | "sync" | "async";
                     };
                 };
             };
@@ -94,6 +96,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ImportSuccess"];
+                    };
+                };
+                /** @description Accepted for asynchronous streaming import */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportJobAccepted"];
                     };
                 };
                 /** @description Validation or domain rule error */
@@ -150,8 +161,91 @@ export interface paths {
                         "application/json": components["schemas"]["ImportValidationFailure"];
                     };
                 };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/import/jobs/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect the status and progress of an owned asynchronous import job */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    jobId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Asynchronous import job status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportJobStatus"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -241,14 +335,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/health": {
+    "/livez": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Check API, PostgreSQL, and Redis health */
+        /** Check whether the API process responds */
         get: {
             parameters: {
                 query?: never;
@@ -258,7 +352,55 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Service and dependencies are healthy */
+                /** @description Process is alive */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            status: "ok";
+                        };
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check API readiness and dependency availability */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Service and dependencies are ready */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -267,7 +409,16 @@ export interface paths {
                         "application/json": components["schemas"]["HealthResponse"];
                     };
                 };
-                /** @description Service is draining or one or more dependencies are degraded */
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service is draining or a dependency is unavailable */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -322,6 +473,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/altcha/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issue a short-lived ALTCHA challenge */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed proof-of-work challenge */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            parameters: {
+                                /** @enum {string} */
+                                algorithm: "SHA-256";
+                                /** @enum {number} */
+                                cost: 1;
+                                nonce: string;
+                                salt: string;
+                                /** @enum {number} */
+                                keyLength: 32;
+                                /** @enum {string} */
+                                keyPrefix: "000";
+                                expiresAt: number;
+                            };
+                            signature: string;
+                        };
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/sign-in": {
         parameters: {
             query?: never;
@@ -336,7 +565,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Required when Turnstile CAPTCHA is enabled */
+                    /** @description Required when a CAPTCHA provider is enabled */
                     "x-captcha-response"?: string;
                 };
                 path?: never;
@@ -503,7 +732,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Required when Turnstile CAPTCHA is enabled */
+                    /** @description Required when a CAPTCHA provider is enabled */
                     "x-captcha-response"?: string;
                 };
                 path?: never;
@@ -645,6 +874,15 @@ export interface paths {
                         "RateLimit-Reset"?: number;
                         /** @description Seconds until requests may resume */
                         "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
                         [name: string]: unknown;
                     };
                     content: {
@@ -4328,6 +4566,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         options?: never;
@@ -4541,6 +4788,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -4610,6 +4866,15 @@ export interface paths {
                 };
                 /** @description Resource not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4688,6 +4953,89 @@ export interface paths {
                 };
                 /** @description Resource not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/unlock-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear a User's temporary login lock */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Login lock cleared */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ResetUserPasswordResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5347,7 +5695,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -5559,7 +5907,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes";
                 };
                 cookie?: never;
             };
@@ -5615,7 +5963,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read throttled host CPU, memory, disk, and Node.js runtime telemetry */
+        /** Read telemetry for active API and Worker nodes */
         get: {
             parameters: {
                 query?: never;
@@ -5625,7 +5973,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Host and Node.js process telemetry snapshot */
+                /** @description Active node telemetry snapshots */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6677,7 +7025,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify uploaded object via HeadObject and mark file record ready */
+        /** Validate uploaded content and return its availability or pending scan status */
         post: {
             parameters: {
                 query?: never;
@@ -6745,6 +7093,89 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/{id}/upload-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check whether a confirmed upload has passed its scan */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current upload status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileItem"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7463,7 +7894,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Text/event-stream delivering connected, session.revoked, notice.published, notice.revoked, export.completed, and server.shutdown events */
+                /** @description Text/event-stream delivering connected, session.revoked, notice.published, notice.revoked, export.completed, import.progress, import.completed, and server.shutdown events */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7481,6 +7912,15 @@ export interface paths {
                 };
                 /** @description Forbidden */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7779,6 +8219,15 @@ export interface components {
             updatedCount: number;
             skippedCount: number;
         };
+        ImportJobAccepted: {
+            jobId: number;
+            module: string;
+            /** @enum {string} */
+            status: "pending";
+            fileName: string;
+            /** @enum {string} */
+            policy: "error" | "skip" | "update";
+        };
         ImportValidationFailure: {
             /** @enum {string} */
             code: "IMPORT_VALIDATION_FAILED";
@@ -7800,6 +8249,40 @@ export interface components {
             errorReportFileName: string | null;
             errorReportUploadFailed: boolean;
         };
+        ImportJobStatus: {
+            jobId: number;
+            module: string;
+            fileName: string;
+            /** @enum {string} */
+            policy: "error" | "skip" | "update";
+            /** @enum {string} */
+            status: "pending" | "processing" | "completed" | "validation_failed" | "failed";
+            /** @enum {string|null} */
+            phase: "validating" | "committing" | null;
+            totalRows: number;
+            processedRows: number;
+            importedCount: number;
+            createdCount: number;
+            updatedCount: number;
+            skippedCount: number;
+            failedRowCount: number;
+            errorCount: number;
+            errors: {
+                rowNumber: number;
+                field: string;
+                fieldLabel: string;
+                value: string;
+                message: string;
+            }[];
+            errorsTruncated: boolean;
+            errorReportFileId: number | null;
+            errorReportFileName: string | null;
+            errorReportUploadFailed: boolean;
+            errorCode: string | null;
+            errorMessage: string | null;
+            createdAt: string;
+            finishedAt: string | null;
+        };
         FileDownloadUrlResponse: {
             fileId: number;
             fileName: string;
@@ -7819,19 +8302,21 @@ export interface components {
                 database: {
                     ok: boolean;
                     latencyMs: number;
-                    error?: string;
                 };
                 redis: {
                     ok: boolean;
                     latencyMs: number;
-                    error?: string;
+                };
+                objectStorage: {
+                    ok: boolean;
+                    latencyMs: number;
                 };
             };
         };
         AuthConfigResponse: {
             captcha: {
                 /** @enum {string} */
-                provider: "none" | "cloudflare-turnstile";
+                provider: "none" | "cloudflare-turnstile" | "altcha";
                 siteKey: string | null;
             };
         };
@@ -8091,6 +8576,7 @@ export interface components {
             remark: string | null;
             updatedBy: string | null;
             updatedByName: string | null;
+            updatedByArchived: boolean;
             createdAt: string;
             updatedAt: string;
             isSensitive: boolean;
@@ -8138,6 +8624,7 @@ export interface components {
             invalidRawValue?: string;
             updatedAt: string | null;
             updatedByName: string | null;
+            updatedByArchived: boolean;
         };
         SystemSettingPatch: {
             [key: string]: unknown;
@@ -8161,6 +8648,7 @@ export interface components {
             publicationNumber: number;
             publishedAt: string | null;
             publishedByName: string | null;
+            publishedByArchived: boolean;
             isRead: boolean;
             readAt: string | null;
         };
@@ -8173,6 +8661,7 @@ export interface components {
             publicationNumber: number;
             publishedAt: string | null;
             publishedByName: string | null;
+            publishedByArchived: boolean;
             isRead: boolean;
             readAt: string | null;
         };
@@ -8224,12 +8713,15 @@ export interface components {
             publicationNumber: number;
             publishedBy: string | null;
             publishedByName: string | null;
+            publishedByArchived: boolean;
             publishedAt: string | null;
             revokedBy: string | null;
             revokedByName: string | null;
+            revokedByArchived: boolean;
             revokedAt: string | null;
             createdBy: string | null;
             createdByName: string | null;
+            createdByArchived: boolean;
             readCount: number | null;
             createdAt: string;
             updatedAt: string;
@@ -8250,6 +8742,7 @@ export interface components {
             userId: string;
             username: string;
             name: string;
+            userArchived: boolean;
             readAt: string;
         };
         CreateNoticeRequest: {
@@ -8383,6 +8876,7 @@ export interface components {
             email: string;
             phone?: string | null;
             password: string;
+            mustChangePassword?: boolean;
             deptId: number;
             /** @default [] */
             roleIds: number[];
@@ -8411,6 +8905,7 @@ export interface components {
         };
         ResetUserPasswordBody: {
             newPassword: string;
+            mustChangePassword?: boolean;
         };
         DeleteUserResponse: {
             /** @enum {boolean} */
@@ -8428,9 +8923,11 @@ export interface components {
             userId: string | null;
             userName: string | null;
             username: string | null;
+            userArchived: boolean;
             impersonatedBy: string | null;
             impersonatedByName: string | null;
             impersonatedByUsername: string | null;
+            impersonatedByArchived: boolean;
             sessionId: string | null;
             action: string;
             method: string;
@@ -8463,6 +8960,7 @@ export interface components {
             username: string;
             userId: string | null;
             userName: string | null;
+            userArchived: boolean;
             /** @enum {string} */
             status: "success" | "failure";
             failReason: string | null;
@@ -8524,7 +9022,7 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            id: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes";
             label: string;
             prefix: string;
             description: string;
@@ -8533,7 +9031,7 @@ export interface components {
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -8543,7 +9041,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes";
             type: string;
             ttlSeconds: number;
         };
@@ -8551,7 +9049,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -8563,18 +9061,26 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes";
             prefix: string;
             clearedKeys: number;
         };
         ServerMonitorResponse: {
+            nodes: components["schemas"]["ServerMonitorNode"][];
+        };
+        ServerMonitorNode: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            role: "api" | "worker";
+            /** @enum {string} */
+            state: "running" | "draining";
+            /** Format: date-time */
             collectedAt: string;
-            cached: boolean;
-            cacheTtlMs: number;
             host: {
                 hostname: string;
                 platform: string;
@@ -8678,6 +9184,7 @@ export interface components {
             remark: string | null;
             createdBy: string | null;
             createdByName: string | null;
+            createdByArchived: boolean;
             createdAt: string;
             updatedAt: string;
         };
@@ -8768,6 +9275,7 @@ export interface components {
             mimeType: string;
             sizeBytes: number;
             uploaderName: string;
+            uploaderArchived: boolean;
             createdAt: string;
             /** @enum {string} */
             associationStatus: "linked" | "unlinked";
@@ -8787,6 +9295,7 @@ export interface components {
             mimeType: string;
             sizeBytes: number;
             uploaderName: string;
+            uploaderArchived: boolean;
             createdAt: string;
             /** @enum {string} */
             associationStatus: "linked" | "unlinked";
@@ -8825,7 +9334,7 @@ export interface components {
              * @default general_attachment
              * @enum {string}
              */
-            bizType: "general_attachment" | "standalone" | "user_avatar";
+            bizType: "general_attachment" | "standalone";
         };
         FileItem: {
             id: number;
@@ -8833,9 +9342,9 @@ export interface components {
             mimeType: string;
             sizeBytes: number;
             /** @enum {string} */
-            bizType: "general_attachment" | "standalone" | "user_avatar" | "export_artifact" | "import_error_report";
+            bizType: "general_attachment" | "standalone" | "export_artifact" | "import_error_report" | "import_source";
             /** @enum {string} */
-            status: "pending" | "ready" | "cleaned";
+            status: "pending" | "pending_scan" | "quarantined" | "ready" | "pending_cleanup" | "cleaned";
             deptId: number;
             createdBy: string;
             expiresAt: string | null;
@@ -8853,6 +9362,7 @@ export interface components {
         };
         FileCandidate: components["schemas"]["AttachmentItem"] & {
             uploaderName: string;
+            uploaderArchived: boolean;
             createdAt: string;
         };
         AttachmentItem: {

@@ -1,0 +1,24 @@
+
+{$S3_PUBLIC_ENDPOINT} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Content-Security-Policy "frame-ancestors {$APP_URL}; base-uri 'none'; object-src 'none'"
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		defer
+	}
+
+	# Keep the signed Host and raw object path intact and limit access to the application bucket.
+	@objects {
+		path /{$S3_BUCKET}/*
+		not path /{$S3_BUCKET}/
+		method GET HEAD PUT OPTIONS
+	}
+	handle @objects {
+		reverse_proxy rustfs:9000
+	}
+	handle {
+		respond 404
+	}
+}

@@ -7,12 +7,38 @@ export type TreeNode<T extends FlatTreeRecord> = T & {
   children: TreeNode<T>[];
 };
 
+export const MAX_LTREE_LABEL_LENGTH = 1_000;
+export const MAX_LTREE_LABELS = 65_535;
+export const MAX_LTREE_PATH_LENGTH = 65_535;
+
+const LTREE_INTEGER_LABEL_RE = /^\d+$/u;
+
+/**
+ * Validates that a string is a canonical integer-ID PostgreSQL `ltree` path (`1`, `1.2`, `1.2.3`)
+ * within PostgreSQL 17 `ltree` label length (`<= 1000` chars) and path length (`<= 65535`) bounds.
+ */
+export function isValidLtreePath(path: string | null | undefined): path is string {
+  if (typeof path !== "string" || path.length === 0 || path.length > MAX_LTREE_PATH_LENGTH) {
+    return false;
+  }
+  const labels = path.split(".");
+  if (labels.length > MAX_LTREE_LABELS) {
+    return false;
+  }
+  return labels.every(
+    (label) =>
+      label.length > 0 &&
+      label.length <= MAX_LTREE_LABEL_LENGTH &&
+      LTREE_INTEGER_LABEL_RE.test(label),
+  );
+}
+
 /**
  * Pure ltree containment check matching PostgreSQL `descendantPath::ltree <@ ancestorPath::ltree`
  * for integer-ID ltree paths (`1`, `1.2`, `1.2.3`).
  */
 export function isLtreeDescendantOrEqual(descendantPath: string, ancestorPath: string): boolean {
-  if (!descendantPath || !ancestorPath) return false;
+  if (!isValidLtreePath(descendantPath) || !isValidLtreePath(ancestorPath)) return false;
   return descendantPath === ancestorPath || descendantPath.startsWith(`${ancestorPath}.`);
 }
 

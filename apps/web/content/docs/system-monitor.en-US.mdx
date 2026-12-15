@@ -21,17 +21,19 @@ status: updated
 
 `/monitor/cache` displays metrics and permits inspection only of namespaces in `apps/api/src/lib/redis-namespaces.ts`. The server validates opaque `ref:` handles where required. Enumeration uses `scanStream`, `hscan` and `sscan`. Cleanup uses nonblocking `UNLINK`.
 
-| Prefix        | Content and policy                                        |
-| ------------- | --------------------------------------------------------- |
-| `authz:user:` | Authorization Snapshot JSON                               |
-| `dict:type:`  | Enabled Dictionary Items                                  |
-| `config:key:` | `isSensitiveKey` masks `configValue` and scalars          |
-| `rl:`         | Fixed-window counters                                     |
-| `idemp:`      | Redact nested JSON in `body` and hide unparseable content |
-| `bull:`       | Read-only BullMQ metadata, `SCAN` only                    |
+| Prefix          | Content and policy                                        |
+| --------------- | --------------------------------------------------------- |
+| `{authz}:user:` | Authorization Snapshot JSON                               |
+| `{dict}:type:`  | Enabled Dictionary Items                                  |
+| `{config}:key:` | `isSensitiveKey` masks `configValue` and scalars          |
+| `{rl}:`         | Fixed-window counters                                     |
+| `{idemp}:`      | Redact nested JSON in `body` and hide unparseable content |
+| `{bull}:`       | Read-only BullMQ metadata, `SCAN` only                    |
+
+Authorization Snapshots, Dictionaries and System Configs have separate generation keys. Deleting a key advances the write generation even if the key is absent. Clearing a namespace advances the flush generation before scanning. Earlier lookups cannot refill stale values. Data and generation keys share a Redis hash tag, with generation keys outside the cleared prefix.
 
 ## Server dashboard
 
-`/monitor/server` calls `GET /api/monitor/server` with `monitor:server:view`. `getStaticHostInfo` shares CPU and OS samples for the life of the process, retrying failures. `normalizeDiskTelemetry` removes duplicate mounts and zero-capacity volumes. `systeminformation`, `os` and `process` supply load, memory and heap metrics without exposing `process.env`.
+`/monitor/server` calls `GET /api/monitor/server` with `monitor:server:view`. It lists active API and Worker nodes sharing Redis, including their drain state. Select a node to view its load, memory, disk and Node.js process metrics.
 
-A four-second TTL and `inFlight` merge concurrent polls. `@workspace/ui/blocks/chart` loads ECharts and `CanvasRenderer` on the client, tracks theme and size, then calls `dispose()` on unmount.
+Each node samples and publishes a Redis heartbeat every 10 seconds. Graceful shutdown removes the record and an abruptly stopped node expires 30 seconds after its last write. Cache Monitor redacts previews in the read-only `serverNodes` namespace.

@@ -39,6 +39,8 @@ export default {
   removeQueued: "移除待上传文件 {fileName}",
   clearQueue: "清空待传",
   uploading: "正在上传...",
+  scanning: "正在安全检查…",
+  scanPending: "文件仍在接受安全检查，请稍后重试确认。",
   confirming: "正在确认…",
   uploadInterrupted: "文件传输中断，请检查网络后重试。",
   confirmationFailed: "确认失败",

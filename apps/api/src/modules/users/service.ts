@@ -12,11 +12,13 @@ import {
   createInitialPasswordSchema,
   SESSION_REVOKE_REASONS,
 } from "@workspace/shared";
-import { eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
+import { recordAuditDiff } from "../../middlewares/audit";
 import {
+  assertSuperAdminRemains,
   loadAssignedRoles,
   loadRoleBindingsByRoleId,
   replaceUserRoleBindings,
@@ -150,6 +152,7 @@ export function createUserService(
     const banReason = !batch && input.banned ? input.banReason || null : null;
     const result = await authzService.withTransaction(
       async (tx, invalidate) => {
+        if (input.banned) await assertSuperAdminRemains(tx, actor, ids);
         const verified = await verifyTargetUsersGovernable(tx, ids, actor, { lock: true });
         // 跨页勾选后状态可能已变。批量操作只改变状态不同的 User，保留已有停用原因。
         const targets = batch ? verified.filter((user) => user.banned !== input.banned) : verified;
@@ -241,15 +244,18 @@ export function createUserService(
             .select({ username: schema.sysUsers.username, email: schema.sysUsers.email })
             .from(schema.sysUsers)
             .where(
-              or(
-                eq(schema.sysUsers.username, normalizedUsername),
-                eq(schema.sysUsers.email, normalizedEmail),
+              and(
+                isNull(schema.sysUsers.deletedAt),
+                or(
+                  sql`lower(${schema.sysUsers.username}) = ${normalizedUsername}`,
+                  sql`lower(${schema.sysUsers.email}) = ${normalizedEmail}`,
+                ),
               ),
             );
-          if (conflicts.some(({ username }) => username === normalizedUsername)) {
+          if (conflicts.some(({ username }) => username.toLowerCase() === normalizedUsername)) {
             throw DomainError.conflict("errors.usernameTaken", { username: normalizedUsername });
           }
-          if (conflicts.some(({ email }) => email === normalizedEmail)) {
+          if (conflicts.some(({ email }) => email.toLowerCase() === normalizedEmail)) {
             throw DomainError.conflict("errors.emailTaken", { email: normalizedEmail });
           }
           throw DomainError.conflict("errors.duplicateResource");
@@ -265,6 +271,9 @@ export function createUserService(
       const sealedPhone = input.phone === undefined ? undefined : phoneField.seal(input.phone);
       const { after } = await authzService.withTransaction(
         async (tx, invalidate) => {
+          if (input.roleIds !== undefined) {
+            await assertSuperAdminRemains(tx, actor, [input.id], input.roleIds);
+          }
           const target = await verifyTargetUserGovernable(tx, input.id, actor, { lock: true });
           const before = toUserDto(target, target.roles);
           const department =
@@ -283,11 +292,16 @@ export function createUserService(
                   targetUserId: target.id,
                 });
 
-          if (normalizedEmail && normalizedEmail !== target.email) {
+          if (normalizedEmail && normalizedEmail !== target.email.toLowerCase()) {
             const [duplicate] = await tx
               .select({ id: schema.sysUsers.id })
               .from(schema.sysUsers)
-              .where(eq(schema.sysUsers.email, normalizedEmail));
+              .where(
+                and(
+                  isNull(schema.sysUsers.deletedAt),
+                  sql`lower(${schema.sysUsers.email}) = ${normalizedEmail}`,
+                ),
+              );
             if (duplicate) {
               throw DomainError.conflict("errors.emailTakenByAnother", { email: normalizedEmail });
             }
@@ -342,13 +356,24 @@ export function createUserService(
       input: ResetPasswordInput,
       actor: AuthzSnapshot,
     ): Promise<{ success: true }> {
-      await sessionGovernance.resetUserPassword(input.id, input.newPassword, async (tx) => {
-        const { id, username } = await verifyTargetUserGovernable(tx, input.id, actor, {
-          lock: true,
-        });
-        return { id, username };
-      });
+      await sessionGovernance.resetUserPassword(
+        input.id,
+        input.newPassword,
+        input.mustChangePassword ?? false,
+        async (tx) => {
+          const { id, username } = await verifyTargetUserGovernable(tx, input.id, actor, {
+            lock: true,
+          });
+          return { id, username };
+        },
+      );
       return { success: true };
+    },
+
+    async unlockLogin(id: string, actor: AuthzSnapshot) {
+      const target = await verifyTargetUserGovernable(db, id, actor);
+      await sessionGovernance.unlockLogin(target.username);
+      recordAuditDiff({ meta: { userId: target.id, username: target.username } });
     },
 
     async impersonate(input: ImpersonateUserRequest, actor: AuthzSnapshot) {
@@ -379,21 +404,28 @@ export function createUserService(
 
       const { target, revoked } = await authzService.withTransaction(
         async (tx, invalidate) => {
+          await assertSuperAdminRemains(tx, actor, [input.targetId]);
           const governableTarget = await verifyTargetUserGovernable(tx, input.targetId, actor, {
             lock: true,
           });
           const revoked = await sessionGovernance.revokeSessionsForUsers(tx, [governableTarget.id]);
-          const [deleted] = await tx
-            .delete(schema.sysUsers)
+          await sessionGovernance.deleteResetTokensForUsers(tx, [governableTarget.id]);
+          await replaceUserRoleBindings(tx, governableTarget.id, []);
+          const archivedAt = new Date();
+          const [archived] = await tx
+            .update(schema.sysUsers)
+            // Also set `banned = true` so pre-soft-delete replicas running during a rolling
+            // upgrade immediately reject sign-in and session validation for archived Users.
+            .set({ deletedAt: archivedAt, banned: true, updatedAt: archivedAt })
             .where(
               withDataScope(
                 USER_DATA_SCOPE_COLS,
                 actor,
-                eq(schema.sysUsers.id, governableTarget.id),
+                and(eq(schema.sysUsers.id, governableTarget.id), isNull(schema.sysUsers.deletedAt)),
               ),
             )
             .returning({ id: schema.sysUsers.id });
-          if (!deleted) throw DomainError.forbidden("errors.userOutsideDataScope");
+          if (!archived) throw DomainError.forbidden("errors.userOutsideDataScope");
           invalidate.user(governableTarget.id);
           return { target: toUserDto(governableTarget, governableTarget.roles), revoked };
         },

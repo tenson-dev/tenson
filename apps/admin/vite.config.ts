@@ -55,6 +55,7 @@ export default defineConfig({
         changeOrigin: false,
         xfwd: true,
       },
+      "/readyz": { target: apiTarget, changeOrigin: false, xfwd: true },
       "/reference": {
         target: apiTarget,
         changeOrigin: false,

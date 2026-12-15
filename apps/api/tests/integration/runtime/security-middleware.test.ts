@@ -25,7 +25,7 @@ describe("Spec 05-04 — Security Headers, Redis Tiered Rate Limiting & Atomic I
   });
 
   it("emits strict security headers on API endpoints and Scalar-compatible CSP on /reference", async () => {
-    const healthRes = await harness.app.request("/api/health");
+    const healthRes = await harness.app.request("/livez");
     expect(healthRes.status).toBe(200);
     expect(healthRes.headers.get("x-content-type-options")).toBe("nosniff");
     expect(healthRes.headers.get("x-frame-options")).toBe("DENY");

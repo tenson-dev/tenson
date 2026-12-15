@@ -3,8 +3,10 @@ import { Redis, type RedisOptions } from "ioredis";
 
 import { logger } from "./observability";
 import { createRedisCacheGeneration, type RedisCacheGenerations } from "./redis-cache-generation";
+import type { RedisNamespaceSpec } from "./redis-namespaces";
 
 export type RedisHealthResult = HealthCheckResult;
+export const REDIS_MONITOR_TIMEOUT_MS = 1_500;
 
 export function createRedisClient(redisUrl: string, options?: RedisOptions): Redis {
   return new Redis(redisUrl, {
@@ -14,12 +16,26 @@ export function createRedisClient(redisUrl: string, options?: RedisOptions): Red
   });
 }
 
-export function checkRedisHealth(redis: Redis): Promise<RedisHealthResult> {
+export function createRedisMonitorClient(redis: Redis) {
+  // Close an unresponsive socket so expired probe commands leave the queue without disrupting business traffic.
+  const client = redis.duplicate({
+    lazyConnect: true,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 0,
+    connectTimeout: REDIS_MONITOR_TIMEOUT_MS,
+    socketTimeout: REDIS_MONITOR_TIMEOUT_MS,
+    commandTimeout: REDIS_MONITOR_TIMEOUT_MS,
+  });
+  client.on("error", (err) =>
+    logger.warn({ err, scope: "redis:monitor" }, "Redis monitoring connection failed"),
+  );
+  return client;
+}
+
+export function checkRedisHealth(client: Redis): Promise<RedisHealthResult> {
   return measureHealthCheck(async () => {
-    const response: string = await redis.ping();
-    if (response !== "PONG") {
-      throw new Error(`Unexpected Redis PING response: ${response}`);
-    }
+    if (client.status === "wait") await client.connect();
+    if ((await client.ping()) !== "PONG") throw new Error("Unexpected Redis PING response");
   });
 }
 
@@ -36,8 +52,13 @@ function assertLiteralPrefix(prefix: string): void {
  * Deletes all Redis keys matching `${prefix}*` incrementally via `SCAN` + chunked `UNLINK`
  * so manual cache refreshes never block Redis with `KEYS *` or accept wildcard prefixes.
  */
-export async function deleteRedisKeysByPrefix(redis: Redis, prefix: string): Promise<number> {
+export async function clearRedisNamespace(
+  redis: Redis,
+  { prefix, generationKey }: Pick<RedisNamespaceSpec, "prefix" | "generationKey">,
+): Promise<number> {
   assertLiteralPrefix(prefix);
+  // Readers must stop accepting old values before SCAN starts, including on an empty namespace.
+  if (generationKey) await createRedisCacheGeneration(redis, generationKey).advanceFlush();
 
   let deleted = 0;
 
@@ -79,7 +100,7 @@ export interface RedisJsonCacheLoadResult<T> {
 
 export interface CreateRedisJsonCacheOptions<T> {
   redis: Redis;
-  /** Literal non-empty Redis key prefix without glob characters, e.g. `"dict:type:"`. */
+  /** Literal non-empty Redis key prefix without glob characters, e.g. `"{dict}:type:"`. */
   prefix: string;
   /** Default TTL in seconds for cached entries. */
   defaultTtlSeconds: number;
@@ -109,7 +130,7 @@ export interface RedisJsonCache<T> {
 
 /**
  * Namespaced JSON cache-aside helper over Redis with structural validation, corrupt-entry
- * self-healing, configurable fail-open read degradation, chunked `DEL`, and glob-safe `SCAN`+`UNLINK`.
+ * self-healing, optional generation checks, batched invalidation, and glob-safe `SCAN` + `UNLINK`.
  */
 export function createRedisJsonCache<T>(
   options: CreateRedisJsonCacheOptions<T>,
@@ -253,18 +274,12 @@ export function createRedisJsonCache<T>(
     return deleted;
   }
 
-  async function flushPrefix(): Promise<number> {
-    // Old entries are logically unreadable as soon as the flush advances, even during SCAN.
-    await guard?.advanceFlush();
-    return deleteRedisKeysByPrefix(redis, prefix);
-  }
-
   return {
     key,
     get,
     set,
     getOrLoad,
     invalidate,
-    flushPrefix,
+    flushPrefix: () => clearRedisNamespace(redis, options),
   };
 }

@@ -28,6 +28,7 @@ export const systemConfigItemSchema = z
     remark: z.string().nullable(),
     updatedBy: z.string().nullable(),
     updatedByName: z.string().nullable(),
+    updatedByArchived: z.boolean(),
     createdAt: z.string(),
     updatedAt: z.string(),
     ...systemConfigManagementFields,

@@ -14,6 +14,7 @@ export default {
   name: "File name",
   reference: "Linked record",
   uploader: "Uploaded by",
+  archivedUploader: "Archived",
   uploadedAt: "Uploaded at",
   uploadDatePattern: "MMM d, p",
   states: {

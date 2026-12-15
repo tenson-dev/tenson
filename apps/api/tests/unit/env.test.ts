@@ -36,6 +36,7 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.NODE_ENV).toBe("development");
     expect(parsed.S3_FORCE_PATH_STYLE).toBe(true);
     expect(parsed.trustedOrigins).toEqual(["http://localhost:3000"]);
+    expect(parsed.CORS_ALLOWED_ORIGINS).toEqual([]);
     expect(parsed.trustedProxies).toEqual(["10.0.0.1", "172.16.0.0/12"]);
     expect(parsed.captcha).toEqual({
       server: { provider: "cloudflare-turnstile", secretKey: "turnstile-secret" },
@@ -57,6 +58,35 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.SENTRY_ENVIRONMENT).toBeUndefined();
     expect(parsed.SENTRY_RELEASE).toBeUndefined();
     expect(parsed.SENTRY_TRACES_SAMPLE_RATE).toBe(0);
+  });
+
+  it("resolves all CAPTCHA modes without exposing private keys in public configuration", () => {
+    const hmacKey = "a".repeat(32);
+    expect(
+      parseApiEnv({ ...BASE_API_ENV, CAPTCHA_PROVIDER: "altcha", ALTCHA_HMAC_KEY: hmacKey })
+        .captcha,
+    ).toEqual({
+      server: { provider: "altcha", hmacKey },
+      publicConfig: { provider: "altcha", siteKey: null },
+    });
+    expect(
+      parseApiEnv({
+        ...BASE_API_ENV,
+        CAPTCHA_PROVIDER: "none",
+        TURNSTILE_SITE_KEY: "site-key",
+        TURNSTILE_SECRET_KEY: "unused-secret",
+      }).captcha,
+    ).toEqual({
+      server: null,
+      publicConfig: { provider: "none", siteKey: null },
+    });
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        CAPTCHA_PROVIDER: "turnstile",
+        TURNSTILE_SECRET_KEY: "secret-key",
+      }),
+    ).toThrow(/TURNSTILE_SITE_KEY/);
   });
 
   it("leaves Locale and Time Zone out of infrastructure environment profiles", () => {
@@ -85,6 +115,29 @@ describe("Profile-scoped startup environment validation", () => {
       "http://127.0.0.1:3000",
       "https://sso.example.com",
     ]);
+  });
+
+  it("accepts explicit HTTP(S) CORS origins independently of Cookie Session trust", () => {
+    const parsed = parseApiEnv({
+      ...BASE_API_ENV,
+      CORS_ALLOWED_ORIGINS: "https://APP.example.com:443/, http://localhost:4200",
+    });
+    expect(parsed.CORS_ALLOWED_ORIGINS).toEqual([
+      "https://app.example.com",
+      "http://localhost:4200",
+    ]);
+    expect(parsed.trustedOrigins).toEqual(["http://localhost:3000"]);
+    for (const origin of [
+      "*",
+      "https://*.example.com",
+      "https://example.com/path",
+      "file:///tmp",
+      "null",
+    ]) {
+      expect(() => parseApiEnv({ ...BASE_API_ENV, CORS_ALLOWED_ORIGINS: origin })).toThrow(
+        /CORS_ALLOWED_ORIGINS/,
+      );
+    }
   });
 
   it("rejects invalid APP_URL and additional origins", () => {
@@ -177,13 +230,13 @@ describe("Profile-scoped startup environment validation", () => {
     ).toThrow(/SYNC_EXPORT_MAX_ROWS/);
   });
 
-  it("rejects missing vars, invalid proxies, reserved altcha, production placeholders, and never echoes secrets", () => {
+  it("rejects missing vars, invalid proxies, missing ALTCHA key, production placeholders, and never echoes secrets", () => {
     expect(() => parseApiEnv({})).toThrow(/DATABASE_URL/);
     expect(() =>
       parseApiEnv({ ...BASE_API_ENV, TRUSTED_PROXIES: "127.0.0.1/33,not-a-cidr" }),
     ).toThrow(/TRUSTED_PROXIES/);
     expect(() => parseApiEnv({ ...BASE_API_ENV, CAPTCHA_PROVIDER: "altcha" })).toThrow(
-      /CAPTCHA_PROVIDER/,
+      /ALTCHA_HMAC_KEY/,
     );
     expect(() =>
       parseApiEnv({
@@ -244,6 +297,8 @@ describe("Profile-scoped startup environment validation", () => {
       SMTP_PORT: "",
     });
     expect(workerEnv.NODE_ENV).toBe("production");
+    expect(workerEnv.AUTH_SECRET).toBeUndefined();
+    expect(workerEnv.APP_URL).toBeUndefined();
     expect(workerEnv.MAIL_PROVIDER).toBe("none");
     expect(workerEnv.SMTP_PORT).toBe(587);
     expect(workerEnv.storage).toBeUndefined();
@@ -268,6 +323,36 @@ describe("Profile-scoped startup environment validation", () => {
     expect(() => parseApiEnv(blank)).toThrow(/FIELD_ENCRYPTION_KEY/);
     expect(() => parseApiEnv(blank)).toThrow(/S3_ENDPOINT/);
     expect(() => parseWorkerEnv({ ...blank, S3_BUCKET: "uploads" })).toThrow(/S3_ENDPOINT/);
+  });
+
+  it("only enables ClamAV for an explicit host and requires storage on scanning Workers", () => {
+    for (const parse of [parseApiEnv, parseWorkerEnv]) {
+      expect(parse({ ...BASE_API_ENV, CLAMAV_HOST: "" }).CLAMAV_HOST).toBeUndefined();
+      const env = parse({ ...BASE_API_ENV, CLAMAV_HOST: "clamd" });
+      expect(env.CLAMAV_HOST).toBe("clamd");
+      expect(env.CLAMAV_PORT).toBe(3310);
+      expect(() => parse({ ...BASE_API_ENV, CLAMAV_PORT: "65536" })).toThrow(/CLAMAV_PORT/);
+    }
+    expect(() =>
+      parseWorkerEnv({
+        DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+        REDIS_URL: BASE_API_ENV.REDIS_URL,
+        CLAMAV_HOST: "clamd",
+      }),
+    ).toThrow(/S3_ENDPOINT/);
+  });
+
+  it("keeps the public S3 signing endpoint optional on both API and Worker", () => {
+    for (const parse of [parseApiEnv, parseWorkerEnv]) {
+      const url = "https://files.example.com";
+      expect(parse({ ...BASE_API_ENV, S3_PUBLIC_ENDPOINT: url }).storage?.publicEndpoint).toBe(url);
+      expect(
+        parse({ ...BASE_API_ENV, S3_PUBLIC_ENDPOINT: "" }).storage?.publicEndpoint,
+      ).toBeUndefined();
+      expect(() => parse({ ...BASE_API_ENV, S3_PUBLIC_ENDPOINT: "invalid" })).toThrow(
+        /S3_PUBLIC_ENDPOINT/,
+      );
+    }
   });
 
   it("parses optional S3 storage and Field Crypto key ring on Worker env when provided", () => {
@@ -342,5 +427,64 @@ describe("Profile-scoped startup environment validation", () => {
         SEED_SUPER_ADMIN_PASSWORD: "x".repeat(129),
       }),
     ).toThrow(/SEED_SUPER_ADMIN_PASSWORD/);
+  });
+
+  it("resolves database pool capacity, timeouts, SSL options, and HTTP timeouts by process role", () => {
+    const apiEnv = parseApiEnv({
+      ...BASE_API_ENV,
+      API_HOST: "127.0.0.1",
+      HTTP_HEADERS_TIMEOUT_MS: "45000",
+      HTTP_KEEP_ALIVE_TIMEOUT_MS: "70000",
+      HTTP_REQUEST_TIMEOUT_MS: "90000",
+      DB_POOL_MAX: "25",
+      DB_POOL_MIN: "3",
+      DB_STATEMENT_TIMEOUT_MS: "15000",
+      DB_LOCK_TIMEOUT_MS: "5000",
+      DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: "30000",
+      DB_SSL_MODE: "verify-full",
+      DB_SSL_CA: "-----BEGIN CERTIFICATE-----\\nTEST\\n-----END CERTIFICATE-----",
+    });
+
+    expect(apiEnv.API_HOST).toBe("127.0.0.1");
+    expect(apiEnv.HTTP_HEADERS_TIMEOUT_MS).toBe(45_000);
+    expect(apiEnv.HTTP_KEEP_ALIVE_TIMEOUT_MS).toBe(70_000);
+    expect(apiEnv.HTTP_REQUEST_TIMEOUT_MS).toBe(90_000);
+    expect(apiEnv.dbPool).toMatchObject({
+      max: 25,
+      min: 3,
+      statement_timeout: 15_000,
+      lock_timeout: 5_000,
+      idle_in_transaction_session_timeout: 30_000,
+      ssl: {
+        rejectUnauthorized: true,
+        ca: "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----",
+      },
+    });
+
+    const workerEnv = parseWorkerEnv({
+      DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+      REDIS_URL: BASE_API_ENV.REDIS_URL,
+      DB_POOL_MAX: "25",
+      DB_WORKER_POOL_MAX: "8",
+      DB_SSL_MODE: "disable",
+    });
+    expect(workerEnv.dbPool.max).toBe(8);
+    expect(workerEnv.dbPool.ssl).toBe(false);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        DATABASE_URL: "postgresql://admin:pass@db.example.test:5432/app?sslmode=require",
+        DB_SSL_MODE: "disable",
+      }),
+    ).toThrow(/Conflicting database TLS configuration/i);
+
+    expect(() =>
+      parseWorkerEnv({
+        DATABASE_URL: "postgresql://admin:pass@db.example.test:5432/app?sslmode=disable",
+        REDIS_URL: BASE_API_ENV.REDIS_URL,
+        DB_SSL_MODE: "verify-full",
+      }),
+    ).toThrow(/Conflicting database TLS configuration/i);
   });
 });

@@ -1,4 +1,9 @@
 export default {
+  passwordReused: "最近使用したパスワードとは異なるものを指定してください。",
+  passwordChangeRequired:
+    "{action, select, stopImpersonation {パスワードの変更が必要です。先に代理ログインを終了してください。} other {続行する前にパスワードを変更してください。}}",
+  passwordChangedConcurrently: "パスワードが変更されました。もう一度お試しください。",
+
   recordOutsideDataScope: "対象のレコードはデータ範囲外です。",
   recordDepartmentRequired: "レコードを作成するには部門への所属が必要です。",
   recordValueExists: "値「{value}」はすでに存在します。",
@@ -63,6 +68,7 @@ export default {
     "他のユーザーに本人のみのデータ範囲を設定・管理するには、部門レベルの権限が必要です。",
   scopePermissions: "自身が持っていない権限は付与できません。対象: {permissions}",
   superAdminRoleProtected: "組み込みのスーパー管理者ロールは編集、無効化、削除できません。",
+  lastSuperAdmin: "有効なスーパー管理者が少なくとも 1 人必要です。",
   superAdminImpersonation: "スーパー管理者として代理ログインすることはできません。",
   superAdminUserProtected: "スーパー管理者を編集、無効化、削除できるのはスーパー管理者だけです。",
   userOutsideDataScope: "対象ユーザーは操作可能なデータ範囲外です。",
@@ -128,6 +134,10 @@ export default {
   deleteRootDepartment: "ルート部門を削除することはできません。",
   departmentHasChildren: "この部門を削除する前に、子部門を削除するか移動してください。",
   departmentHasUsers: "この部門を削除する前に、所属ユーザーを別の部門に割り当ててください。",
+  departmentHasArchivedUsers:
+    "この部門はアーカイブ済みユーザーから参照されているため削除できません。",
+  departmentHasFiles: "この部門は保存済みファイルから参照されているため削除できません。",
+  departmentHasRecords: "この部門は業務レコードから参照されているため削除できません。",
   revokeCurrentSession: "現在使用しているセッションを強制終了することはできません。",
   revokeSelf: "自分自身を強制ログアウトすることはできません。",
   revokeUserWithCurrentSession:
@@ -159,6 +169,12 @@ export default {
   exportDepartmentRequired: "エクスポートジョブを開始するには部門への所属が必要です。",
   exportTypeUnsupported: "エクスポートの種類「{type}」はサポートされていません。",
   exportJobNotFound: "エクスポートジョブが見つかりません。",
+  sseConnectionLimit:
+    "リアルタイム通知の同時接続数が上限に達しています。不要なタブを閉じて再試行してください。",
+  importJobNotFound: "インポートジョブが見つかりません。",
+  importJobOwnerOnly: "このインポートジョブの状態を確認できるのは開始したユーザーのみです。",
+  importStorageUnavailable:
+    "オブジェクトストレージが設定されていないため、非同期インポートを登録できません。",
   exportJobOwnerOnly:
     "このファイルを表示またはダウンロードできるのは、エクスポートを開始したユーザーだけです。",
   exportJobInProgress: "エクスポートを作成中です。しばらくしてから再試行してください。",
@@ -189,6 +205,8 @@ export default {
   fileOutsideDataScope: "このファイルはダウンロード可能なデータ範囲外です。",
   temporaryDownloadOwnerOnly:
     "一時保存した添付ファイルをダウンロードできるのはアップロードしたユーザーだけです。",
+  uploadScanPending: "ファイルの安全性を確認しています。しばらくしてからもう一度お試しください。",
+  uploadQuarantined: "安全性の確認に失敗したため、ファイルを隔離しました。",
   fileUploadUnconfirmed: "ダウンロードする前にアップロードを確認してください。",
   fileExpired: "ファイルの有効期限が切れているか、削除済みです。",
   importConflict:

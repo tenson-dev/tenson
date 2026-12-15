@@ -1,5 +1,6 @@
 import type { EntityTranslationLocale } from "@workspace/shared/i18n";
-import { bigint, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { bigint, check, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const sysTranslations = pgTable(
   "sys_translations",
@@ -18,5 +19,7 @@ export const sysTranslations = pgTable(
       table.entityId,
       table.locale,
     ),
+    check("sys_translations_non_default_locale_chk", sql`${table.locale} <> 'zh-CN'`),
+    check("sys_translations_non_empty_json_chk", sql`${table.translations} <> '{}'::jsonb`),
   ],
 );

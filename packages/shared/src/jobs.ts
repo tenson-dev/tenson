@@ -38,6 +38,15 @@ export const JOB_LOG_STATUS_VALUES = [
 
 export type JobLogStatus = (typeof JOB_LOG_STATUS_VALUES)[number];
 
+export const EXPORT_CLEANUP_BUILTIN_KEY = "cleanup-expired-exports" as const;
+
+export const BUILTIN_EXPORT_CLEANUP_JOB = {
+  name: "清理过期导出与临时文件",
+  jobGroup: "system",
+  handlerKey: EXPORT_CLEANUP_BUILTIN_KEY,
+  builtinKey: EXPORT_CLEANUP_BUILTIN_KEY,
+} as const;
+
 export const BUILTIN_AUTH_RECORDS_CLEANUP_JOB = {
   name: "清理过期认证记录",
   jobGroup: "system",

@@ -12,6 +12,7 @@ import {
   DataTableFacetedFilter,
   type DataTableColumnDefList,
 } from "@workspace/ui/blocks/data-table";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -213,8 +214,13 @@ function FilesPage() {
       enableSorting: false,
       size: 96,
       cell: ({ row }) => (
-        <div className="truncate" title={row.original.uploaderName}>
-          {row.original.uploaderName}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="truncate" title={row.original.uploaderName}>
+            {row.original.uploaderName}
+          </span>
+          {row.original.uploaderArchived ? (
+            <DictBadge variant="secondary">{t("archivedUploader")}</DictBadge>
+          ) : null}
         </div>
       ),
     },

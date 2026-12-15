@@ -142,6 +142,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         publicationNumber: schema.sysNotices.publicationNumber,
         publishedAt: schema.sysNotices.publishedAt,
         publishedByName: schema.sysUsers.name,
+        publishedByArchived: sql<boolean>`${schema.sysUsers.deletedAt} IS NOT NULL`,
         readAt: schema.sysNoticeReads.readAt,
       })
       .from(schema.sysNotices)
@@ -157,6 +158,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       publicationNumber: row.publicationNumber,
       publishedAt: row.publishedAt?.toISOString() ?? null,
       publishedByName: row.publishedByName,
+      publishedByArchived: Boolean(row.publishedByArchived),
       isRead: row.readAt !== null,
       readAt: row.readAt?.toISOString() ?? null,
     };
@@ -183,26 +185,36 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         .flatMap((row) => [row.createdBy, row.publishedBy, row.revokedBy])
         .filter((id) => id !== null),
     );
-    if (!ids.size) return new Map<string, string>();
+    if (!ids.size) return new Map<string, { name: string; archived: boolean }>();
     const users = await db
-      .select({ id: schema.sysUsers.id, name: schema.sysUsers.name })
+      .select({
+        id: schema.sysUsers.id,
+        name: schema.sysUsers.name,
+        archived: sql<boolean>`${schema.sysUsers.deletedAt} IS NOT NULL`,
+      })
       .from(schema.sysUsers)
       .where(inArray(schema.sysUsers.id, [...ids]));
-    return new Map(users.map(({ id, name }) => [id, name]));
+    return new Map(
+      users.map(({ id, name, archived }) => [id, { name, archived: Boolean(archived) }]),
+    );
   }
 
   function toNoticeItem(
     row: schema.NoticeRow,
-    names: ReadonlyMap<string, string>,
+    usersById: ReadonlyMap<string, { name: string; archived: boolean }>,
     readCount: number | null,
   ): NoticeItemDto {
-    const nameOf = (id: string | null) => (id ? (names.get(id) ?? null) : null);
+    const nameOf = (id: string | null) => (id ? (usersById.get(id)?.name ?? null) : null);
+    const archivedOf = (id: string | null) => (id ? (usersById.get(id)?.archived ?? false) : false);
     return {
       ...noticeMetadata(row),
       content: row.content,
       createdByName: nameOf(row.createdBy),
+      createdByArchived: archivedOf(row.createdBy),
       publishedByName: nameOf(row.publishedBy),
+      publishedByArchived: archivedOf(row.publishedBy),
       revokedByName: nameOf(row.revokedBy),
+      revokedByArchived: archivedOf(row.revokedBy),
       readCount: row.status === NOTICE_STATUSES.PUBLISHED ? readCount : null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -286,6 +298,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
               userId: schema.sysNoticeReads.userId,
               username: schema.sysUsers.username,
               name: schema.sysUsers.name,
+              deletedAt: schema.sysUsers.deletedAt,
               readAt: schema.sysNoticeReads.readAt,
             })
             .from(schema.sysNoticeReads)
@@ -304,7 +317,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
             publicationNumber: notice.publicationNumber,
             readCount: notice.readCount,
             scopeLimited: scope !== undefined,
-            items: readers.map((reader) => ({ ...reader, readAt: reader.readAt.toISOString() })),
+            items: readers.map(({ deletedAt, readAt, ...reader }) => ({
+              ...reader,
+              userArchived: deletedAt !== null,
+              readAt: readAt.toISOString(),
+            })),
             total,
             page: input.page,
             pageSize: input.pageSize,

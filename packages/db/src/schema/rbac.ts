@@ -1,7 +1,9 @@
 import { DATA_SCOPE_VALUES, PERMISSION_TYPE_VALUES } from "@workspace/shared";
+import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   bigint,
+  check,
   index,
   integer,
   pgEnum,
@@ -17,17 +19,21 @@ import { sysDepartments } from "./departments";
 export const dataScopeEnum = pgEnum("data_scope_enum", DATA_SCOPE_VALUES);
 export const permissionTypeEnum = pgEnum("permission_type_enum", PERMISSION_TYPE_VALUES);
 
-export const sysRoles = pgTable("sys_roles", {
-  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
-  code: text("code").notNull().unique(),
-  name: text("name").notNull(),
-  dataScope: dataScopeEnum("data_scope").notNull().default("SELF"),
-  status: text("status", { enum: ["active", "disabled"] })
-    .notNull()
-    .default("active"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const sysRoles = pgTable(
+  "sys_roles",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    code: text("code").notNull().unique(),
+    name: text("name").notNull(),
+    dataScope: dataScopeEnum("data_scope").notNull().default("SELF"),
+    status: text("status", { enum: ["active", "disabled"] })
+      .notNull()
+      .default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("sys_roles_status_chk", sql`${table.status} IN ('active', 'disabled')`)],
+);
 
 export const sysPermissions = pgTable(
   "sys_permissions",

@@ -59,7 +59,7 @@ server {
 
 Both builds use `node:24-alpine` and `turbo prune --docker`.
 
-- `docker/api.Dockerfile` builds `@workspace/shared`, `@workspace/db` and `apps/api`. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/api/health`.
+- `docker/api.Dockerfile` builds `@workspace/shared`, `@workspace/db` and `apps/api`. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/readyz`.
 - `docker/admin.Dockerfile` builds `apps/admin` with `@workspace/shared`, `@workspace/api-client` and `@workspace/ui` for SSR and the browser. The image excludes hidden `.map` files. A non-root user runs `apps/admin/server.mjs` with `/healthz` and graceful `SIGTERM` handling.
 
 ### Pre-release migrations
@@ -73,7 +73,11 @@ Both builds use `node:24-alpine` and `turbo prune --docker`.
 Use the Compose migration service.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+# Fresh deployment or single-phase release (default DB_MIGRATION_PHASE=all)
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+
+# Existing 0024 -> 0029 zero-downtime rolling upgrade (run expand first, roll out, then contract)
+DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 With your own orchestrator, override the API image command.
@@ -104,42 +108,119 @@ SMTP_SECURE=false
 
 Start the API and request a reset on the sign-in page with the administrator's existing email address. Open the link in the [Mailpit inbox](http://127.0.0.1:8025) and set a new password.
 
+### Upgrading from `0024` to `0029` (zero-downtime expand/contract rollout)
+
+Migrations `0025` through `0029` follow a standard **Expand / Contract online rollout** to introduce **User** soft-delete archival (`sys_users.deleted_at`), concurrent FK/composite/active-unique indexes, unified `text` IP columns (zero permanent compatibility operators and zero table rewrites with unchanged `pg_relation_filenode` across all three tables), non-blocking `CREATE OR REPLACE TRIGGER` write-time IP validation, short-attempt `SET LOCAL lock_timeout` DDL retries, and the `sys_export_biz_types` foreign-key registry:
+
+1. **Read-only pre-checks → Expand phase (`DB_MIGRATION_PHASE=expand`, applies `0025 → 0028`)**: While pre-0025 API replicas remain live, `sys_audit_logs.ip` stays `inet` (keeping legacy `host(ip)` keyword searches uninterrupted), `sys_login_logs.ip` / `sys_sessions.ip_address` stay `text` without rewrites (keeping legacy `ILIKE` and **Session** lookups uninterrupted), and legacy `sys_users_{username,email}_unique` constraints remain intact until Contract. `validate_inet_ip_text` accepts standard PostgreSQL `inet` and RFC 4007 zoned IPv6 (`fe80::1%eth0`, `fe80::1%eth0:1`), while `sys_sessions_block_archived_user_trg` and `sys_users_protect_archived_delete_trg` block issuing **Sessions** for or hard-deleting archived **Users** at the database layer.
+2. **Roll out new API and Worker replicas**: New API replicas canonicalize IPv6 addresses to RFC 5952 form and normalize full host masks (`/32`, `/128`) in **Audit Log** searches so results remain identical across `0028` (`inet`) and `0029` (`text`). Archiving a **User** sets both `deleted_at` and `banned = true`, keeping mixed-version archival safe while archived username/email reuse unlocks automatically in Contract once legacy replicas exit.
+3. **Contract phase (`DB_MIGRATION_PHASE=contract`, applies `0029`)**: Run after all legacy replicas exit to retire legacy `sys_users_{username,email}_unique` constraints (enabling archived username/email reuse) and unify `sys_audit_logs.ip` to `text` via a zero-rewrite online column swap (add `ip_text`, sync trigger, committed 5,000-row batched backfill, and sub-millisecond metadata column swap preserving `pg_relation_filenode` without blocking reads/writes). Fresh databases run `0000 → 0029` in a single default `migrate` command.
+
+```bash
+# 1. Expand (stops at 0028 while legacy replicas remain live)
+DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+# 2. Roll out new API / Admin / Caddy replicas and wait for legacy replicas to drain
+pnpm prod:up
+# 3. Contract (online batched 0029 unifying sys_audit_logs.ip to text)
+DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+```
+
+Verify these pre-upgrade prerequisites before running `migrate` (the migrator never silently mutates or nullifies business data and aborts on violations):
+
+- No case-insensitive duplicate `sys_users.username` or `sys_users.email`, and no duplicate `sys_departments.path`.
+- `sys_audit_logs.ip`, `sys_login_logs.ip`, and `sys_sessions.ip_address` are unified to `text` after `0029` with all historical values preserved intact; `validate_inet_ip_text` triggers enforce PostgreSQL `inet` or RFC 4007 IPv6 zone syntax (`22P02` on invalid input) across all three tables.
+- No pre-existing same-name index with a conflicting definition (table, access method such as `HASH` vs `btree`, uniqueness, key expression, or `WHERE` predicate); the migrator aborts without recording the migration and preserves legacy constraints.
+- `sys_translations` contains neither default **Locale** (`zh-CN`) rows nor empty `'{}'::jsonb` translation objects (`sys_translations_non_default_locale_chk` and `sys_translations_non_empty_json_chk` reject violating legacy rows without auto-deleting them).
+- Every `sys_export_jobs.biz_type` references a registered export type (`'users'` is seeded automatically; for custom ADR-0013 export modules, pass any non-blank NUL-free codes losslessly via a JSON string array `DB_MIGRATION_EXPORT_BIZ_TYPES='["projects","sales,west","salesReports","sales.v2"]'`, `\,`-escaped CSV, or repeatable `--export-biz-type <code...>` CLI flags on upgrade and retries so the migrator registers them in `sys_export_biz_types` before adding the `NOT VALID` FK constraint while still rejecting unregistered values).
+
 ## Production Compose and HTTPS
 
-Use `docker-compose.yml` and `docker-compose.prod.yml` at the repository root for the Admin stack.
+Production commands read `.env.production` and `docker-compose.prod.yml`. Copy `.env.production.example` and supply dedicated secrets, a private S3 endpoint, and the Admin HTTPS domain. The default project `tanstack-admin-prod` gives a new production deployment its own PostgreSQL and Redis volumes. When upgrading an existing deployment, set `COMPOSE_PROJECT_NAME` to its current production project name so migrations use the existing volumes.
 
-1. **Network.** Production omits `docker-compose.override.yml`. PostgreSQL 17, Redis 7 and RustFS stay on the internal Docker network.
-2. **Reverse proxy.** Caddy listens on ports `80` and `443` and issues a certificate for `APP_DOMAIN=admin.example.com`. `/api/events/stream*` disables buffering with `flush_interval -1` for SSE. `/api/*`, `/doc` and `/reference*` go to `api:3001` with health check `/api/health`. Other paths go to `admin:3000` with `/healthz`.
-3. **Configuration.** Supply `AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `APP_URL`, `APP_DOMAIN` and the PostgreSQL and Redis passwords via `.env` or a secret manager. Use independent production keys. Configure `FIELD_ENCRYPTION_KEY_VERSION` and `FIELD_ENCRYPTION_LEGACY_KEYS` during key rotation. `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` are optional.
+- Point `APP_DOMAIN` at Caddy and set `APP_URL` to the same public HTTPS origin. Only Caddy publishes ports 80 and 443. Caddy replaces client forwarding headers and Admin validates the public origin and single client IP before passing them to SSR. Enable `ADMIN_TRUST_PROXY=true` only on a listener reachable by trusted proxies.
+- Use external S3 by default. To run bundled RustFS, set `COMPOSE_PROFILES=rustfs` and `S3_ENDPOINT=http://rustfs:9000`. Set `S3_PUBLIC_ENDPOINT` to a separate HTTPS hostname and point both hostnames at Caddy. Caddy serves the dedicated object storage site and preserves the signed Host, path and query. The initializer configures bucket CORS for `APP_URL`.
+- Both `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are required. Use URL-safe random passwords for the generated connection URLs. For other characters supply percent-encoded credentials in `DATABASE_URL` and `REDIS_URL`. API and Worker share PostgreSQL, Redis, S3 and encryption settings. Compose defaults to `ENABLE_EMBEDDED_WORKERS=false`.
+- `/livez` checks that the process responds. Use `/readyz` to admit traffic. It checks PostgreSQL, Redis, bucket access, and drain state. Both endpoints are rate-limited and dependency failures report sanitized status and latency. The S3 credential needs permission to call `HeadBucket`.
 
 Caddy proxies same-origin authentication. Set `APP_URL` to the public HTTPS address for the `__Host-sid` cookie. `TRUSTED_ORIGINS` accepts additional comma-separated origins. Set `TRUSTED_PROXIES` for the proxy network. For Turnstile, configure `CAPTCHA_PROVIDER=turnstile`, `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY` in the API container. Admin reads the site key from `GET /api/auth-config`.
 
+For self-hosted ALTCHA, set `CAPTCHA_PROVIDER=altcha` and a separate high-entropy `ALTCHA_HMAC_KEY` of at least 32 characters.
+
+Standalone Workers always consume the mail queue. Job alerts require neither `AUTH_SECRET` nor `APP_URL`. For email recovery, configure every consumer with the same `AUTH_SECRET` and public `APP_URL` as the API. A Worker missing either setting marks any password reset delivery it receives as failed. Shutdown waits for Scheduled Jobs to finish before stopping the mail Worker so final alerts can enter the queue.
+
+For a separate browser client, set `CORS_ALLOWED_ORIGINS=https://client.example.com`. Separate origins with commas and include only the scheme, host and optional port. Object storage has its own CORS policy.
+
+When upgrading to tagged Redis keys, pause producers, drain the old queues and finish in-flight requests before switching the API and workers together. The new prefixes do not read old jobs, idempotency records or rate limits.
+
 Set the global Locale and Time Zone under **System settings → Basic settings**. `APP_DEFAULT_LOCALE` and `APP_DEFAULT_TIMEZONE` have been removed. An empty database starts with `zh-CN` and `Asia/Shanghai`. Changes apply immediately to [preference resolution](/en-US/docs/auth-and-sessions#preferences), background tasks and alerts. Cron uses UTC.
 
-Validate the configuration, migrate and start the stack.
+Validate the configuration, migrate and start the stack (for existing `0024` rolling upgrades, pass `DB_MIGRATION_PHASE=expand` before rollout and run `DB_MIGRATION_PHASE=contract` once legacy replicas exit).
 
 ```bash
 pnpm prod:config
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+# Fresh DB: applies 0000 -> 0029; existing 0024 rolling upgrade: prepend DB_MIGRATION_PHASE=expand
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 pnpm prod:up
+# Existing 0024 rolling upgrade (after all legacy replicas exit):
+# DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### Graceful shutdown
 
 On `SIGTERM` or `SIGINT`, the API drains in order. Compose sets `stop_grace_period: 35s`.
 
-1. Return `503` and `status: "draining"` at `/api/health`. Wait `SHUTDOWN_DRAIN_DELAY_MS` (production default `2000ms`) for the proxy to remove traffic.
+1. Return `503` and `status: "draining"` at `/readyz`. Wait `SHUTDOWN_DRAIN_DELAY_MS` (production default `2000ms`) for the proxy to remove traffic.
 2. Stop accepting connections, broadcast `server.shutdown` and close SSE streams. Admin reconnects silently.
 3. Wait for active Export Jobs and Scheduled Jobs to persist their results.
 4. Flush OpenTelemetry, Sentry and Pino buffers.
 5. Close Redis and PostgreSQL in order and exit with code `0`. If `SHUTDOWN_TIMEOUT_MS` elapses, the watchdog logs the current phase and forces termination.
 
+On the same signals, Admin immediately returns 503 at `/healthz` and for new page requests while allowing in-flight SSR to finish. It closes the listener after the configured drain delay. Set `SHUTDOWN_GRACE_PERIOD` above `SHUTDOWN_TIMEOUT_MS`.
+
 ### PgBouncer and horizontal scaling
 
 When multiple API or Worker replicas put pressure on PostgreSQL connections, use PgBouncer. Drizzle applies Data Scope through stateless SQL filters without `SET LOCAL`. Department tree updates use transaction-level `pg_advisory_xact_lock`, so application traffic can use transaction pooling.
 
-- **Migrations** require a direct connection to the PostgreSQL primary because `pg_advisory_lock` is session-scoped.
-- Suggested settings are `pool_mode = transaction`, `max_client_conn = 1000`, `default_pool_size = 25` and `ignore_startup_parameters = extra_float_digits`. Limit the API pool per replica based on concurrency.
+- **Migrations** require a direct connection to the PostgreSQL primary because `pg_try_advisory_lock` is session-scoped. Non-blocking polling with `DB_MIGRATION_LOCK_TIMEOUT_MS` and `DB_MIGRATION_STATEMENT_TIMEOUT_MS` avoids deadlocks against `CREATE INDEX CONCURRENTLY`.
+- Suggested settings are `pool_mode = transaction`, `max_client_conn = 1000`, `default_pool_size = 25` and `ignore_startup_parameters = extra_float_digits`. Tune per-replica pool limits, timeouts, and managed TLS via `DB_POOL_MAX`, `DB_WORKER_POOL_MAX`, `DB_STATEMENT_TIMEOUT_MS`, `DB_LOCK_TIMEOUT_MS`, `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`, and `DB_SSL_MODE`.
+
+## Backup and recovery drill
+
+Install the PostgreSQL client tools, `redis-cli`, `redis-check-rdb`, `rclone`, and `shasum`. The backup captures one PostgreSQL database, one Redis server's RDB snapshot, and current S3 objects with metadata. For a consistent recovery point, quiesce all writers, drain Workers, and record the backup time. Retain the matching field encryption and blind-index keys in the secret manager. Store bucket policies, CORS, versioning and encryption settings with infrastructure configuration. [PostgreSQL pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
+
+1. Set libpq connection variables such as `PGHOST`, `PGUSER` and `PGDATABASE`. Connect to Redis with `REDIS_HOST` and `REDISCLI_AUTH`. For TLS supply `REDIS_CA_FILE`. Configure private rclone remotes for the source and separate backup storage, then set `S3_SOURCE` and `S3_BACKUP_ROOT` to their `remote:bucket` paths. [rclone copy](https://rclone.org/commands/rclone_copy/)
+2. Run `ops/backup.sh /srv/private-backups/tanstack-admin/2026-12-15` with a fresh directory. Retain the directory containing `SHA256SUMS` alongside the corresponding S3 backup prefix.
+3. Create an empty PostgreSQL database and a private recovery bucket and select a new Redis data directory. Point the database variables and `S3_RESTORE_TARGET` at those recovery targets, then run `ops/restore.sh /srv/private-backups/tanstack-admin/2026-12-15 /srv/redis-recovery`. The script checks the backup and recovery bucket against the SHA-256 recorded for each object at backup time, and restores PostgreSQL in a single transaction. [rclone check](https://rclone.org/commands/rclone_checksum/)
+4. Start isolated Redis from `dump.rdb` with `appendonly no`. For an AOF deployment run `redis-cli CONFIG SET appendonly yes`, then wait for `INFO persistence` to report `aof_enabled:1`, `aof_rewrite_in_progress:0` and `aof_last_bgrewrite_status:ok`. Restart with `appendonly yes` and verify the data. [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
+5. Start API and Worker against the recovered stores. Check `/readyz`, sign-in, existing File downloads, queues, and node heartbeats. Record the recovery point and elapsed time before switching all three stores together.
+
+## Kubernetes and Helm reference
+
+`ops/helm/tanstack-admin` defines separate API, Admin and Worker Deployments, internal Services, NetworkPolicies and optional HTTPS Ingress. Create the target namespace and provision PostgreSQL, Redis and S3. Create the `tanstack-admin-runtime` Secret with `DATABASE_URL`, `REDIS_URL`, `AUTH_SECRET`, encryption and blind-index keys, and `S3_*` settings. Add `METRICS_TOKEN` to enable scraping. Set image tags, public origin, TLS Secret, and proxy and monitoring namespaces in your values file. Configure Ingress to replace forwarded headers with a single client IP and the canonical origin, disable SSE response buffering, and keep proxy timeouts above the SSE heartbeat interval. Set `apiTrustedProxies` to the actual Ingress and Admin network ranges. [Kubernetes probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+
+```bash
+chart=ops/helm/tanstack-admin
+helm lint "$chart" -f values.production.yaml
+migration_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+  --set databaseJob.operation=migrate --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job"
+```
+
+For a first install, create the `tanstack-admin-seed` Secret in the target namespace with `SEED_SUPER_ADMIN_PASSWORD`. Run the Seed Job after migration to initialize the root Department, the Permission catalog, and the first Super Admin. Deployments with seeded data can proceed to the upgrade command.
+
+```bash
+seed_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+  --set databaseJob.operation=seed --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
+```
+
+```bash
+helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yaml
+```
+
+Wait for the migration Job to succeed before running the upgrade command. For rolling upgrades select the applicable Expand or Contract phase. API probes use `/livez` and `/readyz`. Admin uses `/livez` and `/healthz`. Monitor Workers through their Redis heartbeats. Set termination grace above the shutdown timeout and the shutdown timeout above the drain delay. [Helm template](https://helm.sh/docs/helm/helm_template/)
 
 ## GitHub Actions CI/CD
 

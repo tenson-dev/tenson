@@ -10,7 +10,7 @@
 
 - **认证 HTTP 入口**：登录、登出及密码找回由 Hono OpenAPI 显式声明。Hono 处理可信来源、限流、CAPTCHA 和错误响应，认证路由经 `sessionGovernance` 校验凭证，以 PostgreSQL 为权威存储，签发、续期与撤销 **Session**，通过 `Set-Cookie` 传递会话 Cookie。API 以 `AUTH_SECRET` 派生凭证摘要，以 `APP_URL` 的协议决定 Cookie 名称和属性。
 - **OpenAPI 声明与挂载**：模块在 `route.ts` 顶层声明 `createRoute(...)` 契约并导出契约列表，在路由工厂内绑定中间件和处理函数。`src/app-routes.ts` 把每个模块的契约列表和工厂一同注册。静态导出遍历契约，在线 `/doc` 使用运行期注册结果，两者由集成测试验证一致。
-- **运行期资源归属**：`createAppWithRuntime` 返回 `close()`，HTTP 宿主与测试在关闭时调用它。`createBackgroundRuntime` 创建共享的缓存、文件存储与队列，并按 Export Job、Scheduled Job、SSE、对象存储的顺序关闭。
+- **运行期资源归属**：`createAppWithRuntime` 返回 `close()`，HTTP 宿主与测试在关闭时调用它。`createBackgroundRuntime` 创建共享的缓存、文件存储与队列，并按 Export Job、Scheduled Job、邮件队列、SSE、对象存储的顺序关闭。
 - **路由守卫与上下文**：所有受保护端点通过 `runtime.protect(...)` 统一声明 `permission`、`audit`、`rateTier` 与 `blockImpersonation`；在 Handler 内使用 `requireAuthContext(c)` 和 `requireAuthzContext(c)` 获取身份与权限快照，禁止使用 `c.get("auth")!` 非空断言。
 - **反越权与五级 Data Scope**：目标 **User** 的修改、停用、重置密码、**Impersonation** 与强退通过 `verifyTargetUserGovernable` 校验存在性、范围与权限。变更路径通过 `lock: true` 在事务内先锁定 **User**，同时获取组织路径、角色绑定与权威 **Authorization Snapshot**。**Role** 变更与分配统一走 `assertRoleGovernableByActor`。
 - **关键词查询** 用 `matchesKeyword` 按字面量匹配。多个表达式需要复用同一模式时，用 `toContainsLikePattern` 构造。

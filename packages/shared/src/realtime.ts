@@ -8,6 +8,8 @@ export const REALTIME_EVENT_TYPES = {
   NOTICE_PUBLISHED: "notice.published",
   NOTICE_REVOKED: "notice.revoked",
   EXPORT_COMPLETED: "export.completed",
+  IMPORT_PROGRESS: "import.progress",
+  IMPORT_COMPLETED: "import.completed",
   SERVER_SHUTDOWN: "server.shutdown",
 } as const;
 
@@ -19,6 +21,8 @@ export const REALTIME_EVENT_TYPE_VALUES = [
   REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
   REALTIME_EVENT_TYPES.NOTICE_REVOKED,
   REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
+  REALTIME_EVENT_TYPES.IMPORT_PROGRESS,
+  REALTIME_EVENT_TYPES.IMPORT_COMPLETED,
   REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
 ] as const;
 
@@ -110,6 +114,35 @@ export const exportCompletedPayloadSchema = z.object({
   completedAt: nonEmptyStringSchema,
 });
 
+export const importProgressPayloadSchema = z.object({
+  jobId: z.number().int().positive(),
+  module: nonEmptyStringSchema,
+  phase: z.enum(["validating", "committing"]),
+  processedRows: z.number().int().nonnegative(),
+  totalRows: z.number().int().nonnegative().nullable(),
+  errorCount: z.number().int().nonnegative(),
+  updatedAt: nonEmptyStringSchema,
+});
+
+export const importCompletedPayloadSchema = z.object({
+  jobId: z.number().int().positive(),
+  module: nonEmptyStringSchema,
+  status: z.enum(["completed", "validation_failed", "failed"]),
+  fileName: nonEmptyStringSchema,
+  totalRows: z.number().int().nonnegative(),
+  importedCount: z.number().int().nonnegative(),
+  createdCount: z.number().int().nonnegative(),
+  updatedCount: z.number().int().nonnegative(),
+  skippedCount: z.number().int().nonnegative(),
+  failedRowCount: z.number().int().nonnegative(),
+  errorCount: z.number().int().nonnegative(),
+  errorReportFileId: z.number().int().positive().nullable(),
+  errorReportFileName: z.string().nullable(),
+  errorReportUploadFailed: z.boolean(),
+  message: z.string().nullable(),
+  completedAt: nonEmptyStringSchema,
+});
+
 export const serverShutdownPayloadSchema = z.object({
   reason: nonEmptyStringSchema,
   retryAfterMs: z.number().int().min(0).optional(),
@@ -132,6 +165,14 @@ const commonRealtimeEventSchemas = [
   z.object({
     type: z.literal(REALTIME_EVENT_TYPES.EXPORT_COMPLETED),
     payload: exportCompletedPayloadSchema,
+  }),
+  z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.IMPORT_PROGRESS),
+    payload: importProgressPayloadSchema,
+  }),
+  z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.IMPORT_COMPLETED),
+    payload: importCompletedPayloadSchema,
   }),
   z.object({
     type: z.literal(REALTIME_EVENT_TYPES.SERVER_SHUTDOWN),
@@ -160,6 +201,8 @@ export type SessionRevokedPayload = z.infer<typeof sessionRevokedPayloadSchema>;
 export type NoticePublishedPayload = z.infer<typeof noticePublishedPayloadSchema>;
 export type NoticeRevokedPayload = z.infer<typeof noticeRevokedPayloadSchema>;
 export type ExportCompletedPayload = z.infer<typeof exportCompletedPayloadSchema>;
+export type ImportProgressPayload = z.infer<typeof importProgressPayloadSchema>;
+export type ImportCompletedPayload = z.infer<typeof importCompletedPayloadSchema>;
 export type ServerShutdownPayload = z.infer<typeof serverShutdownPayloadSchema>;
 export type RealtimeEvent = z.infer<typeof realtimeEventSchema>;
 export type RealtimeEnvelope = z.infer<typeof realtimeEnvelopeSchema>;

@@ -7,15 +7,13 @@ import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { formValidation, useAdminForm } from "../../components/admin-form";
+import { AuthCaptcha, captchaRequired } from "../../components/auth-captcha";
 import { AuthPageHeading } from "../../components/auth-page-heading";
-import { TurnstileWidget } from "../../components/turnstile-widget";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
-
-const BUILD_TIME_TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "").trim();
 
 interface LoginSearch {
   redirect?: string;
@@ -57,21 +55,14 @@ function LoginPage() {
   const t = useTranslations("auth");
   const locale = useLocale();
   const search = Route.useSearch();
-  const authConfig = Route.useLoaderData();
+  const { captcha } = Route.useLoaderData();
   const router = useRouter();
   const queryClient = useQueryClient();
   // Sign-in issues a new Session and does not use mutation idempotency keys.
   const loginAction = useApiAction(apiFetchClient);
 
-  const turnstileSiteKey =
-    authConfig.captcha.provider === "cloudflare-turnstile"
-      ? (authConfig.captcha.siteKey ?? BUILD_TIME_TURNSTILE_SITE_KEY)
-      : BUILD_TIME_TURNSTILE_SITE_KEY;
-
-  const loginSchema = useMemo(
-    () => createLoginSchema(Boolean(turnstileSiteKey)),
-    [turnstileSiteKey],
-  );
+  const requireCaptcha = captchaRequired(captcha);
+  const loginSchema = useMemo(() => createLoginSchema(requireCaptcha), [requireCaptcha]);
 
   const [captchaResetNonce, setCaptchaResetNonce] = useState(0);
   const [lastError, setLastError] = useState<{ locale: typeof locale; message: string } | null>(
@@ -104,7 +95,8 @@ function LoginPage() {
           networkError: t("signInNetwork"),
           notifyError: (message) => {
             setLastError({ locale, message });
-            if (turnstileSiteKey) {
+            if (requireCaptcha) {
+              form.setFieldValue("captchaToken", "");
               setCaptchaResetNonce((prev) => prev + 1);
             }
           },
@@ -164,15 +156,15 @@ function LoginPage() {
                   )}
                 </form.AppField>
 
-                {turnstileSiteKey ? (
+                {requireCaptcha ? (
                   <form.AppField name="captchaToken">
                     {(field) => (
                       <field.Control group>
                         {() => (
-                          <TurnstileWidget
+                          <AuthCaptcha
                             onTokenChange={field.handleChange}
                             resetNonce={captchaResetNonce}
-                            siteKey={turnstileSiteKey}
+                            captcha={captcha}
                           />
                         )}
                       </field.Control>

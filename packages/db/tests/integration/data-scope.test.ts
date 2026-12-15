@@ -1,17 +1,20 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
 import {
+  buildDataScopeFilter,
+  buildDeptSubtreeFilter,
   createDb,
   createDbPool,
   type Database,
-  buildDataScopeFilter,
   filterDeptIdsInDataScope,
+  type InvalidLtreePathEvent,
   isDeptInDataScope,
   isSubtreeInDataScope,
-  withDataScope,
   migrateDatabase,
   schema,
   seedRbacCore,
+  setInvalidLtreePathLogger,
+  withDataScope,
 } from "@workspace/db";
 import { type AuthzSnapshot, DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
 import { and, eq } from "drizzle-orm";
@@ -414,5 +417,71 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
         status: "active",
       }),
     ).rejects.toThrow();
+  });
+
+  it("fails closed and logs a warning without PostgreSQL errors when deptPath is malformed or exceeds PostgreSQL ltree label bounds", async () => {
+    const warnings: InvalidLtreePathEvent[] = [];
+    setInvalidLtreePathLogger((event) => warnings.push(event));
+    try {
+      const oversizedLabel = "1".repeat(1_001);
+      for (const badPath of [
+        "1..invalid",
+        "abc",
+        "1.2.",
+        "'; DROP TABLE sys_users; --",
+        oversizedLabel,
+        `1.${oversizedLabel}`,
+      ]) {
+        const malformed = makeSnapshot({
+          userId: "u_east",
+          deptId: east.id,
+          deptPath: badPath,
+          dataScopes: [
+            {
+              roleId: 99,
+              roleCode: "bad_subtree",
+              dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+              customDeptIds: [],
+            },
+          ],
+        });
+        expect(await queryVisibleUserIds(malformed)).toEqual([]);
+        expect(isSubtreeInDataScope(malformed, east.path)).toBe(false);
+        await expect(
+          filterDeptIdsInDataScope(db, malformed, [east.id, eastDev.id]),
+        ).resolves.toEqual(new Set());
+
+        const directRows = await db
+          .select({ id: schema.sysUsers.id })
+          .from(schema.sysUsers)
+          .where(buildDeptSubtreeFilter(schema.sysUsers.deptId, badPath));
+        expect(directRows).toEqual([]);
+      }
+      expect(warnings.some((event) => event.pathLength === 1_001)).toBe(true);
+      expect(warnings.some((event) => event.context === "buildDeptSubtreeFilter")).toBe(true);
+
+      // Missing (undefined) deptPath from an incomplete Authorization Snapshot must also fail closed without TypeError.
+      const missingDeptPath = makeSnapshot({
+        userId: "u_east",
+        deptId: east.id,
+        deptPath: undefined as unknown as string | null,
+        dataScopes: [
+          {
+            roleId: 100,
+            roleCode: "missing_dept_path",
+            dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+            customDeptIds: [],
+          },
+        ],
+      });
+      expect(await queryVisibleUserIds(missingDeptPath)).toEqual([]);
+      expect(isSubtreeInDataScope(missingDeptPath, east.path)).toBe(false);
+      await expect(
+        filterDeptIdsInDataScope(db, missingDeptPath, [east.id, eastDev.id]),
+      ).resolves.toEqual(new Set());
+      expect(warnings.some((event) => event.pathPreview === "undefined")).toBe(true);
+    } finally {
+      setInvalidLtreePathLogger();
+    }
   });
 });

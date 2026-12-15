@@ -7,15 +7,22 @@ An enterprise RBAC back-office platform providing hierarchical organization mana
 ### Identity & Access
 
 **User**:
-A back-office operator provisioned by an administrator and assigned to exactly one **Department**, identified by an immutable login `username` (登录用户名) and a mutable display `name` (姓名).
+A back-office operator provisioned by an administrator and assigned to exactly one **Department**, identified by an immutable login `username` (登录用户名) and a mutable display `name` (姓名). Deleting a **User** archives the record via `deletedAt` (revoking active **Sessions** and **Role** bindings while keeping historical foreign keys traceable) and frees the `username` and `email` for reuse among active **Users**.
 _Avoid_: Account, member, employee, staff
 
 **Session**:
 An active authenticated login instance of a **User** that can be inspected or immediately revoked.
 _Avoid_: Token, login state
 
+**Trusted Origin**:
+An HTTP(S) origin authorized to initiate credential requests and Cookie **Session** writes. The separate CORS allowlist controls which cross-origin clients can read API responses.
+_Avoid_: Trusted domain, CORS origin
+
+**Password History**:
+A bounded record of a **User**'s retired password hashes, consulted by the password reuse **System Setting** when changing credentials.
+
 **Super Admin**:
-A privileged **User** holding the reserved super-administrator **Role** who bypasses **Permission** and **Data Scope** restrictions and cannot be modified, disabled, or impersonated by non-super-admins.
+A privileged **User** holding the reserved super-administrator **Role** who bypasses **Permission** and **Data Scope** restrictions and cannot be modified, disabled, or impersonated by non-super-admins. At least one enabled **User** must retain the active **Super Admin** **Role**.
 _Avoid_: Root, admin, system user
 
 **Impersonation**:
@@ -93,7 +100,7 @@ The original content held in private storage, with its own identity, source and 
 _Avoid_: Attachment, download link
 
 **Standalone File**:
-A **File** uploaded through file management for reuse across records. Once confirmed, it stays in storage even after its last **Attachment Reference** is removed.
+A **File** uploaded through file management for reuse across records. Once released for use, it stays in storage even after its last **Attachment Reference** is removed.
 _Avoid_: Unlinked file, public file
 
 **Business Attachment**:
@@ -111,6 +118,14 @@ _Avoid_: File copy, upload
 **File Association Status**:
 A **File** in file management is linked if any **Attachment Reference** exists, even if the **User** cannot see it. It is unlinked when none exist.
 _Avoid_: File status, retention status
+
+**Pending Scan**:
+A confirmed **File** awaiting a scan verdict. It keeps the upload deadline and cannot be downloaded, previewed or linked to a record.
+_Avoid_: Unconfirmed, ready
+
+**Quarantined File**:
+A **File** that the scanner flagged. It stays inaccessible until cleanup removes the object.
+_Avoid_: Failed scan, pending scan
 
 **Pending Cleanup**:
 An internal retention stage for a deleted or expired **File** awaiting removal from storage. The **File** has already left file management.

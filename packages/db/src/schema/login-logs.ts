@@ -1,4 +1,5 @@
-import { bigint, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { bigint, check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
 
@@ -17,7 +18,10 @@ export const sysLoginLogs = pgTable(
   (table) => [
     index("sys_login_logs_created_at_idx").on(table.createdAt),
     index("sys_login_logs_username_idx").on(table.username),
+    index("sys_login_logs_username_created_at_idx").on(table.username, table.createdAt),
     index("sys_login_logs_user_id_idx").on(table.userId),
+    index("sys_login_logs_user_id_created_at_idx").on(table.userId, table.createdAt),
+    check("sys_login_logs_status_chk", sql`${table.status} IN ('success', 'failure')`),
   ],
 );
 

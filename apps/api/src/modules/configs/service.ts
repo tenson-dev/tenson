@@ -1,7 +1,7 @@
 import { type Database, schema, matchesKeyword } from "@workspace/db";
 import { REDACTED_VALUE } from "@workspace/shared";
 import { isSensitiveConfigKey, systemSettings } from "@workspace/shared/settings";
-import { and, asc, desc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -40,6 +40,7 @@ function toConfigManagementFields(row: Pick<schema.SystemConfigRow, "configKey" 
 function toConfigItem(
   row: schema.SystemConfigRow,
   updatedByName: string | null,
+  updatedByArchived: boolean,
 ): SystemConfigItemDto {
   return {
     id: row.id,
@@ -50,6 +51,7 @@ function toConfigItem(
     remark: row.remark,
     updatedBy: row.updatedBy,
     updatedByName,
+    updatedByArchived,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -86,16 +88,21 @@ export function createConfigService(db: Database, values: ConfigValues) {
 
   async function hydrateConfig(row: schema.SystemConfigRow): Promise<SystemConfigItemDto> {
     let updatedByName: string | null = null;
+    let updatedByArchived = false;
     if (row.updatedBy) {
       const [actor] = await db
-        .select({ name: schema.sysUsers.name })
+        .select({
+          name: schema.sysUsers.name,
+          archived: sql<boolean>`${schema.sysUsers.deletedAt} IS NOT NULL`,
+        })
         .from(schema.sysUsers)
         .where(eq(schema.sysUsers.id, row.updatedBy))
         .limit(1);
       updatedByName = actor?.name ?? null;
+      updatedByArchived = Boolean(actor?.archived);
     }
 
-    return toConfigItem(row, updatedByName);
+    return toConfigItem(row, updatedByName, updatedByArchived);
   }
 
   return {
@@ -120,6 +127,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
           .select({
             ...getTableColumns(schema.sysConfigs),
             updatedByName: schema.sysUsers.name,
+            updatedByArchived: sql<boolean>`${schema.sysUsers.deletedAt} IS NOT NULL`,
           })
           .from(schema.sysConfigs)
           .leftJoin(schema.sysUsers, eq(schema.sysConfigs.updatedBy, schema.sysUsers.id))
@@ -130,7 +138,9 @@ export function createConfigService(db: Database, values: ConfigValues) {
       ]);
 
       return {
-        items: rows.map((row) => toConfigItem(row, row.updatedByName)),
+        items: rows.map((row) =>
+          toConfigItem(row, row.updatedByName, Boolean(row.updatedByArchived)),
+        ),
         total,
         page: input.page,
         pageSize: input.pageSize,

@@ -1,4 +1,5 @@
-import { type ConnectionOptions, type JobsOptions, Queue, type Worker } from "bullmq";
+import { metrics } from "@opentelemetry/api";
+import { type ConnectionOptions, type Job, type JobsOptions, Queue, type Worker } from "bullmq";
 import type { Redis } from "ioredis";
 
 import { logger } from "./observability";
@@ -6,13 +7,16 @@ import { REDIS_KEY_PREFIXES } from "./redis-namespaces";
 
 /**
  * BullMQ prepends `${prefix}:` to every internal key, aligning cleanly with
- * `REDIS_KEY_PREFIXES.bull` (`"bull:"`) in the canonical Redis namespace registry.
+ * `REDIS_KEY_PREFIXES.bull` (`"{bull}:"`) in the canonical Redis namespace registry.
  */
 export const BULLMQ_KEY_PREFIX = REDIS_KEY_PREFIXES.bull.replace(/:$/, "");
 
 export const QUEUE_NAMES = {
   SCHEDULED_JOBS: "scheduled-jobs",
   EXPORT_JOBS: "export-jobs",
+  IMPORT_JOBS: "import-jobs",
+  FILE_SCANS: "file-scans",
+  MAIL: "mail",
 } as const;
 
 /**
@@ -167,6 +171,23 @@ export function wrapManagedWorker<TData>(
   worker: Worker<TData>,
   meta: { readonly logTag: string; readonly queueName: string },
 ): ManagedWorkerHandle<TData> {
+  const duration = metrics
+    .getMeter("tanstack-admin.worker")
+    .createHistogram("bullmq.job.duration", {
+      unit: "s",
+      description: "BullMQ Worker execution time per attempt",
+    });
+  function recordDuration(job: Job<TData> | undefined, outcome: string) {
+    if (job?.processedOn != null) {
+      duration.record(Math.max(0, Date.now() - job.processedOn) / 1_000, {
+        queue: meta.queueName,
+        outcome,
+      });
+    }
+  }
+  worker.on("completed", (job) => recordDuration(job, "completed"));
+  worker.on("failed", (job) => recordDuration(job, "failed"));
+
   worker.on("error", (error) => {
     logger.error(
       {

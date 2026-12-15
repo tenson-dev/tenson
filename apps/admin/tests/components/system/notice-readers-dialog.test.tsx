@@ -86,6 +86,7 @@ describe("Notice reader details", () => {
       userId: String(index),
       username: `reader-${index}`,
       name: `读者 ${index}`,
+      userArchived: false,
       readAt: "2026-01-02T20:12:13.000Z",
     }));
     openDialog((url) => {
@@ -131,5 +132,41 @@ describe("Notice reader details", () => {
     );
     await waitForDialog("此公告已重新发布。");
     expect(document.body.textContent).not.toContain("reader-");
+  });
+
+  it("distinguishes an archived reader from a recreated User sharing the same name and username", async () => {
+    openDialog(() => ({
+      publicationNumber: 2,
+      readCount: 2,
+      total: 2,
+      scopeLimited: false,
+      page: 1,
+      pageSize: 10,
+      items: [
+        {
+          userId: "archived-user-id",
+          username: "alice",
+          name: "Alice Chen",
+          userArchived: true,
+          readAt: "2026-01-02T20:12:13.000Z",
+        },
+        {
+          userId: "active-user-id",
+          username: "alice",
+          name: "Alice Chen",
+          userArchived: false,
+          readAt: "2026-01-03T08:00:00.000Z",
+        },
+      ],
+    }));
+
+    await waitForDialog("Alice Chen");
+    const rows = screen.getAllByRole("row");
+    const archivedRow = rows.find((row) => row.textContent?.includes("已归档"));
+    const activeRow = rows.find(
+      (row) => row.textContent?.includes("Alice Chen") && !row.textContent?.includes("已归档"),
+    );
+    expect(archivedRow).toBeDefined();
+    expect(activeRow).toBeDefined();
   });
 });

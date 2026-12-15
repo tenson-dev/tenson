@@ -10,12 +10,14 @@ import {
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
-import { createS3ObjectStorageClient } from "../modules/storage";
+import { startServerNodeHeartbeat } from "../modules/monitor/server/service";
+import { createClamAvScanner, createS3ObjectStorageClient } from "../modules/storage";
 import { createBackgroundRuntime } from "./background-runtime";
 import {
   type CloseableHttpServer,
   createBackingStores,
   installGracefulShutdown,
+  installProcessCrashHandlers,
 } from "./bootstrap";
 import { createMailNotificationAdapterFromEnv } from "./mail";
 import { configureLogger, logger, shutdownObservability } from "./observability";
@@ -24,6 +26,7 @@ export interface StartApiProcessOptions {
   readonly rawEnv?: NodeJS.ProcessEnv;
   readonly rateLimit?: ApiRateLimitConfig;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
+  readonly enableEmbeddedWorkers?: boolean;
   readonly enableExports?: boolean;
   readonly logPrefix?: string;
   readonly onReady?: (info: { port: number; url: string }) => void;
@@ -68,6 +71,7 @@ export async function startApiProcess(
   const stores = createBackingStores({
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
+    dbPool: env.dbPool,
     slowQueryThresholdMs: env.SLOW_SQL_THRESHOLD_MS,
   });
 
@@ -79,44 +83,87 @@ export async function startApiProcess(
     redis: stores.redis,
     authSecret: env.AUTH_SECRET,
     appUrl: env.APP_URL,
+    production: env.NODE_ENV === "production",
+    openapiPublic: env.OPENAPI_PUBLIC,
+    metrics: {
+      token: env.METRICS_TOKEN,
+      serviceName: env.OTEL_SERVICE_NAME,
+      otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+      otlpHeaders: env.OTEL_EXPORTER_OTLP_HEADERS,
+    },
     mail: createMailNotificationAdapterFromEnv(env),
     rateLimit: options.rateLimit,
     trustedOrigins: env.trustedOrigins,
+    corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
     captcha: env.captcha.server,
     captchaPublicConfig: env.captcha.publicConfig,
     fieldCryptoKeyRing: env.fieldCryptoKeyRing,
     syncExportMaxRows: env.SYNC_EXPORT_MAX_ROWS,
+    asyncImportThresholdBytes: env.ASYNC_IMPORT_THRESHOLD_BYTES,
+    sseLimits: {
+      maxConnectionsPerUser: env.SSE_MAX_CONNECTIONS_PER_USER,
+      maxGlobalConnections: env.SSE_MAX_GLOBAL_CONNECTIONS,
+    },
     objectStorage,
+    fileScanner: createClamAvScanner(env),
     ...(options.jobHandlerRegistry ? { jobHandlerRegistry: options.jobHandlerRegistry } : {}),
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
   });
 
-  await runtime.startWorkers(env, {
-    logPrefix: `${logPrefix}:jobs`,
-    enableExports: options.enableExports ?? true,
-  });
+  const enableEmbeddedWorkers = options.enableEmbeddedWorkers ?? env.ENABLE_EMBEDDED_WORKERS;
+  if (enableEmbeddedWorkers) {
+    await runtime.startWorkers(env, {
+      logPrefix: `${logPrefix}:jobs`,
+      enableExports: options.enableExports ?? true,
+    });
+  } else {
+    logger.info(
+      { scope: logPrefix },
+      `${logPrefix} Embedded BullMQ workers disabled (ENABLE_EMBEDDED_WORKERS=false); jobs will be consumed by standalone worker nodes`,
+    );
+  }
 
+  const heartbeat = startServerNodeHeartbeat(stores.redis, "api");
   const server = serve(
     {
       fetch: app.fetch,
+      hostname: env.API_HOST,
       port: env.API_PORT,
     },
     (info) => {
-      const url = `http://localhost:${info.port}`;
-      logger.info({ scope: logPrefix, port: info.port, url }, `api listening on ${url}`);
+      const host = env.API_HOST === "0.0.0.0" ? "localhost" : env.API_HOST;
+      const url = `http://${host}:${info.port}`;
+      logger.info(
+        { scope: logPrefix, host: env.API_HOST, port: info.port, url },
+        `api listening on ${url}`,
+      );
       options.onReady?.({ port: info.port, url });
     },
   );
+  if ("headersTimeout" in server) {
+    server.headersTimeout = env.HTTP_HEADERS_TIMEOUT_MS;
+    server.keepAliveTimeout = env.HTTP_KEEP_ALIVE_TIMEOUT_MS;
+    server.requestTimeout = env.HTTP_REQUEST_TIMEOUT_MS;
+  }
 
   const lifecycle = installGracefulShutdown({
-    markDraining,
+    markDraining: () => {
+      markDraining();
+      heartbeat.markDraining();
+    },
     drainDelayMs: env.SHUTDOWN_DRAIN_DELAY_MS,
     shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
     server,
     // Notify & drain active SSE HTTP streams so `server.close()` completes without closing Redis Pub/Sub early;
     // in-flight Export Jobs can still publish final `export.completed` events before `close()` runs.
     drainConnections: () => runtime.eventHub.drainStreams(),
-    closeRuntime: close,
+    closeRuntime: async () => {
+      try {
+        await close();
+      } finally {
+        await heartbeat.close();
+      }
+    },
     flushTelemetry: () => shutdownObservability(),
     closeStores: stores.close,
     logPrefix,
@@ -124,10 +171,21 @@ export async function startApiProcess(
     exit: options.exit,
   });
 
+  const crashHandlers = installProcessCrashHandlers({
+    logPrefix,
+    processTarget: options.signalTarget,
+    onFatal: () => {
+      void lifecycle.shutdown(1);
+    },
+  });
+
   return {
     server,
     shutdown: lifecycle.shutdown,
-    uninstall: lifecycle.uninstall,
+    uninstall() {
+      crashHandlers.uninstall();
+      lifecycle.uninstall();
+    },
   };
 }
 
@@ -148,12 +206,13 @@ export async function startWorkerProcess(
   const stores = createBackingStores({
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
+    dbPool: env.dbPool,
     slowQueryThresholdMs: env.SLOW_SQL_THRESHOLD_MS,
   });
 
   const objectStorage = env.storage ? createS3ObjectStorageClient(env.storage) : undefined;
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(env.fieldCryptoKeyRing, {
-    // When S3 is not configured on a Scheduled-Jobs-only Worker, Export Jobs are disabled so a dev ring is never used.
+    // Without S3, Export Jobs are disabled so the Worker never uses the development key ring.
     allowDevFallback: !env.storage,
   });
 
@@ -162,9 +221,13 @@ export async function startWorkerProcess(
     redis: stores.redis,
     fieldCryptoKeyRing,
     objectStorage,
+    fileScanner: createClamAvScanner(env),
+    authSecret: env.AUTH_SECRET,
+    appUrl: env.APP_URL,
   });
 
   await background.startWorkers(env, { logPrefix });
+  const heartbeat = startServerNodeHeartbeat(stores.redis, "worker");
   logger.info(
     { scope: logPrefix },
     `${logPrefix} Scheduled Jobs Worker ready and listening for jobs`,
@@ -172,7 +235,14 @@ export async function startWorkerProcess(
 
   const lifecycle = installGracefulShutdown({
     shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
-    closeRuntime: background.close,
+    markDraining: () => heartbeat.markDraining(),
+    closeRuntime: async () => {
+      try {
+        await background.close();
+      } finally {
+        await heartbeat.close();
+      }
+    },
     flushTelemetry: () => shutdownObservability(),
     closeStores: stores.close,
     logPrefix,
@@ -180,8 +250,19 @@ export async function startWorkerProcess(
     exit: options.exit,
   });
 
+  const crashHandlers = installProcessCrashHandlers({
+    logPrefix,
+    processTarget: options.signalTarget,
+    onFatal: () => {
+      void lifecycle.shutdown(1);
+    },
+  });
+
   return {
     shutdown: lifecycle.shutdown,
-    uninstall: lifecycle.uninstall,
+    uninstall() {
+      crashHandlers.uninstall();
+      lifecycle.uninstall();
+    },
   };
 }

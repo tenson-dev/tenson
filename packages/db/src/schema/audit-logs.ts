@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, index, inet, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
 
@@ -23,13 +23,18 @@ export const sysAuditLogs = pgTable(
     durationMs: integer("duration_ms").notNull(),
     statusCode: integer("status_code").notNull(),
     payload: jsonb("payload").$type<AuditLogPayload | null>(),
-    ip: inet("ip"),
+    ip: text("ip"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("sys_audit_logs_created_at_idx").on(table.createdAt),
     index("sys_audit_logs_user_id_idx").on(table.userId),
+    index("sys_audit_logs_user_id_created_at_idx").on(table.userId, table.createdAt),
     index("sys_audit_logs_action_idx").on(table.action),
+    index("sys_audit_logs_action_created_at_idx").on(table.action, table.createdAt),
+    index("sys_audit_logs_session_id_idx")
+      .on(table.sessionId)
+      .where(sql`${table.sessionId} IS NOT NULL`),
     index("sys_audit_logs_impersonated_by_idx")
       .on(table.impersonatedBy)
       .where(sql`${table.impersonatedBy} IS NOT NULL`),

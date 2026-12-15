@@ -10,6 +10,17 @@ import {
 } from "../../../src/lib/redis-namespaces";
 
 describe("redis-namespaces registry", () => {
+  it("keeps each batch in one Redis Cluster slot and its generation outside the clearable prefix", () => {
+    for (const namespace of REDIS_NAMESPACES) {
+      const tag = namespace.prefix.match(/\{([^{}]+)\}/)?.[1];
+      expect(tag, namespace.id).toBeTruthy();
+      if (["authz", "dict", "config"].includes(namespace.id)) {
+        expect(namespace.generationKey).toContain(`{${tag}}`);
+        expect(resolveRedisNamespaceForRawKey(namespace.generationKey!)).toBeNull();
+      }
+    }
+  });
+
   it("registers every namespace ID with a unique non-overlapping prefix", () => {
     expect(REDIS_NAMESPACES.map((spec) => spec.id).sort()).toEqual([...REDIS_NAMESPACE_IDS].sort());
     expect(Object.keys(REDIS_KEY_PREFIXES).sort()).toEqual([...REDIS_NAMESPACE_IDS].sort());
@@ -26,17 +37,17 @@ describe("redis-namespaces registry", () => {
   });
 
   it("resolves controlled raw keys and rejects bare prefixes or unknown namespaces", () => {
-    expect(resolveRedisNamespaceForRawKey("authz:user:u1")?.id).toBe("authz");
-    expect(resolveRedisNamespaceForRawKey("dict:type:sys_status")?.id).toBe("dict");
-    expect(resolveRedisNamespaceForRawKey("config:key:site.name")?.id).toBe("config");
-    expect(resolveRedisNamespaceForRawKey("rl:general:ip:127.0.0.1")?.id).toBe("rateLimit");
-    expect(resolveRedisNamespaceForRawKey("idemp:abc123")?.id).toBe("idempotency");
+    expect(resolveRedisNamespaceForRawKey("{authz}:user:u1")?.id).toBe("authz");
+    expect(resolveRedisNamespaceForRawKey("{dict}:type:sys_status")?.id).toBe("dict");
+    expect(resolveRedisNamespaceForRawKey("{config}:key:site.name")?.id).toBe("config");
+    expect(resolveRedisNamespaceForRawKey("{rl}:general:ip:127.0.0.1")?.id).toBe("rateLimit");
+    expect(resolveRedisNamespaceForRawKey("{idemp}:abc123")?.id).toBe("idempotency");
     expect(resolveRedisNamespaceForRawKey("ba:retired-session-cache")).toBeNull();
-    expect(resolveRedisNamespaceForRawKey("bull:scheduled-jobs:meta")?.id).toBe("bull");
+    expect(resolveRedisNamespaceForRawKey("{bull}:scheduled-jobs:meta")?.id).toBe("bull");
 
     expect(resolveRedisNamespaceForRawKey("ba:")).toBeNull();
-    expect(resolveRedisNamespaceForRawKey("bull:")).toBeNull();
-    expect(resolveRedisNamespaceForRawKey("authz:user:")).toBeNull();
+    expect(resolveRedisNamespaceForRawKey("{bull}:")).toBeNull();
+    expect(resolveRedisNamespaceForRawKey("{authz}:user:")).toBeNull();
     expect(resolveRedisNamespaceForRawKey("uncontrolled:secret")).toBeNull();
   });
 
@@ -50,7 +61,7 @@ describe("redis-namespaces registry", () => {
         state: "completed",
         body: JSON.stringify({ user: "alice", password: "Password123!" }),
       }),
-      "idemp:fp1",
+      "{idemp}:fp1",
     );
     expect(result.redacted).toBe(true);
     expect(result.preview).not.toContain("Password123!");
@@ -58,7 +69,7 @@ describe("redis-namespaces registry", () => {
 
     const nonJsonBody = idemp.redactPreview(
       JSON.stringify({ state: "completed", body: "plain-text-response" }),
-      "idemp:fp2",
+      "{idemp}:fp2",
     );
     expect(nonJsonBody.redacted).toBe(true);
     expect(nonJsonBody.preview).not.toContain("plain-text-response");
@@ -68,7 +79,7 @@ describe("redis-namespaces registry", () => {
     const config = getRedisNamespace("config")!;
     const secretConfig = config.redactPreview(
       JSON.stringify({ configKey: "smtp.api_secret", configValue: "top-secret-val" }),
-      "config:key:smtp.api_secret",
+      "{config}:key:smtp.api_secret",
     );
     expect(secretConfig.redacted).toBe(true);
     expect(secretConfig.preview).not.toContain("top-secret-val");
@@ -76,7 +87,7 @@ describe("redis-namespaces registry", () => {
 
     const publicConfig = config.redactPreview(
       JSON.stringify({ configKey: "site.title", configValue: "TanStack Admin" }),
-      "config:key:site.title",
+      "{config}:key:site.title",
     );
     expect(publicConfig.redacted).toBe(false);
     expect(publicConfig.preview).toContain("TanStack Admin");
@@ -85,7 +96,7 @@ describe("redis-namespaces registry", () => {
   it("marks bull namespace as read-only while keeping cache namespaces writable", () => {
     const bull = getRedisNamespace("bull");
     expect(bull).toBeDefined();
-    expect(bull?.prefix).toBe("bull:");
+    expect(bull?.prefix).toBe("{bull}:");
     expect(bull?.readOnly).toBe(true);
 
     const dict = getRedisNamespace("dict");

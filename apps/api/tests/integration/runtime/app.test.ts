@@ -10,40 +10,54 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";
 import { createOpenApiDocument } from "../../../src/app-routes";
+import { parseWorkerEnv } from "../../../src/env";
 import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
+import { QUEUE_NAMES } from "../../../src/lib/bullmq";
+import type { MailMessage } from "../../../src/lib/mail";
+import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import {
   type ApiTestHarness,
   createApiTestHarness,
+  createTestSession,
   TEST_BASE_URL,
   TEST_SECRET,
+  waitForCondition,
 } from "../../support/harness";
+import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
 
 describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () => {
   let harness: ApiTestHarness;
+  let rustfs: RustFsTestContainer;
 
   beforeAll(async () => {
-    harness = await createApiTestHarness({ seed: true });
-  });
+    rustfs = await startRustFsTestContainer();
+    harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: createS3ObjectStorageClient(rustfs.config),
+    });
+  }, 120_000);
 
   afterAll(async () => {
     await harness?.dispose();
+    await rustfs?.stop();
   });
 
-  it("returns 200 healthy from /api/health with real DB and Redis checks", async () => {
-    const res = await harness.app.request("/api/health");
+  it("returns 200 ready from /readyz with PostgreSQL, Redis, and the private S3 bucket", async () => {
+    const res = await harness.app.request("/readyz");
     expect(res.status).toBe(200);
     expect(res.headers.get("x-request-id")).toBeTruthy();
 
     const body = (await res.json()) as {
       status: string;
-      checks: { database: { ok: boolean }; redis: { ok: boolean } };
+      checks: { database: { ok: boolean }; redis: { ok: boolean }; objectStorage: { ok: boolean } };
     };
     expect(body.status).toBe("ok");
     expect(body.checks.database.ok).toBe(true);
     expect(body.checks.redis.ok).toBe(true);
+    expect(body.checks.objectStorage.ok).toBe(true);
   });
 
-  it("returns 503 degraded when database check fails", async () => {
+  it("remains live and returns sanitized readiness when PostgreSQL is unreachable", async () => {
     const brokenPool = createDbPool("postgresql://bad:bad@127.0.0.1:1/bad", {
       connectionTimeoutMillis: 1000,
     });
@@ -56,7 +70,8 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
         appUrl: TEST_BASE_URL,
       });
       closeRuntime = close;
-      const res = await app.request("/api/health");
+      expect((await app.request("/livez")).status).toBe(200);
+      const res = await app.request("/readyz");
       expect(res.status).toBe(503);
       const body = (await res.json()) as {
         status: string;
@@ -64,6 +79,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       };
       expect(body.status).toBe("degraded");
       expect(body.checks.database.ok).toBe(false);
+      expect(body.checks.database).toEqual({ ok: false, latencyMs: expect.any(Number) });
       expect(body.checks.redis.ok).toBe(true);
     } finally {
       try {
@@ -71,6 +87,72 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       } finally {
         await brokenPool.end();
       }
+    }
+  });
+
+  it("separates process liveness, readiness and their rate limits during an S3 failure and drain", async () => {
+    const { app, close, markDraining } = createAppWithRuntime({
+      pool: harness.pool,
+      redis: harness.redis,
+      authSecret: TEST_SECRET,
+      appUrl: TEST_BASE_URL,
+      objectStorage: createS3ObjectStorageClient({
+        ...rustfs.config,
+        bucket: "missing-probe-bucket",
+      }),
+      production: true,
+    });
+    try {
+      const ready = await app.request("/readyz");
+      expect(ready.status).toBe(503);
+      expect(ready.headers.get("cache-control")).toBe("no-store");
+      expect(await ready.json()).toMatchObject({
+        status: "degraded",
+        checks: { objectStorage: { ok: false }, database: { ok: true }, redis: { ok: true } },
+      });
+      markDraining();
+      const draining = await app.request("/readyz");
+      expect(draining.status).toBe(503);
+      expect(await draining.json()).toMatchObject({ status: "draining" });
+      for (let i = 0; i < 60; i++) expect((await app.request("/livez")).status).toBe(200);
+      const limited = await app.request("/livez");
+      expect(limited.status).toBe(429);
+      expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect((await app.request("/readyz")).status).toBe(503);
+    } finally {
+      await close();
+    }
+  });
+
+  it("protects both production documentation endpoints with a Super Admin Session unless opened explicitly", async () => {
+    const deps = {
+      pool: harness.pool,
+      redis: harness.redis,
+      authSecret: TEST_SECRET,
+      appUrl: TEST_BASE_URL,
+      production: true,
+    };
+    const protectedDocs = createAppWithRuntime(deps);
+    const publicDocs = createAppWithRuntime({ ...deps, openapiPublic: true });
+    try {
+      const admin = await harness.signIn("admin", "Admin123!");
+      await harness.createUser({
+        username: "docs_user",
+        name: "Doc Reader",
+        email: "docs-user@example.com",
+        password: "Test123!",
+      });
+      const user = await harness.signIn("docs_user", "Test123!");
+      for (const path of ["/doc", "/reference"]) {
+        expect((await protectedDocs.app.request(path)).status).toBe(401);
+        expect((await protectedDocs.app.request(path, { headers: user.headers })).status).toBe(403);
+        const authorized = await protectedDocs.app.request(path, { headers: admin.headers });
+        expect(authorized.status).toBe(200);
+        expect(authorized.headers.get("cache-control")).toBe("no-store");
+        expect((await publicDocs.app.request(path)).status).toBe(200);
+      }
+    } finally {
+      await Promise.all([protectedDocs.close(), publicDocs.close()]);
     }
   });
 
@@ -130,6 +212,53 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     }
   });
 
+  it("rejects reset mail without a public URL and continues delivering job alerts", async () => {
+    const env = parseWorkerEnv({
+      DATABASE_URL: harness.databaseUrl,
+      REDIS_URL: harness.redisUri,
+      AUTH_SECRET: TEST_SECRET,
+      JOB_ALERT_EMAIL_TO: "ops@example.com",
+    });
+    const sent: MailMessage[] = [];
+    const runtime = createBackgroundRuntime({
+      db: harness.db,
+      redis: harness.redis,
+      fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
+      authSecret: env.AUTH_SECRET,
+      appUrl: env.APP_URL,
+      mail: {
+        provider: "smtp",
+        degraded: false,
+        async sendMail(message) {
+          sent.push(message);
+          return { delivered: true, provider: "smtp", degraded: false };
+        },
+      },
+    });
+    try {
+      await runtime.startWorkers(env);
+      const email = "recovery@example.com";
+      await harness.createUser({ username: "recovery", name: "User", password: "Test123!", email });
+      const request = await createTestSession(harness.app).json(
+        "/api/auth/forgot-password",
+        "POST",
+        { email },
+      );
+      expect(request.status).toBe(200);
+      const queue = harness.jobsModule.queueRegistry.get(QUEUE_NAMES.MAIL)!;
+      await waitForCondition(async () => (await queue.getFailedCount()) === 1);
+      const [failed] = await queue.getFailed();
+      expect(failed?.name).toBe("password-reset");
+      expect(failed?.failedReason).toContain("APP_URL");
+
+      await harness.mailQueue.addAlert({ subject: "Job failed", text: "Failure" }, 1);
+      await waitForCondition(async () => (await queue.getCompletedCount()) === 1);
+      expect(sent).toEqual([{ subject: "Job failed", text: "Failure", to: ["ops@example.com"] }]);
+    } finally {
+      await runtime.close();
+    }
+  });
+
   it("closes the real background modules in order and shares one shutdown promise", async () => {
     const runtime = createBackgroundRuntime({
       db: harness.db,
@@ -143,6 +272,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       await closeExports();
     });
     const jobsClosing = vi.spyOn(runtime.jobsModule, "close");
+    const mailClosing = vi.spyOn(runtime.mailQueue, "close");
     const eventsClosing = vi.spyOn(runtime.eventHub, "close");
     const storageClosing = vi.spyOn(runtime.objectStorage, "close");
 
@@ -160,8 +290,25 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     expect(jobsClosing).toHaveBeenCalledTimes(1);
     expect(eventsClosing).toHaveBeenCalledTimes(1);
     expect(storageClosing).toHaveBeenCalledTimes(1);
-    expect(jobsClosing).toHaveBeenCalledBefore(eventsClosing);
+    expect(jobsClosing).toHaveBeenCalledBefore(mailClosing);
+    expect(mailClosing).toHaveBeenCalledBefore(eventsClosing);
     expect(eventsClosing).toHaveBeenCalledBefore(storageClosing);
+  });
+
+  it("still closes SSE and object storage if the mail queue fails to close", async () => {
+    const runtime = createBackgroundRuntime({
+      db: harness.db,
+      redis: harness.redis,
+      fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
+    });
+    vi.spyOn(runtime.mailQueue, "close").mockRejectedValue(new Error("mail close failed"));
+    const eventsClosing = vi.spyOn(runtime.eventHub, "close");
+    const storageClosing = vi.spyOn(runtime.objectStorage, "close");
+
+    await runtime.close();
+
+    expect(eventsClosing).toHaveBeenCalledOnce();
+    expect(storageClosing).toHaveBeenCalledOnce();
   });
 
   it("exposes OpenAPI 3.1 JSON at /doc and Scalar API docs HTML at /reference", async () => {
@@ -172,7 +319,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       paths: Record<string, unknown>;
     };
     expect(doc.openapi).toMatch(/^3\.1\./);
-    expect(doc.paths["/api/health"]).toBeDefined();
+    expect(doc.paths["/readyz"]).toBeDefined();
     expect(doc).toEqual(createOpenApiDocument());
     expect(doc.paths["/api/attachment-examples"]).toBeDefined();
     expect(Object.keys(doc.paths).filter((path) => path.startsWith("/api/projects/"))).toEqual([]);

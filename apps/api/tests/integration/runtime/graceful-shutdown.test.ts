@@ -9,6 +9,7 @@ import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
+import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
 import { SseStreamReader } from "../../support/sse";
 
 async function allocateFreePort(): Promise<number> {
@@ -22,6 +23,7 @@ async function allocateFreePort(): Promise<number> {
 function buildChildEnv(
   harness: ApiTestHarness,
   port: number,
+  rustfs: RustFsTestContainer,
   extra: Record<string, string> = {},
 ): NodeJS.ProcessEnv {
   return {
@@ -35,11 +37,11 @@ function buildChildEnv(
     DATABASE_URL: harness.databaseUrl,
     REDIS_URL: harness.redisUri,
     FIELD_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-    S3_ENDPOINT: "http://127.0.0.1:9000",
-    S3_REGION: "us-east-1",
-    S3_BUCKET: "test-bucket",
-    S3_ACCESS_KEY: "rustfsadmin",
-    S3_SECRET_KEY: "rustfsadmin_dev_password",
+    S3_ENDPOINT: rustfs.config.endpoint,
+    S3_REGION: rustfs.config.region,
+    S3_BUCKET: rustfs.config.bucket,
+    S3_ACCESS_KEY: rustfs.config.accessKey,
+    S3_SECRET_KEY: rustfs.config.secretKey,
     S3_FORCE_PATH_STYLE: "true",
     CAPTCHA_PROVIDER: "none",
     SHUTDOWN_DRAIN_DELAY_MS: "500",
@@ -105,16 +107,19 @@ async function waitForExit(
 
 describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe", () => {
   let harness: ApiTestHarness;
+  let rustfs: RustFsTestContainer;
 
   beforeAll(async () => {
+    rustfs = await startRustFsTestContainer();
     harness = await createApiTestHarness({ seed: true });
   }, 120_000);
 
   afterAll(async () => {
     await harness?.dispose();
+    await rustfs?.stop();
   });
 
-  it("switches /api/health to 503 draining, notifies & closes SSE, drains in-flight BullMQ job, and exits with code 0 on SIGTERM", async () => {
+  it("switches /readyz to 503 draining, notifies & closes SSE, drains in-flight BullMQ job, and exits with code 0 on SIGTERM", async () => {
     const port = await allocateFreePort();
     const baseUrl = `http://127.0.0.1:${port}`;
     const apiDir = resolve(import.meta.dirname, "../../..");
@@ -123,7 +128,7 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
     // Keep the API in the process receiving SIGTERM and any test cleanup signal.
     const child = spawn(process.execPath, ["--import", "tsx", childEntry], {
       cwd: apiDir,
-      env: buildChildEnv(harness, port),
+      env: buildChildEnv(harness, port, rustfs),
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -147,7 +152,7 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
       }, 25_000);
 
       // 1. Healthy before SIGTERM
-      const initialHealthRes = await fetch(`${baseUrl}/api/health`);
+      const initialHealthRes = await fetch(`${baseUrl}/readyz`);
       expect(initialHealthRes.status).toBe(200);
       const initialHealth = (await initialHealthRes.json()) as { status: string };
       expect(initialHealth.status).toBe("ok");
@@ -196,11 +201,11 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
       // 4. Send real SIGTERM while SSE is connected and BullMQ job is mid-execution
       child.kill("SIGTERM");
 
-      // 5. During the draining window, /api/health returns 503 + status: "draining"
+      // 5. During the draining window, /readyz returns 503 + status: "draining"
       let observedDraining = false;
       await waitForCondition(async () => {
         try {
-          const res = await fetch(`${baseUrl}/api/health`);
+          const res = await fetch(`${baseUrl}/readyz`);
           if (res.status === 503) {
             const body = (await res.json()) as { status: string };
             if (body.status === "draining") {
@@ -261,7 +266,10 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
 
     const child = spawn(process.execPath, ["--import", "tsx", realEntry], {
       cwd: apiDir,
-      env: buildChildEnv(harness, port, { TRUSTED_ORIGINS: `${additionalOrigin}/` }),
+      env: buildChildEnv(harness, port, rustfs, {
+        TRUSTED_ORIGINS: `${additionalOrigin}/`,
+        CORS_ALLOWED_ORIGINS: additionalOrigin,
+      }),
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -278,13 +286,20 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
           throw new Error(`apps/api/src/index.ts exited early (${child.exitCode}): ${stderr}`);
         }
         try {
-          const res = await fetch(`${baseUrl}/api/health`);
+          const res = await fetch(`${baseUrl}/readyz`);
           return res.status === 200;
         } catch {
           return false;
         }
       }, 25_000);
 
+      const preflight = await fetch(`${baseUrl}/api/auth/sign-in`, {
+        method: "OPTIONS",
+        headers: { origin: additionalOrigin, "access-control-request-method": "POST" },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe(additionalOrigin);
+      expect(preflight.headers.get("access-control-allow-credentials")).toBe("true");
       const cookie = await signInOverHttp(baseUrl, "admin", "Admin123!", additionalOrigin);
       const sseRes = await fetch(`${baseUrl}/api/events/stream`, {
         headers: { cookie },
@@ -300,7 +315,7 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
       let sawDraining = false;
       await waitForCondition(async () => {
         try {
-          const res = await fetch(`${baseUrl}/api/health`);
+          const res = await fetch(`${baseUrl}/readyz`);
           if (res.status === 503) {
             const body = (await res.json()) as { status: string };
             if (body.status === "draining") {

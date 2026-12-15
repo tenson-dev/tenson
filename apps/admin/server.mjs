@@ -2,9 +2,30 @@ import { once } from "node:events";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
+import { isIP } from "node:net";
 import { extname, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+
+const SECURITY_HEADERS = {
+  "strict-transport-security": "max-age=31536000",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "content-security-policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+};
+
+function applySecurityHeaders(res) {
+  for (const [header, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(header, value);
+}
+
+function parseOrigin(proto, host) {
+  if ((proto !== "http" && proto !== "https") || !host || /[\s,/@\\?#%]/u.test(host)) {
+    return null;
+  }
+  return URL.parse(`${proto}://${host}`);
+}
 
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
@@ -39,6 +60,8 @@ export function createAdminProdServer(options) {
     port = 3000,
     drainDelayMs = 0,
     shutdownTimeoutMs = 10_000,
+    trustProxy = false,
+    appUrl,
     signalTarget = process,
     exit = (code) => process.exit(code),
     installSignals = true,
@@ -47,6 +70,20 @@ export function createAdminProdServer(options) {
 
   if (typeof fetchHandler !== "function") {
     throw new Error("createAdminProdServer requires a fetchHandler function");
+  }
+  if (
+    !Number.isSafeInteger(drainDelayMs) ||
+    drainDelayMs < 0 ||
+    !Number.isSafeInteger(shutdownTimeoutMs) ||
+    shutdownTimeoutMs <= drainDelayMs
+  ) {
+    throw new Error(
+      "SHUTDOWN_DRAIN_DELAY_MS must be non-negative and less than SHUTDOWN_TIMEOUT_MS",
+    );
+  }
+  const publicUrl = appUrl ? URL.parse(appUrl) : null;
+  if (trustProxy && (!publicUrl || !parseOrigin(publicUrl.protocol.slice(0, -1), publicUrl.host))) {
+    throw new Error("APP_URL must be an HTTP(S) URL when ADMIN_TRUST_PROXY=true");
   }
 
   const resolvedClientDistDir = resolve(clientDistDir);
@@ -114,18 +151,39 @@ export function createAdminProdServer(options) {
     return true;
   }
 
-  function toWebRequest(req) {
-    const reqHost = req.headers.host ?? `127.0.0.1:${boundPort}`;
-    const forwardedProto = req.headers["x-forwarded-proto"];
-    const proto =
-      typeof forwardedProto === "string" && forwardedProto.trim()
-        ? forwardedProto.split(",")[0].trim()
-        : "http";
-    const url = `${proto}://${reqHost}${req.url ?? "/"}`;
+  function getRequestTarget(req) {
+    const proto = req.headers["x-forwarded-proto"];
+    const host = req.headers["x-forwarded-host"];
+    const forwardedIp = req.headers["x-forwarded-for"];
+    const requestTarget = req.url ?? "/";
+    if (!requestTarget.startsWith("/") || requestTarget.startsWith("//")) return null;
 
+    let origin = parseOrigin("http", req.headers.host);
+    let clientIp = req.socket.remoteAddress;
+    if (trustProxy && (proto !== undefined || host !== undefined || forwardedIp !== undefined)) {
+      // The edge overwrites these headers. Reject incomplete chains and origins outside APP_URL.
+      origin = parseOrigin(proto, host);
+      if (!origin || origin.origin !== publicUrl?.origin || !forwardedIp || !isIP(forwardedIp)) {
+        return null;
+      }
+      clientIp = forwardedIp;
+    }
+    if (!origin || (req.headersDistinct.host?.length ?? 0) > 1) return null;
+    const url = URL.parse(requestTarget, origin);
+    if (!url || url.origin !== origin.origin) return null;
+    return { url, clientIp };
+  }
+
+  function toWebRequest(req, { url, clientIp }) {
     const headers = new Headers();
     for (const [key, value] of Object.entries(req.headers)) {
-      if (value === undefined) continue;
+      if (
+        value === undefined ||
+        key.startsWith("x-forwarded-") ||
+        key === "forwarded" ||
+        key === "x-real-ip"
+      )
+        continue;
       if (Array.isArray(value)) {
         for (const item of value) {
           headers.append(key, item);
@@ -134,6 +192,10 @@ export function createAdminProdServer(options) {
         headers.set(key, value);
       }
     }
+    headers.set("host", url.host);
+    headers.set("x-forwarded-host", url.host);
+    headers.set("x-forwarded-proto", url.protocol.slice(0, -1));
+    if (clientIp) headers.set("x-forwarded-for", clientIp);
 
     const method = req.method ?? "GET";
     const hasBody = method !== "GET" && method !== "HEAD";
@@ -146,6 +208,7 @@ export function createAdminProdServer(options) {
 
   async function writeWebResponse(webResponse, res) {
     res.setHeaders(webResponse.headers);
+    applySecurityHeaders(res);
     res.writeHead(webResponse.status);
 
     if (!webResponse.body) {
@@ -164,16 +227,20 @@ export function createAdminProdServer(options) {
   }
 
   async function handleRequest(req, res) {
-    const parsedUrl = URL.parse(
-      req.url ?? "/",
-      `http://${req.headers.host ?? `127.0.0.1:${boundPort}`}`,
-    );
-    if (!parsedUrl) {
+    applySecurityHeaders(res);
+    const target = getRequestTarget(req);
+    if (!target) {
       res.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
       res.end("Bad Request");
       return;
     }
+    const { url: parsedUrl } = target;
 
+    if (parsedUrl.pathname === "/livez") {
+      res.writeHead(200, { "cache-control": "no-store" });
+      res.end();
+      return;
+    }
     if (parsedUrl.pathname === "/healthz") {
       const status = draining ? 503 : 200;
       const payload = JSON.stringify({
@@ -185,6 +252,11 @@ export function createAdminProdServer(options) {
         "cache-control": "no-store",
       });
       res.end(payload);
+      return;
+    }
+    if (draining) {
+      res.writeHead(503, { "cache-control": "no-store", connection: "close" });
+      res.end();
       return;
     }
 
@@ -213,7 +285,7 @@ export function createAdminProdServer(options) {
         return;
       }
 
-      const webRequest = toWebRequest(req);
+      const webRequest = toWebRequest(req, target);
       const webResponse = await fetchHandler(webRequest);
       await writeWebResponse(webResponse, res);
     } catch (error) {
@@ -328,7 +400,12 @@ export function createAdminProdServer(options) {
 async function runMain() {
   const port = Number.parseInt(process.env.PORT ?? process.env.ADMIN_PORT ?? "3000", 10);
   const host = process.env.HOST ?? "0.0.0.0";
-  const shutdownTimeoutMs = Number.parseInt(process.env.SHUTDOWN_TIMEOUT_MS ?? "10000", 10);
+  const shutdownTimeoutMs = Number(process.env.SHUTDOWN_TIMEOUT_MS ?? "10000");
+  const drainDelayMs = Number(process.env.SHUTDOWN_DRAIN_DELAY_MS ?? "0");
+  const trustedProxy = process.env.ADMIN_TRUST_PROXY ?? "false";
+  if (trustedProxy !== "true" && trustedProxy !== "false") {
+    throw new Error("ADMIN_TRUST_PROXY must be true or false");
+  }
   const clientDistDir = resolve(import.meta.dirname, "dist/client");
   const serverEntryPath = resolve(import.meta.dirname, "dist/server/server.js");
 
@@ -345,7 +422,10 @@ async function runMain() {
     clientDistDir,
     host,
     port,
+    drainDelayMs,
     shutdownTimeoutMs,
+    trustProxy: trustedProxy === "true",
+    appUrl: process.env.APP_URL,
   });
 
   await prodServer.listen();

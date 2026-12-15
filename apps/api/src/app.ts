@@ -14,11 +14,14 @@ import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/client-ip";
 import { resolveHttpError, jsonHttpError } from "./lib/errors";
 import { productionExcel } from "./lib/excel-modules";
 import { createRequestPreferencesMiddleware, getRequestPreferences } from "./lib/i18n";
+import { createApiMetrics, type MetricsOptions } from "./lib/metrics";
 import { captureApiException } from "./lib/observability";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG, tryGetRemoteAddress } from "./lib/openapi";
+import { checkRedisHealth, createRedisMonitorClient } from "./lib/redis";
 import { type ApiRuntime, type CreateApiRuntimeDeps, createApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import { requestLoggerMiddleware } from "./middlewares/request-logger";
+import { createApiCorsMiddleware } from "./middlewares/trusted-origin";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 
@@ -27,10 +30,14 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
-  trustedOrigins?: readonly string[];
+  corsAllowedOrigins?: readonly string[];
   trustedProxies?: string[];
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   sseHeartbeatMs?: number;
+  sseSessionCheckIntervalMs?: number;
+  production?: boolean;
+  openapiPublic?: boolean;
+  metrics?: MetricsOptions;
   logger?: Logger;
 }
 
@@ -45,12 +52,15 @@ const BASE_SECURE_HEADERS = {
   xContentTypeOptions: "nosniff",
   xFrameOptions: "DENY",
   referrerPolicy: "strict-origin-when-cross-origin",
+  strictTransportSecurity: "max-age=31536000",
+  permissionsPolicy: { camera: false, microphone: false, geolocation: false },
   xXssProtection: "0",
 } as const;
 
 export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const app = createOpenAPIApp();
   let draining = false;
+  let closePromise: Promise<void> | undefined;
   const db = deps.db ?? createDb(deps.pool);
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(deps.fieldCryptoKeyRing);
   const trustedProxies = deps.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
@@ -61,14 +71,20 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     redis: deps.redis,
     authSecret: deps.authSecret,
     appUrl: deps.appUrl,
+    trustedOrigins: deps.trustedOrigins,
     mail: deps.mail,
     fieldCryptoKeyRing,
     jobHandlerRegistry: deps.jobHandlerRegistry,
     syncExportMaxRows: deps.syncExportMaxRows,
+    asyncImportThresholdBytes: deps.asyncImportThresholdBytes,
+    sseLimits: deps.sseLimits,
     objectStorage: deps.objectStorage,
+    fileScanner: deps.fileScanner,
     rateLimit: deps.rateLimit,
     permissionCodes: deps.permissionCodes,
   });
+  const metrics = createApiMetrics(deps.metrics, { ...deps, eventHub: runtime.eventHub });
+  const probeRedis = createRedisMonitorClient(deps.redis);
 
   const apiSecureHeaders = secureHeaders({
     ...BASE_SECURE_HEADERS,
@@ -112,8 +128,9 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
 
   app.use("*", requestId());
   app.use("*", httpInstrumentationMiddleware());
+  if (metrics) app.use("*", metrics.middleware);
   app.use("*", requestLoggerMiddleware({ logger: deps.logger }));
-  app.use("/api/*", except("/api/health", createRequestPreferencesMiddleware(runtime.settings)));
+  app.use("/api/*", createRequestPreferencesMiddleware(runtime.settings));
 
   app.use("*", async (c, next) => {
     c.set("clientIp", extractClientIp(c.req.raw.headers, trustedProxies, tryGetRemoteAddress(c)));
@@ -132,20 +149,35 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     ),
   );
 
-  const limitImport = bodyLimit({
-    maxSize: MAX_IMPORT_BODY_SIZE_BYTES,
-    onError: (c) =>
-      jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.importBodyTooLarge", {
-        maxMb: MAX_IMPORT_BODY_SIZE_BYTES / 1024 / 1024,
-      }),
-  });
+  if (deps.corsAllowedOrigins?.length) {
+    app.use(
+      "/api/*",
+      createApiCorsMiddleware(deps.appUrl, deps.corsAllowedOrigins, deps.trustedOrigins),
+    );
+  }
+
   const limitStandard = bodyLimit({
     maxSize: 2 * 1024 * 1024,
     onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.bodyTooLarge"),
   });
-  app.use("/api/*", (c, next) =>
-    excel.isImport(c.req.method, c.req.path) ? limitImport(c, next) : limitStandard(c, next),
-  );
+  app.use("/api/*", async (c, next) => {
+    if (excel.isImport(c.req.method, c.req.path)) {
+      // Do not run Hono's `bodyLimit()` on import uploads because it buffers chunked requests
+      // into a single `Uint8Array` before `next()`. Reject oversized Content-Length upfront here
+      // and enforce the exact 11 MiB raw body ceiling while streaming inside the multipart parser.
+      const rawContentLength = c.req.header("content-length");
+      if (rawContentLength !== undefined) {
+        const parsedLength = Number(rawContentLength);
+        if (Number.isFinite(parsedLength) && parsedLength > MAX_IMPORT_BODY_SIZE_BYTES) {
+          return jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.importBodyTooLarge", {
+            maxMb: MAX_IMPORT_BODY_SIZE_BYTES / 1024 / 1024,
+          });
+        }
+      }
+      return next();
+    }
+    return limitStandard(c, next);
+  });
 
   app.use("/api/auth-config", runtime.publicRateLimit);
 
@@ -153,17 +185,41 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     excel,
     healthDeps: {
       pool: deps.pool,
-      redis: deps.redis,
+      checkRedis: () => checkRedisHealth(probeRedis),
+      objectStorage: runtime.objectStorage,
       isDraining: () => draining,
     },
     captchaPublicConfig: deps.captchaPublicConfig,
     captcha: deps.captcha,
-    trustedOrigins: deps.trustedOrigins,
     sseHeartbeatMs: deps.sseHeartbeatMs,
+    sseSessionCheckIntervalMs: deps.sseSessionCheckIntervalMs,
   });
 
   app.route("/", createQueueBoardRoute(runtime));
 
+  const scrape = metrics?.scrape;
+  if (scrape) {
+    app.get("/metrics", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const body = await scrape(c.req.header("authorization"));
+      if (body === undefined) {
+        c.header("WWW-Authenticate", 'Bearer realm="metrics"');
+        return c.body(null, 401);
+      }
+      c.header("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+      return c.body(body, 200);
+    });
+  }
+
+  for (const path of ["/doc", "/reference"]) {
+    app.use(path, async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      await next();
+    });
+    if ((deps.production ?? process.env.NODE_ENV === "production") && !deps.openapiPublic) {
+      app.use(path, ...runtime.protect({ superAdminOnly: true, blockImpersonation: true }));
+    }
+  }
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
   app.get(
     "/reference",
@@ -207,6 +263,16 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     markDraining: () => {
       draining = true;
     },
-    close: runtime.close,
+    close() {
+      closePromise ??= (async () => {
+        probeRedis.disconnect();
+        try {
+          await runtime.close();
+        } finally {
+          await metrics?.close();
+        }
+      })();
+      return closePromise;
+    },
   };
 }

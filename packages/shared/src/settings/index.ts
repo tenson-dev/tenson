@@ -21,7 +21,15 @@ export {
   logRetentionDaysSettings,
   retentionSettings,
 } from "./retention";
-export { passwordMinLengthSetting } from "./security";
+export {
+  MAX_PASSWORD_HISTORY,
+  passwordExpiryDaysSetting,
+  passwordHistorySetting,
+  passwordMinLengthSetting,
+  passwordRequireLowercaseSetting,
+  passwordRequireSymbolSetting,
+  passwordRequireUppercaseSetting,
+} from "./security";
 
 export const systemSettings = defineSettingsRegistry([
   generalSettings,

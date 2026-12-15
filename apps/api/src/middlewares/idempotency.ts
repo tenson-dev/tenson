@@ -82,10 +82,6 @@ export interface CreateIdempotencyMiddlewareOptions {
   completedTtlSeconds?: number;
 }
 
-function hashBodyBytes(buffer: ArrayBuffer): string {
-  return createHash("sha256").update(Buffer.from(buffer)).digest("hex");
-}
-
 function parseIdempotencyRecord(raw: string): IdempotencyRecord | null {
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -93,6 +89,50 @@ function parseIdempotencyRecord(raw: string): IdempotencyRecord | null {
     return result.success ? result.data : null;
   } catch {
     return null;
+  }
+}
+
+async function readBoundedBodyHash(
+  request: Request,
+  maxBytes: number,
+): Promise<
+  | { readonly ok: true; readonly bodyHash: string }
+  | { readonly ok: false; readonly reason: "too_large" | "unreadable" }
+> {
+  const hash = createHash("sha256");
+  if (!request.body) {
+    return { ok: true, bodyHash: hash.digest("hex") };
+  }
+  const reader = request.body.getReader();
+  let totalBytes = 0;
+  let streamDone = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        streamDone = true;
+        break;
+      }
+      if (value && value.byteLength > 0) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          // Do not await cancel() on a teed Request.clone() branch, which waits for any in-flight
+          // upstream pull() on the peer branch before resolving.
+          void reader.cancel().catch(() => undefined);
+          return { ok: false, reason: "too_large" };
+        }
+        hash.update(value);
+      }
+    }
+    reader.releaseLock();
+    return { ok: true, bodyHash: hash.digest("hex") };
+  } catch {
+    if (!streamDone) {
+      await reader.cancel().catch(() => undefined);
+    } else {
+      reader.releaseLock();
+    }
+    return { ok: false, reason: "unreadable" };
   }
 }
 
@@ -157,9 +197,9 @@ export function createIdempotencyMiddleware(
       }
     }
 
-    let bodyBuffer: ArrayBuffer;
+    let clonedRequest: Request;
     try {
-      bodyBuffer = await c.req.raw.clone().arrayBuffer();
+      clonedRequest = c.req.raw.clone();
     } catch {
       return jsonHttpError(
         c,
@@ -169,11 +209,19 @@ export function createIdempotencyMiddleware(
       );
     }
 
-    if (bodyBuffer.byteLength > MAX_IDEMPOTENCY_REQUEST_BYTES) {
-      return jsonHttpError(c, 400, ERROR_CODES.VALIDATION_ERROR, "errors.idempotencyBodyTooLarge");
+    const hashedBody = await readBoundedBodyHash(clonedRequest, MAX_IDEMPOTENCY_REQUEST_BYTES);
+    if (!hashedBody.ok) {
+      return jsonHttpError(
+        c,
+        400,
+        ERROR_CODES.VALIDATION_ERROR,
+        hashedBody.reason === "too_large"
+          ? "errors.idempotencyBodyTooLarge"
+          : "errors.idempotencyBodyUnreadable",
+      );
     }
 
-    const bodyHash = hashBodyBytes(bodyBuffer);
+    const { bodyHash } = hashedBody;
 
     const actorScope = resolveActorScopeKey(c);
     const parsedUrl = URL.parse(c.req.url);

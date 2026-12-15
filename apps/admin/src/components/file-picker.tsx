@@ -14,6 +14,7 @@ import {
   type DataTableColumnDefList,
   type DataTableRow,
 } from "@workspace/ui/blocks/data-table";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
@@ -206,7 +207,19 @@ function CandidateTable<TKey extends QueryKey>({
       size: 278,
       cell: CandidateName,
     },
-    { accessorKey: "uploaderName", header: files("uploader"), size: 126 },
+    {
+      accessorKey: "uploaderName",
+      header: files("uploader"),
+      size: 160,
+      cell: ({ row }) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span>{row.original.uploaderName}</span>
+          {row.original.uploaderArchived ? (
+            <DictBadge variant="secondary">{files("archivedUploader")}</DictBadge>
+          ) : null}
+        </div>
+      ),
+    },
     {
       accessorKey: "createdAt",
       header: files("uploadedAt"),

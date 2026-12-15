@@ -26,16 +26,24 @@ export const sysAttachments = pgTable(
       name: "sys_attachments_pk",
     }),
     index("sys_attachments_file_id_idx").on(table.fileId),
+    index("sys_attachments_linked_by_idx").on(table.linkedBy),
   ],
 );
 
-export const attachmentExamples = pgTable("example_attachment_records", {
-  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
-  recordNo: text("record_no").notNull().unique(),
-  deptId: bigint("dept_id", { mode: "number" })
-    .notNull()
-    .references(() => sysDepartments.id, { onDelete: "restrict" }),
-  createdBy: text("created_by")
-    .notNull()
-    .references(() => sysUsers.id, { onDelete: "restrict" }),
-});
+export const attachmentExamples = pgTable(
+  "example_attachment_records",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    recordNo: text("record_no").notNull().unique(),
+    deptId: bigint("dept_id", { mode: "number" })
+      .notNull()
+      .references(() => sysDepartments.id, { onDelete: "restrict" }),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "restrict" }),
+  },
+  (table) => [
+    index("example_attachment_records_dept_id_idx").on(table.deptId),
+    index("example_attachment_records_created_by_idx").on(table.createdBy),
+  ],
+);

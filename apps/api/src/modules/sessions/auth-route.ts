@@ -16,10 +16,11 @@ import {
   type AppBindings,
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
+import { altchaChallengeSchema, issueAltchaChallenge } from "../../middlewares/altcha";
 import { createAuditMiddlewareFactory } from "../../middlewares/audit";
 import { type CaptchaConfig, createCaptchaMiddleware } from "../../middlewares/captcha";
-import { createTrustedOriginMiddleware } from "../../middlewares/trusted-origin";
 import { usernameFieldSchema } from "../users/schema";
+import { LoginLockedError } from "./authentication";
 import { currentSessionResponseSchema } from "./schema";
 
 const loginUsernameSchema = z.object({ username: usernameFieldSchema });
@@ -39,7 +40,7 @@ const passwordRecoveryResponseSchema = z.object({ accepted: z.literal(true) });
 
 const captchaHeaderSchema = z.object({
   "x-captcha-response": z.string().optional().openapi({
-    description: "Required when Turnstile CAPTCHA is enabled",
+    description: "Required when a CAPTCHA provider is enabled",
   }),
 });
 
@@ -143,12 +144,24 @@ const resetPasswordRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Password reset", passwordRecoveryResponseSchema),
-    ...errorResponses(400, 403),
+    ...errorResponses(400, 403, 503),
     429: rateLimitResponse,
   },
 });
 
+const altchaChallengeRoute = createRoute({
+  method: "get",
+  path: "/api/auth/altcha/challenge",
+  tags: ["Auth"],
+  summary: "Issue a short-lived ALTCHA challenge",
+  responses: {
+    200: jsonResponse("Signed proof-of-work challenge", altchaChallengeSchema),
+    ...errorResponses(404, 429, 503),
+  },
+});
+
 export const credentialAuthRouteContracts = [
+  altchaChallengeRoute,
   signInRoute,
   signOutRoute,
   forgotPasswordRoute,
@@ -157,28 +170,39 @@ export const credentialAuthRouteContracts = [
 
 export function createCredentialAuthRoute(
   runtime: ApiRuntime,
-  options: { trustedOrigins?: readonly string[]; captcha?: CaptchaConfig | null },
+  options: { captcha?: CaptchaConfig | null },
 ) {
   const router = createOpenAPIApp();
-  const checkOrigin = createTrustedOriginMiddleware(options.trustedOrigins ?? []);
+  const checkOrigin = runtime.checkSessionOrigin;
   const audit = createAuditMiddlewareFactory({ db: runtime.db });
-  const verifySignInCaptcha = createCaptchaMiddleware(options.captcha, async (c, reason) => {
-    // CAPTCHA runs before credential validation. The Login Log only needs a valid username.
-    const body = loginUsernameSchema.safeParse(await c.req.json<unknown>().catch(() => null));
-    if (body.success) {
-      await runtime.sessionGovernance.recordSignInFailure(
-        getLoginAttempt(c, body.data.username),
-        reason,
-      );
-    }
-  });
+  const verifySignInCaptcha = createCaptchaMiddleware(
+    runtime.redis,
+    options.captcha,
+    async (c, reason) => {
+      // CAPTCHA runs before credential validation. The Login Log only needs a valid username.
+      const body = loginUsernameSchema.safeParse(await c.req.json<unknown>().catch(() => null));
+      if (body.success) {
+        await runtime.sessionGovernance.recordSignInFailure(
+          getLoginAttempt(c, body.data.username),
+          reason,
+        );
+      }
+    },
+  );
 
-  router.onError((error) => {
+  router.onError((error, c) => {
     // Match schema validation errors when Hono rejects malformed JSON or its media type.
     if (error instanceof HTTPException && (error.status === 400 || error.status === 415)) {
       throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.invalidJson");
     }
+    if (error instanceof LoginLockedError) c.header("Retry-After", String(error.retryAfter));
     throw error;
+  });
+
+  router.openapi({ ...altchaChallengeRoute, middleware: [runtime.publicRateLimit] }, async (c) => {
+    if (options.captcha?.provider !== "altcha") throw DomainError.notFound("errors.notFound");
+    c.header("Cache-Control", "no-store");
+    return c.json(await issueAltchaChallenge(options.captcha.hmacKey), 200);
   });
 
   router.openapi(
@@ -216,7 +240,7 @@ export function createCredentialAuthRoute(
       middleware: [
         checkOrigin,
         runtime.passwordRecoveryRateLimit,
-        createCaptchaMiddleware(options.captcha),
+        createCaptchaMiddleware(runtime.redis, options.captcha),
         audit("auth:password:request-reset", { failClosedRequestFields: ["email"] }),
       ],
     },
@@ -235,7 +259,7 @@ export function createCredentialAuthRoute(
       ...resetPasswordRoute,
       middleware: [
         checkOrigin,
-        runtime.publicSensitiveRateLimit,
+        runtime.passwordResetRateLimit,
         audit("auth:password:reset", { failClosedRequestFields: ["token", "newPassword"] }),
       ],
     },

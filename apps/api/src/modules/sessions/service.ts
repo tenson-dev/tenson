@@ -12,14 +12,21 @@ import Bowser from "bowser";
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import type { MailNotificationAdapter } from "../../lib/mail";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import { type DatabaseTransaction } from "../authz/service";
 import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
 import { createSessionAuthentication } from "./authentication";
+import type { LoginLockout } from "./login-lockout";
 import { verifyPassword, hashPassword } from "./password";
-import { validatePasswordForWrite } from "./password-policy";
+import {
+  passwordChangeRequired,
+  passwordLifecycle,
+  passwordMatchesHistory,
+  validatePasswordForWrite,
+  writeChangedPassword,
+} from "./password-policy";
+import type { PasswordResetDelivery } from "./reset-mail";
 import {
   activeSession,
   cookieMaxAge,
@@ -93,7 +100,12 @@ function lockUsers(tx: DatabaseTransaction, userIds: string[]) {
   // Impersonation can affect either User. Acquire the same locks in a stable order
   // before locking Sessions so that revocation cannot race with creating or restoring one.
   return tx
-    .select({ ...sessionUser, banned: users.banned })
+    .select({
+      ...sessionUser,
+      banned: users.banned,
+      deletedAt: users.deletedAt,
+      ...passwordLifecycle,
+    })
     .from(users)
     .where(inArray(users.id, userIds))
     .orderBy(asc(users.id))
@@ -117,10 +129,12 @@ export function createSessionGovernanceService(options: {
   eventHub: RealtimeEventHub;
   authSecret: string;
   appUrl: string;
-  mail?: MailNotificationAdapter;
+  enqueuePasswordReset: (request: PasswordResetDelivery) => Promise<void>;
   settings: SettingsReader;
+  loginLockout: LoginLockout;
 }) {
-  const { db, eventHub, authSecret, appUrl, mail, settings } = options;
+  const { db, eventHub, authSecret, appUrl, enqueuePasswordReset, settings, loginLockout } =
+    options;
   const cookie = createSessionCookie(appUrl);
 
   async function publishSessionRevocations(
@@ -149,10 +163,10 @@ export function createSessionGovernanceService(options: {
     ...createSessionAuthentication({
       db,
       authSecret,
-      appUrl,
       cookie,
-      mail,
+      enqueuePasswordReset,
       settings,
+      loginLockout,
       publishPasswordReset: (rows) =>
         publishSessionRevocations(rows, {
           reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
@@ -161,6 +175,7 @@ export function createSessionGovernanceService(options: {
     }),
 
     publishSessionRevocations,
+    unlockLogin: (username: string) => loginLockout.unlock(username),
 
     async listOwnActiveSessions(actor: OwnSessionScope) {
       const rows = await db
@@ -213,21 +228,41 @@ export function createSessionGovernanceService(options: {
     ) {
       await validatePasswordForWrite(settings, input.newPassword, createNewPasswordSchema);
       const [credential] = await db
-        .select({ passwordHash: users.passwordHash, banned: users.banned })
+        .select({
+          passwordHash: users.passwordHash,
+          banned: users.banned,
+          deletedAt: users.deletedAt,
+        })
         .from(users)
         .where(eq(users.id, actor.userId));
-      if (!credential || credential.banned) throw expiredActorSession();
+      if (!credential || credential.banned || credential.deletedAt !== null)
+        throw expiredActorSession();
       if (!(await verifyPassword(input.currentPassword, credential.passwordHash))) {
         throw DomainError.badRequest("errors.currentPasswordInvalid");
+      }
+      if (
+        await passwordMatchesHistory(
+          db,
+          settings,
+          actor.userId,
+          credential.passwordHash,
+          input.newPassword,
+        )
+      ) {
+        throw DomainError.badRequest("errors.passwordReused");
       }
       const passwordHash = await hashPassword(input.newPassword);
       const revoked = await db.transaction(async (tx) => {
         const [user] = await tx
-          .select({ passwordHash: users.passwordHash, banned: users.banned })
+          .select({
+            passwordHash: users.passwordHash,
+            banned: users.banned,
+            deletedAt: users.deletedAt,
+          })
           .from(users)
           .where(eq(users.id, actor.userId))
           .for("update");
-        if (!user || user.banned) throw expiredActorSession();
+        if (!user || user.banned || user.deletedAt !== null) throw expiredActorSession();
 
         const [current] = await tx
           .select({ id: sessions.id })
@@ -240,10 +275,12 @@ export function createSessionGovernanceService(options: {
         if (user.passwordHash !== credential.passwordHash) {
           throw DomainError.badRequest("errors.currentPasswordInvalid");
         }
-        await tx
-          .update(users)
-          .set({ passwordHash, updatedAt: new Date() })
-          .where(eq(users.id, actor.userId));
+        await writeChangedPassword(tx, {
+          userId: actor.userId,
+          currentHash: user.passwordHash,
+          passwordHash,
+          mustChangePassword: false,
+        });
         return input.revokeOtherSessions ? ownSessionsToRevoke(tx, actor) : [];
       });
       await recordCommittedAuditDiff({
@@ -262,21 +299,40 @@ export function createSessionGovernanceService(options: {
     async resetUserPassword(
       userId: string,
       newPassword: string,
+      mustChangePassword: boolean,
       authorize: (tx: DatabaseTransaction) => Promise<{ id: string; username: string }>,
     ) {
       await validatePasswordForWrite(settings, newPassword, createAdminResetPasswordSchema);
-      const passwordHash = await hashPassword(newPassword);
+      const [credential] = await db
+        .select({ passwordHash: users.passwordHash })
+        .from(users)
+        .where(eq(users.id, userId));
+      const [passwordHash, reused] = await Promise.all([
+        hashPassword(newPassword),
+        credential &&
+          passwordMatchesHistory(db, settings, userId, credential.passwordHash, newPassword),
+      ]);
       const { target, revoked } = await db.transaction(async (tx) => {
         const target = await authorize(tx);
-        await tx
-          .update(users)
-          .set({ passwordHash, updatedAt: new Date() })
-          .where(eq(users.id, userId));
+        const [current] = await tx
+          .select({ passwordHash: users.passwordHash })
+          .from(users)
+          .where(eq(users.id, target.id));
+        if (!current || current.passwordHash !== credential?.passwordHash) {
+          throw DomainError.conflict("errors.passwordChangedConcurrently");
+        }
+        if (reused) throw DomainError.badRequest("errors.passwordReused");
+        await writeChangedPassword(tx, {
+          userId,
+          currentHash: current.passwordHash,
+          passwordHash,
+          mustChangePassword,
+        });
         return { target, revoked: await deleteSessions(tx, sessionsRelatedTo(userId)) };
       });
       await recordCommittedAuditDiff({
         before: target,
-        after: { ...target, passwordReset: true },
+        after: { ...target, passwordReset: true, mustChangePassword },
       });
       await publishSessionRevocations(revoked, {
         reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
@@ -286,6 +342,13 @@ export function createSessionGovernanceService(options: {
 
     revokeSessionsForUsers(tx: DatabaseTransaction, userIds: readonly string[]) {
       return deleteSessions(tx, sessionsRelatedTo(...userIds));
+    },
+
+    async deleteResetTokensForUsers(tx: DatabaseTransaction, userIds: readonly string[]) {
+      if (userIds.length === 0) return;
+      await tx
+        .delete(schema.sysPasswordResetTokens)
+        .where(inArray(schema.sysPasswordResetTokens.userId, [...userIds]));
     },
 
     async revokeActiveSessionById(input: RevokeActiveSessionByIdInput) {
@@ -331,9 +394,10 @@ export function createSessionGovernanceService(options: {
       const { user, issued } = await db.transaction(async (tx) => {
         const lockedUsers = await lockUsers(tx, [input.actor.userId, input.targetUserId]);
         const operator = lockedUsers.find(({ id }) => id === input.actor.userId);
-        if (!operator || operator.banned) throw expiredActorSession();
+        if (!operator || operator.banned || operator.deletedAt !== null)
+          throw expiredActorSession();
         const target = lockedUsers.find(({ id }) => id === input.targetUserId);
-        if (!target) throw DomainError.notFound("errors.userNotFound");
+        if (!target || target.deletedAt !== null) throw DomainError.notFound("errors.userNotFound");
 
         await input.authorize(tx);
         if (target.banned) throw DomainError.conflict("errors.impersonateDisabled");
@@ -345,6 +409,11 @@ export function createSessionGovernanceService(options: {
           .for("update");
         if (!original) throw expiredActorSession();
 
+        if (await passwordChangeRequired(settings, ...lockedUsers)) {
+          throw DomainError.forbidden("errors.passwordChangeRequired", {
+            action: "changePassword",
+          });
+        }
         const issued = await insertSession(tx, authSecret, {
           userId: target.id,
           ipAddress: input.ipAddress,
@@ -372,7 +441,15 @@ export function createSessionGovernanceService(options: {
         const lockedUsers = await lockUsers(tx, [actor.userId, actor.impersonatedBy]);
         const operator = lockedUsers.find(({ id }) => id === actor.impersonatedBy);
         const target = lockedUsers.find(({ id }) => id === actor.userId);
-        if (!operator || operator.banned || !target || target.banned) throw expiredActorSession();
+        if (
+          !operator ||
+          operator.banned ||
+          operator.deletedAt !== null ||
+          !target ||
+          target.banned ||
+          target.deletedAt !== null
+        )
+          throw expiredActorSession();
 
         const scope = and(
           eq(sessions.id, actor.sessionId),

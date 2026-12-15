@@ -7,7 +7,7 @@ status: new
 
 ## Storage and queues
 
-`sys_jobs` stores a unique `(job_group, name)`, handler, Cron expression, payload, status, retries, timeout, remarks, creator and timestamps. `QueueRegistry` shares `scheduled-jobs` and `export-jobs`. Producers use bounded Redis retries. Blocking workers use `maxRetriesPerRequest: null`. Cache monitoring permits `SCAN` on `bull:` and prohibits `UNLINK`.
+`sys_jobs` stores a unique `(job_group, name)`, handler, Cron expression, payload, status, retries, timeout, remarks, creator and timestamps. `QueueRegistry` shares `scheduled-jobs` and `export-jobs`. Producers use bounded Redis retries. Blocking workers use `maxRetriesPerRequest: null`. Cache monitoring permits `SCAN` on `{bull}:` and prohibits `UNLINK`.
 
 ## Handler registry
 

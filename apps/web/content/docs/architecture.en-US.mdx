@@ -55,5 +55,7 @@ Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use t
 | 0015 | <span id="adr-0015">Commit the record and its ordered attachment references in one transaction.</span>                                               |
 | 0016 | <span id="adr-0016">When the last link is removed, business attachments leave file management immediately. Standalone files remain available.</span> |
 | 0017 | <span id="adr-0017">Check file and record access separately. Hidden references block deletion.</span>                                                |
+| 0018 | <span id="adr-0018">Keep Admin same-origin. Configure API CORS separately from Cookie Session write origins.</span>                                  |
+| 0018 | <span id="adr-0018-upload">Release direct uploads only after content validation and any configured scan.</span>                                      |
 
 [Run the attachment example](/en-US/docs/storage-and-excel-io#run-the-attachment-example) with two Users. Have one upload a file and the other link it to two records. Compare what each User can see and which files remain after both records are deleted.

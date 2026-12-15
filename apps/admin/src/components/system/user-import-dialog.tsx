@@ -14,6 +14,11 @@ export function UserImportDialog(props: { open: boolean; onOpenChange: (open: bo
       {...props}
       templateUrl={`${path}/template`}
       requestImport={(file) => uploadWorkbook({ path, file, conflictPolicy: "error" })}
+      requestJobStatus={(jobId) =>
+        apiFetchClient.GET("/api/users/import/jobs/{jobId}", {
+          params: { path: { jobId } },
+        })
+      }
       title={t("title")}
       description={t("description")}
       templateHelp={t("templateHelp")}

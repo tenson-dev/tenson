@@ -5,6 +5,7 @@ import {
   PERMISSIONS,
   REALTIME_EVENT_TYPES,
 } from "@workspace/shared";
+import { passwordExpiryDaysSetting } from "@workspace/shared/settings";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { currentSessionResponseSchema } from "../../../src/modules/sessions/schema";
@@ -290,6 +291,85 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
     }
   });
 
+  it.each(["target", "operator"] as const)(
+    "restores the original Session when the %s needs a password change during Impersonation",
+    async (restricted) => {
+      const username = `operator_${restricted}`;
+      await provisionOperator(username);
+      const target = await harness.createUser({
+        email: `restricted_${restricted}@example.com`,
+        password: "Password123!",
+        name: "Target User",
+        username: `restricted_${restricted}`,
+        deptId: deptTargetId,
+      });
+      const operator = await harness.signIn(username, "Password123!");
+      const original = await currentSession(operator);
+      const started = await operator.json(`/api/users/${target.id}/impersonate`, "POST");
+      expect(started.status).toBe(200);
+      operator.applyResponse(started);
+      const impersonationCookie = operator.cookie;
+
+      const setExpiry = (days: number) =>
+        admin.json("/api/settings/security", "PATCH", { [passwordExpiryDaysSetting.key]: days });
+      try {
+        if (restricted === "target") {
+          await harness.pool.query(
+            "UPDATE sys_users SET must_change_password = true WHERE id = $1",
+            [target.id],
+          );
+        } else {
+          await harness.pool.query(
+            "UPDATE sys_users SET password_changed_at = now() - INTERVAL '2 days' WHERE id = $1",
+            [original.userId],
+          );
+          expect((await setExpiry(1)).status).toBe(200);
+        }
+
+        const blocked = await operator.request("/api/me");
+        expect(blocked.status).toBe(403);
+        expect(await blocked.json()).toMatchObject({
+          messageKey: "errors.passwordChangeRequired",
+          messageParams: { action: "stopImpersonation" },
+        });
+        const change = await operator.json("/api/me/password", "POST", {
+          currentPassword: "Password123!",
+          newPassword: "Changed123!",
+        });
+        expect(change.status).toBe(403);
+        expect(await change.json()).toMatchObject({ messageKey: "errors.impersonationReadOnly" });
+
+        const restored = await operator.json("/api/sessions/stop-impersonating", "POST");
+        expect(restored.status).toBe(200);
+        expect(await restored.json()).toEqual(original);
+        operator.applyResponse(restored);
+        expect(
+          (await harness.app.request("/api/me", { headers: { cookie: impersonationCookie } }))
+            .status,
+        ).toBe(401);
+        if (restricted === "operator") {
+          const stillRestricted = await operator.request("/api/me");
+          expect(stillRestricted.status).toBe(403);
+          expect(await stillRestricted.json()).toMatchObject({
+            messageKey: "errors.passwordChangeRequired",
+            messageParams: { action: "changePassword" },
+          });
+          expect(
+            (
+              await operator.json("/api/me/password", "POST", {
+                currentPassword: "Password123!",
+                newPassword: "Changed123!",
+              })
+            ).status,
+          ).toBe(200);
+        }
+        expect(await currentSession(operator)).toEqual(original);
+      } finally {
+        if (restricted === "operator") expect((await setExpiry(0)).status).toBe(200);
+      }
+    },
+  );
+
   it("rejects restoration when the original Session expired naturally", async () => {
     const operator = await harness.signIn("admin", "Admin123!");
     const original = await currentSession(operator);
@@ -374,4 +454,47 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
       }
     },
   );
+
+  it("persists Session and Login Log cleanly when a trusted proxy forwards zoned IPv6 and standard IPv6 addresses", async () => {
+    await harness.createUser({
+      email: "ipv6-zone@example.com",
+      password: "Password123!",
+      name: "IPv6 Zone User",
+      username: "ipv6_zone_user",
+      deptId: deptTargetId,
+    });
+
+    for (const [forwarded, expectedIp] of [
+      ["fe80::1%eth0, 127.0.0.1", "fe80::1"],
+      ["fe80::1%eth0:1, 127.0.0.1", "fe80::1"],
+      ["2001:db8::3, 127.0.0.1", "2001:db8::3"],
+    ] as const) {
+      const response = await harness.app.request("/api/auth/sign-in", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": forwarded,
+        },
+        body: JSON.stringify({
+          username: "ipv6_zone_user",
+          password: "Password123!",
+        }),
+      });
+      expect(response.status).toBe(200);
+
+      const sessionRows = await harness.pool.query<{ ip_address: string }>(
+        `SELECT ip_address FROM sys_sessions
+         WHERE user_id = (SELECT id FROM sys_users WHERE username = 'ipv6_zone_user')
+         ORDER BY created_at DESC LIMIT 1`,
+      );
+      expect(sessionRows.rows[0]?.ip_address).toBe(expectedIp);
+
+      const loginRows = await harness.pool.query<{ ip: string; status: string }>(
+        `SELECT ip, status FROM sys_login_logs
+         WHERE username = 'ipv6_zone_user'
+         ORDER BY id DESC LIMIT 1`,
+      );
+      expect(loginRows.rows[0]).toEqual({ ip: expectedIp, status: "success" });
+    }
+  });
 });

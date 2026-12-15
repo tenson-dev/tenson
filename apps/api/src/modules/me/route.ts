@@ -140,6 +140,7 @@ export function createMeRoute(runtime: ApiRuntime) {
     {
       ...changePasswordRoute,
       middleware: runtime.protect({
+        allowPasswordChange: true,
         blockImpersonation: true,
         rateTier: "sensitive",
         audit: {

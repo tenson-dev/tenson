@@ -7,7 +7,7 @@
 
 ## 核心不变量
 
-- **认证表边界**：`src/schema/auth.ts` 定义 `sys_users`、`sys_sessions` 与 `sys_password_reset_tokens`。两张凭证表存储摘要，认证逻辑及 `token_hash` 的生产读写归 `apps/api/src/modules/sessions`。
+- **认证表边界**：`src/schema/auth.ts` 定义 `sys_users`、`sys_sessions`、`sys_password_reset_tokens` 与 `sys_password_history`。凭证表只存储摘要，认证逻辑及 `token_hash` 与密码历史的生产读写归 `apps/api/src/modules/sessions`。
 - **五级 Data Scope 默认拒绝（fail-closed）**：任何新增业务表接入行级数据隔离时，复用 `buildDataScopeFilter` / `withDataScope`（`src/data-scope.ts`）；无有效角色规则时默认拒绝全部记录，禁止手写旁路条件。批量范围校验使用 `filterDeptIdsInDataScope`，业务反提权守卫及领域错误归 API 的 `authz` 模块。
 - **组织树 `ltree` 并发与防环安全**：所有 **Department** 节点新增、移动或删除操作必须在事务内获取 `DEPT_TREE_ADVISORY_LOCK_KEY` 事务级咨询锁（`pg_advisory_xact_lock`），并在移动前校验 `targetParent.path <@ dept.path` 防止成环。
 - **敏感字段搜索与加密**：手机号等密文字段使用 `createEncryptedSearchableField`（`src/searchable-field.ts`）统一完成校验、规范化、AES-256-GCM 加密与 HMAC 盲索引，禁止在业务层手拼加解密逻辑。

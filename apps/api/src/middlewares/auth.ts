@@ -13,6 +13,7 @@ import type { SessionGovernanceService } from "../modules/sessions/service";
 export interface AuthMiddlewareOptions {
   sessionGovernance: Pick<SessionGovernanceService, "readSession">;
   authzService?: AuthzService;
+  allowPasswordChange?: boolean;
 }
 
 export function requireAuthContext(c: Context<AppBindings>): CurrentSessionDto {
@@ -56,6 +57,13 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
 
     if (banned) {
       return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.userDisabled");
+    }
+
+    if (session.passwordChangeRequired && !options.allowPasswordChange) {
+      // /api/me is blocked too. Tell Admin which action is allowed without exposing either User.
+      return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.passwordChangeRequired", {
+        action: impersonatedBy ? "stopImpersonation" : "changePassword",
+      });
     }
 
     c.set("auth", authContext);

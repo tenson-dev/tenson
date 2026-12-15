@@ -23,6 +23,7 @@ import type { PublicCaptchaConfig } from "../../src/modules/auth-config/route";
 import type { AuthzService } from "../../src/modules/authz/service";
 import type { RealtimeEventHub } from "../../src/modules/events/hub";
 import type { ExportsModule } from "../../src/modules/exports";
+import type { ImportsModule } from "../../src/modules/imports";
 import type { JobsModule } from "../../src/modules/jobs";
 import type { JobHandlerRegistry } from "../../src/modules/jobs/registry";
 import { prepareUserInsert } from "../../src/modules/sessions/credentials";
@@ -89,7 +90,7 @@ export interface TestSession {
     body?: unknown,
     extraHeaders?: Record<string, string>,
   ) => Promise<Response>;
-  openSseStream: (path?: string) => Promise<TestSseStream>;
+  openSseStream: (path?: string, headers?: RequestInit["headers"]) => Promise<TestSseStream>;
 }
 
 export function createTestSession(
@@ -139,8 +140,12 @@ export function createTestSession(
         }),
       );
     },
-    openSseStream(path?: string) {
-      return openTestSseStream((streamPath, init) => session.request(streamPath, init), path);
+    openSseStream(path?: string, headers?: RequestInit["headers"]) {
+      return openTestSseStream(
+        (streamPath, init) => session.request(streamPath, init),
+        path,
+        headers,
+      );
     },
   };
 
@@ -157,6 +162,7 @@ export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissi
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
   trustedOrigins?: string[];
+  corsAllowedOrigins?: string[];
   mail?: MailNotificationAdapter;
   /** Optional field crypto key ring override forwarded to `createAppWithRuntime`. */
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
@@ -164,12 +170,19 @@ export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissi
   rateLimit?: ApiRateLimitConfig;
   /** Optional SSE heartbeat interval override in milliseconds. */
   sseHeartbeatMs?: number;
+  /** Optional SSE periodic Session liveness check interval override in milliseconds. */
+  sseSessionCheckIntervalMs?: number;
+  /** Optional SSE connection quota & replay buffer overrides. */
+  sseLimits?: AppDeps["sseLimits"];
   /** Optional custom Scheduled Job handler registry override. */
   jobHandlerRegistry?: JobHandlerRegistry;
   /** Optional S3-compatible object storage client override (e.g. RustFS Testcontainer). */
   objectStorage?: ObjectStorageClient;
+  fileScanner?: AppDeps["fileScanner"];
   /** Optional sync export row-count threshold override for tests. */
   syncExportMaxRows?: number;
+  /** Optional async import byte threshold override for tests. */
+  asyncImportThresholdBytes?: number;
   /** Optional Pino logger override forwarded to backing stores & HTTP request logger. */
   logger?: Logger;
   /** Optional slow-SQL threshold (ms) enabling production slow-SQL logging on the harness pool. */
@@ -195,10 +208,13 @@ export interface ApiTestHarness {
   eventHub: RealtimeEventHub;
   jobsModule: JobsModule;
   exportsModule: ExportsModule;
+  importsModule: ImportsModule;
   objectStorage: ObjectStorageClient;
+  startWorkers: ReturnType<typeof createAppWithRuntime>["runtime"]["startWorkers"];
   app: ReturnType<typeof createAppWithRuntime>["app"];
   seeded: SeedSystemResult | null;
   protect: ReturnType<typeof createAppWithRuntime>["runtime"]["protect"];
+  mailQueue: ReturnType<typeof createAppWithRuntime>["runtime"]["mailQueue"];
   createUser: (input: TestUserInput) => Promise<{ id: string }>;
   signIn: (username: string, password: string, options?: { ip?: string }) => Promise<TestSession>;
   dispose: () => Promise<void>;
@@ -357,6 +373,7 @@ export async function createApiTestHarness(
       appUrl: TEST_BASE_URL,
       mail,
       trustedOrigins,
+      corsAllowedOrigins: options.corsAllowedOrigins,
       captcha: options.captcha,
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
@@ -364,13 +381,18 @@ export async function createApiTestHarness(
       excel: options.excel,
       permissionCodes: options.permissionCodes,
       objectStorage: options.objectStorage,
+      fileScanner: options.fileScanner,
       syncExportMaxRows: options.syncExportMaxRows,
+      asyncImportThresholdBytes: options.asyncImportThresholdBytes,
       sseHeartbeatMs: options.sseHeartbeatMs,
+      sseSessionCheckIntervalMs: options.sseSessionCheckIntervalMs,
+      sseLimits: options.sseLimits,
       rateLimit: options.rateLimit,
       logger: options.logger,
     });
     closeRuntime = appInstance.close;
     const { app, runtime } = appInstance;
+    if (options.mail) await runtime.mailQueue.startWorker(options.mail, []).waitUntilReady();
 
     const seeded = shouldSeed
       ? await seedSystem({ db, superAdmin: { password: "Admin123!" } })
@@ -420,10 +442,13 @@ export async function createApiTestHarness(
       eventHub: runtime.eventHub,
       jobsModule: runtime.jobsModule,
       exportsModule: runtime.exportsModule,
+      importsModule: runtime.importsModule,
       objectStorage: runtime.objectStorage,
+      startWorkers: runtime.startWorkers,
       app,
       seeded,
       protect: runtime.protect,
+      mailQueue: runtime.mailQueue,
       createUser,
       signIn,
       dispose,

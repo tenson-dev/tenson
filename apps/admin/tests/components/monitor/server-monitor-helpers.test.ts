@@ -45,8 +45,9 @@ const SAMPLE_DISKS: ServerDiskItem[] = [
 function createSampleData(overrides?: Partial<ServerMonitorData>): ServerMonitorData {
   return {
     collectedAt: "2026-12-11T04:20:42.000Z",
-    cached: false,
-    cacheTtlMs: 3000,
+    id: "17adf8c5-9b77-487e-b2ae-114aecce0a4f",
+    role: "api",
+    state: "running",
     host: {
       hostname: "api-node-01",
       platform: "darwin",

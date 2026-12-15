@@ -5,22 +5,24 @@ import { describe, expect, it } from "vitest";
 import { createRealtimeSubscription } from "@/lib/realtime";
 
 function createHarness() {
-  let capturedInit: FetchEventSourceInit | undefined;
+  const calls: Array<{ url: string; init: FetchEventSourceInit }> = [];
 
-  const startStream = async (_url: string, init: FetchEventSourceInit) => {
-    capturedInit = init;
+  const startStream = async (url: string, init: FetchEventSourceInit) => {
+    calls.push({ url, init });
   };
 
   return {
     startStream,
+    calls,
     getInit: () => {
-      if (!capturedInit) {
+      const latest = calls.at(-1)?.init;
+      if (!latest) {
         throw new Error("Expected startStream to be invoked");
       }
-      return capturedInit;
+      return latest;
     },
-    emit(event: string, data: string) {
-      capturedInit?.onmessage?.({ id: "", event, data });
+    emit(event: string, data: string, id = "") {
+      calls.at(-1)?.init.onmessage?.({ id, event, data });
     },
   };
 }
@@ -135,13 +137,16 @@ describe("Admin SSE realtime subscription dispatcher", () => {
     expect(() => init.onerror?.(openError)).toThrow();
   });
 
-  it("applies bounded exponential backoff on transient failures and resets after healthy open", async () => {
+  it("applies bounded jittered exponential backoff on transient failures and resets after healthy open", async () => {
     const harness = createHarness();
 
+    // random() => 1.0 selects the upper bound of the jitter window [0.5 * cap, cap].
     createRealtimeSubscription({
       startStream: harness.startStream,
       baseRetryDelayMs: 500,
       maxRetryDelayMs: 1_500,
+      jitterRatio: 0.5,
+      random: () => 1,
       handlers: {},
     });
 
@@ -159,6 +164,19 @@ describe("Admin SSE realtime subscription dispatcher", () => {
     );
 
     expect(init.onerror?.(new Error("transient drop"))).toBe(500);
+
+    // random() => 0.0 selects the lower bound (50% of cap) to spread reconnect thundering herds.
+    const jitteredHarness = createHarness();
+    createRealtimeSubscription({
+      startStream: jitteredHarness.startStream,
+      baseRetryDelayMs: 1_000,
+      maxRetryDelayMs: 4_000,
+      jitterRatio: 0.5,
+      random: () => 0,
+      handlers: {},
+    });
+    expect(jitteredHarness.getInit().onerror?.(new Error("drop 1"))).toBe(500);
+    expect(jitteredHarness.getInit().onerror?.(new Error("drop 2"))).toBe(1_000);
   });
 
   it("handles server.shutdown silently for rolling restarts without aborting or firing session.revoked", () => {
@@ -171,6 +189,7 @@ describe("Admin SSE realtime subscription dispatcher", () => {
       startStream: harness.startStream,
       baseRetryDelayMs: 500,
       maxRetryDelayMs: 5_000,
+      jitterRatio: 0,
       handlers: {
         onServerShutdown: (payload) => shutdownReasons.push(payload.reason),
         onSessionRevoked: (payload) => revoked.push(payload.message),
@@ -201,5 +220,82 @@ describe("Admin SSE realtime subscription dispatcher", () => {
     expect(() => init.onclose?.()).toThrow(/closed/i);
     expect(init.onerror?.(new Error("closed"))).toBe(1_200);
     expect(init.onerror?.(new Error("subsequent"))).toBe(500);
+  });
+
+  it("pauses retries while offline, reconnects with Last-Event-ID on online, and invokes onReconnected", () => {
+    const harness = createHarness();
+    const network = new EventTarget();
+    let online = true;
+    const states: string[] = [];
+    let reconnectedCount = 0;
+
+    const subscription = createRealtimeSubscription({
+      startStream: harness.startStream,
+      networkTarget: network,
+      isOnline: () => online,
+      handlers: {
+        onConnectionStateChange: (state) => states.push(state),
+        onReconnected: () => {
+          reconnectedCount += 1;
+        },
+      },
+    });
+
+    expect(harness.calls).toHaveLength(1);
+    harness.emit(
+      REALTIME_EVENT_TYPES.CONNECTED,
+      JSON.stringify({
+        sessionId: "s-1",
+        userId: "u-1",
+        connectedAt: "2026-12-14T10:00:00.000Z",
+      }),
+      "42",
+    );
+    expect(reconnectedCount).toBe(0);
+
+    // Go offline: active stream aborts immediately and connection state transitions to offline.
+    online = false;
+    network.dispatchEvent(new Event("offline"));
+    expect(harness.calls[0]?.init.signal?.aborted).toBe(true);
+    expect(states.at(-1)).toBe("offline");
+
+    // Back online: opens a fresh stream carrying Last-Event-ID: 42 and notifies onReconnected.
+    online = true;
+    network.dispatchEvent(new Event("online"));
+    expect(harness.calls).toHaveLength(2);
+    expect(harness.calls[1]?.init.headers).toMatchObject({ "last-event-id": "42" });
+    expect(harness.calls[1]?.init.headers).not.toHaveProperty("Last-Event-ID");
+
+    harness.emit(
+      REALTIME_EVENT_TYPES.CONNECTED,
+      JSON.stringify({
+        sessionId: "s-1",
+        userId: "u-1",
+        connectedAt: "2026-12-14T10:01:00.000Z",
+      }),
+      "45",
+    );
+    expect(reconnectedCount).toBe(1);
+    expect(states.at(-1)).toBe("connected");
+
+    // A rolling server.shutdown control frame (even with a non-numeric id) must preserve
+    // the numeric replay cursor ("45") on reconnect.
+    harness.emit(
+      REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
+      JSON.stringify({
+        reason: "draining",
+        retryAfterMs: 250,
+        shuttingDownAt: "2026-12-14T10:02:00.000Z",
+      }),
+      "non-numeric-shutdown-uuid",
+    );
+    online = false;
+    network.dispatchEvent(new Event("offline"));
+    online = true;
+    network.dispatchEvent(new Event("online"));
+    expect(harness.calls).toHaveLength(3);
+    expect(harness.calls[2]?.init.headers).toMatchObject({ "last-event-id": "45" });
+
+    subscription.close();
   });
 });

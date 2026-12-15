@@ -7,6 +7,7 @@ import {
 } from "../modules/exports/registry";
 import { createExportRoutes } from "../modules/exports/route";
 import { createImportRoutes } from "../modules/imports/route";
+import type { AnyImportDefinition } from "../modules/imports/service";
 import { createUserExportDefinition, userExportEndpoint } from "../modules/users/export";
 import { userImportDefinition } from "../modules/users/import";
 
@@ -36,8 +37,12 @@ export function createExcelModules(modules: readonly ExcelModule[]) {
   const submissions = new Set(
     imports.map(({ submit }) => submit.method.toUpperCase() + " " + submit.path),
   );
+  const importDefinitions = new Map<string, AnyImportDefinition>(
+    imports.map(({ definition }) => [definition.module, definition]),
+  );
   return {
     imports,
+    importDefinitions,
     exports: createExportRoutes(exports.map(({ endpoint }) => endpoint)),
     isImport(method: string, path: string) {
       return submissions.has(method + " " + path);

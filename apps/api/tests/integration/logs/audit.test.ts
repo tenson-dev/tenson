@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { logger } from "../../../src/lib/observability";
 import { createOpenAPIApp } from "../../../src/lib/openapi";
 import { createAuditMiddlewareFactory, recordAuditDiff } from "../../../src/middlewares/audit";
+import { authzSnapshotKey } from "../../../src/modules/authz/service";
+import { spyOnCacheInvalidation } from "../../support/cache-invalidation";
 import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
 
 describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Query APIs", () => {
@@ -417,24 +419,23 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
     });
     await harness.db.insert(schema.sysUserRoles).values({ roleId: role.id, userId: user.id });
 
-    const invalidationKey = `authz:user:${user.id}`;
-    const originalDel = harness.redis.del.bind(harness.redis);
     let committedAudit: schema.AuditLogRow | undefined;
-    const del = vi.spyOn(harness.redis, "del").mockImplementation(async (...args) => {
-      const keys = args.flat();
-      if (!keys.includes(invalidationKey)) return originalDel(keys);
-      const [log] = await harness.db
-        .select()
-        .from(schema.sysAuditLogs)
-        .where(
-          and(
-            eq(schema.sysAuditLogs.action, "system:role:update"),
-            eq(schema.sysAuditLogs.path, `/api/roles/${role.id}`),
-          ),
-        );
-      committedAudit = log;
-      throw new Error("Simulated post-commit Redis outage");
-    });
+    const outage = spyOnCacheInvalidation(harness.redis).mockImplementation(
+      async (_count, _generation, ...keys) => {
+        expect(keys).toContain(authzSnapshotKey(user.id));
+        const [log] = await harness.db
+          .select()
+          .from(schema.sysAuditLogs)
+          .where(
+            and(
+              eq(schema.sysAuditLogs.action, "system:role:update"),
+              eq(schema.sysAuditLogs.path, `/api/roles/${role.id}`),
+            ),
+          );
+        committedAudit = log;
+        throw new Error("Simulated post-commit Redis outage");
+      },
+    );
     try {
       expect((await admin.json(`/api/roles/${role.id}`, "PATCH", { name: "After" })).status).toBe(
         500,
@@ -450,7 +451,7 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
         ),
       ).toBe(1);
     } finally {
-      del.mockRestore();
+      outage.mockRestore();
     }
   });
 

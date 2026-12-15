@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   bigint,
+  check,
   index,
   integer,
   pgTable,
@@ -31,10 +32,12 @@ export const sysDepartments = pgTable(
   },
   (table) => [
     index("sys_departments_path_gist_idx").using("gist", table.path),
+    uniqueIndex("sys_departments_path_uidx").on(table.path),
     index("sys_departments_parent_id_idx").on(table.parentId),
     uniqueIndex("sys_departments_single_root_idx")
       .on(sql`(1)`)
       .where(sql`${table.parentId} IS NULL`),
+    check("sys_departments_status_chk", sql`${table.status} IN ('active', 'disabled')`),
   ],
 );
 

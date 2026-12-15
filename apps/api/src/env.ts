@@ -1,9 +1,18 @@
 import {
+  type CreateDbPoolConfig,
   createFieldCryptoKeyRing,
+  DEFAULT_DB_CONNECTION_TIMEOUT_MS,
+  DEFAULT_DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  DEFAULT_DB_IDLE_TIMEOUT_MS,
+  DEFAULT_DB_LOCK_TIMEOUT_MS,
+  DEFAULT_DB_POOL_MAX,
+  DEFAULT_DB_STATEMENT_TIMEOUT_MS,
   type FieldCryptoKeyRing,
+  parseDbSslEnv,
   parseLegacyEncryptionKeys,
+  resolveDbConnectionTls,
 } from "@workspace/db";
-import { USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
+import { DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES, USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
 import { z } from "zod";
 
 import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
@@ -39,6 +48,13 @@ function splitCommaSeparated(value: string): string[] {
 }
 
 const httpUrlSchema = z.url({ protocol: /^https?$/ });
+const corsOriginSchema = httpUrlSchema
+  .transform((value) => new URL(value))
+  .refine(
+    (url) => url.href === `${url.origin}/` && !url.hostname.includes("*"),
+    "Expected an explicit HTTP(S) origin without credentials, path, query or fragment",
+  )
+  .transform((url) => url.origin);
 
 const booleanTrueDefaultSchema = createBooleanStringSchema(true);
 const booleanFalseDefaultSchema = createBooleanStringSchema(false);
@@ -57,9 +73,26 @@ function parseEnv<T>(
   return result.data;
 }
 
+function optionalIntField(min: number, max?: number) {
+  let schema = z.coerce.number().int().min(min);
+  if (max !== undefined) schema = schema.max(max);
+  return z.preprocess(emptyStringToUndefined, schema.optional());
+}
+
 const databaseEnvFields = {
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.url(),
+  DB_POOL_MAX: optionalIntField(1, 200),
+  DB_WORKER_POOL_MAX: optionalIntField(1, 200),
+  DB_POOL_MIN: optionalIntField(0, 100),
+  DB_IDLE_TIMEOUT_MS: optionalIntField(0, 3_600_000),
+  DB_CONNECTION_TIMEOUT_MS: optionalIntField(100, 120_000),
+  DB_STATEMENT_TIMEOUT_MS: optionalIntField(0, 3_600_000),
+  DB_LOCK_TIMEOUT_MS: optionalIntField(0, 600_000),
+  DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: optionalIntField(0, 3_600_000),
+  DB_SSL_MODE: z.string().optional(),
+  DB_SSL_CA: z.string().optional(),
+  DB_SSL_REJECT_UNAUTHORIZED: z.string().optional(),
 };
 const baseEnvFields = { ...databaseEnvFields, REDIS_URL: z.url() };
 
@@ -87,20 +120,65 @@ const authCoreEnvFields = {
 };
 
 const apiHttpEnvFields = {
+  CORS_ALLOWED_ORIGINS: z
+    .string()
+    .default("")
+    .transform(splitCommaSeparated)
+    .pipe(z.array(corsOriginSchema)),
   TRUSTED_ORIGINS: z
     .string()
     .default("")
     .transform(splitCommaSeparated)
     .pipe(z.array(httpUrlSchema)),
+  API_HOST: z.preprocess(emptyStringToUndefined, z.string().trim().min(1).default("0.0.0.0")),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  HTTP_HEADERS_TIMEOUT_MS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1_000).max(600_000).default(60_000),
+  ),
+  HTTP_KEEP_ALIVE_TIMEOUT_MS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1_000).max(600_000).default(65_000),
+  ),
+  HTTP_REQUEST_TIMEOUT_MS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(0).max(3_600_000).default(120_000),
+  ),
   CAPTCHA_PROVIDER: z.enum(["none", "turnstile", "altcha"]).default("turnstile"),
   TURNSTILE_SECRET_KEY: z.string().optional().default(""),
   TURNSTILE_SITE_KEY: z.string().optional().default(""),
   ALTCHA_HMAC_KEY: z.string().optional().default(""),
   TRUSTED_PROXIES: z.string().optional().default(""),
+  OPENAPI_PUBLIC: booleanFalseDefaultSchema,
+  METRICS_TOKEN: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .min(32)
+      .regex(/^[\x21-\x7e]+$/u)
+      .optional(),
+  ),
   SYNC_EXPORT_MAX_ROWS: z.preprocess(
     emptyStringToUndefined,
     z.coerce.number().int().min(1).default(5_000),
+  ),
+  ASYNC_IMPORT_THRESHOLD_BYTES: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES)
+      .default(128 * 1024),
+  ),
+  ENABLE_EMBEDDED_WORKERS: booleanTrueDefaultSchema,
+  SSE_MAX_CONNECTIONS_PER_USER: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).max(1_000).default(5),
+  ),
+  SSE_MAX_GLOBAL_CONNECTIONS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).max(100_000).default(1_000),
   ),
 };
 
@@ -123,8 +201,17 @@ const cryptoEnvFields = {
     .default(""),
 };
 
+const scanEnvFields = {
+  CLAMAV_HOST: z.preprocess(emptyStringToUndefined, z.string().trim().min(1).optional()),
+  CLAMAV_PORT: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).max(65535).default(3310),
+  ),
+};
+
 const storageEnvFields = {
   S3_ENDPOINT: z.url(),
+  S3_PUBLIC_ENDPOINT: z.preprocess(emptyStringToUndefined, httpUrlSchema.optional()),
   S3_REGION: z.string().min(1),
   S3_BUCKET: z.string().min(1),
   S3_ACCESS_KEY: z.string().min(1),
@@ -150,14 +237,23 @@ const seedEnvFields = {
   ),
 };
 
-function resolveTurnstileCaptcha(
-  data: Pick<ApiEnv, "CAPTCHA_PROVIDER" | "TURNSTILE_SECRET_KEY" | "TURNSTILE_SITE_KEY">,
+function resolveCaptcha(
+  data: Pick<
+    ApiEnv,
+    "CAPTCHA_PROVIDER" | "TURNSTILE_SECRET_KEY" | "TURNSTILE_SITE_KEY" | "ALTCHA_HMAC_KEY"
+  >,
 ): ApiEnv["captcha"] {
+  if (data.CAPTCHA_PROVIDER === "altcha") {
+    return {
+      server: { provider: "altcha", hmacKey: data.ALTCHA_HMAC_KEY.trim() },
+      publicConfig: { provider: "altcha", siteKey: null },
+    };
+  }
   const secretKey = data.TURNSTILE_SECRET_KEY.trim();
   if (data.CAPTCHA_PROVIDER === "none" || !secretKey) {
     return { server: null, publicConfig: { provider: "none", siteKey: null } };
   }
-  const siteKey = data.TURNSTILE_SITE_KEY.trim() || null;
+  const siteKey = data.TURNSTILE_SITE_KEY.trim();
   return {
     server: { provider: "cloudflare-turnstile", secretKey },
     publicConfig: { provider: "cloudflare-turnstile", siteKey },
@@ -192,11 +288,13 @@ const workerStorageConnection = z.object({
 
 const storageKeys = workerStorageConnection.keyof().options;
 
-function hasWorkerStorage(data: WorkerEnv): data is WorkerEnv & StorageEnv {
+type RawWorkerEnv = z.infer<typeof workerEnvSchema>;
+
+function hasWorkerStorage(data: RawWorkerEnv): data is RawWorkerEnv & StorageEnv {
   return storageKeys.every((key) => !!data[key]);
 }
 
-function hasWorkerCrypto(data: WorkerEnv): data is WorkerEnv & CryptoEnv {
+function hasWorkerCrypto(data: RawWorkerEnv): data is RawWorkerEnv & CryptoEnv {
   return !!data.FIELD_ENCRYPTION_KEY;
 }
 
@@ -281,11 +379,20 @@ export const workerEnvSchema = z
     ),
     ...mailEnvFields,
     ...optionalWorkerCryptoEnvFields,
+    AUTH_SECRET: authCoreEnvFields.AUTH_SECRET.optional(),
+    // A standalone Worker must never build recovery links from the API's localhost default.
+    APP_URL: httpUrlSchema.optional(),
     ...workerStorageConnection.shape,
+    ...scanEnvFields,
+    S3_PUBLIC_ENDPOINT: storageEnvFields.S3_PUBLIC_ENDPOINT,
     S3_FORCE_PATH_STYLE: storageEnvFields.S3_FORCE_PATH_STYLE,
   })
   .superRefine((data, ctx) => {
-    if (storageKeys.some((key) => data[key] !== undefined)) {
+    if (
+      data.CLAMAV_HOST ||
+      data.S3_PUBLIC_ENDPOINT ||
+      storageKeys.some((key) => data[key] !== undefined)
+    ) {
       for (const key of storageKeys) {
         if (!data[key]) {
           ctx.addIssue({
@@ -301,6 +408,7 @@ export const workerEnvSchema = z
   });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema> & {
+  readonly dbPool: CreateDbPoolConfig;
   readonly storage?: ObjectStorageConfig;
   readonly fieldCryptoKeyRing?: FieldCryptoKeyRing;
 };
@@ -337,6 +445,7 @@ export const seedEnvSchema = z
   });
 
 export type SeedEnv = z.infer<typeof seedEnvSchema> & {
+  readonly dbPool: CreateDbPoolConfig;
   readonly superAdmin: {
     readonly username: string;
     readonly email: string;
@@ -353,6 +462,7 @@ export const envSchema = z
     ...authCoreEnvFields,
     ...cryptoEnvFields,
     ...storageEnvFields,
+    ...scanEnvFields,
     ...mailEnvFields,
   })
   .superRefine((data, ctx) => {
@@ -369,30 +479,33 @@ export const envSchema = z
     validateFieldCryptoConfig(data, ctx);
     validateAuthSecret(data, ctx);
 
-    if (data.CAPTCHA_PROVIDER === "altcha") {
+    if (data.CAPTCHA_PROVIDER === "altcha" && data.ALTCHA_HMAC_KEY.trim().length < 32) {
       ctx.addIssue({
         code: "custom",
-        path: ["CAPTCHA_PROVIDER"],
-        message:
-          "CAPTCHA_PROVIDER=altcha is reserved for intranet self-hosted deployments and requires registering an ALTCHA verifier before enabling",
+        path: ["ALTCHA_HMAC_KEY"],
+        message: "ALTCHA_HMAC_KEY must contain at least 32 characters when CAPTCHA_PROVIDER=altcha",
       });
     }
 
     if (
-      data.NODE_ENV === "production" &&
       data.CAPTCHA_PROVIDER === "turnstile" &&
-      data.TURNSTILE_SECRET_KEY.trim().length === 0
+      (data.NODE_ENV === "production" ||
+        data.TURNSTILE_SECRET_KEY.trim() ||
+        data.TURNSTILE_SITE_KEY.trim())
     ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["TURNSTILE_SECRET_KEY"],
-        message:
-          "TURNSTILE_SECRET_KEY is required in production when CAPTCHA_PROVIDER=turnstile (set CAPTCHA_PROVIDER=none to explicitly disable)",
-      });
+      for (const key of ["TURNSTILE_SECRET_KEY", "TURNSTILE_SITE_KEY"] as const) {
+        if (!data[key].trim())
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when CAPTCHA_PROVIDER=turnstile`,
+          });
+      }
     }
   });
 
 export type ApiEnv = z.infer<typeof envSchema> & {
+  readonly dbPool: CreateDbPoolConfig;
   readonly trustedOrigins: string[];
   readonly trustedProxies: string[] | undefined;
   readonly captcha: {
@@ -402,6 +515,39 @@ export type ApiEnv = z.infer<typeof envSchema> & {
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly storage: ObjectStorageConfig;
 };
+
+type DbPoolEnv = Pick<ApiEnv, keyof typeof databaseEnvFields>;
+
+function buildDbPoolConfigFromEnv(
+  data: DbPoolEnv,
+  role: "api" | "worker" | "seed",
+): CreateDbPoolConfig {
+  const defaultMax = role === "seed" ? 2 : role === "worker" ? 5 : DEFAULT_DB_POOL_MAX;
+  const max =
+    role === "worker"
+      ? (data.DB_WORKER_POOL_MAX ?? data.DB_POOL_MAX ?? defaultMax)
+      : (data.DB_POOL_MAX ?? defaultMax);
+  const sslOptions = parseDbSslEnv({
+    DB_SSL_MODE: data.DB_SSL_MODE,
+    DB_SSL_CA: data.DB_SSL_CA,
+    DB_SSL_REJECT_UNAUTHORIZED: data.DB_SSL_REJECT_UNAUTHORIZED,
+  });
+  // Validate TLS precedence & conflicts eagerly at process boot before opening any socket.
+  const { ssl } = resolveDbConnectionTls(data.DATABASE_URL, sslOptions);
+
+  return {
+    max,
+    ...(data.DB_POOL_MIN !== undefined ? { min: Math.min(data.DB_POOL_MIN, max) } : {}),
+    idleTimeoutMillis: data.DB_IDLE_TIMEOUT_MS ?? DEFAULT_DB_IDLE_TIMEOUT_MS,
+    connectionTimeoutMillis: data.DB_CONNECTION_TIMEOUT_MS ?? DEFAULT_DB_CONNECTION_TIMEOUT_MS,
+    statement_timeout: data.DB_STATEMENT_TIMEOUT_MS ?? DEFAULT_DB_STATEMENT_TIMEOUT_MS,
+    lock_timeout: data.DB_LOCK_TIMEOUT_MS ?? DEFAULT_DB_LOCK_TIMEOUT_MS,
+    idle_in_transaction_session_timeout:
+      data.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS ?? DEFAULT_DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    sslOptions,
+    ...(ssl !== undefined ? { ssl } : {}),
+  };
+}
 
 function buildFieldCryptoKeyRingFromEnv(data: CryptoEnv): FieldCryptoKeyRing {
   return createFieldCryptoKeyRing({
@@ -418,6 +564,7 @@ function buildFieldCryptoKeyRingFromEnv(data: CryptoEnv): FieldCryptoKeyRing {
 function buildObjectStorageConfigFromEnv(data: StorageEnv): ObjectStorageConfig {
   return {
     endpoint: data.S3_ENDPOINT,
+    publicEndpoint: data.S3_PUBLIC_ENDPOINT,
     region: data.S3_REGION,
     bucket: data.S3_BUCKET,
     accessKey: data.S3_ACCESS_KEY,
@@ -433,9 +580,10 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
 
   return {
     ...data,
+    dbPool: buildDbPoolConfigFromEnv(data, "api"),
     trustedOrigins: Array.from(new Set(trustedOrigins)),
     trustedProxies: trustedProxyEntries.length > 0 ? trustedProxyEntries : undefined,
-    captcha: resolveTurnstileCaptcha(data),
+    captcha: resolveCaptcha(data),
     fieldCryptoKeyRing: buildFieldCryptoKeyRingFromEnv(data),
     storage: buildObjectStorageConfigFromEnv(data),
   };
@@ -445,6 +593,7 @@ export function parseWorkerEnv(raw: Record<string, string | undefined>): WorkerE
   const data = parseEnv(workerEnvSchema, raw, "Worker");
   return {
     ...data,
+    dbPool: buildDbPoolConfigFromEnv(data, "worker"),
     storage: hasWorkerStorage(data) ? buildObjectStorageConfigFromEnv(data) : undefined,
     fieldCryptoKeyRing: hasWorkerCrypto(data) ? buildFieldCryptoKeyRingFromEnv(data) : undefined,
   };
@@ -454,6 +603,7 @@ export function parseSeedEnv(raw: Record<string, string | undefined>): SeedEnv {
   const data = parseEnv(seedEnvSchema, raw, "Seed");
   return {
     ...data,
+    dbPool: buildDbPoolConfigFromEnv(data, "seed"),
     superAdmin: {
       username: data.SEED_SUPER_ADMIN_USERNAME,
       email: data.SEED_SUPER_ADMIN_EMAIL,

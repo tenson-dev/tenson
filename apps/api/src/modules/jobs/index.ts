@@ -16,6 +16,8 @@ import { createBuiltinJobHandlerRegistry, type JobHandlerRegistry } from "./regi
 import {
   createScheduledJobService,
   type ReconcileSchedulersResult,
+  type RecoverStaleJobLogsOptions,
+  type RecoverStaleJobLogsResult,
   type ScheduledJobService,
 } from "./service";
 import {
@@ -32,6 +34,7 @@ export interface JobsModule {
   readonly scheduledJobsQueue: ScheduledJobsQueueHandle;
   readonly service: ScheduledJobService;
   reconcileSchedulers: () => Promise<ReconcileSchedulersResult>;
+  recoverStaleJobLogs: (options?: RecoverStaleJobLogsOptions) => Promise<RecoverStaleJobLogsResult>;
   /**
    * Starts a BullMQ Worker consuming `scheduled-jobs` through this module's allowlisted registry.
    * Supports spawning 1..N worker handles (e.g. multi-replica tests); all active workers are
@@ -39,6 +42,9 @@ export interface JobsModule {
    */
   startWorker: (options?: {
     concurrency?: number;
+    lockTtlMs?: number;
+    reconcileIntervalMs?: number;
+    staleGraceMs?: number;
     onFinalFailure?: JobFinalFailureCallback;
   }) => ScheduledJobsWorkerHandle;
   close: () => Promise<void>;
@@ -62,6 +68,8 @@ export function createJobsModule(deps: {
   const scheduledJobsQueue = createScheduledJobsQueueHandle(deps.redis, { queueRegistry });
   const service = createScheduledJobService({
     db: deps.db,
+    redis: deps.redis,
+    settings: deps.settings,
     registry: jobHandlerRegistry,
     queueHandle: scheduledJobsQueue,
   });
@@ -74,11 +82,23 @@ export function createJobsModule(deps: {
     scheduledJobsQueue,
     service,
     reconcileSchedulers: () => service.reconcileSchedulers(),
+    recoverStaleJobLogs: (options) => service.recoverStaleJobLogs(options),
     startWorker(options) {
+      const reconcileIntervalMs = options?.reconcileIntervalMs ?? SCHEDULER_RECONCILE_INTERVAL_MS;
       stopReconciliation ??= startReconciliation(
-        SCHEDULER_RECONCILE_INTERVAL_MS,
+        reconcileIntervalMs,
         async (signal) => {
           await service.reconcileSchedulers(signal);
+          signal.throwIfAborted();
+          const recovered = await service.recoverStaleJobLogs({
+            staleGraceMs: options?.staleGraceMs,
+          });
+          if (recovered.recoveredCount > 0) {
+            logger.warn(
+              { scope: "jobs:sync", recoveredCount: recovered.recoveredCount },
+              "Recovered stale running Scheduled Job logs",
+            );
+          }
         },
         (err) => logger.error({ scope: "jobs:sync", err }, "Scheduled Job reconciliation failed"),
       );
@@ -92,6 +112,7 @@ export function createJobsModule(deps: {
           queueName: scheduledJobsQueue.queueName,
           prefix: scheduledJobsQueue.prefix,
           concurrency: options?.concurrency,
+          lockTtlMs: options?.lockTtlMs,
           settings: deps.settings,
           onFinalFailure: options?.onFinalFailure,
         }),

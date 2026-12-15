@@ -1,12 +1,15 @@
 import type { ClientUploadFileBizType, DataScope, PermissionCode } from "@workspace/shared";
+import { strToU8, zipSync } from "fflate";
 import { expect } from "vitest";
 
 import type { PresignUploadResponseDto } from "../../src/modules/storage";
 import type { ApiTestHarness, TestSession } from "./harness";
 
+export const zipSample = zipSync({ "data.txt": strToU8("archive") });
+
 export async function uploadAttachment(
   session: TestSession,
-  contents: string,
+  contents: string | Uint8Array,
   fileName = "材料.txt",
   {
     mimeType = "text/plain",

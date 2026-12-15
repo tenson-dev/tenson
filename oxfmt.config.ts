@@ -25,6 +25,7 @@ export default defineConfig({
     "packages/api-client/src/generated/**",
     "packages/db/drizzle/**",
     "tooling/plop/templates/**",
+    "ops/helm/**/templates/**",
     "pnpm-lock.yaml",
   ],
 });

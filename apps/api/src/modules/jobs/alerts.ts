@@ -1,19 +1,9 @@
 import { JOB_TRIGGER_TYPES, redactSensitiveText } from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspace/shared/i18n";
 
-import type { MailAlertEnv } from "../../env";
 import { truncateText } from "../../lib/async-utils";
-import {
-  createApiFormatter,
-  createApiTranslator,
-  getSystemRegionalPreferences,
-} from "../../lib/i18n";
-import {
-  createMailNotificationAdapterFromEnv,
-  type MailNotificationAdapter,
-  parseEmailRecipients,
-} from "../../lib/mail";
-import type { SettingsReader } from "../settings/reader";
+import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
+import type { MailMessage } from "../../lib/mail";
 import type { JobFinalFailureCallback, JobFinalFailureEvent } from "./worker";
 
 const MAX_ALERT_ERROR_SUMMARY_CHARS = 800;
@@ -36,7 +26,7 @@ export function formatJobFailureAlert(
   const t = createApiTranslator(preferences.locale);
   const format = createApiFormatter(preferences);
   const truncateSuffix = () => t("mail.truncated");
-  const safeJobName = sanitizeSubjectFragment(event.jobName);
+  const safeJobName = sanitizeSubjectFragment(redactSensitiveText(event.jobName));
   const errorSummary = truncateText(
     redactSensitiveText(event.errorMessage),
     MAX_ALERT_ERROR_SUMMARY_CHARS,
@@ -74,48 +64,20 @@ export function formatJobFailureAlert(
   return { subject, text, errorSummary };
 }
 
-/**
- * Formats an exhausted Scheduled Job failure event and delegates delivery, empty-recipient
- * degradation, timeout enforcement, and exception isolation to the single `MailNotificationAdapter` seam.
- */
+/** Capture the effective Locale and Time Zone when the Scheduled Job failure is recorded. */
 export function createJobFailureAlertHandler(deps: {
-  readonly mailer: MailNotificationAdapter;
-  readonly recipients: readonly string[];
+  readonly enqueue: (message: Omit<MailMessage, "to">, logId: number) => Promise<void>;
   readonly readPreferences: () => Promise<RegionalPreferences>;
 }): JobFinalFailureCallback {
-  const { mailer, recipients, readPreferences } = deps;
-
   return async (event: JobFinalFailureEvent): Promise<void> => {
-    const formatted = formatJobFailureAlert(event, await readPreferences());
-    await mailer.sendMail({
-      to: recipients,
-      subject: formatted.subject,
-      text: formatted.text,
-      context: {
-        jobId: event.jobId,
-        jobName: event.jobName,
-        jobGroup: event.jobGroup,
-        handlerKey: event.handlerKey,
-        triggerType: event.triggerType,
-        logId: event.logId,
-        attemptsMade: event.attemptsMade,
-        maxAttempts: event.maxAttempts,
-        failedAt: event.failedAt,
-        errorSummary: formatted.errorSummary,
+    const formatted = formatJobFailureAlert(event, await deps.readPreferences());
+    await deps.enqueue(
+      {
+        subject: formatted.subject,
+        text: formatted.text,
+        context: { jobId: event.jobId, logId: event.logId, attemptsMade: event.attemptsMade },
       },
-    });
+      event.logId,
+    );
   };
-}
-
-export function createJobFailureAlertHandlerFromEnv(
-  env: MailAlertEnv,
-  settings: Pick<SettingsReader, "get">,
-): JobFinalFailureCallback {
-  const mailer = createMailNotificationAdapterFromEnv(env);
-  const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
-  return createJobFailureAlertHandler({
-    mailer,
-    recipients,
-    readPreferences: () => getSystemRegionalPreferences(settings),
-  });
 }

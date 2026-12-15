@@ -6,9 +6,9 @@ import {
   ERROR_CODES,
   type ErrorResponse,
   FILE_BIZ_TYPES,
+  FILE_STATUSES,
   MAX_EXPORT_SELECTED_IDS,
   type TranslateValidation,
-  uploadMimeExtensionsFor,
   validateUploadFileMeta,
 } from "@workspace/shared";
 import { toast } from "@workspace/ui/components/toast";
@@ -228,7 +228,7 @@ export interface DirectUploadTransport {
 
 // A 100% upload event only means the browser sent all bytes. Storage can
 // still reject the PUT before the API can confirm the file.
-export type DirectUploadProgress = number | "accepted";
+export type DirectUploadProgress = number | "accepted" | "scanning";
 
 export function progressUploadTransport(
   onProgress: (progress: DirectUploadProgress) => void,
@@ -296,6 +296,7 @@ function defaultDirectUploadTransport(
 
 export interface UploadControlledFileOptions {
   readonly file: File;
+  readonly onScanning?: () => void;
   readonly translateValidation: TranslateValidation;
   readonly bizType?: ClientUploadFileBizType;
   readonly maxSizeBytes?: number;
@@ -307,7 +308,7 @@ export interface UploadControlledFileOptions {
  * Executes the three-step private S3 upload protocol:
  * 1) Request short-lived presigned PUT URL from API (with `Idempotency-Key` when using default client)
  * 2) Upload bytes directly to object storage via PUT
- * 3) Confirm metadata and HeadObject integrity with API
+ * 3) Confirm content and wait for the API to release the file
  */
 export async function uploadControlledFile(
   options: UploadControlledFileOptions,
@@ -326,7 +327,6 @@ export async function uploadControlledFile(
     mimeType: file.type,
     sizeBytes: file.size,
     maxSizeBytes,
-    allowedMimeExtensions: uploadMimeExtensionsFor(bizType),
   });
   if (!metaCheck.ok) {
     throw new Error(translateValidation(metaCheck.messageKey, metaCheck.messageParams));
@@ -359,7 +359,7 @@ export async function uploadControlledFile(
     file,
   });
 
-  return confirmControlledUpload(presignResult.data.fileId, api);
+  return confirmControlledUpload(presignResult.data.fileId, api, options.onScanning);
 }
 
 export class UploadConfirmationError extends Error {
@@ -381,36 +381,41 @@ const rejectedUploadKeys = new Set([
 export async function confirmControlledUpload(
   fileId: number,
   api: ApiFetchClient = createIdempotentApiClient(createIdempotencyKeyTracker()),
+  onScanning?: () => void,
 ): Promise<UploadedFileItem> {
   const presentation = getBrowserPresentation();
   const uploadConfirmationError = presentation.translate("transfer.uploadConfirmationFailed");
-  let confirmResult: Awaited<ReturnType<ApiFetchClient["POST"]>>;
-  try {
-    confirmResult = await api.POST("/api/files/{id}/confirm", {
-      params: { path: { id: fileId } },
-    });
-  } catch (error) {
-    throw new UploadConfirmationError(
-      fileId,
-      formatApiErrorMessage(error, uploadConfirmationError, presentation),
-    );
-  }
-  if (confirmResult.error || !confirmResult.data) {
-    const message = formatApiErrorMessage(
-      confirmResult.error,
-      uploadConfirmationError,
-      presentation,
-    );
-    // Only a definitive object rejection requires another PUT. An ambiguous
-    // response may hide an already committed original, so retain its ID.
-    const key = confirmResult.error?.messageKey;
-    if (confirmResult.response.status === 400 && key && rejectedUploadKeys.has(key)) {
-      throw new Error(message);
+  const params = { path: { id: fileId } };
+  // Poll read-only status so waiting for a scan does not replay the confirmation or its audit entry.
+  for (let attempt = 0; attempt <= 30; attempt++) {
+    if (attempt > 0) await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+    let result;
+    try {
+      result =
+        attempt === 0
+          ? await api.POST("/api/files/{id}/confirm", { params })
+          : await api.GET("/api/files/{id}/upload-status", { params });
+    } catch (error) {
+      throw new UploadConfirmationError(
+        fileId,
+        formatApiErrorMessage(error, uploadConfirmationError, presentation),
+      );
     }
-    throw new UploadConfirmationError(fileId, message);
+    if (result.error || !result.data) {
+      const message = formatApiErrorMessage(result.error, uploadConfirmationError, presentation);
+      const key = result.error?.messageKey;
+      if (key && (rejectedUploadKeys.has(key) || key === "errors.uploadQuarantined")) {
+        throw new Error(message);
+      }
+      throw new UploadConfirmationError(fileId, message);
+    }
+    if (result.data.status === FILE_STATUSES.READY) return result.data;
+    if (result.data.status !== FILE_STATUSES.PENDING_SCAN) {
+      throw new UploadConfirmationError(fileId, uploadConfirmationError);
+    }
+    if (attempt === 0) onScanning?.();
   }
-
-  return confirmResult.data;
+  throw new UploadConfirmationError(fileId, presentation.translate("transfer.scanPending"));
 }
 
 /**

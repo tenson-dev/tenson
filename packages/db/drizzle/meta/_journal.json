@@ -176,6 +176,55 @@
       "when": 1797092177157,
       "tag": "0024_export_job_error_code",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797200000000,
+      "tag": "0025_user_soft_delete_and_file_updated_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797200010000,
+      "tag": "0026_concurrent_fk_composite_and_user_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797200020000,
+      "tag": "0027_retire_legacy_user_unique_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797200030000,
+      "tag": "0028_table_check_constraints_and_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797200040000,
+      "tag": "0029_audit_logs_unified_text_ip",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797245394317,
+      "tag": "0030_credential_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797246359290,
+      "tag": "0031_async_import_jobs",
+      "breakpoints": true
     }
   ]
 }

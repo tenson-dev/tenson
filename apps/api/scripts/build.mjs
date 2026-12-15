@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { copyFile, rm } from "node:fs/promises";
 
 import { build } from "esbuild";
 
@@ -57,3 +57,5 @@ await build({
   packages: "external",
   plugins: [preserveLazyBootstrapPlugin],
 });
+
+await copyFile("src/modules/sessions/password-worker.mjs", "dist/password-worker.mjs");
