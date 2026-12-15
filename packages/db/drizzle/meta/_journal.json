@@ -232,6 +232,13 @@
       "when": 1797247000000,
       "tag": "0032_decouple_demo_attachment_table",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797320042917,
+      "tag": "0033_add_outbound_webhooks",
+      "breakpoints": true
     }
   ]
 }

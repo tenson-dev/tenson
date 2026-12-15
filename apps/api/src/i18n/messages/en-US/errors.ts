@@ -148,6 +148,14 @@ export default {
   revokeUserWithCurrentSession:
     "You cannot revoke a user’s sessions when they include the current session.",
   auditLogNotFound: "Audit log entry not found.",
+  webhookNotFound: "Webhook subscription not found.",
+  webhookDeliveryNotFound: "Webhook delivery record not found.",
+  webhookUrlInvalid:
+    "Webhook URL must be a valid HTTP or HTTPS address without embedded credentials.",
+  webhookUrlBlocked:
+    "Webhook target URL resolves to a blocked private, loopback, or link-local address.",
+  webhookReplayInvalidStatus: "Only failed or dead-letter deliveries can be replayed.",
+  webhookSubscriptionDisabled: "This webhook subscription is disabled and cannot send test events.",
   cacheHandleInvalid: "The cache key handle is invalid.",
   cacheKeyNotAllowed: "The cache key is outside the managed namespaces.",
   cacheNamespaceUnknown: "Unknown cache namespace.",

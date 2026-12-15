@@ -1,6 +1,6 @@
 export const REDACTED_VALUE = "[REDACTED]" as const;
 
-const SAFE_EXPLICIT_KEYS = new Set(["phonemasked", "maskedphone", "hasphone"]);
+const SAFE_EXPLICIT_KEYS = new Set(["phonemasked", "maskedphone", "hasphone", "secretprefix"]);
 
 // Exact-match sensitive keys not already covered by SENSITIVE_KEY_SUBSTRINGS.
 const SENSITIVE_KEY_EXACT = new Set([
@@ -37,6 +37,8 @@ export const SENSITIVE_LOG_FIELDS = [
   "oldPassword",
   "secret",
   "secretKey",
+  "signingSecret",
+  "webhookSecret",
   "token",
   "sessionToken",
   "accessToken",

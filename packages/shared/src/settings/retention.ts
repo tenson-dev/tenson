@@ -5,6 +5,7 @@ import { defineSetting, defineSettingGroup } from "./registry";
 
 const exportDaysRange = validationMessage("validation.exportRetentionDaysRange");
 const logDaysRange = validationMessage("validation.logRetentionDaysRange");
+const coldArchivePrefixFormat = validationMessage("validation.logColdArchivePrefixFormat");
 const logRetentionSchema = z.int(logDaysRange).min(0, logDaysRange).max(3_650, logDaysRange);
 
 export const exportRetentionDaysSetting = defineSetting({
@@ -59,8 +60,45 @@ export const logRetentionDaysSettings = {
   }),
 };
 
+export const logColdArchiveEnabledSetting = defineSetting({
+  key: "sys.log.coldArchiveEnabled",
+  group: "retention",
+  name: "日志删除前冷归档",
+  type: "boolean",
+  schema: z.boolean(),
+  defaultValue: false,
+  labelKey: "settings.fields.logColdArchiveEnabled.label",
+  descriptionKey: "settings.fields.logColdArchiveEnabled.description",
+  visibility: "internal",
+  readPolicy: "strict-db",
+});
+
+export const logColdArchivePrefixSetting = defineSetting({
+  key: "sys.log.coldArchivePrefix",
+  group: "retention",
+  name: "日志冷归档对象前缀",
+  type: "string",
+  schema: z
+    .string()
+    .trim()
+    .min(1, coldArchivePrefixFormat)
+    .max(120, coldArchivePrefixFormat)
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9/_-]*[a-zA-Z0-9]$/, coldArchivePrefixFormat)
+    .refine((value) => !value.includes("//") && !value.includes(".."), coldArchivePrefixFormat),
+  defaultValue: "archives/logs",
+  labelKey: "settings.fields.logColdArchivePrefix.label",
+  descriptionKey: "settings.fields.logColdArchivePrefix.description",
+  visibility: "internal",
+  readPolicy: "strict-db",
+});
+
 export const retentionSettings = defineSettingGroup({
   id: "retention",
   labelKey: "settings.groups.retention",
-  settings: [exportRetentionDaysSetting, ...Object.values(logRetentionDaysSettings)],
+  settings: [
+    exportRetentionDaysSetting,
+    ...Object.values(logRetentionDaysSettings),
+    logColdArchiveEnabledSetting,
+    logColdArchivePrefixSetting,
+  ],
 });

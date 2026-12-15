@@ -15,6 +15,8 @@ export default {
   createdAt: "作成日時 {date}",
   expiresIn: "有効期限：{countdown}",
   users: "ユーザー一覧",
+  audit_logs: "操作監査ログ",
+  login_logs: "ログインログ",
   exporting: "エクスポート中…",
   exportFiltered: "絞り込み結果をエクスポート",
   exportSelected: "選択した {count, number} 件をエクスポート",

@@ -54,3 +54,11 @@ export {
   type RoleRow,
 } from "./rbac";
 export { sysTranslations } from "./translations";
+export {
+  sysWebhookDeliveries,
+  sysWebhookSubscriptions,
+  type NewWebhookDeliveryRow,
+  type NewWebhookSubscriptionRow,
+  type WebhookDeliveryRow,
+  type WebhookSubscriptionRow,
+} from "./webhooks";

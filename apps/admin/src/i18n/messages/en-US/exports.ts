@@ -14,6 +14,8 @@ export default {
   createdAt: "Created {date}",
   expiresIn: "Expires: {countdown}",
   users: "User list",
+  audit_logs: "Audit logs",
+  login_logs: "Login logs",
   exporting: "Exporting…",
   exportFiltered: "Export filtered results",
   exportSelected: "Export {count, number} selected",

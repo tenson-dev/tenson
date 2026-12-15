@@ -1,4 +1,5 @@
 import {
+  ApiGatewayIcon,
   Audit01Icon,
   BookBookmark01Icon,
   ComponentIcon,
@@ -71,6 +72,7 @@ export const MENU_LEAF_KEYWORDS = {
   "/system/settings": "kwSettings",
   "/system/notices": "kwNotices",
   "/system/files": "kwFiles",
+  "/system/webhooks": "kwWebhooks",
   "/logs/audit": "kwAudit",
   "/logs/login": "kwLogin",
   "/monitor/online": "kwOnline",
@@ -91,6 +93,7 @@ export const MENU_LEAF_ICONS = {
   "/system/settings": Settings01Icon,
   "/system/notices": Megaphone01Icon,
   "/system/files": Folder01Icon,
+  "/system/webhooks": ApiGatewayIcon,
   "/logs/audit": Audit01Icon,
   "/logs/login": Login02Icon,
   "/monitor/online": UserStatusIcon,

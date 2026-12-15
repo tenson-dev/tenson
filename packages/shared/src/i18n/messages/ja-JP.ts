@@ -44,11 +44,19 @@ export default {
     [PERMISSIONS.SYSTEM_FILE_UPLOAD]: "管理対象ファイルをアップロード",
     [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]: "管理対象ファイルをダウンロード",
     [PERMISSIONS.SYSTEM_FILE_DELETE]: "単独でアップロードしたファイルを削除",
+    [PERMISSIONS.SYSTEM_WEBHOOK_LIST]: "Webhook 購読",
+    [PERMISSIONS.SYSTEM_WEBHOOK_CREATE]: "Webhook を追加",
+    [PERMISSIONS.SYSTEM_WEBHOOK_UPDATE]: "Webhook の編集とシークレット更新",
+    [PERMISSIONS.SYSTEM_WEBHOOK_DELETE]: "Webhook を削除",
+    [PERMISSIONS.SYSTEM_WEBHOOK_TEST]: "テストイベントを送信",
+    [PERMISSIONS.SYSTEM_WEBHOOK_REPLAY]: "配信ログを再送",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE]: "添付ファイルのサンプルレコードを編集",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE]: "添付ファイルのサンプルレコードを削除",
     [PERMISSIONS.LOG]: "ログ管理",
     [PERMISSIONS.LOG_AUDIT_LIST]: "監査ログ",
+    [PERMISSIONS.LOG_AUDIT_EXPORT]: "監査ログをエクスポート",
     [PERMISSIONS.LOG_LOGIN_LIST]: "ログインログ",
+    [PERMISSIONS.LOG_LOGIN_EXPORT]: "ログインログをエクスポート",
     [PERMISSIONS.MONITOR]: "システム監視",
     [PERMISSIONS.MONITOR_ONLINE_LIST]: "オンラインユーザー",
     [PERMISSIONS.MONITOR_ONLINE_REVOKE]: "セッションを終了",
@@ -73,6 +81,7 @@ export default {
     "system:notice:": "お知らせ",
     "example:attachment:": "添付ファイルのサンプル",
     "system:file:": "ファイルストレージ",
+    "system:webhook:": "Webhook",
     "system:export:": "エクスポート",
     "system:session:": "セッション切り替え",
     "monitor:online:": "オンラインユーザー",
@@ -134,6 +143,16 @@ export default {
         label: "ジョブログの保持日数",
         description:
           "0～3650 の整数を入力してください。0 を指定するとジョブログを無期限に保持します。",
+      },
+      logColdArchiveEnabled: {
+        label: "削除前のログコールドアーカイブ",
+        description:
+          "有効にすると、期限切れの監査ログとログインログを削除する前に圧縮してプライベートオブジェクトストレージへ保存します。",
+      },
+      logColdArchivePrefix: {
+        label: "ログアーカイブのプレフィックス",
+        description:
+          "オブジェクトストレージにログアーカイブを保存するプレフィックス（例：archives/logs）。",
       },
       passwordRequireUppercase: {
         label: "大文字を必須にする",

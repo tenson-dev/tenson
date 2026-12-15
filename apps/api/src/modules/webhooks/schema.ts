@@ -1,0 +1,142 @@
+import { z } from "@hono/zod-openapi";
+import {
+  WEBHOOK_DELIVERY_STATUSES,
+  WEBHOOK_EVENT_TYPES,
+  WEBHOOK_SUBSCRIBABLE_EVENT_TYPES,
+} from "@workspace/shared";
+
+import { paginationQueryFields } from "../../lib/list-query";
+
+const subscribableEventSchema = z.enum(
+  WEBHOOK_SUBSCRIBABLE_EVENT_TYPES as [
+    (typeof WEBHOOK_SUBSCRIBABLE_EVENT_TYPES)[number],
+    ...(typeof WEBHOOK_SUBSCRIBABLE_EVENT_TYPES)[number][],
+  ],
+);
+
+export const webhookIdParamSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+export const webhookDeliveryIdParamSchema = z.object({
+  id: z.string().min(1),
+});
+
+export const webhookSubscriptionItemSchema = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    url: z.string(),
+    events: z.array(z.string()),
+    enabled: z.boolean(),
+    secretPrefix: z.string(),
+    timeoutMs: z.number().int(),
+    maxAttempts: z.number().int(),
+    consecutiveFailures: z.number().int(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  })
+  .openapi("WebhookSubscriptionItem");
+
+export const webhookSubscriptionWithSecretSchema = webhookSubscriptionItemSchema
+  .extend({
+    signingSecret: z.string(),
+  })
+  .openapi("WebhookSubscriptionWithSecret");
+
+export const createWebhookBodySchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(100),
+    url: z.url().max(500),
+    events: z.array(subscribableEventSchema).min(1).max(50),
+    enabled: z.boolean().default(true),
+    timeoutMs: z.number().int().min(1000).max(30000).default(10000),
+    maxAttempts: z.number().int().min(1).max(10).default(5),
+  })
+  .openapi("CreateWebhookRequest");
+
+export const updateWebhookBodySchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(100).optional(),
+    url: z.url().max(500).optional(),
+    events: z.array(subscribableEventSchema).min(1).max(50).optional(),
+    enabled: z.boolean().optional(),
+    timeoutMs: z.number().int().min(1000).max(30000).optional(),
+    maxAttempts: z.number().int().min(1).max(10).optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0)
+  .openapi("UpdateWebhookRequest");
+
+export const listWebhooksQuerySchema = z.object({
+  ...paginationQueryFields(),
+  keyword: z.string().trim().max(100).optional(),
+  enabled: z.enum(["true", "false"]).optional(),
+});
+
+export const listWebhooksResponseSchema = z
+  .object({
+    items: z.array(webhookSubscriptionItemSchema),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().min(1),
+    pageSize: z.number().int().min(1),
+  })
+  .openapi("ListWebhooksResponse");
+
+export const rotateWebhookSecretResponseSchema = z
+  .object({
+    id: z.number().int(),
+    secretPrefix: z.string(),
+    signingSecret: z.string(),
+  })
+  .openapi("RotateWebhookSecretResponse");
+
+export const webhookDeliveryItemSchema = z
+  .object({
+    id: z.string(),
+    subscriptionId: z.number().int(),
+    subscriptionName: z.string().nullable(),
+    eventType: z.string(),
+    eventId: z.string(),
+    targetUrl: z.string(),
+    status: z.enum(WEBHOOK_DELIVERY_STATUSES),
+    attemptCount: z.number().int(),
+    maxAttempts: z.number().int(),
+    lastStatusCode: z.number().int().nullable(),
+    lastError: z.string().nullable(),
+    durationMs: z.number().int().nullable(),
+    nextRetryAt: z.iso.datetime().nullable(),
+    deliveredAt: z.iso.datetime().nullable(),
+    replayedFromId: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  })
+  .openapi("WebhookDeliveryItem");
+
+export const webhookDeliveryDetailSchema = webhookDeliveryItemSchema
+  .extend({
+    payload: z.record(z.string(), z.unknown()),
+    responseExcerpt: z.string().nullable(),
+  })
+  .openapi("WebhookDeliveryDetail");
+
+export const listWebhookDeliveriesQuerySchema = z.object({
+  ...paginationQueryFields(),
+  subscriptionId: z.coerce.number().int().positive().optional(),
+  eventType: z.enum(WEBHOOK_EVENT_TYPES).optional(),
+  status: z.enum(WEBHOOK_DELIVERY_STATUSES).optional(),
+});
+
+export const listWebhookDeliveriesResponseSchema = z
+  .object({
+    items: z.array(webhookDeliveryItemSchema),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().min(1),
+    pageSize: z.number().int().min(1),
+  })
+  .openapi("ListWebhookDeliveriesResponse");
+
+export const webhookEventCatalogResponseSchema = z
+  .object({
+    events: z.array(z.string()),
+  })
+  .openapi("WebhookEventCatalogResponse");

@@ -3,7 +3,9 @@ import { definePermissionModule, PERMISSION_TYPES } from "./registry";
 const LOG_PERMISSIONS = {
   LOG: "log",
   LOG_AUDIT_LIST: "log:audit:list",
+  LOG_AUDIT_EXPORT: "log:audit:export",
   LOG_LOGIN_LIST: "log:login:list",
+  LOG_LOGIN_EXPORT: "log:login:export",
 } as const;
 
 export const logPermissionModule = definePermissionModule({
@@ -28,6 +30,14 @@ export const logPermissionModule = definePermissionModule({
       menuKeywordKey: "kwAudit",
     },
     {
+      code: LOG_PERMISSIONS.LOG_AUDIT_EXPORT,
+      parentCode: LOG_PERMISSIONS.LOG_AUDIT_LIST,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 10,
+    },
+    {
       code: LOG_PERMISSIONS.LOG_LOGIN_LIST,
       parentCode: LOG_PERMISSIONS.LOG,
       type: PERMISSION_TYPES.MENU,
@@ -35,6 +45,14 @@ export const logPermissionModule = definePermissionModule({
       icon: "log-in",
       sortOrder: 20,
       menuKeywordKey: "kwLogin",
+    },
+    {
+      code: LOG_PERMISSIONS.LOG_LOGIN_EXPORT,
+      parentCode: LOG_PERMISSIONS.LOG_LOGIN_LIST,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 10,
     },
   ],
 });

@@ -29,6 +29,12 @@ import {
   startFileScanWorker,
   type ObjectStorageClient,
 } from "../modules/storage";
+import {
+  createWebhooksModule,
+  type WebhooksModule,
+  type WebhooksModuleConfig,
+  type WebhookWorkerHandle,
+} from "../modules/webhooks";
 import { reconcileAndStartWorker } from "./bootstrap";
 import { createQueueRegistry } from "./bullmq";
 import { type ExcelModules, productionExcel } from "./excel-modules";
@@ -55,12 +61,15 @@ export interface StartBackgroundWorkersOptions {
    */
   readonly enableImports?: boolean;
   readonly importConcurrency?: number;
+  readonly enableWebhooks?: boolean;
+  readonly webhookConcurrency?: number;
 }
 
 export interface StartedBackgroundWorkers {
   readonly scheduledJobsWorker: ScheduledJobsWorkerHandle;
   readonly exportJobsWorker: ExportJobsWorkerHandle | null;
   readonly importJobsWorker: ImportJobsWorkerHandle | null;
+  readonly webhooksWorker: WebhookWorkerHandle | null;
 }
 
 export interface BackgroundRuntime {
@@ -73,6 +82,7 @@ export interface BackgroundRuntime {
   readonly jobsModule: JobsModule;
   readonly exportsModule: ExportsModule;
   readonly importsModule: ImportsModule;
+  readonly webhooksModule: WebhooksModule;
   readonly mailQueue: ReturnType<typeof createMailQueue>;
   readonly enableDemoModules: boolean;
   startWorkers: (
@@ -113,6 +123,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly mail?: MailNotificationAdapter;
   readonly permissionCodes?: readonly PermissionCode[];
   readonly enableDemoModules?: boolean;
+  readonly webhooks?: WebhooksModuleConfig;
 }
 
 /**
@@ -176,6 +187,14 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     asyncImportThresholdBytes: deps.asyncImportThresholdBytes,
   });
 
+  const webhooksModule = createWebhooksModule({
+    db: deps.db,
+    redis: deps.redis,
+    fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+    queueRegistry,
+    config: deps.webhooks,
+  });
+
   let closePromise: Promise<void> | null = null;
 
   return {
@@ -188,6 +207,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     jobsModule,
     exportsModule,
     importsModule,
+    webhooksModule,
     mailQueue,
     enableDemoModules,
     async startWorkers(
@@ -247,11 +267,30 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         logger.info({ scope: logPrefix }, `${logPrefix} Import Jobs Worker disabled`);
       }
 
-      return { scheduledJobsWorker, exportJobsWorker, importJobsWorker };
+      const shouldStartWebhooks = options?.enableWebhooks ?? true;
+      let webhooksWorker: WebhookWorkerHandle | null = null;
+      if (shouldStartWebhooks) {
+        webhooksWorker = webhooksModule.startWorker({
+          concurrency: options?.webhookConcurrency,
+        });
+        await webhooksWorker.waitUntilReady();
+        logger.info(
+          { scope: logPrefix },
+          `${logPrefix} Webhook Deliveries Worker ready and listening for webhook-deliveries`,
+        );
+      }
+
+      return { scheduledJobsWorker, exportJobsWorker, importJobsWorker, webhooksWorker };
     },
     close(): Promise<void> {
       if (!closePromise) {
         closePromise = (async () => {
+          await webhooksModule.close().catch((error) => {
+            logger.error(
+              { scope: "[runtime]", err: error },
+              "[runtime] error closing WebhooksModule",
+            );
+          });
           await exportsModule.close().catch((error) => {
             logger.error(
               { scope: "[runtime]", err: error },

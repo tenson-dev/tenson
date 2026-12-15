@@ -58,6 +58,9 @@ export default {
       invalidRetention: "配置 {key} 非法（来源=config）",
       retention: "保留期 {days} 天（来源={source}）",
       tableSummary: "{label}：{policy}，扫描 {scanned} 条，删除 {deleted} 条，{outcome}",
+      tableSummaryArchived:
+        "{label}：{policy}，扫描 {scanned} 条，归档 {archived} 条（{files} 个文件），删除 {deleted} 条，{outcome}",
+      archiveStorageUnconfigured: "已启用日志冷归档但未配置对象存储，已跳过删除以防数据丢失",
       truncated: "已达到本轮单表删除上限（truncated: true）",
       tableFailed: "处理失败：{error}",
       timeoutProgress: "截至超时已确认的分表进度。已开始的短语句可能在超时后完成。",

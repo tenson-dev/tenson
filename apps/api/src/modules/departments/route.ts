@@ -138,6 +138,11 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
       const body = c.req.valid("json");
       const actor = requireAuthzContext(c);
       const created = await service.create(body, actor);
+      await runtime.webhooksModule.dispatch("department.created", {
+        id: created.id,
+        name: created.name,
+        parentId: created.parentId,
+      });
       return c.json(created, 201);
     },
   );
@@ -155,6 +160,11 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
       const body = c.req.valid("json");
       const actor = requireAuthzContext(c);
       const updated = await service.update({ id, ...body }, actor);
+      await runtime.webhooksModule.dispatch("department.updated", {
+        id: updated.id,
+        name: updated.name,
+        parentId: updated.parentId,
+      });
       return c.json(updated, 200);
     },
   );
@@ -188,6 +198,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
       const { id } = c.req.valid("param");
       const actor = requireAuthzContext(c);
       const result = await service.remove(id, actor);
+      await runtime.webhooksModule.dispatch("department.deleted", { id: result.id });
       return c.json(result, 200);
     },
   );

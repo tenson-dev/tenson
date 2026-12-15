@@ -35,6 +35,7 @@ import { Route as DashboardSystemNoticesRouteImport } from './routes/_dashboard/
 import { Route as DashboardSystemRolesRouteImport } from './routes/_dashboard/system/roles'
 import { Route as DashboardSystemSettingsRouteImport } from './routes/_dashboard/system/settings'
 import { Route as DashboardSystemUsersRouteImport } from './routes/_dashboard/system/users'
+import { Route as DashboardSystemWebhooksRouteImport } from './routes/_dashboard/system/webhooks'
 
 const AuthRouteRoute = AuthRouteRouteImport.update({
   id: '/_auth',
@@ -167,6 +168,11 @@ const DashboardSystemUsersRoute = DashboardSystemUsersRouteImport.update({
   path: '/system/users',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardSystemWebhooksRoute = DashboardSystemWebhooksRouteImport.update({
+  id: '/system/webhooks',
+  path: '/system/webhooks',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof DashboardIndexRoute
@@ -193,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/settings': typeof DashboardSystemSettingsRoute
   '/system/users': typeof DashboardSystemUsersRoute
+  '/system/webhooks': typeof DashboardSystemWebhooksRoute
 }
 export interface FileRoutesByTo {
   '/': typeof DashboardIndexRoute
@@ -219,6 +226,7 @@ export interface FileRoutesByTo {
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/settings': typeof DashboardSystemSettingsRoute
   '/system/users': typeof DashboardSystemUsersRoute
+  '/system/webhooks': typeof DashboardSystemWebhooksRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -248,6 +256,7 @@ export interface FileRoutesById {
   '/_dashboard/system/roles': typeof DashboardSystemRolesRoute
   '/_dashboard/system/settings': typeof DashboardSystemSettingsRoute
   '/_dashboard/system/users': typeof DashboardSystemUsersRoute
+  '/_dashboard/system/webhooks': typeof DashboardSystemWebhooksRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -276,6 +285,7 @@ export interface FileRouteTypes {
     | '/system/roles'
     | '/system/settings'
     | '/system/users'
+    | '/system/webhooks'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -302,6 +312,7 @@ export interface FileRouteTypes {
     | '/system/roles'
     | '/system/settings'
     | '/system/users'
+    | '/system/webhooks'
   id:
     | '__root__'
     | '/_auth'
@@ -330,6 +341,7 @@ export interface FileRouteTypes {
     | '/_dashboard/system/roles'
     | '/_dashboard/system/settings'
     | '/_dashboard/system/users'
+    | '/_dashboard/system/webhooks'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -521,6 +533,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSystemUsersRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/system/webhooks': {
+      id: '/_dashboard/system/webhooks'
+      path: '/system/webhooks'
+      fullPath: '/system/webhooks'
+      preLoaderRoute: typeof DashboardSystemWebhooksRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
   }
 }
 
@@ -563,6 +582,7 @@ interface DashboardRouteRouteChildren {
   DashboardSystemRolesRoute: typeof DashboardSystemRolesRoute
   DashboardSystemSettingsRoute: typeof DashboardSystemSettingsRoute
   DashboardSystemUsersRoute: typeof DashboardSystemUsersRoute
+  DashboardSystemWebhooksRoute: typeof DashboardSystemWebhooksRoute
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
@@ -586,6 +606,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSystemRolesRoute: DashboardSystemRolesRoute,
   DashboardSystemSettingsRoute: DashboardSystemSettingsRoute,
   DashboardSystemUsersRoute: DashboardSystemUsersRoute,
+  DashboardSystemWebhooksRoute: DashboardSystemWebhooksRoute,
 }
 
 const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
@@ -599,12 +620,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

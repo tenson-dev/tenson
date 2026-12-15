@@ -258,6 +258,12 @@ export function createUsersRoute(runtime: ApiRuntime) {
       const body = c.req.valid("json");
       const actor = requireAuthzContext(c);
       const created = await service.create(body, actor);
+      await runtime.webhooksModule.dispatch("user.created", {
+        id: created.id,
+        username: created.username,
+        name: created.name,
+        deptId: created.deptId,
+      });
       return c.json(created, 201);
     },
   );
@@ -275,6 +281,12 @@ export function createUsersRoute(runtime: ApiRuntime) {
       const body = c.req.valid("json");
       const actor = requireAuthzContext(c);
       const updated = await service.update({ id, ...body }, actor);
+      await runtime.webhooksModule.dispatch("user.updated", {
+        id: updated.id,
+        username: updated.username,
+        name: updated.name,
+        deptId: updated.deptId,
+      });
       return c.json(updated, 200);
     },
   );
@@ -284,7 +296,15 @@ export function createUsersRoute(runtime: ApiRuntime) {
     audit: "system:user:status",
   });
   router.openapi({ ...batchUserStatusRoute, middleware: statusMiddleware }, async (c) => {
-    const result = await service.batchUpdateStatus(c.req.valid("json"), requireAuthzContext(c));
+    const body = c.req.valid("json");
+    const result = await service.batchUpdateStatus(body, requireAuthzContext(c));
+    if (result.updatedCount > 0) {
+      await runtime.webhooksModule.dispatch("user.status_changed", {
+        userIds: body.userIds,
+        banned: body.banned,
+        updatedCount: result.updatedCount,
+      });
+    }
     return c.json(result, 200);
   });
 
@@ -293,6 +313,11 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
     const updated = await service.updateStatus({ id, ...body }, actor);
+    await runtime.webhooksModule.dispatch("user.status_changed", {
+      id: updated.id,
+      username: updated.username,
+      banned: updated.banned,
+    });
     return c.json(updated, 200);
   });
 
@@ -370,6 +395,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
       const { id } = c.req.valid("param");
       const actor = requireAuthzContext(c);
       const result = await service.remove({ targetId: id }, actor);
+      await runtime.webhooksModule.dispatch("user.deleted", { id: result.id });
       return c.json(result, 200);
     },
   );

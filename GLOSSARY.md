@@ -96,6 +96,10 @@ _Avoid_: Cron, task, worker
 An execution record of a single **Scheduled Job** run capturing trigger source, outcome status, duration, redacted summary, and optional error stack until automated retention purge.
 _Avoid_: Task log, execution history, run log
 
+**Outbound Webhook**:
+A configured HTTP(S) callback subscription that receives HMAC-SHA256 signed domain event notifications asynchronously via BullMQ, protected against SSRF and backed by delivery logs, exponential retry, dead-letter tracking, and manual replay.
+_Avoid_: Hook, callback, push notification
+
 ### Files & Attachments
 
 **File**:

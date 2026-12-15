@@ -45,6 +45,7 @@ import { createSessionsRoute, sessionsRouteContracts } from "./modules/sessions/
 import { createSettingsRoute, settingsRouteContracts } from "./modules/settings/route";
 import { createStorageRoute, storageRouteContracts } from "./modules/storage/route";
 import { createUsersRoute, usersRouteContracts } from "./modules/users/route";
+import { createWebhooksRoute, webhooksRouteContracts } from "./modules/webhooks";
 
 interface MountOptions {
   excel: ExcelModules;
@@ -87,6 +88,7 @@ const routeGroups = [
   { contracts: serverMonitorRouteContracts, bind: (runtime) => createServerMonitorRoute(runtime) },
   { contracts: jobsRouteContracts, bind: createJobsRoute },
   { contracts: storageRouteContracts, bind: createStorageRoute },
+  { contracts: webhooksRouteContracts, bind: createWebhooksRoute },
   {
     contracts: eventsRouteContracts,
     bind: (runtime, options) =>

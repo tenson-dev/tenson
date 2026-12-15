@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { getAuditActionModules, PERMISSIONS } from "@workspace/shared";
+import type { ApiComponents, ApiPaths } from "@workspace/api-client";
+import { AUDIT_LOG_EXPORT_COLUMNS, getAuditActionModules, PERMISSIONS } from "@workspace/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
@@ -12,17 +12,20 @@ import { Checkbox } from "@workspace/ui/components/checkbox";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { Can } from "../../../components/can";
 import {
   AuditDiffSheet,
   getHttpStatusBadgeVariant,
 } from "../../../components/logs/audit-diff-sheet";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { TableExportButton } from "../../../components/table-export-button";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
-import { requirePermission } from "../../../lib/authz";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useAdminDateTime } from "../../../lib/date";
 import { isDemoModulesEnabled } from "../../../lib/demo-modules";
+import { useBinaryDownload } from "../../../lib/file-transfer";
 import { useAdminFormat } from "../../../lib/format";
 import {
   booleanStringFilter,
@@ -33,12 +36,15 @@ import {
 } from "../../../lib/table-search";
 
 type AuditLogItem = ApiComponents["schemas"]["AuditLogItem"];
+type AuditLogExportRequest =
+  ApiPaths["/api/logs/audit/export"]["post"]["requestBody"]["content"]["application/json"];
 
 const statusCodeFilter = intRangeFilter(100, 599);
 const AUDIT_STATUS_CODES = ["200", "201", "202", "400", "403", "404", "409", "429", "500"] as const;
 
 const auditTableSearch = defineTableSearch({
   sortBy: ["createdAt", "durationMs", "statusCode"] as const,
+  defaultSortBy: "createdAt",
   columnFilters: ["action", "statusCode"],
   filters: {
     keyword: stringFilter,
@@ -77,6 +83,26 @@ function AuditLogsPage() {
   const auditQuery = $api.useQuery("get", "/api/logs/audit", {
     params: { query },
   });
+  const canExport = useHasPermission(PERMISSIONS.LOG_AUDIT_EXPORT);
+  const exportDownload = useBinaryDownload();
+  const exportOptions = {
+    pageColumns: AUDIT_LOG_EXPORT_COLUMNS,
+    pending: exportDownload.pending,
+    onExport: ({ rows, columns }: Pick<AuditLogExportRequest, "rows" | "columns">) => {
+      const { page: _page, pageSize: _pageSize, ...restFilters } = query;
+      const filters: AuditLogExportRequest["filters"] = {
+        ...restFilters,
+        sortBy: restFilters.sortBy ?? "createdAt",
+        sortOrder: restFilters.sortOrder ?? "desc",
+      };
+      return exportDownload.download({
+        url: "/api/logs/audit/export",
+        exportBody: { filters, rows, columns } satisfies AuditLogExportRequest,
+        fallbackFileName: t("auditExportFileName"),
+        errorPrefix: t("auditExportFailed"),
+      });
+    },
+  };
 
   const [selectedLogId, setSelectedLogId] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -256,6 +282,27 @@ function AuditLogsPage() {
         onRetry={() => void auditQuery.refetch()}
         searchAriaLabel={t("auditSearchLabel")}
         searchPlaceholder={t("auditSearchPlaceholder")}
+        toolbarActions={
+          <Can permission={PERMISSIONS.LOG_AUDIT_EXPORT}>
+            <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />
+          </Can>
+        }
+        selection={
+          canExport
+            ? {
+                selectRowLabel: (item) => t("auditSelectRow", { id: item.id }),
+                actions: (selection) => (
+                  <TableExportButton
+                    {...exportOptions}
+                    rows={{
+                      kind: "selected",
+                      ids: selection.selectedRows.map((item) => item.id),
+                    }}
+                  />
+                ),
+              }
+            : undefined
+        }
         tableState={tableState}
         total={auditQuery.data?.total}
       />

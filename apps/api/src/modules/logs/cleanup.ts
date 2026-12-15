@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
+
 import { type Database, schema } from "@workspace/db";
 import {
   JOB_LOG_STATUSES,
@@ -5,18 +8,24 @@ import {
   LOG_CLEANUP_MAX_DELETE_PER_TABLE,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
-import { logRetentionDaysSettings } from "@workspace/shared/settings";
-import { and, inArray, lte } from "drizzle-orm";
+import {
+  logColdArchiveEnabledSetting,
+  logColdArchivePrefixSetting,
+  logRetentionDaysSettings,
+} from "@workspace/shared/settings";
+import { and, asc, inArray, lte } from "drizzle-orm";
 import { z } from "zod";
 
 import { truncateText } from "../../lib/async-utils";
 import { createApiTranslator } from "../../lib/i18n";
 import type { SettingsReader } from "../settings/reader";
+import type { ObjectStorageClient } from "../storage";
 
 const MS_PER_DAY = 86_400_000;
 
 export const cleanupExpiredLogsPayloadSchema = z.strictObject({
   dryRun: z.boolean().default(false),
+  coldArchive: z.boolean().optional(),
   auditRetentionDays: logRetentionDaysSettings.audit.schema.optional(),
   loginRetentionDays: logRetentionDaysSettings.login.schema.optional(),
   jobRetentionDays: logRetentionDaysSettings.job.schema.optional(),
@@ -36,31 +45,93 @@ export const cleanupExpiredLogsPayloadSchema = z.strictObject({
 
 const LOG_TABLES = [
   {
+    kind: "audit" as const,
     label: "jobLogs.logCleanup.audit",
     table: schema.sysAuditLogs,
     timestamp: schema.sysAuditLogs.createdAt,
     setting: logRetentionDaysSettings.audit,
     override: "auditRetentionDays",
+    archivable: true,
   },
   {
+    kind: "login" as const,
     label: "jobLogs.logCleanup.login",
     table: schema.sysLoginLogs,
     timestamp: schema.sysLoginLogs.createdAt,
     setting: logRetentionDaysSettings.login,
     override: "loginRetentionDays",
+    archivable: true,
   },
   {
+    kind: "job" as const,
     label: "jobLogs.logCleanup.job",
     table: schema.sysJobLogs,
     timestamp: schema.sysJobLogs.startedAt,
     setting: logRetentionDaysSettings.job,
     override: "jobRetentionDays",
+    archivable: false,
   },
 ] as const;
+
+function buildArchiveObjectKey(
+  prefix: string,
+  kind: "audit" | "login",
+  minId: number,
+  maxId: number,
+  now: Date,
+): string {
+  const yyyy = String(now.getUTCFullYear());
+  const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(now.getUTCDate()).padStart(2, "0");
+  const ts = now.toISOString().replace(/[:.]/g, "-");
+  return `${prefix.replace(/\/+$/, "")}/${kind}/${yyyy}/${mm}/${dd}/${kind}-${minId}-${maxId}-${ts}.ndjson.gz`;
+}
+
+async function archiveLogBatch(options: {
+  objectStorage: ObjectStorageClient;
+  prefix: string;
+  kind: "audit" | "login";
+  rows: ReadonlyArray<{ id: number } & Record<string, unknown>>;
+}) {
+  const { objectStorage, prefix, kind, rows } = options;
+  const minId = rows[0]!.id;
+  const maxId = rows[rows.length - 1]!.id;
+  const archivedAt = new Date();
+  const archiveKey = buildArchiveObjectKey(prefix, kind, minId, maxId, archivedAt);
+  const ndjson = `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`;
+  const gzipped = gzipSync(Buffer.from(ndjson, "utf8"));
+  const sha256 = createHash("sha256").update(gzipped).digest("hex");
+
+  await objectStorage.uploadStream({
+    key: archiveKey,
+    body: gzipped,
+    contentType: "application/gzip",
+  });
+
+  const manifest = {
+    version: 1,
+    kind,
+    archiveKey,
+    rowCount: rows.length,
+    minId,
+    maxId,
+    compressedBytes: gzipped.byteLength,
+    sha256,
+    archivedAt: archivedAt.toISOString(),
+  };
+  await objectStorage.uploadStream({
+    key: `${archiveKey}.manifest.json`,
+    body: JSON.stringify(manifest, null, 2),
+    contentType: "application/json",
+  });
+
+  return manifest;
+}
 
 export async function executeExpiredLogsCleanup({
   db,
   settings,
+  objectStorage,
   locale,
   payload,
   signal,
@@ -68,6 +139,7 @@ export async function executeExpiredLogsCleanup({
 }: {
   db: Database;
   settings: SettingsReader;
+  objectStorage?: ObjectStorageClient;
   locale: Locale;
   payload: z.output<typeof cleanupExpiredLogsPayloadSchema>;
   signal: AbortSignal;
@@ -81,24 +153,57 @@ export async function executeExpiredLogsCleanup({
   const now = Date.now();
   const t = createApiTranslator(locale);
   const mode = dryRun ? "[dryRun] " : "";
+  const coldArchiveResolved =
+    payload.coldArchive !== undefined
+      ? { value: payload.coldArchive, source: "payload" as const }
+      : await settings.resolve(logColdArchiveEnabledSetting);
+  if (coldArchiveResolved.source === "invalid") {
+    throw new Error(
+      t("jobLogs.logCleanup.invalidRetention", { key: logColdArchiveEnabledSetting.key }),
+    );
+  }
+  const coldArchiveEnabled = coldArchiveResolved.value;
+  let archivePrefix: string = logColdArchivePrefixSetting.defaultValue;
+  if (coldArchiveEnabled) {
+    const prefixResolved = await settings.resolve(logColdArchivePrefixSetting);
+    if (prefixResolved.source === "invalid") {
+      throw new Error(
+        t("jobLogs.logCleanup.invalidRetention", { key: logColdArchivePrefixSetting.key }),
+      );
+    }
+    archivePrefix = prefixResolved.value;
+  }
+
   const tables = LOG_TABLES.map((target) => ({
     ...target,
     policy: t("jobLogs.logCleanup.unknownRetention"),
     outcome: t("jobLogs.logCleanup.pending"),
     scanned: 0,
+    archived: 0,
+    archiveFiles: 0,
     deleted: 0,
   }));
   const formatSummary = (title: string) =>
     [
       `${mode}${title}`,
-      ...tables.map(({ label, policy, scanned, deleted, outcome }) =>
-        t("jobLogs.logCleanup.tableSummary", {
-          label: t(label),
-          policy,
-          scanned,
-          deleted,
-          outcome,
-        }),
+      ...tables.map(({ label, policy, scanned, archived, archiveFiles, deleted, outcome }) =>
+        archived > 0
+          ? t("jobLogs.logCleanup.tableSummaryArchived", {
+              label: t(label),
+              policy,
+              scanned,
+              archived,
+              files: archiveFiles,
+              deleted,
+              outcome,
+            })
+          : t("jobLogs.logCleanup.tableSummary", {
+              label: t(label),
+              policy,
+              scanned,
+              deleted,
+              outcome,
+            }),
       ),
     ].join("\n");
   registerTimeoutSummary(() => formatSummary(t("jobLogs.logCleanup.timeoutProgress")));
@@ -107,7 +212,7 @@ export async function executeExpiredLogsCleanup({
   for (const progress of tables) {
     signal.throwIfAborted();
     progress.outcome = t("jobLogs.logCleanup.processing");
-    const { table, timestamp, setting, override } = progress;
+    const { kind, table, timestamp, setting, override, archivable } = progress;
     try {
       const overrideDays = payload[override];
       const retention =
@@ -139,6 +244,47 @@ export async function executeExpiredLogsCleanup({
 
       if (dryRun) {
         progress.scanned = await db.$count(table, eligible);
+      } else if (coldArchiveEnabled && archivable) {
+        if (!objectStorage?.isConfigured) {
+          failed = true;
+          progress.outcome = t("jobLogs.logCleanup.archiveStorageUnconfigured");
+          continue;
+        }
+        while (progress.deleted < maxDeletePerTable) {
+          signal.throwIfAborted();
+          const limit = Math.min(batchSize, maxDeletePerTable - progress.deleted);
+          const rows =
+            kind === "audit"
+              ? await db
+                  .select()
+                  .from(schema.sysAuditLogs)
+                  .where(eligible)
+                  .orderBy(asc(schema.sysAuditLogs.id))
+                  .limit(limit)
+              : await db
+                  .select()
+                  .from(schema.sysLoginLogs)
+                  .where(eligible)
+                  .orderBy(asc(schema.sysLoginLogs.id))
+                  .limit(limit);
+          if (rows.length === 0) break;
+          progress.scanned += rows.length;
+
+          // Upload gzipped NDJSON + manifest FIRST; never delete DB rows unless archive upload succeeds.
+          await archiveLogBatch({
+            objectStorage,
+            prefix: archivePrefix,
+            kind,
+            rows,
+          });
+          progress.archived += rows.length;
+          progress.archiveFiles += 1;
+
+          const ids = rows.map((row) => row.id);
+          const result = await db.delete(table).where(inArray(table.id, ids));
+          progress.deleted += result.rowCount ?? 0;
+          if (rows.length < limit) break;
+        }
       } else {
         while (progress.deleted < maxDeletePerTable) {
           signal.throwIfAborted();

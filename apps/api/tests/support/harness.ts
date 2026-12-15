@@ -29,6 +29,7 @@ import type { JobsModule } from "../../src/modules/jobs";
 import type { JobHandlerRegistry } from "../../src/modules/jobs/registry";
 import { prepareUserInsert } from "../../src/modules/sessions/credentials";
 import type { ObjectStorageClient } from "../../src/modules/storage";
+import type { WebhooksModule } from "../../src/modules/webhooks";
 import { openTestSseStream, type TestSseStream } from "./sse";
 
 export { type ParsedSseChunk, SseStreamReader, type TestSseStream, waitForCondition } from "./sse";
@@ -190,6 +191,7 @@ export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissi
   logger?: Logger;
   /** Optional slow-SQL threshold (ms) enabling production slow-SQL logging on the harness pool. */
   slowQueryThresholdMs?: number;
+  webhooks?: AppDeps["webhooks"];
 }
 
 interface TestUserInput {
@@ -212,6 +214,7 @@ export interface ApiTestHarness {
   jobsModule: JobsModule;
   exportsModule: ExportsModule;
   importsModule: ImportsModule;
+  webhooksModule: WebhooksModule;
   objectStorage: ObjectStorageClient;
   startWorkers: ReturnType<typeof createAppWithRuntime>["runtime"]["startWorkers"];
   app: ReturnType<typeof createAppWithRuntime>["app"];
@@ -395,6 +398,7 @@ export async function createApiTestHarness(
       sseLimits: options.sseLimits,
       rateLimit: options.rateLimit,
       enableDemoModules: options.enableDemoModules,
+      webhooks: options.webhooks,
       logger: options.logger,
     });
     closeRuntime = appInstance.close;
@@ -454,6 +458,7 @@ export async function createApiTestHarness(
       jobsModule: runtime.jobsModule,
       exportsModule: runtime.exportsModule,
       importsModule: runtime.importsModule,
+      webhooksModule: runtime.webhooksModule,
       objectStorage: runtime.objectStorage,
       startWorkers: runtime.startWorkers,
       app,

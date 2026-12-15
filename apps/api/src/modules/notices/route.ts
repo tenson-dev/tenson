@@ -295,10 +295,13 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       const { expectedUpdatedAt } = c.req.valid("query");
-      return c.json(
-        await service.publish(id, expectedUpdatedAt, requireAuthContext(c).userId),
-        200,
-      );
+      const published = await service.publish(id, expectedUpdatedAt, requireAuthContext(c).userId);
+      await runtime.webhooksModule.dispatch("notice.published", {
+        id: published.id,
+        title: published.title,
+        publicationNumber: published.publicationNumber,
+      });
+      return c.json(published, 200);
     },
   );
 

@@ -8,6 +8,12 @@ import {
 import { createExportRoutes } from "../modules/exports/route";
 import { createImportRoutes } from "../modules/imports/route";
 import type { AnyImportDefinition } from "../modules/imports/service";
+import {
+  auditLogExportEndpoint,
+  createAuditLogExportDefinition,
+  createLoginLogExportDefinition,
+  loginLogExportEndpoint,
+} from "../modules/logs/export";
 import { createUserExportDefinition, userExportEndpoint } from "../modules/users/export";
 import { userImportDefinition } from "../modules/users/import";
 
@@ -28,6 +34,12 @@ export const productionExcelModules = [
   {
     import: createImportRoutes(userImportDefinition),
     export: { endpoint: userExportEndpoint, createDefinition: createUserExportDefinition },
+  },
+  {
+    export: { endpoint: auditLogExportEndpoint, createDefinition: createAuditLogExportDefinition },
+  },
+  {
+    export: { endpoint: loginLogExportEndpoint, createDefinition: createLoginLogExportDefinition },
   },
 ] satisfies readonly ExcelModule[];
 
