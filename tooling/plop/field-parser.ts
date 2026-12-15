@@ -74,7 +74,7 @@ export function buildFieldDescriptor(input: FieldDescriptorInput): FieldDescript
         : input.kind === "enum" && input.required
           ? enumValues[0]
           : undefined,
-    searchable: input.searchable ?? input.kind === "string",
+    searchable: input.searchable ?? (input.kind === "string" && input.pgType === "text"),
     filterable: input.filterable ?? (input.kind === "enum" || input.kind === "boolean"),
     sortable:
       input.sortable ??

@@ -591,6 +591,12 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(serviceSrc).toContain("const normalizedListPrice = input.listPrice.trim();");
     expect(serviceSrc).not.toContain("input.unitPrice.trim()");
     expect(serviceSrc).toContain("const normalizedUnitPrice = input.unitPrice;");
+    // Only text columns join ILIKE keyword search; PostgreSQL numeric/decimal columns are excluded
+    expect(serviceSrc).toContain("schema.invoices.invoiceNo");
+    const keywordCallMatch = /matchesKeyword\(([\s\S]*?)\)/.exec(serviceSrc);
+    expect(keywordCallMatch?.[1]).toContain("schema.invoices.invoiceNo");
+    expect(keywordCallMatch?.[1]).not.toContain("schema.invoices.listPrice");
+    expect(keywordCallMatch?.[1]).not.toContain("schema.invoices.grossAmount");
   });
 
   it("wires CLI flags through bin.mjs into scaffoldModule cleanly", () => {

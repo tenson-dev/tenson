@@ -383,6 +383,7 @@ function toFieldDescriptor(col: ParsedColumnInfo): FieldDescriptor | null {
     pgType,
     required: !col.nullable,
     unique: col.isUnique,
+    searchable: kind === "string" && pgType === "text" && col.drizzleFn !== "uuid",
     enumValues: col.enumValues,
   });
 }

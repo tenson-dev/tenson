@@ -1,3 +1,9 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
 import { createRoute, z } from "@hono/zod-openapi";
 import { createDbPool, schema, withDataScope } from "@workspace/db";
 import {
@@ -418,6 +424,154 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       expect(await fetched.text()).toBe("contract-body-content");
     } finally {
       attachmentEntities.pop();
+    }
+  });
+
+  it("queries a scaffolded existing-schema numeric/decimal module by keyword on PostgreSQL 17 without operator errors", async () => {
+    const repoRoot = resolve(import.meta.dirname, "../../../../..");
+    const tmpRoot = mkdtempSync(resolve(tmpdir(), "plop-pg-numeric-"));
+    try {
+      const schemaRel = "packages/db/src/schema/review-invoices.ts";
+      mkdirSync(resolve(tmpRoot, "packages/db/src/schema"), { recursive: true });
+      mkdirSync(resolve(tmpRoot, "apps/api/src"), { recursive: true });
+      writeFileSync(
+        resolve(tmpRoot, schemaRel),
+        `
+        import { decimal, doublePrecision, numeric, pgTable, real, serial, text, timestamp } from "drizzle-orm/pg-core";
+        export const reviewInvoices = pgTable("review_invoices", {
+          id: serial("id").primaryKey(),
+          invoiceNo: text("invoice_no").notNull().unique(),
+          listPrice: numeric("list_price", { precision: 12, scale: 2 }).notNull().unique(),
+          grossAmount: decimal("gross_amount", { precision: 12, scale: 2 }),
+          unitPrice: numeric("unit_price", { precision: 12, scale: 2, mode: "number" }).notNull().unique(),
+          discountRate: real("discount_rate"),
+          taxTotal: doublePrecision("tax_total"),
+          createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+          updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+        });
+      `,
+      );
+
+      execFileSync(
+        "node",
+        [
+          resolve(repoRoot, "tooling/plop/bin.mjs"),
+          "--dest",
+          tmpRoot,
+          "--name",
+          "reviewInvoices",
+          "--label",
+          "复核发票",
+          "--labelEn",
+          "Review invoice",
+          "--labelJa",
+          "レビュー請求書",
+          "--group",
+          "biz",
+          "--schemaSource",
+          "existing",
+          "--sourceSchemaFile",
+          schemaRel,
+          "--wireIntegrationPoints",
+          "false",
+          "--runRouteGen",
+          "false",
+        ],
+        { cwd: repoRoot, stdio: "pipe" },
+      );
+
+      await harness.pool.query(`
+        CREATE TABLE "review_invoices" (
+          "id" serial PRIMARY KEY,
+          "invoice_no" text NOT NULL UNIQUE,
+          "list_price" numeric(12, 2) NOT NULL UNIQUE,
+          "gross_amount" numeric(12, 2),
+          "unit_price" numeric(12, 2) NOT NULL UNIQUE,
+          "discount_rate" real,
+          "tax_total" double precision,
+          "created_at" timestamptz NOT NULL DEFAULT now(),
+          "updated_at" timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await harness.pool.query(
+        `INSERT INTO "review_invoices" ("invoice_no", "list_price", "gross_amount", "unit_price", "discount_rate", "tax_total")
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        ["INV-2026-01", "199.50", "210.00", 99.25, 0.1, 10.5],
+      );
+
+      const apiDir = resolve(tmpRoot, "apps/api");
+      symlinkSync(resolve(repoRoot, "apps/api/src/lib"), resolve(apiDir, "src/lib"), "junction");
+      symlinkSync(
+        resolve(repoRoot, "apps/api/src/middlewares"),
+        resolve(apiDir, "src/middlewares"),
+        "junction",
+      );
+      symlinkSync(
+        resolve(repoRoot, "apps/api/node_modules"),
+        resolve(apiDir, "node_modules"),
+        "junction",
+      );
+
+      const modDir = resolve(apiDir, "src/modules/review-invoices");
+      writeFileSync(
+        resolve(modDir, "db-shim.ts"),
+        `import * as db from "@workspace/db";
+import { reviewInvoices } from "../../../../../packages/db/src/schema/review-invoices";
+export * from "@workspace/db";
+export const schema = { ...db.schema, reviewInvoices };
+`,
+      );
+      const servicePath = resolve(modDir, "service.ts");
+      writeFileSync(
+        servicePath,
+        readFileSync(servicePath, "utf8").replace('from "@workspace/db"', 'from "./db-shim.ts"'),
+      );
+
+      const { createReviewInvoiceService } = (await import(pathToFileURL(servicePath).href)) as {
+        createReviewInvoiceService: (db: typeof harness.db) => {
+          list: (input: {
+            page: number;
+            pageSize: number;
+            keyword?: string;
+            sortBy: "createdAt";
+            sortOrder: "desc";
+          }) => Promise<{
+            total: number;
+            items: Array<{
+              invoiceNo: string;
+              listPrice: string;
+              grossAmount: string | null;
+              unitPrice: number;
+            }>;
+          }>;
+        };
+      };
+
+      const service = createReviewInvoiceService(harness.db);
+      const all = await service.list({
+        page: 1,
+        pageSize: 20,
+        sortBy: "createdAt",
+        sortOrder: "desc",
+      });
+      expect(all.total).toBe(1);
+      const filtered = await service.list({
+        page: 1,
+        pageSize: 20,
+        keyword: "INV-2026-01",
+        sortBy: "createdAt",
+        sortOrder: "desc",
+      });
+      expect(filtered.total).toBe(1);
+      expect(filtered.items[0]).toMatchObject({
+        invoiceNo: "INV-2026-01",
+        listPrice: "199.50",
+        grossAmount: "210.00",
+        unitPrice: 99.25,
+      });
+    } finally {
+      await harness.pool.query('DROP TABLE IF EXISTS "review_invoices"');
+      rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });
