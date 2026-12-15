@@ -21,7 +21,7 @@ import type { AuthzSnapshot } from "@workspace/shared";
 import { and, asc, desc, eq{{#if enableDataScope}}, sql{{/if}} } from "drizzle-orm";
 import type { z } from "zod";
 
-import { DomainError } from "../../lib/errors";
+import { DomainError{{#if hasUniqueField}}, extractPgErrorCode{{/if}} } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
 {{#if enableDataScope}}
 import type { DatabaseTransaction } from "../authz/service";
@@ -332,19 +332,36 @@ export function create{{pascalSingular}}Service(db: Database) {
       {{/if}}
 
       {{#each uniqueFields}}
+      {{#if (or (eq kind "string") (eq kind "text"))}}
       {{#if required}}
       const normalized{{pascalName}} = input.{{name}}.trim();
+      {{else}}
+      const normalized{{pascalName}} = input.{{name}}?.trim() || null;
+      {{/if}}
+      {{else if (eq kind "datetime")}}
+      {{#if required}}
+      const normalized{{pascalName}} = new Date(input.{{name}});
+      {{else}}
+      const normalized{{pascalName}} = input.{{name}} ? new Date(input.{{name}}) : null;
+      {{/if}}
+      {{else}}
+      {{#if required}}
+      const normalized{{pascalName}} = input.{{name}};
+      {{else}}
+      const normalized{{pascalName}} = input.{{name}} ?? null;
+      {{/if}}
+      {{/if}}
+      {{#if required}}
       const [existing{{pascalName}}] = await db
         .select({ id: schema.{{../tableExport}}.id })
         .from(schema.{{../tableExport}})
         .where(eq(schema.{{../tableExport}}.{{name}}, normalized{{pascalName}}))
         .limit(1);
       if (existing{{pascalName}}) {
-        const conflictValue = normalized{{pascalName}};
+        const conflictValue = String(normalized{{pascalName}});
         throw DomainError.conflict("errors.recordValueExists", { value: conflictValue });
       }
       {{else}}
-      const normalized{{pascalName}} = input.{{name}}?.trim() || null;
       if (normalized{{pascalName}} !== null) {
         const [existing{{pascalName}}] = await db
           .select({ id: schema.{{../tableExport}}.id })
@@ -352,13 +369,62 @@ export function create{{pascalSingular}}Service(db: Database) {
           .where(eq(schema.{{../tableExport}}.{{name}}, normalized{{pascalName}}))
           .limit(1);
         if (existing{{pascalName}}) {
-          const conflictValue = normalized{{pascalName}};
+          const conflictValue = String(normalized{{pascalName}});
           throw DomainError.conflict("errors.recordValueExists", { value: conflictValue });
         }
       }
       {{/if}}
       {{/each}}
 
+      {{#if hasUniqueField}}
+      let created: typeof schema.{{tableExport}}.$inferSelect | undefined;
+      try {
+        [created] = await db
+          .insert(schema.{{tableExport}})
+          .values({
+            {{#each fields}}
+            {{#if (eq kind "datetime")}}
+            {{#if required}}
+            {{name}}: new Date(input.{{name}}),
+            {{else}}
+            {{name}}: input.{{name}} ? new Date(input.{{name}}) : null,
+            {{/if}}
+            {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum"))}}
+            {{#if required}}
+            {{name}}: input.{{name}},
+            {{else}}
+            {{name}}: input.{{name}} ?? null,
+            {{/if}}
+            {{else}}
+            {{#if required}}
+            {{name}}: input.{{name}}.trim(),
+            {{else}}
+            {{name}}: input.{{name}}?.trim() || null,
+            {{/if}}
+            {{/if}}
+            {{/each}}
+            {{#if enableDataScope}}
+            deptId: targetDeptId,
+            createdBy: actor.userId,
+            {{else if hasCreatedBy}}
+            createdBy: actorUserId,
+            {{/if}}
+          })
+          .returning();
+      } catch (error) {
+        if (extractPgErrorCode(error) === "23505") {
+          throw DomainError.conflict("errors.recordValueExists", {
+            value: String(
+              {{#each uniqueFields}}
+              normalized{{pascalName}} ??
+              {{/each}}
+              "",
+            ),
+          });
+        }
+        throw error;
+      }
+      {{else}}
       const [created] = await db
         .insert(schema.{{tableExport}})
         .values({
@@ -391,6 +457,7 @@ export function create{{pascalSingular}}Service(db: Database) {
           {{/if}}
         })
         .returning();
+      {{/if}}
 
       if (!created) {
         throw new Error("Failed to insert {{camelSingular}}");
@@ -427,7 +494,13 @@ export function create{{pascalSingular}}Service(db: Database) {
 
         {{#each uniqueFields}}
         if (input.{{name}} !== undefined) {
+          {{#if (or (eq kind "string") (eq kind "text"))}}
           const next{{pascalName}} = {{#if required}}input.{{name}}.trim(){{else}}input.{{name}}?.trim() || null{{/if}};
+          {{else if (eq kind "datetime")}}
+          const next{{pascalName}} = {{#if required}}new Date(input.{{name}}){{else}}input.{{name}} ? new Date(input.{{name}}) : null{{/if}};
+          {{else}}
+          const next{{pascalName}} = {{#if required}}input.{{name}}{{else}}input.{{name}} ?? null{{/if}};
+          {{/if}}
           if (next{{pascalName}} !== null && next{{pascalName}} !== locked.{{name}}) {
             const [duplicate] = await tx
               .select({ id: schema.{{../tableExport}}.id })
@@ -435,13 +508,61 @@ export function create{{pascalSingular}}Service(db: Database) {
               .where(eq(schema.{{../tableExport}}.{{name}}, next{{pascalName}}))
               .limit(1);
             if (duplicate && duplicate.id !== locked.id) {
-              const conflictValue = next{{pascalName}};
+              const conflictValue = String(next{{pascalName}});
               throw DomainError.conflict("errors.recordValueExists", { value: conflictValue });
             }
           }
         }
         {{/each}}
 
+        {{#if hasUniqueField}}
+        let saved: typeof schema.{{tableExport}}.$inferSelect | undefined;
+        try {
+          [saved] = await tx
+            .update(schema.{{tableExport}})
+            .set({
+              {{#if enableDataScope}}
+              ...(input.deptId !== undefined ? { deptId: input.deptId } : {}),
+              {{/if}}
+              {{#each fields}}
+              {{#if (eq kind "datetime")}}
+              ...(input.{{name}} !== undefined
+                ? { {{name}}: {{#if required}}new Date(input.{{name}}){{else}}input.{{name}} ? new Date(input.{{name}}) : null{{/if}} }
+                : {}),
+              {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum"))}}
+              ...(input.{{name}} !== undefined ? { {{name}}: input.{{name}} } : {}),
+              {{else}}
+              ...(input.{{name}} !== undefined
+                ? { {{name}}: {{#if required}}input.{{name}}.trim(){{else}}input.{{name}}?.trim() || null{{/if}} }
+                : {}),
+              {{/if}}
+              {{/each}}
+              {{#if hasUpdatedAt}}
+              updatedAt: new Date(),
+              {{/if}}
+            })
+            .where(
+              {{#if enableDataScope}}
+              withDataScope({{upperSnakePlural}}_DATA_SCOPE_COLS, actor, eq(schema.{{tableExport}}.id, locked.id)),
+              {{else}}
+              eq(schema.{{tableExport}}.id, locked.id),
+              {{/if}}
+            )
+            .returning();
+        } catch (error) {
+          if (extractPgErrorCode(error) === "23505") {
+            throw DomainError.conflict("errors.recordValueExists", {
+              value: String(
+                {{#each uniqueFields}}
+                input.{{name}} ??
+                {{/each}}
+                "",
+              ),
+            });
+          }
+          throw error;
+        }
+        {{else}}
         const [saved] = await tx
           .update(schema.{{tableExport}})
           .set({
@@ -473,6 +594,7 @@ export function create{{pascalSingular}}Service(db: Database) {
             {{/if}}
           )
           .returning();
+        {{/if}}
 
         if (!saved) {
           {{#if enableDataScope}}

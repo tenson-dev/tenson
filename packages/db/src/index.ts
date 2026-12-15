@@ -30,12 +30,18 @@ export {
 } from "./client";
 export {
   computeBlindIndex,
+  computeBlindIndexCandidates,
   createFieldCryptoKeyRing,
   type CreateFieldCryptoKeyRingOptions,
   decryptField,
+  DEFAULT_BLIND_INDEX_BITS,
   encryptField,
   FieldCryptoError,
   type FieldCryptoKeyRing,
+  type FieldEncryptionContext,
+  isCurrentFieldCiphertext,
+  MAX_BLIND_INDEX_BITS,
+  MIN_BLIND_INDEX_BITS,
   parseLegacyEncryptionKeys,
 } from "./crypto";
 export { ltree } from "./custom-types/ltree";

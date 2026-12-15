@@ -110,7 +110,9 @@ export const departmentsRouteContracts = [
 
 export function createDepartmentsRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const service = createDepartmentService(runtime.db, runtime.authzService);
+  const service = createDepartmentService(runtime.db, runtime.authzService, {
+    enableDemoModules: runtime.enableDemoModules,
+  });
 
   router.openapi(
     {

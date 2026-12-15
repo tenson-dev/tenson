@@ -140,7 +140,7 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 
 - 将 `APP_DOMAIN` 指向 Caddy，`APP_URL` 填同一公开 HTTPS 来源。只有 Caddy 公开 80/443。Caddy 覆写代理来源头，Admin 校验公开来源及单个客户端 IP 后再转给 SSR。仅在 Admin 入口隔离于受信任代理后时启用 `ADMIN_TRUST_PROXY=true`。
 - 默认使用外部 S3。启用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs`、`S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为与 Admin 不同的 HTTPS 域名，两个域名都指向 Caddy。Caddy 自动为对象存储启用独立站点，保留签名的 Host、路径和查询参数。初始化器使用 `APP_URL` 配置桶 CORS。
-- `POSTGRES_PASSWORD`、`REDIS_PASSWORD` 必填。内置服务的连接 URL 使用 URL 安全的随机密码。使用其他字符时，通过 `DATABASE_URL`、`REDIS_URL` 显式传入正确编码的凭据。API 与独立 Worker 共享 Redis、PostgreSQL、S3 和加密配置。Compose 默认 `ENABLE_EMBEDDED_WORKERS=false`。
+- `POSTGRES_PASSWORD`、`REDIS_PASSWORD` 必填。内置服务的连接 URL 使用 URL 安全的随机密码。使用其他字符时，通过 `DATABASE_URL`、`REDIS_URL` 显式传入正确编码的凭据。API 与独立 Worker 共享 Redis、PostgreSQL、S3 和加密配置。Compose 默认 `ENABLE_EMBEDDED_WORKERS=false`。字段加密和盲索引的变更顺序见[轮换指南](./audit-and-crypto)。
 - `/livez` 检查进程存活。将 `/readyz` 用于接流量前的检查，它要求 PostgreSQL、Redis、对象桶可读且 API 未排水。两条探针都限制请求频率，依赖异常只公开状态与延迟。S3 凭据需要对桶执行 `HeadBucket` 的权限。
 
 后台认证经 Caddy 的同源 API 代理转发。将 `APP_URL` 设为外部 HTTPS 地址，API 会签发 `__Host-sid`。可通过逗号分隔的 `TRUSTED_ORIGINS` 补充可信来源，并按反代网段设置 `TRUSTED_PROXIES`。启用 Turnstile 时，在 API 容器配置 `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY` 与 `TURNSTILE_SITE_KEY`。后台通过 `GET /api/auth-config` 读取站点公钥。
@@ -239,7 +239,25 @@ helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yam
 
 仅当推送到 `main`、四个作业全部通过且已配置 Sentry 凭据时，`sentry-source-maps` 才会重新构建 API 和 Admin 并上传该版本的 SourceMap。
 
+<<<<<<< HEAD
 ### 安全扫描与自动发布前置条件
 
 - **安全扫描工作流（`.github/workflows/security.yml`）**：运行依赖漏洞审计（`pnpm audit --audit-level=high`）、固定版本开源 Gitleaks CLI 容器密钥扫描（PR 扫描完整 `base..head` 提交区间且仅需只读 `contents: read`，默认分支与定时任务扫描完整历史，组织仓库无需付费 `GITLEAKS_LICENSE`）与 CodeQL 静态分析。PR 事件下 CodeQL 仅申请只读权限，推送与定时任务才申请 `security-events: write`。在 GitHub 上接收 CodeQL 告警要求仓库为公开仓库，或在私有仓库启用 GitHub Advanced Security / Code Security。
 - **发布工作流（`.github/workflows/release.yml`）**：推送符合 `vMAJOR.MINOR.PATCH[-PRERELEASE]`（SemVer 2.0.0 核心与可选预发布标识，不含 OCI/GHCR 镜像标签不支持的 `+build` 元数据）的版本标签时，全流程锁定同一事件提交 SHA，并在创建 GitHub Release 前再次校验远端标签仍指向该提交（建议在仓库 Rulesets 中为 `v*.*.*` 启用标签防改指/防删除保护）。自动部署 GitHub Pages 要求仓库在 **Settings → Pages** 将发布来源设为 **GitHub Actions**（公开仓库免费可用，私有仓库需 GitHub Pro / Team / Enterprise 套餐）。
+=======
+## 官网文档站（`apps/web`）生产构建与 SEO 配置
+
+构建静态官网文档站（`.output/public`）时，可通过以下构建期环境变量覆盖默认的本地地址与规范域名：
+
+```bash
+VITE_SITE_URL=https://docs.example.com \
+VITE_ADMIN_URL=https://admin.example.com \
+VITE_API_REFERENCE_URL=https://api.example.com/reference \
+pnpm --filter web build
+```
+
+- `VITE_SITE_URL`：文档站规范域名（默认 `https://tanstack-admin.dev`），用于生成 `rel="canonical"`、Open Graph `og:url`、绝对路径 `hrefLang` / `x-default` 以及静态 `sitemap.xml`。
+- `VITE_ADMIN_URL`：文档站头部与首页指向后台系统的外部链接（默认 `http://localhost:3000`）。
+- `VITE_API_REFERENCE_URL`：文档站指向 Scalar API 文档的外部链接（默认 `http://localhost:3001/reference`）。
+- 预渲染产物同时包含静态 `/404.html`、`/sitemap.xml`、`/api/search` 与多语言 `/llms.txt` / `/llms-full.txt`，可直接托管到任意静态对象存储或 CDN。
+>>>>>>> feat/api-key-bearer-and-oidc-sso

@@ -97,6 +97,7 @@ export const userRecordFields = {
   id: users.id,
   username: users.username,
   name: users.name,
+  serviceAccount: users.serviceAccount,
   email: users.email,
   phoneEncrypted: users.phoneEncrypted,
   deptId: users.deptId,

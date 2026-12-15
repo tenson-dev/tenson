@@ -184,9 +184,7 @@ test("用户管理跨页勾选后按排序和表格视图导出四种行列组�
       }
     }
     await expect(button("导出已选 2 条")).toBeVisible();
-    await page
-      .getByPlaceholder("搜索用户名、姓名、邮箱或含国际区号的完整手机号…")
-      .fill(first.username);
+    await page.getByRole("textbox", { name: "搜索用户名、姓名或邮箱" }).fill(first.username);
     await expect(page).toHaveURL(new RegExp(`keyword=${first.username}`));
     await expect(button("导出已选 2 条")).toHaveCount(0);
     await expect(row(first.username)).not.toBeChecked();

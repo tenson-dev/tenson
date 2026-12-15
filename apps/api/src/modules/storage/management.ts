@@ -103,11 +103,12 @@ export async function listFiles(
   actor: AuthzSnapshot,
   input: ListFilesQuery,
   locale: Locale,
+  enableDemoModules = false,
 ): Promise<ListFilesResponse> {
   const { page, pageSize, keyword, bizType, fileType, associationStatus, startAt, endBefore } =
     input;
   const pattern = keyword && toContainsLikePattern(keyword);
-  const visible = visibleAttachmentReferences(db, actor);
+  const visible = visibleAttachmentReferences(db, actor, enableDemoModules);
   // Pick one readable record per file before pagination. A matching record number
   // takes priority so searching a shared file shows the record that matched.
   const reference = db
@@ -181,8 +182,9 @@ export async function getFileDetail(
   actor: AuthzSnapshot,
   fileId: number,
   locale: Locale,
+  enableDemoModules = false,
 ): Promise<FileDetail> {
-  const visible = visibleAttachmentReferences(db, actor);
+  const visible = visibleAttachmentReferences(db, actor, enableDemoModules);
   const file = managedFile(db, actor, isNotNull(visible.recordNo));
   const rows = await db
     .select({

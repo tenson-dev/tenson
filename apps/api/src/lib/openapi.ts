@@ -63,6 +63,7 @@ export interface AppBindings {
     requestStartedNs?: bigint;
     clientIp?: string | null;
     auth?: CurrentSessionDto;
+    apiKeyId?: string;
     authz?: AuthzSnapshot;
     preferences?: RegionalPreferences;
     defaultPreferences?: RegionalPreferences;
@@ -96,12 +97,12 @@ export function resolveRequestClientIp(c: Context<AppBindings>): string | null {
 
 /**
  * Resolves the canonical per-actor bucket key (`u:<userId>` when authenticated, `ip:<clientIp>`
- * otherwise), shared across rate-limiting and idempotency middlewares.
+ * otherwise). Bearer requests share the owning User's rate limits.
  */
 export function resolveActorScopeKey(c: Context<AppBindings>): string {
-  const auth = c.get("auth");
-  if (auth?.userId) {
-    return `u:${auth.userId}`;
+  const userId = c.get("auth")?.userId ?? c.get("authz")?.userId;
+  if (userId) {
+    return `u:${userId}`;
   }
   return `ip:${resolveRequestClientIp(c) ?? "unknown"}`;
 }

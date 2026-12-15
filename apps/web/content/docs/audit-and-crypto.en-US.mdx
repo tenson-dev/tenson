@@ -47,8 +47,25 @@ Run once with `{"dryRun":true}` to count matches, then restore `false`. `batchSi
 
 The inclusive cutoff is start time minus retention. Only `success` and `failed` Job Logs qualify. Batches commit independently. Timeouts stop new batches, though short statements may finish. Details show the setting source, per-table progress, counts, errors and truncation. The next run checks remaining rows.
 
-## AES-256-GCM and blind indexes
+## Field encryption and blind indexes
 
-- `packages/db/src/crypto.ts` stores base64url `v{N}:<iv>:<authTag>:<ciphertext>` with a fresh 12-byte IV, a 16-byte tag and version AAD.
-- `FIELD_ENCRYPTION_KEY_VERSION` defaults to `v1`. `FIELD_ENCRYPTION_KEY` has 64 hex digits. `FIELD_ENCRYPTION_LEGACY_KEYS` holds old read-only keys as `v1:<64-hex>,v2:<64-hex>`. Production rejects placeholders. Rotation and production require `BLIND_INDEX_KEY` for domain-separated HMAC-SHA256 in `computeBlindIndex`.
-- Store `phone_encrypted` and indexed `phone_hash`. `UserItem` returns only `phoneMasked`. `GET /api/users` matches only a complete international number with `+` and its country calling code via `phone` or `keyword` within Data Scope. `GET /api/users/{id}/phone` checks `system:user:view-phone` and Data Scope, audits only the mask and uses `staleTime: 0, gcTime: 0`.
+AES-256-GCM protects **User** phone numbers in `sys_users.phone_encrypted`. The new `v<N>:aad1:<iv>:<tag>:<ciphertext>` format authenticates the key version, table, column and User ID. Version-only ciphertext remains readable during migration.
+
+`phone_hash` stores a truncated HMAC-SHA256 blind index with its version and width. Lists and exports look up candidates within **Data Scope** and verify the decrypted number before counting or paging. Phone search takes the full international number with `+` and the calling code. Spaces, hyphens, parentheses and dots are accepted. An invalid `phone` filter returns HTTP 400. The `keyword` filter also searches usernames, names and email addresses. Lists and exports display masked numbers. Revealing the full number requires `system:user:view-phone` and matching **Data Scope**, and creates an **Audit Log**.
+
+### Rotate keys and verify the rewrite
+
+Use separate random 64-digit hexadecimal values for `FIELD_ENCRYPTION_KEY` and `BLIND_INDEX_KEY`. The write versions come from `FIELD_ENCRYPTION_KEY_VERSION` and `BLIND_INDEX_KEY_VERSION`, both defaulting to `v1`. `BLIND_INDEX_BITS` defaults to 16 and accepts 8–64. Shorter indexes admit more candidates. Choose a width based on dataset size and lookup latency.
+
+1. For the initial upgrade, drain API and Worker replicas that only support the old format before routing phone reads or writes to the `aad1` release. Keep the existing encryption and blind index keys to read and search existing records. Subsequent key rotations can roll across replicas.
+2. Preload the incoming keys as readers on every API and Worker while retaining the current write keys. Use comma-separated `v<N>:<64-hex>` entries in `FIELD_ENCRYPTION_LEGACY_KEYS` and `v<N>:<bits>:<64-hex>` in `BLIND_INDEX_SECONDARY_KEY`.
+3. Promote the new write keys and retain the prior keys, versions and width for reads. Run the CLI after all writers have promoted. A width change takes effect with the new blind index version.
+4. After rewriting, run a fresh dry run from the beginning. Verify `complete=true` and `changed=0`. Remove the retired keys and set `FIELD_CRYPTO_ALLOW_LEGACY_FORMATS=false` to end the historical format window.
+
+```sh
+pnpm --filter api db:reencrypt --dry-run
+pnpm --filter api db:reencrypt --batch-size 200 --max-batches 10
+pnpm --filter api db:reencrypt --batch-size 200 --after-id '<committed afterId>'
+```
+
+In the API image, run `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run` with the service's database and key configuration. The CLI scans all **Users** with ciphertext, including archived records. Each committed batch reports `afterId`, `scanned`, `changed`, `unchanged` and `complete`. A decryption error rolls back the batch. Fix the configuration and resume from the last committed `afterId`. Rerunning leaves current rows untouched. PostgreSQL advances `updated_at` for rows that are rewritten.

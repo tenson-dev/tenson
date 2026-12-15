@@ -37,6 +37,7 @@ const auditSummary = {
   impersonatedByUsername: impersonator.username,
   impersonatedByArchived: sql<boolean>`${impersonator.deletedAt} IS NOT NULL`,
   sessionId: audit.sessionId,
+  apiKeyId: audit.apiKeyId,
   action: audit.action,
   method: audit.method,
   path: audit.path,

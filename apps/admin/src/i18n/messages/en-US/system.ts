@@ -141,6 +141,12 @@ export default {
     unlockLogin: "Unlock sign-in",
     loginUnlocked: "Sign-in unlocked for {name}",
     unlockFailed: "Could not unlock sign-in",
+    resetMfa: "Reset MFA",
+    resetMfaConfirm: "Reset MFA",
+    resetMfaDescription:
+      "Reset multi-factor authentication for {name}? This removes their authenticator, passkeys, and recovery codes and signs out all active sessions.",
+    resetMfaFailed: "Could not reset MFA",
+    mfaResetSuccess: "MFA reset for {name} and active sessions signed out",
 
     title: "Users",
     description:
@@ -154,6 +160,7 @@ export default {
     superAdmin: "Super Admin",
     displayName: "Name",
     phone: "Phone number",
+    phoneMasked: "Masked phone number",
     email: "Email address",
     department: "Department",
     unassigned: "Unassigned",
@@ -197,8 +204,10 @@ export default {
       "Could not view the phone number. Check your permissions or try again later.",
     phoneNotSet: "No phone number set",
     loadFailed: "Could not load users. Try again later.",
-    search: "Search by username, name, email, or full international phone number",
-    searchPlaceholder: "Search by username, name, email, or full international phone number…",
+    search: "Search by username, name, or email",
+    searchPlaceholder: "Username, name, or email",
+    phoneSearch: "Search by exact international phone number starting with +",
+    phoneSearchPlaceholder: "Full international phone (+…)",
     impersonate: "Impersonate user",
     impersonateStart: "Start impersonation",
     enableConfirm: "Enable user",

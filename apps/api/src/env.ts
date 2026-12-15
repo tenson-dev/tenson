@@ -1,6 +1,7 @@
 import {
   type CreateDbPoolConfig,
   createFieldCryptoKeyRing,
+  DEFAULT_BLIND_INDEX_BITS,
   DEFAULT_DB_CONNECTION_TIMEOUT_MS,
   DEFAULT_DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
   DEFAULT_DB_IDLE_TIMEOUT_MS,
@@ -8,6 +9,8 @@ import {
   DEFAULT_DB_POOL_MAX,
   DEFAULT_DB_STATEMENT_TIMEOUT_MS,
   type FieldCryptoKeyRing,
+  MAX_BLIND_INDEX_BITS,
+  MIN_BLIND_INDEX_BITS,
   parseDbSslEnv,
   parseLegacyEncryptionKeys,
   resolveDbConnectionTls,
@@ -19,6 +22,7 @@ import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
 import { loadWorkspaceEnvFile, observabilityEnvFields } from "./lib/observability";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
+import { oidcProvidersSchema } from "./modules/sso/providers";
 import type { ObjectStorageConfig } from "./modules/storage/s3";
 import { usernameFieldSchema } from "./modules/users/schema";
 
@@ -93,6 +97,7 @@ const databaseEnvFields = {
   DB_SSL_MODE: z.string().optional(),
   DB_SSL_CA: z.string().optional(),
   DB_SSL_REJECT_UNAUTHORIZED: z.string().optional(),
+  ENABLE_DEMO_MODULES: booleanFalseDefaultSchema,
 };
 const baseEnvFields = { ...databaseEnvFields, REDIS_URL: z.url() };
 
@@ -182,15 +187,29 @@ const apiHttpEnvFields = {
   ),
 };
 
+const keyVersionPattern = /^v[1-9]\d*$/;
+const secondaryBlindIndexSchema = z
+  .string()
+  .trim()
+  .regex(/^v[1-9]\d*:\d{1,2}:[0-9a-fA-F]{64}$/, "Expected v<N>:<bits>:<64-hex>")
+  .transform((value) => {
+    const [version, bits, keyHex] = value.split(":") as [string, string, string];
+    return { version, bits: Number(bits), keyHex };
+  })
+  .refine(({ bits }) => bits >= MIN_BLIND_INDEX_BITS && bits <= MAX_BLIND_INDEX_BITS, {
+    message: `Blind index width must be from ${MIN_BLIND_INDEX_BITS} to ${MAX_BLIND_INDEX_BITS} bits`,
+  });
+
 const cryptoEnvFields = {
   FIELD_ENCRYPTION_KEY: z
     .string()
     .regex(HEX_64_PATTERN, "FIELD_ENCRYPTION_KEY must be a 64-character hex string"),
   FIELD_ENCRYPTION_KEY_VERSION: z
     .string()
-    .regex(/^v[1-9]\d*$/, "FIELD_ENCRYPTION_KEY_VERSION must match v<N> (e.g. v1)")
+    .regex(keyVersionPattern, "FIELD_ENCRYPTION_KEY_VERSION must match v<N> (e.g. v1)")
     .default("v1"),
   FIELD_ENCRYPTION_LEGACY_KEYS: z.string().optional().default(""),
+  FIELD_CRYPTO_ALLOW_LEGACY_FORMATS: booleanTrueDefaultSchema,
   BLIND_INDEX_KEY: z
     .string()
     .refine(
@@ -199,6 +218,26 @@ const cryptoEnvFields = {
     )
     .optional()
     .default(""),
+  BLIND_INDEX_KEY_VERSION: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .regex(keyVersionPattern, "BLIND_INDEX_KEY_VERSION must match v<N> (e.g. v1)")
+      .default("v1"),
+  ),
+  BLIND_INDEX_BITS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce
+      .number()
+      .int()
+      .min(MIN_BLIND_INDEX_BITS)
+      .max(MAX_BLIND_INDEX_BITS)
+      .default(DEFAULT_BLIND_INDEX_BITS),
+  ),
+  BLIND_INDEX_SECONDARY_KEY: z.preprocess(
+    emptyStringToUndefined,
+    secondaryBlindIndexSchema.optional(),
+  ),
 };
 
 const scanEnvFields = {
@@ -322,14 +361,26 @@ function validateFieldCryptoConfig(
     }
   }
 
+  const secondary = data.BLIND_INDEX_SECONDARY_KEY;
+  if (secondary?.version === data.BLIND_INDEX_KEY_VERSION) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["BLIND_INDEX_SECONDARY_KEY"],
+      message:
+        "Secondary blind index key must have a different version from BLIND_INDEX_KEY_VERSION",
+    });
+  }
   const hasKeyRotation =
-    data.FIELD_ENCRYPTION_KEY_VERSION !== "v1" || Object.keys(parsedLegacyKeys).length > 0;
+    data.FIELD_ENCRYPTION_KEY_VERSION !== "v1" ||
+    Object.keys(parsedLegacyKeys).length > 0 ||
+    data.BLIND_INDEX_KEY_VERSION !== "v1" ||
+    secondary !== undefined;
   if (hasKeyRotation && data.BLIND_INDEX_KEY.trim().length === 0) {
     ctx.addIssue({
       code: "custom",
       path: ["BLIND_INDEX_KEY"],
       message:
-        "BLIND_INDEX_KEY is required when rotating FIELD_ENCRYPTION_KEY so existing blind-index lookups remain valid",
+        "BLIND_INDEX_KEY is required during key rotation so existing blind index lookups remain valid",
     });
   }
 
@@ -364,6 +415,13 @@ function validateFieldCryptoConfig(
         code: "custom",
         path: ["BLIND_INDEX_KEY"],
         message: "BLIND_INDEX_KEY must not use the example placeholder in production",
+      });
+    }
+    if (secondary?.keyHex.toLowerCase() === DEV_PLACEHOLDER_ENCRYPTION_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["BLIND_INDEX_SECONDARY_KEY"],
+        message: "BLIND_INDEX_SECONDARY_KEY must not use the example placeholder in production",
       });
     }
   }
@@ -464,6 +522,18 @@ export const envSchema = z
     ...storageEnvFields,
     ...scanEnvFields,
     ...mailEnvFields,
+    OIDC_PROVIDERS: z
+      .string()
+      .default("[]")
+      .transform((value, ctx): unknown => {
+        try {
+          return JSON.parse(value);
+        } catch {
+          ctx.addIssue({ code: "custom", message: "OIDC_PROVIDERS must be valid JSON" });
+          return z.NEVER;
+        }
+      })
+      .pipe(oidcProvidersSchema),
   })
   .superRefine((data, ctx) => {
     const trustedProxies = splitCommaSeparated(data.TRUSTED_PROXIES);
@@ -558,6 +628,10 @@ function buildFieldCryptoKeyRingFromEnv(data: CryptoEnv): FieldCryptoKeyRing {
         ? parseLegacyEncryptionKeys(data.FIELD_ENCRYPTION_LEGACY_KEYS)
         : {},
     blindIndexKeyHex: data.BLIND_INDEX_KEY || undefined,
+    blindIndexVersion: data.BLIND_INDEX_KEY_VERSION,
+    blindIndexBits: data.BLIND_INDEX_BITS,
+    secondaryBlindIndex: data.BLIND_INDEX_SECONDARY_KEY,
+    allowLegacyFormats: data.FIELD_CRYPTO_ALLOW_LEGACY_FORMATS,
   });
 }
 
@@ -626,6 +700,20 @@ export function loadAndParseWorkerEnv(): WorkerEnv {
 export function loadAndParseSeedEnv(): SeedEnv {
   loadWorkspaceEnvFile();
   return parseSeedEnv(process.env);
+}
+
+const fieldRotationEnvSchema = z
+  .object({ ...databaseEnvFields, ...cryptoEnvFields })
+  .superRefine(validateFieldCryptoConfig);
+
+export function loadAndParseFieldRotationEnv() {
+  loadWorkspaceEnvFile();
+  const data = parseEnv(fieldRotationEnvSchema, process.env, "field rotation");
+  return {
+    databaseUrl: data.DATABASE_URL,
+    dbPool: buildDbPoolConfigFromEnv(data, "seed"),
+    fieldCryptoKeyRing: buildFieldCryptoKeyRingFromEnv(data),
+  };
 }
 
 export function resolveFieldCryptoKeyRing(

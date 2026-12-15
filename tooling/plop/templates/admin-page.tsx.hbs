@@ -126,13 +126,20 @@ function {{pascalPlural}}Page() {
       enableSorting: false,
       {{/if}}
       {{#if (eq kind "boolean")}}
+      cell: ({ row }) =>
+        row.original.{{name}} === null ? (
+          <span className="text-xs text-muted-foreground">-</span>
+        ) : (
+          <DictBadge variant={row.original.{{name}} ? "success" : "secondary"}>
+            {row.original.{{name}} ? t("yes") : t("no")}
+          </DictBadge>
+        ),
+      {{else if (eq kind "enum")}}
       cell: ({ row }) => (
-        <DictBadge variant={row.original.{{name}} ? "success" : "secondary"}>
-          {row.original.{{name}} ? t("yes") : t("no")}
+        <DictBadge variant="info">
+          {row.original.{{name}} ? t(`options.{{name}}.${row.original.{{name}} }`) : "-"}
         </DictBadge>
       ),
-      {{else if (eq kind "enum")}}
-      cell: ({ row }) => <DictBadge variant="info">{row.original.{{name}} ?? "-"}</DictBadge>,
       {{else if (eq kind "datetime")}}
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
@@ -233,7 +240,7 @@ function {{pascalPlural}}Page() {
             columnId="{{name}}"
             options={[
               {{#each enumValues}}
-              { label: "{{this}}", value: "{{this}}" },
+              { label: t("options.{{../name}}.{{this}}"), value: "{{this}}" },
               {{/each}}
             ]}
             selectionMode="single"
@@ -260,6 +267,7 @@ function {{pascalPlural}}Page() {
       isError={listQuery.isError}
       loading={listQuery.isPending}
       onRetry={() => void listQuery.refetch()}
+      preferenceKey="{{group}}-{{kebabPlural}}"
       {{#if hasSearchableField}}
       searchAriaLabel={t("search")}
       searchPlaceholder={t("searchPlaceholder")}

@@ -7,6 +7,7 @@ import {
   USER_DATA_SCOPE_COLS,
   withDataScope,
 } from "@workspace/db";
+import { SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import {
   type AuthzSnapshot,
   createInitialPasswordSchema,
@@ -17,6 +18,7 @@ import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
+import { revokeApiKeysForUsers } from "../api-keys/service";
 import {
   assertSuperAdminRemains,
   loadAssignedRoles,
@@ -171,6 +173,7 @@ export function createUserService(
           });
         if (saved.length !== targets.length)
           throw DomainError.forbidden("errors.userOutsideDataScope");
+        if (input.banned) await revokeApiKeysForUsers(tx, changedIds);
         const revoked = input.banned
           ? await sessionGovernance.revokeSessionsForUsers(tx, changedIds)
           : [];
@@ -226,7 +229,7 @@ export function createUserService(
       actor: AuthzSnapshot,
     ): Promise<{ id: string; phone: string | null; phoneMasked: string | null }> {
       const raw = await loadUserRecord(db, id, { actor });
-      const phone = phoneField.unseal(raw.phoneEncrypted);
+      const phone = phoneField.unseal(raw.id, raw.phoneEncrypted);
       return {
         id: raw.id,
         phone,
@@ -235,7 +238,8 @@ export function createUserService(
     },
 
     async create(input: CreateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
-      await validatePasswordForWrite(settings, input.password, createInitialPasswordSchema);
+      if (input.password !== null)
+        await validatePasswordForWrite(settings, input.password, createInitialPasswordSchema);
       const normalizedUsername = input.username.trim().toLowerCase();
       const normalizedEmail = input.email.trim().toLowerCase();
       const [created] = await createUsers([input], actor, {
@@ -268,7 +272,8 @@ export function createUserService(
 
     async update(input: UpdateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
       const normalizedEmail = input.email?.trim().toLowerCase();
-      const sealedPhone = input.phone === undefined ? undefined : phoneField.seal(input.phone);
+      const sealedPhone =
+        input.phone === undefined ? undefined : phoneField.seal(input.id, input.phone);
       const { after } = await authzService.withTransaction(
         async (tx, invalidate) => {
           if (input.roleIds !== undefined) {
@@ -291,6 +296,9 @@ export function createUserService(
                   targetDeptPath: department.path,
                   targetUserId: target.id,
                 });
+
+          if (target.serviceAccount && roles.some(({ code }) => code === SUPER_ADMIN_ROLE_CODE))
+            throw DomainError.forbidden("errors.assignSuperAdmin");
 
           if (normalizedEmail && normalizedEmail !== target.email.toLowerCase()) {
             const [duplicate] = await tx
@@ -370,6 +378,19 @@ export function createUserService(
       return { success: true };
     },
 
+    async resetMfa(id: string, actor: AuthzSnapshot): Promise<{ success: true }> {
+      if (id === actor.userId) {
+        throw DomainError.badRequest("errors.mfaResetSelf");
+      }
+      await sessionGovernance.mfa.resetUserMfa(id, async (tx) => {
+        const { id: targetId, username } = await verifyTargetUserGovernable(tx, id, actor, {
+          lock: true,
+        });
+        return { id: targetId, username };
+      });
+      return { success: true };
+    },
+
     async unlockLogin(id: string, actor: AuthzSnapshot) {
       const target = await verifyTargetUserGovernable(db, id, actor);
       await sessionGovernance.unlockLogin(target.username);
@@ -409,7 +430,9 @@ export function createUserService(
             lock: true,
           });
           const revoked = await sessionGovernance.revokeSessionsForUsers(tx, [governableTarget.id]);
+          await revokeApiKeysForUsers(tx, [governableTarget.id]);
           await sessionGovernance.deleteResetTokensForUsers(tx, [governableTarget.id]);
+          await sessionGovernance.mfa.deleteMfaDataForUsers(tx, [governableTarget.id]);
           await replaceUserRoleBindings(tx, governableTarget.id, []);
           const archivedAt = new Date();
           const [archived] = await tx

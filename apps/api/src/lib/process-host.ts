@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import { getPermissionCodes } from "@workspace/shared";
 
 import { createAppWithRuntime } from "../app";
 import {
@@ -11,6 +12,7 @@ import {
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import { startServerNodeHeartbeat } from "../modules/monitor/server/service";
+import { createOidcProvider } from "../modules/sso/providers";
 import { createClamAvScanner, createS3ObjectStorageClient } from "../modules/storage";
 import { createBackgroundRuntime } from "./background-runtime";
 import {
@@ -82,6 +84,7 @@ export async function startApiProcess(
     db: stores.db,
     redis: stores.redis,
     authSecret: env.AUTH_SECRET,
+    identityProviders: env.OIDC_PROVIDERS.map((provider) => createOidcProvider(provider)),
     appUrl: env.APP_URL,
     production: env.NODE_ENV === "production",
     openapiPublic: env.OPENAPI_PUBLIC,
@@ -106,6 +109,7 @@ export async function startApiProcess(
     },
     objectStorage,
     fileScanner: createClamAvScanner(env),
+    enableDemoModules: env.ENABLE_DEMO_MODULES,
     ...(options.jobHandlerRegistry ? { jobHandlerRegistry: options.jobHandlerRegistry } : {}),
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
   });
@@ -224,6 +228,8 @@ export async function startWorkerProcess(
     fileScanner: createClamAvScanner(env),
     authSecret: env.AUTH_SECRET,
     appUrl: env.APP_URL,
+    enableDemoModules: env.ENABLE_DEMO_MODULES,
+    permissionCodes: getPermissionCodes({ includeDemoModules: env.ENABLE_DEMO_MODULES }),
   });
 
   await background.startWorkers(env, { logPrefix });

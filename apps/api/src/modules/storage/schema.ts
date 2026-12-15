@@ -12,7 +12,6 @@ import {
 } from "@workspace/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
-import { ATTACHMENT_DETAIL_PATHS } from "../attachments/references";
 
 export const fileIdParamSchema = z.object({
   id: z.coerce
@@ -106,7 +105,7 @@ export const fileDetailSchema = managedFileSchema
     references: z.array(
       fileReferenceSchema.extend({
         fieldName: z.string(),
-        detailPath: z.enum(ATTACHMENT_DETAIL_PATHS),
+        detailPath: z.string().min(1),
       }),
     ),
   })

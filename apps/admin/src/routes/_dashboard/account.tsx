@@ -3,14 +3,19 @@ import { Alert, AlertDescription } from "@workspace/ui/components/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs";
 import { useTranslations } from "use-intl";
 
+import { ApiKeysPanel } from "../../components/account/api-keys-panel";
 import { ChangePasswordPanel } from "../../components/account/change-password";
+import { ExternalIdentitiesPanel } from "../../components/account/external-identities";
 import { LoginDevicesPanel } from "../../components/account/login-devices";
+import { MfaSecurityPanel } from "../../components/account/mfa-security-panel";
 import { PreferencesPanel } from "../../components/account/preferences";
 import { ProfilePanel } from "../../components/account/profile";
 import { AdminPage } from "../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 
 export const Route = createFileRoute("/_dashboard/account")({
+  validateSearch: (search: Record<string, unknown>): { tab?: "credentials" | "mfa" } =>
+    search.tab === "credentials" || search.tab === "mfa" ? { tab: search.tab } : {},
   head: ({ match }) => ({
     meta: [{ title: getAdminDocumentTitle(match.context, "account.title") }],
   }),
@@ -19,8 +24,10 @@ export const Route = createFileRoute("/_dashboard/account")({
 
 function AccountPage() {
   const t = useTranslations("account");
+  const credentials = useTranslations("credentials");
   const preferences = useTranslations("preferences");
   const { session, publicSettings } = Route.useRouteContext();
+  const { tab } = Route.useSearch();
   const readOnly = session.impersonatedBy !== null;
 
   return (
@@ -33,11 +40,13 @@ function AccountPage() {
           </AlertDescription>
         </Alert>
       )}
-      <Tabs className="gap-5" defaultValue="profile">
+      <Tabs className="gap-5" defaultValue={!readOnly && tab ? tab : "profile"}>
         <TabsList aria-label={t("settings")} className="border-b" variant="line">
           <TabsTrigger value="profile">{t("profile")}</TabsTrigger>
           <TabsTrigger value="password">{t("password")}</TabsTrigger>
+          <TabsTrigger value="mfa">{t("mfa")}</TabsTrigger>
           <TabsTrigger value="devices">{t("devices")}</TabsTrigger>
+          {!readOnly && <TabsTrigger value="credentials">{credentials("title")}</TabsTrigger>}
           <TabsTrigger value="preferences">{preferences("title")}</TabsTrigger>
         </TabsList>
         <TabsContent value="profile">
@@ -49,9 +58,18 @@ function AccountPage() {
             passwordMinLength={publicSettings.passwordMinLength}
           />
         </TabsContent>
+        <TabsContent value="mfa">
+          <MfaSecurityPanel readOnly={readOnly} />
+        </TabsContent>
         <TabsContent value="devices">
           <LoginDevicesPanel readOnly={readOnly} />
         </TabsContent>
+        {!readOnly && (
+          <TabsContent value="credentials" className="space-y-4">
+            <ExternalIdentitiesPanel />
+            <ApiKeysPanel />
+          </TabsContent>
+        )}
         <TabsContent value="preferences">
           <PreferencesPanel />
         </TabsContent>

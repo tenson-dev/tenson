@@ -199,12 +199,21 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
                   <div className="text-[11px] text-muted-foreground">{t("time")}</div>
                   <div>{formatDateTime(detail.createdAt)}</div>
                 </div>
-                <div>
-                  <div className="text-[11px] text-muted-foreground">{t("sessionId")}</div>
-                  <div className="truncate font-mono text-[11px]" title={detail.sessionId ?? ""}>
-                    {detail.sessionId ?? "-"}
+                {detail.apiKeyId ? (
+                  <div>
+                    <div className="text-[11px] text-muted-foreground">{t("apiKeyId")}</div>
+                    <div className="truncate font-mono text-[11px]" title={detail.apiKeyId}>
+                      {detail.apiKeyId}
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div>
+                    <div className="text-[11px] text-muted-foreground">{t("sessionId")}</div>
+                    <div className="truncate font-mono text-[11px]" title={detail.sessionId ?? ""}>
+                      {detail.sessionId ?? "-"}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {hasBeforeAfter ? (

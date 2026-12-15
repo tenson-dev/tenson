@@ -13,8 +13,15 @@ export async function prepareUserInsert(
 }
 
 export async function prepareUserInserts(
-  users: readonly UserWithPassword[],
+  users: readonly (Omit<UserWithPassword, "password"> & { password: string | null })[],
   bulk: boolean,
 ): Promise<UserInsert[]> {
-  return Promise.all(users.map((user) => prepareUserInsert(user, bulk)));
+  return Promise.all(
+    users.map(async (user) => {
+      const { password, ...fields } = user;
+      return password === null
+        ? { ...fields, passwordHash: null }
+        : prepareUserInsert({ ...fields, password }, bulk);
+    }),
+  );
 }

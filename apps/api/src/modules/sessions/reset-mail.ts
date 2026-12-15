@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { type Database, schema } from "@workspace/db";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { siteNameSetting } from "@workspace/shared/settings";
-import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 
 import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
 import type { MailNotificationAdapter } from "../../lib/mail";
@@ -37,7 +37,11 @@ export async function preparePasswordReset(
       .select({ id: users.id, banned: users.banned })
       .from(users)
       .where(
-        and(sql`lower(${users.email}) = ${email.trim().toLowerCase()}`, isNull(users.deletedAt)),
+        and(
+          sql`lower(${users.email}) = ${email.trim().toLowerCase()}`,
+          isNull(users.deletedAt),
+          isNotNull(users.passwordHash),
+        ),
       )
       .for("update");
     if (!user || user.banned) return undefined;

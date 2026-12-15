@@ -21,19 +21,25 @@ const users = schema.sysUsers;
 const history = schema.sysPasswordHistory;
 
 export const passwordLifecycle = {
+  passwordHash: users.passwordHash,
   mustChangePassword: users.mustChangePassword,
   passwordChangedAt: users.passwordChangedAt,
 };
 
 export async function passwordChangeRequired(
   settings: SettingsReader,
-  ...credentials: Array<{ mustChangePassword: boolean; passwordChangedAt: Date }>
+  ...credentials: Array<{
+    passwordHash: string | null;
+    mustChangePassword: boolean;
+    passwordChangedAt: Date;
+  }>
 ) {
-  if (credentials.some(({ mustChangePassword }) => mustChangePassword)) return true;
+  const passwordCredentials = credentials.filter(({ passwordHash }) => passwordHash !== null);
+  if (passwordCredentials.some(({ mustChangePassword }) => mustChangePassword)) return true;
   const days = await settings.get(passwordExpiryDaysSetting);
   return (
     days > 0 &&
-    credentials.some(
+    passwordCredentials.some(
       ({ passwordChangedAt }) => Date.now() - passwordChangedAt.getTime() >= days * 86_400_000,
     )
   );
@@ -73,7 +79,7 @@ export async function passwordMatchesHistory(
   db: Database,
   settings: SettingsReader,
   userId: string,
-  currentHash: string,
+  currentHash: string | null,
   candidate: string,
 ) {
   const count = await settings.get(passwordHistorySetting);
@@ -102,6 +108,7 @@ export async function writeChangedPassword(
   await tx
     .delete(schema.sysPasswordResetTokens)
     .where(eq(schema.sysPasswordResetTokens.userId, userId));
+  await tx.delete(schema.sysMfaChallenges).where(eq(schema.sysMfaChallenges.userId, userId));
   // Every credential change keeps the same bounded history, so raising the
   // configured reuse window can also protect passwords changed before that edit.
   await tx.insert(history).values({ userId, passwordHash: currentHash });

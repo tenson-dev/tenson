@@ -2,6 +2,12 @@ export default {
   exportRetentionDaysRange: "エクスポートファイルの保持日数には 1～365 の整数を入力してください。",
   logRetentionDaysRange: "ログの保持日数には 0～3650 の整数を入力してください。",
   passwordMinLengthRange: "8～64 の整数を入力してください",
+  mfaRequiredRolesFormat:
+    "カンマ区切りでロールコードを入力してください。各コードは英数字・アンダースコア・ハイフンのみで 2～64 文字にしてください。",
+  mfaCodeFormat: "6 桁のコードを入力してください。",
+  mfaRecoveryCodeFormat: "有効なリカバリーコードを入力してください。",
+  mfaFactorNameRequired: "認証情報の名前を入力してください。",
+  mfaFactorNameMax: "認証情報の名前は 60 文字以内で入力してください。",
   settingsWrongGroup: "この設定はこのグループに属していません",
   settingsInvalidValue: "有効な設定値を入力してください",
   siteNameRequired: "サイト名を入力してください",
@@ -37,7 +43,8 @@ export default {
   emailPrompt: "有効なメールアドレスを入力してください。",
   phoneInvalid: "有効な電話番号を入力してください。",
   internationalPhone: "+ と国番号を含む電話番号を入力してください。",
-  phoneFormat: "電話番号は 7～20 桁の数字で入力してください。先頭に + を付けることもできます。",
+  phoneFormat:
+    "電話番号は 7～15 桁の数字で入力してください。国際電話番号には + と国番号を含めてください。",
   phoneMax: "電話番号は 32 文字以内で入力してください。",
   usernameRequired: "ユーザー名を入力してください。",
   usernameMin: "ユーザー名は 3 文字以上で入力してください。",

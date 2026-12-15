@@ -18,6 +18,7 @@ export interface SeedSuperAdminOptions {
 export interface SeedSystemOptions {
   db: Database;
   superAdmin?: SeedSuperAdminOptions;
+  includeDemoModules?: boolean;
 }
 
 export interface SeedSystemResult extends SeedRbacCoreResult {
@@ -32,7 +33,9 @@ export interface SeedSystemResult extends SeedRbacCoreResult {
  * and preserves custom role/permission bindings.
  */
 export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystemResult> {
-  const core = await seedRbacCore(options.db);
+  const core = await seedRbacCore(options.db, {
+    includeDemoModules: options.includeDemoModules,
+  });
 
   await options.db
     .insert(schema.sysExportBizTypes)

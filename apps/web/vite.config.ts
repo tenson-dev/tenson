@@ -17,15 +17,18 @@ const { docsLlms, source } = (
   })
 ).module;
 
-const nitroRoutes = (
-  await Promise.all(
-    i18n.languages.map(async (locale) =>
-      (await docsLlms.files(locale)).map((path) =>
-        withBasePath(path.endsWith(".txt") ? prefix(locale) + path : path, basePath),
+const nitroRoutes = [
+  ...(
+    await Promise.all(
+      i18n.languages.map(async (locale) =>
+        (await docsLlms.files(locale)).map((path) =>
+          withBasePath(path.endsWith(".txt") ? prefix(locale) + path : path, basePath),
+        ),
       ),
-    ),
-  )
-).flat();
+    )
+  ).flat(),
+  withBasePath("/sitemap.xml", basePath),
+];
 
 const prerenderPaths = [
   ...i18n.languages.map((locale) => prefix(locale) || "/"),
@@ -56,9 +59,12 @@ export default defineConfig({
         failOnError: true,
       },
 
-      pages: prerenderPaths.map((routePath) => ({
-        path: withBasePath(routePath, basePath),
-      })),
+      pages: [
+        ...prerenderPaths.map((routePath) => ({
+          path: withBasePath(routePath, basePath),
+        })),
+        { path: withBasePath("/404", basePath), prerender: { outputPath: "/404.html" } },
+      ],
     }),
     react(),
     nitro({

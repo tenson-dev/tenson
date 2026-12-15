@@ -31,7 +31,7 @@ export function createMeProfileService(db: Database, fieldCryptoKeyRing: FieldCr
     },
 
     async update(userId: string, input: { name?: string; phone?: string | null }) {
-      const sealed = input.phone === undefined ? undefined : phoneField.seal(input.phone);
+      const sealed = input.phone === undefined ? undefined : phoneField.seal(userId, input.phone);
       const diff = await db.transaction(async (tx) => {
         const before = await loadUserRecord(tx, userId, { lock: true });
         const [after] = await tx
@@ -50,7 +50,7 @@ export function createMeProfileService(db: Database, fieldCryptoKeyRing: FieldCr
 
         const snapshot = (user: { name: string; phoneEncrypted: string | null }) => ({
           name: user.name,
-          phoneMasked: phoneField.maskFromCiphertext(user.phoneEncrypted, { userId }),
+          phoneMasked: phoneField.maskFromCiphertext(userId, user.phoneEncrypted),
         });
         if (!after) throw DomainError.notFound("errors.userNotFound");
         return { before: snapshot(before), after: snapshot(after) };

@@ -6,6 +6,7 @@ import {
   schema,
   matchesKeyword,
 } from "@workspace/db";
+import { attachmentExamples } from "@workspace/db/examples";
 import type { AuthzSnapshot } from "@workspace/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -46,7 +47,12 @@ function lockDepartmentTree(tx: DatabaseTransaction) {
   return tx.execute(sql`SELECT pg_advisory_xact_lock(${DEPT_TREE_ADVISORY_LOCK_KEY})`);
 }
 
-export function createDepartmentService(db: Database, authzService: AuthzService) {
+export function createDepartmentService(
+  db: Database,
+  authzService: AuthzService,
+  options: { readonly enableDemoModules?: boolean } = {},
+) {
+  const enableDemoModules = Boolean(options.enableDemoModules);
   return {
     async list(input: ListDepartmentsInput = {}): Promise<DepartmentItemDto[]> {
       const rows = await db
@@ -328,14 +334,16 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             throw DomainError.conflict("errors.departmentHasFiles");
           }
 
-          const [exampleRecord] = await tx
-            .select({ id: schema.attachmentExamples.id })
-            .from(schema.attachmentExamples)
-            .where(eq(schema.attachmentExamples.deptId, id))
-            .limit(1);
+          if (enableDemoModules) {
+            const [exampleRecord] = await tx
+              .select({ id: attachmentExamples.id })
+              .from(attachmentExamples)
+              .where(eq(attachmentExamples.deptId, id))
+              .limit(1);
 
-          if (exampleRecord) {
-            throw DomainError.conflict("errors.departmentHasRecords");
+            if (exampleRecord) {
+              throw DomainError.conflict("errors.departmentHasRecords");
+            }
           }
 
           const [importJobRecord] = await tx

@@ -17,6 +17,7 @@ export const sysAuditLogs = pgTable(
     userId: text("user_id").references(() => sysUsers.id, { onDelete: "set null" }),
     impersonatedBy: text("impersonated_by").references(() => sysUsers.id, { onDelete: "set null" }),
     sessionId: text("session_id"),
+    apiKeyId: text("api_key_id"),
     action: text("action").notNull(),
     method: text("method").notNull(),
     path: text("path").notNull(),

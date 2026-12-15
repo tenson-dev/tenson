@@ -78,7 +78,7 @@ describe("个人中心", () => {
       .where(eq(schema.sysUsers.id, userId));
     expect(raw?.phoneEncrypted).toMatch(/^v1:/u);
     expect(raw?.phoneEncrypted).not.toContain("13812348888");
-    expect(raw?.phoneHash).toMatch(/^[a-f0-9]{64}$/u);
+    expect(raw?.phoneHash).toMatch(/^v1:16:[a-f0-9]{4}$/u);
     const logs = await harness.db
       .select()
       .from(schema.sysAuditLogs)

@@ -33,6 +33,7 @@ export default {
       label: "服务器节点心跳",
       description: "API 与 Worker 节点监控快照（只读，内容自动脱敏）",
     },
+    ssoState: { label: "单点登录请求", description: "等待完成的单点登录请求" },
     sseReplay: {
       label: "实时事件补发缓冲",
       description: "SSE 断线重连 Last-Event-ID 有界事件缓冲（只读受保护，自动脱敏）",
@@ -73,6 +74,7 @@ export default {
       timeoutProgress: "截至超时已确认的分表进度。已开始的短语句可能在超时后完成。",
       sessions: "会话",
       resetTokens: "密码重置令牌",
+      mfaChallenges: "MFA 认证挑战",
       pending: "{label}：待清理 {count} 条",
       deleted: "{label}：删除 {count} 条",
     },

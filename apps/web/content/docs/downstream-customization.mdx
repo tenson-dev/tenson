@@ -1,0 +1,48 @@
+---
+title: 下游团队定制与上游同步
+description: 品牌标识重命名、示例模块开关与清理、以及持续同步上游底座更新的操作指南。
+icon: Wrench
+status: new
+---
+
+将本仓库作为企业内部或商业项目的底座时，建议按以下清单完成品牌定制、示例隔离与上游同步配置，确保后续既能自由扩展业务模块，又能低冲突吸收上游安全与基础设施改进。
+
+## 1. 重命名品牌标识
+
+1. **运行期站点名称**：登录后台后在「系统设置 → 基础设置」修改 `siteName`（**System Setting**），无需重新构建即可同步更新登录页、导航栏、浏览器标题与密码重置邮件落款。
+2. **代码与包名标识**：
+   - 更新根目录与各子包的 `package.json` 元数据，以及 `apps/web/src/lib/shared.ts` 中的 `appName`。
+   - 更新 `apps/api/src/lib/openapi.ts` 中的 OpenAPI 文档标题与描述。
+   - 更新 `docker-compose.yml` / `docker-compose.prod.yml` 中的容器名称、默认数据库名与镜像命名空间。
+3. **品牌视觉与图标**：替换 `apps/admin/public/` 与 `apps/web/public/favicon.svg`，并在 `packages/ui/src/styles/` 中按需调整语义化设计令牌（Design Tokens）。
+
+## 2. 示例模块开关与清理
+
+组件展示页（`/components`）、附件示例页面（`/examples/attachments`）、附件示例接口（`/api/attachment-examples*`）、示例数据表（`@workspace/db/examples`）以及 `example:attachment:*` **Permission** 已与生产核心完全解耦，生产环境默认关闭：
+
+- **默认生产状态**：`ENABLE_DEMO_MODULES=false` 且 `VITE_ENABLE_DEMO_MODULES=false`。此时 API 不挂载 `/api/attachment-examples*`、种子脚本不写入 `example:attachment:*` 权限、管理端侧边栏不展示组件展示页且直接访问返回 `404`。
+- **本地联调临时开启**：在根目录 `.env` 中显式设置 `ENABLE_DEMO_MODULES=true` 与 `VITE_ENABLE_DEMO_MODULES=true`，并执行 `pnpm db:migrate && pnpm db:seed` 创建示例表与权限后重启服务即可体验完整示例。
+- **彻底删除示例模块**（可选）：若下游团队希望永久移除示例代码，只需删除以下独立文件与引用：
+  1. `packages/shared/src/permissions/example.ts` 及其在 `packages/shared/src/permissions/index.ts` 与三语译文中的引用。
+  2. `packages/db/src/schema/examples/` 与 `packages/db/package.json` 中的 `./examples` 导出。
+  3. `apps/api/src/modules/attachment-examples/`、`apps/admin/src/routes/_dashboard/components.tsx`、`apps/admin/src/routes/_dashboard/examples/attachments.tsx` 与 `apps/admin/src/components/attachment-example.tsx`。
+
+## 3. 扩展自定义业务模块与同步上游变更
+
+1. **保持核心与业务分层**：
+   - 使用 `pnpm gen:module` 生成的新业务模块会自动创建独立的 `packages/shared/src/permissions/<module>.ts`、`packages/db/src/schema/<module>.ts` 与 `apps/api/src/modules/<module>/`，避免直接修改核心系统模块内部逻辑。
+   - 仅在 `packages/shared/src/permissions/index.ts`、`apps/api/src/app-routes.ts`、`apps/admin/src/lib/menu.ts` 等少量注册入口追加一行声明。
+2. **配置上游追踪分支**：
+
+```bash
+git remote add upstream <上游仓库地址>
+git fetch upstream
+git checkout -b chore/sync-upstream
+git merge upstream/main
+```
+
+3. **合并后门禁校验**：每次同步上游后运行全仓校验，确保 OpenAPI 契约、权限注册器、数据库迁移与三语译文无漂移：
+
+```bash
+pnpm check && pnpm openapi:check && pnpm architecture:check
+```

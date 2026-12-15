@@ -1,0 +1,9 @@
+# Bearer credentials and enterprise single sign-on
+
+API Keys have a public identifier, a display prefix, an expiry, an explicit Permission subset, and a domain-separated credential hash. PostgreSQL validates ownership, expiry, revocation and User status on every use. The bearer request takes the intersection with the current Authorization Snapshot and retains its Data Scope. Super Admin bypass belongs to Cookie Sessions. Audit Logs identify Bearer requests by API Key ID. Limits are shared by the owning User, so creating extra keys cannot multiply a User's quota.
+
+A Service Account is a User provisioned without a password. Only interactive administrators with the management Permission can issue keys for it after the existing Data Scope and Role governance checks. Personal keys are managed by the User through a non-Impersonation Cookie Session. Session management, personal operations and import submission require Cookie Sessions. Import submission can perform further authorization in a worker using the submitting User's identity.
+
+Identity Providers are registered at process startup. The built-in provider uses OpenID Connect Discovery, PKCE S256, issuer and audience verification, an ID token signature, and a per-request nonce. Redis consumes the browser-bound state in one operation. A binding uses a stable provider, issuer and subject. Only provider-specific opt-in permits auto-provisioning, to a configured active Department and non-Super Admin Role. An email collision requires an authenticated linking flow.
+
+Federated sign-in uses the native Session and MFA path. Passwordless Users confirm sensitive operations with their linked provider. The proof is attached to the current Session for five minutes and invalidated by unlinking the identity. The User row serializes linking, unlinking and sign-in against account governance. A passwordless User must retain an enabled sign-in method.

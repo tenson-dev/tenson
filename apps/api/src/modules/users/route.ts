@@ -18,6 +18,7 @@ import {
   batchUserStatusBodySchema,
   batchUserStatusResponseSchema,
   createUserBodySchema,
+  createServiceAccountBodySchema,
   deleteUserResponseSchema,
   resetUserPasswordBodySchema,
   resetUserPasswordResponseSchema,
@@ -39,7 +40,7 @@ const listUsersRoute = createRoute({
   request: { query: userListQuerySchema },
   responses: {
     200: jsonResponse("Paginated Users", userListResponseSchema),
-    ...errorResponses(401, 403),
+    ...errorResponses(400, 401, 403),
   },
 });
 
@@ -79,6 +80,13 @@ const createUserRoute = createRoute({
     201: jsonResponse("Created User", userItemSchema),
     ...errorResponses(400, 401, 403, 409),
   },
+});
+
+const createServiceAccountRoute = createRoute({
+  ...createUserRoute,
+  path: "/api/service-accounts",
+  summary: "Create a non-interactive Service Account",
+  request: { body: requiredJsonBody(createServiceAccountBodySchema) },
 });
 
 const updateUserRoute = createRoute({
@@ -139,6 +147,18 @@ const resetUserPasswordRoute = createRoute({
   },
 });
 
+const resetUserMfaRoute = createRoute({
+  method: "post",
+  path: "/api/users/{id}/reset-mfa",
+  tags: ["Users"],
+  summary: "Reset a User's MFA factors and Recovery Codes and revoke active Sessions",
+  request: { params: userIdParamSchema },
+  responses: {
+    200: jsonResponse("MFA reset succeeded", resetUserPasswordResponseSchema),
+    ...errorResponses(400, 401, 403, 404, 429),
+  },
+});
+
 const unlockUserLoginRoute = createRoute({
   method: "post",
   path: "/api/users/{id}/unlock-login",
@@ -180,10 +200,12 @@ export const usersRouteContracts = [
   getUserRoute,
   getUserPhoneRoute,
   createUserRoute,
+  createServiceAccountRoute,
   updateUserRoute,
   updateUserStatusRoute,
   batchUserStatusRoute,
   resetUserPasswordRoute,
+  resetUserMfaRoute,
   unlockUserLoginRoute,
   impersonateUserRoute,
   deleteUserRoute,
@@ -264,6 +286,23 @@ export function createUsersRoute(runtime: ApiRuntime) {
 
   router.openapi(
     {
+      ...createServiceAccountRoute,
+      middleware: runtime.protect({
+        permission: [PERMISSIONS.SYSTEM_USER_CREATE, PERMISSIONS.SYSTEM_USER_MANAGE_API_KEYS],
+        cookieOnly: true,
+        blockImpersonation: true,
+        audit: "system:user:create-service-account",
+      }),
+    },
+    async (c) =>
+      c.json(
+        await service.create({ ...c.req.valid("json"), password: null }, requireAuthzContext(c)),
+        201,
+      ),
+  );
+
+  router.openapi(
+    {
       ...updateUserRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_USER_UPDATE,
@@ -316,6 +355,22 @@ export function createUsersRoute(runtime: ApiRuntime) {
 
   router.openapi(
     {
+      ...resetUserMfaRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_RESET_MFA,
+        blockImpersonation: true,
+        rateTier: "sensitive",
+        audit: "system:user:reset-mfa",
+      }),
+    },
+    async (c) => {
+      const result = await service.resetMfa(c.req.valid("param").id, requireAuthzContext(c));
+      return c.json(result, 200);
+    },
+  );
+
+  router.openapi(
+    {
       ...unlockUserLoginRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_USER_RESET_PASSWORD,
@@ -335,6 +390,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
       ...impersonateUserRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_USER_IMPERSONATE,
+        cookieOnly: true,
         rateTier: "sensitive",
         audit: "system:user:impersonate",
       }),

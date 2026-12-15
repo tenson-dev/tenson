@@ -1,11 +1,22 @@
-export { attachmentExamples, sysAttachments } from "./attachments";
+export { sysAttachments } from "./attachments";
 export {
   sysAuditLogs,
   type AuditLogPayload,
   type AuditLogRow,
   type NewAuditLogRow,
 } from "./audit-logs";
-export { sysPasswordHistory, sysPasswordResetTokens, sysSessions, sysUsers } from "./auth";
+export {
+  sysApiKeys,
+  sysUserIdentities,
+  sysMfaChallenges,
+  sysMfaRecoveryCodes,
+  sysMfaTotp,
+  sysMfaWebauthnCredentials,
+  sysPasswordHistory,
+  sysPasswordResetTokens,
+  sysSessions,
+  sysUsers,
+} from "./auth";
 export { sysConfigs, type NewSystemConfigRow, type SystemConfigRow } from "./configs";
 export { sysDepartments, type DepartmentRow, type NewDepartmentRow } from "./departments";
 export {

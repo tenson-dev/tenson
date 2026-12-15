@@ -25,6 +25,7 @@ const ADD_EXPORT_BIZ_TYPE_FK_RE =
   /\bALTER\s+TABLE\s+"sys_export_jobs"\s+ADD\s+CONSTRAINT\s+"sys_export_jobs_biz_type_sys_export_biz_types_code_fk"/iu;
 const VALIDATE_EXPORT_BIZ_TYPE_FK_RE =
   /\bALTER\s+TABLE\s+"sys_export_jobs"\s+VALIDATE\s+CONSTRAINT\s+"sys_export_jobs_biz_type_sys_export_biz_types_code_fk"/iu;
+const DEMO_ATTACHMENT_TABLE_RE = /"example_attachment_records"/iu;
 const ADVISORY_LOCK_POLL_INTERVAL_MS = 50;
 const DDL_LOCK_ATTEMPT_TIMEOUT_MS = 100;
 const DDL_LOCK_RETRY_BACKOFF_MS = 50;
@@ -92,6 +93,8 @@ export interface ApplyMigrationsOptions {
   readonly exportBizTypes?: readonly string[];
   readonly lockTimeoutMs?: number;
   readonly phase?: MigrationPhase;
+  /** Create optional demo/example tables (e.g. `example_attachment_records`). Defaults to `false`. */
+  readonly includeDemoModules?: boolean;
 }
 
 export interface RunDatabaseMigrationsOptions {
@@ -100,6 +103,7 @@ export interface RunDatabaseMigrationsOptions {
   readonly ssl?: DbSslOptions;
   readonly exportBizTypes?: readonly string[];
   readonly phase?: MigrationPhase;
+  readonly includeDemoModules?: boolean;
   readonly onPoolError?: (error: Error) => void;
 }
 
@@ -534,12 +538,59 @@ async function executeNonTransactionalStatement(
   }
 }
 
+async function ensureDemoAttachmentTable(db: Database): Promise<void> {
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS "example_attachment_records" (
+      "id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (
+        sequence name "example_attachment_records_id_seq"
+        INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1
+      ),
+      "record_no" text NOT NULL,
+      "dept_id" bigint NOT NULL,
+      "created_by" text NOT NULL,
+      CONSTRAINT "example_attachment_records_record_no_unique" UNIQUE("record_no")
+    )
+  `);
+  await db.execute(sql`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'example_attachment_records_dept_id_sys_departments_id_fk'
+      ) THEN
+        ALTER TABLE "example_attachment_records"
+          ADD CONSTRAINT "example_attachment_records_dept_id_sys_departments_id_fk"
+          FOREIGN KEY ("dept_id") REFERENCES "public"."sys_departments"("id")
+          ON DELETE restrict ON UPDATE no action;
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'example_attachment_records_created_by_sys_users_id_fk'
+      ) THEN
+        ALTER TABLE "example_attachment_records"
+          ADD CONSTRAINT "example_attachment_records_created_by_sys_users_id_fk"
+          FOREIGN KEY ("created_by") REFERENCES "public"."sys_users"("id")
+          ON DELETE restrict ON UPDATE no action;
+      END IF;
+    END $$
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS "example_attachment_records_dept_id_idx"
+      ON "example_attachment_records" USING btree ("dept_id")
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS "example_attachment_records_created_by_idx"
+      ON "example_attachment_records" USING btree ("created_by")
+  `);
+}
+
 async function applyMigrationsToDb(
   db: Database,
   migrationsFolder: string,
   exportBizTypes: readonly string[] = [],
   lockTimeoutMs: number = DEFAULT_MIGRATION_LOCK_TIMEOUT_MS,
   phase: MigrationPhase = "all",
+  includeDemoModules = false,
 ): Promise<void> {
   const migrations = readMigrationFiles({ migrationsFolder });
 
@@ -577,6 +628,9 @@ async function applyMigrationsToDb(
 
     if (requiresNonTransactionalExecution(migration.sql)) {
       for (const stmt of migration.sql) {
+        if (!includeDemoModules && DEMO_ATTACHMENT_TABLE_RE.test(stmt)) {
+          continue;
+        }
         if (stmt.trim().length > 0) {
           if (
             exportBizTypes.length > 0 &&
@@ -605,6 +659,9 @@ async function applyMigrationsToDb(
         await db.transaction(async (tx) => {
           await tx.execute(sql.raw(`SET LOCAL lock_timeout = '${attemptMs}ms'`));
           for (const stmt of migration.sql) {
+            if (!includeDemoModules && DEMO_ATTACHMENT_TABLE_RE.test(stmt)) {
+              continue;
+            }
             if (stmt.trim().length > 0) {
               await tx.execute(sql.raw(stmt));
             }
@@ -633,6 +690,9 @@ async function applyMigrationsToDb(
   }
 
   await seedConfiguredExportBizTypes(db, exportBizTypes);
+  if (includeDemoModules) {
+    await ensureDemoAttachmentTable(db);
+  }
 }
 
 /**
@@ -655,6 +715,7 @@ export async function migrateDatabase(
     exportBizTypes,
     lockTimeoutMs,
     options.phase ?? "all",
+    options.includeDemoModules ?? false,
   );
 }
 
@@ -712,6 +773,7 @@ export async function runDatabaseMigrations(
       exportBizTypes,
       lockTimeoutMs,
       options.phase ?? "all",
+      options.includeDemoModules ?? false,
     );
 
     return {

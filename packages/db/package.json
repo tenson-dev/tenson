@@ -35,6 +35,11 @@
       "production": "./dist/schema/index.js",
       "default": "./src/schema/index.ts"
     },
+    "./examples": {
+      "types": "./src/schema/examples/index.ts",
+      "production": "./dist/schema/examples/index.js",
+      "default": "./src/schema/examples/index.ts"
+    },
     "./custom-types/ltree": {
       "types": "./src/custom-types/ltree.ts",
       "production": "./dist/custom-types/ltree.js",

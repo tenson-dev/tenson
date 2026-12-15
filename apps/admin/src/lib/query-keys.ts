@@ -38,6 +38,11 @@ export const DICT_LOOKUP_QUERY_KEY = [
  * maintained here instead of duplicated across routes and dialogs.
  */
 export const INVALIDATE_SCOPES = {
+  apiKeys: [
+    ["get", "/api/me/api-keys"],
+    ["get", "/api/users/{id}/api-keys"],
+  ],
+  identities: [["get", "/api/me/identities"]],
   users: [
     ["get", "/api/users"],
     AUTHZ_QUERY_KEY,
@@ -100,6 +105,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/me/sessions"],
     ["get", "/api/monitor/online"],
   ],
+  meMfa: [["get", "/api/me/mfa"]],
   cache: [
     ["get", "/api/monitor/cache/overview"],
     ["get", "/api/monitor/cache/keys"],

@@ -6,13 +6,14 @@ import {
   DICT_TAG_VARIANTS,
   type DictTagVariant,
   EXPORT_CLEANUP_BUILTIN_KEY,
+  getPermissionCatalog,
   LOG_CLEANUP_BUILTIN_KEY,
-  PERMISSION_CATALOG,
   type PermissionCatalogEntry,
   SCHEDULED_JOB_STATUSES,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
 import { ENTITY_TRANSLATION_LOCALES, type EntityTranslationLocale } from "@workspace/shared/i18n";
+import zhCNMessages from "@workspace/shared/i18n/messages/zh-CN";
 import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 
 import type { Database } from "./client";
@@ -26,6 +27,8 @@ import { sysTranslations } from "./schema/translations";
 export interface SeedRbacCoreOptions {
   /** Optional catalog override for testing unordered declarations or deprecated Permission cleanup. */
   readonly permissionCatalog?: readonly PermissionCatalogEntry[];
+  /** Include optional demo/example Permissions (e.g. `example:attachment:*`). Defaults to `false`. */
+  readonly includeDemoModules?: boolean;
 }
 
 export interface SeedRbacCoreResult {
@@ -240,7 +243,9 @@ export async function seedRbacCore(
   db: Database,
   options: SeedRbacCoreOptions = {},
 ): Promise<SeedRbacCoreResult> {
-  const permissionCatalog = options.permissionCatalog ?? PERMISSION_CATALOG;
+  const permissionCatalog =
+    options.permissionCatalog ??
+    getPermissionCatalog({ includeDemoModules: options.includeDemoModules ?? false });
 
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${DEPT_TREE_ADVISORY_LOCK_KEY})`);
@@ -294,12 +299,16 @@ export async function seedRbacCore(
         }
         parentId = resolvedParentId;
       }
+      const permissionName =
+        entry.name ??
+        zhCNMessages.permissions[entry.code as keyof typeof zhCNMessages.permissions] ??
+        entry.code;
       const [upserted] = await tx
         .insert(sysPermissions)
         .values({
           parentId,
           code: entry.code,
-          name: entry.name,
+          name: permissionName,
           type: entry.type,
           routeKey: entry.routeKey,
           icon: entry.icon,
@@ -309,7 +318,7 @@ export async function seedRbacCore(
           target: sysPermissions.code,
           set: {
             parentId,
-            name: entry.name,
+            name: permissionName,
             type: entry.type,
             routeKey: entry.routeKey,
             icon: entry.icon,

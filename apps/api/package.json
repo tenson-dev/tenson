@@ -36,6 +36,7 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "db:seed": "tsx src/scripts/seed.ts",
+    "db:reencrypt": "tsx src/scripts/reencrypt-fields.ts",
     "openapi:export": "tsx src/scripts/export-openapi.ts"
   },
   "dependencies": {
@@ -64,6 +65,7 @@
     "@phc/format": "^1.0.0",
     "@scalar/hono-api-reference": "^0.12.30",
     "@sentry/node": "^11.24.0",
+    "@simplewebauthn/server": "^14.2.0",
     "@workspace/db": "workspace:*",
     "@workspace/shared": "workspace:*",
     "altcha-lib": "^2.10.0",
@@ -81,6 +83,8 @@
     "ioredis": "catalog:",
     "libphonenumber-js": "^1.13.18",
     "nodemailer": "^10.6.3",
+    "openid-client": "catalog:",
+    "otpauth": "^9.6.0",
     "p-limit": "^7.3.3",
     "pino": "^10.4.0",
     "rate-limiter-flexible": "^11.7.1",

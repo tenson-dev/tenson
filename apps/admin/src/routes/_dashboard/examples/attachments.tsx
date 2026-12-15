@@ -1,22 +1,27 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { attachmentExampleRecordNoSchema, PERMISSIONS } from "@workspace/shared";
 
 import { AttachmentExample } from "../../../components/attachment-example";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { requirePermission } from "../../../lib/authz";
+import { isDemoModulesEnabled } from "../../../lib/demo-modules";
 
 export const Route = createFileRoute("/_dashboard/examples/attachments")({
   validateSearch: (search: Record<string, unknown>): { recordNo?: string } => {
     const number = attachmentExampleRecordNoSchema.safeParse(search.recordNo);
     return number.success ? { recordNo: number.data } : {};
   },
-  beforeLoad: ({ context, search }) =>
-    requirePermission(
+  beforeLoad: ({ context, search }) => {
+    if (!isDemoModulesEnabled()) {
+      throw notFound();
+    }
+    return requirePermission(
       search.recordNo
         ? PERMISSIONS.EXAMPLE_ATTACHMENT_READ
         : [PERMISSIONS.EXAMPLE_ATTACHMENT_READ, PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE],
       "ANY",
-    )({ context }),
+    )({ context });
+  },
   head: ({ match }) => ({
     meta: [{ title: getAdminDocumentTitle(match.context, "showcase.attachmentExample.title") }],
   }),

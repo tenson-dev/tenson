@@ -1,4 +1,5 @@
 import { schema } from "@workspace/db";
+import { attachmentExamples } from "@workspace/db/examples";
 import { PERMISSIONS, type DataScope, type PermissionCode } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { strToU8, zipSync } from "fflate";
@@ -105,7 +106,6 @@ describe("Selecting and saving existing files", () => {
     ).rejects.toMatchObject(invalid);
     await expect(
       harness.db.transaction(async (tx) => {
-        const { attachmentExamples } = schema;
         await tx
           .select()
           .from(attachmentExamples)

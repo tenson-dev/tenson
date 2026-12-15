@@ -70,6 +70,32 @@ describe("Admin auth bootstrap & protected route guards", () => {
     },
   );
 
+  it.each(["setupMfa", "stopImpersonation"])(
+    "preserves the required %s action and redirects to /mfa-setup when MFA enrollment is mandatory",
+    async (action) => {
+      const bootstrap = createAdminAuthBootstrap({
+        baseUrl: "https://admin.example",
+        fetch: async () =>
+          Response.json(
+            {
+              code: "FORBIDDEN",
+              message: "Set up multi-factor authentication (MFA) to continue.",
+              messageKey: "errors.mfaSetupRequired",
+              messageParams: { action },
+            },
+            { status: 403 },
+          ),
+      });
+      const session = await bootstrap.getBootstrap();
+      expect(session).toEqual({ status: "mfa-setup-required", action });
+      expect(evaluateProtectedRoute(session, "/system/users?page=2")).toEqual({
+        allowed: false,
+        redirectTo: "/mfa-setup",
+        search: { redirect: "/system/users?page=2" },
+      });
+    },
+  );
+
   it("omits redirect query param when unauthenticated target is root or unsafe", () => {
     expect(evaluateProtectedRoute({ status: "unauthenticated" }, "/")).toEqual({
       allowed: false,

@@ -1,5 +1,5 @@
 import type { Database } from "@workspace/db";
-import { ALL_PERMISSION_CODES, type ExportBizType, type PermissionCode } from "@workspace/shared";
+import { getPermissionCodes, type ExportBizType, type PermissionCode } from "@workspace/shared";
 import { sql } from "drizzle-orm";
 import { bigint, boolean, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
@@ -10,7 +10,10 @@ export const projectPermissions = {
   export: "example:project:export" as PermissionCode,
 };
 export const projectBizType = "projects" as ExportBizType;
-export const permissionCodes = [...ALL_PERMISSION_CODES, ...Object.values(projectPermissions)];
+export const permissionCodes = [
+  ...getPermissionCodes({ includeDemoModules: true }),
+  ...Object.values(projectPermissions),
+];
 
 export const projects = pgTable("test_excel_projects", {
   id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),

@@ -40,7 +40,7 @@ const userProfileFields = {
   phone: z.string().trim().max(32, validationMessage("validation.phoneMax")),
 };
 
-const createUserSchema = (min: number) =>
+const createUserSchema = (min: number, serviceAccount: boolean) =>
   z.object({
     username: z
       .string()
@@ -49,7 +49,7 @@ const createUserSchema = (min: number) =>
       .max(30, validationMessage("validation.loginUsernameMax"))
       .regex(/^[a-zA-Z0-9_.-]+$/, validationMessage("validation.loginUsernameFormat")),
     ...userProfileFields,
-    password: createInitialPasswordSchema(min),
+    password: serviceAccount ? z.literal("") : createInitialPasswordSchema(min),
     mustChangePassword: z.boolean(),
     deptId: z
       .number()
@@ -74,6 +74,7 @@ const editUserSchema = z.object({
 
 export interface CreateUserDialogProps {
   open: boolean;
+  serviceAccount?: boolean;
   defaultDeptId: number | null;
   passwordMinLength: number;
   deptTreeOptions: readonly DeptTreeNode[];
@@ -89,12 +90,14 @@ export function CreateUserDialog(props: CreateUserDialogProps) {
 function CreateUserDialogBody({
   open,
   defaultDeptId,
+  serviceAccount = false,
   passwordMinLength,
   deptTreeOptions,
   assignableRoles,
   onOpenChange,
 }: CreateUserDialogProps) {
   const tSystem = useTranslations("system");
+  const credentials = useTranslations("credentials");
   const action = useDialogFormAction(() => onOpenChange(false));
 
   const form = useAdminForm({
@@ -108,24 +111,28 @@ function CreateUserDialogBody({
       deptId: defaultDeptId,
       roleIds: [] as number[],
     },
-    ...formValidation(createUserSchema(passwordMinLength)),
+    ...formValidation(createUserSchema(passwordMinLength, serviceAccount)),
     onSubmit: async ({ value }) => {
       if (value.deptId === null) return;
-      const deptId = value.deptId;
+      const body = {
+        username: value.username.trim(),
+        name: value.name.trim(),
+        email: value.email.trim(),
+        ...(value.phone.trim() ? { phone: value.phone.trim() } : {}),
+        deptId: value.deptId,
+        roleIds: value.roleIds,
+      };
       await action.run(
         (api) =>
-          api.POST("/api/users", {
-            body: {
-              username: value.username.trim(),
-              name: value.name.trim(),
-              email: value.email.trim(),
-              ...(value.phone.trim() ? { phone: value.phone.trim() } : {}),
-              password: value.password,
-              mustChangePassword: value.mustChangePassword,
-              deptId,
-              roleIds: value.roleIds,
-            },
-          }),
+          serviceAccount
+            ? api.POST("/api/service-accounts", { body })
+            : api.POST("/api/users", {
+                body: {
+                  ...body,
+                  password: value.password,
+                  mustChangePassword: value.mustChangePassword,
+                },
+              }),
         {
           fallbackError: tSystem("users.createFailed"),
           successMessage: tSystem("users.created"),
@@ -139,12 +146,14 @@ function CreateUserDialogBody({
     <form.AppForm>
       <form.Dialog
         contentClassName="sm:max-w-xl"
-        description={tSystem("users.createDescription")}
+        description={
+          serviceAccount ? credentials("serviceDescription") : tSystem("users.createDescription")
+        }
         onOpenChange={onOpenChange}
         open={open}
         submitLabel={tSystem("common.submitNew")}
         submitPendingLabel={tSystem("common.creating")}
-        title={tSystem("users.create")}
+        title={serviceAccount ? credentials("createService") : tSystem("users.create")}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <form.AppField name="username">
@@ -187,25 +196,29 @@ function CreateUserDialogBody({
             )}
           </form.AppField>
 
-          <form.AppField name="password">
+          {!serviceAccount && (
+            <form.AppField name="password">
+              {(field) => (
+                <field.Password
+                  id="user-create-password"
+                  label={tSystem("users.initialPassword", { min: passwordMinLength })}
+                  required
+                />
+              )}
+            </form.AppField>
+          )}
+        </div>
+
+        {!serviceAccount && (
+          <form.AppField name="mustChangePassword">
             {(field) => (
-              <field.Password
-                id="user-create-password"
-                label={tSystem("users.initialPassword", { min: passwordMinLength })}
-                required
+              <field.Switch
+                label={tSystem("users.mustChangePassword")}
+                id="user-create-must-change-password"
               />
             )}
           </form.AppField>
-        </div>
-
-        <form.AppField name="mustChangePassword">
-          {(field) => (
-            <field.Switch
-              label={tSystem("users.mustChangePassword")}
-              id="user-create-must-change-password"
-            />
-          )}
-        </form.AppField>
+        )}
 
         <form.AppField name="phone">
           {(field) => (

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
@@ -32,7 +32,7 @@ import {
   wireSharedMessages,
   wireAdminQueryKeysFile,
   wireApiRouteRegistry,
-  wirePermissionsFile,
+  wirePermissionRegistryIndex,
   wireSchemaIndex,
   type WiringContext,
 } from "./wiring";
@@ -91,10 +91,17 @@ export interface ModuleContext extends WiringContext {
   readonly sortableFieldNames: readonly string[];
   readonly defaultSortBy: string;
   readonly hasBooleanField: boolean;
+  readonly hasRequiredBooleanField: boolean;
   readonly hasIntegerField: boolean;
+  readonly hasIntegerLikeField: boolean;
+  readonly hasNumericField: boolean;
+  readonly hasRealField: boolean;
+  readonly hasDoublePrecisionField: boolean;
   readonly hasNumberField: boolean;
   readonly hasStringField: boolean;
   readonly hasTextField: boolean;
+  readonly existingGroupModule: string | null;
+  readonly existingGroupFile: string | null;
   readonly needsFormValidation: boolean;
   readonly hasDatetimeField: boolean;
   readonly wireIntegrationPoints: boolean;
@@ -198,6 +205,38 @@ function buildPermissionNames(
     .replace(/^_+|_+$/g, "")
     .toUpperCase();
   return { permissionPrefix, permissionConstBase };
+}
+
+function findExistingGroupModule(
+  repoRoot: string,
+  group: string,
+  groupUpper: string,
+  currentFileStem: string,
+): { readonly moduleExport: string; readonly fileStem: string } | null {
+  if (group === "system" || group === "log" || group === "monitor") {
+    return { moduleExport: `${group}PermissionModule`, fileStem: group };
+  }
+  const permissionsDir = resolve(repoRoot, "packages/shared/src/permissions");
+  if (!existsSync(permissionsDir)) return null;
+  const dirKeyPattern = new RegExp(`\\b${groupUpper}\\s*:\\s*["']${group}["']`);
+  const exportPattern = /export const (\w+PermissionModule)\s*=\s*definePermissionModule\(/;
+  for (const entry of readdirSync(permissionsDir).toSorted()) {
+    if (
+      !entry.endsWith(".ts") ||
+      entry === "index.ts" ||
+      entry === "registry.ts" ||
+      entry === `${currentFileStem}.ts`
+    ) {
+      continue;
+    }
+    const content = readFileSync(resolve(permissionsDir, entry), "utf8");
+    if (!dirKeyPattern.test(content)) continue;
+    const match = exportPattern.exec(content);
+    if (match?.[1]) {
+      return { moduleExport: match[1], fileStem: entry.slice(0, -".ts".length) };
+    }
+  }
+  return null;
 }
 
 export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string): ModuleContext {
@@ -341,10 +380,27 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     sortableFieldNames,
     defaultSortBy,
     hasBooleanField: fields.some((f) => f.kind === "boolean"),
+    hasRequiredBooleanField: fields.some((f) => f.kind === "boolean" && f.required),
     hasIntegerField: fields.some((f) => f.pgType === "integer"),
+    hasIntegerLikeField: fields.some((f) => f.isInteger),
+    hasNumericField: fields.some((f) => f.pgType === "numeric"),
+    hasRealField: fields.some((f) => f.pgType === "real"),
+    hasDoublePrecisionField: fields.some((f) => f.pgType === "doublePrecision"),
     hasNumberField: fields.some((f) => f.kind === "number"),
     hasStringField: fields.some((f) => f.kind === "string"),
     hasTextField: fields.some((f) => f.kind === "text"),
+    ...(() => {
+      const existingGroup = findExistingGroupModule(
+        repoRoot,
+        group,
+        groupUpper,
+        naming.kebabPlural,
+      );
+      return {
+        existingGroupModule: existingGroup?.moduleExport ?? null,
+        existingGroupFile: existingGroup?.fileStem ?? null,
+      };
+    })(),
     needsFormValidation:
       enableDataScope ||
       fields.some(
@@ -380,8 +436,19 @@ export function planModuleScaffold(
 
   files.push(
     {
+      templateFile: resolve(templateDir, "shared-permission-module.ts.hbs"),
+      outputPath: resolve(targetRoot, `packages/shared/src/permissions/${context.kebabPlural}.ts`),
+    },
+    {
       templateFile: resolve(templateDir, "api-schema.ts.hbs"),
       outputPath: resolve(targetRoot, `apps/api/src/modules/${context.kebabPlural}/schema.ts`),
+    },
+    {
+      templateFile: resolve(templateDir, "api-schema.test.ts.hbs"),
+      outputPath: resolve(
+        targetRoot,
+        `apps/api/tests/unit/modules/${context.kebabPlural}.schema.test.ts`,
+      ),
     },
     {
       templateFile: resolve(templateDir, "api-service.ts.hbs"),
@@ -485,7 +552,7 @@ export function scaffoldModule(
       ? {
           ...templateData,
           messages: JSON.stringify(
-            buildModuleMessages(locale, context.labels, context.fieldLabels),
+            buildModuleMessages(locale, context.labels, context.fieldLabels, context.fields),
             null,
             2,
           ),
@@ -506,8 +573,8 @@ export function scaffoldModule(
           ] as Array<[string, (src: string) => string]>)
         : []),
       [
-        resolve(targetRoot, "packages/shared/src/permissions.ts"),
-        (src) => wirePermissionsFile(src, context),
+        resolve(targetRoot, "packages/shared/src/permissions/index.ts"),
+        (src) => wirePermissionRegistryIndex(src, context),
       ],
       [
         resolve(targetRoot, "apps/api/src/app-routes.ts"),
@@ -531,13 +598,11 @@ export function scaffoldModule(
           resolve(targetRoot, adminMessagesDir, "shell.ts"),
           (src) => wireAdminSearchMessages(src, context),
         ],
-      );
-      if (locale !== "zh-CN") {
-        wiringSteps.push([
+        [
           resolve(targetRoot, `packages/shared/src/i18n/messages/${locale}.ts`),
           (src) => wireSharedMessages(src, context, locale),
-        ]);
-      }
+        ],
+      );
     }
 
     // Validate the full wiring against the current repository before inserting Permission codes.

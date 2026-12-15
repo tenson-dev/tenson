@@ -13,6 +13,7 @@ import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { toAuthzMeResponseDto } from "../authz/schema";
 import { sessionRevocationResponseSchema } from "../sessions/schema";
+import { createMeMfaRoute, meMfaRouteContracts } from "./mfa";
 import { createMePreferencesService } from "./preferences";
 import { createMeProfileService } from "./profile";
 import {
@@ -84,6 +85,7 @@ export const meRouteContracts = [
   updatePreferencesRoute,
   changePasswordRoute,
   ...meSessionsRouteContracts,
+  ...meMfaRouteContracts,
 ];
 
 export function createMeRoute(runtime: ApiRuntime) {
@@ -158,5 +160,5 @@ export function createMeRoute(runtime: ApiRuntime) {
     },
   );
 
-  return router.route("/", createMeSessionsRoute(runtime));
+  return router.route("/", createMeSessionsRoute(runtime)).route("/", createMeMfaRoute(runtime));
 }

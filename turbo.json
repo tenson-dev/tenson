@@ -19,8 +19,10 @@
       "dependsOn": ["^build"],
       "inputs": [
         "src/modules/**",
-        "src/lib/openapi.ts",
+        "src/middlewares/**",
+        "src/lib/**",
         "src/app.ts",
+        "src/app-routes.ts",
         "src/scripts/export-openapi.ts"
       ],
       "outputs": ["dist/openapi.json"]
@@ -50,7 +52,11 @@
         "VITE_SENTRY_DSN",
         "VITE_SENTRY_ENVIRONMENT",
         "VITE_SENTRY_RELEASE",
-        "VITE_SENTRY_TRACES_SAMPLE_RATE"
+        "VITE_SENTRY_TRACES_SAMPLE_RATE",
+        "VITE_ENABLE_DEMO_MODULES",
+        "VITE_SITE_URL",
+        "VITE_ADMIN_URL",
+        "VITE_API_REFERENCE_URL"
       ],
       "passThroughEnv": ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],

@@ -4,6 +4,7 @@ import { type ExcelModules, productionExcel } from "./lib/excel-modules";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
+import { apiKeyRouteContracts, createApiKeyRoute } from "./modules/api-keys/route";
 import {
   attachmentExampleRouteContracts,
   createAttachmentExampleRoute,
@@ -43,6 +44,7 @@ import {
 } from "./modules/sessions/auth-route";
 import { createSessionsRoute, sessionsRouteContracts } from "./modules/sessions/route";
 import { createSettingsRoute, settingsRouteContracts } from "./modules/settings/route";
+import { createSsoRoute, ssoRouteContracts } from "./modules/sso/route";
 import { createStorageRoute, storageRouteContracts } from "./modules/storage/route";
 import { createUsersRoute, usersRouteContracts } from "./modules/users/route";
 
@@ -53,6 +55,7 @@ interface MountOptions {
   captcha?: CaptchaConfig | null;
   sseHeartbeatMs?: number;
   sseSessionCheckIntervalMs?: number;
+  enableDemoModules?: boolean;
 }
 
 interface RouteGroup {
@@ -70,6 +73,8 @@ const routeGroups = [
     contracts: credentialAuthRouteContracts,
     bind: (runtime, options) => createCredentialAuthRoute(runtime, options),
   },
+  { contracts: ssoRouteContracts, bind: createSsoRoute },
+  { contracts: apiKeyRouteContracts, bind: createApiKeyRoute },
   { contracts: meRouteContracts, bind: createMeRoute },
   { contracts: authzRouteContracts, bind: createAuthzRoute },
   { contracts: departmentsRouteContracts, bind: createDepartmentsRoute },
@@ -86,7 +91,6 @@ const routeGroups = [
   { contracts: serverMonitorRouteContracts, bind: (runtime) => createServerMonitorRoute(runtime) },
   { contracts: jobsRouteContracts, bind: createJobsRoute },
   { contracts: storageRouteContracts, bind: createStorageRoute },
-  { contracts: attachmentExampleRouteContracts, bind: createAttachmentExampleRoute },
   {
     contracts: eventsRouteContracts,
     bind: (runtime, options) =>
@@ -97,8 +101,17 @@ const routeGroups = [
   },
 ] satisfies readonly RouteGroup[];
 
-function getRouteGroups(excel: ExcelModules): readonly RouteGroup[] {
-  return [...excel.imports, ...routeGroups, excel.exports];
+const demoRouteGroups = [
+  { contracts: attachmentExampleRouteContracts, bind: createAttachmentExampleRoute },
+] satisfies readonly RouteGroup[];
+
+function getRouteGroups(excel: ExcelModules, enableDemoModules = false): readonly RouteGroup[] {
+  return [
+    ...excel.imports,
+    ...routeGroups,
+    ...(enableDemoModules ? demoRouteGroups : []),
+    excel.exports,
+  ];
 }
 
 export function mountOpenApiRoutes(
@@ -106,13 +119,15 @@ export function mountOpenApiRoutes(
   runtime: ApiRuntime,
   options: MountOptions,
 ) {
-  for (const { bind } of getRouteGroups(options.excel)) app.route("/", bind(runtime, options));
+  for (const { bind } of getRouteGroups(options.excel, options.enableDemoModules ?? false)) {
+    app.route("/", bind(runtime, options));
+  }
 }
 
-export function createOpenApiDocument() {
+export function createOpenApiDocument(options: { readonly includeDemoModules?: boolean } = {}) {
   const app = createOpenAPIApp();
   // The CLI needs only schemas. Constructing routers here would also construct their services.
-  for (const { contracts } of getRouteGroups(productionExcel)) {
+  for (const { contracts } of getRouteGroups(productionExcel, options.includeDemoModules ?? true)) {
     for (const contract of contracts) app.openAPIRegistry.registerPath(contract);
   }
   return app.getOpenAPI31Document(OPENAPI_DOCUMENT_CONFIG);

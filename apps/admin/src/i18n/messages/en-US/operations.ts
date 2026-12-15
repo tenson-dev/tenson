@@ -299,6 +299,7 @@ export default {
   serverNodeApi: "API",
   serverNodeWorker: "Worker",
   serverSampling: "CPU, memory, disk, and Node.js metrics for the API host. Last sample: {time}",
+  apiKeyId: "API key ID",
   sessionId: "Session ID",
   sessionSamplingTrend: "Session sampling trend",
   sessionSamplingTrendChart: "Session CPU and memory sampling trend chart",

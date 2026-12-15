@@ -6,6 +6,7 @@ import {
   type Database,
   type DbPool,
   type FieldCryptoKeyRing,
+  migrateDatabase,
   schema,
 } from "@workspace/db";
 import type { Redis } from "ioredis";
@@ -152,7 +153,10 @@ export function createTestSession(
   return session;
 }
 
-export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissionCodes"> {
+export interface ApiTestHarnessOptions extends Pick<
+  AppDeps,
+  "excel" | "permissionCodes" | "identityProviders"
+> {
   /** Whether to clone/apply DB migrations. Defaults to true. */
   migrate?: boolean;
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
@@ -168,6 +172,8 @@ export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissi
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   /** Optional API rate-limit tier overrides forwarded to `createAppWithRuntime`. */
   rateLimit?: ApiRateLimitConfig;
+  /** Optional demo/example module toggle forwarded to `createAppWithRuntime` and `seedSystem`. */
+  enableDemoModules?: boolean;
   /** Optional SSE heartbeat interval override in milliseconds. */
   sseHeartbeatMs?: number;
   /** Optional SSE periodic Session liveness check interval override in milliseconds. */
@@ -355,6 +361,9 @@ export async function createApiTestHarness(
   };
 
   try {
+    if (shouldMigrate && options.enableDemoModules) {
+      await migrateDatabase(db, { includeDemoModules: true });
+    }
     await redis.flushdb();
     const trustedOrigins = options.trustedOrigins ?? [TEST_BASE_URL];
     const authSecret = options.authSecret ?? TEST_SECRET;
@@ -370,6 +379,7 @@ export async function createApiTestHarness(
       db,
       redis,
       authSecret,
+      identityProviders: options.identityProviders,
       appUrl: TEST_BASE_URL,
       mail,
       trustedOrigins,
@@ -388,6 +398,7 @@ export async function createApiTestHarness(
       sseSessionCheckIntervalMs: options.sseSessionCheckIntervalMs,
       sseLimits: options.sseLimits,
       rateLimit: options.rateLimit,
+      enableDemoModules: options.enableDemoModules,
       logger: options.logger,
     });
     closeRuntime = appInstance.close;
@@ -395,7 +406,11 @@ export async function createApiTestHarness(
     if (options.mail) await runtime.mailQueue.startWorker(options.mail, []).waitUntilReady();
 
     const seeded = shouldSeed
-      ? await seedSystem({ db, superAdmin: { password: "Admin123!" } })
+      ? await seedSystem({
+          db,
+          superAdmin: { password: "Admin123!" },
+          includeDemoModules: options.enableDemoModules,
+        })
       : null;
     const createUser: ApiTestHarness["createUser"] = async ({ password, ...input }) => {
       const id = randomUUID();

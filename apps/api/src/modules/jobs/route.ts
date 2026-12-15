@@ -10,7 +10,7 @@ import {
   requiredJsonBody,
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
-import { requireAuthContext } from "../../middlewares/auth";
+import { requireAuthzContext } from "../../middlewares/auth";
 import {
   createScheduledJobBodySchema,
   cronPreviewQuerySchema,
@@ -236,7 +236,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
       }),
     },
     async (c) => {
-      const auth = requireAuthContext(c);
+      const auth = requireAuthzContext(c);
       const body = c.req.valid("json");
       const created = await service.createJob(body, auth.userId, getRequestPreferences(c).locale);
       return c.json(created, 201);

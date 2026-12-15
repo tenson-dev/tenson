@@ -19,6 +19,8 @@ export const Route = createFileRoute("/_auth/change-password")({
   },
   beforeLoad: ({ context, search }) => {
     if (context.bootstrap.status === "ok") throw redirect({ href: search.redirect ?? "/" });
+    if (context.bootstrap.status === "mfa-setup-required")
+      throw redirect({ to: "/mfa-setup", search });
     if (context.bootstrap.status !== "password-change-required")
       throw redirect({ to: "/login", search });
     return { impersonating: context.bootstrap.action === "stopImpersonation" };

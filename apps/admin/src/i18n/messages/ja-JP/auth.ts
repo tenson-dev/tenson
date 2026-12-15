@@ -3,6 +3,27 @@ export default {
   requiredStopImpersonation:
     "パスワードの変更が必要です。代理ログイン中は変更できません。代理ログインを終了し、元のセッションに戻ってください。",
   requiredPasswordDescription: "管理画面を利用するには、現在のパスワードを変更してください。",
+  requiredMfaTitle: "多要素認証を設定して続行",
+  requiredMfaStopImpersonation:
+    "セキュリティポリシーにより多要素認証が必要です。代理ログイン中は設定できないため、先に代理ログインを終了してください。",
+  requiredMfaDescription:
+    "セキュリティポリシーにより、管理画面へアクセスする前に多要素認証（MFA）の登録が必要です。",
+  mfaChallengeTitle: "二段階認証",
+  mfaChallengeDescription: "ログインを完了するには多要素認証を行ってください。",
+  mfaTabTotp: "認証アプリ",
+  mfaTabPasskey: "パスキー",
+  mfaTabRecovery: "リカバリーコード",
+  mfaTotpCode: "6 桁の認証コード",
+  mfaTotpPlaceholder: "6 桁の数字を入力",
+  mfaRecoveryCode: "使い捨てリカバリーコード",
+  mfaRecoveryPlaceholder: "例：ABCD-EFGH",
+  mfaVerify: "確認してログイン",
+  mfaVerifying: "確認中…",
+  mfaVerifyFailed: "確認に失敗しました。内容を確認して再試行してください。",
+  mfaPasskeyButton: "パスキーで確認",
+  mfaPasskeyHint: "生体認証またはセキュリティキーを使用して本人確認を行ってください。",
+  mfaPasskeyCancelled: "パスキーの確認がキャンセルされたか、この端末ではサポートされていません。",
+  mfaBackToLogin: "パスワードログインへ戻る",
   forcedSignOut: "ログアウト",
   forcedSignOutFailed: "ログアウトできませんでした。",
 

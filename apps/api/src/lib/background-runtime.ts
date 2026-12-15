@@ -74,6 +74,7 @@ export interface BackgroundRuntime {
   readonly exportsModule: ExportsModule;
   readonly importsModule: ImportsModule;
   readonly mailQueue: ReturnType<typeof createMailQueue>;
+  readonly enableDemoModules: boolean;
   startWorkers: (
     env: MailAlertEnv,
     options?: StartBackgroundWorkersOptions,
@@ -111,6 +112,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly appUrl?: string;
   readonly mail?: MailNotificationAdapter;
   readonly permissionCodes?: readonly PermissionCode[];
+  readonly enableDemoModules?: boolean;
 }
 
 /**
@@ -122,10 +124,12 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
   const configValues = createConfigValues(deps.db, deps.redis);
   const settings = createSettingsReader(configValues);
+  const enableDemoModules = Boolean(deps.enableDemoModules);
   const fileStorage = createFileStorageService({
     db: deps.db,
     storage: objectStorage,
     scanUploads: !!deps.fileScanner,
+    enableDemoModules,
   });
   let scanWorker: ReturnType<typeof startFileScanWorker> | undefined;
   const eventHub = createRealtimeEventHub({
@@ -185,6 +189,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     exportsModule,
     importsModule,
     mailQueue,
+    enableDemoModules,
     async startWorkers(
       env: MailAlertEnv,
       options?: StartBackgroundWorkersOptions,

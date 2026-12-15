@@ -87,6 +87,7 @@ export async function createProjectHarness({
 } = {}) {
   const host = await createApiTestHarness({
     seed: true,
+    enableDemoModules: true,
     permissionCodes,
     excel: projectExcel(mode, includeTestFields),
     ...options,

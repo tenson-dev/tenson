@@ -61,3 +61,9 @@ Switch languages on the sign-in screen or in the User menu. `PATCH /api/me/prefe
 - Locale priority is explicit `Accept-Language`, `admin-locale`, `sys_users.locale`, browser language and the global default.
 - Time Zone priority is `X-Timezone`, fixed `admin-timezone`, `sys_users.timezone`, device cookie and global default. On a first anonymous visit SSR uses the default. The browser then writes `browser:<IANA>`. Choose a fixed zone or restore automatic detection.
 - [System Settings](/en-US/docs/dicts-and-configs) default to `zh-CN` and `Asia/Shanghai`. Impersonation uses the operator’s cookies. The API rejects writes to the target’s preferences.
+
+## API keys and enterprise single sign-on
+
+Create an API key under **Access and sign-in**, select its Permissions and expiration, and copy the credential when it is displayed. Send it as `Authorization: Bearer <key>`. Requests use the intersection of the key's Permissions and the User's current Permissions, keep the User's Data Scope, and share the User's rate limits. The Audit Log shows the API key ID. An authorized administrator creates and manages Service Accounts from the Users page.
+
+Set the API's `OIDC_PROVIDERS` to a JSON array. Each provider has `id`, `name`, an HTTPS `issuer`, `clientId`, and `clientSecret`. Register `<APP_URL>/api/auth/sso/<id>/callback` with the provider. The client must support the authorization code flow, PKCE S256, `client_secret_basic`, and signed ID tokens. Existing Users link an identity after confirming their credentials in account settings. Enable provisioning explicitly per provider with `autoProvision: {deptId, roleId}`, and manage application access at that provider. Provisioning uses a verified email and the configured active Department and Role. An email collision requires explicit linking by the existing User. Passwordless Users reauthenticate with a linked provider to manage settings such as MFA.

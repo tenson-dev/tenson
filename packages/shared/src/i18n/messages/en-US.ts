@@ -1,5 +1,5 @@
 import type { DataScope } from "../../data-scope";
-import { PERMISSIONS, type PermissionCode } from "../../permissions";
+import { type AuditActionModuleValue, PERMISSIONS, type PermissionCode } from "../../permissions";
 import validation from "./validation/en-US";
 
 export default {
@@ -18,6 +18,8 @@ export default {
     [PERMISSIONS.SYSTEM_USER_UPDATE]: "Edit user",
     [PERMISSIONS.SYSTEM_USER_DELETE]: "Delete user",
     [PERMISSIONS.SYSTEM_USER_RESET_PASSWORD]: "Reset password",
+    [PERMISSIONS.SYSTEM_USER_MANAGE_API_KEYS]: "Manage service account API keys",
+    [PERMISSIONS.SYSTEM_USER_RESET_MFA]: "Reset multi-factor authentication",
     [PERMISSIONS.SYSTEM_USER_IMPERSONATE]: "Impersonate user",
     [PERMISSIONS.SYSTEM_USER_VIEW_PHONE]: "View unmasked phone number",
     [PERMISSIONS.SYSTEM_USER_EXPORT]: "Export users",
@@ -79,7 +81,7 @@ export default {
     "monitor:cache:": "Cache monitoring",
     "monitor:job:": "Scheduled jobs",
     "monitor:queue:": "Queue dashboard",
-  },
+  } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: {
     "* * * * *": { label: "Every minute", description: "Run at the start of every minute" },
     "*/5 * * * *": { label: "Every 5 minutes", description: "Run every 5 minutes" },
@@ -106,6 +108,8 @@ export default {
     ownDevice: "This device was signed out from Account Security. Please sign in again.",
     passwordChanged: "Your password changed, and this device was signed out. Please sign in again.",
     passwordReset: "Your password was reset. Sign in with your new password.",
+    mfaReset:
+      "An administrator reset your multi-factor authentication and signed you out. Please sign in again.",
     banned: "An administrator disabled your account and ended this session.",
     bannedWithReason: "An administrator disabled your account ({reason}) and ended this session.",
     deleted: "An administrator deleted your account and ended this session.",
@@ -152,6 +156,22 @@ export default {
         label: "Password lifetime in days",
         description:
           "Users must change an expired password before continuing. Set to 0 to disable.",
+      },
+      mfaPolicy: {
+        label: "Multi-factor authentication policy",
+        description:
+          "Off hides multi-factor authentication. Optional lets users enroll themselves. Required policies limit unenrolled users to enrollment or sign-out after sign-in.",
+        options: {
+          off: "Off",
+          optional: "Optional",
+          required_all: "Required for everyone",
+          required_roles: "Required for selected roles",
+        },
+      },
+      mfaRequiredRoles: {
+        label: "Roles that require multi-factor authentication",
+        description:
+          "Applies when the policy is Required for selected roles. Enter role codes separated by commas.",
       },
       passwordMinLength: {
         label: "Minimum user password length",

@@ -23,6 +23,11 @@ export {
 } from "./retention";
 export {
   MAX_PASSWORD_HISTORY,
+  MFA_POLICY_VALUES,
+  type MfaPolicy,
+  mfaPolicySetting,
+  mfaRequiredRolesSetting,
+  parseMfaRequiredRoles,
   passwordExpiryDaysSetting,
   passwordHistorySetting,
   passwordMinLengthSetting,

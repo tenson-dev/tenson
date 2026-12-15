@@ -1,3 +1,4 @@
+import type { PermissionCode } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
 import { sql } from "drizzle-orm";
 import {
@@ -5,6 +6,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  check,
   index,
   pgTable,
   text,
@@ -21,7 +23,8 @@ export const sysUsers = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     username: text("username").notNull(),
-    passwordHash: text("password_hash").notNull(),
+    passwordHash: text("password_hash"),
+    serviceAccount: boolean("service_account").notNull().default(false),
     mustChangePassword: boolean("must_change_password").notNull().default(false),
     passwordChangedAt: timestamp("password_changed_at", { withTimezone: true })
       .notNull()
@@ -52,6 +55,10 @@ export const sysUsers = pgTable(
     index("sys_users_deleted_at_idx")
       .on(table.deletedAt)
       .where(sql`${table.deletedAt} IS NOT NULL`),
+    check(
+      "sys_users_service_account_no_password_chk",
+      sql`NOT ${table.serviceAccount} OR ${table.passwordHash} IS NULL`,
+    ),
     index("sys_users_dept_id_idx").on(table.deptId),
     index("sys_users_created_by_idx").on(table.createdBy),
     index("sys_users_phone_hash_idx")
@@ -72,6 +79,52 @@ export const sysPasswordHistory = pgTable(
   (table) => [index("sys_password_history_user_id_idx").on(table.userId, table.id)],
 );
 
+export const sysUserIdentities = pgTable(
+  "sys_user_identities",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "restrict" }),
+    provider: text("provider").notNull(),
+    issuer: text("issuer").notNull(),
+    subject: text("subject").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sys_user_identities_provider_subject_uidx").on(
+      table.provider,
+      table.issuer,
+      table.subject,
+    ),
+    uniqueIndex("sys_user_identities_user_provider_uidx").on(
+      table.userId,
+      table.provider,
+      table.issuer,
+    ),
+  ],
+);
+
+export const sysApiKeys = pgTable(
+  "sys_api_keys",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    prefix: text("prefix").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    permissions: text("permissions").array().$type<PermissionCode[]>().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    lastUsedIp: text("last_used_ip"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [index("sys_api_keys_user_id_idx").on(table.userId)],
+);
+
 export const sysSessions = pgTable(
   "sys_sessions",
   {
@@ -86,6 +139,11 @@ export const sysSessions = pgTable(
     impersonatedBy: text("impersonated_by").references(() => sysUsers.id, {
       onDelete: "cascade",
     }),
+    reauthenticatedIdentityId: text("reauthenticated_identity_id").references(
+      () => sysUserIdentities.id,
+      { onDelete: "set null" },
+    ),
+    reauthenticatedAt: timestamp("reauthenticated_at", { withTimezone: true }),
     impersonatorSessionId: text("impersonator_session_id").references(
       (): AnyPgColumn => sysSessions.id,
       { onDelete: "cascade" },
@@ -103,6 +161,7 @@ export const sysSessions = pgTable(
       .on(table.impersonatorSessionId)
       .where(sql`${table.impersonatorSessionId} IS NOT NULL`),
     index("sys_sessions_expires_at_idx").on(table.expiresAt),
+    index("sys_sessions_reauthenticated_identity_idx").on(table.reauthenticatedIdentityId),
   ],
 );
 
@@ -120,5 +179,88 @@ export const sysPasswordResetTokens = pgTable(
   (table) => [
     index("sys_password_reset_tokens_user_id_idx").on(table.userId),
     index("sys_password_reset_tokens_expires_at_idx").on(table.expiresAt),
+  ],
+);
+
+export const sysMfaTotp = pgTable("sys_mfa_totp", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => sysUsers.id, { onDelete: "cascade" }),
+  secretEncrypted: text("secret_encrypted").notNull(),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  lastUsedCounter: bigint("last_used_counter", { mode: "number" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const sysMfaWebauthnCredentials = pgTable(
+  "sys_mfa_webauthn_credentials",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "cascade" }),
+    credentialId: text("credential_id").notNull().unique(),
+    publicKey: text("public_key").notNull(),
+    counter: bigint("counter", { mode: "number" }).notNull().default(0),
+    transports: text("transports").array(),
+    deviceType: text("device_type").notNull().default("singleDevice"),
+    backedUp: boolean("backed_up").notNull().default(false),
+    name: text("name").notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("sys_mfa_webauthn_credentials_user_id_idx").on(table.userId),
+    check(
+      "sys_mfa_webauthn_credentials_device_type_chk",
+      sql`${table.deviceType} IN ('singleDevice', 'multiDevice')`,
+    ),
+    check("sys_mfa_webauthn_credentials_counter_chk", sql`${table.counter} >= 0`),
+  ],
+);
+
+export const sysMfaRecoveryCodes = pgTable(
+  "sys_mfa_recovery_codes",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sys_mfa_recovery_codes_user_code_uidx").on(table.userId, table.codeHash),
+    index("sys_mfa_recovery_codes_user_unused_idx")
+      .on(table.userId)
+      .where(sql`${table.usedAt} IS NULL`),
+  ],
+);
+
+export const sysMfaChallenges = pgTable(
+  "sys_mfa_challenges",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "cascade" }),
+    purpose: text("purpose").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    webauthnChallenge: text("webauthn_challenge"),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("sys_mfa_challenges_user_id_idx").on(table.userId),
+    index("sys_mfa_challenges_expires_at_idx").on(table.expiresAt),
+    check(
+      "sys_mfa_challenges_purpose_chk",
+      sql`${table.purpose} IN ('login', 'webauthn_register')`,
+    ),
   ],
 );

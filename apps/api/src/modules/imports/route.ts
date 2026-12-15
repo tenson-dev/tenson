@@ -139,7 +139,11 @@ export function createImportRoutes<Key extends string, Input, Target extends Imp
       router.post(
         submit.path,
         every(
-          ...runtime.protect({ permission, audit: { action: permission, omitRequestBody: true } }),
+          ...runtime.protect({
+            permission,
+            cookieOnly: true,
+            audit: { action: permission, omitRequestBody: true },
+          }),
         ),
         async (c) => {
           const actor = requireAuthzContext(c);

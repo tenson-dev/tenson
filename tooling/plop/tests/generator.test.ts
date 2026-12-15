@@ -30,7 +30,8 @@ function createTempRepoFixture(): string {
     "packages/db/src/schema/configs.ts",
     "packages/db/src/schema/files.ts",
     "packages/db/src/schema/notices.ts",
-    "packages/shared/src/permissions.ts",
+    "packages/shared/src/permissions/index.ts",
+    "packages/shared/src/i18n/messages/zh-CN.ts",
     "packages/shared/src/i18n/messages/en-US.ts",
     "packages/shared/src/i18n/messages/ja-JP.ts",
     ...SUPPORTED_LOCALES.flatMap((locale) => [
@@ -77,7 +78,7 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(context.fields).toMatchObject([
       { name: "state", enumValues: ["sync:all", "queued"], defaultValue: "sync:all" },
       { name: "note", searchable: true, sortable: true },
-      { name: "enabled", required: false, defaultValue: false },
+      { name: "enabled", required: false, defaultValue: undefined },
     ]);
     expect(context.filterableFieldNames).toEqual(["state", "enabled"]);
   });
@@ -138,8 +139,8 @@ describe("Module Scaffolder programmatic interface", () => {
       tableName: "biz_work_orders",
       enableDataScope: true,
     });
-    expect(firstRun.generatedFiles).toHaveLength(9);
-    expect(firstRun.wiredFiles).toHaveLength(13);
+    expect(firstRun.generatedFiles).toHaveLength(11);
+    expect(firstRun.wiredFiles).toHaveLength(14);
     expect(formatSpy).toHaveBeenCalledTimes(1);
     expect(routeGenSpy).toHaveBeenCalledWith(tmpRoot);
 
@@ -160,8 +161,12 @@ describe("Module Scaffolder programmatic interface", () => {
     ).not.toContain("runtime.protect");
 
     // Re-running the scaffolder keeps existing Permission and Locale registrations.
-    const permissionsAfterFirst = readFileSync(
-      resolve(tmpRoot, "packages/shared/src/permissions.ts"),
+    const permissionsIndexAfterFirst = readFileSync(
+      resolve(tmpRoot, "packages/shared/src/permissions/index.ts"),
+      "utf8",
+    );
+    const permissionModuleSrc = readFileSync(
+      resolve(tmpRoot, "packages/shared/src/permissions/work-orders.ts"),
       "utf8",
     );
     const secondRun = scaffoldModule(input, {
@@ -169,18 +174,23 @@ describe("Module Scaffolder programmatic interface", () => {
       postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() },
     });
     expect(secondRun.wiredFiles).toHaveLength(0);
-    expect(readFileSync(resolve(tmpRoot, "packages/shared/src/permissions.ts"), "utf8")).toBe(
-      permissionsAfterFirst,
+    expect(readFileSync(resolve(tmpRoot, "packages/shared/src/permissions/index.ts"), "utf8")).toBe(
+      permissionsIndexAfterFirst,
     );
 
-    // Verify DIR precedes MENU precedes ACTION in PERMISSION_CATALOG
-    const dirIdx = permissionsAfterFirst.indexOf("code: PERMISSIONS.BIZ,");
-    const menuIdx = permissionsAfterFirst.indexOf("code: PERMISSIONS.BIZ_WORK_ORDER_LIST,");
-    const createIdx = permissionsAfterFirst.indexOf("code: PERMISSIONS.BIZ_WORK_ORDER_CREATE,");
+    // Verify DIR precedes MENU precedes ACTION in generated modular permission file
+    const dirIdx = permissionModuleSrc.indexOf("code: WORK_ORDERS_PERMISSIONS.BIZ,");
+    const menuIdx = permissionModuleSrc.indexOf(
+      "code: WORK_ORDERS_PERMISSIONS.BIZ_WORK_ORDER_LIST,",
+    );
+    const createIdx = permissionModuleSrc.indexOf(
+      "code: WORK_ORDERS_PERMISSIONS.BIZ_WORK_ORDER_CREATE,",
+    );
     expect(dirIdx).toBeGreaterThan(-1);
     expect(dirIdx).toBeLessThan(menuIdx);
     expect(menuIdx).toBeLessThan(createIdx);
-    expect(permissionsAfterFirst).toContain('{ label: "工单管理", value: "biz:work-order:" }');
+    expect(permissionModuleSrc).toContain('{ value: "biz:work-order:" }');
+    expect(permissionsIndexAfterFirst).toContain("workOrdersPermissionModule");
 
     // Verify generated DB schema enforces non-null createdBy when Data Scope is enabled (ADR-0004)
     const dbSchemaSrc = readFileSync(
@@ -240,7 +250,14 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(pageSrc).toContain('useTranslations("workOrders")');
     expect(dialogSrc).toContain("formValidation(workOrderFormSchema)");
     expect(serviceSrc).toContain('DomainError.conflict("errors.recordValueExists"');
+    expect(serviceSrc).toContain('extractPgErrorCode(error) === "23505"');
+    expect(pageSrc).toContain('preferenceKey="biz-work-orders"');
+    expect(pageSrc).toContain('t("options.status.draft")');
+    expect(
+      existsSync(resolve(tmpRoot, "apps/api/tests/unit/modules/work-orders.schema.test.ts")),
+    ).toBe(true);
     for (const [locale, label] of [
+      ["zh-CN", "工单管理"],
       ["en-US", "Work order"],
       ["ja-JP", "作業指示"],
     ]) {
@@ -282,7 +299,7 @@ describe("Module Scaffolder programmatic interface", () => {
     );
     expect(filesPlan.context.enableDataScope).toBe(true);
     expect(filesPlan.context.tableExport).toBe("sysFiles");
-    expect(filesPlan.files).toHaveLength(8); // Does not regenerate DB schema
+    expect(filesPlan.files).toHaveLength(10); // Does not regenerate DB schema
 
     // 2. Existing table with imported enums (`sysNotices`) and actor FK exclusion (`sysConfigs`)
     const noticesPlan = planModuleScaffold(
@@ -327,13 +344,16 @@ describe("Module Scaffolder programmatic interface", () => {
       "remark",
     ]);
 
-    // Existing DIR group (`SYSTEM`) inserts new MENU before the next DIR (`LOG`)
-    const permSrc = readFileSync(resolve(tmpRoot, "packages/shared/src/permissions.ts"), "utf8");
-    const systemDirPos = permSrc.indexOf("code: PERMISSIONS.SYSTEM,");
-    const menuPos = permSrc.indexOf("code: PERMISSIONS.SYSTEM_CONFIG_AUDIT_LIST,");
-    const logDirPos = permSrc.indexOf("code: PERMISSIONS.LOG,");
-    expect(menuPos).toBeGreaterThan(systemDirPos);
-    expect(menuPos).toBeLessThan(logDirPos);
+    // Existing DIR group (`SYSTEM`) attaches MENU directly under `systemPermissionModule.permissions.SYSTEM`
+    const permModuleSrc = readFileSync(
+      resolve(tmpRoot, "packages/shared/src/permissions/config-audits.ts"),
+      "utf8",
+    );
+    expect(permModuleSrc).toContain("parentCode: systemPermissionModule.permissions.SYSTEM,");
+    expect(permModuleSrc).toContain("code: CONFIG_AUDITS_PERMISSIONS.SYSTEM_CONFIG_AUDIT_LIST,");
+    expect(
+      readFileSync(resolve(tmpRoot, "packages/shared/src/permissions/index.ts"), "utf8"),
+    ).toContain("configAuditsPermissionModule");
   });
 
   it("requires an explicit value for an existing enum starting with an empty string", async () => {
@@ -404,7 +424,7 @@ describe("Module Scaffolder programmatic interface", () => {
 
   it("rejects missing Locale labels before writing generated or wired files", () => {
     const tmpRoot = createTempRepoFixture();
-    const permissions = resolve(tmpRoot, "packages/shared/src/permissions.ts");
+    const permissions = resolve(tmpRoot, "packages/shared/src/permissions/index.ts");
     const before = readFileSync(permissions, "utf8");
     expect(() =>
       scaffoldModule(
@@ -414,6 +434,169 @@ describe("Module Scaffolder programmatic interface", () => {
     ).toThrow(/Module requires zh-CN, en-US, and ja-JP labels/);
     expect(readFileSync(permissions, "utf8")).toBe(before);
     expect(existsSync(resolve(tmpRoot, "apps/api/src/modules/projects"))).toBe(false);
+  });
+
+  it("supports non-string unique keys, decimal/numeric/real/doublePrecision columns, optional booleans, and :label= modifiers", () => {
+    const tmpRoot = createTempRepoFixture();
+
+    scaffoldModule(
+      {
+        name: "priceQuotes",
+        label: "报价单",
+        labelEn: "Price quote",
+        labelJa: "見積書",
+        group: "biz",
+        schemaSource: "new",
+        fields:
+          "serialNo:number:required:unique:label=序列号,unitPrice:numeric:required,discountRate:real,taxTotal:doublePrecision,isApproved:boolean:optional,status:enum(draft|published):required",
+        runRouteGen: false,
+      },
+      { targetRoot: tmpRoot, postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() } },
+    );
+
+    const dbSchemaSrc = readFileSync(
+      resolve(tmpRoot, "packages/db/src/schema/price-quotes.ts"),
+      "utf8",
+    );
+    expect(dbSchemaSrc).toContain('numeric("unit_price", { mode: "number" }).notNull()');
+    expect(dbSchemaSrc).toContain('real("discount_rate")');
+    expect(dbSchemaSrc).toContain('doublePrecision("tax_total")');
+    expect(dbSchemaSrc).toContain('isApproved: boolean("is_approved"),');
+    expect(dbSchemaSrc).not.toContain('boolean("is_approved").notNull()');
+
+    const apiSchemaSrc = readFileSync(
+      resolve(tmpRoot, "apps/api/src/modules/price-quotes/schema.ts"),
+      "utf8",
+    );
+    expect(apiSchemaSrc).toContain("serialNo: z.number().int()");
+    expect(apiSchemaSrc).toContain("unitPrice: z.number(),");
+    expect(apiSchemaSrc).toContain("discountRate: z.number().nullable()");
+
+    const serviceSrc = readFileSync(
+      resolve(tmpRoot, "apps/api/src/modules/price-quotes/service.ts"),
+      "utf8",
+    );
+    expect(serviceSrc).not.toContain("input.serialNo.trim()");
+    expect(serviceSrc).toContain("const normalizedSerialNo = input.serialNo;");
+    expect(serviceSrc).toContain('extractPgErrorCode(error) === "23505"');
+
+    const zhMessages = readFileSync(
+      resolve(tmpRoot, "apps/admin/src/i18n/messages/zh-CN/price-quotes.ts"),
+      "utf8",
+    );
+    expect(zhMessages).toContain('"serialNo": "序列号"');
+    expect(zhMessages).toContain('"draft": "草稿"');
+    expect(zhMessages).toContain('"published": "已发布"');
+
+    const dialogSrc = readFileSync(
+      resolve(tmpRoot, "apps/admin/src/components/biz/price-quote-form-dialog.tsx"),
+      "utf8",
+    );
+    // Optional boolean preserves null instead of silently coercing to false
+    expect(dialogSrc).toContain('isApproved: z.enum(["", "true", "false"])');
+    expect(dialogSrc).toContain(
+      'isApproved: value.isApproved === "true" ? true : value.isApproved === "false" ? false : null',
+    );
+  });
+
+  it("shares the DIR permission when generating multiple modules under the same custom group", () => {
+    const tmpRoot = createTempRepoFixture();
+    scaffoldModule(
+      {
+        name: "projects",
+        label: "项目",
+        labelEn: "Project",
+        labelJa: "プロジェクト",
+        group: "biz",
+        fields: "title:string:required",
+        runRouteGen: false,
+      },
+      { targetRoot: tmpRoot, postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() } },
+    );
+    scaffoldModule(
+      {
+        name: "contracts",
+        label: "合同",
+        labelEn: "Contract",
+        labelJa: "契約",
+        group: "biz",
+        fields: "title:string:required",
+        runRouteGen: false,
+      },
+      { targetRoot: tmpRoot, postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() } },
+    );
+
+    const projectsPerm = readFileSync(
+      resolve(tmpRoot, "packages/shared/src/permissions/projects.ts"),
+      "utf8",
+    );
+    const contractsPerm = readFileSync(
+      resolve(tmpRoot, "packages/shared/src/permissions/contracts.ts"),
+      "utf8",
+    );
+    expect(projectsPerm).toContain('BIZ: "biz"');
+    expect(contractsPerm).not.toContain('BIZ: "biz"');
+    expect(contractsPerm).toContain('import { projectsPermissionModule } from "./projects";');
+    expect(contractsPerm).toContain("parentCode: projectsPermissionModule.permissions.BIZ,");
+  });
+
+  it("respects Drizzle numeric default string mode, numeric mode:number, real, and doublePrecision when deriving from an existing schema", () => {
+    const tmpRoot = createTempRepoFixture();
+    const sourceSchemaFile = "packages/db/src/schema/invoices.ts";
+    writeFileSync(
+      resolve(tmpRoot, sourceSchemaFile),
+      `
+      import { decimal, doublePrecision, numeric, pgTable, real, serial, text } from "drizzle-orm/pg-core";
+      export const invoices = pgTable("invoices", {
+        id: serial("id").primaryKey(),
+        invoiceNo: text("invoice_no").notNull(),
+        listPrice: numeric("list_price", { precision: 12, scale: 2 }).notNull().unique(),
+        grossAmount: decimal("gross_amount", { precision: 12, scale: 2 }),
+        unitPrice: numeric("unit_price", { precision: 12, scale: 2, mode: "number" }).notNull().unique(),
+        discountRate: real("discount_rate"),
+        taxTotal: doublePrecision("tax_total"),
+      });
+    `,
+    );
+
+    scaffoldModule(
+      {
+        name: "invoices",
+        label: "发票",
+        labelEn: "Invoice",
+        labelJa: "請求書",
+        group: "biz",
+        schemaSource: "existing",
+        sourceSchemaFile,
+        wireIntegrationPoints: false,
+        runRouteGen: false,
+      },
+      { targetRoot: tmpRoot, postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() } },
+    );
+
+    const apiSchemaSrc = readFileSync(
+      resolve(tmpRoot, "apps/api/src/modules/invoices/schema.ts"),
+      "utf8",
+    );
+    expect(apiSchemaSrc).toContain("listPrice: z.string(),");
+    expect(apiSchemaSrc).toContain("grossAmount: z.string().nullable(),");
+    expect(apiSchemaSrc).toContain("unitPrice: z.number(),");
+    expect(apiSchemaSrc).toContain("discountRate: z.number().nullable(),");
+    expect(apiSchemaSrc).toContain("taxTotal: z.number().nullable(),");
+
+    const serviceSrc = readFileSync(
+      resolve(tmpRoot, "apps/api/src/modules/invoices/service.ts"),
+      "utf8",
+    );
+    expect(serviceSrc).toContain("const normalizedListPrice = input.listPrice.trim();");
+    expect(serviceSrc).not.toContain("input.unitPrice.trim()");
+    expect(serviceSrc).toContain("const normalizedUnitPrice = input.unitPrice;");
+    // Only text columns join ILIKE keyword search; PostgreSQL numeric/decimal columns are excluded
+    expect(serviceSrc).toContain("schema.invoices.invoiceNo");
+    const keywordCallMatch = /matchesKeyword\(([\s\S]*?)\)/.exec(serviceSrc);
+    expect(keywordCallMatch?.[1]).toContain("schema.invoices.invoiceNo");
+    expect(keywordCallMatch?.[1]).not.toContain("schema.invoices.listPrice");
+    expect(keywordCallMatch?.[1]).not.toContain("schema.invoices.grossAmount");
   });
 
   it("wires CLI flags through bin.mjs into scaffoldModule cleanly", () => {

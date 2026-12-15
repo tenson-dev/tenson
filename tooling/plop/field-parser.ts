@@ -2,6 +2,16 @@ import { toCamelCase, toPascalCase, toSnakeCase, toUpperSnakeCase } from "./nami
 
 export type FieldKind = "string" | "text" | "number" | "boolean" | "enum" | "datetime";
 
+export type FieldPgType =
+  | "text"
+  | "integer"
+  | "bigint"
+  | "numeric"
+  | "real"
+  | "doublePrecision"
+  | "boolean"
+  | "timestamp";
+
 export interface FieldDescriptor {
   readonly name: string;
   readonly pascalName: string;
@@ -9,7 +19,8 @@ export interface FieldDescriptor {
   readonly columnName: string;
   readonly label: string;
   readonly kind: FieldKind;
-  readonly pgType: "text" | "integer" | "bigint" | "boolean" | "timestamp";
+  readonly pgType: FieldPgType;
+  readonly isInteger: boolean;
   readonly required: boolean;
   readonly unique: boolean;
   readonly enumValues: readonly string[];
@@ -53,16 +64,17 @@ export function buildFieldDescriptor(input: FieldDescriptorInput): FieldDescript
     label: input.label ?? input.name,
     kind: input.kind,
     pgType: input.pgType,
+    isInteger: input.pgType === "integer" || input.pgType === "bigint",
     required: input.required,
     unique: input.unique ?? false,
     enumValues,
     defaultValue:
-      input.kind === "boolean"
+      input.kind === "boolean" && input.required
         ? false
         : input.kind === "enum" && input.required
           ? enumValues[0]
           : undefined,
-    searchable: input.searchable ?? input.kind === "string",
+    searchable: input.searchable ?? (input.kind === "string" && input.pgType === "text"),
     filterable: input.filterable ?? (input.kind === "enum" || input.kind === "boolean"),
     sortable:
       input.sortable ??
@@ -106,6 +118,15 @@ function parseTypeSpec(rawType: string): Pick<FieldDescriptor, "kind" | "pgType"
   if (lower === "bigint") {
     return { kind: "number", pgType: "bigint", enumValues: [] };
   }
+  if (lower === "decimal" || lower === "numeric") {
+    return { kind: "number", pgType: "numeric", enumValues: [] };
+  }
+  if (lower === "float" || lower === "real") {
+    return { kind: "number", pgType: "real", enumValues: [] };
+  }
+  if (lower === "double" || lower === "doubleprecision") {
+    return { kind: "number", pgType: "doublePrecision", enumValues: [] };
+  }
   if (lower === "boolean" || lower === "bool") {
     return { kind: "boolean", pgType: "boolean", enumValues: [] };
   }
@@ -127,7 +148,7 @@ function parseTypeSpec(rawType: string): Pick<FieldDescriptor, "kind" | "pgType"
   }
 
   throw new Error(
-    `Unsupported field type "${rawType}". Expected one of: string, text, number, bigint, boolean, datetime, enum(a|b).`,
+    `Unsupported field type "${rawType}". Expected one of: string, text, number, bigint, decimal, numeric, float, real, double, boolean, datetime, enum(a|b).`,
   );
 }
 

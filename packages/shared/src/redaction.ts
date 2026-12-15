@@ -6,6 +6,7 @@ const SAFE_EXPLICIT_KEYS = new Set(["phonemasked", "maskedphone", "hasphone"]);
 const SENSITIVE_KEY_EXACT = new Set([
   "encryptionkey",
   "blindindexkey",
+  "blindindexsecondarykey",
   "fieldencryptionlegacykeys",
   "smtppass",
   "altchahmackey",
@@ -13,6 +14,12 @@ const SENSITIVE_KEY_EXACT = new Set([
   "sentrydsn",
   "sid",
   "hostsid",
+  "totpsecret",
+  "recoverycode",
+  "recoverycodes",
+  "otpauthuri",
+  "mfachallenge",
+  "mfachallengetoken",
 ]);
 
 const SENSITIVE_KEY_SUBSTRINGS = [
@@ -47,6 +54,10 @@ export const SENSITIVE_LOG_FIELDS = [
   "set-cookie",
   "sid",
   "__Host-sid",
+  "totpSecret",
+  "recoveryCode",
+  "recoveryCodes",
+  "otpauthUri",
   "x-api-key",
   "credential",
   "encryptionKey",
@@ -56,6 +67,7 @@ export const SENSITIVE_LOG_FIELDS = [
   "FIELD_ENCRYPTION_KEY",
   "FIELD_ENCRYPTION_LEGACY_KEYS",
   "BLIND_INDEX_KEY",
+  "BLIND_INDEX_SECONDARY_KEY",
   "AUTH_SECRET",
   "S3_SECRET_KEY",
   "SMTP_PASS",
@@ -216,18 +228,14 @@ export function redactSensitiveText(raw: string): string {
 }
 
 /**
- * Normalizes a phone number string by trimming and removing common separators (` `, `-`, `(`, `)`).
+ * Normalizes a phone number by removing spaces, hyphens, dots and parentheses.
  * Preserves an optional leading `+` for international E.164 format.
  */
 export function normalizePhoneNumber(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return "";
-  const hasPlus = trimmed.startsWith("+");
-  const digitsOnly = trimmed.replace(/[\s\-()]/g, "").replace(/^\+/, "");
-  return hasPlus ? `+${digitsOnly}` : digitsOnly;
+  return raw.replace(/[\s.()-]/g, "");
 }
 
-export const PHONE_NUMBER_PATTERN = /^\+?\d{7,20}$/;
+export const PHONE_NUMBER_PATTERN = /^(?:\+[1-9]\d{6,14}|\d{7,15})$/;
 
 export function isValidPhoneNumber(raw: string): boolean {
   return PHONE_NUMBER_PATTERN.test(normalizePhoneNumber(raw));

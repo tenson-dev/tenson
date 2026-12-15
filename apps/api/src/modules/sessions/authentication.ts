@@ -7,8 +7,11 @@ import { alias } from "drizzle-orm/pg-core";
 import { DomainError } from "../../lib/errors";
 import { logger } from "../../lib/observability";
 import { recordCommittedAuditDiff } from "../../middlewares/audit";
+import type { DatabaseTransaction } from "../authz/service";
 import type { SettingsReader } from "../settings/reader";
 import type { LoginLockout } from "./login-lockout";
+import { evaluateMfaPolicy, getUserMfaSummary, isMfaSetupRequired } from "./mfa-policy";
+import type { MfaMethod } from "./mfa-schema";
 import { hashPassword, needsPasswordRehash, verifyPassword } from "./password";
 import {
   passwordChangeRequired,
@@ -62,6 +65,11 @@ export function createSessionAuthentication(options: {
   settings: SettingsReader;
   loginLockout: LoginLockout;
   publishPasswordReset: (sessions: readonly RevocableSession[]) => Promise<void>;
+  issueMfaLoginChallenge: (
+    tx: DatabaseTransaction,
+    input: { userId: string; ipAddress: string | null; userAgent: string | null },
+  ) => Promise<{ setCookie: string }>;
+  clearMfaLoginChallenge: (headers: Headers) => Promise<string[]>;
 }) {
   const {
     db,
@@ -71,6 +79,8 @@ export function createSessionAuthentication(options: {
     settings,
     loginLockout,
     publishPasswordReset,
+    issueMfaLoginChallenge,
+    clearMfaLoginChallenge,
   } = options;
 
   async function recordSignInFailure(
@@ -147,8 +157,76 @@ export function createSessionAuthentication(options: {
     return refreshed?.expiresAt;
   }
 
+  async function completePrimarySignIn(
+    tx: DatabaseTransaction,
+    user: { id: string; username: string; name: string; email: string; deptId: number | null },
+    { ip, userAgent }: Pick<LoginAttempt, "ip" | "userAgent">,
+  ) {
+    const [{ policy }, mfaSummary] = await Promise.all([
+      evaluateMfaPolicy(tx, settings, user.id),
+      getUserMfaSummary(tx, user.id),
+    ]);
+    if (policy !== "off" && mfaSummary.enrolled) {
+      const challenge = await issueMfaLoginChallenge(tx, {
+        userId: user.id,
+        ipAddress: ip,
+        userAgent,
+      });
+      return {
+        mfaRequired: true as const,
+        methods: mfaSummary.methods as MfaMethod[],
+        setCookie: challenge.setCookie,
+      };
+    }
+
+    const delay = await loginLockout.attempt(user.username, "success");
+    if (delay > 0) return Math.ceil(delay / 1000);
+
+    const issued = await insertSession(tx, authSecret, {
+      userId: user.id,
+      ipAddress: ip,
+      userAgent,
+    });
+    await tx.insert(schema.sysLoginLogs).values({
+      username: user.username,
+      userId: user.id,
+      ip,
+      userAgent,
+      status: "success",
+    });
+    return { mfaRequired: false as const, user, issued };
+  }
+
   return {
     recordSignInFailure,
+
+    async signInWithIdentity(
+      resolveUser: (
+        tx: DatabaseTransaction,
+      ) => Promise<Parameters<typeof completePrimarySignIn>[1]>,
+      attempt: Pick<LoginAttempt, "ip" | "userAgent">,
+    ) {
+      const result = await db.transaction(async (tx) => {
+        const user = await resolveUser(tx);
+        const delay = await loginLockout.attempt(user.username, "check");
+        return {
+          username: user.username,
+          signIn:
+            delay > 0 ? Math.ceil(delay / 1000) : await completePrimarySignIn(tx, user, attempt),
+        };
+      });
+      const { username, signIn } = result;
+      if (typeof signIn === "number") {
+        await recordSignInFailure({ ...attempt, username }, "LOGIN_LOCKED");
+        throw new LoginLockedError(signIn);
+      }
+      if (signIn.mfaRequired)
+        return { mfaRequired: true, setCookies: [cookie.clear(), signIn.setCookie] };
+      return {
+        mfaRequired: false,
+        setCookies: [cookie.set(signIn.issued.token, cookieMaxAge(signIn.issued.expiresAt))],
+      };
+    },
 
     async readSession(headers: Headers) {
       const token = cookie.read(headers);
@@ -174,6 +252,7 @@ export function createSessionAuthentication(options: {
           operatorBanned: operator.banned,
           operatorDeletedAt: operator.deletedAt,
           operatorPassword: {
+            passwordHash: operator.passwordHash,
             mustChangePassword: operator.mustChangePassword,
             passwordChangedAt: operator.passwordChangedAt,
           },
@@ -185,13 +264,20 @@ export function createSessionAuthentication(options: {
       if (!record || record.user.deletedAt !== null) return { session: null, renew: undefined };
 
       const now = new Date();
-      const restricted = await passwordChangeRequired(
-        settings,
-        record.user,
-        ...(record.operatorPassword ? [record.operatorPassword] : []),
-      );
+      const [restricted, mfaSetupRequired] = await Promise.all([
+        passwordChangeRequired(
+          settings,
+          record.user,
+          ...(record.operatorPassword ? [record.operatorPassword] : []),
+        ),
+        isMfaSetupRequired(db, settings, [
+          record.user.id,
+          ...(record.session.impersonatedBy ? [record.session.impersonatedBy] : []),
+        ]),
+      ]);
       const renewalDue =
         !restricted &&
+        !mfaSetupRequired &&
         !record.user.banned &&
         record.session.impersonatedBy === null &&
         record.session.expiresAt <= regularSessionRenewalCutoff(now) &&
@@ -207,6 +293,7 @@ export function createSessionAuthentication(options: {
         session: {
           authContext: toCurrentSessionDto(record),
           passwordChangeRequired: restricted,
+          mfaSetupRequired,
           banned: record.user.banned,
           operatorBanned:
             record.session.impersonatedBy !== null &&
@@ -218,7 +305,7 @@ export function createSessionAuthentication(options: {
     },
 
     async signIn(input: LoginAttempt & { password: string }) {
-      const { username, password, ip, userAgent } = input;
+      const { username, password } = input;
       if (password.length > USER_PASSWORD_MAX_LENGTH) {
         await recordSignInFailure(input, "PASSWORD_TOO_LONG");
         throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.credentialsFormat");
@@ -237,7 +324,10 @@ export function createSessionAuthentication(options: {
             isNull(users.deletedAt),
           ),
         );
-      if (!(await verifyPassword(password, credential?.passwordHash)) || !credential) {
+      if (
+        !(await verifyPassword(password, credential?.passwordHash)) ||
+        !credential?.passwordHash
+      ) {
         await loginLockout.attempt(username, "failure");
         return rejectSignIn(input, invalidCredentials);
       }
@@ -263,42 +353,35 @@ export function createSessionAuthentication(options: {
         )
           return invalidCredentials;
         if (locked.banned) return bannedUser;
-        const delay = await loginLockout.attempt(username, "success");
-        if (delay > 0) return Math.ceil(delay / 1000);
 
-        const issued = await insertSession(tx, authSecret, {
-          userId: locked.user.id,
-          ipAddress: ip,
-          userAgent,
-        });
-        await tx.insert(schema.sysLoginLogs).values({
-          username: locked.user.username,
-          userId: locked.user.id,
-          ip,
-          userAgent,
-          status: "success",
-        });
-        return { user: locked.user, issued };
+        return completePrimarySignIn(tx, locked.user, input);
       });
       if (typeof result === "number") {
         await recordSignInFailure(input, "LOGIN_LOCKED");
         throw new LoginLockedError(result);
       }
       if (typeof result === "string") return rejectSignIn(input, result);
-      if (needsPasswordRehash(credential.passwordHash)) {
+      const verifiedHash = credential.passwordHash;
+      if (needsPasswordRehash(verifiedHash)) {
         // Compare against the verified PHC so an in-flight upgrade cannot reverse a password change.
-        void hashPassword(password, "interactive", credential.passwordHash)
+        void hashPassword(password, "interactive", verifiedHash)
           .then((passwordHash) =>
             db
               .update(users)
               .set({ passwordHash })
-              .where(
-                and(eq(users.id, credential.id), eq(users.passwordHash, credential.passwordHash)),
-              ),
+              .where(and(eq(users.id, credential.id), eq(users.passwordHash, verifiedHash))),
           )
           .catch(() => logger.warn({ userId: credential.id }, "Password hash upgrade failed"));
       }
+      if (result.mfaRequired) {
+        return {
+          mfaRequired: true as const,
+          methods: result.methods,
+          setCookies: [result.setCookie],
+        };
+      }
       return {
+        mfaRequired: false as const,
         user: result.user,
         setCookies: [cookie.set(result.issued.token, cookieMaxAge(result.issued.expiresAt))],
       };
@@ -334,7 +417,8 @@ export function createSessionAuthentication(options: {
           );
         }
       }
-      return { setCookies: [cookie.clear()] };
+      const clearedMfaCookies = await clearMfaLoginChallenge(headers).catch(() => []);
+      return { setCookies: [cookie.clear(), ...clearedMfaCookies] };
     },
 
     async requestPasswordReset(email: string, preferences: RegionalPreferences) {
@@ -371,7 +455,7 @@ export function createSessionAuthentication(options: {
         .select({ username: users.username, passwordHash: users.passwordHash })
         .from(users)
         .where(eq(users.id, candidate.userId));
-      if (!credential) throw DomainError.badRequest("errors.resetTokenInvalid");
+      if (!credential?.passwordHash) throw DomainError.badRequest("errors.resetTokenInvalid");
       if (
         await passwordMatchesHistory(
           db,
@@ -399,6 +483,7 @@ export function createSessionAuthentication(options: {
           !user ||
           user.banned ||
           user.deletedAt !== null ||
+          user.passwordHash === null ||
           user.passwordHash !== credential.passwordHash
         )
           throw DomainError.badRequest("errors.resetTokenInvalid");

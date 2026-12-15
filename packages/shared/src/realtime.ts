@@ -70,6 +70,7 @@ const sessionRevocationCopySchema = z.discriminatedUnion("messageKey", [
       "sessionRevocation.ownDevice",
       "sessionRevocation.passwordChanged",
       "sessionRevocation.passwordReset",
+      "sessionRevocation.mfaReset",
       "sessionRevocation.banned",
       "sessionRevocation.deleted",
       "sessionRevocation.operatorRevoked",

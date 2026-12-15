@@ -1,7 +1,7 @@
 import { httpInstrumentationMiddleware } from "@hono/otel";
 import { Scalar } from "@scalar/hono-api-reference";
 import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@workspace/db";
-import { ERROR_CODES, MAX_IMPORT_BODY_SIZE_BYTES } from "@workspace/shared";
+import { ERROR_CODES, getPermissionCodes, MAX_IMPORT_BODY_SIZE_BYTES } from "@workspace/shared";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { requestId } from "hono/request-id";
@@ -38,6 +38,7 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   production?: boolean;
   openapiPublic?: boolean;
   metrics?: MetricsOptions;
+  enableDemoModules?: boolean;
   logger?: Logger;
 }
 
@@ -70,6 +71,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     db,
     redis: deps.redis,
     authSecret: deps.authSecret,
+    identityProviders: deps.identityProviders,
     appUrl: deps.appUrl,
     trustedOrigins: deps.trustedOrigins,
     mail: deps.mail,
@@ -81,7 +83,9 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     objectStorage: deps.objectStorage,
     fileScanner: deps.fileScanner,
     rateLimit: deps.rateLimit,
-    permissionCodes: deps.permissionCodes,
+    enableDemoModules: deps.enableDemoModules,
+    permissionCodes:
+      deps.permissionCodes ?? getPermissionCodes({ includeDemoModules: deps.enableDemoModules }),
   });
   const metrics = createApiMetrics(deps.metrics, { ...deps, eventHub: runtime.eventHub });
   const probeRedis = createRedisMonitorClient(deps.redis);
@@ -193,6 +197,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     captcha: deps.captcha,
     sseHeartbeatMs: deps.sseHeartbeatMs,
     sseSessionCheckIntervalMs: deps.sseSessionCheckIntervalMs,
+    enableDemoModules: deps.enableDemoModules,
   });
 
   app.route("/", createQueueBoardRoute(runtime));

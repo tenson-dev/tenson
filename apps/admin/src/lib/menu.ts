@@ -27,6 +27,7 @@ import {
 
 import type { AdminMessages } from "../i18n/messages";
 import type { FileRouteTypes } from "../routeTree.gen";
+import { isDemoModulesEnabled } from "./demo-modules";
 
 export type AdminRoutePath = FileRouteTypes["to"];
 export type AdminMenuIcon = IconSvgElement;
@@ -109,7 +110,9 @@ function routeKeyToMenuId(routeKey: string): string {
 
 export function buildAdminMenuTree(
   messages: Pick<AdminMessages, "permissions" | "shell">,
+  options?: { readonly includeDemoModules?: boolean },
 ): readonly AdminMenuItem[] {
+  const includeDemoModules = options?.includeDemoModules ?? isDemoModulesEnabled();
   const dirs = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.DIR).toSorted(
     (a, b) => a.sortOrder - b.sortOrder,
   );
@@ -144,6 +147,18 @@ export function buildAdminMenuTree(
     };
   });
 
+  const demoItems: AdminMenuItem[] = includeDemoModules
+    ? [
+        {
+          id: "components",
+          label: messages.shell.components,
+          to: "/components",
+          icon: ComponentIcon,
+          keywords: messages.shell.kwComponents.split(", "),
+        },
+      ]
+    : [];
+
   return [
     {
       id: "dashboard",
@@ -152,13 +167,7 @@ export function buildAdminMenuTree(
       icon: DashboardSquare01Icon,
       keywords: messages.shell.kwDashboard.split(", "),
     },
-    {
-      id: "components",
-      label: messages.shell.components,
-      to: "/components",
-      icon: ComponentIcon,
-      keywords: messages.shell.kwComponents.split(", "),
-    },
+    ...demoItems,
     ...derivedGroups,
   ];
 }

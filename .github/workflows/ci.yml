@@ -156,11 +156,16 @@ jobs:
           docker compose run --rm --no-deps rustfs-init
 
       - name: Run standalone pre-deploy database migrations & seed
+        env:
+          ENABLE_DEMO_MODULES: "true"
         run: |
           pnpm db:migrate
           pnpm db:seed
 
       - name: Start same-origin API + Admin stack and run Playwright E2E
+        env:
+          ENABLE_DEMO_MODULES: "true"
+          VITE_ENABLE_DEMO_MODULES: "true"
         run: |
           pnpm --filter api dev:e2e > /tmp/ci-api.log 2>&1 &
           API_PID=$!

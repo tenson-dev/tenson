@@ -35,6 +35,7 @@ export default {
       label: "サーバーノードのハートビート",
       description: "API と Worker の監視情報（読み取り専用、内容はマスク）",
     },
+    ssoState: { label: "SSO リクエスト", description: "処理待ちのシングルサインオン要求" },
     sseReplay: {
       label: "リアルタイムイベント再送バッファ",
       description:
@@ -79,6 +80,7 @@ export default {
         "タイムアウト前に確認できた進捗です。実行中のデータベース処理は完了する場合があります。",
       sessions: "セッション",
       resetTokens: "パスワードリセットトークン",
+      mfaChallenges: "MFA チャレンジ",
       pending: "{label}：クリーンアップ待ち {count} 件",
       deleted: "{label}：削除 {count} 件",
     },

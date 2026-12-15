@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { createEncryptedSearchableField, type FieldCryptoKeyRing } from "@workspace/db";
+import { createEncryptedSearchableField, type FieldCryptoKeyRing, schema } from "@workspace/db";
 import {
   initialPasswordInputSchema,
   isValidPhoneNumber,
@@ -11,6 +11,7 @@ import {
   USER_STATUS_VALUES,
   validationMessage,
 } from "@workspace/shared";
+import { getTableName } from "drizzle-orm";
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 
 import { DomainError } from "../../lib/errors";
@@ -34,20 +35,22 @@ export const USER_PHONE_BLIND_INDEX_CONTEXT = "user.phone" as const;
 export function createUserPhoneField(keyRing: FieldCryptoKeyRing) {
   return createEncryptedSearchableField({
     keyRing,
+    context: { table: getTableName(schema.sysUsers), column: schema.sysUsers.phoneEncrypted.name },
     blindIndexContext: USER_PHONE_BLIND_INDEX_CONTEXT,
     normalize: normalizePhoneNumber,
-    validate: isValidPhoneNumber,
+    validate: (value) =>
+      value.startsWith("+") ? isInternationalPhoneNumber(value) : isValidPhoneNumber(value),
     invalidMessage: validationMessage("validation.phoneInvalid"),
     createValidationError: () => DomainError.badRequest("validation.phoneInvalid"),
     mask: maskPhone,
-    onMaskDecryptError: (error, meta) => {
+    onDecryptError: (error, userId) => {
       logger.error(
         {
           scope: "[users]",
-          ...meta,
+          userId,
           err: error,
         },
-        "[users] Failed to decrypt user phone for masking",
+        "[users] Failed to decrypt User phone for display or lookup",
       );
     },
   });
@@ -78,6 +81,7 @@ export const userItemSchema = z
     banned: z.boolean(),
     banReason: z.string().nullable(),
     isSuperAdmin: z.boolean(),
+    serviceAccount: z.boolean(),
     roleIds: z.array(z.number().int()),
     roleNames: z.array(z.string()),
     createdBy: z.string().nullable(),
@@ -87,8 +91,19 @@ export const userItemSchema = z
   .openapi("UserItem");
 
 export const userExportQuerySchema = z.strictObject({
-  keyword: z.string().trim().optional(),
-  phone: z.string().trim().optional(),
+  keyword: z
+    .string()
+    .trim()
+    .openapi({
+      description: "Partial username, name or email, or an exact international phone number.",
+    })
+    .optional(),
+  phone: z
+    .string()
+    .trim()
+    .refine(isInternationalPhoneNumber, validationMessage("validation.internationalPhone"))
+    .openapi({ description: "Exact international phone number, including + and the calling code." })
+    .optional(),
   deptId: z.number().int().positive().optional(),
   status: userStatusFilterSchema.optional(),
   startAt: z.iso.datetime().optional(),
@@ -129,6 +144,10 @@ export const createUserBodySchema = z
     roleIds: z.array(z.number().int().positive()).default([]),
   })
   .openapi("CreateUserBody");
+
+export const createServiceAccountBodySchema = createUserBodySchema
+  .omit({ password: true, mustChangePassword: true })
+  .openapi("CreateServiceAccountBody");
 
 export const updateUserBodySchema = z
   .object({

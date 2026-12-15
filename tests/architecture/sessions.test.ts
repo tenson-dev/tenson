@@ -28,12 +28,13 @@ describe("ADR-0011 authentication boundaries", () => {
 
   it("keeps credential primitives and token hashes inside the API Sessions module", () => {
     const authenticationTables =
-      /\b(?:sysSessions|sysPasswordResetTokens|sys_sessions|sys_password_reset_tokens)\b/u;
-    const tokenHashColumns = /\b(?:tokenHash|token_hash)\b/u;
+      /\b(?:sysSessions|sysPasswordResetTokens|sysMfaTotp|sysMfaWebauthnCredentials|sysMfaRecoveryCodes|sysMfaChallenges|sys_sessions|sys_password_reset_tokens|sys_mfa_totp|sys_mfa_webauthn_credentials|sys_mfa_recovery_codes|sys_mfa_challenges)\b/u;
+    const tokenHashColumns =
+      /\b(?:tokenHash|token_hash|secretEncrypted|secret_encrypted|codeHash|code_hash)\b/u;
     const credentialPrimitiveImport =
-      /["'][^"'\n]*\bsessions\/(?:cookie|password|token)(?:\.[cm]?[jt]s)?["']/u;
+      /["'][^"'\n]*\bsessions\/(?:cookie|password|token|mfa-crypto)(?:\.[cm]?[jt]s)?["']/u;
     const unprojectedCredentialRead =
-      /\bselect\s+\*\s+from\s+(?:(?:"public"|public)\.)?"?(?:sys_sessions|sys_password_reset_tokens)\b|\.select\(\s*\)\s*\.from\(\s*(?:schema\.)?(?:sysSessions|sysPasswordResetTokens)\b/iu;
+      /\bselect\s+\*\s+from\s+(?:(?:"public"|public)\.)?"?(?:sys_sessions|sys_password_reset_tokens|sys_mfa_totp|sys_mfa_webauthn_credentials|sys_mfa_recovery_codes|sys_mfa_challenges)\b|\.select\(\s*\)\s*\.from\(\s*(?:schema\.)?(?:sysSessions|sysPasswordResetTokens|sysMfaTotp|sysMfaWebauthnCredentials|sysMfaRecoveryCodes|sysMfaChallenges)\b/iu;
 
     for (const file of listWorkspaceSources()) {
       const location = relative(repoRoot, file).split(sep).join("/");

@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  create{{pascalSingular}}BodySchema,
+  list{{pascalPlural}}QuerySchema,
+  update{{pascalSingular}}BodySchema,
+} from "../../../src/modules/{{kebabPlural}}/schema";
+
+describe("{{pascalPlural}} schema contracts", () => {
+  it("parses a valid create payload and list query defaults", () => {
+    const query = list{{pascalPlural}}QuerySchema.parse({});
+    expect(query.page).toBe(1);
+    expect(query.sortBy).toBe("{{defaultSortBy}}");
+
+    const parsed = create{{pascalSingular}}BodySchema.parse({
+      {{#each fields}}
+      {{#if required}}
+      {{#if (eq kind "enum")}}
+      {{name}}: "{{firstEnumValue}}",
+      {{else if (eq kind "boolean")}}
+      {{name}}: true,
+      {{else if (eq kind "number")}}
+      {{name}}: {{#if isInteger}}42{{else}}12.5{{/if}},
+      {{else if (eq kind "datetime")}}
+      {{name}}: "2026-01-01T00:00:00Z",
+      {{else}}
+      {{name}}: "sample-{{name}}",
+      {{/if}}
+      {{/if}}
+      {{/each}}
+    });
+
+    expect(parsed).toBeDefined();
+    expect(update{{pascalSingular}}BodySchema.parse({})).toEqual({});
+  });
+});

@@ -223,7 +223,9 @@ export function createIdempotencyMiddleware(
 
     const { bodyHash } = hashedBody;
 
-    const actorScope = resolveActorScopeKey(c);
+    // Idempotency responses belong to the credential authorized to produce them.
+    const apiKeyId = c.get("apiKeyId");
+    const actorScope = apiKeyId ? `key:${apiKeyId}` : resolveActorScopeKey(c);
     const parsedUrl = URL.parse(c.req.url);
     const pathWithQuery = parsedUrl ? `${parsedUrl.pathname}${parsedUrl.search}` : c.req.path;
     const keyFingerprint = createHash("sha256")
@@ -329,7 +331,9 @@ export function createIdempotencyMiddleware(
       normalizedContentType === "application/xml" ||
       normalizedContentType.endsWith("+xml");
 
-    if (!isNoBodyStatus && !isTextLikeContentType) {
+    const cacheControl = c.res.headers.get("cache-control")?.toLowerCase() ?? "";
+    const isNoStore = cacheControl.split(",").some((directive) => directive.trim() === "no-store");
+    if (isNoStore || (!isNoBodyStatus && !isTextLikeContentType)) {
       await releaseOwnedLock(redisKey, pendingJson);
       return undefined;
     }

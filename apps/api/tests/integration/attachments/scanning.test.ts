@@ -24,6 +24,7 @@ it("isolates confirmed uploads until the Worker releases clean Files or quaranti
   const detection = Promise.withResolvers<void>();
   const harness = await createApiTestHarness({
     seed: true,
+    enableDemoModules: true,
     objectStorage: createS3ObjectStorageClient(rustfs.config),
     fileScanner: {
       async scan(stream) {

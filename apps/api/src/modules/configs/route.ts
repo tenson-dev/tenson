@@ -8,7 +8,7 @@ import {
   requiredJsonBody,
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
-import { requireAuthContext } from "../../middlewares/auth";
+import { requireAuthzContext } from "../../middlewares/auth";
 import {
   configIdParamSchema,
   configKeyParamSchema,
@@ -163,7 +163,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const body = c.req.valid("json");
-      const actorUserId = requireAuthContext(c).userId;
+      const actorUserId = requireAuthzContext(c).userId;
       return c.json(await service.create(body, actorUserId), 201);
     },
   );
@@ -179,7 +179,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       const body = c.req.valid("json");
-      const actorUserId = requireAuthContext(c).userId;
+      const actorUserId = requireAuthzContext(c).userId;
       return c.json(await service.update(id, body, actorUserId), 200);
     },
   );

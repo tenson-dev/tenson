@@ -9,7 +9,7 @@ import { DocsDirectory } from "@/components/docs-directory";
 import { CopyCommand, HomeTerminal } from "@/components/home-terminal";
 import { Brand } from "@/components/site-header";
 import { TechStackShowcase } from "@/components/tech-stack-showcase";
-import { alternates, type Locale } from "@/i18n/config";
+import { alternates, canonicalLink, type Locale, openGraphMeta } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { routeLocale, useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
@@ -26,15 +26,27 @@ const directory = createServerFn({ method: "GET" })
 
 export const Route = createFileRoute("/{-$locale}/")({
   loader: ({ params }) => directory({ data: routeLocale(params.locale) }),
-  head: ({ loaderData }) => ({
-    meta: loaderData
-      ? [
-          { title: appName + " — " + messages[loaderData.locale].title },
-          { name: "description", content: messages[loaderData.locale].description },
-        ]
-      : [],
-    links: alternates(""),
-  }),
+  head: ({ loaderData }) => {
+    if (!loaderData) {
+      return { meta: [], links: alternates("") };
+    }
+    const title = appName + " — " + messages[loaderData.locale].title;
+    const description = messages[loaderData.locale].description;
+    return {
+      meta: [
+        { title },
+        { name: "description", content: description },
+        ...openGraphMeta({
+          title,
+          description,
+          locale: loaderData.locale,
+          path: "",
+          type: "website",
+        }),
+      ],
+      links: [canonicalLink(loaderData.locale, ""), ...alternates("")],
+    };
+  },
   component: HomePage,
 });
 

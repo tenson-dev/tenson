@@ -63,7 +63,10 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
   router.openapi(
     {
       ...listOnlineSessionsRoute,
-      middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_ONLINE_LIST }),
+      middleware: runtime.protect({
+        cookieOnly: true,
+        permission: PERMISSIONS.MONITOR_ONLINE_LIST,
+      }),
     },
     async (c) => {
       const query = c.req.valid("query");
@@ -85,6 +88,7 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
     {
       ...revokeOnlineSessionRoute,
       middleware: runtime.protect({
+        cookieOnly: true,
         permission: PERMISSIONS.MONITOR_ONLINE_REVOKE,
         rateTier: "sensitive",
         audit: "monitor:online:revoke-session",
@@ -103,6 +107,7 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
     {
       ...revokeOnlineUserSessionsRoute,
       middleware: runtime.protect({
+        cookieOnly: true,
         permission: PERMISSIONS.MONITOR_ONLINE_REVOKE,
         rateTier: "sensitive",
         audit: "monitor:online:revoke-user-sessions",

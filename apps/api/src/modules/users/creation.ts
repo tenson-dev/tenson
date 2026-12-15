@@ -6,7 +6,7 @@ import {
   filterDeptIdsInDataScope,
   schema,
 } from "@workspace/db";
-import type { AuthzSnapshot } from "@workspace/shared";
+import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { asc, inArray } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -23,9 +23,10 @@ import { prepareUserInserts } from "../sessions/credentials";
 import { createUserPhoneField, type createUserBodySchema } from "./schema";
 
 type CreateUserBody = z.infer<typeof createUserBodySchema>;
-export type UserCreationInput = Readonly<Omit<CreateUserBody, "roleIds">> & {
+export type UserCreationInput = Readonly<Omit<CreateUserBody, "roleIds" | "password">> & {
   readonly roleIds: Readonly<CreateUserBody["roleIds"]>;
   readonly banned?: boolean;
+  readonly password: string | null;
 };
 
 type Department = Pick<schema.DepartmentRow, "id" | "name" | "path" | "status">;
@@ -100,13 +101,15 @@ export function createUserCreation(authz: AuthzService, fieldCryptoKeyRing: Fiel
     // Hashing and encryption are independent of the state protected by the write transaction.
     const prepared = await prepareUserInserts(
       inputs.map((input) => {
-        const sealed = phone.seal(input.phone);
+        const id = randomUUID();
+        const sealed = phone.seal(id, input.phone);
         return {
-          id: randomUUID(),
+          id,
           username: input.username.trim().toLowerCase(),
           name: input.name.trim(),
           email: input.email.trim().toLowerCase(),
           password: input.password,
+          serviceAccount: input.password === null,
           banned: input.banned,
           mustChangePassword: input.mustChangePassword,
           deptId: input.deptId,
@@ -153,6 +156,8 @@ export function createUserCreation(authz: AuthzService, fieldCryptoKeyRing: Fiel
           const targetRoles = [...new Set(input.roleIds)].map((id) => {
             const role = roleById.get(id);
             if (!role) throw DomainError.badRequest("errors.rolesMissing");
+            if (input.password === null && role.code === SUPER_ADMIN_ROLE_CODE)
+              throw DomainError.forbidden("errors.assignSuperAdmin");
             return role;
           });
           for (const role of targetRoles) await policy.assertAssignableRole(role, department);

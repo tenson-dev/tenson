@@ -49,7 +49,8 @@ export function readFieldLabels(input: string | undefined, fields: readonly Fiel
   for (const { name, label } of fields) {
     if (entries.has(name)) continue;
     if (label !== name) {
-      throw new Error(`fieldLabels.${name} requires translations for the supplied label`);
+      entries.set(name, { "zh-CN": label, "en-US": label, "ja-JP": label });
+      continue;
     }
     entries.set(
       name,
@@ -155,15 +156,51 @@ export function buildModuleLabels(locale: Locale, labels: LocalizedLabels) {
   return messages[locale];
 }
 
+const ENUM_OPTION_LABELS: Readonly<Record<string, LocalizedLabels>> = {
+  active: { "zh-CN": "启用", "en-US": "Active", "ja-JP": "有効" },
+  enabled: { "zh-CN": "启用", "en-US": "Enabled", "ja-JP": "有効" },
+  disabled: { "zh-CN": "停用", "en-US": "Disabled", "ja-JP": "無効" },
+  inactive: { "zh-CN": "停用", "en-US": "Inactive", "ja-JP": "無効" },
+  draft: { "zh-CN": "草稿", "en-US": "Draft", "ja-JP": "下書き" },
+  published: { "zh-CN": "已发布", "en-US": "Published", "ja-JP": "公開済み" },
+  archived: { "zh-CN": "已归档", "en-US": "Archived", "ja-JP": "アーカイブ済み" },
+  pending: { "zh-CN": "待处理", "en-US": "Pending", "ja-JP": "保留中" },
+  completed: { "zh-CN": "已完成", "en-US": "Completed", "ja-JP": "完了" },
+  cancelled: { "zh-CN": "已取消", "en-US": "Cancelled", "ja-JP": "キャンセル" },
+  low: { "zh-CN": "低", "en-US": "Low", "ja-JP": "低" },
+  medium: { "zh-CN": "中", "en-US": "Medium", "ja-JP": "中" },
+  high: { "zh-CN": "高", "en-US": "High", "ja-JP": "高" },
+};
+
+function resolveEnumOptionLabel(value: string, locale: Locale): string {
+  const known = ENUM_OPTION_LABELS[value.toLowerCase()];
+  if (known) return known[locale];
+  return value;
+}
+
 export function buildModuleMessages(
   locale: Locale,
   labels: LocalizedLabels,
   fieldLabels: ReadonlyMap<string, LocalizedLabels>,
+  fields: readonly FieldDescriptor[] = [],
 ) {
+  const enumFields = fields.filter((field) => field.kind === "enum");
   return {
     ...buildModuleLabels(locale, labels),
     fields: Object.fromEntries(
       Array.from(fieldLabels, ([name, translations]) => [name, translations[locale]]),
     ),
+    ...(enumFields.length > 0
+      ? {
+          options: Object.fromEntries(
+            enumFields.map((field) => [
+              field.name,
+              Object.fromEntries(
+                field.enumValues.map((value) => [value, resolveEnumOptionLabel(value, locale)]),
+              ),
+            ]),
+          ),
+        }
+      : {}),
   };
 }

@@ -1,0 +1,48 @@
+---
+title: Downstream customization and upstream sync
+description: Guide for renaming brand identifiers, toggling or stripping demo modules, and syncing upstream foundation updates.
+icon: Wrench
+status: new
+---
+
+When adopting this repository as the foundation for an internal platform or commercial product, follow this checklist to customize branding, keep demo modules isolated, and pull upstream security and infrastructure improvements with minimal merge friction.
+
+## 1. Renaming Brand Identifiers
+
+1. **Runtime site name**: Update `siteName` under **System settings → Basic settings** (**System Setting**). This updates the sign-in screen, sidebar branding, browser titles, and password-reset email footer without rebuilding.
+2. **Code & package metadata**:
+   - Update `package.json` metadata as needed and adjust `appName` in `apps/web/src/lib/shared.ts`.
+   - Update OpenAPI title and description in `apps/api/src/lib/openapi.ts`.
+   - Adjust Compose project/container names, database names, and image namespaces in `docker-compose.yml` and `docker-compose.prod.yml`.
+3. **Visual identity**: Replace `apps/admin/public/` assets and `apps/web/public/favicon.svg`, and tune semantic design tokens in `packages/ui/src/styles/`.
+
+## 2. Demo Module Toggle and Removal
+
+The component showcase (`/components`), attachment example page (`/examples/attachments`), example API routes (`/api/attachment-examples*`), example table (`@workspace/db/examples`), and `example:attachment:*` **Permissions** are decoupled from production core code and disabled by default:
+
+- **Production default**: `ENABLE_DEMO_MODULES=false` and `VITE_ENABLE_DEMO_MODULES=false`. The API does not mount `/api/attachment-examples*`, seeding omits `example:attachment:*`, and Admin hides `/components` from navigation while returning `404` for direct visits.
+- **Opt-in for local exploration**: Set `ENABLE_DEMO_MODULES=true` and `VITE_ENABLE_DEMO_MODULES=true` in the repository root `.env`, run `pnpm db:migrate && pnpm db:seed` to create the example table and permissions, and restart the dev servers.
+- **Permanent removal** (optional): Remove these isolated artifacts if you never need the showcase:
+  1. `packages/shared/src/permissions/example.ts` and its references in `packages/shared/src/permissions/index.ts` and shared locale messages.
+  2. `packages/db/src/schema/examples/` and the `./examples` export in `packages/db/package.json`.
+  3. `apps/api/src/modules/attachment-examples/`, `apps/admin/src/routes/_dashboard/components.tsx`, `apps/admin/src/routes/_dashboard/examples/attachments.tsx`, and `apps/admin/src/components/attachment-example.tsx`.
+
+## 3. Adding Business Modules & Syncing Upstream
+
+1. **Keep custom modules isolated**:
+   - Modules generated with `pnpm gen:module` live in dedicated files (`packages/shared/src/permissions/<module>.ts`, `packages/db/src/schema/<module>.ts`, `apps/api/src/modules/<module>/`) so core system modules stay clean.
+   - Touch only thin registration entrypoints (`packages/shared/src/permissions/index.ts`, `apps/api/src/app-routes.ts`, `apps/admin/src/lib/menu.ts`).
+2. **Track and merge upstream**:
+
+```bash
+git remote add upstream <upstream-repo-url>
+git fetch upstream
+git checkout -b chore/sync-upstream
+git merge upstream/main
+```
+
+3. **Run verification gates after every sync**:
+
+```bash
+pnpm check && pnpm openapi:check && pnpm architecture:check
+```

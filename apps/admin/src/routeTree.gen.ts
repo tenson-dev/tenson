@@ -14,6 +14,7 @@ import { Route as DashboardRouteRouteImport } from './routes/_dashboard/route'
 import { Route as AuthChangePasswordRouteImport } from './routes/_auth/change-password'
 import { Route as AuthForgotPasswordRouteImport } from './routes/_auth/forgot-password'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
+import { Route as AuthMfaSetupRouteImport } from './routes/_auth/mfa-setup'
 import { Route as AuthResetPasswordRouteImport } from './routes/_auth/reset-password'
 import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
 import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
@@ -57,6 +58,11 @@ const AuthForgotPasswordRoute = AuthForgotPasswordRouteImport.update({
 const AuthLoginRoute = AuthLoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => AuthRouteRoute,
+} as any)
+const AuthMfaSetupRoute = AuthMfaSetupRouteImport.update({
+  id: '/mfa-setup',
+  path: '/mfa-setup',
   getParentRoute: () => AuthRouteRoute,
 } as any)
 const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/change-password': typeof AuthChangePasswordRoute
   '/forgot-password': typeof AuthForgotPasswordRoute
   '/login': typeof AuthLoginRoute
+  '/mfa-setup': typeof AuthMfaSetupRoute
   '/reset-password': typeof AuthResetPasswordRoute
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByTo {
   '/change-password': typeof AuthChangePasswordRoute
   '/forgot-password': typeof AuthForgotPasswordRoute
   '/login': typeof AuthLoginRoute
+  '/mfa-setup': typeof AuthMfaSetupRoute
   '/reset-password': typeof AuthResetPasswordRoute
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
@@ -227,6 +235,7 @@ export interface FileRoutesById {
   '/_auth/change-password': typeof AuthChangePasswordRoute
   '/_auth/forgot-password': typeof AuthForgotPasswordRoute
   '/_auth/login': typeof AuthLoginRoute
+  '/_auth/mfa-setup': typeof AuthMfaSetupRoute
   '/_auth/reset-password': typeof AuthResetPasswordRoute
   '/_dashboard/403': typeof Dashboard403Route
   '/_dashboard/account': typeof DashboardAccountRoute
@@ -256,6 +265,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/forgot-password'
     | '/login'
+    | '/mfa-setup'
     | '/reset-password'
     | '/403'
     | '/account'
@@ -282,6 +292,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/forgot-password'
     | '/login'
+    | '/mfa-setup'
     | '/reset-password'
     | '/403'
     | '/account'
@@ -309,6 +320,7 @@ export interface FileRouteTypes {
     | '/_auth/change-password'
     | '/_auth/forgot-password'
     | '/_auth/login'
+    | '/_auth/mfa-setup'
     | '/_auth/reset-password'
     | '/_dashboard/403'
     | '/_dashboard/account'
@@ -372,6 +384,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof AuthLoginRouteImport
+      parentRoute: typeof AuthRouteRoute
+    }
+    '/_auth/mfa-setup': {
+      id: '/_auth/mfa-setup'
+      path: '/mfa-setup'
+      fullPath: '/mfa-setup'
+      preLoaderRoute: typeof AuthMfaSetupRouteImport
       parentRoute: typeof AuthRouteRoute
     }
     '/_auth/reset-password': {
@@ -528,6 +547,7 @@ interface AuthRouteRouteChildren {
   AuthChangePasswordRoute: typeof AuthChangePasswordRoute
   AuthForgotPasswordRoute: typeof AuthForgotPasswordRoute
   AuthLoginRoute: typeof AuthLoginRoute
+  AuthMfaSetupRoute: typeof AuthMfaSetupRoute
   AuthResetPasswordRoute: typeof AuthResetPasswordRoute
 }
 
@@ -535,6 +555,7 @@ const AuthRouteRouteChildren: AuthRouteRouteChildren = {
   AuthChangePasswordRoute: AuthChangePasswordRoute,
   AuthForgotPasswordRoute: AuthForgotPasswordRoute,
   AuthLoginRoute: AuthLoginRoute,
+  AuthMfaSetupRoute: AuthMfaSetupRoute,
   AuthResetPasswordRoute: AuthResetPasswordRoute,
 }
 
@@ -599,12 +620,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

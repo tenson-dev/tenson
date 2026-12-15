@@ -16,6 +16,36 @@ const BASE_API_ENV = {
 };
 
 describe("Profile-scoped startup environment validation", () => {
+  it("validates both blind index versions and redacts a malformed secondary secret", () => {
+    const input = {
+      ...BASE_API_ENV,
+      BLIND_INDEX_KEY: "33".repeat(32),
+      BLIND_INDEX_KEY_VERSION: "v2",
+      BLIND_INDEX_BITS: "13",
+      BLIND_INDEX_SECONDARY_KEY: `v1:16:${"44".repeat(32)}`,
+      FIELD_CRYPTO_ALLOW_LEGACY_FORMATS: "false",
+    };
+    for (const parse of [parseApiEnv, parseWorkerEnv]) {
+      const ring = parse(input).fieldCryptoKeyRing;
+      expect(ring?.blindIndexes.map(({ version, bits }) => [version, bits])).toEqual([
+        ["v2", 13],
+        ["v1", 16],
+      ]);
+      expect(ring?.allowLegacyFormats).toBe(false);
+      expect(() => parse({ ...input, BLIND_INDEX_KEY_VERSION: "v1" })).toThrow(/different version/);
+      expect(() => parse({ ...input, BLIND_INDEX_BITS: "65" })).toThrow(/BLIND_INDEX_BITS/);
+      const badSecret = "test-secret-value";
+      let message = "";
+      try {
+        parse({ ...input, BLIND_INDEX_SECONDARY_KEY: `v1:16:${badSecret}` });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toContain("BLIND_INDEX_SECONDARY_KEY");
+      expect(message).not.toContain(badSecret);
+    }
+  });
+
   it("parses API env with defaults, pre-resolved proxies/CAPTCHA/key ring, and degraded empty mail vars", () => {
     const parsed = parseApiEnv({
       ...BASE_API_ENV,

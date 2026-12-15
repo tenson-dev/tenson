@@ -138,8 +138,11 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
         total: 1,
         items: [{ username: "intl_user" }],
       });
-      expect(await search("13800138000")).toMatchObject({ total: 0 });
     }
+    const localKeyword = await admin.request("/api/users?keyword=13800138000");
+    expect(await localKeyword.json()).toMatchObject({ total: 0 });
+    const localPhone = await admin.request("/api/users?phone=13800138000");
+    expect(localPhone.status).toBe(400);
   });
 
   it("accepts exactly one multipart workbook, rejecting unsupported conflict policies and repeated file fields", async () => {

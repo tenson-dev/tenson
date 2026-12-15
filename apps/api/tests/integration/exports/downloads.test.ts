@@ -43,6 +43,7 @@ describe("Export Center and completion notification downloads", () => {
     rustfs = await startRustFsTestContainer();
     harness = await createApiTestHarness({
       seed: true,
+      enableDemoModules: true,
       objectStorage: rustfs.storage,
       syncExportMaxRows: 1,
     });

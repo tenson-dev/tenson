@@ -59,6 +59,7 @@ let host: HTMLDivElement;
 
 beforeEach(() => {
   approveDeletion = false;
+  vi.stubEnv("VITE_ENABLE_DEMO_MODULES", "true");
   user = userEvent.setup();
   host = document.createElement("div");
   document.body.append(host);
@@ -69,6 +70,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 

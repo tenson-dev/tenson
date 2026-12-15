@@ -134,6 +134,7 @@ describe("Archived User indicators and soft-delete confirmation copy", () => {
       impersonatedByName: "历史管理员",
       impersonatedByArchived: true,
       sessionId: "sess-1",
+      apiKeyId: null,
       action: "POST /api/notices",
       method: "POST",
       path: "/api/notices",

@@ -1,4 +1,4 @@
-import { type Database, schema } from "@workspace/db";
+import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
 import {
   createAdminResetPasswordSchema,
   createNewPasswordSchema,
@@ -18,6 +18,8 @@ import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
 import { createSessionAuthentication } from "./authentication";
 import type { LoginLockout } from "./login-lockout";
+import { isMfaSetupRequired } from "./mfa-policy";
+import { createMfaService } from "./mfa-service";
 import { verifyPassword, hashPassword } from "./password";
 import {
   passwordChangeRequired,
@@ -30,6 +32,7 @@ import type { PasswordResetDelivery } from "./reset-mail";
 import {
   activeSession,
   cookieMaxAge,
+  createMfaChallengeCookie,
   createSessionCookie,
   deleteSessions,
   generateToken,
@@ -103,6 +106,7 @@ function lockUsers(tx: DatabaseTransaction, userIds: string[]) {
     .select({
       ...sessionUser,
       banned: users.banned,
+      serviceAccount: users.serviceAccount,
       deletedAt: users.deletedAt,
       ...passwordLifecycle,
     })
@@ -129,13 +133,25 @@ export function createSessionGovernanceService(options: {
   eventHub: RealtimeEventHub;
   authSecret: string;
   appUrl: string;
+  trustedOrigins?: readonly string[];
+  fieldCryptoKeyRing: FieldCryptoKeyRing;
   enqueuePasswordReset: (request: PasswordResetDelivery) => Promise<void>;
   settings: SettingsReader;
   loginLockout: LoginLockout;
 }) {
-  const { db, eventHub, authSecret, appUrl, enqueuePasswordReset, settings, loginLockout } =
-    options;
+  const {
+    db,
+    eventHub,
+    authSecret,
+    appUrl,
+    trustedOrigins,
+    fieldCryptoKeyRing,
+    enqueuePasswordReset,
+    settings,
+    loginLockout,
+  } = options;
   const cookie = createSessionCookie(appUrl);
+  const mfaCookie = createMfaChallengeCookie(appUrl);
 
   async function publishSessionRevocations(
     rows: readonly RevocableSession[],
@@ -159,6 +175,23 @@ export function createSessionGovernanceService(options: {
     return { revokedCount: rows.filter((row) => row.userId === actor.userId).length };
   }
 
+  const mfa = createMfaService({
+    db,
+    authSecret,
+    appUrl,
+    trustedOrigins,
+    fieldCryptoKeyRing,
+    settings,
+    loginLockout,
+    sessionCookie: cookie,
+    mfaCookie,
+    publishMfaReset: (rows) =>
+      publishSessionRevocations(rows, {
+        reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+        copy: { messageKey: "sessionRevocation.mfaReset" },
+      }),
+  });
+
   return {
     ...createSessionAuthentication({
       db,
@@ -172,8 +205,11 @@ export function createSessionGovernanceService(options: {
           reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
           copy: { messageKey: "sessionRevocation.passwordReset" },
         }),
+      issueMfaLoginChallenge: (tx, input) => mfa.issueLoginChallenge(tx, input),
+      clearMfaLoginChallenge: (headers) => mfa.clearLoginChallenge(headers),
     }),
 
+    mfa,
     publishSessionRevocations,
     unlockLogin: (username: string) => loginLockout.unlock(username),
 
@@ -237,7 +273,10 @@ export function createSessionGovernanceService(options: {
         .where(eq(users.id, actor.userId));
       if (!credential || credential.banned || credential.deletedAt !== null)
         throw expiredActorSession();
-      if (!(await verifyPassword(input.currentPassword, credential.passwordHash))) {
+      if (
+        !credential.passwordHash ||
+        !(await verifyPassword(input.currentPassword, credential.passwordHash))
+      ) {
         throw DomainError.badRequest("errors.currentPasswordInvalid");
       }
       if (
@@ -272,7 +311,7 @@ export function createSessionGovernanceService(options: {
         if (!current) throw expiredActorSession();
 
         // A password change or reset can win after Argon2id has verified the prior credential.
-        if (user.passwordHash !== credential.passwordHash) {
+        if (user.passwordHash === null || user.passwordHash !== credential.passwordHash) {
           throw DomainError.badRequest("errors.currentPasswordInvalid");
         }
         await writeChangedPassword(tx, {
@@ -321,6 +360,7 @@ export function createSessionGovernanceService(options: {
         if (!current || current.passwordHash !== credential?.passwordHash) {
           throw DomainError.conflict("errors.passwordChangedConcurrently");
         }
+        if (!current.passwordHash) throw DomainError.forbidden("errors.noLocalPassword");
         if (reused) throw DomainError.badRequest("errors.passwordReused");
         await writeChangedPassword(tx, {
           userId,
@@ -401,6 +441,7 @@ export function createSessionGovernanceService(options: {
 
         await input.authorize(tx);
         if (target.banned) throw DomainError.conflict("errors.impersonateDisabled");
+        if (target.serviceAccount) throw DomainError.forbidden("errors.serviceAccountInteractive");
 
         const [original] = await tx
           .select({ id: sessions.id })
@@ -412,6 +453,17 @@ export function createSessionGovernanceService(options: {
         if (await passwordChangeRequired(settings, ...lockedUsers)) {
           throw DomainError.forbidden("errors.passwordChangeRequired", {
             action: "changePassword",
+          });
+        }
+        if (
+          await isMfaSetupRequired(
+            tx,
+            settings,
+            lockedUsers.map(({ id }) => id),
+          )
+        ) {
+          throw DomainError.forbidden("errors.mfaSetupRequired", {
+            action: "setupMfa",
           });
         }
         const issued = await insertSession(tx, authSecret, {

@@ -11,7 +11,7 @@ import {
   requiredJsonBody,
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
-import { requireAuthContext } from "../../middlewares/auth";
+import { requireAuthzContext } from "../../middlewares/auth";
 import {
   listSettingsResponseSchema,
   patchSettingsBodySchema,
@@ -107,7 +107,7 @@ export function createSettingsRoute(runtime: ApiRuntime) {
     async (c) => {
       const { group } = c.req.valid("param");
       const patch = c.req.valid("json");
-      const result = await service.update(group, patch, requireAuthContext(c).userId);
+      const result = await service.update(group, patch, requireAuthzContext(c).userId);
       if (!result.valid) {
         return jsonLocalizedError(c, 400, (locale) => ({
           code: ERROR_CODES.VALIDATION_ERROR,

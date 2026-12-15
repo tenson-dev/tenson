@@ -1,11 +1,22 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
 import { createRoute, z } from "@hono/zod-openapi";
-import { createDbPool, schema } from "@workspace/db";
+import { createDbPool, schema, withDataScope } from "@workspace/db";
 import {
   ALL_PERMISSION_CODES,
   EXPORT_BIZ_TYPE_VALUES,
   ERROR_CODES,
+  FILE_BIZ_TYPES,
+  FILE_STATUSES,
+  hasPermissions,
+  PERMISSIONS,
   errorResponseSchema,
 } from "@workspace/shared";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";
@@ -14,6 +25,7 @@ import { parseWorkerEnv } from "../../../src/env";
 import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
 import { QUEUE_NAMES } from "../../../src/lib/bullmq";
 import type { MailMessage } from "../../../src/lib/mail";
+import { entities as attachmentEntities } from "../../../src/modules/attachments/references";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import {
   type ApiTestHarness,
@@ -320,8 +332,8 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     };
     expect(doc.openapi).toMatch(/^3\.1\./);
     expect(doc.paths["/readyz"]).toBeDefined();
-    expect(doc).toEqual(createOpenApiDocument());
-    expect(doc.paths["/api/attachment-examples"]).toBeDefined();
+    expect(doc).toEqual(createOpenApiDocument({ includeDemoModules: false }));
+    expect(doc.paths["/api/attachment-examples"]).toBeUndefined();
     expect(Object.keys(doc.paths).filter((path) => path.startsWith("/api/projects/"))).toEqual([]);
     expect(doc).toMatchObject({
       components: {
@@ -365,16 +377,270 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     expect(html.toLowerCase()).toContain("scalar");
   });
 
-  it("migrates and seeds only production business modules, including the attachment example", async () => {
-    const relation = await harness.pool.query("SELECT to_regclass('test_excel_projects') AS name");
-    expect(relation.rows).toEqual([{ name: null }]);
+  it("migrates and seeds only production business modules by default, excluding demo attachment examples", async () => {
+    const relation = await harness.pool.query(
+      "SELECT to_regclass('test_excel_projects') AS excel_name, to_regclass('example_attachment_records') AS demo_name",
+    );
+    expect(relation.rows).toEqual([{ excel_name: null, demo_name: null }]);
     const seeded = await harness.db
       .select({ code: schema.sysPermissions.code })
       .from(schema.sysPermissions);
     for (const codes of [seeded.map(({ code }) => code), ALL_PERMISSION_CODES]) {
-      expect(codes).toContain("example:attachment:read");
+      expect(codes).not.toContain("example:attachment:read");
       expect(codes.some((code) => code.startsWith("example:project:"))).toBe(false);
     }
     expect(EXPORT_BIZ_TYPE_VALUES).not.toContain("projects");
+
+    // Core File listing and leaf Department deletion succeed without the optional demo table
+    const admin = await harness.signIn("admin", "Admin123!");
+    const filesRes = await admin.request("/api/files");
+    expect(filesRes.status).toBe(200);
+
+    const createdDept = await admin.json("/api/departments", "POST", {
+      parentId: harness.seeded!.rootDepartment.id,
+      name: "无示例表可删子部门",
+    });
+    expect(createdDept.status).toBe(201);
+    const deptId = ((await createdDept.json()) as { id: number }).id;
+    const deleteDeptRes = await admin.request(`/api/departments/${deptId}`, { method: "DELETE" });
+    expect(deleteDeptRes.status).toBe(200);
+
+    const demoDoc = createOpenApiDocument({ includeDemoModules: true }) as {
+      paths: Record<string, unknown>;
+    };
+    expect(demoDoc.paths["/api/attachment-examples"]).toBeDefined();
+
+    // Non-demo business attachment entities remain queryable & downloadable when demo modules are disabled
+    const objectKey = "general_attachment/2026/12/15/contract-test.txt";
+    await harness.objectStorage.putObject({
+      key: objectKey,
+      body: "contract-body-content",
+      contentType: "text/plain",
+    });
+    const [fileRow] = await harness.db
+      .insert(schema.sysFiles)
+      .values({
+        bizType: FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+        objectKey,
+        originalName: "contract.txt",
+        mimeType: "text/plain",
+        sizeBytes: 21,
+        status: FILE_STATUSES.READY,
+        deptId: harness.seeded!.rootDepartment.id,
+        createdBy: harness.seeded!.superAdminUserId,
+      })
+      .returning({ id: schema.sysFiles.id });
+    await harness.db.insert(schema.sysAttachments).values({
+      fileId: fileRow!.id,
+      entityType: "business_contract",
+      entityId: harness.seeded!.superAdminUserId,
+      field: "body",
+      sortOrder: 0,
+      linkedBy: harness.seeded!.superAdminUserId,
+    });
+
+    attachmentEntities.push({
+      entityType: "business_contract",
+      detailPath: "/biz/contracts",
+      fields: { body: true },
+      visibleRecords(db, actor) {
+        const canRead = hasPermissions(
+          actor.permissions,
+          actor.isSuperAdmin,
+          PERMISSIONS.SYSTEM_USER_LIST,
+        );
+        return db
+          .select({
+            entityId: sql<string>`${schema.sysUsers.id}::text`.as("visible_record_id"),
+            recordNo: sql<string>`'CONTRACT-2026-001'`.as("visible_record_no"),
+          })
+          .from(schema.sysUsers)
+          .where(
+            canRead
+              ? withDataScope(
+                  { deptId: schema.sysUsers.deptId, createdBy: schema.sysUsers.createdBy },
+                  actor,
+                )
+              : sql`false`,
+          )
+          .as("visible_records");
+      },
+      summary(recordNo) {
+        return { entityName: "Contract", recordNo, fieldNames: { body: "Body" } };
+      },
+    });
+    try {
+      const searchRes = await admin.request("/api/files?keyword=CONTRACT-2026-001");
+      expect(searchRes.status).toBe(200);
+      const searchBody = (await searchRes.json()) as { items: { id: number }[]; total: number };
+      expect(searchBody.total).toBe(1);
+      expect(searchBody.items[0]?.id).toBe(fileRow!.id);
+
+      const detailRes = await admin.request(`/api/files/${fileRow!.id}`);
+      expect(detailRes.status).toBe(200);
+      const detailBody = (await detailRes.json()) as {
+        references: { recordNo: string; entityName: string }[];
+      };
+      expect(detailBody.references).toEqual([
+        expect.objectContaining({ recordNo: "CONTRACT-2026-001", entityName: "Contract" }),
+      ]);
+
+      const downloadRes = await admin.request(`/api/files/${fileRow!.id}/download-url`);
+      expect(downloadRes.status).toBe(200);
+      const { downloadUrl } = (await downloadRes.json()) as { downloadUrl: string };
+      const fetched = await fetch(downloadUrl);
+      expect(fetched.status).toBe(200);
+      expect(await fetched.text()).toBe("contract-body-content");
+    } finally {
+      attachmentEntities.pop();
+    }
+  });
+
+  it("queries a scaffolded existing-schema numeric/decimal module by keyword on PostgreSQL 17 without operator errors", async () => {
+    const repoRoot = resolve(import.meta.dirname, "../../../../..");
+    const tmpRoot = mkdtempSync(resolve(tmpdir(), "plop-pg-numeric-"));
+    try {
+      const schemaRel = "packages/db/src/schema/review-invoices.ts";
+      mkdirSync(resolve(tmpRoot, "packages/db/src/schema"), { recursive: true });
+      mkdirSync(resolve(tmpRoot, "apps/api/src"), { recursive: true });
+      writeFileSync(
+        resolve(tmpRoot, schemaRel),
+        `
+        import { decimal, doublePrecision, numeric, pgTable, real, serial, text, timestamp } from "drizzle-orm/pg-core";
+        export const reviewInvoices = pgTable("review_invoices", {
+          id: serial("id").primaryKey(),
+          invoiceNo: text("invoice_no").notNull().unique(),
+          listPrice: numeric("list_price", { precision: 12, scale: 2 }).notNull().unique(),
+          grossAmount: decimal("gross_amount", { precision: 12, scale: 2 }),
+          unitPrice: numeric("unit_price", { precision: 12, scale: 2, mode: "number" }).notNull().unique(),
+          discountRate: real("discount_rate"),
+          taxTotal: doublePrecision("tax_total"),
+          createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+          updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+        });
+      `,
+      );
+
+      execFileSync(
+        "node",
+        [
+          resolve(repoRoot, "tooling/plop/bin.mjs"),
+          "--dest",
+          tmpRoot,
+          "--name",
+          "reviewInvoices",
+          "--label",
+          "复核发票",
+          "--labelEn",
+          "Review invoice",
+          "--labelJa",
+          "レビュー請求書",
+          "--group",
+          "biz",
+          "--schemaSource",
+          "existing",
+          "--sourceSchemaFile",
+          schemaRel,
+          "--wireIntegrationPoints",
+          "false",
+          "--runRouteGen",
+          "false",
+        ],
+        { cwd: repoRoot, stdio: "pipe" },
+      );
+
+      await harness.pool.query(`
+        CREATE TABLE "review_invoices" (
+          "id" serial PRIMARY KEY,
+          "invoice_no" text NOT NULL UNIQUE,
+          "list_price" numeric(12, 2) NOT NULL UNIQUE,
+          "gross_amount" numeric(12, 2),
+          "unit_price" numeric(12, 2) NOT NULL UNIQUE,
+          "discount_rate" real,
+          "tax_total" double precision,
+          "created_at" timestamptz NOT NULL DEFAULT now(),
+          "updated_at" timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await harness.pool.query(
+        `INSERT INTO "review_invoices" ("invoice_no", "list_price", "gross_amount", "unit_price", "discount_rate", "tax_total")
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        ["INV-2026-01", "199.50", "210.00", 99.25, 0.1, 10.5],
+      );
+
+      const apiDir = resolve(tmpRoot, "apps/api");
+      symlinkSync(resolve(repoRoot, "apps/api/src/lib"), resolve(apiDir, "src/lib"), "junction");
+      symlinkSync(
+        resolve(repoRoot, "apps/api/src/middlewares"),
+        resolve(apiDir, "src/middlewares"),
+        "junction",
+      );
+      symlinkSync(
+        resolve(repoRoot, "apps/api/node_modules"),
+        resolve(apiDir, "node_modules"),
+        "junction",
+      );
+
+      const modDir = resolve(apiDir, "src/modules/review-invoices");
+      writeFileSync(
+        resolve(modDir, "db-shim.ts"),
+        `import * as db from "@workspace/db";
+import { reviewInvoices } from "../../../../../packages/db/src/schema/review-invoices";
+export * from "@workspace/db";
+export const schema = { ...db.schema, reviewInvoices };
+`,
+      );
+      const servicePath = resolve(modDir, "service.ts");
+      writeFileSync(
+        servicePath,
+        readFileSync(servicePath, "utf8").replace('from "@workspace/db"', 'from "./db-shim.ts"'),
+      );
+
+      const { createReviewInvoiceService } = (await import(pathToFileURL(servicePath).href)) as {
+        createReviewInvoiceService: (db: typeof harness.db) => {
+          list: (input: {
+            page: number;
+            pageSize: number;
+            keyword?: string;
+            sortBy: "createdAt";
+            sortOrder: "desc";
+          }) => Promise<{
+            total: number;
+            items: Array<{
+              invoiceNo: string;
+              listPrice: string;
+              grossAmount: string | null;
+              unitPrice: number;
+            }>;
+          }>;
+        };
+      };
+
+      const service = createReviewInvoiceService(harness.db);
+      const all = await service.list({
+        page: 1,
+        pageSize: 20,
+        sortBy: "createdAt",
+        sortOrder: "desc",
+      });
+      expect(all.total).toBe(1);
+      const filtered = await service.list({
+        page: 1,
+        pageSize: 20,
+        keyword: "INV-2026-01",
+        sortBy: "createdAt",
+        sortOrder: "desc",
+      });
+      expect(filtered.total).toBe(1);
+      expect(filtered.items[0]).toMatchObject({
+        invoiceNo: "INV-2026-01",
+        listPrice: "199.50",
+        grossAmount: "210.00",
+        unitPrice: 99.25,
+      });
+    } finally {
+      await harness.pool.query('DROP TABLE IF EXISTS "review_invoices"');
+      rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });

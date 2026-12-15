@@ -61,3 +61,9 @@ Turnstile またはセルフホストの ALTCHA を有効にすると、検証�
 - 言語の優先順位は明示した `Accept-Language`、`admin-locale`、`sys_users.locale`、ブラウザー言語、全体の既定値です。
 - タイムゾーンは `X-Timezone`、固定の `admin-timezone`、`sys_users.timezone`、端末 Cookie、全体の既定値の順です。匿名の初回 SSR では既定値を使い、その後ブラウザーが `browser:<IANA>` を記録します。固定設定から自動検出に戻せます。
 - [システム設定](/ja-JP/docs/dicts-and-configs)の初期値は `zh-CN` と `Asia/Shanghai` です。代理ログインでは実行者の Cookie を使い、対象ユーザーの設定変更を API が拒否します。
+
+## API キーと企業向けシングルサインオン
+
+「アクセスとログイン」で API キーの権限と有効期限を設定し、作成時に表示されるキーをコピーします。`Authorization: Bearer <key>` を送信してください。リクエストにはキーとユーザーの現在の権限の共通部分が適用され、ユーザーのデータ範囲とレート制限が引き継がれます。監査ログには API キー ID が記録されます。サービスアカウントは権限を持つ管理者がユーザー画面で作成・管理します。
+
+API の `OIDC_PROVIDERS` に JSON 配列を設定します。各項目には `id`、`name`、HTTPS の `issuer`、`clientId`、`clientSecret` を指定します。ID プロバイダーに `<APP_URL>/api/auth/sso/<id>/callback` を登録してください。認可コードフロー、PKCE S256、`client_secret_basic`、署名付き ID トークンが必要です。既存ユーザーは個人設定から本人確認後に外部 ID を連携できます。自動作成を有効にする場合はプロバイダーごとに `autoProvision: {deptId, roleId}` を設定し、プロバイダー側でアプリへのアクセスを管理してください。自動作成には検証済みのメールアドレスと有効な部門・ロールが必要です。メールアドレスが重複する場合は既存ユーザーによる連携が必要です。ローカルパスワードのないユーザーは連携済みプロバイダーで再認証してから MFA などを管理できます。

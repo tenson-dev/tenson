@@ -5,7 +5,7 @@ import { validationMessage } from "@workspace/shared";
 {{#if hasDatetimeField}}
 import { DEFAULT_TIMEZONE } from "@workspace/shared/i18n";
 {{/if}}
-{{#if hasBooleanField}}
+{{#if hasRequiredBooleanField}}
 import { Checkbox } from "@workspace/ui/components/checkbox";
 {{/if}}
 {{#if hasDatetimeField}}
@@ -21,23 +21,12 @@ import { z } from "zod";
 import { DATE_TIME_INPUT_PATTERN, parseDateTimeInput, useAdminDateTime } from "../../lib/date";
 {{/if}}
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-{{#if hasNumberField}}
+{{#if hasIntegerLikeField}}
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
 {{/if}}
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 
 export type {{pascalSingular}}Item = ApiComponents["schemas"]["{{pascalSingular}}Item"];
-
-{{#each enumFields}}
-const {{upperSnakeName}}_SELECT_ITEMS: Array<{
-  value: NonNullable<{{../pascalSingular}}Item["{{name}}"]>;
-  label: string;
-}> = [
-  {{#each enumValues}}
-  { value: "{{this}}", label: "{{this}}" },
-  {{/each}}
-];
-{{/each}}
 
 const {{camelSingular}}FormSchema = z.object({
   {{#if enableDataScope}}
@@ -50,7 +39,11 @@ const {{camelSingular}}FormSchema = z.object({
   {{/if}}
   {{#each fields}}
   {{#if (eq kind "boolean")}}
+  {{#if required}}
   {{name}}: z.boolean(),
+  {{else}}
+  {{name}}: z.enum(["", "true", "false"]),
+  {{/if}}
   {{else if (eq kind "number")}}
   {{#if required}}
   {{name}}: z
@@ -118,7 +111,14 @@ function {{pascalSingular}}FormDialogBody({
       {{/if}}
       {{#each fields}}
       {{#if (eq kind "boolean")}}
+      {{#if required}}
       {{name}}: editing?.{{name}} ?? false,
+      {{else}}
+      {{name}}: (editing?.{{name}} === true ? "true" : editing?.{{name}} === false ? "false" : "") as
+        | ""
+        | "true"
+        | "false",
+      {{/if}}
       {{else if (eq kind "number")}}
       {{name}}: (editing?.{{name}} ?? {{#if required}}0{{else}}null{{/if}}) as number | null,
       {{else if (eq kind "enum")}}
@@ -140,7 +140,11 @@ function {{pascalSingular}}FormDialogBody({
         {{/if}}
         {{#each fields}}
         {{#if (eq kind "boolean")}}
+        {{#if required}}
         {{name}}: value.{{name}},
+        {{else}}
+        {{name}}: value.{{name}} === "true" ? true : value.{{name}} === "false" ? false : null,
+        {{/if}}
         {{else if (eq kind "number")}}
         {{#if required}}
         {{name}}: value.{{name}} ?? 0,
@@ -225,6 +229,7 @@ function {{pascalSingular}}FormDialogBody({
         <form.AppField name="{{name}}">
           {(field) => (
             {{#if (eq kind "boolean")}}
+            {{#if required}}
             <field.Control
               id="{{../kebabSingular}}-{{name}}"
               label={t("fields.{{name}}")}
@@ -247,6 +252,21 @@ function {{pascalSingular}}FormDialogBody({
                 </label>
               )}
             </field.Control>
+            {{else}}
+            <field.Select
+              id="{{../kebabSingular}}-{{name}}"
+              label={t("fields.{{name}}")}
+              labelClassName="text-xs"
+              className="text-xs"
+              items={[
+                { value: "true", label: t("yes") },
+                { value: "false", label: t("no") },
+              ]}
+              placeholder={t("choose")}
+              size="sm"
+              value={field.state.value || null}
+            />
+            {{/if}}
             {{else if (eq kind "number")}}
             <field.Number
               id="{{../kebabSingular}}-{{name}}"
@@ -254,7 +274,9 @@ function {{pascalSingular}}FormDialogBody({
               labelClassName="text-xs"
               {{#if required}}required{{/if}}
               controls="stacked"
+              {{#if isInteger}}
               format={INTEGER_NUMBER_FORMAT}
+              {{/if}}
               size="sm"
             />
             {{else if (eq kind "enum")}}
@@ -264,7 +286,11 @@ function {{pascalSingular}}FormDialogBody({
               labelClassName="text-xs"
               {{#if required}}required{{/if}}
               className="text-xs"
-              items={ {{upperSnakeName}}_SELECT_ITEMS }
+              items={[
+                {{#each enumValues}}
+                { value: "{{this}}", label: t("options.{{../name}}.{{this}}") },
+                {{/each}}
+              ]}
               placeholder={t("choose")}
               size="sm"
               value={field.state.value || null}

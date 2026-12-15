@@ -1,8 +1,38 @@
 export default {
+  apiKeyExpiry: "将来の有効期限を指定してください。",
+  apiKeyNotFound: "API キーが見つかりません。",
+  serviceAccountRequired: "サービスアカウントを選択してください。",
+  serviceAccountInteractive: "サービスアカウントで対話型ログインはできません。",
+  noLocalPassword: "このユーザーにはローカルパスワードがありません。",
+  ssoReauthenticationRequired: "連携済みの ID プロバイダーで再認証してください。",
+  ssoProviderUnavailable: "ID プロバイダーを利用できません。",
+  ssoIdentityAlreadyBound: "この外部 ID はすでに連携されています。",
+  ssoIdentityNotBound: "この外部 ID はユーザーに連携されていません。",
+  ssoProvisioningUnavailable: "既定の部門またはロールを利用できません。",
+  ssoFlowInvalid: "このログイン要求は期限切れか、すでに使用されています。",
+  ssoVerificationFailed: "ID プロバイダーがこの要求を検証できませんでした。",
+  ssoLastLoginMethod: "利用可能なログイン方法を少なくとも 1 つ残してください。",
+
   passwordReused: "最近使用したパスワードとは異なるものを指定してください。",
   passwordChangeRequired:
     "{action, select, stopImpersonation {パスワードの変更が必要です。先に代理ログインを終了してください。} other {続行する前にパスワードを変更してください。}}",
   passwordChangedConcurrently: "パスワードが変更されました。もう一度お試しください。",
+  mfaSetupRequired:
+    "{action, select, stopImpersonation {多要素認証の設定が必要です。先に代理ログインを終了してください。} other {続行する前に多要素認証（MFA）を設定してください。}}",
+  mfaDisabledByPolicy: "ポリシーにより多要素認証（MFA）は無効化されています。",
+  mfaChallengeInvalid:
+    "多要素認証チャレンジが無効または期限切れです。もう一度ログインしてください。",
+  mfaCodeInvalid: "認証コードが正しくないか、すでに使用されています。",
+  mfaPasskeyNotFound: "パスキーが見つかりません。",
+  mfaPasskeyInvalid: "パスキーの検証に失敗しました。もう一度お試しください。",
+  mfaRecoveryCodeInvalid: "リカバリーコードが無効または使用済みです。",
+  mfaNotEnrolled: "多要素認証方式が登録されていません。",
+  mfaPolicyRequiresFactor:
+    "セキュリティポリシーにより少なくとも 1 つの MFA 要素が必要です。削除前に別の認証方式を追加してください。",
+  mfaResetSelf:
+    "ユーザー管理から自身の MFA をリセットすることはできません。アカウント設定から管理してください。",
+  mfaTotpNotPending: "検証する前に認証アプリのセットアップをやり直してください。",
+  mfaTotpAlreadyEnabled: "このアカウントでは認証アプリ（TOTP）がすでに有効です。",
 
   recordOutsideDataScope: "対象のレコードはデータ範囲外です。",
   recordDepartmentRequired: "レコードを作成するには部門への所属が必要です。",
