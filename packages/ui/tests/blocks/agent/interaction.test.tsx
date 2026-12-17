@@ -147,3 +147,36 @@ it("supports Enter to submit, Shift+Enter newline, starter suggestions, collapsi
   expect(writeText).toHaveBeenCalledExactlyOnceWith("Done");
   expect(await screen.findByRole("button", { name: "Copied" })).toBeDefined();
 });
+
+it("scrolls the message viewport to the bottom when streaming starts", () => {
+  const { rerender, container } = render(
+    <UiLocaleProvider locale="en-US">
+      <AgentStream streaming={false}>
+        <AgentMessage author="You" user>
+          <AgentStreamText text="First" />
+        </AgentMessage>
+      </AgentStream>
+    </UiLocaleProvider>,
+  );
+  const viewport = container.querySelector<HTMLElement>("[data-slot='message-scroller-viewport']");
+  expect(viewport).not.toBeNull();
+  Object.defineProperty(viewport, "scrollHeight", { configurable: true, value: 900 });
+  Object.defineProperty(viewport, "clientHeight", { configurable: true, value: 300 });
+  const scrollTo = vi.fn();
+  viewport!.scrollTo = scrollTo;
+
+  rerender(
+    <UiLocaleProvider locale="en-US">
+      <AgentStream streaming>
+        <AgentMessage author="You" user>
+          <AgentStreamText text="First" />
+        </AgentMessage>
+        <AgentMessage author="You" user>
+          <AgentStreamText text="Second" />
+        </AgentMessage>
+      </AgentStream>
+    </UiLocaleProvider>,
+  );
+
+  expect(scrollTo).toHaveBeenCalledWith({ top: 600, behavior: "auto" });
+});

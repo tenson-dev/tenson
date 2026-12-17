@@ -92,12 +92,7 @@ export default {
     thinking: "正在思考…",
     thought: "思考过程",
     emptyTitle: "今天想处理什么？",
-    emptyDescription: "可直接发起查询、导出或状态变更；高危操作会在执行前交由你确认。",
-    suggestions: {
-      auditExport: "按部门合规规范查近 7 天已封禁用户并导出 Excel",
-      commonUsers: "带我去看我常看的那个部门的异常用户",
-      handleUser: "查看并处理异常用户状态",
-    },
+    emptyDescription: "可在下方输入问题或指令；敏感操作会在执行前交由你确认。",
     preview: "按部门查看用户",
     department: "部门 {id}",
     title: "AI 副驾驶",

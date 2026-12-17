@@ -94,12 +94,7 @@ export default {
     thought: "Thought process",
     emptyTitle: "What can I help you with?",
     emptyDescription:
-      "Ask questions, export reports, or update user status. Sensitive actions ask for approval first.",
-    suggestions: {
-      auditExport: "Check banned users from the last 7 days by department rules and export Excel",
-      commonUsers: "Take me to the unusual users in my usual department",
-      handleUser: "Review a user account that needs status adjustment",
-    },
+      "Ask a question or give an instruction below. Sensitive actions ask for approval first.",
     preview: "Users by department",
     department: "Department {id}",
     title: "AI copilot",

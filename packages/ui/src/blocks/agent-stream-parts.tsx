@@ -10,7 +10,7 @@ import {
   Wrench01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "../components/alert";
 import { Bubble, BubbleContent } from "../components/bubble";
@@ -37,6 +37,7 @@ import {
   MessageScrollerContent,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  useMessageScroller,
 } from "../components/message-scroller";
 import {
   Trace,
@@ -49,6 +50,20 @@ import {
   TraceTitle,
 } from "../components/trace";
 import { type UiLabelProps, useUiLabels } from "../lib/labels";
+
+function StreamAutoScroll({ streaming }: { streaming: boolean }) {
+  const { scrollToEnd } = useMessageScroller();
+  const wasStreaming = useRef(false);
+
+  useEffect(() => {
+    if (streaming && !wasStreaming.current) {
+      scrollToEnd({ behavior: "auto" });
+    }
+    wasStreaming.current = streaming;
+  }, [streaming, scrollToEnd]);
+
+  return null;
+}
 
 export function AgentStream({
   children,
@@ -65,10 +80,11 @@ export function AgentStream({
   emptyState?: ReactNode;
 } & Pick<UiLabelProps<"messageScroll">, "locale">) {
   return (
-    <MessageScrollerProvider autoScroll={streaming} defaultScrollPosition="end">
+    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+      <StreamAutoScroll streaming={streaming} />
       <MessageScroller className="min-h-0 flex-1">
         <MessageScrollerViewport>
-          <MessageScrollerContent role="presentation" className="gap-4 p-6">
+          <MessageScrollerContent role="presentation" className="gap-4 px-6 pt-5 pb-10">
             {emptyState}
             <div role="log" aria-live="polite" className="flex min-w-0 flex-col gap-5">
               {children}
@@ -154,8 +170,8 @@ export function AgentMessage({
         aria-hidden="true"
         className={
           user
-            ? "mt-0.5 size-7 min-w-7 self-start bg-muted text-muted-foreground"
-            : "mt-0.5 size-7 min-w-7 self-start bg-primary/10 text-primary ring-1 ring-primary/15"
+            ? "mt-0.5 size-7 min-w-7 self-start bg-muted text-muted-foreground group-has-data-[slot=message-footer]/message:translate-y-0"
+            : "mt-0.5 size-7 min-w-7 self-start bg-primary/10 text-primary ring-1 ring-primary/15 group-has-data-[slot=message-footer]/message:translate-y-0"
         }
       >
         <HugeiconsIcon
@@ -308,10 +324,164 @@ export function AgentToolTrace({
   );
 }
 
+const INLINE_TOKEN_RE =
+  /(`[^`\n]+`|\*\*[^*\n]+?\*\*|\*[^*\n]+?\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\))/g;
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let lastIndex = 0;
+  let key = 0;
+  for (const match of text.matchAll(INLINE_TOKEN_RE)) {
+    const index = match.index ?? 0;
+    if (index > lastIndex) {
+      nodes.push(text.slice(lastIndex, index));
+    }
+    const token = match[0];
+    if (token.startsWith("`") && token.endsWith("`")) {
+      nodes.push(
+        <code
+          key={key++}
+          className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em] text-foreground"
+        >
+          {token.slice(1, -1)}
+        </code>,
+      );
+    } else if (token.startsWith("**") && token.endsWith("**")) {
+      nodes.push(
+        <strong key={key++} className="font-semibold text-foreground">
+          {token.slice(2, -2)}
+        </strong>,
+      );
+    } else if (token.startsWith("*") && token.endsWith("*")) {
+      nodes.push(<em key={key++}>{token.slice(1, -1)}</em>);
+    } else if (match[2] && match[3]) {
+      nodes.push(
+        <a
+          key={key++}
+          href={match[3]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-4 hover:text-primary"
+        >
+          {match[2]}
+        </a>,
+      );
+    }
+    lastIndex = index + token.length;
+  }
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
+function renderMarkdownLines(segment: string, keyPrefix: string): ReactNode[] {
+  const blocks: ReactNode[] = [];
+  const lines = segment.split("\n");
+  let index = 0;
+
+  while (index < lines.length) {
+    const line = lines[index] ?? "";
+    if (!line.trim()) {
+      index += 1;
+      continue;
+    }
+
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) {
+      blocks.push(
+        <p key={`${keyPrefix}-h-${index}`} className="font-semibold text-foreground">
+          {renderInlineMarkdown(heading[2]!)}
+        </p>,
+      );
+      index += 1;
+      continue;
+    }
+
+    if (/^\s*[-*]\s+/.test(line)) {
+      const items: ReactNode[] = [];
+      const start = index;
+      while (index < lines.length && /^\s*[-*]\s+/.test(lines[index] ?? "")) {
+        const content = (lines[index] ?? "").replace(/^\s*[-*]\s+/, "");
+        items.push(<li key={`${keyPrefix}-ul-${index}`}>{renderInlineMarkdown(content)}</li>);
+        index += 1;
+      }
+      blocks.push(
+        <ul key={`${keyPrefix}-ul-${start}`} className="list-disc space-y-1 pl-5">
+          {items}
+        </ul>,
+      );
+      continue;
+    }
+
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items: ReactNode[] = [];
+      const start = index;
+      while (index < lines.length && /^\s*\d+\.\s+/.test(lines[index] ?? "")) {
+        const content = (lines[index] ?? "").replace(/^\s*\d+\.\s+/, "");
+        items.push(<li key={`${keyPrefix}-ol-${index}`}>{renderInlineMarkdown(content)}</li>);
+        index += 1;
+      }
+      blocks.push(
+        <ol key={`${keyPrefix}-ol-${start}`} className="list-decimal space-y-1 pl-5">
+          {items}
+        </ol>,
+      );
+      continue;
+    }
+
+    const paragraphLines: string[] = [];
+    const start = index;
+    while (
+      index < lines.length &&
+      (lines[index] ?? "").trim() !== "" &&
+      !/^(#{1,3})\s+/.test(lines[index] ?? "") &&
+      !/^\s*(?:[-*]|\d+\.)\s+/.test(lines[index] ?? "")
+    ) {
+      paragraphLines.push(lines[index] ?? "");
+      index += 1;
+    }
+    blocks.push(
+      <p key={`${keyPrefix}-p-${start}`} className="leading-relaxed">
+        {paragraphLines.map((paragraphLine, lineIdx) => (
+          <span key={lineIdx}>
+            {lineIdx > 0 && <br />}
+            {renderInlineMarkdown(paragraphLine)}
+          </span>
+        ))}
+      </p>,
+    );
+  }
+
+  return blocks;
+}
+
 export function AgentStreamText({ text }: { text: string }) {
-  return (
-    <span className="text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
-      {text}
-    </span>
-  );
+  if (!text) return null;
+  const parts: ReactNode[] = [];
+  const fenceRe = /```[^\n]*\n([\s\S]*?)```/g;
+  let lastIndex = 0;
+  let segmentIndex = 0;
+
+  for (const match of text.matchAll(fenceRe)) {
+    const start = match.index ?? 0;
+    if (start > lastIndex) {
+      parts.push(...renderMarkdownLines(text.slice(lastIndex, start), `s${segmentIndex++}`));
+    }
+    const code = (match[1] ?? "").replace(/\n$/, "");
+    parts.push(
+      <CodeBlock key={`code-${segmentIndex++}`} size="sm">
+        <CodeBlockContent wrap>{code}</CodeBlockContent>
+      </CodeBlock>,
+    );
+    lastIndex = start + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(...renderMarkdownLines(text.slice(lastIndex), `s${segmentIndex++}`));
+  }
+
+  if (parts.length === 0) return null;
+
+  return <div className="space-y-2 text-sm leading-relaxed [overflow-wrap:anywhere]">{parts}</div>;
 }

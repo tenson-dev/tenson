@@ -89,6 +89,35 @@ function bindChat(router: RegisteredRouter) {
       message: function Message({ message, Parts }) {
         const t = useTranslations("shell.copilot");
         const user = message.role === "user";
+        if (!user) {
+          const toolResults = new Map(
+            message.parts
+              .filter((part) => part.type === "tool-result")
+              .map((part) => [part.toolCallId, part]),
+          );
+          const hasVisiblePart = message.parts.some((part) => {
+            if (part.type === "text" || part.type === "thinking") {
+              return part.content.trim().length > 0;
+            }
+            if (part.type === "structured-output") {
+              return preview.safeParse(part.data ?? part.partial).success;
+            }
+            if (part.type === "tool-call") {
+              if (part.name === "exportBannedUsers") {
+                return exportCardSchema.safeParse(part.resultMetadata).success;
+              }
+              if (part.name === "openUsers") {
+                return preview.safeParse(part.input ?? parsePartialJSON(part.arguments)).success;
+              }
+              if (part.name === "updateUserStatus") {
+                const result = toolResults.get(part.id);
+                return Boolean(result && result.state !== "streaming");
+              }
+            }
+            return false;
+          });
+          if (!hasVisiblePart) return null;
+        }
         const replyText =
           message.role === "assistant"
             ? message.parts
@@ -199,16 +228,7 @@ function Conversation({ threads }: { threads: AgentThread[] }) {
         }
         emptyState={
           showEmpty ? (
-            <AgentEmptyState
-              title={t("emptyTitle")}
-              description={t("emptyDescription")}
-              suggestions={[
-                t("suggestions.auditExport"),
-                t("suggestions.commonUsers"),
-                t("suggestions.handleUser"),
-              ]}
-              onSelectSuggestion={(prompt) => void chat.sendMessage(prompt)}
-            />
+            <AgentEmptyState title={t("emptyTitle")} description={t("emptyDescription")} />
           ) : undefined
         }
       >

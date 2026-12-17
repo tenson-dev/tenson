@@ -543,8 +543,9 @@ it("restores Copilot after hydration and joins an active run without resending t
   expect(calls.some((request) => request.method === "POST")).toBe(false);
 });
 
-it("sends a starter suggestion on an empty thread and switches between recent threads", async () => {
+it("switches between recent threads and starts a blank conversation without hardcoded suggestions", async () => {
   const adapter = fakeText();
+  const prompt = "Count my conversations";
   adapter.setResponses([{ text: "Starter reply" }]);
   const path = location.origin + "/api/agents/copilot/chat";
   const loadedThreads: string[] = [];
@@ -583,7 +584,7 @@ it("sends a starter suggestion on an empty thread and switches between recent th
         chat({
           adapter,
           threadId: "t1",
-          messages: [{ role: "user", content: labels.suggestions.auditExport }],
+          messages: [{ role: "user", content: prompt }],
         }),
       );
     }),
@@ -603,14 +604,73 @@ it("sends a starter suggestion on an empty thread and switches between recent th
   fireEvent.click(screen.getByRole("button", { name: labels.thought }));
   expect(screen.getByText("Looked up history")).toBeDefined();
 
-  // Start a new thread, see empty starter suggestions, and click one to send.
+  // Start a new thread, verify empty state has only title/description + input without preset prompt chips.
   fireEvent.click(screen.getByRole("button", { name: labels.newChat }));
   expect(await screen.findByText(labels.emptyTitle)).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: labels.suggestions.auditExport }));
+  expect(screen.getByText(labels.emptyDescription)).toBeDefined();
+  const empty = screen.getByText(labels.emptyTitle).closest("[data-slot='empty']");
+  expect(empty).not.toBeNull();
+  expect(within(empty as HTMLElement).queryAllByRole("button")).toHaveLength(0);
+  fireEvent.change(screen.getByRole("textbox", { name: labels.message }), {
+    target: { value: prompt },
+  });
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
   expect(await screen.findByText("Starter reply")).toBeDefined();
   expect(sentBody).toMatchObject({
-    messages: expect.arrayContaining([
-      expect.objectContaining({ role: "user", content: labels.suggestions.auditExport }),
-    ]),
+    messages: expect.arrayContaining([expect.objectContaining({ role: "user", content: prompt })]),
   });
+});
+
+it("omits empty or internal tool-only assistant turns and renders Markdown bold text", async () => {
+  const path = location.origin + "/api/agents/copilot/chat";
+  server.use(
+    api.get("/api/agents/{agentId}/threads", ({ response }) =>
+      response(200).json([
+        { id: "t-tools", title: "Audit run", updatedAt: new Date().toISOString() },
+      ]),
+    ),
+    api.untyped.get(path, () =>
+      Response.json({
+        messages: [
+          { role: "user", id: "u1", parts: [{ type: "text", content: "Check bans" }] },
+          {
+            role: "assistant",
+            id: "a-skill",
+            parts: [
+              {
+                type: "tool-call",
+                id: "tc1",
+                name: "loadSkill",
+                arguments: '{"name":"dept-audit-export"}',
+                state: "input-complete",
+              },
+              { type: "tool-result", toolCallId: "tc1", content: "{}", state: "complete" },
+            ],
+          },
+          {
+            role: "assistant",
+            id: "a-empty",
+            parts: [],
+          },
+          {
+            role: "assistant",
+            id: "a-final",
+            parts: [{ type: "text", content: "Total banned: **0 users**." }],
+          },
+        ],
+        activeRun: null,
+        interrupts: null,
+      }),
+    ),
+  );
+
+  show(true);
+  fireEvent.click(screen.getByRole("button"));
+  fireEvent.click(await screen.findByText(labels.open));
+
+  const log = await screen.findByRole("log");
+  expect(await within(log).findByText("0 users")).toBeDefined();
+  expect(within(log).getByText("0 users").tagName).toBe("STRONG");
+  // Only the final visible assistant turn should render the assistant header.
+  expect(within(log).getAllByText(labels.title)).toHaveLength(1);
 });

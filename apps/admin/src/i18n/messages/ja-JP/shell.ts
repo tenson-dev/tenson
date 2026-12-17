@@ -96,12 +96,7 @@ export default {
     thought: "思考プロセス",
     emptyTitle: "どのようなお手伝いができますか？",
     emptyDescription:
-      "データの照会やレポート出力、状態変更を依頼できます。重要な操作は実行前に確認を求めます。",
-    suggestions: {
-      auditExport: "部署ルールに沿って過去 7 日間の停止ユーザーを確認し Excel 出力する",
-      commonUsers: "よく確認する部署の停止中ユーザー一覧を開く",
-      handleUser: "利用状況の見直しが必要なユーザーを確認する",
-    },
+      "下の入力欄から質問や指示を送信できます。重要な操作は実行前に確認を求めます。",
     preview: "部署別にユーザーを表示",
     department: "部署 {id}",
     title: "AI アシスタント",

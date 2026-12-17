@@ -79,4 +79,25 @@ it("renders empty state suggestions, collapsible reasoning, tool trace, and copy
   expect(html).toContain("Lookup users");
   expect(html).toContain('data-status="running"');
   expect(html).toContain('aria-label="Copy"');
+  expect(html).toContain("group-has-data-[slot=message-footer]/message:translate-y-0");
+});
+
+it("renders Markdown formatting in AgentStreamText without interpreting raw HTML", () => {
+  const html = renderToStaticMarkup(
+    <UiLocaleProvider locale="en-US">
+      <AgentStreamText
+        text={
+          "Total: **0 users** in `HQ`.\n\n- Check **audit** logs\n- Escape <b>raw</b>\n\n```sql\nSELECT 1;\n```"
+        }
+      />
+    </UiLocaleProvider>,
+  );
+  expect(html).toContain("<strong");
+  expect(html).toContain("0 users");
+  expect(html).toContain("<code");
+  expect(html).toContain("HQ");
+  expect(html).toContain("<ul");
+  expect(html).toContain("SELECT 1;");
+  expect(html).toContain("&lt;b&gt;raw&lt;/b&gt;");
+  expect(html).not.toContain("<b>raw</b>");
 });
