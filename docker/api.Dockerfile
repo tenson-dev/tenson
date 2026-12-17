@@ -22,6 +22,7 @@ ARG SENTRY_RELEASE=""
 RUN pnpm --filter @workspace/shared build \
   && pnpm --filter @workspace/db build \
   && pnpm --filter @workspace/metering build \
+  && pnpm --filter @workspace/agent build \
   && pnpm --filter api build \
   && if [ -n "$SENTRY_RELEASE" ]; then pnpm exec sentry-cli sourcemaps inject apps/api/dist; fi
 
@@ -46,6 +47,9 @@ COPY --from=prod-deps --chown=appuser:nodejs /app/pnpm-workspace.yaml ./pnpm-wor
 COPY --from=prod-deps --chown=appuser:nodejs /app/node_modules ./node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/packages/shared/node_modules ./packages/shared/node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/packages/db/node_modules ./packages/db/node_modules
+COPY --from=prod-deps --chown=appuser:nodejs /app/packages/agent/node_modules ./packages/agent/node_modules
+COPY --from=builder --chown=appuser:nodejs /app/packages/agent/package.json ./packages/agent/package.json
+COPY --from=builder --chown=appuser:nodejs /app/packages/agent/dist ./packages/agent/dist
 COPY --from=prod-deps --chown=appuser:nodejs /app/packages/metering/node_modules ./packages/metering/node_modules
 COPY --from=builder --chown=appuser:nodejs /app/packages/metering/package.json ./packages/metering/package.json
 COPY --from=builder --chown=appuser:nodejs /app/packages/metering/dist ./packages/metering/dist

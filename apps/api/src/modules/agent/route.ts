@@ -1,0 +1,119 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import {
+  createChatPersistence,
+  threadOwner,
+  threadLocks,
+  ThreadBusyError,
+} from "@workspace/agent/server";
+import { schema } from "@workspace/db";
+import { PERMISSIONS } from "@workspace/shared";
+import { and, desc, eq } from "drizzle-orm";
+import type { Context } from "hono";
+
+import { DomainError } from "../../lib/errors";
+import {
+  type AppBindings,
+  createOpenAPIApp,
+  errorResponses,
+  jsonResponse,
+  requiredJsonBody,
+} from "../../lib/openapi";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import type { ApiRuntime } from "../../lib/runtime";
+import { requireAuthzContext } from "../../middlewares/auth";
+
+export const agentId = "copilot";
+export const chatPolicy = { permission: PERMISSIONS.SYSTEM_AGENT_CHAT, blockImpersonation: true };
+const tags = ["Agents"];
+const params = z.object({ agentId: z.literal(agentId) });
+const threadParams = params.extend({ threadId: z.string().min(1).max(128) });
+const title = z.string().trim().min(1).max(128);
+const thread = z
+  .object({ id: z.string(), title: z.string(), updatedAt: z.iso.datetime() })
+  .openapi("AgentThread");
+const errors = errorResponses(400, 401, 403, 404, 409, 429);
+const list = createRoute({
+  method: "get",
+  path: "/api/agents/{agentId}/threads",
+  tags,
+  summary: "List my recent conversations",
+  request: { params },
+  responses: { 200: jsonResponse("Conversations", z.array(thread)), ...errors },
+});
+const rename = createRoute({
+  method: "patch",
+  path: "/api/agents/{agentId}/threads/{threadId}",
+  tags,
+  summary: "Rename my conversation",
+  request: { params: threadParams, body: requiredJsonBody(z.strictObject({ title })) },
+  responses: { 200: jsonResponse("Conversation", thread), ...errors },
+});
+const remove = createRoute({
+  method: "delete",
+  path: "/api/agents/{agentId}/threads/{threadId}",
+  tags,
+  summary: "Delete my conversation",
+  request: { params: threadParams },
+  responses: { 200: jsonResponse("Deleted", z.object({ deleted: z.literal(true) })), ...errors },
+});
+export const agentRouteContracts = [list, rename, remove];
+
+function owner(c: Context<AppBindings>) {
+  const { userId, deptId } = requireAuthzContext(c);
+  return { agentId, userId, deptId, apiKeyId: c.get("apiKeyId") };
+}
+const threads = schema.agentThreads;
+const fields = { id: threads.id, title: threads.title, updatedAt: threads.updatedAt };
+function dto(row: Pick<typeof threads.$inferSelect, keyof typeof fields>) {
+  return { ...row, updatedAt: row.updatedAt.toISOString() };
+}
+export function createAgentRoute(runtime: ApiRuntime) {
+  const router = createOpenAPIApp();
+  const { db, redis } = runtime;
+  const prefix = REDIS_KEY_PREFIXES.agent;
+  router.openapi({ ...list, middleware: runtime.protect(chatPolicy) }, async (c) => {
+    const rows = await db
+      .select(fields)
+      .from(threads)
+      .where(threadOwner(owner(c)))
+      .orderBy(desc(threads.updatedAt))
+      .limit(100);
+    return c.json(rows.map(dto), 200);
+  });
+  router.openapi(
+    { ...rename, middleware: runtime.protect({ ...chatPolicy, audit: "me:agent:rename" }) },
+    async (c) => {
+      const [row] = await db
+        .update(threads)
+        .set({ title: c.req.valid("json").title, updatedAt: new Date() })
+        .where(and(threadOwner(owner(c)), eq(threads.id, c.req.valid("param").threadId)))
+        .returning(fields);
+      if (!row) throw DomainError.notFound("errors.notFound");
+      return c.json(dto(row), 200);
+    },
+  );
+  router.openapi(
+    { ...remove, middleware: runtime.protect({ ...chatPolicy, audit: "me:agent:delete" }) },
+    async (c) => {
+      const id = c.req.valid("param").threadId;
+      const store = createChatPersistence({
+        db,
+        redis,
+        prefix,
+        owner: owner(c),
+        storage: runtime.objectStorage,
+      });
+      try {
+        const deleted = await threadLocks(redis, prefix, c.req.raw.signal).withLock(id, () =>
+          store.deleteThread(id),
+        );
+        if (!deleted) throw DomainError.notFound("errors.notFound");
+      } catch (error) {
+        if (error instanceof ThreadBusyError) throw DomainError.conflict("errors.conflict");
+        throw error;
+      }
+      return c.json({ deleted: true as const }, 200);
+    },
+  );
+  return router;
+}

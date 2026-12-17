@@ -1,0 +1,102 @@
+import {
+  bigint,
+  bigserial,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+} from "drizzle-orm/pg-core";
+
+import { sysUsers } from "./auth";
+import { sysDepartments } from "./departments";
+
+export const agentThreads = pgTable(
+  "agent_threads",
+  {
+    id: text("id").primaryKey(),
+    agentId: text("agent_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id),
+    deptId: bigint("dept_id", { mode: "number" }).references(() => sysDepartments.id, {
+      onDelete: "set null",
+    }),
+    apiKeyId: text("api_key_id"),
+    title: text("title").notNull().default(""),
+    runtimeMode: text("runtime_mode").notNull().default("chat"),
+    status: text("status").notNull().default("active"),
+    activities: jsonb("activities").notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("agent_threads_owner_idx").on(t.userId, t.agentId, t.apiKeyId, t.updatedAt)],
+);
+
+function threadReference() {
+  return text("thread_id").references(() => agentThreads.id, { onDelete: "cascade" });
+}
+
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    runId: text("run_id").primaryKey(),
+    threadId: threadReference().notNull(),
+    parentRunId: text("parent_run_id"),
+    status: text("status").notNull(),
+    traceId: text("trace_id"),
+    startedAt: bigint("started_at", { mode: "number" }).notNull(),
+    finishedAt: bigint("finished_at", { mode: "number" }),
+    details: jsonb("details").notNull().default({}),
+  },
+  (t) => [
+    index("agent_runs_thread_idx").on(t.threadId, t.startedAt),
+    index("agent_runs_parent_idx").on(t.parentRunId),
+  ],
+);
+
+// Full transcript snapshots and namespaced middleware checkpoints share the same replace semantics.
+export const agentMessages = pgTable(
+  "agent_messages",
+  {
+    id: bigserial("id", { mode: "bigint" }).primaryKey(),
+    threadId: threadReference(),
+    namespace: text("namespace").notNull(),
+    key: text("key").notNull(),
+    revision: text("revision").notNull(),
+    value: jsonb("value"),
+    blobs: jsonb("blobs").$type<Record<string, string>>().notNull().default({}),
+  },
+  (t) => [unique().on(t.namespace, t.key), index("agent_messages_thread_idx").on(t.threadId)],
+);
+
+export const agentInterrupts = pgTable(
+  "agent_interrupts",
+  {
+    interruptId: text("interrupt_id").primaryKey(),
+    threadId: threadReference().notNull(),
+    runId: text("run_id").notNull(),
+    status: text("status", { enum: ["pending", "resolved", "cancelled"] })
+      .notNull()
+      .default("pending"),
+    requestedAt: bigint("requested_at", { mode: "number" }).notNull(),
+    resolvedAt: bigint("resolved_at", { mode: "number" }),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    response: jsonb("response"),
+    kind: text("kind"),
+    toolCallId: text("tool_call_id"),
+    toolName: text("tool_name"),
+    originalArgs: jsonb("original_args"),
+    editedArgs: jsonb("edited_args"),
+    decision: text("decision"),
+    decisionReason: text("decision_reason"),
+    approverId: text("approver_id").references(() => sysUsers.id),
+    idempotencyKey: text("idempotency_key").unique(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("agent_interrupts_thread_idx").on(t.threadId, t.requestedAt),
+    index("agent_interrupts_run_idx").on(t.runId, t.requestedAt),
+  ],
+);

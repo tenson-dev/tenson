@@ -66,6 +66,7 @@
     "@scalar/hono-api-reference": "^0.12.30",
     "@sentry/node": "^11.24.0",
     "@simplewebauthn/server": "^14.2.0",
+    "@workspace/agent": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/metering": "workspace:*",
     "@workspace/shared": "workspace:*",

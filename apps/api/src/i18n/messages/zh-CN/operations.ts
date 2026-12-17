@@ -1,6 +1,7 @@
 export default {
   attachmentExample: { name: "附件示例", body: "正文", supplements: "补充材料" },
   cacheNamespaces: {
+    agent: { label: "对话", description: "受保护的对话锁和生成中的回复。" },
     metering: { label: "用量配额", description: "受保护的用量计数与请求时间窗口。" },
     authz: {
       label: "权限快照",

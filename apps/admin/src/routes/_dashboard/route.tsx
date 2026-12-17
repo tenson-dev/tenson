@@ -464,6 +464,8 @@ function DashboardShell() {
 
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 <CommandMenu
+                  key={session.sessionId}
+                  copilotSessionId={session.impersonatedBy ? undefined : session.sessionId}
                   menuTree={menuTree}
                   onSignOut={handleSignOut}
                   signingOut={signOutAction.pending}

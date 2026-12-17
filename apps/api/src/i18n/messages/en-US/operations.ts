@@ -5,6 +5,10 @@ export default {
     supplements: "Supporting materials",
   },
   cacheNamespaces: {
+    agent: {
+      label: "Conversations",
+      description: "Protected conversation locks and active responses.",
+    },
     metering: {
       label: "Usage quotas",
       description: "Protected usage counters and request windows.",

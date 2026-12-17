@@ -29,6 +29,7 @@ ENV VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE
 ENV VITE_SENTRY_TRACES_SAMPLE_RATE=$VITE_SENTRY_TRACES_SAMPLE_RATE
 
 RUN pnpm --filter @workspace/shared build \
+  && pnpm --filter @workspace/agent build \
   && pnpm --filter admin build
 
 FROM base AS prod-deps

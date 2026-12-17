@@ -28,6 +28,16 @@
 		respond 404
 	}
 
+	handle /api/agents/*/chat* {
+		reverse_proxy api:3001 {
+			import edge_client_ip
+			flush_interval -1
+			transport http {
+				read_timeout 300s
+			}
+		}
+	}
+
 	handle /api/events/stream* {
 		reverse_proxy api:3001 {
 			import edge_client_ip

@@ -50,6 +50,7 @@ const SYSTEM_PERMISSIONS = {
   SYSTEM_FILE_DOWNLOAD: "system:file:download",
   SYSTEM_FILE_DELETE: "system:file:delete",
 
+  SYSTEM_AGENT_CHAT: "system:agent:chat",
   SYSTEM_METERING_LIST: "system:metering:list",
   SYSTEM_METERING_CREATE: "system:metering:create",
   SYSTEM_METERING_UPDATE: "system:metering:update",
@@ -395,6 +396,14 @@ export const systemPermissionModule = definePermissionModule({
       routeKey: null,
       icon: null,
       sortOrder: 85,
+    },
+    {
+      code: SYSTEM_PERMISSIONS.SYSTEM_AGENT_CHAT,
+      parentCode: SYSTEM_PERMISSIONS.SYSTEM,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 110,
     },
     {
       code: SYSTEM_PERMISSIONS.SYSTEM_METERING_LIST,

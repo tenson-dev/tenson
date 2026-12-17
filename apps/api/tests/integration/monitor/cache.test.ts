@@ -152,6 +152,7 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
       "bull",
       "jobLock",
       "metering",
+      "agent",
       "ssoState",
       "sseReplay",
       "serverNodes",

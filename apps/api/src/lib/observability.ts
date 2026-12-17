@@ -355,7 +355,7 @@ export function createLogger(options: CreateLoggerOptions = {}): Logger {
     base: { service: serviceName },
     timestamp: pino.stdTimeFunctions.isoTime,
     redact: {
-      paths: [...PINO_REDACT_PATHS],
+      paths: [...PINO_REDACT_PATHS, "AI_API_KEY", "*.AI_API_KEY", "*.*.AI_API_KEY"],
       censor: REDACTED_VALUE,
     },
     mixin() {

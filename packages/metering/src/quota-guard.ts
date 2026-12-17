@@ -14,6 +14,8 @@ export interface Quota {
   limit: number;
   // Capacity persists until release. A locked durable balance can reconcile Redis before an adjustment.
   capacity?: { used?: bigint };
+  /** For measured monthly usage, check headroom on admission and debit the reported quantity later. */
+  measured?: "admission" | "settlement";
 }
 
 type Amount = Pick<Usage, "quantity" | "costMicroUsd">;
@@ -43,7 +45,7 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     const now = Date.now();
     const date = new Date(release ? (usage.budgetAt ?? now) : now);
     const nextMonth = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
-    const rules = quotas.map(({ id, period, limit = 0, capacity }) => {
+    const rules = quotas.map(({ id, period, limit = 0, capacity, measured }) => {
       const duration = period === "minute" ? 60_000 : period === "day" ? 86_400_000 : 0;
       const key = duration
         ? `${id}:${period}`
@@ -53,6 +55,7 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
       return {
         capacity,
         duration,
+        measured,
         key,
         limit,
         period,
@@ -79,7 +82,7 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     // for denials, without committing any of the candidate debits.
     const stillCurrent = async () => (await client.multi().ping().exec()) !== null;
     let retryAfter = 0;
-    for (const { duration, log, points, period, used, limit, capacity } of reads) {
+    for (const { duration, log, points, period, used, limit, capacity, measured } of reads) {
       if (!Number.isSafeInteger(used) || used < 0) {
         if (!(await stillCurrent())) return null;
         throw new Error("Invalid quota counter");
@@ -107,7 +110,17 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
         // A late settlement must never credit a different UTC month.
         if (release && !capacity && now >= nextMonth) continue;
         const amount = period === "monthCost" ? (usage.costMicroUsd ?? 0n) : usage.quantity;
+        // A provider reports usage only after generation. Saturate the counter even
+        // when that final bill crosses the limit; the ledger keeps the exact amount.
         const total = BigInt(used) + (release ? -amount : amount);
+        if (!release && measured === "admission") {
+          if (used >= limit) return (await stillCurrent()) ? { status: 402 } : null;
+          continue;
+        }
+        if (!release && measured === "settlement" && total > BigInt(limit)) {
+          tx.set(points, String(limit), "PX", nextMonth - now);
+          continue;
+        }
         if (!release && total > BigInt(limit)) {
           return (await stillCurrent()) ? { status: 402 } : null;
         }

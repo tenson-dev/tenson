@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 
 import { createOpenApiDocument } from "../app-routes";
 
-const document = createOpenApiDocument();
+const document = createOpenApiDocument({ includeAgents: true });
 const outputPath = resolve(import.meta.dirname, "../../dist/openapi.json");
 
 await mkdir(dirname(outputPath), { recursive: true });
