@@ -1,0 +1,15 @@
+# 08: 生产部署加固、优雅停机排空、Playwright E2E 全闭环与开发期 Intent DX
+
+**What to build:** 完成生产级交付、端到端回归门禁与开发者体验收口：确保生产反代、Docker 多阶段镜像与优雅停机排空完整支持计量与流式 Agent，通过零 Token 桩模式下的 Playwright 同源 E2E 覆盖核心闭环与开关关闭门禁，配置 TanStack Intent 与开发期框架技能指南并同步文档站，达成全仓发布门禁 100% 绿灯。
+
+**Blocked by:** 04: 权限原生 Skills、Subagents 与场景 A（Data Scope 查数 + 异步 Export Job 卡片）, 05: 通用表单中断、高危写操作 HITL 审批、Audit Log 溯源与场景 B, 06: 跨会话持久化记忆、上下文压缩、非对话结构化活动与场景 C, 07: 双轨运行时评测器、人工赞/踩反馈与外挂观测胶水（Phoenix / Langfuse）
+
+**Status:** ready-for-agent
+
+- [ ] 更新生产 Caddy 配置，为 `/api/agents/*/chat*`（覆盖 `POST` 对话与 `GET` 断点续流）配置 `flush_interval -1` 与 `read_timeout 300s`；核验本地 Vite 同源代理流式无缓冲积压
+- [ ] 更新 API 与 Admin 多阶段 Dockerfile、环境变量示例（`.env.example`、`.env.production.example`）与 `turbo.json`，将 `@workspace/metering`、`@workspace/agent` 构建产物与 `packages/agent/skills/` 运行时 SOP 完整打包进非 root 生产镜像，并验证 `pnpm prod:config` 与镜像非 root/入口检查通过
+- [ ] 将在途流式对话连接与新增计量/审计/评测 BullMQ 队列纳入既有 `createBackgroundRuntime` 优雅停机排空窗口（受 `SHUTDOWN_DRAIN_DELAY_MS` 与 `SHUTDOWN_TIMEOUT_MS` 管控），收到 `SIGTERM` 时平稳收尾
+- [ ] 在根目录 `e2e/` 新增 Playwright 同源 E2E 回归（挂载 `fakeText()` 零 Token 桩）：跑通“加载 Skill 查数导出 → 刷新页面验证 `GET /chat` 自动恢复 → 通用中断与 HITL 审批批准续跑 → **Audit Log** 页核验 `actor_type = 'agent'` 记录”完整闭环，并验证 `AI_ENABLED=false` 时入口隐藏且既有回归零受影响
+- [ ] 在 `apps/admin` 生产构建测试中增加产物守卫，验证零泄漏 `@workspace/agent/server`、`@workspace/metering`、`ioredis`、模型密钥或 DevTools 代码
+- [ ] 配置 TanStack Intent 加载官方 `@tanstack/ai*` 开发期指南，在既有的受保护 `.agents/skills/` 中补充本框架 `defineAgentTool` 与计量接入规范，并同步更新 `apps/web` 文档站与 `README`
+- [ ] 全仓运行 `pnpm check`、`pnpm openapi:check`、`pnpm build`、`pnpm test:build`、`pnpm test`、`pnpm --filter web build` 与 `pnpm test:e2e` 全部绿灯
