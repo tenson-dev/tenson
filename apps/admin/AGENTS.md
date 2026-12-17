@@ -40,5 +40,6 @@
 
 ## 完成标准
 
-- 运行 `pnpm --filter admin test` 验证组件、术语和服务器行为。
-- 验证生产包时，先执行 `pnpm build --filter=admin`，再执行 `pnpm --filter admin test:build`。
+- **局部 UI / 单组件改动**：仅运行关联测试文件（`pnpm --filter admin test <path>`）与 `pnpm --filter admin typecheck`（纯样式/尺寸微调可仅做改动文件 lint 与 typecheck），不跑全量单测。
+- **共享抽象、路由/权限逻辑改动或提交前验证**：运行 `pnpm --filter admin test` 验证组件、术语和服务器行为。
+- **生产包验证（按需）**：先执行 `pnpm build --filter=admin`，再执行 `pnpm --filter admin test:build`。

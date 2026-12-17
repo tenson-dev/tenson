@@ -37,4 +37,5 @@
 
 ## 完成标准
 
-运行 `pnpm --filter @workspace/ui test` 验证公开组件行为。
+- **单组件 / 局部样式与交互改动**：仅运行对应组件测试（`pnpm --filter @workspace/ui test <path>`）与 `pnpm --filter @workspace/ui typecheck`（纯样式微调可仅做改动文件 lint 与 typecheck）。
+- **基础原语/公共样式改动或提交前验证**：运行 `pnpm --filter @workspace/ui test` 验证公开组件行为。

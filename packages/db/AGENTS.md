@@ -22,4 +22,5 @@
 
 ## 完成标准
 
-修改 `src/schema/*` 后执行 `pnpm db:generate`，用 `pnpm --filter @workspace/db test` 验证迁移和数据层行为。
+- **纯工具/计算逻辑改动**：运行对应单测（`pnpm --filter @workspace/db test:unit <path>`）与 `pnpm --filter @workspace/db typecheck`，无需启动 Docker 跑全量集成测试。
+- **修改 `src/schema/*`、迁移脚本或提交前验证**：执行 `pnpm db:generate`，并用 `pnpm --filter @workspace/db test` 验证迁移和数据层行为。

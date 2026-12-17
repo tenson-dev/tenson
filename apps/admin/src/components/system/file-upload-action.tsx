@@ -39,8 +39,8 @@ export function FileUploadAction() {
           });
         }}
       >
-        <DialogTrigger render={<Button type="button" />}>
-          <HugeiconsIcon icon={CloudUploadIcon} aria-hidden="true" />
+        <DialogTrigger render={<Button size="sm" type="button" />}>
+          <HugeiconsIcon icon={CloudUploadIcon} className="size-3.5" aria-hidden="true" />
           {t("upload")}
         </DialogTrigger>
         <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-xl">

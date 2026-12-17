@@ -7,7 +7,10 @@
 - **OpenAPI 契约** 修改路由或 Schema 后运行 `pnpm openapi:check`，该命令会先同步生成客户端再检查差异。
 - **类型来源** 同一契约优先复用已有类型。Zod 按解析前后选 `z.input` 和 `z.output`，Drizzle 按读写选 `$inferSelect` 和 `$inferInsert`，Admin 使用生成客户端。用 `Pick`、`Omit` 和交叉类型表达差异。结构相同时先核对业务含义。
 - **国际化** 同步维护 `zh-CN`、`en-US`、`ja-JP`，遵循 ADR-0008 至 ADR-0010。
-- **完成门禁** 运行 `pnpm check` 和受影响工作区的测试。单独验证架构规则用 `pnpm architecture:check`。
+- **分级验证与完成门禁** 按改动范围选择最小必要验证，严禁对小改动盲目跑全量测试或整仓 `pnpm check`：
+  - **局部微调**（样式/尺寸、单组件 props、纯文案或注释，不涉及逻辑、契约、路由或跨模块依赖）：仅对改动文件执行 `pnpm exec oxfmt --check <files>`、`pnpm exec oxlint <files>`、受影响包的 `typecheck` 及直接关联的单个测试文件（无直接单测可跳过测试）。
+  - **逻辑修改 / 模块级变更**：运行受影响模块的定点测试，并按实际触达面补跑单项检查（改词条跑 `pnpm i18n:check`，改路由/Schema 跑 `pnpm openapi:check`，改边界规则跑 `pnpm architecture:check`）。
+  - **提交前 / PR 合并前 / 大范围重构 / 用户明确要求全量验证**：再运行完整 `pnpm check` 与受影响工作区全量测试。
 - **避免过度防御性编程** 仅在信任边界（外部输入、跨服务/存储响应、权限校验）做必要校验，不在内部已强类型约束路径堆砌冗余判空与重复兜底分支。
 - **保护本地技能与工具目录** 执行仓库卫生、清理或发布检查时，严禁删除 `.agents/skills/`、`.claude/skills/` 与 `skills-lock.json`。
 - **评审与全栈核查收敛** 交叉评审仅针对受影响模块做定点验证；凡涉及 `apps/admin/src/routes/` 或页面组件的全栈改动，即使后端为主也必须对照 `apps/admin/AGENTS.md` 与 `packages/ui/AGENTS.md` 核查 UI 控件、表格工具栏与无障碍绑定。

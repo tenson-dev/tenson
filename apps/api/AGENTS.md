@@ -43,4 +43,5 @@
 
 ## 完成标准
 
-运行 `pnpm --filter api test` 验证普通、架构和集成测试。事务提交、审计和缓存失效的先后顺序由集成测试验证。
+- **局部逻辑 / 单模块改动**：优先运行对应测试文件（`pnpm --filter api test:unit <path>`；仅在涉及事务提交、持久化、审计或缓存失效时跑对应 `pnpm --filter api test:integration <path>`）与 `pnpm --filter api typecheck`，不默认触发全量集成测试。
+- **跨模块改动、权限/事务基础层调整或提交前验证**：运行 `pnpm --filter api test` 验证普通、架构和集成测试。事务提交、审计和缓存失效的先后顺序由集成测试验证。
