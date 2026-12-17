@@ -280,9 +280,11 @@ services:
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
       AI_SKILLS_SOURCE: ${AI_SKILLS_SOURCE:-both}
+      AI_PROVIDER_API: ${AI_PROVIDER_API:-responses}
       AI_PROVIDER_BASE_URL: ${AI_PROVIDER_BASE_URL:-https://api.openai.com/v1}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_DEFAULT_MODEL: ${AI_DEFAULT_MODEL:-gpt-4o-mini}
+      AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-}
     healthcheck:
       test:
         [

@@ -98,6 +98,8 @@ export async function startApiProcess(
                 baseURL: env.AI_PROVIDER_BASE_URL,
                 apiKey: env.AI_API_KEY,
                 model: env.AI_DEFAULT_MODEL,
+                api: env.AI_PROVIDER_API,
+                reasoningEffort: env.AI_REASONING_EFFORT,
               }),
           skills: env.AI_SKILLS_SOURCE,
           sampleRate: env.AI_EVAL_SAMPLE_RATE,

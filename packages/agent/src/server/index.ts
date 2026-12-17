@@ -10,7 +10,7 @@ export {
 } from "./observability/score-bridge";
 export { defineFormInterrupt } from "../interrupts";
 export type { AgentAuditEvent } from "./approval";
-export { openaiCompatibleText } from "@tanstack/ai-openai/compatible";
+export { openaiCompatibleText, type CompatibleApi } from "@tanstack/ai-openai/compatible";
 export { defineAgent, type AnyTextAdapter } from "@tanstack/ai";
 export {
   createSkillSource,

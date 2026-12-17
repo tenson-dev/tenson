@@ -538,11 +538,19 @@ export const envSchema = z
       z.coerce.number().min(0).max(1).default(0.1),
     ),
     AI_SKILLS_SOURCE: z.enum(["code", "db", "both"]).default("both"),
+    AI_PROVIDER_API: z.preprocess(
+      emptyStringToUndefined,
+      z.enum(["responses", "chat-completions"]).default("responses"),
+    ),
     AI_PROVIDER_BASE_URL: z.preprocess(
       emptyStringToUndefined,
       httpUrlSchema.default("https://api.openai.com/v1"),
     ),
     AI_DEFAULT_MODEL: z.string().trim().default("gpt-4o-mini"),
+    AI_REASONING_EFFORT: z.preprocess(
+      emptyStringToUndefined,
+      z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
+    ),
     AI_API_KEY: z.string().trim().default(""),
     OIDC_PROVIDERS: z
       .string()
@@ -617,6 +625,8 @@ export type ApiEnv = z.infer<typeof envSchema> & {
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly storage: ObjectStorageConfig;
 };
+
+export type AiReasoningEffort = NonNullable<ApiEnv["AI_REASONING_EFFORT"]>;
 
 type DbPoolEnv = Pick<ApiEnv, keyof typeof databaseEnvFields>;
 

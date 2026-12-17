@@ -30,6 +30,58 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parseSeedEnv(input)).not.toHaveProperty("AI_API_KEY");
   });
 
+  it("parses AI_PROVIDER_API and AI_REASONING_EFFORT only for the API profile", () => {
+    const defaults = parseApiEnv(BASE_API_ENV);
+    expect(defaults.AI_PROVIDER_API).toBe("responses");
+    expect(defaults.AI_REASONING_EFFORT).toBeUndefined();
+
+    const blank = parseApiEnv({
+      ...BASE_API_ENV,
+      AI_PROVIDER_API: "   ",
+      AI_REASONING_EFFORT: "",
+    });
+    expect(blank.AI_PROVIDER_API).toBe("responses");
+    expect(blank.AI_REASONING_EFFORT).toBeUndefined();
+
+    const chatCompletions = parseApiEnv({
+      ...BASE_API_ENV,
+      AI_PROVIDER_API: "chat-completions",
+      AI_REASONING_EFFORT: "none",
+    });
+    expect(chatCompletions.AI_PROVIDER_API).toBe("chat-completions");
+    expect(chatCompletions.AI_REASONING_EFFORT).toBe("none");
+
+    for (const effort of ["high", "max"] as const) {
+      expect(
+        parseApiEnv({
+          ...BASE_API_ENV,
+          AI_PROVIDER_API: "responses",
+          AI_REASONING_EFFORT: effort,
+        }),
+      ).toMatchObject({
+        AI_PROVIDER_API: "responses",
+        AI_REASONING_EFFORT: effort,
+      });
+    }
+
+    expect(() => parseApiEnv({ ...BASE_API_ENV, AI_PROVIDER_API: "completions" })).toThrow(
+      /AI_PROVIDER_API/,
+    );
+    expect(() => parseApiEnv({ ...BASE_API_ENV, AI_REASONING_EFFORT: "extreme" })).toThrow(
+      /AI_REASONING_EFFORT/,
+    );
+
+    const workerInput = {
+      ...BASE_API_ENV,
+      AI_PROVIDER_API: "chat-completions",
+      AI_REASONING_EFFORT: "low",
+    };
+    expect(parseWorkerEnv(workerInput)).not.toHaveProperty("AI_PROVIDER_API");
+    expect(parseWorkerEnv(workerInput)).not.toHaveProperty("AI_REASONING_EFFORT");
+    expect(parseSeedEnv(workerInput)).not.toHaveProperty("AI_PROVIDER_API");
+    expect(parseSeedEnv(workerInput)).not.toHaveProperty("AI_REASONING_EFFORT");
+  });
+
   it("keeps agent observer settings exclusive to the API", () => {
     const observers = {
       PHOENIX_COLLECTOR_ENDPOINT: "https://px.test/otel/v1/traces",

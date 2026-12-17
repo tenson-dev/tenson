@@ -9,6 +9,7 @@ import {
   type Observers,
   type SkillMode,
   type AnyTextAdapter,
+  type CompatibleApi,
 } from "@workspace/agent/server";
 import { schema } from "@workspace/db";
 import type { Quota, Usage } from "@workspace/metering";
@@ -17,6 +18,7 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import type { AiReasoningEffort } from "../../env";
 import { jsonHttpError, mapStatusToErrorCode } from "../../lib/errors";
 import { getRequestPreferences } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
@@ -35,7 +37,13 @@ import { agentId, agentMemory, chatPolicy, reportAgentStoreError } from "./route
 import { userStatusTools } from "./user-status";
 
 export type AgentConfig = (
-  | { model: string; apiKey: string; baseURL: string }
+  | {
+      model: string;
+      apiKey: string;
+      baseURL: string;
+      api?: CompatibleApi;
+      reasoningEffort?: AiReasoningEffort;
+    }
   | { adapter: AnyTextAdapter }
 ) & {
   skills?: SkillMode;
@@ -45,13 +53,19 @@ export type AgentConfig = (
 };
 
 export function agentAdapter(config: AgentConfig) {
-  return "adapter" in config
-    ? config.adapter
-    : openaiCompatibleText(config.model, {
-        baseURL: config.baseURL,
-        apiKey: config.apiKey,
-        api: "chat-completions",
-      });
+  if ("adapter" in config) return config.adapter;
+  const api = config.api ?? "responses";
+  const defaultModelOptions = config.reasoningEffort
+    ? api === "responses"
+      ? { reasoning: { effort: config.reasoningEffort } }
+      : { reasoning_effort: config.reasoningEffort }
+    : undefined;
+  return openaiCompatibleText(config.model, {
+    baseURL: config.baseURL,
+    apiKey: config.apiKey,
+    api,
+    ...(defaultModelOptions ? { defaultModelOptions } : {}),
+  });
 }
 
 export function createAgentMeter({
