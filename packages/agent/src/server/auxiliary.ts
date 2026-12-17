@@ -120,7 +120,12 @@ export function generationStores(db: Database, scope: string) {
 }
 
 // Always address objects by a generated identifier, never by a caller-provided key.
-export function blobStore(db: Database, scope: string, storage: BlobStorage): BlobStore {
+export function blobStore(
+  db: Database,
+  scope: string,
+  storage: Pick<BlobStorage, "putObject" | "readObject">,
+  removeBlob: BlobStorage["deleteObject"],
+): BlobStore {
   const records = checkpoints<BlobRecord>(db, scope, "objects");
   const path = (etag: string) => `agent/blobs/${etag}`;
   return {
@@ -153,10 +158,10 @@ export function blobStore(db: Database, scope: string, storage: BlobStorage): Bl
           return { value: record, result: old?.etag };
         });
       } catch (error) {
-        await storage.deleteObject(path(etag));
+        await removeBlob(path(etag));
         throw error;
       }
-      if (previous) await storage.deleteObject(path(previous));
+      if (previous) await removeBlob(path(previous));
       return record;
     },
     async get(key, options) {
@@ -179,7 +184,7 @@ export function blobStore(db: Database, scope: string, storage: BlobStorage): Bl
       const record = await records.get(key);
       if (!record) return;
       await records.delete(key);
-      await storage.deleteObject(path(record.etag!));
+      await removeBlob(path(record.etag!));
     },
     async list({ cursor, limit, prefix = "" } = {}) {
       const matches = (await records.all())

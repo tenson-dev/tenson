@@ -11,6 +11,7 @@ import { and, desc, eq } from "drizzle-orm";
 import type { Context } from "hono";
 
 import { DomainError } from "../../lib/errors";
+import { logger } from "../../lib/observability";
 import {
   type AppBindings,
   createOpenAPIApp,
@@ -21,6 +22,10 @@ import {
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
+
+export function reportAgentStoreError(err: unknown) {
+  logger.warn({ scope: "agent:store", err }, "Agent cleanup or log polling failed");
+}
 
 export const agentId = "copilot";
 export const chatPolicy = { permission: PERMISSIONS.SYSTEM_AGENT_CHAT, blockImpersonation: true };
@@ -102,11 +107,11 @@ export function createAgentRoute(runtime: ApiRuntime) {
         prefix,
         owner: owner(c),
         storage: runtime.objectStorage,
+        onError: reportAgentStoreError,
       });
       try {
-        const deleted = await threadLocks(redis, prefix, c.req.raw.signal).withLock(id, () =>
-          store.deleteThread(id),
-        );
+        const locks = threadLocks(redis, prefix, c.req.raw.signal, reportAgentStoreError);
+        const deleted = await locks.withLock(id, () => store.deleteThread(id));
         if (!deleted) throw DomainError.notFound("errors.notFound");
       } catch (error) {
         if (error instanceof ThreadBusyError) throw DomainError.conflict("errors.conflict");

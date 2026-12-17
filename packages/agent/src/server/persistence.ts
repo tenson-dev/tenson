@@ -35,6 +35,7 @@ export interface StoreOptions {
   storage: BlobStorage;
   owner: Pick<typeof threads.$inferInsert, "userId" | "deptId" | "agentId" | "apiKeyId">;
   traceId?: string;
+  onError?: (cause: unknown) => void;
 }
 export class ThreadAccessError extends Error {}
 
@@ -61,7 +62,7 @@ function interruptRecord(row: typeof interrupts.$inferSelect): InterruptRecord {
 }
 
 export function createChatPersistence(options: StoreOptions) {
-  const { db, owner, storage } = options;
+  const { db, owner, storage, onError } = options;
   const scope = JSON.stringify([owner.userId, owner.agentId, owner.apiKeyId]);
   const owned = (threadId: string) => and(threadOwner(owner), eq(threads.id, threadId));
   async function authorize(threadId: string) {
@@ -92,8 +93,16 @@ export function createChatPersistence(options: StoreOptions) {
       .where(owned(id));
     return row;
   }
+  // Cleanup must not change the outcome of either a committed write or a rollback.
+  async function removeBlob(key: string) {
+    try {
+      await storage.deleteObject(key);
+    } catch (error) {
+      onError?.(error);
+    }
+  }
   const removeBlobs = (blobs: Record<string, string>) =>
-    Promise.all(Object.values(blobs).map((key) => storage.deleteObject(key)));
+    Promise.all(Object.values(blobs).map(removeBlob));
   const ownedInterrupt = inArray(
     interrupts.threadId,
     db.select({ id: threads.id }).from(threads).where(threadOwner(owner)),
@@ -214,8 +223,8 @@ export function createChatPersistence(options: StoreOptions) {
       ...stores,
       ...generationStores(db, scope),
       sessions: sessionIndex(db, scope),
-      log: createLogStore(db, scope),
-      blobs: blobStore(db, scope, storage),
+      log: createLogStore(db, scope, onError),
+      blobs: blobStore(db, scope, storage, removeBlob),
     },
   });
   return {

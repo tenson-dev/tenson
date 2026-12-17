@@ -21,7 +21,7 @@ import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { applicableQuotas } from "../metering/policies";
-import { agentId, chatPolicy } from "./route";
+import { agentId, chatPolicy, reportAgentStoreError } from "./route";
 
 export type AgentConfig =
   | { model: string; apiKey: string; baseURL: string }
@@ -97,6 +97,7 @@ export function mountAgentChat(
     profile: defineAgentProfile({ id: agentId, tools: [countMyConversations] }),
     meter: createAgentMeter(runtime),
     onError: () => logger.error({ scope: "agent" }, "Conversation failed"),
+    onStoreError: reportAgentStoreError,
   });
   const router = new Hono<AppBindings>();
   const path = "/api/agents/:agentId/chat";

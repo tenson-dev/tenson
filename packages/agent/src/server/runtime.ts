@@ -32,10 +32,11 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
   adapter: AnyTextAdapter;
   meter?: AgentMeter;
   onError: (cause: unknown) => void;
+  onStoreError?: StoreOptions["onError"];
 }
 
 export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
-  const { db, redis, prefix, profile, adapter } = options;
+  const { db, redis, prefix, profile, adapter, onStoreError = options.onError } = options;
   const registry = new ToolRegistry(profile);
   const shutdown = new AbortController();
   const tasks = new Set<Promise<void>>();
@@ -46,6 +47,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     const owner = { userId, deptId, agentId: profile.id, apiKeyId };
     const { persistence, authorize, ensure } = createChatPersistence({
       ...options,
+      onError: onStoreError,
       owner,
       traceId,
     });
@@ -108,7 +110,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       request.headers.get("X-Agent-Delivery") === "durable"
         ? shutdown.signal
         : AbortSignal.any([request.signal, shutdown.signal]);
-    const locks = threadLocks(redis, prefix, signal);
+    const locks = threadLocks(redis, prefix, signal, onStoreError);
     const task = locks
       .withLock(threadId, async (lease) => {
         if (!(await authorize(threadId))) throw new ThreadAccessError();

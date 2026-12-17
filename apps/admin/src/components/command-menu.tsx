@@ -172,13 +172,17 @@ export function CommandMenu({
   );
   const enabled = permitted && config.data?.aiEnabled === true;
   const storageKey = `copilot.open.${copilotSessionId}`;
-  const [copilot, setCopilot] = useState(() => {
+  const [copilot, setCopilot] = useState(false);
+  useEffect(() => {
+    let restore = false;
     try {
-      return permitted && sessionStorage.getItem(storageKey) === "1";
+      restore = permitted && sessionStorage.getItem(storageKey) === "1";
     } catch {
-      return false;
+      /* Leave Copilot closed when browser storage is unavailable. */
     }
-  });
+    // oxlint-disable-next-line react/set-state-in-effect -- Restore browser storage only after the closed menu hydrates.
+    setCopilot(restore);
+  }, [permitted, storageKey]);
   function showCopilot(next: boolean) {
     changeOpen(false);
     setCopilot(next);

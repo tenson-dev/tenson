@@ -9,7 +9,12 @@ export class ThreadBusyError extends Error {}
 
 // The producer deadline is shorter than its lease. WATCH is connection-local;
 // sharing a client here could release the next owner's lease after expiry.
-export function threadLocks(redis: Redis, prefix: string, signal: AbortSignal) {
+export function threadLocks(
+  redis: Redis,
+  prefix: string,
+  signal: AbortSignal,
+  onError?: (cause: unknown) => void,
+) {
   return defineLock({
     async withLock(key, fn) {
       const token = randomUUID();
@@ -23,12 +28,16 @@ export function threadLocks(redis: Redis, prefix: string, signal: AbortSignal) {
         signal.throwIfAborted();
         return await fn(AbortSignal.any([signal, AbortSignal.timeout(300000)]));
       } finally {
-        const client = redis.duplicate({ retryStrategy: () => null });
+        let client: Redis | undefined;
         try {
+          client = redis.duplicate({ retryStrategy: () => null });
           await client.watch(lock);
           if ((await client.get(lock)) === token) await client.multi().del(lock).exec();
+        } catch (error) {
+          // The lease will expire even if Redis is unavailable during release.
+          onError?.(error);
         } finally {
-          client.disconnect();
+          client?.disconnect();
         }
       }
     },

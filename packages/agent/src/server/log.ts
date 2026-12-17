@@ -55,7 +55,11 @@ function orphan(log: Journal, now: number) {
 
 // Host log, distinct from the short-lived SSE delivery log. An ownership fence,
 // input consumption and an append must commit as one revision, even across hosts.
-export function createLogStore(db: Database, scope: string): LogStore {
+export function createLogStore(
+  db: Database,
+  scope: string,
+  onError?: (cause: unknown) => void,
+): LogStore {
   const journals = checkpoints<Journal>(db, scope, "logs");
   const hosts = checkpoints<number>(db, scope, "host-expiry");
   const get = async (id: string) => (await journals.get(id)) ?? empty(id);
@@ -103,7 +107,7 @@ export function createLogStore(db: Database, scope: string): LogStore {
             listener();
           }
         } catch (error) {
-          console.error("Agent log subscription failed", error);
+          onError?.(error);
         }
         if (!stopped) timer = setTimeout(() => void poll(), 50);
       }

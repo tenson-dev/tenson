@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { chat, fakeText, toServerSentEventsResponse } from "@workspace/agent/testing";
+import { renderToString } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -23,8 +24,8 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }
 afterEach(() => {
   cleanup();
   client.clear();
-  sessionStorage.clear();
   vi.unstubAllGlobals();
+  sessionStorage.clear();
 });
 function show(enabled: boolean) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -36,7 +37,11 @@ function show(enabled: boolean) {
       }),
     ),
   );
-  render(
+  render(menu());
+}
+
+function menu() {
+  return (
     <QueryClientProvider client={client}>
       <IntlProvider locale="en-US" messages={messages} timeZone="UTC">
         <AdminColorSchemeContext value={createAdminColorScheme("light")}>
@@ -48,7 +53,7 @@ function show(enabled: boolean) {
           />
         </AdminColorSchemeContext>
       </IntlProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
 
@@ -110,7 +115,7 @@ it("opens the command, hydrates the latest thread and renders streamed text as t
   });
 });
 
-it("reopens on refresh and joins an active run without resending the turn", async () => {
+it("restores Copilot after hydration and joins an active run without resending the turn", async () => {
   const adapter = fakeText();
   adapter.setResponses([{ text: "Rejoined" }]);
   const path = location.origin + "/api/agents/copilot/chat";
@@ -143,9 +148,16 @@ it("reopens on refresh and joins an active run without resending the turn", asyn
   fireEvent.click(await screen.findByText(labels.open));
   await screen.findByRole("textbox", { name: labels.message });
   cleanup();
-  client.clear();
   active = true;
-  show(true);
+  // Keep the capability cached so it is already enabled on the first client render.
+  const container = document.body.appendChild(document.createElement("div"));
+  const storage = sessionStorage;
+  vi.stubGlobal("sessionStorage", undefined);
+  container.innerHTML = renderToString(menu());
+  vi.stubGlobal("sessionStorage", storage);
+  const onRecoverableError = vi.fn();
+  render(menu(), { container, hydrate: true, onRecoverableError });
   expect(await screen.findByText("Rejoined")).toBeDefined();
+  expect(onRecoverableError).not.toHaveBeenCalled();
   expect(calls.some((request) => request.method === "POST")).toBe(false);
 });
