@@ -15,8 +15,10 @@ import {
   type InterruptCommitEntry,
 } from "@tanstack/ai-persistence";
 import { type Database, schema } from "@workspace/db";
+import type { agentFeedbackSchema } from "@workspace/shared";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { Redis } from "ioredis";
+import type { z } from "zod";
 
 import { blobStore, generationStores, sessionIndex } from "./auxiliary";
 import { metadataStore } from "./checkpoints";
@@ -50,6 +52,52 @@ export function threadOwner({ userId, agentId, apiKeyId }: StoreOptions["owner"]
     eq(threads.agentId, agentId),
     apiKeyId ? eq(threads.apiKeyId, apiKeyId) : isNull(threads.apiKeyId),
   )!;
+}
+
+// The SDK tags each assistant message with its run. Resolve both selectors on
+// the same message, without reading tool blobs or accepting client trace ids.
+export async function findFeedbackTarget(
+  db: Database,
+  owner: StoreOptions["owner"],
+  {
+    threadId,
+    messageId,
+    runId,
+  }: Pick<z.output<typeof agentFeedbackSchema>, "threadId" | "messageId" | "runId">,
+) {
+  const runs = schema.agentRuns;
+  const [target] = await db
+    .select({
+      runId: runs.runId,
+      traceId: runs.traceId,
+      spanId: sql<string | null>`${runs.details}->>'spanId'`,
+    })
+    .from(threads)
+    .innerJoin(
+      snapshots,
+      and(eq(snapshots.threadId, threads.id), eq(snapshots.namespace, "transcript")),
+    )
+    .innerJoin(
+      sql`LATERAL jsonb_array_elements(${snapshots.value}) AS message`,
+      sql`message->>'role' = 'assistant'`,
+    )
+    .innerJoin(
+      runs,
+      and(
+        eq(runs.threadId, threads.id),
+        sql`message #>> '{metadata,tanstack,run,id}' = ${runs.runId}`,
+      ),
+    )
+    .where(
+      and(
+        threadOwner(owner),
+        eq(threads.id, threadId),
+        runId ? eq(runs.runId, runId) : undefined,
+        messageId ? sql`message->>'id' = ${messageId}` : undefined,
+      ),
+    )
+    .limit(1);
+  return target;
 }
 
 function interruptRecord(row: typeof interrupts.$inferSelect): InterruptRecord {

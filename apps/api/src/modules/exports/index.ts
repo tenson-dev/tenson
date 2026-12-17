@@ -7,7 +7,7 @@ import type { RealtimeEventHub } from "../events/hub";
 import type { Metering } from "../metering/policies";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
-import { createExportJobLifecycle } from "./lifecycle";
+import { createExportJobLifecycle, type AgentExportJobListener } from "./lifecycle";
 import {
   createExportJobsQueueHandle,
   type ExportJobQueuePayload,
@@ -54,13 +54,14 @@ export function createExportsModule(deps: {
   readonly settings: SettingsReader;
   readonly queueRegistry: QueueRegistry;
   readonly metering?: Metering;
+  readonly onAgentExportJob?: AgentExportJobListener;
   readonly syncExportMaxRows?: number;
   readonly permissionCodes?: readonly PermissionCode[];
 }): ExportsModule {
   const queue = createExportJobsQueueHandle(deps.redis, {
     queueRegistry: deps.queueRegistry,
   });
-  const lifecycle = createExportJobLifecycle(deps.db, queue, deps.metering);
+  const lifecycle = createExportJobLifecycle(deps.db, queue, deps.metering, deps.onAgentExportJob);
   const service = createExportJobsService({
     db: deps.db,
     fileStorage: deps.fileStorage,

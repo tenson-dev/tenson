@@ -87,6 +87,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@opentelemetry/sdk-trace-base": "catalog:",
     "@tanstack/react-ai-devtools": "catalog:",
     "@testcontainers/postgresql": "catalog:",
     "@testcontainers/redis": "catalog:",

@@ -126,6 +126,37 @@ services:
       timeout: 3s
       retries: 10
 
+  phoenix:
+    <<: *hardening
+    image: arizephoenix/phoenix:version-23.0.0-nonroot
+    profiles: [ai-obs]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    tmpfs: [/tmp]
+    mem_limit: 1g
+    environment:
+      PHOENIX_POSTGRES_HOST: postgres
+      PHOENIX_POSTGRES_PORT: "5432"
+      PHOENIX_POSTGRES_USER: ${POSTGRES_USER:-admin}
+      PHOENIX_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+      PHOENIX_POSTGRES_DB: ${POSTGRES_DB:-tanstack_admin}
+      PHOENIX_SQL_DATABASE_SCHEMA: phoenix
+      PHOENIX_WORKING_DIR: /tmp/phoenix
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/usr/bin/python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6006/healthz', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   redis:
     <<: *hardening
     image: redis:7.4.12-alpine
@@ -242,6 +273,12 @@ services:
         aliases: [api-probes]
     environment:
       <<: *api-env
+      AI_EVAL_SAMPLE_RATE: ${AI_EVAL_SAMPLE_RATE:-0.1}
+      PHOENIX_COLLECTOR_ENDPOINT: ${PHOENIX_COLLECTOR_ENDPOINT:-}
+      PHOENIX_API_KEY: ${PHOENIX_API_KEY:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
       AI_SKILLS_SOURCE: ${AI_SKILLS_SOURCE:-both}
       AI_PROVIDER_BASE_URL: ${AI_PROVIDER_BASE_URL:-https://api.openai.com/v1}
       AI_API_KEY: ${AI_API_KEY:-}

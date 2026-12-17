@@ -1,3 +1,13 @@
+export { evaluateRule } from "./evaluators/rules";
+export { judge } from "./evaluators/llm-judge";
+export type { Evaluation, EvaluationSink } from "./evaluators/runtime";
+export {
+  createScoreBridge,
+  agentRunSchema,
+  type AgentRun,
+  type AgentScore,
+  type Observers,
+} from "./observability/score-bridge";
 export { defineFormInterrupt } from "../interrupts";
 export type { AgentAuditEvent } from "./approval";
 export { openaiCompatibleText } from "@tanstack/ai-openai/compatible";
@@ -18,6 +28,11 @@ export {
 } from "./registry";
 export { createAgentMemory, type AgentMemory } from "./memory";
 export { optimize } from "./compaction";
-export { createChatPersistence, threadOwner, type StoreOptions } from "./persistence";
+export {
+  createChatPersistence,
+  findFeedbackTarget,
+  threadOwner,
+  type StoreOptions,
+} from "./persistence";
 export { threadLocks, ThreadBusyError } from "./delivery";
 export { meteringMiddleware, redactChatText, type AgentMeter } from "./middleware";

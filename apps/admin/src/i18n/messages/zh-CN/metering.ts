@@ -22,7 +22,7 @@ export default {
   bytes: "存储空间（字节）",
   requests: "AI 请求次数",
   tokens: "AI 词元数",
-  judge: "评测次数",
+  judge: "评测词元用量",
   add: "新增配额",
   edit: "编辑配额",
   remove: "删除配额？",
@@ -44,5 +44,4 @@ export default {
   requestCount: "{count, plural, other {# 次请求}}",
   rowCount: "{count, plural, other {# 行}}",
   tokenCount: "{count, plural, other {# 个词元}}",
-  evaluationCount: "{count, plural, other {# 次评测}}",
 };

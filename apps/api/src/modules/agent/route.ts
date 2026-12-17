@@ -2,12 +2,14 @@ import { createRoute, z } from "@hono/zod-openapi";
 import {
   createAgentMemory,
   createChatPersistence,
+  findFeedbackTarget,
   threadOwner,
+  redactChatText,
   threadLocks,
   ThreadBusyError,
 } from "@workspace/agent/server";
 import { schema } from "@workspace/db";
-import { PERMISSIONS } from "@workspace/shared";
+import { agentFeedbackSchema, PERMISSIONS } from "@workspace/shared";
 import { and, desc, eq } from "drizzle-orm";
 import type { Context } from "hono";
 
@@ -83,7 +85,18 @@ const forget = createRoute({
   request: { query: z.object({ id: z.uuid() }) },
   responses: { 200: jsonResponse("Deleted", z.object({ deleted: z.literal(true) })), ...errors },
 });
-export const agentRouteContracts = [list, rename, remove, memories, forget];
+const feedback = createRoute({
+  method: "post",
+  path: "/api/agents/{agentId}/feedback",
+  tags,
+  summary: "Rate an assistant reply in my conversation",
+  request: { params, body: requiredJsonBody(agentFeedbackSchema.clone().openapi("AgentFeedback")) },
+  responses: {
+    202: jsonResponse("Feedback accepted", z.object({ accepted: z.literal(true) })),
+    ...errors,
+  },
+});
+export const agentRouteContracts = [list, rename, remove, memories, forget, feedback];
 
 export function agentMemory(runtime: ApiRuntime) {
   return createAgentMemory({
@@ -107,6 +120,27 @@ export function createAgentRoute(runtime: ApiRuntime) {
   const { db, redis } = runtime;
   const prefix = REDIS_KEY_PREFIXES.agent;
   const memory = agentMemory(runtime);
+  router.openapi({ ...feedback, middleware: runtime.protect(chatPolicy) }, async (c) => {
+    const { threadId, messageId, runId, rating, tags, comment } = c.req.valid("json");
+    const target = await findFeedbackTarget(db, owner(c), { threadId, messageId, runId });
+    if (!target) throw DomainError.notFound("errors.notFound");
+    await runtime.evaluations?.enqueue({
+      kind: "score",
+      score: {
+        agentId,
+        threadId,
+        runId: target.runId,
+        traceId: target.traceId ?? undefined,
+        spanId: target.spanId ?? undefined,
+        name: "feedback",
+        subjectId: messageId ?? target.runId,
+        value: rating === "up" ? 1 : 0,
+        tags,
+        comment: comment && redactChatText(comment),
+      },
+    });
+    return c.json({ accepted: true as const }, 202);
+  });
   router.openapi({ ...memories, middleware: runtime.protect(chatPolicy) }, async (c) => {
     c.header("Cache-Control", "private, no-store");
     return c.json(await memory.list(owner(c)), 200);

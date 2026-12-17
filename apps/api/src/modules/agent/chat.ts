@@ -5,6 +5,8 @@ import {
   openaiCompatibleText,
   threadOwner,
   type AgentMeter,
+  type AgentScore,
+  type Observers,
   type SkillMode,
   type AnyTextAdapter,
 } from "@workspace/agent/server";
@@ -35,7 +37,22 @@ import { userStatusTools } from "./user-status";
 export type AgentConfig = (
   | { model: string; apiKey: string; baseURL: string }
   | { adapter: AnyTextAdapter }
-) & { skills?: SkillMode };
+) & {
+  skills?: SkillMode;
+  sampleRate?: number;
+  observers?: Observers;
+  publishScore?: (score: AgentScore, id?: string) => Promise<void>;
+};
+
+export function agentAdapter(config: AgentConfig) {
+  return "adapter" in config
+    ? config.adapter
+    : openaiCompatibleText(config.model, {
+        baseURL: config.baseURL,
+        apiKey: config.apiKey,
+        api: "chat-completions",
+      });
+}
 
 export function createAgentMeter({
   db,
@@ -46,13 +63,17 @@ export function createAgentMeter({
     const [row] = await db
       .select({
         requests: applicableQuotas({ ...usage, metricCode: "ai.requests" }),
-        tokens: applicableQuotas({ ...usage, metricCode: "ai.tokens" }),
+        tokens: applicableQuotas({
+          ...usage,
+          metricCode: usage.metricCode === "eval.judge" ? "eval.judge" : "ai.tokens",
+        }),
       })
       .from(schema.sysUsers)
       .where(eq(schema.sysUsers.id, usage.userId));
     if (!row) throw new Error("Missing usage owner");
     const measured: Quota[] = [...row.tokens],
       immediate: Quota[] = [];
+    if (usage.metricCode === "eval.judge") return { measured, immediate };
     for (const rule of row.requests)
       (rule.period === "monthCost" ? measured : immediate).push(rule);
     return { measured, immediate };
@@ -67,7 +88,7 @@ export function createAgentMeter({
     },
     async record(usage) {
       metering.record(usage);
-      if (usage.metricCode !== "ai.tokens") return;
+      if (usage.metricCode !== "ai.tokens" && usage.metricCode !== "eval.judge") return;
       const { measured } = await policies(usage);
       await metering.guard.consume(
         measured.map((rule) => ({ ...rule, measured: "settlement" })),
@@ -98,17 +119,11 @@ export function mountAgentChat(
     permission: PERMISSIONS.SYSTEM_USER_LIST,
     riskLevel: "read",
   }).client();
-  const adapter =
-    "adapter" in config
-      ? config.adapter
-      : openaiCompatibleText(config.model, {
-          baseURL: config.baseURL,
-          apiKey: config.apiKey,
-          api: "chat-completions",
-        });
+  const adapter = agentAdapter(config);
   const audit = departmentAudit(runtime, adapter);
   const agent = createAgentRuntime({
     audit: runtime.agentAudit?.record,
+    evaluation: runtime.evaluations,
     memory: agentMemory(runtime),
     db: runtime.db,
     redis: runtime.redis,

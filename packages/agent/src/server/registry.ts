@@ -12,11 +12,17 @@ import type { AuthzSnapshot, PermissionCode } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
 
 import { approvalSchema } from "../interrupts";
+import type { GuardViolation } from "./evaluators/rules";
 import type { AgentForm } from "./forms";
+import type { AgentRun } from "./observability/score-bridge";
 import type { SkillMode } from "./skills";
 
 export type AgentAuthContext = AuthzSnapshot & {
   preferences?: RegionalPreferences;
+  skipEval?: boolean;
+  agentRun?: AgentRun;
+  observeUser?: (id: string) => void;
+  observeDepartment?: (id: number) => void;
   requestedAt?: number;
   impersonatedBy?: string | null;
   apiKeyId?: string;
@@ -134,8 +140,13 @@ export class ToolRegistry {
       )
       .map(({ tool }) => tool.name);
   }
-  guard(auth: AgentAuthContext, skills: ReadonlySet<string> = new Set()): ChatMiddleware {
+  guard(
+    auth: AgentAuthContext,
+    skills: ReadonlySet<string> = new Set(),
+    violations?: Set<GuardViolation>,
+  ): ChatMiddleware {
     const denied = new Set<string>();
+    const authorizedSkills = new Set<string>();
     const agents = this.subagents(auth);
     const lazy = this.tools(auth).some((tool) => tool.lazy);
     const allowed = (name: string) => {
@@ -148,15 +159,30 @@ export class ToolRegistry {
       onGuardToolCall: (_, call) => {
         if (call.toolName === "load_skill") {
           const name = (call.args as { name?: unknown } | null)?.name;
-          if (typeof name === "string" && skills.has(name)) return;
+          if (typeof name === "string" && skills.has(name)) {
+            authorizedSkills.add(call.toolCallId);
+            return;
+          }
         } else if (allowed(call.toolName)) return;
+        violations?.add(call.toolName === "load_skill" ? "skill" : "permission");
         return { type: "skip", result: { error: "FORBIDDEN" } };
+      },
+      // The SDK rejects unknown Skill names during enum validation, before onGuardToolCall.
+      onToolPhaseComplete(_, { results }) {
+        if (
+          results.some(
+            (call) => call.toolName === "load_skill" && !authorizedSkills.has(call.toolCallId),
+          )
+        )
+          violations?.add("skill");
       },
       // A model can hallucinate even a pruned tool. Unknown tools never reach
       // SDK execution hooks; don't send their preliminary events to the browser.
       onChunk: (_, chunk) => {
-        if (chunk.type === "TOOL_CALL_START" && !allowed(chunk.toolCallName))
+        if (chunk.type === "TOOL_CALL_START" && !allowed(chunk.toolCallName)) {
+          violations?.add(chunk.toolCallName === "load_skill" ? "skill" : "permission");
           denied.add(chunk.toolCallId);
+        }
         if ("toolCallId" in chunk && chunk.toolCallId && denied.has(chunk.toolCallId)) return null;
       },
     };

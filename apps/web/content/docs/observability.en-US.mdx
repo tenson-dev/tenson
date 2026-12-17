@@ -25,6 +25,14 @@ An ESM instrumentation hook initializes `@opentelemetry/sdk-node` in the API and
 | `OTEL_EXPORTER_OTLP_HEADERS`  | Empty                                          | Optional headers in `k1=v1,k2=v2` format.                                                                          |
 | `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | Queries above this duration in milliseconds set `db.slow=true` on the PostgreSQL span and emit a redacted warning. |
 
+## Copilot evaluations and feedback
+
+With `AI_ENABLED` on, a dedicated BullMQ worker in the API process scores Permission, Skill, redaction and Data Scope checks, approval decisions and terminal Export Job outcomes. Standalone workers publish Export Job outcomes without model credentials. `AI_EVAL_SAMPLE_RATE` defaults to `0.1`. The judge checks relevance and tool choice and records provider-reported tokens and cost under `eval.judge`. Set the rate to `0` to disable only the judge, or `1` to judge every eligible reply.
+
+- Run `docker compose --profile ai-obs up -d phoenix`, set `PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006` and restart the API. Phoenix uses the `phoenix` schema on the existing PostgreSQL instance. In production, enable the same profile and use `http://phoenix:6006` internally without publishing the port. Set `PHOENIX_API_KEY` for authenticated collectors.
+- For Langfuse, set `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` together. Both destinations receive agent spans, Skill attribution and scores, not full conversations. Users can rate assistant replies in their own conversations and add issue tags and a short comment.
+- Without a destination, scores and redacted feedback go to structured logs only. Existing API tracing and metrics remain independent.
+
 ## Prometheus and OTLP metrics
 
 Set a dedicated `METRICS_TOKEN` on the API. Scrape `/metrics` inside the private network using an `Authorization: Bearer` credential. The public Caddy endpoint returns 404. Scrape each API replica separately. HTTP labels use route templates, methods and status codes. Setting `OTEL_EXPORTER_OTLP_ENDPOINT` sends API metrics and BullMQ Worker attempt durations to the collector at `/v1/metrics`. [OpenTelemetry JavaScript Metrics](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/metrics.md)

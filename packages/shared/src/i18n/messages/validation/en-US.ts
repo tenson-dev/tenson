@@ -23,6 +23,7 @@ export default {
   quotaCostMetric: "Choose a metric that supports monthly cost limits.",
   quotaScopeId:
     "Use * for global quotas, a positive integer for a Department, or the specific User or Agent ID.",
+  feedbackTarget: "Choose a reply to rate.",
   reservedSkillSlug: "This identifier is reserved for a built-in skill.",
   updateRequired: "Provide at least one field to update.",
   noticeUpdateRequired: "Provide at least one field to update.",

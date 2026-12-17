@@ -20,7 +20,7 @@ const countLabels = {
   "api.requests": "requestCount",
   "ai.requests": "requestCount",
   "ai.tokens": "tokenCount",
-  "eval.judge": "evaluationCount",
+  "eval.judge": "tokenCount",
   "export.rows": "rowCount",
 } as const;
 

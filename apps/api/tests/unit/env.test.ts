@@ -18,6 +18,10 @@ const BASE_API_ENV = {
 describe("Profile-scoped startup environment validation", () => {
   it("requires provider credentials only for the enabled API and never passes them to workers", () => {
     expect(parseApiEnv(BASE_API_ENV).AI_ENABLED).toBe(false);
+    expect(parseApiEnv(BASE_API_ENV).AI_EVAL_SAMPLE_RATE).toBe(0.1);
+    expect(() => parseApiEnv({ ...BASE_API_ENV, AI_EVAL_SAMPLE_RATE: "1.1" })).toThrow(
+      /AI_EVAL_SAMPLE_RATE/,
+    );
     const enabled = { ...BASE_API_ENV, AI_ENABLED: "true" };
     expect(() => parseApiEnv(enabled)).toThrow(/AI_API_KEY/);
     const input = { ...enabled, AI_API_KEY: "test-key" };

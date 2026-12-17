@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { type Context, isSpanContextValid, trace } from "@opentelemetry/api";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
+import { OTLPTraceExporter as ProtobufTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { HttpInstrumentation } from "@opentelemetry/instrumentation-http";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { PgInstrumentation } from "@opentelemetry/instrumentation-pg";
@@ -24,6 +25,7 @@ import {
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 import * as Sentry from "@sentry/node";
 import type { ErrorEvent, NodeOptions } from "@sentry/node";
+import type { Observers } from "@workspace/agent/server";
 import type { SlowQueryEvent } from "@workspace/db";
 import {
   createSentryClient,
@@ -59,6 +61,7 @@ export interface CreateLoggerOptions {
 }
 
 export interface TelemetryOptions {
+  readonly observers?: Observers;
   readonly serviceName?: string;
   readonly otlpEndpoint?: string;
   readonly otlpHeaders?: string;
@@ -128,6 +131,17 @@ export const observabilityEnvFields = {
     emptyStringToUndefined,
     z.string().trim().min(1).default("tanstack-admin-api"),
   ),
+  PHOENIX_COLLECTOR_ENDPOINT: z.preprocess(
+    emptyStringToUndefined,
+    z.url({ protocol: /^https?$/ }).optional(),
+  ),
+  PHOENIX_API_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  LANGFUSE_PUBLIC_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  LANGFUSE_SECRET_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  LANGFUSE_BASE_URL: z.preprocess(
+    emptyStringToUndefined,
+    z.url({ protocol: /^https?$/ }).optional(),
+  ),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess(emptyStringToUndefined, z.url().optional()),
   OTEL_EXPORTER_OTLP_HEADERS: z.string().trim().optional().default(""),
   SLOW_SQL_THRESHOLD_MS: z.preprocess(
@@ -152,6 +166,25 @@ export const observabilityEnvFields = {
 };
 
 const observabilityEnvSchema = z.object(observabilityEnvFields);
+
+export function agentObservers(env: z.output<typeof observabilityEnvSchema>): Observers {
+  const observers: Observers = {};
+  if (env.PHOENIX_COLLECTOR_ENDPOINT)
+    observers.phoenix = {
+      url: env.PHOENIX_COLLECTOR_ENDPOINT.replace(/\/+$/, "").replace(/\/v1\/traces$/, ""),
+      authorization: env.PHOENIX_API_KEY && `Bearer ${env.PHOENIX_API_KEY}`,
+    };
+  if (env.LANGFUSE_PUBLIC_KEY && env.LANGFUSE_SECRET_KEY && env.LANGFUSE_BASE_URL) {
+    const credentials = Buffer.from(
+      `${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`,
+    ).toString("base64");
+    observers.langfuse = {
+      url: env.LANGFUSE_BASE_URL.replace(/\/+$/, ""),
+      authorization: `Basic ${credentials}`,
+    };
+  }
+  return observers;
+}
 
 // ---------------------------------------------------------------------------
 // Workspace `.env` discovery (pre-boot safe: imports only `node:fs` & `node:path`)
@@ -355,7 +388,14 @@ export function createLogger(options: CreateLoggerOptions = {}): Logger {
     base: { service: serviceName },
     timestamp: pino.stdTimeFunctions.isoTime,
     redact: {
-      paths: [...PINO_REDACT_PATHS, "AI_API_KEY", "*.AI_API_KEY", "*.*.AI_API_KEY"],
+      paths: [
+        ...PINO_REDACT_PATHS,
+        ...["AI_API_KEY", "PHOENIX_API_KEY", "LANGFUSE_SECRET_KEY"].flatMap((key) => [
+          key,
+          `*.${key}`,
+          `*.*.${key}`,
+        ]),
+      ],
       censor: REDACTED_VALUE,
     },
     mixin() {
@@ -537,9 +577,8 @@ class SlowSqlSpanProcessor implements SpanProcessor {
 
 export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
   const otlpEndpoint = options.otlpEndpoint?.trim();
-  const hasTestExporter = options.spanExporter !== undefined;
-
-  if (!otlpEndpoint && !hasTestExporter) {
+  const { phoenix, langfuse } = options.observers ?? {};
+  if (!otlpEndpoint && !options.spanExporter && !phoenix && !langfuse) {
     return {
       enabled: false,
       flush: async () => {},
@@ -555,16 +594,44 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
   const serviceName = options.serviceName?.trim() || "tanstack-admin-api";
   const slowSqlThresholdMs = options.slowSqlThresholdMs ?? DEFAULT_SLOW_SQL_THRESHOLD_MS;
 
-  const exporter: SpanExporter = options.spanExporter
-    ? options.spanExporter
-    : new OTLPTraceExporter({
-        url: resolveOtlpTracesUrl(otlpEndpoint ?? ""),
-        headers: parseOtlpHeaders(options.otlpHeaders),
-      });
-
-  const exportProcessor = options.spanExporter
-    ? new SimpleSpanProcessor(exporter)
-    : new BatchSpanProcessor(exporter);
+  const processors: SpanProcessor[] = [];
+  if (options.spanExporter) processors.push(new SimpleSpanProcessor(options.spanExporter));
+  else if (otlpEndpoint)
+    processors.push(
+      new BatchSpanProcessor(
+        new OTLPTraceExporter({
+          url: resolveOtlpTracesUrl(otlpEndpoint),
+          headers: parseOtlpHeaders(options.otlpHeaders),
+        }),
+      ),
+    );
+  for (const [target, path] of [
+    [phoenix, "/v1/traces"],
+    [langfuse, "/api/public/otel/v1/traces"],
+  ] as const) {
+    if (!target) continue;
+    // Phoenix requires binary OTLP over HTTP; keep the existing API exporter on JSON.
+    const batch = new BatchSpanProcessor(
+      new ProtobufTraceExporter({
+        url: target.url + path,
+        headers: target.authorization ? { Authorization: target.authorization } : {},
+      }),
+      { scheduledDelayMillis: 500 },
+    );
+    // Do not send unrelated HTTP, SQL or Redis spans to external AI services.
+    processors.push({
+      onStart() {},
+      onEnd(span) {
+        if (
+          span.instrumentationScope.name === "@workspace/agent" &&
+          span.attributes["openinference.span.kind"]
+        )
+          batch.onEnd(span);
+      },
+      forceFlush: () => batch.forceFlush(),
+      shutdown: () => batch.shutdown(),
+    });
+  }
 
   const slowSqlProcessor = new SlowSqlSpanProcessor(slowSqlThresholdMs);
 
@@ -574,7 +641,7 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
       [ATTR_SERVICE_NAME]: serviceName,
       "service.instance.id": randomUUID(),
     }),
-    spanProcessors: [slowSqlProcessor, exportProcessor],
+    spanProcessors: [slowSqlProcessor, ...processors],
     metricReaders: metricReader ? [metricReader] : [],
     logRecordProcessors: [],
     instrumentations: [
@@ -591,7 +658,7 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
   const handle: TelemetryHandle = {
     enabled: true,
     async flush() {
-      await exportProcessor.forceFlush();
+      await Promise.all(processors.map((processor) => processor.forceFlush()));
     },
     async shutdown() {
       if (activeTelemetryHandle === handle) {
@@ -718,6 +785,9 @@ export function bootstrapProcessObservability(
   });
 
   initTelemetry({
+    observers: z.stringbool().safeParse(rawEnv.AI_ENABLED).data
+      ? agentObservers(obsEnv)
+      : undefined,
     serviceName: obsEnv.OTEL_SERVICE_NAME,
     otlpEndpoint: obsEnv.OTEL_EXPORTER_OTLP_ENDPOINT,
     otlpHeaders: obsEnv.OTEL_EXPORTER_OTLP_HEADERS,

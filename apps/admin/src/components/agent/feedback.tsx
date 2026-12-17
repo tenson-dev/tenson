@@ -1,0 +1,83 @@
+import type { ApiComponents } from "@workspace/api-client";
+import { feedbackTags } from "@workspace/shared";
+import { FeedbackActions } from "@workspace/ui/blocks/feedback-actions";
+import { Button } from "@workspace/ui/components/button";
+import { createContext, useContext, useState } from "react";
+import { useTranslations } from "use-intl";
+
+import { useApiAction } from "../../lib/api-action";
+import { useAdminForm } from "../admin-form";
+
+type Feedback = ApiComponents["schemas"]["AgentFeedback"];
+export const FeedbackThread = createContext<string | null>(null);
+
+function FeedbackForm({
+  target,
+  onSent,
+}: {
+  target: Pick<Feedback, "threadId" | "messageId" | "rating">;
+  onSent: () => void;
+}) {
+  const t = useTranslations("shell.copilot.feedback");
+  const { pending, run } = useApiAction();
+  const form = useAdminForm({
+    defaultValues: { tags: [] as NonNullable<Feedback["tags"]>, comment: "" },
+    onSubmit: async ({ value: { tags, comment } }) => {
+      await run(
+        (api) =>
+          api.POST("/api/agents/{agentId}/feedback", {
+            params: { path: { agentId: "copilot" } },
+            body: {
+              ...target,
+              tags: tags.length ? tags : undefined,
+              comment: comment.trim() || undefined,
+            },
+          }),
+        { fallbackError: t("failed"), onSuccess: onSent },
+      );
+    },
+  });
+  return (
+    <form.AppForm>
+      <form.Form blocked={pending}>
+        <fieldset disabled={pending} className="grid min-w-0 gap-3">
+          <form.AppField name="tags">
+            {(field) => (
+              <field.CheckboxGroup
+                label={t("issues")}
+                items={feedbackTags.map((value) => ({ value, label: t(value) }))}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="comment">
+            {(field) => <field.Textarea label={t("comment")} maxLength={500} />}
+          </form.AppField>
+          <Button type="submit" size="sm" className="justify-self-start" disabled={pending}>
+            {t("submit")}
+          </Button>
+        </fieldset>
+      </form.Form>
+    </form.AppForm>
+  );
+}
+
+export function ReplyFeedback({ messageId }: { messageId: string }) {
+  const threadId = useContext(FeedbackThread);
+  const t = useTranslations("shell.copilot.feedback");
+  const [rating, setRating] = useState<Feedback["rating"]>();
+  const [sent, setSent] = useState(false);
+  if (!threadId) return null;
+  if (sent) return <output className="text-sm text-muted-foreground">{t("sent")}</output>;
+  return (
+    <>
+      <FeedbackActions
+        labels={{ up: t("up"), down: t("down") }}
+        rating={rating}
+        onChange={setRating}
+      />
+      {rating && (
+        <FeedbackForm target={{ threadId, messageId, rating }} onSent={() => setSent(true)} />
+      )}
+    </>
+  );
+}

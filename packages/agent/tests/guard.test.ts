@@ -11,6 +11,7 @@ import {
   defineAgentTool,
   ToolRegistry,
 } from "../src/server";
+import { runtimeEvalMiddleware, type Evaluation } from "../src/server/evaluators/runtime";
 import { scopedToolCache } from "../src/server/tool-cache";
 import { fakeText } from "../src/testing";
 
@@ -36,6 +37,55 @@ const auth: AgentAuthContext = {
   permissions: [permission],
   dataScopes: [],
 };
+
+it("defers guard and sampled scores for chat but does not enqueue any work from judge context", async () => {
+  const adapter = fakeText();
+  const events: Evaluation[] = [];
+  const run = { threadId: "example", runId: "first", agentId: "assistant" };
+  for (const [skipEval, sampleRate] of [
+    [true, 1],
+    [false, 0],
+    [false, 1],
+  ] as const) {
+    adapter.setResponses([{ text: "Done" }]);
+    const evaluation = runtimeEvalMiddleware(
+      run,
+      auth,
+      {
+        sampleRate,
+        enqueue: async (event) => {
+          events.push(event);
+        },
+      },
+      [],
+      (text) => text,
+    );
+    await chat({
+      adapter,
+      context: { skipEval },
+      threadId: run.threadId,
+      runId: run.runId,
+      messages: [{ role: "user", content: "Ask" }],
+      stream: false,
+      middleware: [evaluation.middleware],
+    });
+    if (skipEval) expect(events).toEqual([]);
+    if (sampleRate === 0) expect(events.map((event) => event.kind)).toEqual(["rule"]);
+  }
+  expect(events).toHaveLength(3);
+  expect(events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: "rule",
+        rule: { name: "runtime_guard_pass", violations: [] },
+      }),
+      expect.objectContaining({
+        kind: "judge",
+        input: { prompt: "Ask", answer: "Done", tools: [] },
+      }),
+    ]),
+  );
+});
 
 async function run(allowed: boolean) {
   const context = allowed ? auth : { ...auth, apiKeyId: "restricted", permissions: [] };

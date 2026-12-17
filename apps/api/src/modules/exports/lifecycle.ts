@@ -1,3 +1,4 @@
+import { agentRunSchema, type AgentRun } from "@workspace/agent/server";
 import { type Database, schema } from "@workspace/db";
 import { EXPORT_JOB_STATUSES, type ExportJobStatus } from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
@@ -17,11 +18,27 @@ export const ACTIVE_EXPORT_JOB_STATUSES = [
 const jobs = schema.sysExportJobs;
 const RECONCILE_BATCH_SIZE = 64;
 
+export type AgentExportJobListener = (
+  run: AgentRun,
+  jobId: number,
+  status: "completed" | "failed",
+) => Promise<void>;
+
 export function createExportJobLifecycle(
   db: Database,
   queue: ExportJobsQueueHandle,
   metering?: Metering,
+  onAgentExportJob?: AgentExportJobListener,
 ) {
+  async function notify(
+    id: number,
+    params: schema.ExportJobRow["queryParams"],
+    status: "completed" | "failed",
+  ) {
+    if (!params.agentRun || !onAgentExportJob) return;
+    const run = agentRunSchema.safeParse(params.agentRun);
+    if (run.success) await onAgentExportJob(run.data, id, status);
+  }
   async function fail(
     id: number,
     reason: string,
@@ -41,7 +58,12 @@ export function createExportJobLifecycle(
           expected ? eq(jobs.status, expected) : inArray(jobs.status, ACTIVE_EXPORT_JOB_STATUSES),
         ),
       )
-      .returning({ reservation: jobs.quotaReservation, totalRows: jobs.totalRows });
+      .returning({
+        reservation: jobs.quotaReservation,
+        totalRows: jobs.totalRows,
+        params: jobs.queryParams,
+      });
+    if (failed) await notify(id, failed.params, "failed");
     if (metering && failed?.reservation)
       await releaseRows(metering, failed.reservation, failed.totalRows);
   }
@@ -102,6 +124,7 @@ export function createExportJobLifecycle(
     },
 
     fail,
+    notify,
 
     async reconcile(signal: AbortSignal): Promise<void> {
       let lastId = 0;

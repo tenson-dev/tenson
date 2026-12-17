@@ -25,6 +25,7 @@ export function approvalMiddleware(
     audit?: (event: AgentAuditEvent) => Promise<void>;
     onError: (cause: unknown) => void;
     stopAfterWrite?: boolean;
+    onDenied?: () => void;
   },
 ) {
   const active = new Map<string, (status: number, diff?: AuditLogPayload) => void>();
@@ -38,8 +39,10 @@ export function approvalMiddleware(
         !approval ||
         approval.toolName !== call.toolName ||
         !isDeepStrictEqual(approval.args, call.args)
-      )
+      ) {
+        options.onDenied?.();
         return { type: "skip", result: { error: "FORBIDDEN" } };
+      }
       decisions.delete(call.toolCallId);
       const start = Date.now();
       active.set(call.toolCallId, (statusCode, diff) => {

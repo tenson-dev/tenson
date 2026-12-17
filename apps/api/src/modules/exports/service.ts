@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PassThrough } from "node:stream";
 
+import type { AgentRun } from "@workspace/agent/server";
 import { type Database, schema } from "@workspace/db";
 import {
   type AuthzSnapshot,
@@ -84,6 +85,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       actor: AuthzSnapshot,
       preferences: RegionalPreferences,
       delivery: "auto" | "async" = "auto",
+      agentRun?: AgentRun,
     ): Promise<ExecuteExportResult> {
       const definition = registry.get(bizType);
       if (!definition) {
@@ -130,7 +132,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
             .accept({
               quotaReservation,
               bizType,
-              queryParams: request,
+              queryParams: agentRun ? { ...request, agentRun } : request,
               fileName,
               totalRows: total,
               createdBy: actor.userId,

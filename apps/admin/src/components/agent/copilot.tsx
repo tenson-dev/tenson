@@ -16,6 +16,7 @@ import { copilotClient } from "../../lib/agent-client";
 import { $api } from "../../lib/api";
 import { QueryErrorAlert } from "../query-error-alert";
 import { ExportCard } from "./export-card";
+import { FeedbackThread, ReplyFeedback } from "./feedback";
 import { Memories } from "./memories";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
@@ -50,6 +51,10 @@ function bindChat(router: RegisteredRouter) {
         return (
           <AgentMessage user={user} author={t(user ? "you" : "title")}>
             <Parts />
+            {message.role === "assistant" &&
+              message.parts.some((part) => part.type === "text" && part.content.trim()) && (
+                <ReplyFeedback messageId={message.id} />
+              )}
           </AgentMessage>
         );
       },
@@ -104,7 +109,9 @@ function Conversation({ latest }: { latest?: string }) {
             : undefined
         }
       >
-        <chat.AppChat />
+        <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
+          <chat.AppChat />
+        </FeedbackThread>
       </AgentStream>
       <AgentComposer
         labels={{ message: t("message"), send: t("send"), stop: t("stop") }}

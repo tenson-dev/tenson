@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
@@ -80,6 +81,15 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
       if (previousKeep === undefined) delete process.env.TEST_ENV_DISCOVERY_KEEP;
       else process.env.TEST_ENV_DISCOVERY_KEEP = previousKeep;
     }
+  });
+
+  it("redacts observer credentials from structured logs", () => {
+    const sink = createMemoryLogStream();
+    const log = createLogger({ destination: sink.stream });
+    log.info({ PHOENIX_API_KEY: "private-px", env: { LANGFUSE_SECRET_KEY: "private-lf" } });
+    expect(sink.readRecords()).toMatchObject([
+      { PHOENIX_API_KEY: REDACTED_VALUE, env: { LANGFUSE_SECRET_KEY: REDACTED_VALUE } },
+    ]);
   });
 
   it("redacts standard fields, dynamic sensitive keys, and error messages/stacks while injecting RequestLogContext", () => {
@@ -180,7 +190,22 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
 
   it("injects traceId/spanId into logs and tags slow PostgreSQL spans through initTelemetry", async () => {
     const exporter = new InMemorySpanExporter();
+    const requests: string[] = [];
+    const collector = createServer((req, res) => {
+      requests.push(`${req.url} ${req.headers.authorization} ${req.headers["content-type"]}`);
+      req.resume();
+      res.setHeader("Content-Type", "application/x-protobuf");
+      res.end();
+    });
+    await new Promise<void>((resolve) => collector.listen(0, "127.0.0.1", resolve));
+    const address = collector.address();
+    if (!address || typeof address === "string") throw new Error("Missing collector port");
+    const url = `http://127.0.0.1:${address.port}`;
     const handle = initTelemetry({
+      observers: {
+        phoenix: { url, authorization: "Bearer px" },
+        langfuse: { url, authorization: "Basic lf" },
+      },
       serviceName: "trace-unit-test",
       spanExporter: exporter,
       slowSqlThresholdMs: 25,
@@ -219,9 +244,20 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
       slowRedis.end();
 
       await handle.flush();
+      expect(requests).toEqual([]);
+      trace
+        .getTracer("@workspace/agent")
+        .startSpan("agent.chat", { attributes: { "openinference.span.kind": "AGENT" } })
+        .end();
+      await handle.flush();
+      expect(requests.sort()).toEqual([
+        "/api/public/otel/v1/traces Basic lf application/x-protobuf",
+        "/v1/traces Bearer px application/x-protobuf",
+      ]);
       spans = [...exporter.getFinishedSpans()];
     } finally {
       await handle.shutdown();
+      collector.close();
     }
 
     const [record] = sink.readRecords();

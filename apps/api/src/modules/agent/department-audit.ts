@@ -19,10 +19,12 @@ const inputSchema = z.strictObject({ deptId: z.int().positive().optional() });
 const permission = PERMISSIONS.SYSTEM_USER_LIST;
 
 function auditRequest({ deptId }: z.output<typeof inputSchema>, context: AgentAuthContext) {
+  const department = deptId ?? context.deptId;
+  if (department !== null) context.observeDepartment?.(department);
   const end = context.requestedAt ?? Date.now();
   return userExportEndpoint.requestSchema.parse({
     filters: {
-      deptId: deptId ?? context.deptId,
+      deptId: department,
       status: "disabled",
       bannedSince: new Date(end - 7 * 24 * 60 * 60 * 1000).toISOString(),
       bannedThrough: new Date(end).toISOString(),
@@ -73,6 +75,7 @@ export function departmentAudit(runtime: ApiRuntime, adapter: AnyTextAdapter) {
         context,
         preferences,
         "async",
+        context.agentRun,
       );
       if (result.mode !== "async") throw new Error("Expected Export Job");
       const { id, fileName, totalRows } = result.job;

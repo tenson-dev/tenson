@@ -4,6 +4,8 @@ import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
 import { createAgentAudit } from "../modules/agent/audit";
+import type { AgentConfig } from "../modules/agent/chat";
+import { createEvaluations } from "../modules/agent/evaluation";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
@@ -87,6 +89,7 @@ export interface BackgroundRuntime {
   readonly webhooksModule: WebhooksModule;
   readonly mailQueue: ReturnType<typeof createMailQueue>;
   readonly metering: ReturnType<typeof createMetering> | undefined;
+  readonly evaluations?: ReturnType<typeof createEvaluations>;
   readonly agentAudit?: ReturnType<typeof createAgentAudit>;
   readonly enableDemoModules: boolean;
   startWorkers: (
@@ -130,6 +133,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly webhooks?: WebhooksModuleConfig;
   readonly meteringEnabled?: boolean;
   readonly agentEnabled?: boolean;
+  readonly agent?: AgentConfig;
 }
 
 /**
@@ -148,6 +152,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     : undefined;
   const metering =
     deps.meteringEnabled === false ? undefined : createMetering(deps.db, deps.redis, queueRegistry);
+  const evaluations = deps.agentEnabled
+    ? createEvaluations(deps.db, deps.redis, queueRegistry, metering, deps.agent)
+    : undefined;
   const fileStorage = createFileStorageService({
     metering,
     db: deps.db,
@@ -174,6 +181,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   });
 
   const exportsModule = createExportsModule({
+    onAgentExportJob: evaluations?.exportJobOutcome,
     metering,
     db: deps.db,
     redis: deps.redis,
@@ -222,6 +230,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     importsModule,
     webhooksModule,
     agentAudit,
+    evaluations,
     metering,
     mailQueue,
     enableDemoModules,
@@ -235,6 +244,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       await mailQueue.startWorker(mailer, recipients).waitUntilReady();
       await metering?.startWorker().waitUntilReady();
       await agentAudit?.startWorker().waitUntilReady();
+      await evaluations?.startWorker()?.waitUntilReady();
       const scheduledJobsWorker = await reconcileAndStartWorker(
         jobsModule,
         createJobFailureAlertHandler({
@@ -325,6 +335,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           });
           await agentAudit?.close().catch((err) => {
             logger.error({ scope: "agent:audit", err }, "Could not drain agent audit records");
+          });
+          await evaluations?.close().catch((err) => {
+            logger.error({ scope: "agent:evaluation", err }, "Could not drain evaluations");
           });
           await metering?.close().catch((err) => {
             logger.error({ scope: "metering", err }, "Could not drain usage ingestion");

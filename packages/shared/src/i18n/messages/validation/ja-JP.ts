@@ -23,6 +23,7 @@ export default {
   quotaCostMetric: "月額費用の上限を設定できる指標を選択してください。",
   quotaScopeId:
     "全体には *、部門には正の整数、ユーザーまたはエージェントには該当する ID を指定してください。",
+  feedbackTarget: "評価する回答を選択してください。",
   reservedSkillSlug: "この識別子は組み込みスキル用に予約されています。",
   updateRequired: "更新する項目を 1 つ以上指定してください。",
   noticeUpdateRequired: "更新する項目を 1 つ以上指定してください。",

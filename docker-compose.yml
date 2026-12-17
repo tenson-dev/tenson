@@ -18,6 +18,35 @@ services:
       timeout: 3s
       retries: 10
 
+  phoenix:
+    image: arizephoenix/phoenix:version-23.0.0-nonroot
+    profiles: [ai-obs]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["127.0.0.1:6006:6006"]
+    environment:
+      PHOENIX_POSTGRES_HOST: postgres
+      PHOENIX_POSTGRES_PORT: "5432"
+      PHOENIX_POSTGRES_USER: ${POSTGRES_USER:-admin}
+      PHOENIX_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin_dev_password}
+      PHOENIX_POSTGRES_DB: ${POSTGRES_DB:-tanstack_admin}
+      PHOENIX_SQL_DATABASE_SCHEMA: phoenix
+      PHOENIX_WORKING_DIR: /tmp/phoenix
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/usr/bin/python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6006/healthz', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
