@@ -27,6 +27,7 @@ import {
 import { createJobsRoute, jobsRouteContracts } from "./modules/jobs/route";
 import { createLogsRoute, logsRouteContracts } from "./modules/logs/route";
 import { createMeRoute, meRouteContracts } from "./modules/me/route";
+import { createMeteringRoute, meteringRouteContracts } from "./modules/metering/route";
 import { createCacheMonitorRoute, cacheMonitorRouteContracts } from "./modules/monitor/cache/route";
 import {
   createOnlineMonitorRoute,
@@ -93,6 +94,7 @@ const routeGroups = [
   { contracts: jobsRouteContracts, bind: createJobsRoute },
   { contracts: storageRouteContracts, bind: createStorageRoute },
   { contracts: webhooksRouteContracts, bind: createWebhooksRoute },
+  { contracts: meteringRouteContracts, bind: createMeteringRoute },
   {
     contracts: eventsRouteContracts,
     bind: (runtime, options) =>

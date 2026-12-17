@@ -111,6 +111,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/monitor/cache/keys"],
     ["get", "/api/monitor/cache/value"],
   ],
+  metering: [["get", "/api/metering/quotas"]],
   webhooks: [
     ["get", "/api/webhooks"],
     ["get", "/api/webhooks/deliveries"],

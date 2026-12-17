@@ -85,6 +85,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     rateLimit: deps.rateLimit,
     enableDemoModules: deps.enableDemoModules,
     webhooks: deps.webhooks,
+    meteringEnabled: deps.meteringEnabled,
     permissionCodes:
       deps.permissionCodes ?? getPermissionCodes({ includeDemoModules: deps.enableDemoModules }),
   });

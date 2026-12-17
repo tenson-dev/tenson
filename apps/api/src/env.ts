@@ -99,7 +99,11 @@ const databaseEnvFields = {
   DB_SSL_REJECT_UNAUTHORIZED: z.string().optional(),
   ENABLE_DEMO_MODULES: booleanFalseDefaultSchema,
 };
-const baseEnvFields = { ...databaseEnvFields, REDIS_URL: z.url() };
+const baseEnvFields = {
+  ...databaseEnvFields,
+  REDIS_URL: z.url(),
+  METERING_ENABLED: booleanTrueDefaultSchema,
+};
 
 const mailEnvFields = {
   MAIL_PROVIDER: z.preprocess(

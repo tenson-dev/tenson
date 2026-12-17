@@ -6,6 +6,7 @@ import credentials from "./credentials";
 import dictionaryTranslations from "./dictionary-translations";
 import exports from "./exports";
 import files from "./files";
+import metering from "./metering";
 import notice from "./notice";
 import operations from "./operations";
 import preferences from "./preferences";
@@ -25,6 +26,7 @@ export default {
   dictionaryTranslations,
   exports,
   files,
+  metering,
   notice,
   operations,
   preferences,

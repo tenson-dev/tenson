@@ -1,6 +1,7 @@
 export default {
   attachmentExample: { name: "附件示例", body: "正文", supplements: "补充材料" },
   cacheNamespaces: {
+    metering: { label: "用量配额", description: "受保护的用量计数与请求时间窗口。" },
     authz: {
       label: "权限快照",
       description: "用户 RBAC 权限码与五级 Data Scope 快照缓存",
@@ -40,6 +41,7 @@ export default {
     },
   },
   jobLogs: {
+    usageRollup: "已汇总 {count} 条用量记录",
     timedOut: "定时任务执行超时（超过 {milliseconds} ms）",
     staleRecovered: "检测到执行节点异常中断，已自动回收超期滞留的运行中任务日志",
     exportCleanup: {
@@ -83,6 +85,11 @@ export default {
     },
   },
   jobHandlers: {
+    usageRollup: {
+      name: "按日汇总用量",
+      description: "按 UTC 自然日汇总新增用量。",
+      payloadHint: "无需参数。",
+    },
     systemHealthCheck: {
       name: "系统健康巡检",
       description: "检查 PostgreSQL 与 Redis 连通性并输出巡检摘要，适合周期性探活与调度验证",

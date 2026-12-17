@@ -87,6 +87,7 @@ export async function startApiProcess(
     identityProviders: env.OIDC_PROVIDERS.map((provider) => createOidcProvider(provider)),
     appUrl: env.APP_URL,
     production: env.NODE_ENV === "production",
+    meteringEnabled: env.METERING_ENABLED,
     openapiPublic: env.OPENAPI_PUBLIC,
     metrics: {
       token: env.METRICS_TOKEN,
@@ -229,6 +230,7 @@ export async function startWorkerProcess(
     authSecret: env.AUTH_SECRET,
     appUrl: env.APP_URL,
     enableDemoModules: env.ENABLE_DEMO_MODULES,
+    meteringEnabled: env.METERING_ENABLED,
     permissionCodes: getPermissionCodes({ includeDemoModules: env.ENABLE_DEMO_MODULES }),
   });
 

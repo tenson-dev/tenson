@@ -64,6 +64,7 @@ export {
   type PermissionRow,
   type RoleRow,
 } from "./rbac";
+export { usageQuotas, usageEvents, usageDailyRollups } from "./metering";
 export { sysTranslations } from "./translations";
 export {
   sysWebhookDeliveries,

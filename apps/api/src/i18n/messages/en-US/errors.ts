@@ -54,6 +54,8 @@ export default {
   notFound: "The requested resource was not found.",
   routeNotFound: "The requested endpoint was not found.",
   conflict: "The current data conflicts with this operation.",
+  quotaExceeded: "Monthly quota exhausted.",
+  duplicateQuota: "A quota already exists for this target, metric and period.",
   rateLimited: "Too many requests. Try again later.",
   internal: "An unexpected error occurred.",
   unavailable: "The service is temporarily unavailable. Try again later.",

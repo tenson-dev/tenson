@@ -48,6 +48,12 @@ In production, `/doc` and `/reference` require a Super Admin Session. Set `OPENA
 
 Responses report `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. A rejected request returns `429 RATE_LIMITED` and `Retry-After`.
 
+### API Key quotas
+
+Run migrations and the Permission seed, then open **System → Quotas and usage**. `METERING_ENABLED` defaults to `true`. Bearer requests count against `api.requests` after credential checks and before Permission checks. Cookie Sessions are excluded. API Keys owned by the same User share that User’s quota. All matching policies must allow the request. A sliding 60-second or 24-hour limit returns `429` with `Retry-After` in seconds. A monthly cap returns `402` and resets at midnight UTC on the first day of the month. Editing a limit preserves consumption.
+
+The `metering-ingest` queue writes events asynchronously. The `rollup-daily-usage` Scheduled Job updates UTC daily totals every five minutes by default. Reports apply Data Scope before grouping by Department. Global and Agent policies require unrestricted Data Scope. Only API Key requests are metered in this release.
+
 ## Idempotency-Key
 
 1. Write requests accept 1–128 visible ASCII characters. `idempotency.ts` hashes actor, method, path including query and key with SHA-256. It separately hashes the body, up to 256 KiB.

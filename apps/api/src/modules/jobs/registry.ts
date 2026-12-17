@@ -2,6 +2,7 @@ import type { Database } from "@workspace/db";
 import {
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
   BUILTIN_LOG_CLEANUP_JOB,
+  BUILTIN_USAGE_ROLLUP_JOB,
   type JobTriggerType,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
@@ -15,6 +16,7 @@ import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
 import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
+import { rollupUsage } from "../metering/rollup";
 import {
   cleanupExpiredAuthRecordsPayloadSchema,
   executeExpiredAuthRecordsCleanup,
@@ -27,6 +29,7 @@ const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
 
 export const BUILTIN_JOB_HANDLER_KEYS = {
   SYSTEM_HEALTH_CHECK: "system.health-check",
+  USAGE_ROLLUP: BUILTIN_USAGE_ROLLUP_JOB.handlerKey,
   CLEANUP_EXPIRED_EXPORTS: "cleanup-expired-exports",
   CLEANUP_EXPIRED_LOGS: BUILTIN_LOG_CLEANUP_JOB.handlerKey,
   CLEANUP_EXPIRED_AUTH_RECORDS: BUILTIN_AUTH_RECORDS_CLEANUP_JOB.handlerKey,
@@ -185,6 +188,16 @@ const cleanupExpiredExportsPayloadSchema = z
 
 export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
   return createJobHandlerRegistry([
+    defineJobHandler({
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.USAGE_ROLLUP,
+      metadataKey: "usageRollup",
+      payloadSchema: z.strictObject({}),
+      defaultPayload: {},
+      async execute(_, { db, signal, locale }) {
+        const count = await rollupUsage(db, signal);
+        return { summary: createApiTranslator(locale)("jobLogs.usageRollup", { count }) };
+      },
+    }),
     defineJobHandler({
       handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
       metadataKey: "systemHealthCheck",

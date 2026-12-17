@@ -253,6 +253,13 @@
       "when": 1797345900000,
       "tag": "0035_add_outbound_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797515909668,
+      "tag": "0036_fixed_winter_soldier",
+      "breakpoints": true
     }
   ]
 }

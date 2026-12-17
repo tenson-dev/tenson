@@ -1,6 +1,10 @@
 export default {
   attachmentExample: { name: "添付ファイルのサンプル", body: "本文", supplements: "補足資料" },
   cacheNamespaces: {
+    metering: {
+      label: "使用量の上限",
+      description: "保護された使用量カウンターとリクエスト期間。",
+    },
     authz: {
       label: "権限スナップショット",
       description: "権限コードとデータ範囲のスナップショットのキャッシュです。",
@@ -43,6 +47,7 @@ export default {
     },
   },
   jobLogs: {
+    usageRollup: "使用量を {count} 件集計しました",
     timedOut: "定期ジョブがタイムアウトしました（{milliseconds} ms を超過）",
     staleRecovered:
       "ワーカー異常終了により滞留した実行中ジョブログを自動的に失敗として回収しました",
@@ -90,6 +95,11 @@ export default {
     },
   },
   jobHandlers: {
+    usageRollup: {
+      name: "使用量の日次集計",
+      description: "新たな使用量を UTC の日付別に集計します。",
+      payloadHint: "パラメーターは不要です。",
+    },
     systemHealthCheck: {
       name: "システムヘルスチェック",
       description: "PostgreSQL と Redis の接続を確認し、ヘルスチェックの概要を返します。",

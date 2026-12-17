@@ -15,6 +15,7 @@ catalog:
   exceljs: ^4.4.0
   openid-client: ^6.8.1
   ioredis: ^6.1.1
+  rate-limiter-flexible: ^11.8.0
   react: ^19.3.1
   react-dom: ^19.3.1
   "@tanstack/pacer-lite": ^0.1.1

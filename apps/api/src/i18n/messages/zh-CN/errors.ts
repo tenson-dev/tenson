@@ -51,6 +51,8 @@ export default {
   notFound: "未找到所请求的资源。",
   routeNotFound: "未找到请求的接口。",
   conflict: "当前数据状态与此操作冲突。",
+  quotaExceeded: "本月配额已用尽。",
+  duplicateQuota: "该对象在所选指标和周期下已有配额。",
   rateLimited: "请求过于频繁，请稍后再试",
   internal: "服务处理请求时发生错误。",
   unavailable: "服务暂不可用，请稍后重试。",

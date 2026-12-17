@@ -47,6 +47,12 @@ export const BUILTIN_EXPORT_CLEANUP_JOB = {
   builtinKey: EXPORT_CLEANUP_BUILTIN_KEY,
 } as const;
 
+export const BUILTIN_USAGE_ROLLUP_JOB = {
+  name: "按日汇总用量",
+  jobGroup: "system",
+  handlerKey: "rollup-daily-usage",
+} as const;
+
 export const BUILTIN_AUTH_RECORDS_CLEANUP_JOB = {
   name: "清理过期认证记录",
   jobGroup: "system",

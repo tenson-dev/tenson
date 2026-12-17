@@ -12,6 +12,7 @@ import {
   type DatabaseTransaction,
   verifyTargetUserGovernable,
 } from "../authz/service";
+import { applicableQuotas } from "../metering/policies";
 import { isMfaSetupRequired } from "../sessions/mfa-policy";
 import { passwordChangeRequired, passwordLifecycle } from "../sessions/password-policy";
 import { generateToken, hashToken } from "../sessions/store";
@@ -129,15 +130,20 @@ export function createApiKeyService(
       };
     },
 
-    async recordUse(id: string, ip: string | null) {
+    async recordUse(id: string, ip: string | null, actor: AuthzSnapshot, meter: boolean) {
       const [active] = await db
         .update(keys)
         .set({ lastUsedAt: sql`clock_timestamp()`, lastUsedIp: ip })
         .where(
           and(eq(keys.id, id), isNull(keys.revokedAt), sql`${keys.expiresAt} > clock_timestamp()`),
         )
-        .returning({ id: keys.id });
-      return active !== undefined;
+        .returning({
+          id: keys.id,
+          quotas: meter
+            ? applicableQuotas({ ...actor, metricCode: "api.requests" })
+            : sql<never[]>`'[]'::json`,
+        });
+      return active;
     },
 
     async list(target: KeyTarget, actor: AuthzSnapshot) {

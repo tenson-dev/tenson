@@ -1,0 +1,48 @@
+{
+  "name": "@workspace/metering",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Server-side resource quotas and usage metering for TanStack Admin",
+  "keywords": [
+    "metering",
+    "quotas",
+    "redis",
+    "typescript"
+  ],
+  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "bugs": {
+    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+  },
+  "license": "MIT",
+  "author": "Alan Cao <huanan.caoo@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "directory": "packages/metering"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "production": "./dist/index.js",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "ioredis": "catalog:",
+    "rate-limiter-flexible": "catalog:"
+  },
+  "devDependencies": {
+    "@testcontainers/redis": "catalog:",
+    "@types/node": "catalog:",
+    "@workspace/tsconfig": "workspace:*",
+    "esbuild": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

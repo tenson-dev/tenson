@@ -72,6 +72,7 @@ export default {
   kwSettings: "系统设置, 站点名称, 全局默认值",
   kwNotices: "公告, 通知, 富文本",
   kwFiles: "文件, 附件, 业务单号",
+  kwMetering: "配额, 用量, 预算, API 密钥, 限流",
   kwWebhooks: "Webhook, 事件订阅, 回调, 重放",
   kwAudit: "审计, 操作审计日志, 变更",
   kwLogin: "登录, 认证日志",

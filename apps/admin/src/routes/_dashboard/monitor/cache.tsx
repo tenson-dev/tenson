@@ -99,6 +99,7 @@ const NAMESPACE_ICONS: Record<CacheNamespaceId, IconSvgElement> = {
   sseReplay: RotateLeft01Icon,
   serverNodes: ServerStack01Icon,
   ssoState: ShieldKeyIcon,
+  metering: ShieldKeyIcon,
 };
 
 export const Route = createFileRoute("/_dashboard/monitor/cache")({

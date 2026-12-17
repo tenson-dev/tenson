@@ -5,6 +5,10 @@ export default {
     supplements: "Supporting materials",
   },
   cacheNamespaces: {
+    metering: {
+      label: "Usage quotas",
+      description: "Protected usage counters and request windows.",
+    },
     authz: {
       label: "Authorization Snapshot",
       description: "Cached permission codes and Data Scope snapshots.",
@@ -46,6 +50,7 @@ export default {
     },
   },
   jobLogs: {
+    usageRollup: "Usage records aggregated: {count}",
     timedOut: "Scheduled Job timed out after {milliseconds} ms",
     staleRecovered:
       "Automatically recovered stale running Job Log after worker process interruption",
@@ -93,6 +98,11 @@ export default {
     },
   },
   jobHandlers: {
+    usageRollup: {
+      name: "Aggregate daily usage",
+      description: "Add newly received usage to daily totals by UTC date.",
+      payloadHint: "No parameters required.",
+    },
     systemHealthCheck: {
       name: "System health check",
       description: "Checks PostgreSQL and Redis connectivity and returns a health summary.",

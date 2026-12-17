@@ -1,0 +1,149 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createAgent } from "@ui-sdk/react/agent";
+import type { ReactElement } from "react";
+import { IntlProvider } from "use-intl";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { DepartmentUsage } from "@/components/metering/department-usage";
+import { QuotaDialog } from "@/components/metering/quota-dialog";
+import messages from "@/i18n/messages/en-US";
+import { AuthzProvider } from "@/lib/authz";
+import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
+
+import { bindTestRegionalPreferences } from "../../support/regional-preferences";
+
+const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
+let client: QueryClient;
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  client = new QueryClient();
+  return bindTestRegionalPreferences();
+});
+afterEach(() => {
+  cleanup();
+  client.clear();
+  vi.unstubAllGlobals();
+});
+
+function show(element: ReactElement) {
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterContextProvider router={router}>
+        <IntlProvider locale="en-US" messages={messages} timeZone="UTC">
+          <AuthzProvider
+            initialAuthz={{
+              userId: "user",
+              isSuperAdmin: true,
+              deptId: 1,
+              deptPath: "1",
+              deptName: "Sales",
+              dataScopes: [],
+              roleCodes: [],
+              permissions: [],
+            }}
+          >
+            {element}
+          </AuthzProvider>
+        </IntlProvider>
+      </RouterContextProvider>
+    </QueryClientProvider>,
+  );
+}
+
+it("requires a limit and submits a global request window by default", async () => {
+  let body: unknown;
+  server.use(
+    api.post("/api/metering/quotas", async ({ request, response }) => {
+      const input = await request.json();
+      body = input;
+      return response(201).json({ ...input, id: 1 });
+    }),
+  );
+  const close = vi.fn();
+  const user = userEvent.setup();
+  show(<QuotaDialog editing={null} onClose={close} />);
+  const save = await screen.findByRole("button", { name: "Save" });
+  expect(
+    createAgent()
+      .snapshot()
+      .some((item) => item.label === "Save"),
+  ).toBe(true);
+  await user.click(save);
+  expect(await screen.findByText("Fill in this field.")).toBeDefined();
+  expect(calls).toHaveLength(0);
+  await user.type(screen.getByRole("textbox", { name: "Limit" }), "15");
+  await user.click(save);
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(body).toEqual({
+    scopeType: "global",
+    scopeId: "*",
+    metricCode: "api.requests",
+    period: "minute",
+    limit: 15,
+  });
+});
+
+it("changes a Department quota without allowing its target to be reassigned", async () => {
+  const editing = {
+    id: 12,
+    scopeType: "dept",
+    scopeId: "1",
+    targetName: "Sales",
+    metricCode: "api.requests",
+    period: "month",
+    limit: 10,
+  } as const;
+  let body: unknown;
+  server.use(
+    api.patch("/api/metering/quotas/{id}", async ({ request, response }) => {
+      body = await request.json();
+      return response(200).json({ ...editing, limit: 25 });
+    }),
+  );
+  const close = vi.fn();
+  const user = userEvent.setup();
+  show(<QuotaDialog editing={editing} onClose={close} />);
+  expect(await screen.findByText(/Sales · API Key requests · Monthly units/)).toBeDefined();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  const input = screen.getByRole("textbox", { name: "Limit" });
+  await user.clear(input);
+  await user.type(input, "25");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(new URL(calls[0]!.url).pathname).toBe("/api/metering/quotas/12");
+  expect(body).toEqual({ limit: 25 });
+});
+
+it("announces the per-Department chart and visible total", async () => {
+  server.use(
+    api.get("/api/metering/usage", ({ response }) =>
+      response(200).json({
+        quantity: "42",
+        costMicroUsd: "0",
+        items: [{ deptId: 1, deptName: "Sales", quantity: "42", costMicroUsd: "0" }],
+      }),
+    ),
+  );
+  const setOption = vi.fn();
+  show(
+    <AdminColorSchemeContext value={createAdminColorScheme("system")}>
+      <DepartmentUsage initChart={() => ({ setOption, resize: vi.fn(), dispose: vi.fn() })} />
+    </AdminColorSchemeContext>,
+  );
+  expect(await screen.findByRole("img", { name: "Sales: 42" })).toBeDefined();
+  expect(screen.getByText("42 requests")).toBeDefined();
+  expect(setOption.mock.calls[0]?.[0]).toMatchObject({
+    yAxis: { data: ["Sales"] },
+    series: [{ data: [42] }],
+  });
+});

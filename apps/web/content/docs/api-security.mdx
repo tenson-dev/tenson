@@ -53,6 +53,12 @@ Request
 
 每次响应均返回标准 `RateLimit-Limit`、`RateLimit-Remaining`、`RateLimit-Reset` 响应头；超限返回 HTTP `429`（`code: "RATE_LIMITED"`）与 `Retry-After`。
 
+### API 密钥配额
+
+执行数据库迁移并同步权限种子后，在「系统管理 → 配额与用量」设置配额。`METERING_ENABLED` 默认为 `true`。Bearer 请求通过凭证校验后、检查权限前计入 `api.requests`，Cookie 会话请求不计入。同一用户的所有密钥共享用户配额。请求须满足所有适用策略。最近 60 秒或 24 小时的调用次数达到上限后，返回 `429`，`Retry-After` 指明等待秒数。月度配额耗尽时返回 `402`，每月 1 日 00:00（UTC）重置。编辑上限不会清空已用额度。
+
+`metering-ingest` 队列异步写入用量记录。定时任务 `rollup-daily-usage` 默认每 5 分钟按 UTC 自然日汇总新增记录。统计查询先应用数据范围，再按部门分组。全局和智能体策略要求全部数据范围。当前版本仅计量 API 密钥请求。
+
 ## 3. 基于 Redis 原子 `SET NX EX` 的防重提交（`Idempotency-Key`）
 
 `apps/api/src/middlewares/idempotency.ts` 为所有携带 `Idempotency-Key` 请求头（1–128 位可见 ASCII）的写请求提供并发幂等保护：

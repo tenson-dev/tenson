@@ -20,6 +20,7 @@ import { createJobsModule, type JobsModule } from "../modules/jobs";
 import { createJobFailureAlertHandler } from "../modules/jobs/alerts";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
+import { createMetering } from "../modules/metering/ingest";
 import { createSettingsReader, type SettingsReader } from "../modules/settings/reader";
 import {
   createFileStorageService,
@@ -84,6 +85,7 @@ export interface BackgroundRuntime {
   readonly importsModule: ImportsModule;
   readonly webhooksModule: WebhooksModule;
   readonly mailQueue: ReturnType<typeof createMailQueue>;
+  readonly metering: ReturnType<typeof createMetering> | undefined;
   readonly enableDemoModules: boolean;
   startWorkers: (
     env: MailAlertEnv,
@@ -124,6 +126,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly permissionCodes?: readonly PermissionCode[];
   readonly enableDemoModules?: boolean;
   readonly webhooks?: WebhooksModuleConfig;
+  readonly meteringEnabled?: boolean;
 }
 
 /**
@@ -148,6 +151,8 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     ...deps.sseLimits,
   });
   const queueRegistry = createQueueRegistry();
+  const metering =
+    deps.meteringEnabled === false ? undefined : createMetering(deps.db, deps.redis, queueRegistry);
   const mailQueue = createMailQueue({ ...deps, queueRegistry, settings });
   const excel = deps.excel ?? productionExcel;
 
@@ -208,6 +213,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     exportsModule,
     importsModule,
     webhooksModule,
+    metering,
     mailQueue,
     enableDemoModules,
     async startWorkers(
@@ -218,6 +224,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       const mailer = deps.mail ?? createMailNotificationAdapterFromEnv(env);
       const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
       await mailQueue.startWorker(mailer, recipients).waitUntilReady();
+      await metering?.startWorker().waitUntilReady();
       const scheduledJobsWorker = await reconcileAndStartWorker(
         jobsModule,
         createJobFailureAlertHandler({
@@ -305,6 +312,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           });
           await scanWorker?.close().catch((err) => {
             logger.error({ scope: "storage:scan", err }, "Could not close File scan Worker");
+          });
+          await metering?.close().catch((err) => {
+            logger.error({ scope: "metering", err }, "Could not drain usage ingestion");
           });
           await jobsModule.close().catch((error) => {
             logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");

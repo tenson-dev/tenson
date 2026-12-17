@@ -1,5 +1,6 @@
 import {
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
+  BUILTIN_USAGE_ROLLUP_JOB,
   BUILTIN_EXPORT_CLEANUP_JOB,
   BUILTIN_LOG_CLEANUP_JOB,
   DICT_CODES,
@@ -221,6 +222,16 @@ const DEFAULT_SCHEDULED_JOBS = [
     retryAttempts: 3,
     timeoutMs: 300_000,
     remark: "每日 04:00（UTC）按系统设置清理过期的操作审计日志、登录日志和终态任务日志",
+  },
+  {
+    ...BUILTIN_USAGE_ROLLUP_JOB,
+    builtinKey: BUILTIN_USAGE_ROLLUP_JOB.handlerKey,
+    cronExpression: "*/5 * * * *",
+    payload: {},
+    status: SCHEDULED_JOB_STATUSES.ENABLED,
+    retryAttempts: 3,
+    timeoutMs: 300_000,
+    remark: "每 5 分钟按 UTC 自然日汇总新增用量",
   },
   {
     ...BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
