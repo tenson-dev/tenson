@@ -526,6 +526,13 @@ export const envSchema = z
     ...storageEnvFields,
     ...scanEnvFields,
     ...mailEnvFields,
+    AI_ENABLED: booleanFalseDefaultSchema,
+    AI_PROVIDER_BASE_URL: z.preprocess(
+      emptyStringToUndefined,
+      httpUrlSchema.default("https://api.openai.com/v1"),
+    ),
+    AI_DEFAULT_MODEL: z.string().trim().default("gpt-4o-mini"),
+    AI_API_KEY: z.string().trim().default(""),
     OIDC_PROVIDERS: z
       .string()
       .default("[]")
@@ -540,6 +547,16 @@ export const envSchema = z
       .pipe(oidcProvidersSchema),
   })
   .superRefine((data, ctx) => {
+    if (data.AI_ENABLED) {
+      for (const key of ["AI_API_KEY", "AI_DEFAULT_MODEL"] as const) {
+        if (!data[key])
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when AI_ENABLED=true`,
+          });
+      }
+    }
     const trustedProxies = splitCommaSeparated(data.TRUSTED_PROXIES);
     const invalidCidrs = findInvalidTrustedProxyCidrs(trustedProxies);
     if (invalidCidrs.length > 0) {

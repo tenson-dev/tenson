@@ -76,6 +76,10 @@
       "dependsOn": ["^build"],
       "cache": false
     },
+    "@workspace/agent#test": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
     "@workspace/metering#test": {
       "dependsOn": ["^build"],
       "cache": false

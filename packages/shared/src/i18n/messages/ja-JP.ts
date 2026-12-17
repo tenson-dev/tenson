@@ -46,6 +46,7 @@ export default {
     [PERMISSIONS.SYSTEM_FILE_UPLOAD]: "管理対象ファイルをアップロード",
     [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]: "管理対象ファイルをダウンロード",
     [PERMISSIONS.SYSTEM_FILE_DELETE]: "単独でアップロードしたファイルを削除",
+    [PERMISSIONS.SYSTEM_AGENT_CHAT]: "アシスタントを利用",
     [PERMISSIONS.SYSTEM_METERING_LIST]: "上限と使用量",
     [PERMISSIONS.SYSTEM_METERING_CREATE]: "上限を追加",
     [PERMISSIONS.SYSTEM_METERING_UPDATE]: "上限を編集",

@@ -1,6 +1,7 @@
 export default {
   attachmentExample: { name: "添付ファイルのサンプル", body: "本文", supplements: "補足資料" },
   cacheNamespaces: {
+    agent: { label: "会話", description: "保護された会話ロックと生成中の応答。" },
     metering: {
       label: "使用量の上限",
       description: "保護された使用量カウンターとリクエスト期間。",

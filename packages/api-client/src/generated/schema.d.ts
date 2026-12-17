@@ -7837,7 +7837,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -8049,7 +8049,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
                 };
                 cookie?: never;
             };
@@ -10805,6 +10805,277 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{agentId}/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List my recent conversations */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: "copilot";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Conversations */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentThread"][];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agentId}/threads/{threadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete my conversation */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: "copilot";
+                    threadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            deleted: true;
+                        };
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Rename my conversation */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: "copilot";
+                    threadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Conversation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentThread"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/attachment-examples/{field}/candidates": {
         parameters: {
             query?: never;
@@ -11922,6 +12193,8 @@ export interface components {
             };
         };
         AuthConfigResponse: {
+            /** @enum {boolean} */
+            aiEnabled?: true;
             captcha: {
                 /** @enum {string} */
                 provider: "none" | "cloudflare-turnstile" | "altcha";
@@ -12782,7 +13055,7 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
             label: string;
             prefix: string;
             description: string;
@@ -12791,7 +13064,7 @@ export interface components {
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -12801,7 +13074,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
             type: string;
             ttlSeconds: number;
         };
@@ -12809,7 +13082,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -12821,11 +13094,11 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
             prefix: string;
             clearedKeys: number;
         };
@@ -13245,6 +13518,12 @@ export interface components {
             deptName: string | null;
             quantity: string;
             costMicroUsd: string;
+        };
+        AgentThread: {
+            id: string;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         FileCandidates: {
             items: components["schemas"]["FileCandidate"][];

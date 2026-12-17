@@ -4,6 +4,7 @@ import { type ExcelModules, productionExcel } from "./lib/excel-modules";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
+import { agentRouteContracts, createAgentRoute } from "./modules/agent/route";
 import { apiKeyRouteContracts, createApiKeyRoute } from "./modules/api-keys/route";
 import {
   attachmentExampleRouteContracts,
@@ -58,6 +59,7 @@ interface MountOptions {
   sseHeartbeatMs?: number;
   sseSessionCheckIntervalMs?: number;
   enableDemoModules?: boolean;
+  aiEnabled?: boolean;
 }
 
 interface RouteGroup {
@@ -69,7 +71,7 @@ const routeGroups = [
   { contracts: healthRouteContracts, bind: (_, options) => createHealthRoute(options.healthDeps) },
   {
     contracts: authConfigRouteContracts,
-    bind: (_, options) => createAuthConfigRoute(options.captchaPublicConfig),
+    bind: (_, options) => createAuthConfigRoute(options.captchaPublicConfig, options.aiEnabled),
   },
   {
     contracts: credentialAuthRouteContracts,
@@ -109,10 +111,15 @@ const demoRouteGroups = [
   { contracts: attachmentExampleRouteContracts, bind: createAttachmentExampleRoute },
 ] satisfies readonly RouteGroup[];
 
-function getRouteGroups(excel: ExcelModules, enableDemoModules = false): readonly RouteGroup[] {
+function getRouteGroups(
+  excel: ExcelModules,
+  enableDemoModules = false,
+  aiEnabled = false,
+): readonly RouteGroup[] {
   return [
     ...excel.imports,
     ...routeGroups,
+    ...(aiEnabled ? [{ contracts: agentRouteContracts, bind: createAgentRoute }] : []),
     ...(enableDemoModules ? demoRouteGroups : []),
     excel.exports,
   ];
@@ -123,15 +130,25 @@ export function mountOpenApiRoutes(
   runtime: ApiRuntime,
   options: MountOptions,
 ) {
-  for (const { bind } of getRouteGroups(options.excel, options.enableDemoModules ?? false)) {
+  for (const { bind } of getRouteGroups(
+    options.excel,
+    options.enableDemoModules,
+    options.aiEnabled,
+  )) {
     app.route("/", bind(runtime, options));
   }
 }
 
-export function createOpenApiDocument(options: { readonly includeDemoModules?: boolean } = {}) {
+export function createOpenApiDocument(
+  options: { readonly includeDemoModules?: boolean; readonly includeAgents?: boolean } = {},
+) {
   const app = createOpenAPIApp();
   // The CLI needs only schemas. Constructing routers here would also construct their services.
-  for (const { contracts } of getRouteGroups(productionExcel, options.includeDemoModules ?? true)) {
+  for (const { contracts } of getRouteGroups(
+    productionExcel,
+    options.includeDemoModules ?? true,
+    options.includeAgents,
+  )) {
     for (const contract of contracts) app.openAPIRegistry.registerPath(contract);
   }
   return app.getOpenAPI31Document(OPENAPI_DOCUMENT_CONFIG);

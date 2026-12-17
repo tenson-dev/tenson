@@ -18,6 +18,12 @@ catalog:
   rate-limiter-flexible: ^11.8.0
   react: ^19.3.1
   react-dom: ^19.3.1
+  "@tanstack/ai": 1.15.0
+  "@tanstack/ai-client": 1.6.0
+  "@tanstack/ai-openai": 1.5.0
+  "@tanstack/ai-persistence": 1.2.0
+  "@tanstack/ai-react": 1.5.0
+  "@tanstack/react-ai-devtools": 1.0.2
   "@tanstack/pacer-lite": ^0.1.1
   "@tanstack/react-query": ^5.108.4
   "@tanstack/react-router": 1.170.46
@@ -53,6 +59,9 @@ catalog:
   remark: ^15.0.1
 
 overrides:
+  # pnpm otherwise auto-installs even these optional peers of the workspace project.
+  "@workspace/agent>@tanstack/ai-code-mode": "-"
+  "@workspace/agent>@tanstack/ai-mcp": "-"
   browserslist: ">=4.28.7"
   unzipper: ">=0.12.5"
 

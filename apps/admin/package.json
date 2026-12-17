@@ -48,6 +48,7 @@
     "@tanstack/react-start": "catalog:",
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",
+    "@workspace/agent": "workspace:*",
     "@workspace/api-client": "workspace:*",
     "@workspace/shared": "workspace:*",
     "@workspace/ui": "workspace:*",

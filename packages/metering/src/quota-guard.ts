@@ -12,6 +12,8 @@ export interface Quota {
   id: number;
   period: (typeof QUOTA_PERIODS)[number];
   limit: number;
+  /** For measured monthly usage, check headroom on admission and debit the reported quantity later. */
+  measured?: "admission" | "settlement";
 }
 
 export type QuotaDecision = { status: 200 | 402 } | { status: 429; retryAfter: number };
@@ -36,11 +38,12 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     const now = Date.now();
     const date = new Date(now);
     const nextMonth = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
-    const rules = quotas.map(({ id, period, limit }) => {
+    const rules = quotas.map(({ id, period, limit, measured }) => {
       const duration = period === "minute" ? 60_000 : period === "day" ? 86_400_000 : 0;
       const key = duration ? `${id}:${period}` : `${id}:${period}:${nextMonth}`;
       return {
         duration,
+        measured,
         key,
         limit,
         period,
@@ -66,7 +69,7 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     // for denials, without committing any of the candidate debits.
     const stillCurrent = async () => (await client.multi().ping().exec()) !== null;
     let retryAfter = 0;
-    for (const { duration, log, points, period, used, limit } of reads) {
+    for (const { duration, log, points, period, used, limit, measured } of reads) {
       if (!Number.isSafeInteger(used) || used < 0) {
         if (!(await stillCurrent())) return null;
         throw new Error("Invalid quota counter");
@@ -92,7 +95,17 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
         tx.set(points, used + 1, "PX", duration);
       } else {
         const debit = period === "monthCost" ? (usage.costMicroUsd ?? 0n) : usage.quantity;
+        // A provider reports usage only after generation. Saturate the counter even
+        // when that final bill crosses the limit; the ledger keeps the exact amount.
         const total = BigInt(used) + debit;
+        if (measured === "admission") {
+          if (used >= limit) return (await stillCurrent()) ? { status: 402 } : null;
+          continue;
+        }
+        if (measured === "settlement" && total > BigInt(limit)) {
+          tx.set(points, String(limit), "PX", nextMonth - now);
+          continue;
+        }
         if (total > BigInt(limit)) {
           return (await stillCurrent()) ? { status: 402 } : null;
         }

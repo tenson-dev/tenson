@@ -10,6 +10,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "@tanstack/react-router";
 import { usePreference } from "@ui-sdk/react/preferences";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
+import { PERMISSIONS } from "@workspace/shared";
 import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -24,12 +25,13 @@ import {
 } from "@workspace/ui/components/command";
 import { Kbd, KbdGroup } from "@workspace/ui/components/kbd";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ADMIN_LOCALE_OPTIONS, type AdminMessages, loadAdminMessages } from "../i18n/messages";
 import { useAdminPreferences } from "../i18n/preferences-provider";
-import { useAuthz } from "../lib/authz";
+import { $api } from "../lib/api";
+import { useAuthz, useHasPermission } from "../lib/authz";
 import { useAdminColorScheme } from "../lib/color-scheme";
 import { useCommandEntitySearch } from "../lib/command-entity-search";
 import {
@@ -140,11 +142,15 @@ function QuickActions({
   );
 }
 
+const Copilot = lazy(() => import("./agent/copilot"));
+
 export function CommandMenu({
+  copilotSessionId,
   menuTree,
   onSignOut,
   signingOut,
 }: {
+  copilotSessionId?: string;
   menuTree: readonly AdminMenuItem[];
   onSignOut: () => Promise<void>;
   signingOut: boolean;
@@ -157,6 +163,32 @@ export function CommandMenu({
   const [searchCatalogs, setSearchCatalogs] = useState<AdminMessages[]>([]);
   const shortcutHint = useShortcutHint("mod+k");
   const entities = useCommandEntitySearch(query, open);
+  const permitted = useHasPermission(PERMISSIONS.SYSTEM_AGENT_CHAT) && !!copilotSessionId;
+  const config = $api.useQuery(
+    "get",
+    "/api/auth-config",
+    {},
+    { enabled: permitted, staleTime: 60_000 },
+  );
+  const enabled = permitted && config.data?.aiEnabled === true;
+  const storageKey = `copilot.open.${copilotSessionId}`;
+  const [copilot, setCopilot] = useState(() => {
+    try {
+      return permitted && sessionStorage.getItem(storageKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  function showCopilot(next: boolean) {
+    changeOpen(false);
+    setCopilot(next);
+    try {
+      if (next) sessionStorage.setItem(storageKey, "1");
+      else sessionStorage.removeItem(storageKey);
+    } catch {
+      /* Storage is optional; the transcript lives on the server. */
+    }
+  }
 
   const rootGroup = t("quickNavigation");
   const accountLabel = t("account");
@@ -275,6 +307,18 @@ export function CommandMenu({
             className="max-h-[min(24.5rem,100dvh-6rem)] **:data-[slot=scroll-area-scrollbar]:w-2 sm:max-h-[min(25.5rem,100dvh-9rem)]"
             viewportRender={<CommandList className="overscroll-contain py-1" tabIndex={-1} />}
           >
+            {enabled && (
+              <CommandGroup heading={t("copilot.title")} className="px-2 py-1">
+                <CommandItem
+                  label={t("copilot.open")}
+                  value="action-copilot"
+                  keywords={["AI", "Copilot"]}
+                  onSelect={() => showCopilot(true)}
+                >
+                  {t("copilot.open")}
+                </CommandItem>
+              </CommandGroup>
+            )}
             {grouped.map(([groupName, groupItems]) => (
               <CommandGroup className="px-2 py-1" heading={groupName} key={groupName}>
                 {groupItems.map((item) => (
@@ -350,6 +394,11 @@ export function CommandMenu({
           <CommandMenuHints />
         </Command>
       </CommandDialog>
+      {enabled && copilot && (
+        <Suspense fallback={null}>
+          <Copilot onClose={() => showCopilot(false)} />
+        </Suspense>
+      )}
     </>
   );
 }

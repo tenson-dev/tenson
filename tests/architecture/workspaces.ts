@@ -34,8 +34,9 @@ export const packages = new Map(manifests.map(({ dir, pkg }) => [pkg.name, { dir
 
 // 同一张表约束清单和实际导入。tsconfig 是开发工具，不属于运行时依赖图。
 export const allowedPackages: Record<string, readonly string[]> = {
-  "apps/admin": ["@workspace/api-client", "@workspace/shared", "@workspace/ui"],
-  "apps/api": ["@workspace/db", "@workspace/metering", "@workspace/shared"],
+  "apps/admin": ["@workspace/agent", "@workspace/api-client", "@workspace/shared", "@workspace/ui"],
+  "packages/agent": ["@workspace/db", "@workspace/metering", "@workspace/shared"],
+  "apps/api": ["@workspace/agent", "@workspace/db", "@workspace/metering", "@workspace/shared"],
   "packages/metering": [],
   "apps/web": [],
   "packages/api-client": [],
@@ -82,10 +83,10 @@ export function dependencyError(
     if (!allowed.includes(name)) return `内部依赖只允许 ${allowed.join(", ") || "当前包"}`;
   }
   if (
-    !["apps/api", "packages/db", "packages/metering"].includes(dir) &&
+    !["apps/api", "packages/db", "packages/agent", "packages/metering"].includes(dir) &&
     ["drizzle-orm", "ioredis"].includes(name)
   ) {
-    return "数据库和缓存依赖归 apps/api、packages/db 与 packages/metering";
+    return "数据库和缓存依赖归 apps/api、packages/db、packages/agent 与 packages/metering";
   }
   if (dir === "packages/shared" && usage === "runtime" && name !== "zod")
     return "同构工具只依赖 zod";

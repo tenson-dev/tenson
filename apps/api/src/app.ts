@@ -22,6 +22,7 @@ import { type ApiRuntime, type CreateApiRuntimeDeps, createApiRuntime } from "./
 import type { CaptchaConfig } from "./middlewares/captcha";
 import { requestLoggerMiddleware } from "./middlewares/request-logger";
 import { createApiCorsMiddleware } from "./middlewares/trusted-origin";
+import { mountAgentChat, type AgentConfig } from "./modules/agent/chat";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 
@@ -29,6 +30,7 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   pool: DbPool;
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
+  agent?: AgentConfig;
   captcha?: CaptchaConfig | null;
   corsAllowedOrigins?: readonly string[];
   trustedProxies?: string[];
@@ -196,6 +198,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
       isDraining: () => draining,
     },
     captchaPublicConfig: deps.captchaPublicConfig,
+    aiEnabled: !!deps.agent,
     captcha: deps.captcha,
     sseHeartbeatMs: deps.sseHeartbeatMs,
     sseSessionCheckIntervalMs: deps.sseSessionCheckIntervalMs,
@@ -203,6 +206,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   });
 
   app.route("/", createQueueBoardRoute(runtime));
+  const agent = deps.agent && mountAgentChat(app, runtime, deps.agent);
 
   const scrape = metrics?.scrape;
   if (scrape) {
@@ -274,6 +278,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
       closePromise ??= (async () => {
         probeRedis.disconnect();
         try {
+          await agent?.close();
           await runtime.close();
         } finally {
           await metrics?.close();

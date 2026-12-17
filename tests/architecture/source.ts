@@ -65,8 +65,20 @@ function importError(file: string, dir: string, specifier: string) {
     const reason = dependencyError(dir, name, usage);
     if (reason) return reason;
   }
-  if (!test && specifier === "@workspace/db/testing") {
+  if (
+    !test &&
+    (specifier === "@workspace/db/testing" || specifier === "@workspace/agent/testing")
+  ) {
     return "测试工具只能由 tests 引用";
+  }
+  if (name === "@workspace/agent" && !test) {
+    if (
+      dir === "apps/admin" &&
+      !["@workspace/agent/client", "@workspace/agent/ui"].includes(specifier)
+    )
+      return "Admin 只能使用 Agent 的 client 和 ui 入口";
+    if (dir === "apps/api" && specifier !== "@workspace/agent/server")
+      return "API 只能使用 Agent 的 server 入口";
   }
   if (target) {
     const subpath = "." + specifier.slice(name.length);
