@@ -3,6 +3,9 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   chat,
   chatParamsFromRequest,
+  readInterruptBinding,
+  type Interrupt,
+  type ModelMessage,
   resolveResumeRunId,
   resumeServerSentEventsResponse,
   RUN_CANCEL_REASON,
@@ -14,6 +17,7 @@ import { schema } from "@workspace/db";
 import { z } from "zod";
 
 import { deliveryLog, threadLocks, ThreadBusyError } from "./delivery";
+import type { AgentMemory } from "./memory";
 import { composeMiddleware, meteringMiddleware, type AgentMeter } from "./middleware";
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
 import { type AgentAuthContext, type AgentProfile, ToolRegistry } from "./registry";
@@ -29,6 +33,7 @@ export interface AgentRuntime {
 }
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
   profile: AgentProfile;
+  memory: AgentMemory;
   adapter: AnyTextAdapter;
   meter?: AgentMeter;
   onError: (cause: unknown) => void;
@@ -92,18 +97,20 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     const { threadId, runId } = params;
     const message = params.messages.at(-1);
     // Never spread client tools, system prompts, history, run ancestry or execution context.
-    if (
-      !identifier.safeParse(threadId).success ||
-      !identifier.safeParse(runId).success ||
-      params.resume?.length ||
-      message?.role !== "user" ||
-      !("content" in message) ||
-      typeof message.content !== "string" ||
-      !message.content.trim()
-    )
+    if (!identifier.safeParse(threadId).success || !identifier.safeParse(runId).success)
       return error(400);
-    const content = message.content;
-    const id = message.id ?? randomUUID();
+    const resume = params.resume?.length ? params.resume : undefined;
+    const messages: ModelMessage[] = [];
+    if (!resume) {
+      if (
+        message?.role !== "user" ||
+        !("content" in message) ||
+        typeof message.content !== "string" ||
+        !message.content.trim()
+      )
+        return error(400);
+      messages.push({ role: "user", content: message.content, id: message.id ?? randomUUID() });
+    }
     const reply = Promise.withResolvers<Response>();
     // Opted-in clients use cancelUrl for Stop. A page refresh only detaches their reader.
     const signal =
@@ -114,6 +121,35 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     const task = locks
       .withLock(threadId, async (lease) => {
         if (!(await authorize(threadId))) throw new ThreadAccessError();
+        const tools = registry.tools(auth);
+        let parentRunId: string | undefined;
+        if (resume) {
+          // Only browser tool receipts can enter this path. Persistence validates
+          // the output schema and commits the complete batch under this lease.
+          const pending = await persistence.stores.interrupts.listPending(threadId);
+          parentRunId = pending[0]?.runId;
+          const ids = new Set(resume.map((item) => item.interruptId));
+          if (
+            ids.size !== resume.length ||
+            pending.length !== ids.size ||
+            !pending.every((row) => {
+              const binding = readInterruptBinding(row.payload as Interrupt);
+              return (
+                row.runId === parentRunId &&
+                ids.has(row.interruptId) &&
+                binding?.kind === "client-tool-execution" &&
+                tools.some(
+                  (tool) =>
+                    tool.name === binding.toolName &&
+                    !tool.needsApproval &&
+                    "__toolSide" in tool &&
+                    tool.__toolSide === "client",
+                )
+              );
+            })
+          )
+            return reply.resolve(error(403));
+        }
         const metering = await meteringMiddleware(options.meter, auth, profile.id, traceId);
         if (!metering.middleware) {
           const result = metering.decision;
@@ -155,10 +191,21 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             runId,
             context: auth,
             abortController: controller,
-            messages: [{ role: "user", content, id }],
+            messages,
+            parentRunId,
+            resume,
             systemPrompts: profile.systemPrompts,
-            tools: registry.tools(auth),
-            middleware: composeMiddleware(locks, metering.middleware, registry, auth, persistence),
+            tools,
+            middleware: composeMiddleware(
+              locks,
+              metering.middleware,
+              registry,
+              auth,
+              persistence,
+              profile,
+              options.memory,
+              Boolean(resume),
+            ),
             stream: true,
           });
           reply.resolve(

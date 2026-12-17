@@ -27,6 +27,9 @@ catalogs:
     '@hugeicons/react':
       specifier: ^1.1.10
       version: 1.1.10
+    '@opentelemetry/api':
+      specifier: ^1.10.0
+      version: 1.10.0
     '@opentelemetry/exporter-metrics-otlp-http':
       specifier: ^0.302.0
       version: 0.302.0
@@ -45,6 +48,12 @@ catalogs:
     '@tanstack/ai-client':
       specifier: 1.6.0
       version: 1.6.0
+    '@tanstack/ai-compaction':
+      specifier: ^1.1.2
+      version: 1.1.2
+    '@tanstack/ai-memory':
+      specifier: ^1.1.0
+      version: 1.1.0
     '@tanstack/ai-openai':
       specifier: 1.5.0
       version: 1.5.0
@@ -388,7 +397,7 @@ importers:
         specifier: ^1.6.4
         version: 1.6.4(hono@4.13.23)(zod@4.6.7)
       '@opentelemetry/api':
-        specifier: ^1.10.0
+        specifier: 'catalog:'
         version: 1.10.0
       '@opentelemetry/exporter-metrics-otlp-http':
         specifier: 'catalog:'
@@ -647,12 +656,21 @@ importers:
 
   packages/agent:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 'catalog:'
+        version: 1.10.0
       '@tanstack/ai':
         specifier: 'catalog:'
         version: 1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7)
       '@tanstack/ai-client':
         specifier: 'catalog:'
         version: 1.6.0(@opentelemetry/api@1.10.0)(zod@4.6.7)
+      '@tanstack/ai-compaction':
+        specifier: 'catalog:'
+        version: 1.1.2(@tanstack/ai@1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7))
+      '@tanstack/ai-memory':
+        specifier: 'catalog:'
+        version: 1.1.0(@tanstack/ai@1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7))(ioredis@6.1.1(supports-color@10.2.2))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.10.0)(happy-dom@21.0.4)(msw@3.0.10(@types/node@24.10.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
       '@tanstack/ai-openai':
         specifier: 'catalog:'
         version: 1.5.0(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(@tanstack/ai@1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7))(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)
@@ -3423,11 +3441,37 @@ packages:
   '@tanstack/ai-client@1.6.0':
     resolution: {integrity: sha512-invej7Sxdi+sIfoWaCS/CEQ53X/ZdJeHlRKHmBbczAqMPLqDksOpPFZUhhG7qNuznA+NqQVpfVnQXDYIUIDGmg==}
 
+  '@tanstack/ai-compaction@1.1.2':
+    resolution: {integrity: sha512-9ZiwdVaSOmzu/BeKIvVTa7Sxtzbb1N5xhTQfOrLW70zI8wsyuAekAowhxqEjBOWFwAnCkj1awc50cw0chnSaaA==}
+    peerDependencies:
+      '@tanstack/ai': ^1.15.0
+
   '@tanstack/ai-devtools-core@1.1.1':
     resolution: {integrity: sha512-rIyxkh4NJNB9SwKaMGMKwfC/s+qQ88OygW0wwA1FWpzzaEp7W7UkkUgVNps7nk3RLPMfOpA2NTws4QI4ZGbWqQ==}
 
   '@tanstack/ai-event-client@1.2.0':
     resolution: {integrity: sha512-TvGe2ph27AiDjqCbERQu7ots/Q1E747JO5oPigw/t3wG0H9BRGmobPQGVI7ti4hjx3dcHTzOKgBweeyzTxQqRg==}
+
+  '@tanstack/ai-memory@1.1.0':
+    resolution: {integrity: sha512-Z8u8ExkOkb7tKYjsI++eqnJanF5fxqNrGskKEsEyiLtbYVBPAPXKzTGr1JOEntm/AhSmlASzDevYScVIBAtGHQ==}
+    peerDependencies:
+      '@honcho-ai/sdk': '>=2.0.0'
+      '@tanstack/ai': ^1.1.0
+      '@vectorize-io/hindsight-client': '>=0.6.0'
+      ioredis: '>=5.0.0'
+      redis: '>=4.0.0'
+      vitest: ^4.1.10
+    peerDependenciesMeta:
+      '@honcho-ai/sdk':
+        optional: true
+      '@vectorize-io/hindsight-client':
+        optional: true
+      ioredis:
+        optional: true
+      redis:
+        optional: true
+      vitest:
+        optional: true
 
   '@tanstack/ai-openai@1.5.0':
     resolution: {integrity: sha512-JWieJupc9fxrbORfsr/lMfURo4YWk94iD/xZ751QElF6Fqm6CMERW0QocnPumGowuOS50DDxf9QTfO8riHUqlw==}
@@ -10296,6 +10340,10 @@ snapshots:
       - '@opentelemetry/api'
       - zod
 
+  '@tanstack/ai-compaction@1.1.2(@tanstack/ai@1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7))':
+    dependencies:
+      '@tanstack/ai': 1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7)
+
   '@tanstack/ai-devtools-core@1.1.1(@opentelemetry/api@1.10.0)(@types/react@19.3.3)(csstype@3.2.3)(react@19.3.1)(zod@4.6.7)':
     dependencies:
       '@tanstack/ai': 1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7)
@@ -10318,6 +10366,14 @@ snapshots:
   '@tanstack/ai-event-client@1.2.0':
     dependencies:
       '@tanstack/devtools-event-client': 0.4.4
+
+  '@tanstack/ai-memory@1.1.0(@tanstack/ai@1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7))(ioredis@6.1.1(supports-color@10.2.2))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.10.0)(happy-dom@21.0.4)(msw@3.0.10(@types/node@24.10.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))':
+    dependencies:
+      '@tanstack/ai': 1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7)
+      '@tanstack/ai-event-client': 1.2.0
+    optionalDependencies:
+      ioredis: 6.1.1(supports-color@10.2.2)
+      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.10.0)(happy-dom@21.0.4)(msw@3.0.10(@types/node@24.10.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@tanstack/ai-openai@1.5.0(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(@tanstack/ai@1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7))(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)':
     dependencies:

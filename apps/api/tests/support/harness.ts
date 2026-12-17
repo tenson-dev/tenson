@@ -225,6 +225,7 @@ export interface ApiTestHarness {
   seeded: SeedSystemResult | null;
   protect: ReturnType<typeof createAppWithRuntime>["runtime"]["protect"];
   mailQueue: ReturnType<typeof createAppWithRuntime>["runtime"]["mailQueue"];
+  metering: ReturnType<typeof createAppWithRuntime>["runtime"]["metering"];
   createUser: (input: TestUserInput) => Promise<{ id: string }>;
   signIn: (username: string, password: string, options?: { ip?: string }) => Promise<TestSession>;
   dispose: () => Promise<void>;
@@ -472,6 +473,7 @@ export async function createApiTestHarness(
       seeded,
       protect: runtime.protect,
       mailQueue: runtime.mailQueue,
+      metering: runtime.metering,
       createUser,
       signIn,
       dispose,

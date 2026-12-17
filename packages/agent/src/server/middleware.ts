@@ -2,15 +2,15 @@ import type { ChatMiddleware, ModelMessage } from "@tanstack/ai";
 import { withPersistence, type ChatPersistence } from "@tanstack/ai-persistence";
 import { withLocks, type LockStore } from "@tanstack/ai/locks";
 import { contentGuardMiddleware } from "@tanstack/ai/middlewares";
-import type { QuotaDecision, Usage } from "@workspace/metering";
+import type { Usage } from "@workspace/metering";
 import { maskPhone, REDACTED_VALUE, redactSensitiveText } from "@workspace/shared";
 
-import type { AgentAuthContext, ToolRegistry } from "./registry";
+import { tokenUsage, type AgentMeter } from "../usage";
+import { optimize } from "./compaction";
+import type { AgentMemory } from "./memory";
+import type { AgentAuthContext, AgentProfile, ToolRegistry } from "./registry";
 
-export interface AgentMeter {
-  admit: (usage: Usage) => Promise<QuotaDecision>;
-  record: (usage: Usage) => void | Promise<void>;
-}
+export type { AgentMeter };
 
 export async function meteringMiddleware(
   meter: AgentMeter | undefined,
@@ -30,16 +30,7 @@ export async function meteringMiddleware(
       ctx.defer(Promise.resolve(meter?.record(request)));
     },
     onUsage(ctx, usage) {
-      ctx.defer(
-        Promise.resolve(
-          meter?.record({
-            ...dimensions,
-            metricCode: "ai.tokens",
-            quantity: BigInt(usage.totalTokens),
-            costMicroUsd: BigInt(Math.ceil((usage.cost ?? 0) * 1_000_000)),
-          }),
-        ),
-      );
+      ctx.defer(Promise.resolve(meter?.record(tokenUsage(request, usage))));
     },
   };
   return { middleware };
@@ -74,16 +65,22 @@ export function composeMiddleware(
   registry: ToolRegistry,
   auth: AgentAuthContext,
   persistence: ChatPersistence,
+  profile: AgentProfile,
+  memory: AgentMemory,
+  resuming: boolean,
 ) {
   const { messages } = persistence.stores;
   return [
     withLocks(locks),
     meter,
+    ...optimize(profile),
+    ...(resuming ? [] : [memory.middleware(auth)]),
     registry.guard(auth),
     {
       name: "private-provider-data",
       onChunk: (_, chunk) => {
         if (chunk.type.startsWith("REASONING_")) return null;
+        if (chunk.type === "CUSTOM" && chunk.name === "compaction:state") return null;
         // Provider errors can quote the request, credentials or internal endpoints.
         if (chunk.type === "RUN_ERROR")
           return { type: chunk.type, message: "Generation failed", timestamp: chunk.timestamp };

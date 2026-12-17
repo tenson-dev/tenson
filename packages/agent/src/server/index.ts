@@ -8,6 +8,8 @@ export {
   type AgentAuthContext,
   type AgentProfile,
 } from "./registry";
+export { createAgentMemory, type AgentMemory } from "./memory";
+export { optimize } from "./compaction";
 export { createChatPersistence, threadOwner, type StoreOptions } from "./persistence";
 export { threadLocks, ThreadBusyError } from "./delivery";
 export { meteringMiddleware, redactChatText, type AgentMeter } from "./middleware";

@@ -1,41 +1,82 @@
-import { createAgentClient } from "@workspace/agent/client";
+import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
+import { parsePartialJSON } from "@workspace/agent/client";
 import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
+import { userListNavigation } from "@workspace/shared";
 import { AgentComposer, AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
 import {
   AgentMessage,
   AgentStream,
   AgentStreamText,
 } from "@workspace/ui/blocks/agent-stream-parts";
+import { Button } from "@workspace/ui/components/button";
 import { Suspense, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { copilotClient } from "../../lib/agent-client";
 import { $api } from "../../lib/api";
+import { Memories } from "./memories";
 
-const options = createAgentClient({ agentId: "copilot" });
-const { useAppChat } = createChatHook({
-  options,
-  components: {
-    layout: ({ Messages }) => <Messages />,
-    message: function Message({ message, Parts }) {
-      const t = useTranslations("shell.copilot");
-      const user = message.role === "user";
-      return (
-        <AgentMessage user={user} author={t(user ? "you" : "title")}>
-          <Parts />
-        </AgentMessage>
-      );
+const preview = userListNavigation.inputSchema.partial();
+function UserPreview({ value }: { value: unknown }) {
+  const t = useTranslations("shell.copilot");
+  const common = useTranslations("system.common");
+  const data = preview.safeParse(value).data;
+  if (!data) return null;
+  return (
+    <div className="grid gap-1 rounded-xl border p-3 text-sm">
+      <strong>{t("preview")}</strong>
+      {data.deptId && <span>{t("department", { id: String(data.deptId) })}</span>}
+      {data.status && <span>{common(data.status === "disabled" ? "disabled" : "enabled")}</span>}
+    </div>
+  );
+}
+
+function bindChat(router: RegisteredRouter) {
+  return createChatHook({
+    options: copilotClient(router),
+    components: {
+      layout: ({ Messages }) => <Messages />,
+      message: function Message({ message, Parts }) {
+        const t = useTranslations("shell.copilot");
+        const user = message.role === "user";
+        return (
+          <AgentMessage user={user} author={t(user ? "you" : "title")}>
+            <Parts />
+          </AgentMessage>
+        );
+      },
     },
-  },
-  partsComponents: { text: ({ part }) => <AgentStreamText text={part.content} /> },
-});
+    partsComponents: {
+      text: ({ part }) => <AgentStreamText text={part.content} />,
+      structuredOutput: ({ part }) => <UserPreview value={part.data ?? part.partial} />,
+    },
+    toolsComponents: {
+      openUsers: ({ part }) => (
+        <UserPreview value={part.input ?? parsePartialJSON(part.arguments)} />
+      ),
+    },
+  });
+}
 
 function Conversation({ latest }: { latest?: string }) {
   const t = useTranslations("shell.copilot");
-  const [threadId] = useState(() => latest ?? crypto.randomUUID());
+  const router = useRouter();
+  const [{ useAppChat }] = useState(() => bindChat(router));
+  const [threadId, setThreadId] = useState(() => latest ?? crypto.randomUUID());
   const chat = useAppChat({ threadId });
   const streaming = chat.isLoading || chat.sessionGenerating;
   return (
     <>
+      <Button
+        type="button"
+        className="mx-6 self-start"
+        size="sm"
+        variant="ghost"
+        disabled={streaming || chat.isHydrating}
+        onClick={() => setThreadId(crypto.randomUUID())}
+      >
+        {t("newChat")}
+      </Button>
       <AgentStream
         status={chat.isHydrating ? t("loading") : streaming ? t("generating") : undefined}
         error={chat.error ? t("failed") : undefined}
@@ -51,6 +92,7 @@ function Conversation({ latest }: { latest?: string }) {
       />
       {import.meta.env.DEV &&
         AgentDevtools &&
+        typeof location !== "undefined" &&
         new URLSearchParams(location.search).has("ai-devtools") && (
           <Suspense fallback={null}>
             <AgentDevtools />
@@ -69,7 +111,12 @@ export default function Copilot({ onClose }: { onClose: () => void }) {
     { gcTime: 0, refetchOnWindowFocus: false },
   );
   return (
-    <AgentCopilot title={t("title")} description={t("description")} onClose={onClose}>
+    <AgentCopilot
+      title={t("title")}
+      description={t("description")}
+      actions={<Memories />}
+      onClose={onClose}
+    >
       {threads.isPending ? (
         <output className="p-6">{t("loading")}</output>
       ) : threads.isError ? (

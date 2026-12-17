@@ -1,7 +1,7 @@
 import { type AnyClientTool, fetchServerSentEvents } from "@tanstack/ai-client";
 
 export type { MessagePart, UIMessage } from "@tanstack/ai-client";
-export { toolDefinition } from "@tanstack/ai/client";
+export { parsePartialJSON, toolDefinition } from "@tanstack/ai/client";
 
 export function createAgentClient<const Tools extends readonly AnyClientTool[] = readonly []>({
   baseUrl = "",

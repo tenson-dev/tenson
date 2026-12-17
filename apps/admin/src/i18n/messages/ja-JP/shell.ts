@@ -60,6 +60,18 @@ export default {
   commandDepartments: "部署",
   commandActions: "クイック操作",
   copilot: {
+    memories: "自分のメモリ",
+    newChat: "新しい会話",
+    retention:
+      "アシスタントは最近のメッセージの一部を最大 30 日間参照します。メモリを削除しても元の会話は残ります。",
+    loadingMemories: "メモリを読み込み中…",
+    noMemories: "保存されたメモリはありません。",
+    memoriesFailed: "メモリを読み込めませんでした。",
+    forget: "メモリを削除：{text}",
+    forgetTitle: "このメモリを削除しますか？",
+    forgetFailed: "メモリを削除できませんでした。",
+    preview: "部署別にユーザーを表示",
+    department: "部署 {id}",
     title: "AI アシスタント",
     open: "AI アシスタントを開く",
     you: "あなた",

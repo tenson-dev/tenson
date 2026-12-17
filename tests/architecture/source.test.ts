@@ -118,6 +118,14 @@ describe("Standard library and test utilities", () => {
 });
 
 describe("Workspace source boundaries", () => {
+  it("allows Agent activities in API jobs but not in the browser", () => {
+    const code = 'import { summarize } from "@workspace/agent/activities"';
+    expect(checkSource("apps/api/src/job.ts", code)).toEqual([]);
+    expect(checkSource("apps/admin/src/page.tsx", code)).toEqual([
+      expect.stringContaining("client 和 ui"),
+    ]);
+  });
+
   it("enforces library ownership on imports including subpaths and tooling", () => {
     const mocks = 'import "msw/node"; import("@testing-library/react");';
     expect(checkSource("apps/admin/src/probe.ts", mocks)).toHaveLength(2);

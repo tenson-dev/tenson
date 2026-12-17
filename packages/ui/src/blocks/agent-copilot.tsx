@@ -15,11 +15,13 @@ import { Textarea } from "../components/textarea";
 export function AgentCopilot({
   title,
   description,
+  actions,
   children,
   onClose,
 }: {
   title: string;
   description: string;
+  actions?: ReactNode;
   children: ReactNode;
   onClose: () => void;
 }) {
@@ -34,6 +36,7 @@ export function AgentCopilot({
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>{description}</SheetDescription>
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </SheetHeader>
         {children}
       </SheetContent>
