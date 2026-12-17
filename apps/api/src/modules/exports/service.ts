@@ -21,7 +21,7 @@ import { createExcelPassThroughStream, loadExcelDictTranslatorFromDb } from "../
 import { enforceQuota, type Metering } from "../metering/policies";
 import type { FileStorageService } from "../storage";
 import { ACTIVE_EXPORT_JOB_STATUSES, type ExportJobLifecycle } from "./lifecycle";
-import { exportQuotas, releaseRows, reserveRows } from "./quota";
+import { exportQuotas, withRowReservation } from "./quota";
 import {
   type ExportDefinitionRegistry,
   type ExportRow,
@@ -124,12 +124,9 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
 
       if (delivery === "async" || total > syncExportMaxRows) {
         if (actor.deptId === null) throw DomainError.forbidden("errors.exportDepartmentRequired");
-        const quotaReservation = metering
-          ? await reserveRows(metering, quotas, actor.deptId, total)
-          : undefined;
         const job = toExportJobItemDto(
-          await lifecycle
-            .accept({
+          await withRowReservation(metering, quotas, actor.deptId, total, (quotaReservation) =>
+            lifecycle.accept({
               quotaReservation,
               bizType,
               queryParams: agentRun ? { ...request, agentRun } : request,
@@ -137,14 +134,8 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
               totalRows: total,
               createdBy: actor.userId,
               preferences,
-            })
-            .catch(async (error: unknown) => {
-              if (metering && quotaReservation)
-                await releaseRows(metering, quotaReservation, total).catch((err) => {
-                  logger.warn({ err, scope: "exports" }, "Could not release export quota");
-                });
-              throw error;
             }),
+          ),
         );
 
         recordAuditDiff({

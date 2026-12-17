@@ -2,13 +2,13 @@ import { agentRunSchema, type AgentRun } from "@workspace/agent/server";
 import { type Database, schema } from "@workspace/db";
 import { EXPORT_JOB_STATUSES, type ExportJobStatus } from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
-import { and, asc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/i18n";
 import type { DatabaseTransaction } from "../authz/service";
 import type { Metering } from "../metering/policies";
 import { type ExportJobsQueueHandle, exportQueueJobId } from "./queue";
-import { releaseRows } from "./quota";
+import { refundFailedExport, reservationForAttempt } from "./quota";
 
 export const ACTIVE_EXPORT_JOB_STATUSES = [
   EXPORT_JOB_STATUSES.PENDING,
@@ -59,13 +59,13 @@ export function createExportJobLifecycle(
         ),
       )
       .returning({
-        reservation: jobs.quotaReservation,
+        quotaReservation: jobs.quotaReservation,
         totalRows: jobs.totalRows,
         params: jobs.queryParams,
       });
-    if (failed) await notify(id, failed.params, "failed");
-    if (metering && failed?.reservation)
-      await releaseRows(metering, failed.reservation, failed.totalRows);
+    if (!failed) return;
+    await notify(id, failed.params, "failed");
+    await refundFailedExport(metering, failed);
   }
 
   return {
@@ -90,8 +90,7 @@ export function createExportJobLifecycle(
           status: EXPORT_JOB_STATUSES.PROCESSING,
           errorMessage: null,
           finishedAt: null,
-          // A manual retry of a terminal failure no longer owns the original reservation.
-          quotaReservation: sql`CASE WHEN ${jobs.status} = 'failed' THEN NULL ELSE ${jobs.quotaReservation} END`,
+          quotaReservation: reservationForAttempt,
         })
         .where(
           and(

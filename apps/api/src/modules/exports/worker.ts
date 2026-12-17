@@ -30,12 +30,12 @@ import {
   loadExcelDictTranslatorFromDb,
   XLSX_MIME_TYPE,
 } from "../excel";
-import { enforceQuota, type Metering } from "../metering/policies";
+import type { Metering } from "../metering/policies";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import type { ExportJobLifecycle } from "./lifecycle";
 import type { ExportJobQueuePayload } from "./queue";
-import { chargeAdditionalRows, exportQuotas, releaseRows } from "./quota";
+import { exportJobSettlement } from "./quota";
 import { type ExportDefinitionRegistry, resolveExportPresentation } from "./registry";
 import { createExportReader } from "./rows";
 
@@ -149,7 +149,7 @@ export function createExportJobsWorker(
         // inside the same transaction that publishes the file and completes the Export Job.
         void completion.catch(() => undefined);
         let finishedAt = new Date();
-        const { quotaReservation: reservation, totalRows: estimated } = row;
+        const settlement = exportJobSettlement(metering, row, freshAuthz);
         try {
           await fileStorage.createManagedFileFromStream(
             {
@@ -172,16 +172,7 @@ export function createExportJobsWorker(
                 totalRows,
                 finishedAt,
               });
-              if (!metering) return;
-              if (!reservation) {
-                // Pre-migration jobs and manual retries have no debit to reconcile.
-                await enforceQuota(metering, await exportQuotas(tx, freshAuthz), {
-                  metricCode: "export.rows",
-                  quantity: BigInt(totalRows),
-                });
-              } else if (totalRows > estimated) {
-                await chargeAdditionalRows(tx, metering, reservation, totalRows - estimated);
-              }
+              await settlement.beforeCommit(tx, totalRows);
             },
           );
         } catch (error) {
@@ -190,20 +181,7 @@ export function createExportJobsWorker(
         }
 
         await lifecycle.notify(exportJobId, row.queryParams, "completed");
-        if (metering) {
-          const { totalRows } = await completion;
-          metering.record({
-            metricCode: "export.rows",
-            quantity: BigInt(totalRows),
-            userId: row.createdBy,
-            deptId: reservation?.deptId ?? freshAuthz.deptId,
-            idempotencyKey: `export:job:${exportJobId}`,
-            metadata: { exportJobId, bizType },
-          });
-          if (reservation && totalRows < estimated) {
-            await releaseRows(metering, reservation, estimated - totalRows);
-          }
-        }
+        await settlement.afterCommit((await completion).totalRows);
         await eventHub.publishToUser(row.createdBy, {
           type: REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
           payload: {
