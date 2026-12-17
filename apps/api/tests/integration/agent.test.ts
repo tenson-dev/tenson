@@ -5,12 +5,15 @@ import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { createParser } from "eventsource-parser";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { parseWorkerEnv } from "../../src/env";
+import { createQueueRegistry } from "../../src/lib/bullmq";
 import { REDIS_KEY_PREFIXES } from "../../src/lib/redis-namespaces";
+import { createAgentAudit } from "../../src/modules/agent/audit";
 import { createAgentMeter } from "../../src/modules/agent/chat";
+import { reportedTokenCounts } from "../support/agent-usage";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../support/harness";
 
 const path = "/api/agents/copilot/chat";
@@ -246,11 +249,21 @@ it("clarifies the User, checks edits and ownership before approval, commits once
   const proposed = { id: target.id, username: "zhang", banned: true, banReason: "Review" };
   const read = async () =>
     (await h.db.select().from(schema.sysUsers).where(eq(schema.sysUsers.id, target.id)))[0]!;
+  const preference = "Handle Zhang's abnormal status using the Zebra checklist";
+  const note = input("checklist", "remember-checklist");
+  note.messages[0]!.content = preference;
+  adapter.setResponses([{ text: "Noted" }]);
+  await (await alice.json(path, "POST", note)).text();
+  await expect
+    .poll(async () => (await alice.request(memories)).json())
+    .toContainEqual(expect.objectContaining({ text: preference }));
   let received: unknown;
+  let resumedPrompts = "";
   adapter.setResponses([
     { toolCalls: [{ name: "requestUserStatus", input: { name: "Zhang" } }] },
     ({ request }) => {
       received = request.messages;
+      resumedPrompts = JSON.stringify(request.systemPrompts);
       return { toolCalls: [{ name: "updateUserStatus", input: proposed }] };
     },
   ]);
@@ -262,6 +275,7 @@ it("clarifies the User, checks edits and ownership before approval, commits once
   const second = await alice.json(path, "POST", choice, { "Idempotency-Key": "scope" });
   expect(await second.text()).toContain("tool-approval");
   expect(JSON.stringify(received)).toContain("userStatusScope");
+  expect(resumedPrompts).toContain(preference);
   const [approval] = await pending(alice, thread);
   expect((await read()).banned).toBe(false);
   const answer = (editedArgs: unknown) =>
@@ -339,6 +353,34 @@ it("clarifies the User, checks edits and ownership before approval, commits once
     items: [{ interruptId: approval, actorType: "agent" }],
   });
   expect(await (await alice.request(query + "&actorType=user")).json()).toMatchObject({ total: 0 });
+});
+
+it("deduplicates direct Audit Log writes after repeated queue failures", async () => {
+  const registry = createQueueRegistry();
+  registry.onRegister((queue) => {
+    vi.spyOn(queue, "add").mockRejectedValue(new Error("Queue unavailable"));
+  });
+  const audit = createAgentAudit(h.db, h.redis, registry);
+  const event = {
+    userId: bobId,
+    action: "system:user:status",
+    interruptId: crypto.randomUUID(),
+    statusCode: 200,
+    durationMs: 12,
+    payload: { after: { banned: true } },
+  };
+  try {
+    await audit.record(event);
+    await audit.record(event);
+    const logs = await h.db
+      .select()
+      .from(schema.sysAuditLogs)
+      .where(eq(schema.sysAuditLogs.interruptId, event.interruptId));
+    expect(logs).toMatchObject([{ ...event, actorType: "agent", method: "POST", path }]);
+  } finally {
+    await audit.close();
+    await registry.closeAll();
+  }
 });
 
 it("checks the approver's current Permission and Data Scope, blocks Impersonation and never executes a rejection", async () => {
@@ -515,6 +557,7 @@ it("recalls a Department in a new conversation, isolates memories and accepts on
   const list = async (session: TestSession) =>
     (await (await session.request(memories)).json()) as { id: string; text: string }[];
   let recalled = "",
+    resumedPrompts = "",
     other = "",
     receipt = "";
   adapter.setResponses([
@@ -529,6 +572,7 @@ it("recalls a Department in a new conversation, isolates memories and accepts on
       return { toolCalls: [{ name: "openUsers", id: "visit", input: filters }] };
     },
     ({ request }) => {
+      resumedPrompts = JSON.stringify(request.systemPrompts);
       receipt = JSON.stringify(request.messages);
       return { text: "Opened" };
     },
@@ -558,9 +602,12 @@ it("recalls a Department in a new conversation, isolates memories and accepts on
     resume: [{ interruptId: "client_tool_visit", status: "resolved", payload: { opened: true } }],
   };
   expect((await bob.json(path, "POST", continuation)).status).toBe(403);
+  const beforeResume = await list(alice);
   const resumed = await alice.json(path, "POST", continuation);
   expect(await resumed.text()).toContain("Opened");
   expect(receipt).toContain("opened");
+  expect(resumedPrompts).toContain(preference);
+  expect(await list(alice)).toEqual(beforeResume);
   expect((await alice.json(path, "POST", { ...continuation, runId: "replay" })).status).toBe(403);
   const operator = await h.signIn("admin", "Admin123!");
   const impersonation = await operator.json(`/api/users/${bobId}/impersonate`, "POST");
@@ -682,6 +729,44 @@ it("records extraction and summary usage through the ingestion worker", async ()
         ),
       ),
     );
+});
+
+it("settles generated tokens against TPM and rejects the next chat before generation", async () => {
+  const quota = await alice.json("/api/metering/quotas", "POST", {
+    scopeType: "user",
+    scopeId: bobId,
+    metricCode: "ai.tokens",
+    period: "minute",
+    limit: 10,
+  });
+  expect(quota.status).toBe(201);
+  const { id } = (await quota.json()) as { id: number };
+  try {
+    adapter.setResponses([{ text: "A response with more than ten tokens. ".repeat(5) }]);
+    const first = await bob.json(path, "POST", input("tpm", "tpm-first"));
+    expect(first.status).toBe(200);
+    const tokens = reportedTokenCounts(await first.text()).reduce((sum, count) => sum + count, 0);
+    expect(tokens).toBeGreaterThan(10);
+    const calls = adapter.state.callCount;
+    const denied = await bob.json(path, "POST", input("tpm", "tpm-next"));
+    expect(denied.status).toBe(429);
+    expect(Number(denied.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(adapter.state.callCount).toBe(calls);
+
+    // Changing a limit retains the window: exactly one more token must reopen it.
+    const setLimit = async (limit: number) => {
+      expect((await alice.json(`/api/metering/quotas/${id}`, "PATCH", { limit })).status).toBe(200);
+    };
+    await setLimit(tokens);
+    expect((await bob.json(path, "POST", input("tpm", "tpm-full"))).status).toBe(429);
+    await setLimit(tokens + 1);
+    adapter.setResponses([{ text: "Reopened" }]);
+    expect(await (await bob.json(path, "POST", input("tpm", "tpm-open"))).text()).toContain(
+      "Reopened",
+    );
+  } finally {
+    expect((await alice.json(`/api/metering/quotas/${id}`, "DELETE")).status).toBe(200);
+  }
 });
 
 it("enforces the API Key subset and the agent request window before invoking the provider", async () => {

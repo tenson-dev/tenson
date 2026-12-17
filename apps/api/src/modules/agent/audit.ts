@@ -23,27 +23,34 @@ export function createAgentAudit(db: Database, redis: Redis, queueRegistry: Queu
       removeOnComplete: true,
     },
   });
+  async function persist(event: AgentAuditEvent, timestamp: number) {
+    await db
+      .insert(schema.sysAuditLogs)
+      .values({
+        ...event,
+        actorType: "agent",
+        method: "POST",
+        path: "/api/agents/copilot/chat",
+        createdAt: new Date(timestamp),
+      })
+      .onConflictDoNothing();
+  }
   let handle: ManagedWorkerHandle<AgentAuditEvent> | undefined;
   return {
     record: async (event: AgentAuditEvent) => {
-      await queue.getQueue().add("audit", event);
+      const timestamp = Date.now();
+      try {
+        await queue.getQueue().add("audit", event, { timestamp });
+      } catch (err) {
+        logger.warn({ scope: "agent:audit", err }, "Audit queue unavailable; persisting directly");
+        await persist(event, timestamp);
+      }
     },
     startWorker() {
       if (handle) return handle;
       const worker = new Worker<AgentAuditEvent>(
         queueName,
-        async ({ data, timestamp }) => {
-          await db
-            .insert(schema.sysAuditLogs)
-            .values({
-              ...data,
-              actorType: "agent",
-              method: "POST",
-              path: "/api/agents/copilot/chat",
-              createdAt: new Date(timestamp),
-            })
-            .onConflictDoNothing();
-        },
+        ({ data, timestamp }) => persist(data, timestamp),
         { prefix: queue.prefix, connection: createBullMQConnectionOptions(redis) },
       );
       worker.on("failed", (job) =>

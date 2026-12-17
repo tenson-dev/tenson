@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { Redis } from "ioredis";
+import type { ChainableCommander, Redis } from "ioredis";
 import { RateLimiterRedis } from "rate-limiter-flexible";
 
 import type { Usage } from "./meter";
@@ -14,7 +14,7 @@ export interface Quota {
   limit: number;
   // Capacity persists until release. A locked durable balance can reconcile Redis before an adjustment.
   capacity?: { used?: bigint };
-  /** For measured monthly usage, check headroom on admission and debit the reported quantity later. */
+  /** Check headroom on admission and debit the provider's reported usage at settlement. */
   measured?: "admission" | "settlement";
 }
 
@@ -23,6 +23,51 @@ type Adjustment = Amount & { budgetAt?: number };
 type QuotaTarget = Omit<Quota, "limit"> & { limit?: number };
 
 export type QuotaDecision = { status: 200 | 402 } | { status: 429; retryAfter: number };
+
+type WindowRule = Pick<Quota, "limit" | "measured"> & {
+  log: string;
+  points: string;
+  duration: number;
+};
+
+// Keep one entry per settlement, not per token. The running total includes expired
+// entries until the next settlement prunes them in the same watched transaction.
+async function measuredWindow(
+  client: Redis,
+  tx: ChainableCommander,
+  { log, points, duration, limit, measured }: WindowRule,
+  now: number,
+  quantity: bigint,
+) {
+  const cutoff = now - duration;
+  const [balance, expired] = await Promise.all([
+    client.get(points),
+    client.zrangebyscore(log, "-inf", cutoff),
+  ]);
+  const weight = (entry: string) => BigInt(entry.slice(0, entry.indexOf(":")));
+  let used = BigInt(balance ?? 0) - expired.reduce((sum, entry) => sum + weight(entry), 0n);
+  if (measured === "settlement") {
+    if (quantity > 0n) {
+      tx.zremrangebyscore(log, "-inf", cutoff)
+        .zadd(log, now, `${quantity}:${randomUUID()}`)
+        .pexpire(log, duration)
+        .set(points, String(used + quantity), "PX", duration);
+    }
+    return 0;
+  }
+  if (used < limit) return 0;
+  // A single expiry need not free enough tokens after a large final response.
+  const batchSize = 128;
+  for (let start = expired.length; ; start += batchSize) {
+    const entries = await client.zrange(log, start, start + batchSize - 1, "WITHSCORES");
+    for (let i = 0; i < entries.length; i += 2) {
+      used -= weight(entries[i]!);
+      if (used < limit) return Math.ceil((Number(entries[i + 1]) - cutoff) / 1000);
+    }
+    if (entries.length < batchSize * 2) break;
+  }
+  return duration / 1000;
+}
 
 // RateLimiterRedis.consume uses fixed windows and charges rejected attempts. Read its
 // counters on a separate connection (get uses MULTI), then commit all debits in one EXEC.
@@ -48,7 +93,7 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     const rules = quotas.map(({ id, period, limit = 0, capacity, measured }) => {
       const duration = period === "minute" ? 60_000 : period === "day" ? 86_400_000 : 0;
       const key = duration
-        ? `${id}:${period}`
+        ? `${id}:${period}${measured ? ":measured" : ""}`
         : capacity
           ? `${id}:capacity`
           : `${id}:${period}:${nextMonth}`;
@@ -69,6 +114,9 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     const tx = client.multi();
     const reads = await Promise.all(
       rules.map(async (rule) => {
+        if (rule.duration && rule.measured) {
+          return { retryAfter: await measuredWindow(client, tx, rule, now, usage.quantity) };
+        }
         if (rule.capacity?.used !== undefined) return { ...rule, used: Number(rule.capacity.used) };
         const [state, expired] = await Promise.all([
           counters.get(rule.key),
@@ -82,13 +130,18 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     // for denials, without committing any of the candidate debits.
     const stillCurrent = async () => (await client.multi().ping().exec()) !== null;
     let retryAfter = 0;
-    for (const { duration, log, points, period, used, limit, capacity, measured } of reads) {
+    for (const read of reads) {
+      if (read.retryAfter !== undefined) {
+        retryAfter = Math.max(retryAfter, read.retryAfter);
+        continue;
+      }
+      const { duration, log, points, period, used, limit, capacity, measured } = read;
       if (!Number.isSafeInteger(used) || used < 0) {
         if (!(await stillCurrent())) return null;
         throw new Error("Invalid quota counter");
       }
       if (duration) {
-        // Windows count invocations. Monthly budgets measure units or micro-USD.
+        // Unmeasured windows count invocations, even for row and storage quotas.
         const cutoff = now - duration;
         if (used >= limit) {
           const [, score] = await client.zrangebyscore(

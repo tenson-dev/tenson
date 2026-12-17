@@ -51,12 +51,10 @@ export function createAgentMeter({
       .from(schema.sysUsers)
       .where(eq(schema.sysUsers.id, usage.userId));
     if (!row) throw new Error("Missing usage owner");
-    const measured: Quota[] = [],
+    const measured: Quota[] = [...row.tokens],
       immediate: Quota[] = [];
     for (const rule of row.requests)
       (rule.period === "monthCost" ? measured : immediate).push(rule);
-    for (const rule of row.tokens)
-      (rule.period === "monthCost" || rule.period === "month" ? measured : immediate).push(rule);
     return { measured, immediate };
   }
   return {
@@ -130,7 +128,7 @@ export function mountAgentChat(
       ],
     }),
     meter: createAgentMeter(runtime),
-    onError: () => logger.error({ scope: "agent" }, "Conversation failed"),
+    onError: (err) => logger.error({ scope: "agent", err }, "Conversation failed"),
     onStoreError: reportAgentStoreError,
   });
   const router = new Hono<AppBindings>();

@@ -3,10 +3,10 @@ import { fakeText, type FakeResponseStep } from "@workspace/agent/testing";
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, REALTIME_EVENT_TYPES } from "@workspace/shared";
 import { and, eq } from "drizzle-orm";
-import { createParser } from "eventsource-parser";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { reportedTokenCounts } from "../support/agent-usage";
 import { createApiTestHarness, type ApiTestHarness, type TestSession } from "../support/harness";
 import { createInMemoryObjectStorageClient } from "../support/in-memory-object-storage";
 
@@ -133,9 +133,18 @@ it("filters the catalog, refuses guessed load_skill calls and rechecks DB restri
   const slug = "private-guide";
   expect((await analyst.json(management, "POST", { slug, ...procedure })).status).toBe(403);
   expect((await owner.json(management, "POST", { slug, ...procedure })).status).toBe(201);
-  expect(
-    (await owner.json(management, "POST", { slug: "dept-audit-export", ...procedure })).status,
-  ).toBe(400);
+  const reserved = await owner.json(
+    management,
+    "POST",
+    { slug: "dept-audit-export", ...procedure },
+    { "Accept-Language": "en-US" },
+  );
+  expect(reserved.status).toBe(400);
+  expect(await reserved.json()).toMatchObject({
+    details: [
+      { path: ["slug"], message: expect.stringContaining("is reserved for a built-in skill") },
+    ],
+  });
   expect(await (await analyst.request(catalog)).json()).toEqual([
     expect.objectContaining({ name: "dept-audit-export" }),
   ]);
@@ -238,14 +247,7 @@ it("reports the native child usage in the parent stream and bills each model cal
     { text: "Two current bans" },
   ]);
   expect(stream).toContain("SUBAGENT_FINISHED");
-  const usage: number[] = [];
-  createParser({
-    onEvent({ data }) {
-      const chunk = JSON.parse(data) as { type: string; usage?: { totalTokens: number }[] };
-      if (chunk.type === "RUN_FINISHED")
-        usage.push(...(chunk.usage ?? []).map((item) => item.totalTokens));
-    },
-  }).feed(stream);
+  const usage = reportedTokenCounts(stream);
   expect(usage).toHaveLength(3);
   const events = schema.usageEvents;
   await expect

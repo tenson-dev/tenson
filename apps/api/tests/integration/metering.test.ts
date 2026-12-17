@@ -22,6 +22,36 @@ afterAll(async () => {
   await h?.dispose();
 });
 
+it.each([
+  ["zh-CN", "月度费用", "正整数"],
+  ["en-US", "monthly cost", "positive integer"],
+  ["ja-JP", "月額費用", "正の整数"],
+])(
+  "explains invalid cost metrics and Department IDs separately in %s",
+  async (locale, cost, scope) => {
+    const operator = await h.signIn("admin", "Admin123!");
+    const response = await operator.json(
+      path,
+      "POST",
+      {
+        scopeType: "dept",
+        scopeId: "*",
+        metricCode: "api.requests",
+        period: "monthCost",
+        limit: 1,
+      },
+      { "Accept-Language": locale },
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      details: expect.arrayContaining([
+        expect.objectContaining({ path: ["metricCode"], message: expect.stringContaining(cost) }),
+        expect.objectContaining({ path: ["scopeId"], message: expect.stringContaining(scope) }),
+      ]),
+    });
+  },
+);
+
 it("shares Bearer quotas across API Keys, leaves Cookie Sessions alone and rolls up only admitted calls", async () => {
   const operator = await h.signIn("admin", "Admin123!");
   async function issue(name: string) {

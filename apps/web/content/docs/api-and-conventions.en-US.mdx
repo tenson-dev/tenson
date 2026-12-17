@@ -95,7 +95,7 @@ The [Excel integration guide](/en-US/docs/storage-and-excel-io#add-excel-to-a-bu
 
 ## Copilot memories and navigation
 
-With `AI_ENABLED=true` and chat Permission, open **My memories** in the copilot header. `GET /api/agents/memories` lists your saved message excerpts. `DELETE /api/agents/memories?id={id}` removes a memory without deleting the original conversation. Each User can retain up to 50 entries for 30 days. Sessions and individual API Keys have separate views. Impersonation blocks access.
+With `AI_ENABLED=true` and chat Permission, open **My memories** in the copilot header. `GET /api/agents/memories` lists your saved message excerpts. `DELETE /api/agents/memories?id={id}` removes a memory without deleting the original conversation. Each User can retain up to 50 entries for 30 days. Sessions and individual API Keys have separate views. Impersonation blocks access. When a conversation resumes after a form or browser action, the copilot recalls relevant memories without saving the original message again.
 
 Tell the copilot your usual Department ID, start a new conversation and ask to see disabled Users there. Opening the filtered list requires the User list Permission. Long conversations are shortened only for the model; refreshing restores the full history.
 

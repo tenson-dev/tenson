@@ -20,6 +20,10 @@ export default {
   scaffoldLongTextMax: "2000 文字以内で入力してください。",
   preferencesRequired: "設定を 1 項目以上指定してください。",
   invalidTimeZone: "有効な IANA タイムゾーンを選択してください。",
+  quotaCostMetric: "月額費用の上限を設定できる指標を選択してください。",
+  quotaScopeId:
+    "全体には *、部門には正の整数、ユーザーまたはエージェントには該当する ID を指定してください。",
+  reservedSkillSlug: "この識別子は組み込みスキル用に予約されています。",
   updateRequired: "更新する項目を 1 つ以上指定してください。",
   noticeUpdateRequired: "更新する項目を 1 つ以上指定してください。",
   passwordRequired: "パスワードを入力してください。",

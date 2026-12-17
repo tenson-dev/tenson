@@ -6,10 +6,10 @@ import {
   DataTableColumnHeader,
   type DataTableColumnDefList,
   DataTableFacetedFilter,
+  DataTableSearchInput,
 } from "@workspace/ui/blocks/data-table";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Input } from "@workspace/ui/components/input";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -261,14 +261,12 @@ function AuditLogsPage() {
               showCounts={false}
               title={t("actorType")}
             />
-            <Input
-              className="h-8 w-40"
+            <DataTableSearchInput
+              className="w-40"
               aria-label={t("interruptId")}
               placeholder={t("interruptId")}
               value={search.interruptId ?? ""}
-              onChange={(event) =>
-                updateSearch({ page: 1, interruptId: event.target.value || undefined })
-              }
+              onValueChange={(value) => updateSearch({ page: 1, interruptId: value || undefined })}
             />
             <DataTableFacetedFilter
               columnId="action"

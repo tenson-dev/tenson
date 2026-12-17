@@ -41,6 +41,36 @@ it.each([
   expect(await consume()).toEqual({ status: 429, retryAfter: duration / 1000 - 1 });
 });
 
+it.each([
+  ["minute", 60_000],
+  ["day", 86_400_000],
+] as const)(
+  "settles tokens and reopens the sliding %s only when enough tokens expire",
+  async (period, duration) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Date.UTC(2026, 1, 1);
+    vi.setSystemTime(start);
+    const quota = { id: 10, period, limit: 10 };
+    const admit = () => guards[0]!.consume([{ ...quota, measured: "admission" }], call);
+    const settle = (quantity: bigint) =>
+      guards[1]!.consume([{ ...quota, measured: "settlement" }], { quantity });
+    expect(await admit()).toEqual({ status: 200 });
+    expect(await settle(3n)).toEqual({ status: 200 });
+    vi.setSystemTime(start + 2000);
+    expect(await settle(6n)).toEqual({ status: 200 });
+    expect(await admit()).toEqual({ status: 200 });
+    vi.setSystemTime(start + 5000);
+    expect(await settle(4n)).toEqual({ status: 200 });
+    expect(await admit()).toEqual({ status: 429, retryAfter: duration / 1000 - 3 });
+    vi.setSystemTime(start + duration);
+    expect(await admit()).toEqual({ status: 429, retryAfter: 2 });
+    vi.setSystemTime(start + duration + 2000);
+    expect(await admit()).toEqual({ status: 200 });
+    expect(await settle(6n)).toEqual({ status: 200 });
+    expect(await admit()).toEqual({ status: 429, retryAfter: 3 });
+  },
+);
+
 it("charges exact micro-USD through the last millisecond of a UTC month", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime("2026-02-28T23:59:30Z");

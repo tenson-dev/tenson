@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { METRIC_CODES, QUOTA_PERIODS, QUOTA_SCOPES } from "@workspace/metering";
+import { validationMessage } from "@workspace/shared";
 
 import { paginationQueryFields } from "../../lib/list-query";
 
@@ -10,17 +11,20 @@ const limit = z.int().positive();
 const fields = { metricCode, scopeType, scopeId: z.string().trim().min(1).max(128), period, limit };
 export const createQuotaSchema = z
   .strictObject(fields)
-  .refine((input) => {
-    if (
-      input.period === "monthCost" &&
-      !["ai.requests", "ai.tokens", "eval.judge"].includes(input.metricCode)
-    )
-      return false;
-    if (input.scopeType === "global") return input.scopeId === "*";
-    if (input.scopeType === "dept")
-      return /^[1-9]\d*$/.test(input.scopeId) && Number.isSafeInteger(Number(input.scopeId));
-    return input.scopeId !== "*";
-  })
+  .refine(
+    ({ period, metricCode }) =>
+      period !== "monthCost" || ["ai.requests", "ai.tokens", "eval.judge"].includes(metricCode),
+    { path: ["metricCode"], message: validationMessage("validation.quotaCostMetric") },
+  )
+  .refine(
+    ({ scopeType, scopeId }) => {
+      if (scopeType === "global") return scopeId === "*";
+      if (scopeType === "dept")
+        return /^[1-9]\d*$/.test(scopeId) && Number.isSafeInteger(Number(scopeId));
+      return scopeId !== "*";
+    },
+    { path: ["scopeId"], message: validationMessage("validation.quotaScopeId") },
+  )
   .openapi("CreateQuota");
 export const updateQuotaSchema = z.strictObject({ limit }).openapi("UpdateQuota");
 export const quotaParamSchema = z.object({ id: z.coerce.number().int().positive() });

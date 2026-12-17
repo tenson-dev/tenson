@@ -6,7 +6,7 @@ import {
   type SkillMode,
 } from "@workspace/agent/server";
 import { schema } from "@workspace/db";
-import { ALL_PERMISSION_CODES, PERMISSIONS } from "@workspace/shared";
+import { ALL_PERMISSION_CODES, PERMISSIONS, validationMessage } from "@workspace/shared";
 import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
@@ -27,7 +27,10 @@ const slug = z
   .string()
   .max(64)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-  .refine((value) => value !== departmentAuditSkill);
+  .refine(
+    (value) => value !== departmentAuditSkill,
+    validationMessage("validation.reservedSkillSlug"),
+  );
 const params = z.object({ slug });
 const definition = z.strictObject({
   name: z.string().trim().min(1).max(128),

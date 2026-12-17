@@ -72,7 +72,7 @@ export function createAgentMemory({
     return { scope, adapter, index, record };
   }
   return {
-    middleware(auth: AgentAuthContext) {
+    middleware(auth: AgentAuthContext, { skipSave = false } = {}) {
       const { adapter, scope } = bind(auth);
       const middleware = memoryMiddleware({
         scope,
@@ -81,7 +81,7 @@ export function createAgentMemory({
           recall: adapter.recall,
           // Never save generated replies (including any tool results) as User facts.
           save: (identity, turn) =>
-            auth.impersonatedBy
+            skipSave || auth.impersonatedBy
               ? Promise.resolve([])
               : adapter.save(identity, {
                   user: redactChatText(turn.user).slice(0, 512),
