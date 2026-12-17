@@ -106,6 +106,8 @@ export const userExportQuerySchema = z.strictObject({
     .optional(),
   deptId: z.number().int().positive().optional(),
   status: userStatusFilterSchema.optional(),
+  bannedSince: z.iso.datetime().optional(),
+  bannedThrough: z.iso.datetime().optional(),
   startAt: z.iso.datetime().optional(),
   endAt: z.iso.datetime().optional(),
   endBefore: z.iso.datetime({ offset: true }).optional(),

@@ -199,6 +199,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     },
     captchaPublicConfig: deps.captchaPublicConfig,
     aiEnabled: !!deps.agent,
+    skills: deps.agent?.skills,
     captcha: deps.captcha,
     sseHeartbeatMs: deps.sseHeartbeatMs,
     sseSessionCheckIntervalMs: deps.sseSessionCheckIntervalMs,

@@ -4,7 +4,9 @@ import { type ExcelModules, productionExcel } from "./lib/excel-modules";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
+import type { AgentConfig } from "./modules/agent/chat";
 import { agentRouteContracts, createAgentRoute } from "./modules/agent/route";
+import { createSkillRoute, skillRouteContracts } from "./modules/agent/skills/route";
 import { apiKeyRouteContracts, createApiKeyRoute } from "./modules/api-keys/route";
 import {
   attachmentExampleRouteContracts,
@@ -60,6 +62,7 @@ interface MountOptions {
   sseSessionCheckIntervalMs?: number;
   enableDemoModules?: boolean;
   aiEnabled?: boolean;
+  skills?: AgentConfig["skills"];
 }
 
 interface RouteGroup {
@@ -119,7 +122,12 @@ function getRouteGroups(
   return [
     ...excel.imports,
     ...routeGroups,
-    ...(aiEnabled ? [{ contracts: agentRouteContracts, bind: createAgentRoute }] : []),
+    ...(aiEnabled
+      ? [
+          { contracts: agentRouteContracts, bind: createAgentRoute },
+          { contracts: skillRouteContracts, bind: createSkillRoute },
+        ]
+      : []),
     ...(enableDemoModules ? demoRouteGroups : []),
     excel.exports,
   ];

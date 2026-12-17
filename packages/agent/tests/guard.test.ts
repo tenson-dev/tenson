@@ -1,5 +1,7 @@
 import { chat, streamToText } from "@tanstack/ai";
+import { RedisContainer } from "@testcontainers/redis";
 import { PERMISSIONS } from "@workspace/shared";
+import { Redis } from "ioredis";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -9,6 +11,7 @@ import {
   defineAgentTool,
   ToolRegistry,
 } from "../src/server";
+import { scopedToolCache } from "../src/server/tool-cache";
 import { fakeText } from "../src/testing";
 
 const permission = PERMISSIONS.SYSTEM_USER_LIST;
@@ -26,6 +29,10 @@ const auth: AgentAuthContext = {
   userId: "user",
   deptId: null,
   deptPath: null,
+  deptName: null,
+  isSuperAdmin: false,
+  roleIds: [],
+  roleCodes: [],
   permissions: [permission],
   dataScopes: [],
 };
@@ -66,3 +73,65 @@ it("prunes the effective Permission subset and denies forged server and client c
   expect(execute).toHaveBeenCalledOnce();
   expect(JSON.stringify(allowed.chunks)).toContain("showUser");
 });
+
+it("retains result metadata on hits without sharing results across Users, Department paths or API Keys", async () => {
+  const container = await new RedisContainer("redis:7-alpine").start();
+  const redis = new Redis(container.getConnectionUrl());
+  try {
+    let reads = 0;
+    const lookup = defineAgentTool({
+      ...config,
+      name: "summary",
+      cache: true,
+      resultMetadataSchema: z.object({ label: z.string() }),
+    }).server((_, ctx) => {
+      reads++;
+      ctx.setResultMetadata?.({ label: `card-${reads}` });
+      return { count: reads };
+    });
+    const tools = new ToolRegistry({ id: "reports", tools: [lookup] });
+    async function summary(context: AgentAuthContext) {
+      const adapter = fakeText();
+      adapter.setResponses([{ toolCalls: [{ name: "summary", input: {} }] }, { text: "Done" }]);
+      const result = await streamToText(
+        chat({
+          adapter,
+          context,
+          threadId: "summary",
+          messages: [{ role: "user", content: "Check" }],
+          tools: tools.tools(context),
+          middleware: [
+            tools.guard(context),
+            scopedToolCache(
+              redis,
+              "test:",
+              "reports",
+              context,
+              tools.cachedTools(context),
+              (cause) => {
+                throw cause;
+              },
+            ),
+          ],
+        }),
+      );
+      return result.chunks.find((part) => part.type === "TOOL_CALL_RESULT");
+    }
+    const first = { ...auth, deptPath: "1.2" };
+    for (const [context, expected] of [
+      [first, 1],
+      [first, 1],
+      [{ ...first, userId: "other" }, 2],
+      [{ ...first, deptPath: "1.3" }, 3],
+      [{ ...first, apiKeyId: "key" }, 4],
+      [{ ...first, tenantId: "future" }, 5],
+    ] as const) {
+      const result = await summary(context);
+      expect(result?.content).toBe(JSON.stringify({ count: expected }));
+      expect(JSON.stringify(result?.metadata)).toContain(`card-${expected}`);
+    }
+  } finally {
+    redis.disconnect();
+    await container.stop();
+  }
+}, 120_000);

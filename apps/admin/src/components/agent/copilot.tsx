@@ -1,5 +1,6 @@
-import { createAgentClient } from "@workspace/agent/client";
+import { createAgentClient, toolDefinition } from "@workspace/agent/client";
 import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
+import { exportCardSchema } from "@workspace/shared";
 import { AgentComposer, AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
 import {
   AgentMessage,
@@ -10,8 +11,18 @@ import { Suspense, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
+import { ExportCard } from "./export-card";
 
-const options = createAgentClient({ agentId: "copilot" });
+const options = createAgentClient({
+  agentId: "copilot",
+  clientTools: [
+    toolDefinition({
+      name: "exportBannedUsers",
+      description: "Department audit workbook",
+      resultMetadataSchema: exportCardSchema,
+    }),
+  ],
+});
 const { useAppChat } = createChatHook({
   options,
   components: {
@@ -27,6 +38,12 @@ const { useAppChat } = createChatHook({
     },
   },
   partsComponents: { text: ({ part }) => <AgentStreamText text={part.content} /> },
+  toolsComponents: {
+    exportBannedUsers: ({ part }) => {
+      const card = exportCardSchema.safeParse(part.resultMetadata);
+      return card.success ? <ExportCard {...card.data} /> : null;
+    },
+  },
 });
 
 function Conversation({ latest }: { latest?: string }) {
@@ -50,6 +67,7 @@ function Conversation({ latest }: { latest?: string }) {
         onStop={chat.stop}
       />
       {import.meta.env.DEV &&
+        typeof location !== "undefined" &&
         AgentDevtools &&
         new URLSearchParams(location.search).has("ai-devtools") && (
           <Suspense fallback={null}>

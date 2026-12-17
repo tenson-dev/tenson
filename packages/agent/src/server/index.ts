@@ -1,5 +1,11 @@
 export { openaiCompatibleText } from "@tanstack/ai-openai/compatible";
-export type { AnyTextAdapter } from "@tanstack/ai";
+export { defineAgent, type AnyTextAdapter } from "@tanstack/ai";
+export {
+  createSkillSource,
+  departmentAuditSkill,
+  skillPermissionFilter,
+  type SkillMode,
+} from "./skills";
 export { createAgentRuntime, type AgentRuntime, type RuntimeOptions } from "./runtime";
 export {
   defineAgentProfile,

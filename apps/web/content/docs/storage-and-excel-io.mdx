@@ -14,6 +14,12 @@ status: new
 - `export.rows`：同步导出和异步导出共用每月行数配额。异步导出在派发前预留预计行数，完成后按实际数据行数入账，不计表头。新增行数须在文件发布前通过配额检查。未用完的预留行数和失败任务的预留行数均退回。
 - `storage.bytes`：确认上传时按文件所属部门计入字节数，待扫描文件也占用空间。`month` 策略限制实际占用容量，月初不重置。只有确认底层对象已移除且文件转为 `cleaned` 后才释放容量。每日用量为净变化，可以为负数。未确认的上传、服务端生成的工作簿和启用计量前已确认的文件不计入。
 
+## 通过助手导出部门封禁记录
+
+启用 `AI_ENABLED` 后，拥有 `system:agent:chat`、`system:user:list` 和 `system:user:export` 权限的用户可在助手中输入「按部门合规规范查近 7 天已封禁用户并导出 Excel」。默认查询本人所在部门及下级部门，并与当前数据范围取交集。只统计过去 168 小时内开始且仍生效的封禁；升级前未记录封禁时间的用户不计入。即使只有一行，也会创建异步导出任务，扣减 `export.rows` 配额。任务完成后，可在对话卡片中下载。
+
+`AI_SKILLS_SOURCE` 默认为 `both`，也可设为 `code`（仅内置规范）或 `db`（仅数据库规范）。`GET /api/agents/copilot/skills` 返回当前用户可使用的规范。管理数据库规范需要 `system:agent:manage-skills` 权限，入口为 `/api/agents/skills`。内置的 `dept-audit-export` 不能被覆盖。规范只提供操作说明，不执行本地脚本。
+
 ## 私有对象存储与安全直传协议
 
 本地 Compose 启动私有 RustFS 桶。生产环境通过 `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY` 和 `S3_FORCE_PATH_STYLE` 配置兼容 S3 的存储。服务端用 AWS SDK v3 对接。`sys_files` 保存用途、对象路径 `biz_type/YYYY/MM/DD/<uuid>.<ext>`、原名、MIME、字节数、状态、所属部门、上传者和可选的过期时间。

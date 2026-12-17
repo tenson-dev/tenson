@@ -1,3 +1,4 @@
+import type { PermissionCode } from "@workspace/shared";
 import {
   bigint,
   bigserial,
@@ -11,6 +12,20 @@ import {
 
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
+
+export const agentSkills = pgTable("agent_skills", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  contentMd: text("content_md").notNull(),
+  requiredPermissions: text("required_permissions").array().$type<PermissionCode[]>().notNull(),
+  agentIds: text("agent_ids").array().notNull(),
+  status: text("status", { enum: ["active", "disabled"] })
+    .notNull()
+    .default("disabled"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 export const agentThreads = pgTable(
   "agent_threads",
