@@ -1,3 +1,5 @@
+import { setTimeout as wait } from "node:timers/promises";
+
 import { extract, summarize } from "@workspace/agent/activities";
 import { createAgentMemory, type AgentScore } from "@workspace/agent/server";
 import { chat, fakeText } from "@workspace/agent/testing";
@@ -8,6 +10,7 @@ import { createParser } from "eventsource-parser";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { createAppWithRuntime } from "../../src/app";
 import { parseWorkerEnv } from "../../src/env";
 import { createBullMQQueue, createQueueRegistry, QUEUE_NAMES } from "../../src/lib/bullmq";
 import { logger } from "../../src/lib/observability";
@@ -17,7 +20,14 @@ import { createAgentMeter } from "../../src/modules/agent/chat";
 import { createEvaluations } from "../../src/modules/agent/evaluation";
 import { agentTurn as input } from "../support/agent-turn";
 import { reportedTokenCounts } from "../support/agent-usage";
-import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../support/harness";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  createTestSession,
+  TEST_BASE_URL,
+  TEST_SECRET,
+  type TestSession,
+} from "../support/harness";
 
 const path = "/api/agents/copilot/chat";
 const threads = "/api/agents/copilot/threads";
@@ -383,6 +393,65 @@ it("stops the provider on explicit cancellation but never on another User's requ
   expect((await alice.json(cancel, "POST", body)).status).toBe(204);
   expect(signal.aborted).toBe(true);
   expect(await response.text()).not.toContain("never delivered");
+});
+
+it("isolates cancellation and replay when a User stops on another replica, deletes the thread and reuses the run ID", async ({
+  onTestFinished,
+}) => {
+  const model = fakeText();
+  const producer = await createApiTestHarness({
+    seed: true,
+    agent: { adapter: model, sampleRate: 0 },
+  });
+  onTestFinished(() => producer.dispose());
+  const session = await producer.signIn("admin", "Admin123!");
+  const replica = createAppWithRuntime({
+    db: producer.db,
+    pool: producer.pool,
+    redis: producer.redis,
+    fieldCryptoKeyRing: producer.fieldCryptoKeyRing,
+    authSecret: TEST_SECRET,
+    appUrl: TEST_BASE_URL,
+    agent: { adapter: fakeText(), sampleRate: 0 },
+  });
+  onTestFinished(() => replica.close());
+  const remote = createTestSession(replica.app);
+  const started = Promise.withResolvers<AbortSignal>();
+  const release = Promise.withResolvers<void>();
+  onTestFinished(() => release.resolve());
+  model.setResponses([
+    async ({ request }) => {
+      const signal = request.request!.signal!;
+      started.resolve(signal);
+      signal.addEventListener("abort", () => release.resolve(), { once: true });
+      await release.promise;
+      return { text: "discarded" };
+    },
+    async () => {
+      // Keep the new run live across two cancellation polls while the old marker is still valid.
+      await wait(550);
+      return { text: "Fresh answer" };
+    },
+  ]);
+  const turn = input("reused-thread", "reused-run");
+  const send = () => session.json(path, "POST", turn, { "X-Agent-Delivery": "durable" });
+  const replay = async () =>
+    (
+      await remote.request(`${path}?runId=${turn.runId}&offset=-1`, { headers: session.headers })
+    ).text();
+  const first = await send();
+  expect(first.status).toBe(200);
+  const signal = await started.promise;
+  expect(signal.aborted).toBe(false);
+  const stopped = await remote.json(`${path}?cancel=1`, "POST", turn, { cookie: session.cookie });
+  expect(stopped.status).toBe(204);
+  await expect.poll(() => signal.aborted, { timeout: 3000 }).toBe(true);
+  expect(await first.text()).not.toContain("discarded");
+  expect(await replay()).toContain('"aborted"');
+  expect((await session.json(`${threads}/${turn.threadId}`, "DELETE")).status).toBe(200);
+  const fresh = await (await send()).text();
+  expect(fresh).toContain("Fresh answer");
+  expect(await replay()).toBe(fresh);
 });
 
 async function pending(session: TestSession, thread: string) {
