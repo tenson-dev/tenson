@@ -36,7 +36,7 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }
 // Keep the lazy module's cold transform outside the interaction timeout.
 beforeAll(async () => {
   await import("@/components/agent/copilot");
-});
+}, 30_000);
 afterEach(() => {
   cleanup();
   client.clear();
