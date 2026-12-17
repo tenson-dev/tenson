@@ -1,7 +1,7 @@
 import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
 import { parsePartialJSON } from "@workspace/agent/client";
 import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
-import { userListNavigation } from "@workspace/shared";
+import { exportCardSchema, userListNavigation } from "@workspace/shared";
 import { AgentComposer, AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
 import {
   AgentMessage,
@@ -14,6 +14,7 @@ import { useTranslations } from "use-intl";
 
 import { copilotClient } from "../../lib/agent-client";
 import { $api } from "../../lib/api";
+import { ExportCard } from "./export-card";
 import { Memories } from "./memories";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
@@ -61,6 +62,10 @@ function bindChat(router: RegisteredRouter) {
       tools: { updateUserStatus: UserStatusApproval },
     },
     toolsComponents: {
+      exportBannedUsers: ({ part }) => {
+        const card = exportCardSchema.safeParse(part.resultMetadata);
+        return card.success ? <ExportCard {...card.data} /> : null;
+      },
       updateUserStatus: UserStatusResult,
       openUsers: ({ part }) => (
         <UserPreview value={part.input ?? parsePartialJSON(part.arguments)} />

@@ -46,6 +46,7 @@ export default {
     [PERMISSIONS.SYSTEM_FILE_UPLOAD]: "Upload managed files",
     [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]: "Download managed files",
     [PERMISSIONS.SYSTEM_FILE_DELETE]: "Delete standalone files",
+    [PERMISSIONS.SYSTEM_AGENT_MANAGE_SKILLS]: "Manage assistant procedures",
     [PERMISSIONS.SYSTEM_AGENT_CHAT]: "Use the assistant",
     [PERMISSIONS.SYSTEM_METERING_LIST]: "Quotas and usage",
     [PERMISSIONS.SYSTEM_METERING_CREATE]: "Add quota",

@@ -89,7 +89,12 @@ export async function startApiProcess(
     production: env.NODE_ENV === "production",
     meteringEnabled: env.METERING_ENABLED,
     agent: env.AI_ENABLED
-      ? { baseURL: env.AI_PROVIDER_BASE_URL, apiKey: env.AI_API_KEY, model: env.AI_DEFAULT_MODEL }
+      ? {
+          baseURL: env.AI_PROVIDER_BASE_URL,
+          apiKey: env.AI_API_KEY,
+          model: env.AI_DEFAULT_MODEL,
+          skills: env.AI_SKILLS_SOURCE,
+        }
       : undefined,
     openapiPublic: env.OPENAPI_PUBLIC,
     metrics: {

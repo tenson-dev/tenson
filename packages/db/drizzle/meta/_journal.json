@@ -281,6 +281,13 @@
       "when": 1797521565294,
       "tag": "0039_minor_corsair",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797525153710,
+      "tag": "0040_clever_xorn",
+      "breakpoints": true
     }
   ]
 }

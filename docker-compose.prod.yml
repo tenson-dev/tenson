@@ -242,6 +242,7 @@ services:
         aliases: [api-probes]
     environment:
       <<: *api-env
+      AI_SKILLS_SOURCE: ${AI_SKILLS_SOURCE:-both}
       AI_PROVIDER_BASE_URL: ${AI_PROVIDER_BASE_URL:-https://api.openai.com/v1}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_DEFAULT_MODEL: ${AI_DEFAULT_MODEL:-gpt-4o-mini}

@@ -1,0 +1,86 @@
+import { readFile } from "node:fs/promises";
+
+import { parseSkill, type SkillSource } from "@tanstack/ai-skills";
+import { type Database, schema } from "@workspace/db";
+import { PERMISSIONS, type PermissionCode } from "@workspace/shared";
+import { and, arrayContained, arrayContains, eq, ne, sql } from "drizzle-orm";
+
+export type SkillMode = "code" | "db" | "both";
+export const departmentAuditSkill = "dept-audit-export";
+const departmentAuditPermissions = [
+  PERMISSIONS.SYSTEM_USER_LIST,
+  PERMISSIONS.SYSTEM_USER_EXPORT,
+] as const;
+const skills = schema.agentSkills;
+
+// Only the packaged document is addressable. No model-supplied paths, resources or scripts.
+async function readProcedure() {
+  const url = new URL(import.meta.resolve("#skills/dept-audit-export/SKILL.md"));
+  const raw = await readFile(url, "utf8");
+  const { metadata } = parseSkill(raw, { dirName: departmentAuditSkill, strict: true });
+  return { raw, metadata };
+}
+
+function codeSource(agentId: string, permissions: PermissionCode[]): SkillSource {
+  const allowed = () =>
+    agentId === "copilot" && departmentAuditPermissions.every((code) => permissions.includes(code));
+  return {
+    async list() {
+      return allowed() ? [(await readProcedure()).metadata] : [];
+    },
+    async load(name) {
+      if (name !== departmentAuditSkill || !allowed()) throw new Error("FORBIDDEN");
+      return (await readProcedure()).raw;
+    },
+  };
+}
+
+export function skillPermissionFilter(permissions: PermissionCode[]) {
+  return permissions.length ? arrayContained(skills.requiredPermissions, permissions) : sql`false`;
+}
+
+function dbSource(db: Database, agentId: string, permissions: PermissionCode[]): SkillSource {
+  const visible = () =>
+    and(
+      eq(skills.status, "active"),
+      ne(skills.slug, departmentAuditSkill),
+      arrayContains(skills.agentIds, [agentId]),
+      skillPermissionFilter(permissions),
+    );
+  return {
+    async list() {
+      return db
+        .select({ name: skills.slug, description: skills.description })
+        .from(skills)
+        .where(visible())
+        .orderBy(skills.slug);
+    },
+    async load(name) {
+      // Repeat the predicate in the body read: a procedure may be disabled or restricted mid-run.
+      const [row] = await db
+        .select({ body: skills.contentMd })
+        .from(skills)
+        .where(and(visible(), eq(skills.slug, name)));
+      if (!row) throw new Error("FORBIDDEN");
+      return row.body;
+    },
+  };
+}
+
+export function createSkillSource(
+  db: Database,
+  agentId: string,
+  permissions: PermissionCode[],
+  mode: SkillMode = "both",
+): SkillSource {
+  const code = codeSource(agentId, permissions);
+  const stored = dbSource(db, agentId, permissions);
+  if (mode === "code") return code;
+  if (mode === "db") return stored;
+  return {
+    async list() {
+      return (await Promise.all([code.list(), stored.list()])).flat();
+    },
+    load: (name) => (name === departmentAuditSkill ? code : stored).load(name),
+  };
+}

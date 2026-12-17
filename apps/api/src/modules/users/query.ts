@@ -133,6 +133,10 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       ),
       input.status ? eq(schema.sysUsers.banned, input.status === "disabled") : undefined,
       timestampRange(schema.sysUsers.createdAt, input),
+      timestampRange(schema.sysUsers.bannedAt, {
+        startAt: input.bannedSince,
+        endAt: input.bannedThrough,
+      }),
     );
     const sortColumn = schema.sysUsers[input.sortBy];
     const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);

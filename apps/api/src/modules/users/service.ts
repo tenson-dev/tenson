@@ -163,7 +163,14 @@ export function createUserService(
         const users = schema.sysUsers;
         const saved = await tx
           .update(users)
-          .set({ banned: input.banned, banReason, updatedAt: new Date() })
+          .set({
+            banned: input.banned,
+            bannedAt: input.banned
+              ? sql`case when ${users.banned} then ${users.bannedAt} else now() end`
+              : null,
+            banReason,
+            updatedAt: new Date(),
+          })
           .where(withDataScope(USER_DATA_SCOPE_COLS, actor, inArray(users.id, changedIds)))
           .returning({
             id: users.id,

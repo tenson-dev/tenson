@@ -21,6 +21,8 @@ import { composeMiddleware, meteringMiddleware, type AgentMeter } from "./middle
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
 import { type AgentAuthContext, type AgentProfile, ToolRegistry } from "./registry";
 import { guardResume, ResumeError } from "./resume-guard";
+import { createSkillSource } from "./skills";
+import { scopedToolCache } from "./tool-cache";
 
 const identifier = z.string().regex(/^[\w.-]{1,128}$/);
 const cancelInput = z.object({ threadId: identifier, runId: identifier });
@@ -195,6 +197,17 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         try {
           lease.throwIfAborted();
           const finished = Promise.withResolvers<void>();
+          const agents = registry.subagents(auth);
+          const source =
+            profile.skills && createSkillSource(db, profile.id, auth.permissions, profile.skills);
+          const cache = scopedToolCache(
+            redis,
+            prefix,
+            profile.id,
+            auth,
+            registry.cachedTools(auth),
+            onStoreError,
+          );
           const stream = chat({
             adapter,
             threadId,
@@ -207,6 +220,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             parentRunId: batch?.interruptedRunId,
             systemPrompts: profile.systemPrompts,
             tools: registry.tools(auth),
+            lazyToolsConfig: { includeDescription: "first-sentence" },
+            subagents: agents.length ? { agents, limits: { maxDepth: 1, maxCalls: 3 } } : undefined,
             middleware: composeMiddleware(
               locks,
               metering.middleware,
@@ -216,6 +231,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               approval.middleware,
               profile,
               options.memory,
+              cache,
+              source,
               batch,
             ),
             stream: true,

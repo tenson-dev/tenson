@@ -6,12 +6,17 @@ import { chat, fakeText, toServerSentEventsResponse } from "@workspace/agent/tes
 import { userListNavigation, userStatusForm, userStatusProposal } from "@workspace/shared";
 import { renderToString } from "react-dom/server";
 import { IntlProvider } from "use-intl";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { CommandMenu } from "@/components/command-menu";
+import { RealtimeProvider } from "@/components/realtime-provider";
 import messages from "@/i18n/messages/en-US";
 import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
+import * as realtime from "@/lib/realtime";
 
+import { bindTestRegionalPreferences } from "../support/regional-preferences";
+
+beforeEach(() => bindTestRegionalPreferences());
 const { api, server, calls } = await vi.hoisted(() => import("../support/api-server"));
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate }) }));
@@ -32,6 +37,7 @@ afterEach(() => {
   cleanup();
   client.clear();
   navigate.mockClear();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
@@ -330,6 +336,100 @@ it("renders progressive structured filters without exposing JSON or navigating",
   expect(await screen.findByText("Disabled")).toBeDefined();
   expect(screen.getByRole("log").textContent).not.toContain("deptId");
   expect(navigate).not.toHaveBeenCalled();
+});
+
+it("updates the streamed Export Job card through the dashboard subscription and requests a fresh download link", async () => {
+  const adapter = fakeText();
+  const name = "exportBannedUsers";
+  const card = { jobId: 42, fileName: "Department.xlsx", totalRows: 2 };
+  const tool = toolDefinition({ name, description: "Export" }).server((_, ctx) => {
+    ctx?.setResultMetadata?.(card);
+    return { accepted: true };
+  });
+  adapter.setResponses([{ toolCalls: [{ name, input: {} }] }, { text: "Ready to prepare" }]);
+  const path = location.origin + "/api/agents/copilot/chat";
+  const subscription = vi
+    .spyOn(realtime, "createRealtimeSubscription")
+    .mockReturnValue({ close: vi.fn() });
+  const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  let ready = false;
+  server.use(
+    api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json([])),
+    api.untyped.get(path, () => Response.json({ messages: [], pendingInterrupts: [] })),
+    api.untyped.post(path, () =>
+      toServerSentEventsResponse(
+        chat({
+          adapter,
+          threadId: "audit",
+          messages: [{ role: "user", content: "Export" }],
+          tools: [tool],
+        }),
+      ),
+    ),
+    api.get("/api/exports", ({ response, request }) => {
+      expect(new URL(request.url).searchParams.get("jobId")).toBe("42");
+      return response(200).json({
+        page: 1,
+        pageSize: 1,
+        total: 1,
+        activeCount: ready ? 0 : 1,
+        syncExportMaxRows: 5000,
+        items: [
+          {
+            id: 42,
+            fileName: card.fileName,
+            bizType: "users",
+            totalRows: 2,
+            fileId: ready ? 17 : null,
+            status: ready ? "completed" : "processing",
+            expiresAt: null,
+            finishedAt: null,
+            createdAt: "2026-01-01T00:00:00Z",
+            errorCode: null,
+            errorMessage: null,
+          },
+        ],
+      });
+    }),
+    api.get("/api/exports/{id}/download-url", ({ response }) =>
+      response(200).json({
+        jobId: 42,
+        fileId: 17,
+        fileName: card.fileName,
+        downloadUrl: "https://example.com/report.xlsx",
+        expiresAt: "2099-01-01T00:00:00Z",
+        expiresInSeconds: 30,
+      }),
+    ),
+  );
+  show(true);
+  render(
+    <QueryClientProvider client={client}>
+      <IntlProvider locale="en-US" messages={messages} timeZone="UTC">
+        <RealtimeProvider sessionId="session" />
+      </IntlProvider>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button"));
+  fireEvent.click(await screen.findByText(labels.open));
+  fireEvent.change(await screen.findByRole("textbox", { name: labels.message }), {
+    target: { value: "Export" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  expect(await screen.findByText(card.fileName)).toBeDefined();
+  expect(await screen.findByText(messages.exports.processing)).toBeDefined();
+  const label = messages.transfer.controlledDownload;
+  expect(screen.queryByRole("button", { name: label })).toBeNull();
+  ready = true;
+  subscription.mock.calls[0]![0].handlers.onExportCompleted!({
+    jobId: "42",
+    fileName: card.fileName,
+    completedAt: "2026-01-01T00:00:00Z",
+    downloadUrl: "/api/exports/42/download",
+  });
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  await waitFor(() => expect(clicked).toHaveBeenCalledOnce());
+  expect(calls.some((request) => request.url.endsWith("/api/exports/42/download-url"))).toBe(true);
 });
 
 it("restores Copilot after hydration and joins an active run without resending the turn", async () => {

@@ -528,6 +528,7 @@ export const envSchema = z
     ...scanEnvFields,
     ...mailEnvFields,
     AI_ENABLED: booleanFalseDefaultSchema,
+    AI_SKILLS_SOURCE: z.enum(["code", "db", "both"]).default("both"),
     AI_PROVIDER_BASE_URL: z.preprocess(
       emptyStringToUndefined,
       httpUrlSchema.default("https://api.openai.com/v1"),

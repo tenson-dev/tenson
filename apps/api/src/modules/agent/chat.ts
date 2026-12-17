@@ -5,6 +5,7 @@ import {
   openaiCompatibleText,
   threadOwner,
   type AgentMeter,
+  type SkillMode,
   type AnyTextAdapter,
 } from "@workspace/agent/server";
 import { schema } from "@workspace/db";
@@ -15,6 +16,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { jsonHttpError, mapStatusToErrorCode } from "../../lib/errors";
+import { getRequestPreferences } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
 import {
   resolveRequestClientIp,
@@ -26,12 +28,14 @@ import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { applicableQuotas } from "../metering/policies";
+import { departmentAudit } from "./department-audit";
 import { agentId, agentMemory, chatPolicy, reportAgentStoreError } from "./route";
 import { userStatusTools } from "./user-status";
 
-export type AgentConfig =
+export type AgentConfig = (
   | { model: string; apiKey: string; baseURL: string }
-  | { adapter: AnyTextAdapter };
+  | { adapter: AnyTextAdapter }
+) & { skills?: SkillMode };
 
 export function createAgentMeter({
   db,
@@ -96,6 +100,15 @@ export function mountAgentChat(
     permission: PERMISSIONS.SYSTEM_USER_LIST,
     riskLevel: "read",
   }).client();
+  const adapter =
+    "adapter" in config
+      ? config.adapter
+      : openaiCompatibleText(config.model, {
+          baseURL: config.baseURL,
+          apiKey: config.apiKey,
+          api: "chat-completions",
+        });
+  const audit = departmentAudit(runtime, adapter);
   const agent = createAgentRuntime({
     audit: runtime.agentAudit?.record,
     memory: agentMemory(runtime),
@@ -103,17 +116,12 @@ export function mountAgentChat(
     redis: runtime.redis,
     prefix: REDIS_KEY_PREFIXES.agent,
     storage: runtime.objectStorage,
-    adapter:
-      "adapter" in config
-        ? config.adapter
-        : openaiCompatibleText(config.model, {
-            baseURL: config.baseURL,
-            apiKey: config.apiKey,
-            api: "chat-completions",
-          }),
+    adapter,
     profile: defineAgentProfile({
       id: agentId,
-      tools: [countMyConversations, openUsers, ...status.tools],
+      skills: config.skills ?? "both",
+      tools: [countMyConversations, openUsers, ...status.tools, ...audit.tools],
+      subagents: audit.subagents,
       forms: status.forms,
       stopAfterWrite: true,
       systemPrompts: [
@@ -136,6 +144,8 @@ export function mountAgentChat(
       c.req.raw,
       {
         ...snapshot,
+        requestedAt: Date.now(),
+        preferences: getRequestPreferences(c),
         apiKeyId,
         impersonatedBy: apiKeyId ? null : requireAuthContext(c).impersonatedBy,
         sessionId: c.get("auth")?.sessionId,

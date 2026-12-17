@@ -581,7 +581,17 @@ it("bounds real Redis memories across conversations and expires records without 
       throw cause;
     },
   });
-  const auth = { userId: "bounded", deptId: null, deptPath: null, permissions: [], dataScopes: [] };
+  const auth = {
+    userId: "bounded",
+    deptId: null,
+    deptPath: null,
+    deptName: null,
+    isSuperAdmin: false,
+    roleIds: [],
+    roleCodes: [],
+    permissions: [],
+    dataScopes: [],
+  };
   const model = fakeText();
   for (const content of ["first", "second", "third"]) {
     model.setResponses([{ text: "Noted" }]);

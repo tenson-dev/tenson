@@ -1,3 +1,11 @@
+import { z } from "zod";
+
+export const exportCardSchema = z.object({
+  jobId: z.int().positive(),
+  fileName: z.string().min(1),
+  totalRows: z.int().nonnegative(),
+});
+
 export const MAX_EXPORT_SELECTED_IDS = 5_000;
 
 /** 页面列顺序由表格视图决定。每个可导出的页面列至少对应一个工作簿列。 */

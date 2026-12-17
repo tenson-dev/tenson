@@ -21,6 +21,12 @@
     "directory": "packages/agent"
   },
   "type": "module",
+  "imports": {
+    "#skills/*": {
+      "production": "./dist/skills/*",
+      "default": "./skills/*"
+    }
+  },
   "exports": {
     "./server": {
       "types": "./src/server/index.ts",
@@ -72,6 +78,7 @@
     "@tanstack/ai-openai": "catalog:",
     "@tanstack/ai-persistence": "catalog:",
     "@tanstack/ai-react": "catalog:",
+    "@tanstack/ai-skills": "catalog:",
     "@workspace/db": "workspace:*",
     "@workspace/metering": "workspace:*",
     "@workspace/shared": "workspace:*",

@@ -30,6 +30,7 @@ export const sysUsers = pgTable(
       .notNull()
       .defaultNow(),
     banned: boolean("banned").notNull().default(false),
+    bannedAt: timestamp("banned_at", { withTimezone: true }),
     banReason: text("ban_reason"),
     deptId: bigint("dept_id", { mode: "number" }).references(() => sysDepartments.id, {
       onDelete: "restrict",
@@ -46,6 +47,9 @@ export const sysUsers = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    index("sys_users_banned_at_idx")
+      .on(table.bannedAt)
+      .where(sql`${table.bannedAt} IS NOT NULL`),
     uniqueIndex("sys_users_active_username_uidx")
       .on(sql`lower(${table.username})`)
       .where(sql`${table.deletedAt} IS NULL`),

@@ -63,6 +63,9 @@ catalogs:
     '@tanstack/ai-react':
       specifier: 1.5.0
       version: 1.5.0
+    '@tanstack/ai-skills':
+      specifier: ^1.0.8
+      version: 1.0.8
     '@tanstack/pacer-lite':
       specifier: ^0.1.1
       version: 0.1.1
@@ -680,6 +683,9 @@ importers:
       '@tanstack/ai-react':
         specifier: 'catalog:'
         version: 1.5.0(@opentelemetry/api@1.10.0)(@tanstack/ai@1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
+      '@tanstack/ai-skills':
+        specifier: 'catalog:'
+        version: 1.0.8(@tanstack/ai@1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.10.0)(happy-dom@21.0.4)(msw@3.0.10(@types/node@24.10.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(zod@4.6.7)
       '@workspace/db':
         specifier: workspace:*
         version: link:../db
@@ -3499,6 +3505,20 @@ packages:
       '@mcp-ui/client':
         optional: true
       react-dom:
+        optional: true
+
+  '@tanstack/ai-skills@1.0.8':
+    resolution: {integrity: sha512-SteGJa57QZwRFiTVhcUeRvI/PWzDsE6dRtf7CMBJrDjRC/KLgoBCxuuUtOp/So5dYUcwkkoAGEqYt7wXNG3K1w==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      '@tanstack/ai': ^1.15.0
+      '@tanstack/ai-harness': ^0.9.0
+      vitest: ^4.1.10
+      zod: ^3.0.0 || ^4.0.0
+    peerDependenciesMeta:
+      '@tanstack/ai-harness':
+        optional: true
+      vitest:
         optional: true
 
   '@tanstack/ai-utils@1.2.0':
@@ -10410,6 +10430,13 @@ snapshots:
       - '@opentelemetry/api'
       - octane
       - zod
+
+  '@tanstack/ai-skills@1.0.8(@tanstack/ai@1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.10.0)(happy-dom@21.0.4)(msw@3.0.10(@types/node@24.10.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(zod@4.6.7)':
+    dependencies:
+      '@tanstack/ai': 1.15.0(@opentelemetry/api@1.10.0)(zod@4.6.7)
+      zod: 4.6.7
+    optionalDependencies:
+      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.10.0)(happy-dom@21.0.4)(msw@3.0.10(@types/node@24.10.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@tanstack/ai-utils@1.2.0': {}
 

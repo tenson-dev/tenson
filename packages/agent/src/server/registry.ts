@@ -1,20 +1,23 @@
 import {
   type AnyTool,
   type ChatMiddleware,
+  type DefinedAgent,
+  DISCOVERY_TOOL_NAME,
   type SchemaInput,
   type ToolExecuteFunction,
   toolDefinition,
 } from "@tanstack/ai";
 import type { AuditLogPayload } from "@workspace/db";
 import type { AuthzSnapshot, PermissionCode } from "@workspace/shared";
+import type { RegionalPreferences } from "@workspace/shared/i18n";
 
 import { approvalSchema } from "../interrupts";
 import type { AgentForm } from "./forms";
+import type { SkillMode } from "./skills";
 
-export type AgentAuthContext = Pick<
-  AuthzSnapshot,
-  "userId" | "deptId" | "deptPath" | "permissions" | "dataScopes"
-> & {
+export type AgentAuthContext = AuthzSnapshot & {
+  preferences?: RegionalPreferences;
+  requestedAt?: number;
   impersonatedBy?: string | null;
   apiKeyId?: string;
   tenantId?: string;
@@ -32,6 +35,8 @@ interface Policy {
     args: unknown,
     original: unknown,
   ) => Promise<boolean>;
+  additionalPermissions?: readonly PermissionCode[];
+  cache?: boolean;
 }
 export function defineAgentTool<
   const Name extends string,
@@ -42,12 +47,21 @@ export function defineAgentTool<
   options: Policy & {
     name: Name;
     description: string;
+    lazy?: boolean;
     inputSchema: Input;
     outputSchema?: Output;
     resultMetadataSchema?: Metadata;
   },
 ) {
-  const { permission, riskLevel, authorizeApproval, auditAction, ...config } = options;
+  const {
+    permission,
+    riskLevel,
+    additionalPermissions,
+    cache,
+    authorizeApproval,
+    auditAction,
+    ...config
+  } = options;
   const definition = toolDefinition({
     ...config,
     ...(riskLevel === "read"
@@ -61,11 +75,13 @@ export function defineAgentTool<
         riskLevel,
         authorizeApproval,
         auditAction,
+        additionalPermissions,
+        cache,
         tool: definition.server<AgentAuthContext>(execute),
       };
     },
     client() {
-      return { permission, riskLevel, tool: definition.client() };
+      return { permission, riskLevel, additionalPermissions, tool: definition.client() };
     },
   };
 }
@@ -76,10 +92,17 @@ export interface AgentProfile {
   systemPrompts?: string[];
   forms?: readonly AgentForm[];
   stopAfterWrite?: boolean;
+  skills?: SkillMode;
+  subagents?: readonly { permission: PermissionCode; agent: DefinedAgent }[];
 }
 export function defineAgentProfile<const Profile extends AgentProfile>(profile: Profile): Profile {
-  if (new Set(profile.tools.map((entry) => entry.tool.name)).size !== profile.tools.length)
-    throw new Error("Duplicate tool name");
+  const names = [
+    DISCOVERY_TOOL_NAME,
+    "load_skill",
+    ...profile.tools.map((entry) => entry.tool.name),
+    ...(profile.subagents ?? []).map(({ agent }) => agent.name),
+  ];
+  if (new Set(names).size !== names.length) throw new Error("Duplicate tool name");
   return profile;
 }
 
@@ -89,6 +112,7 @@ export class ToolRegistry {
     const entry = this.profile.tools.find((item) => item.tool.name === name);
     // The host supplies the effective snapshot, already intersected for API Keys.
     if (!entry || !auth.permissions.includes(entry.permission)) return;
+    if (entry.additionalPermissions?.some((code) => !auth.permissions.includes(code))) return;
     if (entry.riskLevel !== "read" && (auth.impersonatedBy || !entry.tool.needsApproval)) return;
     return entry;
   }
@@ -97,18 +121,41 @@ export class ToolRegistry {
       .filter(({ tool }) => this.allowed(auth, tool.name))
       .map((entry) => entry.tool);
   }
-  guard(auth: AgentAuthContext): ChatMiddleware {
+  subagents(auth: AgentAuthContext) {
+    return (this.profile.subagents ?? [])
+      .filter(({ permission }) => auth.permissions.includes(permission))
+      .map(({ agent }) => agent);
+  }
+  cachedTools(auth: AgentAuthContext) {
+    return this.profile.tools
+      .filter(
+        ({ tool, cache, riskLevel }) =>
+          cache && riskLevel === "read" && this.allowed(auth, tool.name),
+      )
+      .map(({ tool }) => tool.name);
+  }
+  guard(auth: AgentAuthContext, skills: ReadonlySet<string> = new Set()): ChatMiddleware {
     const denied = new Set<string>();
+    const agents = this.subagents(auth);
+    const lazy = this.tools(auth).some((tool) => tool.lazy);
+    const allowed = (name: string) => {
+      if (name === DISCOVERY_TOOL_NAME) return lazy;
+      if (name === "load_skill") return skills.size > 0;
+      return this.allowed(auth, name) || agents.some((agent) => agent.name === name);
+    };
     return {
       name: "permission-guard",
       onGuardToolCall: (_, call) => {
-        if (!this.allowed(auth, call.toolName))
-          return { type: "skip", result: { error: "FORBIDDEN" } };
+        if (call.toolName === "load_skill") {
+          const name = (call.args as { name?: unknown } | null)?.name;
+          if (typeof name === "string" && skills.has(name)) return;
+        } else if (allowed(call.toolName)) return;
+        return { type: "skip", result: { error: "FORBIDDEN" } };
       },
       // A model can hallucinate even a pruned tool. Unknown tools never reach
       // SDK execution hooks; don't send their preliminary events to the browser.
       onChunk: (_, chunk) => {
-        if (chunk.type === "TOOL_CALL_START" && !this.allowed(auth, chunk.toolCallName))
+        if (chunk.type === "TOOL_CALL_START" && !allowed(chunk.toolCallName))
           denied.add(chunk.toolCallId);
         if ("toolCallId" in chunk && chunk.toolCallId && denied.has(chunk.toolCallId)) return null;
       },

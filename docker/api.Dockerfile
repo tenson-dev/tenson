@@ -23,6 +23,7 @@ RUN pnpm --filter @workspace/shared build \
   && pnpm --filter @workspace/db build \
   && pnpm --filter @workspace/metering build \
   && pnpm --filter @workspace/agent build \
+  && test -s packages/agent/dist/skills/dept-audit-export/SKILL.md \
   && pnpm --filter api build \
   && if [ -n "$SENTRY_RELEASE" ]; then pnpm exec sentry-cli sourcemaps inject apps/api/dist; fi
 

@@ -7,7 +7,6 @@ import {
   DEFAULT_SYNC_EXPORT_MAX_ROWS,
   EXPORT_JOB_STATUSES,
   type ExportBizType,
-  type ExportJobStatus,
   FILE_BIZ_TYPES,
   hasPermissions,
 } from "@workspace/shared";
@@ -33,6 +32,7 @@ import type {
   ExportJobItemDto,
   ExportJobListResponseDto,
   ExportRequest,
+  ListExportJobsQuery,
 } from "./schema";
 
 export function toExportJobItemDto(row: schema.ExportJobRow): ExportJobItemDto {
@@ -83,6 +83,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       request: ExportRequest<Record<string, unknown>>,
       actor: AuthzSnapshot,
       preferences: RegionalPreferences,
+      delivery: "auto" | "async" = "auto",
     ): Promise<ExecuteExportResult> {
       const definition = registry.get(bizType);
       if (!definition) {
@@ -106,6 +107,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       // synchronous charge before sending headers, stopping at the dispatch threshold.
       let buffered: ExportRow[] | undefined;
       if (
+        delivery === "auto" &&
         total <= syncExportMaxRows &&
         (request.rows.kind === "selected" || quotas.some((rule) => rule.period === "month"))
       ) {
@@ -118,7 +120,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         if (total <= syncExportMaxRows) reader.assertComplete(total);
       }
 
-      if (total > syncExportMaxRows) {
+      if (delivery === "async" || total > syncExportMaxRows) {
         if (actor.deptId === null) throw DomainError.forbidden("errors.exportDepartmentRequired");
         const quotaReservation = metering
           ? await reserveRows(metering, quotas, actor.deptId, total)
@@ -136,7 +138,9 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
             })
             .catch(async (error: unknown) => {
               if (metering && quotaReservation)
-                await releaseRows(metering, quotaReservation, total);
+                await releaseRows(metering, quotaReservation, total).catch((err) => {
+                  logger.warn({ err, scope: "exports" }, "Could not release export quota");
+                });
               throw error;
             }),
         );
@@ -211,14 +215,11 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
     },
 
     async listMyExports(
-      input: {
-        readonly page: number;
-        readonly pageSize: number;
-        readonly status?: ExportJobStatus;
-      },
+      input: ListExportJobsQuery,
       actorUserId: string,
     ): Promise<ExportJobListResponseDto> {
       const conditions = [eq(schema.sysExportJobs.createdBy, actorUserId)];
+      if (input.jobId) conditions.push(eq(schema.sysExportJobs.id, input.jobId));
       if (input.status) {
         conditions.push(eq(schema.sysExportJobs.status, input.status));
       }

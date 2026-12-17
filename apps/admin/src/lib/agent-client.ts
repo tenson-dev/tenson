@@ -5,7 +5,12 @@ import {
   defineFormInterrupt,
   toolDefinition,
 } from "@workspace/agent/client";
-import { userListNavigation, userStatusForm, userStatusProposal } from "@workspace/shared";
+import {
+  exportCardSchema,
+  userListNavigation,
+  userStatusForm,
+  userStatusProposal,
+} from "@workspace/shared";
 
 import { usersTableSearch } from "./users-table-search";
 
@@ -21,9 +26,14 @@ export function copilotClient(router: RegisteredRouter) {
     needsApproval: true,
     approvalSchema,
   }).client();
+  const exportBannedUsers = toolDefinition({
+    name: "exportBannedUsers",
+    description: "Department audit workbook",
+    resultMetadataSchema: exportCardSchema,
+  });
   return {
     ...createAgentClient({ agentId: "copilot" }),
-    tools: [openUsers, updateUserStatus] as const,
+    tools: [openUsers, updateUserStatus, exportBannedUsers] as const,
     interrupts: [defineFormInterrupt(userStatusForm)] as const,
   };
 }
