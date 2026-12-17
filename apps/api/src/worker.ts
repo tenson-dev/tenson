@@ -1,5 +1,5 @@
 import { bootstrapProcessObservability } from "./lib/observability";
 
-bootstrapProcessObservability("tanstack-admin-worker");
+bootstrapProcessObservability("worker");
 
 await import("./worker-main");

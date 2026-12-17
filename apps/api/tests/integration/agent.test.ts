@@ -1,5 +1,5 @@
 import { extract, summarize } from "@workspace/agent/activities";
-import { createAgentMemory } from "@workspace/agent/server";
+import { createAgentMemory, type AgentScore } from "@workspace/agent/server";
 import { chat, fakeText } from "@workspace/agent/testing";
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
@@ -21,6 +21,8 @@ const threads = "/api/agents/copilot/threads";
 const memories = "/api/agents/memories";
 let bobId: string;
 const adapter = fakeText();
+const scores: AgentScore[] = [];
+const feedback = "/api/agents/copilot/feedback";
 let h: ApiTestHarness;
 let alice: TestSession;
 let bob: TestSession;
@@ -37,7 +39,16 @@ function input(threadId: string, runId: string) {
 }
 
 beforeAll(async () => {
-  h = await createApiTestHarness({ seed: true, agent: { adapter } });
+  h = await createApiTestHarness({
+    seed: true,
+    agent: {
+      adapter,
+      sampleRate: 0,
+      publishScore: async (score) => {
+        scores.push(score);
+      },
+    },
+  });
   await h.startWorkers(parseWorkerEnv({ DATABASE_URL: h.databaseUrl, REDIS_URL: h.redisUri }));
   alice = await h.signIn("admin", "Admin123!");
   const role = await alice.json("/api/roles", "POST", {
@@ -65,6 +76,7 @@ afterAll(async () => h?.dispose());
 it("does not mount either track or advertise the assistant by default", async () => {
   const off = await createApiTestHarness();
   try {
+    expect((await off.app.request(feedback, { method: "POST" })).status).toBe(404);
     for (const url of [path, threads, memories])
       expect((await off.app.request(url)).status).toBe(404);
     expect(await (await off.app.request("/api/auth-config")).json()).not.toHaveProperty(
@@ -126,6 +138,84 @@ it("redacts split secrets in delivery and history, meters the run and isolates t
     .toEqual(["ai.requests", "ai.tokens"]);
   expect((await alice.json(`${threads}/private`, "DELETE")).status).toBe(200);
   expect((await alice.request(`${path}?runId=run1&offset=-1`)).status).toBe(403);
+});
+
+it("accepts feedback only on an owned assistant message and bridges it with the run's guard score", async () => {
+  adapter.setResponses([{ text: "Call 13812348888" }]);
+  const threadId = "rating";
+  const runId = "rating-run";
+  const stream = await (await alice.json(path, "POST", input(threadId, runId))).text();
+  let messageId: string | undefined;
+  createParser({
+    onEvent: ({ data }) => {
+      const chunk = JSON.parse(data) as { type: string; messageId?: string };
+      if (chunk.type === "TEXT_MESSAGE_START") messageId = chunk.messageId;
+    },
+  }).feed(stream);
+  expect(messageId).toBeTruthy();
+  const body = { threadId, messageId, rating: "down", tags: ["incorrect"], comment: "Wrong date" };
+  expect((await h.app.request(feedback, { method: "POST" })).status).toBe(401);
+  expect((await bob.json(feedback, "POST", body)).status).toBe(404);
+  expect((await alice.json(feedback, "POST", { ...body, messageId: `user-${runId}` })).status).toBe(
+    404,
+  );
+  expect((await alice.json(feedback, "POST", { ...body, runId: "unknown" })).status).toBe(404);
+  expect((await alice.json(feedback, "POST", { threadId, rating: "up" })).status).toBe(400);
+  expect((await alice.json(feedback, "POST", body)).status).toBe(202);
+  await expect
+    .poll(() => scores.filter((score) => score.runId === runId))
+    .toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "feedback",
+          value: 0,
+          tags: ["incorrect"],
+          comment: "Wrong date",
+        }),
+        expect.objectContaining({ name: "runtime_guard_pass", value: 0, tags: ["redaction"] }),
+      ]),
+    );
+});
+
+it("charges a sampled BullMQ judge once without another chat cycle", async () => {
+  const model = fakeText();
+  model.setResponses([{ text: "Hello" }, { text: '{"relevance":true,"tool_selection":true}' }]);
+  const observed: AgentScore[] = [];
+  const app = await createApiTestHarness({
+    seed: true,
+    agent: {
+      adapter: model,
+      sampleRate: 1,
+      publishScore: async (score) => {
+        observed.push(score);
+      },
+    },
+  });
+  try {
+    await app.startWorkers(
+      parseWorkerEnv({ DATABASE_URL: app.databaseUrl, REDIS_URL: app.redisUri }),
+    );
+    const session = await app.signIn("admin", "Admin123!");
+    expect(await (await session.json(path, "POST", input("judge", "judge-run"))).text()).toContain(
+      "RUN_FINISHED",
+    );
+    await expect
+      .poll(() => observed.map((score) => score.name).sort())
+      .toEqual(["relevance", "runtime_guard_pass", "tool_selection"]);
+    await expect
+      .poll(async () =>
+        (
+          await app.db
+            .select()
+            .from(schema.usageEvents)
+            .where(eq(schema.usageEvents.metricCode, "eval.judge"))
+        ).map((event) => event.userId === app.seeded!.superAdminUserId && event.quantity > 0n),
+      )
+      .toEqual([true]);
+    expect(model.state.callCount).toBe(2);
+  } finally {
+    await app.dispose();
+  }
 });
 
 it("exposes only the server profile and scopes tool results to the authenticated User", async () => {
@@ -326,6 +416,9 @@ it("clarifies the User, checks edits and ownership before approval, commits once
     .select()
     .from(schema.agentInterrupts)
     .where(eq(schema.agentInterrupts.interruptId, approval!));
+  await expect
+    .poll(() => scores.filter((score) => score.subjectId === approval))
+    .toMatchObject([{ name: "approval_outcome", value: 0.5 }]);
   expect(record).toMatchObject({
     status: "resolved",
     originalArgs: proposed,
@@ -449,6 +542,9 @@ it("checks the approver's current Permission and Data Scope, blocks Impersonatio
         .where(eq(schema.agentInterrupts.interruptId, approval!))
     )[0]?.decision,
   ).toBe("rejected");
+  await expect
+    .poll(() => scores.filter((score) => score.subjectId === approval))
+    .toMatchObject([{ name: "approval_outcome", value: 0 }]);
 });
 
 it("validates every form in a parallel batch before consuming any answers", async () => {

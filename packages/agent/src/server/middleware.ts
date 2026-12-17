@@ -8,6 +8,7 @@ import { maskPhone, REDACTED_VALUE, redactSensitiveText } from "@workspace/share
 
 import { tokenUsage, type AgentMeter } from "../usage";
 import { optimize } from "./compaction";
+import type { RuntimeEvaluation } from "./evaluators/runtime";
 import { formMiddleware, type FormAnswer } from "./forms";
 import type { AgentMemory } from "./memory";
 import type { AgentAuthContext, AgentProfile, ToolRegistry } from "./registry";
@@ -64,19 +65,37 @@ function redactMessage(source: ModelMessage): ModelMessage {
   return message;
 }
 
-export function composeMiddleware(
-  locks: LockStore,
-  meter: ChatMiddleware,
-  registry: ToolRegistry,
-  auth: AgentAuthContext,
-  persistence: ChatPersistence,
-  approval: ChatMiddleware,
-  profile: AgentProfile,
-  memory: AgentMemory,
-  cache: ChatMiddleware,
-  source?: SkillSource,
-  resume?: { deferredAnswers: FormAnswer[] },
-) {
+interface MiddlewareOptions {
+  locks: LockStore;
+  meter: ChatMiddleware;
+  registry: ToolRegistry;
+  auth: AgentAuthContext;
+  persistence: ChatPersistence;
+  approval: ChatMiddleware;
+  profile: AgentProfile;
+  memory: AgentMemory;
+  cache: ChatMiddleware;
+  evaluation: RuntimeEvaluation;
+  inference: ChatMiddleware;
+  source?: SkillSource;
+  resume?: { deferredAnswers: FormAnswer[] };
+}
+
+export function composeMiddleware({
+  locks,
+  meter,
+  registry,
+  auth,
+  persistence,
+  approval,
+  profile,
+  memory,
+  cache,
+  evaluation,
+  inference,
+  source,
+  resume,
+}: MiddlewareOptions) {
   const { messages } = persistence.stores;
   // Restore the transcript before memory looks up the last User message on resume.
   // Keep persistence's stream hooks after the content guards.
@@ -89,7 +108,7 @@ export function composeMiddleware(
       },
     },
   });
-  const names = new Set<string>();
+  const { available: names, loaded } = evaluation.skills;
   const skills =
     source &&
     withSkills(
@@ -99,9 +118,23 @@ export function composeMiddleware(
           for (const entry of available) names.add(entry.name);
           return available;
         },
-        load: source.load,
+        async load(name) {
+          try {
+            const content = await source.load(name);
+            loaded.add(name);
+            return content;
+          } catch (error) {
+            evaluation.violations.add("skill");
+            throw error;
+          }
+        },
       },
-      { onLimitExceeded: (entries) => entries.slice(0, 10) },
+      {
+        onLimitExceeded(entries) {
+          for (const entry of entries.slice(10)) names.delete(entry.name);
+          return entries.slice(0, 10);
+        },
+      },
     );
   return [
     withLocks(locks),
@@ -110,7 +143,7 @@ export function composeMiddleware(
     ...optimize(profile),
     { name: "restore-history", onConfig: restoreHistory },
     memory.middleware(auth, { skipSave: !!resume }),
-    registry.guard(auth, names),
+    registry.guard(auth, names, evaluation.violations),
     approval,
     formMiddleware(profile.forms ?? [], resume?.deferredAnswers),
     {
@@ -126,9 +159,19 @@ export function composeMiddleware(
     contentGuardMiddleware({
       strategy: "buffered",
       bufferSize: 64,
-      rules: [{ fn: redactChatText }],
+      rules: [
+        {
+          fn(text) {
+            const safe = redactChatText(text);
+            if (text !== safe) evaluation.violations.add("redaction");
+            return safe;
+          },
+        },
+      ],
     }),
     cache,
     persistHistory,
+    inference,
+    evaluation.middleware,
   ];
 }

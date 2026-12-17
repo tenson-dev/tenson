@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
+import { trace } from "@opentelemetry/api";
 import {
   chat,
   chatParamsFromRequest,
@@ -16,8 +17,15 @@ import { z } from "zod";
 
 import { approvalMiddleware, type AgentAuditEvent } from "./approval";
 import { deliveryLog, threadLocks, ThreadBusyError } from "./delivery";
+import { runtimeEvalMiddleware, type EvaluationSink } from "./evaluators/runtime";
 import type { AgentMemory } from "./memory";
-import { composeMiddleware, meteringMiddleware, type AgentMeter } from "./middleware";
+import {
+  composeMiddleware,
+  meteringMiddleware,
+  redactChatText,
+  type AgentMeter,
+} from "./middleware";
+import { openInferenceMiddleware } from "./observability/open-inference";
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
 import { type AgentAuthContext, type AgentProfile, ToolRegistry } from "./registry";
 import { guardResume, ResumeError } from "./resume-guard";
@@ -38,6 +46,7 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
   memory: AgentMemory;
   adapter: AnyTextAdapter;
   meter?: AgentMeter;
+  evaluation?: EvaluationSink;
   audit?: (event: AgentAuditEvent) => Promise<void>;
   onError: (cause: unknown) => void;
   onStoreError?: StoreOptions["onError"];
@@ -124,155 +133,192 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         ? shutdown.signal
         : AbortSignal.any([request.signal, shutdown.signal]);
     const locks = threadLocks(redis, prefix, signal, onStoreError);
-    const task = locks
-      .withLock(threadId, async (lease) => {
-        if (!(await authorize(threadId))) throw new ThreadAccessError();
-        const forms = profile.forms ?? [];
-        const pending = await persistence.stores.interrupts.listPending(threadId);
-        if (!resume && pending.length) throw new ResumeError(409);
-        const batch =
-          resume &&
-          (await guardResume({
-            pending,
-            listByRun: persistence.stores.interrupts.listByRun,
-            resume,
-            threadId,
-            key: request.headers.get("Idempotency-Key"),
-            auth,
-            registry,
-            forms,
-          }));
-        const metering = await meteringMiddleware(options.meter, auth, profile.id, traceId);
-        if (!metering.middleware) {
-          const result = metering.decision;
-          reply.resolve(
-            new Response(null, {
-              status: result.status,
-              headers: result.status === 429 ? { "Retry-After": String(result.retryAfter) } : {},
-            }),
-          );
-          return;
-        }
-        await ensure(threadId);
-        const startedAt = Date.now();
-        const streamKey = key(runId, startedAt);
-        async function reserve(source: DbClient) {
-          const reserved = await source
-            .insert(runs)
-            .values({
-              runId,
+    const task = trace.getTracer("@workspace/agent").startActiveSpan("agent.chat", (span) =>
+      locks
+        .withLock(threadId, async (lease) => {
+          if (!(await authorize(threadId))) throw new ThreadAccessError();
+          const forms = profile.forms ?? [];
+          const pending = await persistence.stores.interrupts.listPending(threadId);
+          if (!resume && pending.length) throw new ResumeError(409);
+          const batch =
+            resume &&
+            (await guardResume({
+              pending,
+              listByRun: persistence.stores.interrupts.listByRun,
+              resume,
               threadId,
-              traceId,
-              status: "running",
-              startedAt,
-              parentRunId: batch?.interruptedRunId,
-            })
-            .onConflictDoNothing()
-            .returning({ id: runs.runId });
-          if (!reserved.length) throw new ThreadBusyError();
-        }
-        if (batch) {
-          await db.transaction(async (tx) => {
-            await reserve(tx);
-            await batch.claim(tx);
-          });
-        } else await reserve(db);
-        const approval = approvalMiddleware(auth, batch?.approvals ?? new Map(), {
-          audit: options.audit,
-          onError: options.onError,
-          stopAfterWrite: profile.stopAfterWrite,
-        });
-        const controller = new AbortController();
-        const abort = () => controller.abort(lease.reason);
-        lease.addEventListener("abort", abort, { once: true });
-        controllers.set(runId, controller);
-        const timer = setInterval(() => {
-          void redis.exists(`${streamKey}:cancel`).then(
-            (cancel) => {
-              if (cancel) controller.abort(RUN_CANCEL_REASON);
-            },
-            () => controller.abort(),
-          );
-        }, 250);
-        try {
-          lease.throwIfAborted();
-          const finished = Promise.withResolvers<void>();
-          const agents = registry.subagents(auth);
-          const source =
-            profile.skills && createSkillSource(db, profile.id, auth.permissions, profile.skills);
-          const cache = scopedToolCache(
-            redis,
-            prefix,
-            profile.id,
+              key: request.headers.get("Idempotency-Key"),
+              auth,
+              registry,
+              forms,
+            }));
+          const correlation = span.isRecording() ? span.spanContext() : undefined;
+          const metering = await meteringMiddleware(
+            options.meter,
             auth,
-            registry.cachedTools(auth),
-            onStoreError,
+            profile.id,
+            correlation?.traceId ?? traceId,
           );
-          const stream = chat({
-            adapter,
+          if (!metering.middleware) {
+            const result = metering.decision;
+            reply.resolve(
+              new Response(null, {
+                status: result.status,
+                headers: result.status === 429 ? { "Retry-After": String(result.retryAfter) } : {},
+              }),
+            );
+            return;
+          }
+          await ensure(threadId);
+          const agentRun = {
+            agentId: profile.id,
             threadId,
             runId,
-            context: { ...auth, recordCommitted: approval.recordCommitted },
-            resume,
-            interrupts: forms.map(({ definition }) => definition),
-            abortController: controller,
-            messages,
-            parentRunId: batch?.interruptedRunId,
-            systemPrompts: profile.systemPrompts,
-            tools: registry.tools(auth),
-            lazyToolsConfig: { includeDescription: "first-sentence" },
-            subagents: agents.length ? { agents, limits: { maxDepth: 1, maxCalls: 3 } } : undefined,
-            middleware: composeMiddleware(
-              locks,
-              metering.middleware,
-              registry,
-              auth,
-              persistence,
-              approval.middleware,
-              profile,
-              options.memory,
-              cache,
-              source,
-              batch,
-            ),
-            stream: true,
-          });
-          reply.resolve(
-            toServerSentEventsResponse(stream, {
-              abortController: controller,
-              durability: { adapter: deliveryLog(redis, streamKey, null, finished.resolve) },
-            }),
-          );
-          await finished.promise;
-        } finally {
-          clearInterval(timer);
-          controllers.delete(runId);
-          lease.removeEventListener("abort", abort);
-          const run = await persistence.stores.runs.get(runId);
-          if (batch && run?.status !== "completed" && run?.status !== "interrupted")
-            await batch.releaseUnexecuted(db).catch(onStoreError);
-          if (run?.status === "running")
-            await persistence.stores.runs.update(runId, {
-              status: controller.signal.aborted ? "aborted" : "failed",
-              finishedAt: Date.now(),
+            traceId: correlation?.traceId ?? traceId,
+            spanId: correlation?.spanId,
+          };
+          const startedAt = Date.now();
+          const streamKey = key(runId, startedAt);
+          async function reserve(source: DbClient) {
+            const reserved = await source
+              .insert(runs)
+              .values({
+                runId,
+                threadId,
+                traceId: agentRun.traceId,
+                details: { spanId: agentRun.spanId },
+                status: "running",
+                startedAt,
+                parentRunId: batch?.interruptedRunId,
+              })
+              .onConflictDoNothing()
+              .returning({ id: runs.runId });
+            if (!reserved.length) throw new ThreadBusyError();
+          }
+          if (batch) {
+            await db.transaction(async (tx) => {
+              await reserve(tx);
+              await batch.claim(tx);
             });
-        }
-      })
-      .catch((cause: unknown) => {
-        if (cause instanceof ResumeError) reply.resolve(error(cause.status));
-        else if (
-          cause instanceof Error &&
-          z.object({ code: z.literal("23505") }).safeParse(cause.cause).success
-        )
-          reply.resolve(error(409));
-        else if (cause instanceof ThreadAccessError) reply.resolve(error(403));
-        else if (cause instanceof ThreadBusyError) reply.resolve(error(409));
-        else {
-          options.onError(cause);
-          reply.resolve(error(503));
-        }
-      })
-      .finally(() => tasks.delete(task));
+          } else await reserve(db);
+          const evaluation = runtimeEvalMiddleware(
+            agentRun,
+            auth,
+            options.evaluation,
+            batch?.outcomes ?? [],
+            redactChatText,
+          );
+          const approval = approvalMiddleware(auth, batch?.approvals ?? new Map(), {
+            audit: options.audit,
+            onDenied: () => evaluation.violations.add("permission"),
+            onError: options.onError,
+            stopAfterWrite: profile.stopAfterWrite,
+          });
+          const controller = new AbortController();
+          const abort = () => controller.abort(lease.reason);
+          lease.addEventListener("abort", abort, { once: true });
+          controllers.set(runId, controller);
+          const timer = setInterval(() => {
+            void redis.exists(`${streamKey}:cancel`).then(
+              (cancel) => {
+                if (cancel) controller.abort(RUN_CANCEL_REASON);
+              },
+              () => controller.abort(),
+            );
+          }, 250);
+          try {
+            lease.throwIfAborted();
+            const finished = Promise.withResolvers<void>();
+            const agents = registry.subagents(auth);
+            const source =
+              profile.skills && createSkillSource(db, profile.id, auth.permissions, profile.skills);
+            const cache = scopedToolCache(
+              redis,
+              prefix,
+              profile.id,
+              auth,
+              registry.cachedTools(auth),
+              onStoreError,
+            );
+            const stream = chat({
+              adapter,
+              threadId,
+              runId,
+              context: {
+                ...auth,
+                agentRun,
+                recordCommitted: approval.recordCommitted,
+                observeUser: evaluation.observeUser,
+                observeDepartment: evaluation.observeDepartment,
+              },
+              resume,
+              interrupts: forms.map(({ definition }) => definition),
+              abortController: controller,
+              messages,
+              parentRunId: batch?.interruptedRunId,
+              systemPrompts: profile.systemPrompts,
+              tools: registry.tools(auth),
+              lazyToolsConfig: { includeDescription: "first-sentence" },
+              subagents: agents.length
+                ? { agents, limits: { maxDepth: 1, maxCalls: 3 } }
+                : undefined,
+              middleware: composeMiddleware({
+                locks,
+                meter: metering.middleware,
+                registry,
+                auth,
+                persistence,
+                approval: approval.middleware,
+                profile,
+                memory: options.memory,
+                cache,
+                evaluation,
+                inference: openInferenceMiddleware(span, profile.id, evaluation.skills),
+                source,
+                resume: batch,
+              }),
+              stream: true,
+            });
+            reply.resolve(
+              toServerSentEventsResponse(stream, {
+                abortController: controller,
+                durability: { adapter: deliveryLog(redis, streamKey, null, finished.resolve) },
+              }),
+            );
+            await finished.promise;
+          } finally {
+            clearInterval(timer);
+            controllers.delete(runId);
+            lease.removeEventListener("abort", abort);
+            const run = await persistence.stores.runs.get(runId);
+            if (batch && run?.status !== "completed" && run?.status !== "interrupted")
+              await batch.releaseUnexecuted(db).catch(onStoreError);
+            if (run?.status === "running")
+              await persistence.stores.runs.update(runId, {
+                status: controller.signal.aborted ? "aborted" : "failed",
+                finishedAt: Date.now(),
+              });
+          }
+        })
+        .catch((cause: unknown) => {
+          if (cause instanceof ResumeError) reply.resolve(error(cause.status));
+          else if (
+            cause instanceof Error &&
+            z.object({ code: z.literal("23505") }).safeParse(cause.cause).success
+          )
+            reply.resolve(error(409));
+          else if (cause instanceof ThreadAccessError) reply.resolve(error(403));
+          else if (cause instanceof ThreadBusyError) reply.resolve(error(409));
+          else {
+            options.onError(cause);
+            reply.resolve(error(503));
+          }
+        })
+        .finally(() => {
+          span.end();
+          tasks.delete(task);
+        }),
+    );
     tasks.add(task);
     return reply.promise;
   }

@@ -115,7 +115,8 @@ export function createExportJobsWorker(
           return;
         }
 
-        const request = definition.requestSchema.safeParse(row.queryParams);
+        const { agentRun: _agentRun, ...query } = row.queryParams;
+        const request = definition.requestSchema.safeParse(query);
         if (!request.success) {
           await lifecycle.fail(row.id, t("excel.jobFiltersInvalid"));
           return;
@@ -188,6 +189,7 @@ export function createExportJobsWorker(
           throw error;
         }
 
+        await lifecycle.notify(exportJobId, row.queryParams, "completed");
         if (metering) {
           const { totalRows } = await completion;
           metering.record({

@@ -1,4 +1,27 @@
 import { type AnyClientTool, fetchServerSentEvents } from "@tanstack/ai-client";
+import type { agentFeedbackSchema } from "@workspace/shared";
+import type { z } from "zod";
+
+export async function submitFeedback({
+  baseUrl = "",
+  agentId,
+  feedback,
+  signal,
+}: {
+  baseUrl?: string;
+  agentId: string;
+  feedback: z.input<typeof agentFeedbackSchema>;
+  signal?: AbortSignal;
+}) {
+  const response = await fetch(`${baseUrl}/api/agents/${encodeURIComponent(agentId)}/feedback`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(feedback),
+    signal,
+  });
+  if (!response.ok) throw new Error(`Feedback failed (${response.status})`);
+}
 
 export type { MessagePart, UIMessage } from "@tanstack/ai-client";
 export { parsePartialJSON, toolDefinition } from "@tanstack/ai/client";
@@ -33,5 +56,7 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
     connection,
     persistence: true as const,
     tools: clientTools,
+    submitFeedback: (feedback: z.input<typeof agentFeedbackSchema>, signal?: AbortSignal) =>
+      submitFeedback({ baseUrl, agentId, feedback, signal }),
   };
 }

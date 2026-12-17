@@ -11,6 +11,7 @@ import {
   defineAgentTool,
   ToolRegistry,
 } from "../src/server";
+import { runtimeEvalMiddleware, type Evaluation } from "../src/server/evaluators/runtime";
 import { scopedToolCache } from "../src/server/tool-cache";
 import { fakeText } from "../src/testing";
 
@@ -36,6 +37,110 @@ const auth: AgentAuthContext = {
   permissions: [permission],
   dataScopes: [],
 };
+
+it("defers guard and sampled scores for chat but does not enqueue any work from judge context", async () => {
+  const adapter = fakeText();
+  const events: Evaluation[] = [];
+  const run = { threadId: "example", runId: "first", agentId: "assistant" };
+  for (const [skipEval, sampleRate] of [
+    [true, 1],
+    [false, 0],
+    [false, 1],
+  ] as const) {
+    adapter.setResponses([{ text: "Done" }]);
+    const evaluation = runtimeEvalMiddleware(
+      run,
+      auth,
+      {
+        sampleRate,
+        enqueue: async (event) => {
+          events.push(event);
+        },
+      },
+      [],
+      (text) => text,
+    );
+    await chat({
+      adapter,
+      context: { skipEval },
+      threadId: run.threadId,
+      runId: run.runId,
+      messages: [{ role: "user", content: "Ask" }],
+      stream: false,
+      middleware: [evaluation.middleware],
+    });
+    if (skipEval) expect(events).toEqual([]);
+    if (sampleRate === 0) expect(events.map((event) => event.kind)).toEqual(["rule"]);
+  }
+  expect(events).toHaveLength(3);
+  expect(events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: "rule",
+        rule: { name: "runtime_guard_pass", violations: [] },
+      }),
+      expect.objectContaining({
+        kind: "judge",
+        input: { prompt: "Ask", answer: "Done", tools: [] },
+      }),
+    ]),
+  );
+});
+
+it.each(["aborted", "failed", "completed"])(
+  "reports guard checks but only scores a finished approval resume (%s)",
+  async (status) => {
+    const adapter = fakeText();
+    const abortController = new AbortController();
+    adapter.setResponses([
+      () => {
+        if (status === "aborted") abortController.abort();
+        return status === "failed" ? { error: "Provider unavailable" } : { text: "Done" };
+      },
+    ]);
+    const run = { threadId: "example", runId: "resume", agentId: "assistant" };
+    const events: Evaluation[] = [];
+    const evaluation = runtimeEvalMiddleware(
+      run,
+      auth,
+      {
+        sampleRate: 0,
+        enqueue: async (event) => {
+          events.push(event);
+        },
+      },
+      [{ interruptId: "review", decision: "approved" }],
+      (text) => text,
+    );
+    const stream = chat({
+      adapter,
+      abortController,
+      context: { skipEval: false },
+      threadId: run.threadId,
+      runId: run.runId,
+      messages: [{ role: "user", content: "Resume" }],
+      middleware: [evaluation.middleware],
+    });
+    const types = [];
+    for await (const chunk of stream) types.push(chunk.type);
+    expect(types.includes("RUN_ERROR")).toBe(status === "failed");
+    expect(abortController.signal.aborted).toBe(status === "aborted");
+    expect(events).toHaveLength(status === "completed" ? 2 : 1);
+    expect(events).toContainEqual({
+      kind: "rule",
+      run,
+      rule: { name: "runtime_guard_pass", violations: [] },
+    });
+    if (status === "completed") {
+      expect(events).toContainEqual({
+        kind: "rule",
+        run,
+        subjectId: "review",
+        rule: { name: "approval_outcome", decision: "approved" },
+      });
+    }
+  },
+);
 
 async function run(allowed: boolean) {
   const context = allowed ? auth : { ...auth, apiKeyId: "restricted", permissions: [] };

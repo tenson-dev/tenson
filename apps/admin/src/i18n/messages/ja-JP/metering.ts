@@ -23,7 +23,7 @@ export default {
   bytes: "ストレージ（バイト）",
   requests: "AI リクエスト数",
   tokens: "AI トークン数",
-  judge: "評価回数",
+  judge: "評価用トークン数",
   add: "上限を追加",
   edit: "上限を編集",
   remove: "上限を削除しますか？",
@@ -46,5 +46,4 @@ export default {
   requestCount: "{count, plural, other {リクエスト # 件}}",
   rowCount: "{count, plural, other {# 行}}",
   tokenCount: "{count, plural, other {# トークン}}",
-  evaluationCount: "{count, plural, other {評価 # 回}}",
 };

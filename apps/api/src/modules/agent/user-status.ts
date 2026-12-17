@@ -78,6 +78,7 @@ export function userStatusTools(runtime: ApiRuntime) {
       )
       .orderBy(users.id)
       .limit(10);
+    for (const match of matches) context.observeUser?.(match.id);
     return { users: matches };
   });
   const scope = {
@@ -121,6 +122,7 @@ export function userStatusTools(runtime: ApiRuntime) {
       }
     },
   }).server(async ({ id, banned, banReason }, { context, toolCallId }) => {
+    context.observeUser?.(id);
     const snapshot = await actor(context);
     const { result } = await runWithAuditContext(
       () => service.updateStatus({ id, banned, banReason }, snapshot),

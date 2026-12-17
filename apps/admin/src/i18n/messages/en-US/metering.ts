@@ -23,7 +23,7 @@ export default {
   bytes: "Storage (bytes)",
   requests: "AI requests",
   tokens: "AI tokens",
-  judge: "Evaluations",
+  judge: "Evaluation tokens",
   add: "Add quota",
   edit: "Edit quota",
   remove: "Delete quota?",
@@ -45,5 +45,4 @@ export default {
   requestCount: "{count, plural, one {# request} other {# requests}}",
   rowCount: "{count, plural, one {# row} other {# rows}}",
   tokenCount: "{count, plural, one {# token} other {# tokens}}",
-  evaluationCount: "{count, plural, one {# evaluation} other {# evaluations}}",
 };

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type * as ReactRouter from "@tanstack/react-router";
 import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { approvalSchema, defineFormInterrupt, toolDefinition } from "@workspace/agent/client";
 import { chat, fakeText, toServerSentEventsResponse } from "@workspace/agent/testing";
@@ -19,7 +20,10 @@ import { bindTestRegionalPreferences } from "../support/regional-preferences";
 beforeEach(() => bindTestRegionalPreferences());
 const { api, server, calls } = await vi.hoisted(() => import("../support/api-server"));
 const navigate = vi.hoisted(() => vi.fn());
-vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate }) }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof ReactRouter>()),
+  useRouter: () => ({ navigate }),
+}));
 vi.mock("@/lib/authz", () => ({
   useAuthz: () => ({ isSuperAdmin: true, permissions: [] }),
   useHasPermission: () => true,
@@ -154,6 +158,55 @@ it("opens the command, hydrates the latest thread and renders streamed text as t
     messages: expect.arrayContaining([expect.objectContaining({ role: "user", content: "Hi" })]),
   });
 });
+
+it.each(["up", "down"] as const)(
+  "rates an assistant reply (%s) on the current thread",
+  async (rating) => {
+    const received: unknown[] = [];
+    server.use(
+      api.get("/api/agents/{agentId}/threads", ({ response }) =>
+        response(200).json([{ id: "mine", title: "", updatedAt: new Date().toISOString() }]),
+      ),
+      api.untyped.get(location.origin + "/api/agents/copilot/chat", () =>
+        Response.json({
+          messages: [
+            { role: "user", id: "ask", parts: [{ type: "text", content: "When?" }] },
+            { role: "assistant", id: "reply", parts: [{ type: "text", content: "Tomorrow" }] },
+          ],
+          activeRun: null,
+          interrupts: null,
+        }),
+      ),
+      api.post("/api/agents/{agentId}/feedback", async ({ request, response }) => {
+        received.push(await request.json());
+        return response(202).json({ accepted: true });
+      }),
+    );
+    show(true);
+    fireEvent.click(screen.getByRole("button"));
+    fireEvent.click(await screen.findByText(labels.open));
+    fireEvent.click(await screen.findByRole("button", { name: labels.feedback.down }));
+    fireEvent.click(screen.getByRole("checkbox", { name: labels.feedback.incorrect }));
+    fireEvent.change(screen.getByRole("textbox", { name: labels.feedback.comment }), {
+      target: { value: "About the date" },
+    });
+    if (rating === "up") {
+      fireEvent.click(screen.getByRole("button", { name: labels.feedback.up }));
+      expect(screen.queryByRole("checkbox", { name: labels.feedback.incorrect })).toBeNull();
+    }
+    fireEvent.click(screen.getByRole("button", { name: labels.feedback.submit }));
+    expect(await screen.findByText(labels.feedback.sent)).toBeDefined();
+    expect(received).toEqual([
+      {
+        threadId: "mine",
+        messageId: "reply",
+        rating,
+        comment: "About the date",
+        ...(rating === "down" && { tags: ["incorrect"] }),
+      },
+    ]);
+  },
+);
 
 it("submits the scope and reviewed edits through native interrupts with independent request keys", async () => {
   const adapter = fakeText();

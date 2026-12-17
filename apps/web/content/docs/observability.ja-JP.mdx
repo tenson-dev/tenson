@@ -25,6 +25,14 @@ API と Worker は `pg`、`ioredis`、`node:http` を読み込む前に ESM フ�
 | `OTEL_EXPORTER_OTLP_HEADERS`  | 空                                             | `k1=v1,k2=v2` 形式の任意の認証ヘッダー。                                                                          |
 | `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | この時間（ミリ秒）を超える SQL は PostgreSQL スパンに `db.slow=true` を設定し、マスキング済みの警告を記録します。 |
 
+## コパイロットの評価とフィードバック
+
+`AI_ENABLED` が有効な場合、API プロセス内の専用 BullMQ ワーカーが権限、スキル、マスキング、データ範囲の確認結果と承認判断、エクスポートの最終結果を評価します。独立ワーカーはエクスポート結果のみを送信するため、モデルの認証情報は不要です。`AI_EVAL_SAMPLE_RATE` の既定値は `0.1` です。回答の関連性とツール選択を評価し、モデルが報告したトークン数と費用を `eval.judge` に記録します。`0` でモデル評価のみ無効にし、`1` で対象の回答をすべて評価します。
+
+- `docker compose --profile ai-obs up -d phoenix` を実行し、`PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006` を設定して API を再起動します。Phoenix は既存 PostgreSQL の `phoenix` スキーマを使用します。本番環境では同じプロファイルを有効にし、ポートを公開せず内部の `http://phoenix:6006` を使用します。認証が必要な場合は `PHOENIX_API_KEY` を設定します。
+- Langfuse には `LANGFUSE_BASE_URL`、`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY` を設定します。両サービスには会話全文ではなく、エージェントのスパン、使用したスキル、評価結果を送信します。ユーザーは自分の会話の回答に評価、問題の種類、短いコメントを送信できます。
+- 送信先がない場合、評価結果とマスキング済みのフィードバックは構造化ログにのみ記録され、既存の追跡と指標に影響しません。
+
 ## Prometheus と OTLP の指標
 
 API に専用の `METRICS_TOKEN` を設定し、プライベートネットワーク内の収集器から `Authorization: Bearer` で `/metrics` に接続します。Caddy の公開エンドポイントは 404 を返します。API の各レプリカを個別に収集し、HTTP のラベルにはルートテンプレート、メソッド、ステータスコードを使います。`OTEL_EXPORTER_OTLP_ENDPOINT` を設定すると、API の指標と BullMQ Worker の実行試行ごとの時間を収集器の `/v1/metrics` に送ります。 [OpenTelemetry JavaScript Metrics](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/metrics.md)

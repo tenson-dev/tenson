@@ -22,7 +22,7 @@ import {
   installProcessCrashHandlers,
 } from "./bootstrap";
 import { createMailNotificationAdapterFromEnv } from "./mail";
-import { configureLogger, logger, shutdownObservability } from "./observability";
+import { agentObservers, configureLogger, logger, shutdownObservability } from "./observability";
 
 export interface StartApiProcessOptions {
   readonly rawEnv?: NodeJS.ProcessEnv;
@@ -94,6 +94,8 @@ export async function startApiProcess(
           apiKey: env.AI_API_KEY,
           model: env.AI_DEFAULT_MODEL,
           skills: env.AI_SKILLS_SOURCE,
+          sampleRate: env.AI_EVAL_SAMPLE_RATE,
+          observers: agentObservers(env),
         }
       : undefined,
     openapiPublic: env.OPENAPI_PUBLIC,
@@ -123,6 +125,8 @@ export async function startApiProcess(
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
   });
 
+  // Model credentials never leave the API role, even with standalone job workers.
+  await runtime.evaluations?.startWorker()?.waitUntilReady();
   const enableEmbeddedWorkers = options.enableEmbeddedWorkers ?? env.ENABLE_EMBEDDED_WORKERS;
   if (enableEmbeddedWorkers) {
     await runtime.startWorkers(env, {

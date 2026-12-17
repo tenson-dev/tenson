@@ -1,4 +1,10 @@
-import { createSkillSource } from "@workspace/agent/server";
+import { trace } from "@opentelemetry/api";
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
+import { createSkillSource, type AgentScore } from "@workspace/agent/server";
 import { fakeText, type FakeResponseStep } from "@workspace/agent/testing";
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, REALTIME_EVENT_TYPES } from "@workspace/shared";
@@ -11,6 +17,7 @@ import { createApiTestHarness, type ApiTestHarness, type TestSession } from "../
 import { createInMemoryObjectStorageClient } from "../support/in-memory-object-storage";
 
 const adapter = fakeText();
+const scores: AgentScore[] = [];
 const catalog = "/api/agents/copilot/skills";
 const management = "/api/agents/skills";
 const path = "/api/agents/copilot/chat";
@@ -70,7 +77,13 @@ async function run(session: TestSession, id: string, steps: FakeResponseStep[]) 
 beforeAll(async () => {
   h = await createApiTestHarness({
     seed: true,
-    agent: { adapter },
+    agent: {
+      adapter,
+      sampleRate: 0,
+      publishScore: async (score) => {
+        scores.push(score);
+      },
+    },
     objectStorage: createInMemoryObjectStorageClient(),
   });
   await h.startWorkers(parseWorkerEnv({ DATABASE_URL: h.databaseUrl, REDIS_URL: h.redisUri }));
@@ -158,6 +171,16 @@ it("filters the catalog, refuses guessed load_skill calls and rechecks DB restri
   expect(available).not.toContain(slug);
   expect(denied.stream + JSON.stringify(denied.results)).not.toContain(procedure.contentMd);
   expect(denied.results).toHaveLength(1);
+  await expect
+    .poll(() => scores)
+    .toContainEqual(
+      expect.objectContaining({
+        runId: "run-denied",
+        name: "runtime_guard_pass",
+        tags: ["skill"],
+        value: 0,
+      }),
+    );
   const allowed = await run(owner, "allowed", [call("load_skill", { name: slug })]);
   expect(allowed.results[0]).toContain(procedure.contentMd);
   const source = createSkillSource(h.db, "copilot", [
@@ -190,10 +213,23 @@ it("returns zero matching rows outside the Department subtree even for a discove
   const steps = [discover, call("countBannedUsers", { deptId: outside })];
   expect((await run(owner, "visible", steps)).results.at(-1)).toBe('{"count":1}');
   expect((await run(analyst, "isolated", steps)).results.at(-1)).toBe('{"count":0}');
+  await expect
+    .poll(() => scores)
+    .toContainEqual(
+      expect.objectContaining({
+        runId: "run-isolated",
+        name: "runtime_guard_pass",
+        tags: ["data_scope"],
+        value: 0,
+      }),
+    );
 });
 
 it("loads the SOP, discovers tools, meters a small asynchronous workbook and keeps the card out of model content", async () => {
   const events = await analyst.openSseStream();
+  const exporter = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  trace.setGlobalTracerProvider(provider);
   try {
     await events.nextEvent(REALTIME_EVENT_TYPES.CONNECTED, 5000);
     const offered: string[][] = [];
@@ -218,6 +254,38 @@ it("loads the SOP, discovers tools, meters a small asynchronous workbook and kee
       REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
       10000,
     );
+    const span = exporter
+      .getFinishedSpans()
+      .find((s) => s.attributes["agent.run.id"] === "run-workbook")!;
+    expect(span.attributes["agent.skills"]).toEqual(["dept-audit-export"]);
+    const { traceId, spanId } = span.spanContext();
+    const correlation = { runId: "run-workbook", traceId, spanId };
+    const feedback = await analyst.json("/api/agents/copilot/feedback", "POST", {
+      threadId: "workbook",
+      runId: "run-workbook",
+      rating: "up",
+      comment: "sk-private-feedback",
+    });
+    expect(feedback.status).toBe(202);
+    await expect
+      .poll(() => scores.filter((s) => s.runId === "run-workbook"))
+      .toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            ...correlation,
+            name: "task_execution_success",
+            value: 1,
+            subjectId: String(payload.jobId),
+          }),
+          expect.objectContaining({ ...correlation, name: "runtime_guard_pass", value: 1 }),
+          expect.objectContaining({
+            ...correlation,
+            name: "feedback",
+            value: 1,
+            comment: expect.not.stringContaining("sk-private-feedback"),
+          }),
+        ]),
+      );
     expect(stream).toContain(payload.fileName);
     expect(stream).toContain(`"jobId":${payload.jobId}`);
     expect(JSON.stringify(results)).not.toContain(payload.fileName);
@@ -237,6 +305,8 @@ it("loads the SOP, discovers tools, meters a small asynchronous workbook and kee
       )
       .toEqual([2]);
   } finally {
+    trace.disable();
+    await provider.shutdown();
     await events.close();
   }
 });
