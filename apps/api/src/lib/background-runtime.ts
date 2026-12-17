@@ -101,8 +101,8 @@ export interface BackgroundRuntime {
    * 1. `exportsModule.close()` — drains in-flight Export Jobs while Redis Pub/Sub is STILL open so
    *    final `export.completed` SSE notifications reach connected replicas
    * 2. Drain imports, webhooks and File scans, then Agent audit and evaluation workers.
-   *    Keep metering open through the last evaluation settlement.
-   * 3. Drain Scheduled Jobs before mail so the last failure can still enqueue an alert.
+   * 3. Drain Scheduled Jobs before metering and mail so cleanup can credit storage and
+   *    failures can enqueue alerts. Close shared queues only after all producers drain.
    * 4. `eventHub.close()` — terminates remaining SSE streams and quits Redis Pub/Sub
    * 5. `objectStorage.close()` — destroys S3 HTTP agent sockets
    */
@@ -340,15 +340,16 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           await evaluations?.close().catch((err) => {
             logger.error({ scope: "agent:evaluation", err }, "Could not drain evaluations");
           });
-          await metering?.close().catch((err) => {
-            logger.error({ scope: "metering", err }, "Could not drain usage ingestion");
-          });
           await jobsModule.close().catch((error) => {
             logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");
+          });
+          await metering?.close().catch((err) => {
+            logger.error({ scope: "metering", err }, "Could not drain usage ingestion");
           });
           await mailQueue.close().catch((error) => {
             logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing mail queue");
           });
+          await queueRegistry.closeAll();
           await eventHub.close().catch((error) => {
             logger.error(
               { scope: "[runtime]", err: error },

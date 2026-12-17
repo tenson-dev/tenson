@@ -25,6 +25,7 @@ describe("modular permission registry", () => {
 
     const coreAuditValues = AUDIT_ACTION_MODULES.map((entry) => entry.value);
     expect(coreAuditValues).toContain("system:user:");
+    expect(coreAuditValues).toContain("system:agent:");
     expect(coreAuditValues).toContain("monitor:queue:");
     expect(coreAuditValues).not.toContain("example:attachment:");
   });

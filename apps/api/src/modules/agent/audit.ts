@@ -53,9 +53,9 @@ export function createAgentAudit(db: Database, redis: Redis, queueRegistry: Queu
         ({ data, timestamp }) => persist(data, timestamp),
         { prefix: queue.prefix, connection: createBullMQConnectionOptions(redis) },
       );
-      worker.on("failed", (job) =>
+      worker.on("failed", (job, err) =>
         logger.error(
-          { scope: "agent:audit", jobId: job?.id },
+          { scope: "agent:audit", jobId: job?.id, err },
           "Could not persist agent audit record",
         ),
       );

@@ -9,9 +9,12 @@ import { REALTIME_EVENT_TYPES } from "@workspace/shared";
 import { desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
 import { createQueueRegistry } from "../../../src/lib/bullmq";
 import { createAgentAudit } from "../../../src/modules/agent/audit";
+import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import { agentTurn } from "../../support/agent-turn";
+import { uploadAttachment } from "../../support/file-upload";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
 import { SseStreamReader } from "../../support/sse";
@@ -294,21 +297,23 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
           expect(shutdownEvent.payload.reason).toBe("draining");
         }
 
+        // Keep the audit worker draining until the evaluation worker picks up the aborted run.
+        await waitForCondition(
+          () =>
+            stdout.includes("__PROVIDER_ABORTED__") &&
+            stdout
+              .split("\n")
+              .some(
+                (line) => line.includes('"runId":"local"') && line.includes('"runtime_guard_pass"'),
+              ),
+          5_000,
+        );
         expect(child.exitCode).toBeNull();
       });
 
       // Both sockets must reach EOF before the 10s forced HTTP close, not reset by the watchdog.
       const exit = await waitForExit(child, 8_000);
       expect(exit.code, stderr).toBe(0);
-      expect(stdout).toContain("__PROVIDER_ABORTED__");
-      // With external collectors disabled the evaluation worker delivers scores to the log.
-      expect(
-        stdout
-          .split("\n")
-          .some(
-            (line) => line.includes('"runId":"local"') && line.includes('"runtime_guard_pass"'),
-          ),
-      ).toBe(true);
       for (const reader of readers) {
         while (!(await reader.read()).done) {
           /* consume final frames */
@@ -358,6 +363,74 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
       }
     }
   }, 60_000);
+
+  it("credits a File cleaned during Scheduled Job drain and closes all runtime Redis connections", async ({
+    onTestFinished,
+  }) => {
+    const app = await createApiTestHarness({
+      seed: true,
+      objectStorage: createS3ObjectStorageClient(rustfs.config),
+    });
+    onTestFinished(() => app.dispose());
+    const admin = await app.signIn("admin", "Admin123!");
+    const quota = await admin.json("/api/metering/quotas", "POST", {
+      scopeType: "global",
+      scopeId: "*",
+      metricCode: "storage.bytes",
+      period: "month",
+      limit: 5,
+    });
+    expect(quota.status).toBe(201);
+    const fileId = await uploadAttachment(admin, "12345", "drain.txt", { bizType: "standalone" });
+    expect((await admin.json(`/api/files/${fileId}`, "DELETE")).status).toBe(202);
+    const [cleanup] = await app.db
+      .select()
+      .from(schema.sysJobs)
+      .where(eq(schema.sysJobs.handlerKey, "cleanup-expired-exports"));
+    const clients = async () =>
+      String(await app.redis.client("LIST"))
+        .split("\n")
+        .filter((line) => line.includes(` db=${app.redis.options.db} `)).length;
+    const baseline = await clients();
+    const storage = createS3ObjectStorageClient(rustfs.config);
+    let deleting = false;
+    const finish = Promise.withResolvers<void>();
+    const runtime = createBackgroundRuntime({
+      db: app.db,
+      redis: app.redis,
+      fieldCryptoKeyRing: app.fieldCryptoKeyRing,
+      objectStorage: {
+        ...storage,
+        async deleteObjects(...args) {
+          deleting = true;
+          await finish.promise;
+          return storage.deleteObjects(...args);
+        },
+      },
+    });
+    try {
+      const { worker, waitUntilReady } = runtime.jobsModule.startWorker();
+      await waitUntilReady();
+      await runtime.jobsModule.service.triggerManualRun(cleanup!.id, "en-US");
+      await expect.poll(() => deleting, { timeout: 5000 }).toBe(true);
+      worker.once("closing", () => finish.resolve());
+      await runtime.close();
+      await expect.poll(clients).toBe(baseline);
+      // A different replica can ingest the final credit after the producer has exited.
+      await app.metering!.startWorker().waitUntilReady();
+      await expect
+        .poll(() =>
+          app.db
+            .select()
+            .from(schema.usageEvents)
+            .where(eq(schema.usageEvents.idempotencyKey, `storage:${fileId}:clean`)),
+        )
+        .toMatchObject([{ quantity: -5n }]);
+    } finally {
+      finish.resolve();
+      await runtime.close();
+    }
+  });
 
   it("cleanly drains and exits with code 0 when running the production apps/api/src/index.ts entrypoint", async () => {
     const port = await allocateFreePort();

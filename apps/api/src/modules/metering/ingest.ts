@@ -83,14 +83,15 @@ export function createMetering(db: Database, redis: Redis, queueRegistry: QueueR
       if (!worker) {
         const write = batchWriter(db);
         queue.getQueue();
-        worker = wrapManagedWorker(
-          new Worker<UsageEvent>(queue.queueName, (job) => write(job.data), {
-            connection: createBullMQConnectionOptions(redis),
-            prefix: queue.prefix,
-            concurrency: 32,
-          }),
-          { logTag: "metering", queueName: queue.queueName },
+        const consumer = new Worker<UsageEvent>(queue.queueName, (job) => write(job.data), {
+          connection: createBullMQConnectionOptions(redis),
+          prefix: queue.prefix,
+          concurrency: 32,
+        });
+        consumer.on("failed", (job, err) =>
+          logger.error({ scope: "metering", jobId: job?.id, err }, "Could not persist usage event"),
         );
+        worker = wrapManagedWorker(consumer, { logTag: "metering", queueName: queue.queueName });
       }
       return worker;
     },
