@@ -9,7 +9,7 @@ export interface AgentMeter {
 export function tokenUsage(request: Usage, usage: TokenUsage): Usage {
   return {
     ...request,
-    metricCode: "ai.tokens",
+    metricCode: request.metricCode === "ai.requests" ? "ai.tokens" : request.metricCode,
     quantity: BigInt(usage.totalTokens),
     costMicroUsd: BigInt(Math.ceil((usage.cost ?? 0) * 1_000_000)),
   };

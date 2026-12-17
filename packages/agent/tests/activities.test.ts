@@ -3,7 +3,9 @@ import { expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 
 import { ActivityQuotaError, extract, summarize } from "../src/activities";
-import { fakeText } from "../src/testing";
+import { judge } from "../src/server/evaluators/llm-judge";
+import { meteringMiddleware } from "../src/server/middleware";
+import { chat, fakeText } from "../src/testing";
 
 const outputSchema = z.object({ department: z.string(), count: z.number() });
 const owner = { userId: "user", deptId: 7, agentId: "report", traceId: "trace" };
@@ -17,6 +19,53 @@ function activity() {
   };
   return { events, options: { meter, owner, text: "Sales: 3", threadId: "job-1" } };
 }
+
+it("bills the same model usage as request plus tokens for chat and extraction, and only eval.judge for a judge", async () => {
+  const { events, options } = activity();
+  const adapter = fakeText();
+  const schema = z.object({ relevance: z.boolean(), tool_selection: z.boolean() });
+  const data = { relevance: true, tool_selection: false };
+  adapter.structuredOutput = async () => ({
+    data,
+    rawText: JSON.stringify(data),
+    usage: { promptTokens: 6, completionTokens: 3, totalTokens: 9, cost: 0.0000251 },
+  });
+  const { middleware } = await meteringMiddleware(
+    options.meter,
+    {
+      ...owner,
+      deptPath: "7",
+      deptName: "Sales",
+      isSuperAdmin: false,
+      roleIds: [],
+      roleCodes: [],
+      permissions: [],
+      dataScopes: [],
+    },
+    owner.agentId,
+  );
+  await chat({
+    adapter,
+    threadId: "chat",
+    messages: [{ role: "user", content: options.text }],
+    outputSchema: schema,
+    stream: false,
+    middleware: [middleware!],
+  });
+  const normal = [
+    { metricCode: "ai.requests", quantity: "1", costMicroUsd: "0" },
+    { metricCode: "ai.tokens", quantity: "9", costMicroUsd: "26" },
+  ];
+  expect(events).toMatchObject(normal);
+  await extract({ ...options, adapter, outputSchema: schema });
+  expect(events).toMatchObject([...normal, ...normal]);
+  await judge(adapter, { prompt: options.text, answer: "Three", tools: [] }, owner, options.meter);
+  expect(events).toMatchObject([
+    ...normal,
+    ...normal,
+    { metricCode: "eval.judge", quantity: "9", costMicroUsd: "26" },
+  ]);
+});
 
 it("returns typed single and progressive extraction and settles usage before the final object", async () => {
   const { events, options } = activity();

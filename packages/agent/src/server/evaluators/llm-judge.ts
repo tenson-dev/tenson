@@ -101,8 +101,7 @@ export async function judge(
       {
         name: "judge-metering",
         async onUsage(_, usage) {
-          if (usage.totalTokens || usage.cost)
-            await meter?.record({ ...tokenUsage(request, usage), metricCode: "eval.judge" });
+          if (usage.totalTokens || usage.cost) await meter?.record(tokenUsage(request, usage));
         },
       },
     ],
