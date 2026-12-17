@@ -105,6 +105,11 @@ const english = {
     copy: "Copy",
     copied: "Copied",
   },
+  agent: {
+    thinking: "Thinking…",
+    thought: "Thought process",
+    composerHint: "Enter to send · Shift+Enter for new line",
+  },
   messageScroll: { start: "Scroll to start", end: "Scroll to end" },
   list: {
     empty: "No results",
@@ -239,6 +244,11 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
     },
     questionnaire: { previous: "前へ", skip: "スキップ", next: "次へ", submit: "送信" },
     codeBlock: { copy: "コピー", copied: "コピーしました" },
+    agent: {
+      thinking: "思考中…",
+      thought: "思考プロセス",
+      composerHint: "Enter で送信 · Shift+Enter で改行",
+    },
     messageScroll: { start: "先頭に移動", end: "末尾に移動" },
     list: {
       empty: "結果がありません",
@@ -363,6 +373,11 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
     },
     questionnaire: { previous: "上一步", skip: "跳过", next: "下一步", submit: "提交" },
     codeBlock: { copy: "复制", copied: "已复制" },
+    agent: {
+      thinking: "思考中…",
+      thought: "推理过程",
+      composerHint: "Enter 发送 · Shift+Enter 换行",
+    },
     messageScroll: { start: "滚动到开头", end: "滚动到底部" },
     list: {
       empty: "没有匹配结果",

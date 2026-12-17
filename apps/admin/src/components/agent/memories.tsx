@@ -1,3 +1,5 @@
+import { AiBrain01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { ApiComponents } from "@workspace/api-client";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -69,6 +71,7 @@ export function Memories() {
   return (
     <Dialog>
       <DialogTrigger render={<Button type="button" variant="outline" size="sm" />}>
+        <HugeiconsIcon icon={AiBrain01Icon} strokeWidth={2} aria-hidden="true" />
         {t("memories")}
       </DialogTrigger>
       <DialogContent>

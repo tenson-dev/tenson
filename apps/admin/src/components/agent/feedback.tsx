@@ -78,7 +78,9 @@ export function ReplyFeedback({ messageId }: { messageId: string }) {
         onChange={setRating}
       />
       {rating && (
-        <FeedbackForm target={{ threadId, messageId, rating }} onSent={() => setSent(true)} />
+        <div className="mt-1 basis-full rounded-xl border border-border/70 bg-muted/30 p-3">
+          <FeedbackForm target={{ threadId, messageId, rating }} onSent={() => setSent(true)} />
+        </div>
       )}
     </>
   );

@@ -1,8 +1,12 @@
 import { AgentComposer, AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
 import {
+  AgentCopyButton,
+  AgentEmptyState,
   AgentMessage,
+  AgentReasoning,
   AgentStream,
   AgentStreamText,
+  AgentToolTrace,
 } from "@workspace/ui/blocks/agent-stream-parts";
 import { QuotaMeter } from "@workspace/ui/blocks/quota-meter";
 import { UiLocaleProvider } from "@workspace/ui/lib/locale";
@@ -45,4 +49,34 @@ it("renders author and escaped message text in a polite transcript on the server
   expect(html).toContain('aria-live="polite"');
   expect(html).toContain("田中");
   expect(html).toContain("&lt;b&gt;Hello&lt;/b&gt;");
+});
+
+it("renders empty state suggestions, collapsible reasoning, tool trace, and copy control on the server", () => {
+  const html = renderToStaticMarkup(
+    <UiLocaleProvider locale="en-US">
+      <AgentStream
+        emptyState={
+          <AgentEmptyState
+            title="Start a conversation"
+            description="Pick a starter prompt"
+            suggestions={["Export report"]}
+            onSelectSuggestion={vi.fn()}
+          />
+        }
+      >
+        <AgentMessage author="Assistant" user={false} actions={<AgentCopyButton text="Answer" />}>
+          <AgentReasoning text="Checking permissions" streaming />
+          <AgentToolTrace title="Lookup users" status="running" details='{"deptId":1}' />
+          <AgentStreamText text="Answer" />
+        </AgentMessage>
+      </AgentStream>
+    </UiLocaleProvider>,
+  );
+  expect(html).toContain("Start a conversation");
+  expect(html).toContain("Export report");
+  expect(html).toContain("Thinking…");
+  expect(html).toContain("Checking permissions");
+  expect(html).toContain("Lookup users");
+  expect(html).toContain('data-status="running"');
+  expect(html).toContain('aria-label="Copy"');
 });

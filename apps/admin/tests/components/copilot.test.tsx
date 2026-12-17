@@ -557,3 +557,75 @@ it("restores Copilot after hydration and joins an active run without resending t
   expect(onRecoverableError).not.toHaveBeenCalled();
   expect(calls.some((request) => request.method === "POST")).toBe(false);
 });
+
+it("sends a starter suggestion on an empty thread and switches between recent threads", async () => {
+  const adapter = fakeText();
+  adapter.setResponses([{ text: "Starter reply" }]);
+  const path = location.origin + "/api/agents/copilot/chat";
+  const loadedThreads: string[] = [];
+  let sentBody: unknown;
+  server.use(
+    api.get("/api/agents/{agentId}/threads", ({ response }) =>
+      response(200).json([
+        { id: "t1", title: "Latest thread", updatedAt: new Date().toISOString() },
+        { id: "t2", title: "Older thread", updatedAt: new Date(Date.now() - 10_000).toISOString() },
+      ]),
+    ),
+    api.untyped.get(path, ({ request }) => {
+      const id = new URL(request.url).searchParams.get("threadId") ?? "";
+      loadedThreads.push(id);
+      if (id === "t2") {
+        return Response.json({
+          messages: [
+            {
+              role: "assistant",
+              id: "old-reply",
+              parts: [
+                { type: "thinking", content: "Looked up history" },
+                { type: "text", content: "From older thread" },
+              ],
+            },
+          ],
+          activeRun: null,
+          interrupts: null,
+        });
+      }
+      return Response.json({ messages: [], activeRun: null, interrupts: null });
+    }),
+    api.untyped.post(path, async ({ request }) => {
+      sentBody = await request.json();
+      return toServerSentEventsResponse(
+        chat({
+          adapter,
+          threadId: "t1",
+          messages: [{ role: "user", content: labels.suggestions.auditExport }],
+        }),
+      );
+    }),
+  );
+
+  show(true);
+  fireEvent.click(screen.getByRole("button"));
+  fireEvent.click(await screen.findByText(labels.open));
+
+  // Switch to an older thread from the AI Elements header selector.
+  fireEvent.click(await screen.findByRole("combobox", { name: labels.threads }));
+  fireEvent.click(await screen.findByRole("option", { name: "Older thread" }));
+  expect(await screen.findByText("From older thread")).toBeDefined();
+  expect(loadedThreads).toContain("t2");
+
+  // Expand reasoning part rendered with TraceCollapsible.
+  fireEvent.click(screen.getByRole("button", { name: labels.thought }));
+  expect(screen.getByText("Looked up history")).toBeDefined();
+
+  // Start a new thread, see empty starter suggestions, and click one to send.
+  fireEvent.click(screen.getByRole("button", { name: labels.newChat }));
+  expect(await screen.findByText(labels.emptyTitle)).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: labels.suggestions.auditExport }));
+  expect(await screen.findByText("Starter reply")).toBeDefined();
+  expect(sentBody).toMatchObject({
+    messages: expect.arrayContaining([
+      expect.objectContaining({ role: "user", content: labels.suggestions.auditExport }),
+    ]),
+  });
+});

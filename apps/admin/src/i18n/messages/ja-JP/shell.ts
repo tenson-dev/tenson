@@ -90,6 +90,18 @@ export default {
       failed: "送信できませんでした。もう一度お試しください。",
     },
     newChat: "新しい会話",
+    threads: "会話を切り替え",
+    untitled: "無題の会話",
+    thinking: "思考中…",
+    thought: "思考プロセス",
+    emptyTitle: "どのようなお手伝いができますか？",
+    emptyDescription:
+      "データの照会やレポート出力、状態変更を依頼できます。重要な操作は実行前に確認を求めます。",
+    suggestions: {
+      auditExport: "部署ルールに沿って過去 7 日間の停止ユーザーを確認し Excel 出力する",
+      commonUsers: "よく確認する部署の停止中ユーザー一覧を開く",
+      handleUser: "利用状況の見直しが必要なユーザーを確認する",
+    },
     retention:
       "アシスタントは最近のメッセージの一部を最大 30 日間参照します。メモリを削除しても元の会話は残ります。",
     loadingMemories: "メモリを読み込み中…",
@@ -108,6 +120,8 @@ export default {
     generating: "回答を生成しています…",
     failed: "回答を取得できませんでした。アシスタントを開き直して再試行してください。",
     message: "メッセージ",
+    placeholder: "質問や指示を入力…",
+    hint: "Enter で送信 · Shift+Enter で改行",
     send: "送信",
     stop: "生成を停止",
   },

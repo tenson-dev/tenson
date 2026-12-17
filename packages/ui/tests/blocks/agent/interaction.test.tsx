@@ -3,9 +3,13 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { AgentComposer, AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
 import {
+  AgentCopyButton,
+  AgentEmptyState,
   AgentMessage,
+  AgentReasoning,
   AgentStream,
   AgentStreamText,
+  AgentToolTrace,
 } from "@workspace/ui/blocks/agent-stream-parts";
 import { QuotaMeter } from "@workspace/ui/blocks/quota-meter";
 import { UiLocaleProvider } from "@workspace/ui/lib/locale";
@@ -80,4 +84,66 @@ it("keeps a named, bounded progress bar while announcing the actual overage", ()
   expect(bar.getAttribute("aria-valuenow")).toBe("1000");
   expect(bar.getAttribute("aria-valuetext")).toBe("1,200 / 1,000");
   expect(screen.getByText("1,200 / 1,000")).toBeDefined();
+});
+
+it("supports Enter to submit, Shift+Enter newline, starter suggestions, collapsible trace, and reply copy", async () => {
+  const onSend = vi.fn();
+  const onSuggest = vi.fn();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+
+  render(
+    <UiLocaleProvider locale="en-US">
+      <AgentCopilot title="Copilot" description="Ask a question" onClose={vi.fn()}>
+        <AgentStream
+          emptyState={
+            <AgentEmptyState
+              title="Ready"
+              description="Try one below"
+              suggestions={["Run audit"]}
+              onSelectSuggestion={onSuggest}
+            />
+          }
+        >
+          <AgentMessage author="Assistant" user={false} actions={<AgentCopyButton text="Done" />}>
+            <AgentReasoning text="Step 1" />
+            <AgentToolTrace title="Tool trace" details='{"ok":true}' />
+            <AgentStreamText text="Done" />
+          </AgentMessage>
+        </AgentStream>
+        <AgentComposer
+          labels={{ message: "Message", send: "Send", stop: "Stop" }}
+          loading={false}
+          streaming={false}
+          onSend={onSend}
+          onStop={vi.fn()}
+        />
+      </AgentCopilot>
+    </UiLocaleProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Run audit" }));
+  expect(onSuggest).toHaveBeenCalledExactlyOnceWith("Run audit");
+
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+  fireEvent.change(box, { target: { value: "Line 1" } });
+  fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+  expect(onSend).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+  expect(onSend).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(onSend).toHaveBeenCalledExactlyOnceWith("Line 1");
+  expect(box.value).toBe("");
+
+  fireEvent.click(screen.getByRole("button", { name: /Thought process/ }));
+  expect(screen.getByText("Step 1")).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+  expect(writeText).toHaveBeenCalledExactlyOnceWith("Done");
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeDefined();
 });

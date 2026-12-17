@@ -1,5 +1,7 @@
 "use client";
 
+import { CheckListIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { type ReactNode, useId } from "react";
 
 import { Button } from "../components/button";
@@ -16,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/select";
+import { cn } from "../lib/utils";
 
 export interface FormInterruptCardProps {
   title: string;
@@ -24,6 +27,9 @@ export interface FormInterruptCardProps {
   cancelLabel: string;
   disabled?: boolean;
   invalid?: boolean;
+  icon?: ReactNode;
+  badge?: ReactNode;
+  className?: string;
   onSubmit: () => void;
   onCancel: () => void;
 }
@@ -35,6 +41,9 @@ export function FormInterruptCard({
   cancelLabel,
   disabled,
   invalid,
+  icon,
+  badge,
+  className,
   onSubmit,
   onCancel,
 }: FormInterruptCardProps) {
@@ -42,18 +51,33 @@ export function FormInterruptCard({
   return (
     <section
       aria-labelledby={heading}
-      className="space-y-4 rounded-xl border bg-card p-4 text-sm text-card-foreground"
+      className={cn(
+        "space-y-4 rounded-xl border border-border/80 bg-card p-4 text-sm text-card-foreground shadow-xs",
+        className,
+      )}
     >
-      <h3 id={heading} className="font-semibold">
-        {title}
-      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
+          >
+            {icon ?? <HugeiconsIcon icon={CheckListIcon} strokeWidth={2} className="size-3.5" />}
+          </span>
+          <h3 id={heading} className="font-semibold">
+            {title}
+          </h3>
+        </div>
+        {badge}
+      </div>
       {children}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="outline" disabled={disabled} onClick={onCancel}>
+      <div className="flex flex-wrap justify-end gap-2 pt-1">
+        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onCancel}>
           {cancelLabel}
         </Button>
         <Button
           type="button"
+          size="sm"
           data-agent-confirm=""
           disabled={disabled || invalid}
           onClick={onSubmit}

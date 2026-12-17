@@ -88,6 +88,18 @@ export default {
       failed: "Could not send feedback. Try again.",
     },
     newChat: "New conversation",
+    threads: "Switch conversation",
+    untitled: "Untitled conversation",
+    thinking: "Thinking…",
+    thought: "Thought process",
+    emptyTitle: "What can I help you with?",
+    emptyDescription:
+      "Ask questions, export reports, or update user status. Sensitive actions ask for approval first.",
+    suggestions: {
+      auditExport: "Check banned users from the last 7 days by department rules and export Excel",
+      commonUsers: "Take me to the unusual users in my usual department",
+      handleUser: "Review a user account that needs status adjustment",
+    },
     retention:
       "The copilot can use excerpts from your recent messages for up to 30 days. Deleting a memory leaves the original conversation intact.",
     loadingMemories: "Loading memories…",
@@ -106,6 +118,8 @@ export default {
     generating: "Writing a reply…",
     failed: "Could not load a reply. Reopen the copilot and try again.",
     message: "Message",
+    placeholder: "Ask a question or give an instruction…",
+    hint: "Enter to send · Shift+Enter for new line",
     send: "Send",
     stop: "Stop generating",
   },

@@ -1,15 +1,29 @@
+import { PlusSignIcon, UserIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
 import { parsePartialJSON } from "@workspace/agent/client";
 import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
+import type { ApiComponents } from "@workspace/api-client";
 import { exportCardSchema, userListNavigation } from "@workspace/shared";
 import { AgentComposer, AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
 import {
+  AgentCopyButton,
+  AgentEmptyState,
   AgentMessage,
+  AgentReasoning,
   AgentStream,
   AgentStreamText,
 } from "@workspace/ui/blocks/agent-stream-parts";
+import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
-import { Suspense, useState } from "react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
+import { createContext, Suspense, useContext, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { copilotClient } from "../../lib/agent-client";
@@ -20,18 +34,46 @@ import { FeedbackThread, ReplyFeedback } from "./feedback";
 import { Memories } from "./memories";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
+type AgentThread = ApiComponents["schemas"]["AgentThread"];
+
+const CopilotStreamingContext = createContext(false);
 const preview = userListNavigation.inputSchema.partial();
+
 function UserPreview({ value }: { value: unknown }) {
   const t = useTranslations("shell.copilot");
   const common = useTranslations("system.common");
   const data = preview.safeParse(value).data;
   if (!data) return null;
   return (
-    <div className="grid gap-1 rounded-xl border p-3 text-sm">
-      <strong>{t("preview")}</strong>
-      {data.deptId && <span>{t("department", { id: String(data.deptId) })}</span>}
-      {data.status && <span>{common(data.status === "disabled" ? "disabled" : "enabled")}</span>}
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/80 bg-muted/30 px-3 py-2.5 text-sm">
+      <HugeiconsIcon
+        icon={UserIcon}
+        strokeWidth={2}
+        className="size-4 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <strong className="font-medium">{t("preview")}</strong>
+      {data.deptId && (
+        <Badge variant="secondary">{t("department", { id: String(data.deptId) })}</Badge>
+      )}
+      {data.status && (
+        <Badge variant="outline">
+          {common(data.status === "disabled" ? "disabled" : "enabled")}
+        </Badge>
+      )}
     </div>
+  );
+}
+
+function ReasoningPart({ text }: { text: string }) {
+  const t = useTranslations("shell.copilot");
+  const streaming = useContext(CopilotStreamingContext);
+  return (
+    <AgentReasoning
+      text={text}
+      streaming={streaming}
+      label={t(streaming ? "thinking" : "thought")}
+    />
   );
 }
 
@@ -48,18 +90,34 @@ function bindChat(router: RegisteredRouter) {
       message: function Message({ message, Parts }) {
         const t = useTranslations("shell.copilot");
         const user = message.role === "user";
+        const replyText =
+          message.role === "assistant"
+            ? message.parts
+                .filter((part) => part.type === "text")
+                .map((part) => part.content)
+                .join("\n")
+                .trim()
+            : "";
         return (
-          <AgentMessage user={user} author={t(user ? "you" : "title")}>
+          <AgentMessage
+            user={user}
+            author={t(user ? "you" : "title")}
+            actions={
+              replyText ? (
+                <>
+                  <AgentCopyButton text={replyText} />
+                  <ReplyFeedback messageId={message.id} />
+                </>
+              ) : undefined
+            }
+          >
             <Parts />
-            {message.role === "assistant" &&
-              message.parts.some((part) => part.type === "text" && part.content.trim()) && (
-                <ReplyFeedback messageId={message.id} />
-              )}
           </AgentMessage>
         );
       },
     },
     partsComponents: {
+      thinking: ({ part }) => <ReasoningPart text={part.content} />,
       text: ({ part }) => <AgentStreamText text={part.content} />,
       structuredOutput: ({ part }) => <UserPreview value={part.data ?? part.partial} />,
     },
@@ -80,26 +138,58 @@ function bindChat(router: RegisteredRouter) {
   });
 }
 
-function Conversation({ latest }: { latest?: string }) {
+function Conversation({ threads }: { threads: AgentThread[] }) {
   const t = useTranslations("shell.copilot");
   const router = useRouter();
   const [{ useAppChat }] = useState(() => bindChat(router));
-  const [threadId, setThreadId] = useState(() => latest ?? crypto.randomUUID());
+  const [threadId, setThreadId] = useState(() => threads[0]?.id ?? crypto.randomUUID());
   const chat = useAppChat({ threadId });
   const streaming = chat.isLoading || chat.sessionGenerating;
+  const threadItems = threads.map((item) => ({
+    value: item.id,
+    label: item.title || t("untitled"),
+  }));
+  const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
+
   return (
     <>
-      <Button
-        type="button"
-        className="mx-6 self-start"
-        size="sm"
-        variant="ghost"
-        disabled={streaming || chat.isHydrating}
-        onClick={() => setThreadId(crypto.randomUUID())}
-      >
-        {t("newChat")}
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/20 px-6 py-2.5">
+        {threadItems.length > 0 ? (
+          <Select
+            items={threadItems}
+            value={threadItems.some((item) => item.value === threadId) ? threadId : null}
+            onValueChange={(next) => {
+              if (next) setThreadId(next);
+            }}
+            disabled={streaming || chat.isHydrating}
+          >
+            <SelectTrigger aria-label={t("threads")} size="sm" className="max-w-60 min-w-0 flex-1">
+              <SelectValue placeholder={t("newChat")} />
+            </SelectTrigger>
+            <SelectContent>
+              {threadItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <span />
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={streaming || chat.isHydrating}
+          onClick={() => setThreadId(crypto.randomUUID())}
+        >
+          <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} aria-hidden="true" />
+          {t("newChat")}
+        </Button>
+      </div>
       <AgentStream
+        streaming={streaming}
         status={chat.isHydrating ? t("loading") : streaming ? t("generating") : undefined}
         error={
           chat.error ||
@@ -108,13 +198,35 @@ function Conversation({ latest }: { latest?: string }) {
             ? t("failed")
             : undefined
         }
+        emptyState={
+          showEmpty ? (
+            <AgentEmptyState
+              title={t("emptyTitle")}
+              description={t("emptyDescription")}
+              suggestions={[
+                t("suggestions.auditExport"),
+                t("suggestions.commonUsers"),
+                t("suggestions.handleUser"),
+              ]}
+              onSelectSuggestion={(prompt) => void chat.sendMessage(prompt)}
+            />
+          ) : undefined
+        }
       >
-        <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
-          <chat.AppChat />
-        </FeedbackThread>
+        <CopilotStreamingContext value={streaming}>
+          <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
+            <chat.AppChat />
+          </FeedbackThread>
+        </CopilotStreamingContext>
       </AgentStream>
       <AgentComposer
-        labels={{ message: t("message"), send: t("send"), stop: t("stop") }}
+        labels={{
+          message: t("message"),
+          send: t("send"),
+          stop: t("stop"),
+          placeholder: t("placeholder"),
+          hint: t("hint"),
+        }}
         streaming={streaming}
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
         onSend={(text) => void chat.sendMessage(text)}
@@ -154,7 +266,7 @@ export default function Copilot({ onClose }: { onClose: () => void }) {
           <QueryErrorAlert message={t("failed")} onRetry={() => void threads.refetch()} />
         </div>
       ) : (
-        <Conversation latest={threads.data[0]?.id} />
+        <Conversation threads={threads.data} />
       )}
     </AgentCopilot>
   );
