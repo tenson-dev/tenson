@@ -30,11 +30,9 @@ import { useTranslations } from "use-intl";
 
 import { formatApiErrorMessage } from "../lib/api-error";
 import {
-  confirmControlledUpload,
   progressUploadTransport,
   requestFileDownload,
-  UploadConfirmationError,
-  uploadControlledFile,
+  uploadQueuedFile,
   useControlledDownload,
   type ControlledDownloadResult,
   type DirectUploadProgress,
@@ -292,41 +290,31 @@ function useFileQueue(
       const item = live.current.find((entry) => entry.id === id);
       if (item?.status === "uploading" && item.progress !== progress) finish({ ...item, progress });
     }
-    // A scan starts only after confirmation. Losing a poll must not enqueue a second upload.
-    let reuseReservation = !!standalone || confirmationId !== undefined;
-    function onScanning() {
-      reuseReservation = true;
-      onProgress("scanning");
-    }
-    const transport = standalone && progressUploadTransport(onProgress);
-    // A lost response can hide a committed standalone file. Retrying the PUT
-    // with a new reservation would leave a second permanent original.
-    const transfer =
-      confirmationId !== undefined
-        ? confirmControlledUpload(confirmationId, undefined, onScanning)
-        : uploadControlledFile({
-            file,
-            bizType: standalone ? FILE_BIZ_TYPES.STANDALONE : FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
-            transport,
-            onScanning,
-            translateValidation,
-            maxSizeBytes: sizeLimit,
-          });
-    const pending = transfer.then(
-      (confirmed) => {
-        finish({ file, id, status: "uploaded", confirmed });
+    const pending = uploadQueuedFile({
+      file,
+      confirmationId,
+      bizType: standalone ? FILE_BIZ_TYPES.STANDALONE : FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+      transport: standalone && progressUploadTransport(onProgress),
+      onScanning: () => onProgress("scanning"),
+      translateValidation,
+      maxSizeBytes: sizeLimit,
+    }).then((result) => {
+      if (result.ok) {
+        finish({ file, id, status: "uploaded", confirmed: result.confirmed });
         standalone?.onUploaded();
-      },
-      (error) =>
+      } else {
         finish({
           file,
           id,
           status: "failed",
-          confirmationId:
-            reuseReservation && error instanceof UploadConfirmationError ? error.fileId : undefined,
-          error: formatApiErrorMessage(error, t("uploadFailedWithName", { fileName: file.name })),
-        }),
-    );
+          confirmationId: result.confirmationId,
+          error: formatApiErrorMessage(
+            result.error,
+            t("uploadFailedWithName", { fileName: file.name }),
+          ),
+        });
+      }
+    });
     return {
       file,
       id,

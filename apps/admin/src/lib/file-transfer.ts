@@ -364,7 +364,35 @@ export async function uploadControlledFile(
   return confirmControlledUpload(presignResult.data.fileId, api, options.onScanning);
 }
 
-export class UploadConfirmationError extends Error {
+// A lost confirmation can hide a permanent standalone file. A Business Attachment
+// can be uploaded again until the server accepts it for scanning.
+export async function uploadQueuedFile({
+  confirmationId,
+  ...options
+}: UploadControlledFileOptions & { confirmationId?: number }) {
+  let reuseReservation =
+    confirmationId !== undefined || options.bizType === FILE_BIZ_TYPES.STANDALONE;
+  function onScanning() {
+    reuseReservation = true;
+    options.onScanning?.();
+  }
+  try {
+    const confirmed =
+      confirmationId === undefined
+        ? await uploadControlledFile({ ...options, onScanning })
+        : await confirmControlledUpload(confirmationId, options.api, onScanning);
+    return { ok: true as const, confirmed };
+  } catch (error) {
+    return {
+      ok: false as const,
+      error,
+      confirmationId:
+        reuseReservation && error instanceof UploadConfirmationError ? error.fileId : undefined,
+    };
+  }
+}
+
+class UploadConfirmationError extends Error {
   constructor(
     readonly fileId: number,
     message: string,

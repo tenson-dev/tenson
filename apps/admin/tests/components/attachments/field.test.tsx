@@ -384,6 +384,21 @@ async function prepare() {
   return ids;
 }
 
+it("uploads a Business Attachment again if confirmation is lost before scanning begins", async () => {
+  const confirmations: number[] = [];
+  const requests = mockStorage((id, name) => {
+    confirmations.push(id);
+    return confirmations.length === 1 ? Response.error() : confirmed(id, name);
+  });
+  renderField({ maxFiles: 1 });
+  select(textFile("draft.txt"));
+  expect(await prepare()).toBeNull();
+  await click("重试");
+  expect(await prepare()).toEqual([2]);
+  expect(confirmations).toEqual([1, 2]);
+  expect(requests).toEqual(["draft.txt", "draft.txt"]);
+});
+
 it("resumes a confirmed Business Attachment after losing a scan response without a second PUT", async () => {
   const confirmations: number[] = [];
   const requests = mockStorage((id, name) => {
