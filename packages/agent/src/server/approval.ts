@@ -1,11 +1,9 @@
-import { isDeepStrictEqual } from "node:util";
-
 import type { ChatMiddleware } from "@tanstack/ai";
 import type { AuditLogPayload } from "@workspace/db";
 import { redactSensitiveData } from "@workspace/shared";
 
 import type { AgentAuthContext } from "./registry";
-import type { Approval } from "./resume-guard";
+import type { ConsumeApproval } from "./resume-guard";
 
 export type AgentAuditEvent = Pick<
   AgentAuthContext,
@@ -20,7 +18,7 @@ export type AgentAuditEvent = Pick<
 
 export function approvalMiddleware(
   auth: AgentAuthContext,
-  decisions: Map<string, Approval>,
+  consume: ConsumeApproval | undefined,
   options: {
     audit?: (event: AgentAuditEvent) => Promise<void>;
     onError: (cause: unknown) => void;
@@ -34,16 +32,11 @@ export function approvalMiddleware(
     name: "approval-audit",
     onGuardToolCall(ctx, call) {
       if (!call.tool?.needsApproval) return;
-      const approval = decisions.get(call.toolCallId);
-      if (
-        !approval ||
-        approval.toolName !== call.toolName ||
-        !isDeepStrictEqual(approval.args, call.args)
-      ) {
+      const approval = consume?.(call);
+      if (!approval) {
         options.onDenied?.();
         return { type: "skip", result: { error: "FORBIDDEN" } };
       }
-      decisions.delete(call.toolCallId);
       const start = Date.now();
       active.set(call.toolCallId, (statusCode, diff) => {
         active.delete(call.toolCallId);

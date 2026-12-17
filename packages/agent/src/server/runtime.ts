@@ -235,7 +235,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             batch?.outcomes ?? [],
             redactChatText,
           );
-          const approval = approvalMiddleware(auth, batch?.approvals ?? new Map(), {
+          const approval = approvalMiddleware(auth, batch?.consume, {
             audit: options.audit,
             onDenied: () => evaluation.violations.add("permission"),
             onError: options.onError,

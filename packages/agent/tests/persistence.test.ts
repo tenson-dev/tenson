@@ -1,14 +1,21 @@
 import { Readable } from "node:stream";
 
+import { chat } from "@tanstack/ai";
+import { withPersistence } from "@tanstack/ai-persistence";
 import { runPersistenceConformance } from "@tanstack/ai-persistence/testkit";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
 import { createDb, createDbPool, migrateDatabase, schema, type DbPool } from "@workspace/db";
+import { PERMISSIONS } from "@workspace/shared";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { threadLocks } from "../src/server/delivery";
 import { createChatPersistence, type StoreOptions } from "../src/server/persistence";
+import { type AgentAuthContext, defineAgentTool, ToolRegistry } from "../src/server/registry";
+import { guardResume } from "../src/server/resume-guard";
+import { fakeText } from "../src/testing";
 
 let postgres: Awaited<ReturnType<PostgreSqlContainer["start"]>>;
 let cache: Awaited<ReturnType<RedisContainer["start"]>>;
@@ -61,6 +68,76 @@ afterAll(async () => {
 runPersistenceConformance("PostgreSQL + Redis chat", () => store.persistence, {
   checks: ["messages.metadata", "runs.listByThread.state"],
   twin: () => makeStore().persistence,
+});
+
+it("allows a failed approval batch to retry only before its first write passes the guard", async () => {
+  const db = createDb(pool);
+  const { stores } = store.persistence;
+  const auth: AgentAuthContext = {
+    userId: "alice",
+    deptId: null,
+    deptPath: null,
+    deptName: null,
+    isSuperAdmin: false,
+    roleIds: [],
+    roleCodes: [],
+    permissions: [PERMISSIONS.SYSTEM_USER_UPDATE],
+    dataScopes: [],
+  };
+  const threadId = "approval-retry";
+  const call = { toolCallId: "rename", toolName: "renameUser", args: { name: "Bob" } };
+  const rename = defineAgentTool({
+    name: call.toolName,
+    description: "Rename a User",
+    permission: PERMISSIONS.SYSTEM_USER_UPDATE,
+    riskLevel: "write",
+    inputSchema: z.object({ name: z.string() }),
+    authorizeApproval: async () => true,
+  }).server(({ name }) => name);
+  const registry = new ToolRegistry({ id: "assistant", tools: [rename] });
+  const adapter = fakeText();
+  adapter.setResponses([
+    { toolCalls: [{ id: call.toolCallId, name: call.toolName, input: call.args }] },
+  ]);
+  await chat({
+    threadId,
+    runId: "propose-rename",
+    adapter,
+    context: auth,
+    stream: false,
+    messages: [{ role: "user", content: "Rename the User to Bob" }],
+    tools: registry.tools(auth),
+    middleware: [withPersistence({ stores })],
+  });
+  const pending = await stores.interrupts.listPending(threadId);
+  expect(pending).toHaveLength(1);
+  const { interruptId } = pending[0]!;
+  async function claim() {
+    const batch = await guardResume({
+      pending,
+      threadId,
+      registry,
+      auth,
+      forms: [],
+      key: "rename-once",
+      listByRun: stores.interrupts.listByRun,
+      resume: [{ interruptId, status: "resolved", payload: { approved: true, payload: {} } }],
+    });
+    await db.transaction((tx) => batch.claim(tx));
+    return batch;
+  }
+
+  const first = await claim();
+  expect(first.consume({ ...call, args: { name: "Carol" } })).toBeUndefined();
+  await first.releaseUnexecuted(db);
+
+  const retry = await claim();
+  const dispatch = new Proxy(retry, {});
+  expect(dispatch.consume(call)).toMatchObject({ interruptId });
+  expect(retry.consume(call)).toBeUndefined();
+  // A failed continuation can leave the SDK interrupt pending even after dispatch.
+  await retry.releaseUnexecuted(db);
+  await expect(claim()).rejects.toMatchObject({ status: 409 });
 });
 
 it("stores large tool results privately and removes them when the thread is deleted", async () => {

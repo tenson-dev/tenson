@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import {
   INTERRUPT_PAYLOAD_METADATA_KEY,
   readInterruptBinding,
@@ -5,6 +7,7 @@ import {
   type Interrupt,
   type PendingInterruptResumeRecord,
   type RunAgentResumeItem,
+  type ToolCallHookContext,
 } from "@tanstack/ai";
 import type { InterruptRecord, InterruptStore } from "@tanstack/ai-persistence";
 import { type Database, type DatabaseTransaction, schema } from "@workspace/db";
@@ -30,13 +33,17 @@ export class ResumeError extends Error {
   }
 }
 
-export interface Approval {
+interface Approval {
   interruptId: string;
   toolName: string;
   action: string;
   args: unknown;
   edited: boolean;
 }
+
+export type ConsumeApproval = (
+  call: Pick<ToolCallHookContext, "toolCallId" | "toolName" | "args">,
+) => Approval | undefined;
 
 export async function guardResume({
   pending,
@@ -177,10 +184,19 @@ export async function guardResume({
       deferredAnswers.push({ form: form.definition.id, key: binding.key, response: row.response });
     }
   }
-  const approvedCount = approvals.size;
+  let dispatched = false;
+  const consume: ConsumeApproval = ({ toolCallId, toolName, args }) => {
+    const approval = approvals.get(toolCallId);
+    if (!approval || approval.toolName !== toolName || !isDeepStrictEqual(approval.args, args))
+      return;
+    approvals.delete(toolCallId);
+    // Once the guard lets a write through, a failed continuation cannot prove it had no effect.
+    dispatched = true;
+    return approval;
+  };
   const decidedAt = new Date();
   return {
-    approvals,
+    consume,
     outcomes: claims.flatMap(({ interruptId, decision, editedArgs }) =>
       decision === "approved" || decision === "rejected"
         ? [
@@ -194,8 +210,7 @@ export async function guardResume({
     deferredAnswers,
     interruptedRunId,
     async releaseUnexecuted(db: Database) {
-      // A failed continuation is retryable only if no write passed the execution guard.
-      if (approvals.size !== approvedCount) return;
+      if (dispatched) return;
       await db
         .update(interrupts)
         .set({
