@@ -36,7 +36,7 @@ export function QuotaDialog({
 }) {
   const t = useTranslations("metering");
   const common = useTranslations("system.common");
-  const { names, target, scopeOptions, metricOptions } = useQuotaLabels();
+  const { names, target, scopeOptions, metricOptions, periodLabel } = useQuotaLabels();
   const actor = useAuthz();
   const all =
     actor?.isSuperAdmin || actor?.dataScopes.some((rule) => rule.dataScope === DATA_SCOPES.ALL);
@@ -96,7 +96,11 @@ export function QuotaDialog({
         title={editing ? t("edit") : t("add")}
         description={
           editing
-            ? [target(editing), names[editing.metricCode], t(editing.period)].join(" · ")
+            ? [
+                target(editing),
+                names[editing.metricCode],
+                periodLabel(editing.metricCode, editing.period),
+              ].join(" · ")
             : undefined
         }
         submitLabel={common("save")}
@@ -145,8 +149,12 @@ export function QuotaDialog({
             <form.AppField
               name="metricCode"
               listeners={{
-                onChange: () => {
-                  if (form.getFieldValue("period") === "monthCost")
+                onChange: ({ value }) => {
+                  if (
+                    value === "storage.bytes" ||
+                    value === "export.rows" ||
+                    form.getFieldValue("period") === "monthCost"
+                  )
                     form.setFieldValue("period", "month");
                 },
               }}
@@ -165,7 +173,7 @@ export function QuotaDialog({
                             value !== "monthCost" ||
                             ["ai.requests", "ai.tokens", "eval.judge"].includes(metric),
                         )
-                        .map((value) => ({ value, label: t(value) }))}
+                        .map((value) => ({ value, label: periodLabel(metric, value) }))}
                     />
                   )}
                 </form.AppField>

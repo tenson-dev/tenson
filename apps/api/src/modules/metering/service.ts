@@ -154,12 +154,14 @@ export function createQuotaService(db: Database) {
     },
     async usage(actor: AuthzSnapshot, { metricCode, days }: UsageQuery) {
       const scope = buildDataScopeFilter({ deptId: r.deptId, createdBy: r.userId }, actor);
-      const items = await db
+      const throughDay = new Date().toISOString().slice(0, 10);
+      const daily = db
         .select({
           deptId: r.deptId,
           deptName: d.name,
-          quantity: sum(r.quantity).mapWith(String),
-          costMicroUsd: sum(r.costMicroUsd).mapWith(String),
+          day: r.day,
+          quantity: sum(r.quantity).as("quantity"),
+          costMicroUsd: sum(r.costMicroUsd).as("cost_micro_usd"),
         })
         .from(r)
         .leftJoin(d, eq(r.deptId, d.id))
@@ -167,12 +169,27 @@ export function createQuotaService(db: Database) {
           and(
             scope,
             eq(r.metricCode, metricCode),
-            gte(r.day, sql`(now() at time zone 'UTC')::date - ${days - 1}::int`),
+            gte(r.day, sql`${throughDay}::date - ${days - 1}::int`),
+            sql`${r.day} <= ${throughDay}::date`,
           ),
         )
-        .groupBy(r.deptId, d.name)
-        .orderBy(desc(sum(r.quantity)), r.deptId);
+        .groupBy(r.deptId, d.name, r.day)
+        .as("daily");
+      const items = await db
+        .select({
+          deptId: daily.deptId,
+          deptName: daily.deptName,
+          daily: sql<
+            Record<string, string>
+          >`json_object_agg(${daily.day}, ${daily.quantity}::text)`,
+          quantity: sum(daily.quantity).mapWith(String),
+          costMicroUsd: sum(daily.costMicroUsd).mapWith(String),
+        })
+        .from(daily)
+        .groupBy(daily.deptId, daily.deptName)
+        .orderBy(desc(sum(daily.quantity)), daily.deptId);
       return {
+        throughDay,
         items,
         quantity: String(items.reduce((n, item) => n + BigInt(item.quantity), 0n)),
         costMicroUsd: String(items.reduce((n, item) => n + BigInt(item.costMicroUsd), 0n)),

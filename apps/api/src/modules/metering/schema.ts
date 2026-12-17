@@ -49,11 +49,13 @@ export const usageResponseSchema = z
         .object({
           deptId: z.int().nullable(),
           deptName: z.string().nullable(),
+          daily: z.record(z.string(), z.string()),
           quantity: z.string(),
           costMicroUsd: z.string(),
         })
         .openapi("DepartmentUsage"),
     ),
+    throughDay: z.iso.date(),
     quantity: z.string(),
     costMicroUsd: z.string(),
   })

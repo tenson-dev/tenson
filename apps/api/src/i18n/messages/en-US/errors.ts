@@ -55,6 +55,12 @@ export default {
   routeNotFound: "The requested endpoint was not found.",
   conflict: "The current data conflicts with this operation.",
   quotaExceeded: "Monthly quota exhausted.",
+  exportQuotaExceeded:
+    "This export exceeds the monthly row limit. Select fewer rows or request a higher limit.",
+  storageQuotaExceeded:
+    "Not enough storage space. Free up space or request a higher limit, then confirm the upload again.",
+  quotaRetry:
+    "Too many requests. Try again in {retryAfter, plural, one {# second} other {# seconds}}.",
   duplicateQuota: "A quota already exists for this target, metric and period.",
   rateLimited: "Too many requests. Try again later.",
   internal: "An unexpected error occurred.",

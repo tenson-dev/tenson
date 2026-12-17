@@ -219,6 +219,7 @@ export interface ApiTestHarness {
   importsModule: ImportsModule;
   webhooksModule: WebhooksModule;
   objectStorage: ObjectStorageClient;
+  fileStorage: ReturnType<typeof createAppWithRuntime>["runtime"]["fileStorage"];
   startWorkers: ReturnType<typeof createAppWithRuntime>["runtime"]["startWorkers"];
   app: ReturnType<typeof createAppWithRuntime>["app"];
   seeded: SeedSystemResult | null;
@@ -464,6 +465,7 @@ export async function createApiTestHarness(
       importsModule: runtime.importsModule,
       webhooksModule: runtime.webhooksModule,
       objectStorage: runtime.objectStorage,
+      fileStorage: runtime.fileStorage,
       startWorkers: runtime.startWorkers,
       app,
       seeded,

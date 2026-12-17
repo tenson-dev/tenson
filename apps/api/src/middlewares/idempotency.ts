@@ -318,7 +318,8 @@ export function createIdempotencyMiddleware(
     }
 
     const status = c.res.status;
-    if (status >= 500) {
+    // A throttled request has no committed result. Allow the same key after Retry-After.
+    if (status === 429 || status >= 500) {
       await releaseOwnedLock(redisKey, pendingJson);
       return undefined;
     }

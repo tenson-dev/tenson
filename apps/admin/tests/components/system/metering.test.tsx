@@ -93,6 +93,16 @@ it("requires a limit and submits a global request window by default", async () =
   });
 });
 
+it("defaults a storage quota to capacity rather than counting confirmations", async () => {
+  const user = userEvent.setup();
+  show(<QuotaDialog editing={null} onClose={vi.fn()} />);
+  await user.click(await screen.findByRole("combobox", { name: "Metric" }));
+  await user.click(await screen.findByRole("option", { name: "Storage (bytes)" }));
+  expect(screen.getByRole("combobox", { name: "Period" }).textContent).toContain(
+    "Storage capacity (bytes)",
+  );
+});
+
 it("changes a Department quota without allowing its target to be reassigned", async () => {
   const editing = {
     id: 12,
@@ -124,15 +134,28 @@ it("changes a Department quota without allowing its target to be reassigned", as
   expect(body).toEqual({ limit: 25 });
 });
 
-it("announces the per-Department chart and visible total", async () => {
+it("switches daily Department trends with units and signed storage credits", async () => {
+  const user = userEvent.setup();
   server.use(
-    api.get("/api/metering/usage", ({ response }) =>
-      response(200).json({
-        quantity: "42",
+    api.get("/api/metering/usage", ({ request, response }) => {
+      const metric = new URL(request.url).searchParams.get("metricCode");
+      const quantity =
+        metric === "storage.bytes" ? "-2048" : metric === "export.rows" ? "15" : "42";
+      return response(200).json({
+        throughDay: "2026-03-01",
+        quantity,
         costMicroUsd: "0",
-        items: [{ deptId: 1, deptName: "Sales", quantity: "42", costMicroUsd: "0" }],
-      }),
-    ),
+        items: [
+          {
+            deptId: 1,
+            deptName: "Sales",
+            quantity,
+            costMicroUsd: "0",
+            daily: { "2026-02-28": quantity },
+          },
+        ],
+      });
+    }),
   );
   const setOption = vi.fn();
   show(
@@ -140,10 +163,20 @@ it("announces the per-Department chart and visible total", async () => {
       <DepartmentUsage initChart={() => ({ setOption, resize: vi.fn(), dispose: vi.fn() })} />
     </AdminColorSchemeContext>,
   );
-  expect(await screen.findByRole("img", { name: "Sales: 42" })).toBeDefined();
-  expect(screen.getByText("42 requests")).toBeDefined();
-  expect(setOption.mock.calls[0]?.[0]).toMatchObject({
-    yAxis: { data: ["Sales"] },
-    series: [{ data: [42] }],
-  });
+  expect(await screen.findByRole("img", { name: "Sales: 42 requests" })).toBeDefined();
+  expect(screen.getByText("Total: 42 requests")).toBeDefined();
+  const select = screen.getByRole("combobox", { name: "Metric" });
+  expect(
+    createAgent()
+      .snapshot()
+      .some((item) => item.label === "Metric"),
+  ).toBe(true);
+  await user.click(select);
+  await user.click(await screen.findByRole("option", { name: "Rows exported" }));
+  expect(await screen.findByText("Total: 15 rows")).toBeDefined();
+  await user.click(select);
+  await user.click(await screen.findByRole("option", { name: "Storage (bytes)" }));
+  expect(await screen.findByRole("img", { name: "Sales: −2.00 KB" })).toBeDefined();
+  expect(screen.getByText("Net change: −2.00 KB")).toBeDefined();
+  expect(setOption.mock.calls.at(-1)?.[0].series[0].data.slice(-3)).toEqual([0, -2048, 0]);
 });

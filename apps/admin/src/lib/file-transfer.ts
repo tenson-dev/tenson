@@ -94,6 +94,8 @@ export type ExecuteBinaryDownloadOptions = {
 
 function exportErrorMessage(status: number, error: ErrorResponse) {
   const { translate: t } = getBrowserPresentation();
+  if (status === 402 && error.messageKey === "errors.exportQuotaExceeded")
+    return t("transfer.exportQuota");
   if (status === 400 && error.code === ERROR_CODES.VALIDATION_ERROR) {
     if (error.messageKey === "errors.exportSelectionLimit") {
       return t("exports.selectionLimit", { maxSelectedIds: MAX_EXPORT_SELECTED_IDS });
@@ -402,8 +404,11 @@ export async function confirmControlledUpload(
       );
     }
     if (result.error || !result.data) {
-      const message = formatApiErrorMessage(result.error, uploadConfirmationError, presentation);
       const key = result.error?.messageKey;
+      const message =
+        key === "errors.storageQuotaExceeded"
+          ? presentation.translate("transfer.storageQuota")
+          : formatApiErrorMessage(result.error, uploadConfirmationError, presentation);
       if (key && (rejectedUploadKeys.has(key) || key === "errors.uploadQuarantined")) {
         throw new Error(message);
       }

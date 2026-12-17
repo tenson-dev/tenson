@@ -1,23 +1,56 @@
 import type { EChartsInitFn } from "@workspace/ui/blocks/chart";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { useTranslations } from "use-intl";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
+import { useState } from "react";
+import { useFormatter, useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
 import { useAdminFormat } from "../../lib/format";
 import { EChartsPanel } from "../monitor/echarts-panel";
 import { QueryErrorAlert } from "../query-error-alert";
+import { type QuotaItem, useQuotaLabels } from "./options";
+
+const days = 30;
+const countLabels = {
+  "api.requests": "requestCount",
+  "ai.requests": "requestCount",
+  "ai.tokens": "tokenCount",
+  "eval.judge": "evaluationCount",
+  "export.rows": "rowCount",
+} as const;
 
 export function DepartmentUsage({ initChart }: { initChart?: EChartsInitFn }) {
   const t = useTranslations("metering");
-  const { formatNumber } = useAdminFormat();
+  const { dateTime } = useFormatter();
+  const { formatBytes, formatNumber } = useAdminFormat();
+  const { metricOptions } = useQuotaLabels();
+  const [metricCode, setMetric] = useState<QuotaItem["metricCode"]>("api.requests");
   const query = $api.useQuery(
     "get",
     "/api/metering/usage",
-    { params: { query: { metricCode: "api.requests", days: 30 } } },
+    { params: { query: { metricCode, days } } },
     { refetchInterval: 300_000 },
   );
+  const storage = metricCode === "storage.bytes";
+  function quantity(value: number) {
+    if (metricCode === "storage.bytes")
+      return (value < 0 ? "−" : "") + formatBytes(Math.abs(value));
+    return t(countLabels[metricCode], { count: value });
+  }
   const items = query.data?.items ?? [];
-  const names = items.map((item) => item.deptName ?? t("unknown"));
+  const end = query.data && Date.parse(query.data.throughDay);
+  const dates =
+    end === undefined
+      ? []
+      : Array.from({ length: days }, (_, i) => new Date(end - (days - i - 1) * 86_400_000));
+  const names = items.map(
+    (item) => `${item.deptName ?? t("unknown")}: ${quantity(Number(item.quantity))}`,
+  );
   return (
     <section className="space-y-3 rounded-xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -25,9 +58,27 @@ export function DepartmentUsage({ initChart }: { initChart?: EChartsInitFn }) {
           <h2 className="font-medium">{t("usage")}</h2>
           <p className="text-xs text-muted-foreground">{t("range")}</p>
         </div>
+        <Select<QuotaItem["metricCode"]>
+          items={metricOptions}
+          value={metricCode}
+          onValueChange={(next) => {
+            if (next) setMetric(next);
+          }}
+        >
+          <SelectTrigger aria-label={t("metric")}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {metricOptions.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {!!items.length && (
           <strong className="tabular-nums">
-            {t("total", { count: formatNumber(Number(query.data?.quantity)) })}
+            {t(storage ? "netChange" : "total", { count: quantity(Number(query.data?.quantity)) })}
           </strong>
         )}
       </div>
@@ -36,38 +87,35 @@ export function DepartmentUsage({ initChart }: { initChart?: EChartsInitFn }) {
       ) : !items.length ? (
         <p className="text-sm text-muted-foreground">{t(query.isPending ? "loading" : "empty")}</p>
       ) : (
-        <ScrollArea className="max-h-80">
-          <EChartsPanel
-            initChart={initChart}
-            height={Math.max(100, items.length * 38 + 32)}
-            ariaLabel={items
-              .map((item, index) => `${names[index]}: ${formatNumber(Number(item.quantity))}`)
-              .join("; ")}
-            option={{
-              grid: { left: 124, right: 80, top: 4, bottom: 4 },
-              tooltip: { trigger: "axis", renderMode: "richText" },
-              xAxis: { type: "value", minInterval: 1, show: false },
-              yAxis: {
-                type: "category",
-                inverse: true,
-                data: names,
-                axisLabel: { width: 110, overflow: "truncate" },
+        <EChartsPanel
+          initChart={initChart}
+          ariaLabel={names.join("; ")}
+          option={{
+            grid: { left: 12, right: 12, top: 44, bottom: 8, containLabel: true },
+            legend: { type: "scroll" },
+            tooltip: { trigger: "axis", renderMode: "richText", valueFormatter: quantity },
+            xAxis: {
+              type: "category",
+              data: dates.map((date) =>
+                dateTime(date, { timeZone: "UTC", month: "short", day: "numeric" }),
+              ),
+            },
+            yAxis: {
+              type: "value",
+              minInterval: 1,
+              axisLabel: {
+                formatter: (value: number) => (storage ? quantity(value) : formatNumber(value)),
               },
-              series: [
-                {
-                  type: "bar",
-                  barMaxWidth: 20,
-                  data: items.map((item) => Number(item.quantity)),
-                  label: {
-                    show: true,
-                    position: "right",
-                    formatter: ({ value }: { value: number }) => formatNumber(value),
-                  },
-                },
-              ],
-            }}
-          />
-        </ScrollArea>
+            },
+            series: items.map((item, index) => ({
+              id: String(item.deptId),
+              name: names[index],
+              type: "line",
+              showSymbol: false,
+              data: dates.map((date) => Number(item.daily[date.toISOString().slice(0, 10)] ?? 0)),
+            })),
+          }}
+        />
       )}
     </section>
   );

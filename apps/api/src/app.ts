@@ -240,6 +240,12 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
 
   app.onError((err, c) => {
     const resolved = resolveHttpError(err, getRequestPreferences(c).locale);
+    if (resolved.status === 429 && resolved.messageParams?.retryAfter) {
+      const seconds = String(resolved.messageParams.retryAfter);
+      c.header("Retry-After", seconds);
+      c.header("RateLimit-Reset", seconds);
+      c.header("RateLimit-Remaining", "0");
+    }
     if (resolved.status >= 500) {
       const auth = c.get("auth");
       captureApiException(err, {

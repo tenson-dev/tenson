@@ -46,7 +46,7 @@ function MeteringPage() {
   const t = useTranslations("metering");
   const common = useTranslations("system.common");
   const { formatNumber } = useAdminFormat();
-  const { target, names, scopeOptions, metricOptions } = useQuotaLabels();
+  const { target, names, scopeOptions, metricOptions, periodLabel } = useQuotaLabels();
   const navigate = useNavigate({ from: Route.fullPath });
   const { query, tableState } = search.createControls(
     Route.useSearch(),
@@ -69,7 +69,11 @@ function MeteringPage() {
       header: t("metric"),
       cell: ({ row }) => names[row.original.metricCode],
     },
-    { accessorKey: "period", header: t("period"), cell: ({ row }) => t(row.original.period) },
+    {
+      accessorKey: "period",
+      header: t("period"),
+      cell: ({ row }) => periodLabel(row.original.metricCode, row.original.period),
+    },
     {
       accessorKey: "limit",
       header: t("limit"),
@@ -149,7 +153,7 @@ function MeteringPage() {
           t("removeDetail", {
             name: target(row),
             metric: names[row.metricCode],
-            period: t(row.period),
+            period: periodLabel(row.metricCode, row.period),
           })
         }
         confirmText={common("deleteConfirm")}

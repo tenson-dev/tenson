@@ -85,6 +85,30 @@ it("atomically retires expired calls across replicas without spending capacity t
   expect(await burst()).toBe(0);
 });
 
+it("retains capacity across UTC months and clamps concurrent credits without refunding calls", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime("2026-02-28T23:59:30Z");
+  const capacity: Quota = { id: 7, period: "month", limit: 10, capacity: {} };
+  const rules: Quota[] = [capacity, { id: 8, period: "day", limit: 1 }];
+  const guard = guards[0]!;
+  expect(await guard.consume(rules, { quantity: 10n })).toEqual({ status: 200 });
+  vi.setSystemTime("2026-03-01T00:00:00Z");
+  expect(await guard.consume([capacity], call)).toEqual({ status: 402 });
+  await Promise.all(guards.map((replica) => replica.release(rules, { quantity: 3n })));
+  expect(await guard.consume(rules, call)).toMatchObject({ status: 429 });
+  expect(await guard.consume([capacity], { quantity: 11n })).toEqual({ status: 402 });
+  expect(await guard.consume([capacity], { quantity: 10n })).toEqual({ status: 200 });
+  await expect(guard.release(rules, { quantity: -1n })).rejects.toThrow(RangeError);
+});
+
+it("does not credit a new UTC month for a previous reservation", async () => {
+  const rules: Quota[] = [{ id: 9, period: "month", limit: 1 }];
+  const guard = guards[0]!;
+  expect(await guard.consume(rules, call)).toEqual({ status: 200 });
+  await guard.release(rules, { ...call, budgetAt: 0 });
+  expect(await guard.consume(rules, call)).toEqual({ status: 402 });
+});
+
 it("serializes exact prices and retry identities for queue delivery", async () => {
   const send = vi.fn().mockResolvedValue(undefined);
   const meter = createMeter(send);

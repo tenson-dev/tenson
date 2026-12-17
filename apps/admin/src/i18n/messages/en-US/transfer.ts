@@ -1,4 +1,8 @@
 export default {
+  exportQuota:
+    "This export exceeds the monthly row limit. Select fewer rows or request a higher limit.",
+  storageQuota:
+    "Not enough storage space. Free up space or request a higher limit, then retry confirmation.",
   httpError: "{message} (HTTP {status})",
   tryAgain: "{message}. Try again in a moment.",
   downloadStarted: "Downloading “{fileName}”",

@@ -38,6 +38,8 @@ export function useQuotaLabels() {
   return {
     names,
     target,
+    periodLabel: (metric: QuotaItem["metricCode"], period: QuotaItem["period"]) =>
+      t(metric === "storage.bytes" && period === "month" ? "capacity" : period),
     scopeOptions: scopes.map((value) => ({ value, label: t(value) })),
     metricOptions: metrics.map((value) => ({ value, label: names[value] })),
   };

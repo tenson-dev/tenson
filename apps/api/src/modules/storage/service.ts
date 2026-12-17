@@ -47,7 +47,9 @@ import {
   visibleAttachmentReferences,
 } from "../attachments/references";
 import type { DatabaseTransaction } from "../authz/service";
+import type { Metering } from "../metering/policies";
 import { matchesUploadContent } from "./content";
+import { chargeStorage, recordStorage, releaseStorage } from "./quota";
 import {
   DELETE_OBJECTS_BATCH_SIZE,
   generateObjectKey,
@@ -106,6 +108,7 @@ export type CreateManagedFileFromStreamInput = {
 export interface FileStorageServiceOptions {
   readonly db: Database;
   readonly storage: ObjectStorageClient;
+  readonly metering?: Metering;
   readonly scanUploads?: boolean;
   readonly enableDemoModules?: boolean;
   readonly maxUploadSizeBytes?: number;
@@ -310,7 +313,7 @@ export interface PurgeExpiredFilesResult {
 }
 
 export function createFileStorageService(options: FileStorageServiceOptions) {
-  const { db, storage } = options;
+  const { db, storage, metering } = options;
   const enableDemoModules = Boolean(options.enableDemoModules);
   const maxUploadSizeBytes = options.maxUploadSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
   const presignedUrlTtlSeconds =
@@ -518,14 +521,16 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           return { before: null, updated: locked };
         }
 
+        if (metering) await chargeStorage(tx, metering, locked);
         const [saved] = await tx
           .update(schema.sysFiles)
           // Awaiting a verdict preserves the upload deadline for both sources.
-          .set(
-            options.scanUploads
+          .set({
+            storageMetered: !!metering,
+            ...(options.scanUploads
               ? { status: FILE_STATUSES.PENDING_SCAN }
-              : releasedUploadState(locked),
-          )
+              : releasedUploadState(locked)),
+          })
           .where(eq(schema.sysFiles.id, locked.id))
           .returning();
 
@@ -536,6 +541,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       });
 
       if (before) {
+        if (metering) recordStorage(metering, updated, "confirm");
         recordAuditDiff({ before, after: fileMetadata(updated) });
       }
 
@@ -835,8 +841,20 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
                     eq(files.status, FILE_STATUSES.PENDING_CLEANUP),
                   ),
                 )
-                .returning({ id: files.id });
+                .returning({
+                  id: files.id,
+                  storageMetered: files.storageMetered,
+                  sizeBytes: files.sizeBytes,
+                  deptId: files.deptId,
+                  createdBy: files.createdBy,
+                });
               progress.updatedFileCount += updated.length;
+              if (metering)
+                await releaseStorage(
+                  db,
+                  metering,
+                  updated.filter((file) => file.storageMetered),
+                );
             }
           }
         }

@@ -9,6 +9,7 @@ import {
 } from "@/i18n/browser-regional-preferences";
 import zh from "@/i18n/messages/zh-CN";
 import {
+  confirmControlledUpload,
   executeBinaryDownload,
   executeControlledDownload,
   executeControlledUploadBatch,
@@ -116,6 +117,12 @@ describe("file-transfer unified client seam", () => {
   });
 
   it.each([
+    [
+      402,
+      "RATE_LIMITED",
+      "errors.exportQuotaExceeded",
+      "本次导出将超出本月行数配额，请减少导出行数或申请提高配额。",
+    ],
     [400, "VALIDATION_ERROR", "errors.invalidInput", "请检查导出条件后重试"],
     [
       400,
@@ -147,6 +154,23 @@ describe("file-transfer unified client seam", () => {
       expect(notifyError).toHaveBeenCalledWith(message);
     },
   );
+
+  it("lets the User retry confirmation without another PUT after a storage denial", async () => {
+    const api = createExcelTestClient(async () =>
+      Response.json(
+        {
+          code: "RATE_LIMITED",
+          messageKey: "errors.storageQuotaExceeded",
+          message: "Storage exhausted",
+        },
+        { status: 402 },
+      ),
+    );
+    await expect(confirmControlledUpload(91, api)).rejects.toMatchObject({
+      fileId: 91,
+      message: "存储空间不足，请释放空间或申请提高配额后重新确认上传。",
+    });
+  });
 
   it("shows the specific validation details when export input is invalid", async () => {
     const outcome = await executeBinaryDownload(

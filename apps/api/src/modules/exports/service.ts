@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { PassThrough } from "node:stream";
 
 import { type Database, schema } from "@workspace/db";
@@ -14,10 +15,13 @@ import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import { logger } from "../../lib/observability";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { createExcelPassThroughStream, loadExcelDictTranslatorFromDb } from "../excel";
+import { enforceQuota, type Metering } from "../metering/policies";
 import type { FileStorageService } from "../storage";
 import { ACTIVE_EXPORT_JOB_STATUSES, type ExportJobLifecycle } from "./lifecycle";
+import { exportQuotas, releaseRows, reserveRows } from "./quota";
 import {
   type ExportDefinitionRegistry,
   type ExportRow,
@@ -64,11 +68,12 @@ export interface ExportJobsServiceOptions {
   readonly fileStorage: FileStorageService;
   readonly lifecycle: ExportJobLifecycle;
   readonly registry: ExportDefinitionRegistry;
+  readonly metering?: Metering;
   readonly syncExportMaxRows?: number;
 }
 
 export function createExportJobsService(options: ExportJobsServiceOptions) {
-  const { db, fileStorage, lifecycle, registry } = options;
+  const { db, fileStorage, lifecycle, registry, metering } = options;
   const syncExportMaxRows = options.syncExportMaxRows ?? DEFAULT_SYNC_EXPORT_MAX_ROWS;
 
   return {
@@ -93,20 +98,47 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       });
       const presentation = resolveExportPresentation(definition, preferences, request.columns);
       const reader = createExportReader(definition, request, actor);
-      const total = await reader.count();
+      let total = await reader.count();
       const fileName = presentation.buildFileName();
+      const quotas = metering ? await exportQuotas(db, actor) : [];
+      const batches = reader.batches();
+      // A filtered result can change after count(). With a row cap, determine the exact
+      // synchronous charge before sending headers, stopping at the dispatch threshold.
+      let buffered: ExportRow[] | undefined;
+      if (
+        total <= syncExportMaxRows &&
+        (request.rows.kind === "selected" || quotas.some((rule) => rule.period === "month"))
+      ) {
+        buffered = [];
+        for await (const batch of batches) {
+          buffered.push(...batch);
+          if (buffered.length > syncExportMaxRows) break;
+        }
+        total = buffered.length;
+        if (total <= syncExportMaxRows) reader.assertComplete(total);
+      }
 
       if (total > syncExportMaxRows) {
         if (actor.deptId === null) throw DomainError.forbidden("errors.exportDepartmentRequired");
+        const quotaReservation = metering
+          ? await reserveRows(metering, quotas, actor.deptId, total)
+          : undefined;
         const job = toExportJobItemDto(
-          await lifecycle.accept({
-            bizType,
-            queryParams: request,
-            fileName,
-            totalRows: total,
-            createdBy: actor.userId,
-            preferences,
-          }),
+          await lifecycle
+            .accept({
+              quotaReservation,
+              bizType,
+              queryParams: request,
+              fileName,
+              totalRows: total,
+              createdBy: actor.userId,
+              preferences,
+            })
+            .catch(async (error: unknown) => {
+              if (metering && quotaReservation)
+                await releaseRows(metering, quotaReservation, total);
+              throw error;
+            }),
         );
 
         recordAuditDiff({
@@ -122,25 +154,44 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         return { mode: "async", job };
       }
 
-      // 只有已选导出有独立上限。发送响应头前读完并复用这一批行，避免校验后再次查询。
-      const batches = reader.batches();
-      const buffered: ExportRow[] | undefined = request.rows.kind === "selected" ? [] : undefined;
-      if (buffered) {
-        for await (const batch of batches) buffered.push(...batch);
-        reader.assertComplete(buffered.length);
-      }
       const dictTranslator = await loadExcelDictTranslatorFromDb(
         db,
         definition.dictCodes,
         preferences.locale,
       );
-      const { stream } = createExcelPassThroughStream({
+      const budgetAt = Date.now();
+      const debit = { metricCode: "export.rows", quantity: BigInt(total), budgetAt } as const;
+      if (metering) await enforceQuota(metering, quotas, debit);
+      const { stream, completion } = createExcelPassThroughStream({
         sheetName: presentation.sheetName,
         columns: presentation.columns,
         preferences,
         batches: buffered ? [buffered] : batches,
         dictTranslator,
       });
+      if (metering) {
+        const idempotencyKey = `export:sync:${randomUUID()}`;
+        void completion
+          .then(
+            ({ totalRows }) => {
+              metering.record({
+                metricCode: "export.rows",
+                quantity: BigInt(totalRows),
+                userId: actor.userId,
+                deptId: actor.deptId,
+                idempotencyKey,
+                metadata: { bizType },
+              });
+            },
+            () => metering.guard.release(quotas, debit),
+          )
+          .catch((err) => {
+            logger.error(
+              { err, scope: "exports", idempotencyKey },
+              "Could not settle export quota",
+            );
+          });
+      }
 
       recordAuditDiff({
         before: null,

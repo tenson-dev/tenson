@@ -52,7 +52,7 @@ Responses report `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`.
 
 Run migrations and the Permission seed, then open **System → Quotas and usage**. `METERING_ENABLED` defaults to `true`. Bearer requests count against `api.requests` after credential checks and before Permission checks. Cookie Sessions are excluded. API Keys owned by the same User share that User’s quota. All matching policies must allow the request. A sliding 60-second or 24-hour limit returns `429` with `Retry-After` in seconds. A monthly cap returns `402` and resets at midnight UTC on the first day of the month. Editing a limit preserves consumption.
 
-The `metering-ingest` queue writes events asynchronously. The `rollup-daily-usage` Scheduled Job updates UTC daily totals every five minutes by default. Reports apply Data Scope before grouping by Department. Global and Agent policies require unrestricted Data Scope. Only API Key requests are metered in this release.
+The `metering-ingest` queue writes events asynchronously. The `rollup-daily-usage` Scheduled Job updates UTC daily totals every five minutes by default. Reports apply Data Scope before grouping by Department. Global and Agent policies require unrestricted Data Scope. For row and storage limits, see [Excel and File quotas](/en-US/docs/storage-and-excel-io#excel-and-file-quotas).
 
 ## Idempotency-Key
 

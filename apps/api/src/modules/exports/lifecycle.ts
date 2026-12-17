@@ -1,11 +1,13 @@
 import { type Database, schema } from "@workspace/db";
 import { EXPORT_JOB_STATUSES, type ExportJobStatus } from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
-import { and, asc, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/i18n";
 import type { DatabaseTransaction } from "../authz/service";
+import type { Metering } from "../metering/policies";
 import { type ExportJobsQueueHandle, exportQueueJobId } from "./queue";
+import { releaseRows } from "./quota";
 
 export const ACTIVE_EXPORT_JOB_STATUSES = [
   EXPORT_JOB_STATUSES.PENDING,
@@ -15,13 +17,17 @@ export const ACTIVE_EXPORT_JOB_STATUSES = [
 const jobs = schema.sysExportJobs;
 const RECONCILE_BATCH_SIZE = 64;
 
-export function createExportJobLifecycle(db: Database, queue: ExportJobsQueueHandle) {
+export function createExportJobLifecycle(
+  db: Database,
+  queue: ExportJobsQueueHandle,
+  metering?: Metering,
+) {
   async function fail(
     id: number,
     reason: string,
     { expected, errorCode = null }: { expected?: ExportJobStatus; errorCode?: string | null } = {},
   ): Promise<void> {
-    await db
+    const [failed] = await db
       .update(jobs)
       .set({
         status: EXPORT_JOB_STATUSES.FAILED,
@@ -34,14 +40,17 @@ export function createExportJobLifecycle(db: Database, queue: ExportJobsQueueHan
           eq(jobs.id, id),
           expected ? eq(jobs.status, expected) : inArray(jobs.status, ACTIVE_EXPORT_JOB_STATUSES),
         ),
-      );
+      )
+      .returning({ reservation: jobs.quotaReservation, totalRows: jobs.totalRows });
+    if (metering && failed?.reservation)
+      await releaseRows(metering, failed.reservation, failed.totalRows);
   }
 
   return {
     async accept(
       input: Pick<
         schema.NewExportJobRow,
-        "bizType" | "fileName" | "queryParams" | "totalRows" | "createdBy"
+        "bizType" | "fileName" | "queryParams" | "totalRows" | "createdBy" | "quotaReservation"
       > & {
         preferences: NonNullable<schema.NewExportJobRow["preferences"]>;
       },
@@ -55,7 +64,13 @@ export function createExportJobLifecycle(db: Database, queue: ExportJobsQueueHan
     async beginAttempt(id: number): Promise<schema.ExportJobRow | undefined> {
       const [row] = await db
         .update(jobs)
-        .set({ status: EXPORT_JOB_STATUSES.PROCESSING, errorMessage: null, finishedAt: null })
+        .set({
+          status: EXPORT_JOB_STATUSES.PROCESSING,
+          errorMessage: null,
+          finishedAt: null,
+          // A manual retry of a terminal failure no longer owns the original reservation.
+          quotaReservation: sql`CASE WHEN ${jobs.status} = 'failed' THEN NULL ELSE ${jobs.quotaReservation} END`,
+        })
         .where(
           and(
             eq(jobs.id, id),

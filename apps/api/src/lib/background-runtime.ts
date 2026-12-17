@@ -139,7 +139,11 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   const configValues = createConfigValues(deps.db, deps.redis);
   const settings = createSettingsReader(configValues);
   const enableDemoModules = Boolean(deps.enableDemoModules);
+  const queueRegistry = createQueueRegistry();
+  const metering =
+    deps.meteringEnabled === false ? undefined : createMetering(deps.db, deps.redis, queueRegistry);
   const fileStorage = createFileStorageService({
+    metering,
     db: deps.db,
     storage: objectStorage,
     scanUploads: !!deps.fileScanner,
@@ -150,9 +154,6 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     redis: deps.redis,
     ...deps.sseLimits,
   });
-  const queueRegistry = createQueueRegistry();
-  const metering =
-    deps.meteringEnabled === false ? undefined : createMetering(deps.db, deps.redis, queueRegistry);
   const mailQueue = createMailQueue({ ...deps, queueRegistry, settings });
   const excel = deps.excel ?? productionExcel;
 
@@ -167,6 +168,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   });
 
   const exportsModule = createExportsModule({
+    metering,
     db: deps.db,
     redis: deps.redis,
     fileStorage,

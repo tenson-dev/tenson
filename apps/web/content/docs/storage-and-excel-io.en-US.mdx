@@ -5,6 +5,13 @@ icon: HardDrive
 status: new
 ---
 
+## Excel and File quotas
+
+With `METERING_ENABLED=true`, **System → Quotas and usage** shows daily usage by Department. A 60-second or 24-hour window counts operations, not rows or bytes. Exceeding it returns `429` with `Retry-After` in seconds. Exceeding a row or capacity limit returns `402`.
+
+- `export.rows`: Synchronous exports and Export Jobs share a monthly row budget. An Export Job reserves the estimated rows before dispatch. Completion records actual data rows without the header. Extra rows must fit before publication. Unused rows and reservations for failed jobs are returned.
+- `storage.bytes`: Confirmation charges the original uploader’s Department, including Files awaiting a scan. The `month` policy limits occupied bytes, which do not reset at month-end. Only confirmed removal from storage and transition to `cleaned` return capacity. Daily figures are net changes and may be negative. Unconfirmed uploads, server-generated workbooks and Files confirmed before metering was enabled are excluded.
+
 ## Private uploads and downloads
 
 AWS SDK v3 connects to a private bucket. Local Compose runs RustFS. Configure `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_FORCE_PATH_STYLE` for S3, OSS or R2. `sys_files` records `biz_type/YYYY/MM/DD/<uuid>.<ext>`, original name, MIME, size, status, `dept_id`, `created_by` and optional `expires_at`.

@@ -4,6 +4,7 @@ import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool, type QueueRegistry } from "../../lib/bullmq";
 import type { RealtimeEventHub } from "../events/hub";
+import type { Metering } from "../metering/policies";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import { createExportJobLifecycle } from "./lifecycle";
@@ -52,19 +53,21 @@ export function createExportsModule(deps: {
   readonly registry: ExportDefinitionRegistry;
   readonly settings: SettingsReader;
   readonly queueRegistry: QueueRegistry;
+  readonly metering?: Metering;
   readonly syncExportMaxRows?: number;
   readonly permissionCodes?: readonly PermissionCode[];
 }): ExportsModule {
   const queue = createExportJobsQueueHandle(deps.redis, {
     queueRegistry: deps.queueRegistry,
   });
-  const lifecycle = createExportJobLifecycle(deps.db, queue);
+  const lifecycle = createExportJobLifecycle(deps.db, queue, deps.metering);
   const service = createExportJobsService({
     db: deps.db,
     fileStorage: deps.fileStorage,
     lifecycle,
     registry: deps.registry,
     syncExportMaxRows: deps.syncExportMaxRows,
+    metering: deps.metering,
   });
   const workerPool = createManagedWorkerPool<ExportJobQueuePayload>();
 
@@ -84,6 +87,7 @@ export function createExportsModule(deps: {
           permissionCodes: deps.permissionCodes,
           settings: deps.settings,
           lifecycle,
+          metering: deps.metering,
           queueName: queue.queueName,
           prefix: queue.prefix,
           concurrency: options?.concurrency,

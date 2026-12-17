@@ -1,4 +1,6 @@
 export default {
+  exportQuota: "本次导出将超出本月行数配额，请减少导出行数或申请提高配额。",
+  storageQuota: "存储空间不足，请释放空间或申请提高配额后重新确认上传。",
   httpError: "{message}（HTTP {status}）",
   tryAgain: "{message}，请稍后重试",
   downloadStarted: "已开始下载「{fileName}」",

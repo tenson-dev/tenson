@@ -1,4 +1,8 @@
 export default {
+  exportQuota:
+    "今月のエクスポート行数の上限を超えます。行数を減らすか、上限の引き上げを申請してください。",
+  storageQuota:
+    "ストレージの空き容量が不足しています。容量を確保するか、上限の引き上げを申請してから、再度アップロードを確定してください。",
   httpError: "{message}（HTTP {status}）",
   tryAgain: "{message}。しばらく経ってから再試行してください。",
   downloadStarted: "「{fileName}」のダウンロードを開始しました",

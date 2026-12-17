@@ -5,7 +5,7 @@ import {
   FILE_STATUSES,
 } from "@workspace/shared";
 import { sql } from "drizzle-orm";
-import { bigint, check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
@@ -18,6 +18,7 @@ export const sysFiles = pgTable(
     originalName: text("original_name").notNull(),
     mimeType: text("mime_type").notNull(),
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    storageMetered: boolean("storage_metered").notNull().default(false),
     bizType: text("biz_type", { enum: FILE_BIZ_TYPE_VALUES })
       .notNull()
       .default(FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
@@ -35,6 +36,9 @@ export const sysFiles = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    index("sys_files_storage_metered_idx")
+      .on(table.deptId, table.createdBy, table.sizeBytes)
+      .where(sql`${table.storageMetered} AND ${table.status} <> 'cleaned'`),
     index("sys_files_status_expires_at_idx").on(table.status, table.expiresAt),
     index("sys_files_dept_id_idx").on(table.deptId),
     index("sys_files_created_by_idx").on(table.createdBy),

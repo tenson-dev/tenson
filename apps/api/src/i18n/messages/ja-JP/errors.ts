@@ -58,6 +58,11 @@ export default {
   routeNotFound: "要求されたエンドポイントが見つかりません。",
   conflict: "現在のデータの状態ではこの操作を実行できません。",
   quotaExceeded: "今月の上限に達しました。",
+  exportQuotaExceeded:
+    "今月のエクスポート行数の上限を超えます。行数を減らすか、上限の引き上げを申請してください。",
+  storageQuotaExceeded:
+    "ストレージの空き容量が不足しています。空き容量を増やすか、上限の引き上げを申請してから、再度アップロードを確定してください。",
+  quotaRetry: "リクエストが多すぎます。{retryAfter, plural, other {# 秒}}後に再試行してください。",
   duplicateQuota: "この対象、指標、期間には既に上限が設定されています。",
   rateLimited: "リクエストが多すぎます。しばらくしてから再試行してください。",
   internal: "処理中に予期しないエラーが発生しました。",

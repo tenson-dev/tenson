@@ -12,7 +12,13 @@ export interface Quota {
   id: number;
   period: (typeof QUOTA_PERIODS)[number];
   limit: number;
+  // Capacity persists until release. A locked durable balance can reconcile Redis before an adjustment.
+  capacity?: { used?: bigint };
 }
+
+type Amount = Pick<Usage, "quantity" | "costMicroUsd">;
+type Adjustment = Amount & { budgetAt?: number };
+type QuotaTarget = Omit<Quota, "limit"> & { limit?: number };
 
 export type QuotaDecision = { status: 200 | 402 } | { status: 429; retryAfter: number };
 
@@ -30,16 +36,22 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
 
   async function attempt(
     client: Redis,
-    quotas: readonly Quota[],
-    usage: Pick<Usage, "quantity" | "costMicroUsd">,
+    quotas: readonly QuotaTarget[],
+    usage: Adjustment,
+    release: boolean,
   ): Promise<QuotaDecision | null> {
     const now = Date.now();
-    const date = new Date(now);
+    const date = new Date(release ? (usage.budgetAt ?? now) : now);
     const nextMonth = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
-    const rules = quotas.map(({ id, period, limit }) => {
+    const rules = quotas.map(({ id, period, limit = 0, capacity }) => {
       const duration = period === "minute" ? 60_000 : period === "day" ? 86_400_000 : 0;
-      const key = duration ? `${id}:${period}` : `${id}:${period}:${nextMonth}`;
+      const key = duration
+        ? `${id}:${period}`
+        : capacity
+          ? `${id}:capacity`
+          : `${id}:${period}:${nextMonth}`;
       return {
+        capacity,
         duration,
         key,
         limit,
@@ -54,6 +66,7 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     const tx = client.multi();
     const reads = await Promise.all(
       rules.map(async (rule) => {
+        if (rule.capacity?.used !== undefined) return { ...rule, used: Number(rule.capacity.used) };
         const [state, expired] = await Promise.all([
           counters.get(rule.key),
           rule.duration ? client.zcount(rule.log, "-inf", now - rule.duration) : 0,
@@ -66,7 +79,7 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     // for denials, without committing any of the candidate debits.
     const stillCurrent = async () => (await client.multi().ping().exec()) !== null;
     let retryAfter = 0;
-    for (const { duration, log, points, period, used, limit } of reads) {
+    for (const { duration, log, points, period, used, limit, capacity } of reads) {
       if (!Number.isSafeInteger(used) || used < 0) {
         if (!(await stillCurrent())) return null;
         throw new Error("Invalid quota counter");
@@ -91,12 +104,16 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
           .pexpire(log, duration);
         tx.set(points, used + 1, "PX", duration);
       } else {
-        const debit = period === "monthCost" ? (usage.costMicroUsd ?? 0n) : usage.quantity;
-        const total = BigInt(used) + debit;
-        if (total > BigInt(limit)) {
+        // A late settlement must never credit a different UTC month.
+        if (release && !capacity && now >= nextMonth) continue;
+        const amount = period === "monthCost" ? (usage.costMicroUsd ?? 0n) : usage.quantity;
+        const total = BigInt(used) + (release ? -amount : amount);
+        if (!release && total > BigInt(limit)) {
           return (await stillCurrent()) ? { status: 402 } : null;
         }
-        tx.set(points, String(total), "PX", nextMonth - now);
+        const balance = String(total < 0n ? 0n : total);
+        if (capacity) tx.set(points, balance);
+        else tx.set(points, balance, "PX", nextMonth - now);
       }
     }
     if (retryAfter) {
@@ -108,37 +125,50 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     return { status: 200 };
   }
 
-  return {
-    async consume(
-      quotas: readonly Quota[],
-      usage: Pick<Usage, "quantity" | "costMicroUsd">,
-    ): Promise<QuotaDecision> {
-      if (!quotas.length) return { status: 200 };
-      if (usage.quantity < 0n || (usage.costMicroUsd ?? 0n) < 0n)
-        throw new RangeError("Negative quota debit");
-      // WATCH is connection-local. Never let a reconnect silently discard a watch.
-      const previous = pending;
-      const { promise, resolve } = Promise.withResolvers<void>();
-      pending = promise;
-      await previous;
-      try {
-        connection ??= redis.duplicate({
-          retryStrategy: () => null,
-          enableOfflineQueue: true,
-          maxRetriesPerRequest: 0,
-        });
-        for (let retry = 0; retry < 64; retry++) {
-          const result = await attempt(connection, quotas, usage);
-          if (result) return result;
-        }
-        throw new Error("Quota counters are busy");
-      } catch (error) {
-        connection?.disconnect();
-        connection = undefined;
-        throw error;
-      } finally {
-        resolve();
+  async function apply(
+    quotas: readonly QuotaTarget[],
+    usage: Adjustment,
+    release: boolean,
+  ): Promise<QuotaDecision> {
+    if (usage.quantity < 0n || (usage.costMicroUsd ?? 0n) < 0n)
+      throw new RangeError("Negative quota amount");
+    if (!quotas.length) return { status: 200 };
+    // WATCH is connection-local. Never let a reconnect silently discard a watch.
+    const previous = pending;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    pending = promise;
+    await previous;
+    try {
+      connection ??= redis.duplicate({
+        retryStrategy: () => null,
+        enableOfflineQueue: true,
+        maxRetriesPerRequest: 0,
+      });
+      for (let retry = 0; retry < 64; retry++) {
+        const result = await attempt(connection, quotas, usage, release);
+        if (result) return result;
       }
+      throw new Error("Quota counters are busy");
+    } catch (error) {
+      connection?.disconnect();
+      connection = undefined;
+      throw error;
+    } finally {
+      resolve();
+    }
+  }
+
+  return {
+    consume(quotas: readonly Quota[], usage: Amount) {
+      return apply(quotas, usage, false);
+    },
+    async release(quotas: readonly QuotaTarget[], usage: Adjustment) {
+      // A credit returns units, not an invocation in a sliding window.
+      await apply(
+        quotas.filter(({ period }) => period === "month" || period === "monthCost"),
+        usage,
+        true,
+      );
     },
     async close() {
       await pending;

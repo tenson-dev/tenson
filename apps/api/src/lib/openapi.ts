@@ -26,7 +26,7 @@ export type ApiErrorStatus = 400 | 401 | 402 | 403 | 404 | 409 | 413 | 429 | 503
 const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
   400: "Validation or domain rule error",
   401: "Unauthenticated",
-  402: "Monthly quota exhausted",
+  402: "Quota exhausted",
   403: "Forbidden",
   404: "Resource not found",
   409: "Conflict",

@@ -30,10 +30,12 @@ import {
   loadExcelDictTranslatorFromDb,
   XLSX_MIME_TYPE,
 } from "../excel";
+import { enforceQuota, type Metering } from "../metering/policies";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import type { ExportJobLifecycle } from "./lifecycle";
 import type { ExportJobQueuePayload } from "./queue";
+import { chargeAdditionalRows, exportQuotas, releaseRows } from "./quota";
 import { type ExportDefinitionRegistry, resolveExportPresentation } from "./registry";
 import { createExportReader } from "./rows";
 
@@ -48,6 +50,7 @@ export interface CreateExportJobsWorkerOptions {
   readonly permissionCodes?: readonly PermissionCode[];
   readonly settings: SettingsReader;
   readonly lifecycle: ExportJobLifecycle;
+  readonly metering?: Metering;
   readonly queueName?: string;
   readonly prefix?: string;
   readonly concurrency?: number;
@@ -59,7 +62,7 @@ const RECONCILE_INTERVAL_MS = 1000;
 export function createExportJobsWorker(
   options: CreateExportJobsWorkerOptions,
 ): ExportJobsWorkerHandle {
-  const { db, redis, fileStorage, eventHub, registry, settings, lifecycle } = options;
+  const { db, redis, fileStorage, eventHub, registry, settings, lifecycle, metering } = options;
   const queueName = options.queueName ?? QUEUE_NAMES.EXPORT_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
 
@@ -145,6 +148,7 @@ export function createExportJobsWorker(
         // inside the same transaction that publishes the file and completes the Export Job.
         void completion.catch(() => undefined);
         let finishedAt = new Date();
+        const { quotaReservation: reservation, totalRows: estimated } = row;
         try {
           await fileStorage.createManagedFileFromStream(
             {
@@ -167,6 +171,16 @@ export function createExportJobsWorker(
                 totalRows,
                 finishedAt,
               });
+              if (!metering) return;
+              if (!reservation) {
+                // Pre-migration jobs and manual retries have no debit to reconcile.
+                await enforceQuota(metering, await exportQuotas(tx, freshAuthz), {
+                  metricCode: "export.rows",
+                  quantity: BigInt(totalRows),
+                });
+              } else if (totalRows > estimated) {
+                await chargeAdditionalRows(tx, metering, reservation, totalRows - estimated);
+              }
             },
           );
         } catch (error) {
@@ -174,6 +188,20 @@ export function createExportJobsWorker(
           throw error;
         }
 
+        if (metering) {
+          const { totalRows } = await completion;
+          metering.record({
+            metricCode: "export.rows",
+            quantity: BigInt(totalRows),
+            userId: row.createdBy,
+            deptId: reservation?.deptId ?? freshAuthz.deptId,
+            idempotencyKey: `export:job:${exportJobId}`,
+            metadata: { exportJobId, bizType },
+          });
+          if (reservation && totalRows < estimated) {
+            await releaseRows(metering, reservation, estimated - totalRows);
+          }
+        }
         await eventHub.publishToUser(row.createdBy, {
           type: REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
           payload: {
@@ -184,6 +212,10 @@ export function createExportJobsWorker(
           },
         });
       } catch (error) {
+        if (error instanceof DomainError && (error.status === 402 || error.status === 429)) {
+          await lifecycle.fail(exportJobId, t(error.messageKey, error.messageParams));
+          return;
+        }
         if (error instanceof DomainError && error.messageKey === "errors.exportSelectionChanged") {
           // 选中范围已失效，只有重新选择才可以发起下一次导出。
           await lifecycle.fail(exportJobId, t(error.messageKey), {
