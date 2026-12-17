@@ -78,6 +78,17 @@ export function composeMiddleware(
   resume?: { deferredAnswers: FormAnswer[] },
 ) {
   const { messages } = persistence.stores;
+  // Restore the transcript before memory looks up the last User message on resume.
+  // Keep persistence's stream hooks after the content guards.
+  const { onConfig: restoreHistory, ...persistHistory } = withPersistence({
+    stores: {
+      ...persistence.stores,
+      messages: {
+        ...messages,
+        saveThread: (id, rows) => messages.saveThread(id, rows.map(redactMessage)),
+      },
+    },
+  });
   const names = new Set<string>();
   const skills =
     source &&
@@ -97,7 +108,8 @@ export function composeMiddleware(
     meter,
     ...(skills ? [skills] : []),
     ...optimize(profile),
-    ...(resume ? [] : [memory.middleware(auth)]),
+    { name: "restore-history", onConfig: restoreHistory },
+    memory.middleware(auth, { skipSave: !!resume }),
     registry.guard(auth, names),
     approval,
     formMiddleware(profile.forms ?? [], resume?.deferredAnswers),
@@ -117,15 +129,6 @@ export function composeMiddleware(
       rules: [{ fn: redactChatText }],
     }),
     cache,
-    // History comes from the model transcript, not the filtered delivery chunks.
-    withPersistence({
-      stores: {
-        ...persistence.stores,
-        messages: {
-          ...messages,
-          saveThread: (id, rows) => messages.saveThread(id, rows.map(redactMessage)),
-        },
-      },
-    }),
+    persistHistory,
   ];
 }

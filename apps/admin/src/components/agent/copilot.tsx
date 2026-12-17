@@ -14,6 +14,7 @@ import { useTranslations } from "use-intl";
 
 import { copilotClient } from "../../lib/agent-client";
 import { $api } from "../../lib/api";
+import { QueryErrorAlert } from "../query-error-alert";
 import { ExportCard } from "./export-card";
 import { Memories } from "./memories";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
@@ -142,9 +143,9 @@ export default function Copilot({ onClose }: { onClose: () => void }) {
       {threads.isPending ? (
         <output className="p-6">{t("loading")}</output>
       ) : threads.isError ? (
-        <p className="p-6" role="alert">
-          {t("failed")}
-        </p>
+        <div className="p-6">
+          <QueryErrorAlert message={t("failed")} onRetry={() => void threads.refetch()} />
+        </div>
       ) : (
         <Conversation latest={threads.data[0]?.id} />
       )}

@@ -17,7 +17,10 @@ const items = [
   { value: "one", label: "One" },
   { value: "all", label: "All" },
 ];
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 it("renders only edited fields in the approval diff and keeps controls named on the server", () => {
   const html = renderToStaticMarkup(

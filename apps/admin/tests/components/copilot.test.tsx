@@ -41,8 +41,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
-function show(enabled: boolean) {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+function mockCapability(enabled: boolean) {
   server.use(
     api.get("/api/auth-config", ({ response }) =>
       response(200).json({
@@ -51,6 +50,11 @@ function show(enabled: boolean) {
       }),
     ),
   );
+}
+
+function show(enabled: boolean) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mockCapability(enabled);
   render(menu());
 }
 
@@ -71,19 +75,41 @@ function menu() {
   );
 }
 
-it("does not offer or fetch chat when the capability is absent", async () => {
+it("does not offer or fetch chat while the capability is pending or absent", async () => {
   show(false);
   fireEvent.click(screen.getByRole("button"));
-  await waitFor(() =>
-    expect(
-      client
-        .getQueryCache()
-        .getAll()
-        .some((q) => q.state.status === "success"),
-    ).toBe(true),
-  );
+  expect(screen.getByRole("listbox").textContent).not.toContain(labels.open);
+  await client.refetchQueries();
+  expect(calls.some((r) => r.url.endsWith("/api/auth-config"))).toBe(true);
   expect(screen.getByRole("listbox").textContent).not.toContain(labels.open);
   expect(calls.some((r) => r.url.includes("/agents/"))).toBe(false);
+});
+
+it("removes the command without fetching chat when the capability is no longer advertised", async () => {
+  show(true);
+  fireEvent.click(screen.getByRole("button"));
+  await screen.findByText(labels.open);
+  mockCapability(false);
+  await client.invalidateQueries();
+  await waitFor(() => expect(screen.getByRole("listbox").textContent).not.toContain(labels.open));
+  expect(calls.some((r) => r.url.includes("/agents/"))).toBe(false);
+});
+
+it("retries a failed thread list without reopening the copilot", async () => {
+  openNewChat();
+  server.use(
+    api.untyped.get(
+      location.origin + "/api/agents/copilot/threads",
+      () => new Response(null, { status: 503 }),
+      { once: true },
+    ),
+  );
+  fireEvent.click(await screen.findByText(labels.open));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain(labels.failed);
+  fireEvent.click(within(alert).getByRole("button", { name: messages.shell.retry }));
+  expect(await screen.findByRole("textbox", { name: labels.message })).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("opens the command, hydrates the latest thread and renders streamed text as text", async () => {

@@ -20,6 +20,10 @@ export default {
   scaffoldLongTextMax: "Enter at most 2000 characters.",
   preferencesRequired: "Provide at least one preference.",
   invalidTimeZone: "Select a valid IANA time zone.",
+  quotaCostMetric: "Choose a metric that supports monthly cost limits.",
+  quotaScopeId:
+    "Use * for global quotas, a positive integer for a Department, or the specific User or Agent ID.",
+  reservedSkillSlug: "This identifier is reserved for a built-in skill.",
   updateRequired: "Provide at least one field to update.",
   noticeUpdateRequired: "Provide at least one field to update.",
   passwordRequired: "Enter a password.",
