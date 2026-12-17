@@ -28,6 +28,8 @@ services:
         condition: service_healthy
     ports: ["127.0.0.1:6006:6006"]
     environment:
+      # Local dev binds only to 127.0.0.1:6006; disable Phoenix non-loopback auth.
+      PHOENIX_ENABLE_AUTH: "false"
       PHOENIX_POSTGRES_HOST: postgres
       PHOENIX_POSTGRES_PORT: "5432"
       PHOENIX_POSTGRES_USER: ${POSTGRES_USER:-admin}
