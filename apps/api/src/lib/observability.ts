@@ -131,17 +131,6 @@ export const observabilityEnvFields = {
     emptyStringToUndefined,
     z.string().trim().min(1).default("tanstack-admin-api"),
   ),
-  PHOENIX_COLLECTOR_ENDPOINT: z.preprocess(
-    emptyStringToUndefined,
-    z.url({ protocol: /^https?$/ }).optional(),
-  ),
-  PHOENIX_API_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
-  LANGFUSE_PUBLIC_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
-  LANGFUSE_SECRET_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
-  LANGFUSE_BASE_URL: z.preprocess(
-    emptyStringToUndefined,
-    z.url({ protocol: /^https?$/ }).optional(),
-  ),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess(emptyStringToUndefined, z.url().optional()),
   OTEL_EXPORTER_OTLP_HEADERS: z.string().trim().optional().default(""),
   SLOW_SQL_THRESHOLD_MS: z.preprocess(
@@ -167,7 +156,27 @@ export const observabilityEnvFields = {
 
 const observabilityEnvSchema = z.object(observabilityEnvFields);
 
-export function agentObservers(env: z.output<typeof observabilityEnvSchema>): Observers {
+const collectorUrlSchema = z.preprocess(
+  emptyStringToUndefined,
+  z
+    .url({ protocol: /^https?$/ })
+    .refine((value) => {
+      const url = URL.parse(value);
+      return url && url.href === url.origin + url.pathname;
+    }, "Expected an HTTP(S) URL without credentials, query or fragment")
+    .optional(),
+);
+
+export const agentObserverEnvFields = {
+  PHOENIX_COLLECTOR_ENDPOINT: collectorUrlSchema,
+  PHOENIX_API_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  LANGFUSE_PUBLIC_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  LANGFUSE_SECRET_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  LANGFUSE_BASE_URL: collectorUrlSchema,
+};
+const agentObserverEnvSchema = z.object(agentObserverEnvFields);
+
+export function agentObservers(env: z.output<typeof agentObserverEnvSchema>): Observers {
   const observers: Observers = {};
   if (env.PHOENIX_COLLECTOR_ENDPOINT)
     observers.phoenix = {
@@ -758,37 +767,34 @@ export function closeApiSentry(timeoutMs = 2_000): Promise<boolean> {
  * OpenTelemetry instrumentation hook wraps `pg`, `ioredis`, and `node:http`.
  */
 export function bootstrapProcessObservability(
-  defaultServiceName: string,
+  role: "api" | "worker",
   rawEnv: NodeJS.ProcessEnv = process.env,
 ): void {
   loadWorkspaceEnvFile();
 
-  const parsed = observabilityEnvSchema.safeParse({
-    ...rawEnv,
-    OTEL_SERVICE_NAME: rawEnv.OTEL_SERVICE_NAME?.trim() || defaultServiceName,
-  });
+  const serviceName = rawEnv.OTEL_SERVICE_NAME?.trim() || `tanstack-admin-${role}`;
+  const parsed = observabilityEnvSchema.safeParse(rawEnv);
 
   if (!parsed.success) {
     // Defer hard validation errors to full `parseApiEnv`/`parseWorkerEnv` so all env issues
     // are reported together; keep logger minimally configured in the meantime.
     configureLogger({
       level: resolveDefaultLogLevel(rawEnv.LOG_LEVEL),
-      serviceName: rawEnv.OTEL_SERVICE_NAME?.trim() || defaultServiceName,
+      serviceName,
     });
     return;
   }
 
   const obsEnv = parsed.data;
-  configureLogger({
-    level: obsEnv.LOG_LEVEL,
-    serviceName: obsEnv.OTEL_SERVICE_NAME,
-  });
+  configureLogger({ level: obsEnv.LOG_LEVEL, serviceName });
 
+  const observerEnv =
+    role === "api" && z.stringbool().safeParse(rawEnv.AI_ENABLED).data
+      ? agentObserverEnvSchema.safeParse(rawEnv).data
+      : undefined;
   initTelemetry({
-    observers: z.stringbool().safeParse(rawEnv.AI_ENABLED).data
-      ? agentObservers(obsEnv)
-      : undefined,
-    serviceName: obsEnv.OTEL_SERVICE_NAME,
+    observers: observerEnv && agentObservers(observerEnv),
+    serviceName,
     otlpEndpoint: obsEnv.OTEL_EXPORTER_OTLP_ENDPOINT,
     otlpHeaders: obsEnv.OTEL_EXPORTER_OTLP_HEADERS,
     slowSqlThresholdMs: obsEnv.SLOW_SQL_THRESHOLD_MS,

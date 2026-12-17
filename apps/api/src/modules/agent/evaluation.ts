@@ -63,8 +63,8 @@ export function createEvaluations(
               backoff: { type: "exponential", delay: 1000 },
             },
       );
-    } catch {
-      logger.warn({ scope, kind: event.kind }, "Evaluation queue unavailable");
+    } catch (err) {
+      logger.warn({ scope, kind: event.kind, err }, "Evaluation queue unavailable");
       if (event.kind === "score") log(event.score);
       if (event.kind === "rule" && !event.scope)
         log({
@@ -151,8 +151,8 @@ export function createEvaluations(
           concurrency: 4,
         },
       );
-      worker.on("failed", (job) =>
-        logger.warn({ scope, jobId: job?.id, kind: job?.name }, "Evaluation failed"),
+      worker.on("failed", (job, err) =>
+        logger.warn({ scope, jobId: job?.id, kind: job?.name, err }, "Evaluation failed"),
       );
       handle = wrapManagedWorker(worker, { queueName, logTag: scope });
       return handle;

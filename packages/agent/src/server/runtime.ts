@@ -262,21 +262,21 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               subagents: agents.length
                 ? { agents, limits: { maxDepth: 1, maxCalls: 3 } }
                 : undefined,
-              middleware: composeMiddleware(
+              middleware: composeMiddleware({
                 locks,
-                metering.middleware,
+                meter: metering.middleware,
                 registry,
                 auth,
                 persistence,
-                approval.middleware,
+                approval: approval.middleware,
                 profile,
-                options.memory,
+                memory: options.memory,
                 cache,
                 evaluation,
-                openInferenceMiddleware(span, profile.id, evaluation.skills),
+                inference: openInferenceMiddleware(span, profile.id, evaluation.skills),
                 source,
-                batch,
-              ),
+                resume: batch,
+              }),
               stream: true,
             });
             reply.resolve(

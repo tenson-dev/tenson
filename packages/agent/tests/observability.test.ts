@@ -49,6 +49,25 @@ it("exports run, model, usage and loaded Skill attributes without conversation c
   await provider.shutdown();
 });
 
+it("rejects score delivery on a non-2xx collector response so the queue can retry", async () => {
+  const publish = createScoreBridge(
+    { phoenix: { url: "https://px.test" } },
+    vi.fn(),
+    async () => new Response(null, { status: 503 }),
+  );
+  await expect(
+    publish({
+      agentId: "copilot",
+      threadId: "thread",
+      runId: "run",
+      traceId: "a".repeat(32),
+      spanId: "b".repeat(16),
+      name: "runtime_guard_pass",
+      value: 1,
+    }),
+  ).rejects.toThrow(/503/);
+});
+
 it("correlates human annotations and scores with the exported span, or only logs locally", async () => {
   const sent: Request[] = [];
   const send: typeof fetch = async (url, init) => {

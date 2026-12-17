@@ -87,6 +87,61 @@ it("defers guard and sampled scores for chat but does not enqueue any work from 
   );
 });
 
+it.each(["aborted", "failed", "completed"])(
+  "reports guard checks but only scores a finished approval resume (%s)",
+  async (status) => {
+    const adapter = fakeText();
+    const abortController = new AbortController();
+    adapter.setResponses([
+      () => {
+        if (status === "aborted") abortController.abort();
+        return status === "failed" ? { error: "Provider unavailable" } : { text: "Done" };
+      },
+    ]);
+    const run = { threadId: "example", runId: "resume", agentId: "assistant" };
+    const events: Evaluation[] = [];
+    const evaluation = runtimeEvalMiddleware(
+      run,
+      auth,
+      {
+        sampleRate: 0,
+        enqueue: async (event) => {
+          events.push(event);
+        },
+      },
+      [{ interruptId: "review", decision: "approved" }],
+      (text) => text,
+    );
+    const stream = chat({
+      adapter,
+      abortController,
+      context: { skipEval: false },
+      threadId: run.threadId,
+      runId: run.runId,
+      messages: [{ role: "user", content: "Resume" }],
+      middleware: [evaluation.middleware],
+    });
+    const types = [];
+    for await (const chunk of stream) types.push(chunk.type);
+    expect(types.includes("RUN_ERROR")).toBe(status === "failed");
+    expect(abortController.signal.aborted).toBe(status === "aborted");
+    expect(events).toHaveLength(status === "completed" ? 2 : 1);
+    expect(events).toContainEqual({
+      kind: "rule",
+      run,
+      rule: { name: "runtime_guard_pass", violations: [] },
+    });
+    if (status === "completed") {
+      expect(events).toContainEqual({
+        kind: "rule",
+        run,
+        subjectId: "review",
+        rule: { name: "approval_outcome", decision: "approved" },
+      });
+    }
+  },
+);
+
 async function run(allowed: boolean) {
   const context = allowed ? auth : { ...auth, apiKeyId: "restricted", permissions: [] };
   const adapter = fakeText();

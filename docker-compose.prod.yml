@@ -126,6 +126,7 @@ services:
       timeout: 3s
       retries: 10
 
+  # Optional external or self-hosted Langfuse v6: set LANGFUSE_* on the API.
   phoenix:
     <<: *hardening
     image: arizephoenix/phoenix:version-23.0.0-nonroot
@@ -134,7 +135,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    tmpfs: [/tmp]
     mem_limit: 1g
     environment:
       PHOENIX_POSTGRES_HOST: postgres

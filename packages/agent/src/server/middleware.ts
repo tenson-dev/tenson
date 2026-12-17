@@ -65,21 +65,37 @@ function redactMessage(source: ModelMessage): ModelMessage {
   return message;
 }
 
-export function composeMiddleware(
-  locks: LockStore,
-  meter: ChatMiddleware,
-  registry: ToolRegistry,
-  auth: AgentAuthContext,
-  persistence: ChatPersistence,
-  approval: ChatMiddleware,
-  profile: AgentProfile,
-  memory: AgentMemory,
-  cache: ChatMiddleware,
-  evaluation: RuntimeEvaluation,
-  inference: ChatMiddleware,
-  source?: SkillSource,
-  resume?: { deferredAnswers: FormAnswer[] },
-) {
+interface MiddlewareOptions {
+  locks: LockStore;
+  meter: ChatMiddleware;
+  registry: ToolRegistry;
+  auth: AgentAuthContext;
+  persistence: ChatPersistence;
+  approval: ChatMiddleware;
+  profile: AgentProfile;
+  memory: AgentMemory;
+  cache: ChatMiddleware;
+  evaluation: RuntimeEvaluation;
+  inference: ChatMiddleware;
+  source?: SkillSource;
+  resume?: { deferredAnswers: FormAnswer[] };
+}
+
+export function composeMiddleware({
+  locks,
+  meter,
+  registry,
+  auth,
+  persistence,
+  approval,
+  profile,
+  memory,
+  cache,
+  evaluation,
+  inference,
+  source,
+  resume,
+}: MiddlewareOptions) {
   const { messages } = persistence.stores;
   // Restore the transcript before memory looks up the last User message on resume.
   // Keep persistence's stream hooks after the content guards.

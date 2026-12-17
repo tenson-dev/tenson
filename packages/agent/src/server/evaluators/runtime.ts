@@ -1,4 +1,4 @@
-import type { ChatMiddleware, ChatMiddlewareContext } from "@tanstack/ai";
+import type { ChatMiddleware, ChatMiddlewareContext, FinishInfo } from "@tanstack/ai";
 import type { AuthzSnapshot } from "@workspace/shared";
 
 import type { AgentRun, AgentScore } from "../observability/score-bridge";
@@ -39,7 +39,7 @@ export function runtimeEvalMiddleware(
   const users = new Set<string>();
   const tools = new Set<string>();
   const { userId, deptId, apiKeyId } = auth;
-  function finish(ctx: ChatMiddlewareContext<{ skipEval?: boolean }>, content?: string) {
+  function finish(ctx: ChatMiddlewareContext<{ skipEval?: boolean }>, info?: FinishInfo) {
     if (!sink || ctx.context.skipEval) return;
     const { deptName, deptPath, dataScopes, isSuperAdmin, roleCodes, roleIds, permissions } = auth;
     const scope =
@@ -68,6 +68,8 @@ export function runtimeEvalMiddleware(
         scope,
       }),
     );
+    // Failed or aborted resumes can return unexecuted claims to pending.
+    if (!info) return;
     for (const { interruptId, decision } of approvals)
       ctx.defer(
         sink.enqueue({
@@ -77,7 +79,8 @@ export function runtimeEvalMiddleware(
           rule: { name: "approval_outcome", decision },
         }),
       );
-    if (!content?.trim() || Math.random() >= sink.sampleRate) return;
+    const { content } = info;
+    if (!content.trim() || Math.random() >= sink.sampleRate) return;
     const prompt = ctx.messages.findLast((message) => message.role === "user")?.content;
     if (typeof prompt !== "string") return;
     ctx.defer(
@@ -101,7 +104,7 @@ export function runtimeEvalMiddleware(
       if (args && typeof args === "object" && "deptId" in args && typeof args.deptId === "number")
         departments.add(args.deptId);
     },
-    onFinish: (ctx, info) => finish(ctx, info.content),
+    onFinish: finish,
     onError: (ctx) => finish(ctx),
     onAbort: (ctx) => finish(ctx),
   };

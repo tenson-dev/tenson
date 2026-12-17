@@ -41,14 +41,16 @@ function FeedbackForm({
     <form.AppForm>
       <form.Form blocked={pending}>
         <fieldset disabled={pending} className="grid min-w-0 gap-3">
-          <form.AppField name="tags">
-            {(field) => (
-              <field.CheckboxGroup
-                label={t("issues")}
-                items={feedbackTags.map((value) => ({ value, label: t(value) }))}
-              />
-            )}
-          </form.AppField>
+          {target.rating === "down" && (
+            <form.AppField name="tags" listeners={{ onUnmount: () => form.resetField("tags") }}>
+              {(field) => (
+                <field.CheckboxGroup
+                  label={t("issues")}
+                  items={feedbackTags.map((value) => ({ value, label: t(value) }))}
+                />
+              )}
+            </form.AppField>
+          )}
           <form.AppField name="comment">
             {(field) => <field.Textarea label={t("comment")} maxLength={500} />}
           </form.AppField>

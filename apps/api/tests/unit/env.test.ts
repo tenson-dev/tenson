@@ -30,6 +30,36 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parseSeedEnv(input)).not.toHaveProperty("AI_API_KEY");
   });
 
+  it("keeps agent observer settings exclusive to the API", () => {
+    const observers = {
+      PHOENIX_COLLECTOR_ENDPOINT: "https://px.test/otel/v1/traces",
+      PHOENIX_API_KEY: "px-key",
+      LANGFUSE_PUBLIC_KEY: "public-key",
+      LANGFUSE_SECRET_KEY: "secret-key",
+      LANGFUSE_BASE_URL: "https://lf.test/base",
+    };
+    const input = { ...BASE_API_ENV, AI_ENABLED: "true", AI_API_KEY: "test-key", ...observers };
+    expect(parseApiEnv(input)).toMatchObject(observers);
+    const worker = parseWorkerEnv(input);
+    for (const field of Object.keys(observers)) expect(worker).not.toHaveProperty(field);
+  });
+
+  it.each(["PHOENIX_COLLECTOR_ENDPOINT", "LANGFUSE_BASE_URL"])(
+    "rejects credentials, queries and fragments in %s only for the API",
+    (field) => {
+      for (const url of [
+        "https://user@obs.test",
+        "https://:pass@obs.test",
+        "https://obs.test/path?key=1",
+        "https://obs.test/#fragment",
+      ]) {
+        const input = { ...BASE_API_ENV, [field]: url };
+        expect(() => parseApiEnv(input)).toThrow(field);
+        expect(parseWorkerEnv(input)).not.toHaveProperty(field);
+      }
+    },
+  );
+
   it("validates both blind index versions and redacts a malformed secondary secret", () => {
     const input = {
       ...BASE_API_ENV,

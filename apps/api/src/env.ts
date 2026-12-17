@@ -19,7 +19,11 @@ import { DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES, USER_PASSWORD_MAX_LENGTH } from "@w
 import { z } from "zod";
 
 import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
-import { loadWorkspaceEnvFile, observabilityEnvFields } from "./lib/observability";
+import {
+  agentObserverEnvFields,
+  loadWorkspaceEnvFile,
+  observabilityEnvFields,
+} from "./lib/observability";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { oidcProvidersSchema } from "./modules/sso/providers";
@@ -521,6 +525,7 @@ export const envSchema = z
   .object({
     ...baseEnvFields,
     ...observabilityEnvFields,
+    ...agentObserverEnvFields,
     ...apiHttpEnvFields,
     ...authCoreEnvFields,
     ...cryptoEnvFields,

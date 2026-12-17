@@ -185,12 +185,14 @@ it.each(["up", "down"] as const)(
     show(true);
     fireEvent.click(screen.getByRole("button"));
     fireEvent.click(await screen.findByText(labels.open));
-    fireEvent.click(await screen.findByRole("button", { name: labels.feedback[rating] }));
-    if (rating === "down") {
-      fireEvent.click(screen.getByRole("checkbox", { name: labels.feedback.incorrect }));
-      fireEvent.change(screen.getByRole("textbox", { name: labels.feedback.comment }), {
-        target: { value: "Wrong date" },
-      });
+    fireEvent.click(await screen.findByRole("button", { name: labels.feedback.down }));
+    fireEvent.click(screen.getByRole("checkbox", { name: labels.feedback.incorrect }));
+    fireEvent.change(screen.getByRole("textbox", { name: labels.feedback.comment }), {
+      target: { value: "About the date" },
+    });
+    if (rating === "up") {
+      fireEvent.click(screen.getByRole("button", { name: labels.feedback.up }));
+      expect(screen.queryByRole("checkbox", { name: labels.feedback.incorrect })).toBeNull();
     }
     fireEvent.click(screen.getByRole("button", { name: labels.feedback.submit }));
     expect(await screen.findByText(labels.feedback.sent)).toBeDefined();
@@ -199,7 +201,8 @@ it.each(["up", "down"] as const)(
         threadId: "mine",
         messageId: "reply",
         rating,
-        ...(rating === "down" && { tags: ["incorrect"], comment: "Wrong date" }),
+        comment: "About the date",
+        ...(rating === "down" && { tags: ["incorrect"] }),
       },
     ]);
   },
