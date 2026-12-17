@@ -88,8 +88,16 @@ jobs:
       - name: Build workspace artifacts and Fumadocs site
         run: pnpm build
 
+      # Turbo intentionally hides API credentials from builds. Exercise Vite directly with
+      # synthetic values without allowing real provider secrets through the build DAG.
       - name: Verify Admin production server, bundles and prerendered Web output
-        run: pnpm test:build --concurrency=1
+        env:
+          AI_API_KEY: ci-model-canary-do-not-ship-83564
+          PHOENIX_API_KEY: ci-phoenix-canary-do-not-ship-59162
+          LANGFUSE_SECRET_KEY: ci-langfuse-canary-do-not-ship-71652
+        run: |
+          pnpm --filter admin build
+          pnpm test:build --concurrency=1
 
       - name: Run workspace, repository and Testcontainers integration tests
         # Cold MDX and generator compilation share the runner with Testcontainers.
@@ -97,7 +105,10 @@ jobs:
 
   e2e:
     if: github.ref != 'refs/heads/develop'
-    name: Playwright Same-Origin E2E Regression
+    name: Playwright Same-Origin E2E Regression (AI ${{ matrix.ai }})
+    strategy:
+      matrix:
+        ai: ["false", "true"]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -125,6 +136,7 @@ jobs:
       SMTP_PORT: "1025"
       E2E_MAILPIT_URL: http://127.0.0.1:8025
       SYNC_EXPORT_MAX_ROWS: "1"
+      AI_ENABLED: ${{ matrix.ai }}
       E2E_BASE_URL: http://localhost:3000
       E2E_RUSTFS_REINIT: "1"
       E2E_FILE_CLEANUP: "1"
@@ -181,13 +193,17 @@ jobs:
           done
           curl -sf http://localhost:3000/readyz
 
-          pnpm test:e2e
+          if [ "$AI_ENABLED" = true ]; then
+            pnpm test:e2e e2e/agent.spec.ts
+          else
+            pnpm test:e2e
+          fi
 
       - name: Upload Playwright report & traces on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: playwright-e2e-artifacts
+          name: playwright-e2e-artifacts-${{ matrix.ai }}
           path: |
             playwright-report/
             test-results/
@@ -261,7 +277,13 @@ jobs:
           test "$API_UID" != "0"
           test "$ADMIN_UID" != "0"
           docker run --rm --entrypoint test tanstack-admin/api:ci -f /app/packages/db/dist/migrate-cli.js
-          docker run --rm --entrypoint test tanstack-admin/admin:ci -f /app/apps/admin/server.mjs
+          docker run --rm --entrypoint test tanstack-admin/api:ci -s /app/packages/agent/dist/skills/dept-audit-export/SKILL.md
+          docker run --rm --entrypoint test tanstack-admin/admin:ci -s /app/apps/admin/server.mjs
+          docker run --rm --entrypoint sh tanstack-admin/admin:ci -ec '
+            test -z "$(find apps/admin/dist/client -name "*.map")"
+            test -z "$(find node_modules -type d \( -name ioredis -o -name drizzle-orm -o -name ai-openai \))"
+            node --conditions=production --input-type=module -e "await import(\"./apps/admin/dist/server/server.js\")"
+          '
 
       - name: Scan API image for CRITICAL/HIGH CVEs (Trivy)
         id: trivy-api

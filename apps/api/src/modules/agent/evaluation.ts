@@ -47,7 +47,8 @@ export function createEvaluations(
   const adapter = config && agentAdapter(config);
   const meter = createAgentMeter({ db, metering });
   let handle: ManagedWorkerHandle<Evaluation> | undefined;
-  async function enqueue(event: Evaluation) {
+  let draining = false;
+  async function enqueue(event: Evaluation, jobId = crypto.randomUUID()) {
     try {
       // Retry delivery, not model generation: a collector outage must not spend more tokens.
       await queue.getQueue().add(
@@ -56,7 +57,7 @@ export function createEvaluations(
         event.kind === "judge"
           ? {}
           : {
-              jobId: crypto.randomUUID(),
+              jobId,
               attempts: 5,
               // Phoenix can only annotate a span after the OTLP batch has arrived.
               delay: config?.observers?.phoenix ? 1200 : 0,
@@ -122,9 +123,21 @@ export function createEvaluations(
     );
     if (result)
       await Promise.all(
-        (["relevance", "tool_selection"] as const).map((name) =>
-          enqueue({ kind: "score", score: { ...run, name, value: result[name] } }),
-        ),
+        (["relevance", "tool_selection"] as const).map(async (name) => {
+          const score = { ...run, name, value: result[name] };
+          const jobId = crypto.randomUUID();
+          // A closing Worker no longer picks up follow-ups. Deliver before it exits;
+          // on collector failure queue only the score, with the same delivery ID.
+          if (draining) {
+            try {
+              await publish(score, jobId);
+              return;
+            } catch (err) {
+              logger.warn({ scope, jobId, err }, "Deferring score delivery during shutdown");
+            }
+          }
+          await enqueue({ kind: "score", score }, jobId);
+        }),
       );
   }
   return {
@@ -158,6 +171,7 @@ export function createEvaluations(
       return handle;
     },
     async close() {
+      draining = true;
       await handle?.close();
       await queue.close();
     },

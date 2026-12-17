@@ -1,0 +1,69 @@
+import { EventEmitter, once } from "node:events";
+import type { IncomingMessage } from "node:http";
+
+import { fakeText, type FakeResponseStep } from "@workspace/agent/testing";
+import { userStatusForm } from "@workspace/shared";
+import { z } from "zod";
+
+// The default fake call counter restarts with the API, but approval IDs survive in PostgreSQL.
+const call = (name: string, input: unknown) => ({
+  toolCalls: [{ id: crypto.randomUUID(), name, input }],
+});
+const userStatusFormResponseSchema = z.tuple([
+  z.object({ form: z.literal(userStatusForm.id), response: userStatusForm.responseSchema }),
+]);
+const parse = (text: unknown): unknown => JSON.parse(z.string().parse(text));
+
+// Derive each step from this thread's transcript, not a global test/turn counter.
+export function createE2EAgent() {
+  const adapter = fakeText();
+  const replays = new EventEmitter();
+  const respond: FakeResponseStep = async ({ request }) => {
+    adapter.appendResponses([respond]);
+    const messages = request.messages;
+    const start = messages.findLastIndex((m) => m.role === "user");
+    const prompt = z.string().parse(messages[start]?.content);
+    const department = /导出 Excel，部门编号 (\d+)$/.exec(prompt);
+    if (department) {
+      const filters = { deptId: Number(department[1]) };
+      const results = messages.slice(start + 1).filter((m) => m.role === "tool");
+      if (!results.length) return call("load_skill", { name: "dept-audit-export" });
+      z.object({ skill: z.literal("dept-audit-export") }).parse(parse(results[0]!.content));
+      if (!request.tools?.some((tool) => tool.name === "countBannedUsers")) {
+        return call("__lazy__tool__discovery__", {
+          toolNames: ["countBannedUsers", "exportBannedUsers"],
+        });
+      }
+      if (results.length <= 2) return call("countBannedUsers", filters);
+      const { count } = z.object({ count: z.int() }).parse(parse(results[2]!.content));
+      if (results.length === 3) return call("exportBannedUsers", filters);
+      z.object({ accepted: z.literal(true) }).parse(parse(results[3]!.content));
+      // Hold the final answer until the browser reconnects. The export card must stream
+      // before completion; a buffered proxy or a missing replay cannot pass this test.
+      const signal = AbortSignal.any([request.request!.signal!, AbortSignal.timeout(30_000)]);
+      await once(replays, `replay:${request.runId}`, { signal });
+      return { text: `部门合规报告：已查到 ${count} 人` };
+    }
+    const username = /^处理异常用户 @(e2e_\w+)$/.exec(prompt)?.[1];
+    if (username) return call("requestUserStatus", { name: username });
+    const [{ response }] = userStatusFormResponseSchema.parse(parse(prompt));
+    const { users } = userStatusForm.payloadSchema.parse(parse(messages[start - 1]?.content));
+    // The validated form owns the selected id. Persisted tool text can mask digit runs in UUIDs.
+    if (users.length !== 1) throw new Error("Expected one exact User match");
+    return call("updateUserStatus", {
+      username: users[0]!.username,
+      ...response,
+      banReason: "E2E review",
+    });
+  };
+  adapter.setResponses([respond]);
+  return {
+    adapter,
+    observeReplay: (request: IncomingMessage) => {
+      if (request.method !== "GET") return;
+      const url = URL.parse(request.url!, "http://localhost");
+      const runId = url?.searchParams.get("runId");
+      if (url?.pathname === "/api/agents/copilot/chat" && runId) replays.emit(`replay:${runId}`);
+    },
+  };
+}

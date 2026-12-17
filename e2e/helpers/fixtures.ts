@@ -245,9 +245,17 @@ export class E2EAdminFixtures {
     await this.ensureAuthenticated();
     await this.sweepNamespaceLeftovers();
 
-    // 1. Delete test Users first to release Role and Department foreign keys.
+    // Archived Users retain their Department. Move fixtures out of temporary Departments first.
     for (const userId of this.trackedUserIds) {
-      const res = await this.apiContext.delete(`/api/users/${encodeURIComponent(userId)}`);
+      const path = `/api/users/${encodeURIComponent(userId)}`;
+      if (this.trackedDeptIds.length) {
+        const moved = await this.apiContext.patch(path, {
+          data: { deptId: await this.getRootDepartmentId() },
+        });
+        if (moved.status() === 404) continue;
+        await expect(moved).toBeOK();
+      }
+      const res = await this.apiContext.delete(path);
       if (!res.ok() && res.status() !== 404) {
         throw new Error(`Failed to cleanup test User ${userId}: HTTP ${res.status()}`);
       }
@@ -281,7 +289,7 @@ export class E2EAdminFixtures {
 export async function waitForTableReady(page: Page): Promise<void> {
   // SSR 先渲染骨架行，分页摘要只在列表加载完成且页码校正结束后显示。
   await page
-    .getByText(/^(?:显示第 \d+–\d+ 条，共 \d+ 条|共 0 条记录)$/)
+    .getByText(/^(?:显示第 [\d,]+–[\d,]+ 条，共 [\d,]+ 条|共 0 条记录)$/)
     .waitFor({ state: "visible" });
 }
 
@@ -290,6 +298,21 @@ export async function openMenu(trigger: Locator): Promise<void> {
   await expect(async () => {
     if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
     await expect(trigger).toHaveAttribute("aria-expanded", "true", { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+}
+
+export async function confirmDiscard(page: Page) {
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "放弃改动", exact: true })
+    .click();
+}
+
+export async function selectAccountSection(page: Page, name: string) {
+  const section = page.getByRole("navigation").getByRole("button", { name, exact: true });
+  await expect(async () => {
+    await section.click();
+    await expect(section).toHaveAttribute("aria-current", "page", { timeout: 500 });
   }).toPass({ timeout: 15_000 });
 }
 

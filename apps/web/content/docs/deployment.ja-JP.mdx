@@ -59,8 +59,8 @@ server {
 
 どちらのビルドも `node:24-alpine` と `turbo prune --docker` を使います。
 
-- `docker/api.Dockerfile` は `@workspace/shared`、`@workspace/db`、`apps/api` をビルドします。API は Node.js の Argon2id と PostgreSQL によるセッション検証を使います。イメージには本番依存、ビルド成果物、ソースマップ、SQL マイグレーションを含めます。UID `1001` で実行し、`/readyz` を公開します。
-- `docker/admin.Dockerfile` は `apps/admin` と `@workspace/shared`、`@workspace/api-client`、`@workspace/ui` から SSR とブラウザー用のファイルを生成し、非公開の `.map` を削除します。一般ユーザーで `apps/admin/server.mjs` を起動し、`/healthz` と `SIGTERM` による正常終了をサポートします。
+- `docker/api.Dockerfile` は `@workspace/shared`、`@workspace/db`、`@workspace/metering`、`@workspace/agent`、`apps/api` をビルドします。組み込み SOP は `packages/agent/dist/skills/` に配置し、テスト用アダプターはイメージに含めません。API は Node.js の Argon2id と PostgreSQL によるセッション検証を使います。イメージには本番依存、ビルド成果物、ソースマップ、SQL マイグレーションを含めます。UID `1001` で実行し、`/readyz` を公開します。
+- `docker/admin.Dockerfile` は `apps/admin` と `@workspace/shared`、`@workspace/api-client`、`@workspace/ui`、Agent のクライアント用エントリーポイントから SSR とブラウザー用のファイルを生成します。イメージには Agent のサーバー用依存関係とブラウザー用 `.map` を含めません。一般ユーザーで `apps/admin/server.mjs` を起動し、`/healthz` と `SIGTERM` による正常終了をサポートします。
 
 ### リリース前のマイグレーション
 
@@ -170,10 +170,10 @@ pnpm prod:up
 API が `SIGTERM` または `SIGINT` を受け取ると、次の順で終了処理を行います。Compose の設定は `stop_grace_period: 35s` です。
 
 1. `/readyz` を `503`、`status: "draining"` に切り替え、プロキシが転送を止めるまで `SHUTDOWN_DRAIN_DELAY_MS`（本番既定値 `2000ms`）待ちます。
-2. 接続の受付を終了し、`server.shutdown` を送信して SSE を閉じます。管理画面は自動的に再接続します。
-3. 実行中のエクスポートジョブと定期ジョブが結果を保存するまで待ちます。
+2. SSE の終了処理と同時に新しい HTTP 接続の受付を停止します。通知ストリームに `server.shutdown` を送り、このレプリカでの Agent の生成処理を中止し、POST の対話ストリームと GET の再開ストリームを閉じます。別のレプリカでの生成処理は続きます。
+3. 実行中のエクスポートジョブと定期ジョブが結果を保存するまで待ちます。最後の評価の使用量を記録できるように、Agent の監査と評価の処理を終えてから計測キューを閉じます。
 4. OpenTelemetry、Sentry、Pino のバッファを書き出します。
-5. Redis、PostgreSQL の順に接続を閉じ、コード `0` で終了します。`SHUTDOWN_TIMEOUT_MS` を超えると現在の段階を記録し、強制終了します。
+5. Redis と PostgreSQL の接続を閉じ、コード `0` で終了します。`SHUTDOWN_TIMEOUT_MS` を超えると現在の段階を記録し、強制終了します。
 
 同じシグナルを受けた Admin は `/healthz` と新しいページ要求に 503 を返し、処理中の SSR は完了まで続行します。設定したドレイン待機時間の後にリスナーを閉じます。`SHUTDOWN_GRACE_PERIOD` は `SHUTDOWN_TIMEOUT_MS` より長く設定します。
 

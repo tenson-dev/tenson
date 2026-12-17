@@ -22,6 +22,7 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 
 生产部署：
   Browser ─► Caddy 边缘网关 (TLS / Same-Origin)
+                ├── /api/agents/*/chat* ──► api:3001 (POST / GET SSE, flush_interval -1, read_timeout 300s)
                 ├── /api/events/stream* ──► api:3001 (flush_interval -1, SSE 无缓冲)
                 ├── /api/*, /doc, /reference ──► api:3001
                 └── 其余路径 ──────────────► admin:3000
@@ -34,6 +35,16 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 1. **后台工作台**通过同源代理和 `@workspace/api-client` 调用认证与业务 API。SSR 通过 HTTP 转发 **Session** Cookie，API 通过 PostgreSQL 校验与续期会话。SSR 会将续期 Cookie 返回给浏览器。
 2. **Hono OpenAPI 认证边界**显式注册登录、登出与找回密码路由。Hono 统一执行来源校验、限流和人机验证。`modules/sessions` 使用 Node.js 原生 Argon2id 校验密码，Redis 则承担 Authorization Snapshot、限流、幂等、队列和实时事件分发。
 3. **官网与文档站**独立构建，使用 `fumadocs-ui` 和 Tailwind CSS v4。文档中的 API 参考入口指向 `apps/api` 的 Scalar 页面。
+
+## 副驾驶与计量
+
+`AI_ENABLED=false` 时，快捷搜索隐藏副驾驶，API 不挂载对话路由。启用时，API 运行环境必须提供 `AI_API_KEY` 和 `AI_DEFAULT_MODEL`。模型与观测密钥不得写入 `VITE_*`。`METERING_ENABLED` 独立控制配额与用量，因此关闭副驾驶后仍可限制导出行数和存储容量。
+
+Admin 只用 `@workspace/agent/client` 和 `@workspace/agent/ui`。API 通过 `defineAgentTool` 声明权限和风险等级，查询复用当前 User 的 Data Scope。导出卡片关联 Export Job。变更 User 状态时，先通过表单确定目标，再由 User 审批；可按审批编号追溯 Audit Log。
+
+刷新页面后，`GET /api/agents/copilot/chat` 按 `threadId` 恢复历史，活跃流按 `runId` 和偏移量续传。收到 SIGTERM 后，`/readyz` 返回 503。等待 `SHUTDOWN_DRAIN_DELAY_MS` 后，API 关闭 SSE，再排空后台任务与队列，最后断开 Redis 和 PostgreSQL。`SHUTDOWN_TIMEOUT_MS` 包含摘流等待时间，容器宽限期应长于总超时。
+
+开发时在仓库根目录执行 `pnpm exec intent list` 和 `pnpm exec intent load @tanstack/ai#ai-core`。工具与计量接入见 `.agents/skills/agent-tool-metering/SKILL.md`。运行时 SOP 来自 `packages/agent/skills/` 或数据库，由 `AI_SKILLS_SOURCE` 选择 `code`、`db` 或 `both`。
 
 ## 全栈国际化与用户时区
 

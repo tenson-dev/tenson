@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import {
+  confirmDiscard,
   createRunNamespace,
   E2EAdminFixtures,
   signIn,
@@ -43,7 +44,8 @@ test("新增和编辑用户都能选择第 101 个角色，保存后重新打开
     const choice = dialog.getByRole("checkbox", { name: role.name, exact: true });
     await choice.click();
     await expect(choice).toBeChecked();
-    await page.keyboard.press("Escape");
+    await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    await confirmDiscard(page);
     await expect(dialog).toBeHidden();
     await edit.click();
     await choice.click();

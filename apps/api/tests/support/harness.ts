@@ -221,6 +221,7 @@ export interface ApiTestHarness {
   objectStorage: ObjectStorageClient;
   fileStorage: ReturnType<typeof createAppWithRuntime>["runtime"]["fileStorage"];
   startWorkers: ReturnType<typeof createAppWithRuntime>["runtime"]["startWorkers"];
+  drainConnections: ReturnType<typeof createAppWithRuntime>["drainConnections"];
   app: ReturnType<typeof createAppWithRuntime>["app"];
   seeded: SeedSystemResult | null;
   protect: ReturnType<typeof createAppWithRuntime>["runtime"]["protect"];
@@ -469,6 +470,7 @@ export async function createApiTestHarness(
       objectStorage: runtime.objectStorage,
       fileStorage: runtime.fileStorage,
       startWorkers: runtime.startWorkers,
+      drainConnections: appInstance.drainConnections,
       app,
       seeded,
       protect: runtime.protect,

@@ -13,6 +13,8 @@ import { createQueueRegistry } from "../../src/lib/bullmq";
 import { REDIS_KEY_PREFIXES } from "../../src/lib/redis-namespaces";
 import { createAgentAudit } from "../../src/modules/agent/audit";
 import { createAgentMeter } from "../../src/modules/agent/chat";
+import { createEvaluations } from "../../src/modules/agent/evaluation";
+import { agentTurn as input } from "../support/agent-turn";
 import { reportedTokenCounts } from "../support/agent-usage";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../support/harness";
 
@@ -26,17 +28,6 @@ const feedback = "/api/agents/copilot/feedback";
 let h: ApiTestHarness;
 let alice: TestSession;
 let bob: TestSession;
-function input(threadId: string, runId: string) {
-  return {
-    threadId,
-    runId,
-    context: [],
-    tools: [],
-    state: {},
-    forwardedProps: {},
-    messages: [{ id: `user-${runId}`, role: "user", content: "Hello" }],
-  };
-}
 
 beforeAll(async () => {
   h = await createApiTestHarness({
@@ -177,6 +168,50 @@ it("accepts feedback only on an owned assistant message and bridges it with the 
     );
 });
 
+it("delivers both scores from an in-flight judge before the last evaluation worker exits", async () => {
+  const app = await createApiTestHarness();
+  const queues = createQueueRegistry();
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const model = fakeText();
+  model.setResponses([
+    async () => {
+      started.resolve();
+      await finish.promise;
+      return { text: '{"relevance":true,"tool_selection":false}' };
+    },
+  ]);
+  const scores: AgentScore[] = [];
+  const evaluations = createEvaluations(app.db, app.redis, queues, undefined, {
+    adapter: model,
+    publishScore: async (score) => {
+      scores.push(score);
+    },
+  });
+  try {
+    await evaluations.startWorker()!.waitUntilReady();
+    const run = { agentId: "copilot", threadId: "drain", runId: "last-judge" };
+    await evaluations.enqueue({
+      kind: "judge",
+      run,
+      owner: { userId: crypto.randomUUID(), deptId: null },
+      input: { prompt: "Hello", answer: "Hi", tools: [] },
+    });
+    await started.promise;
+    const closed = evaluations.close();
+    finish.resolve();
+    await closed;
+    expect(scores).toHaveLength(2);
+    expect(scores).toContainEqual({ ...run, name: "relevance", value: 1 });
+    expect(scores).toContainEqual({ ...run, name: "tool_selection", value: 0 });
+  } finally {
+    finish.resolve();
+    await evaluations.close();
+    await queues.closeAll();
+    await app.dispose();
+  }
+});
+
 it("charges a sampled BullMQ judge once without another chat cycle", async () => {
   const model = fakeText();
   model.setResponses([{ text: "Hello" }, { text: '{"relevance":true,"tool_selection":true}' }]);
@@ -287,6 +322,42 @@ it("rejoins a detached run and serializes the next turn against its committed hi
     expect(previous[0]).toContain("First answer");
   } finally {
     release.resolve();
+  }
+});
+
+it("drains a backpressured replay without waiting for the browser to request another frame", async () => {
+  const model = fakeText();
+  model.setResponses([{ text: "complete" }]);
+  const replica = await createApiTestHarness({
+    seed: true,
+    agent: { adapter: model, sampleRate: 0 },
+  });
+  try {
+    const session = await replica.signIn("admin", "Admin123!");
+    const post = await session.json(path, "POST", input("slow-reader", "replay"));
+    expect(await post.text()).toContain("RUN_FINISHED");
+    const replay = await session.request(`${path}?runId=replay&offset=-1`);
+    expect(replay.status).toBe(200);
+    const reader = replay.body!.getReader();
+    try {
+      expect((await reader.read()).done).toBe(false);
+      let drained = false;
+      const closed = replica.drainConnections().then(() => {
+        drained = true;
+      });
+      await expect.poll(() => drained, { timeout: 3000 }).toBe(true);
+      await closed;
+      expect((await session.request(`${path}?runId=replay&offset=-1`)).status).toBe(503);
+      expect((await session.json(path, "POST", input("slow-reader", "late"))).status).toBe(503);
+      // Consume any already buffered frames; the server, not test cleanup, must produce EOF.
+      while (!(await reader.read()).done) {
+        /* drain */
+      }
+    } finally {
+      await reader.cancel();
+    }
+  } finally {
+    await replica.dispose();
   }
 });
 

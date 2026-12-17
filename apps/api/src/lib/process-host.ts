@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import type { AnyTextAdapter } from "@workspace/agent/server";
 import { getPermissionCodes } from "@workspace/shared";
 
 import { createAppWithRuntime } from "../app";
@@ -27,6 +28,7 @@ import { agentObservers, configureLogger, logger, shutdownObservability } from "
 export interface StartApiProcessOptions {
   readonly rawEnv?: NodeJS.ProcessEnv;
   readonly rateLimit?: ApiRateLimitConfig;
+  readonly agentAdapter?: AnyTextAdapter;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly enableEmbeddedWorkers?: boolean;
   readonly enableExports?: boolean;
@@ -57,7 +59,7 @@ export interface RunningWorkerProcess {
 /**
  * Boots the full standalone Hono API process (env, structured logger, PostgreSQL/Redis stores,
  * native Session authentication, S3 object storage, BullMQ Export/Scheduled workers, HTTP listener) and wires the
- * canonical ordered graceful shutdown sequence (`503 draining` -> SSE drain -> HTTP close ->
+ * canonical ordered graceful shutdown sequence (`503 draining` -> SSE drain + HTTP close ->
  * worker drain -> Pub/Sub & storage close -> observability flush -> DB/Redis close -> watchdog).
  */
 export async function startApiProcess(
@@ -79,7 +81,7 @@ export async function startApiProcess(
 
   const objectStorage = createS3ObjectStorageClient(env.storage);
 
-  const { app, runtime, markDraining, close } = createAppWithRuntime({
+  const { app, runtime, markDraining, drainConnections, close } = createAppWithRuntime({
     pool: stores.pool,
     db: stores.db,
     redis: stores.redis,
@@ -90,9 +92,13 @@ export async function startApiProcess(
     meteringEnabled: env.METERING_ENABLED,
     agent: env.AI_ENABLED
       ? {
-          baseURL: env.AI_PROVIDER_BASE_URL,
-          apiKey: env.AI_API_KEY,
-          model: env.AI_DEFAULT_MODEL,
+          ...(options.agentAdapter
+            ? { adapter: options.agentAdapter }
+            : {
+                baseURL: env.AI_PROVIDER_BASE_URL,
+                apiKey: env.AI_API_KEY,
+                model: env.AI_DEFAULT_MODEL,
+              }),
           skills: env.AI_SKILLS_SOURCE,
           sampleRate: env.AI_EVAL_SAMPLE_RATE,
           observers: agentObservers(env),
@@ -173,7 +179,7 @@ export async function startApiProcess(
     server,
     // Notify & drain active SSE HTTP streams so `server.close()` completes without closing Redis Pub/Sub early;
     // in-flight Export Jobs can still publish final `export.completed` events before `close()` runs.
-    drainConnections: () => runtime.eventHub.drainStreams(),
+    drainConnections,
     closeRuntime: async () => {
       try {
         await close();

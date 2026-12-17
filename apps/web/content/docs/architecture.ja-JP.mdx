@@ -19,6 +19,7 @@ Dev
 
 Production
   Browser → Caddy (TLS)
+             ├─ /api/agents/*/chat* → api:3001 (POST / GET SSE, flush_interval -1, read_timeout 300s)
              ├─ /api/events/stream* → api:3001 (flush_interval -1)
              ├─ /api/*, /doc, /reference → api:3001
              └─ * → admin:3000
@@ -30,6 +31,16 @@ Production
 1. 管理画面は `@workspace/api-client` を使います。SSR は Cookie を API に転送し、更新後の Cookie をブラウザーに返します。セッションの検証は PostgreSQL で行います。
 2. Hono がログイン、ログアウト、パスワード再設定の経路を登録し、オリジン、レート制限、CAPTCHA を検証します。`modules/sessions` は Node.js 標準の Argon2id を使います。Redis は認可スナップショット、レート制限、冪等性、キュー、イベントを担当します。
 3. 公開サイトは `fumadocs-ui` と Tailwind CSS v4 で単独ビルドします。API リファレンスから `apps/api` の Scalar に移動できます。
+
+## Copilot と使用量の計測
+
+`AI_ENABLED=false` の場合、コマンドパレットに Copilot は表示されず、API にチャット用のルートは登録されません。有効にするには API の実行環境に `AI_API_KEY` と `AI_DEFAULT_MODEL` を設定します。モデルや監視サービスの認証情報を `VITE_*` に設定しないでください。`METERING_ENABLED` は独立しているため、Copilot を無効にしてもエクスポート行数やストレージ容量を制限できます。
+
+Admin が使うのは `@workspace/agent/client` と `@workspace/agent/ui` だけです。API は `defineAgentTool` で権限とリスクレベルを定義し、現在のユーザーのデータ範囲（Data Scope）内で検索します。エクスポートカードは Export Job に対応します。ユーザーの状態を変更するときは、フォームで対象を選んでから変更を承認します。承認番号から監査ログ（Audit Log）を確認できます。
+
+再読み込み時に `GET /api/agents/copilot/chat` が `threadId` で履歴を復元し、`runId` とオフセットで配信を再開します。SIGTERM を受けると `/readyz` は 503 を返します。API は `SHUTDOWN_DRAIN_DELAY_MS` だけ待ってから SSE を閉じ、ワーカーとキューの処理を終えて Redis と PostgreSQL を切断します。待機時間は `SHUTDOWN_TIMEOUT_MS` に含まれます。コンテナの停止猶予期間はこの上限より長く設定してください。
+
+開発時はリポジトリのルートで `pnpm exec intent list` と `pnpm exec intent load @tanstack/ai#ai-core` を実行します。ツールと計測の実装は `.agents/skills/agent-tool-metering/SKILL.md` を参照してください。実行時の SOP は `AI_SKILLS_SOURCE` で `packages/agent/skills/`（`code`）、データベース（`db`）、両方（`both`）から選べます。
 
 ## 言語とタイムゾーン
 

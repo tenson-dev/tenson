@@ -200,6 +200,8 @@ test.describe.serial("Core E2E Regression Suite", () => {
         "system:user:update",
         "system:user:delete",
         "system:user:reset-password",
+        "system:user:reset-mfa",
+        "system:user:manage-api-keys",
         "system:user:impersonate",
         "system:user:view-phone",
         "system:user:export",

@@ -65,8 +65,8 @@ server {
 
 API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --docker` 裁剪依赖：
 
-- **`docker/api.Dockerfile`** 裁剪并构建 `@workspace/shared`、`@workspace/db` 与 `apps/api`。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/readyz` 探针。
-- **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@workspace/shared`、`@workspace/api-client` 与 `@workspace/ui`，构建 SSR 和客户端静态产物并剥离隐藏的 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
+- **`docker/api.Dockerfile`** 裁剪并构建 `@workspace/shared`、`@workspace/db`、`@workspace/metering`、`@workspace/agent` 与 `apps/api`。内置 SOP 随镜像发布到 `packages/agent/dist/skills/`，测试适配器不进入运行时镜像。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/readyz` 探针。
+- **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@workspace/shared`、`@workspace/api-client`、`@workspace/ui` 与 Agent 客户端入口，构建 SSR 和客户端静态产物。运行时镜像不含 Agent 服务端依赖和客户端 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
 
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
 
@@ -171,10 +171,10 @@ pnpm prod:up
 滚动发版向 `apps/api` 容器发送 `SIGTERM` / `SIGINT` 时，生命周期管理器按严格顺序排空资源（Compose 已配置 `stop_grace_period: 35s`）：
 
 1. 将 `/readyz` 切换为 `503` 及 `status: "draining"`，等待 `SHUTDOWN_DRAIN_DELAY_MS`（生产默认 `2000ms`）供边缘反代摘除流量。
-2. 停止接收新 HTTP 连接，向所有活跃 SSE 流广播 `server.shutdown` 事件并关闭流（管理端识别后静默重连，不误弹强退提示）。
-3. 等待正在执行的 BullMQ **Export Job** 与 **Scheduled Job** 完整执行并持久化结果日志。
+2. 开始排空 SSE 并停止接收新 HTTP 连接。API 向实时通知流发送 `server.shutdown`，中止本机 Agent 生成并关闭 POST 对话流和 GET 续传流。关闭续传流不会取消其他副本上的生成任务。
+3. 等待正在执行的 BullMQ **Export Job** 与 **Scheduled Job** 持久化结果。排空 Agent 审计和评测任务后再关闭计量队列，确保最后一次评测仍可入账。
 4. 刷新 OpenTelemetry、Sentry 与 Pino 缓冲。
-5. 依次关闭 Redis 与 PostgreSQL 连接池，最终以退出码 `0` 退出（超 `SHUTDOWN_TIMEOUT_MS` 触发全局保底看门狗输出阶段诊断并强制退出）。
+5. 关闭 Redis 与 PostgreSQL 连接池，最终以退出码 `0` 退出（超 `SHUTDOWN_TIMEOUT_MS` 触发全局保底看门狗输出阶段诊断并强制退出）。
 
 Admin 收到同样的信号后，`/healthz` 和新进来的页面请求先返回 503，已开始的 SSR 请求继续完成。延迟结束后关闭 HTTP 监听。部署中应让 `SHUTDOWN_GRACE_PERIOD` 大于 `SHUTDOWN_TIMEOUT_MS`。
 
