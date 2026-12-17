@@ -23,7 +23,7 @@ RUN pnpm --filter @workspace/shared build \
   && pnpm --filter @workspace/db build \
   && pnpm --filter @workspace/metering build \
   && pnpm --filter @workspace/agent build \
-  && test -s packages/agent/dist/skills/dept-audit-export/SKILL.md \
+  && rm -r packages/agent/dist/testing \
   && pnpm --filter api build \
   && if [ -n "$SENTRY_RELEASE" ]; then pnpm exec sentry-cli sourcemaps inject apps/api/dist; fi
 
@@ -65,6 +65,9 @@ COPY --from=builder --chown=appuser:nodejs /app/apps/api/package.json ./apps/api
 COPY --from=builder --chown=appuser:nodejs /app/apps/api/dist ./apps/api/dist
 
 USER appuser
+RUN test -s packages/agent/dist/skills/dept-audit-export/SKILL.md \
+  && cd apps/api \
+  && node --conditions=production --input-type=module -e 'await import("@workspace/agent/server"); await import("@workspace/metering")'
 EXPOSE 3001
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \

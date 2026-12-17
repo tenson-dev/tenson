@@ -82,9 +82,17 @@ flowchart LR
 | `packages/db`         | —      | Drizzle ORM Schema、迁移、PostgreSQL `ltree`/`jsonb`、AES-256-GCM 加解密与 Data Scope   |
 | `packages/api-client` | —      | 基于 OpenAPI 3.1 静态生成的强类型 `openapi-fetch` + React Query SDK                     |
 | `packages/ui`         | —      | `apps/admin` 专用的 shadcn/ui 与 Tiptap 3 共享组件库                                    |
+| `packages/metering`   | —      | 服务端配额守卫与用量事件契约                                                            |
+| `packages/agent`      | —      | Agent 服务端运行时、客户端与 UI 入口、内置 SOP                                          |
 | `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                   |
 | `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0017）                                                 |
 | `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                      |
+
+## 副驾驶与计量
+
+默认 `AI_ENABLED=false`，不挂载对话接口，快捷搜索中也没有副驾驶入口。`METERING_ENABLED=true` 独立控制导出、存储等用量计量。启用副驾驶时，在 API 运行环境中设置 `AI_ENABLED=true`、`AI_API_KEY`、`AI_PROVIDER_BASE_URL` 和 `AI_DEFAULT_MODEL`。不要将密钥传给 Admin 或加上 `VITE_` 前缀。
+
+从仓库根目录运行 `pnpm exec intent list`，再用 `pnpm exec intent load @tanstack/ai#ai-core` 读取当前版本的官方指南。新增工具或接入配额时参阅[开发期框架指南](./.agents/skills/agent-tool-metering/SKILL.md)。业务 SOP 位于 `packages/agent/skills/`，随 API 镜像发布。
 
 ## 快速开始
 
@@ -172,6 +180,8 @@ pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
 | `pnpm test:scaffold-e2e` | 实际生成业务模块并复核编译、词条、测试和架构约束         | 单独运行。生成期间会临时改写当前工作树，结束后恢复                                  |
 
 各工作区的 Vitest 用例放在与 `src` 同级的 `tests`，按业务归档。跨工作区约束在根目录 `tests/architecture`，浏览器流程在 `e2e`。例如，表格渲染归 `packages/ui/tests/blocks/data-table`，按 **User** 保存视图归 `apps/admin/tests/lib`，刷新恢复归 `e2e/table-view-preferences.spec.ts`。
+
+验证副驾驶时，在两个终端分别运行 `AI_ENABLED=true pnpm --filter api dev:e2e` 和 `AI_ENABLED=true pnpm test:e2e e2e/agent.spec.ts`，同时保持 Admin 开发服务运行。测试 API 使用 `fakeText()`，无需模型密钥。验证默认回归时，先以 `AI_ENABLED=false` 重启测试 API，再运行 `AI_ENABLED=false pnpm test:e2e`。
 
 运行浏览器测试前，用 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 分别启动两个服务。环境变量和服务准备步骤见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
 

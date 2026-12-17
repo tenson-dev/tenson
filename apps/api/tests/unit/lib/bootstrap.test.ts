@@ -87,26 +87,25 @@ describe("Backend process host & static OpenAPI assembly", () => {
     }
   });
 
-  it("drains long-lived SSE connections after starting server.close so active streams never deadlock shutdown", async () => {
+  it("stops HTTP admission while SSE drains and waits for both before closing the runtime", async () => {
     const events: string[] = [];
     const emitter = new EventEmitter();
-    let releaseServerClose: (() => void) | null = null;
 
     const handle = installGracefulShutdown({
       signalTarget: emitter as unknown as Pick<NodeJS.Process, "on" | "off">,
       server: {
         close(cb) {
           events.push("server.close:start");
-          // Simulates Node http.Server waiting until open SSE responses end
-          releaseServerClose = () => {
+          setImmediate(() => {
             events.push("server.close:done");
             cb?.();
-          };
+          });
         },
       },
       async drainConnections() {
-        events.push("drainConnections");
-        releaseServerClose?.();
+        events.push("drain:start");
+        await Promise.resolve();
+        events.push("drain:done");
       },
       async closeRuntime() {
         events.push("runtime.close");
@@ -122,8 +121,9 @@ describe("Backend process host & static OpenAPI assembly", () => {
     try {
       await handle.shutdown();
       expect(events).toEqual([
+        "drain:start",
         "server.close:start",
-        "drainConnections",
+        "drain:done",
         "server.close:done",
         "runtime.close",
         "stores.close",

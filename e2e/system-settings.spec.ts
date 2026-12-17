@@ -7,12 +7,14 @@ import {
 } from "@playwright/test";
 
 import {
+  confirmDiscard,
   createRunNamespace,
   E2E_CONFIG,
   E2E_ZH_CN,
   E2EAdminFixtures,
   loginViaUI,
   openMenu,
+  selectAccountSection,
   selectTab,
 } from "./helpers/fixtures";
 
@@ -68,8 +70,8 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
 
   for (const [tab, count] of [
     ["基础设置", 3],
-    ["安全策略", 6],
-    ["数据留存", 4],
+    ["安全策略", 8],
+    ["数据留存", 6],
   ] as const) {
     await selectTab(page.getByRole("tab", { name: tab, exact: true }));
     await expect(page.getByRole("tabpanel").getByText("默认", { exact: true })).toHaveCount(count);
@@ -226,7 +228,7 @@ test("更新密码最小长度后表单使用新阈值，既有密码仍可登�
     const userPage = await userContext.newPage();
     await loginViaUI(userPage, credentials);
     await userPage.goto("/account");
-    await selectTab(userPage.getByRole("tab", { name: "修改密码", exact: true }));
+    await selectAccountSection(userPage, "账户安全");
     await expect(userPage.getByText("至少 24 个字符，包含字母和数字。")).toBeVisible();
     const tooShort = "A1" + "x".repeat(minimum - 3);
     await userPage.getByLabel(/^当前密码/u).fill(credentials.password);
@@ -404,9 +406,12 @@ test("参数管理标注受管键并阻止越界、改名占用和删除", async
       await edit.getByRole("button", { name: "保存", exact: true }).click();
       expect((await saved).status()).toBe(400);
       await expect(page.getByText("设置值不符合键 " + managedKey + " 的要求")).toBeVisible();
-      page.once("dialog", (dialog) => dialog.accept());
-      await page.keyboard.press("Escape");
-      await expect(edit).toBeHidden();
+      const discardEdit = async () => {
+        await page.keyboard.press("Escape");
+        await confirmDiscard(page);
+        await expect(edit).toBeHidden();
+      };
+      await discardEdit();
 
       const customRow = page.getByRole("row").filter({ hasText: customKey });
       await customRow.getByRole("button", { name: "编辑", exact: true }).click();
@@ -419,9 +424,7 @@ test("参数管理标注受管键并阻止越界、改名占用和删除", async
       await edit.getByRole("button", { name: "保存", exact: true }).click();
       expect((await renamed).status()).toBe(409);
       await expect(page.getByText("系统参数键「sys.i18n.defaultLocale」已存在")).toBeVisible();
-      page.once("dialog", (dialog) => dialog.accept());
-      await page.keyboard.press("Escape");
-      await expect(edit).toBeHidden();
+      await discardEdit();
 
       await openMenu(managedRow.getByRole("button", { name: "行操作", exact: true }));
       await expect(page.getByRole("menuitem", { name: "删除", exact: true })).toBeDisabled();

@@ -155,8 +155,7 @@ export interface GracefulShutdownOptions {
   /** Optional HTTP server stopped before draining runtime so no new requests enter. */
   server?: CloseableHttpServer;
   /**
-   * Optional hook invoked immediately after `server.close()` starts (before awaiting it) to notify
-   * and close long-lived streaming connections such as SSE so `server.close()` cannot deadlock.
+   * Stop admitting and drain long-lived streams before `server.close()` waits for responses.
    */
   drainConnections?: () => Promise<void>;
   /** Drain runtime resources (BullMQ Export/Scheduled workers, SSE hub, object storage). */
@@ -207,9 +206,9 @@ function closeHttpServer(server: CloseableHttpServer, timeoutMs: number): Promis
 /**
  * Installs idempotent SIGTERM/SIGINT graceful shutdown handlers enforcing canonical teardown order:
  * 1. Mark health probe `draining` (503) and wait optional `drainDelayMs`
- * 2. Stop accepting new HTTP connections (`server.close`)
- * 3. Notify & close long-lived streaming connections (`drainConnections`, e.g. SSE `server.shutdown`)
- * 4. Await in-flight HTTP responses to complete
+ * 2. Begin draining long-lived streams (`drainConnections`, e.g. SSE `server.shutdown`)
+ * 3. Immediately stop accepting new HTTP connections (`server.close`)
+ * 4. Await both stream cleanup and in-flight HTTP responses
  * 5. Drain runtime handles (BullMQ Export/Scheduled workers, eventHub Pub/Sub, object storage)
  * 6. Flush telemetry buffers (OpenTelemetry, Sentry, structured logs)
  * 7. Quit Redis & end PostgreSQL pool
@@ -311,27 +310,23 @@ export function installGracefulShutdown(options: GracefulShutdownOptions): {
             await delay(preCloseDelayMs, undefined, { ref: false });
           }
 
-          const serverClosed = options.server
-            ? closeHttpServer(
-                options.server,
-                options.serverCloseTimeoutMs ?? DEFAULT_SERVER_CLOSE_TIMEOUT_MS,
-              )
-            : null;
-
-          if (options.drainConnections) {
-            currentStage = "drain_connections";
-            await options.drainConnections().catch((error) => {
-              logger.error(
-                { scope: prefix, err: error },
-                `${prefix} error draining active connections`,
-              );
-            });
-          }
-
-          if (serverClosed) {
-            currentStage = "close_http_server";
-            await serverClosed;
-          }
+          currentStage = "drain_connections";
+          const streams = options.drainConnections?.().catch((error) => {
+            logger.error(
+              { scope: prefix, err: error },
+              `${prefix} error draining active connections`,
+            );
+          });
+          // Stop admission immediately; a slow provider must not extend the HTTP admission window.
+          const http =
+            options.server &&
+            closeHttpServer(
+              options.server,
+              options.serverCloseTimeoutMs ?? DEFAULT_SERVER_CLOSE_TIMEOUT_MS,
+            );
+          await streams;
+          currentStage = "close_http_server";
+          await http;
 
           currentStage = "close_runtime";
           await options.closeRuntime().catch((error) => {

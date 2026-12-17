@@ -1,15 +1,25 @@
+import { Server } from "node:http";
+
 import { bootstrapProcessObservability } from "../../src/lib/observability";
 
+// Never send browser fixtures to a real provider, even with a developer's .env present.
+const enabled = process.env.AI_ENABLED === "true";
+process.env.AI_ENABLED = String(enabled);
+process.env.AI_API_KEY = "e2e-only";
+process.env.AI_EVAL_SAMPLE_RATE = "0";
 bootstrapProcessObservability("api");
 const { startApiProcess } = await import("../../src/lib/process-host");
 
 // Browser contexts share a loopback address and the same admin. Notice pagination
 // fixtures and their event-driven refreshes exceed both write and read limits.
 // API integration tests cover rate limiting with their own thresholds.
-await startApiProcess({
+const agent = enabled ? (await import("./e2e-agent")).createE2EAgent() : undefined;
+const { server } = await startApiProcess({
+  agentAdapter: agent?.adapter,
   rateLimit: {
     login: { windowMs: 60_000, max: 60 },
     general: { windowMs: 60_000, max: 600 },
     mutation: { windowMs: 60_000, max: 180 },
   },
 });
+if (agent && server instanceof Server) server.on("request", agent.observeReplay);

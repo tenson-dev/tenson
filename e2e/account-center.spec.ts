@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import {
   createRunNamespace,
+  selectAccountSection,
   E2E_CONFIG,
   E2E_ZH_CN,
   E2EAdminFixtures,
@@ -94,7 +95,7 @@ test.describe("个人中心与账号安全", () => {
       await signInWithRealtime(remote, username, password);
       await loginViaUI(page, { username, password });
       await openAccountCenter(page);
-      await page.getByRole("tab", { name: "修改密码" }).click();
+      await selectAccountSection(page, "账户安全");
       const exitOtherDevices = page.getByRole("switch", { name: "同时退出其他设备" });
       await expect(exitOtherDevices).toBeChecked();
       await exitOtherDevices.press("Space");
@@ -112,7 +113,7 @@ test.describe("个人中心与账号安全", () => {
       await expect(page.getByRole("heading", { name: "个人中心" })).toBeVisible();
 
       await signInWithRealtime(remote, username, "Rotated123!");
-      await page.getByRole("tab", { name: "登录设备" }).click();
+      await selectAccountSection(page, "登录设备");
       const current = page.getByRole("list", { name: "活跃设备" }).getByRole("listitem").first();
       await expect(current).toContainText("当前设备");
       await expect(current.getByRole("button", { name: /退出设备/u })).toHaveCount(0);
@@ -207,16 +208,11 @@ test.describe("个人中心与账号安全", () => {
     await expect(page.getByRole("textbox", { name: "手机号", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "保存资料" })).toBeDisabled();
 
-    const passwordTab = page.getByRole("tab", { name: "修改密码" });
-    // The URL visit exposes the server-rendered tabs before their handlers are attached.
-    await expect(async () => {
-      await passwordTab.click();
-      await expect(passwordTab).toHaveAttribute("aria-selected", "true", { timeout: 500 });
-    }).toPass({ timeout: 5000 });
+    await selectAccountSection(page, "账户安全");
     await expect(page.getByLabel(/^当前密码/u)).toBeDisabled();
     await expect(page.getByRole("switch", { name: "同时退出其他设备" })).toBeDisabled();
 
-    await page.getByRole("tab", { name: "登录设备" }).click();
+    await selectAccountSection(page, "登录设备");
     await expect(page.getByRole("button", { name: /退出设备/u })).toBeDisabled();
     await expect(page.getByRole("button", { name: "退出其他全部设备" })).toBeDisabled();
     await expect(readOnly).toBeVisible();

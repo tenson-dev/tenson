@@ -82,9 +82,17 @@ flowchart LR
 | `packages/db`         | —      | Drizzle ORM schema, migrations, PostgreSQL `ltree`/`jsonb`, AES-256-GCM encryption, and Data Scope helpers                 |
 | `packages/api-client` | —      | Statically generated `openapi-fetch` + React Query SDK from OpenAPI 3.1                                                    |
 | `packages/ui`         | —      | Shared shadcn/ui and Tiptap 3 component library for `apps/admin`                                                           |
+| `packages/metering`   | —      | Server-side quota guard and usage event contracts                                                                          |
+| `packages/agent`      | —      | Agent runtime, client and UI entry points, and built-in SOPs                                                               |
 | `docker/`             | —      | PostgreSQL init scripts and production Caddyfile                                                                           |
 | `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0017)                                                                        |
 | `GLOSSARY.md`         | —      | Shared domain terminology glossary                                                                                         |
+
+## Copilot and metering
+
+With the default `AI_ENABLED=false`, the API mounts no chat routes and the command palette hides Copilot. `METERING_ENABLED=true` controls metering independently, including exports and storage. To enable Copilot, set `AI_ENABLED=true`, `AI_API_KEY`, `AI_PROVIDER_BASE_URL` and `AI_DEFAULT_MODEL` in the API runtime. Never pass credentials to Admin or prefix them with `VITE_`.
+
+Run `pnpm exec intent list` at the repository root, then `pnpm exec intent load @tanstack/ai#ai-core` for the installed SDK guide. Follow the [development guide](./.agents/skills/agent-tool-metering/SKILL.md) for tools and quotas. Runtime SOPs live in `packages/agent/skills/` and ship with the API image.
 
 ## Quick Start
 
@@ -172,6 +180,8 @@ pnpm openapi:check      # Check the OpenAPI contract and generated SDK for drift
 | `pnpm test:scaffold-e2e`         | Generate modules and check compilation, translations, tests and architecture              | Run in isolation. The generator temporarily changes the working tree and restores it afterward |
 
 Keep Vitest tests in each workspace’s `tests` directory alongside `src`, grouped by feature. Cross-workspace checks live in `tests/architecture` at the repository root. Browser flows live in `e2e`. For example, table rendering belongs in `packages/ui/tests/blocks/data-table`, view storage for each **User** in `apps/admin/tests/lib`, and persistence across reloads in `e2e/table-view-preferences.spec.ts`.
+
+For Copilot, keep Admin running and use separate terminals for `AI_ENABLED=true pnpm --filter api dev:e2e` and `AI_ENABLED=true pnpm test:e2e e2e/agent.spec.ts`. The test API uses `fakeText()` and needs no model credentials. Restart the test API with `AI_ENABLED=false` before running `AI_ENABLED=false pnpm test:e2e` for the default regression suite.
 
 Before running the browser suite, start the services separately with `pnpm --filter api dev:e2e` and `pnpm --filter admin dev`. See the [CI E2E configuration](./.github/workflows/ci.yml) for environment variables and service setup.
 

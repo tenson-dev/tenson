@@ -48,6 +48,7 @@ export interface ApiAppInstance {
   app: ReturnType<typeof createOpenAPIApp>;
   runtime: ApiRuntime;
   markDraining: () => void;
+  drainConnections: () => Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -282,6 +283,9 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     runtime,
     markDraining: () => {
       draining = true;
+    },
+    async drainConnections() {
+      await Promise.all([runtime.eventHub.drainStreams(), agent?.close()]);
     },
     close() {
       closePromise ??= (async () => {

@@ -6,7 +6,7 @@ import {
   E2EAdminFixtures,
   loginViaUI,
   openMenu,
-  selectTab,
+  selectAccountSection,
   type RunNamespace,
 } from "./helpers/fixtures";
 
@@ -92,7 +92,7 @@ async function selectPreferences(
     customTimezone?: boolean;
   },
 ) {
-  await selectTab(page.getByRole("tab", { name: labels.tab, exact: true }));
+  await selectAccountSection(page, labels.tab);
   if (labels.language) {
     await page.locator("#preferences-locale").click();
     await page.getByRole("option", { name: labels.language, exact: true }).click();
@@ -170,7 +170,7 @@ test("账户偏好即时生效，刷新和另一浏览器重新登录均用已�
 
   await page.goto("/account", { waitUntil: "domcontentloaded" });
   await test.step("Time Zone 下拉对齐输入框并支持滚动", async () => {
-    await selectTab(page.getByRole("tab", { name: "Preferences", exact: true }));
+    await selectAccountSection(page, "Preferences");
     await page.getByRole("button", { name: "Show options", exact: true }).click();
     const timezoneList = page.getByRole("listbox");
     await expect(timezoneList.getByRole("option").first()).toHaveText("UTC");
@@ -223,7 +223,7 @@ test("账户偏好即时生效，刷新和另一浏览器重新登录均用已�
     );
     const secondPage = await secondBrowser.newPage();
     await firstFrame(secondPage, "/account", "ja-JP", "プロフィールと設定", "Asia/Kolkata");
-    await selectTab(secondPage.getByRole("tab", { name: "表示設定", exact: true }));
+    await selectAccountSection(secondPage, "表示設定");
     const timezone = secondPage.locator("#preferences-timezone");
     const restore = secondPage.getByRole("button", { name: "自動に戻す", exact: true });
     await expect(timezone).toHaveValue("Asia/Kolkata");
@@ -255,7 +255,7 @@ test("顶栏切换 Locale 时更新时区文案并保留未保存的选择", asy
   });
   await loginViaUI(page, credentials);
   await page.goto("/account", { waitUntil: "domcontentloaded" });
-  await selectTab(page.getByRole("tab", { name: "偏好设置", exact: true }));
+  await selectAccountSection(page, "偏好设置");
 
   const timezone = page.locator("#preferences-timezone");
   await expect(timezone).toHaveAttribute("placeholder", "中国标准时间 · UTC+08:00（自动）");
@@ -329,7 +329,7 @@ test("模拟登录沿用操作者的偏好，请求使用同一语言和时区�
     const devices = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/me/sessions",
     );
-    await selectTab(page.getByRole("tab", { name: "Signed-in devices", exact: true }));
+    await selectAccountSection(page, "Signed-in devices");
     const localized = await devices;
     expect(localized.headers()["content-language"]).toBe("en-US");
     expect(localized.request().headers()["x-timezone"]).toBe("America/New_York");

@@ -134,7 +134,7 @@ function RecordDialog({
       supplements: initial("supplements") as AttachmentValue,
     },
     ...formValidation(editSchema),
-    onSubmit: async ({ value }): Promise<void> => {
+    onSubmit: async ({ value, formApi }): Promise<void> => {
       const [body, supplements] = await Promise.all([
         fields.body.prepare(),
         fields.supplements.prepare(),
@@ -162,7 +162,11 @@ function RecordDialog({
           fallbackError: t("saveFailed"),
           successMessage: t("saved"),
           invalidateKeys: INVALIDATE_SCOPES.attachmentExamples,
-          onSuccess: () => onSaved(recordNo),
+          onSuccess: () => {
+            // Navigation can run before the dialog unmounts and unregisters its dirty check.
+            formApi.reset(value);
+            onSaved(recordNo);
+          },
         },
       );
     },

@@ -59,8 +59,8 @@ server {
 
 Both builds use `node:24-alpine` and `turbo prune --docker`.
 
-- `docker/api.Dockerfile` builds `@workspace/shared`, `@workspace/db` and `apps/api`. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/readyz`.
-- `docker/admin.Dockerfile` builds `apps/admin` with `@workspace/shared`, `@workspace/api-client` and `@workspace/ui` for SSR and the browser. The image excludes hidden `.map` files. A non-root user runs `apps/admin/server.mjs` with `/healthz` and graceful `SIGTERM` handling.
+- `docker/api.Dockerfile` builds `@workspace/shared`, `@workspace/db`, `@workspace/metering`, `@workspace/agent` and `apps/api`. It ships built-in SOPs in `packages/agent/dist/skills/` and excludes the test adapter. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/readyz`.
+- `docker/admin.Dockerfile` builds `apps/admin` with `@workspace/shared`, `@workspace/api-client`, `@workspace/ui` and the Agent client entry points for SSR and the browser. The image excludes Agent server dependencies and browser `.map` files. A non-root user runs `apps/admin/server.mjs` with `/healthz` and graceful `SIGTERM` handling.
 
 ### Pre-release migrations
 
@@ -170,10 +170,10 @@ pnpm prod:up
 On `SIGTERM` or `SIGINT`, the API drains in order. Compose sets `stop_grace_period: 35s`.
 
 1. Return `503` and `status: "draining"` at `/readyz`. Wait `SHUTDOWN_DRAIN_DELAY_MS` (production default `2000ms`) for the proxy to remove traffic.
-2. Stop accepting connections, broadcast `server.shutdown` and close SSE streams. Admin reconnects silently.
-3. Wait for active Export Jobs and Scheduled Jobs to persist their results.
+2. Stop accepting new HTTP connections as SSE draining starts. Send `server.shutdown` to notification streams, abort local Agent generation and close POST chat and GET replay streams. Detaching a replay does not cancel generation on another replica.
+3. Wait for active Export Jobs and Scheduled Jobs to persist their results. Drain Agent audit and evaluation work before closing the metering queue so the last evaluation can still record usage.
 4. Flush OpenTelemetry, Sentry and Pino buffers.
-5. Close Redis and PostgreSQL in order and exit with code `0`. If `SHUTDOWN_TIMEOUT_MS` elapses, the watchdog logs the current phase and forces termination.
+5. Close Redis and PostgreSQL and exit with code `0`. If `SHUTDOWN_TIMEOUT_MS` elapses, the watchdog logs the current phase and forces termination.
 
 On the same signals, Admin immediately returns 503 at `/healthz` and for new page requests while allowing in-flight SSR to finish. It closes the listener after the configured drain delay. Set `SHUTDOWN_GRACE_PERIOD` above `SHUTDOWN_TIMEOUT_MS`.
 

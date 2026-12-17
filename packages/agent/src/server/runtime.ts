@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { ReadableStream } from "node:stream/web";
 
 import { trace } from "@opentelemetry/api";
 import {
@@ -6,7 +7,6 @@ import {
   chatParamsFromRequest,
   type ModelMessage,
   resolveResumeRunId,
-  resumeServerSentEventsResponse,
   RUN_CANCEL_REASON,
   toServerSentEventsResponse,
   type AnyTextAdapter,
@@ -60,6 +60,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
   const controllers = new Map<string, AbortController>();
 
   async function handle(request: Request, auth: AgentAuthContext, traceId?: string) {
+    if (shutdown.signal.aborted) return error(503);
     const { userId, deptId, apiKeyId } = auth;
     const owner = { userId, deptId, agentId: profile.id, apiKeyId };
     const { persistence, authorize, ensure } = createChatPersistence({
@@ -85,12 +86,37 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         return error(400);
       const run = await ownedRun(runId);
       if (!run) return error(403);
-      return resumeServerSentEventsResponse({
-        adapter: deliveryLog(redis, key(runId, run.startedAt), offset),
+      // A non-null offset selects SDK replay only. Abort the SSE pump as well as the Redis
+      // poll: a slow reader may be waiting for demand, suspended between two yields.
+      const controller = new AbortController();
+      const stop = AbortSignal.any([request.signal, shutdown.signal]);
+      if (stop.aborted) return error(503);
+      const abort = () => controller.abort(stop.reason);
+      stop.addEventListener("abort", abort, { once: true });
+      const reader = Promise.withResolvers<void>();
+      tasks.add(reader.promise);
+      const log = deliveryLog(redis, key(runId, run.startedAt), offset);
+      return toServerSentEventsResponse(ReadableStream.from([]), {
+        abortController: controller,
+        durability: {
+          adapter: {
+            ...log,
+            async *read(cursor, signal) {
+              try {
+                yield* log.read(cursor, signal);
+              } finally {
+                stop.removeEventListener("abort", abort);
+                tasks.delete(reader.promise);
+                reader.resolve();
+              }
+            },
+          },
+        },
       });
     }
     if (request.method === "GET") {
       if (!identifier.safeParse(search.get("threadId")).success) return error(400);
+      // Reconstruction is a finite snapshot. The client tails its activeRun via the offset GET above.
       return reconstructChat(persistence, request, { authorize });
     }
     if (search.has("cancel")) {
@@ -106,6 +132,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       return error(204);
     }
     const params = await chatParamsFromRequest(request);
+    if (shutdown.signal.aborted) return error(503);
     const { threadId, runId, resume } = params;
     const message = params.messages.at(-1);
     // Never spread client tools, system prompts, history, run ancestry or execution context.

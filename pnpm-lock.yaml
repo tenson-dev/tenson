@@ -200,6 +200,9 @@ importers:
       '@sentry/cli':
         specifier: ^4.7.0
         version: 4.7.0
+      '@tanstack/intent':
+        specifier: 0.5.7
+        version: 0.5.7
       '@types/node':
         specifier: 'catalog:'
         version: 24.10.0
@@ -3590,6 +3593,11 @@ packages:
   '@tanstack/history@1.162.5':
     resolution: {integrity: sha512-w1+YvwmTkwt5n8yUqEH3IWZ9DsmorCZW/EQ3KYHnqEgIkOZpH54NvW6/Epq3Dzb8H0ifIeYX8PExvrNLIH5FIA==}
     engines: {node: '>=20.19'}
+
+  '@tanstack/intent@0.5.7':
+    resolution: {integrity: sha512-d20Ra+ejIe7VH4hYmxtPKpsODHVi96102spYwf87zVA5VxfVj9tFMik4EN6e5IJQNaQyLHRo+LBNxQa4BYt2Mw==}
+    engines: {node: '>=20.12.0'}
+    hasBin: true
 
   '@tanstack/markdown@1.2.0':
     resolution: {integrity: sha512-8ZaMDLvp7iUuo7R5Ot+yvX/h1ZN8Cq2p38iL+X9uOkIKVFw3IjgP62dXT6+dp/Nk522qsuSDCJNdt2F4fZvVXQ==}
@@ -10489,6 +10497,8 @@ snapshots:
       '@tanstack/store': 0.11.2
 
   '@tanstack/history@1.162.5': {}
+
+  '@tanstack/intent@0.5.7': {}
 
   '@tanstack/markdown@1.2.0(react@19.3.1)':
     optionalDependencies:

@@ -100,8 +100,9 @@ export interface BackgroundRuntime {
    * Idempotently drains background resources in canonical order:
    * 1. `exportsModule.close()` — drains in-flight Export Jobs while Redis Pub/Sub is STILL open so
    *    final `export.completed` SSE notifications reach connected replicas
-   * 2. Drain File scans before `jobsModule.close()` — drains Scheduled Jobs workers and closes registered BullMQ queues
-   * 3. `mailQueue.close()` — keep mail consumption active through the last Scheduled Job failure
+   * 2. Drain imports, webhooks and File scans, then Agent audit and evaluation workers.
+   *    Keep metering open through the last evaluation settlement.
+   * 3. Drain Scheduled Jobs before mail so the last failure can still enqueue an alert.
    * 4. `eventHub.close()` — terminates remaining SSE streams and quits Redis Pub/Sub
    * 5. `objectStorage.close()` — destroys S3 HTTP agent sockets
    */
