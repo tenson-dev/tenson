@@ -89,6 +89,7 @@ export default {
     "system:notice:": "Notices",
     "example:attachment:": "Attachment examples",
     "system:file:": "File storage",
+    "system:agent:": "Assistant",
     "system:metering:": "Quotas",
     "system:webhook:": "Webhooks",
     "system:export:": "Exports",

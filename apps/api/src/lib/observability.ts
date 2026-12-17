@@ -29,12 +29,12 @@ import type { Observers } from "@workspace/agent/server";
 import type { SlowQueryEvent } from "@workspace/db";
 import {
   createSentryClient,
-  PINO_REDACT_PATHS,
   REDACTED_VALUE,
   redactSensitiveData,
   redactSensitiveText,
   type SentryClientHandle,
 } from "@workspace/shared";
+import { PINO_REDACT_PATHS } from "@workspace/shared/log-redaction";
 import pino, { type DestinationStream, type Logger, type LoggerOptions } from "pino";
 import { z } from "zod";
 

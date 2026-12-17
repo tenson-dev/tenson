@@ -330,7 +330,8 @@ export function createIdempotencyMiddleware(
     const isNoBodyStatus = status === 204 || status === 205 || status === 304;
     const isTextLikeContentType =
       normalizedContentType === "" ||
-      normalizedContentType.startsWith("text/") ||
+      (normalizedContentType.startsWith("text/") &&
+        normalizedContentType !== "text/event-stream") ||
       normalizedContentType === "application/json" ||
       normalizedContentType.endsWith("+json") ||
       normalizedContentType === "application/xml" ||

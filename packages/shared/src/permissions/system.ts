@@ -508,6 +508,7 @@ export const systemPermissionModule = definePermissionModule({
     { value: "system:notice:" },
     { value: "system:file:" },
     { value: "system:webhook:" },
+    { value: "system:agent:" },
     { value: "system:metering:" },
     { value: "system:export:" },
     { value: "system:session:" },

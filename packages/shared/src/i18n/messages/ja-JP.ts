@@ -89,6 +89,7 @@ export default {
     "system:notice:": "お知らせ",
     "example:attachment:": "添付ファイルのサンプル",
     "system:file:": "ファイルストレージ",
+    "system:agent:": "アシスタント",
     "system:metering:": "上限管理",
     "system:webhook:": "Webhook",
     "system:export:": "エクスポート",

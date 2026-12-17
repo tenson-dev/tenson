@@ -11,7 +11,7 @@ API と管理画面では、ログ、トレース、アラートを環境変数�
 `apps/api` は `hono-pino` を使って HTTP リクエストごとに JSON ログを出力します。応答ヘッダー `X-Request-Id` から該当するログを特定できます。
 
 - **関連情報**には `requestId`、`userId`、`method`、`path`、`status`、`durationMs` が含まれます。代理ログイン時は `impersonatedBy`、OpenTelemetry の有効時は `traceId` と `spanId` が追加されます。
-- **マスキング**には `@workspace/shared` の `PINO_REDACT_PATHS`、`redactSensitiveData`、`redactSensitiveText` を使い、パスワード、トークン、`Authorization`、`Cookie`、暗号鍵、電話番号を隠します。
+- **マスキング**には `@workspace/shared/log-redaction` の `PINO_REDACT_PATHS` と `@workspace/shared` の `redactSensitiveData`、`redactSensitiveText` を使い、パスワード、トークン、`Authorization`、`Cookie`、暗号鍵、電話番号を隠します。
 - **ログレベル**は API、Worker、終了時の診断で共通です。`LOG_LEVEL` の既定値は `info` です。
 
 ## 2. OpenTelemetry と低速 SQL

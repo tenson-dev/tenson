@@ -9,7 +9,8 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { parseWorkerEnv } from "../../src/env";
-import { createQueueRegistry } from "../../src/lib/bullmq";
+import { createBullMQQueue, createQueueRegistry, QUEUE_NAMES } from "../../src/lib/bullmq";
+import { logger } from "../../src/lib/observability";
 import { REDIS_KEY_PREFIXES } from "../../src/lib/redis-namespaces";
 import { createAgentAudit } from "../../src/modules/agent/audit";
 import { createAgentMeter } from "../../src/modules/agent/chat";
@@ -398,6 +399,54 @@ function resume(threadId: string, answers: [string, unknown][]) {
   };
 }
 
+it("streams a keyed resume before the provider finishes and rejects the identical replay", async ({
+  onTestFinished,
+}) => {
+  const model = fakeText();
+  const app = await createApiTestHarness({ seed: true, agent: { adapter: model, sampleRate: 0 } });
+  onTestFinished(() => app.dispose());
+  const session = await app.signIn("admin", "Admin123!");
+  const thread = "stream-resume";
+  const finish = Promise.withResolvers<void>();
+  model.setResponses([
+    { toolCalls: [{ name: "requestUserStatus", input: { name: "admin" } }] },
+    async () => {
+      await finish.promise;
+      return { text: "Resumed" };
+    },
+  ]);
+  await (await session.json(path, "POST", input(thread, "stream-form"))).text();
+  const [form] = await pending(session, thread);
+  const body = resume(thread, [[form!, { id: app.seeded!.superAdminUserId, banned: false }]]);
+  const key = crypto.randomUUID();
+  const submit = () => session.json(path, "POST", body, { "Idempotency-Key": key });
+  const snapshots = () => app.redis.keys(`${REDIS_KEY_PREFIXES.idempotency}*`);
+  let frames = "";
+  const stream = submit().then(async (response) => {
+    for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) frames += chunk;
+  });
+  try {
+    await expect.poll(() => frames, { timeout: 3000 }).toContain("run.accepted");
+    expect(frames).not.toContain("RUN_FINISHED");
+    expect(await snapshots()).toEqual([]);
+  } finally {
+    finish.resolve();
+    await stream;
+  }
+  expect(frames).toContain("Resumed");
+  expect(frames).toContain("RUN_FINISHED");
+  expect(await snapshots()).toEqual([]);
+  const claims = await app.db
+    .select()
+    .from(schema.agentInterrupts)
+    .where(eq(schema.agentInterrupts.idempotencyKey, key));
+  expect(claims).toMatchObject([{ interruptId: form, status: "resolved" }]);
+  const replay = await submit();
+  expect(replay.status).toBe(409);
+  expect(replay.headers.has("Idempotency-In-Flight")).toBe(false);
+  expect(replay.headers.has("Idempotency-Replayed")).toBe(false);
+});
+
 it("clarifies the User, checks edits and ownership before approval, commits once and exposes the redacted Audit Log", async () => {
   const target = await h.createUser({
     name: "Zhang",
@@ -460,9 +509,15 @@ it("clarifies the User, checks edits and ownership before approval, commits once
     ).status,
   ).toBe(403);
   expect((await read()).banned).toBe(false);
+  // A different, still-pending interrupt must not claim the form's key, even with a fresh run ID.
+  const duplicate = answer(edited);
+  expect((await alice.json(path, "POST", duplicate, { "Idempotency-Key": "scope" })).status).toBe(
+    409,
+  );
   expect(
-    (await alice.json(path, "POST", answer(edited), { "Idempotency-Key": "scope" })).status,
-  ).toBe(409);
+    await h.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.runId, duplicate.runId)),
+  ).toEqual([]);
+  expect(await pending(alice, thread)).toEqual([approval]);
   const calls = adapter.state.callCount;
   const accepted = await alice.json(path, "POST", answer(edited), headers);
   const stream = await accepted.text();
@@ -518,6 +573,43 @@ it("clarifies the User, checks edits and ownership before approval, commits once
   });
   expect(await (await alice.request(query + "&actorType=user")).json()).toMatchObject({ total: 0 });
 });
+
+it.each([
+  [
+    QUEUE_NAMES.AGENT_AUDIT,
+    "agent:audit",
+    { action: "system:user:status", durationMs: 1, statusCode: 200 },
+  ],
+  [
+    QUEUE_NAMES.METERING_INGEST,
+    "metering",
+    {
+      metricCode: "ai.requests",
+      quantity: "1",
+      costMicroUsd: "0",
+      occurredAt: new Date().toISOString(),
+      idempotencyKey: "invalid-owner",
+    },
+  ],
+] as const)(
+  "logs the job ID and persistence error for failed %s jobs",
+  async (queueName, scope, data) => {
+    const queue = createBullMQQueue(h.redis, queueName);
+    const errors = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    try {
+      const job = await queue.add("invalid", { ...data, userId: "missing-user" }, { attempts: 1 });
+      await expect
+        .poll(() => errors.mock.calls)
+        .toContainEqual([
+          expect.objectContaining({ scope, jobId: job.id, err: expect.any(Error) }),
+          expect.any(String),
+        ]);
+    } finally {
+      errors.mockRestore();
+      await queue.close();
+    }
+  },
+);
 
 it("deduplicates direct Audit Log writes after repeated queue failures", async () => {
   const registry = createQueueRegistry();

@@ -241,7 +241,7 @@ jobs:
           REDIS_PASSWORD: fixture_redis_password
         run: |
           docker compose --env-file .env.production.example -f docker-compose.prod.yml config --quiet
-          docker compose --env-file .env.production.example -f docker-compose.prod.yml --profile rustfs --profile migrate config --quiet
+          docker compose --env-file .env.production.example -f docker-compose.prod.yml --profile rustfs --profile migrate --profile ai-obs config --quiet
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3

@@ -120,10 +120,8 @@ export function createJobsModule(deps: {
     },
     async close() {
       await stopReconciliation?.();
-      // Drain all active worker executions BEFORE closing queues (QueueRegistry is sole close owner).
       await workerPool.drainAll();
-      await scheduledJobsQueue.close().catch(() => undefined);
-      await queueRegistry.closeAll().catch(() => undefined);
+      await scheduledJobsQueue.close();
     },
   };
 }

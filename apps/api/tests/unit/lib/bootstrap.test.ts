@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { setTimeout as delay } from "node:timers/promises";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -87,49 +87,42 @@ describe("Backend process host & static OpenAPI assembly", () => {
     }
   });
 
-  it("stops HTTP admission while SSE drains and waits for both before closing the runtime", async () => {
-    const events: string[] = [];
+  it.each(["HTTP", "SSE"])("waits for both HTTP and SSE when %s finishes first", async (first) => {
     const emitter = new EventEmitter();
+    const http = Promise.withResolvers<void>();
+    const streams = Promise.withResolvers<void>();
+    const close = vi.fn((callback?: () => void) => http.promise.then(callback));
+    const drainConnections = vi.fn(() => streams.promise);
+    const closeRuntime = vi.fn(async () => {});
+    const closeStores = vi.fn(async () => {});
+    const exit = vi.fn();
 
     const handle = installGracefulShutdown({
       signalTarget: emitter as unknown as Pick<NodeJS.Process, "on" | "off">,
-      server: {
-        close(cb) {
-          events.push("server.close:start");
-          setImmediate(() => {
-            events.push("server.close:done");
-            cb?.();
-          });
-        },
-      },
-      async drainConnections() {
-        events.push("drain:start");
-        await Promise.resolve();
-        events.push("drain:done");
-      },
-      async closeRuntime() {
-        events.push("runtime.close");
-      },
-      async closeStores() {
-        events.push("stores.close");
-      },
-      exit(code) {
-        events.push(`exit:${code}`);
-      },
+      server: { close },
+      drainConnections,
+      closeRuntime,
+      closeStores,
+      exit,
     });
 
     try {
-      await handle.shutdown();
-      expect(events).toEqual([
-        "drain:start",
-        "server.close:start",
-        "drain:done",
-        "server.close:done",
-        "runtime.close",
-        "stores.close",
-        "exit:0",
-      ]);
+      const shutdown = handle.shutdown();
+      expect(close).toHaveBeenCalledOnce();
+      expect(drainConnections).toHaveBeenCalledOnce();
+      const [early, late] = first === "HTTP" ? [http, streams] : [streams, http];
+      early.resolve();
+      await setImmediate();
+      expect(closeRuntime).not.toHaveBeenCalled();
+      late.resolve();
+      await shutdown;
+      expect(closeRuntime).toHaveBeenCalledOnce();
+      expect(closeRuntime).toHaveBeenCalledBefore(closeStores);
+      expect(closeStores).toHaveBeenCalledBefore(exit);
+      expect(exit).toHaveBeenCalledWith(0);
     } finally {
+      http.resolve();
+      streams.resolve();
       handle.uninstall();
     }
   });

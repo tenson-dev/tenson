@@ -89,6 +89,7 @@ export default {
     "system:setting:": "系统设置",
     "system:notice:": "通知公告",
     "system:file:": "文件存储",
+    "system:agent:": "智能助手",
     "system:metering:": "配额管理",
     "system:webhook:": "Webhook 订阅",
     "example:attachment:": "附件示例",

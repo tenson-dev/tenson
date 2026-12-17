@@ -29,6 +29,11 @@
       "production": "./dist/index.js",
       "default": "./src/index.ts"
     },
+    "./log-redaction": {
+      "types": "./src/log-redaction.ts",
+      "production": "./dist/log-redaction.js",
+      "default": "./src/log-redaction.ts"
+    },
     "./permissions": {
       "types": "./src/permissions/index.ts",
       "production": "./dist/permissions/index.js",

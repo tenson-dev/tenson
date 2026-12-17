@@ -11,7 +11,7 @@ The API and Admin use environment variables to configure logging, tracing and al
 `apps/api` uses `hono-pino` to log each HTTP request as JSON. Match the `X-Request-Id` response header to the corresponding log entry.
 
 - **Context** includes `requestId`, `userId`, `method`, `path`, `status` and `durationMs`. Impersonation adds `impersonatedBy`. OpenTelemetry adds `traceId` and `spanId` when enabled.
-- **Redaction** uses `PINO_REDACT_PATHS`, `redactSensitiveData` and `redactSensitiveText` from `@workspace/shared` to mask passwords, tokens, `Authorization`, `Cookie`, encryption keys and phone numbers.
+- **Redaction** uses `PINO_REDACT_PATHS` from `@workspace/shared/log-redaction` and `redactSensitiveData` and `redactSensitiveText` from `@workspace/shared` to mask passwords, tokens, `Authorization`, `Cookie`, encryption keys and phone numbers.
 - **Log level** is shared by API, Worker and shutdown diagnostics. Set `LOG_LEVEL` to override the default `info`.
 
 ## 2. OpenTelemetry and slow SQL
