@@ -1,4 +1,5 @@
 import {
+  AiBrain01Icon,
   Key02Icon,
   LaptopIcon,
   Shield01Icon,
@@ -8,6 +9,7 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { PERMISSIONS } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Alert, AlertDescription } from "@workspace/ui/components/alert";
 import { Badge } from "@workspace/ui/components/badge";
@@ -16,6 +18,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton";
 import { cn } from "@workspace/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
+import { AgentMemoriesPanel } from "../../components/account/agent-memories-panel";
 import { ApiKeysPanel } from "../../components/account/api-keys-panel";
 import { ChangePasswordPanel } from "../../components/account/change-password";
 import {
@@ -31,9 +34,10 @@ import { useConfirmLeave } from "../../components/unsaved-changes";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { $api } from "../../lib/api";
 import type { DashboardSession } from "../../lib/auth-bootstrap";
+import { useHasPermission } from "../../lib/authz";
 import { useAdminDateTime } from "../../lib/date";
 
-type AccountTab = "profile" | "security" | "devices" | "tokens" | "preferences";
+type AccountTab = "profile" | "security" | "devices" | "tokens" | "preferences" | "memories";
 
 function normalizeAccountTab(raw: unknown): AccountTab | undefined {
   if (
@@ -41,7 +45,8 @@ function normalizeAccountTab(raw: unknown): AccountTab | undefined {
     raw === "security" ||
     raw === "devices" ||
     raw === "tokens" ||
-    raw === "preferences"
+    raw === "preferences" ||
+    raw === "memories"
   ) {
     return raw;
   }
@@ -227,17 +232,36 @@ interface NavItem {
   icon: IconSvgElement;
 }
 
-function AccountPage() {
+export function AccountView({
+  session,
+  publicSettings,
+  searchTab,
+  onSelectTab,
+}: {
+  session: DashboardSession;
+  publicSettings: { passwordMinLength: number };
+  searchTab?: AccountTab;
+  onSelectTab: (next: AccountTab) => void;
+}) {
   const t = useTranslations("account");
   const preferences = useTranslations("preferences");
-  const { session, publicSettings } = Route.useRouteContext();
-  const { tab: searchTab } = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
   const readOnly = session.impersonatedBy !== null;
-  const confirmLeave = useConfirmLeave();
+  const hasChatPermission = useHasPermission(PERMISSIONS.SYSTEM_AGENT_CHAT);
+  const canManageMemories = !readOnly && hasChatPermission;
+  const authConfig = $api.useQuery(
+    "get",
+    "/api/auth-config",
+    {},
+    { enabled: canManageMemories, staleTime: 60_000 },
+  );
+  const showMemories = canManageMemories && authConfig.data?.aiEnabled === true;
 
   const activeTab: AccountTab =
-    searchTab && !(readOnly && searchTab === "tokens") ? searchTab : "profile";
+    searchTab &&
+    !(readOnly && searchTab === "tokens") &&
+    !(searchTab === "memories" && !showMemories && !(canManageMemories && authConfig.isPending))
+      ? searchTab
+      : "profile";
 
   const navItems: NavItem[] = [
     { id: "profile", label: t("profile"), icon: User02Icon },
@@ -245,14 +269,14 @@ function AccountPage() {
     { id: "devices", label: t("devices"), icon: LaptopIcon },
     ...(!readOnly ? [{ id: "tokens" as const, label: t("tokens"), icon: Key02Icon }] : []),
     { id: "preferences", label: preferences("title"), icon: SlidersHorizontalIcon },
+    ...(showMemories
+      ? [{ id: "memories" as const, label: t("memories"), icon: AiBrain01Icon }]
+      : []),
   ];
 
-  const selectTab = async (next: AccountTab) => {
-    if (next === activeTab || !(await confirmLeave())) return;
-    void navigate({
-      search: next === "profile" ? {} : { tab: next },
-      replace: true,
-    });
+  const selectTab = (next: AccountTab) => {
+    if (next === activeTab) return;
+    onSelectTab(next);
   };
 
   return (
@@ -285,7 +309,7 @@ function AccountPage() {
                     : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
                 )}
                 key={id}
-                onClick={() => void selectTab(id)}
+                onClick={() => selectTab(id)}
                 type="button"
               >
                 <HugeiconsIcon
@@ -313,8 +337,33 @@ function AccountPage() {
           {activeTab === "devices" ? <LoginDevicesPanel readOnly={readOnly} /> : null}
           {activeTab === "tokens" && !readOnly ? <ApiKeysPanel /> : null}
           {activeTab === "preferences" ? <PreferencesPanel /> : null}
+          {activeTab === "memories" && showMemories ? <AgentMemoriesPanel /> : null}
         </div>
       </div>
     </AdminPage>
+  );
+}
+
+export function AccountPage() {
+  const { session, publicSettings } = Route.useRouteContext();
+  const { tab: searchTab } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const confirmLeave = useConfirmLeave();
+
+  const selectTab = async (next: AccountTab) => {
+    if (!(await confirmLeave())) return;
+    void navigate({
+      search: next === "profile" ? {} : { tab: next },
+      replace: true,
+    });
+  };
+
+  return (
+    <AccountView
+      onSelectTab={(next) => void selectTab(next)}
+      publicSettings={publicSettings}
+      searchTab={searchTab}
+      session={session}
+    />
   );
 }

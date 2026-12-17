@@ -31,7 +31,6 @@ import { $api } from "../../lib/api";
 import { QueryErrorAlert } from "../query-error-alert";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
-import { Memories } from "./memories";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
 type AgentThread = ApiComponents["schemas"]["AgentThread"];
@@ -253,12 +252,7 @@ export default function Copilot({ onClose }: { onClose: () => void }) {
     { gcTime: 0, refetchOnWindowFocus: false },
   );
   return (
-    <AgentCopilot
-      title={t("title")}
-      description={t("description")}
-      actions={<Memories />}
-      onClose={onClose}
-    >
+    <AgentCopilot title={t("title")} description={t("description")} onClose={onClose}>
       {threads.isPending ? (
         <output className="p-6">{t("loading")}</output>
       ) : threads.isError ? (

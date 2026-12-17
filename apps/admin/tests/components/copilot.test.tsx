@@ -309,28 +309,13 @@ function openNewChat() {
   fireEvent.click(screen.getByRole("button"));
 }
 
-it("lists personal memories only on demand and deletes the confirmed entry", async () => {
-  const memory = { id: crypto.randomUUID(), text: "My usual Department is 42" };
-  let deleted = "";
-  server.use(
-    api.get("/api/agents/memories", ({ response }) => response(200).json(deleted ? [] : [memory])),
-    api.delete("/api/agents/memories", ({ query, response }) => {
-      deleted = query.get("id") ?? "";
-      return response(200).json({ deleted: true });
-    }),
-  );
+it("keeps memory management out of the Copilot drawer and does not fetch memories", async () => {
   openNewChat();
   fireEvent.click(await screen.findByText(labels.open));
-  const trigger = await screen.findByRole("button", { name: labels.memories }, { timeout: 5000 });
+  const dialog = await screen.findByRole("dialog", { name: labels.title });
+  expect(within(dialog).queryByRole("link", { name: /memor/i })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: /memor/i })).toBeNull();
   expect(calls.some((call) => call.url.endsWith("/memories"))).toBe(false);
-  fireEvent.click(trigger);
-  expect(await screen.findByText(memory.text)).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: /Delete memory: My usual Department/ }));
-  const confirm = await screen.findByRole("alertdialog");
-  expect(deleted).toBe("");
-  fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
-  expect(await screen.findByText(labels.noMemories)).toBeDefined();
-  expect(deleted).toBe(memory.id);
 });
 
 it("previews the Department filter and navigates to disabled Users on client dispatch", async () => {

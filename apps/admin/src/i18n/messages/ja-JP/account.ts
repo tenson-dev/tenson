@@ -135,4 +135,13 @@ export default {
   mfaConfirmAction: "確認",
   mfaSaveName: "名前を保存",
   mfaWorking: "処理中…",
+  memories: "自分のメモリ",
+  memoriesDescription:
+    "アシスタントは最近のメッセージの一部を最大 30 日間参照します。メモリを削除しても元の会話は残ります。",
+  loadingMemories: "メモリを読み込み中…",
+  noMemories: "保存されたメモリはありません。",
+  memoriesFailed: "メモリを読み込めませんでした。",
+  forget: "メモリを削除：{text}",
+  forgetTitle: "このメモリを削除しますか？",
+  forgetFailed: "メモリを削除できませんでした。",
 };

@@ -196,3 +196,9 @@ _Avoid_: TZ, UTC offset, local time
 **Entity Translation**:
 A per-**Locale** localized field override attached to a registered database record (such as a **Dictionary** or **Dictionary Item**), falling back to the record's default-locale text when absent.
 _Avoid_: I18n field, localized column, message catalog
+
+### AI Assistant
+
+**Agent Memory**:
+A bounded, time-limited excerpt of a **User**'s recent assistant messages retained across threads for personalized recall (up to 50 entries for 30 days by default), strictly isolated per owning **User**, **Session**, and **API Key** boundary. Deleting an **Agent Memory** leaves original conversation threads intact, and **Impersonation** **Sessions** cannot view or delete the target **User**'s **Agent Memories**.
+_Avoid_: Chat history, prompt cache, user profile notes

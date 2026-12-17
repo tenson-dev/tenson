@@ -127,4 +127,12 @@ export default {
   mfaConfirmAction: "确认",
   mfaSaveName: "保存名称",
   mfaWorking: "处理中…",
+  memories: "我的记忆",
+  memoriesDescription: "助手可在 30 天内参考你最近发送的消息片段。删除记忆不会删除原对话。",
+  loadingMemories: "正在加载记忆…",
+  noMemories: "暂无记忆。",
+  memoriesFailed: "无法加载记忆。",
+  forget: "删除记忆：{text}",
+  forgetTitle: "删除这条记忆？",
+  forgetFailed: "无法删除记忆。",
 };
