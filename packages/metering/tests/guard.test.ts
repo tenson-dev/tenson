@@ -71,6 +71,46 @@ it.each([
   },
 );
 
+it("starts a measured window at zero when only expired entries survive the counter", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const guard = guards[0]!;
+  const quota: Quota = { id: 11, period: "minute", limit: 5, measured: "settlement" };
+  const admit = () => guard.consume([{ ...quota, measured: "admission" }], call);
+  await guard.consume([quota], { quantity: 8n });
+  vi.setSystemTime(Date.now() + 60_000);
+  expect(await redis.del("{test}:points:11:minute:measured")).toBe(1);
+
+  expect(await admit()).toEqual({ status: 200 });
+  expect(await guard.consume([quota], { quantity: 4n })).toEqual({ status: 200 });
+  expect(await admit()).toEqual({ status: 200 });
+  expect(await guard.consume([quota], call)).toEqual({ status: 200 });
+  expect(await admit()).toEqual({ status: 429, retryAfter: 60 });
+});
+
+it.each(["admission", "settlement"] as const)(
+  "rejects a negative measured balance on %s without changing the counter",
+  async (measured) => {
+    const points = "{test}:points:12:minute:measured";
+    await redis.set(points, "-1");
+    const quota: Quota = { id: 12, period: "minute", limit: 5, measured };
+    await expect(guards[0]!.consume([quota], call)).rejects.toThrow("Invalid quota counter");
+    expect(await redis.get(points)).toBe("-1");
+  },
+);
+
+it("rejects settlement when expired usage exceeds the stored measured balance", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const guard = guards[0]!;
+  const quota: Quota = { id: 13, period: "minute", limit: 5, measured: "settlement" };
+  await guard.consume([quota], { quantity: 3n });
+  vi.setSystemTime(Date.now() + 60_000);
+  const points = "{test}:points:13:minute:measured";
+  await redis.set(points, "2");
+
+  await expect(guard.consume([quota], call)).rejects.toThrow("Invalid quota counter");
+  expect(await redis.get(points)).toBe("2");
+});
+
 it("charges exact micro-USD through the last millisecond of a UTC month", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime("2026-02-28T23:59:30Z");
