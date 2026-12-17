@@ -4,10 +4,16 @@
 
 **Blocked by:** 01: 统一计量与实时配额底座（配额策略管理 + API Key 首批接入）
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 同步 Excel 导出与异步 **Export Job** 派发前均校验 `export.rows` 配额，超限时拒绝并返回标准 `429`/`402` 错误码，导出完成后按实际导出行数异步入账且幂等防重
-- [ ] **File** 上传确认流程校验并扣减所属 **Department** 的 `storage.bytes` 配额，防止超额占用对象存储空间
-- [ ] 对象存储清理任务成功移除底层对象并将 **File** 标记为 `cleaned` 后，同步触发 `storage.bytes` 配额回收与负向/回收流水记账，清理失败时不误释放或误扣减
-- [ ] 管理端导出与文件上传交互对配额超限错误给出三语可读提示（同步维护 `zh-CN`、`en-US`、`ja-JP`），用量大盘可按 `export.rows` 与 `storage.bytes` 指标查看 **Department** 消耗趋势
-- [ ] 补齐真实 PostgreSQL、Redis 与 RustFS 测试用例，覆盖同步导出超限、异步 **Export Job** 计量、文件上传超限、清理回收释放额度以及全仓 `pnpm check` 门禁通过
+- [x] 同步 Excel 导出与异步 **Export Job** 派发前均校验 `export.rows` 配额，超限时拒绝并返回标准 `429`/`402` 错误码，导出完成后按实际导出行数异步入账且幂等防重
+- [x] **File** 上传确认流程校验并扣减所属 **Department** 的 `storage.bytes` 配额，防止超额占用对象存储空间
+- [x] 对象存储清理任务成功移除底层对象并将 **File** 标记为 `cleaned` 后，同步触发 `storage.bytes` 配额回收与负向/回收流水记账，清理失败时不误释放或误扣减
+- [x] 管理端导出与文件上传交互对配额超限错误给出三语可读提示（同步维护 `zh-CN`、`en-US`、`ja-JP`），用量大盘可按 `export.rows` 与 `storage.bytes` 指标查看 **Department** 消耗趋势
+- [x] 补齐真实 PostgreSQL、Redis 与 RustFS 测试用例，覆盖同步导出超限、异步 **Export Job** 计量、文件上传超限、清理回收释放额度以及全仓 `pnpm check` 门禁通过
+
+## Comments
+
+- **Merged**: `7e60ec3d`（及复审修复合并 `260b4ea3`）
+- **Dual-layer Review**: `pi` 自审 + 独立双轨 `/code-review`（Standards & Spec）全部通过。
+- **Verification**: 真实 PostgreSQL + Redis + RustFS 集成测试、`apps/admin` 391 tests、`pnpm check`、`pnpm openapi:check` 全部通过。
