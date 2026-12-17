@@ -364,8 +364,8 @@ export async function uploadControlledFile(
   return confirmControlledUpload(presignResult.data.fileId, api, options.onScanning);
 }
 
-// A lost confirmation can hide a permanent standalone file. A Business Attachment
-// can be uploaded again until the server accepts it for scanning.
+// A lost confirmation can hide a permanent standalone file. For a Business Attachment,
+// retry the PUT until the client has seen PENDING_SCAN and can resume confirmation.
 export async function uploadQueuedFile({
   confirmationId,
   ...options
