@@ -197,8 +197,28 @@ _Avoid_: TZ, UTC offset, local time
 A per-**Locale** localized field override attached to a registered database record (such as a **Dictionary** or **Dictionary Item**), falling back to the record's default-locale text when absent.
 _Avoid_: I18n field, localized column, message catalog
 
-### AI Assistant
+### AI Agent
 
 **Agent Memory**:
 A bounded, time-limited excerpt of a **User**'s recent assistant messages retained across threads for personalized recall (up to 50 entries for 30 days by default), strictly isolated per owning **User**, **Session**, and **API Key** boundary. Deleting an **Agent Memory** leaves original conversation threads intact, and **Impersonation** **Sessions** cannot view or delete the target **User**'s **Agent Memories**.
 _Avoid_: Chat history, prompt cache, user profile notes
+
+**Agent Workspace**:
+The dedicated full-page multi-thread conversation view (`/agent/chat`) under the **AI Agent** module that shares threads and runtime state with the global right-hand Copilot drawer.
+_Avoid_: Chatbot tab, AI page
+
+**Agent Skill**:
+A permission-scoped Markdown procedure (either packaged in code or managed in PostgreSQL via `/agent/skills`) loaded on demand by an agent to guide multi-step operational workflows without granting **Permissions** beyond the acting **User**'s **Authorization Snapshot**.
+_Avoid_: Prompt template, bot script, plugin
+
+**MCP Tool Source**:
+A remote Model Context Protocol server (`http` Streamable HTTP or `sse`, never `stdio`) registered in Admin (`/agent/mcp`) with encrypted credentials, SSRF validation, an administrator-approved tool allowlist, and explicit RBAC **Permission** and human-in-the-loop approval policies.
+_Avoid_: External plugin, raw tool endpoint
+
+**Agent Run**:
+One server-side execution of an agent loop within a thread (`agent_runs`), linked to any human-in-the-loop approval or form interrupts (`agent_interrupts`) and OpenTelemetry `traceId`. The operational console (`/agent/runs`) exposes run and approval metadata within **Data Scope** without revealing raw conversation transcripts or duplicating the compliance **Audit Log**.
+_Avoid_: AI log, execution trace table
+
+**AI Metering**:
+Usage accounting and quota enforcement scoped strictly to AI consumption (`ai.requests`, `ai.tokens`, `eval.judge`) under `/agent/metering`. Non-AI controls—such as **API Key** request throttling, **Export Job** row caps, and file storage limits—belong to standard rate limiting and **System Settings** rather than metering ledgers.
+_Avoid_: Global billing, API quota ledger
