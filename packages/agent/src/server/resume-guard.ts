@@ -6,12 +6,13 @@ import {
   type PendingInterruptResumeRecord,
   type RunAgentResumeItem,
 } from "@tanstack/ai";
-import type { InterruptRecord } from "@tanstack/ai-persistence";
+import type { InterruptRecord, InterruptStore } from "@tanstack/ai-persistence";
 import { type Database, type DatabaseTransaction, schema } from "@workspace/db";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { approvalSchema } from "../interrupts";
+import type { FormAnswer } from "./forms";
 import type { AgentAuthContext, AgentProfile, ToolRegistry } from "./registry";
 
 const interrupts = schema.agentInterrupts;
@@ -39,6 +40,7 @@ export interface Approval {
 
 export async function guardResume({
   pending,
+  listByRun,
   resume,
   threadId,
   key,
@@ -47,6 +49,7 @@ export async function guardResume({
   forms,
 }: {
   pending: InterruptRecord[];
+  listByRun: InterruptStore["listByRun"];
   resume: RunAgentResumeItem[];
   threadId: string;
   key: string | null;
@@ -54,10 +57,10 @@ export async function guardResume({
   registry: ToolRegistry;
   forms: NonNullable<AgentProfile["forms"]>;
 }) {
-  if (!key || !/^[\x21-\x7E]{1,128}$/.test(key)) throw new ResumeError(400);
-  if (!pending.length) throw new ResumeError(409);
+  if (key !== null && !/^[\x21-\x7E]{1,128}$/.test(key)) throw new ResumeError(400);
+  if (!pending.length) throw new ResumeError(key === null ? 403 : 409);
   const byId = new Map(resume.map((item) => [item.interruptId, item]));
-  if (byId.size !== resume.length || pending.length !== resume.length) throw new ResumeError(400);
+  if (byId.size !== resume.length) throw new ResumeError(400);
   const approvals = new Map<string, Approval>();
   const records: PendingInterruptResumeRecord[] = [];
   type Claim = Pick<
@@ -65,9 +68,13 @@ export async function guardResume({
     "interruptId" | "decision" | "decisionReason" | "editedArgs"
   >;
   const claims: Claim[] = [];
+  function allowedForm(id: string | undefined) {
+    const form = forms.find(({ definition }) => definition.id === id);
+    if (!form || !registry.allowed(auth, form.toolName)) throw new ResumeError(403);
+    return form;
+  }
   for (const row of pending) {
     const item = byId.get(row.interruptId);
-    if (!item) throw new ResumeError(409);
     const descriptor = row.payload as Interrupt;
     const binding = readInterruptBinding(descriptor);
     if (
@@ -82,12 +89,21 @@ export async function guardResume({
       payload: descriptor,
     };
     records.push(record);
+    if (binding.kind === "client-tool-execution") {
+      const tool = registry.allowed(auth, binding.toolName)?.tool;
+      if (!tool || tool.needsApproval || !("__toolSide" in tool) || tool.__toolSide !== "client")
+        throw new ResumeError(403);
+      // The SDK may defer client tools until a generic form in the same batch resolves.
+      // Validate every binding below, but only claim receipts actually submitted.
+      if (item) claims.push({ interruptId: row.interruptId, decision: item.status });
+      continue;
+    }
+    if (!item || !key) throw new ResumeError(400);
     const claim: Claim = { interruptId: row.interruptId, decision: item.status };
     claims.push(claim);
     if (binding.kind === "generic") {
-      const form = forms.find(({ definition }) => definition.id === binding.definitionId);
-      if (!form || !registry.allowed(auth, form.toolName) || !binding.key)
-        throw new ResumeError(403);
+      const form = allowedForm(binding.definitionId);
+      if (!binding.key) throw new ResumeError(403);
       const payload = descriptor.metadata?.[INTERRUPT_PAYLOAD_METADATA_KEY];
       record.genericRequest = form.definition.interrupt({
         key: binding.key,
@@ -146,10 +162,26 @@ export async function guardResume({
     tools: registry.tools(auth),
   });
   if (validated.errors.length) throw new ResumeError(400);
+  // A deferred browser tool starts a new HTTP request before the model sees
+  // the form answers. Restore only its already resolved siblings, never writes.
+  const deferredAnswers: FormAnswer[] = [];
+  if (forms.length && records.every(({ binding }) => binding.kind === "client-tool-execution")) {
+    for (const row of await listByRun(interruptedRunId)) {
+      if (row.status !== "resolved" || row.threadId !== threadId) continue;
+      const descriptor = row.payload as Interrupt;
+      const binding = readInterruptBinding(descriptor);
+      if (binding?.kind !== "generic" || binding.generation !== generation) continue;
+      const form = allowedForm(binding.definitionId);
+      const payload = descriptor.metadata?.[INTERRUPT_PAYLOAD_METADATA_KEY];
+      if (!binding.key || !form.accepts(payload, row.response)) throw new ResumeError(409);
+      deferredAnswers.push({ form: form.definition.id, key: binding.key, response: row.response });
+    }
+  }
   const approvedCount = approvals.size;
   const decidedAt = new Date();
   return {
     approvals,
+    deferredAnswers,
     interruptedRunId,
     async releaseUnexecuted(db: Database) {
       // A failed continuation is retryable only if no write passed the execution guard.
@@ -175,7 +207,7 @@ export async function guardResume({
     },
     async claim(tx: DatabaseTransaction) {
       // The SDK commits terminal responses *after* tool execution. Claim the whole
-      // batch first. The first row owns the unique request key; all rows are sealed.
+      // submitted batch first. The first row owns the optional request key.
       for (const [index, { interruptId, ...fields }] of claims.entries()) {
         const result = await tx
           .update(interrupts)

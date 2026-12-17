@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   chat,
   chatParamsFromRequest,
+  type ModelMessage,
   resolveResumeRunId,
   resumeServerSentEventsResponse,
   RUN_CANCEL_REASON,
@@ -15,6 +16,7 @@ import { z } from "zod";
 
 import { approvalMiddleware, type AgentAuditEvent } from "./approval";
 import { deliveryLog, threadLocks, ThreadBusyError } from "./delivery";
+import type { AgentMemory } from "./memory";
 import { composeMiddleware, meteringMiddleware, type AgentMeter } from "./middleware";
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
 import { type AgentAuthContext, type AgentProfile, ToolRegistry } from "./registry";
@@ -31,6 +33,7 @@ export interface AgentRuntime {
 }
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
   profile: AgentProfile;
+  memory: AgentMemory;
   adapter: AnyTextAdapter;
   meter?: AgentMeter;
   audit?: (event: AgentAuditEvent) => Promise<void>;
@@ -101,7 +104,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       (resume && !resume.length)
     )
       return error(400);
-    const messages: typeof params.messages = [];
+    const messages: ModelMessage[] = [];
     if (!resume) {
       if (
         message?.role !== "user" ||
@@ -110,11 +113,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         !message.content.trim()
       )
         return error(400);
-      messages.push({
-        role: "user" as const,
-        content: message.content,
-        id: message.id ?? randomUUID(),
-      });
+      messages.push({ role: "user", content: message.content, id: message.id ?? randomUUID() });
     }
     const reply = Promise.withResolvers<Response>();
     // Opted-in clients use cancelUrl for Stop. A page refresh only detaches their reader.
@@ -133,6 +132,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
           resume &&
           (await guardResume({
             pending,
+            listByRun: persistence.stores.interrupts.listByRun,
             resume,
             threadId,
             key: request.headers.get("Idempotency-Key"),
@@ -204,6 +204,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             interrupts: forms.map(({ definition }) => definition),
             abortController: controller,
             messages,
+            parentRunId: batch?.interruptedRunId,
             systemPrompts: profile.systemPrompts,
             tools: registry.tools(auth),
             middleware: composeMiddleware(
@@ -213,7 +214,9 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               auth,
               persistence,
               approval.middleware,
-              forms,
+              profile,
+              options.memory,
+              batch,
             ),
             stream: true,
           });

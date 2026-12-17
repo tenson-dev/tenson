@@ -10,10 +10,19 @@ export interface AgentForm {
   accepts: (payload: unknown, response: unknown) => boolean;
 }
 
+export interface FormAnswer {
+  form: string;
+  key: string;
+  response: unknown;
+}
+
 // One instance per run: parallel tool results pause together at a single boundary.
-export function formMiddleware(forms: readonly AgentForm[]): ChatMiddleware<unknown, Form> {
+export function formMiddleware(
+  forms: readonly AgentForm[],
+  deferredAnswers: FormAnswer[] = [],
+): ChatMiddleware<unknown, Form> {
   const pending: GenericInterruptRequest<Form>[] = [];
-  let answers: unknown[] = [];
+  let answers = deferredAnswers;
   return {
     name: "structured-forms",
     onAfterToolCall(_, info) {

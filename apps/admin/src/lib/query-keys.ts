@@ -38,6 +38,7 @@ export const DICT_LOOKUP_QUERY_KEY = [
  * maintained here instead of duplicated across routes and dialogs.
  */
 export const INVALIDATE_SCOPES = {
+  memories: [["get", "/api/agents/memories"]],
   apiKeys: [
     ["get", "/api/me/api-keys"],
     ["get", "/api/users/{id}/api-keys"],

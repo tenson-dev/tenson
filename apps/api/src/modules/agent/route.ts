@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
+  createAgentMemory,
   createChatPersistence,
   threadOwner,
   threadLocks,
@@ -61,7 +62,36 @@ const remove = createRoute({
   request: { params: threadParams },
   responses: { 200: jsonResponse("Deleted", z.object({ deleted: z.literal(true) })), ...errors },
 });
-export const agentRouteContracts = [list, rename, remove];
+const memories = createRoute({
+  method: "get",
+  path: "/api/agents/memories",
+  tags,
+  summary: "List my memories",
+  responses: {
+    200: jsonResponse(
+      "Memories",
+      z.array(z.object({ id: z.uuid(), text: z.string() }).openapi("AgentMemory")),
+    ),
+    ...errors,
+  },
+});
+const forget = createRoute({
+  method: "delete",
+  path: "/api/agents/memories",
+  tags,
+  summary: "Delete my memory",
+  request: { query: z.object({ id: z.uuid() }) },
+  responses: { 200: jsonResponse("Deleted", z.object({ deleted: z.literal(true) })), ...errors },
+});
+export const agentRouteContracts = [list, rename, remove, memories, forget];
+
+export function agentMemory(runtime: ApiRuntime) {
+  return createAgentMemory({
+    client: runtime.redis,
+    prefix: REDIS_KEY_PREFIXES.agentMemory,
+    onError: reportAgentStoreError,
+  });
+}
 
 function owner(c: Context<AppBindings>) {
   const { userId, deptId } = requireAuthzContext(c);
@@ -76,6 +106,19 @@ export function createAgentRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
   const { db, redis } = runtime;
   const prefix = REDIS_KEY_PREFIXES.agent;
+  const memory = agentMemory(runtime);
+  router.openapi({ ...memories, middleware: runtime.protect(chatPolicy) }, async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await memory.list(owner(c)), 200);
+  });
+  router.openapi(
+    { ...forget, middleware: runtime.protect({ ...chatPolicy, audit: "me:agent:forget" }) },
+    async (c) => {
+      if (!(await memory.delete(owner(c), c.req.valid("query").id)))
+        throw DomainError.notFound("errors.notFound");
+      return c.json({ deleted: true as const }, 200);
+    },
+  );
   router.openapi({ ...list, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const rows = await db
       .select(fields)

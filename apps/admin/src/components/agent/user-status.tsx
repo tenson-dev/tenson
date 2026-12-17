@@ -1,12 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import {
-  approvalSchema,
-  createAgentClient,
-  defineFormInterrupt,
-  toolDefinition,
-} from "@workspace/agent/client";
 import type { InterruptProps, ToolProps } from "@workspace/agent/ui";
-import { PERMISSIONS, userStatusForm, userStatusProposal } from "@workspace/shared";
+import { PERMISSIONS } from "@workspace/shared";
 import { FormInterruptCard, InterruptChoice } from "@workspace/ui/blocks/form-interrupt-card";
 import { HitlApprovalCard } from "@workspace/ui/blocks/hitl-approval-card";
 import { Field, FieldLabel } from "@workspace/ui/components/field";
@@ -14,17 +8,10 @@ import { Input } from "@workspace/ui/components/input";
 import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import type { copilotClient } from "../../lib/agent-client";
 import { useHasPermission } from "../../lib/authz";
 
-// Schema only: the browser can review arguments but never executes this tool.
-const tools = [
-  toolDefinition({ ...userStatusProposal, needsApproval: true, approvalSchema }).client(),
-] as const;
-export const options = {
-  ...createAgentClient({ agentId: "copilot" }),
-  tools,
-  interrupts: [defineFormInterrupt(userStatusForm)] as const,
-};
+type CopilotOptions = ReturnType<typeof copilotClient>;
 
 function StatusChoice({
   banned,
@@ -53,7 +40,7 @@ function StatusChoice({
   );
 }
 
-export function UserStatusScope({ interrupt }: InterruptProps<typeof options, "userStatusScope">) {
+export function UserStatusScope({ interrupt }: InterruptProps<CopilotOptions, "userStatusScope">) {
   const t = useTranslations("shell.copilot");
   const users = interrupt.payload?.users ?? [];
   const [id, setId] = useState(users.length === 1 ? users[0]!.id : null);
@@ -85,7 +72,7 @@ export function UserStatusScope({ interrupt }: InterruptProps<typeof options, "u
 
 export function UserStatusApproval({
   interrupt,
-}: InterruptProps<typeof options, "updateUserStatus">) {
+}: InterruptProps<CopilotOptions, "updateUserStatus">) {
   const t = useTranslations("shell.copilot");
   const reasonId = useId();
   const original = interrupt.originalArgs;
@@ -140,7 +127,7 @@ export function UserStatusApproval({
   );
 }
 
-export function UserStatusResult({ result }: ToolProps<typeof options, "updateUserStatus">) {
+export function UserStatusResult({ result }: ToolProps<CopilotOptions, "updateUserStatus">) {
   const t = useTranslations("shell.copilot");
   const canTrace = useHasPermission(PERMISSIONS.LOG_AUDIT_LIST);
   if (!result || result.state === "streaming") return null;

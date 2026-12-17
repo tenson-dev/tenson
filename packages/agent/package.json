@@ -64,8 +64,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@opentelemetry/api": "catalog:",
     "@tanstack/ai": "catalog:",
     "@tanstack/ai-client": "catalog:",
+    "@tanstack/ai-compaction": "catalog:",
+    "@tanstack/ai-memory": "catalog:",
     "@tanstack/ai-openai": "catalog:",
     "@tanstack/ai-persistence": "catalog:",
     "@tanstack/ai-react": "catalog:",

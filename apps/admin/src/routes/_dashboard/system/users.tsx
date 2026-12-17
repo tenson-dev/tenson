@@ -6,7 +6,6 @@ import {
   PERMISSIONS,
   SUPER_ADMIN_ROLE_CODE,
   USER_EXPORT_COLUMNS,
-  USER_STATUS_VALUES,
 } from "@workspace/shared";
 import {
   createActionsColumn,
@@ -59,32 +58,9 @@ import { useConfirmAction } from "../../../lib/confirm-action";
 import { useAdminDateTime } from "../../../lib/date";
 import { useBinaryDownload } from "../../../lib/file-transfer";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import {
-  defineTableSearch,
-  isoDateFilter,
-  enumFilter,
-  positiveIntFilter,
-  stringFilter,
-} from "../../../lib/table-search";
+import { usersTableSearch } from "../../../lib/users-table-search";
 
 const EMPTY_ROLES: AssignableRole[] = [];
-
-const userStatusFilter = enumFilter(USER_STATUS_VALUES);
-
-const usersTableSearch = defineTableSearch({
-  sortBy: ["name", "username", "createdAt"] as const,
-  defaultSortBy: "createdAt",
-  columnFilters: ["status"],
-  filters: {
-    keyword: stringFilter,
-    phone: stringFilter,
-    deptId: positiveIntFilter,
-    status: userStatusFilter,
-    startAt: isoDateFilter,
-    endAt: isoDateFilter,
-    endBefore: isoDateFilter,
-  },
-});
 
 type UserExportRequest =
   ApiPaths["/api/users/export"]["post"]["requestBody"]["content"]["application/json"];

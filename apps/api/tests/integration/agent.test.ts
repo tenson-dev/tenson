@@ -1,15 +1,22 @@
-import { fakeText } from "@workspace/agent/testing";
+import { extract, summarize } from "@workspace/agent/activities";
+import { createAgentMemory } from "@workspace/agent/server";
+import { chat, fakeText } from "@workspace/agent/testing";
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { createParser } from "eventsource-parser";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { z } from "zod";
 
 import { parseWorkerEnv } from "../../src/env";
+import { REDIS_KEY_PREFIXES } from "../../src/lib/redis-namespaces";
+import { createAgentMeter } from "../../src/modules/agent/chat";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../support/harness";
 
 const path = "/api/agents/copilot/chat";
 const threads = "/api/agents/copilot/threads";
+const memories = "/api/agents/memories";
+let bobId: string;
 const adapter = fakeText();
 let h: ApiTestHarness;
 let alice: TestSession;
@@ -45,6 +52,7 @@ beforeAll(async () => {
     password: "Password123!",
     deptId: h.seeded!.rootDepartment.id,
   });
+  bobId = user.id;
   bob = await h.signIn("bob", "Password123!");
   expect((await bob.request(`${path}?threadId=empty`)).status).toBe(403);
   expect((await alice.json(`/api/users/${user.id}`, "PATCH", { roleIds: [id] })).status).toBe(200);
@@ -54,7 +62,8 @@ afterAll(async () => h?.dispose());
 it("does not mount either track or advertise the assistant by default", async () => {
   const off = await createApiTestHarness();
   try {
-    for (const url of [path, threads]) expect((await off.app.request(url)).status).toBe(404);
+    for (const url of [path, threads, memories])
+      expect((await off.app.request(url)).status).toBe(404);
     expect(await (await off.app.request("/api/auth-config")).json()).not.toHaveProperty(
       "aiEnabled",
     );
@@ -73,7 +82,9 @@ it("redacts split secrets in delivery and history, meters the run and isolates t
       text: "Phone 13812348888 apiKey=sk-abcdefghijk Bearer veryprivate " + "safe ".repeat(22),
     },
   ]);
-  const response = await alice.json(path, "POST", input("private", "run1"));
+  const turn = input("private", "run1");
+  turn.messages[0]!.content = "Contact 13812348888 apiKey=sk-abcdefghijk";
+  const response = await alice.json(path, "POST", turn);
   expect(response.status).toBe(200);
   const stream = await response.text();
   expect(stream).toContain("RUN_FINISHED");
@@ -91,6 +102,9 @@ it("redacts split secrets in delivery and history, meters the run and isolates t
   expect(history).toContain("138****8888");
   expect(history).not.toMatch(/13812348888|abcdefghijk|veryprivate/);
   expect(history + stream).not.toContain("private reasoning");
+  await expect
+    .poll(async () => (await alice.request(memories)).json())
+    .toEqual([expect.objectContaining({ text: "Contact 138****8888 apiKey=[REDACTED]" })]);
   for (const query of ["threadId=private", "runId=run1&offset=-1"])
     expect((await bob.request(`${path}?${query}`)).status).toBe(403);
   expect((await bob.json(path, "POST", input("private", "other"))).status).toBe(403);
@@ -429,6 +443,235 @@ it("validates every form in a parallel batch before consuming any answers", asyn
   expect(await pending(alice, thread)).toEqual(ids);
   expect(await (await submit(ids.map((id) => [id, answer]))).text()).toContain("RUN_FINISHED");
   expect(JSON.stringify(received).match(/userStatusScope/g)).toHaveLength(2);
+});
+
+it("defers a browser receipt until the User answers the form in the same batch", async () => {
+  const thread = "deferred";
+  let received = "";
+  adapter.setResponses([
+    {
+      toolCalls: [
+        { name: "requestUserStatus", input: { name: "Bob" } },
+        { name: "openUsers", id: "later", input: { deptId: 42, status: "disabled" } },
+      ],
+    },
+    ({ request }) => {
+      received = JSON.stringify(request.messages);
+      return { text: "Opened after selection" };
+    },
+  ]);
+  await (await alice.json(path, "POST", input(thread, "deferred-start"))).text();
+  const ids = await pending(alice, thread);
+  expect(ids).toHaveLength(2);
+  const form = ids.find((id) => id !== "client_tool_later")!;
+  const choice = resume(thread, [[form, { id: bobId, banned: true }]]);
+  expect((await alice.json(path, "POST", choice)).status).toBe(400);
+  const selected = await alice.json(path, "POST", choice, { "Idempotency-Key": "deferred-form" });
+  expect(await selected.text()).toContain("client_tool_later");
+  expect(await pending(alice, thread)).toEqual(["client_tool_later"]);
+  const receipt = resume(thread, [["client_tool_later", { opened: true }]]);
+  expect(await (await alice.json(path, "POST", receipt)).text()).toContain(
+    "Opened after selection",
+  );
+  expect(received).toContain("userStatusScope");
+  expect(received).toContain("opened");
+});
+
+it("validates client receipts and requires a request key for the entire mixed approval batch", async () => {
+  const thread = "mixed";
+  adapter.setResponses([
+    {
+      toolCalls: [
+        { name: "openUsers", id: "browse", input: { deptId: 42, status: "disabled" } },
+        {
+          name: "updateUserStatus",
+          id: "review",
+          input: { id: bobId, username: "bob", banned: true },
+        },
+      ],
+    },
+    { text: "Reviewed" },
+  ]);
+  await (await alice.json(path, "POST", input(thread, "mixed-start"))).text();
+  const ids = await pending(alice, thread);
+  expect(ids).toHaveLength(2);
+  const approval = ids.find((id) => id !== "client_tool_browse")!;
+  const answer = (opened: unknown) =>
+    resume(thread, [
+      [approval, { approved: false, payload: {} }],
+      ["client_tool_browse", { opened }],
+    ]);
+  const submit = (opened: unknown) =>
+    alice.json(path, "POST", answer(opened), { "Idempotency-Key": crypto.randomUUID() });
+  expect((await alice.json(path, "POST", answer(true))).status).toBe(400);
+  expect((await submit("yes")).status).toBe(400);
+  expect(await pending(alice, thread)).toEqual(ids);
+  expect(await (await submit(true)).text()).toContain("Reviewed");
+});
+
+it("recalls a Department in a new conversation, isolates memories and accepts only the guarded client receipt", async () => {
+  const preference = "我常看的部门是 42";
+  const filters = { deptId: 42, status: "disabled" };
+  const list = async (session: TestSession) =>
+    (await (await session.request(memories)).json()) as { id: string; text: string }[];
+  let recalled = "",
+    other = "",
+    receipt = "";
+  adapter.setResponses([
+    { text: "Noted" },
+    ({ request }) => {
+      other = JSON.stringify(request.systemPrompts);
+      return { toolCalls: [{ name: "openUsers", input: filters }] };
+    },
+    { text: "Not permitted" },
+    ({ request }) => {
+      recalled = JSON.stringify(request.systemPrompts);
+      return { toolCalls: [{ name: "openUsers", id: "visit", input: filters }] };
+    },
+    ({ request }) => {
+      receipt = JSON.stringify(request.messages);
+      return { text: "Opened" };
+    },
+  ]);
+  const first = input("usual", "remember");
+  first.messages[0]!.content = preference;
+  expect(await (await alice.json(path, "POST", first)).text()).not.toContain("memory:state");
+  await expect.poll(async () => (await list(alice)).map((item) => item.text)).toContain(preference);
+  const memory = (await list(alice)).find((item) => item.text === preference)!;
+  const target = `${memories}?id=${memory.id}`;
+  expect(await list(bob)).not.toContainEqual(memory);
+  expect((await bob.json(target, "DELETE")).status).toBe(404);
+  const denied = await bob.json(path, "POST", {
+    ...input("denied", "no-access"),
+    forwardedProps: { userId: h.seeded!.superAdminUserId, threadId: "usual" },
+  });
+  expect(await denied.text()).not.toContain("openUsers");
+  expect(other).not.toContain(preference);
+  const user = input("visit-users", "navigate");
+  user.messages[0]!.content = "带我去看我常看的那个部门的异常用户";
+  const live = await (await alice.json(path, "POST", user)).text();
+  expect(recalled).toContain(preference);
+  expect(live).toContain("client_tool_visit");
+  const continuation = {
+    ...input("visit-users", "receipt"),
+    messages: [],
+    resume: [{ interruptId: "client_tool_visit", status: "resolved", payload: { opened: true } }],
+  };
+  expect((await bob.json(path, "POST", continuation)).status).toBe(403);
+  const resumed = await alice.json(path, "POST", continuation);
+  expect(await resumed.text()).toContain("Opened");
+  expect(receipt).toContain("opened");
+  expect((await alice.json(path, "POST", { ...continuation, runId: "replay" })).status).toBe(403);
+  const operator = await h.signIn("admin", "Admin123!");
+  const impersonation = await operator.json(`/api/users/${bobId}/impersonate`, "POST");
+  expect(impersonation.status).toBe(200);
+  operator.applyResponse(impersonation);
+  expect((await operator.json(target, "DELETE")).status).toBe(403);
+  expect((await alice.json(target, "DELETE")).status).toBe(200);
+  expect(await list(alice)).not.toContainEqual(memory);
+});
+
+it("bounds real Redis memories across conversations and expires records without another write", async () => {
+  const memory = createAgentMemory({
+    client: h.redis,
+    prefix: REDIS_KEY_PREFIXES.agentMemory,
+    capacity: 2,
+    ttlMs: 1500,
+    onError: (cause) => {
+      throw cause;
+    },
+  });
+  const auth = { userId: "bounded", deptId: null, deptPath: null, permissions: [], dataScopes: [] };
+  const model = fakeText();
+  for (const content of ["first", "second", "third"]) {
+    model.setResponses([{ text: "Noted" }]);
+    const stream = chat({
+      adapter: model,
+      threadId: content,
+      messages: [{ role: "user", content }],
+      middleware: [memory.middleware(auth)],
+    });
+    for await (const chunk of stream) expect(chunk.type).not.toBe("RUN_ERROR");
+    await expect.poll(async () => (await memory.list(auth))[0]?.text).toBe(content);
+  }
+  expect((await memory.list(auth)).map((row) => row.text)).toEqual(["third", "second"]);
+  expect(await memory.list({ ...auth, tenantId: "different" })).toEqual([]);
+  expect(await memory.list({ ...auth, apiKeyId: "different" })).toEqual([]);
+  await expect.poll(() => memory.list(auth), { timeout: 5000 }).toEqual([]);
+});
+
+it("compacts the model view but restores the full conversation after refresh", async () => {
+  const long = "old analysis ".repeat(5200);
+  const first = input("analysis", "large");
+  first.messages[0]!.content = long;
+  let sent = "";
+  adapter.setResponses([
+    { text: "Understood" },
+    ({ request }) => {
+      sent = JSON.stringify(request.messages);
+      return { text: "Continued" };
+    },
+  ]);
+  await (await alice.json(path, "POST", first)).text();
+  const live = await (await alice.json(path, "POST", input("analysis", "smaller"))).text();
+  expect(live).toContain("Continued");
+  expect(live).not.toContain("old analysis");
+  expect(sent).not.toContain("old analysis");
+  expect(sent).toContain("Hello");
+  const history = await (await alice.request(`${path}?threadId=analysis`)).text();
+  expect(history).toContain(long);
+  expect(history).toContain("Continued");
+});
+
+it("records extraction and summary usage through the ingestion worker", async () => {
+  const owner = {
+    userId: bobId,
+    deptId: h.seeded!.rootDepartment.id,
+    agentId: "report",
+    traceId: crypto.randomUUID(),
+  };
+  const options = {
+    owner,
+    meter: createAgentMeter(h)!,
+    threadId: "report",
+    text: "Three disabled Users",
+  };
+  adapter.setResponses([{ text: '{"count":3}' }]);
+  expect(
+    await extract({ ...options, adapter, outputSchema: z.object({ count: z.int() }) }),
+  ).toEqual({ count: 3 });
+  await summarize({
+    ...options,
+    adapter: {
+      kind: "summarize",
+      name: "test",
+      model: "local",
+      "~types": { providerOptions: {} },
+      summarize: async () => ({
+        id: "summary",
+        model: "local",
+        summary: "Three",
+        usage: { promptTokens: 7, completionTokens: 1, totalTokens: 8 },
+      }),
+    },
+  });
+  await expect
+    .poll(async () => {
+      const events = await h.db
+        .select()
+        .from(schema.usageEvents)
+        .where(eq(schema.usageEvents.traceId, owner.traceId));
+      return events.filter((row) => row.userId === bobId && row.quantity > 0n);
+    })
+    .toEqual(
+      expect.arrayContaining(
+        ["summarize", "extract"].flatMap((activity) =>
+          ["ai.requests", "ai.tokens"].map((metricCode) =>
+            expect.objectContaining({ metricCode, metadata: { activity } }),
+          ),
+        ),
+      ),
+    );
 });
 
 it("enforces the API Key subset and the agent request window before invoking the provider", async () => {

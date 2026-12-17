@@ -5,6 +5,7 @@ export default {
     supplements: "Supporting materials",
   },
   cacheNamespaces: {
+    agentMemory: { label: "Memories", description: "Private conversation preferences." },
     agent: {
       label: "Conversations",
       description: "Protected conversation locks and active responses.",

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { JOB_LOG_STATUS_VALUES } from "./jobs";
 
 export const DEPARTMENT_SORT_ORDER_MAX = 99_999;
@@ -43,6 +45,14 @@ export const NOTICE_TYPE_VALUES = [NOTICE_TYPES.NOTICE, NOTICE_TYPES.ANNOUNCEMEN
 export type NoticeType = (typeof NOTICE_TYPE_VALUES)[number];
 
 export const USER_STATUS_VALUES = ["active", "disabled"] as const;
+
+export const userListNavigation = {
+  name: "openUsers",
+  description:
+    "Open the Users list for a Department. For abnormal Users use disabled. Use a remembered Department ID if requested, otherwise ask when the ID is unknown. Never guess an ID.",
+  inputSchema: z.strictObject({ deptId: z.int().positive(), status: z.enum(USER_STATUS_VALUES) }),
+  outputSchema: z.strictObject({ opened: z.boolean() }),
+} as const;
 
 const BUILTIN_DICT_VALUES = {
   [DICT_CODES.COMMON_STATUS]: ["active", "disabled"],

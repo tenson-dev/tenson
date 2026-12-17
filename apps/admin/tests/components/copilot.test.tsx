@@ -1,19 +1,20 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { approvalSchema, defineFormInterrupt, toolDefinition } from "@workspace/agent/client";
 import { chat, fakeText, toServerSentEventsResponse } from "@workspace/agent/testing";
-import { userStatusForm, userStatusProposal } from "@workspace/shared";
+import { userListNavigation, userStatusForm, userStatusProposal } from "@workspace/shared";
 import { renderToString } from "react-dom/server";
 import { IntlProvider } from "use-intl";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
 import { CommandMenu } from "@/components/command-menu";
 import messages from "@/i18n/messages/en-US";
 import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
 
 const { api, server, calls } = await vi.hoisted(() => import("../support/api-server"));
-vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate: vi.fn() }) }));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate }) }));
 vi.mock("@/lib/authz", () => ({
   useAuthz: () => ({ isSuperAdmin: true, permissions: [] }),
   useHasPermission: () => true,
@@ -23,9 +24,14 @@ vi.mock("@/i18n/preferences-provider", () => ({
 }));
 const labels = messages.shell.copilot;
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// Keep the lazy module's cold transform outside the interaction timeout.
+beforeAll(async () => {
+  await import("@/components/agent/copilot");
+});
 afterEach(() => {
   cleanup();
   client.clear();
+  navigate.mockClear();
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
@@ -105,7 +111,7 @@ it("opens the command, hydrates the latest thread and renders streamed text as t
   show(true);
   fireEvent.click(screen.getByRole("button"));
   fireEvent.click(await screen.findByText(labels.open));
-  expect(await screen.findByText("existing")).toBeDefined();
+  expect(await screen.findByText("existing", {}, { timeout: 5000 })).toBeDefined();
   fireEvent.change(screen.getByRole("textbox", { name: labels.message }), {
     target: { value: "Hi" },
   });
@@ -205,6 +211,125 @@ it("submits the scope and reviewed edits through native interrupts with independ
       payload: { approved: true, payload: {}, editedArgs: { ...proposal, banReason: "Confirmed" } },
     },
   ]);
+});
+
+function openNewChat() {
+  server.use(
+    api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json([])),
+    api.untyped.get(location.origin + "/api/agents/copilot/chat", () =>
+      Response.json({ messages: [], activeRun: null, interrupts: null }),
+    ),
+  );
+  show(true);
+  fireEvent.click(screen.getByRole("button"));
+}
+
+it("lists personal memories only on demand and deletes the confirmed entry", async () => {
+  const memory = { id: crypto.randomUUID(), text: "My usual Department is 42" };
+  let deleted = "";
+  server.use(
+    api.get("/api/agents/memories", ({ response }) => response(200).json(deleted ? [] : [memory])),
+    api.delete("/api/agents/memories", ({ query, response }) => {
+      deleted = query.get("id") ?? "";
+      return response(200).json({ deleted: true });
+    }),
+  );
+  openNewChat();
+  fireEvent.click(await screen.findByText(labels.open));
+  const trigger = await screen.findByRole("button", { name: labels.memories }, { timeout: 5000 });
+  expect(calls.some((call) => call.url.endsWith("/memories"))).toBe(false);
+  fireEvent.click(trigger);
+  expect(await screen.findByText(memory.text)).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: /Delete memory: My usual Department/ }));
+  const confirm = await screen.findByRole("alertdialog");
+  expect(deleted).toBe("");
+  fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+  expect(await screen.findByText(labels.noMemories)).toBeDefined();
+  expect(deleted).toBe(memory.id);
+});
+
+it("previews the Department filter and navigates to disabled Users on client dispatch", async () => {
+  const adapter = fakeText();
+  const filters = { deptId: 42, status: "disabled" };
+  adapter.setResponses([{ toolCalls: [{ name: "openUsers", input: filters }] }, { text: "Done" }]);
+  let receipt: unknown;
+  server.use(
+    api.untyped.post(location.origin + "/api/agents/copilot/chat", async ({ request }) => {
+      const body = (await request.json()) as { threadId: string; runId: string; resume?: unknown };
+      receipt = body.resume;
+      return toServerSentEventsResponse(
+        chat({
+          adapter,
+          runId: body.runId,
+          threadId: body.threadId,
+          messages: [{ role: "user", content: "Visit" }],
+          tools: [toolDefinition(userListNavigation).client()],
+        }),
+      );
+    }),
+  );
+  openNewChat();
+  fireEvent.click(await screen.findByText(labels.open));
+  fireEvent.change(
+    await screen.findByRole("textbox", { name: labels.message }, { timeout: 5000 }),
+    { target: { value: "Visit" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  expect(await screen.findByText("Department 42")).toBeDefined();
+  expect(screen.getByText("Disabled")).toBeDefined();
+  await waitFor(() =>
+    expect(navigate).toHaveBeenCalledWith({ to: "/system/users", search: filters }),
+  );
+  expect(await screen.findByText("Done")).toBeDefined();
+  expect(receipt).toMatchObject([{ status: "resolved", payload: { opened: true } }]);
+  expect(navigate).toHaveBeenCalledOnce();
+});
+
+it("renders progressive structured filters without exposing JSON or navigating", async () => {
+  const adapter = fakeText();
+  adapter.setResponses([{ text: JSON.stringify({ deptId: 31, status: "disabled" }) }]);
+  const release = Promise.withResolvers<void>();
+  server.use(
+    api.untyped.post(location.origin + "/api/agents/copilot/chat", async ({ request }) => {
+      const { threadId, runId } = (await request.json()) as { threadId: string; runId: string };
+      const stream = chat({
+        adapter,
+        threadId,
+        runId,
+        messages: [{ role: "user", content: "Preview" }],
+        outputSchema: userListNavigation.inputSchema,
+        stream: true,
+      });
+      async function* split() {
+        for await (const chunk of stream) {
+          if (chunk.type !== "TEXT_MESSAGE_CONTENT") {
+            yield chunk;
+            continue;
+          }
+          const offset = chunk.delta.indexOf(",");
+          yield { ...chunk, delta: chunk.delta.slice(0, offset) };
+          await release.promise;
+          yield { ...chunk, delta: chunk.delta.slice(offset) };
+        }
+      }
+      return toServerSentEventsResponse(split());
+    }),
+  );
+  openNewChat();
+  fireEvent.click(await screen.findByText(labels.open));
+  fireEvent.change(await screen.findByRole("textbox", { name: labels.message }), {
+    target: { value: "Preview" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  try {
+    expect(await screen.findByText("Department 31")).toBeDefined();
+    expect(screen.queryByText("Disabled")).toBeNull();
+  } finally {
+    release.resolve();
+  }
+  expect(await screen.findByText("Disabled")).toBeDefined();
+  expect(screen.getByRole("log").textContent).not.toContain("deptId");
+  expect(navigate).not.toHaveBeenCalled();
 });
 
 it("restores Copilot after hydration and joins an active run without resending the turn", async () => {
