@@ -9,6 +9,7 @@ import {
   normalizePhoneNumber,
   optionalPhoneInputSchema,
   USER_STATUS_VALUES,
+  userStatusChangeSchema,
   validationMessage,
 } from "@workspace/shared";
 import { getTableName } from "drizzle-orm";
@@ -169,10 +170,7 @@ export const updateUserBodySchema = z
   .openapi("UpdateUserBody");
 
 export const updateUserStatusBodySchema = z
-  .object({
-    banned: z.boolean(),
-    banReason: z.string().trim().max(200).optional(),
-  })
+  .object(userStatusChangeSchema.shape)
   .openapi("UpdateUserStatusBody");
 
 export const batchUserStatusBodySchema = z

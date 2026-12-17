@@ -1,4 +1,3 @@
-import { createAgentClient } from "@workspace/agent/client";
 import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
 import { AgentComposer, AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
 import {
@@ -10,12 +9,17 @@ import { Suspense, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
+import { options, UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
-const options = createAgentClient({ agentId: "copilot" });
 const { useAppChat } = createChatHook({
   options,
   components: {
-    layout: ({ Messages }) => <Messages />,
+    layout: ({ Messages, Interrupts }) => (
+      <>
+        <Messages />
+        <Interrupts />
+      </>
+    ),
     message: function Message({ message, Parts }) {
       const t = useTranslations("shell.copilot");
       const user = message.role === "user";
@@ -25,6 +29,11 @@ const { useAppChat } = createChatHook({
         </AgentMessage>
       );
     },
+  },
+  toolsComponents: { updateUserStatus: UserStatusResult },
+  interruptsComponents: {
+    generic: { userStatusScope: UserStatusScope },
+    tools: { updateUserStatus: UserStatusApproval },
   },
   partsComponents: { text: ({ part }) => <AgentStreamText text={part.content} /> },
 });
@@ -38,19 +47,26 @@ function Conversation({ latest }: { latest?: string }) {
     <>
       <AgentStream
         status={chat.isHydrating ? t("loading") : streaming ? t("generating") : undefined}
-        error={chat.error ? t("failed") : undefined}
+        error={
+          chat.error ||
+          chat.interruptErrors.length ||
+          chat.interrupts.some((item) => item.errors.length)
+            ? t("failed")
+            : undefined
+        }
       >
         <chat.AppChat />
       </AgentStream>
       <AgentComposer
         labels={{ message: t("message"), send: t("send"), stop: t("stop") }}
         streaming={streaming}
-        loading={chat.isHydrating}
+        loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
         onSend={(text) => void chat.sendMessage(text)}
         onStop={chat.stop}
       />
       {import.meta.env.DEV &&
         AgentDevtools &&
+        typeof location !== "undefined" &&
         new URLSearchParams(location.search).has("ai-devtools") && (
           <Suspense fallback={null}>
             <AgentDevtools />

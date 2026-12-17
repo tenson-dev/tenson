@@ -21,6 +21,12 @@ Ordinary records follow response creation. For committed changes, `recordCommitt
 
 For `PATCH /api/configs/{id}` the service reports sensitivity after reading the row. Without `configKey` the audit layer masks `configValue` even on 400 and 409 responses.
 
+### Trace a User status change made by the assistant
+
+Choose the User and action in the copilot, then review or edit the proposal before approving it. The server rechecks Permission and Data Scope at approval time. Approval is blocked during Impersonation. Each resume request requires an `Idempotency-Key`; an approval cannot execute twice.
+
+In Audit Logs, select **Assistant** and enter the approval ID from the card. Both list and export accept the exact filters `actorType=agent` and `interruptId`. The redacted change is recorded asynchronously with the approver as `user_id`. Existing rows default to `actor_type=user`.
+
 ### Read-only queries
 
 | GET                    | Permission       | Results                                                                |

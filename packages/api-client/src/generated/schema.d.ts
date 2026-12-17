@@ -7350,6 +7350,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    actorType?: "user" | "agent";
+                    interruptId?: string;
                     page?: number;
                     pageSize?: number;
                     keyword?: string;
@@ -11955,7 +11957,7 @@ export interface paths {
                         } | {
                             /** @enum {string} */
                             kind: "visible";
-                            ids: ("createdAt" | "actor" | "action" | "request" | "statusCode" | "durationMs" | "ip")[];
+                            ids: ("createdAt" | "actor" | "actorType" | "interruptId" | "action" | "request" | "statusCode" | "durationMs" | "ip")[];
                         };
                     };
                 };
@@ -13064,6 +13066,9 @@ export interface components {
             userName: string | null;
             username: string | null;
             userArchived: boolean;
+            /** @enum {string} */
+            actorType: "user" | "agent";
+            interruptId: string | null;
             impersonatedBy: string | null;
             impersonatedByName: string | null;
             impersonatedByUsername: string | null;
@@ -13717,6 +13722,9 @@ export interface components {
             job: components["schemas"]["ExportJobItem"];
         };
         AuditLogExportQuery: {
+            /** @enum {string} */
+            actorType?: "user" | "agent";
+            interruptId?: string;
             keyword?: string;
             action?: string;
             userId?: string;

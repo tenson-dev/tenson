@@ -23,7 +23,10 @@ export const loginLogIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+const actorType = z.enum(["user", "agent"]);
 export const listAuditLogsQuerySchema = z.object({
+  actorType: actorType.optional(),
+  interruptId: z.string().trim().min(1).max(512).optional(),
   ...logPageFields,
   action: z.string().trim().max(120).optional(),
   userId: z.string().trim().max(128).optional(),
@@ -50,6 +53,8 @@ export const auditLogItemSchema = z
     userName: z.string().nullable(),
     username: z.string().nullable(),
     userArchived: z.boolean(),
+    actorType,
+    interruptId: z.string().nullable(),
     impersonatedBy: z.string().nullable(),
     impersonatedByName: z.string().nullable(),
     impersonatedByUsername: z.string().nullable(),

@@ -16,6 +16,8 @@ export const USER_EXPORT_COLUMNS = {
 export const AUDIT_LOG_EXPORT_COLUMNS = {
   createdAt: ["createdAt"],
   actor: ["actorName", "actorUsername", "impersonatedByName"],
+  actorType: ["actorType"],
+  interruptId: ["interruptId"],
   action: ["action"],
   request: ["method", "path"],
   statusCode: ["statusCode"],

@@ -9,6 +9,7 @@ import {
 } from "@workspace/ui/blocks/data-table";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Checkbox } from "@workspace/ui/components/checkbox";
+import { Input } from "@workspace/ui/components/input";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -30,6 +31,7 @@ import { useAdminFormat } from "../../../lib/format";
 import {
   booleanStringFilter,
   defineTableSearch,
+  enumFilter,
   intRangeFilter,
   isoDateFilter,
   stringFilter,
@@ -45,8 +47,10 @@ const AUDIT_STATUS_CODES = ["200", "201", "202", "400", "403", "404", "409", "42
 const auditTableSearch = defineTableSearch({
   sortBy: ["createdAt", "durationMs", "statusCode"] as const,
   defaultSortBy: "createdAt",
-  columnFilters: ["action", "statusCode"],
+  columnFilters: ["action", "statusCode", "actorType"],
   filters: {
+    actorType: enumFilter(["user", "agent"]),
+    interruptId: stringFilter,
     keyword: stringFilter,
     action: stringFilter,
     impersonatedOnly: booleanStringFilter,
@@ -155,6 +159,20 @@ function AuditLogsPage() {
       },
     },
     {
+      accessorKey: "actorType",
+      header: t("actorType"),
+      enableSorting: false,
+      cell: ({ row }) => t(row.original.actorType === "agent" ? "actorAgent" : "actorUser"),
+    },
+    {
+      accessorKey: "interruptId",
+      header: t("interruptId"),
+      enableSorting: false,
+      cell: ({ row }) => (
+        <span className="font-mono text-xs select-all">{row.original.interruptId ?? "—"}</span>
+      ),
+    },
+    {
       accessorKey: "action",
       header: t("actionCode"),
       enableSorting: false,
@@ -233,6 +251,25 @@ function AuditLogsPage() {
         errorMessage={t("auditLogsLoadFailed")}
         filters={
           <>
+            <DataTableFacetedFilter
+              columnId="actorType"
+              options={[
+                { value: "user", label: t("actorUser") },
+                { value: "agent", label: t("actorAgent") },
+              ]}
+              selectionMode="single"
+              showCounts={false}
+              title={t("actorType")}
+            />
+            <Input
+              className="h-8 w-40"
+              aria-label={t("interruptId")}
+              placeholder={t("interruptId")}
+              value={search.interruptId ?? ""}
+              onChange={(event) =>
+                updateSearch({ page: 1, interruptId: event.target.value || undefined })
+              }
+            />
             <DataTableFacetedFilter
               columnId="action"
               options={getAuditActionModules({ includeDemoModules: isDemoModulesEnabled() }).map(

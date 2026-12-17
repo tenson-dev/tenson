@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { approvalSchema, defineFormInterrupt, toolDefinition } from "@workspace/agent/client";
 import { chat, fakeText, toServerSentEventsResponse } from "@workspace/agent/testing";
+import { userStatusForm, userStatusProposal } from "@workspace/shared";
 import { renderToString } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { afterEach, expect, it, vi } from "vitest";
@@ -113,6 +115,96 @@ it("opens the command, hydrates the latest thread and renders streamed text as t
     threadId: "existing",
     messages: expect.arrayContaining([expect.objectContaining({ role: "user", content: "Hi" })]),
   });
+});
+
+it("submits the scope and reviewed edits through native interrupts with independent request keys", async () => {
+  const adapter = fakeText();
+  const proposal = { id: "user1", username: "zhang", banned: true, banReason: "Review" };
+  adapter.setResponses([
+    { toolCalls: [{ name: "updateUserStatus", input: proposal }] },
+    { text: "Done" },
+  ]);
+  const form = defineFormInterrupt(userStatusForm);
+  const path = location.origin + "/api/agents/copilot/chat";
+  const keys = new Set<string>();
+  const answers: unknown[] = [];
+  server.use(
+    api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json([])),
+    api.untyped.get(path, () => Response.json({ messages: [], interrupts: null, activeRun: null })),
+    api.untyped.post(path, async ({ request }) => {
+      const { threadId, runId, resume } = (await request.json()) as {
+        threadId: string;
+        runId: string;
+        resume?: unknown[];
+      };
+      const input = {
+        adapter,
+        threadId,
+        runId,
+        messages: [{ role: "user" as const, content: "Handle Zhang" }],
+      };
+      if (!resume?.length)
+        return toServerSentEventsResponse(
+          chat({
+            ...input,
+            interrupts: [form],
+            middleware: [
+              {
+                onInterruptBoundary() {
+                  return {
+                    interrupts: [
+                      form.interrupt({
+                        key: "scope",
+                        message: "Choose",
+                        reason: "scope",
+                        payload: {
+                          users: [{ id: "user1", username: "zhang", name: "Zhang", banned: false }],
+                        },
+                      }),
+                    ],
+                  };
+                },
+              },
+            ],
+          }),
+        );
+      answers.push(...resume);
+      const key = request.headers.get("Idempotency-Key");
+      if (key) keys.add(key);
+      const tool = toolDefinition({
+        ...userStatusProposal,
+        needsApproval: true,
+        approvalSchema,
+      }).server(() => ({}));
+      return toServerSentEventsResponse(chat({ ...input, tools: [tool] }));
+    }),
+  );
+  show(true);
+  fireEvent.click(screen.getByRole("button"));
+  fireEvent.click(await screen.findByText(labels.open));
+  fireEvent.change(await screen.findByRole("textbox", { name: labels.message }), {
+    target: { value: "Handle Zhang" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  await screen.findByText(labels.scope);
+  expect(screen.getByRole("button", { name: labels.next }).hasAttribute("disabled")).toBe(true);
+  fireEvent.click(screen.getByRole("combobox", { name: labels.status }));
+  fireEvent.click(await screen.findByRole("option", { name: labels.disable }));
+  fireEvent.click(screen.getByRole("button", { name: labels.next }));
+  const reason = await screen.findByRole("textbox", { name: labels.reason });
+  fireEvent.change(reason, { target: { value: "Confirmed" } });
+  expect(screen.getByText("Review").tagName).toBe("DEL");
+  expect(screen.getByText("Confirmed").tagName).toBe("INS");
+  fireEvent.click(screen.getByRole("button", { name: labels.approve }));
+  await screen.findByText("Done");
+  expect(keys.size).toBe(2);
+  expect(answers).toMatchObject([
+    { status: "resolved", payload: { id: "user1", banned: true } },
+    {
+      status: "resolved",
+      payload: { approved: true, payload: {}, editedArgs: { ...proposal, banReason: "Confirmed" } },
+    },
+  ]);
 });
 
 it("restores Copilot after hydration and joins an active run without resending the turn", async () => {

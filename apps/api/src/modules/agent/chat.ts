@@ -16,12 +16,18 @@ import { z } from "zod";
 
 import { jsonHttpError, mapStatusToErrorCode } from "../../lib/errors";
 import { logger } from "../../lib/observability";
-import type { AppBindings, ApiErrorStatus, createOpenAPIApp } from "../../lib/openapi";
+import {
+  resolveRequestClientIp,
+  type AppBindings,
+  type ApiErrorStatus,
+  type createOpenAPIApp,
+} from "../../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { applicableQuotas } from "../metering/policies";
 import { agentId, chatPolicy, reportAgentStoreError } from "./route";
+import { userStatusTools } from "./user-status";
 
 export type AgentConfig =
   | { model: string; apiKey: string; baseURL: string }
@@ -81,7 +87,9 @@ export function mountAgentChat(
   }).server(async (_, { context }) => ({
     count: await runtime.db.$count(schema.agentThreads, threadOwner({ ...context, agentId })),
   }));
+  const status = userStatusTools(runtime);
   const agent = createAgentRuntime({
+    audit: runtime.agentAudit?.record,
     db: runtime.db,
     redis: runtime.redis,
     prefix: REDIS_KEY_PREFIXES.agent,
@@ -94,7 +102,15 @@ export function mountAgentChat(
             apiKey: config.apiKey,
             api: "chat-completions",
           }),
-    profile: defineAgentProfile({ id: agentId, tools: [countMyConversations] }),
+    profile: defineAgentProfile({
+      id: agentId,
+      tools: [countMyConversations, ...status.tools],
+      forms: status.forms,
+      stopAfterWrite: true,
+      systemPrompts: [
+        "Respond in the User's language. For an ambiguous or abnormal User status request, call requestUserStatus with the name first. After userStatusScope answers, propose updateUserStatus only for the chosen id and banned value, copying the matching username from the lookup. Never invent a target or claim a change before approval.",
+      ],
+    }),
     meter: createAgentMeter(runtime),
     onError: () => logger.error({ scope: "agent" }, "Conversation failed"),
     onStoreError: reportAgentStoreError,
@@ -112,6 +128,8 @@ export function mountAgentChat(
         ...snapshot,
         apiKeyId,
         impersonatedBy: apiKeyId ? null : requireAuthContext(c).impersonatedBy,
+        sessionId: c.get("auth")?.sessionId,
+        ip: resolveRequestClientIp(c),
       },
       c.get("requestId"),
     );

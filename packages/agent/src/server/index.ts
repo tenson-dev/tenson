@@ -1,3 +1,5 @@
+export { defineFormInterrupt } from "../interrupts";
+export type { AgentAuditEvent } from "./approval";
 export { openaiCompatibleText } from "@tanstack/ai-openai/compatible";
 export type { AnyTextAdapter } from "@tanstack/ai";
 export { createAgentRuntime, type AgentRuntime, type RuntimeOptions } from "./runtime";

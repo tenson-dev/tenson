@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 import { json } from "node:stream/consumers";
 
-import type { ActivityRecord, ModelMessage } from "@tanstack/ai";
+import {
+  readInterruptBinding,
+  type Interrupt,
+  type ActivityRecord,
+  type ModelMessage,
+} from "@tanstack/ai";
 import {
   defineAIPersistence,
   type ChatPersistenceStores,
@@ -195,7 +200,18 @@ export function createChatPersistence(options: StoreOptions) {
     interrupts: {
       async create(record) {
         await ensure(record.threadId);
-        await db.insert(interrupts).values(record).onConflictDoNothing();
+        const binding = readInterruptBinding(record.payload as Interrupt);
+        const tool = binding?.kind === "tool-approval" ? binding : undefined;
+        await db
+          .insert(interrupts)
+          .values({
+            ...record,
+            kind: binding?.kind,
+            toolName: tool?.toolName,
+            toolCallId: tool?.toolCallId,
+            originalArgs: tool?.originalArgs,
+          })
+          .onConflictDoNothing();
       },
       async get(id) {
         return (await list(eq(interrupts.interruptId, id)))[0] ?? null;

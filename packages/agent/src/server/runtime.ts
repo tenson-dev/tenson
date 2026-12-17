@@ -10,13 +10,15 @@ import {
   type AnyTextAdapter,
 } from "@tanstack/ai";
 import { reconstructChat } from "@tanstack/ai-persistence";
-import { schema } from "@workspace/db";
+import { schema, type DbClient } from "@workspace/db";
 import { z } from "zod";
 
+import { approvalMiddleware, type AgentAuditEvent } from "./approval";
 import { deliveryLog, threadLocks, ThreadBusyError } from "./delivery";
 import { composeMiddleware, meteringMiddleware, type AgentMeter } from "./middleware";
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
 import { type AgentAuthContext, type AgentProfile, ToolRegistry } from "./registry";
+import { guardResume, ResumeError } from "./resume-guard";
 
 const identifier = z.string().regex(/^[\w.-]{1,128}$/);
 const cancelInput = z.object({ threadId: identifier, runId: identifier });
@@ -31,6 +33,7 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
   profile: AgentProfile;
   adapter: AnyTextAdapter;
   meter?: AgentMeter;
+  audit?: (event: AgentAuditEvent) => Promise<void>;
   onError: (cause: unknown) => void;
   onStoreError?: StoreOptions["onError"];
 }
@@ -89,21 +92,30 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       return error(204);
     }
     const params = await chatParamsFromRequest(request);
-    const { threadId, runId } = params;
+    const { threadId, runId, resume } = params;
     const message = params.messages.at(-1);
     // Never spread client tools, system prompts, history, run ancestry or execution context.
     if (
       !identifier.safeParse(threadId).success ||
       !identifier.safeParse(runId).success ||
-      params.resume?.length ||
-      message?.role !== "user" ||
-      !("content" in message) ||
-      typeof message.content !== "string" ||
-      !message.content.trim()
+      (resume && !resume.length)
     )
       return error(400);
-    const content = message.content;
-    const id = message.id ?? randomUUID();
+    const messages: typeof params.messages = [];
+    if (!resume) {
+      if (
+        message?.role !== "user" ||
+        !("content" in message) ||
+        typeof message.content !== "string" ||
+        !message.content.trim()
+      )
+        return error(400);
+      messages.push({
+        role: "user" as const,
+        content: message.content,
+        id: message.id ?? randomUUID(),
+      });
+    }
     const reply = Promise.withResolvers<Response>();
     // Opted-in clients use cancelUrl for Stop. A page refresh only detaches their reader.
     const signal =
@@ -114,6 +126,20 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     const task = locks
       .withLock(threadId, async (lease) => {
         if (!(await authorize(threadId))) throw new ThreadAccessError();
+        const forms = profile.forms ?? [];
+        const pending = await persistence.stores.interrupts.listPending(threadId);
+        if (!resume && pending.length) throw new ResumeError(409);
+        const batch =
+          resume &&
+          (await guardResume({
+            pending,
+            resume,
+            threadId,
+            key: request.headers.get("Idempotency-Key"),
+            auth,
+            registry,
+            forms,
+          }));
         const metering = await meteringMiddleware(options.meter, auth, profile.id, traceId);
         if (!metering.middleware) {
           const result = metering.decision;
@@ -128,12 +154,32 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         await ensure(threadId);
         const startedAt = Date.now();
         const streamKey = key(runId, startedAt);
-        const reserved = await db
-          .insert(runs)
-          .values({ runId, threadId, traceId, status: "running", startedAt })
-          .onConflictDoNothing()
-          .returning({ id: runs.runId });
-        if (!reserved.length) throw new ThreadBusyError();
+        async function reserve(source: DbClient) {
+          const reserved = await source
+            .insert(runs)
+            .values({
+              runId,
+              threadId,
+              traceId,
+              status: "running",
+              startedAt,
+              parentRunId: batch?.interruptedRunId,
+            })
+            .onConflictDoNothing()
+            .returning({ id: runs.runId });
+          if (!reserved.length) throw new ThreadBusyError();
+        }
+        if (batch) {
+          await db.transaction(async (tx) => {
+            await reserve(tx);
+            await batch.claim(tx);
+          });
+        } else await reserve(db);
+        const approval = approvalMiddleware(auth, batch?.approvals ?? new Map(), {
+          audit: options.audit,
+          onError: options.onError,
+          stopAfterWrite: profile.stopAfterWrite,
+        });
         const controller = new AbortController();
         const abort = () => controller.abort(lease.reason);
         lease.addEventListener("abort", abort, { once: true });
@@ -153,12 +199,22 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             adapter,
             threadId,
             runId,
-            context: auth,
+            context: { ...auth, recordCommitted: approval.recordCommitted },
+            resume,
+            interrupts: forms.map(({ definition }) => definition),
             abortController: controller,
-            messages: [{ role: "user", content, id }],
+            messages,
             systemPrompts: profile.systemPrompts,
             tools: registry.tools(auth),
-            middleware: composeMiddleware(locks, metering.middleware, registry, auth, persistence),
+            middleware: composeMiddleware(
+              locks,
+              metering.middleware,
+              registry,
+              auth,
+              persistence,
+              approval.middleware,
+              forms,
+            ),
             stream: true,
           });
           reply.resolve(
@@ -173,6 +229,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
           controllers.delete(runId);
           lease.removeEventListener("abort", abort);
           const run = await persistence.stores.runs.get(runId);
+          if (batch && run?.status !== "completed" && run?.status !== "interrupted")
+            await batch.releaseUnexecuted(db).catch(onStoreError);
           if (run?.status === "running")
             await persistence.stores.runs.update(runId, {
               status: controller.signal.aborted ? "aborted" : "failed",
@@ -181,7 +239,13 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         }
       })
       .catch((cause: unknown) => {
-        if (cause instanceof ThreadAccessError) reply.resolve(error(403));
+        if (cause instanceof ResumeError) reply.resolve(error(cause.status));
+        else if (
+          cause instanceof Error &&
+          z.object({ code: z.literal("23505") }).safeParse(cause.cause).success
+        )
+          reply.resolve(error(409));
+        else if (cause instanceof ThreadAccessError) reply.resolve(error(403));
         else if (cause instanceof ThreadBusyError) reply.resolve(error(409));
         else {
           options.onError(cause);

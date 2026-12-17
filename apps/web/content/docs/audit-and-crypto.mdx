@@ -24,6 +24,12 @@ status: updated
 - **Fail-Closed 配置值保护**：针对 `PATCH /api/configs/{id}` 这类请求体可能不含 `configKey` 的场景，服务层在读取配置行后立即上报敏感标识，且审计中间件对缺失 `configKey` 的 `configValue` 默认 fail-closed 遮蔽，即使请求因参数错误（`400`）或内置冲突（`409`）失败也不会泄漏明文密钥。
 - **模拟登录（Impersonation）零抵赖归属**：当管理员处于 **Impersonation** 会话期间执行任意写操作时，**Audit Log** 自动同时记录 `user_id`（被模拟用户）与 `impersonated_by`（真实管理员），并在操作审计日志列表与 Diff 抽屉高亮标识。
 
+### 追溯助手执行的用户状态变更
+
+在助手中选择目标用户和处置方式后，核对或修订变更并批准。批准时，服务端重新校验权限和数据范围。模拟登录期间不能审批。每次恢复请求都要携带 `Idempotency-Key`，同一审批不能重复执行。
+
+在操作审计日志中将执行方设为「助手」，输入审批卡片上的审批编号。列表和导出接口均支持 `actorType=agent` 和 `interruptId` 精确筛选。助手异步写入脱敏差异，`user_id` 记录审批人。原有记录的 `actor_type` 默认为 `user`。
+
 ### 只读查询接口与后台页面
 
 | 接口 / 页面                   | 所需 Permission  | 核心能力                                                                                     |

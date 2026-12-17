@@ -34,6 +34,8 @@ const impersonator = alias(users, "audit_impersonator_user");
 
 // List queries only need to know if a diff exists. Keep the payload exclusive to the detail query.
 const auditSummary = {
+  actorType: audit.actorType,
+  interruptId: audit.interruptId,
   userId: audit.userId,
   userName: actor.name,
   username: actor.username,
@@ -70,16 +72,7 @@ export function createLogsService(db: Database) {
       .leftJoin(users, eq(login.userId, users.id));
   }
 
-  function buildAuditWhere(input: {
-    keyword?: string;
-    action?: string;
-    userId?: string;
-    statusCode?: number;
-    impersonatedOnly?: boolean;
-    startAt?: string;
-    endAt?: string;
-    endBefore?: string;
-  }) {
+  function buildAuditWhere(input: Partial<ListAuditLogsInput>) {
     const userId = input.userId?.trim();
     const trimmedKeyword = input.keyword?.trim();
     const normalizedKeywordIp = trimmedKeyword ? normalizeIpAddress(trimmedKeyword) : "";
@@ -106,6 +99,8 @@ export function createLogsService(db: Database) {
     return and(
       keywordFilter,
       matchesKeyword(input.action, audit.action),
+      input.actorType ? eq(audit.actorType, input.actorType) : undefined,
+      input.interruptId ? eq(audit.interruptId, input.interruptId) : undefined,
       userId ? eq(audit.userId, userId) : undefined,
       input.statusCode !== undefined ? eq(audit.statusCode, input.statusCode) : undefined,
       input.impersonatedOnly ? isNotNull(audit.impersonatedBy) : undefined,

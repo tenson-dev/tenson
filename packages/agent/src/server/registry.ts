@@ -5,8 +5,11 @@ import {
   type ToolExecuteFunction,
   toolDefinition,
 } from "@tanstack/ai";
+import type { AuditLogPayload } from "@workspace/db";
 import type { AuthzSnapshot, PermissionCode } from "@workspace/shared";
-import { z } from "zod";
+
+import { approvalSchema } from "../interrupts";
+import type { AgentForm } from "./forms";
 
 export type AgentAuthContext = Pick<
   AuthzSnapshot,
@@ -15,11 +18,20 @@ export type AgentAuthContext = Pick<
   impersonatedBy?: string | null;
   apiKeyId?: string;
   tenantId?: string;
+  sessionId?: string;
+  ip?: string | null;
+  recordCommitted?: (toolCallId: string, diff: AuditLogPayload) => void;
 };
 
 interface Policy {
   permission: PermissionCode;
   riskLevel: "read" | "write" | "destructive";
+  auditAction?: string;
+  authorizeApproval?: (
+    auth: AgentAuthContext,
+    args: unknown,
+    original: unknown,
+  ) => Promise<boolean>;
 }
 export function defineAgentTool<
   const Name extends string,
@@ -35,16 +47,22 @@ export function defineAgentTool<
     resultMetadataSchema?: Metadata;
   },
 ) {
-  const { permission, riskLevel, ...config } = options;
+  const { permission, riskLevel, authorizeApproval, auditAction, ...config } = options;
   const definition = toolDefinition({
     ...config,
     ...(riskLevel === "read"
       ? { needsApproval: false as const }
-      : { needsApproval: true as const, approvalSchema: z.object({ approved: z.boolean() }) }),
+      : { needsApproval: true as const, approvalSchema }),
   });
   return {
     server(execute: ToolExecuteFunction<Input, Output, AgentAuthContext, Metadata>) {
-      return { permission, riskLevel, tool: definition.server<AgentAuthContext>(execute) };
+      return {
+        permission,
+        riskLevel,
+        authorizeApproval,
+        auditAction,
+        tool: definition.server<AgentAuthContext>(execute),
+      };
     },
     client() {
       return { permission, riskLevel, tool: definition.client() };
@@ -56,6 +74,8 @@ export interface AgentProfile {
   id: string;
   tools: readonly (Policy & { tool: AnyTool })[];
   systemPrompts?: string[];
+  forms?: readonly AgentForm[];
+  stopAfterWrite?: boolean;
 }
 export function defineAgentProfile<const Profile extends AgentProfile>(profile: Profile): Profile {
   if (new Set(profile.tools.map((entry) => entry.tool.name)).size !== profile.tools.length)
@@ -65,14 +85,12 @@ export function defineAgentProfile<const Profile extends AgentProfile>(profile: 
 
 export class ToolRegistry {
   constructor(private readonly profile: AgentProfile) {}
-  private allowed(auth: AgentAuthContext, name: string) {
+  allowed(auth: AgentAuthContext, name: string) {
     const entry = this.profile.tools.find((item) => item.tool.name === name);
     // The host supplies the effective snapshot, already intersected for API Keys.
-    return (
-      entry &&
-      auth.permissions.includes(entry.permission) &&
-      (!auth.impersonatedBy || entry.riskLevel === "read")
-    );
+    if (!entry || !auth.permissions.includes(entry.permission)) return;
+    if (entry.riskLevel !== "read" && (auth.impersonatedBy || !entry.tool.needsApproval)) return;
+    return entry;
   }
   tools(auth: AgentAuthContext) {
     return this.profile.tools

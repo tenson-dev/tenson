@@ -5,6 +5,7 @@ import { contentGuardMiddleware } from "@tanstack/ai/middlewares";
 import type { QuotaDecision, Usage } from "@workspace/metering";
 import { maskPhone, REDACTED_VALUE, redactSensitiveText } from "@workspace/shared";
 
+import { formMiddleware, type AgentForm } from "./forms";
 import type { AgentAuthContext, ToolRegistry } from "./registry";
 
 export interface AgentMeter {
@@ -74,12 +75,16 @@ export function composeMiddleware(
   registry: ToolRegistry,
   auth: AgentAuthContext,
   persistence: ChatPersistence,
+  approval: ChatMiddleware,
+  forms: readonly AgentForm[],
 ) {
   const { messages } = persistence.stores;
   return [
     withLocks(locks),
     meter,
     registry.guard(auth),
+    approval,
+    formMiddleware(forms),
     {
       name: "private-provider-data",
       onChunk: (_, chunk) => {

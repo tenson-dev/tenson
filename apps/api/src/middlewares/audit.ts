@@ -112,8 +112,14 @@ export async function recordCommittedAuditDiff(diff: AuditDiffCapture, statusCod
  */
 export async function runWithAuditContext<T>(
   fn: () => Promise<T>,
+  onCommitted?: (diff: AuditDiffCapture) => void,
 ): Promise<{ result: T; diff: AuditDiffCapture | undefined }> {
-  const box: AuditDiffBox = { current: undefined };
+  const box: AuditDiffBox = {
+    current: undefined,
+    persist: async () => {
+      if (box.current) onCommitted?.(box.current);
+    },
+  };
   const result = await auditDiffStorage.run(box, fn);
   return { result, diff: box.current };
 }

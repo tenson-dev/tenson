@@ -23,6 +23,7 @@ x-api-image: &api-image
 x-api-env: &api-env
   NODE_ENV: production
   METERING_ENABLED: ${METERING_ENABLED:-true}
+  AI_ENABLED: ${AI_ENABLED:-false}
   ENABLE_EMBEDDED_WORKERS: ${ENABLE_EMBEDDED_WORKERS:-false}
   API_HOST: ${API_HOST:-0.0.0.0}
   API_PORT: "3001"
@@ -241,7 +242,6 @@ services:
         aliases: [api-probes]
     environment:
       <<: *api-env
-      AI_ENABLED: ${AI_ENABLED:-false}
       AI_PROVIDER_BASE_URL: ${AI_PROVIDER_BASE_URL:-https://api.openai.com/v1}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_DEFAULT_MODEL: ${AI_DEFAULT_MODEL:-gpt-4o-mini}

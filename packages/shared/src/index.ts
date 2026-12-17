@@ -1,4 +1,5 @@
 export * from "./authz";
+export * from "./user-status";
 export * from "./data-scope";
 export * from "./excel";
 export * from "./exports";

@@ -3,6 +3,7 @@ import type { PermissionCode } from "@workspace/shared";
 import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
+import { createAgentAudit } from "../modules/agent/audit";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
@@ -86,6 +87,7 @@ export interface BackgroundRuntime {
   readonly webhooksModule: WebhooksModule;
   readonly mailQueue: ReturnType<typeof createMailQueue>;
   readonly metering: ReturnType<typeof createMetering> | undefined;
+  readonly agentAudit?: ReturnType<typeof createAgentAudit>;
   readonly enableDemoModules: boolean;
   startWorkers: (
     env: MailAlertEnv,
@@ -127,6 +129,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly enableDemoModules?: boolean;
   readonly webhooks?: WebhooksModuleConfig;
   readonly meteringEnabled?: boolean;
+  readonly agentEnabled?: boolean;
 }
 
 /**
@@ -140,6 +143,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   const settings = createSettingsReader(configValues);
   const enableDemoModules = Boolean(deps.enableDemoModules);
   const queueRegistry = createQueueRegistry();
+  const agentAudit = deps.agentEnabled
+    ? createAgentAudit(deps.db, deps.redis, queueRegistry)
+    : undefined;
   const metering =
     deps.meteringEnabled === false ? undefined : createMetering(deps.db, deps.redis, queueRegistry);
   const fileStorage = createFileStorageService({
@@ -215,6 +221,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     exportsModule,
     importsModule,
     webhooksModule,
+    agentAudit,
     metering,
     mailQueue,
     enableDemoModules,
@@ -227,6 +234,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
       await mailQueue.startWorker(mailer, recipients).waitUntilReady();
       await metering?.startWorker().waitUntilReady();
+      await agentAudit?.startWorker().waitUntilReady();
       const scheduledJobsWorker = await reconcileAndStartWorker(
         jobsModule,
         createJobFailureAlertHandler({
@@ -314,6 +322,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           });
           await scanWorker?.close().catch((err) => {
             logger.error({ scope: "storage:scan", err }, "Could not close File scan Worker");
+          });
+          await agentAudit?.close().catch((err) => {
+            logger.error({ scope: "agent:audit", err }, "Could not drain agent audit records");
           });
           await metering?.close().catch((err) => {
             logger.error({ scope: "metering", err }, "Could not drain usage ingestion");

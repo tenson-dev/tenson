@@ -1,6 +1,7 @@
 import { fakeText } from "@workspace/agent/testing";
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
+import { eq } from "drizzle-orm";
 import { createParser } from "eventsource-parser";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -203,6 +204,231 @@ it("stops the provider on explicit cancellation but never on another User's requ
   expect((await alice.json(cancel, "POST", body)).status).toBe(204);
   expect(signal.aborted).toBe(true);
   expect(await response.text()).not.toContain("never delivered");
+});
+
+async function pending(session: TestSession, thread: string) {
+  const history = (await (await session.request(`${path}?threadId=${thread}`)).json()) as {
+    interrupts: { pending: { id: string }[] };
+  };
+  return history.interrupts.pending.map(({ id }) => id);
+}
+function resume(threadId: string, answers: [string, unknown][]) {
+  return {
+    ...input(threadId, crypto.randomUUID()),
+    messages: [],
+    resume: answers.map(([interruptId, payload]) => ({ interruptId, status: "resolved", payload })),
+  };
+}
+
+it("clarifies the User, checks edits and ownership before approval, commits once and exposes the redacted Audit Log", async () => {
+  const target = await h.createUser({
+    name: "Zhang",
+    username: "zhang",
+    email: "zhang@example.com",
+    password: "Password123!",
+    deptId: h.seeded!.rootDepartment.id,
+  });
+  const thread = "clarify";
+  const proposed = { id: target.id, username: "zhang", banned: true, banReason: "Review" };
+  const read = async () =>
+    (await h.db.select().from(schema.sysUsers).where(eq(schema.sysUsers.id, target.id)))[0]!;
+  let received: unknown;
+  adapter.setResponses([
+    { toolCalls: [{ name: "requestUserStatus", input: { name: "Zhang" } }] },
+    ({ request }) => {
+      received = request.messages;
+      return { toolCalls: [{ name: "updateUserStatus", input: proposed }] };
+    },
+  ]);
+  const first = input(thread, "question");
+  first.messages[0]!.content = "Handle Zhang's abnormal status";
+  expect(await (await alice.json(path, "POST", first)).text()).toContain("userStatusScope");
+  const [form] = await pending(alice, thread);
+  const choice = resume(thread, [[form!, { id: target.id, banned: true }]]);
+  const second = await alice.json(path, "POST", choice, { "Idempotency-Key": "scope" });
+  expect(await second.text()).toContain("tool-approval");
+  expect(JSON.stringify(received)).toContain("userStatusScope");
+  const [approval] = await pending(alice, thread);
+  expect((await read()).banned).toBe(false);
+  const answer = (editedArgs: unknown) =>
+    resume(thread, [[approval!, { approved: true, payload: {}, editedArgs }]]);
+  const headers = { "Idempotency-Key": "approve-once" };
+  const edited = { ...proposed, banReason: "Investigate 13812348888" };
+  expect((await alice.json(path, "POST", answer(edited))).status).toBe(400);
+  expect(
+    (
+      await alice.json(path, "POST", answer({ ...edited, banned: "yes" }), {
+        "Idempotency-Key": "invalid",
+      })
+    ).status,
+  ).toBe(400);
+  expect((await bob.json(path, "POST", answer(edited), headers)).status).toBe(403);
+  expect(
+    (
+      await alice.json(path, "POST", answer({ ...edited, id: "other" }), {
+        "Idempotency-Key": "retarget",
+      })
+    ).status,
+  ).toBe(403);
+  expect((await read()).banned).toBe(false);
+  expect(
+    (await alice.json(path, "POST", answer(edited), { "Idempotency-Key": "scope" })).status,
+  ).toBe(409);
+  const calls = adapter.state.callCount;
+  const accepted = await alice.json(path, "POST", answer(edited), headers);
+  const stream = await accepted.text();
+  expect(stream).toContain("RUN_FINISHED");
+  const events: unknown[] = [];
+  createParser({ onEvent: ({ data }) => events.push(JSON.parse(data)) }).feed(stream);
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: "TOOL_CALL_RESULT",
+      metadata: expect.objectContaining({ interruptId: approval }),
+    }),
+  );
+  const changed = await read();
+  expect(changed).toMatchObject({ banned: true, banReason: edited.banReason });
+  expect(adapter.state.callCount).toBe(calls);
+  expect((await alice.json(path, "POST", answer(edited), headers)).status).toBe(409);
+  expect(
+    (await alice.json(path, "POST", answer(edited), { "Idempotency-Key": "another" })).status,
+  ).toBe(409);
+  expect((await read()).updatedAt).toEqual(changed.updatedAt);
+  const [record] = await h.db
+    .select()
+    .from(schema.agentInterrupts)
+    .where(eq(schema.agentInterrupts.interruptId, approval!));
+  expect(record).toMatchObject({
+    status: "resolved",
+    originalArgs: proposed,
+    editedArgs: edited,
+    decision: "approved",
+    approverId: h.seeded!.superAdminUserId,
+    idempotencyKey: "approve-once",
+  });
+  const logs = () =>
+    h.db.select().from(schema.sysAuditLogs).where(eq(schema.sysAuditLogs.interruptId, approval!));
+  await expect.poll(logs).toHaveLength(1);
+  expect((await logs())[0]).toMatchObject({
+    actorType: "agent",
+    userId: h.seeded!.superAdminUserId,
+    sessionId: expect.any(String),
+    action: "system:user:status",
+    payload: {
+      before: { banned: false },
+      after: { banned: true, banReason: "Investigate 138****8888" },
+    },
+  });
+  const query = `/api/logs/audit?interruptId=${encodeURIComponent(approval!)}`;
+  expect(await (await alice.request(query + "&actorType=agent")).json()).toMatchObject({
+    total: 1,
+    items: [{ interruptId: approval, actorType: "agent" }],
+  });
+  expect(await (await alice.request(query + "&actorType=user")).json()).toMatchObject({ total: 0 });
+});
+
+it("checks the approver's current Permission and Data Scope, blocks Impersonation and never executes a rejection", async () => {
+  const permissions = [PERMISSIONS.SYSTEM_AGENT_CHAT, PERMISSIONS.SYSTEM_USER_UPDATE];
+  const role = await alice.json("/api/roles", "POST", {
+    name: "Review",
+    code: "status_review",
+    dataScope: DATA_SCOPES.ALL,
+    permissionCodes: permissions,
+  });
+  expect(role.status).toBe(201);
+  const { id } = (await role.json()) as { id: number };
+  const create = (username: string) =>
+    h.createUser({
+      name: username,
+      username,
+      email: `${username}@example.com`,
+      password: "Password123!",
+      deptId: h.seeded!.rootDepartment.id,
+    });
+  const reviewer = await create("reviewer");
+  const target = await create("target");
+  expect((await alice.json(`/api/users/${reviewer.id}`, "PATCH", { roleIds: [id] })).status).toBe(
+    200,
+  );
+  const session = await h.signIn("reviewer", "Password123!");
+  const thread = "authority";
+  adapter.setResponses([
+    {
+      toolCalls: [
+        { name: "updateUserStatus", input: { id: target.id, username: "target", banned: true } },
+      ],
+    },
+    { text: "Declined" },
+  ]);
+  expect(await (await session.json(path, "POST", input(thread, "propose"))).text()).toContain(
+    "tool-approval",
+  );
+  const [approval] = await pending(session, thread);
+  const submit = (as: TestSession, approved = true) =>
+    as.json(path, "POST", resume(thread, [[approval!, { approved, payload: {} }]]), {
+      "Idempotency-Key": crypto.randomUUID(),
+    });
+  const operator = await h.signIn("admin", "Admin123!");
+  const started = operator.applyResponse(
+    await operator.json(`/api/users/${reviewer.id}/impersonate`, "POST"),
+  );
+  expect(started.status).toBe(200);
+  expect((await submit(operator)).status).toBe(403);
+  const patch = async (value: unknown) =>
+    expect((await alice.json(`/api/roles/${id}`, "PATCH", value)).status).toBe(200);
+  await patch({ permissionCodes: [PERMISSIONS.SYSTEM_AGENT_CHAT] });
+  expect((await submit(session)).status).toBe(403);
+  await patch({ permissionCodes: permissions, dataScope: DATA_SCOPES.SELF });
+  expect((await submit(session)).status).toBe(403);
+  await patch({ dataScope: DATA_SCOPES.ALL });
+  expect(await (await submit(session, false)).text()).toContain("RUN_FINISHED");
+  expect(
+    (await h.db.select().from(schema.sysUsers).where(eq(schema.sysUsers.id, target.id)))[0]?.banned,
+  ).toBe(false);
+  expect(
+    (
+      await h.db
+        .select()
+        .from(schema.agentInterrupts)
+        .where(eq(schema.agentInterrupts.interruptId, approval!))
+    )[0]?.decision,
+  ).toBe("rejected");
+});
+
+it("validates every form in a parallel batch before consuming any answers", async () => {
+  const thread = "batch";
+  let received: unknown;
+  adapter.setResponses([
+    { toolCalls: ["Bob", "Bob"].map((name) => ({ name: "requestUserStatus", input: { name } })) },
+    ({ request }) => {
+      received = request.messages;
+      return { text: "Done" };
+    },
+  ]);
+  expect(await (await alice.json(path, "POST", input(thread, "multi"))).text()).toContain(
+    "userStatusScope",
+  );
+  const ids = await pending(alice, thread);
+  expect(ids).toHaveLength(2);
+  const [target] = await h.db
+    .select()
+    .from(schema.sysUsers)
+    .where(eq(schema.sysUsers.username, "bob"));
+  const answer = { id: target!.id, banned: true };
+  const submit = (answers: [string, unknown][]) =>
+    alice.json(path, "POST", resume(thread, answers), { "Idempotency-Key": crypto.randomUUID() });
+  expect((await submit([[ids[0]!, answer]])).status).toBe(400);
+  expect(
+    (
+      await submit([
+        [ids[0]!, answer],
+        [ids[1]!, { id: "unlisted", banned: true }],
+      ])
+    ).status,
+  ).toBe(400);
+  expect(await pending(alice, thread)).toEqual(ids);
+  expect(await (await submit(ids.map((id) => [id, answer]))).text()).toContain("RUN_FINISHED");
+  expect(JSON.stringify(received).match(/userStatusScope/g)).toHaveLength(2);
 });
 
 it("enforces the API Key subset and the agent request window before invoking the provider", async () => {

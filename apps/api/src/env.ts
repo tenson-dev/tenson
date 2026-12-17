@@ -434,6 +434,7 @@ function validateFieldCryptoConfig(
 export const workerEnvSchema = z
   .object({
     ...baseEnvFields,
+    AI_ENABLED: booleanFalseDefaultSchema,
     ...observabilityEnvFields,
     OTEL_SERVICE_NAME: z.preprocess(
       emptyStringToUndefined,

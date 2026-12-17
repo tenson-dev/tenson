@@ -225,6 +225,7 @@ export async function startWorkerProcess(
   });
 
   const background = createBackgroundRuntime({
+    agentEnabled: env.AI_ENABLED,
     db: stores.db,
     redis: stores.redis,
     fieldCryptoKeyRing,
