@@ -607,38 +607,6 @@ function DictionariesPage() {
                             />
                           </TableCell>
                         </TableRow>
-                      ) : dictItems.length === 0 ? (
-                        <TableRow className="hover:bg-transparent">
-                          <TableCell className="p-6" colSpan={7}>
-                            <Empty className="gap-3 p-4">
-                              <EmptyHeader className="gap-1.5">
-                                <EmptyDescription className="text-xs">
-                                  {tSystem("dictionaries.emptyItems")}
-                                </EmptyDescription>
-                              </EmptyHeader>
-                              {!isBuiltinComplete ? (
-                                <Can permission={PERMISSIONS.SYSTEM_DICT_CREATE}>
-                                  <EmptyContent>
-                                    <Button
-                                      onClick={openCreateItemDialog}
-                                      size="sm"
-                                      type="button"
-                                      variant="outline"
-                                    >
-                                      <HugeiconsIcon
-                                        aria-hidden="true"
-                                        className="size-3.5"
-                                        icon={Add01Icon}
-                                        strokeWidth={2}
-                                      />
-                                      {tSystem("dictionaries.createItem")}
-                                    </Button>
-                                  </EmptyContent>
-                                </Can>
-                              ) : null}
-                            </Empty>
-                          </TableCell>
-                        </TableRow>
                       ) : (
                         dictItems.map((item) => {
                           const valueToken = `value:${item.id}`;
@@ -742,6 +710,37 @@ function DictionariesPage() {
                       )}
                     </TableBody>
                   </Table>
+                  {!itemsQuery.isPending && !itemsQuery.isError && dictItems.length === 0 ? (
+                    <div className="border-t border-border/60 p-6">
+                      <Empty className="gap-3 p-4">
+                        <EmptyHeader className="gap-1.5">
+                          <EmptyDescription className="text-xs">
+                            {tSystem("dictionaries.emptyItems")}
+                          </EmptyDescription>
+                        </EmptyHeader>
+                        {!isBuiltinComplete ? (
+                          <Can permission={PERMISSIONS.SYSTEM_DICT_CREATE}>
+                            <EmptyContent>
+                              <Button
+                                onClick={openCreateItemDialog}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                              >
+                                <HugeiconsIcon
+                                  aria-hidden="true"
+                                  className="size-3.5"
+                                  icon={Add01Icon}
+                                  strokeWidth={2}
+                                />
+                                {tSystem("dictionaries.createItem")}
+                              </Button>
+                            </EmptyContent>
+                          </Can>
+                        ) : null}
+                      </Empty>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </>
