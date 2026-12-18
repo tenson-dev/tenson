@@ -147,12 +147,16 @@ const Copilot = lazy(() => import("./agent/copilot"));
 export function CommandMenu({
   aiEnabled,
   copilotSessionId,
+  copilotOpen,
+  onCopilotOpenChange,
   menuTree,
   onSignOut,
   signingOut,
 }: {
   aiEnabled?: boolean;
   copilotSessionId?: string;
+  copilotOpen?: boolean;
+  onCopilotOpenChange?: (open: boolean) => void;
   menuTree: readonly AdminMenuItem[];
   onSignOut: () => Promise<void>;
   signingOut: boolean;
@@ -175,7 +179,9 @@ export function CommandMenu({
   const effectiveAiEnabled = aiEnabled ?? config.data?.aiEnabled === true;
   const enabled = permitted && effectiveAiEnabled;
   const storageKey = `copilot.open.${copilotSessionId}`;
-  const [copilot, setCopilot] = useState(false);
+  const [internalCopilot, setInternalCopilot] = useState(false);
+  const copilot = copilotOpen ?? internalCopilot;
+  const setCopilotState = onCopilotOpenChange ?? setInternalCopilot;
   useEffect(() => {
     let restore = false;
     try {
@@ -184,11 +190,11 @@ export function CommandMenu({
       /* Leave Copilot closed when browser storage is unavailable. */
     }
     // oxlint-disable-next-line react/set-state-in-effect -- Restore browser storage only after the closed menu hydrates.
-    setCopilot(restore);
-  }, [permitted, storageKey]);
+    setCopilotState(restore);
+  }, [permitted, setCopilotState, storageKey]);
   function showCopilot(next: boolean) {
     changeOpen(false);
-    setCopilot(next);
+    setCopilotState(next);
     try {
       if (next) sessionStorage.setItem(storageKey, "1");
       else sessionStorage.removeItem(storageKey);

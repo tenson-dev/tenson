@@ -114,6 +114,7 @@ export interface AgentRunDetailSheetProps {
 
 export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetailSheetProps) {
   const t = useTranslations("agent.runs");
+  const tCopilot = useTranslations("shell.copilot");
   const formatDateTime = useAdminDateTime();
   const { formatNumber } = useAdminFormat();
   const canViewAuditLogs = useHasPermission(PERMISSIONS.LOG_AUDIT_LIST);
@@ -227,7 +228,11 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                 <div>
                   <dt className="text-[11px] text-muted-foreground">{t("fieldAgent")}</dt>
                   <dd className="mt-0.5">
-                    <code className="font-mono text-xs text-foreground">{detail.agentId}</code>
+                    {detail.agentId === "copilot" ? (
+                      <span className="font-medium text-foreground">{tCopilot("title")}</span>
+                    ) : (
+                      <code className="font-mono text-xs text-foreground">{detail.agentId}</code>
+                    )}
                   </dd>
                 </div>
 

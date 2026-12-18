@@ -74,7 +74,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <div className="font-medium">{row.original.name}</div>
-          <p className="line-clamp-1 max-w-md text-xs text-muted-foreground">
+          <p className="line-clamp-1 max-w-xs text-xs text-muted-foreground">
             {row.original.description}
           </p>
         </div>

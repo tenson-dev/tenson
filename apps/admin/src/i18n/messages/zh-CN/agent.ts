@@ -167,7 +167,7 @@ export default {
       "新建的工具源默认处于停用状态，请先测试连接并勾选允许暴露的工具后再启用。认证请求头仅加密保存，不会明文回显。",
     slug: "标识符",
     slugPlaceholder: "例如 helpdesk-gateway",
-    slugHelp: "仅支持小写字母、数字和短横线，创建后不可修改；工具名将自动加上 mcp__slug__ 前缀。",
+    slugHelp: "仅支持小写字母、数字和连字符，创建后不可修改；工具名将自动加上 mcp__slug__ 前缀。",
     name: "名称",
     namePlaceholder: "例如 工单服务网关",
     sourceDescription: "说明",

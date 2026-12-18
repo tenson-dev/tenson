@@ -10,6 +10,7 @@ export default {
   period: "期間",
   limit: "上限",
   money: "予算（マイクロ米ドル）",
+  moneyHelp: "1 米ドル = 1,000,000 マイクロ米ドル。毎月 1 日の 00:00（UTC）にリセットされます。",
   global: "全体",
   dept: "部門",
   user: "ユーザー",
@@ -35,6 +36,9 @@ export default {
   range: "過去 30 日間（UTC）· 5 分ごとに更新",
   unknown: "部門未設定",
   empty: "この期間の AI 使用記録はありません。",
+  emptyTitle: "AI 上限ルールはまだありません",
+  emptyDescription:
+    "部門・ユーザー・エージェント別の AI 利用量を制御するため、リクエスト数・トークン数・評価予算の上限を設定できます。",
   usageFailed: "使用量を読み込めませんでした。",
   loading: "使用量を読み込み中…",
   total: "合計：{count}",

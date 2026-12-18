@@ -95,8 +95,8 @@ export function DepartmentUsage({ initChart }: { initChart?: EChartsInitFn }) {
           ariaLabel={names.join("; ")}
           initChart={initChart}
           option={{
-            grid: { left: 12, right: 12, top: 44, bottom: 8, containLabel: true },
-            legend: { type: "scroll" },
+            grid: { left: 12, right: 12, top: 48, bottom: 12, containLabel: true },
+            legend: { type: "scroll", top: 0 },
             tooltip: { trigger: "axis", renderMode: "richText", valueFormatter: quantity },
             xAxis: {
               type: "category",

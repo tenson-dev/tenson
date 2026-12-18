@@ -195,8 +195,7 @@ export default {
       },
       storageMaxBytes: {
         label: "Managed file storage limit (bytes)",
-        description:
-          "Maximum total occupied capacity in bytes for managed files. Set to 0 for unlimited.",
+        description: "Maximum total occupied capacity for managed files. Set to 0 for unlimited.",
       },
       auditRetentionDays: {
         label: "Audit Log retention days",

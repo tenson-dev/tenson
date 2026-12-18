@@ -18,7 +18,10 @@ const skillFormSchema = z.object({
     .trim()
     .min(1, validationMessage("validation.skillSlugRequired"))
     .max(64, validationMessage("validation.skillSlugMax"))
-    .regex(SLUG_REGEX, validationMessage("validation.skillSlugFormat"))
+    .refine(
+      (value) => value.length === 0 || SLUG_REGEX.test(value),
+      validationMessage("validation.skillSlugFormat"),
+    )
     .refine(
       (value) => value !== RESERVED_BUILTIN_SKILL_SLUG,
       validationMessage("validation.reservedSkillSlug"),

@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@workspace/shared";
 import {
   createActionsColumn,
   type DataTableColumnDefList,
+  DataTableEmpty,
   DataTableFacetedFilter,
 } from "@workspace/ui/blocks/data-table";
 import { Button } from "@workspace/ui/components/button";
@@ -57,8 +58,10 @@ function AgentMeteringPage() {
   const quotas = $api.useQuery("get", "/api/metering/quotas", { params: { query } });
   const [editing, setEditing] = useState<QuotaItem | null>();
   const confirm = useConfirmAction<QuotaItem>();
+  const canCreate = useHasPermission(PERMISSIONS.AGENT_METERING_CREATE);
   const canEdit = useHasPermission(PERMISSIONS.AGENT_METERING_UPDATE);
   const canDelete = useHasPermission(PERMISSIONS.AGENT_METERING_DELETE);
+  const hasFilters = Boolean(query.scopeType || query.metricCode);
 
   const columns: DataTableColumnDefList<QuotaItem> = [
     { accessorKey: "scopeType", header: t("scope"), cell: ({ row }) => t(row.original.scopeType) },
@@ -123,6 +126,26 @@ function AgentMeteringPage() {
         columns={columns}
         data={quotas.data?.items}
         enableSorting={false}
+        empty={
+          hasFilters ? undefined : (
+            <DataTableEmpty
+              action={
+                canCreate ? (
+                  <Button
+                    onClick={() => setEditing(null)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {t("add")}
+                  </Button>
+                ) : undefined
+              }
+              description={t("emptyDescription")}
+              title={t("emptyTitle")}
+            />
+          )
+        }
         errorMessage={t("loadFailed")}
         filters={
           <>

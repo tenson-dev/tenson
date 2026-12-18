@@ -28,7 +28,10 @@ const mcpServerFormSchema = z.object({
     .trim()
     .min(1, validationMessage("validation.mcpSlugRequired"))
     .max(64, validationMessage("validation.mcpSlugMax"))
-    .regex(SLUG_REGEX, validationMessage("validation.mcpSlugFormat")),
+    .refine(
+      (value) => value.length === 0 || SLUG_REGEX.test(value),
+      validationMessage("validation.mcpSlugFormat"),
+    ),
   name: z
     .string()
     .trim()

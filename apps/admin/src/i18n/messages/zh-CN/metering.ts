@@ -10,6 +10,7 @@ export default {
   period: "周期",
   limit: "上限",
   money: "预算（微美元）",
+  moneyHelp: "1 美元 = 1,000,000 微美元，每月 1 日 00:00（UTC）重置。",
   global: "全局",
   dept: "部门",
   user: "用户",
@@ -34,6 +35,9 @@ export default {
   range: "近 30 天（UTC）· 每 5 分钟更新",
   unknown: "未分配部门",
   empty: "此期间暂无 AI 用量记录",
+  emptyTitle: "暂无 AI 配额规则",
+  emptyDescription:
+    "配置请求次数、词元数或评测预算上限，以便控制不同部门、用户或智能体的调用消耗。",
   usageFailed: "加载用量失败",
   loading: "正在加载用量…",
   total: "合计：{count}",

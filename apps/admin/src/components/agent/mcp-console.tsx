@@ -90,23 +90,18 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
       meta: { label: t("name") },
       cell: ({ row }) => (
         <div className="space-y-0.5">
-          <div className="font-medium">{row.original.name}</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium">{row.original.name}</span>
+            <code className="rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+              {row.original.slug}
+            </code>
+          </div>
           {row.original.description ? (
             <p className="line-clamp-1 max-w-xs text-xs text-muted-foreground">
               {row.original.description}
             </p>
           ) : null}
         </div>
-      ),
-    },
-    {
-      accessorKey: "slug",
-      header: ({ column }) => <DataTableColumnHeader column={column} title={t("slug")} />,
-      meta: { label: t("slug") },
-      cell: ({ row }) => (
-        <code className="rounded bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-          {row.original.slug}
-        </code>
       ),
     },
     {
@@ -128,7 +123,7 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
       enableSorting: false,
       cell: ({ row }) => (
         <code
-          className="block max-w-xs truncate font-mono text-xs text-muted-foreground"
+          className="block max-w-[200px] truncate font-mono text-xs text-muted-foreground"
           title={row.original.url}
         >
           {row.original.url}

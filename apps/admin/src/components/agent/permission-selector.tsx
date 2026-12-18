@@ -244,7 +244,9 @@ export function PermissionSelector({
           <Skeleton className="h-5 w-3/4" />
         </div>
       ) : (
-        <ScrollArea className={cn(maxHeightClassName, "rounded-lg border bg-background")}>
+        <ScrollArea
+          className={cn(maxHeightClassName, "min-h-44 shrink-0 rounded-lg border bg-background")}
+        >
           <div className="p-2 pe-3">
             {filteredTree.length > 0 ? (
               renderNodes(filteredTree, 0)

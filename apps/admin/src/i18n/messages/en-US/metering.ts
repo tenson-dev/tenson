@@ -10,6 +10,7 @@ export default {
   period: "Period",
   limit: "Limit",
   money: "Budget (micro-USD)",
+  moneyHelp: "1 USD = 1,000,000 micro-USD. Resets on the first day of each month at 00:00 UTC.",
   global: "Global",
   dept: "Department",
   user: "User",
@@ -34,6 +35,9 @@ export default {
   range: "Last 30 days (UTC) · Updated every 5 minutes",
   unknown: "No department",
   empty: "No AI usage recorded for this period.",
+  emptyTitle: "No AI quota rules yet",
+  emptyDescription:
+    "Add request, token, or evaluation budget caps to govern AI usage across Departments, Users, or Agents.",
   usageFailed: "Could not load usage.",
   loading: "Loading usage…",
   total: "Total: {count}",

@@ -196,7 +196,7 @@ export default {
       storageMaxBytes: {
         label: "管理対象ファイルストレージ上限（バイト）",
         description:
-          "管理対象ファイル全体で占有できる最大容量（バイト）です。0 を指定すると無制限になります。",
+          "管理対象ファイル全体で占有できる最大容量です。0 を指定すると無制限になります。",
       },
       auditRetentionDays: {
         label: "監査ログの保持日数",

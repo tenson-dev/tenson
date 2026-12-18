@@ -156,6 +156,7 @@ export function QuotaDialog({
             <form.AppField name="limit">
               {(field) => (
                 <field.Number
+                  description={period === "monthCost" ? t("moneyHelp") : undefined}
                   format={INTEGER_NUMBER_FORMAT}
                   label={t(period === "monthCost" ? "money" : "limit")}
                   max={Number.MAX_SAFE_INTEGER}
