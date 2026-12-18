@@ -2,11 +2,13 @@ import type { z } from "zod";
 
 import { brandingSettings } from "./branding";
 import { generalSettings } from "./general";
+import { limitsSettings } from "./limits";
 import { defineSettingsRegistry } from "./registry";
 import { retentionSettings } from "./retention";
 import { securitySettings } from "./security";
 
 export { defaultLocaleSetting, defaultTimezoneSetting, siteNameSetting } from "./general";
+export { exportMaxRowsSetting, limitsSettings, storageMaxBytesSetting } from "./limits";
 export {
   defineSetting,
   defineSettingGroup,
@@ -44,6 +46,7 @@ export const systemSettings = defineSettingsRegistry([
   brandingSettings,
   securitySettings,
   retentionSettings,
+  limitsSettings,
 ]);
 export const publicSettingsSchema = systemSettings.publicSchema;
 export const publicSettingsDefaults = systemSettings.publicDefaults;

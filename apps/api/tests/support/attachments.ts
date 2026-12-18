@@ -1,5 +1,7 @@
 import { test } from "vitest";
 
+import { createConfigValues } from "../../src/modules/configs/values";
+import { createSettingsReader } from "../../src/modules/settings/reader";
 import { createFileStorageService, createS3ObjectStorageClient } from "../../src/modules/storage";
 import { createAttachmentParticipantFactory } from "./file-upload";
 import { createApiTestHarness } from "./harness";
@@ -28,5 +30,9 @@ export const attachmentTest = test
   .extend("admin", ({ harness }) => harness.signIn("admin", "Admin123!"))
   .extend("participant", ({ harness, admin }) => createAttachmentParticipantFactory(harness, admin))
   .extend("storage", ({ harness, rustfs }) =>
-    createFileStorageService({ db: harness.db, storage: rustfs.storage }),
+    createFileStorageService({
+      db: harness.db,
+      storage: rustfs.storage,
+      settings: createSettingsReader(createConfigValues(harness.db, harness.redis)),
+    }),
   );

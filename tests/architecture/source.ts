@@ -79,9 +79,11 @@ function importError(file: string, dir: string, specifier: string) {
       return "Admin 只能使用 Agent 的 client 和 ui 入口";
     if (
       dir === "apps/api" &&
-      !["@workspace/agent/server", "@workspace/agent/activities"].includes(specifier)
+      !["@workspace/agent/server", "@workspace/agent/activities", "@workspace/agent/mcp"].includes(
+        specifier,
+      )
     )
-      return "API 只能使用 Agent 的 server 和 activities 入口";
+      return "API 只能使用 Agent 的 server、activities 和 mcp 入口";
   }
   if (target) {
     const subpath = "." + specifier.slice(name.length);

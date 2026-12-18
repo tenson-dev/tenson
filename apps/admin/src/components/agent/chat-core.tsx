@@ -1,0 +1,279 @@
+import { UserIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
+import { parsePartialJSON } from "@workspace/agent/client";
+import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
+import type { ApiComponents } from "@workspace/api-client";
+import { exportCardSchema, userListNavigation } from "@workspace/shared";
+import { AgentComposer } from "@workspace/ui/blocks/agent-copilot";
+import {
+  AgentCopyButton,
+  AgentEmptyState,
+  AgentMessage,
+  AgentReasoning,
+  AgentStream,
+  AgentStreamText,
+} from "@workspace/ui/blocks/agent-stream-parts";
+import { Badge } from "@workspace/ui/components/badge";
+import { cn } from "@workspace/ui/lib/utils";
+import { createContext, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { useTranslations } from "use-intl";
+
+import { copilotClient } from "../../lib/agent-client";
+import { $api } from "../../lib/api";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
+import { ExportCard } from "./export-card";
+import { FeedbackThread, ReplyFeedback } from "./feedback";
+import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
+import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
+
+export type AgentThread = ApiComponents["schemas"]["AgentThread"];
+
+export const COPILOT_AGENT_ID = "copilot" as const;
+
+const CopilotStreamingContext = createContext(false);
+const preview = userListNavigation.inputSchema.partial();
+
+function UserPreview({ value }: { value: unknown }) {
+  const t = useTranslations("shell.copilot");
+  const common = useTranslations("system.common");
+  const data = preview.safeParse(value).data;
+  if (!data) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/80 bg-muted/30 px-3 py-2.5 text-sm">
+      <HugeiconsIcon
+        icon={UserIcon}
+        strokeWidth={2}
+        className="size-4 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <strong className="font-medium">{t("preview")}</strong>
+      {data.deptId && (
+        <Badge variant="secondary">{t("department", { id: String(data.deptId) })}</Badge>
+      )}
+      {data.status && (
+        <Badge variant="outline">
+          {common(data.status === "disabled" ? "disabled" : "enabled")}
+        </Badge>
+      )}
+    </div>
+  );
+}
+
+function ReasoningPart({ text }: { text: string }) {
+  const t = useTranslations("shell.copilot");
+  const streaming = useContext(CopilotStreamingContext);
+  return (
+    <AgentReasoning
+      text={text}
+      streaming={streaming}
+      label={t(streaming ? "thinking" : "thought")}
+    />
+  );
+}
+
+function bindChat(router: RegisteredRouter) {
+  const options = copilotClient(router);
+  const staticToolComponents = {
+    exportBannedUsers: ({ part }: { part: { resultMetadata?: unknown } }) => {
+      const card = exportCardSchema.safeParse(part.resultMetadata);
+      return card.success ? <ExportCard {...card.data} /> : null;
+    },
+    updateUserStatus: UserStatusResult,
+    openUsers: ({ part }: { part: { input?: unknown; arguments: string } }) => (
+      <UserPreview value={part.input ?? parsePartialJSON(part.arguments)} />
+    ),
+  };
+  const staticInterruptTools = { updateUserStatus: UserStatusApproval };
+
+  return createChatHook({
+    options,
+    components: {
+      layout: ({ Messages, Interrupts }) => (
+        <>
+          <Messages />
+          <Interrupts />
+        </>
+      ),
+      message: function Message({ message, Parts }) {
+        const t = useTranslations("shell.copilot");
+        const user = message.role === "user";
+        if (!user) {
+          const toolResults = new Map(
+            message.parts
+              .filter((part) => part.type === "tool-result")
+              .map((part) => [part.toolCallId, part]),
+          );
+          const hasVisiblePart = message.parts.some((part) => {
+            if (part.type === "text" || part.type === "thinking") {
+              return part.content.trim().length > 0;
+            }
+            if (part.type === "structured-output") {
+              return preview.safeParse(part.data ?? part.partial).success;
+            }
+            if (part.type === "tool-call") {
+              if (part.name === "exportBannedUsers") {
+                return exportCardSchema.safeParse(part.resultMetadata).success;
+              }
+              if (part.name === "openUsers") {
+                return preview.safeParse(part.input ?? parsePartialJSON(part.arguments)).success;
+              }
+              if (part.name === "updateUserStatus") {
+                const result = toolResults.get(part.id);
+                return Boolean(result && result.state !== "streaming");
+              }
+              return isMcpToolName((part as { name: string }).name);
+            }
+            return false;
+          });
+          if (!hasVisiblePart) return null;
+        }
+        const replyText =
+          message.role === "assistant"
+            ? message.parts
+                .filter((part) => part.type === "text")
+                .map((part) => part.content)
+                .join("\n")
+                .trim()
+            : "";
+        return (
+          <AgentMessage
+            user={user}
+            author={t(user ? "you" : "title")}
+            actions={
+              replyText ? (
+                <>
+                  <AgentCopyButton text={replyText} />
+                  <ReplyFeedback messageId={message.id} />
+                </>
+              ) : undefined
+            }
+          >
+            <Parts />
+          </AgentMessage>
+        );
+      },
+    },
+    partsComponents: {
+      thinking: ({ part }) => <ReasoningPart text={part.content} />,
+      text: ({ part }) => <AgentStreamText text={part.content} />,
+      structuredOutput: ({ part }) => <UserPreview value={part.data ?? part.partial} />,
+    },
+    interruptsComponents: {
+      generic: { userStatusScope: UserStatusScope },
+      tools: new Proxy(staticInterruptTools, {
+        get(target, prop, receiver) {
+          if (typeof prop === "string" && !Object.hasOwn(target, prop) && isMcpToolName(prop)) {
+            return GenericMcpApproval;
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      }),
+    },
+    toolsComponents: new Proxy(staticToolComponents, {
+      get(target, prop, receiver) {
+        if (typeof prop === "string" && !Object.hasOwn(target, prop) && isMcpToolName(prop)) {
+          return GenericMcpToolTrace;
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    }),
+  });
+}
+
+export type BoundAppChat = ReturnType<ReturnType<typeof bindChat>["useAppChat"]>;
+
+export function useAgentThreadsQuery(options?: { enabled?: boolean }) {
+  return $api.useQuery(
+    "get",
+    "/api/agents/{agentId}/threads",
+    { params: { path: { agentId: COPILOT_AGENT_ID } } },
+    {
+      enabled: options?.enabled ?? true,
+      refetchOnWindowFocus: false,
+    },
+  );
+}
+
+export function useAgentConversation({ threadId }: { threadId: string }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [{ useAppChat }] = useState(() => bindChat(router));
+  const chat = useAppChat({ threadId });
+  const streaming = chat.isLoading || chat.sessionGenerating;
+  const busy = streaming || chat.isHydrating;
+
+  const wasStreamingRef = useRef(false);
+  useEffect(() => {
+    if (wasStreamingRef.current && !streaming) {
+      void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentThreads);
+    }
+    wasStreamingRef.current = streaming;
+  }, [queryClient, streaming]);
+
+  return { chat, streaming, busy };
+}
+
+export function AgentConversationView({
+  threadId,
+  chat,
+  streaming,
+  className,
+}: {
+  threadId: string;
+  chat: BoundAppChat;
+  streaming: boolean;
+  className?: string;
+}) {
+  const t = useTranslations("shell.copilot");
+  const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
+
+  return (
+    <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
+      <AgentStream
+        streaming={streaming}
+        status={chat.isHydrating ? t("loading") : streaming ? t("generating") : undefined}
+        error={
+          chat.error ||
+          chat.interruptErrors.length ||
+          chat.interrupts.some((item) => item.errors.length)
+            ? t("failed")
+            : undefined
+        }
+        emptyState={
+          showEmpty ? (
+            <AgentEmptyState title={t("emptyTitle")} description={t("emptyDescription")} />
+          ) : undefined
+        }
+      >
+        <CopilotStreamingContext value={streaming}>
+          <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
+            <chat.AppChat />
+          </FeedbackThread>
+        </CopilotStreamingContext>
+      </AgentStream>
+      <AgentComposer
+        labels={{
+          message: t("message"),
+          send: t("send"),
+          stop: t("stop"),
+          placeholder: t("placeholder"),
+          hint: t("hint"),
+        }}
+        streaming={streaming}
+        loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
+        onSend={(text) => void chat.sendMessage(text)}
+        onStop={chat.stop}
+      />
+      {import.meta.env.DEV &&
+        AgentDevtools &&
+        typeof location !== "undefined" &&
+        new URLSearchParams(location.search).has("ai-devtools") && (
+          <Suspense fallback={null}>
+            <AgentDevtools />
+          </Suspense>
+        )}
+    </div>
+  );
+}

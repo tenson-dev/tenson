@@ -139,23 +139,38 @@ export async function guardResume({
     if (!parsed.data.approved) continue;
     const { editedArgs } = parsed.data;
     const input = entry.tool.inputSchema;
-    if (!(input instanceof z.ZodType)) throw new ResumeError(400);
-    const args = await input.safeParseAsync(
-      editedArgs === undefined ? binding.originalArgs : editedArgs,
-    );
-    if (!args.success) throw new ResumeError(400);
+    const candidateArgs = editedArgs === undefined ? binding.originalArgs : editedArgs;
+    let resolvedArgs: unknown;
+    if (input instanceof z.ZodType) {
+      const args = await input.safeParseAsync(candidateArgs);
+      if (!args.success) throw new ResumeError(400);
+      resolvedArgs = args.data;
+    } else if (input && typeof input === "object" && !Array.isArray(input)) {
+      // Remote MCP tools expose JSON Schema objects rather than Zod schemas.
+      let validator: z.ZodType;
+      try {
+        validator = z.fromJSONSchema(input as z.core.JSONSchema.JSONSchema);
+      } catch {
+        throw new ResumeError(400);
+      }
+      const args = await validator.safeParseAsync(candidateArgs);
+      if (!args.success) throw new ResumeError(400);
+      resolvedArgs = args.data;
+    } else {
+      throw new ResumeError(400);
+    }
     if (
       !entry.authorizeApproval ||
-      !(await entry.authorizeApproval(auth, args.data, binding.originalArgs))
+      !(await entry.authorizeApproval(auth, resolvedArgs, binding.originalArgs))
     )
       throw new ResumeError(403);
     if (approvals.has(binding.toolCallId)) throw new ResumeError(409);
-    if (editedArgs !== undefined) claim.editedArgs = args.data;
+    if (editedArgs !== undefined) claim.editedArgs = resolvedArgs;
     approvals.set(binding.toolCallId, {
       interruptId: row.interruptId,
       toolName: binding.toolName,
       action: entry.auditAction ?? entry.permission,
-      args: args.data,
+      args: resolvedArgs,
       edited: editedArgs !== undefined,
     });
   }

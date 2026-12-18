@@ -36,15 +36,17 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 2. **Hono OpenAPI 认证边界**显式注册登录、登出与找回密码路由。Hono 统一执行来源校验、限流和人机验证。`modules/sessions` 使用 Node.js 原生 Argon2id 校验密码，Redis 则承担 Authorization Snapshot、限流、幂等、队列和实时事件分发。
 3. **官网与文档站**独立构建，使用 `fumadocs-ui` 和 Tailwind CSS v4。文档中的 API 参考入口指向 `apps/api` 的 Scalar 页面。
 
-## 副驾驶与计量
+## AI 智能体控制台、动态 MCP 与 AI 计量
 
-`AI_ENABLED=false` 时，快捷搜索隐藏副驾驶，API 不挂载对话路由。启用时，API 运行环境必须提供 `AI_API_KEY` 和 `AI_DEFAULT_MODEL`。模型与观测密钥不得写入 `VITE_*`。`METERING_ENABLED` 独立控制配额与用量，因此关闭副驾驶后仍可限制导出行数和存储容量。
+**AI 智能体**是紧随「系统管理」之后的独立一级模块（`/agent/*`，权限命名空间 `agent:*`），整合五个页面：**对话工作台**（`/agent/chat`，与全局右侧副驾驶抽屉共享线程和状态）、**智能体技能**（`/agent/skills`）、**MCP 工具源**（`/agent/mcp`）、**运行与审批**（`/agent/runs`）与 **AI 配额与用量**（`/agent/metering`）。个人 **Agent Memory** 管理按 ADR-0023 仅保留在个人中心（`/account?tab=memories`）。
 
-Admin 只用 `@workspace/agent/client` 和 `@workspace/agent/ui`。API 通过 `defineAgentTool` 声明权限和风险等级，查询复用当前 User 的 Data Scope。导出卡片关联 Export Job。变更 User 状态时，先通过表单确定目标，再由 User 审批；可按审批编号追溯 Audit Log。
+`AI_ENABLED=false` 时，侧边栏和快捷搜索自动隐藏整个 **AI 智能体** 菜单分组，`/agent/*` 路由显示不可用提示，API 不挂载 `/api/agents/*` 与 `/api/metering/*`。启用时，API 运行环境必须提供 `AI_API_KEY` 和 `AI_DEFAULT_MODEL`；模型与观测密钥不得写入 `VITE_*`。非 AI 的导出行数和受控文件存储容量硬上限由 **System Setting**（`/system/settings`）独立控制，不受 `AI_ENABLED` 影响。
+
+Admin 只用 `@workspace/agent/client` 和 `@workspace/agent/ui`，严禁引入 `@workspace/agent/mcp` 或 `@tanstack/ai-mcp`。API 通过 `defineAgentTool` 声明内置工具权限和风险等级，并可通过 `@workspace/agent/mcp` 动态接入受管远程 MCP 服务（仅允许 `http` / `sse`，禁用 `stdio`，默认执行 SSRF 拦截并支持 `AI_MCP_ALLOWED_HOSTS` 白名单、记录绑定字段加密认证头、管理员审批工具白名单与写入工具人工审批）。查询复用当前 **User** 的 **Data Scope**；变更状态或执行写入型 MCP 工具时先经人工审批，可在 `/agent/runs` 按 **Data Scope** 审阅审批决策与参数差异并跳转 **Audit Log**（不含私人对话正文）。
 
 刷新页面后，`GET /api/agents/copilot/chat` 按 `threadId` 恢复历史，活跃流按 `runId` 和偏移量续传。收到 SIGTERM 后，`/readyz` 返回 503。等待 `SHUTDOWN_DRAIN_DELAY_MS` 后，API 关闭 SSE，再排空后台任务与队列，最后断开 Redis 和 PostgreSQL。`SHUTDOWN_TIMEOUT_MS` 包含摘流等待时间，容器宽限期应长于总超时。
 
-开发时在仓库根目录执行 `pnpm exec intent list` 和 `pnpm exec intent load @tanstack/ai#ai-core`。工具与计量接入见 `.agents/skills/agent-tool-metering/SKILL.md`。运行时 SOP 来自 `packages/agent/skills/` 或数据库，由 `AI_SKILLS_SOURCE` 选择 `code`、`db` 或 `both`。
+开发时在仓库根目录执行 `pnpm exec intent list` 和 `pnpm exec intent load @tanstack/ai#ai-core`。工具与计量接入见 `.agents/skills/agent-tool-metering/SKILL.md`。运行时 **Agent Skill** 来自 `packages/agent/skills/` 或数据库（`/agent/skills`），由 `AI_SKILLS_SOURCE` 选择 `code`、`db` 或 `both`。
 
 ## 全栈国际化与用户时区
 
@@ -54,25 +56,27 @@ Admin 只用 `@workspace/agent/client` 和 `@workspace/agent/ui`。API 通过 `d
 
 ## 架构决策记录
 
-| ADR          | 标题                                                   | 核心结论                                                                                                                       |
-| ------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| **ADR-0001** | 独立 Hono API 与 Admin 前端边界                        | `apps/api` 独立部署。后台工作台通过同源代理访问 API。                                                                          |
-| **ADR-0002** | 静态 OpenAPI 契约生成优先于 Hono RPC / tRPC            | 使用 `@hono/zod-openapi` 导出 `openapi.json` 并生成静态 `.d.ts` 客户端，在大规模接口下保持 IDE/编译速度并强制显式响应 DTO      |
-| **ADR-0004** | PostgreSQL `ltree` 组织树与应用层 Data Scope 过滤      | 以 `ltree` + GiST 索引替代递归 CTE，以类型安全的 `buildDataScopeFilter` 统一约束读/写操作，默认 Fail-Closed                    |
-| **ADR-0005** | 代码即权限目录与静态路由                               | `PERMISSION_CATALOG` 声明在 `@workspace/shared` 中，TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking                  |
-| **ADR-0006** | 单租户优先与独立多租户 SaaS 演进                       | 核心模块聚焦单租户洁净实现，所有查询经由集中式边界，在多租户版本引入 `tenant_id` 与 PostgreSQL RLS                             |
-| **ADR-0007** | 基于 Fumadocs on TanStack Start 的官网与文档站         | `apps/web` 采用 TanStack Start + Fumadocs MDX，与工作区共用 Vite / Tailwind v4 / React 19 工具链，静态预渲染并输出 `/llms.txt` |
-| **ADR-0008** | 偏好驱动的全栈国际化                                   | 静态路由、按语种加载的管理端词条与请求级 API 翻译共用偏好契约。                                                                |
-| **ADR-0009** | 用户时区与 UTC 调度                                    | 展示、自然日筛选与 Excel 使用有效 **Time Zone**，**Scheduled Job** 的 Cron 以 UTC 执行。                                       |
-| **ADR-0010** | 动态实体翻译                                           | **Entity Translation** 写入 `sys_translations`，主表保存默认语种原文。                                                         |
-| **ADR-0011** | 原生 Cookie Session 与 Argon2id                        | Hono OpenAPI 提供认证入口。PostgreSQL 保存会话与凭证摘要，自定义 RBAC 和 Data Scope 控制业务访问。                             |
-| **ADR-0012** | 系统设置与配置覆盖                                     | 代码声明设置类型和默认值，系统配置只保存覆盖值。                                                                               |
-| **ADR-0013** | 模块化 Excel 导入与导出                                | <span id="adr-0013">模块独立声明导入和导出。整批校验后，在同一事务中复核授权并写入。同步与异步导出共用查询规则。</span>        |
-| **ADR-0014** | <span id="adr-0014">Excel 文件下载授权</span>          | 导出时按当前数据范围读取。每次签发下载链接都核对本人和来源模块的权限，通用文件接口不签发导出文件或导入错误报告的链接。         |
-| **ADR-0015** | <span id="adr-0015">通用附件引用与业务事务</span>      | 各模块共用附件引用表，按记录和字段保存顺序。业务模块在同一事务中提交记录与引用，任一步失败都回滚。                             |
-| **ADR-0016** | <span id="adr-0016">按文件来源决定留存</span>          | 解除最后一条引用后，独立文件继续保留，业务附件立即退出文件管理。后台回收原件前复查全部引用。                                   |
-| **ADR-0017** | <span id="adr-0017">文件和记录分别授权</span>          | 读取记录不会扩大独立文件的数据范围。只展示可读记录的引用，隐藏引用同样阻止删除原件。                                           |
-| **ADR-0018** | <span id="adr-0018">Cookie 会话来源与可选 CORS</span>  | 后台保持同源。跨域访问和使用 Cookie 的写请求分别校验来源。                                                                     |
-| **ADR-0018** | <span id="adr-0018-upload">直传文件的校验与放行</span> | 启用扫描后，确认上传的文件先隔离。检查通过后才能下载、预览和关联。                                                             |
+| ADR          | 标题                                                   | 核心结论                                                                                                                             |
+| ------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **ADR-0001** | 独立 Hono API 与 Admin 前端边界                        | `apps/api` 独立部署。后台工作台通过同源代理访问 API。                                                                                |
+| **ADR-0002** | 静态 OpenAPI 契约生成优先于 Hono RPC / tRPC            | 使用 `@hono/zod-openapi` 导出 `openapi.json` 并生成静态 `.d.ts` 客户端，在大规模接口下保持 IDE/编译速度并强制显式响应 DTO            |
+| **ADR-0004** | PostgreSQL `ltree` 组织树与应用层 Data Scope 过滤      | 以 `ltree` + GiST 索引替代递归 CTE，以类型安全的 `buildDataScopeFilter` 统一约束读/写操作，默认 Fail-Closed                          |
+| **ADR-0005** | 代码即权限目录与静态路由                               | `PERMISSION_CATALOG` 声明在 `@workspace/shared` 中，TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking                        |
+| **ADR-0006** | 单租户优先与独立多租户 SaaS 演进                       | 核心模块聚焦单租户洁净实现，所有查询经由集中式边界，在多租户版本引入 `tenant_id` 与 PostgreSQL RLS                                   |
+| **ADR-0007** | 基于 Fumadocs on TanStack Start 的官网与文档站         | `apps/web` 采用 TanStack Start + Fumadocs MDX，与工作区共用 Vite / Tailwind v4 / React 19 工具链，静态预渲染并输出 `/llms.txt`       |
+| **ADR-0008** | 偏好驱动的全栈国际化                                   | 静态路由、按语种加载的管理端词条与请求级 API 翻译共用偏好契约。                                                                      |
+| **ADR-0009** | 用户时区与 UTC 调度                                    | 展示、自然日筛选与 Excel 使用有效 **Time Zone**，**Scheduled Job** 的 Cron 以 UTC 执行。                                             |
+| **ADR-0010** | 动态实体翻译                                           | **Entity Translation** 写入 `sys_translations`，主表保存默认语种原文。                                                               |
+| **ADR-0011** | 原生 Cookie Session 与 Argon2id                        | Hono OpenAPI 提供认证入口。PostgreSQL 保存会话与凭证摘要，自定义 RBAC 和 Data Scope 控制业务访问。                                   |
+| **ADR-0012** | 系统设置与配置覆盖                                     | 代码声明设置类型和默认值，系统配置只保存覆盖值。                                                                                     |
+| **ADR-0013** | 模块化 Excel 导入与导出                                | <span id="adr-0013">模块独立声明导入和导出。整批校验后，在同一事务中复核授权并写入。同步与异步导出共用查询规则。</span>              |
+| **ADR-0014** | <span id="adr-0014">Excel 文件下载授权</span>          | 导出时按当前数据范围读取。每次签发下载链接都核对本人和来源模块的权限，通用文件接口不签发导出文件或导入错误报告的链接。               |
+| **ADR-0015** | <span id="adr-0015">通用附件引用与业务事务</span>      | 各模块共用附件引用表，按记录和字段保存顺序。业务模块在同一事务中提交记录与引用，任一步失败都回滚。                                   |
+| **ADR-0016** | <span id="adr-0016">按文件来源决定留存</span>          | 解除最后一条引用后，独立文件继续保留，业务附件立即退出文件管理。后台回收原件前复查全部引用。                                         |
+| **ADR-0017** | <span id="adr-0017">文件和记录分别授权</span>          | 读取记录不会扩大独立文件的数据范围。只展示可读记录的引用，隐藏引用同样阻止删除原件。                                                 |
+| **ADR-0018** | <span id="adr-0018">Cookie 会话来源与可选 CORS</span>  | 后台保持同源。跨域访问和使用 Cookie 的写请求分别校验来源。                                                                           |
+| **ADR-0018** | <span id="adr-0018-upload">直传文件的校验与放行</span> | 启用扫描后，确认上传的文件先隔离。检查通过后才能下载、预览和关联。                                                                   |
+| **ADR-0023** | 个人中心专属 Agent Memory                              | 个人 **Agent Memory** 仅在 `/account?tab=memories` 管理，对话区不重复提供入口，模拟登录期间禁止访问。                                |
+| **ADR-0024** | 独立 AI 智能体模块、动态 MCP 与 AI 专属计量            | 独立 `agent:*` 权限模块与 `/agent/*` 五大控制台，仅支持远程 `http`/`sse` MCP 工具源，计量收窄为纯 AI 指标并退役 `/system/metering`。 |
 
 用[业务附件示例](/docs/storage-and-excel-io#运行业务附件示例)验证这三项决策。两名用户分别上传和引用同一份文件，再解除引用，观察各自能看到的记录和原件的留存状态。

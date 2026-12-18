@@ -19,7 +19,13 @@ import { Route as AuthResetPasswordRouteImport } from './routes/_auth/reset-pass
 import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
 import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
 import { Route as DashboardAccountRouteImport } from './routes/_dashboard/account'
+import { Route as DashboardAgentRouteRouteImport } from './routes/_dashboard/agent/route'
 import { Route as DashboardComponentsRouteImport } from './routes/_dashboard/components'
+import { Route as DashboardAgentChatRouteImport } from './routes/_dashboard/agent/chat'
+import { Route as DashboardAgentMcpRouteImport } from './routes/_dashboard/agent/mcp'
+import { Route as DashboardAgentMeteringRouteImport } from './routes/_dashboard/agent/metering'
+import { Route as DashboardAgentRunsRouteImport } from './routes/_dashboard/agent/runs'
+import { Route as DashboardAgentSkillsRouteImport } from './routes/_dashboard/agent/skills'
 import { Route as DashboardExamplesAttachmentsRouteImport } from './routes/_dashboard/examples/attachments'
 import { Route as DashboardLogsAuditRouteImport } from './routes/_dashboard/logs/audit'
 import { Route as DashboardLogsLoginRouteImport } from './routes/_dashboard/logs/login'
@@ -32,7 +38,6 @@ import { Route as DashboardSystemConfigsRouteImport } from './routes/_dashboard/
 import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashboard/system/departments'
 import { Route as DashboardSystemDictionariesRouteImport } from './routes/_dashboard/system/dictionaries'
 import { Route as DashboardSystemFilesRouteImport } from './routes/_dashboard/system/files'
-import { Route as DashboardSystemMeteringRouteImport } from './routes/_dashboard/system/metering'
 import { Route as DashboardSystemNoticesRouteImport } from './routes/_dashboard/system/notices'
 import { Route as DashboardSystemRolesRouteImport } from './routes/_dashboard/system/roles'
 import { Route as DashboardSystemSettingsRouteImport } from './routes/_dashboard/system/settings'
@@ -87,10 +92,40 @@ const DashboardAccountRoute = DashboardAccountRouteImport.update({
   path: '/account',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardAgentRouteRoute = DashboardAgentRouteRouteImport.update({
+  id: '/agent',
+  path: '/agent',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardComponentsRoute = DashboardComponentsRouteImport.update({
   id: '/components',
   path: '/components',
   getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardAgentChatRoute = DashboardAgentChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
+  getParentRoute: () => DashboardAgentRouteRoute,
+} as any)
+const DashboardAgentMcpRoute = DashboardAgentMcpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => DashboardAgentRouteRoute,
+} as any)
+const DashboardAgentMeteringRoute = DashboardAgentMeteringRouteImport.update({
+  id: '/metering',
+  path: '/metering',
+  getParentRoute: () => DashboardAgentRouteRoute,
+} as any)
+const DashboardAgentRunsRoute = DashboardAgentRunsRouteImport.update({
+  id: '/runs',
+  path: '/runs',
+  getParentRoute: () => DashboardAgentRouteRoute,
+} as any)
+const DashboardAgentSkillsRoute = DashboardAgentSkillsRouteImport.update({
+  id: '/skills',
+  path: '/skills',
+  getParentRoute: () => DashboardAgentRouteRoute,
 } as any)
 const DashboardExamplesAttachmentsRoute =
   DashboardExamplesAttachmentsRouteImport.update({
@@ -155,11 +190,6 @@ const DashboardSystemFilesRoute = DashboardSystemFilesRouteImport.update({
   path: '/system/files',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
-const DashboardSystemMeteringRoute = DashboardSystemMeteringRouteImport.update({
-  id: '/system/metering',
-  path: '/system/metering',
-  getParentRoute: () => DashboardRouteRoute,
-} as any)
 const DashboardSystemNoticesRoute = DashboardSystemNoticesRouteImport.update({
   id: '/system/notices',
   path: '/system/notices',
@@ -188,6 +218,7 @@ const DashboardSystemWebhooksRoute = DashboardSystemWebhooksRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof DashboardIndexRoute
+  '/agent': typeof DashboardAgentRouteRouteWithChildren
   '/change-password': typeof AuthChangePasswordRoute
   '/forgot-password': typeof AuthForgotPasswordRoute
   '/login': typeof AuthLoginRoute
@@ -196,6 +227,11 @@ export interface FileRoutesByFullPath {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/agent/chat': typeof DashboardAgentChatRoute
+  '/agent/mcp': typeof DashboardAgentMcpRoute
+  '/agent/metering': typeof DashboardAgentMeteringRoute
+  '/agent/runs': typeof DashboardAgentRunsRoute
+  '/agent/skills': typeof DashboardAgentSkillsRoute
   '/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
@@ -208,7 +244,6 @@ export interface FileRoutesByFullPath {
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/system/files': typeof DashboardSystemFilesRoute
-  '/system/metering': typeof DashboardSystemMeteringRoute
   '/system/notices': typeof DashboardSystemNoticesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/settings': typeof DashboardSystemSettingsRoute
@@ -217,6 +252,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof DashboardIndexRoute
+  '/agent': typeof DashboardAgentRouteRouteWithChildren
   '/change-password': typeof AuthChangePasswordRoute
   '/forgot-password': typeof AuthForgotPasswordRoute
   '/login': typeof AuthLoginRoute
@@ -225,6 +261,11 @@ export interface FileRoutesByTo {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/agent/chat': typeof DashboardAgentChatRoute
+  '/agent/mcp': typeof DashboardAgentMcpRoute
+  '/agent/metering': typeof DashboardAgentMeteringRoute
+  '/agent/runs': typeof DashboardAgentRunsRoute
+  '/agent/skills': typeof DashboardAgentSkillsRoute
   '/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
@@ -237,7 +278,6 @@ export interface FileRoutesByTo {
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/system/files': typeof DashboardSystemFilesRoute
-  '/system/metering': typeof DashboardSystemMeteringRoute
   '/system/notices': typeof DashboardSystemNoticesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/settings': typeof DashboardSystemSettingsRoute
@@ -248,6 +288,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_auth': typeof AuthRouteRouteWithChildren
   '/_dashboard': typeof DashboardRouteRouteWithChildren
+  '/_dashboard/agent': typeof DashboardAgentRouteRouteWithChildren
   '/_auth/change-password': typeof AuthChangePasswordRoute
   '/_auth/forgot-password': typeof AuthForgotPasswordRoute
   '/_auth/login': typeof AuthLoginRoute
@@ -257,6 +298,11 @@ export interface FileRoutesById {
   '/_dashboard/account': typeof DashboardAccountRoute
   '/_dashboard/components': typeof DashboardComponentsRoute
   '/_dashboard/': typeof DashboardIndexRoute
+  '/_dashboard/agent/chat': typeof DashboardAgentChatRoute
+  '/_dashboard/agent/mcp': typeof DashboardAgentMcpRoute
+  '/_dashboard/agent/metering': typeof DashboardAgentMeteringRoute
+  '/_dashboard/agent/runs': typeof DashboardAgentRunsRoute
+  '/_dashboard/agent/skills': typeof DashboardAgentSkillsRoute
   '/_dashboard/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/_dashboard/logs/audit': typeof DashboardLogsAuditRoute
   '/_dashboard/logs/login': typeof DashboardLogsLoginRoute
@@ -269,7 +315,6 @@ export interface FileRoutesById {
   '/_dashboard/system/departments': typeof DashboardSystemDepartmentsRoute
   '/_dashboard/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/_dashboard/system/files': typeof DashboardSystemFilesRoute
-  '/_dashboard/system/metering': typeof DashboardSystemMeteringRoute
   '/_dashboard/system/notices': typeof DashboardSystemNoticesRoute
   '/_dashboard/system/roles': typeof DashboardSystemRolesRoute
   '/_dashboard/system/settings': typeof DashboardSystemSettingsRoute
@@ -280,6 +325,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/agent'
     | '/change-password'
     | '/forgot-password'
     | '/login'
@@ -288,6 +334,11 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/agent/chat'
+    | '/agent/mcp'
+    | '/agent/metering'
+    | '/agent/runs'
+    | '/agent/skills'
     | '/examples/attachments'
     | '/logs/audit'
     | '/logs/login'
@@ -300,7 +351,6 @@ export interface FileRouteTypes {
     | '/system/departments'
     | '/system/dictionaries'
     | '/system/files'
-    | '/system/metering'
     | '/system/notices'
     | '/system/roles'
     | '/system/settings'
@@ -309,6 +359,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/agent'
     | '/change-password'
     | '/forgot-password'
     | '/login'
@@ -317,6 +368,11 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/agent/chat'
+    | '/agent/mcp'
+    | '/agent/metering'
+    | '/agent/runs'
+    | '/agent/skills'
     | '/examples/attachments'
     | '/logs/audit'
     | '/logs/login'
@@ -329,7 +385,6 @@ export interface FileRouteTypes {
     | '/system/departments'
     | '/system/dictionaries'
     | '/system/files'
-    | '/system/metering'
     | '/system/notices'
     | '/system/roles'
     | '/system/settings'
@@ -339,6 +394,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_auth'
     | '/_dashboard'
+    | '/_dashboard/agent'
     | '/_auth/change-password'
     | '/_auth/forgot-password'
     | '/_auth/login'
@@ -348,6 +404,11 @@ export interface FileRouteTypes {
     | '/_dashboard/account'
     | '/_dashboard/components'
     | '/_dashboard/'
+    | '/_dashboard/agent/chat'
+    | '/_dashboard/agent/mcp'
+    | '/_dashboard/agent/metering'
+    | '/_dashboard/agent/runs'
+    | '/_dashboard/agent/skills'
     | '/_dashboard/examples/attachments'
     | '/_dashboard/logs/audit'
     | '/_dashboard/logs/login'
@@ -360,7 +421,6 @@ export interface FileRouteTypes {
     | '/_dashboard/system/departments'
     | '/_dashboard/system/dictionaries'
     | '/_dashboard/system/files'
-    | '/_dashboard/system/metering'
     | '/_dashboard/system/notices'
     | '/_dashboard/system/roles'
     | '/_dashboard/system/settings'
@@ -445,12 +505,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAccountRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/agent': {
+      id: '/_dashboard/agent'
+      path: '/agent'
+      fullPath: '/agent'
+      preLoaderRoute: typeof DashboardAgentRouteRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/_dashboard/components': {
       id: '/_dashboard/components'
       path: '/components'
       fullPath: '/components'
       preLoaderRoute: typeof DashboardComponentsRouteImport
       parentRoute: typeof DashboardRouteRoute
+    }
+    '/_dashboard/agent/chat': {
+      id: '/_dashboard/agent/chat'
+      path: '/chat'
+      fullPath: '/agent/chat'
+      preLoaderRoute: typeof DashboardAgentChatRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
+    }
+    '/_dashboard/agent/mcp': {
+      id: '/_dashboard/agent/mcp'
+      path: '/mcp'
+      fullPath: '/agent/mcp'
+      preLoaderRoute: typeof DashboardAgentMcpRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
+    }
+    '/_dashboard/agent/metering': {
+      id: '/_dashboard/agent/metering'
+      path: '/metering'
+      fullPath: '/agent/metering'
+      preLoaderRoute: typeof DashboardAgentMeteringRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
+    }
+    '/_dashboard/agent/runs': {
+      id: '/_dashboard/agent/runs'
+      path: '/runs'
+      fullPath: '/agent/runs'
+      preLoaderRoute: typeof DashboardAgentRunsRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
+    }
+    '/_dashboard/agent/skills': {
+      id: '/_dashboard/agent/skills'
+      path: '/skills'
+      fullPath: '/agent/skills'
+      preLoaderRoute: typeof DashboardAgentSkillsRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
     }
     '/_dashboard/examples/attachments': {
       id: '/_dashboard/examples/attachments'
@@ -536,13 +638,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSystemFilesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/_dashboard/system/metering': {
-      id: '/_dashboard/system/metering'
-      path: '/system/metering'
-      fullPath: '/system/metering'
-      preLoaderRoute: typeof DashboardSystemMeteringRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
     '/_dashboard/system/notices': {
       id: '/_dashboard/system/notices'
       path: '/system/notices'
@@ -601,7 +696,27 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
   AuthRouteRouteChildren,
 )
 
+interface DashboardAgentRouteRouteChildren {
+  DashboardAgentChatRoute: typeof DashboardAgentChatRoute
+  DashboardAgentMcpRoute: typeof DashboardAgentMcpRoute
+  DashboardAgentMeteringRoute: typeof DashboardAgentMeteringRoute
+  DashboardAgentRunsRoute: typeof DashboardAgentRunsRoute
+  DashboardAgentSkillsRoute: typeof DashboardAgentSkillsRoute
+}
+
+const DashboardAgentRouteRouteChildren: DashboardAgentRouteRouteChildren = {
+  DashboardAgentChatRoute: DashboardAgentChatRoute,
+  DashboardAgentMcpRoute: DashboardAgentMcpRoute,
+  DashboardAgentMeteringRoute: DashboardAgentMeteringRoute,
+  DashboardAgentRunsRoute: DashboardAgentRunsRoute,
+  DashboardAgentSkillsRoute: DashboardAgentSkillsRoute,
+}
+
+const DashboardAgentRouteRouteWithChildren =
+  DashboardAgentRouteRoute._addFileChildren(DashboardAgentRouteRouteChildren)
+
 interface DashboardRouteRouteChildren {
+  DashboardAgentRouteRoute: typeof DashboardAgentRouteRouteWithChildren
   Dashboard403Route: typeof Dashboard403Route
   DashboardAccountRoute: typeof DashboardAccountRoute
   DashboardComponentsRoute: typeof DashboardComponentsRoute
@@ -618,7 +733,6 @@ interface DashboardRouteRouteChildren {
   DashboardSystemDepartmentsRoute: typeof DashboardSystemDepartmentsRoute
   DashboardSystemDictionariesRoute: typeof DashboardSystemDictionariesRoute
   DashboardSystemFilesRoute: typeof DashboardSystemFilesRoute
-  DashboardSystemMeteringRoute: typeof DashboardSystemMeteringRoute
   DashboardSystemNoticesRoute: typeof DashboardSystemNoticesRoute
   DashboardSystemRolesRoute: typeof DashboardSystemRolesRoute
   DashboardSystemSettingsRoute: typeof DashboardSystemSettingsRoute
@@ -627,6 +741,7 @@ interface DashboardRouteRouteChildren {
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
+  DashboardAgentRouteRoute: DashboardAgentRouteRouteWithChildren,
   Dashboard403Route: Dashboard403Route,
   DashboardAccountRoute: DashboardAccountRoute,
   DashboardComponentsRoute: DashboardComponentsRoute,
@@ -643,7 +758,6 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSystemDepartmentsRoute: DashboardSystemDepartmentsRoute,
   DashboardSystemDictionariesRoute: DashboardSystemDictionariesRoute,
   DashboardSystemFilesRoute: DashboardSystemFilesRoute,
-  DashboardSystemMeteringRoute: DashboardSystemMeteringRoute,
   DashboardSystemNoticesRoute: DashboardSystemNoticesRoute,
   DashboardSystemRolesRoute: DashboardSystemRolesRoute,
   DashboardSystemSettingsRoute: DashboardSystemSettingsRoute,

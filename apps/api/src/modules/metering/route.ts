@@ -107,7 +107,7 @@ export const meteringRouteContracts = [list, targets, create, update, remove, us
 export function createMeteringRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
   const service = createQuotaService(runtime.db);
-  const read = runtime.protect({ permission: PERMISSIONS.SYSTEM_METERING_LIST });
+  const read = runtime.protect({ permission: PERMISSIONS.AGENT_METERING_LIST });
   router.openapi({ ...list, middleware: read }, async (c) =>
     c.json(await service.list(requireAuthzContext(c), c.req.valid("query")), 200),
   );
@@ -115,7 +115,7 @@ export function createMeteringRoute(runtime: ApiRuntime) {
     c.json(await service.usage(requireAuthzContext(c), c.req.valid("query")), 200),
   );
   router.openapi(
-    { ...targets, middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_METERING_CREATE }) },
+    { ...targets, middleware: runtime.protect({ permission: PERMISSIONS.AGENT_METERING_CREATE }) },
     async (c) => {
       const { scopeType, keyword } = c.req.valid("query");
       return c.json(await service.targets(requireAuthzContext(c), scopeType, keyword), 200);
@@ -125,9 +125,9 @@ export function createMeteringRoute(runtime: ApiRuntime) {
     {
       ...create,
       middleware: runtime.protect({
-        permission: PERMISSIONS.SYSTEM_METERING_CREATE,
+        permission: PERMISSIONS.AGENT_METERING_CREATE,
         blockImpersonation: true,
-        audit: "system:metering:create",
+        audit: "agent:metering:create",
       }),
     },
     async (c) => c.json(await service.create(requireAuthzContext(c), c.req.valid("json")), 201),
@@ -136,9 +136,9 @@ export function createMeteringRoute(runtime: ApiRuntime) {
     {
       ...update,
       middleware: runtime.protect({
-        permission: PERMISSIONS.SYSTEM_METERING_UPDATE,
+        permission: PERMISSIONS.AGENT_METERING_UPDATE,
         blockImpersonation: true,
-        audit: "system:metering:update",
+        audit: "agent:metering:update",
       }),
     },
     async (c) =>
@@ -155,9 +155,9 @@ export function createMeteringRoute(runtime: ApiRuntime) {
     {
       ...remove,
       middleware: runtime.protect({
-        permission: PERMISSIONS.SYSTEM_METERING_DELETE,
+        permission: PERMISSIONS.AGENT_METERING_DELETE,
         blockImpersonation: true,
-        audit: "system:metering:delete",
+        audit: "agent:metering:delete",
       }),
     },
     async (c) => {

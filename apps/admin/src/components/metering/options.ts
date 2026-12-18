@@ -15,9 +15,6 @@ export const periods = [
   "monthCost",
 ] as const satisfies readonly QuotaItem["period"][];
 export const metrics = [
-  "api.requests",
-  "export.rows",
-  "storage.bytes",
   "ai.requests",
   "ai.tokens",
   "eval.judge",
@@ -26,9 +23,6 @@ export const metrics = [
 export function useQuotaLabels() {
   const t = useTranslations("metering");
   const names = {
-    "api.requests": t("api"),
-    "export.rows": t("rows"),
-    "storage.bytes": t("bytes"),
     "ai.requests": t("requests"),
     "ai.tokens": t("tokens"),
     "eval.judge": t("judge"),
@@ -38,9 +32,9 @@ export function useQuotaLabels() {
   return {
     names,
     target,
-    periodLabel: (metric: QuotaItem["metricCode"], period: QuotaItem["period"]) =>
-      t(metric === "storage.bytes" && period === "month" ? "capacity" : period),
+    periodLabel: (period: QuotaItem["period"]) => t(period),
     scopeOptions: scopes.map((value) => ({ value, label: t(value) })),
     metricOptions: metrics.map((value) => ({ value, label: names[value] })),
+    periodOptions: periods.map((value) => ({ value, label: t(value) })),
   };
 }

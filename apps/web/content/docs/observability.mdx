@@ -31,6 +31,7 @@ icon: Activity
 
 - 本地执行 `docker compose --profile ai-obs up -d phoenix`，设置 `PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006` 后重启 API 即可免密直连（本地编排仅绑定 `127.0.0.1:6006` 且预设 `PHOENIX_ENABLE_AUTH=false`）。Phoenix 复用现有 PostgreSQL 的 `phoenix` 模式。生产环境启用相同配置组时使用内部地址 `http://phoenix:6006` 且默认开启鉴权，不公开端口。首次以 Phoenix 内置用户 `admin@localhost` 登录后，签发密钥并将其写入环境变量 `PHOENIX_API_KEY`。
 - 接入 Langfuse 时同时配置 `LANGFUSE_BASE_URL`、`LANGFUSE_PUBLIC_KEY` 和 `LANGFUSE_SECRET_KEY`。两个平台都只接收对话跨度、技能归因和评分，不接收完整对话。用户可通过回复下方的赞、踩按钮提交问题标签和简短说明；API 仅接受本人会话中的助手回复。
+- 拥有 `agent:run:list` 权限的管理员可在「AI 智能体 → 运行与审批」（`/agent/runs`）按 **Data Scope** 检索 **Agent Run** 状态、耗时与人工审批参数对比，复制 `traceId` 或一键跳转 Phoenix 链路以及关联 **Audit Log**（`/logs/audit?actorType=agent&interruptId=...`），全程不暴露私人对话正文。
 - 未配置平台时，评分和脱敏后的反馈只写入结构化日志，不影响现有 API 追踪与指标。
 
 ## Prometheus 与 OTLP 指标

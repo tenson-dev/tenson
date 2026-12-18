@@ -32,15 +32,17 @@ Production
 2. Hono registers sign-in, sign-out and recovery routes, checks origins and enforces rate limits and CAPTCHA. `modules/sessions` uses native Argon2id. Redis handles Authorization Snapshots, rate limits, idempotency, queues and events.
 3. The public site builds independently with `fumadocs-ui` and Tailwind CSS v4. Its API reference links to Scalar in `apps/api`.
 
-## Copilot and metering
+## AI Agent console, dynamic MCP and AI metering
 
-With `AI_ENABLED=false`, the command palette hides Copilot and the API mounts no chat routes. Enabling it requires `AI_API_KEY` and `AI_DEFAULT_MODEL` in the API runtime. Never expose model or observability credentials through `VITE_*`. `METERING_ENABLED` is independent: export row and storage quotas still apply when Copilot is off and metering is on.
+**AI Agent** is a standalone top-level module placed immediately after **System** (`/agent/*`, governed by the `agent:*` Permission namespace) with five operational surfaces: **Agent Workspace** (`/agent/chat`, sharing threads and stream resumption with the global Copilot drawer), **Agent Skills** (`/agent/skills`), **MCP Tool Sources** (`/agent/mcp`), **Runs & approvals** (`/agent/runs`), and **AI Metering** (`/agent/metering`). Personal **Agent Memory** remains exclusively in Account Center (`/account?tab=memories`) per ADR-0023.
 
-Admin uses only `@workspace/agent/client` and `@workspace/agent/ui`. The API declares permissions and risk levels with `defineAgentTool`. Queries respect the current User’s Data Scope. An export card points to an Export Job. To change a User’s status, select the target in the form, approve the change separately, then follow the approval ID to the Audit Log.
+With `AI_ENABLED=false`, the entire **AI Agent** menu group is omitted from both the sidebar and Cmd+K command palette, `/agent/*` routes show an unavailable state without firing failing requests, and the API unmounts `/api/agents/*` and `/api/metering/*`. Enabling AI requires `AI_API_KEY` and `AI_DEFAULT_MODEL` in the API runtime; never expose model or observability credentials through `VITE_*`. Non-AI export row and managed file storage caps are governed independently in **System Settings** (`/system/settings`) and stay enforced even when AI is disabled.
+
+Admin uses only `@workspace/agent/client` and `@workspace/agent/ui`; architecture and bundle tests forbid importing `@workspace/agent/mcp` or `@tanstack/ai-mcp` in browser or Admin bundles. The API declares built-in tools with `defineAgentTool` and dynamically loads authorized remote **MCP Tool Sources** through `@workspace/agent/mcp` (`http` and `sse` only — `stdio` is rejected everywhere — with SSRF protection, optional `AI_MCP_ALLOWED_HOSTS` allowlist, record-bound encrypted auth headers, administrator-approved tool allowlists, and human-in-the-loop approval for write tools). Operational runs and approval diffs are inspectable at `/agent/runs` within **Data Scope** without exposing raw conversation transcripts.
 
 After a reload, `GET /api/agents/copilot/chat` restores history by `threadId` and resumes an active stream by `runId` and offset. On SIGTERM, `/readyz` returns 503. After `SHUTDOWN_DRAIN_DELAY_MS`, the API closes SSE streams, drains workers and queues, then disconnects Redis and PostgreSQL. The delay counts toward `SHUTDOWN_TIMEOUT_MS`; set the container grace period longer than that timeout.
 
-Run `pnpm exec intent list` and `pnpm exec intent load @tanstack/ai#ai-core` at the repository root. See `.agents/skills/agent-tool-metering/SKILL.md` for tools and quotas. At runtime, `AI_SKILLS_SOURCE` selects SOPs from `packages/agent/skills/` (`code`), the database (`db`), or `both`.
+Run `pnpm exec intent list` and `pnpm exec intent load @tanstack/ai#ai-core` at the repository root. See `.agents/skills/agent-tool-metering/SKILL.md` for tools and quotas. At runtime, `AI_SKILLS_SOURCE` selects **Agent Skills** from `packages/agent/skills/` (`code`), PostgreSQL via `/agent/skills` (`db`), or `both`.
 
 ## Localization and time zones
 
@@ -68,5 +70,7 @@ Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use t
 | 0017 | <span id="adr-0017">Check file and record access separately. Hidden references block deletion.</span>                                                |
 | 0018 | <span id="adr-0018">Keep Admin same-origin. Configure API CORS separately from Cookie Session write origins.</span>                                  |
 | 0018 | <span id="adr-0018-upload">Release direct uploads only after content validation and any configured scan.</span>                                      |
+| 0023 | Keep personal **Agent Memory** management exclusively in Account Center (`/account?tab=memories`), blocked during Impersonation.                     |
+| 0024 | Separate `agent:*` module and `/agent/*` consoles, remote-only `http`/`sse` MCP Tool Sources, and AI-only metering retiring `/system/metering`.      |
 
 [Run the attachment example](/en-US/docs/storage-and-excel-io#run-the-attachment-example) with two Users. Have one upload a file and the other link it to two records. Compare what each User can see and which files remain after both records are deleted.

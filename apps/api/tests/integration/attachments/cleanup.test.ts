@@ -4,6 +4,8 @@ import { describe, expect, vi } from "vitest";
 
 import { withTimeout } from "../../../src/lib/async-utils";
 import { logger } from "../../../src/lib/observability";
+import { createConfigValues } from "../../../src/modules/configs/values";
+import { createSettingsReader } from "../../../src/modules/settings/reader";
 import {
   createFileStorageService,
   createS3ObjectStorageClient,
@@ -87,7 +89,8 @@ describe("Attachment cleanup", () => {
       ...rustfs.config,
       bucket: "absent-bucket",
     });
-    const failed = createFileStorageService({ db: harness.db, storage: missingBucket });
+    const settings = createSettingsReader(createConfigValues(harness.db, harness.redis));
+    const failed = createFileStorageService({ db: harness.db, storage: missingBucket, settings });
     const errors = vi.spyOn(logger, "error");
     try {
       // A missing bucket is a storage failure even for a single compensating deletion.
@@ -131,6 +134,7 @@ describe("Attachment cleanup", () => {
     const finish = Promise.withResolvers<void>();
     const storage = createFileStorageService({
       db: harness.db,
+      settings: createSettingsReader(createConfigValues(harness.db, harness.redis)),
       storage: {
         ...rustfs.storage,
         async deleteObjects(...args) {

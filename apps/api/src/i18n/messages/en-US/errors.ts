@@ -56,9 +56,9 @@ export default {
   conflict: "The current data conflicts with this operation.",
   quotaExceeded: "Monthly quota exhausted.",
   exportQuotaExceeded:
-    "This export exceeds the monthly row limit. Select fewer rows or request a higher limit.",
+    "This export has {rows, number} rows, which exceeds the single-export limit of {maxRows, number} rows. Narrow your filters and try again.",
   storageQuotaExceeded:
-    "Not enough storage space. Free up space or request a higher limit, then confirm the upload again.",
+    "Managed file storage capacity has been reached. Remove unused files or raise the storage limit in System Settings, then try again.",
   quotaRetry:
     "Too many requests. Try again in {retryAfter, plural, one {# second} other {# seconds}}.",
   duplicateQuota: "A quota already exists for this target, metric and period.",
@@ -185,6 +185,7 @@ export default {
   revokeUserWithCurrentSession:
     "You cannot revoke a user’s sessions when they include the current session.",
   auditLogNotFound: "Audit log entry not found.",
+  agentRunNotFound: "Agent run not found.",
   webhookNotFound: "Webhook subscription not found.",
   webhookDeliveryNotFound: "Webhook delivery record not found.",
   webhookUrlInvalid:
@@ -193,6 +194,13 @@ export default {
     "Webhook target URL resolves to a blocked private, loopback, or link-local address.",
   webhookReplayInvalidStatus: "Only failed or dead-letter deliveries can be replayed.",
   webhookSubscriptionDisabled: "This webhook subscription is disabled and cannot send test events.",
+  mcpServerNotFound: "MCP tool source not found.",
+  mcpServerSlugExists: "An MCP tool source with slug {slug} already exists.",
+  mcpUrlInvalid:
+    "MCP tool source URL must be a valid HTTP or HTTPS address without embedded credentials.",
+  mcpUrlBlocked:
+    "MCP tool source URL resolves to a blocked private, loopback, link-local, or internal address.",
+  mcpConnectionFailed: "Could not connect to the MCP tool source: {reason}",
   cacheHandleInvalid: "The cache key handle is invalid.",
   cacheKeyNotAllowed: "The cache key is outside the managed namespaces.",
   cacheNamespaceUnknown: "Unknown cache namespace.",

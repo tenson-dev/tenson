@@ -1,3 +1,4 @@
+import { agentPermissionModule } from "./agent";
 import { examplePermissionModule } from "./example";
 import { logPermissionModule } from "./log";
 import { monitorPermissionModule } from "./monitor";
@@ -25,6 +26,7 @@ export {
   type PermissionType,
   SUPER_ADMIN_ROLE_CODE,
 } from "./registry";
+export { agentPermissionModule } from "./agent";
 export { examplePermissionModule } from "./example";
 export { logPermissionModule } from "./log";
 export { monitorPermissionModule } from "./monitor";
@@ -32,6 +34,7 @@ export { systemPermissionModule } from "./system";
 
 export const CORE_PERMISSION_MODULES = [
   systemPermissionModule,
+  agentPermissionModule,
   logPermissionModule,
   monitorPermissionModule,
 ] as const;

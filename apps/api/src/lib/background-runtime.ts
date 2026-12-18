@@ -152,14 +152,16 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     ? createAgentAudit(deps.db, deps.redis, queueRegistry)
     : undefined;
   const metering =
-    deps.meteringEnabled === false ? undefined : createMetering(deps.db, deps.redis, queueRegistry);
+    deps.agentEnabled && deps.meteringEnabled !== false
+      ? createMetering(deps.db, deps.redis, queueRegistry)
+      : undefined;
   const evaluations = deps.agentEnabled
     ? createEvaluations(deps.db, deps.redis, queueRegistry, metering, deps.agent)
     : undefined;
   const fileStorage = createFileStorageService({
-    metering,
     db: deps.db,
     storage: objectStorage,
+    settings,
     scanUploads: !!deps.fileScanner,
     enableDemoModules,
   });
@@ -183,7 +185,6 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
 
   const exportsModule = createExportsModule({
     onAgentExportJob: evaluations?.exportJobOutcome,
-    metering,
     db: deps.db,
     redis: deps.redis,
     fileStorage,

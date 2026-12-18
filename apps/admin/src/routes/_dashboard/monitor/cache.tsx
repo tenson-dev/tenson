@@ -610,57 +610,6 @@ function CacheMonitorPage() {
               <TableBody>
                 {keysQuery.isPending ? (
                   <KeysTableSkeleton />
-                ) : keyItems.length === 0 ? (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell className="p-0" colSpan={4}>
-                      <Empty className="border-0 py-10">
-                        <EmptyHeader>
-                          <EmptyMedia variant="icon">
-                            <HugeiconsIcon icon={Key01Icon} size={18} strokeWidth={1.8} />
-                          </EmptyMedia>
-                          <EmptyTitle className="text-sm font-medium">{t("cacheKeys")}</EmptyTitle>
-                          <EmptyDescription className="text-xs">
-                            {keysQuery.data?.hasMore
-                              ? t("noMatchingKeysInBatch")
-                              : t("noMatchingKeysInNamespace")}
-                          </EmptyDescription>
-                        </EmptyHeader>
-                        {keysQuery.data?.hasMore || keyword ? (
-                          <EmptyContent className="flex-row justify-center gap-2">
-                            {keyword ? (
-                              <Button
-                                onClick={clearFilter}
-                                size="sm"
-                                type="button"
-                                variant="outline"
-                              >
-                                {t("cacheClearFilter")}
-                              </Button>
-                            ) : null}
-                            {keysQuery.data?.hasMore ? (
-                              <Button
-                                onClick={() => {
-                                  if (!keysQuery.data?.hasMore) return;
-                                  setCursorHistory((list) => [...list, cursor]);
-                                  setCursor(keysQuery.data.nextCursor);
-                                }}
-                                size="sm"
-                                type="button"
-                                variant="outline"
-                              >
-                                {t("scanNextBatch")}
-                                <HugeiconsIcon
-                                  icon={ArrowRight01Icon}
-                                  size={14}
-                                  strokeWidth={1.8}
-                                />
-                              </Button>
-                            ) : null}
-                          </EmptyContent>
-                        ) : null}
-                      </Empty>
-                    </TableCell>
-                  </TableRow>
                 ) : (
                   keyItems.map((item) => {
                     const ttlTone = resolveTtlTone(item.ttlSeconds);
@@ -742,6 +691,47 @@ function CacheMonitorPage() {
                 )}
               </TableBody>
             </Table>
+            {!keysQuery.isPending && keyItems.length === 0 ? (
+              <div className="border-t border-border/70">
+                <Empty className="border-0 py-10">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <HugeiconsIcon icon={Key01Icon} size={18} strokeWidth={1.8} />
+                    </EmptyMedia>
+                    <EmptyTitle className="text-sm font-medium">{t("cacheKeys")}</EmptyTitle>
+                    <EmptyDescription className="text-xs">
+                      {keysQuery.data?.hasMore
+                        ? t("noMatchingKeysInBatch")
+                        : t("noMatchingKeysInNamespace")}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                  {keysQuery.data?.hasMore || keyword ? (
+                    <EmptyContent className="flex-row justify-center gap-2">
+                      {keyword ? (
+                        <Button onClick={clearFilter} size="sm" type="button" variant="outline">
+                          {t("cacheClearFilter")}
+                        </Button>
+                      ) : null}
+                      {keysQuery.data?.hasMore ? (
+                        <Button
+                          onClick={() => {
+                            if (!keysQuery.data?.hasMore) return;
+                            setCursorHistory((list) => [...list, cursor]);
+                            setCursor(keysQuery.data.nextCursor);
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="outline"
+                        >
+                          {t("scanNextBatch")}
+                          <HugeiconsIcon icon={ArrowRight01Icon} size={14} strokeWidth={1.8} />
+                        </Button>
+                      ) : null}
+                    </EmptyContent>
+                  ) : null}
+                </Empty>
+              </div>
+            ) : null}
           </div>
 
           {/* SCAN cursor footer */}

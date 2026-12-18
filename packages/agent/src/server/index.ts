@@ -18,13 +18,20 @@ export {
   skillPermissionFilter,
   type SkillMode,
 } from "./skills";
-export { createAgentRuntime, type AgentRuntime, type RuntimeOptions } from "./runtime";
+export {
+  createAgentRuntime,
+  type AgentRuntime,
+  type DynamicToolsResult,
+  type RuntimeOptions,
+} from "./runtime";
 export {
   defineAgentProfile,
   defineAgentTool,
   ToolRegistry,
   type AgentAuthContext,
   type AgentProfile,
+  type AgentToolEntry,
+  type AgentToolPolicy,
 } from "./registry";
 export { createAgentMemory, type AgentMemory } from "./memory";
 export { optimize } from "./compaction";

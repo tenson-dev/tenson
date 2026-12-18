@@ -59,9 +59,9 @@ export default {
   conflict: "現在のデータの状態ではこの操作を実行できません。",
   quotaExceeded: "今月の上限に達しました。",
   exportQuotaExceeded:
-    "今月のエクスポート行数の上限を超えます。行数を減らすか、上限の引き上げを申請してください。",
+    "エクスポート対象は {rows, number} 行で、1 回あたりの上限（{maxRows, number} 行）を超えています。条件を絞り込んで再試行してください。",
   storageQuotaExceeded:
-    "ストレージの空き容量が不足しています。空き容量を増やすか、上限の引き上げを申請してから、再度アップロードを確定してください。",
+    "管理対象ファイルのストレージ上限に達しました。不要なファイルを削除するか、システム設定で容量上限を引き上げてから再試行してください。",
   quotaRetry: "リクエストが多すぎます。{retryAfter, plural, other {# 秒}}後に再試行してください。",
   duplicateQuota: "この対象、指標、期間には既に上限が設定されています。",
   rateLimited: "リクエストが多すぎます。しばらくしてから再試行してください。",
@@ -180,6 +180,7 @@ export default {
   revokeUserWithCurrentSession:
     "現在使用しているセッションを含むユーザーのセッションは強制終了できません。",
   auditLogNotFound: "監査ログが見つかりません。",
+  agentRunNotFound: "エージェント実行記録が見つかりません。",
   webhookNotFound: "Webhook 購読が見つかりません。",
   webhookDeliveryNotFound: "Webhook 配信ログが見つかりません。",
   webhookUrlInvalid:
@@ -189,6 +190,13 @@ export default {
   webhookReplayInvalidStatus: "再送できるのは失敗またはデッドレター状態の配信ログのみです。",
   webhookSubscriptionDisabled:
     "この Webhook 購読は無効化されているため、テストイベントを送信できません。",
+  mcpServerNotFound: "MCP ツールソースが見つかりません。",
+  mcpServerSlugExists: "スラッグ「{slug}」の MCP ツールソースは既に存在します。",
+  mcpUrlInvalid:
+    "MCP ツールソースの URL は認証情報を含まない有効な HTTP または HTTPS アドレスである必要があります。",
+  mcpUrlBlocked:
+    "MCP ツールソースの URL がプライベート・ループバック・リンクローカルまたは内部アドレスを指しているためブロックしました。",
+  mcpConnectionFailed: "MCP ツールソースへの接続に失敗しました：{reason}",
   cacheHandleInvalid: "キャッシュキーのハンドルが無効です。",
   cacheKeyNotAllowed: "対象キャッシュキーは管理対象の名前空間に含まれていません。",
   cacheNamespaceUnknown: "不明なキャッシュ名前空間です。",

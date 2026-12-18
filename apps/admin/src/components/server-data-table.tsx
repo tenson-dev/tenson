@@ -6,6 +6,7 @@ import {
   DataTableContent,
   type DataTableDensity,
   DataTablePagination,
+  type DataTableProps,
   DataTableSearch,
   DataTableSelectionBar,
   DataTableToolbar,
@@ -89,6 +90,8 @@ export type ServerDataTableProps<TData extends object> = {
   toolbarActions?: ReactNode;
   showViewOptions?: boolean;
   pageSizeOptions?: number[];
+  empty?: ReactNode;
+  onRowClick?: DataTableProps<TData>["onRowClick"];
   className?: string;
 } & (
   | { selection?: undefined; getRowId?: (row: TData) => string }
@@ -220,6 +223,8 @@ function ServerTableBody<TData extends object>({
     toolbarActions,
     showViewOptions = true,
     pageSizeOptions,
+    empty,
+    onRowClick,
     className,
   } = props;
   const { pageIndex, pageSize } = tableState.pagination;
@@ -250,6 +255,7 @@ function ServerTableBody<TData extends object>({
         manualFiltering
         manualPagination
         manualSorting
+        onRowClick={onRowClick}
         rowCount={total ?? 0}
       >
         <DataTableToolbar>
@@ -275,7 +281,7 @@ function ServerTableBody<TData extends object>({
         {selection ? <DataTableSelectionBar>{actions}</DataTableSelectionBar> : null}
         {(!isError || Boolean(data?.length)) && (
           <>
-            <DataTableContent />
+            <DataTableContent empty={empty} />
             <DataTablePagination
               pageSizeOptions={pageSizeOptions}
               showSummary={!loading && !correcting}

@@ -145,12 +145,18 @@ function QuickActions({
 const Copilot = lazy(() => import("./agent/copilot"));
 
 export function CommandMenu({
+  aiEnabled,
   copilotSessionId,
+  copilotOpen,
+  onCopilotOpenChange,
   menuTree,
   onSignOut,
   signingOut,
 }: {
+  aiEnabled?: boolean;
   copilotSessionId?: string;
+  copilotOpen?: boolean;
+  onCopilotOpenChange?: (open: boolean) => void;
   menuTree: readonly AdminMenuItem[];
   onSignOut: () => Promise<void>;
   signingOut: boolean;
@@ -163,16 +169,19 @@ export function CommandMenu({
   const [searchCatalogs, setSearchCatalogs] = useState<AdminMessages[]>([]);
   const shortcutHint = useShortcutHint("mod+k");
   const entities = useCommandEntitySearch(query, open);
-  const permitted = useHasPermission(PERMISSIONS.SYSTEM_AGENT_CHAT) && !!copilotSessionId;
+  const permitted = useHasPermission(PERMISSIONS.AGENT_CHAT) && !!copilotSessionId;
   const config = $api.useQuery(
     "get",
     "/api/auth-config",
     {},
-    { enabled: permitted, staleTime: 60_000 },
+    { enabled: aiEnabled === undefined && permitted, staleTime: 60_000 },
   );
-  const enabled = permitted && config.data?.aiEnabled === true;
+  const effectiveAiEnabled = aiEnabled ?? config.data?.aiEnabled === true;
+  const enabled = permitted && effectiveAiEnabled;
   const storageKey = `copilot.open.${copilotSessionId}`;
-  const [copilot, setCopilot] = useState(false);
+  const [internalCopilot, setInternalCopilot] = useState(false);
+  const copilot = copilotOpen ?? internalCopilot;
+  const setCopilotState = onCopilotOpenChange ?? setInternalCopilot;
   useEffect(() => {
     let restore = false;
     try {
@@ -181,11 +190,11 @@ export function CommandMenu({
       /* Leave Copilot closed when browser storage is unavailable. */
     }
     // oxlint-disable-next-line react/set-state-in-effect -- Restore browser storage only after the closed menu hydrates.
-    setCopilot(restore);
-  }, [permitted, storageKey]);
+    setCopilotState(restore);
+  }, [permitted, setCopilotState, storageKey]);
   function showCopilot(next: boolean) {
     changeOpen(false);
-    setCopilot(next);
+    setCopilotState(next);
     try {
       if (next) sessionStorage.setItem(storageKey, "1");
       else sessionStorage.removeItem(storageKey);
@@ -196,9 +205,16 @@ export function CommandMenu({
 
   const rootGroup = t("quickNavigation");
   const accountLabel = t("account");
+  const filteredMenuTree = useMemo(
+    () =>
+      effectiveAiEnabled
+        ? menuTree
+        : menuTree.filter((item) => item.pathPrefix !== "/agent" && !item.to?.startsWith("/agent")),
+    [effectiveAiEnabled, menuTree],
+  );
   const items = useMemo(
     () => [
-      ...flattenAuthorizedMenus(menuTree, authz, rootGroup),
+      ...flattenAuthorizedMenus(filteredMenuTree, authz, rootGroup),
       {
         id: "account",
         to: "/account" as const,
@@ -208,7 +224,7 @@ export function CommandMenu({
         keywords: [],
       },
     ],
-    [accountLabel, authz, menuTree, rootGroup],
+    [accountLabel, authz, filteredMenuTree, rootGroup],
   );
   const searchTerms = useMemo(
     () =>
@@ -216,7 +232,7 @@ export function CommandMenu({
         ...items,
         ...searchCatalogs.flatMap((messages) => [
           ...flattenAuthorizedMenus(
-            buildAdminMenuTree(messages),
+            buildAdminMenuTree(messages, { includeAiModules: effectiveAiEnabled }),
             authz,
             messages.shell.quickNavigation,
           ),
@@ -229,7 +245,7 @@ export function CommandMenu({
           },
         ]),
       ]),
-    [authz, items, searchCatalogs],
+    [authz, effectiveAiEnabled, items, searchCatalogs],
   );
 
   useEffect(() => {

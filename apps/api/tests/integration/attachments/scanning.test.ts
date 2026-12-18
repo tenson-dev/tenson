@@ -6,6 +6,8 @@ import { eq, sql } from "drizzle-orm";
 import { expect } from "vitest";
 
 import { parseWorkerEnv } from "../../../src/env";
+import { createConfigValues } from "../../../src/modules/configs/values";
+import { createSettingsReader } from "../../../src/modules/settings/reader";
 import {
   createFileStorageService,
   createS3ObjectStorageClient,
@@ -150,7 +152,11 @@ it("isolates confirmed uploads until the Worker releases clean Files or quaranti
     .where(eq(schema.sysAuditLogs.action, "system:file:quarantine"));
   expect(audit).toMatchObject([{ payload: { after: { id: flagged.id, status: "quarantined" } } }]);
   expect(JSON.stringify(audit)).not.toContain("flagged");
-  const storage = createFileStorageService({ db: harness.db, storage: rustfs.storage });
+  const storage = createFileStorageService({
+    db: harness.db,
+    storage: rustfs.storage,
+    settings: createSettingsReader(createConfigValues(harness.db, harness.redis)),
+  });
   expect(
     await storage.purgeExpiredFiles({ now: new Date(), exportCutoff: new Date(0) }),
   ).toMatchObject({

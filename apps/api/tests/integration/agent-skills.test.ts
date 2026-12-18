@@ -102,7 +102,7 @@ beforeAll(async () => {
     code: "analyst",
     dataScope: DATA_SCOPES.DEPT_AND_CHILD,
     permissionCodes: [
-      PERMISSIONS.SYSTEM_AGENT_CHAT,
+      PERMISSIONS.AGENT_CHAT,
       PERMISSIONS.SYSTEM_USER_LIST,
       PERMISSIONS.SYSTEM_USER_EXPORT,
     ],
@@ -184,7 +184,7 @@ it("filters the catalog, refuses guessed load_skill calls and rechecks DB restri
   const allowed = await run(owner, "allowed", [call("load_skill", { name: slug })]);
   expect(allowed.results[0]).toContain(procedure.contentMd);
   const source = createSkillSource(h.db, "copilot", [
-    PERMISSIONS.SYSTEM_AGENT_CHAT,
+    PERMISSIONS.AGENT_CHAT,
     PERMISSIONS.SYSTEM_USER_DELETE,
   ]);
   expect(await source.list()).toContainEqual(expect.objectContaining({ name: slug }));
@@ -198,14 +198,14 @@ it("filters the catalog, refuses guessed load_skill calls and rechecks DB restri
 it("hides the built-in procedure from a Super Admin's chat-only API Key", async () => {
   const issued = await owner.json("/api/me/api-keys", "POST", {
     name: "Limited assistant",
-    permissions: [PERMISSIONS.SYSTEM_AGENT_CHAT],
+    permissions: [PERMISSIONS.AGENT_CHAT],
     expiresAt: "2099-01-01T00:00:00.000Z",
   });
   const { token } = (await issued.json()) as { token: string };
   const response = await h.app.request(catalog, { headers: { Authorization: `Bearer ${token}` } });
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual([]);
-  const source = createSkillSource(h.db, "copilot", [PERMISSIONS.SYSTEM_AGENT_CHAT], "code");
+  const source = createSkillSource(h.db, "copilot", [PERMISSIONS.AGENT_CHAT], "code");
   await expect(source.load("dept-audit-export")).rejects.toThrow("FORBIDDEN");
 });
 
@@ -294,16 +294,6 @@ it("loads the SOP, discovers tools, meters a small asynchronous workbook and kee
     const jobs = await (await analyst.request(`/api/exports?jobId=${payload.jobId}`)).json();
     expect(jobs).toMatchObject({ items: [{ status: "completed", totalRows: 2 }] });
     expect((await analyst.request(`/api/exports/${payload.jobId}/download-url`)).status).toBe(200);
-    await expect
-      .poll(async () =>
-        (
-          await h.db
-            .select()
-            .from(schema.usageEvents)
-            .where(eq(schema.usageEvents.metricCode, "export.rows"))
-        ).map((event) => Number(event.quantity)),
-      )
-      .toEqual([2]);
   } finally {
     trace.disable();
     await provider.shutdown();
@@ -334,15 +324,200 @@ it("reports the native child usage in the parent stream and bills each model cal
     .toEqual(usage.sort((a, b) => a - b));
 });
 
-it("rejects an over-budget report before creating another Export Job", async () => {
-  const quota = await owner.json("/api/metering/quotas", "POST", {
-    scopeType: "dept",
-    scopeId: String(deptId),
-    metricCode: "export.rows",
-    period: "month",
-    limit: 1,
+it("enforces granular agent:skill:* permissions, actor scope, impersonation blocking, audit omission, and immediate catalog visibility", async () => {
+  async function createOperator(
+    username: string,
+    permissionCodes: string[],
+  ): Promise<{ id: string; session: TestSession }> {
+    const roleResp = await owner.json("/api/roles", "POST", {
+      name: `Role ${username}`,
+      code: `role_${username}`,
+      dataScope: DATA_SCOPES.DEPT,
+      permissionCodes,
+    });
+    expect(roleResp.status).toBe(201);
+    const { id: roleId } = (await roleResp.json()) as { id: number };
+    const created = await h.createUser({
+      name: username,
+      username,
+      email: `${username}@example.com`,
+      password: "Password123!",
+      deptId,
+    });
+    expect(
+      (await owner.json(`/api/users/${created.id}`, "PATCH", { roleIds: [roleId] })).status,
+    ).toBe(200);
+    return { id: created.id, session: await h.signIn(username, "Password123!") };
+  }
+
+  const reader = await createOperator("skill_reader", [
+    PERMISSIONS.AGENT_SKILL_LIST,
+    PERMISSIONS.SYSTEM_USER_LIST,
+  ]);
+  const author = await createOperator("skill_author", [
+    PERMISSIONS.AGENT_SKILL_LIST,
+    PERMISSIONS.AGENT_SKILL_CREATE,
+    PERMISSIONS.SYSTEM_USER_LIST,
+  ]);
+  const editor = await createOperator("skill_editor", [
+    PERMISSIONS.AGENT_SKILL_LIST,
+    PERMISSIONS.AGENT_SKILL_UPDATE,
+    PERMISSIONS.SYSTEM_USER_LIST,
+  ]);
+  const remover = await createOperator("skill_remover", [
+    PERMISSIONS.AGENT_SKILL_LIST,
+    PERMISSIONS.AGENT_SKILL_DELETE,
+    PERMISSIONS.SYSTEM_USER_LIST,
+  ]);
+
+  const slug = "team-review-sop";
+  const secretBody = "CONFIDENTIAL_PROCEDURE_STEP_DO_NOT_AUDIT_LEAK";
+  const basePayload = {
+    name: "Team review SOP",
+    description: "Review active Users in the Department",
+    contentMd: secretBody,
+    requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
+    agentIds: ["copilot"] as const,
+    status: "active" as const,
+  };
+
+  // 1. List-only operator can GET, but cannot POST/PUT/DELETE.
+  expect((await reader.session.request(management)).status).toBe(200);
+  expect((await reader.session.json(management, "POST", { slug, ...basePayload })).status).toBe(
+    403,
+  );
+
+  // 2. Author cannot escalate permissions beyond their Authorization Snapshot.
+  expect(
+    (
+      await author.session.json(management, "POST", {
+        slug,
+        ...basePayload,
+        requiredPermissions: [PERMISSIONS.SYSTEM_USER_DELETE],
+      })
+    ).status,
+  ).toBe(403);
+
+  // 3. Author creates an active skill within their scope; author still cannot PUT or DELETE.
+  const createdResp = await author.session.json(management, "POST", { slug, ...basePayload });
+  expect(createdResp.status).toBe(201);
+  expect(await createdResp.json()).toMatchObject({
+    slug,
+    name: basePayload.name,
+    description: basePayload.description,
+    contentMd: secretBody,
+    requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
+    status: "active",
   });
-  expect(quota.status).toBe(201);
+  expect((await author.session.json(`${management}/${slug}`, "PUT", basePayload)).status).toBe(403);
+  expect((await author.session.json(`${management}/${slug}`, "DELETE")).status).toBe(403);
+
+  // 4. Reader sees the created skill in GET /api/agents/skills, and analyst immediately sees it in /api/agents/copilot/skills.
+  const listed = (await (await reader.session.request(management)).json()) as Array<{
+    slug: string;
+  }>;
+  expect(listed.some((item) => item.slug === slug)).toBe(true);
+  expect(await (await analyst.request(catalog)).json()).toContainEqual(
+    expect.objectContaining({ name: slug, description: basePayload.description }),
+  );
+
+  // 5. Editor cannot escalate requiredPermissions on PUT, cannot DELETE, but can disable the skill.
+  expect(
+    (
+      await editor.session.json(`${management}/${slug}`, "PUT", {
+        ...basePayload,
+        requiredPermissions: [PERMISSIONS.SYSTEM_USER_DELETE],
+      })
+    ).status,
+  ).toBe(403);
+  expect((await editor.session.json(`${management}/${slug}`, "DELETE")).status).toBe(403);
+  const updatedResp = await editor.session.json(`${management}/${slug}`, "PUT", {
+    ...basePayload,
+    status: "disabled",
+  });
+  expect(updatedResp.status).toBe(200);
+  expect(await (await analyst.request(catalog)).json()).not.toContainEqual(
+    expect.objectContaining({ name: slug }),
+  );
+
+  // 6. Impersonation blocks all /api/agents/skills endpoints.
+  const impersonateResp = await owner.json(`/api/users/${remover.id}/impersonate`, "POST");
+  expect(impersonateResp.status).toBe(200);
+  const impersonatedCookie = impersonateResp.headers.get("set-cookie");
+  expect(impersonatedCookie).toBeTruthy();
+  const impersonatedHeaders = {
+    Cookie: impersonatedCookie!.split(";")[0]!,
+    Origin: "http://localhost:3001",
+    "Content-Type": "application/json",
+  };
+  expect((await h.app.request(management, { headers: impersonatedHeaders })).status).toBe(403);
+  expect(
+    (
+      await h.app.request(`${management}/${slug}`, {
+        method: "DELETE",
+        headers: impersonatedHeaders,
+      })
+    ).status,
+  ).toBe(403);
+
+  // 7. Remover deletes the skill.
+  expect((await remover.session.json(`${management}/${slug}`, "DELETE")).status).toBe(200);
+  const afterDelete = (await (await reader.session.request(management)).json()) as Array<{
+    slug: string;
+  }>;
+  expect(afterDelete.some((item) => item.slug === slug)).toBe(false);
+
+  // 8. Audit logs recorded granular agent:skill:* actions without leaking full procedure body.
+  const auditLogs = await h.db
+    .select({ action: schema.sysAuditLogs.action, payload: schema.sysAuditLogs.payload })
+    .from(schema.sysAuditLogs);
+  const skillAudits = auditLogs.filter((entry) => entry.action.startsWith("agent:skill:"));
+  expect(skillAudits.map((entry) => entry.action)).toEqual(
+    expect.arrayContaining([
+      PERMISSIONS.AGENT_SKILL_CREATE,
+      PERMISSIONS.AGENT_SKILL_UPDATE,
+      PERMISSIONS.AGENT_SKILL_DELETE,
+    ]),
+  );
+  expect(skillAudits).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        action: PERMISSIONS.AGENT_SKILL_CREATE,
+        payload: expect.objectContaining({
+          before: null,
+          after: expect.objectContaining({
+            slug,
+            name: basePayload.name,
+            status: "active",
+            requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
+            contentLength: secretBody.length,
+          }),
+        }),
+      }),
+      expect.objectContaining({
+        action: PERMISSIONS.AGENT_SKILL_UPDATE,
+        payload: expect.objectContaining({
+          before: expect.objectContaining({ slug, status: "active" }),
+          after: expect.objectContaining({ slug, status: "disabled" }),
+        }),
+      }),
+      expect.objectContaining({
+        action: PERMISSIONS.AGENT_SKILL_DELETE,
+        payload: expect.objectContaining({
+          before: expect.objectContaining({ slug, status: "disabled" }),
+          after: null,
+        }),
+      }),
+    ]),
+  );
+  expect(JSON.stringify(skillAudits)).not.toContain(secretBody);
+});
+
+it("rejects an over-limit report before creating another Export Job", async () => {
+  const updated = await owner.json("/api/settings/limits", "PATCH", {
+    "sys.export.maxRows": 1,
+  });
+  expect(updated.status).toBe(200);
   const before = await h.db.$count(schema.sysExportJobs);
   const { results } = await run(analyst, "budget", [load, discover, call("exportBannedUsers", {})]);
   expect(results.at(-1)).toContain('"accepted":false');

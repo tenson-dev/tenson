@@ -112,7 +112,7 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
   const checkSessionOrigin = createTrustedOriginMiddleware(deps.trustedOrigins ?? [deps.appUrl]);
   const apiKeys = createApiKeyService(deps.db, deps.authSecret, authzService, background.settings);
   const bearer = createBearerMiddleware(apiKeys);
-  const recordBearerUsage = createBearerUsageMiddleware(apiKeys, background.metering);
+  const recordBearerUsage = createBearerUsageMiddleware(apiKeys);
   const cookieSession = [
     checkSessionOrigin,
     createAuthMiddleware({ sessionGovernance, authzService }),

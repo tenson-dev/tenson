@@ -1,6 +1,7 @@
 import shared from "@workspace/shared/i18n/messages/en-US";
 
 import account from "./account";
+import agent from "./agent";
 import auth from "./auth";
 import credentials from "./credentials";
 import dictionaryTranslations from "./dictionary-translations";
@@ -21,6 +22,7 @@ import workbench from "./workbench";
 export default {
   ...shared,
   account,
+  agent,
   credentials,
   auth,
   dictionaryTranslations,

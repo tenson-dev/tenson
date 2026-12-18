@@ -48,13 +48,13 @@ In production, `/doc` and `/reference` require a Super Admin Session. Set `OPENA
 
 Responses report `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. A rejected request returns `429 RATE_LIMITED` and `Retry-After`.
 
-### API Key quotas
+### AI Metering
 
-Run migrations and the Permission seed, then open **System → Quotas and usage**. `METERING_ENABLED` defaults to `true`. Bearer requests count against `api.requests` after credential checks and before Permission checks. Cookie Sessions are excluded. API Keys owned by the same User share that User’s quota. All matching policies must allow the request. A sliding 60-second or 24-hour limit returns `429` with `Retry-After` in seconds. A monthly cap returns `402` and resets at midnight UTC on the first day of the month. Editing a limit preserves consumption.
+Bearer **API Key** requests rely solely on the standard Redis rate-limiting middleware above and never trigger metering quota lookups or write `usage_events` rows, keeping non-AI hot paths lean.
 
-For the copilot, `ai.requests` counts calls and `ai.tokens` counts the tokens the model reports after each generation. A generation can start while the sliding 60-second or 24-hour window has capacity. If usage reaches or exceeds the limit, subsequent requests receive `429` with `Retry-After` until enough tokens leave the window.
+When `AI_ENABLED=true` and `METERING_ENABLED` is not disabled, manage AI-only quotas under **AI Agent → AI Metering** (`/agent/metering`, governed by `agent:metering:*` Permissions) for `ai.requests`, `ai.tokens`, and `eval.judge`. Every AI call must satisfy all matching global, Department, User, and Agent policies. Sliding 60-second and 24-hour limits return `429` with `Retry-After` in seconds; monthly unit or budget caps return `402` and reset at 00:00 UTC on the first day of the month. Editing a limit preserves recorded consumption.
 
-The `metering-ingest` queue writes events asynchronously. The `rollup-daily-usage` Scheduled Job updates UTC daily totals every five minutes by default. Reports apply Data Scope before grouping by Department. Global and Agent policies require unrestricted Data Scope. For row and storage limits, see [Excel and File quotas](/en-US/docs/storage-and-excel-io#excel-and-file-quotas).
+The `metering-ingest` queue writes events asynchronously, and the `rollup-daily-usage` Scheduled Job updates UTC daily totals every five minutes by default. Reports apply **Data Scope** before grouping by **Department**, and global or Agent policies require unrestricted Data Scope. For non-AI export row and file storage hard limits, see [Export and storage limits](/en-US/docs/storage-and-excel-io#export-and-storage-limits).
 
 ## Idempotency-Key
 

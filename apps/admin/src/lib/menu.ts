@@ -1,4 +1,6 @@
 import {
+  Activity01Icon,
+  AiSparklesIcon,
   ApiGatewayIcon,
   Audit01Icon,
   BookBookmark01Icon,
@@ -24,6 +26,7 @@ import {
   hasPermissions,
   PERMISSION_CATALOG,
   PERMISSION_TYPES,
+  PERMISSIONS,
   type PermissionCode,
 } from "@workspace/shared";
 
@@ -82,7 +85,11 @@ export const MENU_LEAF_KEYWORDS = {
   "/system/notices": "kwNotices",
   "/system/files": "kwFiles",
   "/system/webhooks": "kwWebhooks",
-  "/system/metering": "kwMetering",
+  "/agent/chat": "kwAgentChat",
+  "/agent/skills": "kwAgentSkills",
+  "/agent/mcp": "kwAgentMcp",
+  "/agent/runs": "kwAgentRuns",
+  "/agent/metering": "kwMetering",
   "/logs/audit": "kwAudit",
   "/logs/login": "kwLogin",
   "/monitor/online": "kwOnline",
@@ -104,7 +111,11 @@ export const MENU_LEAF_ICONS = {
   "/system/notices": Megaphone01Icon,
   "/system/files": Folder01Icon,
   "/system/webhooks": ApiGatewayIcon,
-  "/system/metering": DashboardSquare01Icon,
+  "/agent/chat": AiSparklesIcon,
+  "/agent/skills": BookBookmark01Icon,
+  "/agent/mcp": ApiGatewayIcon,
+  "/agent/runs": Activity01Icon,
+  "/agent/metering": DashboardSquare01Icon,
   "/logs/audit": Audit01Icon,
   "/logs/login": Login02Icon,
   "/monitor/online": UserStatusIcon,
@@ -124,12 +135,14 @@ function routeKeyToMenuId(routeKey: string): string {
 
 export function buildAdminMenuTree(
   messages: Pick<AdminMessages, "permissions" | "shell">,
-  options?: { readonly includeDemoModules?: boolean },
+  options?: { readonly includeDemoModules?: boolean; readonly includeAiModules?: boolean },
 ): readonly AdminMenuItem[] {
   const includeDemoModules = options?.includeDemoModules ?? isDemoModulesEnabled();
-  const dirs = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.DIR).toSorted(
-    (a, b) => a.sortOrder - b.sortOrder,
-  );
+  const includeAiModules = options?.includeAiModules ?? true;
+  const dirs = PERMISSION_CATALOG.filter(
+    (entry) =>
+      entry.type === PERMISSION_TYPES.DIR && (includeAiModules || entry.code !== PERMISSIONS.AGENT),
+  ).toSorted((a, b) => a.sortOrder - b.sortOrder);
   const menusByParent = Map.groupBy(
     PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.MENU && entry.parentCode),
     (entry) => entry.parentCode!,

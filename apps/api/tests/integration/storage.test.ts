@@ -12,6 +12,8 @@ import {
 import { desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createConfigValues } from "../../src/modules/configs/values";
+import { createSettingsReader } from "../../src/modules/settings/reader";
 import {
   createS3ObjectStorageClient,
   createFileStorageService,
@@ -419,6 +421,7 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     const storageService = createFileStorageService({
       db: harness.db,
       storage: rustfs.storage,
+      settings: createSettingsReader(createConfigValues(harness.db, harness.redis)),
     });
     const privateExport = await storageService.createManagedFileFromStream({
       originalName: "用户导出.xlsx",

@@ -1,4 +1,4 @@
-import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { AiSparklesIcon, Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,6 +11,7 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
+import { PERMISSIONS } from "@workspace/shared";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -51,8 +52,8 @@ import { useConfirmLeave } from "../../components/unsaved-changes";
 import { UserMenu } from "../../components/user-menu";
 import { useAdminPreferences } from "../../i18n/preferences-provider";
 import { useApiAction } from "../../lib/api-action";
-import { evaluateProtectedRoute, rejectFailedBootstrap } from "../../lib/auth-bootstrap";
-import { AuthzProvider, useAuthz } from "../../lib/authz";
+import { adminAuth, evaluateProtectedRoute, rejectFailedBootstrap } from "../../lib/auth-bootstrap";
+import { AuthzProvider, useAuthz, useHasPermission } from "../../lib/authz";
 import {
   type AdminMenuItem,
   buildAdminMenuTree,
@@ -97,7 +98,7 @@ function writeSidebarCollapsed(next: boolean): void {
 }
 
 export const Route = createFileRoute("/_dashboard")({
-  beforeLoad: ({ context, location }) => {
+  beforeLoad: async ({ context, location }) => {
     rejectFailedBootstrap(context.bootstrap);
     const decision = evaluateProtectedRoute(context.bootstrap, location.href);
     if (!decision.allowed) {
@@ -107,9 +108,12 @@ export const Route = createFileRoute("/_dashboard")({
       });
     }
 
+    const authConfig = await adminAuth.getAuthConfig();
+
     return {
       session: decision.session,
       authz: decision.authz,
+      authConfig,
     };
   },
   component: DashboardLayoutWrapper,
@@ -287,7 +291,7 @@ function MobileNavigation({
 
 function DashboardShell() {
   const t = useTranslations("shell");
-  const { session, publicSettings } = Route.useRouteContext();
+  const { session, publicSettings, authConfig } = Route.useRouteContext();
   const authz = useAuthz();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -315,7 +319,27 @@ function DashboardShell() {
   const confirmLeave = useConfirmLeave();
 
   const { messages } = useAdminPreferences();
-  const menuTree = useMemo(() => buildAdminMenuTree(messages), [messages]);
+  const aiEnabled = authConfig.aiEnabled === true;
+  const hasChatPermission = useHasPermission(PERMISSIONS.AGENT_CHAT);
+  const canUseCopilot = aiEnabled && !session.impersonatedBy && hasChatPermission;
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const copilotStorageKey = `copilot.open.${session.sessionId}`;
+  const setCopilotDrawerOpen = useCallback(
+    (next: boolean) => {
+      setCopilotOpen(next);
+      try {
+        if (next) window.sessionStorage.setItem(copilotStorageKey, "1");
+        else window.sessionStorage.removeItem(copilotStorageKey);
+      } catch {
+        // Storage is optional; the transcript lives on the server.
+      }
+    },
+    [copilotStorageKey],
+  );
+  const menuTree = useMemo(
+    () => buildAdminMenuTree(messages, { includeAiModules: aiEnabled }),
+    [aiEnabled, messages],
+  );
   const visibleMenus = useMemo(() => filterMenuTree(menuTree, authz), [authz, menuTree]);
 
   const handleSignOut = async () => {
@@ -465,11 +489,37 @@ function DashboardShell() {
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 <CommandMenu
                   key={session.sessionId}
+                  aiEnabled={aiEnabled}
+                  copilotOpen={copilotOpen}
                   copilotSessionId={session.impersonatedBy ? undefined : session.sessionId}
                   menuTree={menuTree}
+                  onCopilotOpenChange={setCopilotOpen}
                   onSignOut={handleSignOut}
                   signingOut={signOutAction.pending}
                 />
+                {canUseCopilot ? (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          aria-label={t("copilot.open")}
+                          onClick={() => setCopilotDrawerOpen(!copilotOpen)}
+                          size="icon-sm"
+                          type="button"
+                          variant="ghost"
+                        />
+                      }
+                    >
+                      <HugeiconsIcon
+                        aria-hidden
+                        className="size-4"
+                        icon={AiSparklesIcon}
+                        strokeWidth={2}
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">{t("copilot.title")}</TooltipContent>
+                  </Tooltip>
+                ) : null}
                 <HeaderExportCenter />
                 <HeaderNoticeBell />
                 <UserMenu

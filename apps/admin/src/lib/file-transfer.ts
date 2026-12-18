@@ -94,8 +94,7 @@ export type ExecuteBinaryDownloadOptions = {
 
 function exportErrorMessage(status: number, error: ErrorResponse) {
   const { translate: t } = getBrowserPresentation();
-  if (status === 402 && error.messageKey === "errors.exportQuotaExceeded")
-    return t("transfer.exportQuota");
+  if (error.messageKey === "errors.exportQuotaExceeded") return t("transfer.exportQuota");
   if (status === 400 && error.code === ERROR_CODES.VALIDATION_ERROR) {
     if (error.messageKey === "errors.exportSelectionLimit") {
       return t("exports.selectionLimit", { maxSelectedIds: MAX_EXPORT_SELECTED_IDS });

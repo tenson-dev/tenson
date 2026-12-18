@@ -76,6 +76,8 @@ export function dependencyError(
     return "测试工具仅供 tests 使用，依赖放入 devDependencies";
   if (dir !== "packages/db" && (name === "pg" || name === "drizzle-kit"))
     return "数据库驱动与迁移工具归 packages/db";
+  if (dir !== "packages/agent" && name === "@tanstack/ai-mcp")
+    return "MCP 客户端依赖仅归 packages/agent，业务服务端经 @workspace/agent/mcp 使用";
   const allowed = allowedPackages[dir];
   if (!allowed) return;
   if (usage !== "runtime" && name === "@workspace/tsconfig") return;

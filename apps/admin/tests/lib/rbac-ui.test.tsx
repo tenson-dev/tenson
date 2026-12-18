@@ -212,8 +212,68 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     ).not.toContain("/system/files");
   });
 
-  it("includes Scheduled Job and Queue Board prefixes in shared AUDIT_ACTION_MODULES", () => {
+  it("places AI Agent immediately after System and omits it completely when AI is disabled", async () => {
+    const superAdmin = makeAuthz({ isSuperAdmin: true });
+    const withAi = filterMenuTree(buildAdminMenuTree(zh, { includeAiModules: true }), superAdmin);
+    expect(withAi.map((item) => item.id)).toEqual([
+      "dashboard",
+      "system",
+      "agent",
+      "logs",
+      "monitor",
+    ]);
+    expect(withAi.find((item) => item.id === "agent")?.children?.map((child) => child.to)).toEqual([
+      "/agent/chat",
+      "/agent/skills",
+      "/agent/mcp",
+      "/agent/runs",
+      "/agent/metering",
+    ]);
+    expect(
+      withAi.find((item) => item.id === "system")?.children?.map((child) => child.to),
+    ).not.toContain("/system/metering");
+
+    const withoutAi = filterMenuTree(
+      buildAdminMenuTree(zh, { includeAiModules: false }),
+      superAdmin,
+    );
+    expect(withoutAi.map((item) => item.id)).toEqual(["dashboard", "system", "logs", "monitor"]);
+
+    const otherCatalogs = await Promise.all([
+      loadAdminMessages("en-US"),
+      loadAdminMessages("ja-JP"),
+    ]);
+    const disabledCommands = [zh, ...otherCatalogs].flatMap((messages) =>
+      flattenAuthorizedMenus(
+        buildAdminMenuTree(messages, { includeAiModules: false }),
+        superAdmin,
+        messages.shell.quickNavigation,
+      ),
+    );
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-chat")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-runs")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-metering")).toBe(false);
+
+    const translate = createAdminTranslator({
+      locale: "zh-CN",
+      timezone: "Asia/Shanghai",
+      messages: zh,
+    });
+    expect(resolveAdminBreadcrumbs("/agent/chat", adminMenu, [], translate)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "agent", label: zh.permissions[PERMISSIONS.AGENT] },
+      { id: "agent-chat", label: zh.permissions[PERMISSIONS.AGENT_CHAT] },
+    ]);
+    expect(resolveAdminBreadcrumbs("/agent/runs", adminMenu, [], translate)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "agent", label: zh.permissions[PERMISSIONS.AGENT] },
+      { id: "agent-runs", label: zh.permissions[PERMISSIONS.AGENT_RUN_LIST] },
+    ]);
+  });
+
+  it("includes Scheduled Job, Queue Board, and AI Agent prefixes in shared AUDIT_ACTION_MODULES", () => {
     const values = AUDIT_ACTION_MODULES.map((item) => item.value);
+    expect(values).toContain("agent:");
     expect(values).toContain("monitor:job:");
     expect(values).toContain("monitor:queue:");
     expect(values).toContain("system:dict:");

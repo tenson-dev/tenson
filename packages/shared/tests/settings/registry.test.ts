@@ -4,10 +4,12 @@ import {
   defineSetting,
   defineSettingGroup,
   defineSettingsRegistry,
+  exportMaxRowsSetting,
   passwordMinLengthSetting,
   publicSettingsDefaults,
   publicSettingsSchema,
   siteNameSetting,
+  storageMaxBytesSetting,
 } from "@workspace/shared/settings";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
@@ -160,5 +162,22 @@ describe("System Setting registry", () => {
       data: "paused",
     });
     expect(status.parseStored("missing").success).toBe(false);
+  });
+
+  it("declares strict-db non-negative integer settings for export rows and storage capacity caps", () => {
+    expect(exportMaxRowsSetting.readPolicy).toBe("strict-db");
+    expect(exportMaxRowsSetting.defaultValue).toBe(0);
+    expect(exportMaxRowsSetting.parseStored("0")).toEqual({ success: true, data: 0 });
+    expect(exportMaxRowsSetting.parseStored("50000")).toEqual({ success: true, data: 50000 });
+    expect(exportMaxRowsSetting.parseStored("-1").success).toBe(false);
+
+    expect(storageMaxBytesSetting.readPolicy).toBe("strict-db");
+    expect(storageMaxBytesSetting.defaultValue).toBe(0);
+    expect(storageMaxBytesSetting.parseStored("0")).toEqual({ success: true, data: 0 });
+    expect(storageMaxBytesSetting.parseStored("1073741824")).toEqual({
+      success: true,
+      data: 1073741824,
+    });
+    expect(storageMaxBytesSetting.parseStored("-1").success).toBe(false);
   });
 });
