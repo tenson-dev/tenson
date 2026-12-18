@@ -127,6 +127,12 @@ it("redacts split secrets in delivery and history, meters the run and isolates t
   expect((await bob.json(path, "POST", input("private", "other"))).status).toBe(403);
   expect(await (await bob.request(threads)).json()).toEqual([]);
   expect((await bob.json(`${threads}/private`, "DELETE")).status).toBe(404);
+  expect(await (await alice.request(threads)).json()).toContainEqual(
+    expect.objectContaining({
+      id: "private",
+      title: "Contact 138****8888 apiKey=[REDACTED]",
+    }),
+  );
   expect((await alice.json(`${threads}/private`, "PATCH", { title: "My thread" })).status).toBe(
     200,
   );
@@ -138,6 +144,13 @@ it("redacts split secrets in delivery and history, meters the run and isolates t
       (await h.db.select().from(schema.usageEvents)).map((event) => event.metricCode).sort(),
     )
     .toEqual(["ai.requests", "ai.tokens"]);
+  adapter.setResponses([{ text: "Follow-up" }]);
+  expect(await (await alice.json(path, "POST", input("private", "run2"))).text()).toContain(
+    "RUN_FINISHED",
+  );
+  expect(await (await alice.request(threads)).json()).toContainEqual(
+    expect.objectContaining({ id: "private", title: "My thread" }),
+  );
   expect((await alice.json(`${threads}/private`, "DELETE")).status).toBe(200);
   expect((await alice.request(`${path}?runId=run1&offset=-1`)).status).toBe(403);
 });

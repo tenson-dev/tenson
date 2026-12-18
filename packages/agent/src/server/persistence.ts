@@ -126,13 +126,19 @@ export function createChatPersistence(options: StoreOptions) {
     // Hydration before a first message must not allocate a thread.
     return row === undefined || row.allowed === true;
   }
-  async function ensure(threadId: string) {
+  async function ensure(threadId: string, initialTitle?: string) {
+    const title = initialTitle?.trim() || "";
     const [row] = await db
       .insert(threads)
-      .values({ ...owner, id: threadId })
+      .values({ ...owner, id: threadId, ...(title ? { title } : {}) })
       .onConflictDoUpdate({
         target: threads.id,
-        set: { updatedAt: new Date() },
+        set: title
+          ? {
+              updatedAt: new Date(),
+              title: sql`CASE WHEN ${threads.title} = '' THEN ${title} ELSE ${threads.title} END`,
+            }
+          : { updatedAt: new Date() },
         setWhere: threadOwner(owner),
       })
       .returning({ id: threads.id });

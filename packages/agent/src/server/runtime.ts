@@ -35,6 +35,20 @@ import { guardResume, ResumeError } from "./resume-guard";
 import { createSkillSource } from "./skills";
 import { scopedToolCache } from "./tool-cache";
 
+const MAX_AUTO_THREAD_TITLE_LENGTH = 40;
+
+function deriveThreadTitle(content: string): string | undefined {
+  const firstLine = redactChatText(content)
+    .split(/\r?\n/u)
+    .map((line) => line.replace(/\s+/gu, " ").trim())
+    .find(Boolean);
+  if (!firstLine) return undefined;
+  const chars = Array.from(firstLine);
+  return chars.length > MAX_AUTO_THREAD_TITLE_LENGTH
+    ? `${chars.slice(0, MAX_AUTO_THREAD_TITLE_LENGTH).join("").trimEnd()}…`
+    : firstLine;
+}
+
 const identifier = z.string().regex(/^[\w.-]{1,128}$/);
 const cancelInput = z.object({ threadId: identifier, runId: identifier });
 const { agentRuns: runs } = schema;
@@ -174,7 +188,11 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 );
                 return;
               }
-              await ensure(threadId);
+              const firstContent =
+                !resume && typeof messages[0]?.content === "string"
+                  ? messages[0].content
+                  : undefined;
+              await ensure(threadId, firstContent ? deriveThreadTitle(firstContent) : undefined);
               const agentRun = {
                 agentId: profile.id,
                 threadId,
