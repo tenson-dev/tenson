@@ -18,6 +18,17 @@ export type PermissionTreeNode = TreeNode<PermissionCatalogItem>;
 
 const EMPTY_PERMISSIONS: PermissionCatalogItem[] = [];
 
+export function getPermissionLabel(
+  tPermissions: ReturnType<typeof useTranslations<"permissions">>,
+  code: string,
+): string {
+  try {
+    return tPermissions(code as PermissionCode);
+  } catch {
+    return code;
+  }
+}
+
 export interface PermissionSelectorProps {
   /** Selected Permission codes. */
   value: readonly string[];
@@ -109,25 +120,15 @@ export function PermissionSelector({
 
   const permissionTree = useMemo(() => buildTree(rawPermissions), [rawPermissions]);
 
-  const getLabel = (code: string) => {
-    try {
-      return tPermissions(code as PermissionCode);
-    } catch {
-      return code;
-    }
-  };
+  const getLabel = (code: string) => getPermissionLabel(tPermissions, code);
 
   const normalizedKeyword = keyword.trim().toLowerCase();
   const filteredTree = useMemo(
     () =>
       normalizedKeyword
-        ? filterTreeByKeyword(permissionTree, normalizedKeyword, (code) => {
-            try {
-              return tPermissions(code as PermissionCode);
-            } catch {
-              return code;
-            }
-          })
+        ? filterTreeByKeyword(permissionTree, normalizedKeyword, (code) =>
+            getPermissionLabel(tPermissions, code),
+          )
         : permissionTree,
     [normalizedKeyword, permissionTree, tPermissions],
   );

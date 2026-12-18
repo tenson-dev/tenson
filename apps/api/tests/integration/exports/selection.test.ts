@@ -267,10 +267,11 @@ describe("Selected Export Jobs", () => {
         expect((await client.headObject(attempt.key)).exists).toBe(true);
       }
 
+      const settings = createSettingsReader(createConfigValues(harness.db, harness.redis));
       const result = await executeExpiredExportsCleanup({
         db: harness.db,
-        fileStorage: createFileStorageService({ db: harness.db, storage: client }),
-        settings: createSettingsReader(createConfigValues(harness.db, harness.redis)),
+        fileStorage: createFileStorageService({ db: harness.db, storage: client, settings }),
+        settings,
         locale: "en-US",
         signal: new AbortController().signal,
         registerTimeoutSummary: () => {},

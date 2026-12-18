@@ -10,7 +10,7 @@ export type AgentAuditEvent = Pick<
   "userId" | "apiKeyId" | "sessionId" | "impersonatedBy" | "ip"
 > & {
   action: string;
-  interruptId: string;
+  interruptId?: string;
   statusCode: number;
   durationMs: number;
   payload: AuditLogPayload;

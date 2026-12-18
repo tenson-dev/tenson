@@ -288,8 +288,10 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
 
     const readCheckbox = within(sheet).getByRole("checkbox", { name: /readTicket/i });
     fireEvent.click(readCheckbox);
-    const readRadios = within(sheet).getAllByRole("radio", { name: labels.riskRead });
-    fireEvent.click(readRadios[0]!);
+    const readRiskGroup = within(sheet).getByRole("radiogroup", {
+      name: "Risk level for readTicket",
+    });
+    fireEvent.click(within(readRiskGroup).getByRole("radio", { name: labels.riskRead }));
 
     fireEvent.click(within(sheet).getByRole("button", { name: labels.savePolicy }));
     await waitFor(() => {
@@ -355,6 +357,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     expect(screen.getByText(copilotLabels.mcpApprovalTitle)).toBeDefined();
     expect(screen.getByText("helpdesk")).toBeDefined();
     expect(screen.getByText("archiveTicket")).toBeDefined();
+    expect(screen.getByText("mcp__helpdesk__archiveTicket")).toBeDefined();
     expect(screen.getByText(/TK-42/)).toBeDefined();
     expect(screen.getByText("Approval ID: int_mcp_1")).toBeDefined();
 

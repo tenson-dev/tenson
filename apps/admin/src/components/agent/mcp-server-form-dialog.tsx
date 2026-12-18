@@ -2,6 +2,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import { validationMessage } from "@workspace/shared";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
+import { FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import {
   SegmentedControl,
@@ -25,21 +26,21 @@ const mcpServerFormSchema = z.object({
   slug: z
     .string()
     .trim()
-    .min(1, validationMessage("validation.scaffoldFieldRequired"))
-    .max(64, validationMessage("validation.skillSlugMax"))
-    .regex(SLUG_REGEX, validationMessage("validation.skillSlugFormat")),
+    .min(1, validationMessage("validation.mcpSlugRequired"))
+    .max(64, validationMessage("validation.mcpSlugMax"))
+    .regex(SLUG_REGEX, validationMessage("validation.mcpSlugFormat")),
   name: z
     .string()
     .trim()
-    .min(1, validationMessage("validation.scaffoldFieldRequired"))
-    .max(128, validationMessage("validation.skillNameMax")),
-  description: z.string().trim().max(512),
+    .min(1, validationMessage("validation.mcpNameRequired"))
+    .max(128, validationMessage("validation.mcpNameMax")),
+  description: z.string().trim().max(512, validationMessage("validation.mcpDescriptionMax")),
   transport: z.enum(["http", "sse"]),
   url: z
     .string()
     .trim()
-    .min(1, validationMessage("validation.scaffoldFieldRequired"))
-    .max(2048)
+    .min(1, validationMessage("validation.mcpUrlRequired"))
+    .max(2048, validationMessage("validation.mcpUrlMax"))
     .refine((value) => {
       const parsed = URL.parse(value);
       return (
@@ -50,11 +51,11 @@ const mcpServerFormSchema = z.object({
       );
     }, validationMessage("validation.mcpUrlInvalid")),
   timeoutMs: z
-    .int()
-    .min(1_000)
-    .max(30_000)
+    .int(validationMessage("validation.mcpTimeoutRange"))
+    .min(1_000, validationMessage("validation.mcpTimeoutRange"))
+    .max(30_000, validationMessage("validation.mcpTimeoutRange"))
     .nullable()
-    .refine((value) => value !== null, validationMessage("validation.scaffoldFieldRequired")),
+    .refine((value) => value !== null, validationMessage("validation.mcpTimeoutRange")),
   status: z.enum(["active", "disabled"]),
   requiredPermissions: z.array(z.string()),
 });
@@ -67,8 +68,8 @@ interface HeaderDraftRow {
   value: string;
 }
 
-function makeEmptyRow(index: number): HeaderDraftRow {
-  return { id: `hdr-${index}-${Math.random().toString(36).slice(2, 7)}`, name: "", value: "" };
+function makeEmptyRow(): HeaderDraftRow {
+  return { id: crypto.randomUUID(), name: "", value: "" };
 }
 
 export interface McpServerFormDialogProps {
@@ -294,16 +295,19 @@ function McpServerFormDialogBody({
         <div className="space-y-2.5 rounded-lg border border-border/70 bg-muted/20 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-xs font-medium text-foreground">{t("authHeaders")}</div>
+              <FieldTitle className="text-xs" id="agent-mcp-auth-headers-label">
+                {t("authHeaders")}
+              </FieldTitle>
               <p className="text-[11px] text-muted-foreground">{t("authHeadersHelp")}</p>
             </div>
             {editingServer ? (
               <SegmentedControl<HeaderEditMode>
+                aria-labelledby="agent-mcp-auth-headers-label"
                 onValueChange={(next) => {
                   if (!next) return;
                   setHeaderMode(next);
                   if (next === "replace" && headerRows.length === 0) {
-                    setHeaderRows([makeEmptyRow(0)]);
+                    setHeaderRows([makeEmptyRow()]);
                   }
                 }}
                 size="sm"
@@ -383,7 +387,7 @@ function McpServerFormDialogBody({
                 </div>
               ))}
               <Button
-                onClick={() => setHeaderRows((prev) => [...prev, makeEmptyRow(prev.length)])}
+                onClick={() => setHeaderRows((prev) => [...prev, makeEmptyRow()])}
                 size="xs"
                 type="button"
                 variant="outline"

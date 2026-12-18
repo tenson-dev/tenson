@@ -17,6 +17,7 @@ import {
   requiredJsonBody,
 } from "../../../lib/openapi";
 import type { ApiRuntime } from "../../../lib/runtime";
+import { recordAuditDiff } from "../../../middlewares/audit";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
 import { agentId, chatPolicy } from "../route";
@@ -107,6 +108,18 @@ const table = schema.agentSkills;
 function dto(row: typeof table.$inferSelect) {
   return skill.parse({ ...row, updatedAt: row.updatedAt.toISOString() });
 }
+function toSkillAuditSnapshot(row: typeof table.$inferSelect) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    contentLength: row.contentMd.length,
+    requiredPermissions: [...row.requiredPermissions],
+    agentIds: [...row.agentIds],
+    status: row.status,
+  };
+}
 
 export function createSkillRoute(runtime: ApiRuntime, options: { skills?: SkillMode }) {
   const router = createOpenAPIApp();
@@ -157,21 +170,31 @@ export function createSkillRoute(runtime: ApiRuntime, options: { skills?: SkillM
       .onConflictDoNothing()
       .returning();
     if (!row) throw DomainError.conflict("errors.conflict");
+    recordAuditDiff({ before: null, after: toSkillAuditSnapshot(row) });
     return c.json(dto(row), 201);
   });
   router.openapi({ ...update, middleware: updatePolicy }, async (c) => {
     const actor = requireAuthzContext(c);
     const body = c.req.valid("json");
+    const targetSlug = c.req.valid("param").slug;
     const requiredPermissions = [...new Set(body.requiredPermissions)];
     assertPermissionsWithinActorScope(actor, requiredPermissions);
+    const [existing] = await db
+      .select()
+      .from(table)
+      .where(and(eq(table.slug, targetSlug), skillPermissionFilter(actor.permissions)))
+      .limit(1);
+    if (!existing) throw DomainError.notFound("errors.notFound");
     const [row] = await db
       .update(table)
       .set({ ...body, requiredPermissions, updatedAt: new Date() })
-      .where(
-        and(eq(table.slug, c.req.valid("param").slug), skillPermissionFilter(actor.permissions)),
-      )
+      .where(and(eq(table.id, existing.id), skillPermissionFilter(actor.permissions)))
       .returning();
     if (!row) throw DomainError.notFound("errors.notFound");
+    recordAuditDiff({
+      before: toSkillAuditSnapshot(existing),
+      after: toSkillAuditSnapshot(row),
+    });
     return c.json(dto(row), 200);
   });
   router.openapi({ ...remove, middleware: deletePolicy }, async (c) => {
@@ -183,8 +206,9 @@ export function createSkillRoute(runtime: ApiRuntime, options: { skills?: SkillM
           skillPermissionFilter(requireAuthzContext(c).permissions),
         ),
       )
-      .returning({ id: table.id });
+      .returning();
     if (!row) throw DomainError.notFound("errors.notFound");
+    recordAuditDiff({ before: toSkillAuditSnapshot(row), after: null });
     return c.json({ deleted: true as const }, 200);
   });
   return router;

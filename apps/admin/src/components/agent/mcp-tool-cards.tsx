@@ -2,6 +2,7 @@ import { parsePartialJSON } from "@workspace/agent/client";
 import { AgentToolTrace } from "@workspace/ui/blocks/agent-stream-parts";
 import { HitlApprovalCard } from "@workspace/ui/blocks/hitl-approval-card";
 import { Badge } from "@workspace/ui/components/badge";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
 
 export function isMcpToolName(name: string): boolean {
@@ -71,21 +72,30 @@ export function GenericMcpApproval({ interrupt }: { interrupt: GenericMcpInterru
       submitLabel={t("approve")}
       title={t("mcpApprovalTitle")}
     >
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge className="font-mono text-[11px]" variant="secondary">
-          {parsed.serverSlug}
-        </Badge>
-        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-foreground">
-          {parsed.toolName}
-        </code>
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge className="font-mono text-[11px]" variant="secondary">
+            {parsed.serverSlug}
+          </Badge>
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-foreground">
+            {parsed.toolName}
+          </code>
+        </div>
+        {isMcpToolName(interrupt.toolName) ? (
+          <code className="block font-mono text-[11px] break-all text-muted-foreground select-all">
+            {interrupt.toolName}
+          </code>
+        ) : null}
       </div>
 
       {formattedArgs ? (
         <div className="space-y-1">
           <p className="text-[11px] font-medium text-muted-foreground">{t("mcpApprovalArgs")}</p>
-          <pre className="max-h-48 overflow-auto rounded-lg border border-border/70 bg-muted/40 p-2.5 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap text-foreground">
-            {formattedArgs}
-          </pre>
+          <ScrollArea className="max-h-48 rounded-lg border border-border/70 bg-muted/40">
+            <pre className="p-2.5 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap text-foreground">
+              {formattedArgs}
+            </pre>
+          </ScrollArea>
         </div>
       ) : null}
 

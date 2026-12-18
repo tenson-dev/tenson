@@ -67,7 +67,7 @@ export interface ExportJobsServiceOptions {
   readonly fileStorage: FileStorageService;
   readonly lifecycle: ExportJobLifecycle;
   readonly registry: ExportDefinitionRegistry;
-  readonly settings?: SettingsReader;
+  readonly settings: SettingsReader;
   readonly syncExportMaxRows?: number;
 }
 
@@ -99,7 +99,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       });
       const presentation = resolveExportPresentation(definition, preferences, request.columns);
       const reader = createExportReader(definition, request, actor);
-      const maxExportRows = settings ? await resolveExportMaxRows(settings) : 0;
+      const maxExportRows = await resolveExportMaxRows(settings);
       let total = await reader.count();
       const fileName = presentation.buildFileName();
       const batches = reader.batches();

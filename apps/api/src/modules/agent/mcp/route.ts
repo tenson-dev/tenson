@@ -2,6 +2,7 @@ import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 import { z } from "zod";
 
+import { getRequestPreferences } from "../../../lib/i18n";
 import {
   createOpenAPIApp,
   errorResponses,
@@ -189,7 +190,12 @@ export function createMcpServerRoute(
     async (c) => {
       const actor = requireAuthzContext(c);
       const { slug } = c.req.valid("param");
-      const result = await service.test(actor, slug, c.req.raw.signal);
+      const result = await service.test(
+        actor,
+        slug,
+        c.req.raw.signal,
+        getRequestPreferences(c).locale,
+      );
       return c.json(result, 200);
     },
   );

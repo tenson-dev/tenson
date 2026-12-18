@@ -18,7 +18,6 @@ export default {
     renameDescription: "一覧で見つけやすいように新しいタイトルを入力してください。",
     titleLabel: "会話タイトル",
     titlePlaceholder: "会話タイトルを入力",
-    titleRequired: "会話タイトルを入力してください",
     renamed: "会話タイトルを更新しました",
     renameFailed: "会話名を変更できませんでした。しばらくしてから再試行してください。",
     deleteTitle: "会話を削除",
@@ -249,6 +248,7 @@ export default {
     newToolBadge: "新規",
     riskRead: "読み取り専用",
     riskWrite: "書き込み（要承認）",
+    riskLevelLabel: "{tool} のリスクレベル",
     viewSchema: "入力スキーマを表示",
     noDiscoveredTools:
       "まだツールが検出されていません。「接続テストとツール検出」を実行して取得してください。",

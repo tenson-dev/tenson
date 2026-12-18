@@ -5,6 +5,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button, buttonVariants } from "@workspace/ui/components/button";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   Sheet,
   SheetBody,
@@ -530,9 +531,11 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                               <span className="font-medium text-foreground">
                                 {t("argsOriginalTitle")}
                               </span>
-                              <pre className="max-h-48 overflow-auto rounded-lg border border-border/70 bg-muted/30 p-2.5 font-mono text-[11px] leading-relaxed">
-                                {JSON.stringify(interrupt.originalArgs, null, 2)}
-                              </pre>
+                              <ScrollArea className="max-h-48 rounded-lg border border-border/70 bg-muted/30">
+                                <pre className="p-2.5 font-mono text-[11px] leading-relaxed">
+                                  {JSON.stringify(interrupt.originalArgs, null, 2)}
+                                </pre>
+                              </ScrollArea>
                             </div>
                           ) : null}
                         </article>

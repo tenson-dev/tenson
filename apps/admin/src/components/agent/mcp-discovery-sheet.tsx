@@ -1,10 +1,10 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { PERMISSIONS } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Alert, AlertDescription } from "@workspace/ui/components/alert";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
+import { FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
@@ -25,11 +25,10 @@ import { toast } from "@workspace/ui/components/toast";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { useHasPermission } from "../../lib/authz";
 import { useAdminDateTime } from "../../lib/date";
-import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import type { AgentMcpServerItem } from "./mcp-server-form-dialog";
 
 type ToolDraft = {
@@ -52,7 +51,7 @@ export function McpDiscoverySheet(props: McpDiscoverySheetProps) {
   if (!props.open || !props.server) return null;
   return (
     <McpDiscoverySheetBody
-      key={`${props.server.slug}-${props.server.updatedAt}`}
+      key={props.server.slug}
       onOpenChange={props.onOpenChange}
       open={props.open}
       server={props.server}
@@ -72,12 +71,11 @@ function McpDiscoverySheetBody({
   const t = useTranslations("agent.mcp");
   const tCopilot = useTranslations("shell.copilot");
   const formatDateTime = useAdminDateTime();
-  const queryClient = useQueryClient();
+  const testAction = useApiAction();
   const saveAction = useApiAction();
   const canTest = useHasPermission(PERMISSIONS.AGENT_MCP_TEST);
   const canUpdate = useHasPermission(PERMISSIONS.AGENT_MCP_UPDATE);
 
-  const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState<string | null>(server.lastTestError);
   const [testedAt, setTestedAt] = useState<string | null>(server.lastTestedAt);
   const [filterKeyword, setFilterKeyword] = useState("");
@@ -104,41 +102,41 @@ function McpDiscoverySheetBody({
   }, [drafts, filterKeyword]);
 
   async function handleRunTest() {
-    setTesting(true);
-    try {
-      const { data, error } = await apiFetchClient.POST("/api/agents/mcp-servers/{slug}/test", {
-        params: { path: { slug: server.slug } },
-      });
-      await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentMcpServers);
-      if (error || !data) {
-        toast.error(t("testRequestFailed"));
-        return;
-      }
-      setTestedAt(data.testedAt);
-      setTestError(data.error);
-      if (!data.ok) {
-        toast.error(t("testFailedToast", { reason: data.error ?? t("testFailedBadge") }));
-        return;
-      }
-      setDrafts((previous) => {
-        const prevByName = new Map(previous.map((item) => [item.name, item]));
-        return data.tools.map((discovered) => {
-          const prev = prevByName.get(discovered.name);
-          return {
-            name: discovered.name,
-            description: discovered.description,
-            inputSchema: discovered.inputSchema,
-            enabled: prev ? prev.enabled : discovered.enabled,
-            riskLevel: prev ? prev.riskLevel : discovered.riskLevel,
-            isNew: !discovered.previouslyConfigured,
-            discoveredAt: data.testedAt,
-          };
-        });
-      });
-      toast.success(t("testSucceeded", { count: data.tools.length }));
-    } finally {
-      setTesting(false);
-    }
+    await testAction.run(
+      (api) =>
+        api.POST("/api/agents/mcp-servers/{slug}/test", {
+          params: { path: { slug: server.slug } },
+        }),
+      {
+        fallbackError: t("testRequestFailed"),
+        invalidateKeys: INVALIDATE_SCOPES.agentMcpServers,
+        onSuccess: (data) => {
+          if (!data) return;
+          setTestedAt(data.testedAt);
+          setTestError(data.error);
+          if (!data.ok) {
+            toast.error(t("testFailedToast", { reason: data.error ?? t("testFailedBadge") }));
+            return;
+          }
+          setDrafts((previous) => {
+            const prevByName = new Map(previous.map((item) => [item.name, item]));
+            return data.tools.map((discovered) => {
+              const prev = prevByName.get(discovered.name);
+              return {
+                name: discovered.name,
+                description: discovered.description,
+                inputSchema: discovered.inputSchema,
+                enabled: prev ? prev.enabled : discovered.enabled,
+                riskLevel: prev ? prev.riskLevel : discovered.riskLevel,
+                isNew: !discovered.previouslyConfigured,
+                discoveredAt: data.testedAt,
+              };
+            });
+          });
+          toast.success(t("testSucceeded", { count: data.tools.length }));
+        },
+      },
+    );
   }
 
   async function handleSavePolicy() {
@@ -203,13 +201,13 @@ function McpDiscoverySheetBody({
 
             {canTest ? (
               <Button
-                disabled={testing}
+                disabled={testAction.pending}
                 onClick={() => void handleRunTest()}
                 size="sm"
                 type="button"
                 variant="outline"
               >
-                {testing ? t("testing") : t("runTest")}
+                {testAction.pending ? t("testing") : t("runTest")}
               </Button>
             ) : null}
           </div>
@@ -243,6 +241,7 @@ function McpDiscoverySheetBody({
               <div className="divide-y divide-border/60 p-2 pe-3">
                 {visibleDrafts.map((tool) => {
                   const checkboxId = `mcp-tool-${server.slug}-${tool.name}`;
+                  const riskLabelId = `mcp-tool-risk-${server.slug}-${tool.name}`;
                   return (
                     <div className="space-y-2 py-2.5 first:pt-1 last:pb-1" key={tool.name}>
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -281,25 +280,33 @@ function McpDiscoverySheetBody({
                           </div>
                         </label>
 
-                        <SegmentedControl<"read" | "write">
-                          disabled={!canUpdate || !tool.enabled}
-                          onValueChange={(next) => {
-                            if (!next) return;
-                            setDrafts((prev) =>
-                              prev.map((item) =>
-                                item.name === tool.name ? { ...item, riskLevel: next } : item,
-                              ),
-                            );
-                          }}
-                          size="sm"
-                          value={tool.riskLevel}
-                        >
-                          <SegmentedControlIndicator />
-                          <SegmentedControlItem value="read">{t("riskRead")}</SegmentedControlItem>
-                          <SegmentedControlItem value="write">
-                            {t("riskWrite")}
-                          </SegmentedControlItem>
-                        </SegmentedControl>
+                        <div className="shrink-0">
+                          <FieldTitle className="sr-only" id={riskLabelId}>
+                            {t("riskLevelLabel", { tool: tool.name })}
+                          </FieldTitle>
+                          <SegmentedControl<"read" | "write">
+                            aria-labelledby={riskLabelId}
+                            disabled={!canUpdate || !tool.enabled}
+                            onValueChange={(next) => {
+                              if (!next) return;
+                              setDrafts((prev) =>
+                                prev.map((item) =>
+                                  item.name === tool.name ? { ...item, riskLevel: next } : item,
+                                ),
+                              );
+                            }}
+                            size="sm"
+                            value={tool.riskLevel}
+                          >
+                            <SegmentedControlIndicator />
+                            <SegmentedControlItem value="read">
+                              {t("riskRead")}
+                            </SegmentedControlItem>
+                            <SegmentedControlItem value="write">
+                              {t("riskWrite")}
+                            </SegmentedControlItem>
+                          </SegmentedControl>
+                        </div>
                       </div>
 
                       {tool.inputSchema ? (
@@ -307,9 +314,11 @@ function McpDiscoverySheetBody({
                           <summary className="cursor-pointer text-[11px] font-medium text-muted-foreground hover:text-foreground">
                             {t("viewSchema")}
                           </summary>
-                          <pre className="mt-1.5 max-h-40 overflow-auto rounded-md border border-border/60 bg-muted/30 p-2 font-mono text-[11px] leading-relaxed">
-                            {JSON.stringify(tool.inputSchema, null, 2)}
-                          </pre>
+                          <ScrollArea className="mt-1.5 max-h-40 rounded-md border border-border/60 bg-muted/30">
+                            <pre className="p-2 font-mono text-[11px] leading-relaxed">
+                              {JSON.stringify(tool.inputSchema, null, 2)}
+                            </pre>
+                          </ScrollArea>
                         </details>
                       ) : null}
                     </div>

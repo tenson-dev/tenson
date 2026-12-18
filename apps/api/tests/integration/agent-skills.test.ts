@@ -479,6 +479,37 @@ it("enforces granular agent:skill:* permissions, actor scope, impersonation bloc
       PERMISSIONS.AGENT_SKILL_DELETE,
     ]),
   );
+  expect(skillAudits).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        action: PERMISSIONS.AGENT_SKILL_CREATE,
+        payload: expect.objectContaining({
+          before: null,
+          after: expect.objectContaining({
+            slug,
+            name: basePayload.name,
+            status: "active",
+            requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
+            contentLength: secretBody.length,
+          }),
+        }),
+      }),
+      expect.objectContaining({
+        action: PERMISSIONS.AGENT_SKILL_UPDATE,
+        payload: expect.objectContaining({
+          before: expect.objectContaining({ slug, status: "active" }),
+          after: expect.objectContaining({ slug, status: "disabled" }),
+        }),
+      }),
+      expect.objectContaining({
+        action: PERMISSIONS.AGENT_SKILL_DELETE,
+        payload: expect.objectContaining({
+          before: expect.objectContaining({ slug, status: "disabled" }),
+          after: null,
+        }),
+      }),
+    ]),
+  );
   expect(JSON.stringify(skillAudits)).not.toContain(secretBody);
 });
 

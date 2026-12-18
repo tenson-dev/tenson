@@ -1,4 +1,4 @@
-import { PERMISSIONS, type PermissionCode } from "@workspace/shared";
+import { PERMISSIONS } from "@workspace/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
@@ -29,6 +29,7 @@ import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 import { rowActionIcons } from "../row-action-icons";
 import { AdminPage } from "../server-data-table";
+import { getPermissionLabel } from "./permission-selector";
 import { type AgentSkillItem, SkillFormDialog } from "./skill-form-dialog";
 
 const EMPTY_SKILLS: AgentSkillItem[] = [];
@@ -63,13 +64,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
     [t],
   );
 
-  const getPermissionLabel = (code: string) => {
-    try {
-      return tPermissions(code as PermissionCode);
-    } catch {
-      return code;
-    }
-  };
+  const getLabel = (code: string) => getPermissionLabel(tPermissions, code);
 
   const columns: DataTableColumnDefList<AgentSkillItem> = [
     {
@@ -124,7 +119,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
           <div className="flex flex-wrap items-center gap-1">
             {visible.map((code) => (
               <Badge key={code} variant="secondary" className="font-normal">
-                {getPermissionLabel(code)}
+                {getLabel(code)}
               </Badge>
             ))}
             {remaining > 0 ? (
@@ -153,7 +148,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
         {
           id: "edit",
           label: tCommon("edit"),
-          hidden: !canUpdate || impersonated,
+          hidden: !canUpdate,
           onSelect: (targetRow) => {
             setEditingSkill(targetRow.original);
             setDialogOpen(true);
@@ -164,7 +159,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
           id: "delete",
           label: tCommon("delete"),
           menuIcon: rowActionIcons.delete,
-          hidden: !canDelete || impersonated,
+          hidden: !canDelete,
           destructive: true,
           onSelect: (targetRow) => deleteConfirm.request(targetRow.original),
         },

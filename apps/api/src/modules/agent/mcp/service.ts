@@ -15,12 +15,21 @@ import {
   type FieldCryptoKeyRing,
   type McpToolPolicyEntry,
 } from "@workspace/db";
-import { type AuthzSnapshot, hasPermissions, type PermissionCode } from "@workspace/shared";
+import {
+  type AuthzSnapshot,
+  hasPermissions,
+  type PermissionCode,
+  REDACTED_VALUE,
+  redactSensitiveText,
+} from "@workspace/shared";
+import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
 import { and, arrayContained, asc, eq, gt, isNotNull } from "drizzle-orm";
 
-import { DomainError } from "../../../lib/errors";
+import { truncateText } from "../../../lib/async-utils";
+import { DomainError, extractPgErrorCode, localizeError } from "../../../lib/errors";
 import { logger } from "../../../lib/observability";
-import { assertSafeNetworkUrl } from "../../../lib/ssrf";
+import { createSafeNetworkFetch, resolveSafeNetworkTarget } from "../../../lib/ssrf";
+import { recordAuditDiff } from "../../../middlewares/audit";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
 import type {
   CreateMcpServerBody,
@@ -128,19 +137,59 @@ function scopeWhere(actor: AuthzSnapshot) {
   return arrayContained(table.requiredPermissions, actor.permissions);
 }
 
-function extractPgErrorCode(error: unknown): string | undefined {
-  if (!error || typeof error !== "object") return undefined;
-  if ("code" in error && typeof error.code === "string") return error.code;
-  if ("cause" in error) return extractPgErrorCode(error.cause);
-  return undefined;
+function toAuditSnapshot(row: AgentMcpServerRow) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    transport: row.transport,
+    url: row.url,
+    authHeaderNames: [...row.authHeaderNames],
+    requiredPermissions: [...row.requiredPermissions],
+    agentIds: [...row.agentIds],
+    toolPolicy: row.toolPolicy.map((entry) => ({
+      name: entry.name,
+      enabled: entry.enabled,
+      riskLevel: entry.riskLevel,
+    })),
+    timeoutMs: row.timeoutMs,
+    status: row.status,
+  };
 }
 
-function formatConnectionError(error: unknown): string {
-  if (error instanceof DomainError) return error.messageKey;
-  if (error instanceof Error && error.message.trim()) {
-    return error.message.trim().slice(0, 500);
+function unwrapDomainError(error: unknown): DomainError | null {
+  if (error instanceof DomainError) return error;
+  if (error instanceof Error && error.cause) return unwrapDomainError(error.cause);
+  return null;
+}
+
+function scrubHeaderValues(text: string, headers: Record<string, string> | undefined): string {
+  if (!headers) return text;
+  let scrubbed = text;
+  for (const value of Object.values(headers)) {
+    const trimmed = value.trim();
+    if (trimmed.length >= 4 && scrubbed.includes(trimmed)) {
+      scrubbed = scrubbed.replaceAll(trimmed, REDACTED_VALUE);
+    }
   }
-  return "Connection failed";
+  return scrubbed;
+}
+
+function formatConnectionError(
+  error: unknown,
+  locale: Locale = DEFAULT_LOCALE,
+  headers?: Record<string, string>,
+): string {
+  const domainError = unwrapDomainError(error);
+  const rawDetail = domainError
+    ? localizeError(locale, domainError.messageKey, domainError.messageParams)
+    : error instanceof Error && error.message.trim()
+      ? error.message.trim()
+      : "Connection failed";
+  const redacted = redactSensitiveText(scrubHeaderValues(rawDetail, headers));
+  const safeDetail = truncateText(redacted, 400, (len) => `… (${len})`).text;
+  return localizeError(locale, "errors.mcpConnectionFailed", { reason: safeDetail });
 }
 
 export interface McpServerServiceOptions {
@@ -154,7 +203,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
   const { db, fieldCryptoKeyRing, allowedHosts, audit } = options;
 
   async function validateMcpUrl(rawUrl: string) {
-    return assertSafeNetworkUrl(rawUrl, {
+    return resolveSafeNetworkTarget(rawUrl, {
       allowedHosts,
       invalidUrlErrorKey: "errors.mcpUrlInvalid",
       blockedUrlErrorKey: "errors.mcpUrlBlocked",
@@ -222,6 +271,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
           return updated ?? inserted;
         });
 
+        recordAuditDiff({ before: null, after: toAuditSnapshot(created) });
         return toDto(created);
       } catch (error) {
         if (extractPgErrorCode(error) === "23505") {
@@ -242,6 +292,10 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       const requiredPermissions = [...new Set(body.requiredPermissions)];
       assertPermissionsWithinActorScope(actor, requiredPermissions);
       await validateMcpUrl(body.url);
+
+      if (body.clearAuthHeaders && body.authHeaders && Object.keys(body.authHeaders).length > 0) {
+        throw DomainError.badRequest("validation.mcpAuthHeadersConflict");
+      }
 
       let nextEncrypted = existing.authHeadersEncrypted;
       let nextHeaderNames = existing.authHeaderNames;
@@ -276,6 +330,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         .returning();
 
       if (!updated) throw DomainError.notFound("errors.mcpServerNotFound");
+      recordAuditDiff({ before: toAuditSnapshot(existing), after: toAuditSnapshot(updated) });
       return toDto(updated);
     },
 
@@ -283,6 +338,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       const existing = await findAccessibleBySlug(actor, slug);
       if (!existing) throw DomainError.notFound("errors.mcpServerNotFound");
       await db.delete(table).where(eq(table.id, existing.id));
+      recordAuditDiff({ before: toAuditSnapshot(existing), after: null });
       return { deleted: true };
     },
 
@@ -290,16 +346,23 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       actor: AuthzSnapshot,
       slug: string,
       signal?: AbortSignal,
+      locale: Locale = DEFAULT_LOCALE,
     ): Promise<TestMcpServerResponseDto> {
       const existing = await findAccessibleBySlug(actor, slug);
       if (!existing) throw DomainError.notFound("errors.mcpServerNotFound");
 
-      await validateMcpUrl(existing.url);
+      const target = await validateMcpUrl(existing.url);
       const headers = decryptAuthHeaders(
         existing.authHeadersEncrypted,
         fieldCryptoKeyRing,
         existing.id,
       );
+      const safeFetch = createSafeNetworkFetch({
+        initialTarget: target,
+        allowedHosts,
+        invalidUrlErrorKey: "errors.mcpUrlInvalid",
+        blockedUrlErrorKey: "errors.mcpUrlBlocked",
+      });
       const testedAt = new Date();
 
       try {
@@ -309,6 +372,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
             transport: existing.transport,
             url: existing.url,
             headers,
+            fetch: safeFetch,
             timeoutMs: existing.timeoutMs,
           },
           signal,
@@ -332,6 +396,10 @@ export function createMcpServerService(options: McpServerServiceOptions) {
           };
         });
 
+        recordAuditDiff({
+          meta: { slug: existing.slug, ok: true, discoveredToolCount: tools.length },
+        });
+
         return {
           ok: true,
           testedAt: testedAt.toISOString(),
@@ -339,15 +407,24 @@ export function createMcpServerService(options: McpServerServiceOptions) {
           tools,
         };
       } catch (error) {
-        const reason = formatConnectionError(error);
+        const reason = formatConnectionError(error, locale, headers);
         logger.warn(
-          { scope: "agent:mcp", slug: existing.slug, err: error },
+          {
+            scope: "agent:mcp",
+            slug: existing.slug,
+            error: reason,
+            errorName: error instanceof Error ? error.name : undefined,
+          },
           "MCP tool source connectivity test failed",
         );
         await db
           .update(table)
           .set({ lastTestedAt: testedAt, lastTestError: reason, updatedAt: testedAt })
           .where(eq(table.id, existing.id));
+
+        recordAuditDiff({
+          meta: { slug: existing.slug, ok: false, discoveredToolCount: 0, error: reason },
+        });
 
         return {
           ok: false,
@@ -370,6 +447,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         .orderBy(asc(table.slug));
 
       const configs: McpServerRuntimeConfig[] = [];
+      const headersBySlug = new Map<string, Record<string, string>>();
       for (const row of activeRows) {
         if (!row.agentIds.includes(activeAgentId)) continue;
         if (!hasPermissions(auth.permissions, auth.isSuperAdmin, row.requiredPermissions, "ALL")) {
@@ -378,20 +456,32 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         if (!row.toolPolicy.some((entry) => entry.enabled)) continue;
 
         try {
-          await validateMcpUrl(row.url);
+          const target = await validateMcpUrl(row.url);
           const headers = decryptAuthHeaders(row.authHeadersEncrypted, fieldCryptoKeyRing, row.id);
+          if (headers) headersBySlug.set(row.slug, headers);
           configs.push({
             slug: row.slug,
             transport: row.transport,
             url: row.url,
             headers,
+            fetch: createSafeNetworkFetch({
+              initialTarget: target,
+              allowedHosts,
+              invalidUrlErrorKey: "errors.mcpUrlInvalid",
+              blockedUrlErrorKey: "errors.mcpUrlBlocked",
+            }),
             timeoutMs: row.timeoutMs,
             requiredPermissions: row.requiredPermissions as readonly PermissionCode[],
             toolPolicy: row.toolPolicy,
           });
         } catch (error) {
           logger.warn(
-            { scope: "agent:mcp", slug: row.slug, err: error },
+            {
+              scope: "agent:mcp",
+              slug: row.slug,
+              error: formatConnectionError(error, auth.preferences?.locale),
+              errorName: error instanceof Error ? error.name : undefined,
+            },
             "Skipping MCP tool source due to URL guard or credential decryption failure",
           );
         }
@@ -406,7 +496,12 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         audit,
         onServerError: (slug, err) => {
           logger.warn(
-            { scope: "agent:mcp", slug, err },
+            {
+              scope: "agent:mcp",
+              slug,
+              error: formatConnectionError(err, auth.preferences?.locale, headersBySlug.get(slug)),
+              errorName: err instanceof Error ? err.name : undefined,
+            },
             "MCP tool source unavailable during chat run; degrading gracefully",
           );
         },
@@ -414,13 +509,20 @@ export function createMcpServerService(options: McpServerServiceOptions) {
           const [current] = await db
             .select({
               status: table.status,
+              agentIds: table.agentIds,
               requiredPermissions: table.requiredPermissions,
               toolPolicy: table.toolPolicy,
             })
             .from(table)
             .where(eq(table.slug, slug))
             .limit(1);
-          if (!current || current.status !== "active") return false;
+          if (
+            !current ||
+            current.status !== "active" ||
+            !current.agentIds.includes(activeAgentId)
+          ) {
+            return false;
+          }
           if (
             !hasPermissions(
               approvalAuth.permissions,

@@ -108,7 +108,7 @@ export type CreateManagedFileFromStreamInput = {
 export interface FileStorageServiceOptions {
   readonly db: Database;
   readonly storage: ObjectStorageClient;
-  readonly settings?: SettingsReader;
+  readonly settings: SettingsReader;
   readonly scanUploads?: boolean;
   readonly enableDemoModules?: boolean;
   readonly maxUploadSizeBytes?: number;

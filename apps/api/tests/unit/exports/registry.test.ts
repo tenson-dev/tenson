@@ -13,6 +13,7 @@ import {
 } from "../../../src/modules/exports/registry";
 import { defineExportRequest } from "../../../src/modules/exports/schema";
 import { createExportJobsService } from "../../../src/modules/exports/service";
+import type { SettingsReader } from "../../../src/modules/settings/reader";
 import { parseXlsxResponse } from "../../support/user-export";
 
 const fakeActor: AuthzSnapshot = {
@@ -124,6 +125,9 @@ describe("ExportDefinitionRegistry", () => {
         close: async () => {},
       }),
       registry,
+      settings: {
+        resolve: async () => ({ source: "default", value: 0 }),
+      } as unknown as SettingsReader,
       syncExportMaxRows: 5,
     });
 

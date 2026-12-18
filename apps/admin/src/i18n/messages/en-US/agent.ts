@@ -18,7 +18,6 @@ export default {
     renameDescription: "Enter a new title to find this conversation quickly.",
     titleLabel: "Conversation title",
     titlePlaceholder: "Enter a conversation title",
-    titleRequired: "Enter a conversation title",
     renamed: "Conversation renamed",
     renameFailed: "Could not rename the conversation. Try again.",
     deleteTitle: "Delete conversation",
@@ -250,6 +249,7 @@ export default {
     newToolBadge: "New",
     riskRead: "Read-only",
     riskWrite: "Write (HITL)",
+    riskLevelLabel: "Risk level for {tool}",
     viewSchema: "Input schema",
     noDiscoveredTools:
       'No tools discovered yet. Click "Test connection & discover tools" to fetch upstream tools.',

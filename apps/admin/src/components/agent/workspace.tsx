@@ -6,6 +6,7 @@ import {
   PlusSignIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { validationMessage } from "@workspace/shared";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -14,8 +15,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   Sheet,
@@ -25,15 +24,15 @@ import {
   SheetTrigger,
 } from "@workspace/ui/components/sheet";
 import { cn } from "@workspace/ui/lib/utils";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
+import { z } from "zod";
 
-import { useApiAction } from "../../lib/api-action";
 import { useConfirmAction } from "../../lib/confirm-action";
 import { useAdminDateTime } from "../../lib/date";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
-import { FormDialog } from "../form-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 import {
   AgentConversationView,
@@ -43,67 +42,62 @@ import {
   useAgentThreadsQuery,
 } from "./chat-core";
 
+const renameThreadSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.agentThreadTitleRequired"))
+    .max(128, validationMessage("validation.agentThreadTitleMax")),
+});
+
 function RenameThreadDialog({ thread, onClose }: { thread: AgentThread; onClose: () => void }) {
   const t = useTranslations("agent.workspace");
   const common = useTranslations("system.common");
-  const inputId = useId();
-  const [title, setTitle] = useState(thread.title);
-  const [error, setError] = useState<string | null>(null);
-  const renameAction = useApiAction();
+  const action = useDialogFormAction(onClose);
 
-  const handleSubmit = async () => {
-    const trimmed = title.trim();
-    if (!trimmed) {
-      setError(t("titleRequired"));
-      return;
-    }
-    setError(null);
-    await renameAction.run(
-      (api) =>
-        api.PATCH("/api/agents/{agentId}/threads/{threadId}", {
-          params: { path: { agentId: COPILOT_AGENT_ID, threadId: thread.id } },
-          body: { title: trimmed },
-        }),
-      {
-        fallbackError: t("renameFailed"),
-        successMessage: t("renamed"),
-        invalidateKeys: INVALIDATE_SCOPES.agentThreads,
-        onSuccess: onClose,
-      },
-    );
-  };
+  const form = useAdminForm({
+    defaultValues: { title: thread.title },
+    ...formValidation(renameThreadSchema),
+    onSubmit: async ({ value }) => {
+      await action.run(
+        (api) =>
+          api.PATCH("/api/agents/{agentId}/threads/{threadId}", {
+            params: { path: { agentId: COPILOT_AGENT_ID, threadId: thread.id } },
+            body: { title: value.title.trim() },
+          }),
+        {
+          fallbackError: t("renameFailed"),
+          successMessage: t("renamed"),
+          invalidateKeys: INVALIDATE_SCOPES.agentThreads,
+        },
+      );
+    },
+  });
 
   return (
-    <FormDialog
-      description={t("renameDescription")}
-      isDirty={() => title.trim() !== thread.title.trim()}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      onSubmit={handleSubmit}
-      open
-      pending={renameAction.pending}
-      submitLabel={common("save")}
-      title={t("renameTitle")}
-    >
-      <Field data-invalid={error ? "true" : undefined}>
-        <FieldLabel htmlFor={inputId} required>
-          {t("titleLabel")}
-        </FieldLabel>
-        <Input
-          aria-invalid={Boolean(error)}
-          id={inputId}
-          maxLength={128}
-          onChange={(event) => {
-            setTitle(event.currentTarget.value);
-            if (error) setError(null);
-          }}
-          placeholder={t("titlePlaceholder")}
-          value={title}
-        />
-        {error ? <FieldError>{error}</FieldError> : null}
-      </Field>
-    </FormDialog>
+    <form.AppForm>
+      <form.Dialog
+        description={t("renameDescription")}
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        open
+        submitLabel={common("save")}
+        title={t("renameTitle")}
+      >
+        <form.AppField name="title">
+          {(field) => (
+            <field.Text
+              id="agent-thread-title"
+              label={t("titleLabel")}
+              maxLength={128}
+              placeholder={t("titlePlaceholder")}
+              required
+            />
+          )}
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }
 

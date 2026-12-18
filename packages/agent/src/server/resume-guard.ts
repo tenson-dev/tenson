@@ -145,15 +145,17 @@ export async function guardResume({
       const args = await input.safeParseAsync(candidateArgs);
       if (!args.success) throw new ResumeError(400);
       resolvedArgs = args.data;
-    } else if (input && typeof input === "object") {
+    } else if (input && typeof input === "object" && !Array.isArray(input)) {
       // Remote MCP tools expose JSON Schema objects rather than Zod schemas.
-      if (
-        candidateArgs === null ||
-        typeof candidateArgs !== "object" ||
-        Array.isArray(candidateArgs)
-      )
+      let validator: z.ZodType;
+      try {
+        validator = z.fromJSONSchema(input as z.core.JSONSchema.JSONSchema);
+      } catch {
         throw new ResumeError(400);
-      resolvedArgs = candidateArgs;
+      }
+      const args = await validator.safeParseAsync(candidateArgs);
+      if (!args.success) throw new ResumeError(400);
+      resolvedArgs = args.data;
     } else {
       throw new ResumeError(400);
     }

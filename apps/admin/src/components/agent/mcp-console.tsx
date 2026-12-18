@@ -216,13 +216,13 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
         {
           id: "discover",
           label: t("discoverAction"),
-          hidden: (!canTest && !canUpdate) || impersonated,
+          hidden: !canTest && !canUpdate,
           onSelect: (targetRow) => setDiscoverySlug(targetRow.original.slug),
         },
         {
           id: "edit",
           label: tCommon("edit"),
-          hidden: !canUpdate || impersonated,
+          hidden: !canUpdate,
           onSelect: (targetRow) => {
             setEditingServer(targetRow.original);
             setDialogOpen(true);
@@ -233,7 +233,7 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
           id: "delete",
           label: tCommon("delete"),
           menuIcon: rowActionIcons.delete,
-          hidden: !canDelete || impersonated,
+          hidden: !canDelete,
           destructive: true,
           onSelect: (targetRow) => deleteConfirm.request(targetRow.original),
         },

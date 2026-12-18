@@ -1,4 +1,4 @@
-import { ALL_PERMISSION_CODES, type PermissionCode } from "@workspace/shared";
+import { ALL_PERMISSION_CODES, type PermissionCode, validationMessage } from "@workspace/shared";
 import { z } from "zod";
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -19,13 +19,55 @@ export const mcpToolPolicyEntrySchema = z.strictObject({
 });
 
 export const mcpAuthHeadersInputSchema = z
-  .record(z.string().trim().min(1).max(128).regex(HEADER_NAME_REGEX), z.string().min(1).max(4096))
-  .refine((headers) => Object.keys(headers).length <= 20, {
-    message: "At most 20 custom auth headers are allowed.",
-  });
+  .record(
+    z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.mcpAuthHeaderNameRequired"))
+      .max(128, validationMessage("validation.mcpAuthHeaderNameMax"))
+      .regex(HEADER_NAME_REGEX, validationMessage("validation.mcpAuthHeaderNameFormat")),
+    z
+      .string()
+      .min(1, validationMessage("validation.mcpAuthHeaderValueRequired"))
+      .max(4096, validationMessage("validation.mcpAuthHeaderValueMax")),
+  )
+  .refine(
+    (headers) => Object.keys(headers).length <= 20,
+    validationMessage("validation.mcpAuthHeadersMax"),
+  );
+
+const mcpSlugSchema = z
+  .string()
+  .trim()
+  .min(1, validationMessage("validation.mcpSlugRequired"))
+  .max(64, validationMessage("validation.mcpSlugMax"))
+  .regex(SLUG_REGEX, validationMessage("validation.mcpSlugFormat"));
+
+const mcpNameSchema = z
+  .string()
+  .trim()
+  .min(1, validationMessage("validation.mcpNameRequired"))
+  .max(128, validationMessage("validation.mcpNameMax"));
+
+const mcpDescriptionSchema = z
+  .string()
+  .trim()
+  .max(512, validationMessage("validation.mcpDescriptionMax"));
+
+const mcpUrlSchema = z
+  .string()
+  .trim()
+  .min(1, validationMessage("validation.mcpUrlRequired"))
+  .max(2048, validationMessage("validation.mcpUrlMax"));
+
+const mcpTimeoutMsSchema = z
+  .number()
+  .int(validationMessage("validation.mcpTimeoutRange"))
+  .min(1_000, validationMessage("validation.mcpTimeoutRange"))
+  .max(30_000, validationMessage("validation.mcpTimeoutRange"));
 
 export const mcpServerSlugParamSchema = z.object({
-  slug: z.string().trim().min(1).max(64).regex(SLUG_REGEX),
+  slug: mcpSlugSchema,
 });
 
 export const mcpServerItemSchema = z
@@ -51,11 +93,11 @@ export const mcpServerItemSchema = z
 
 export const createMcpServerBodySchema = z
   .strictObject({
-    slug: z.string().trim().min(1).max(64).regex(SLUG_REGEX),
-    name: z.string().trim().min(1).max(128),
-    description: z.string().trim().max(512).nullable().optional(),
+    slug: mcpSlugSchema,
+    name: mcpNameSchema,
+    description: mcpDescriptionSchema.nullable().optional(),
     transport: mcpTransportSchema,
-    url: z.string().trim().min(1).max(2048),
+    url: mcpUrlSchema,
     authHeaders: mcpAuthHeadersInputSchema.optional(),
     requiredPermissions: z.array(permissionCodeSchema).max(64).default([]),
     agentIds: z
@@ -63,16 +105,16 @@ export const createMcpServerBodySchema = z
       .min(1)
       .max(1)
       .default(["copilot"]),
-    timeoutMs: z.number().int().min(1_000).max(30_000).default(10_000),
+    timeoutMs: mcpTimeoutMsSchema.default(10_000),
   })
   .openapi("CreateAgentMcpServerBody");
 
 export const updateMcpServerBodySchema = z
   .strictObject({
-    name: z.string().trim().min(1).max(128),
-    description: z.string().trim().max(512).nullable().optional(),
+    name: mcpNameSchema,
+    description: mcpDescriptionSchema.nullable().optional(),
     transport: mcpTransportSchema,
-    url: z.string().trim().min(1).max(2048),
+    url: mcpUrlSchema,
     authHeaders: mcpAuthHeadersInputSchema.optional(),
     clearAuthHeaders: z.boolean().optional(),
     requiredPermissions: z.array(permissionCodeSchema).max(64),
@@ -82,9 +124,17 @@ export const updateMcpServerBodySchema = z
       .max(1)
       .default(["copilot"]),
     toolPolicy: z.array(mcpToolPolicyEntrySchema).max(200),
-    timeoutMs: z.number().int().min(1_000).max(30_000),
+    timeoutMs: mcpTimeoutMsSchema,
     status: mcpStatusSchema,
   })
+  .refine(
+    (data) =>
+      !(data.clearAuthHeaders && data.authHeaders && Object.keys(data.authHeaders).length > 0),
+    {
+      path: ["clearAuthHeaders"],
+      message: validationMessage("validation.mcpAuthHeadersConflict"),
+    },
+  )
   .openapi("UpdateAgentMcpServerBody");
 
 export const discoveredMcpToolSchema = z

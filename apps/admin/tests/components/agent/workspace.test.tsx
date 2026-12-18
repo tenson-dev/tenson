@@ -234,7 +234,7 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
     // Reject empty title client-side
     fireEvent.change(titleInput, { target: { value: "   " } });
     fireEvent.click(within(dialog).getByRole("button", { name: en.system.common.save }));
-    expect(await within(dialog).findByText(workspaceLabels.titleRequired)).toBeDefined();
+    expect(await within(dialog).findByText(en.validation.agentThreadTitleRequired)).toBeDefined();
     expect(patchBody).toBeNull();
 
     // Submit valid renamed title

@@ -19,6 +19,7 @@ export interface McpServerConnectionConfig {
   readonly transport: RemoteMcpTransport;
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly fetch?: typeof fetch;
   readonly timeoutMs: number;
 }
 
@@ -68,7 +69,32 @@ function combineSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-function buildTransportConfig(config: McpServerConnectionConfig) {
+function createSessionTrackingFetch(config: McpServerConnectionConfig) {
+  const baseFetch = config.fetch ?? fetch;
+  let sessionId: string | undefined;
+  const trackedFetch: typeof fetch = async (input, init) => {
+    const response = await baseFetch(input, init);
+    const nextSessionId = response.headers.get("mcp-session-id");
+    if (nextSessionId) sessionId = nextSessionId;
+    return response;
+  };
+  return {
+    fetch: trackedFetch,
+    async terminate() {
+      if (config.transport !== "http" || !sessionId) return;
+      await baseFetch(config.url, {
+        method: "DELETE",
+        headers: {
+          ...config.headers,
+          "Mcp-Session-Id": sessionId,
+        },
+        signal: AbortSignal.timeout(Math.min(config.timeoutMs, 2_000)),
+      }).catch(() => undefined);
+    },
+  };
+}
+
+function buildTransportConfig(config: McpServerConnectionConfig, fetchImpl: typeof fetch) {
   assertRemoteTransport(config.transport);
   const headers =
     config.headers && Object.keys(config.headers).length > 0 ? { ...config.headers } : undefined;
@@ -76,6 +102,7 @@ function buildTransportConfig(config: McpServerConnectionConfig) {
     type: config.transport,
     url: config.url,
     ...(headers ? { headers } : {}),
+    fetch: fetchImpl,
   } as const;
 }
 
@@ -102,10 +129,10 @@ export async function discoverMcpTools(
   config: McpServerConnectionConfig,
   signal?: AbortSignal,
 ): Promise<DiscoveredMcpTool[]> {
-  assertRemoteTransport(config.transport);
   const boundedSignal = combineSignal(config.timeoutMs, signal);
+  const session = createSessionTrackingFetch(config);
   const client = await createMCPClient({
-    transport: buildTransportConfig(config),
+    transport: buildTransportConfig(config, session.fetch),
     name: DEFAULT_CLIENT_NAME,
     version: DEFAULT_CLIENT_VERSION,
     signal: boundedSignal,
@@ -119,6 +146,7 @@ export async function discoverMcpTools(
       inputSchema: normalizeInputSchema(tool.inputSchema),
     }));
   } finally {
+    await session.terminate();
     await client.close().catch(() => undefined);
   }
 }
@@ -135,7 +163,7 @@ export async function loadMcpToolEntries(
   options: LoadMcpToolEntriesOptions = {},
 ): Promise<LoadedMcpTools> {
   const basePermission = options.basePermission ?? PERMISSIONS.AGENT_CHAT;
-  const openedClients: MCPClient[] = [];
+  const openedClients: Array<{ client: MCPClient; terminate: () => Promise<void> }> = [];
   const entries: AgentToolEntry[] = [];
   const seenNames = new Set<string>();
 
@@ -149,16 +177,17 @@ export async function loadMcpToolEntries(
   await Promise.all(
     eligible.map(async (server) => {
       let client: MCPClient | undefined;
+      let terminate: (() => Promise<void>) | undefined;
       try {
-        assertRemoteTransport(server.transport);
         const approvedByName = new Map(
           server.toolPolicy.filter((item) => item.enabled).map((item) => [item.name, item]),
         );
-        if (approvedByName.size === 0) return;
 
         const boundedSignal = combineSignal(server.timeoutMs, options.signal);
+        const session = createSessionTrackingFetch(server);
+        terminate = () => session.terminate();
         client = await createMCPClient({
-          transport: buildTransportConfig(server),
+          transport: buildTransportConfig(server, session.fetch),
           name: DEFAULT_CLIENT_NAME,
           version: DEFAULT_CLIENT_VERSION,
           signal: boundedSignal,
@@ -170,11 +199,12 @@ export async function loadMcpToolEntries(
 
         const serverTools = await client.tools({ signal: boundedSignal });
         if (serverTools.length === 0) {
+          await terminate();
           await client.close().catch(() => undefined);
           return;
         }
 
-        openedClients.push(client);
+        openedClients.push({ client, terminate });
         const [primaryPermission, ...extraPermissions] =
           server.requiredPermissions.length > 0 ? server.requiredPermissions : [basePermission];
         const additionalPermissions =
@@ -253,7 +283,6 @@ export async function loadMcpToolEntries(
                     sessionId: runtimeAuth.sessionId,
                     impersonatedBy: runtimeAuth.impersonatedBy,
                     ip: runtimeAuth.ip,
-                    interruptId: ctx?.toolCallId ?? `mcp:${server.slug}:${nativeName}`,
                     action: auditAction,
                     statusCode,
                     durationMs: Date.now() - start,
@@ -300,6 +329,9 @@ export async function loadMcpToolEntries(
           });
         }
       } catch (error) {
+        if (terminate) {
+          await terminate();
+        }
         if (client) {
           await client.close().catch(() => undefined);
         }
@@ -314,7 +346,12 @@ export async function loadMcpToolEntries(
     async close() {
       if (closed) return;
       closed = true;
-      await Promise.allSettled(openedClients.map((client) => client.close()));
+      await Promise.allSettled(
+        openedClients.map(async ({ client, terminate }) => {
+          await terminate();
+          await client.close();
+        }),
+      );
     },
   };
 }

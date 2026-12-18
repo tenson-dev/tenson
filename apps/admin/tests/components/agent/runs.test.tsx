@@ -237,4 +237,26 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(within(dialog).queryByRole("link", { name: labels.viewAuditLog })).toBeNull();
     expect(within(dialog).queryByRole("link", { name: labels.openPhoenixTrace })).toBeNull();
   });
+
+  it("opens the Run detail Sheet when clicking a non-interactive table row cell", async () => {
+    server.use(
+      api.get("/api/agents/runs", ({ response }) =>
+        response(200).json({
+          items: [SAMPLE_RUN_ITEM],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        }),
+      ),
+      api.get("/api/agents/runs/{runId}", ({ response }) => response(200).json(SAMPLE_RUN_DETAIL)),
+    );
+
+    render(<ConsoleHarness />);
+
+    const actorCell = await screen.findByText("Alice Chen");
+    fireEvent.click(actorCell);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
+  });
 });

@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { describe, expect, it, vi } from "vitest";
 
 import {
   assertSafeNetworkUrl,
+  createSafeNetworkFetch,
   isBlockedIpAddress,
   isHostAllowlisted,
   isValidAllowedHostEntry,
+  resolveSafeNetworkTarget,
 } from "../../src/lib/ssrf";
 
 describe("generalized SSRF guard with allowedHosts", () => {
@@ -98,5 +103,62 @@ describe("generalized SSRF guard with allowedHosts", () => {
       blockedUrlErrorKey: "errors.mcpUrlBlocked",
     });
     expect(allowed.hostname).toBe("public.example.test");
+  });
+
+  it("pins initialTarget without double DNS lookup and rejects HTTP 3xx redirects without forwarding headers", async () => {
+    const receivedAuthHeaders: Array<string | undefined> = [];
+    const server = createServer((req, res) => {
+      receivedAuthHeaders.push(
+        typeof req.headers.authorization === "string" ? req.headers.authorization : undefined,
+      );
+      if (req.url === "/redirect") {
+        res.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data" });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+
+    try {
+      const lookup = vi.fn(async () => [{ address: "127.0.0.1" }]);
+      const initialTarget = await resolveSafeNetworkTarget(`http://rebind.test:${port}/ok`, {
+        allowedHosts: [`rebind.test:${port}`],
+        lookup,
+        invalidUrlErrorKey: "errors.mcpUrlInvalid",
+        blockedUrlErrorKey: "errors.mcpUrlBlocked",
+      });
+      expect(lookup).toHaveBeenCalledTimes(1);
+
+      const safeFetch = createSafeNetworkFetch({
+        initialTarget,
+        allowedHosts: [`rebind.test:${port}`],
+        lookup,
+        invalidUrlErrorKey: "errors.mcpUrlInvalid",
+        blockedUrlErrorKey: "errors.mcpUrlBlocked",
+      });
+
+      // Consumes initialTarget on first request without a second DNS lookup.
+      const okRes = await safeFetch(`http://rebind.test:${port}/ok`, {
+        headers: { Authorization: "Bearer test-secret" },
+      });
+      expect(okRes.status).toBe(200);
+      expect(await okRes.json()).toEqual({ ok: true });
+      expect(lookup).toHaveBeenCalledTimes(1);
+
+      // Rejects redirect without following it.
+      await expect(
+        safeFetch(`http://rebind.test:${port}/redirect`, {
+          headers: { Authorization: "Bearer test-secret" },
+        }),
+      ).rejects.toMatchObject({ status: 400, messageKey: "errors.mcpUrlBlocked" });
+      expect(receivedAuthHeaders).toEqual(["Bearer test-secret", "Bearer test-secret"]);
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((e) => (e ? reject(e) : resolve())),
+      );
+    }
   });
 });

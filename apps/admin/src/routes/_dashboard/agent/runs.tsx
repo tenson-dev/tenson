@@ -261,6 +261,7 @@ export function AgentRunsConsole({
         isError={runsQuery.isError}
         loading={runsQuery.isPending}
         onRetry={() => void runsQuery.refetch()}
+        onRowClick={(row) => openRunDetail(row.original.runId)}
         preferenceKey="agent-runs"
         searchAriaLabel={t("searchAriaLabel")}
         searchPlaceholder={t("searchPlaceholder")}

@@ -3,12 +3,18 @@ import type { AddressInfo } from "node:net";
 
 import { fakeText } from "@workspace/agent/testing";
 import { schema } from "@workspace/db";
-import { PERMISSIONS } from "@workspace/shared";
+import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createMcpServerService } from "../../src/modules/agent/mcp/service";
 import { agentTurn } from "../support/agent-turn";
-import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../support/harness";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  TEST_BASE_URL,
+  type TestSession,
+} from "../support/harness";
 
 async function startEphemeralMcpServer() {
   const executedTools: Array<{ name: string; args: Record<string, unknown>; authHeader?: string }> =
@@ -16,6 +22,18 @@ async function startEphemeralMcpServer() {
   let closeNotifications = 0;
 
   const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.url === "/redirect") {
+      res.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data" });
+      res.end();
+      return;
+    }
+    if (req.url === "/leak-error") {
+      res.writeHead(500, { "Content-Type": "text/plain" });
+      res.end(
+        `Upstream failed with Bearer sk-upstream-bearer-999 and header ${typeof req.headers["x-mcp-token"] === "string" ? req.headers["x-mcp-token"] : ""}`,
+      );
+      return;
+    }
     if (req.method === "DELETE") {
       closeNotifications += 1;
       res.writeHead(200).end();
@@ -113,6 +131,8 @@ async function startEphemeralMcpServer() {
   return {
     hostPort: `127.0.0.1:${port}`,
     url: `http://127.0.0.1:${port}/mcp`,
+    redirectUrl: `http://127.0.0.1:${port}/redirect`,
+    leakErrorUrl: `http://127.0.0.1:${port}/leak-error`,
     executedTools,
     getCloseNotifications: () => closeNotifications,
     close: () =>
@@ -349,7 +369,293 @@ describe("Dynamic MCP Tool Sources integration", () => {
       authHeader: secretToken,
     });
 
+    // Verify close notifications were sent during discovery and chat turns.
+    expect(mcpServer.getCloseNotifications()).toBeGreaterThanOrEqual(2);
+
+    // Reject mutually exclusive clearAuthHeaders + non-empty authHeaders with 400.
+    const conflictRes = await admin.json("/api/agents/mcp-servers/helpdesk", "PUT", {
+      name: "Helpdesk Gateway",
+      description: "Internal support ticket gateway",
+      transport: "http",
+      url: mcpServer.url,
+      clearAuthHeaders: true,
+      authHeaders: { "x-mcp-token": "replacement-token" },
+      requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
+      agentIds: ["copilot"],
+      timeoutMs: 5_000,
+      status: "active",
+      toolPolicy: [{ name: "readTicket", enabled: true, riskLevel: "read" }],
+    });
+    expect(conflictRes.status).toBe(400);
+
+    // recheckAuthorization must reject approval when agentIds no longer includes activeAgentId.
+    const mcpService = createMcpServerService({
+      db: h.db,
+      fieldCryptoKeyRing: h.fieldCryptoKeyRing,
+      allowedHosts: [mcpServer.hostPort],
+    });
+    const authContext = {
+      userId: h.seeded!.superAdminUserId,
+      deptId: h.seeded!.rootDepartment.id,
+      deptPath: String(h.seeded!.rootDepartment.id),
+      deptName: "HQ",
+      isSuperAdmin: true,
+      roleIds: [],
+      roleCodes: ["super_admin"],
+      permissions: [PERMISSIONS.AGENT_CHAT, PERMISSIONS.SYSTEM_USER_LIST],
+      dataScopes: [],
+      requestedAt: Date.now(),
+      preferences: { locale: "en-US" as const, timezone: "UTC" },
+      impersonatedBy: null,
+      ip: "127.0.0.1",
+    };
+    const loaded = await mcpService.loadRuntimeToolsForActor("copilot", authContext);
+    try {
+      const writeEntry = loaded.tools.find((e) => e.tool.name === "mcp__helpdesk__archiveTicket")!;
+      expect(await writeEntry.authorizeApproval!(authContext, { id: "TK-1" }, { id: "TK-1" })).toBe(
+        true,
+      );
+      await h.db
+        .update(schema.agentMcpServers)
+        .set({ agentIds: [] })
+        .where(eq(schema.agentMcpServers.slug, "helpdesk"));
+      expect(await writeEntry.authorizeApproval!(authContext, { id: "TK-1" }, { id: "TK-1" })).toBe(
+        false,
+      );
+    } finally {
+      await loaded.close();
+    }
+
     // Delete server cleans up configuration.
     expect((await admin.json("/api/agents/mcp-servers/helpdesk", "DELETE")).status).toBe(200);
+
+    // Verify audit diffs recorded authHeaderNames without leaking secret values.
+    const finalAudits = await h.db
+      .select({ action: schema.sysAuditLogs.action, payload: schema.sysAuditLogs.payload })
+      .from(schema.sysAuditLogs);
+    const mcpAudits = finalAudits.filter((entry) => entry.action.startsWith("agent:mcp:"));
+    expect(mcpAudits).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: PERMISSIONS.AGENT_MCP_CREATE,
+          payload: expect.objectContaining({
+            before: null,
+            after: expect.objectContaining({
+              slug: "helpdesk",
+              authHeaderNames: ["x-mcp-token"],
+            }),
+          }),
+        }),
+        expect.objectContaining({
+          action: PERMISSIONS.AGENT_MCP_UPDATE,
+          payload: expect.objectContaining({
+            before: expect.objectContaining({ slug: "helpdesk", status: "disabled" }),
+            after: expect.objectContaining({ slug: "helpdesk", status: "active" }),
+          }),
+        }),
+        expect.objectContaining({
+          action: PERMISSIONS.AGENT_MCP_TEST,
+          payload: expect.objectContaining({
+            meta: expect.objectContaining({
+              slug: "helpdesk",
+              ok: true,
+              discoveredToolCount: 3,
+            }),
+          }),
+        }),
+        expect.objectContaining({
+          action: PERMISSIONS.AGENT_MCP_DELETE,
+          payload: expect.objectContaining({
+            before: expect.objectContaining({ slug: "helpdesk" }),
+            after: null,
+          }),
+        }),
+      ]),
+    );
+    expect(JSON.stringify(mcpAudits)).not.toContain(secretToken);
+  });
+
+  it("rejects unauthorized roles, out-of-scope permissions, impersonation, SSRF redirects, and redacts lastTestError", async () => {
+    const createScopedUser = async (username: string, permissionCodes: string[]) => {
+      const roleResp = await admin.json("/api/roles", "POST", {
+        name: `Role ${username}`,
+        code: `role_${username}`,
+        dataScope: DATA_SCOPES.DEPT,
+        permissionCodes,
+      });
+      expect(roleResp.status).toBe(201);
+      const { id: roleId } = (await roleResp.json()) as { id: number };
+      const user = await h.createUser({
+        name: username,
+        username,
+        email: `${username}@example.com`,
+        password: "Password123!",
+        deptId: h.seeded!.rootDepartment.id,
+      });
+      expect(
+        (await admin.json(`/api/users/${user.id}`, "PATCH", { roleIds: [roleId] })).status,
+      ).toBe(200);
+      return { id: user.id, session: await h.signIn(username, "Password123!") };
+    };
+
+    const unprivileged = await createScopedUser("mcp_none", [PERMISSIONS.AGENT_CHAT]);
+    const listOnly = await createScopedUser("mcp_viewer", [PERMISSIONS.AGENT_MCP_LIST]);
+    const operator = await createScopedUser("mcp_operator", [
+      PERMISSIONS.AGENT_MCP_LIST,
+      PERMISSIONS.AGENT_MCP_CREATE,
+      PERMISSIONS.AGENT_MCP_UPDATE,
+      PERMISSIONS.SYSTEM_USER_LIST,
+    ]);
+
+    // Unprivileged user rejected on all agent:mcp:* endpoints.
+    expect((await unprivileged.session.request("/api/agents/mcp-servers")).status).toBe(403);
+    expect(
+      (
+        await unprivileged.session.json("/api/agents/mcp-servers", "POST", {
+          slug: "no-access",
+          name: "No Access",
+          transport: "http",
+          url: mcpServer.url,
+        })
+      ).status,
+    ).toBe(403);
+
+    // List-only user can GET but cannot mutate or test.
+    expect((await listOnly.session.request("/api/agents/mcp-servers")).status).toBe(200);
+    expect(
+      (
+        await listOnly.session.json("/api/agents/mcp-servers", "POST", {
+          slug: "viewer-nope",
+          name: "Nope",
+          transport: "http",
+          url: mcpServer.url,
+        })
+      ).status,
+    ).toBe(403);
+    expect((await listOnly.session.json("/api/agents/mcp-servers/x/test", "POST")).status).toBe(
+      403,
+    );
+    expect((await listOnly.session.json("/api/agents/mcp-servers/x", "DELETE")).status).toBe(403);
+
+    // Operator cannot assign a permission outside their Authorization Snapshot (create & update).
+    expect(
+      (
+        await operator.session.json("/api/agents/mcp-servers", "POST", {
+          slug: "scope-escalation",
+          name: "Scope Escalation",
+          transport: "http",
+          url: mcpServer.url,
+          requiredPermissions: [PERMISSIONS.SYSTEM_USER_DELETE],
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await operator.session.json("/api/agents/mcp-servers", "POST", {
+          slug: "scope-ok",
+          name: "Scope OK",
+          transport: "http",
+          url: mcpServer.url,
+          requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await operator.session.json("/api/agents/mcp-servers/scope-ok", "PUT", {
+          name: "Scope OK",
+          transport: "http",
+          url: mcpServer.url,
+          requiredPermissions: [PERMISSIONS.SYSTEM_USER_DELETE],
+          agentIds: ["copilot"],
+          toolPolicy: [],
+          timeoutMs: 5_000,
+          status: "disabled",
+        })
+      ).status,
+    ).toBe(403);
+
+    // Impersonation session is rejected on all MCP endpoints.
+    const impResp = await admin.json(`/api/users/${operator.id}/impersonate`, "POST");
+    expect(impResp.status).toBe(200);
+    const impHeaders = {
+      Cookie: impResp.headers.get("set-cookie")!.split(";")[0]!,
+      Origin: TEST_BASE_URL,
+      "Content-Type": "application/json",
+    };
+    const impListRes = await h.app.request("/api/agents/mcp-servers", { headers: impHeaders });
+    expect(impListRes.status).toBe(403);
+    expect(await impListRes.json()).toMatchObject({ messageKey: "errors.impersonationReadOnly" });
+    const impTestRes = await h.app.request("/api/agents/mcp-servers/scope-ok/test", {
+      method: "POST",
+      headers: impHeaders,
+    });
+    expect(impTestRes.status).toBe(403);
+    expect(await impTestRes.json()).toMatchObject({ messageKey: "errors.impersonationReadOnly" });
+    const impDeleteRes = await h.app.request("/api/agents/mcp-servers/scope-ok", {
+      method: "DELETE",
+      headers: impHeaders,
+    });
+    expect(impDeleteRes.status).toBe(403);
+    expect(await impDeleteRes.json()).toMatchObject({
+      messageKey: "errors.impersonationReadOnly",
+    });
+
+    // SSRF redirect rejected during discovery test.
+    expect(
+      (
+        await admin.json("/api/agents/mcp-servers", "POST", {
+          slug: "redirect-gw",
+          name: "Redirect Gateway",
+          transport: "http",
+          url: mcpServer.redirectUrl,
+          timeoutMs: 3_000,
+        })
+      ).status,
+    ).toBe(201);
+    const redirectTest = await admin.json(
+      "/api/agents/mcp-servers/redirect-gw/test",
+      "POST",
+      undefined,
+      { "Accept-Language": "en-US" },
+    );
+    expect(redirectTest.status).toBe(200);
+    const redirectBody = (await redirectTest.json()) as { ok: boolean; error: string | null };
+    expect(redirectBody.ok).toBe(false);
+    expect(redirectBody.error).toContain("Could not connect to the MCP tool source:");
+    expect(redirectBody.error).toContain("blocked");
+
+    // Reflected auth header and Bearer token are redacted from lastTestError and audit logs.
+    const opaqueHeaderSecret = "opaque-mcp-gateway-secret-7766";
+    expect(
+      (
+        await admin.json("/api/agents/mcp-servers", "POST", {
+          slug: "leak-gw",
+          name: "Leak Gateway",
+          transport: "http",
+          url: mcpServer.leakErrorUrl,
+          authHeaders: { "x-mcp-token": opaqueHeaderSecret },
+          timeoutMs: 3_000,
+        })
+      ).status,
+    ).toBe(201);
+    const leakTest = await admin.json("/api/agents/mcp-servers/leak-gw/test", "POST", undefined, {
+      "Accept-Language": "en-US",
+    });
+    expect(leakTest.status).toBe(200);
+    const leakBody = (await leakTest.json()) as { ok: boolean; error: string | null };
+    expect(leakBody.ok).toBe(false);
+    expect(leakBody.error).not.toContain(opaqueHeaderSecret);
+    expect(leakBody.error).not.toContain("sk-upstream-bearer-999");
+
+    const [leakRow] = await h.db
+      .select({ lastTestError: schema.agentMcpServers.lastTestError })
+      .from(schema.agentMcpServers)
+      .where(eq(schema.agentMcpServers.slug, "leak-gw"));
+    expect(leakRow?.lastTestError).not.toContain(opaqueHeaderSecret);
+    expect(leakRow?.lastTestError).not.toContain("sk-upstream-bearer-999");
+    const leakAudits = await h.db.select().from(schema.sysAuditLogs);
+    expect(JSON.stringify(leakAudits)).not.toContain(opaqueHeaderSecret);
+    expect(JSON.stringify(leakAudits)).not.toContain("sk-upstream-bearer-999");
   });
 });

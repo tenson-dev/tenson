@@ -1,3 +1,4 @@
+import { ERROR_CODES } from "@workspace/shared";
 import {
   type PublicSettings,
   publicSettingsSchema,
@@ -71,3 +72,14 @@ export function createSettingsReader(values: ConfigValues) {
 }
 
 export type SettingsReader = ReturnType<typeof createSettingsReader>;
+
+export async function resolveStrictSetting<Definition extends SettingDefinition>(
+  settings: SettingsReader,
+  definition: Definition,
+): Promise<ValueFor<Definition>> {
+  const resolved = await settings.resolve(definition);
+  if (resolved.source === "invalid") {
+    throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.unavailable");
+  }
+  return resolved.value;
+}

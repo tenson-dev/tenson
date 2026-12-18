@@ -1,20 +1,16 @@
 import { type Database, type DatabaseTransaction, schema } from "@workspace/db";
-import { ERROR_CODES, FILE_STATUSES } from "@workspace/shared";
+import { FILE_STATUSES } from "@workspace/shared";
 import { storageMaxBytesSetting } from "@workspace/shared/settings";
 import { notInArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import type { SettingsReader } from "../settings/reader";
+import { resolveStrictSetting, type SettingsReader } from "../settings/reader";
 
 const files = schema.sysFiles;
 const NON_OCCUPIED_STATUSES = [FILE_STATUSES.PENDING, FILE_STATUSES.CLEANED] as const;
 
-export async function resolveStorageMaxBytes(settings: SettingsReader): Promise<number> {
-  const resolved = await settings.resolve(storageMaxBytesSetting);
-  if (resolved.source === "invalid") {
-    throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.unavailable");
-  }
-  return resolved.value;
+export function resolveStorageMaxBytes(settings: SettingsReader): Promise<number> {
+  return resolveStrictSetting(settings, storageMaxBytesSetting);
 }
 
 async function queryOccupiedStorageBytes(db: Database | DatabaseTransaction): Promise<bigint> {
@@ -29,11 +25,10 @@ async function queryOccupiedStorageBytes(db: Database | DatabaseTransaction): Pr
 
 export async function assertStorageHasCapacity(
   db: Database | DatabaseTransaction,
-  settings: SettingsReader | undefined,
+  settings: SettingsReader,
   additionalBytes: number,
   options?: { readonly lock?: boolean },
 ): Promise<void> {
-  if (!settings) return;
   const maxBytes = await resolveStorageMaxBytes(settings);
   if (maxBytes <= 0) return;
   if (options?.lock) {

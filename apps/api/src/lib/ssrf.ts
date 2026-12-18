@@ -1,5 +1,8 @@
 import { lookup as dnsLookup } from "node:dns/promises";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
+import { Readable } from "node:stream";
 
 import { DomainError, type ErrorMessageKey } from "./errors";
 
@@ -242,4 +245,147 @@ export async function assertSafeNetworkUrl(
 ): Promise<URL> {
   const target = await resolveSafeNetworkTarget(rawUrl, options);
   return target.url;
+}
+
+export interface SafeNetworkFetchOptions extends SsrfValidationOptions {
+  /**
+   * Optional pre-validated target consumed once for the matching initial request URL,
+   * avoiding a second DNS lookup between URL validation and the initial socket dial.
+   */
+  readonly initialTarget?: ValidatedNetworkTarget;
+}
+
+async function toRequestBuffer(body: RequestInit["body"]): Promise<Buffer | undefined> {
+  if (body === undefined || body === null) return undefined;
+  if (typeof body === "string") return Buffer.from(body, "utf8");
+  if (body instanceof ArrayBuffer) return Buffer.from(body);
+  if (ArrayBuffer.isView(body)) {
+    return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  }
+  return Buffer.from(await new Response(body).arrayBuffer());
+}
+
+/**
+ * Returns a `fetch`-compatible function that pins each socket dial to its SSRF-validated IP
+ * address (preventing DNS rebinding / TOCTOU races while preserving `Host` and TLS SNI) and
+ * rejects HTTP 3xx redirects so credentials are never forwarded or redirected to unsafe targets.
+ */
+export function createSafeNetworkFetch(options: SafeNetworkFetchOptions = {}): typeof fetch {
+  let pendingInitial = options.initialTarget;
+  const blockedKey = options.blockedUrlErrorKey ?? "errors.forbidden";
+
+  return async (input, init) => {
+    let rawUrl: string;
+    let method: string;
+    let headers: Headers;
+    let signal: AbortSignal | undefined;
+    let body: Buffer | undefined;
+
+    if (input instanceof Request) {
+      rawUrl = input.url;
+      method = (init?.method ?? input.method).toUpperCase();
+      headers = new Headers(input.headers);
+      if (init?.headers) {
+        new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+      }
+      signal = init?.signal ?? input.signal;
+      if (init?.body !== undefined) {
+        body = await toRequestBuffer(init.body);
+      } else if (method !== "GET" && method !== "HEAD" && input.body !== null) {
+        body = Buffer.from(await input.arrayBuffer());
+      }
+    } else {
+      rawUrl = input instanceof URL ? input.toString() : input;
+      method = (init?.method ?? "GET").toUpperCase();
+      headers = new Headers(init?.headers);
+      signal = init?.signal ?? undefined;
+      if (method !== "GET" && method !== "HEAD") {
+        body = await toRequestBuffer(init?.body);
+      }
+    }
+
+    const parsedRequestUrl = URL.parse(rawUrl.trim());
+    let target: ValidatedNetworkTarget;
+    if (pendingInitial && parsedRequestUrl && parsedRequestUrl.href === pendingInitial.url.href) {
+      target = pendingInitial;
+      pendingInitial = undefined;
+    } else {
+      target = await resolveSafeNetworkTarget(rawUrl, options);
+    }
+
+    if (body !== undefined && !headers.has("content-length")) {
+      headers.set("content-length", String(body.byteLength));
+    }
+
+    const isHttps = target.url.protocol === "https:";
+    const requestFn = isHttps ? httpsRequest : httpRequest;
+    const nodeHeaders: Record<string, string> = {};
+    headers.forEach((value, key) => {
+      nodeHeaders[key] = value;
+    });
+
+    return new Promise<Response>((resolve, reject) => {
+      const req = requestFn(
+        target.url,
+        {
+          method,
+          headers: nodeHeaders,
+          signal,
+          lookup: (_hostname, lookupOpts, callback) => {
+            if (typeof lookupOpts === "object" && lookupOpts?.all) {
+              callback(null, [{ address: target.address, family: target.family }]);
+              return;
+            }
+            callback(null, target.address, target.family);
+          },
+        },
+        (res) => {
+          const status = res.statusCode ?? 0;
+          if (status >= 300 && status < 400) {
+            res.resume();
+            res.destroy();
+            reject(DomainError.badRequest(blockedKey));
+            return;
+          }
+
+          const responseHeaders = new Headers();
+          for (const [key, value] of Object.entries(res.headers)) {
+            if (value === undefined) continue;
+            if (Array.isArray(value)) {
+              for (const entry of value) responseHeaders.append(key, entry);
+            } else {
+              responseHeaders.set(key, value);
+            }
+          }
+
+          if (method === "HEAD" || status === 204 || status === 205 || status === 304) {
+            res.resume();
+            resolve(
+              new Response(null, {
+                status,
+                statusText: res.statusMessage,
+                headers: responseHeaders,
+              }),
+            );
+            return;
+          }
+
+          resolve(
+            new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>, {
+              status,
+              statusText: res.statusMessage,
+              headers: responseHeaders,
+            }),
+          );
+        },
+      );
+
+      req.on("error", reject);
+      if (body !== undefined) {
+        req.end(body);
+      } else {
+        req.end();
+      }
+    });
+  };
 }
