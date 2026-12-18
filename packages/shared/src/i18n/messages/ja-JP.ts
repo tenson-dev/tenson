@@ -46,11 +46,6 @@ export default {
     [PERMISSIONS.SYSTEM_FILE_UPLOAD]: "管理対象ファイルをアップロード",
     [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]: "管理対象ファイルをダウンロード",
     [PERMISSIONS.SYSTEM_FILE_DELETE]: "単独でアップロードしたファイルを削除",
-    [PERMISSIONS.SYSTEM_AGENT_MANAGE_SKILLS]: "アシスタントの業務手順を管理",
-    [PERMISSIONS.SYSTEM_METERING_LIST]: "上限と使用量",
-    [PERMISSIONS.SYSTEM_METERING_CREATE]: "上限を追加",
-    [PERMISSIONS.SYSTEM_METERING_UPDATE]: "上限を編集",
-    [PERMISSIONS.SYSTEM_METERING_DELETE]: "上限を削除",
     [PERMISSIONS.SYSTEM_WEBHOOK_LIST]: "Webhook 購読",
     [PERMISSIONS.SYSTEM_WEBHOOK_CREATE]: "Webhook を追加",
     [PERMISSIONS.SYSTEM_WEBHOOK_UPDATE]: "Webhook の編集とシークレット更新",
@@ -61,6 +56,20 @@ export default {
     [PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE]: "添付ファイルのサンプルレコードを削除",
     [PERMISSIONS.AGENT]: "AI エージェント",
     [PERMISSIONS.AGENT_CHAT]: "エージェントワークスペース",
+    [PERMISSIONS.AGENT_SKILL_LIST]: "エージェントスキル",
+    [PERMISSIONS.AGENT_SKILL_CREATE]: "スキルを追加",
+    [PERMISSIONS.AGENT_SKILL_UPDATE]: "スキルを編集",
+    [PERMISSIONS.AGENT_SKILL_DELETE]: "スキルを削除",
+    [PERMISSIONS.AGENT_MCP_LIST]: "MCP ツールソース",
+    [PERMISSIONS.AGENT_MCP_CREATE]: "MCP ツールソースを追加",
+    [PERMISSIONS.AGENT_MCP_UPDATE]: "MCP ツールソースを編集",
+    [PERMISSIONS.AGENT_MCP_DELETE]: "MCP ツールソースを削除",
+    [PERMISSIONS.AGENT_MCP_TEST]: "MCP ツールソースをテスト",
+    [PERMISSIONS.AGENT_RUN_LIST]: "実行と承認",
+    [PERMISSIONS.AGENT_METERING_LIST]: "AI 上限と使用量",
+    [PERMISSIONS.AGENT_METERING_CREATE]: "AI 上限を追加",
+    [PERMISSIONS.AGENT_METERING_UPDATE]: "AI 上限を編集",
+    [PERMISSIONS.AGENT_METERING_DELETE]: "AI 上限を削除",
     [PERMISSIONS.LOG]: "ログ管理",
     [PERMISSIONS.LOG_AUDIT_LIST]: "監査ログ",
     [PERMISSIONS.LOG_AUDIT_EXPORT]: "監査ログをエクスポート",
@@ -90,8 +99,6 @@ export default {
     "system:notice:": "お知らせ",
     "example:attachment:": "添付ファイルのサンプル",
     "system:file:": "ファイルストレージ",
-    "system:agent:": "アシスタント",
-    "system:metering:": "上限管理",
     "system:webhook:": "Webhook",
     "agent:": "AI エージェント",
     "system:export:": "エクスポート",
@@ -140,6 +147,7 @@ export default {
       branding: "ブランド外観",
       security: "セキュリティ",
       retention: "データ保持",
+      limits: "エクスポート・容量上限",
     },
     fields: {
       logoUrl: {
@@ -179,6 +187,16 @@ export default {
         label: "エクスポートファイルの保持日数",
         description:
           "非同期エクスポートファイルをオブジェクトストレージに保存する日数です。1～365 の整数を入力してください。",
+      },
+      exportMaxRows: {
+        label: "1 回のエクスポート最大行数",
+        description:
+          "1 回の同期・非同期エクスポートで許可される最大行数です。0 を指定すると無制限になります。",
+      },
+      storageMaxBytes: {
+        label: "管理対象ファイルストレージ上限（バイト）",
+        description:
+          "管理対象ファイル全体で占有できる最大容量（バイト）です。0 を指定すると無制限になります。",
       },
       auditRetentionDays: {
         label: "監査ログの保持日数",

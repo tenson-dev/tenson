@@ -1,4 +1,14 @@
-export { agentSkills, agentThreads, agentRuns, agentMessages, agentInterrupts } from "./agent";
+export {
+  agentInterrupts,
+  agentMcpServers,
+  agentMessages,
+  agentRuns,
+  agentSkills,
+  agentThreads,
+  type AgentMcpServerRow,
+  type McpToolPolicyEntry,
+  type NewAgentMcpServerRow,
+} from "./agent";
 export { sysAttachments } from "./attachments";
 export {
   sysAuditLogs,

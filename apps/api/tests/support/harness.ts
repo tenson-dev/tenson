@@ -156,7 +156,7 @@ export function createTestSession(
 
 export interface ApiTestHarnessOptions extends Pick<
   AppDeps,
-  "excel" | "permissionCodes" | "identityProviders" | "agent"
+  "excel" | "permissionCodes" | "identityProviders" | "agent" | "meteringEnabled"
 > {
   /** Whether to clone/apply DB migrations. Defaults to true. */
   migrate?: boolean;
@@ -387,6 +387,7 @@ export async function createApiTestHarness(
       authSecret,
       identityProviders: options.identityProviders,
       agent: options.agent,
+      meteringEnabled: options.meteringEnabled,
       appUrl: TEST_BASE_URL,
       mail,
       trustedOrigins,

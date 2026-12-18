@@ -23,12 +23,17 @@ describe("modular permission registry", () => {
     expect(coreCodes.has(PERMISSIONS.SYSTEM_USER_LIST)).toBe(true);
     expect(coreCodes.has(PERMISSIONS.AGENT)).toBe(true);
     expect(coreCodes.has(PERMISSIONS.AGENT_CHAT)).toBe(true);
+    expect(coreCodes.has(PERMISSIONS.AGENT_SKILL_LIST)).toBe(true);
+    expect(coreCodes.has(PERMISSIONS.AGENT_SKILL_CREATE)).toBe(true);
+    expect(coreCodes.has(PERMISSIONS.AGENT_SKILL_UPDATE)).toBe(true);
+    expect(coreCodes.has(PERMISSIONS.AGENT_SKILL_DELETE)).toBe(true);
     expect(coreCodes.has(EXAMPLE_PERMISSIONS.EXAMPLE_ATTACHMENT_READ as never)).toBe(false);
 
     const coreAuditValues = AUDIT_ACTION_MODULES.map((entry) => entry.value);
     expect(coreAuditValues).toContain("system:user:");
     expect(coreAuditValues).toContain("agent:");
-    expect(coreAuditValues).toContain("system:agent:");
+    expect(coreAuditValues).not.toContain("system:agent:");
+    expect(coreAuditValues).not.toContain("system:metering:");
     expect(coreAuditValues).toContain("monitor:queue:");
     expect(coreAuditValues).not.toContain("example:attachment:");
   });

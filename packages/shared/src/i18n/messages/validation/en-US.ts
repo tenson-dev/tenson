@@ -1,5 +1,7 @@
 export default {
   exportRetentionDaysRange: "Export file retention must be a whole number from 1 to 365 days.",
+  exportMaxRowsRange: "Maximum rows per export must be a whole number of 0 or greater.",
+  storageMaxBytesRange: "Managed file storage limit must be a whole number of 0 or greater.",
   logRetentionDaysRange: "Log retention must be a whole number from 0 to 3650 days.",
   logColdArchivePrefixFormat:
     "Archive prefix may contain only letters, digits, /, _, and - without leading slashes or '..'.",
@@ -25,6 +27,17 @@ export default {
     "Use * for global quotas, a positive integer for a Department, or the specific User or Agent ID.",
   feedbackTarget: "Choose a reply to rate.",
   reservedSkillSlug: "This identifier is reserved for a built-in skill.",
+  skillSlugRequired: "Enter a skill identifier.",
+  skillSlugMax: "The skill identifier must contain at most 64 characters.",
+  skillSlugFormat:
+    "Use lowercase letters, numbers, and hyphens only, starting and ending with a letter or number.",
+  skillNameRequired: "Enter a skill name.",
+  skillNameMax: "The skill name must contain at most 128 characters.",
+  skillDescriptionRequired: "Enter a skill description.",
+  skillDescriptionMax: "The skill description must contain at most 1,024 characters.",
+  skillContentRequired: "Enter the skill procedure content.",
+  skillContentMax: "The skill procedure content must contain at most 32,768 characters.",
+  mcpUrlInvalid: "Enter a valid HTTP or HTTPS URL without embedded credentials.",
   updateRequired: "Provide at least one field to update.",
   noticeUpdateRequired: "Provide at least one field to update.",
   passwordRequired: "Enter a password.",

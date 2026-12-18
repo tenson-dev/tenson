@@ -1,8 +1,11 @@
 import type { PermissionCode } from "@workspace/shared";
+import { sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
+  check,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -115,3 +118,56 @@ export const agentInterrupts = pgTable(
     index("agent_interrupts_run_idx").on(t.runId, t.requestedAt),
   ],
 );
+
+export interface McpToolPolicyEntry {
+  name: string;
+  enabled: boolean;
+  riskLevel: "read" | "write";
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+  discoveredAt?: string;
+}
+
+export const agentMcpServers = pgTable(
+  "agent_mcp_servers",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description"),
+    transport: text("transport", { enum: ["http", "sse"] }).notNull(),
+    url: text("url").notNull(),
+    authHeadersEncrypted: text("auth_headers_encrypted"),
+    authHeaderNames: text("auth_header_names")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    requiredPermissions: text("required_permissions")
+      .array()
+      .$type<PermissionCode[]>()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    agentIds: text("agent_ids")
+      .array()
+      .notNull()
+      .default(sql`ARRAY['copilot']::text[]`),
+    toolPolicy: jsonb("tool_policy").$type<McpToolPolicyEntry[]>().notNull().default([]),
+    timeoutMs: integer("timeout_ms").notNull().default(10_000),
+    status: text("status", { enum: ["active", "disabled"] })
+      .notNull()
+      .default("disabled"),
+    lastTestedAt: timestamp("last_tested_at", { withTimezone: true }),
+    lastTestError: text("last_test_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("agent_mcp_servers_status_idx").on(t.status),
+    check("agent_mcp_servers_transport_check", sql`${t.transport} IN ('http', 'sse')`),
+    check("agent_mcp_servers_status_check", sql`${t.status} IN ('active', 'disabled')`),
+    check("agent_mcp_servers_timeout_ms_check", sql`${t.timeoutMs} BETWEEN 1000 AND 30000`),
+  ],
+);
+
+export type AgentMcpServerRow = typeof agentMcpServers.$inferSelect;
+export type NewAgentMcpServerRow = typeof agentMcpServers.$inferInsert;

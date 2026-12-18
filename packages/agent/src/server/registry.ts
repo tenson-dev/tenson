@@ -32,7 +32,7 @@ export type AgentAuthContext = AuthzSnapshot & {
   recordCommitted?: (toolCallId: string, diff: AuditLogPayload) => void;
 };
 
-interface Policy {
+export interface AgentToolPolicy {
   permission: PermissionCode;
   riskLevel: "read" | "write" | "destructive";
   auditAction?: string;
@@ -44,13 +44,15 @@ interface Policy {
   additionalPermissions?: readonly PermissionCode[];
   cache?: boolean;
 }
+
+export type AgentToolEntry = AgentToolPolicy & { tool: AnyTool };
 export function defineAgentTool<
   const Name extends string,
   Input extends SchemaInput,
   Output extends SchemaInput | undefined = undefined,
   Metadata extends SchemaInput | undefined = undefined,
 >(
-  options: Policy & {
+  options: AgentToolPolicy & {
     name: Name;
     description: string;
     lazy?: boolean;
@@ -94,7 +96,7 @@ export function defineAgentTool<
 
 export interface AgentProfile {
   id: string;
-  tools: readonly (Policy & { tool: AnyTool })[];
+  tools: readonly AgentToolEntry[];
   systemPrompts?: string[];
   forms?: readonly AgentForm[];
   stopAfterWrite?: boolean;

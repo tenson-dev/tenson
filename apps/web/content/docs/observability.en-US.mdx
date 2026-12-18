@@ -31,6 +31,7 @@ With `AI_ENABLED` on, a dedicated BullMQ worker in the API process scores Permis
 
 - Run `docker compose --profile ai-obs up -d phoenix`, set `PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006` and restart the API. Local Compose binds only to `127.0.0.1:6006` and sets `PHOENIX_ENABLE_AUTH=false` so no key is needed locally. Phoenix uses the `phoenix` schema on the existing PostgreSQL instance. In production, enable the same profile and use `http://phoenix:6006` internally without publishing the port. Authentication remains enabled by default, so sign in as the built-in user `admin@localhost`, generate a key and set `PHOENIX_API_KEY`.
 - For Langfuse, set `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` together. Both destinations receive agent spans, Skill attribution and scores, not full conversations. Users can rate assistant replies in their own conversations and add issue tags and a short comment.
+- Administrators holding `agent:run:list` can inspect **Agent Runs** and human-in-the-loop approval argument diffs within **Data Scope** at `/agent/runs`, copy `traceId`, jump to Phoenix when configured, or open correlated **Audit Logs** (`/logs/audit?actorType=agent&interruptId=...`) without ever exposing raw conversation transcripts.
 - Without a destination, scores and redacted feedback go to structured logs only. Existing API tracing and metrics remain independent.
 
 ## Prometheus and OTLP metrics

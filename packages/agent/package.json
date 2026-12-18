@@ -74,6 +74,7 @@
     "@tanstack/ai": "catalog:",
     "@tanstack/ai-client": "catalog:",
     "@tanstack/ai-compaction": "catalog:",
+    "@tanstack/ai-mcp": "catalog:",
     "@tanstack/ai-memory": "catalog:",
     "@tanstack/ai-openai": "catalog:",
     "@tanstack/ai-persistence": "catalog:",
@@ -101,15 +102,11 @@
   },
   "peerDependencies": {
     "@tanstack/ai-code-mode": "^1.2.3",
-    "@tanstack/ai-mcp": "^1.5.0",
     "@tanstack/react-ai-devtools": "^1.0.2",
     "react": "^19"
   },
   "peerDependenciesMeta": {
     "@tanstack/ai-code-mode": {
-      "optional": true
-    },
-    "@tanstack/ai-mcp": {
       "optional": true
     },
     "@tanstack/react-ai-devtools": {

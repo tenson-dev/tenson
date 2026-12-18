@@ -36,7 +36,8 @@ export function QuotaDialog({
 }) {
   const t = useTranslations("metering");
   const common = useTranslations("system.common");
-  const { names, target, scopeOptions, metricOptions, periodLabel } = useQuotaLabels();
+  const { names, target, scopeOptions, metricOptions, periodOptions, periodLabel } =
+    useQuotaLabels();
   const actor = useAuthz();
   const all =
     actor?.isSuperAdmin || actor?.dataScopes.some((rule) => rule.dataScope === DATA_SCOPES.ALL);
@@ -50,7 +51,7 @@ export function QuotaDialog({
   const defaults: z.input<typeof validation> = {
     scopeType: editing?.scopeType ?? available[0]!.value,
     scopeId: editing?.scopeId ?? null,
-    metricCode: editing?.metricCode ?? "api.requests",
+    metricCode: editing?.metricCode ?? "ai.requests",
     period: editing?.period ?? "minute",
     limit: editing?.limit ?? null,
   };
@@ -89,33 +90,29 @@ export function QuotaDialog({
   return (
     <form.AppForm>
       <form.Dialog
-        open
+        description={
+          editing
+            ? [target(editing), names[editing.metricCode], periodLabel(editing.period)].join(" · ")
+            : undefined
+        }
         onOpenChange={(open) => {
           if (!open) onClose();
         }}
-        title={editing ? t("edit") : t("add")}
-        description={
-          editing
-            ? [
-                target(editing),
-                names[editing.metricCode],
-                periodLabel(editing.metricCode, editing.period),
-              ].join(" · ")
-            : undefined
-        }
+        open
         submitLabel={common("save")}
         submitPendingLabel={common("submitting")}
+        title={editing ? t("edit") : t("add")}
       >
         {!editing && (
           <>
             <form.AppField
-              name="scopeType"
               listeners={{
                 onChange: ({ value }) =>
                   form.setFieldValue("scopeId", value === "agent" ? "" : null),
               }}
+              name="scopeType"
             >
-              {(field) => <field.Segmented fullWidth label={t("scope")} items={available} />}
+              {(field) => <field.Segmented fullWidth items={available} label={t("scope")} />}
             </form.AppField>
             <form.Subscribe selector={(state) => state.values.scopeType}>
               {(scope) =>
@@ -123,13 +120,11 @@ export function QuotaDialog({
                   <form.AppField name="scopeId">
                     {(field) =>
                       scope === "agent" ? (
-                        <field.Text required label={t("agentId")} maxLength={128} />
+                        <field.Text label={t("agentId")} maxLength={128} required />
                       ) : (
                         <field.AsyncCombobox
-                          key={scope}
-                          required
                           immediate
-                          placeholder={t("search")}
+                          key={scope}
                           label={t("target")}
                           loadOptions={async (keyword, { signal }) => {
                             const { data, error, response } = await apiFetchClient.GET(
@@ -139,6 +134,8 @@ export function QuotaDialog({
                             if (error) throw ApiHttpError.fromPayload(response, error);
                             return data.map(({ id, name }) => ({ value: id, label: name }));
                           }}
+                          placeholder={t("search")}
+                          required
                         />
                       )
                     }
@@ -146,39 +143,12 @@ export function QuotaDialog({
                 )
               }
             </form.Subscribe>
-            <form.AppField
-              name="metricCode"
-              listeners={{
-                onChange: ({ value }) => {
-                  if (
-                    value === "storage.bytes" ||
-                    value === "export.rows" ||
-                    form.getFieldValue("period") === "monthCost"
-                  )
-                    form.setFieldValue("period", "month");
-                },
-              }}
-            >
-              {(field) => <field.Select label={t("metric")} items={metricOptions} />}
+            <form.AppField name="metricCode">
+              {(field) => <field.Segmented fullWidth items={metricOptions} label={t("metric")} />}
             </form.AppField>
-            <form.Subscribe selector={(state) => state.values.metricCode}>
-              {(metric) => (
-                <form.AppField name="period">
-                  {(field) => (
-                    <field.Select
-                      label={t("period")}
-                      items={periods
-                        .filter(
-                          (value) =>
-                            value !== "monthCost" ||
-                            ["ai.requests", "ai.tokens", "eval.judge"].includes(metric),
-                        )
-                        .map((value) => ({ value, label: periodLabel(metric, value) }))}
-                    />
-                  )}
-                </form.AppField>
-              )}
-            </form.Subscribe>
+            <form.AppField name="period">
+              {(field) => <field.Select items={periodOptions} label={t("period")} />}
+            </form.AppField>
           </>
         )}
         <form.Subscribe selector={(state) => state.values.period}>
@@ -186,12 +156,12 @@ export function QuotaDialog({
             <form.AppField name="limit">
               {(field) => (
                 <field.Number
-                  label={t(period === "monthCost" ? "money" : "limit")}
-                  required
-                  min={1}
-                  max={Number.MAX_SAFE_INTEGER}
-                  step={1}
                   format={INTEGER_NUMBER_FORMAT}
+                  label={t(period === "monthCost" ? "money" : "limit")}
+                  max={Number.MAX_SAFE_INTEGER}
+                  min={1}
+                  required
+                  step={1}
                 />
               )}
             </form.AppField>

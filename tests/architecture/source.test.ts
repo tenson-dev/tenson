@@ -118,11 +118,20 @@ describe("Standard library and test utilities", () => {
 });
 
 describe("Workspace source boundaries", () => {
-  it("allows Agent activities in API jobs but not in the browser", () => {
-    const code = 'import { summarize } from "@workspace/agent/activities"';
-    expect(checkSource("apps/api/src/job.ts", code)).toEqual([]);
-    expect(checkSource("apps/admin/src/page.tsx", code)).toEqual([
+  it("allows Agent activities and MCP in API but not in the browser", () => {
+    const activities = 'import { summarize } from "@workspace/agent/activities"';
+    expect(checkSource("apps/api/src/job.ts", activities)).toEqual([]);
+    expect(checkSource("apps/admin/src/page.tsx", activities)).toEqual([
       expect.stringContaining("client 和 ui"),
+    ]);
+
+    const mcp = 'import { discoverMcpTools } from "@workspace/agent/mcp"';
+    expect(checkSource("apps/api/src/mcp.ts", mcp)).toEqual([]);
+    expect(checkSource("apps/admin/src/page.tsx", mcp)).toEqual([
+      expect.stringContaining("client 和 ui"),
+    ]);
+    expect(checkSource("apps/admin/src/page.tsx", 'import "@tanstack/ai-mcp"')).toEqual([
+      expect.stringContaining("packages/agent"),
     ]);
   });
 

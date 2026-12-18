@@ -70,7 +70,7 @@ const presignUploadRoute = createRoute({
   },
   responses: {
     201: jsonResponse("Presigned upload metadata", presignUploadResponseSchema),
-    ...errorResponses(400, 401, 403),
+    ...errorResponses(400, 401, 403, 503),
   },
 });
 
@@ -84,7 +84,7 @@ const confirmUploadRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Confirmed file metadata", fileItemSchema),
-    ...errorResponses(400, 401, 402, 403, 404, 409, 429, 503),
+    ...errorResponses(400, 401, 403, 404, 409, 503),
   },
 });
 

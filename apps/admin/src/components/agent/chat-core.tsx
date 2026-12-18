@@ -25,6 +25,7 @@ import { $api } from "../../lib/api";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
+import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
 export type AgentThread = ApiComponents["schemas"]["AgentThread"];
@@ -73,8 +74,21 @@ function ReasoningPart({ text }: { text: string }) {
 }
 
 function bindChat(router: RegisteredRouter) {
+  const options = copilotClient(router);
+  const staticToolComponents = {
+    exportBannedUsers: ({ part }: { part: { resultMetadata?: unknown } }) => {
+      const card = exportCardSchema.safeParse(part.resultMetadata);
+      return card.success ? <ExportCard {...card.data} /> : null;
+    },
+    updateUserStatus: UserStatusResult,
+    openUsers: ({ part }: { part: { input?: unknown; arguments: string } }) => (
+      <UserPreview value={part.input ?? parsePartialJSON(part.arguments)} />
+    ),
+  };
+  const staticInterruptTools = { updateUserStatus: UserStatusApproval };
+
   return createChatHook({
-    options: copilotClient(router),
+    options,
     components: {
       layout: ({ Messages, Interrupts }) => (
         <>
@@ -109,6 +123,7 @@ function bindChat(router: RegisteredRouter) {
                 const result = toolResults.get(part.id);
                 return Boolean(result && result.state !== "streaming");
               }
+              return isMcpToolName((part as { name: string }).name);
             }
             return false;
           });
@@ -147,18 +162,23 @@ function bindChat(router: RegisteredRouter) {
     },
     interruptsComponents: {
       generic: { userStatusScope: UserStatusScope },
-      tools: { updateUserStatus: UserStatusApproval },
+      tools: new Proxy(staticInterruptTools, {
+        get(target, prop, receiver) {
+          if (typeof prop === "string" && !Object.hasOwn(target, prop) && isMcpToolName(prop)) {
+            return GenericMcpApproval;
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      }),
     },
-    toolsComponents: {
-      exportBannedUsers: ({ part }) => {
-        const card = exportCardSchema.safeParse(part.resultMetadata);
-        return card.success ? <ExportCard {...card.data} /> : null;
+    toolsComponents: new Proxy(staticToolComponents, {
+      get(target, prop, receiver) {
+        if (typeof prop === "string" && !Object.hasOwn(target, prop) && isMcpToolName(prop)) {
+          return GenericMcpToolTrace;
+        }
+        return Reflect.get(target, prop, receiver);
       },
-      updateUserStatus: UserStatusResult,
-      openUsers: ({ part }) => (
-        <UserPreview value={part.input ?? parsePartialJSON(part.arguments)} />
-      ),
-    },
+    }),
   });
 }
 

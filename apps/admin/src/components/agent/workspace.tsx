@@ -178,7 +178,7 @@ function ThreadSidebarContent({
                       render={
                         <Button
                           aria-label={t("threadActions", { title: label })}
-                          className="mr-1 shrink-0 opacity-75 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                          className="me-1 shrink-0 opacity-75 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
                           disabled={busy}
                           size="icon-sm"
                           type="button"

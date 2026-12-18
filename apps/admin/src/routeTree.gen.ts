@@ -22,6 +22,10 @@ import { Route as DashboardAccountRouteImport } from './routes/_dashboard/accoun
 import { Route as DashboardAgentRouteRouteImport } from './routes/_dashboard/agent/route'
 import { Route as DashboardComponentsRouteImport } from './routes/_dashboard/components'
 import { Route as DashboardAgentChatRouteImport } from './routes/_dashboard/agent/chat'
+import { Route as DashboardAgentMcpRouteImport } from './routes/_dashboard/agent/mcp'
+import { Route as DashboardAgentMeteringRouteImport } from './routes/_dashboard/agent/metering'
+import { Route as DashboardAgentRunsRouteImport } from './routes/_dashboard/agent/runs'
+import { Route as DashboardAgentSkillsRouteImport } from './routes/_dashboard/agent/skills'
 import { Route as DashboardExamplesAttachmentsRouteImport } from './routes/_dashboard/examples/attachments'
 import { Route as DashboardLogsAuditRouteImport } from './routes/_dashboard/logs/audit'
 import { Route as DashboardLogsLoginRouteImport } from './routes/_dashboard/logs/login'
@@ -34,7 +38,6 @@ import { Route as DashboardSystemConfigsRouteImport } from './routes/_dashboard/
 import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashboard/system/departments'
 import { Route as DashboardSystemDictionariesRouteImport } from './routes/_dashboard/system/dictionaries'
 import { Route as DashboardSystemFilesRouteImport } from './routes/_dashboard/system/files'
-import { Route as DashboardSystemMeteringRouteImport } from './routes/_dashboard/system/metering'
 import { Route as DashboardSystemNoticesRouteImport } from './routes/_dashboard/system/notices'
 import { Route as DashboardSystemRolesRouteImport } from './routes/_dashboard/system/roles'
 import { Route as DashboardSystemSettingsRouteImport } from './routes/_dashboard/system/settings'
@@ -104,6 +107,26 @@ const DashboardAgentChatRoute = DashboardAgentChatRouteImport.update({
   path: '/chat',
   getParentRoute: () => DashboardAgentRouteRoute,
 } as any)
+const DashboardAgentMcpRoute = DashboardAgentMcpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => DashboardAgentRouteRoute,
+} as any)
+const DashboardAgentMeteringRoute = DashboardAgentMeteringRouteImport.update({
+  id: '/metering',
+  path: '/metering',
+  getParentRoute: () => DashboardAgentRouteRoute,
+} as any)
+const DashboardAgentRunsRoute = DashboardAgentRunsRouteImport.update({
+  id: '/runs',
+  path: '/runs',
+  getParentRoute: () => DashboardAgentRouteRoute,
+} as any)
+const DashboardAgentSkillsRoute = DashboardAgentSkillsRouteImport.update({
+  id: '/skills',
+  path: '/skills',
+  getParentRoute: () => DashboardAgentRouteRoute,
+} as any)
 const DashboardExamplesAttachmentsRoute =
   DashboardExamplesAttachmentsRouteImport.update({
     id: '/examples/attachments',
@@ -167,11 +190,6 @@ const DashboardSystemFilesRoute = DashboardSystemFilesRouteImport.update({
   path: '/system/files',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
-const DashboardSystemMeteringRoute = DashboardSystemMeteringRouteImport.update({
-  id: '/system/metering',
-  path: '/system/metering',
-  getParentRoute: () => DashboardRouteRoute,
-} as any)
 const DashboardSystemNoticesRoute = DashboardSystemNoticesRouteImport.update({
   id: '/system/notices',
   path: '/system/notices',
@@ -210,6 +228,10 @@ export interface FileRoutesByFullPath {
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
   '/agent/chat': typeof DashboardAgentChatRoute
+  '/agent/mcp': typeof DashboardAgentMcpRoute
+  '/agent/metering': typeof DashboardAgentMeteringRoute
+  '/agent/runs': typeof DashboardAgentRunsRoute
+  '/agent/skills': typeof DashboardAgentSkillsRoute
   '/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
@@ -222,7 +244,6 @@ export interface FileRoutesByFullPath {
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/system/files': typeof DashboardSystemFilesRoute
-  '/system/metering': typeof DashboardSystemMeteringRoute
   '/system/notices': typeof DashboardSystemNoticesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/settings': typeof DashboardSystemSettingsRoute
@@ -241,6 +262,10 @@ export interface FileRoutesByTo {
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
   '/agent/chat': typeof DashboardAgentChatRoute
+  '/agent/mcp': typeof DashboardAgentMcpRoute
+  '/agent/metering': typeof DashboardAgentMeteringRoute
+  '/agent/runs': typeof DashboardAgentRunsRoute
+  '/agent/skills': typeof DashboardAgentSkillsRoute
   '/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
@@ -253,7 +278,6 @@ export interface FileRoutesByTo {
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/system/files': typeof DashboardSystemFilesRoute
-  '/system/metering': typeof DashboardSystemMeteringRoute
   '/system/notices': typeof DashboardSystemNoticesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/settings': typeof DashboardSystemSettingsRoute
@@ -275,6 +299,10 @@ export interface FileRoutesById {
   '/_dashboard/components': typeof DashboardComponentsRoute
   '/_dashboard/': typeof DashboardIndexRoute
   '/_dashboard/agent/chat': typeof DashboardAgentChatRoute
+  '/_dashboard/agent/mcp': typeof DashboardAgentMcpRoute
+  '/_dashboard/agent/metering': typeof DashboardAgentMeteringRoute
+  '/_dashboard/agent/runs': typeof DashboardAgentRunsRoute
+  '/_dashboard/agent/skills': typeof DashboardAgentSkillsRoute
   '/_dashboard/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/_dashboard/logs/audit': typeof DashboardLogsAuditRoute
   '/_dashboard/logs/login': typeof DashboardLogsLoginRoute
@@ -287,7 +315,6 @@ export interface FileRoutesById {
   '/_dashboard/system/departments': typeof DashboardSystemDepartmentsRoute
   '/_dashboard/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/_dashboard/system/files': typeof DashboardSystemFilesRoute
-  '/_dashboard/system/metering': typeof DashboardSystemMeteringRoute
   '/_dashboard/system/notices': typeof DashboardSystemNoticesRoute
   '/_dashboard/system/roles': typeof DashboardSystemRolesRoute
   '/_dashboard/system/settings': typeof DashboardSystemSettingsRoute
@@ -308,6 +335,10 @@ export interface FileRouteTypes {
     | '/account'
     | '/components'
     | '/agent/chat'
+    | '/agent/mcp'
+    | '/agent/metering'
+    | '/agent/runs'
+    | '/agent/skills'
     | '/examples/attachments'
     | '/logs/audit'
     | '/logs/login'
@@ -320,7 +351,6 @@ export interface FileRouteTypes {
     | '/system/departments'
     | '/system/dictionaries'
     | '/system/files'
-    | '/system/metering'
     | '/system/notices'
     | '/system/roles'
     | '/system/settings'
@@ -339,6 +369,10 @@ export interface FileRouteTypes {
     | '/account'
     | '/components'
     | '/agent/chat'
+    | '/agent/mcp'
+    | '/agent/metering'
+    | '/agent/runs'
+    | '/agent/skills'
     | '/examples/attachments'
     | '/logs/audit'
     | '/logs/login'
@@ -351,7 +385,6 @@ export interface FileRouteTypes {
     | '/system/departments'
     | '/system/dictionaries'
     | '/system/files'
-    | '/system/metering'
     | '/system/notices'
     | '/system/roles'
     | '/system/settings'
@@ -372,6 +405,10 @@ export interface FileRouteTypes {
     | '/_dashboard/components'
     | '/_dashboard/'
     | '/_dashboard/agent/chat'
+    | '/_dashboard/agent/mcp'
+    | '/_dashboard/agent/metering'
+    | '/_dashboard/agent/runs'
+    | '/_dashboard/agent/skills'
     | '/_dashboard/examples/attachments'
     | '/_dashboard/logs/audit'
     | '/_dashboard/logs/login'
@@ -384,7 +421,6 @@ export interface FileRouteTypes {
     | '/_dashboard/system/departments'
     | '/_dashboard/system/dictionaries'
     | '/_dashboard/system/files'
-    | '/_dashboard/system/metering'
     | '/_dashboard/system/notices'
     | '/_dashboard/system/roles'
     | '/_dashboard/system/settings'
@@ -490,6 +526,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAgentChatRouteImport
       parentRoute: typeof DashboardAgentRouteRoute
     }
+    '/_dashboard/agent/mcp': {
+      id: '/_dashboard/agent/mcp'
+      path: '/mcp'
+      fullPath: '/agent/mcp'
+      preLoaderRoute: typeof DashboardAgentMcpRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
+    }
+    '/_dashboard/agent/metering': {
+      id: '/_dashboard/agent/metering'
+      path: '/metering'
+      fullPath: '/agent/metering'
+      preLoaderRoute: typeof DashboardAgentMeteringRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
+    }
+    '/_dashboard/agent/runs': {
+      id: '/_dashboard/agent/runs'
+      path: '/runs'
+      fullPath: '/agent/runs'
+      preLoaderRoute: typeof DashboardAgentRunsRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
+    }
+    '/_dashboard/agent/skills': {
+      id: '/_dashboard/agent/skills'
+      path: '/skills'
+      fullPath: '/agent/skills'
+      preLoaderRoute: typeof DashboardAgentSkillsRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
+    }
     '/_dashboard/examples/attachments': {
       id: '/_dashboard/examples/attachments'
       path: '/examples/attachments'
@@ -574,13 +638,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSystemFilesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/_dashboard/system/metering': {
-      id: '/_dashboard/system/metering'
-      path: '/system/metering'
-      fullPath: '/system/metering'
-      preLoaderRoute: typeof DashboardSystemMeteringRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
     '/_dashboard/system/notices': {
       id: '/_dashboard/system/notices'
       path: '/system/notices'
@@ -641,10 +698,18 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
 
 interface DashboardAgentRouteRouteChildren {
   DashboardAgentChatRoute: typeof DashboardAgentChatRoute
+  DashboardAgentMcpRoute: typeof DashboardAgentMcpRoute
+  DashboardAgentMeteringRoute: typeof DashboardAgentMeteringRoute
+  DashboardAgentRunsRoute: typeof DashboardAgentRunsRoute
+  DashboardAgentSkillsRoute: typeof DashboardAgentSkillsRoute
 }
 
 const DashboardAgentRouteRouteChildren: DashboardAgentRouteRouteChildren = {
   DashboardAgentChatRoute: DashboardAgentChatRoute,
+  DashboardAgentMcpRoute: DashboardAgentMcpRoute,
+  DashboardAgentMeteringRoute: DashboardAgentMeteringRoute,
+  DashboardAgentRunsRoute: DashboardAgentRunsRoute,
+  DashboardAgentSkillsRoute: DashboardAgentSkillsRoute,
 }
 
 const DashboardAgentRouteRouteWithChildren =
@@ -668,7 +733,6 @@ interface DashboardRouteRouteChildren {
   DashboardSystemDepartmentsRoute: typeof DashboardSystemDepartmentsRoute
   DashboardSystemDictionariesRoute: typeof DashboardSystemDictionariesRoute
   DashboardSystemFilesRoute: typeof DashboardSystemFilesRoute
-  DashboardSystemMeteringRoute: typeof DashboardSystemMeteringRoute
   DashboardSystemNoticesRoute: typeof DashboardSystemNoticesRoute
   DashboardSystemRolesRoute: typeof DashboardSystemRolesRoute
   DashboardSystemSettingsRoute: typeof DashboardSystemSettingsRoute
@@ -694,7 +758,6 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSystemDepartmentsRoute: DashboardSystemDepartmentsRoute,
   DashboardSystemDictionariesRoute: DashboardSystemDictionariesRoute,
   DashboardSystemFilesRoute: DashboardSystemFilesRoute,
-  DashboardSystemMeteringRoute: DashboardSystemMeteringRoute,
   DashboardSystemNoticesRoute: DashboardSystemNoticesRoute,
   DashboardSystemRolesRoute: DashboardSystemRolesRoute,
   DashboardSystemSettingsRoute: DashboardSystemSettingsRoute,
@@ -713,3 +776,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

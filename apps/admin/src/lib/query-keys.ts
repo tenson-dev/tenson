@@ -39,6 +39,9 @@ export const DICT_LOOKUP_QUERY_KEY = [
  */
 export const INVALIDATE_SCOPES = {
   agentThreads: [["get", "/api/agents/{agentId}/threads"]],
+  agentSkills: [["get", "/api/agents/skills"]],
+  agentMcpServers: [["get", "/api/agents/mcp-servers"]],
+  agentRuns: [["get", "/api/agents/runs"]],
   memories: [["get", "/api/agents/memories"]],
   apiKeys: [
     ["get", "/api/me/api-keys"],

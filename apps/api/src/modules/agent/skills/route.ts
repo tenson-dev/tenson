@@ -25,17 +25,30 @@ const tags = ["Agents"];
 const errors = errorResponses(400, 401, 403, 404, 409, 429);
 const slug = z
   .string()
-  .max(64)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  .min(1, validationMessage("validation.skillSlugRequired"))
+  .max(64, validationMessage("validation.skillSlugMax"))
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, validationMessage("validation.skillSlugFormat"))
   .refine(
     (value) => value !== departmentAuditSkill,
     validationMessage("validation.reservedSkillSlug"),
   );
 const params = z.object({ slug });
 const definition = z.strictObject({
-  name: z.string().trim().min(1).max(128),
-  description: z.string().trim().min(1).max(1024),
-  contentMd: z.string().trim().min(1).max(32_768),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.skillNameRequired"))
+    .max(128, validationMessage("validation.skillNameMax")),
+  description: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.skillDescriptionRequired"))
+    .max(1024, validationMessage("validation.skillDescriptionMax")),
+  contentMd: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.skillContentRequired"))
+    .max(32_768, validationMessage("validation.skillContentMax")),
   requiredPermissions: z.array(z.enum(ALL_PERMISSION_CODES)).max(ALL_PERMISSION_CODES.length),
   agentIds: z.array(z.literal(agentId)).length(1),
   status: z.enum(["active", "disabled"]),
@@ -98,10 +111,24 @@ function dto(row: typeof table.$inferSelect) {
 export function createSkillRoute(runtime: ApiRuntime, options: { skills?: SkillMode }) {
   const router = createOpenAPIApp();
   const { db } = runtime;
-  const manage = { permission: PERMISSIONS.SYSTEM_AGENT_MANAGE_SKILLS, blockImpersonation: true };
-  const write = runtime.protect({
-    ...manage,
-    audit: { action: manage.permission, omitRequestBody: true },
+  const listPolicy = runtime.protect({
+    permission: PERMISSIONS.AGENT_SKILL_LIST,
+    blockImpersonation: true,
+  });
+  const createPolicy = runtime.protect({
+    permission: PERMISSIONS.AGENT_SKILL_CREATE,
+    blockImpersonation: true,
+    audit: { action: PERMISSIONS.AGENT_SKILL_CREATE, omitRequestBody: true },
+  });
+  const updatePolicy = runtime.protect({
+    permission: PERMISSIONS.AGENT_SKILL_UPDATE,
+    blockImpersonation: true,
+    audit: { action: PERMISSIONS.AGENT_SKILL_UPDATE, omitRequestBody: true },
+  });
+  const deletePolicy = runtime.protect({
+    permission: PERMISSIONS.AGENT_SKILL_DELETE,
+    blockImpersonation: true,
+    audit: { action: PERMISSIONS.AGENT_SKILL_DELETE, omitRequestBody: true },
   });
   router.openapi({ ...catalog, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const source = createSkillSource(
@@ -112,7 +139,7 @@ export function createSkillRoute(runtime: ApiRuntime, options: { skills?: SkillM
     );
     return c.json(await source.list(), 200);
   });
-  router.openapi({ ...list, middleware: runtime.protect(manage) }, async (c) => {
+  router.openapi({ ...list, middleware: listPolicy }, async (c) => {
     const rows = await db
       .select()
       .from(table)
@@ -120,20 +147,26 @@ export function createSkillRoute(runtime: ApiRuntime, options: { skills?: SkillM
       .orderBy(table.slug);
     return c.json(rows.map(dto), 200);
   });
-  router.openapi({ ...create, middleware: write }, async (c) => {
+  router.openapi({ ...create, middleware: createPolicy }, async (c) => {
     const body = c.req.valid("json");
-    assertPermissionsWithinActorScope(requireAuthzContext(c), body.requiredPermissions);
-    const [row] = await db.insert(table).values(body).onConflictDoNothing().returning();
+    const requiredPermissions = [...new Set(body.requiredPermissions)];
+    assertPermissionsWithinActorScope(requireAuthzContext(c), requiredPermissions);
+    const [row] = await db
+      .insert(table)
+      .values({ ...body, requiredPermissions })
+      .onConflictDoNothing()
+      .returning();
     if (!row) throw DomainError.conflict("errors.conflict");
     return c.json(dto(row), 201);
   });
-  router.openapi({ ...update, middleware: write }, async (c) => {
+  router.openapi({ ...update, middleware: updatePolicy }, async (c) => {
     const actor = requireAuthzContext(c);
     const body = c.req.valid("json");
-    assertPermissionsWithinActorScope(actor, body.requiredPermissions);
+    const requiredPermissions = [...new Set(body.requiredPermissions)];
+    assertPermissionsWithinActorScope(actor, requiredPermissions);
     const [row] = await db
       .update(table)
-      .set({ ...body, updatedAt: new Date() })
+      .set({ ...body, requiredPermissions, updatedAt: new Date() })
       .where(
         and(eq(table.slug, c.req.valid("param").slug), skillPermissionFilter(actor.permissions)),
       )
@@ -141,7 +174,7 @@ export function createSkillRoute(runtime: ApiRuntime, options: { skills?: SkillM
     if (!row) throw DomainError.notFound("errors.notFound");
     return c.json(dto(row), 200);
   });
-  router.openapi({ ...remove, middleware: write }, async (c) => {
+  router.openapi({ ...remove, middleware: deletePolicy }, async (c) => {
     const [row] = await db
       .delete(table)
       .where(

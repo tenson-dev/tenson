@@ -75,6 +75,7 @@ export {
   type RunDatabaseMigrationsOptions,
   type RunDatabaseMigrationsResult,
 } from "./migrate";
+export type { AgentMcpServerRow, McpToolPolicyEntry, NewAgentMcpServerRow } from "./schema/agent";
 export type { AuditLogPayload } from "./schema/audit-logs";
 export * as schema from "./schema/index";
 export {

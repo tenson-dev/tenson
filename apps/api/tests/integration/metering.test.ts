@@ -1,3 +1,4 @@
+import { fakeText } from "@workspace/agent/testing";
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, type DataScope, PERMISSIONS } from "@workspace/shared";
 import { eq } from "drizzle-orm";
@@ -15,93 +16,118 @@ const usage = "/api/metering/usage";
 const signal = new AbortController().signal;
 
 beforeAll(async () => {
-  h = await createApiTestHarness({ seed: true });
+  h = await createApiTestHarness({ seed: true, agent: { adapter: fakeText() } });
   await h.startWorkers(parseWorkerEnv({ DATABASE_URL: h.databaseUrl, REDIS_URL: h.redisUri }));
 });
 afterAll(async () => {
   await h?.dispose();
 });
 
-it.each([
-  ["zh-CN", "月度费用", "正整数"],
-  ["en-US", "monthly cost", "positive integer"],
-  ["ja-JP", "月額費用", "正の整数"],
-])(
-  "explains invalid cost metrics and Department IDs separately in %s",
-  async (locale, cost, scope) => {
+it("unmounts /api/metering/* when AI is disabled", async ({ onTestFinished }) => {
+  const disabled = await createApiTestHarness({ seed: true });
+  onTestFinished(() => disabled.dispose());
+  const operator = await disabled.signIn("admin", "Admin123!");
+  expect((await operator.request(path)).status).toBe(404);
+  expect((await operator.request(usage)).status).toBe(404);
+});
+
+it.each(["api.requests", "export.rows", "storage.bytes"] as const)(
+  "rejects retired non-AI metric %s in quota and usage validation",
+  async (retiredMetric) => {
     const operator = await h.signIn("admin", "Admin123!");
-    const response = await operator.json(
-      path,
-      "POST",
-      {
-        scopeType: "dept",
-        scopeId: "*",
-        metricCode: "api.requests",
-        period: "monthCost",
-        limit: 1,
-      },
-      { "Accept-Language": locale },
-    );
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({
-      details: expect.arrayContaining([
-        expect.objectContaining({ path: ["metricCode"], message: expect.stringContaining(cost) }),
-        expect.objectContaining({ path: ["scopeId"], message: expect.stringContaining(scope) }),
-      ]),
+    const createRes = await operator.json(path, "POST", {
+      scopeType: "global",
+      scopeId: "*",
+      metricCode: retiredMetric,
+      period: "month",
+      limit: 100,
     });
+    expect(createRes.status).toBe(400);
+    const usageRes = await operator.request(`${usage}?metricCode=${retiredMetric}`);
+    expect(usageRes.status).toBe(400);
   },
 );
 
-it("shares Bearer quotas across API Keys, leaves Cookie Sessions alone and rolls up only admitted calls", async () => {
+it.each([
+  ["zh-CN", "正整数"],
+  ["en-US", "positive integer"],
+  ["ja-JP", "正の整数"],
+])("explains invalid Department IDs in %s", async (locale, scope) => {
   const operator = await h.signIn("admin", "Admin123!");
-  async function issue(name: string) {
-    const response = await operator.json("/api/me/api-keys", "POST", {
-      name,
-      expiresAt: "2099-01-01T00:00:00.000Z",
-      permissions: [PERMISSIONS.SYSTEM_CONFIG_LIST],
-    });
-    expect(response.status).toBe(201);
-    const key = (await response.json()) as { token: string; id: string };
-    return { id: key.id, headers: { Authorization: `Bearer ${key.token}` } };
-  }
-  const a = await issue("A");
-  const b = await issue("B");
-  expect((await h.app.request(path, { headers: a.headers })).status).toBe(403);
-  await expect.poll(async () => (await h.db.select().from(schema.usageEvents)).length).toBe(1);
+  const response = await operator.json(
+    path,
+    "POST",
+    {
+      scopeType: "dept",
+      scopeId: "*",
+      metricCode: "ai.requests",
+      period: "monthCost",
+      limit: 1,
+    },
+    { "Accept-Language": locale },
+  );
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({
+    details: expect.arrayContaining([
+      expect.objectContaining({ path: ["scopeId"], message: expect.stringContaining(scope) }),
+    ]),
+  });
+});
+
+it("does not meter non-AI Bearer API Key requests while preserving last-used tracking and revocation", async () => {
+  const operator = await h.signIn("admin", "Admin123!");
+  const issued = await operator.json("/api/me/api-keys", "POST", {
+    name: "HotPathKey",
+    expiresAt: "2099-01-01T00:00:00.000Z",
+    permissions: [PERMISSIONS.SYSTEM_CONFIG_LIST],
+  });
+  expect(issued.status).toBe(201);
+  const key = (await issued.json()) as { token: string; id: string };
+  const headers = { Authorization: `Bearer ${key.token}` };
+
+  expect((await h.app.request("/api/configs", { headers })).status).toBe(200);
+  expect((await h.app.request("/api/configs", { headers })).status).toBe(200);
+
+  // Zero metering ledger writes occur for non-AI Bearer requests.
+  expect(await h.db.select().from(schema.usageEvents)).toHaveLength(0);
+
+  // Last-used tracking still updates cleanly.
+  const [stored] = await h.db
+    .select({ lastUsedAt: schema.sysApiKeys.lastUsedAt })
+    .from(schema.sysApiKeys)
+    .where(eq(schema.sysApiKeys.id, key.id));
+  expect(stored?.lastUsedAt).not.toBeNull();
+
+  // Revocation is still enforced immediately.
+  expect((await operator.json(`/api/me/api-keys/${key.id}`, "DELETE")).status).toBe(200);
+  expect((await h.app.request("/api/configs", { headers })).status).toBe(401);
+});
+
+it("manages AI quotas, enforces duplicate conflicts, and rolls up daily AI usage", async () => {
+  const operator = await h.signIn("admin", "Admin123!");
   const quota = {
     scopeType: "user",
     scopeId: h.seeded!.superAdminUserId,
-    metricCode: "api.requests",
+    metricCode: "ai.requests",
     period: "minute",
-    limit: 1,
+    limit: 5,
   };
   const created = await operator.json(path, "POST", quota);
   expect(created.status).toBe(201);
   const { id } = (await created.json()) as { id: number };
   expect((await operator.json(path, "POST", quota)).status).toBe(409);
-  const monthly = await operator.json(path, "POST", {
-    ...quota,
-    scopeType: "dept",
-    scopeId: String(h.seeded!.rootDepartment.id),
-    period: "month",
-    limit: 2,
-  });
-  expect(monthly.status).toBe(201);
-  const request = (key: typeof a) => h.app.request("/api/configs", { headers: key.headers });
-  expect((await request(a)).status).toBe(200);
-  const denied = await request(b);
-  expect(denied.status).toBe(429);
-  expect(Number(denied.headers.get("retry-after"))).toBeGreaterThan(0);
-  expect((await operator.request("/api/configs")).status).toBe(200);
-  expect((await operator.json(`${path}/${id}`, "PATCH", { limit: 3 })).status).toBe(200);
-  expect((await request(b)).status).toBe(200);
-  expect((await request(a)).status).toBe(402);
+  expect((await operator.json(`${path}/${id}`, "PATCH", { limit: 10 })).status).toBe(200);
   expect((await operator.json(`${path}/${id}`, "DELETE")).status).toBe(200);
-  await expect
-    .poll(async () =>
-      (await h.db.select().from(schema.usageEvents)).map((event) => String(event.apiKeyId)).sort(),
-    )
-    .toEqual([a.id, a.id, b.id].sort());
+
+  await h.db.insert(schema.usageEvents).values({
+    idempotencyKey: "ai-req-rollup-1",
+    metricCode: "ai.requests",
+    userId: h.seeded!.superAdminUserId,
+    deptId: h.seeded!.rootDepartment.id,
+    quantity: 3n,
+    costMicroUsd: 0n,
+    occurredAt: new Date(),
+  });
   const [job] = await h.db
     .select()
     .from(schema.sysJobs)

@@ -1,5 +1,7 @@
 export default {
   exportRetentionDaysRange: "エクスポートファイルの保持日数には 1～365 の整数を入力してください。",
+  exportMaxRowsRange: "1 回のエクスポート最大行数には 0 以上の整数を入力してください。",
+  storageMaxBytesRange: "管理対象ファイルストレージ上限には 0 以上の整数を入力してください。",
   logRetentionDaysRange: "ログの保持日数には 0～3650 の整数を入力してください。",
   logColdArchivePrefixFormat:
     "アーカイブプレフィックスには英数字、/、_、- のみ使用でき、先頭スラッシュや「..」は指定できません。",
@@ -25,6 +27,17 @@ export default {
     "全体には *、部門には正の整数、ユーザーまたはエージェントには該当する ID を指定してください。",
   feedbackTarget: "評価する回答を選択してください。",
   reservedSkillSlug: "この識別子は組み込みスキル用に予約されています。",
+  skillSlugRequired: "スキル識別子を入力してください。",
+  skillSlugMax: "スキル識別子は 64 文字以内で入力してください。",
+  skillSlugFormat:
+    "英小文字、数字、ハイフンのみを使用し、先頭と末尾は英小文字または数字にしてください。",
+  skillNameRequired: "スキル名を入力してください。",
+  skillNameMax: "スキル名は 128 文字以内で入力してください。",
+  skillDescriptionRequired: "スキルの概要を入力してください。",
+  skillDescriptionMax: "スキルの概要は 1,024 文字以内で入力してください。",
+  skillContentRequired: "スキルの手順本文を入力してください。",
+  skillContentMax: "スキルの手順本文は 32,768 文字以内で入力してください。",
+  mcpUrlInvalid: "認証情報を含まない有効な HTTP または HTTPS URL を入力してください。",
   updateRequired: "更新する項目を 1 つ以上指定してください。",
   noticeUpdateRequired: "更新する項目を 1 つ以上指定してください。",
   passwordRequired: "パスワードを入力してください。",

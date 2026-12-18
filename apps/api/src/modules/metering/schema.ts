@@ -12,11 +12,6 @@ const fields = { metricCode, scopeType, scopeId: z.string().trim().min(1).max(12
 export const createQuotaSchema = z
   .strictObject(fields)
   .refine(
-    ({ period, metricCode }) =>
-      period !== "monthCost" || ["ai.requests", "ai.tokens", "eval.judge"].includes(metricCode),
-    { path: ["metricCode"], message: validationMessage("validation.quotaCostMetric") },
-  )
-  .refine(
     ({ scopeType, scopeId }) => {
       if (scopeType === "global") return scopeId === "*";
       if (scopeType === "dept")
@@ -43,7 +38,7 @@ export const quotasResponseSchema = z
   })
   .openapi("Quotas");
 export const usageQuerySchema = z.object({
-  metricCode: metricCode.default("api.requests"),
+  metricCode: metricCode.default("ai.requests"),
   days: z.coerce.number().int().min(1).max(366).default(30),
 });
 export const usageResponseSchema = z

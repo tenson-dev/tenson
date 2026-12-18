@@ -1,8 +1,8 @@
 export default {
   exportQuota:
-    "This export exceeds the monthly row limit. Select fewer rows or request a higher limit.",
+    "This export exceeds the single-export row limit configured in System Settings. Narrow your filters and try again.",
   storageQuota:
-    "Not enough storage space. Free up space or request a higher limit, then retry confirmation.",
+    "Managed file storage capacity has been reached. Remove unused files or raise the storage limit in System Settings, then retry.",
   httpError: "{message} (HTTP {status})",
   tryAgain: "{message}. Try again in a moment.",
   downloadStarted: "Downloading “{fileName}”",

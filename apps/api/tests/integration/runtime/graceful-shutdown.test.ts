@@ -364,7 +364,7 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
     }
   }, 60_000);
 
-  it("credits a File cleaned during Scheduled Job drain and closes all runtime Redis connections", async ({
+  it("completes File cleanup during Scheduled Job drain and closes all runtime Redis connections", async ({
     onTestFinished,
   }) => {
     const app = await createApiTestHarness({
@@ -373,14 +373,10 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
     });
     onTestFinished(() => app.dispose());
     const admin = await app.signIn("admin", "Admin123!");
-    const quota = await admin.json("/api/metering/quotas", "POST", {
-      scopeType: "global",
-      scopeId: "*",
-      metricCode: "storage.bytes",
-      period: "month",
-      limit: 5,
+    const limitRes = await admin.json("/api/settings/limits", "PATCH", {
+      "sys.storage.maxBytes": 5,
     });
-    expect(quota.status).toBe(201);
+    expect(limitRes.status).toBe(200);
     const fileId = await uploadAttachment(admin, "12345", "drain.txt", { bizType: "standalone" });
     expect((await admin.json(`/api/files/${fileId}`, "DELETE")).status).toBe(202);
     const [cleanup] = await app.db
@@ -416,16 +412,15 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
       worker.once("closing", () => finish.resolve());
       await runtime.close();
       await expect.poll(clients).toBe(baseline);
-      // A different replica can ingest the final credit after the producer has exited.
-      await app.metering!.startWorker().waitUntilReady();
       await expect
-        .poll(() =>
-          app.db
-            .select()
-            .from(schema.usageEvents)
-            .where(eq(schema.usageEvents.idempotencyKey, `storage:${fileId}:clean`)),
-        )
-        .toMatchObject([{ quantity: -5n }]);
+        .poll(async () => {
+          const [row] = await app.db
+            .select({ status: schema.sysFiles.status })
+            .from(schema.sysFiles)
+            .where(eq(schema.sysFiles.id, fileId));
+          return row?.status;
+        })
+        .toBe("cleaned");
     } finally {
       finish.resolve();
       await runtime.close();

@@ -60,7 +60,7 @@ function show(element: ReactElement) {
   );
 }
 
-it("requires a limit and submits a global request window by default", async () => {
+it("requires a limit and submits an AI request quota by default without non-AI metrics", async () => {
   let body: unknown;
   server.use(
     api.post("/api/metering/quotas", async ({ request, response }) => {
@@ -78,6 +78,15 @@ it("requires a limit and submits a global request window by default", async () =
       .snapshot()
       .some((item) => item.label === "Save"),
   ).toBe(true);
+
+  // Only AI metrics appear — retired non-AI metrics are absent.
+  expect(screen.getByRole("radio", { name: "AI requests" })).toBeDefined();
+  expect(screen.getByRole("radio", { name: "AI tokens" })).toBeDefined();
+  expect(screen.getByRole("radio", { name: "Evaluation tokens" })).toBeDefined();
+  expect(screen.queryByText(/API Key requests/i)).toBeNull();
+  expect(screen.queryByText(/Rows exported/i)).toBeNull();
+  expect(screen.queryByText(/Storage \(bytes\)/i)).toBeNull();
+
   await user.click(save);
   expect(await screen.findByText("Fill in this field.")).toBeDefined();
   expect(calls).toHaveLength(0);
@@ -87,29 +96,28 @@ it("requires a limit and submits a global request window by default", async () =
   expect(body).toEqual({
     scopeType: "global",
     scopeId: "*",
-    metricCode: "api.requests",
+    metricCode: "ai.requests",
     period: "minute",
     limit: 15,
   });
 });
 
-it("defaults a storage quota to capacity rather than counting confirmations", async () => {
+it("supports monthly budget quotas across all AI metrics", async () => {
   const user = userEvent.setup();
   show(<QuotaDialog editing={null} onClose={vi.fn()} />);
-  await user.click(await screen.findByRole("combobox", { name: "Metric" }));
-  await user.click(await screen.findByRole("option", { name: "Storage (bytes)" }));
-  expect(screen.getByRole("combobox", { name: "Period" }).textContent).toContain(
-    "Storage capacity (bytes)",
-  );
+  await user.click(await screen.findByRole("radio", { name: "AI tokens" }));
+  await user.click(screen.getByRole("combobox", { name: "Period" }));
+  await user.click(await screen.findByRole("option", { name: "Monthly budget (micro-USD)" }));
+  expect(screen.getByRole("textbox", { name: "Budget (micro-USD)" })).toBeDefined();
 });
 
-it("changes a Department quota without allowing its target to be reassigned", async () => {
+it("changes a Department AI quota without allowing its target to be reassigned", async () => {
   const editing = {
     id: 12,
     scopeType: "dept",
     scopeId: "1",
     targetName: "Sales",
-    metricCode: "api.requests",
+    metricCode: "ai.requests",
     period: "month",
     limit: 10,
   } as const;
@@ -123,7 +131,7 @@ it("changes a Department quota without allowing its target to be reassigned", as
   const close = vi.fn();
   const user = userEvent.setup();
   show(<QuotaDialog editing={editing} onClose={close} />);
-  expect(await screen.findByText(/Sales · API Key requests · Monthly units/)).toBeDefined();
+  expect(await screen.findByText(/Sales · AI requests · Monthly units/)).toBeDefined();
   expect(screen.queryByRole("combobox")).toBeNull();
   const input = screen.getByRole("textbox", { name: "Limit" });
   await user.clear(input);
@@ -134,13 +142,12 @@ it("changes a Department quota without allowing its target to be reassigned", as
   expect(body).toEqual({ limit: 25 });
 });
 
-it("switches daily Department trends with units and signed storage credits", async () => {
+it("switches 30-day Department trends exclusively across AI metrics", async () => {
   const user = userEvent.setup();
   server.use(
     api.get("/api/metering/usage", ({ request, response }) => {
       const metric = new URL(request.url).searchParams.get("metricCode");
-      const quantity =
-        metric === "storage.bytes" ? "-2048" : metric === "export.rows" ? "15" : "42";
+      const quantity = metric === "ai.tokens" ? "12500" : metric === "eval.judge" ? "300" : "42";
       return response(200).json({
         throughDay: "2026-03-01",
         quantity,
@@ -172,11 +179,11 @@ it("switches daily Department trends with units and signed storage credits", asy
       .some((item) => item.label === "Metric"),
   ).toBe(true);
   await user.click(select);
-  await user.click(await screen.findByRole("option", { name: "Rows exported" }));
-  expect(await screen.findByText("Total: 15 rows")).toBeDefined();
+  expect(screen.queryByRole("option", { name: "API Key requests" })).toBeNull();
+  await user.click(await screen.findByRole("option", { name: "AI tokens" }));
+  expect(await screen.findByText("Total: 12,500 tokens")).toBeDefined();
   await user.click(select);
-  await user.click(await screen.findByRole("option", { name: "Storage (bytes)" }));
-  expect(await screen.findByRole("img", { name: "Sales: −2.00 KB" })).toBeDefined();
-  expect(screen.getByText("Net change: −2.00 KB")).toBeDefined();
-  expect(setOption.mock.calls.at(-1)?.[0].series[0].data.slice(-3)).toEqual([0, -2048, 0]);
+  await user.click(await screen.findByRole("option", { name: "Evaluation tokens" }));
+  expect(await screen.findByRole("img", { name: "Sales: 300 tokens" })).toBeDefined();
+  expect(setOption.mock.calls.at(-1)?.[0].series[0].data.slice(-3)).toEqual([0, 300, 0]);
 });

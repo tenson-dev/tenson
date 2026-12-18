@@ -1,9 +1,7 @@
 import { schema } from "@workspace/db";
 import type { Quota, Usage } from "@workspace/metering";
-import { ERROR_CODES } from "@workspace/shared";
 import { and, eq, or, sql } from "drizzle-orm";
 
-import { DomainError } from "../../lib/errors";
 import type { createMetering } from "./ingest";
 
 export type Metering = ReturnType<typeof createMetering>;
@@ -33,30 +31,4 @@ export function applicableQuotas(input: Parameters<typeof quotaFilter>[0]) {
     )), '[]')
     FROM ${q} WHERE ${quotaFilter(input)}
   )`;
-}
-
-export async function enforceQuota(
-  metering: Metering,
-  quotas: readonly Quota[],
-  usage: { metricCode: "export.rows" | "storage.bytes"; quantity: bigint },
-) {
-  const decision = await metering.guard.consume(quotas, usage).catch((cause: unknown) => {
-    throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.unavailable", undefined, {
-      cause,
-    });
-  });
-  if (decision.status === 429) {
-    throw new DomainError(429, ERROR_CODES.RATE_LIMITED, "errors.quotaRetry", {
-      retryAfter: decision.retryAfter,
-    });
-  }
-  if (decision.status === 402) {
-    throw new DomainError(
-      402,
-      ERROR_CODES.RATE_LIMITED,
-      usage.metricCode === "export.rows"
-        ? "errors.exportQuotaExceeded"
-        : "errors.storageQuotaExceeded",
-    );
-  }
 }

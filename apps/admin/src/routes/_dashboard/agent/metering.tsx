@@ -33,16 +33,18 @@ const search = defineTableSearch({
   filters: { scopeType: enumFilter(scopes), metricCode: enumFilter(metrics) },
   columnFilters: ["scopeType", "metricCode"],
 });
-export const Route = createFileRoute("/_dashboard/system/metering")({
+
+export const Route = createFileRoute("/_dashboard/agent/metering")({
   validateSearch: search.validateSearch,
-  beforeLoad: requirePermission(PERMISSIONS.SYSTEM_METERING_LIST),
+  beforeLoad: requirePermission(PERMISSIONS.AGENT_METERING_LIST),
+  staticData: { breadcrumb: "metering.title" },
   head: ({ match }) => ({
     meta: [{ title: getAdminDocumentTitle(match.context, "metering.title") }],
   }),
-  component: MeteringPage,
+  component: AgentMeteringPage,
 });
 
-function MeteringPage() {
+function AgentMeteringPage() {
   const t = useTranslations("metering");
   const common = useTranslations("system.common");
   const { formatNumber } = useAdminFormat();
@@ -55,8 +57,9 @@ function MeteringPage() {
   const quotas = $api.useQuery("get", "/api/metering/quotas", { params: { query } });
   const [editing, setEditing] = useState<QuotaItem | null>();
   const confirm = useConfirmAction<QuotaItem>();
-  const canEdit = useHasPermission(PERMISSIONS.SYSTEM_METERING_UPDATE);
-  const canDelete = useHasPermission(PERMISSIONS.SYSTEM_METERING_DELETE);
+  const canEdit = useHasPermission(PERMISSIONS.AGENT_METERING_UPDATE);
+  const canDelete = useHasPermission(PERMISSIONS.AGENT_METERING_DELETE);
+
   const columns: DataTableColumnDefList<QuotaItem> = [
     { accessorKey: "scopeType", header: t("scope"), cell: ({ row }) => t(row.original.scopeType) },
     {
@@ -72,12 +75,14 @@ function MeteringPage() {
     {
       accessorKey: "period",
       header: t("period"),
-      cell: ({ row }) => periodLabel(row.original.metricCode, row.original.period),
+      cell: ({ row }) => periodLabel(row.original.period),
     },
     {
       accessorKey: "limit",
       header: t("limit"),
-      cell: ({ row }) => formatNumber(row.original.limit),
+      cell: ({ row }) => (
+        <span className="font-mono text-xs tabular-nums">{formatNumber(row.original.limit)}</span>
+      ),
     },
     createActionsColumn<QuotaItem>({
       header: common("actions"),
@@ -100,63 +105,64 @@ function MeteringPage() {
       ],
     }),
   ];
+
   return (
     <AdminPage
-      title={t("title")}
-      description={t("description")}
       actions={
-        <Can permission={PERMISSIONS.SYSTEM_METERING_CREATE}>
-          <Button size="sm" type="button" onClick={() => setEditing(null)}>
+        <Can permission={PERMISSIONS.AGENT_METERING_CREATE}>
+          <Button onClick={() => setEditing(null)} size="sm" type="button">
             {t("add")}
           </Button>
         </Can>
       }
+      description={t("description")}
+      title={t("title")}
     >
       <DepartmentUsage />
       <ServerDataTable
         columns={columns}
-        enableSorting={false}
-        getRowId={(row) => String(row.id)}
         data={quotas.data?.items}
-        total={quotas.data?.total}
+        enableSorting={false}
         errorMessage={t("loadFailed")}
-        isError={quotas.isError}
-        onRetry={() => void quotas.refetch()}
-        loading={quotas.isPending}
-        tableState={tableState}
         filters={
           <>
             <DataTableFacetedFilter
-              title={t("scope")}
               columnId="scopeType"
+              options={scopeOptions}
               selectionMode="single"
               showCounts={false}
-              options={scopeOptions}
+              title={t("scope")}
             />
             <DataTableFacetedFilter
-              title={t("metric")}
               columnId="metricCode"
+              options={metricOptions}
               selectionMode="single"
               showCounts={false}
-              options={metricOptions}
+              title={t("metric")}
             />
           </>
         }
+        getRowId={(row) => String(row.id)}
+        isError={quotas.isError}
+        loading={quotas.isPending}
+        onRetry={() => void quotas.refetch()}
+        preferenceKey="agent-metering"
+        tableState={tableState}
+        total={quotas.data?.total}
       />
       {editing !== undefined && (
         <QuotaDialog editing={editing} onClose={() => setEditing(undefined)} />
       )}
       <ConfirmActionDialog
+        confirmText={common("deleteConfirm")}
         controller={confirm}
-        title={t("remove")}
         description={(row) =>
           t("removeDetail", {
             name: target(row),
             metric: names[row.metricCode],
-            period: periodLabel(row.metricCode, row.period),
+            period: periodLabel(row.period),
           })
         }
-        confirmText={common("deleteConfirm")}
         onConfirm={(row, run) =>
           run(
             (api) => api.DELETE("/api/metering/quotas/{id}", { params: { path: { id: row.id } } }),
@@ -167,6 +173,7 @@ function MeteringPage() {
             },
           )
         }
+        title={t("remove")}
       />
     </AdminPage>
   );

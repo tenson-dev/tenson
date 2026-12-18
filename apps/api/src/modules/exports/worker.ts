@@ -30,12 +30,11 @@ import {
   loadExcelDictTranslatorFromDb,
   XLSX_MIME_TYPE,
 } from "../excel";
-import type { Metering } from "../metering/policies";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import type { ExportJobLifecycle } from "./lifecycle";
 import type { ExportJobQueuePayload } from "./queue";
-import { exportJobSettlement } from "./quota";
+import { assertExportRowsWithinLimit, resolveExportMaxRows } from "./quota";
 import { type ExportDefinitionRegistry, resolveExportPresentation } from "./registry";
 import { createExportReader } from "./rows";
 
@@ -50,7 +49,6 @@ export interface CreateExportJobsWorkerOptions {
   readonly permissionCodes?: readonly PermissionCode[];
   readonly settings: SettingsReader;
   readonly lifecycle: ExportJobLifecycle;
-  readonly metering?: Metering;
   readonly queueName?: string;
   readonly prefix?: string;
   readonly concurrency?: number;
@@ -62,7 +60,7 @@ const RECONCILE_INTERVAL_MS = 1000;
 export function createExportJobsWorker(
   options: CreateExportJobsWorkerOptions,
 ): ExportJobsWorkerHandle {
-  const { db, redis, fileStorage, eventHub, registry, settings, lifecycle, metering } = options;
+  const { db, redis, fileStorage, eventHub, registry, settings, lifecycle } = options;
   const queueName = options.queueName ?? QUEUE_NAMES.EXPORT_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
 
@@ -149,7 +147,6 @@ export function createExportJobsWorker(
         // inside the same transaction that publishes the file and completes the Export Job.
         void completion.catch(() => undefined);
         let finishedAt = new Date();
-        const settlement = exportJobSettlement(metering, row, freshAuthz);
         try {
           await fileStorage.createManagedFileFromStream(
             {
@@ -165,6 +162,8 @@ export function createExportJobsWorker(
             async (tx, file) => {
               const { totalRows } = await completion;
               reader.assertComplete(totalRows);
+              const maxExportRows = await resolveExportMaxRows(settings);
+              assertExportRowsWithinLimit(totalRows, maxExportRows);
               finishedAt = new Date();
               await lifecycle.complete(tx, exportJobId, {
                 fileId: file.id,
@@ -172,7 +171,6 @@ export function createExportJobsWorker(
                 totalRows,
                 finishedAt,
               });
-              await settlement.beforeCommit(tx, totalRows);
             },
           );
         } catch (error) {
@@ -181,7 +179,6 @@ export function createExportJobsWorker(
         }
 
         await lifecycle.notify(exportJobId, row.queryParams, "completed");
-        await settlement.afterCommit((await completion).totalRows);
         await eventHub.publishToUser(row.createdBy, {
           type: REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
           payload: {
@@ -192,7 +189,11 @@ export function createExportJobsWorker(
           },
         });
       } catch (error) {
-        if (error instanceof DomainError && (error.status === 402 || error.status === 429)) {
+        if (
+          error instanceof DomainError &&
+          (error.messageKey === "errors.exportQuotaExceeded" ||
+            error.messageKey === "errors.storageQuotaExceeded")
+        ) {
           await lifecycle.fail(exportJobId, t(error.messageKey, error.messageParams));
           return;
         }

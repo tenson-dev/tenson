@@ -62,7 +62,7 @@ export function createExportContracts(endpoints: readonly ExportEndpoint[]) {
           },
         },
         202: jsonResponse("Export Job accepted", acceptedExportSchema),
-        ...errorResponses(400, 401, 402, 403, 409, 429, 503),
+        ...errorResponses(400, 401, 403, 409, 503),
       },
     });
   }

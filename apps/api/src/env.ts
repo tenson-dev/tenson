@@ -24,6 +24,7 @@ import {
   loadWorkspaceEnvFile,
   observabilityEnvFields,
 } from "./lib/observability";
+import { isValidAllowedHostEntry } from "./lib/ssrf";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { oidcProvidersSchema } from "./modules/sso/providers";
@@ -552,6 +553,19 @@ export const envSchema = z
       z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
     ),
     AI_API_KEY: z.string().trim().default(""),
+    AI_MCP_ALLOWED_HOSTS: z
+      .string()
+      .default("")
+      .transform(splitCommaSeparated)
+      .superRefine((entries, ctx) => {
+        const invalid = entries.filter((entry) => !isValidAllowedHostEntry(entry));
+        if (invalid.length > 0) {
+          ctx.addIssue({
+            code: "custom",
+            message: `Invalid AI_MCP_ALLOWED_HOSTS entries: ${invalid.join(", ")}`,
+          });
+        }
+      }),
     OIDC_PROVIDERS: z
       .string()
       .default("[]")

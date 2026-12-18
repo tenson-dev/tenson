@@ -2,7 +2,7 @@ import { RedisContainer } from "@testcontainers/redis";
 import { Redis } from "ioredis";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 
-import { createMeter, createQuotaGuard, priceMicroUsd, type Quota } from "../src";
+import { createMeter, createQuotaGuard, METRIC_CODES, priceMicroUsd, type Quota } from "../src";
 
 let container: Awaited<ReturnType<RedisContainer["start"]>>;
 let redis: Redis;
@@ -197,4 +197,8 @@ it("serializes exact prices and retry identities for queue delivery", async () =
       idempotencyKey: "run",
     }),
   );
+});
+
+it("scopes METRIC_CODES exclusively to AI metering metrics", () => {
+  expect(METRIC_CODES).toEqual(["ai.requests", "ai.tokens", "eval.judge"]);
 });

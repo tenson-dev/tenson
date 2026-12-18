@@ -224,7 +224,14 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     ]);
     expect(withAi.find((item) => item.id === "agent")?.children?.map((child) => child.to)).toEqual([
       "/agent/chat",
+      "/agent/skills",
+      "/agent/mcp",
+      "/agent/runs",
+      "/agent/metering",
     ]);
+    expect(
+      withAi.find((item) => item.id === "system")?.children?.map((child) => child.to),
+    ).not.toContain("/system/metering");
 
     const withoutAi = filterMenuTree(
       buildAdminMenuTree(zh, { includeAiModules: false }),
@@ -244,6 +251,8 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       ),
     );
     expect(collectMenuSearchTerms(disabledCommands).has("agent-chat")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-runs")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-metering")).toBe(false);
 
     const translate = createAdminTranslator({
       locale: "zh-CN",
@@ -254,6 +263,11 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       { id: "dashboard", label: zh.shell.dashboard, to: "/" },
       { id: "agent", label: zh.permissions[PERMISSIONS.AGENT] },
       { id: "agent-chat", label: zh.permissions[PERMISSIONS.AGENT_CHAT] },
+    ]);
+    expect(resolveAdminBreadcrumbs("/agent/runs", adminMenu, [], translate)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "agent", label: zh.permissions[PERMISSIONS.AGENT] },
+      { id: "agent-runs", label: zh.permissions[PERMISSIONS.AGENT_RUN_LIST] },
     ]);
   });
 

@@ -5,7 +5,9 @@ import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import type { AgentConfig } from "./modules/agent/chat";
+import { createMcpServerRoute, mcpServerRouteContracts } from "./modules/agent/mcp/route";
 import { agentRouteContracts, createAgentRoute } from "./modules/agent/route";
+import { agentRunsRouteContracts, createAgentRunsRoute } from "./modules/agent/runs/route";
 import { createSkillRoute, skillRouteContracts } from "./modules/agent/skills/route";
 import { apiKeyRouteContracts, createApiKeyRoute } from "./modules/api-keys/route";
 import {
@@ -62,7 +64,10 @@ interface MountOptions {
   sseSessionCheckIntervalMs?: number;
   enableDemoModules?: boolean;
   aiEnabled?: boolean;
+  meteringEnabled?: boolean;
   skills?: AgentConfig["skills"];
+  phoenixUrl?: string;
+  mcpAllowedHosts?: readonly string[];
 }
 
 interface RouteGroup {
@@ -99,7 +104,6 @@ const routeGroups = [
   { contracts: jobsRouteContracts, bind: createJobsRoute },
   { contracts: storageRouteContracts, bind: createStorageRoute },
   { contracts: webhooksRouteContracts, bind: createWebhooksRoute },
-  { contracts: meteringRouteContracts, bind: createMeteringRoute },
   {
     contracts: eventsRouteContracts,
     bind: (runtime, options) =>
@@ -107,6 +111,20 @@ const routeGroups = [
         heartbeatMs: options.sseHeartbeatMs,
         sessionCheckIntervalMs: options.sseSessionCheckIntervalMs,
       }),
+  },
+] satisfies readonly RouteGroup[];
+
+const aiRouteGroups = [
+  { contracts: agentRouteContracts, bind: createAgentRoute },
+  { contracts: skillRouteContracts, bind: createSkillRoute },
+  {
+    contracts: agentRunsRouteContracts,
+    bind: (runtime, options) => createAgentRunsRoute(runtime, { phoenixUrl: options.phoenixUrl }),
+  },
+  {
+    contracts: mcpServerRouteContracts,
+    bind: (runtime, options) =>
+      createMcpServerRoute(runtime, { allowedHosts: options.mcpAllowedHosts }),
   },
 ] satisfies readonly RouteGroup[];
 
@@ -118,14 +136,17 @@ function getRouteGroups(
   excel: ExcelModules,
   enableDemoModules = false,
   aiEnabled = false,
+  meteringEnabled = true,
 ): readonly RouteGroup[] {
   return [
     ...excel.imports,
     ...routeGroups,
     ...(aiEnabled
       ? [
-          { contracts: agentRouteContracts, bind: createAgentRoute },
-          { contracts: skillRouteContracts, bind: createSkillRoute },
+          ...aiRouteGroups,
+          ...(meteringEnabled
+            ? [{ contracts: meteringRouteContracts, bind: createMeteringRoute }]
+            : []),
         ]
       : []),
     ...(enableDemoModules ? demoRouteGroups : []),
@@ -142,13 +163,18 @@ export function mountOpenApiRoutes(
     options.excel,
     options.enableDemoModules,
     options.aiEnabled,
+    options.meteringEnabled,
   )) {
     app.route("/", bind(runtime, options));
   }
 }
 
 export function createOpenApiDocument(
-  options: { readonly includeDemoModules?: boolean; readonly includeAgents?: boolean } = {},
+  options: {
+    readonly includeDemoModules?: boolean;
+    readonly includeAgents?: boolean;
+    readonly includeMetering?: boolean;
+  } = {},
 ) {
   const app = createOpenAPIApp();
   // The CLI needs only schemas. Constructing routers here would also construct their services.
@@ -156,6 +182,7 @@ export function createOpenApiDocument(
     productionExcel,
     options.includeDemoModules ?? true,
     options.includeAgents,
+    options.includeMetering ?? true,
   )) {
     for (const contract of contracts) app.openAPIRegistry.registerPath(contract);
   }

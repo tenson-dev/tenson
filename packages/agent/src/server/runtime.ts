@@ -24,7 +24,13 @@ import {
 } from "./middleware";
 import { openInferenceMiddleware } from "./observability/open-inference";
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
-import { type AgentAuthContext, type AgentProfile, ToolRegistry } from "./registry";
+import {
+  defineAgentProfile,
+  type AgentAuthContext,
+  type AgentProfile,
+  type AgentToolEntry,
+  ToolRegistry,
+} from "./registry";
 import { guardResume, ResumeError } from "./resume-guard";
 import { createSkillSource } from "./skills";
 import { scopedToolCache } from "./tool-cache";
@@ -38,6 +44,11 @@ export interface AgentRuntime {
   handle(request: Request, auth: AgentAuthContext, traceId?: string): Promise<Response>;
   close(): Promise<void>;
 }
+export interface DynamicToolsResult {
+  readonly tools: readonly AgentToolEntry[];
+  readonly close: () => Promise<void>;
+}
+
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
   profile: AgentProfile;
   memory: AgentMemory;
@@ -45,6 +56,7 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
   meter?: AgentMeter;
   evaluation?: EvaluationSink;
   audit?: (event: AgentAuditEvent) => Promise<void>;
+  loadTools?: (auth: AgentAuthContext, signal: AbortSignal) => Promise<DynamicToolsResult>;
   onError: (cause: unknown) => void;
   onStoreError?: StoreOptions["onError"];
 }
@@ -117,148 +129,163 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         locks
           .withLock(threadId, async (lease) => {
             if (!(await authorize(threadId))) throw new ThreadAccessError();
-            const forms = profile.forms ?? [];
-            const pending = await persistence.stores.interrupts.listPending(threadId);
-            if (!resume && pending.length) throw new ResumeError(409);
-            const batch =
-              resume &&
-              (await guardResume({
-                pending,
-                listByRun: persistence.stores.interrupts.listByRun,
-                resume,
-                threadId,
-                key: request.headers.get("Idempotency-Key"),
-                auth,
-                registry,
-                forms,
-              }));
-            const correlation = span.isRecording() ? span.spanContext() : undefined;
-            const metering = await meteringMiddleware(
-              options.meter,
-              auth,
-              profile.id,
-              correlation?.traceId ?? traceId,
-            );
-            if (!metering.middleware) {
-              const result = metering.decision;
-              respond(
-                new Response(null, {
-                  status: result.status,
-                  headers:
-                    result.status === 429 ? { "Retry-After": String(result.retryAfter) } : {},
-                }),
-              );
-              return;
-            }
-            await ensure(threadId);
-            const agentRun = {
-              agentId: profile.id,
-              threadId,
-              runId,
-              traceId: correlation?.traceId ?? traceId,
-              spanId: correlation?.spanId,
-            };
-            const startedAt = Date.now();
-            async function reserve(source: DbClient) {
-              const reserved = await source
-                .insert(runs)
-                .values({
-                  runId,
-                  threadId,
-                  traceId: agentRun.traceId,
-                  details: { spanId: agentRun.spanId },
-                  status: "running",
-                  startedAt,
-                  parentRunId: batch?.interruptedRunId,
-                })
-                .onConflictDoNothing()
-                .returning({ id: runs.runId });
-              if (!reserved.length) throw new ThreadBusyError();
-            }
-            if (batch) {
-              await db.transaction(async (tx) => {
-                await reserve(tx);
-                await batch.claim(tx);
-              });
-            } else await reserve(db);
-            const evaluation = runtimeEvalMiddleware(
-              agentRun,
-              auth,
-              options.evaluation,
-              batch?.outcomes ?? [],
-              redactChatText,
-            );
-            const approval = approvalMiddleware(auth, batch?.consume, {
-              audit: options.audit,
-              onDenied: () => evaluation.violations.add("permission"),
-              onError: options.onError,
-              stopAfterWrite: profile.stopAfterWrite,
-            });
-            const output = delivery.open(owner, { runId, startedAt }, lease);
+            const dynamicTools = options.loadTools
+              ? await options.loadTools(auth, lease)
+              : undefined;
             try {
-              lease.throwIfAborted();
-              const agents = registry.subagents(auth);
-              const source =
-                profile.skills &&
-                createSkillSource(db, profile.id, auth.permissions, profile.skills);
-              const cache = scopedToolCache(
-                redis,
-                prefix,
-                profile.id,
+              const runRegistry = dynamicTools?.tools.length
+                ? new ToolRegistry(
+                    defineAgentProfile({
+                      ...profile,
+                      tools: [...profile.tools, ...dynamicTools.tools],
+                    }),
+                  )
+                : registry;
+              const forms = profile.forms ?? [];
+              const pending = await persistence.stores.interrupts.listPending(threadId);
+              if (!resume && pending.length) throw new ResumeError(409);
+              const batch =
+                resume &&
+                (await guardResume({
+                  pending,
+                  listByRun: persistence.stores.interrupts.listByRun,
+                  resume,
+                  threadId,
+                  key: request.headers.get("Idempotency-Key"),
+                  auth,
+                  registry: runRegistry,
+                  forms,
+                }));
+              const correlation = span.isRecording() ? span.spanContext() : undefined;
+              const metering = await meteringMiddleware(
+                options.meter,
                 auth,
-                registry.cachedTools(auth),
-                onStoreError,
+                profile.id,
+                correlation?.traceId ?? traceId,
               );
-              const stream = chat({
-                adapter,
+              if (!metering.middleware) {
+                const result = metering.decision;
+                respond(
+                  new Response(null, {
+                    status: result.status,
+                    headers:
+                      result.status === 429 ? { "Retry-After": String(result.retryAfter) } : {},
+                  }),
+                );
+                return;
+              }
+              await ensure(threadId);
+              const agentRun = {
+                agentId: profile.id,
                 threadId,
                 runId,
-                context: {
-                  ...auth,
-                  agentRun,
-                  recordCommitted: approval.recordCommitted,
-                  observeUser: evaluation.observeUser,
-                  observeDepartment: evaluation.observeDepartment,
-                },
-                resume,
-                interrupts: forms.map(({ definition }) => definition),
-                abortController: output.controller,
-                messages,
-                parentRunId: batch?.interruptedRunId,
-                systemPrompts: profile.systemPrompts,
-                tools: registry.tools(auth),
-                lazyToolsConfig: { includeDescription: "first-sentence" },
-                subagents: agents.length
-                  ? { agents, limits: { maxDepth: 1, maxCalls: 3 } }
-                  : undefined,
-                middleware: composeMiddleware({
-                  locks,
-                  meter: metering.middleware,
-                  registry,
-                  auth,
-                  persistence,
-                  approval: approval.middleware,
-                  profile,
-                  memory: options.memory,
-                  cache,
-                  evaluation,
-                  inference: openInferenceMiddleware(span, profile.id, evaluation.skills),
-                  source,
-                  resume: batch,
-                }),
-                stream: true,
-              });
-              await output.send(stream, respond);
-            } finally {
-              output.close();
-              const run = await persistence.stores.runs.get(runId);
-              if (batch && run?.status !== "completed" && run?.status !== "interrupted")
-                await batch.releaseUnexecuted(db).catch(onStoreError);
-              if (run?.status === "running")
-                await persistence.stores.runs.update(runId, {
-                  status: output.controller.signal.aborted ? "aborted" : "failed",
-                  finishedAt: Date.now(),
+                traceId: correlation?.traceId ?? traceId,
+                spanId: correlation?.spanId,
+              };
+              const startedAt = Date.now();
+              async function reserve(source: DbClient) {
+                const reserved = await source
+                  .insert(runs)
+                  .values({
+                    runId,
+                    threadId,
+                    traceId: agentRun.traceId,
+                    details: { spanId: agentRun.spanId },
+                    status: "running",
+                    startedAt,
+                    parentRunId: batch?.interruptedRunId,
+                  })
+                  .onConflictDoNothing()
+                  .returning({ id: runs.runId });
+                if (!reserved.length) throw new ThreadBusyError();
+              }
+              if (batch) {
+                await db.transaction(async (tx) => {
+                  await reserve(tx);
+                  await batch.claim(tx);
                 });
+              } else await reserve(db);
+              const evaluation = runtimeEvalMiddleware(
+                agentRun,
+                auth,
+                options.evaluation,
+                batch?.outcomes ?? [],
+                redactChatText,
+              );
+              const approval = approvalMiddleware(auth, batch?.consume, {
+                audit: options.audit,
+                onDenied: () => evaluation.violations.add("permission"),
+                onError: options.onError,
+                stopAfterWrite: profile.stopAfterWrite,
+              });
+              const output = delivery.open(owner, { runId, startedAt }, lease);
+              try {
+                lease.throwIfAborted();
+                const agents = runRegistry.subagents(auth);
+                const source =
+                  profile.skills &&
+                  createSkillSource(db, profile.id, auth.permissions, profile.skills);
+                const cache = scopedToolCache(
+                  redis,
+                  prefix,
+                  profile.id,
+                  auth,
+                  runRegistry.cachedTools(auth),
+                  onStoreError,
+                );
+                const stream = chat({
+                  adapter,
+                  threadId,
+                  runId,
+                  context: {
+                    ...auth,
+                    agentRun,
+                    recordCommitted: approval.recordCommitted,
+                    observeUser: evaluation.observeUser,
+                    observeDepartment: evaluation.observeDepartment,
+                  },
+                  resume,
+                  interrupts: forms.map(({ definition }) => definition),
+                  abortController: output.controller,
+                  messages,
+                  parentRunId: batch?.interruptedRunId,
+                  systemPrompts: profile.systemPrompts,
+                  tools: runRegistry.tools(auth),
+                  lazyToolsConfig: { includeDescription: "first-sentence" },
+                  subagents: agents.length
+                    ? { agents, limits: { maxDepth: 1, maxCalls: 3 } }
+                    : undefined,
+                  middleware: composeMiddleware({
+                    locks,
+                    meter: metering.middleware,
+                    registry: runRegistry,
+                    auth,
+                    persistence,
+                    approval: approval.middleware,
+                    profile,
+                    memory: options.memory,
+                    cache,
+                    evaluation,
+                    inference: openInferenceMiddleware(span, profile.id, evaluation.skills),
+                    source,
+                    resume: batch,
+                  }),
+                  stream: true,
+                });
+                await output.send(stream, respond);
+              } finally {
+                output.close();
+                const run = await persistence.stores.runs.get(runId);
+                if (batch && run?.status !== "completed" && run?.status !== "interrupted")
+                  await batch.releaseUnexecuted(db).catch(onStoreError);
+                if (run?.status === "running")
+                  await persistence.stores.runs.update(runId, {
+                    status: output.controller.signal.aborted ? "aborted" : "failed",
+                    finishedAt: Date.now(),
+                  });
+              }
+            } finally {
+              await dynamicTools?.close().catch(options.onError);
             }
           })
           .catch((cause: unknown) => {

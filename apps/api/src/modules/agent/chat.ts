@@ -33,6 +33,7 @@ import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { applicableQuotas } from "../metering/policies";
 import { departmentAudit } from "./department-audit";
+import { createMcpServerService } from "./mcp/service";
 import { agentId, agentMemory, chatPolicy, reportAgentStoreError } from "./route";
 import { userStatusTools } from "./user-status";
 
@@ -49,6 +50,7 @@ export type AgentConfig = (
   skills?: SkillMode;
   sampleRate?: number;
   observers?: Observers;
+  mcpAllowedHosts?: readonly string[];
   publishScore?: (score: AgentScore, id?: string) => Promise<void>;
 };
 
@@ -135,6 +137,12 @@ export function mountAgentChat(
   }).client();
   const adapter = agentAdapter(config);
   const audit = departmentAudit(runtime, adapter);
+  const mcpService = createMcpServerService({
+    db: runtime.db,
+    fieldCryptoKeyRing: runtime.fieldCryptoKeyRing,
+    allowedHosts: config.mcpAllowedHosts,
+    audit: runtime.agentAudit?.record,
+  });
   const agent = createAgentRuntime({
     audit: runtime.agentAudit?.record,
     evaluation: runtime.evaluations,
@@ -144,6 +152,7 @@ export function mountAgentChat(
     prefix: REDIS_KEY_PREFIXES.agent,
     storage: runtime.objectStorage,
     adapter,
+    loadTools: (auth, signal) => mcpService.loadRuntimeToolsForActor(agentId, auth, signal),
     profile: defineAgentProfile({
       id: agentId,
       skills: config.skills ?? "both",

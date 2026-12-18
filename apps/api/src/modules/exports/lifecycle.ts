@@ -6,9 +6,7 @@ import { and, asc, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/i18n";
 import type { DatabaseTransaction } from "../authz/service";
-import type { Metering } from "../metering/policies";
 import { type ExportJobsQueueHandle, exportQueueJobId } from "./queue";
-import { refundFailedExport, reservationForAttempt } from "./quota";
 
 export const ACTIVE_EXPORT_JOB_STATUSES = [
   EXPORT_JOB_STATUSES.PENDING,
@@ -27,7 +25,6 @@ export type AgentExportJobListener = (
 export function createExportJobLifecycle(
   db: Database,
   queue: ExportJobsQueueHandle,
-  metering?: Metering,
   onAgentExportJob?: AgentExportJobListener,
 ) {
   async function notify(
@@ -59,20 +56,17 @@ export function createExportJobLifecycle(
         ),
       )
       .returning({
-        quotaReservation: jobs.quotaReservation,
-        totalRows: jobs.totalRows,
         params: jobs.queryParams,
       });
     if (!failed) return;
     await notify(id, failed.params, "failed");
-    await refundFailedExport(metering, failed);
   }
 
   return {
     async accept(
       input: Pick<
         schema.NewExportJobRow,
-        "bizType" | "fileName" | "queryParams" | "totalRows" | "createdBy" | "quotaReservation"
+        "bizType" | "fileName" | "queryParams" | "totalRows" | "createdBy"
       > & {
         preferences: NonNullable<schema.NewExportJobRow["preferences"]>;
       },
@@ -90,7 +84,6 @@ export function createExportJobLifecycle(
           status: EXPORT_JOB_STATUSES.PROCESSING,
           errorMessage: null,
           finishedAt: null,
-          quotaReservation: reservationForAttempt,
         })
         .where(
           and(

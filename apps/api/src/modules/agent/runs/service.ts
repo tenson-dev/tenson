@@ -1,0 +1,338 @@
+import { type Database, matchesKeyword, schema, withDataScope } from "@workspace/db";
+import type { AuthzSnapshot } from "@workspace/shared";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+
+import { DomainError } from "../../../lib/errors";
+import {
+  agentRunStatusSchema,
+  type AgentInterruptItemDto,
+  type AgentRunDetailDto,
+  type AgentRunItemDto,
+  type AgentRunStatus,
+  type ListAgentRunsQuery,
+  type ListAgentRunsResponseDto,
+} from "./schema";
+
+// Privacy invariant: this module intentionally never imports, joins, or reads `agentMessages`.
+const {
+  agentInterrupts: interrupts,
+  agentRuns: runs,
+  agentThreads: threads,
+  sysDepartments: departments,
+  sysUsers: users,
+} = schema;
+
+const ownerUser = alias(users, "agent_run_owner_user");
+const approverUser = alias(users, "agent_interrupt_approver_user");
+
+function zonedOffsetMs(epochMs: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(epochMs));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((item) => item.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(
+    part("year"),
+    part("month") - 1,
+    part("day"),
+    part("hour") % 24,
+    part("minute"),
+    part("second"),
+  );
+  return asUtc - epochMs;
+}
+
+function localMidnightEpochMs(dateValue: string, dayOffset: number, timeZone: string): number {
+  const [year, month, day] = dateValue.split("-").map(Number) as [number, number, number];
+  const targetUtc = Date.UTC(year, month - 1, day + dayOffset, 0, 0, 0, 0);
+  const firstGuess = targetUtc - zonedOffsetMs(targetUtc, timeZone);
+  return targetUtc - zonedOffsetMs(firstGuess, timeZone);
+}
+
+export function buildEpochMsDateRange(
+  input: Pick<ListAgentRunsQuery, "startAt" | "endAt" | "endBefore">,
+  timeZone: string,
+) {
+  const startMs = input.startAt
+    ? input.startAt.length === 10
+      ? localMidnightEpochMs(input.startAt, 0, timeZone)
+      : Date.parse(input.startAt)
+    : undefined;
+  const endDateExclusiveMs =
+    input.endAt && input.endAt.length === 10
+      ? localMidnightEpochMs(input.endAt, 1, timeZone)
+      : undefined;
+  const endInstantMs = input.endAt && input.endAt.length > 10 ? Date.parse(input.endAt) : undefined;
+  const endBeforeMs = input.endBefore ? Date.parse(input.endBefore) : undefined;
+
+  return and(
+    startMs !== undefined ? gte(runs.startedAt, startMs) : undefined,
+    endDateExclusiveMs !== undefined ? lt(runs.startedAt, endDateExclusiveMs) : undefined,
+    endInstantMs !== undefined ? lte(runs.startedAt, endInstantMs) : undefined,
+    endBeforeMs !== undefined ? lt(runs.startedAt, endBeforeMs) : undefined,
+  );
+}
+
+export function buildPhoenixTraceUrl(
+  phoenixUrl: string | undefined,
+  traceId: string | null,
+): string | null {
+  if (!phoenixUrl || !traceId) return null;
+  const normalized = phoenixUrl
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/v1\/traces$/, "");
+  const parsed = URL.parse(normalized);
+  if (
+    !parsed ||
+    (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+    parsed.username ||
+    parsed.password
+  ) {
+    return null;
+  }
+  return `${normalized}/traces/${encodeURIComponent(traceId)}`;
+}
+
+function normalizeRunStatus(status: string): AgentRunStatus {
+  const parsed = agentRunStatusSchema.safeParse(status);
+  return parsed.success ? parsed.data : "failed";
+}
+
+function toIsoDateTime(epochMs: number): string {
+  return new Date(epochMs).toISOString();
+}
+
+export function createAgentRunsService(
+  db: Database,
+  options: { readonly phoenixUrl?: string } = {},
+) {
+  const interruptSummary = db
+    .select({
+      runId: interrupts.runId,
+      interruptCount: sql<number>`count(*)::int`.as("interrupt_count"),
+      pendingInterruptCount:
+        sql<number>`count(*) filter (where ${interrupts.status} = 'pending')::int`.as(
+          "pending_interrupt_count",
+        ),
+      approvedInterruptCount:
+        sql<number>`count(*) filter (where ${interrupts.decision} = 'approved')::int`.as(
+          "approved_interrupt_count",
+        ),
+      rejectedInterruptCount:
+        sql<number>`count(*) filter (where ${interrupts.decision} = 'rejected')::int`.as(
+          "rejected_interrupt_count",
+        ),
+      cancelledInterruptCount:
+        sql<number>`count(*) filter (where ${interrupts.status} = 'cancelled' or ${interrupts.decision} = 'cancelled')::int`.as(
+          "cancelled_interrupt_count",
+        ),
+    })
+    .from(interrupts)
+    .groupBy(interrupts.runId)
+    .as("agent_run_interrupt_summary");
+
+  const runSelection = {
+    runId: runs.runId,
+    parentRunId: runs.parentRunId,
+    threadId: runs.threadId,
+    threadTitle: threads.title,
+    agentId: threads.agentId,
+    status: runs.status,
+    userId: threads.userId,
+    userName: ownerUser.name,
+    username: ownerUser.username,
+    userArchived: sql<boolean>`${ownerUser.deletedAt} IS NOT NULL`,
+    deptId: threads.deptId,
+    deptName: departments.name,
+    startedAt: runs.startedAt,
+    finishedAt: runs.finishedAt,
+    traceId: runs.traceId,
+    interruptCount: sql<number>`COALESCE(${interruptSummary.interruptCount}, 0)::int`,
+    pendingInterruptCount: sql<number>`COALESCE(${interruptSummary.pendingInterruptCount}, 0)::int`,
+    approvedInterruptCount: sql<number>`COALESCE(${interruptSummary.approvedInterruptCount}, 0)::int`,
+    rejectedInterruptCount: sql<number>`COALESCE(${interruptSummary.rejectedInterruptCount}, 0)::int`,
+    cancelledInterruptCount: sql<number>`COALESCE(${interruptSummary.cancelledInterruptCount}, 0)::int`,
+  };
+
+  function selectRuns() {
+    return db
+      .select(runSelection)
+      .from(runs)
+      .innerJoin(threads, eq(runs.threadId, threads.id))
+      .leftJoin(ownerUser, eq(threads.userId, ownerUser.id))
+      .leftJoin(departments, eq(threads.deptId, departments.id))
+      .leftJoin(interruptSummary, eq(runs.runId, interruptSummary.runId));
+  }
+
+  function toRunItemDto(row: Awaited<ReturnType<typeof selectRuns>>[number]): AgentRunItemDto {
+    const durationMs = row.finishedAt !== null ? Math.max(0, row.finishedAt - row.startedAt) : null;
+    return {
+      runId: row.runId,
+      parentRunId: row.parentRunId,
+      threadId: row.threadId,
+      threadTitle: row.threadTitle,
+      agentId: row.agentId,
+      status: normalizeRunStatus(row.status),
+      userId: row.userId,
+      userName: row.userName,
+      username: row.username,
+      userArchived: Boolean(row.userArchived),
+      deptId: row.deptId,
+      deptName: row.deptName,
+      startedAt: toIsoDateTime(row.startedAt),
+      finishedAt: row.finishedAt !== null ? toIsoDateTime(row.finishedAt) : null,
+      durationMs,
+      traceId: row.traceId,
+      interruptCount: row.interruptCount,
+      pendingInterruptCount: row.pendingInterruptCount,
+      approvedInterruptCount: row.approvedInterruptCount,
+      rejectedInterruptCount: row.rejectedInterruptCount,
+      cancelledInterruptCount: row.cancelledInterruptCount,
+    };
+  }
+
+  function buildListWhere(input: ListAgentRunsQuery, actor: AuthzSnapshot, timeZone: string) {
+    const hasInterruptsFilter =
+      input.hasInterrupts === "true"
+        ? isNotNull(interruptSummary.runId)
+        : input.hasInterrupts === "false"
+          ? isNull(interruptSummary.runId)
+          : undefined;
+
+    return withDataScope(
+      { deptId: threads.deptId, createdBy: threads.userId },
+      actor,
+      matchesKeyword(
+        input.keyword,
+        threads.title,
+        ownerUser.name,
+        ownerUser.username,
+        departments.name,
+        runs.runId,
+        runs.traceId,
+      ),
+      input.status ? eq(runs.status, input.status) : undefined,
+      hasInterruptsFilter,
+      buildEpochMsDateRange(input, timeZone),
+    );
+  }
+
+  return {
+    async listRuns(
+      input: ListAgentRunsQuery,
+      actor: AuthzSnapshot,
+      timeZone: string,
+    ): Promise<ListAgentRunsResponseDto> {
+      const whereClause = buildListWhere(input, actor, timeZone);
+      const order = input.sortOrder === "asc" ? asc : desc;
+      const sortColumn =
+        input.sortBy === "finishedAt"
+          ? runs.finishedAt
+          : input.sortBy === "status"
+            ? runs.status
+            : runs.startedAt;
+
+      const matchingRuns = db
+        .select({ runId: runs.runId })
+        .from(runs)
+        .innerJoin(threads, eq(runs.threadId, threads.id))
+        .leftJoin(ownerUser, eq(threads.userId, ownerUser.id))
+        .leftJoin(departments, eq(threads.deptId, departments.id))
+        .leftJoin(interruptSummary, eq(runs.runId, interruptSummary.runId))
+        .where(whereClause)
+        .as("matching_agent_runs");
+
+      const [total, rows] = await Promise.all([
+        db.$count(matchingRuns),
+        selectRuns()
+          .where(whereClause)
+          .orderBy(order(sortColumn), desc(runs.startedAt), desc(runs.runId))
+          .limit(input.pageSize)
+          .offset((input.page - 1) * input.pageSize),
+      ]);
+
+      return {
+        items: rows.map(toRunItemDto),
+        total,
+        page: input.page,
+        pageSize: input.pageSize,
+      };
+    },
+
+    async getRunById(runId: string, actor: AuthzSnapshot): Promise<AgentRunDetailDto> {
+      const [row] = await selectRuns()
+        .where(
+          withDataScope(
+            { deptId: threads.deptId, createdBy: threads.userId },
+            actor,
+            eq(runs.runId, runId),
+          ),
+        )
+        .limit(1);
+
+      if (!row) {
+        throw DomainError.notFound("errors.agentRunNotFound");
+      }
+
+      const interruptRows = await db
+        .select({
+          interruptId: interrupts.interruptId,
+          runId: interrupts.runId,
+          kind: interrupts.kind,
+          toolCallId: interrupts.toolCallId,
+          toolName: interrupts.toolName,
+          status: interrupts.status,
+          originalArgs: interrupts.originalArgs,
+          editedArgs: interrupts.editedArgs,
+          decision: interrupts.decision,
+          decisionReason: interrupts.decisionReason,
+          approverId: interrupts.approverId,
+          approverName: approverUser.name,
+          approverUsername: approverUser.username,
+          approverArchived: sql<boolean>`${approverUser.deletedAt} IS NOT NULL`,
+          requestedAt: interrupts.requestedAt,
+          resolvedAt: interrupts.resolvedAt,
+          decidedAt: interrupts.decidedAt,
+        })
+        .from(interrupts)
+        .leftJoin(approverUser, eq(interrupts.approverId, approverUser.id))
+        .where(eq(interrupts.runId, row.runId))
+        .orderBy(asc(interrupts.requestedAt), asc(interrupts.interruptId));
+
+      const formattedInterrupts: AgentInterruptItemDto[] = interruptRows.map((item) => ({
+        interruptId: item.interruptId,
+        runId: item.runId,
+        kind: item.kind,
+        toolCallId: item.toolCallId,
+        toolName: item.toolName,
+        status: item.status,
+        originalArgs: item.originalArgs ?? null,
+        editedArgs: item.editedArgs ?? null,
+        decision: item.decision,
+        decisionReason: item.decisionReason,
+        approverId: item.approverId,
+        approverName: item.approverName,
+        approverUsername: item.approverUsername,
+        approverArchived: Boolean(item.approverArchived),
+        requestedAt: toIsoDateTime(item.requestedAt),
+        resolvedAt: item.resolvedAt !== null ? toIsoDateTime(item.resolvedAt) : null,
+        decidedAt: item.decidedAt !== null ? item.decidedAt.toISOString() : null,
+      }));
+
+      return {
+        ...toRunItemDto(row),
+        traceUrl: buildPhoenixTraceUrl(options.phoenixUrl, row.traceId),
+        interrupts: formattedInterrupts,
+      };
+    },
+  };
+}

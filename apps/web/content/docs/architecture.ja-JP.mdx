@@ -32,15 +32,17 @@ Production
 2. Hono がログイン、ログアウト、パスワード再設定の経路を登録し、オリジン、レート制限、CAPTCHA を検証します。`modules/sessions` は Node.js 標準の Argon2id を使います。Redis は認可スナップショット、レート制限、冪等性、キュー、イベントを担当します。
 3. 公開サイトは `fumadocs-ui` と Tailwind CSS v4 で単独ビルドします。API リファレンスから `apps/api` の Scalar に移動できます。
 
-## Copilot と使用量の計測
+## AI エージェントコンソール・動的 MCP・AI 専用計測
 
-`AI_ENABLED=false` の場合、コマンドパレットに Copilot は表示されず、API にチャット用のルートは登録されません。有効にするには API の実行環境に `AI_API_KEY` と `AI_DEFAULT_MODEL` を設定します。モデルや監視サービスの認証情報を `VITE_*` に設定しないでください。`METERING_ENABLED` は独立しているため、Copilot を無効にしてもエクスポート行数やストレージ容量を制限できます。
+**AI エージェント**は「システム管理」の直後に配置された独立モジュール（`/agent/*`、`agent:*` 権限）で、**エージェントワークスペース**（`/agent/chat`、右側の Copilot ドロワーとスレッド・状態を共有）、**エージェントスキル**（`/agent/skills`）、**MCP ツールソース**（`/agent/mcp`）、**実行と承認**（`/agent/runs`）、**AI 上限と使用量**（`/agent/metering`）の 5 画面で構成されます。個人の **Agent Memory** 管理は ADR-0023 に従いアカウント設定（`/account?tab=memories`）のみに配置します。
 
-Admin が使うのは `@workspace/agent/client` と `@workspace/agent/ui` だけです。API は `defineAgentTool` で権限とリスクレベルを定義し、現在のユーザーのデータ範囲（Data Scope）内で検索します。エクスポートカードは Export Job に対応します。ユーザーの状態を変更するときは、フォームで対象を選んでから変更を承認します。承認番号から監査ログ（Audit Log）を確認できます。
+`AI_ENABLED=false` の場合、サイドバーとコマンドパレットから **AI エージェント** グループ全体が非表示となり、`/agent/*` は利用不可状態を表示して API へのエラー送信を防ぎます。API でも `/api/agents/*` と `/api/metering/*` はマウントされません。有効化には API 環境変数に `AI_API_KEY` と `AI_DEFAULT_MODEL` が必要です（`VITE_*` には設定しません）。非 AI のエクスポート行数・ストレージ容量上限は **System Setting**（`/system/settings`）で独立管理されるため、AI 無効時もそのまま機能します。
+
+Admin が使うのは `@workspace/agent/client` と `@workspace/agent/ui` だけで、クライアント／Admin バンドルへの `@workspace/agent/mcp` や `@tanstack/ai-mcp` の混入はアーキテクチャ・ビルドテストで禁止しています。API は `defineAgentTool` に加え、`@workspace/agent/mcp` 経由でリモート **MCP ツールソース**（`http` / `sse` のみ、`stdio` は常に拒否、SSRF 検証と `AI_MCP_ALLOWED_HOSTS` 許可リスト、暗号化認証ヘッダー、管理者承認ツール許可リスト、書き込みツールの承認フロー付き）を動的に読み込みます。実行履歴と承認差分は `/agent/runs` でデータ範囲内に限定して確認できます（会話本文は露出しません）。
 
 再読み込み時に `GET /api/agents/copilot/chat` が `threadId` で履歴を復元し、`runId` とオフセットで配信を再開します。SIGTERM を受けると `/readyz` は 503 を返します。API は `SHUTDOWN_DRAIN_DELAY_MS` だけ待ってから SSE を閉じ、ワーカーとキューの処理を終えて Redis と PostgreSQL を切断します。待機時間は `SHUTDOWN_TIMEOUT_MS` に含まれます。コンテナの停止猶予期間はこの上限より長く設定してください。
 
-開発時はリポジトリのルートで `pnpm exec intent list` と `pnpm exec intent load @tanstack/ai#ai-core` を実行します。ツールと計測の実装は `.agents/skills/agent-tool-metering/SKILL.md` を参照してください。実行時の SOP は `AI_SKILLS_SOURCE` で `packages/agent/skills/`（`code`）、データベース（`db`）、両方（`both`）から選べます。
+開発時はリポジトリのルートで `pnpm exec intent list` と `pnpm exec intent load @tanstack/ai#ai-core` を実行します。ツールと計測の実装は `.agents/skills/agent-tool-metering/SKILL.md` を参照してください。実行時の **Agent Skill** は `AI_SKILLS_SOURCE` で `packages/agent/skills/`（`code`）、データベース（`/agent/skills`、`db`）、両方（`both`）から選べます。
 
 ## 言語とタイムゾーン
 
@@ -68,5 +70,7 @@ Admin が使うのは `@workspace/agent/client` と `@workspace/agent/ui` だけ
 | 0017 | <span id="adr-0017">ファイルと伝票の権限を別々に確認する。非表示の関連付けも削除を防ぐ。</span>                             |
 | 0018 | <span id="adr-0018">管理画面は同一オリジンを維持し、API の CORS と Cookie セッションの書き込み元を別々に設定する。</span>   |
 | 0018 | <span id="adr-0018-upload">直接アップロードしたファイルは内容の検証と設定済みのスキャンに合格してから利用できます。</span>  |
+| 0023 | 個人の **Agent Memory** 管理をアカウント設定（`/account?tab=memories`）に限定し、代理ログイン中は遮断する。                 |
+| 0024 | 独立した `agent:*` モジュールと `/agent/*` 画面群、`http`/`sse` 限定の MCP ツールソース、AI 専用計測へ移行する。            |
 
 [添付ファイルのサンプル](/ja-JP/docs/storage-and-excel-io#添付ファイルのサンプルを試す)では、登録者がアップロードしたファイルを別の担当者が 2 件の伝票に添付します。それぞれに見える伝票と、両方の伝票を削除した後に残るファイルを確認できます。

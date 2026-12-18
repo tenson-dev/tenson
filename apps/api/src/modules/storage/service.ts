@@ -47,9 +47,9 @@ import {
   visibleAttachmentReferences,
 } from "../attachments/references";
 import type { DatabaseTransaction } from "../authz/service";
-import type { Metering } from "../metering/policies";
+import type { SettingsReader } from "../settings/reader";
 import { matchesUploadContent } from "./content";
-import { chargeStorage, recordStorage, releaseStorage } from "./quota";
+import { assertStorageHasCapacity } from "./quota";
 import {
   DELETE_OBJECTS_BATCH_SIZE,
   generateObjectKey,
@@ -108,7 +108,7 @@ export type CreateManagedFileFromStreamInput = {
 export interface FileStorageServiceOptions {
   readonly db: Database;
   readonly storage: ObjectStorageClient;
-  readonly metering?: Metering;
+  readonly settings?: SettingsReader;
   readonly scanUploads?: boolean;
   readonly enableDemoModules?: boolean;
   readonly maxUploadSizeBytes?: number;
@@ -313,7 +313,7 @@ export interface PurgeExpiredFilesResult {
 }
 
 export function createFileStorageService(options: FileStorageServiceOptions) {
-  const { db, storage, metering } = options;
+  const { db, storage, settings } = options;
   const enableDemoModules = Boolean(options.enableDemoModules);
   const maxUploadSizeBytes = options.maxUploadSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
   const presignedUrlTtlSeconds =
@@ -422,6 +422,8 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         throw DomainError.forbidden("errors.uploadDepartmentRequired");
       }
 
+      await assertStorageHasCapacity(db, settings, input.sizeBytes);
+
       const objectKey = generateObjectKey({
         bizType: input.bizType,
         extension: validation.extension,
@@ -521,12 +523,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           return { before: null, updated: locked };
         }
 
-        if (metering) await chargeStorage(tx, metering, locked);
+        await assertStorageHasCapacity(tx, settings, locked.sizeBytes, { lock: true });
         const [saved] = await tx
           .update(schema.sysFiles)
           // Awaiting a verdict preserves the upload deadline for both sources.
           .set({
-            storageMetered: !!metering,
             ...(options.scanUploads
               ? { status: FILE_STATUSES.PENDING_SCAN }
               : releasedUploadState(locked)),
@@ -541,7 +542,6 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       });
 
       if (before) {
-        if (metering) recordStorage(metering, updated, "confirm");
         recordAuditDiff({ before, after: fileMetadata(updated) });
       }
 
@@ -657,10 +657,10 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           if (!file) throw new Error("Managed file reservation is no longer pending");
           return toFileItemDto(file);
         };
-        if (!link) return await markReady(db);
         return await db.transaction(async (tx) => {
+          await assertStorageHasCapacity(tx, settings, sizeBytes, { lock: true });
           const file = await markReady(tx);
-          await link(tx, file);
+          if (link) await link(tx, file);
           return file;
         });
       } catch (error) {
@@ -841,20 +841,8 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
                     eq(files.status, FILE_STATUSES.PENDING_CLEANUP),
                   ),
                 )
-                .returning({
-                  id: files.id,
-                  storageMetered: files.storageMetered,
-                  sizeBytes: files.sizeBytes,
-                  deptId: files.deptId,
-                  createdBy: files.createdBy,
-                });
+                .returning({ id: files.id });
               progress.updatedFileCount += updated.length;
-              if (metering)
-                await releaseStorage(
-                  db,
-                  metering,
-                  updated.filter((file) => file.storageMetered),
-                );
             }
           }
         }

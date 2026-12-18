@@ -288,6 +288,13 @@
       "when": 1797525153710,
       "tag": "0040_clever_xorn",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797560375438,
+      "tag": "0041_complete_newton_destine",
+      "breakpoints": true
     }
   ]
 }

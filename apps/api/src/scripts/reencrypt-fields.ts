@@ -4,6 +4,7 @@ import { createDb, createDbPool, FieldCryptoError } from "@workspace/db";
 import { z } from "zod";
 
 import { loadAndParseFieldRotationEnv } from "../env";
+import { rotateMcpAuthHeaders } from "../modules/agent/mcp/service";
 import { rotateUserPhones } from "../modules/users/rotate-phone";
 import { rotateWebhookSecrets } from "../modules/webhooks/signing";
 
@@ -49,8 +50,15 @@ async function main() {
       console.info(JSON.stringify(progress));
     }
     if (phonesComplete) {
+      let webhooksComplete = true;
       for await (const progress of rotateWebhookSecrets(db, fieldCryptoKeyRing, options)) {
+        webhooksComplete = progress.complete;
         console.info(JSON.stringify(progress));
+      }
+      if (webhooksComplete) {
+        for await (const progress of rotateMcpAuthHeaders(db, fieldCryptoKeyRing, options)) {
+          console.info(JSON.stringify(progress));
+        }
       }
     }
   } finally {
