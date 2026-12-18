@@ -23,6 +23,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@workspace/ui/components/sheet";
+import { Skeleton } from "@workspace/ui/components/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
@@ -272,7 +274,7 @@ function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
     );
 
   return (
-    <div className="flex h-[calc(100dvh-5.5rem)] min-h-[32rem] overflow-hidden rounded-xl border bg-card shadow-2xs">
+    <div className="flex h-[calc(100dvh-5rem)] min-h-[32rem] overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
       <aside className="hidden w-72 shrink-0 flex-col border-r bg-muted/20 md:flex">
         <ThreadSidebarContent
           activeThreadId={activeThreadId}
@@ -285,14 +287,15 @@ function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
         />
       </aside>
 
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/20 px-4 py-2.5 md:hidden">
-          <div className="flex min-w-0 items-center gap-2">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
+        <div className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-card/85 px-4 backdrop-blur-xs sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Sheet onOpenChange={setMobileThreadsOpen} open={mobileThreadsOpen}>
               <SheetTrigger
                 render={
                   <Button
                     aria-label={t("openThreads")}
+                    className="md:hidden"
                     size="icon-sm"
                     type="button"
                     variant="outline"
@@ -327,26 +330,90 @@ function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
                 />
               </SheetContent>
             </Sheet>
-            <span className="truncate text-sm font-medium">{activeTitle}</span>
+            <span className="truncate text-sm font-medium text-foreground">{activeTitle}</span>
           </div>
-          <Button
-            disabled={busy}
-            onClick={startNewThread}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <HugeiconsIcon
-              aria-hidden="true"
-              className="size-3.5"
-              icon={PlusSignIcon}
-              strokeWidth={2}
-            />
-            {copilotT("newChat")}
-          </Button>
+
+          <div className="flex shrink-0 items-center gap-1">
+            {activeThread ? (
+              <div className="hidden items-center gap-1 md:flex">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        aria-disabled={busy || undefined}
+                        aria-label={t("rename")}
+                        className={cn(busy && "cursor-not-allowed opacity-50")}
+                        onClick={() => {
+                          if (!busy) setRenamingThread(activeThread);
+                        }}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      />
+                    }
+                  >
+                    <HugeiconsIcon
+                      aria-hidden="true"
+                      className="size-4 text-muted-foreground"
+                      icon={PencilEdit02Icon}
+                      strokeWidth={2}
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">{t("rename")}</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        aria-disabled={busy || undefined}
+                        aria-label={common("delete")}
+                        className={cn(busy && "cursor-not-allowed opacity-50")}
+                        onClick={() => {
+                          if (!busy) deleteConfirm.request(activeThread);
+                        }}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      />
+                    }
+                  >
+                    <HugeiconsIcon
+                      aria-hidden="true"
+                      className="size-4 text-muted-foreground"
+                      icon={Delete02Icon}
+                      strokeWidth={2}
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">{common("delete")}</TooltipContent>
+                </Tooltip>
+              </div>
+            ) : null}
+
+            <Button
+              className="md:hidden"
+              disabled={busy}
+              onClick={startNewThread}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                className="size-3.5"
+                icon={PlusSignIcon}
+                strokeWidth={2}
+              />
+              {copilotT("newChat")}
+            </Button>
+          </div>
         </div>
 
-        <AgentConversationView chat={chat} streaming={streaming} threadId={activeThreadId} />
+        <AgentConversationView
+          chat={chat}
+          layout="workspace"
+          streaming={streaming}
+          threadId={activeThreadId}
+        />
       </section>
 
       {renamingThread ? (
@@ -383,11 +450,22 @@ export function AgentWorkspace({ impersonated = false }: { impersonated?: boolea
   }
 
   return (
-    <div className="py-4">
+    <div className="py-3">
       <h1 className="sr-only">{t("title")}</h1>
       {threads.isPending ? (
-        <div className="flex h-[calc(100dvh-5.5rem)] min-h-[32rem] items-center justify-center rounded-xl border bg-card">
-          <output className="text-sm text-muted-foreground">{copilotT("loading")}</output>
+        <div className="flex h-[calc(100dvh-5rem)] min-h-[32rem] overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
+          <div className="hidden w-72 shrink-0 space-y-2 border-r bg-muted/20 p-3 md:block">
+            <Skeleton className="h-8 w-full rounded-lg" />
+            <Skeleton className="h-12 w-full rounded-lg" />
+            <Skeleton className="h-12 w-full rounded-lg" />
+            <Skeleton className="h-12 w-3/4 rounded-lg" />
+          </div>
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
+            <Skeleton className="size-12 rounded-2xl" />
+            <Skeleton className="h-5 w-44 rounded-md" />
+            <Skeleton className="h-4 w-72 max-w-full rounded-md" />
+            <output className="sr-only">{copilotT("loading")}</output>
+          </div>
         </div>
       ) : threads.isError ? (
         <QueryErrorAlert message={t("loadThreadsFailed")} onRetry={() => void threads.refetch()} />

@@ -2,6 +2,7 @@
 
 import { AiSparklesIcon, ArrowUp02Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { cn } from "cn";
 import { type ReactNode, useId, useState } from "react";
 
 import {
@@ -11,11 +12,11 @@ import {
   InputGroupText,
   InputGroupTextarea,
 } from "../components/input-group";
+import { ScrollArea } from "../components/scroll-area";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "../components/sheet";
@@ -67,6 +68,8 @@ export function AgentComposer({
   labels,
   loading,
   streaming,
+  layout = "drawer",
+  contentClassName,
   locale,
   onSend,
   onStop,
@@ -74,12 +77,15 @@ export function AgentComposer({
   labels: { message: string; send: string; stop: string; placeholder?: string; hint?: string };
   loading: boolean;
   streaming: boolean;
+  layout?: "drawer" | "workspace";
+  contentClassName?: string;
   onSend: (text: string) => void;
   onStop: () => void;
 } & Pick<UiLabelProps<"agent">, "locale">) {
   const id = useId();
   const [draft, setDraft] = useState("");
   const defaults = useUiLabels("agent", { locale });
+  const isWorkspace = layout === "workspace";
   const canSend = Boolean(draft.trim()) && !loading && !streaming;
 
   function submitDraft() {
@@ -89,8 +95,16 @@ export function AgentComposer({
   }
 
   return (
-    <SheetFooter className="border-t bg-background/80 px-6 py-4 backdrop-blur-xs">
+    <div
+      className={cn(
+        "shrink-0",
+        isWorkspace
+          ? "bg-linear-to-t from-card via-card/95 to-transparent px-4 pt-2 pb-5 sm:px-6"
+          : "border-t bg-background/80 px-6 py-4 backdrop-blur-xs",
+      )}
+    >
       <form
+        className={cn(contentClassName)}
         onSubmit={(event) => {
           event.preventDefault();
           submitDraft();
@@ -99,27 +113,42 @@ export function AgentComposer({
         <label htmlFor={id} className="sr-only">
           {labels.message}
         </label>
-        <InputGroup className="h-auto rounded-xl border-border/80 bg-muted/40 shadow-xs transition-colors focus-within:border-ring focus-within:bg-background">
-          <InputGroupTextarea
-            id={id}
-            required
-            rows={2}
-            placeholder={labels.placeholder}
-            className="max-h-40 min-h-12 px-3.5 pt-3 pb-1 text-sm"
-            value={draft}
-            onChange={(event) => setDraft(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                submitDraft();
-              }
-            }}
-          />
+        <InputGroup
+          className={cn(
+            "h-auto transition-[border-color,background-color,box-shadow]",
+            isWorkspace
+              ? "rounded-2xl border-border/80 bg-muted/30 shadow-xs focus-within:border-primary/40 focus-within:bg-background focus-within:shadow-sm focus-within:ring-3 focus-within:ring-ring/15"
+              : "rounded-xl border-border/80 bg-muted/40 shadow-xs focus-within:border-ring focus-within:bg-background",
+          )}
+        >
+          <ScrollArea className={cn("mt-1.5 w-full", isWorkspace ? "max-h-48" : "max-h-40")}>
+            <InputGroupTextarea
+              id={id}
+              required
+              rows={isWorkspace ? 1 : 2}
+              placeholder={labels.placeholder}
+              className={cn(
+                "field-sizing-content resize-none overflow-hidden text-sm",
+                isWorkspace ? "min-h-10 px-4 pt-2 pb-1.5" : "min-h-10 px-3.5 pt-2 pb-1",
+              )}
+              value={draft}
+              onChange={(event) => setDraft(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  submitDraft();
+                }
+              }}
+            />
+          </ScrollArea>
           <InputGroupAddon
             align="block-end"
-            className="justify-between border-t border-border/40 px-2.5 py-2"
+            className={cn(
+              "justify-between",
+              isWorkspace ? "px-3 pt-1 pb-2.5" : "border-t border-border/40 px-2.5 py-2",
+            )}
           >
-            <InputGroupText className="text-xs text-muted-foreground/80">
+            <InputGroupText className="text-xs text-muted-foreground/75">
               {labels.hint ?? defaults.composerHint}
             </InputGroupText>
             {streaming ? (
@@ -127,7 +156,7 @@ export function AgentComposer({
                 type="button"
                 variant="secondary"
                 size="icon-sm"
-                className="rounded-lg"
+                className={isWorkspace ? "rounded-full" : "rounded-lg"}
                 aria-label={labels.stop}
                 title={labels.stop}
                 onClick={onStop}
@@ -139,7 +168,7 @@ export function AgentComposer({
                 type="submit"
                 variant="default"
                 size="icon-sm"
-                className="rounded-lg"
+                className={isWorkspace ? "rounded-full" : "rounded-lg"}
                 aria-label={labels.send}
                 title={labels.send}
                 disabled={loading || !draft.trim()}
@@ -150,6 +179,6 @@ export function AgentComposer({
           </InputGroupAddon>
         </InputGroup>
       </form>
-    </SheetFooter>
+    </div>
   );
 }

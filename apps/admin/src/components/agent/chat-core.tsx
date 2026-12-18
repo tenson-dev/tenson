@@ -33,6 +33,7 @@ export type AgentThread = ApiComponents["schemas"]["AgentThread"];
 export const COPILOT_AGENT_ID = "copilot" as const;
 
 const CopilotStreamingContext = createContext(false);
+const ConversationLayoutContext = createContext<"drawer" | "workspace">("drawer");
 const preview = userListNavigation.inputSchema.partial();
 
 function UserPreview({ value }: { value: unknown }) {
@@ -98,6 +99,7 @@ function bindChat(router: RegisteredRouter) {
       ),
       message: function Message({ message, Parts }) {
         const t = useTranslations("shell.copilot");
+        const layout = useContext(ConversationLayoutContext);
         const user = message.role === "user";
         if (!user) {
           const toolResults = new Map(
@@ -141,6 +143,7 @@ function bindChat(router: RegisteredRouter) {
           <AgentMessage
             user={user}
             author={t(user ? "you" : "title")}
+            variant={layout === "workspace" ? "workspace" : "compact"}
             actions={
               replyText ? (
                 <>
@@ -219,19 +222,26 @@ export function AgentConversationView({
   threadId,
   chat,
   streaming,
+  layout = "drawer",
   className,
 }: {
   threadId: string;
   chat: BoundAppChat;
   streaming: boolean;
+  layout?: "drawer" | "workspace";
   className?: string;
 }) {
   const t = useTranslations("shell.copilot");
+  const isWorkspace = layout === "workspace";
   const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
       <AgentStream
+        contentClassName={
+          isWorkspace ? "mx-auto w-full max-w-3xl px-4 pt-8 pb-6 sm:px-6" : undefined
+        }
+        logClassName={isWorkspace ? "gap-6" : undefined}
         streaming={streaming}
         status={chat.isHydrating ? t("loading") : streaming ? t("generating") : undefined}
         error={
@@ -243,17 +253,24 @@ export function AgentConversationView({
         }
         emptyState={
           showEmpty ? (
-            <AgentEmptyState title={t("emptyTitle")} description={t("emptyDescription")} />
+            <AgentEmptyState
+              title={t("emptyTitle")}
+              description={t("emptyDescription")}
+              variant={isWorkspace ? "plain" : "card"}
+            />
           ) : undefined
         }
       >
-        <CopilotStreamingContext value={streaming}>
-          <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
-            <chat.AppChat />
-          </FeedbackThread>
-        </CopilotStreamingContext>
+        <ConversationLayoutContext value={layout}>
+          <CopilotStreamingContext value={streaming}>
+            <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
+              <chat.AppChat />
+            </FeedbackThread>
+          </CopilotStreamingContext>
+        </ConversationLayoutContext>
       </AgentStream>
       <AgentComposer
+        contentClassName={isWorkspace ? "mx-auto w-full max-w-3xl" : undefined}
         labels={{
           message: t("message"),
           send: t("send"),
@@ -261,6 +278,7 @@ export function AgentConversationView({
           placeholder: t("placeholder"),
           hint: t("hint"),
         }}
+        layout={layout}
         streaming={streaming}
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
         onSend={(text) => void chat.sendMessage(text)}

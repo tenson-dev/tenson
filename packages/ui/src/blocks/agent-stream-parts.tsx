@@ -10,6 +10,7 @@ import {
   Wrench01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { cn } from "cn";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "../components/alert";
@@ -39,6 +40,7 @@ import {
   MessageScrollerViewport,
   useMessageScroller,
 } from "../components/message-scroller";
+import { ScrollArea } from "../components/scroll-area";
 import {
   Trace,
   TraceCollapsible,
@@ -71,6 +73,8 @@ export function AgentStream({
   error,
   streaming = false,
   emptyState,
+  contentClassName,
+  logClassName,
   locale,
 }: {
   children: ReactNode;
@@ -78,15 +82,36 @@ export function AgentStream({
   error?: string;
   streaming?: boolean;
   emptyState?: ReactNode;
+  contentClassName?: string;
+  logClassName?: string;
 } & Pick<UiLabelProps<"messageScroll">, "locale">) {
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <StreamAutoScroll streaming={streaming} />
       <MessageScroller className="min-h-0 flex-1">
-        <MessageScrollerViewport>
-          <MessageScrollerContent role="presentation" className="gap-4 px-6 pt-5 pb-10">
+        <ScrollArea
+          className="min-h-0 flex-1"
+          viewportRender={(props) => (
+            <MessageScrollerViewport
+              {...props}
+              className={cn(
+                props.className,
+                "[scrollbar-width:none] [scrollbar-gutter:auto] [&::-webkit-scrollbar]:hidden",
+              )}
+              data-slot="message-scroller-viewport"
+            />
+          )}
+        >
+          <MessageScrollerContent
+            role="presentation"
+            className={cn("gap-4 px-6 pt-5 pb-10", contentClassName)}
+          >
             {emptyState}
-            <div role="log" aria-live="polite" className="flex min-w-0 flex-col gap-5">
+            <div
+              role="log"
+              aria-live="polite"
+              className={cn("flex min-w-0 flex-col gap-5", logClassName)}
+            >
               {children}
             </div>
             {status && (
@@ -106,7 +131,7 @@ export function AgentStream({
               </Alert>
             )}
           </MessageScrollerContent>
-        </MessageScrollerViewport>
+        </ScrollArea>
         <MessageScrollerButton direction="end" locale={locale} className="shadow-md" />
       </MessageScroller>
     </MessageScrollerProvider>
@@ -118,20 +143,48 @@ export function AgentEmptyState({
   description,
   suggestions = [],
   onSelectSuggestion,
+  variant = "card",
 }: {
   title: string;
   description: string;
   suggestions?: readonly string[];
   onSelectSuggestion?: (prompt: string) => void;
+  variant?: "card" | "plain";
 }) {
+  const isPlain = variant === "plain";
   return (
-    <Empty className="my-auto border border-dashed border-border/70 bg-muted/20 p-6">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <HugeiconsIcon icon={AiSparklesIcon} strokeWidth={2} aria-hidden="true" />
+    <Empty
+      className={cn(
+        "my-auto",
+        isPlain
+          ? "border-0 bg-transparent px-4 py-12"
+          : "border border-dashed border-border/70 bg-muted/20 p-6",
+      )}
+    >
+      <EmptyHeader className={isPlain ? "max-w-md gap-3" : undefined}>
+        <EmptyMedia
+          className={
+            isPlain
+              ? "size-12 rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15"
+              : undefined
+          }
+          variant="icon"
+        >
+          <HugeiconsIcon
+            className={isPlain ? "size-5" : undefined}
+            icon={AiSparklesIcon}
+            strokeWidth={2}
+            aria-hidden="true"
+          />
         </EmptyMedia>
-        <EmptyTitle className="text-base">{title}</EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription>
+        <EmptyTitle
+          className={isPlain ? "text-xl font-semibold tracking-tight text-foreground" : "text-base"}
+        >
+          {title}
+        </EmptyTitle>
+        <EmptyDescription className={isPlain ? "text-sm leading-relaxed" : undefined}>
+          {description}
+        </EmptyDescription>
       </EmptyHeader>
       {suggestions.length > 0 && onSelectSuggestion && (
         <EmptyContent className="max-w-full flex-row flex-wrap justify-center gap-2">
@@ -157,15 +210,21 @@ export function AgentMessage({
   author,
   user,
   actions,
+  variant = "compact",
   children,
 }: {
   author: string;
   user: boolean;
   actions?: ReactNode;
+  variant?: "compact" | "workspace";
   children: ReactNode;
 }) {
+  const isWorkspace = variant === "workspace";
   return (
-    <Message align={user ? "end" : "start"} className="items-start gap-2.5">
+    <Message
+      align={user ? "end" : "start"}
+      className={cn("items-start", isWorkspace ? "gap-3" : "gap-2.5")}
+    >
       <MessageAvatar
         aria-hidden="true"
         className={
@@ -187,12 +246,27 @@ export function AgentMessage({
         <Bubble
           variant={user ? "tinted" : "ghost"}
           align={user ? "end" : "start"}
-          className={user ? "max-w-[88%]" : "w-full max-w-full"}
+          className={
+            user ? cn(isWorkspace ? "max-w-[78%] rounded-2xl" : "max-w-[88%]") : "w-full max-w-full"
+          }
         >
-          <BubbleContent className="grid min-w-0 gap-2">{children}</BubbleContent>
+          <BubbleContent
+            className={cn(
+              "grid min-w-0",
+              isWorkspace ? "gap-2.5 text-[14.5px] leading-relaxed" : "gap-2",
+            )}
+          >
+            {children}
+          </BubbleContent>
         </Bubble>
         {actions && (
-          <MessageFooter className={user ? "px-1 pt-0.5" : "flex-wrap gap-2 px-0 pt-0.5"}>
+          <MessageFooter
+            className={cn(
+              user ? "px-1 pt-0.5" : "flex-wrap gap-1.5 px-0 pt-0.5",
+              isWorkspace &&
+                "text-muted-foreground opacity-75 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:opacity-100",
+            )}
+          >
             {actions}
           </MessageFooter>
         )}
