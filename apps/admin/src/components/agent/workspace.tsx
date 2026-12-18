@@ -461,7 +461,7 @@ export function AgentWorkspace({ impersonated = false }: { impersonated?: boolea
             <Skeleton className="h-12 w-3/4 rounded-lg" />
           </div>
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
-            <Skeleton className="size-12 rounded-2xl" />
+            <Skeleton className="size-12 rounded-xl" />
             <Skeleton className="h-5 w-44 rounded-md" />
             <Skeleton className="h-4 w-72 max-w-full rounded-md" />
             <output className="sr-only">{copilotT("loading")}</output>
