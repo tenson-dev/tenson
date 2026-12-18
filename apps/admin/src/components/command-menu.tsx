@@ -145,11 +145,13 @@ function QuickActions({
 const Copilot = lazy(() => import("./agent/copilot"));
 
 export function CommandMenu({
+  aiEnabled,
   copilotSessionId,
   menuTree,
   onSignOut,
   signingOut,
 }: {
+  aiEnabled?: boolean;
   copilotSessionId?: string;
   menuTree: readonly AdminMenuItem[];
   onSignOut: () => Promise<void>;
@@ -163,14 +165,15 @@ export function CommandMenu({
   const [searchCatalogs, setSearchCatalogs] = useState<AdminMessages[]>([]);
   const shortcutHint = useShortcutHint("mod+k");
   const entities = useCommandEntitySearch(query, open);
-  const permitted = useHasPermission(PERMISSIONS.SYSTEM_AGENT_CHAT) && !!copilotSessionId;
+  const permitted = useHasPermission(PERMISSIONS.AGENT_CHAT) && !!copilotSessionId;
   const config = $api.useQuery(
     "get",
     "/api/auth-config",
     {},
-    { enabled: permitted, staleTime: 60_000 },
+    { enabled: aiEnabled === undefined && permitted, staleTime: 60_000 },
   );
-  const enabled = permitted && config.data?.aiEnabled === true;
+  const effectiveAiEnabled = aiEnabled ?? config.data?.aiEnabled === true;
+  const enabled = permitted && effectiveAiEnabled;
   const storageKey = `copilot.open.${copilotSessionId}`;
   const [copilot, setCopilot] = useState(false);
   useEffect(() => {
@@ -196,9 +199,16 @@ export function CommandMenu({
 
   const rootGroup = t("quickNavigation");
   const accountLabel = t("account");
+  const filteredMenuTree = useMemo(
+    () =>
+      effectiveAiEnabled
+        ? menuTree
+        : menuTree.filter((item) => item.pathPrefix !== "/agent" && !item.to?.startsWith("/agent")),
+    [effectiveAiEnabled, menuTree],
+  );
   const items = useMemo(
     () => [
-      ...flattenAuthorizedMenus(menuTree, authz, rootGroup),
+      ...flattenAuthorizedMenus(filteredMenuTree, authz, rootGroup),
       {
         id: "account",
         to: "/account" as const,
@@ -208,7 +218,7 @@ export function CommandMenu({
         keywords: [],
       },
     ],
-    [accountLabel, authz, menuTree, rootGroup],
+    [accountLabel, authz, filteredMenuTree, rootGroup],
   );
   const searchTerms = useMemo(
     () =>
@@ -216,7 +226,7 @@ export function CommandMenu({
         ...items,
         ...searchCatalogs.flatMap((messages) => [
           ...flattenAuthorizedMenus(
-            buildAdminMenuTree(messages),
+            buildAdminMenuTree(messages, { includeAiModules: effectiveAiEnabled }),
             authz,
             messages.shell.quickNavigation,
           ),
@@ -229,7 +239,7 @@ export function CommandMenu({
           },
         ]),
       ]),
-    [authz, items, searchCatalogs],
+    [authz, effectiveAiEnabled, items, searchCatalogs],
   );
 
   useEffect(() => {

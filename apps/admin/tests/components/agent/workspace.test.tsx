@@ -1,0 +1,308 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type * as ReactRouter from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { chat, fakeText, toServerSentEventsResponse } from "@workspace/agent/testing";
+import type { ReactNode } from "react";
+import { IntlProvider } from "use-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AgentWorkspace } from "@/components/agent/workspace";
+import en from "@/i18n/messages/en-US";
+import { AgentGate } from "@/routes/_dashboard/agent/route";
+
+import { bindTestRegionalPreferences } from "../../support/regional-preferences";
+
+const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
+const navigate = vi.hoisted(() => vi.fn());
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof ReactRouter>()),
+  Link: ({ children, to, ...props }: { children?: ReactNode; to: string }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+  useRouter: () => ({ navigate }),
+}));
+
+vi.mock("@/lib/authz", () => ({
+  useAuthz: () => ({ isSuperAdmin: true, permissions: [] }),
+  useHasPermission: () => true,
+}));
+
+const workspaceLabels = en.agent.workspace;
+const copilotLabels = en.shell.copilot;
+
+let unbind: () => void;
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  unbind = bindTestRegionalPreferences();
+});
+
+afterEach(() => {
+  cleanup();
+  unbind();
+  navigate.mockClear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function renderWithProviders(node: ReactNode, client?: QueryClient) {
+  const queryClient = client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <IntlProvider locale="en-US" messages={en} timeZone="UTC">
+          {node}
+        </IntlProvider>
+      </QueryClientProvider>,
+    ),
+  };
+}
+
+describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
+  it("lists threads, switches conversations, renders reasoning & Markdown, and keeps memories out", async () => {
+    const path = location.origin + "/api/agents/copilot/chat";
+    const hydratedIds: string[] = [];
+    server.use(
+      api.get("/api/agents/{agentId}/threads", ({ response }) =>
+        response(200).json([
+          { id: "t-1", title: "Weekly audit", updatedAt: "2026-12-18T01:00:00.000Z" },
+          { id: "t-2", title: "Department review", updatedAt: "2026-12-17T22:00:00.000Z" },
+        ]),
+      ),
+      api.untyped.get(path, ({ request }) => {
+        const id = new URL(request.url).searchParams.get("threadId") ?? "";
+        hydratedIds.push(id);
+        if (id === "t-2") {
+          return Response.json({
+            messages: [
+              { role: "user", id: "u2", parts: [{ type: "text", content: "Summarize bans" }] },
+              {
+                role: "assistant",
+                id: "a2",
+                parts: [
+                  { type: "thinking", content: "Checking department scope" },
+                  { type: "text", content: "Found **3 active bans**." },
+                ],
+              },
+            ],
+            activeRun: null,
+            interrupts: null,
+          });
+        }
+        return Response.json({
+          messages: [
+            { role: "assistant", id: "a1", parts: [{ type: "text", content: "Audit summary" }] },
+          ],
+          activeRun: null,
+          interrupts: null,
+        });
+      }),
+    );
+
+    renderWithProviders(<AgentWorkspace />);
+
+    expect(await screen.findByText("Audit summary")).toBeDefined();
+    expect(hydratedIds).toContain("t-1");
+
+    const nav = screen.getByRole("navigation", { name: workspaceLabels.threadsTitle });
+    fireEvent.click(within(nav).getByRole("button", { name: /^Department review/ }));
+
+    expect(await screen.findByText("3 active bans")).toBeDefined();
+    expect(screen.getByText("3 active bans").tagName).toBe("STRONG");
+    expect(hydratedIds).toContain("t-2");
+
+    fireEvent.click(screen.getByRole("button", { name: copilotLabels.thought }));
+    expect(screen.getByText("Checking department scope")).toBeDefined();
+
+    // No memory management controls or /memories fetches in Agent Workspace.
+    expect(screen.queryByRole("link", { name: /memor/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /memor/i })).toBeNull();
+    expect(calls.some((call) => call.url.endsWith("/memories"))).toBe(false);
+  });
+
+  it("creates a blank conversation without preset chips, streams replies, and refreshes the thread list", async () => {
+    const adapter = fakeText();
+    adapter.setResponses([{ text: "Workspace reply" }]);
+    const path = location.origin + "/api/agents/copilot/chat";
+    let threads = [{ id: "t-1", title: "Existing thread", updatedAt: "2026-12-18T01:00:00.000Z" }];
+    let postedThreadId = "";
+
+    server.use(
+      api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json(threads)),
+      api.untyped.get(path, () =>
+        Response.json({ messages: [], activeRun: null, interrupts: null }),
+      ),
+      api.untyped.post(path, async ({ request }) => {
+        const body = (await request.json()) as { threadId: string };
+        postedThreadId = body.threadId;
+        threads = [
+          {
+            id: body.threadId,
+            title: "Brand new analysis",
+            updatedAt: "2026-12-18T02:00:00.000Z",
+          },
+          ...threads,
+        ];
+        return toServerSentEventsResponse(
+          chat({
+            adapter,
+            threadId: body.threadId,
+            messages: [{ role: "user", content: "Analyze access" }],
+          }),
+        );
+      }),
+    );
+
+    renderWithProviders(<AgentWorkspace />);
+
+    const nav = await screen.findByRole("navigation", { name: workspaceLabels.threadsTitle });
+    expect(within(nav).getByText("Existing thread")).toBeDefined();
+
+    const newChatButtons = screen.getAllByRole("button", { name: copilotLabels.newChat });
+    fireEvent.click(newChatButtons[0]!);
+
+    expect(await screen.findByText(copilotLabels.emptyTitle)).toBeDefined();
+    const empty = screen.getByText(copilotLabels.emptyTitle).closest("[data-slot='empty']");
+    expect(empty).not.toBeNull();
+    expect(within(empty as HTMLElement).queryAllByRole("button")).toHaveLength(0);
+
+    fireEvent.change(screen.getByRole("textbox", { name: copilotLabels.message }), {
+      target: { value: "Analyze access" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: copilotLabels.send }));
+
+    expect(await screen.findByText("Workspace reply")).toBeDefined();
+    expect(postedThreadId).not.toBe("t-1");
+    expect(await within(nav).findByText("Brand new analysis")).toBeDefined();
+  });
+
+  it("renames a thread via FormDialog and deletes a thread only after ConfirmActionDialog", async () => {
+    const path = location.origin + "/api/agents/copilot/chat";
+    let threads = [
+      { id: "t-1", title: "Old title", updatedAt: "2026-12-18T01:00:00.000Z" },
+      { id: "t-2", title: "Backup thread", updatedAt: "2026-12-17T22:00:00.000Z" },
+    ];
+    let patchBody: unknown = null;
+    let deletedId = "";
+
+    server.use(
+      api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json(threads)),
+      api.patch(
+        "/api/agents/{agentId}/threads/{threadId}",
+        async ({ params, request, response }) => {
+          patchBody = await request.json();
+          const nextTitle = (patchBody as { title: string }).title;
+          threads = threads.map((item) =>
+            item.id === params.threadId ? { ...item, title: nextTitle } : item,
+          );
+          const updated = threads.find((item) => item.id === params.threadId)!;
+          return response(200).json(updated);
+        },
+      ),
+      api.delete("/api/agents/{agentId}/threads/{threadId}", ({ params, response }) => {
+        deletedId = params.threadId;
+        threads = threads.filter((item) => item.id !== params.threadId);
+        return response(200).json({ deleted: true });
+      }),
+      api.untyped.get(path, ({ request }) => {
+        const id = new URL(request.url).searchParams.get("threadId");
+        return Response.json({
+          messages: [
+            { role: "assistant", id: `m-${id}`, parts: [{ type: "text", content: `Body ${id}` }] },
+          ],
+          activeRun: null,
+          interrupts: null,
+        });
+      }),
+    );
+
+    renderWithProviders(<AgentWorkspace />);
+
+    expect(await screen.findByText("Body t-1")).toBeDefined();
+
+    // Rename t-1
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Old title" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: workspaceLabels.rename }));
+
+    const dialog = await screen.findByRole("dialog", { name: workspaceLabels.renameTitle });
+    const titleInput = within(dialog).getByRole("textbox", { name: workspaceLabels.titleLabel });
+
+    // Reject empty title client-side
+    fireEvent.change(titleInput, { target: { value: "   " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: en.system.common.save }));
+    expect(await within(dialog).findByText(workspaceLabels.titleRequired)).toBeDefined();
+    expect(patchBody).toBeNull();
+
+    // Submit valid renamed title
+    fireEvent.change(titleInput, { target: { value: "Renamed audit" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: en.system.common.save }));
+
+    const nav = screen.getByRole("navigation", { name: workspaceLabels.threadsTitle });
+    expect(await within(nav).findByText("Renamed audit")).toBeDefined();
+    expect(patchBody).toEqual({ title: "Renamed audit" });
+
+    // Delete t-1 with confirmation
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Renamed audit" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: en.system.common.delete }));
+
+    const confirm = await screen.findByRole("alertdialog");
+    expect(deletedId).toBe("");
+    fireEvent.click(within(confirm).getByRole("button", { name: en.system.common.delete }));
+
+    await waitFor(() => expect(deletedId).toBe("t-1"));
+    await waitFor(() => expect(within(nav).queryByText("Renamed audit")).toBeNull());
+    // Active thread falls back cleanly to remaining thread t-2.
+    expect(await screen.findByText("Body t-2")).toBeDefined();
+  });
+
+  it("retries failed thread list fetches cleanly", async () => {
+    const path = location.origin + "/api/agents/copilot/chat";
+    server.use(
+      api.untyped.get(
+        location.origin + "/api/agents/copilot/threads",
+        () => new Response(null, { status: 503 }),
+        { once: true },
+      ),
+      api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json([])),
+      api.untyped.get(path, () =>
+        Response.json({ messages: [], activeRun: null, interrupts: null }),
+      ),
+    );
+
+    renderWithProviders(<AgentWorkspace />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(workspaceLabels.loadThreadsFailed);
+    fireEvent.click(within(alert).getByRole("button", { name: en.shell.retry }));
+
+    expect(await screen.findByRole("textbox", { name: copilotLabels.message })).toBeDefined();
+  });
+
+  it("blocks access cleanly during Impersonation without firing any agent API requests", () => {
+    renderWithProviders(<AgentWorkspace impersonated />);
+
+    expect(screen.getByText(workspaceLabels.impersonationBlockedTitle)).toBeDefined();
+    expect(screen.getByText(workspaceLabels.impersonationBlockedDescription)).toBeDefined();
+    expect(calls.some((call) => call.url.includes("/api/agents"))).toBe(false);
+  });
+
+  it("renders the localized unavailable state and prevents agent requests when AI_ENABLED=false", () => {
+    renderWithProviders(
+      <AgentGate aiEnabled={false}>
+        <AgentWorkspace />
+      </AgentGate>,
+    );
+
+    expect(screen.getByText(en.agent.unavailable.badge)).toBeDefined();
+    expect(screen.getByText(en.agent.unavailable.title)).toBeDefined();
+    expect(screen.getByText(en.agent.unavailable.description)).toBeDefined();
+    expect(screen.getByRole("link", { name: en.shell.backToDashboard }).getAttribute("href")).toBe(
+      "/",
+    );
+    expect(calls.some((call) => call.url.includes("/api/agents"))).toBe(false);
+  });
+});

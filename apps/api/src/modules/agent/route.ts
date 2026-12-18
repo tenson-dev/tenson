@@ -31,7 +31,7 @@ export function reportAgentStoreError(err: unknown) {
 }
 
 export const agentId = "copilot";
-export const chatPolicy = { permission: PERMISSIONS.SYSTEM_AGENT_CHAT, blockImpersonation: true };
+export const chatPolicy = { permission: PERMISSIONS.AGENT_CHAT, blockImpersonation: true };
 const tags = ["Agents"];
 const params = z.object({ agentId: z.literal(agentId) });
 const threadParams = params.extend({ threadId: z.string().min(1).max(128) });

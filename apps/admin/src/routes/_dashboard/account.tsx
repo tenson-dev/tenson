@@ -246,7 +246,7 @@ export function AccountView({
   const t = useTranslations("account");
   const preferences = useTranslations("preferences");
   const readOnly = session.impersonatedBy !== null;
-  const hasChatPermission = useHasPermission(PERMISSIONS.SYSTEM_AGENT_CHAT);
+  const hasChatPermission = useHasPermission(PERMISSIONS.AGENT_CHAT);
   const canManageMemories = !readOnly && hasChatPermission;
   const authConfig = $api.useQuery(
     "get",

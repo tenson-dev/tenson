@@ -102,7 +102,7 @@ beforeAll(async () => {
     code: "analyst",
     dataScope: DATA_SCOPES.DEPT_AND_CHILD,
     permissionCodes: [
-      PERMISSIONS.SYSTEM_AGENT_CHAT,
+      PERMISSIONS.AGENT_CHAT,
       PERMISSIONS.SYSTEM_USER_LIST,
       PERMISSIONS.SYSTEM_USER_EXPORT,
     ],
@@ -184,7 +184,7 @@ it("filters the catalog, refuses guessed load_skill calls and rechecks DB restri
   const allowed = await run(owner, "allowed", [call("load_skill", { name: slug })]);
   expect(allowed.results[0]).toContain(procedure.contentMd);
   const source = createSkillSource(h.db, "copilot", [
-    PERMISSIONS.SYSTEM_AGENT_CHAT,
+    PERMISSIONS.AGENT_CHAT,
     PERMISSIONS.SYSTEM_USER_DELETE,
   ]);
   expect(await source.list()).toContainEqual(expect.objectContaining({ name: slug }));
@@ -198,14 +198,14 @@ it("filters the catalog, refuses guessed load_skill calls and rechecks DB restri
 it("hides the built-in procedure from a Super Admin's chat-only API Key", async () => {
   const issued = await owner.json("/api/me/api-keys", "POST", {
     name: "Limited assistant",
-    permissions: [PERMISSIONS.SYSTEM_AGENT_CHAT],
+    permissions: [PERMISSIONS.AGENT_CHAT],
     expiresAt: "2099-01-01T00:00:00.000Z",
   });
   const { token } = (await issued.json()) as { token: string };
   const response = await h.app.request(catalog, { headers: { Authorization: `Bearer ${token}` } });
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual([]);
-  const source = createSkillSource(h.db, "copilot", [PERMISSIONS.SYSTEM_AGENT_CHAT], "code");
+  const source = createSkillSource(h.db, "copilot", [PERMISSIONS.AGENT_CHAT], "code");
   await expect(source.load("dept-audit-export")).rejects.toThrow("FORBIDDEN");
 });
 

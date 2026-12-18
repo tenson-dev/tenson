@@ -57,7 +57,7 @@ beforeAll(async () => {
     name: "Chat",
     code: "chat_user",
     dataScope: DATA_SCOPES.SELF,
-    permissionCodes: [PERMISSIONS.SYSTEM_AGENT_CHAT],
+    permissionCodes: [PERMISSIONS.AGENT_CHAT],
   });
   expect(role.status).toBe(201);
   const { id } = (await role.json()) as { id: number };
@@ -709,7 +709,7 @@ it("deduplicates direct Audit Log writes after repeated queue failures", async (
 });
 
 it("checks the approver's current Permission and Data Scope, blocks Impersonation and never executes a rejection", async () => {
-  const permissions = [PERMISSIONS.SYSTEM_AGENT_CHAT, PERMISSIONS.SYSTEM_USER_UPDATE];
+  const permissions = [PERMISSIONS.AGENT_CHAT, PERMISSIONS.SYSTEM_USER_UPDATE];
   const role = await alice.json("/api/roles", "POST", {
     name: "Review",
     code: "status_review",
@@ -757,7 +757,7 @@ it("checks the approver's current Permission and Data Scope, blocks Impersonatio
   expect((await submit(operator)).status).toBe(403);
   const patch = async (value: unknown) =>
     expect((await alice.json(`/api/roles/${id}`, "PATCH", value)).status).toBe(200);
-  await patch({ permissionCodes: [PERMISSIONS.SYSTEM_AGENT_CHAT] });
+  await patch({ permissionCodes: [PERMISSIONS.AGENT_CHAT] });
   expect((await submit(session)).status).toBe(403);
   await patch({ permissionCodes: permissions, dataScope: DATA_SCOPES.SELF });
   expect((await submit(session)).status).toBe(403);
@@ -1100,7 +1100,7 @@ it("settles generated tokens against TPM and rejects the next chat before genera
 it("enforces the API Key subset and the agent request window before invoking the provider", async () => {
   const issued = await alice.json("/api/me/api-keys", "POST", {
     name: "Chat key",
-    permissions: [PERMISSIONS.SYSTEM_AGENT_CHAT],
+    permissions: [PERMISSIONS.AGENT_CHAT],
     expiresAt: "2099-01-01T00:00:00.000Z",
   });
   const { token } = (await issued.json()) as { token: string };

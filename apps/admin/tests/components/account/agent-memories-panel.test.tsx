@@ -19,10 +19,9 @@ const permissionState = vi.hoisted(() => ({ permitted: true }));
 vi.mock("@/lib/authz", () => ({
   useAuthz: () => ({
     isSuperAdmin: false,
-    permissions: permissionState.permitted ? [PERMISSIONS.SYSTEM_AGENT_CHAT] : [],
+    permissions: permissionState.permitted ? [PERMISSIONS.AGENT_CHAT] : [],
   }),
-  useHasPermission: (code: string) =>
-    permissionState.permitted && code === PERMISSIONS.SYSTEM_AGENT_CHAT,
+  useHasPermission: (code: string) => permissionState.permitted && code === PERMISSIONS.AGENT_CHAT,
 }));
 
 vi.mock("@/components/account/profile", () => ({ ProfilePanel: () => <div>Profile body</div> }));

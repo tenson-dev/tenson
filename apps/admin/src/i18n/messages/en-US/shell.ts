@@ -128,6 +128,7 @@ export default {
   kwFiles: "files, attachments, record number",
   kwMetering: "quota, usage, budget, API keys, limits",
   kwWebhooks: "webhooks, outbound, events, callbacks, delivery",
+  kwAgentChat: "agent, workspace, chat, copilot, AI, assistant",
   kwAudit: "audit, log, change, diff",
   kwLogin: "login, log, authentication",
   kwOnline: "session, online, monitor",

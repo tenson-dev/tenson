@@ -130,6 +130,7 @@ export default {
   kwFiles: "ファイル, 添付ファイル, 伝票番号",
   kwMetering: "上限, 使用量, 予算, API キー, 制限",
   kwWebhooks: "Webhook, イベント配信, コールバック, 購読",
+  kwAgentChat: "エージェント, ワークスペース, 会話, チャット, AI, アシスタント",
   kwAudit: "監査, 操作ログ, 変更履歴",
   kwLogin: "ログイン, サインイン, 認証ログ",
   kwOnline: "オンライン, セッション, 強制ログアウト",
