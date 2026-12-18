@@ -1,5 +1,5 @@
 export default {
-  title: "AI Metering",
+  title: "Metering",
   description:
     "Manage AI request, token, and evaluation quotas and inspect 30-day Department usage trends. Monthly limits reset on the first day of the month at 00:00 UTC.",
   scope: "Scope",

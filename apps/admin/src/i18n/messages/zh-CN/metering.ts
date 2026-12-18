@@ -1,5 +1,5 @@
 export default {
-  title: "AI 配额与用量",
+  title: "配额与用量",
   description:
     "管理 AI 请求次数、词元数与评测消耗配额，并按部门查看近 30 天趋势。月度配额于每月 1 日 00:00（UTC）重置。",
   scope: "适用范围",
