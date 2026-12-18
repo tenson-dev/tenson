@@ -17,7 +17,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
   const title = "放假通知 " + ns.suffix;
   const original = "1 月 1 日放假";
   const correction = "1 月 2 日放假";
-  const emptyList = page.getByRole("cell", { name: /^暂无数据/u });
+  const emptyList = page.locator('[data-slot="data-table-empty-row"]').getByText(/^暂无数据/u);
   const row = page.getByRole("row").filter({ hasText: title });
   const action = (name: string) => row.getByRole("button", { name, exact: true });
   const confirm = page.getByRole("alertdialog");
