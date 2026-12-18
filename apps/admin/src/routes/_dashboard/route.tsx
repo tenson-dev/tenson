@@ -26,6 +26,7 @@ import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { Separator } from "@workspace/ui/components/separator";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetHeader,
   SheetTitle,
@@ -129,11 +130,13 @@ function DashboardLayoutWrapper() {
 }
 
 function SidebarNav({
+  className,
   items,
   collapsed = false,
   tooltip,
   onNavigate,
 }: {
+  className?: string;
   items: readonly AdminMenuItem[];
   collapsed?: boolean;
   tooltip?: TooltipController<string>;
@@ -211,10 +214,7 @@ function SidebarNav({
   };
 
   return (
-    <nav
-      aria-label={t("navigation")}
-      className="no-scrollbar min-h-0 flex-1 space-y-1 overflow-x-hidden overflow-y-auto overscroll-contain p-3"
-    >
+    <nav aria-label={t("navigation")} className={cn("space-y-1 p-3", className)}>
       {items.map((item, index) => renderItem(item, index))}
     </nav>
   );
@@ -283,7 +283,9 @@ function MobileNavigation({
           <BrandMark logoUrl={logoUrl} siteName={siteName} />
           <SheetTitle className="truncate">{siteName}</SheetTitle>
         </SheetHeader>
-        <SidebarNav items={items} onNavigate={() => setOpen(false)} />
+        <SheetBody className="p-0">
+          <SidebarNav items={items} onNavigate={() => setOpen(false)} />
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );
@@ -432,7 +434,12 @@ function DashboardShell() {
               </span>
             </TooltipTrigger>
           </div>
-          <SidebarNav collapsed={sidebarCollapsed} items={visibleMenus} tooltip={sidebarTooltip} />
+          <SidebarNav
+            className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+            collapsed={sidebarCollapsed}
+            items={visibleMenus}
+            tooltip={sidebarTooltip}
+          />
           <Tooltip controller={sidebarTooltip} disabled={!sidebarCollapsed}>
             <TooltipContent<string> side="right">
               {({ payload }) => (sidebarCollapsed ? payload : null)}

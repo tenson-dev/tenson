@@ -4,6 +4,7 @@ import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as SheetPrimitive from "@ui-sdk/react/dialog";
 import { Button } from "@workspace/ui/components/button";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { cn } from "cn";
 import * as React from "react";
 
@@ -104,11 +105,9 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 
 function SheetBody({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div
-      data-slot="sheet-body"
-      className={cn("min-h-0 flex-1 overflow-y-auto p-6", className)}
-      {...props}
-    />
+    <ScrollArea className="min-h-0 flex-1">
+      <div data-slot="sheet-body" className={cn("p-6", className)} {...props} />
+    </ScrollArea>
   );
 }
 

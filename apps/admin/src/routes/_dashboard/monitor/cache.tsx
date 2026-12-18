@@ -38,6 +38,7 @@ import { Progress } from "@workspace/ui/components/progress";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -857,114 +858,112 @@ function CacheMonitorPage() {
             ) : null}
           </SheetHeader>
 
-          <ScrollArea className="min-h-0 flex-1">
-            <div className="space-y-4 p-6 text-xs">
-              {valueQuery.isPending ? (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-3 gap-3 rounded-xl border bg-muted/20 p-3.5">
-                    {[0, 1, 2].map((idx) => (
-                      <div className="space-y-1.5" key={idx}>
-                        <Skeleton className="h-3 w-16" />
-                        <Skeleton className="h-4 w-20" />
-                      </div>
-                    ))}
-                  </div>
-                  <Skeleton className="h-56 w-full rounded-xl" />
+          <SheetBody className="space-y-4 text-xs">
+            {valueQuery.isPending ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-3 gap-3 rounded-xl border bg-muted/20 p-3.5">
+                  {[0, 1, 2].map((idx) => (
+                    <div className="space-y-1.5" key={idx}>
+                      <Skeleton className="h-3 w-16" />
+                      <Skeleton className="h-4 w-20" />
+                    </div>
+                  ))}
                 </div>
-              ) : valueQuery.isError ? (
-                <QueryErrorAlert
-                  message={t("cacheValueLoadFailed")}
-                  onRetry={() => void valueQuery.refetch()}
-                />
-              ) : (
-                <>
-                  <div className="grid grid-cols-3 gap-3 rounded-xl border bg-muted/20 p-3.5">
-                    <div>
-                      <div className="text-[11px] text-muted-foreground">{t("dataType")}</div>
-                      <div className="mt-1">
-                        <DictBadge variant={resolveRedisTypeBadgeVariant(valueQuery.data.type)}>
-                          {valueQuery.data.type}
-                        </DictBadge>
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] text-muted-foreground">{t("remainingTtl")}</div>
-                      <div
-                        className={cn(
-                          "mt-1 font-mono font-medium tabular-nums",
-                          resolveTtlTextClass(resolveTtlTone(valueQuery.data.ttlSeconds)),
-                        )}
-                      >
-                        {formatTtl(valueQuery.data.ttlSeconds)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] text-muted-foreground">{t("originalSize")}</div>
-                      <div className="mt-1 font-mono font-medium tabular-nums">
-                        {formatBytes(valueQuery.data.sizeBytes)}
-                      </div>
+                <Skeleton className="h-56 w-full rounded-xl" />
+              </div>
+            ) : valueQuery.isError ? (
+              <QueryErrorAlert
+                message={t("cacheValueLoadFailed")}
+                onRetry={() => void valueQuery.refetch()}
+              />
+            ) : (
+              <>
+                <div className="grid grid-cols-3 gap-3 rounded-xl border bg-muted/20 p-3.5">
+                  <div>
+                    <div className="text-[11px] text-muted-foreground">{t("dataType")}</div>
+                    <div className="mt-1">
+                      <DictBadge variant={resolveRedisTypeBadgeVariant(valueQuery.data.type)}>
+                        {valueQuery.data.type}
+                      </DictBadge>
                     </div>
                   </div>
-
-                  {valueQuery.data.redacted ? (
-                    <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-amber-900 dark:text-amber-200">
-                      <HugeiconsIcon
-                        className="mt-0.5 shrink-0"
-                        icon={Shield01Icon}
-                        size={14}
-                        strokeWidth={1.8}
-                      />
-                      <span>{t("cacheValueRedacted")}</span>
+                  <div>
+                    <div className="text-[11px] text-muted-foreground">{t("remainingTtl")}</div>
+                    <div
+                      className={cn(
+                        "mt-1 font-mono font-medium tabular-nums",
+                        resolveTtlTextClass(resolveTtlTone(valueQuery.data.ttlSeconds)),
+                      )}
+                    >
+                      {formatTtl(valueQuery.data.ttlSeconds)}
                     </div>
-                  ) : null}
-
-                  {valueQuery.data.truncated ? (
-                    <div className="flex items-start gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3.5 py-2.5 text-sky-900 dark:text-sky-200">
-                      <HugeiconsIcon
-                        className="mt-0.5 shrink-0"
-                        icon={InformationCircleIcon}
-                        size={14}
-                        strokeWidth={1.8}
-                      />
-                      <span>{t("cacheValueTruncated")}</span>
-                    </div>
-                  ) : null}
-
-                  <div className="overflow-hidden rounded-xl border bg-muted/25">
-                    <div className="flex items-center justify-between border-b border-border/70 bg-muted/40 px-3.5 py-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-muted-foreground">
-                          {t("cacheValuePreview")}
-                        </span>
-                        <span className="rounded-sm bg-background px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground uppercase">
-                          {previewFormat}
-                        </span>
-                      </div>
-                      <Button
-                        onClick={() => void handleCopyValue(valueQuery.data.preview)}
-                        size="xs"
-                        type="button"
-                        variant="ghost"
-                      >
-                        <HugeiconsIcon
-                          className={cn(copiedValue && "text-emerald-600 dark:text-emerald-400")}
-                          icon={copiedValue ? Tick02Icon : Copy01Icon}
-                          size={12}
-                          strokeWidth={1.8}
-                        />
-                        {t("cacheCopyValue")}
-                      </Button>
-                    </div>
-                    <ScrollArea className="max-h-[460px]">
-                      <pre className="p-3.5 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
-                        {valueQuery.data.preview}
-                      </pre>
-                    </ScrollArea>
                   </div>
-                </>
-              )}
-            </div>
-          </ScrollArea>
+                  <div>
+                    <div className="text-[11px] text-muted-foreground">{t("originalSize")}</div>
+                    <div className="mt-1 font-mono font-medium tabular-nums">
+                      {formatBytes(valueQuery.data.sizeBytes)}
+                    </div>
+                  </div>
+                </div>
+
+                {valueQuery.data.redacted ? (
+                  <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-amber-900 dark:text-amber-200">
+                    <HugeiconsIcon
+                      className="mt-0.5 shrink-0"
+                      icon={Shield01Icon}
+                      size={14}
+                      strokeWidth={1.8}
+                    />
+                    <span>{t("cacheValueRedacted")}</span>
+                  </div>
+                ) : null}
+
+                {valueQuery.data.truncated ? (
+                  <div className="flex items-start gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3.5 py-2.5 text-sky-900 dark:text-sky-200">
+                    <HugeiconsIcon
+                      className="mt-0.5 shrink-0"
+                      icon={InformationCircleIcon}
+                      size={14}
+                      strokeWidth={1.8}
+                    />
+                    <span>{t("cacheValueTruncated")}</span>
+                  </div>
+                ) : null}
+
+                <div className="overflow-hidden rounded-xl border bg-muted/25">
+                  <div className="flex items-center justify-between border-b border-border/70 bg-muted/40 px-3.5 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-muted-foreground">
+                        {t("cacheValuePreview")}
+                      </span>
+                      <span className="rounded-sm bg-background px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground uppercase">
+                        {previewFormat}
+                      </span>
+                    </div>
+                    <Button
+                      onClick={() => void handleCopyValue(valueQuery.data.preview)}
+                      size="xs"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <HugeiconsIcon
+                        className={cn(copiedValue && "text-emerald-600 dark:text-emerald-400")}
+                        icon={copiedValue ? Tick02Icon : Copy01Icon}
+                        size={12}
+                        strokeWidth={1.8}
+                      />
+                      {t("cacheCopyValue")}
+                    </Button>
+                  </div>
+                  <ScrollArea className="max-h-[460px]">
+                    <pre className="p-3.5 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
+                      {valueQuery.data.preview}
+                    </pre>
+                  </ScrollArea>
+                </div>
+              </>
+            )}
+          </SheetBody>
         </SheetContent>
       </Sheet>
 

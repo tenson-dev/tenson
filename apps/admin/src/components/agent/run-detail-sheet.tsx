@@ -537,7 +537,7 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                                 {t("argsOriginalTitle")}
                               </span>
                               <ScrollArea className="max-h-48 rounded-lg border border-border/70 bg-muted/30">
-                                <pre className="p-2.5 font-mono text-[11px] leading-relaxed">
+                                <pre className="p-2.5 font-mono text-[11px] leading-relaxed wrap-anywhere whitespace-pre-wrap">
                                   {JSON.stringify(interrupt.originalArgs, null, 2)}
                                 </pre>
                               </ScrollArea>

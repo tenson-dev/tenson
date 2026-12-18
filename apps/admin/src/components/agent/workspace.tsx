@@ -18,6 +18,7 @@ import {
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetHeader,
   SheetTitle,
@@ -104,6 +105,7 @@ function RenameThreadDialog({ thread, onClose }: { thread: AgentThread; onClose:
 }
 
 function ThreadSidebarContent({
+  inSheet = false,
   threads,
   activeThreadId,
   busy,
@@ -112,6 +114,7 @@ function ThreadSidebarContent({
   onRenameThread,
   onDeleteThread,
 }: {
+  inSheet?: boolean;
   threads: readonly AgentThread[];
   activeThreadId: string;
   busy: boolean;
@@ -124,6 +127,7 @@ function ThreadSidebarContent({
   const copilotT = useTranslations("shell.copilot");
   const common = useTranslations("system.common");
   const formatDateTime = useAdminDateTime();
+  const Body = inSheet ? SheetBody : ScrollArea;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -139,7 +143,7 @@ function ThreadSidebarContent({
           {copilotT("newChat")}
         </Button>
       </div>
-      <ScrollArea className="min-h-0 flex-1">
+      <Body className={inSheet ? "p-0" : "min-h-0 flex-1"}>
         <nav aria-label={t("threadsTitle")} className="space-y-1 p-2">
           {threads.length === 0 ? (
             <p className="px-2.5 py-6 text-center text-xs text-muted-foreground">
@@ -205,7 +209,7 @@ function ThreadSidebarContent({
             })
           )}
         </nav>
-      </ScrollArea>
+      </Body>
     </div>
   );
 }
@@ -314,6 +318,7 @@ function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
                   <SheetTitle>{t("threadsTitle")}</SheetTitle>
                 </SheetHeader>
                 <ThreadSidebarContent
+                  inSheet
                   activeThreadId={activeThreadId}
                   busy={busy}
                   onDeleteThread={(item) => {

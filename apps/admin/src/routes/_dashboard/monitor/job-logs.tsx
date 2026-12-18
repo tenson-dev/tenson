@@ -16,6 +16,7 @@ import {
 } from "@workspace/ui/blocks/data-table";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   Sheet,
   SheetBody,
@@ -392,9 +393,11 @@ function JobLogsPage() {
 
                 <div className="space-y-2">
                   <div className="text-sm font-medium">{t("outputSummary")}</div>
-                  <pre className="max-h-48 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all whitespace-pre-wrap">
-                    {detail.resultSummary ?? t("noOutputSummary")}
-                  </pre>
+                  <ScrollArea className="max-h-48 rounded-lg border bg-muted/40">
+                    <pre className="p-3 font-mono text-xs break-all whitespace-pre-wrap">
+                      {detail.resultSummary ?? t("noOutputSummary")}
+                    </pre>
+                  </ScrollArea>
                 </div>
 
                 {detail.errorStack ? (
@@ -412,9 +415,11 @@ function JobLogsPage() {
                         {t("copyStack")}
                       </Button>
                     </div>
-                    <pre className="max-h-96 overflow-auto rounded-lg border border-destructive/30 bg-destructive/5 p-3 font-mono text-xs break-all whitespace-pre-wrap text-destructive">
-                      {detail.errorStack}
-                    </pre>
+                    <ScrollArea className="max-h-96 rounded-lg border border-destructive/30 bg-destructive/5">
+                      <pre className="p-3 font-mono text-xs break-all whitespace-pre-wrap text-destructive">
+                        {detail.errorStack}
+                      </pre>
+                    </ScrollArea>
                   </div>
                 ) : null}
               </>

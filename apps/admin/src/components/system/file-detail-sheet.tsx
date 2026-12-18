@@ -12,9 +12,9 @@ import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetFooter,
   SheetHeader,
@@ -103,57 +103,60 @@ function FileDetailBody({
   );
   if (query.isError) {
     return (
-      <QueryErrorAlert
-        className="m-6"
-        message={formatApiErrorMessage(query.error, t("detailsFailed"))}
-        onRetry={() => void query.refetch()}
-      />
+      <SheetBody>
+        <QueryErrorAlert
+          message={formatApiErrorMessage(query.error, t("detailsFailed"))}
+          onRetry={() => void query.refetch()}
+        />
+      </SheetBody>
     );
   }
   if (query.isPending || query.fetchStatus !== "idle") {
-    return <output className="p-6 text-muted-foreground">{t("loading")}</output>;
+    return (
+      <SheetBody>
+        <output className="text-muted-foreground">{t("loading")}</output>
+      </SheetBody>
+    );
   }
   const file = query.data;
   return (
     <>
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="space-y-6 p-6 wrap-anywhere">
-          <div className="flex items-center gap-3">
-            <FileTypeIcon fileName={file.originalName} size={40} />
-            <div className="min-w-0 space-y-0.5">
-              <h3 className="font-medium">{file.originalName}</h3>
-              <p className="text-xs text-muted-foreground">
-                {extractFileExtension(file.originalName)?.slice(1).toUpperCase()} ·{" "}
-                {formatBytes(file.sizeBytes)}
-              </p>
-            </div>
+      <SheetBody className="space-y-6 wrap-anywhere">
+        <div className="flex items-center gap-3">
+          <FileTypeIcon fileName={file.originalName} size={40} />
+          <div className="min-w-0 space-y-0.5">
+            <h3 className="font-medium">{file.originalName}</h3>
+            <p className="text-xs text-muted-foreground">
+              {extractFileExtension(file.originalName)?.slice(1).toUpperCase()} ·{" "}
+              {formatBytes(file.sizeBytes)}
+            </p>
           </div>
-          <FileDetailPreview file={file} />
-          <dl className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
-            <dt className="text-muted-foreground">{t("source")}</dt>
-            <dd>{t(`sources.${file.bizType}`)}</dd>
-            <dt className="text-muted-foreground">{t("associationStatus")}</dt>
-            <dd>
-              <FileAssociationBadge
-                status={file.associationStatus}
-                className="data-[variant=secondary]:text-foreground/70 data-[variant=warning]:bg-amber-500/10"
-              />
-            </dd>
-            <dt className="text-muted-foreground">{t("uploader")}</dt>
-            <dd className="flex flex-wrap items-center gap-1.5">
-              <span>{file.uploaderName}</span>
-              {file.uploaderArchived ? (
-                <DictBadge variant="secondary">{t("archivedUploader")}</DictBadge>
-              ) : null}
-            </dd>
-            <dt className="text-muted-foreground">{t("department")}</dt>
-            <dd>{file.deptName}</dd>
-            <dt className="text-muted-foreground">{t("uploadedAt")}</dt>
-            <dd>{formatDateTime(file.createdAt, t("detailsDatePattern"))}</dd>
-          </dl>
-          <FileReferences file={file} />
         </div>
-      </ScrollArea>
+        <FileDetailPreview file={file} />
+        <dl className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
+          <dt className="text-muted-foreground">{t("source")}</dt>
+          <dd>{t(`sources.${file.bizType}`)}</dd>
+          <dt className="text-muted-foreground">{t("associationStatus")}</dt>
+          <dd>
+            <FileAssociationBadge
+              status={file.associationStatus}
+              className="data-[variant=secondary]:text-foreground/70 data-[variant=warning]:bg-amber-500/10"
+            />
+          </dd>
+          <dt className="text-muted-foreground">{t("uploader")}</dt>
+          <dd className="flex flex-wrap items-center gap-1.5">
+            <span>{file.uploaderName}</span>
+            {file.uploaderArchived ? (
+              <DictBadge variant="secondary">{t("archivedUploader")}</DictBadge>
+            ) : null}
+          </dd>
+          <dt className="text-muted-foreground">{t("department")}</dt>
+          <dd>{file.deptName}</dd>
+          <dt className="text-muted-foreground">{t("uploadedAt")}</dt>
+          <dd>{formatDateTime(file.createdAt, t("detailsDatePattern"))}</dd>
+        </dl>
+        <FileReferences file={file} />
+      </SheetBody>
       {file.canDownload && (
         <Can permission={PERMISSIONS.SYSTEM_FILE_DOWNLOAD}>
           <SheetFooter className="sm:items-end">

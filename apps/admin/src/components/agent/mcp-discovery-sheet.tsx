@@ -315,7 +315,7 @@ function McpDiscoverySheetBody({
                             {t("viewSchema")}
                           </summary>
                           <ScrollArea className="mt-1.5 max-h-40 rounded-md border border-border/60 bg-muted/30">
-                            <pre className="p-2 font-mono text-[11px] leading-relaxed">
+                            <pre className="p-2 font-mono text-[11px] leading-relaxed wrap-anywhere whitespace-pre-wrap">
                               {JSON.stringify(tool.inputSchema, null, 2)}
                             </pre>
                           </ScrollArea>
