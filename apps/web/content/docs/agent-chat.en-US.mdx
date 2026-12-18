@@ -1,0 +1,38 @@
+---
+title: Agent Workspace and memory
+description: Continue a thread in Copilot and check what the assistant remembers across conversations.
+icon: MessagesSquare
+status: new
+---
+
+Use `/agent/chat` to manage multiple conversations. On another page, open Copilot from the command palette. Both surfaces share the User's threads and active responses. They require `agent:chat`. Chat and personal memory are unavailable during Impersonation.
+
+## Continue a thread or start a new one
+
+Select a title in recent conversations to resume that thread. Its action menu lets you rename it or permanently delete it. Start a new thread to test personal memory without giving the model the original messages.
+
+| Data                                    | Storage                | Removal                                                              |
+| --------------------------------------- | ---------------------- | -------------------------------------------------------------------- |
+| Thread title and messages               | PostgreSQL, per thread | Delete the thread from recent conversations                          |
+| Personal facts, preferences and vectors | Redis, across threads  | Ask Copilot to forget a specific item or delete it in Account Center |
+
+The two stores have independent lifecycles. Removing a memory leaves the original messages intact. Each User has a private scope. Session memories and those belonging to different API Keys are isolated from each other.
+
+## Check a preference change
+
+Use a new conversation for each row. After processing finishes, inspect **Account Center → My memories** (`/account?tab=memories`).
+
+| Message                                              | Expected result                                    |
+| ---------------------------------------------------- | -------------------------------------------------- |
+| My favorite coffee is an unsweetened latte.          | One coffee preference                              |
+| I like unsweetened lattes best.                      | No duplicate                                       |
+| Just for today, I'd like an Americano.               | The lasting preference stays unchanged             |
+| From now on, I only drink iced Americanos.           | The same memory and its vector change              |
+| Which coffee should I order based on my preferences? | An iced Americano                                  |
+| Forget my coffee preference.                         | Matching memories disappear. Other subjects remain |
+
+## How memory works
+
+After the reply, the system extracts up to five facts, preferences or explicit requests to forget from redacted User input. For each item the model can compare up to 12 candidates and choose to add, update, delete or skip it. Ordinary chat recalls up to six relevant memories. Assistant replies and tool results are excluded as sources of personal facts.
+
+There is no expiry or count-based eviction. Concurrent edits invalidate stale writes. A conversational acknowledgment alone does not verify a write. Check Account Center. If the list stays empty, verify structured output, embedding access and [quotas](/en-US/docs/agent-metering).

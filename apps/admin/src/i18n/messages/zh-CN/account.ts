@@ -128,7 +128,8 @@ export default {
   mfaSaveName: "保存名称",
   mfaWorking: "处理中…",
   memories: "我的记忆",
-  memoriesDescription: "助手可在 30 天内参考你最近发送的消息片段。删除记忆不会删除原对话。",
+  memoriesDescription:
+    "助手会跨对话记住你的事实和偏好，自动去重并更新。你可以在对话中明确要求助手忘记某条记忆，也可以在这里删除。删除记忆不会删除原对话。",
   loadingMemories: "正在加载记忆…",
   noMemories: "暂无记忆。",
   memoriesFailed: "无法加载记忆。",

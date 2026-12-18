@@ -29,6 +29,8 @@ export async function expectSearchIndex(contents: string) {
       { term: "权限快照", expectedUrlPrefix: "/docs/org-rbac-datascope" },
       { term: "模拟登录", expectedUrlPrefix: "/docs/auth-and-sessions" },
       { term: "ltree", expectedUrlPrefix: "/docs/org-rbac-datascope" },
+      { term: "个人记忆", expectedUrlPrefix: "/docs/agent-chat" },
+      { term: "MCP", expectedUrlPrefix: "/docs/agent-mcp" },
       { term: "Cloudflare", expectedUrlPrefix: "/docs/deployment" },
       { term: "Scalar", expectedUrlPrefix: "/docs/api-and-conventions" },
       { term: "数据字典", expectedUrlPrefix: "/docs/dicts-and-configs" },

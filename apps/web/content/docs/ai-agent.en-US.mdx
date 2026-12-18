@@ -1,0 +1,42 @@
+---
+title: Enable AI Agent
+description: Configure the model gateway, assign console permissions and verify the first conversation.
+icon: Sparkles
+status: new
+---
+
+Start with a regular User who has `agent:chat`. Verify one conversation before granting access to procedures, external tools, run records or quotas. The paths below belong to Admin. The documentation site has no connection to the model or business database.
+
+## Connect the gateway
+
+Set these variables in the root `.env` for [local development](/en-US/docs/getting-started) or in the deployed API environment. Replace the example key and restart the API. Keep the key on the server and never give it a `VITE_` prefix.
+
+```dotenv
+AI_ENABLED=true
+AI_PROVIDER_API=responses
+AI_PROVIDER_BASE_URL=https://api.openai.com/v1
+AI_API_KEY=replace-with-your-key
+AI_DEFAULT_MODEL=gpt-4o-mini
+AI_SKILLS_SOURCE=both
+METERING_ENABLED=true
+```
+
+The default protocol, `responses`, uses the Responses API. Set `AI_PROVIDER_API=chat-completions` for a Chat Completions gateway. The chat model needs tool calling and structured output. Personal memory also calls `/embeddings` with `text-embedding-3-small` on the same gateway and key. A successful chat alone does not verify embedding access.
+
+## Assign access by responsibility
+
+| Page                                                 | Admin path        | Permission            |
+| ---------------------------------------------------- | ----------------- | --------------------- |
+| [Agent Workspace and memory](/en-US/docs/agent-chat) | `/agent/chat`     | `agent:chat`          |
+| [Agent Skills](/en-US/docs/agent-skills)             | `/agent/skills`   | `agent:skill:list`    |
+| [MCP Tool Sources](/en-US/docs/agent-mcp)            | `/agent/mcp`      | `agent:mcp:list`      |
+| [Runs and approvals](/en-US/docs/agent-runs)         | `/agent/runs`     | `agent:run:list`      |
+| [Metering](/en-US/docs/agent-metering)               | `/agent/metering` | `agent:metering:list` |
+
+These Permissions open the pages. Creating, changing, deleting and testing resources have separate Permissions. Tool execution still respects the current User's [Permissions and Data Scope](/en-US/docs/org-rbac-datascope). Chat users do not need administrative access.
+
+## Verify the first conversation
+
+1. In a regular Session, open **AI Agent → Agent Workspace** and ask for a short reply. Refresh and reopen the thread from recent conversations.
+2. Start another thread and follow the [memory exercise](/en-US/docs/agent-chat) to check semantic recall.
+3. If the entire menu is missing, check that the running API loaded `AI_ENABLED=true` and verify Role assignments. The default disabled state hides the group in the sidebar and command palette and leaves the agent routes unmounted. If only Metering is missing, check `METERING_ENABLED` and `agent:metering:list`.

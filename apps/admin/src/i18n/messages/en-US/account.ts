@@ -139,7 +139,7 @@ export default {
   mfaWorking: "Working…",
   memories: "My memories",
   memoriesDescription:
-    "The copilot can use excerpts from your recent messages for up to 30 days. Deleting a memory leaves the original conversation intact.",
+    "Copilot remembers facts and preferences across conversations, skips duplicates and updates changed details. Ask Copilot to forget a specific memory or delete it here. Deleting a memory leaves the original conversation intact.",
   loadingMemories: "Loading memories…",
   noMemories: "No saved memories.",
   memoriesFailed: "Could not load memories.",

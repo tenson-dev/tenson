@@ -1,0 +1,42 @@
+---
+title: AI エージェントの有効化
+description: モデル接続と各画面の権限を設定し、最初の会話を確認します。
+icon: Sparkles
+status: new
+---
+
+まず `agent:chat` を持つ一般ユーザーで会話を試し、担当業務に応じてスキル、ツールソース、実行履歴、使用量の管理権限を付与します。以下のパスは管理画面のものです。ドキュメントサイトからモデルや業務データベースへの接続はありません。
+
+## モデルに接続する
+
+[ローカル環境](/ja-JP/docs/getting-started)ではルートの `.env` に、デプロイ先では API プロセスの環境変数に以下を設定します。サンプルのキーを実際の値に置き換え、API を再起動してください。キーはサーバーだけに渡し、`VITE_` 接頭辞を付けないでください。
+
+```dotenv
+AI_ENABLED=true
+AI_PROVIDER_API=responses
+AI_PROVIDER_BASE_URL=https://api.openai.com/v1
+AI_API_KEY=replace-with-your-key
+AI_DEFAULT_MODEL=gpt-4o-mini
+AI_SKILLS_SOURCE=both
+METERING_ENABLED=true
+```
+
+既定の `responses` は Responses API を使います。Chat Completions 対応のゲートウェイでは `AI_PROVIDER_API=chat-completions` を設定します。会話モデルにはツール呼び出しと構造化出力が必要です。個人メモリは同じ接続先とキーで `/embeddings` の `text-embedding-3-small` を呼び出すため、会話と埋め込みの両方を確認します。
+
+## 業務に合わせて権限を付与する
+
+| 画面                                                 | 管理画面のパス    | 権限                  |
+| ---------------------------------------------------- | ----------------- | --------------------- |
+| [ワークスペースと個人メモリ](/ja-JP/docs/agent-chat) | `/agent/chat`     | `agent:chat`          |
+| [エージェントスキル](/ja-JP/docs/agent-skills)       | `/agent/skills`   | `agent:skill:list`    |
+| [MCP ツールソース](/ja-JP/docs/agent-mcp)            | `/agent/mcp`      | `agent:mcp:list`      |
+| [実行と承認](/ja-JP/docs/agent-runs)                 | `/agent/runs`     | `agent:run:list`      |
+| [上限と使用量](/ja-JP/docs/agent-metering)           | `/agent/metering` | `agent:metering:list` |
+
+表は画面を開く権限です。作成、変更、削除、接続テストには個別の権限が必要です。ツールの実行にも現在のユーザーの[権限とデータ範囲](/ja-JP/docs/org-rbac-datascope)が適用されます。会話だけを使うユーザーに管理権限は不要です。
+
+## 最初の会話を確認する
+
+1. 通常のセッションで **AI エージェント → エージェントワークスペース** を開き、短い返答を求めます。再読み込みして最近の会話から同じスレッドを開きます。
+2. 新しい会話で[個人メモリの例](/ja-JP/docs/agent-chat)を試し、意味に基づく検索を確認します。
+3. メニュー全体が見えない場合、実行中の API の `AI_ENABLED=true` とロールの権限を確認します。既定の無効状態ではサイドバーとコマンドパレットに表示されず、API ルートも登録されません。使用量画面だけが見えない場合は `METERING_ENABLED` と `agent:metering:list` も確認します。

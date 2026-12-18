@@ -15,7 +15,10 @@ const { startApiProcess } = await import("../../src/lib/process-host");
 // API integration tests cover rate limiting with their own thresholds.
 const agent = enabled ? (await import("./e2e-agent")).createE2EAgent() : undefined;
 const { server } = await startApiProcess({
-  agentAdapter: agent?.adapter,
+  agentAdapter: agent && {
+    adapter: agent.adapter,
+    memoryModels: (await import("@workspace/agent/testing")).fakeMemoryModels,
+  },
   rateLimit: {
     login: { windowMs: 60_000, max: 60 },
     general: { windowMs: 60_000, max: 600 },

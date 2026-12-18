@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
+import { fakeMemoryModels } from "@workspace/agent/testing";
 import {
   createDbPool,
   createFieldCryptoKeyRing,
@@ -156,8 +157,9 @@ export function createTestSession(
 
 export interface ApiTestHarnessOptions extends Pick<
   AppDeps,
-  "excel" | "permissionCodes" | "identityProviders" | "agent" | "meteringEnabled"
+  "excel" | "permissionCodes" | "identityProviders" | "meteringEnabled"
 > {
+  agent?: Omit<Extract<NonNullable<AppDeps["agent"]>, { adapter: unknown }>, "memoryModels">;
   /** Whether to clone/apply DB migrations. Defaults to true. */
   migrate?: boolean;
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
@@ -386,7 +388,7 @@ export async function createApiTestHarness(
       redis,
       authSecret,
       identityProviders: options.identityProviders,
-      agent: options.agent,
+      agent: options.agent && { memoryModels: fakeMemoryModels, ...options.agent },
       meteringEnabled: options.meteringEnabled,
       appUrl: TEST_BASE_URL,
       mail,

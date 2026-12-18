@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { fakeText } from "@workspace/agent/testing";
+import { fakeText, fakeMemoryModels } from "@workspace/agent/testing";
 import { z } from "zod";
 
 import { startApiProcess } from "../../src/lib/process-host";
@@ -37,7 +37,7 @@ adapter.setResponses([
 ]);
 
 await startApiProcess({
-  agentAdapter: adapter,
+  agentAdapter: { adapter, memoryModels: fakeMemoryModels },
   jobHandlerRegistry,
   enableExports: false,
   logPrefix: "[shutdown-child]",

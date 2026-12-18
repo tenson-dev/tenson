@@ -1,4 +1,4 @@
-import { chat, fakeText } from "@workspace/agent/testing";
+import { chat, fakeText, fakeMemoryModels } from "@workspace/agent/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { agentAdapter } from "../../../src/modules/agent/chat";
@@ -125,6 +125,6 @@ describe("agentAdapter", () => {
 
   it("returns an explicit adapter instance unchanged", () => {
     const custom = fakeText();
-    expect(agentAdapter({ adapter: custom })).toBe(custom);
+    expect(agentAdapter({ adapter: custom, memoryModels: fakeMemoryModels })).toBe(custom);
   });
 });

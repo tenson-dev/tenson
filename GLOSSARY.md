@@ -200,7 +200,7 @@ _Avoid_: I18n field, localized column, message catalog
 ### AI Agent
 
 **Agent Memory**:
-A bounded, time-limited excerpt of a **User**'s recent assistant messages retained across threads for personalized recall (up to 50 entries for 30 days by default), strictly isolated per owning **User**, **Session**, and **API Key** boundary. Deleting an **Agent Memory** leaves original conversation threads intact, and **Impersonation** **Sessions** cannot view or delete the target **User**'s **Agent Memories**.
+A durable fact or preference extracted from a **User**'s own messages and retained across threads, updated when the **User** corrects it and removed on explicit request in chat or Account Center. It is strictly isolated per owning **User**, **Session**, and **API Key** boundary. Deleting an **Agent Memory** leaves original conversation threads intact, and **Impersonation** **Sessions** cannot view or delete the target **User**'s **Agent Memories**.
 _Avoid_: Chat history, prompt cache, user profile notes
 
 **Agent Workspace**:

@@ -1,0 +1,33 @@
+---
+title: 智能体技能
+description: 编写 Markdown 流程，选择技能来源，核对使用者的权限。
+icon: BookOpen
+status: new
+---
+
+智能体技能用 Markdown 描述业务步骤。例如，团队可约定先统计部门内受影响的用户，再根据明确的导出请求生成 Excel。技能不能授予工具权限。
+
+## 选择来源
+
+API 通过 `AI_SKILLS_SOURCE` 选择运行时来源。`code` 只加载随应用发布的流程，`db` 只加载数据库流程，默认的 `both` 同时加载两者。`/agent/skills` 管理数据库中的流程，列表包括停用项。
+
+## 发布一条部门周报流程
+
+1. 使用 `agent:skill:list` 和 `agent:skill:create` 进入 **智能体技能 → 新增技能**。填写标识 `dept-weekly-review`、名称和简介。标识使用小写字母、数字和连字符，保存后不能更改。
+2. 将以下内容填入流程说明，并选择业务所需权限。管理员只能选择自己持有的权限。
+
+```md
+# 部门周报
+
+1. 先确认目标部门和统计周期。
+2. 仅汇总当前用户有权查看的数据。
+3. 明确说明统计范围。没有匹配记录时停止，不扩大查询范围。
+```
+
+3. 启用并保存。用同时具备全部所需权限的用户打开新对话验证。修改和删除分别要求 `agent:skill:update`、`agent:skill:delete`。
+
+## 排查技能不可见
+
+对比管理列表 `GET /api/agents/skills` 和当前用户的可用列表 `GET /api/agents/copilot/skills`。依次核对运行时来源、启用状态、目标智能体和所需权限。
+
+内置标识 `dept-audit-export` 不能覆盖。它需要 `system:user:list` 和 `system:user:export`，统计过去 168 小时内开始封禁且当前仍被封禁的用户。没有封禁起始时间的记录不计入。需要文件时请明确提出导出请求。

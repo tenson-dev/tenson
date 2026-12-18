@@ -17,7 +17,7 @@ import { createChatPersistence, type StoreOptions } from "../src/server/persiste
 import { type AgentAuthContext, defineAgentTool, ToolRegistry } from "../src/server/registry";
 import { guardResume } from "../src/server/resume-guard";
 import { createAgentRuntime } from "../src/server/runtime";
-import { fakeText } from "../src/testing";
+import { fakeText, fakeMemoryModels } from "../src/testing";
 
 let postgres: Awaited<ReturnType<PostgreSqlContainer["start"]>>;
 let cache: Awaited<ReturnType<RedisContainer["start"]>>;
@@ -145,7 +145,9 @@ it("retries an interrupted resume only if the User's write has not passed the gu
     storage: blobStorage,
     adapter,
     profile,
-    memory: createAgentMemory({ client: redis, prefix: "memory:", onError }),
+    memory: createAgentMemory({ client: redis, prefix: "memory:", onError }).withModels(
+      fakeMemoryModels,
+    ),
     meter: {
       async admit() {
         // The first request disconnects during admission, before any tool can run.

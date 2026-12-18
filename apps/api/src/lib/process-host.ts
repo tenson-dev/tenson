@@ -1,5 +1,4 @@
 import { serve } from "@hono/node-server";
-import type { AnyTextAdapter } from "@workspace/agent/server";
 import { getPermissionCodes } from "@workspace/shared";
 
 import { createAppWithRuntime } from "../app";
@@ -11,6 +10,7 @@ import {
   resolveFieldCryptoKeyRing,
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
+import type { AgentAdapters } from "../modules/agent/chat";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import { startServerNodeHeartbeat } from "../modules/monitor/server/service";
 import { createOidcProvider } from "../modules/sso/providers";
@@ -28,7 +28,7 @@ import { agentObservers, configureLogger, logger, shutdownObservability } from "
 export interface StartApiProcessOptions {
   readonly rawEnv?: NodeJS.ProcessEnv;
   readonly rateLimit?: ApiRateLimitConfig;
-  readonly agentAdapter?: AnyTextAdapter;
+  readonly agentAdapter?: AgentAdapters;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly enableEmbeddedWorkers?: boolean;
   readonly enableExports?: boolean;
@@ -93,7 +93,7 @@ export async function startApiProcess(
     agent: env.AI_ENABLED
       ? {
           ...(options.agentAdapter
-            ? { adapter: options.agentAdapter }
+            ? options.agentAdapter
             : {
                 baseURL: env.AI_PROVIDER_BASE_URL,
                 apiKey: env.AI_API_KEY,

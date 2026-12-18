@@ -1,0 +1,33 @@
+---
+title: Agent Skills
+description: Publish Markdown procedures, choose a source and check who can use each skill.
+icon: BookOpen
+status: new
+---
+
+An Agent Skill describes a business procedure in Markdown. A team might count affected Users in a Department before preparing a requested Excel export. Skills grant no tool Permissions.
+
+## Choose the source
+
+`AI_SKILLS_SOURCE` selects packaged procedures (`code`), database procedures (`db`) or both (the default, `both`). The management list at `/agent/skills` contains database procedures, including disabled ones.
+
+## Publish a weekly review
+
+1. With `agent:skill:list` and `agent:skill:create`, open **Agent Skills** and create a skill. Enter the slug `dept-weekly-review`, a name and a description. Slugs use lowercase letters, digits and hyphens and cannot change after creation.
+2. Enter the following procedure and select the required Permissions. You can only select Permissions you hold.
+
+```md
+# Weekly Department review
+
+1. Confirm the Department and reporting period.
+2. Summarize only data the requesting User can access.
+3. State the scope. If no records match, stop without expanding the search.
+```
+
+3. Enable and save. Open a new thread as a User with every required Permission. Editing requires `agent:skill:update` and deletion requires `agent:skill:delete`.
+
+## Diagnose a missing skill
+
+Compare the management list at `GET /api/agents/skills` with the User's catalog at `GET /api/agents/copilot/skills`. Check the source, status, target agent and required Permissions.
+
+The reserved built-in skill `dept-audit-export` requires `system:user:list` and `system:user:export`. It counts Users still banned whose ban started within the last 168 hours. Records without a ban start time are excluded. Explicitly request an export if you need a workbook.

@@ -1,0 +1,24 @@
+---
+title: MCP Tool Sources
+description: Connect a remote server, discover its tools and decide which operations require approval.
+icon: Plug
+status: new
+---
+
+Register a remote MCP server at `/agent/mcp` and review which tools the assistant can call. For a help desk, start with ticket lookup and review operations that modify tickets separately.
+
+## Create and test a source
+
+1. With `agent:mcp:list` and `agent:mcp:create`, add a source. Use a permanent slug such as `helpdesk-gateway`. Choose Streamable HTTP (`http`) or SSE (`sse`), enter the URL and set a timeout between 1,000 and 30,000 milliseconds. Local `stdio` commands are unsupported.
+2. Supply authentication headers if needed. The server encrypts their values and returns only the names. Keep existing credentials when editing unrelated settings, or replace them to rotate a key.
+3. New sources start disabled. Use `agent:mcp:test` to test connectivity and discover tools. Discovery alone grants no permission to call them.
+
+## Review and activate
+
+With `agent:mcp:update`, inspect each tool's name, description, arguments and risk. Newly discovered tools start unchecked with write risk. Select only reviewed tools. Mark a tool `read` only after verifying that it cannot change data. Writes require [human approval](/en-US/docs/agent-runs).
+
+Choose the Permissions that callers must hold together, enable the source and save. Verify availability in a new thread. Repeat discovery and review when the upstream catalog changes. Removal requires `agent:mcp:delete`.
+
+## Troubleshoot connectivity
+
+Check reachability from the API, match the transport to the endpoint and keep credentials out of the URL. Loopback and private addresses are blocked by default. For a trusted internal gateway, list its hostname or `host:port` in the API's comma-separated `AI_MCP_ALLOWED_HOSTS` setting.

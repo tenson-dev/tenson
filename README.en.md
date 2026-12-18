@@ -90,7 +90,7 @@ flowchart LR
 
 ## Copilot and metering
 
-With the default `AI_ENABLED=false`, the API mounts no chat routes and the command palette hides Copilot. `METERING_ENABLED=true` controls metering independently, including exports and storage. To enable Copilot, set `AI_ENABLED=true`, `AI_API_KEY`, `AI_PROVIDER_BASE_URL` and `AI_DEFAULT_MODEL` in the API runtime. Never pass credentials to Admin or prefix them with `VITE_`.
+With the default `AI_ENABLED=false`, the API mounts no chat routes and the command palette hides Copilot. `METERING_ENABLED=true` controls metering independently, including exports and storage. To enable Copilot, set `AI_ENABLED=true`, `AI_API_KEY`, `AI_PROVIDER_BASE_URL` and `AI_DEFAULT_MODEL` in the API runtime. Memory extraction uses structured output from the chat model. Semantic recall uses `/embeddings` with `text-embedding-3-small` on the same gateway and key. Copilot skips duplicates and updates changed facts and preferences. Redis retains memories and vectors until the User explicitly asks Copilot to forget a memory or deletes it in Account Center. Never pass credentials to Admin or prefix them with `VITE_`.
 
 Run `pnpm exec intent list` at the repository root, then `pnpm exec intent load @tanstack/ai#ai-core` for the installed SDK guide. Follow the [development guide](./.agents/skills/agent-tool-metering/SKILL.md) for tools and quotas. Runtime SOPs live in `packages/agent/skills/` and ship with the API image.
 

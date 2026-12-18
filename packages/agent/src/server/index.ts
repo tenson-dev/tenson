@@ -43,3 +43,4 @@ export {
 } from "./persistence";
 export { threadLocks, ThreadBusyError } from "./delivery";
 export { meteringMiddleware, redactChatText, type AgentMeter } from "./middleware";
+export { createMemoryModels, type MemoryModels } from "./memory/models";

@@ -1,0 +1,42 @@
+---
+title: 启用 AI 智能体
+description: 配置模型网关，分配五个控制台的权限，并完成首次对话。
+icon: Sparkles
+status: new
+---
+
+首次启用时，先让一个具备 `agent:chat` 权限的用户完成普通对话，再按职责开放技能、工具源、运行记录和配额管理。下表中的路径属于 Admin，文档站不连接模型或业务数据库。
+
+## 连接模型网关
+
+在[本地环境](/docs/getting-started)的根目录 `.env` 或部署环境的 API 进程中设置以下变量。将示例密钥替换为实际值，重启 API。密钥只交给服务端，禁止使用 `VITE_` 前缀。
+
+```dotenv
+AI_ENABLED=true
+AI_PROVIDER_API=responses
+AI_PROVIDER_BASE_URL=https://api.openai.com/v1
+AI_API_KEY=replace-with-your-key
+AI_DEFAULT_MODEL=gpt-4o-mini
+AI_SKILLS_SOURCE=both
+METERING_ENABLED=true
+```
+
+默认协议 `responses` 对应 Responses API。使用 Chat Completions 网关时将 `AI_PROVIDER_API` 设为 `chat-completions`。对话模型需要支持工具调用和结构化输出。个人记忆还会用同一网关和密钥请求 `/embeddings`，模型为 `text-embedding-3-small`。普通对话成功并不能证明向量接口可用。
+
+## 按职责授权
+
+| 页面                                     | Admin 路径        | 访问权限              |
+| ---------------------------------------- | ----------------- | --------------------- |
+| [对话工作台与个人记忆](/docs/agent-chat) | `/agent/chat`     | `agent:chat`          |
+| [智能体技能](/docs/agent-skills)         | `/agent/skills`   | `agent:skill:list`    |
+| [MCP 工具源](/docs/agent-mcp)            | `/agent/mcp`      | `agent:mcp:list`      |
+| [运行与审批](/docs/agent-runs)           | `/agent/runs`     | `agent:run:list`      |
+| [配额与用量](/docs/agent-metering)       | `/agent/metering` | `agent:metering:list` |
+
+页面权限控制入口。新增、修改、删除、测试连接等操作各有独立权限。用户执行工具时仍受[角色权限与数据范围](/docs/org-rbac-datascope)约束。只需要聊天的用户无需获得管理权限。
+
+## 首次验收
+
+1. 使用普通登录会话进入 **AI 智能体 → 对话工作台**，发送“请回复连接成功”。刷新后从近期对话打开原线程。
+2. 按[个人记忆示例](/docs/agent-chat)新建另一条对话，验证语义召回。
+3. 若整个菜单缺失，检查 API 进程是否加载了 `AI_ENABLED=true`，再核对角色权限。默认关闭时，侧栏和快捷搜索隐藏该组，API 不挂载智能体路由。只有配额页面缺失时，另查 `METERING_ENABLED` 和 `agent:metering:list`。

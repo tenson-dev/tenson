@@ -34,6 +34,8 @@ Production
 
 ## AI エージェントコンソール・動的 MCP・AI 専用計測
 
+設定と操作手順は[AI エージェントの有効化](/ja-JP/docs/ai-agent)を参照してください。
+
 **AI エージェント**は「システム管理」の直後に配置された独立モジュール（`/agent/*`、`agent:*` 権限）で、**エージェントワークスペース**（`/agent/chat`、右側の Copilot ドロワーとスレッド・状態を共有）、**エージェントスキル**（`/agent/skills`）、**MCP ツールソース**（`/agent/mcp`）、**実行と承認**（`/agent/runs`）、**上限と使用量**（`/agent/metering`）の 5 画面で構成されます。個人の **Agent Memory** 管理は ADR-0023 に従いアカウント設定（`/account?tab=memories`）のみに配置します。
 
 `AI_ENABLED=false` の場合、サイドバーとコマンドパレットから **AI エージェント** グループ全体が非表示となり、`/agent/*` は利用不可状態を表示して API へのエラー送信を防ぎます。API でも `/api/agents/*` と `/api/metering/*` はマウントされません。有効化には API 環境変数に `AI_API_KEY` と `AI_DEFAULT_MODEL` が必要です（`VITE_*` には設定しません）。非 AI のエクスポート行数・ストレージ容量上限は **System Setting**（`/system/settings`）で独立管理されるため、AI 無効時もそのまま機能します。

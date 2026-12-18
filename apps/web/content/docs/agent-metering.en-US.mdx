@@ -1,0 +1,29 @@
+---
+title: Metering
+description: Track requests and tokens by Department, set limits and diagnose 402 and 429 responses.
+icon: ChartColumn
+status: new
+---
+
+Open `/agent/metering` to inspect quota rules and 30 days of Department usage. The API needs both `AI_ENABLED` and `METERING_ENABLED`. Viewing requires `agent:metering:list`. Creating, editing and deleting rules require `agent:metering:create`, `agent:metering:update` and `agent:metering:delete` respectively.
+
+## Choose a metric
+
+| Metric        | What it measures                                                                       |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `ai.requests` | Model requests. One turn can include extraction, embedding and memory decisions        |
+| `ai.tokens`   | Tokens used by ordinary model requests, including memory operations                    |
+| `eval.judge`  | Tokens used by the quality judge. Set `AI_EVAL_SAMPLE_RATE=0` to disable paid sampling |
+
+## Set a Department limit
+
+Create a quota, choose the Department scope and target, select `ai.requests` and the last 60 seconds, then save the allowed request count. Every applicable global, Department, User and agent rule must pass. Raising a limit preserves accumulated usage.
+
+Rolling windows cover the last 60 seconds or 24 hours. Monthly usage and budgets reset at 00:00 UTC on the first day of each month. Budgets use microdollars. One US dollar equals 1,000,000 microdollars.
+
+## Diagnose a rejection
+
+- `429` means a short window reached its limit. Check `Retry-After` and all applicable rules.
+- `402` means a monthly usage limit or budget was reached. Verify the metric, target and monthly totals.
+
+The Department chart aggregates by UTC day and refreshes every five minutes. Query `GET /api/metering/usage` for usage and `GET /api/metering/quotas` for rules. Export row and file storage limits live in System Settings.

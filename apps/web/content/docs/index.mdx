@@ -29,6 +29,8 @@ tanstack-admin/
 │   ├── shared/              # Zod v4 校验、错误码、PERMISSION_CATALOG、敏感脱敏与 Tiptap AST 校验
 │   ├── db/                  # Drizzle Schema、迁移、ltree 工具、AES-256-GCM 加解密与 Data Scope
 │   ├── api-client/          # 基于 OpenAPI 3.1 静态生成的强类型前端 SDK
+│   ├── agent/          # 智能体运行时、工具与记忆
+│   ├── metering/       # 用量记录与配额
 │   └── ui/                  # apps/admin 专用的 shadcn/ui 与 Tiptap 3 共享组件库
 ├── docker/                  # PostgreSQL 初始化脚本与生产 Caddyfile
 ├── docs/adr/                # 架构决策记录（ADR）
@@ -57,6 +59,16 @@ tanstack-admin/
 - [组织树与 RBAC](/docs/org-rbac-datascope)
 - [审计日志与字段加密](/docs/audit-and-crypto)
 - [接口安全、限流与幂等](/docs/api-security)
+
+</Card>
+<Card title="AI 智能体">
+
+- [启用 AI 智能体](/docs/ai-agent)
+- [对话工作台与个人记忆](/docs/agent-chat)
+- [智能体技能](/docs/agent-skills)
+- [MCP 工具源](/docs/agent-mcp)
+- [运行与审批](/docs/agent-runs)
+- [配额与用量](/docs/agent-metering)
 
 </Card>
 <Card title="核心业务与运维引擎">

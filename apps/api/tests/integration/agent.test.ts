@@ -2,7 +2,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import { extract, summarize } from "@workspace/agent/activities";
 import { createAgentMemory, type AgentScore } from "@workspace/agent/server";
-import { chat, fakeText } from "@workspace/agent/testing";
+import { chat, fakeText, fakeMemoryModels } from "@workspace/agent/testing";
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
 import { eq } from "drizzle-orm";
@@ -207,6 +207,7 @@ it("delivers both scores from an in-flight judge before the last evaluation work
   ]);
   const scores: AgentScore[] = [];
   const evaluations = createEvaluations(app.db, app.redis, queues, undefined, {
+    memoryModels: fakeMemoryModels,
     adapter: model,
     publishScore: async (score) => {
       scores.push(score);
@@ -425,7 +426,7 @@ it("isolates cancellation and replay when a User stops on another replica, delet
     fieldCryptoKeyRing: producer.fieldCryptoKeyRing,
     authSecret: TEST_SECRET,
     appUrl: TEST_BASE_URL,
-    agent: { adapter: fakeText(), sampleRate: 0 },
+    agent: { adapter: fakeText(), memoryModels: fakeMemoryModels, sampleRate: 0 },
   });
   onTestFinished(() => replica.close());
   const remote = createTestSession(replica.app);
@@ -959,18 +960,17 @@ it("recalls a Department in a new conversation, isolates memories and accepts on
   expect(await list(alice)).not.toContainEqual(memory);
 });
 
-it("bounds real Redis memories across conversations and expires records without another write", async () => {
+it("retains more than 50 extracted memories without expiry and recalls related Chinese preferences", async () => {
+  const prefix = REDIS_KEY_PREFIXES.agentMemory + "retention:";
   const memory = createAgentMemory({
     client: h.redis,
-    prefix: REDIS_KEY_PREFIXES.agentMemory,
-    capacity: 2,
-    ttlMs: 1500,
+    prefix,
     onError: (cause) => {
       throw cause;
     },
   });
   const auth = {
-    userId: "bounded",
+    userId: "long-lived",
     deptId: null,
     deptPath: null,
     deptName: null,
@@ -981,21 +981,63 @@ it("bounds real Redis memories across conversations and expires records without 
     dataScopes: [],
   };
   const model = fakeText();
-  for (const content of ["first", "second", "third"]) {
-    model.setResponses([{ text: "Noted" }]);
+  const preference = "用户偏爱无糖拿铁";
+  const queries: string[] = [];
+  const bound = memory.withModels(() => ({
+    async embed(text) {
+      queries.push(text);
+      return [preference, "早餐要喝什么"].includes(text) ? [1, 0] : [0, 1];
+    },
+    async decide() {
+      return { action: "ADD", targets: [] };
+    },
+    async extract(text) {
+      if (text === "早餐要喝什么") return [];
+      return [
+        {
+          kind: "preference",
+          text: text === "我常喝无糖拿铁" ? preference : "偏好" + text,
+          importance: 0.9,
+        },
+      ];
+    },
+  }));
+  async function send(content: string) {
+    let prompts = "";
+    model.setResponses([
+      ({ request }) => {
+        prompts = JSON.stringify(request.systemPrompts);
+        return { text: "Noted" };
+      },
+    ]);
     const stream = chat({
       adapter: model,
       threadId: content,
       messages: [{ role: "user", content }],
-      middleware: [memory.middleware(auth)],
+      middleware: [bound.middleware(auth)],
     });
     for await (const chunk of stream) expect(chunk.type).not.toBe("RUN_ERROR");
-    await expect.poll(async () => (await memory.list(auth))[0]?.text).toBe(content);
+    return prompts;
   }
-  expect((await memory.list(auth)).map((row) => row.text)).toEqual(["third", "second"]);
+  await send("我常喝无糖拿铁");
+  for (let i = 0; i < 50; i++) await send(String(i));
+  await expect.poll(async () => (await memory.list(auth)).length).toBe(51);
+  const records = await memory.list(auth);
+  const target = records.find((row) => row.text === preference)!;
+  const [key] = await h.redis.keys(prefix + "*");
+  expect(await h.redis.hlen(key!)).toBe(51);
+  expect(await h.redis.pttl(key!)).toBe(-1);
   expect(await memory.list({ ...auth, tenantId: "different" })).toEqual([]);
   expect(await memory.list({ ...auth, apiKeyId: "different" })).toEqual([]);
-  await expect.poll(() => memory.list(auth), { timeout: 5000 }).toEqual([]);
+  expect(await memory.delete({ ...auth, apiKeyId: "different" }, target.id)).toBe(false);
+  const recall = await send("早餐要喝什么");
+  expect(recall).toContain(preference);
+  expect(recall).not.toContain("偏好49");
+  expect(queries).not.toContain("Noted");
+  expect(await memory.delete(auth, target.id)).toBe(true);
+  expect(await h.redis.hexists(key!, target.id)).toBe(0);
+  expect(await send("早餐要喝什么")).not.toContain(preference);
+  expect(await memory.list(auth)).toHaveLength(50);
 });
 
 it("compacts the model view but restores the full conversation after refresh", async () => {

@@ -38,6 +38,8 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 
 ## AI 智能体控制台、动态 MCP 与 AI 计量
 
+配置与操作步骤见[启用 AI 智能体](/docs/ai-agent)。
+
 **AI 智能体**是紧随「系统管理」之后的独立一级模块（`/agent/*`，权限命名空间 `agent:*`），整合五个页面：**对话工作台**（`/agent/chat`，与全局右侧副驾驶抽屉共享线程和状态）、**智能体技能**（`/agent/skills`）、**MCP 工具源**（`/agent/mcp`）、**运行与审批**（`/agent/runs`）与 **配额与用量**（`/agent/metering`）。个人 **Agent Memory** 管理按 ADR-0023 仅保留在个人中心（`/account?tab=memories`）。
 
 `AI_ENABLED=false` 时，侧边栏和快捷搜索自动隐藏整个 **AI 智能体** 菜单分组，`/agent/*` 路由显示不可用提示，API 不挂载 `/api/agents/*` 与 `/api/metering/*`。启用时，API 运行环境必须提供 `AI_API_KEY` 和 `AI_DEFAULT_MODEL`；模型与观测密钥不得写入 `VITE_*`。非 AI 的导出行数和受控文件存储容量硬上限由 **System Setting**（`/system/settings`）独立控制，不受 `AI_ENABLED` 影响。

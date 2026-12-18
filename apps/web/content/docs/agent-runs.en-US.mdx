@@ -1,0 +1,30 @@
+---
+title: Runs and approvals
+description: Investigate interrupted runs, compare approval arguments and find the related audit events.
+icon: Activity
+status: new
+---
+
+Respond to a pending action in the conversation. Review its history at `/agent/runs` with `agent:run:list`. Data Scope limits the records you can see. The console shows thread titles and operational metadata without private transcripts.
+
+## Investigate an interruption
+
+Search by thread title, User, Department or run ID. Narrow the list by date, status and whether a run contains interrupts. A single thread can contain many runs. Use `runId` to identify the exact execution.
+
+| Status        | Next check                                                       |
+| ------------- | ---------------------------------------------------------------- |
+| `running`     | Check the start time and return to the conversation for progress |
+| `interrupted` | Distinguish a tool approval from a form or client action         |
+| `completed`   | Check the outcome and approval record                            |
+| `failed`      | Inspect traces and quotas                                        |
+| `aborted`     | Check for a stop request or service interruption                 |
+
+## Review a write
+
+For a User status change, verify the target and operation in the original conversation. Complete any clarification form first. Review the proposed arguments, edit permitted fields and approve or reject the request.
+
+Open the run detail to compare original and edited arguments, approver, decision, reason and timestamps. `resolved` means the interrupt was handled. Check the decision for approval and the business result for successful execution.
+
+## Follow the evidence
+
+With audit access, follow the link to the [Audit Log](/en-US/docs/audit-and-crypto) filtered by `actorType=agent` and `interruptId`. When Phoenix is configured and a `traceId` is present, open the trace. For programmatic inspection, use `GET /api/agents/runs` and `GET /api/agents/runs/{runId}`.
