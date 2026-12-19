@@ -25,6 +25,7 @@ import {
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
+import { releaseMessageFiles } from "./attachments/references";
 
 export function reportAgentStoreError(err: unknown) {
   logger.warn({ scope: "agent:store", err }, "Agent cleanup or log polling failed");
@@ -34,7 +35,7 @@ export const agentId = "copilot";
 export const chatPolicy = { permission: PERMISSIONS.AGENT_CHAT, blockImpersonation: true };
 const tags = ["Agents"];
 const params = z.object({ agentId: z.literal(agentId) });
-const threadParams = params.extend({ threadId: z.string().min(1).max(128) });
+export const threadParams = params.extend({ threadId: z.string().min(1).max(128) });
 const title = z.string().trim().min(1).max(128);
 const thread = z
   .object({ id: z.string(), title: z.string(), updatedAt: z.iso.datetime() })
@@ -184,6 +185,7 @@ export function createAgentRoute(runtime: ApiRuntime) {
         prefix,
         owner: owner(c),
         storage: runtime.objectStorage,
+        attachments: { release: releaseMessageFiles },
         onError: reportAgentStoreError,
       });
       try {

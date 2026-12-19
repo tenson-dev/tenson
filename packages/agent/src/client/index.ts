@@ -1,6 +1,12 @@
 import { type AnyClientTool, fetchServerSentEvents } from "@tanstack/ai-client";
-import type { agentFeedbackSchema } from "@workspace/shared";
+import {
+  type agentFeedbackSchema,
+  type ChatRejection,
+  chatRejectionSchema,
+} from "@workspace/shared";
 import type { z } from "zod";
+
+import { transcription } from "../transcription-activity";
 
 export async function submitFeedback({
   baseUrl = "",
@@ -27,6 +33,10 @@ export type { MessagePart, UIMessage } from "@tanstack/ai-client";
 export { parsePartialJSON, toolDefinition } from "@tanstack/ai/client";
 export { approvalSchema, defineFormInterrupt } from "../interrupts";
 
+export type AttachmentReceipt =
+  | { accepted: true; reconstruct: boolean }
+  | { accepted: false; status?: number; retryAfter?: string; details?: ChatRejection };
+
 export function createAgentClient<const Tools extends readonly AnyClientTool[] = readonly []>({
   baseUrl = "",
   agentId,
@@ -37,23 +47,118 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
   clientTools?: Tools;
 }) {
   const url = `${baseUrl}/api/agents/${encodeURIComponent(agentId)}/chat`;
-  const connection = fetchServerSentEvents(url, {
+  const transport = {
     credentials: "include",
     headers: { "X-Agent-Delivery": "durable" },
     cancelUrl: `${url}?cancel=1`,
-  });
-  const connect = connection.connect;
-  connection.connect = (messages, data, signal, run) =>
-    connect(
-      messages,
-      data,
+  } as const;
+  const connection = fetchServerSentEvents(url, transport);
+  const pending = new Map<string, (receipt: AttachmentReceipt) => void>();
+
+  // sendMessage resolves when the stream closes. The draft belongs to the
+  // server as soon as its POST succeeds, which may be minutes earlier.
+  async function submitAttachments(
+    threadId: string,
+    messageId: string,
+    send: () => Promise<void>,
+  ): Promise<AttachmentReceipt> {
+    const receipt = Promise.withResolvers<AttachmentReceipt>();
+    let rejected: Extract<AttachmentReceipt, { accepted: false }> | undefined;
+    function report(result: AttachmentReceipt) {
+      if (pending.get(messageId) !== report) return;
+      if (result.accepted) {
+        pending.delete(messageId);
+        receipt.resolve(result);
+      } else rejected = result;
+    }
+    pending.set(messageId, report);
+    async function settle() {
+      // A previous stream can finish after its 409 receipt has already settled.
+      if (pending.get(messageId) !== report) return;
+      pending.delete(messageId);
+      if (!rejected || (rejected.status && rejected.status >= 500)) {
+        // A missing response is ambiguous. Query the authoritative transcript
+        // before offering to resend the same id or rejoining the original run.
+        const history = await connection.hydrate!(threadId).catch(() => undefined);
+        if (
+          history?.messages.some((message) => message.id === messageId && message.role === "user")
+        ) {
+          receipt.resolve({ accepted: true, reconstruct: true });
+          return;
+        }
+      }
+      receipt.resolve(rejected ?? { accepted: false });
+    }
+    void send().then(settle, settle);
+    return receipt.promise;
+  }
+
+  connection.connect = (messages, data, signal, run) => {
+    const resume = !!run.resume?.length;
+    const message = resume ? undefined : messages.at(-1);
+    const content =
+      message && "parts" in message
+        ? message.parts
+            .filter((part) => part.type === "text")
+            .map((part) => part.content)
+            .join("")
+        : message?.content;
+    const latest =
+      message?.role === "user" && typeof content === "string"
+        ? [{ role: "user" as const, id: message.id, content }]
+        : [];
+    const report = message?.id && data?.attachmentIds ? pending.get(message.id) : undefined;
+    const adapter = fetchServerSentEvents(url, {
+      ...transport,
+      async fetchClient(path, init) {
+        const offset = new Headers(init?.headers).get("Last-Event-ID");
+        if (offset !== null) {
+          // A reconnect carries a cursor only, never a second copy of the POST.
+          const query = new URLSearchParams({ runId: run.runId, offset });
+          return fetch(`${url}?${query}`, { credentials: "include", signal: init?.signal });
+        }
+        const response = await fetch(path, init);
+        if (report) {
+          if (response.ok) report({ accepted: true, reconstruct: false });
+          else {
+            const details = chatRejectionSchema.safeParse(
+              await response
+                .clone()
+                .json()
+                .catch(() => null),
+            ).data;
+            if (
+              details &&
+              "reasonCode" in details &&
+              details.reasonCode === "MESSAGE_ALREADY_COMMITTED" &&
+              details.messageId === message?.id
+            )
+              report({ accepted: true, reconstruct: true });
+            else
+              report({
+                accepted: false,
+                status: response.status,
+                retryAfter: response.headers.get("Retry-After") ?? undefined,
+                details,
+              });
+          }
+        }
+        return response;
+      },
+    });
+    return adapter.connect(
+      latest,
+      resume ? undefined : data,
       signal,
-      run.resume?.length
+      resume
         ? { ...run, headers: { ...run.headers, "Idempotency-Key": crypto.randomUUID() } }
         : run,
     );
+  };
   return {
     connection,
+    activities: [transcription] as const,
+    submitAttachments,
     persistence: true as const,
     tools: clientTools,
     submitFeedback: (feedback: z.input<typeof agentFeedbackSchema>, signal?: AbortSignal) =>

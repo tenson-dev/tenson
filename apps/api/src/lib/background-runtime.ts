@@ -1,11 +1,17 @@
+import { recoverExpiredRuns } from "@workspace/agent/server";
 import type { Database, FieldCryptoKeyRing } from "@workspace/db";
 import type { PermissionCode } from "@workspace/shared";
 import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
+import { startAttachmentProbeWorker } from "../modules/agent/attachments/probe-worker";
+import { cleanupProviderFiles } from "../modules/agent/attachments/provider-cleanup";
+import { purgeTranscripts } from "../modules/agent/attachments/transcript-store";
+import { createTranscription } from "../modules/agent/attachments/transcription";
 import { createAgentAudit } from "../modules/agent/audit";
 import type { AgentConfig } from "../modules/agent/chat";
 import { createEvaluations } from "../modules/agent/evaluation";
+import { modelAccess, type ModelAccess } from "../modules/agent/models/connection";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
@@ -33,12 +39,14 @@ import {
   startFileScanWorker,
   type ObjectStorageClient,
 } from "../modules/storage";
+import { purgeDerivatives } from "../modules/storage/derivatives";
 import {
   createWebhooksModule,
   type WebhooksModule,
   type WebhooksModuleConfig,
   type WebhookWorkerHandle,
 } from "../modules/webhooks";
+import { startReconciliation } from "./async-utils";
 import { reconcileAndStartWorker } from "./bootstrap";
 import { createQueueRegistry } from "./bullmq";
 import { type ExcelModules, productionExcel } from "./excel-modules";
@@ -50,6 +58,7 @@ import {
 } from "./mail";
 import { createMailQueue } from "./mail-queue";
 import { logger } from "./observability";
+import { REDIS_KEY_PREFIXES } from "./redis-namespaces";
 
 export interface StartBackgroundWorkersOptions {
   readonly logPrefix?: string;
@@ -77,6 +86,8 @@ export interface StartedBackgroundWorkers {
 }
 
 export interface BackgroundRuntime {
+  readonly modelAccess: ModelAccess;
+  readonly transcription?: ReturnType<typeof createTranscription>;
   readonly authzService: AuthzService;
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
@@ -100,7 +111,7 @@ export interface BackgroundRuntime {
    * Idempotently drains background resources in canonical order:
    * 1. `exportsModule.close()` — drains in-flight Export Jobs while Redis Pub/Sub is STILL open so
    *    final `export.completed` SSE notifications reach connected replicas
-   * 2. Drain imports, webhooks and File scans, then Agent audit and evaluation workers.
+   * 2. Drain imports, webhooks, image and provider cleanup, File probes and scans, then Agent audit and evaluation workers.
    * 3. Drain Scheduled Jobs before metering and mail so cleanup can credit storage and
    *    failures can enqueue alerts. Close shared queues only after all producers drain.
    * 4. `eventHub.close()` — terminates remaining SSE streams and quits Redis Pub/Sub
@@ -134,6 +145,8 @@ export interface CreateBackgroundRuntimeDeps {
   readonly webhooks?: WebhooksModuleConfig;
   readonly meteringEnabled?: boolean;
   readonly agentEnabled?: boolean;
+  readonly ollamaBaseUrl?: string;
+  readonly modelAllowedHosts?: readonly string[];
   readonly agent?: AgentConfig;
 }
 
@@ -142,6 +155,7 @@ export interface CreateBackgroundRuntimeDeps {
  * standalone Worker (`worker.ts`), and integration test harness (`harness.ts`).
  */
 export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): BackgroundRuntime {
+  const access = modelAccess(deps.fieldCryptoKeyRing, deps.modelAllowedHosts, deps.ollamaBaseUrl);
   const authzService = createAuthzService(deps.db, deps.redis, deps.permissionCodes);
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
   const configValues = createConfigValues(deps.db, deps.redis);
@@ -165,6 +179,39 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     scanUploads: !!deps.fileScanner,
     enableDemoModules,
   });
+  let stopProviderCleanup: (() => Promise<void>) | undefined;
+  const transcription =
+    deps.agentEnabled && fileStorage.isConfigured
+      ? createTranscription({
+          db: deps.db,
+          redis: deps.redis,
+          fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+          modelAccess: access,
+          objectStorage,
+          authzService,
+          enableDemoModules,
+          queueRegistry,
+          metering,
+        })
+      : undefined;
+  let stopTranscriptCleanup: (() => Promise<void>) | undefined;
+  let stopImageCleanup: (() => Promise<void>) | undefined;
+  let recoveryTimer: NodeJS.Timeout | undefined;
+  let recovering: Promise<void> | undefined;
+  function sweepExpiredRuns() {
+    recovering ??= recoverExpiredRuns({
+      db: deps.db,
+      redis: deps.redis,
+      prefix: REDIS_KEY_PREFIXES.agent,
+    })
+      .catch((err) =>
+        logger.error({ scope: "agent:runs", err }, "Could not recover expired Agent Runs"),
+      )
+      .finally(() => {
+        recovering = undefined;
+      });
+  }
+  let probeWorker: ReturnType<typeof startAttachmentProbeWorker> | undefined;
   let scanWorker: ReturnType<typeof startFileScanWorker> | undefined;
   const eventHub = createRealtimeEventHub({
     redis: deps.redis,
@@ -221,6 +268,8 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   let closePromise: Promise<void> | null = null;
 
   return {
+    modelAccess: access,
+    transcription,
     authzService,
     objectStorage,
     fileStorage,
@@ -266,6 +315,42 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         });
         await scanWorker.waitUntilReady();
       }
+      // Removal outlives both chat availability and the local storage bucket.
+      stopProviderCleanup ??= startReconciliation(
+        5_000,
+        (signal) => cleanupProviderFiles(deps.db, access, signal),
+        () => logger.error({ scope: "agent:provider-cleanup" }, "Could not reconcile remote files"),
+      );
+      if (fileStorage.isConfigured) {
+        stopImageCleanup ??= startReconciliation(
+          60_000,
+          (signal) => purgeDerivatives(deps.db, objectStorage, new Date(), signal),
+          () =>
+            logger.error({ scope: "storage:derivatives" }, "Could not reconcile retired images"),
+        );
+      }
+      // Temporary records must still expire after AI or storage is disabled.
+      stopTranscriptCleanup ??= startReconciliation(
+        60_000,
+        () => purgeTranscripts(deps.db),
+        () =>
+          logger.error(
+            { scope: "agent:transcription" },
+            "Could not remove expired transcript segments",
+          ),
+      );
+      if (deps.agentEnabled && fileStorage.isConfigured) {
+        await transcription?.startWorker().waitUntilReady();
+        probeWorker ??= startAttachmentProbeWorker({
+          db: deps.db,
+          redis: deps.redis,
+          queueRegistry,
+          storage: objectStorage,
+          authzService,
+          enableDemoModules,
+        });
+        await probeWorker.waitUntilReady();
+      }
       const shouldStartExports = options?.enableExports ?? fileStorage.isConfigured;
       let exportJobsWorker: ExportJobsWorkerHandle | null = null;
       if (shouldStartExports) {
@@ -309,11 +394,20 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         );
       }
 
+      // A previous deployment may have crashed before AI was switched off.
+      if (!recoveryTimer) {
+        sweepExpiredRuns();
+        recoveryTimer = setInterval(sweepExpiredRuns, 60_000).unref();
+      }
       return { scheduledJobsWorker, exportJobsWorker, importJobsWorker, webhooksWorker };
     },
     close(): Promise<void> {
       if (!closePromise) {
         closePromise = (async () => {
+          clearInterval(recoveryTimer);
+          const imageCleanup = stopImageCleanup?.();
+          const providerCleanup = stopProviderCleanup?.();
+          if (recovering) await recovering;
           await exportsModule.close().catch((error) => {
             logger.error(
               { scope: "[runtime]", err: error },
@@ -331,6 +425,17 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
               { scope: "[runtime]", err: error },
               "[runtime] error closing WebhooksModule",
             );
+          });
+          await Promise.all([imageCleanup, providerCleanup]);
+          await stopTranscriptCleanup?.();
+          await transcription?.close().catch(() => {
+            logger.error(
+              { scope: "agent:transcription" },
+              "Could not close attachment transcription Worker",
+            );
+          });
+          await probeWorker?.close().catch(() => {
+            logger.error({ scope: "agent:probe" }, "Could not close attachment inspection Worker");
           });
           await scanWorker?.close().catch((err) => {
             logger.error({ scope: "storage:scan", err }, "Could not close File scan Worker");

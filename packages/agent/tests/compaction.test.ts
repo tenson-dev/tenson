@@ -89,3 +89,33 @@ it("retries context overflow once with fewer messages, then surfaces the second 
   expect(lengths).toEqual([3, 2]);
   expect(failures).toHaveLength(1);
 });
+
+it("retains both active reads as complete call/result pairs when history is compacted", async () => {
+  const adapter = fakeText();
+  const messages: ModelMessage[] = [
+    { role: "user", content: "old".repeat(200) },
+    { role: "assistant", content: "earlier" },
+    { role: "user", content: "latest" },
+  ];
+  for (const id of ["tc_1", "tc_2"]) {
+    messages.push(
+      {
+        role: "assistant",
+        content: null,
+        toolCalls: [{ id, type: "function", function: { name: "read", arguments: "{}" } }],
+      },
+      { role: "tool", toolCallId: id, content: id.repeat(160) },
+    );
+  }
+  let received: ModelMessage[] = [];
+  adapter.setResponses([
+    ({ request }) => {
+      received = request.messages;
+      return { text: "ok" };
+    },
+  ]);
+  await streamToText(
+    chat({ adapter, messages, threadId: "paired", middleware: optimize(profile, 160) }),
+  );
+  expect(received.slice(-5)).toMatchObject(messages.slice(-5));
+});

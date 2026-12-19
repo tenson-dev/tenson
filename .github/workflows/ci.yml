@@ -4,6 +4,8 @@ on:
   push:
     branches: [main, develop]
   pull_request:
+    branches: [main, develop]
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
@@ -16,7 +18,9 @@ env:
   FORCE_COLOR: "1"
 
 jobs:
+  # Draft status is available only after event filtering. Skip jobs before allocating a runner.
   quality-gates:
+    if: github.event.pull_request.draft != true
     name: Quality Gates & Scaffold Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -65,7 +69,7 @@ jobs:
         run: pnpm test:scaffold-e2e --reporter=verbose
 
   unit-and-integration-tests:
-    if: github.ref != 'refs/heads/develop'
+    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop'
     name: Workspace Build, Unit & Testcontainers Integration Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -85,6 +89,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Install audio inspection and decoding tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Build workspace artifacts and Fumadocs site
         run: pnpm build
 
@@ -103,7 +110,7 @@ jobs:
         run: pnpm test --concurrency=1
 
   e2e:
-    if: github.ref != 'refs/heads/develop'
+    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop'
     name: Playwright Same-Origin E2E Regression (AI ${{ matrix.ai }})
     strategy:
       matrix:
@@ -137,6 +144,7 @@ jobs:
       SYNC_EXPORT_MAX_ROWS: "1"
       AI_ENABLED: ${{ matrix.ai }}
       E2E_BASE_URL: http://localhost:3000
+      E2E_ISOLATED_DATABASE: "true"
       E2E_RUSTFS_REINIT: "1"
       E2E_FILE_CLEANUP: "1"
       E2E_ADMIN_USERNAME: admin
@@ -156,6 +164,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Install audio inspection and decoding tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
@@ -193,7 +204,7 @@ jobs:
           curl -sf http://localhost:3000/readyz
 
           if [ "$AI_ENABLED" = true ]; then
-            pnpm test:e2e e2e/agent.spec.ts
+            pnpm test:e2e e2e/agent*.spec.ts
           else
             pnpm test:e2e
           fi
@@ -215,7 +226,7 @@ jobs:
         run: docker compose down -v
 
   docker-images:
-    if: github.ref != 'refs/heads/develop'
+    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop'
     name: Multi-Stage Docker Builds & Trivy Scan
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -336,7 +347,7 @@ jobs:
     name: Upload API & Admin Sentry SourceMaps
     runs-on: ubuntu-latest
     needs: [quality-gates, unit-and-integration-tests, e2e, docker-images]
-    if: success() && needs.docker-images.outputs.sentry-configured == 'true'
+    if: success() && github.event_name == 'push' && needs.docker-images.outputs.sentry-configured == 'true'
     timeout-minutes: 25
     steps:
       - name: Checkout repository

@@ -98,6 +98,13 @@ export default {
       chat: "チャット",
       memory: "メモリ",
       evaluation: "評価",
+      attachmentTranscription: "添付ファイルの文字起こし",
+      speechModel: "音声認識モデル",
+      off: "使用しない",
+      transcriptionHint:
+        "モデルを選択すると、添付した音声や動画の音声を文字に変換できます。料金が発生する場合があります。",
+      missingSpeechModel:
+        "音声や動画の文字起こしには、対応する音声認識モデルを追加して有効にしてください。",
       language: "言語モデル",
       embedding: "埋め込みモデル",
       api: "API プロトコル",
@@ -226,7 +233,8 @@ export default {
     saveFailed: "モデルを保存できませんでした。",
     impersonationBlocked: "代理ログイン中はモデルとサービス設定にアクセスできません。",
     title: "モデル管理",
-    description: "モデルとサービス設定を管理し、チャット・メモリ・評価で使うモデルを選択します。",
+    description:
+      "モデルとサービス設定を管理し、チャット・メモリ・評価・添付ファイルの文字起こしで使うモデルを選択します。",
     type: "モデルの種類",
     chat: "チャット",
     embedding: "埋め込み",

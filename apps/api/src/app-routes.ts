@@ -4,6 +4,10 @@ import { type ExcelModules, productionExcel } from "./lib/excel-modules";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
+import {
+  agentAttachmentRouteContracts,
+  createAgentAttachmentRoute,
+} from "./modules/agent/attachments/route";
 import type { AgentConfig } from "./modules/agent/chat";
 import { createMcpServerRoute, mcpServerRouteContracts } from "./modules/agent/mcp/route";
 import { agentModelRouteContracts, createAgentModelRoute } from "./modules/agent/models/route";
@@ -67,10 +71,9 @@ interface MountOptions {
   aiEnabled?: boolean;
   meteringEnabled?: boolean;
   skills?: AgentConfig["skills"];
+  loadAttachmentInputs?: AgentConfig["loadAttachmentInputs"];
   phoenixUrl?: string;
   mcpAllowedHosts?: readonly string[];
-  ollamaBaseUrl?: string;
-  modelAllowedHosts?: readonly string[];
 }
 
 interface RouteGroup {
@@ -120,10 +123,10 @@ const routeGroups = [
 const aiRouteGroups = [
   { contracts: agentRouteContracts, bind: createAgentRoute },
   {
-    contracts: agentModelRouteContracts,
-    bind: (runtime, options) =>
-      createAgentModelRoute(runtime, options.modelAllowedHosts, options.ollamaBaseUrl),
+    contracts: agentAttachmentRouteContracts,
+    bind: (runtime, opts) => createAgentAttachmentRoute(runtime, opts.loadAttachmentInputs!),
   },
+  { contracts: agentModelRouteContracts, bind: createAgentModelRoute },
   { contracts: skillRouteContracts, bind: createSkillRoute },
   {
     contracts: agentRunsRouteContracts,

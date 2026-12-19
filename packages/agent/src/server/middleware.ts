@@ -1,4 +1,4 @@
-import type { ChatMiddleware, ModelMessage } from "@tanstack/ai";
+import type { ChatMiddleware, ChatMiddlewareContext, ModelMessage } from "@tanstack/ai";
 import { withPersistence, type ChatPersistence } from "@tanstack/ai-persistence";
 import { withSkills, type SkillSource } from "@tanstack/ai-skills";
 import { withLocks, type LockStore } from "@tanstack/ai/locks";
@@ -30,11 +30,18 @@ export async function meteringMiddleware(
   const recordTokens: NonNullable<ChatMiddleware["onUsage"]> = (ctx, usage) => {
     ctx.defer(Promise.resolve(meter?.record(tokenUsage(request, usage))));
   };
+  let recorded = false;
+  // Authorization or media preparation can fail after SSE has opened.
+  // Structured output can skip the agent loop entirely.
+  const recordRequest = (ctx: ChatMiddlewareContext) => {
+    if (recorded) return;
+    recorded = true;
+    ctx.defer(Promise.resolve(meter?.record(request)));
+  };
   const middleware: ChatMiddleware = {
     name: "metering",
-    onStart(ctx) {
-      ctx.defer(Promise.resolve(meter?.record(request)));
-    },
+    onBeforeModelCall: recordRequest,
+    onStructuredOutputConfig: recordRequest,
     // onUsage runs before the SDK folds child usage into the parent's RUN_FINISHED.
     onUsage: recordTokens,
     onSubagentUsage: (ctx, { usage }) => recordTokens(ctx, usage),
@@ -75,6 +82,7 @@ interface MiddlewareOptions {
   profile: AgentProfile;
   memory: AgentMemory;
   cache: ChatMiddleware;
+  attachments?: ChatMiddleware;
   evaluation: RuntimeEvaluation;
   inference: ChatMiddleware;
   source?: SkillSource;
@@ -91,6 +99,7 @@ export function composeMiddleware({
   profile,
   memory,
   cache,
+  attachments,
   evaluation,
   inference,
   source,
@@ -169,6 +178,7 @@ export function composeMiddleware({
         },
       ],
     }),
+    ...(attachments ? [attachments] : []),
     cache,
     persistHistory,
     inference,

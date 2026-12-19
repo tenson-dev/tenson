@@ -4,6 +4,7 @@ export default {
   fileType: "File type",
   source: "File source",
   sources: {
+    agent_attachment: "My chats",
     standalone: "Standalone upload",
     general_attachment: "Business attachment",
   },

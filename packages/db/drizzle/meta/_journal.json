@@ -309,6 +309,55 @@
       "when": 1797654979670,
       "tag": "0043_agent-model-assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797673899035,
+      "tag": "0044_attachment-transcription-assignment",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797675866158,
+      "tag": "0045_agent-attachment-drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797676280380,
+      "tag": "0046_agent-message-submission",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797680336554,
+      "tag": "0047_chat-attachment-candidates",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797682080993,
+      "tag": "0048_attachment-media",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797684776444,
+      "tag": "0049_attachment-provider-handles",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797686465383,
+      "tag": "0050_add_attachment_transcription",
+      "breakpoints": true
     }
   ]
 }

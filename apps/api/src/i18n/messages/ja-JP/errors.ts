@@ -201,7 +201,8 @@ export default {
     "このプロバイダー、モデル、API の組み合わせでは、選択した推論の強度を使用できません。",
   agentModelEffortInUse:
     "変更後のモデルでは設定済みの推論の強度を使用できません。先に用途別設定を変更してください。",
-  agentModelInUse: "使用中のモデルです。先に用途別設定で別のモデルに変更してください。",
+  agentModelInUse:
+    "使用中のモデルです。先に用途別設定で別のモデルに変更してください。添付ファイルの文字起こしでは「使用しない」も選択できます。",
   agentModelTypeUnsupported: "このプロバイダーは選択したモデルタイプに対応していません。",
   agentModelCredentialRequired: "このプロバイダーには API キーが必要です。",
   agentModelCredentialReplace:
@@ -262,6 +263,8 @@ export default {
   uploadDepartmentRequired: "ファイルをアップロードするには部門への所属が必要です。",
   invalidAttachmentSelection:
     "添付ファイル数を確認してください。同じ項目で同じファイルを複数回選択できません。",
+  attachmentTranscriptionMissing: "文字起こしモデルが未設定のため、音声や動画は送信できません。",
+  attachmentModelUnsupported: "現在のモデルはこのファイルを読み取れません。",
   attachmentFormat: "この項目では選択したファイル形式を使用できません。",
   attachmentSelectionChanged:
     "この項目の添付ファイルが変更されました。編集画面を開き直し、最新のファイルを確認してから保存してください。",

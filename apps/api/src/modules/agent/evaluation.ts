@@ -27,7 +27,8 @@ import {
 } from "../../lib/bullmq";
 import { logger } from "../../lib/observability";
 import type { Metering } from "../metering/policies";
-import { type AgentConfig, createAgentMeter } from "./chat";
+import type { AgentConfig } from "./chat";
+import { createAgentMeter } from "./meter";
 
 export function createEvaluations(
   db: Database,

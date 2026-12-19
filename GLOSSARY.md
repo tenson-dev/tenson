@@ -126,11 +126,11 @@ A **File** uploaded through file management for reuse across records. Once relea
 _Avoid_: Unlinked file, public file
 
 **Business Attachment**:
-A **File** uploaded directly from a business form. Its retention depends on the temporary upload period and its **Attachment References**.
+A **File** uploaded directly from a business form. Its retention depends on the temporary upload period and its business **Attachment References**. A chat message can reference it only while a business record still does.
 _Avoid_: Linked file, selected file
 
 **Attachment Field**:
-A named part of a business record that defines the number, formats and sizes of **Files** it accepts and whether it allows **Standalone Files**.
+A named part of a record that defines which **Files** it accepts, including their count, format, size and source. A chat message has its own ordered field.
 _Avoid_: Upload control, file picker
 
 **Attachment Reference**:
@@ -214,7 +214,7 @@ A named provider or gateway endpoint with a write-only credential shared by one 
 A model ID on a **Model Connection** registered for one capability (chat, embedding, reranking, vision or speech recognition). Its display name and enabled state belong to the catalog. Registration alone does not select a model for an **Agent Run**.
 
 **Model Assignment**:
-The selection of an enabled **Agent Model** for conversation, memory extraction and reconciliation, memory embeddings, or evaluation. Each language model assignment specifies the API protocol and optional reasoning effort.
+The selection of an enabled **Agent Model** for a specific purpose. Conversation (`chat`), memory extraction and reconciliation (`memory`), memory embeddings (`memoryEmbedding`), and evaluation (`evaluation`) are required. Attachment transcription (`attachmentTranscription`) is optional and uses a speech recognition model. Only language model assignments specify an API protocol and optional reasoning effort.
 
 **Agent Skill**:
 A permission-scoped Markdown procedure (either packaged in code or managed in PostgreSQL via `/agent/skills`) loaded on demand by an agent to guide multi-step operational workflows without granting **Permissions** beyond the acting **User**'s **Authorization Snapshot**.

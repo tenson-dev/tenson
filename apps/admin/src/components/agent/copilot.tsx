@@ -13,17 +13,12 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { QueryErrorAlert } from "../query-error-alert";
-import {
-  AgentConversationView,
-  type AgentThread,
-  useAgentConversation,
-  useAgentThreadsQuery,
-} from "./chat-core";
+import { AgentConversationView, type AgentThread, useAgentThreadsQuery } from "./chat-core";
 
 function Conversation({ threads }: { threads: AgentThread[] }) {
   const t = useTranslations("shell.copilot");
   const [threadId, setThreadId] = useState(() => threads[0]?.id ?? crypto.randomUUID());
-  const { chat, streaming, busy } = useAgentConversation({ threadId });
+  const [busy, setBusy] = useState(false);
   const threadItems = threads.map((item) => ({
     value: item.id,
     label: item.title || t("untitled"),
@@ -66,7 +61,7 @@ function Conversation({ threads }: { threads: AgentThread[] }) {
           {t("newChat")}
         </Button>
       </div>
-      <AgentConversationView chat={chat} streaming={streaming} threadId={threadId} />
+      <AgentConversationView onBusyChange={setBusy} threadId={threadId} />
     </>
   );
 }

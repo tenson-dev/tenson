@@ -4,6 +4,7 @@ export default {
   fileType: "文件类型",
   source: "文件来源",
   sources: {
+    agent_attachment: "我的对话",
     standalone: "独立上传",
     general_attachment: "业务附件",
   },

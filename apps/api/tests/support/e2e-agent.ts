@@ -22,7 +22,138 @@ export function createE2EAgent() {
     adapter.appendResponses([respond]);
     const messages = request.messages;
     const start = messages.findLastIndex((m) => m.role === "user");
-    const prompt = z.string().parse(messages[start]?.content);
+    const content = messages[start]?.content;
+    const prompt = Array.isArray(content)
+      ? content.flatMap((part) => (part.type === "text" ? [part.content] : [])).join("\n")
+      : z.string().parse(content);
+    if (prompt.startsWith("核对录音")) {
+      if (prompt.match(/E2E-AUDIO-VERIFIED/g)?.length !== 10 || !prompt.includes("[540s–600s]"))
+        throw new Error("Incomplete recording");
+      return { text: "已核对十段录音" };
+    }
+    if (prompt === "复核第 66 秒") {
+      const result = messages.slice(start + 1).find((item) => item.role === "tool");
+      if (!result) {
+        const source = messages.findLast(
+          (item) =>
+            item.role === "user" &&
+            typeof item.content === "string" &&
+            item.content.includes("review.wav"),
+        );
+        const text = z.string().parse(source?.content);
+        if (text.includes("E2E-AUDIO-VERIFIED")) throw new Error("Unexpected whole recording");
+        const { fileId } = z
+          .object({ fileId: z.int().positive() })
+          .parse(parse(text.split("\n").find((line) => line.includes("review.wav"))));
+        return call("readAttachment", { fileId, startSeconds: 65, endSeconds: 67 });
+      }
+      const text = z.string().parse(result.content);
+      if (text.match(/E2E-AUDIO-VERIFIED/g)?.length !== 1 || !text.includes("[60s–120s]"))
+        throw new Error("Unexpected segment");
+      return { text: "已核实指定的发言" };
+    }
+    if (prompt.startsWith("核对图片与报价")) {
+      const parts = z
+        .array(
+          z.discriminatedUnion("type", [
+            z.object({ type: z.literal("text"), content: z.string() }),
+            z.object({
+              type: z.literal("image"),
+              source: z.object({
+                type: z.literal("data"),
+                mimeType: z.literal("image/webp"),
+                value: z.string().startsWith("UklGR"),
+              }),
+            }),
+          ]),
+        )
+        .parse(content);
+      if (
+        parts.map((part) => part.type).join(",") !== "text,image,text,image,text,image" ||
+        !/核对图片与报价[\s\S]*COLLEAGUE-QUOTE[\s\S]*business.png[\s\S]*capture.png[\s\S]*motion.gif[\s\S]*first frame/.test(
+          prompt,
+        )
+      )
+        throw new Error("Expected the selected document and three ordered processed images");
+      return { text: "报价与三张处理图顺序一致" };
+    }
+    if (prompt === "继续核对图片") {
+      if (!messages.some((item) => item.role === "user" && Array.isArray(item.content)))
+        throw new Error("Missing image history");
+      return { text: "已复核上一轮图片" };
+    }
+    if (prompt.startsWith("核对混合原件")) {
+      if (
+        !/STANDALONE-DOC[\s\S]*BUSINESS-DOC[\s\S]*LOCAL-DOC[\s\S]*PRIOR-DOC/.test(prompt) ||
+        prompt.includes("RETIRED-DOC") ||
+        JSON.stringify(messages).includes("历史材料")
+      )
+        throw new Error("The current selection must stay ordered and isolated");
+      return { text: "四份原件顺序正确" };
+    }
+    if (prompt.startsWith("核对 PDF 第三页") || prompt === "复核 PDF 第一页") {
+      const position = prompt.includes("第三页") ? 3 : 1;
+      const result = messages.slice(start + 1).find((item) => item.role === "tool");
+      if (!result) {
+        const source = messages.findLast(
+          (item) =>
+            item.role === "user" &&
+            typeof item.content === "string" &&
+            item.content.includes('"kind":"pdf"'),
+        );
+        const text = z.string().parse(source?.content);
+        if (!text.includes('"pagesWithoutText":[2]')) throw new Error("Missing scan disclosure");
+        const { fileId } = z
+          .object({ fileId: z.int().positive() })
+          .parse(parse(text.split("\n").find((line) => line.includes('"kind":"pdf"'))));
+        return call("readAttachment", { fileId, position, end: position });
+      }
+      const content = z.string().parse(result.content);
+      if (!content.includes("REPORT-PAGE-" + position)) throw new Error("Missing PDF page");
+      return { text: position === 3 ? "已核对第三页" : "已复核第一页" };
+    }
+    if (prompt.startsWith("检查样本外的报价") || prompt.startsWith("再看下一行报价")) {
+      const position = prompt.startsWith("检查样本外的报价") ? 113 : 114;
+      const result = messages.slice(start + 1).find((item) => item.role === "tool");
+      if (!result) {
+        const overview = messages.findLast(
+          (item) =>
+            item.role === "user" &&
+            typeof item.content === "string" &&
+            item.content.includes("quotes.csv"),
+        );
+        const text = z.string().parse(overview?.content);
+        if (!text.includes("type Quote = { sku: string }")) throw new Error("Missing text source");
+        if (text.includes("SKU-113") || text.includes("报价待核"))
+          throw new Error("Full table in sample");
+        const { fileId } = z
+          .object({ fileId: z.int().positive() })
+          .parse(parse(text.split("\n").find((line) => line.includes("quotes.csv"))));
+        return call("readAttachment", {
+          fileId,
+          position,
+          end: position,
+          columns: ["编号", "单价"],
+        });
+      }
+      const excerpt = z.string().parse(result.content);
+      if (
+        !excerpt.includes(`SKU-${position}`) ||
+        !excerpt.includes(position === 113 ? "报价待核" : "常规")
+      )
+        throw new Error("Missing quoted row");
+      return { text: position === 113 ? "已查到待核报价" : "下一行报价正常" };
+    }
+    if (prompt.startsWith("核对附件批次")) {
+      if (!prompt.includes("BATCH-ASH") || !prompt.includes("BATCH-ELM"))
+        throw new Error("Both originals are required");
+      return { text: "已核对两个批次" };
+    }
+    if (prompt === "再确认上一条记录") {
+      if (!JSON.stringify(messages).includes("BATCH-ELM"))
+        throw new Error("Previous material is missing");
+      return { text: "已再次核对" };
+    }
     const department = /导出 Excel，部门编号 (\d+)$/.exec(prompt);
     if (department) {
       const filters = { deptId: Number(department[1]) };

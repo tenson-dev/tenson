@@ -2,15 +2,17 @@ import {
   createAgentRuntime,
   defineAgentTool,
   threadOwner,
-  type AgentMeter,
   type AgentScore,
   type Observers,
   type SkillMode,
 } from "@workspace/agent/server";
 import { schema } from "@workspace/db";
-import type { Quota, Usage } from "@workspace/metering";
-import { ERROR_CODES, PERMISSIONS, userListNavigation } from "@workspace/shared";
-import { eq } from "drizzle-orm";
+import {
+  chatRejectionSchema,
+  ERROR_CODES,
+  PERMISSIONS,
+  userListNavigation,
+} from "@workspace/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -26,9 +28,10 @@ import {
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
-import { applicableQuotas } from "../metering/policies";
+import { createAttachmentOperations } from "./attachments/runtime";
 import { departmentAudit } from "./department-audit";
 import { createMcpServerService } from "./mcp/service";
+import { createAgentMeter } from "./meter";
 import type { AgentModelSource } from "./models/runtime";
 import { agentId, agentMemory, chatPolicy, reportAgentStoreError } from "./route";
 import { userStatusTools } from "./user-status";
@@ -41,54 +44,11 @@ export type AgentConfig = AgentModelSource & {
   publishScore?: (score: AgentScore, id?: string) => Promise<void>;
 };
 
-export function createAgentMeter({
-  db,
-  metering,
-}: Pick<ApiRuntime, "db" | "metering">): AgentMeter | undefined {
-  if (!metering) return;
-  async function policies(usage: Usage) {
-    const [row] = await db
-      .select({
-        requests: applicableQuotas({ ...usage, metricCode: "ai.requests" }),
-        tokens: applicableQuotas({
-          ...usage,
-          metricCode: usage.metricCode === "eval.judge" ? "eval.judge" : "ai.tokens",
-        }),
-      })
-      .from(schema.sysUsers)
-      .where(eq(schema.sysUsers.id, usage.userId));
-    if (!row) throw new Error("Missing usage owner");
-    const measured: Quota[] = [...row.tokens],
-      immediate: Quota[] = [];
-    if (usage.metricCode === "eval.judge") return { measured, immediate };
-    for (const rule of row.requests)
-      (rule.period === "monthCost" ? measured : immediate).push(rule);
-    return { measured, immediate };
-  }
-  return {
-    async admit(usage) {
-      const { measured, immediate } = await policies(usage);
-      return metering.guard.consume(
-        [...immediate, ...measured.map((rule) => ({ ...rule, measured: "admission" as const }))],
-        usage,
-      );
-    },
-    async record(usage) {
-      metering.record(usage);
-      if (usage.metricCode !== "ai.tokens" && usage.metricCode !== "eval.judge") return;
-      const { measured } = await policies(usage);
-      await metering.guard.consume(
-        measured.map((rule) => ({ ...rule, measured: "settlement" })),
-        usage,
-      );
-    },
-  };
-}
-
 export function mountAgentChat(
   app: ReturnType<typeof createOpenAPIApp>,
   runtime: ApiRuntime,
   config: AgentConfig,
+  authSecret: string,
 ) {
   const countMyConversations = defineAgentTool({
     name: "countMyConversations",
@@ -121,13 +81,18 @@ export function mountAgentChat(
     redis: runtime.redis,
     prefix: REDIS_KEY_PREFIXES.agent,
     storage: runtime.objectStorage,
+    attachments: createAttachmentOperations(runtime, authSecret),
     agentId,
     loadTools: (auth, signal) => mcpService.loadRuntimeToolsForActor(agentId, auth, signal),
     async loadRun() {
-      const { adapter, memoryModels } = await config.loadRunModels(agentId, meter);
+      const { adapter, memoryModels, attachmentInputs } = await config.loadRunModels(
+        agentId,
+        meter,
+      );
       const audit = departmentAudit(runtime, adapter);
       return {
         adapter,
+        attachmentInputs,
         memory: memory.withModels(memoryModels),
         profile: {
           skills: config.skills ?? "both",
@@ -173,10 +138,34 @@ export function mountAgentChat(
     if (retry) c.header("Retry-After", retry);
     if (response.status === 402)
       return jsonHttpError(c, 402, ERROR_CODES.RATE_LIMITED, "errors.quotaExceeded");
+    const details = response.headers.get("Content-Type")?.includes("application/json")
+      ? chatRejectionSchema.safeParse(await response.json())
+      : undefined;
+    if (response.status === 403) {
+      const invalid =
+        details?.data && "invalidAttachments" in details.data
+          ? details.data.invalidAttachments
+          : [];
+      await runtime.agentAudit?.record({
+        userId: snapshot.userId,
+        apiKeyId,
+        sessionId: c.get("auth")?.sessionId,
+        ip: resolveRequestClientIp(c),
+        action: invalid.length ? "agent:attachment:submit" : "agent:chat:access",
+        statusCode: 403,
+        durationMs: 0,
+        payload: {
+          meta: { requestId: c.get("requestId"), fileIds: invalid.map((item) => item.fileId) },
+        },
+      });
+    }
     return jsonHttpError(
       c,
       response.status as ApiErrorStatus,
       mapStatusToErrorCode(response.status),
+      undefined,
+      undefined,
+      details?.data,
     );
   });
   app.route("/", router);

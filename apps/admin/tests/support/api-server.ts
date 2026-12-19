@@ -41,3 +41,19 @@ export function presignedUpload(fileId: number): ApiComponents["schemas"]["Presi
     expiresInSeconds: 300,
   };
 }
+
+export function agentAttachmentCapabilities() {
+  return api.get(
+    "/api/agents/{agentId}/threads/{threadId}/attachments/capabilities",
+    ({ response }) =>
+      response(200).json({
+        maxFiles: 5,
+        maxSizeBytes: 20 * 1024 * 1024,
+        formats: [
+          { mimeType: "text/plain", extensions: [".txt"], processingMode: "text" },
+          { mimeType: "application/pdf", extensions: [".pdf"], processingMode: "pdfText" },
+          { mimeType: "image/gif", extensions: [".gif"], processingMode: "image" },
+        ],
+      }),
+  );
+}

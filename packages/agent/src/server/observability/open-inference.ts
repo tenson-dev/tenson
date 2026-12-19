@@ -1,11 +1,14 @@
 import type { Span } from "@opentelemetry/api";
 import type { ChatMiddleware, TokenUsage } from "@tanstack/ai";
+import { transcriptionActivityType } from "@workspace/shared";
 
 export function openInferenceMiddleware(
   span: Span,
   agentId: string,
   skills: { available: ReadonlySet<string>; loaded: ReadonlySet<string> },
 ): ChatMiddleware {
+  let sawActivity = false,
+    sawText = false;
   let prompt = 0,
     completion = 0,
     total = 0,
@@ -51,6 +54,20 @@ export function openInferenceMiddleware(
         "langfuse.observation.type": "agent",
         "langfuse.observation.model.name": ctx.model,
       });
+    },
+    onChunk(_, chunk) {
+      if (
+        !sawActivity &&
+        chunk.type === "ACTIVITY_SNAPSHOT" &&
+        chunk.activityType === transcriptionActivityType
+      ) {
+        span.addEvent("agent.transcription.first_activity");
+        sawActivity = true;
+      }
+      if (!sawText && chunk.type === "TEXT_MESSAGE_CONTENT" && chunk.delta) {
+        span.addEvent("agent.model.first_text");
+        sawText = true;
+      }
     },
     onUsage: (_, usage) => add(usage),
     onSubagentUsage: (_, { usage }) => add(usage),

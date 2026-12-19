@@ -13,9 +13,15 @@ const { startApiProcess } = await import("../../src/lib/process-host");
 // fixtures and their event-driven refreshes exceed both write and read limits.
 // API integration tests cover rate limiting with their own thresholds.
 const agent = enabled ? (await import("./e2e-agent")).createE2EAgent() : undefined;
+const recording =
+  enabled && process.env.E2E_ISOLATED_DATABASE === "true"
+    ? await (await import("./e2e-transcription")).startE2ETranscription(process.env.DATABASE_URL!)
+    : undefined;
+if (recording) process.env.AI_MODEL_ALLOWED_HOSTS = recording.host;
 const { server } = await startApiProcess({
   agentAdapter: agent && {
     adapter: agent.adapter,
+    attachmentInputs: { image: "data", transcription: recording?.transcription },
     memoryModels: (await import("@workspace/agent/testing")).fakeMemoryModels,
   },
   rateLimit: {

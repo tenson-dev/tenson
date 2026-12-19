@@ -1,4 +1,22 @@
 export default {
+  chatFileRestriction: {
+    PROBE_PENDING: "检查后可选择",
+    PROBE_FAILED: "检查失败，请重试",
+    NO_TEXT_LAYER: "PDF 没有可提取的文字，当前模型无法读取这些页面",
+    PAGE_LIMIT: "PDF 超过 500 页",
+    CHARACTER_LIMIT: "PDF 文字量超过处理上限",
+    INVALID_DOCUMENT: "PDF 已损坏、受密码保护或格式不符",
+    PIXEL_LIMIT: "图片超过 4000 万像素",
+    INVALID_MEDIA: "音视频损坏或格式不符。",
+    NO_AUDIO_TRACK: "没有可读取的音轨。",
+    DURATION_LIMIT: "音视频时长不能超过 10 分钟。",
+    TRANSCRIPTION_UNAVAILABLE: "尚未配置可用的转写模型，暂时无法发送音视频。",
+    INVALID_IMAGE: "图片损坏或格式不符",
+    MODEL_UNSUPPORTED: "当前模型无法读取此文件",
+    SCAN_PENDING: "正在扫描文件",
+    UNSUPPORTED_FORMAT: "当前对话不支持此文件格式",
+    SIZE_LIMIT: "文件超过当前对话的大小限制",
+  },
   attachmentExample: { name: "附件示例", body: "正文", supplements: "补充材料" },
   cacheNamespaces: {
     agentMemory: { label: "记忆", description: "用户在对话中保存的个人偏好。" },

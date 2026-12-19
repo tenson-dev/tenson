@@ -8,6 +8,7 @@ import {
   parseApiEnv,
   parseWorkerEnv,
   resolveFieldCryptoKeyRing,
+  type WorkerEnv,
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { AgentAdapters } from "../modules/agent/models/runtime";
@@ -24,6 +25,10 @@ import {
 } from "./bootstrap";
 import { createMailNotificationAdapterFromEnv } from "./mail";
 import { agentObservers, configureLogger, logger, shutdownObservability } from "./observability";
+
+function modelAccessConfig(env: Pick<WorkerEnv, "OLLAMA_BASE_URL" | "AI_MODEL_ALLOWED_HOSTS">) {
+  return { ollamaBaseUrl: env.OLLAMA_BASE_URL, modelAllowedHosts: env.AI_MODEL_ALLOWED_HOSTS };
+}
 
 export interface StartApiProcessOptions {
   readonly rawEnv?: NodeJS.ProcessEnv;
@@ -90,8 +95,8 @@ export async function startApiProcess(
     appUrl: env.APP_URL,
     production: env.NODE_ENV === "production",
     meteringEnabled: env.METERING_ENABLED,
-    ollamaBaseUrl: env.OLLAMA_BASE_URL,
-    modelAllowedHosts: env.AI_MODEL_ALLOWED_HOSTS,
+    ...modelAccessConfig(env),
+    modelImageUrlHosts: env.storage.publicEndpoint ? env.AI_MODEL_IMAGE_URL_HOSTS : [],
     agent: env.AI_ENABLED
       ? {
           adapters: options.agentAdapter,
@@ -128,7 +133,7 @@ export async function startApiProcess(
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
   });
 
-  // Model credentials never leave the API role, even with standalone job workers.
+  // Only the API role runs the evaluation consumer, which needs its observers.
   await runtime.evaluations?.startWorker()?.waitUntilReady();
   const enableEmbeddedWorkers = options.enableEmbeddedWorkers ?? env.ENABLE_EMBEDDED_WORKERS;
   if (enableEmbeddedWorkers) {
@@ -238,6 +243,7 @@ export async function startWorkerProcess(
 
   const background = createBackgroundRuntime({
     agentEnabled: env.AI_ENABLED,
+    ...modelAccessConfig(env),
     db: stores.db,
     redis: stores.redis,
     fieldCryptoKeyRing,

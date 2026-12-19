@@ -5,8 +5,13 @@ import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
 import { parsePartialJSON } from "@workspace/agent/client";
 import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
 import type { ApiComponents } from "@workspace/api-client";
-import { exportCardSchema, userListNavigation } from "@workspace/shared";
-import { AgentComposer } from "@workspace/ui/blocks/agent-copilot";
+import {
+  transcriptionActivityType,
+  transcriptionProgress,
+  attachmentLocationSchema,
+  exportCardSchema,
+  userListNavigation,
+} from "@workspace/shared";
 import {
   AgentCopyButton,
   AgentEmptyState,
@@ -17,21 +22,37 @@ import {
 } from "@workspace/ui/blocks/agent-stream-parts";
 import { Badge } from "@workspace/ui/components/badge";
 import { cn } from "@workspace/ui/lib/utils";
-import { createContext, Suspense, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  Suspense,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "use-intl";
 
 import { copilotClient } from "../../lib/agent-client";
 import { $api } from "../../lib/api";
+import { useAuthz } from "../../lib/authz";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
+import { AgentAttachmentComposer } from "./attachment-composer";
+import { DocumentLocation, DocumentSources } from "./document-location";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
+import { MessageAttachments } from "./message-attachments";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
 export type AgentThread = ApiComponents["schemas"]["AgentThread"];
 
 export const COPILOT_AGENT_ID = "copilot" as const;
 
+const ConversationThreadContext = createContext<{ threadId: string; pendingId?: string }>({
+  threadId: "",
+});
 const CopilotStreamingContext = createContext(false);
 const ConversationLayoutContext = createContext<"drawer" | "workspace">("drawer");
 const preview = userListNavigation.inputSchema.partial();
@@ -77,6 +98,8 @@ function ReasoningPart({ text }: { text: string }) {
 function bindChat(router: RegisteredRouter) {
   const options = copilotClient(router);
   const staticToolComponents = {
+    listAttachments: DocumentLocation,
+    readAttachment: DocumentLocation,
     exportBannedUsers: ({ part }: { part: { resultMetadata?: unknown } }) => {
       const card = exportCardSchema.safeParse(part.resultMetadata);
       return card.success ? <ExportCard {...card.data} /> : null;
@@ -88,7 +111,7 @@ function bindChat(router: RegisteredRouter) {
   };
   const staticInterruptTools = { updateUserStatus: UserStatusApproval };
 
-  return createChatHook({
+  const binding = createChatHook({
     options,
     components: {
       layout: ({ Messages, Interrupts }) => (
@@ -100,6 +123,8 @@ function bindChat(router: RegisteredRouter) {
       message: function Message({ message, Parts }) {
         const t = useTranslations("shell.copilot");
         const layout = useContext(ConversationLayoutContext);
+        const { threadId, pendingId } = useContext(ConversationThreadContext);
+        if (message.role === "activity") return <Parts />;
         const user = message.role === "user";
         if (!user) {
           const toolResults = new Map(
@@ -115,6 +140,9 @@ function bindChat(router: RegisteredRouter) {
               return preview.safeParse(part.data ?? part.partial).success;
             }
             if (part.type === "tool-call") {
+              if (part.name === "listAttachments" || part.name === "readAttachment") {
+                return attachmentLocationSchema.safeParse(part.resultMetadata).success;
+              }
               if (part.name === "exportBannedUsers") {
                 return exportCardSchema.safeParse(part.resultMetadata).success;
               }
@@ -153,8 +181,36 @@ function bindChat(router: RegisteredRouter) {
               ) : undefined
             }
           >
+            {/* The SDK inserts an optimistic message before the server binds its files. */}
+            {user && message.id !== pendingId && message.metadata?.attachments != null && (
+              <MessageAttachments
+                threadId={threadId}
+                messageId={message.id}
+                attachments={message.metadata.attachments}
+              />
+            )}
             <Parts />
           </AgentMessage>
+        );
+      },
+    },
+    activitiesComponents: {
+      [transcriptionActivityType]: function Transcription({ part }) {
+        const t = useTranslations("shell.copilot");
+        const progress = transcriptionProgress.safeParse(part.content).data;
+        if (!progress) return null;
+        const { stage, completed, total, fileIndex, code } = progress;
+        return (
+          <output
+            className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <span>{t("transcription.file", { fileIndex })}</span>
+            <span className={cn(stage === "failed" && "text-destructive")}>
+              {t(`transcription.${code ?? stage}`, { completed, total })}
+            </span>
+          </output>
         );
       },
     },
@@ -183,9 +239,8 @@ function bindChat(router: RegisteredRouter) {
       },
     }),
   });
+  return { ...binding, submitAttachments: options.submitAttachments };
 }
-
-export type BoundAppChat = ReturnType<ReturnType<typeof bindChat>["useAppChat"]>;
 
 export function useAgentThreadsQuery(options?: { enabled?: boolean }) {
   return $api.useQuery(
@@ -199,10 +254,10 @@ export function useAgentThreadsQuery(options?: { enabled?: boolean }) {
   );
 }
 
-export function useAgentConversation({ threadId }: { threadId: string }) {
+function useAgentConversation({ threadId }: { threadId: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [{ useAppChat }] = useState(() => bindChat(router));
+  const [{ useAppChat, submitAttachments }] = useState(() => bindChat(router));
   const chat = useAppChat({ threadId });
   const streaming = chat.isLoading || chat.sessionGenerating;
   const busy = streaming || chat.isHydrating;
@@ -215,24 +270,44 @@ export function useAgentConversation({ threadId }: { threadId: string }) {
     wasStreamingRef.current = streaming;
   }, [queryClient, streaming]);
 
-  return { chat, streaming, busy };
+  return { chat, streaming, busy, submitAttachments };
 }
 
-export function AgentConversationView({
-  threadId,
-  chat,
-  streaming,
-  layout = "drawer",
-  className,
-}: {
+interface ConversationProps {
   threadId: string;
-  chat: BoundAppChat;
-  streaming: boolean;
   layout?: "drawer" | "workspace";
   className?: string;
-}) {
+  onBusyChange: (busy: boolean) => void;
+}
+
+export function AgentConversationView(props: ConversationProps) {
+  const [revision, recover] = useReducer((count: number) => count + 1, 0);
+  // A committed POST or a local stop can leave the last activity unseen.
+  // The SDK then hydrates the authoritative snapshot and rejoins the active run.
+  return (
+    <AgentConversationSession
+      key={JSON.stringify([props.threadId, revision])}
+      {...props}
+      recover={recover}
+    />
+  );
+}
+
+function AgentConversationSession({
+  threadId,
+  onBusyChange,
+  recover,
+  layout = "drawer",
+  className,
+}: ConversationProps & { recover: () => void }) {
+  const { chat, streaming, busy, submitAttachments } = useAgentConversation({ threadId });
+  const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
+  useLayoutEffect(() => {
+    onBusyChange(busy);
+  }, [busy, onBusyChange]);
   const t = useTranslations("shell.copilot");
   const isWorkspace = layout === "workspace";
+  const userId = useAuthz()?.userId;
   const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
 
   return (
@@ -264,12 +339,29 @@ export function AgentConversationView({
         <ConversationLayoutContext value={layout}>
           <CopilotStreamingContext value={streaming}>
             <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
-              <chat.AppChat />
+              <ConversationThreadContext value={{ threadId, pendingId: pending?.id }}>
+                <DocumentSources
+                  value={
+                    new Map(
+                      chat.messages.flatMap((message) =>
+                        message.role === "user" && message.metadata?.attachments
+                          ? [[message.id, message.metadata.attachments] as const]
+                          : [],
+                      ),
+                    )
+                  }
+                >
+                  <chat.AppChat />
+                </DocumentSources>
+              </ConversationThreadContext>
             </FeedbackThread>
           </CopilotStreamingContext>
         </ConversationLayoutContext>
       </AgentStream>
-      <AgentComposer
+      <AgentAttachmentComposer
+        key={JSON.stringify([userId, threadId])}
+        agentId={COPILOT_AGENT_ID}
+        threadId={threadId}
         contentClassName={isWorkspace ? "mx-auto w-full max-w-3xl" : undefined}
         labels={{
           message: t("message"),
@@ -282,7 +374,41 @@ export function AgentConversationView({
         streaming={streaming}
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
         onSend={(text) => void chat.sendMessage(text)}
-        onStop={chat.stop}
+        onSendAttachments={async (content, files) => {
+          const attachmentIds = files.map(({ fileId }) => fileId);
+          const key = JSON.stringify([content, attachmentIds]);
+          const id = pending?.key === key ? pending.id : crypto.randomUUID();
+          setPending({ key, id });
+          const receipt = await submitAttachments(threadId, id, () =>
+            chat.sendMessage(
+              { id, content, metadata: { attachments: files } },
+              { body: { attachmentIds } },
+            ),
+          );
+          if (receipt.accepted) {
+            setPending(null);
+            if (receipt.reconstruct) recover();
+          } else {
+            // A pre-commit refusal must remove only the SDK's optimistic message.
+            chat.setMessages(chat.messages);
+          }
+          return receipt;
+        }}
+        onStop={() => {
+          const awaitingTranscript = chat.messages.some(
+            (message) =>
+              message.role === "activity" &&
+              message.parts.some((part) => {
+                if (part.type !== "activity" || part.activityType !== transcriptionActivityType)
+                  return false;
+                const stage = transcriptionProgress.safeParse(part.content).data?.stage;
+                return stage === "queued" || stage === "running";
+              }),
+          );
+          // stop() closes the local reader before the server can publish the final snapshot.
+          chat.stop();
+          if (awaitingTranscript) recover();
+        }}
       />
       {import.meta.env.DEV &&
         AgentDevtools &&

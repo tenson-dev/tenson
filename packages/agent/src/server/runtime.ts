@@ -13,6 +13,16 @@ import { schema, type DbClient } from "@workspace/db";
 import { z } from "zod";
 
 import { approvalMiddleware, type AgentAuditEvent } from "./approval";
+import { availableAttachmentTokens } from "./attachment-budget";
+import {
+  type AttachmentInputs,
+  attachmentProjection,
+  ChatRejected,
+  reconstructAttachments,
+  submittedFiles,
+  type AttachmentOperations,
+} from "./attachments";
+import { pinnedMessages } from "./compaction";
 import { createStreamDelivery, threadLocks, ThreadBusyError } from "./delivery";
 import { runtimeEvalMiddleware, type EvaluationSink } from "./evaluators/runtime";
 import type { AgentMemory } from "./memory";
@@ -32,6 +42,12 @@ import {
   ToolRegistry,
 } from "./registry";
 import { guardResume, ResumeError } from "./resume-guard";
+import {
+  finishReservation,
+  markApprovalDispatched,
+  recoverExpiredRuns,
+  requireIdleThread,
+} from "./runs";
 import { createSkillSource } from "./skills";
 import { scopedToolCache } from "./tool-cache";
 
@@ -50,7 +66,11 @@ function deriveThreadTitle(content: string): string | undefined {
 }
 
 const identifier = z.string().regex(/^[\w.-]{1,128}$/);
-const cancelInput = z.object({ threadId: identifier, runId: identifier });
+const cancelInput = z.object({
+  threadId: identifier,
+  runId: identifier,
+  forwardedProps: z.strictObject({}).optional(),
+});
 const { agentRuns: runs } = schema;
 const error = (status: number) => new Response(null, { status });
 
@@ -65,10 +85,12 @@ export interface DynamicToolsResult {
 
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
   agentId: string;
+  attachments?: AttachmentOperations;
   loadRun(): Promise<{
     profile: Omit<AgentProfile, "id">;
     memory: AgentMemory;
     adapter: AnyTextAdapter;
+    attachmentInputs?: AttachmentInputs;
   }>;
   meter?: AgentMeter;
   evaluation?: EvaluationSink;
@@ -86,27 +108,46 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     if (delivery.closed) return error(503);
     const { userId, deptId, apiKeyId } = auth;
     const owner = { userId, deptId, agentId, apiKeyId };
-    const { persistence, authorize, ensure } = createChatPersistence({
-      ...options,
-      onError: onStoreError,
-      owner,
-      traceId,
-    });
+    const { persistence, authorize, ensure, checkSubmission, appendSubmission } =
+      createChatPersistence({
+        ...options,
+        onError: onStoreError,
+        owner,
+        traceId,
+      });
     const search = new URL(request.url).searchParams;
     const ownedRun = (id: string) => persistence.stores.runs.get(id);
     const offset = request.headers.get("Last-Event-ID") ?? search.get("offset");
     if (offset !== null) {
+      if (request.method !== "GET") return error(400);
       const runId = resolveResumeRunId(request);
       if (!runId || !identifier.safeParse(runId).success || !/^(?:-1|\d{1,9})$/.test(offset))
         return error(400);
       const run = await ownedRun(runId);
       if (!run) return error(403);
+      if (run.status === "running") await recoverExpiredRuns(options, run.threadId);
       return delivery.replay(owner, run, offset, request.signal);
     }
     if (request.method === "GET") {
-      if (!identifier.safeParse(search.get("threadId")).success) return error(400);
+      const threadId = search.get("threadId");
+      if (!threadId || !identifier.safeParse(threadId).success) return error(400);
       // Reconstruction is a finite snapshot. The client tails its activeRun via the offset GET above.
-      return reconstructChat(persistence, request, { authorize });
+      const snapshot = await reconstructChat(persistence, request, {
+        includeRuns: true,
+        async authorize(threadId) {
+          if (!(await authorize(threadId))) return false;
+          await recoverExpiredRuns(options, threadId);
+          return true;
+        },
+      });
+      return options.attachments
+        ? reconstructAttachments(
+            snapshot,
+            options.attachments,
+            { auth, threadId, agentId },
+            request.signal,
+          )
+        : snapshot;
     }
     if (search.has("cancel")) {
       const result = cancelInput.safeParse(await request.json().catch(() => null));
@@ -117,7 +158,11 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       if (run.status === "running") await delivery.cancel(owner, run);
       return error(204);
     }
-    const params = await chatParamsFromRequest(request);
+    const [params, body] = await Promise.all([
+      chatParamsFromRequest(request.clone()),
+      request.json().catch(() => null),
+    ]);
+    const attachmentIds = submittedFiles(body);
     if (delivery.closed) return error(503);
     const { threadId, runId, resume } = params;
     const message = params.messages.at(-1);
@@ -139,30 +184,93 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         return error(400);
       messages.push({ role: "user", content: message.content, id: message.id ?? randomUUID() });
     }
+    const attachments = options.attachments;
+    if (attachmentIds && !attachments) return error(503);
+    const submission = attachmentIds && {
+      auth,
+      threadId,
+      agentId,
+      messageId: messages[0]!.id!,
+      attachmentIds,
+    };
+    const fingerprint = submission
+      ? attachments!.fingerprint(JSON.stringify([messages[0]!.content, attachmentIds]))
+      : undefined;
+    async function check() {
+      if (resume) {
+        if (!(await authorize(threadId))) throw new ThreadAccessError();
+        return;
+      }
+      const exists = await checkSubmission(threadId, messages[0]!.id!, fingerprint);
+      if (submission && !exists && !z.uuidv4().safeParse(threadId).success)
+        throw new ResumeError(400);
+    }
+    if (!resume) await check();
     return delivery.start(request, (signal, respond) => {
       const locks = threadLocks(redis, prefix, signal, onStoreError);
       return trace.getTracer("@workspace/agent").startActiveSpan("agent.chat", (span) =>
         locks
           .withLock(threadId, async (lease) => {
-            if (!(await authorize(threadId))) throw new ThreadAccessError();
+            await check();
+            await requireIdleThread(options, threadId);
+            const pending = await persistence.stores.interrupts.listPending(threadId);
+            if (!resume && pending.length) throw new ResumeError(409);
             // Replays and cancellation remain available even before models are configured.
-            const { profile: definition, adapter, memory } = await options.loadRun();
-            const profile = defineAgentProfile({ ...definition, id: agentId });
+            const {
+              profile: definition,
+              adapter,
+              memory,
+              attachmentInputs: inputs,
+            } = await options.loadRun();
             const dynamicTools = options.loadTools
               ? await options.loadTools(auth, lease)
               : undefined;
+            const correlation = span.isRecording() ? span.spanContext() : undefined;
+            const agentRun = {
+              agentId,
+              threadId,
+              runId,
+              traceId: correlation?.traceId ?? traceId,
+              spanId: correlation?.spanId,
+            };
+            const materials =
+              attachments &&
+              attachmentProjection(
+                attachments,
+                {
+                  inputs,
+                  auth: { ...auth, agentRun },
+                  threadId,
+                  agentId,
+                },
+                redactChatText,
+                submission?.messageId,
+                !!resume,
+              );
             try {
-              const runRegistry = dynamicTools?.tools.length
-                ? new ToolRegistry(
-                    defineAgentProfile({
-                      ...profile,
-                      tools: [...profile.tools, ...dynamicTools.tools],
-                    }),
-                  )
-                : new ToolRegistry(profile);
+              const profile = {
+                ...definition,
+                id: agentId,
+                tools: [...definition.tools, ...(materials?.tools ?? [])],
+              };
+              const runRegistry = new ToolRegistry(
+                defineAgentProfile({
+                  ...profile,
+                  tools: [...profile.tools, ...(dynamicTools?.tools ?? [])],
+                }),
+              );
               const forms = profile.forms ?? [];
-              const pending = await persistence.stores.interrupts.listPending(threadId);
-              if (!resume && pending.length) throw new ResumeError(409);
+              if (submission) {
+                const required = await attachments!.validate({ ...submission, inputs }, lease);
+                const history = await persistence.stores.messages.loadThread(threadId);
+                const available = availableAttachmentTokens(
+                  [...pinnedMessages(profile, [...history, ...messages])],
+                  profile.systemPrompts,
+                  runRegistry.tools(auth),
+                );
+                if (required > available)
+                  throw new ChatRejected(400, { reasonCode: "ATTACHMENT_BUDGET_EXCEEDED" });
+              }
               const batch =
                 resume &&
                 (await guardResume({
@@ -175,12 +283,11 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   registry: runRegistry,
                   forms,
                 }));
-              const correlation = span.isRecording() ? span.spanContext() : undefined;
               const metering = await meteringMiddleware(
                 options.meter,
                 auth,
                 profile.id,
-                correlation?.traceId ?? traceId,
+                agentRun.traceId,
               );
               if (!metering.middleware) {
                 const result = metering.decision;
@@ -197,14 +304,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 !resume && typeof messages[0]?.content === "string"
                   ? messages[0].content
                   : undefined;
-              await ensure(threadId, firstContent ? deriveThreadTitle(firstContent) : undefined);
-              const agentRun = {
-                agentId: profile.id,
-                threadId,
-                runId,
-                traceId: correlation?.traceId ?? traceId,
-                spanId: correlation?.spanId,
-              };
+
               const startedAt = Date.now();
               async function reserve(source: DbClient) {
                 const reserved = await source
@@ -213,36 +313,54 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                     runId,
                     threadId,
                     traceId: agentRun.traceId,
-                    details: { spanId: agentRun.spanId },
+                    details: { spanId: agentRun.spanId, reserved: true, claimAt: batch?.decidedAt },
                     status: "running",
                     startedAt,
                     parentRunId: batch?.interruptedRunId,
+                    submittedMessageId: submission?.messageId,
+                    requestFingerprint: fingerprint,
                   })
                   .onConflictDoNothing()
                   .returning({ id: runs.runId });
                 if (!reserved.length) throw new ThreadBusyError();
               }
-              if (batch) {
-                await db.transaction(async (tx) => {
-                  await reserve(tx);
-                  await batch.claim(tx);
-                });
-              } else await reserve(db);
-              const evaluation = runtimeEvalMiddleware(
-                agentRun,
-                auth,
-                options.evaluation,
-                batch?.outcomes ?? [],
-                redactChatText,
-              );
-              const approval = approvalMiddleware(auth, batch?.consume, {
-                audit: options.audit,
-                onDenied: () => evaluation.violations.add("permission"),
-                onError: options.onError,
-                stopAfterWrite: profile.stopAfterWrite,
+              await db.transaction(async (tx) => {
+                await ensure(
+                  threadId,
+                  firstContent ? deriveThreadTitle(firstContent) : undefined,
+                  tx,
+                );
+                await reserve(tx);
+                if (batch) await batch.claim(tx);
+                if (submission) {
+                  const files = await attachments!.bind(tx, { ...submission, inputs });
+                  const committed: ModelMessage = {
+                    role: "user",
+                    id: submission.messageId,
+                    content: redactChatText(firstContent!),
+                    metadata: { attachments: files },
+                  };
+                  await appendSubmission(tx, threadId, committed);
+                  messages[0] = committed;
+                }
               });
-              const output = delivery.open(owner, { runId, startedAt }, lease);
+              let output: ReturnType<typeof delivery.open> | undefined;
               try {
+                const evaluation = runtimeEvalMiddleware(
+                  agentRun,
+                  auth,
+                  options.evaluation,
+                  batch?.outcomes ?? [],
+                  redactChatText,
+                );
+                const approval = approvalMiddleware(auth, batch?.consume, {
+                  audit: options.audit,
+                  beforeDispatch: () => markApprovalDispatched(db, { threadId, runId, startedAt }),
+                  onDenied: () => evaluation.violations.add("permission"),
+                  onError: options.onError,
+                  stopAfterWrite: profile.stopAfterWrite,
+                });
+                output = delivery.open(owner, { runId, startedAt }, lease);
                 lease.throwIfAborted();
                 const agents = runRegistry.subagents(auth);
                 const source =
@@ -280,6 +398,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                     : undefined,
                   middleware: composeMiddleware({
                     locks,
+                    attachments: materials?.middleware,
                     meter: metering.middleware,
                     registry: runRegistry,
                     auth,
@@ -295,33 +414,39 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   }),
                   stream: true,
                 });
-                await output.send(stream, respond);
+                await output.send(stream, respond, materials?.transcribing);
               } finally {
-                output.close();
-                const run = await persistence.stores.runs.get(runId);
-                if (batch && run?.status !== "completed" && run?.status !== "interrupted")
-                  await batch.releaseUnexecuted(db).catch(onStoreError);
-                if (run?.status === "running")
-                  await persistence.stores.runs.update(runId, {
-                    status: output.controller.signal.aborted ? "aborted" : "failed",
-                    finishedAt: Date.now(),
-                  });
+                output?.close();
+                await finishReservation(
+                  { db, redis, prefix, owner },
+                  { threadId, runId, startedAt },
+                  lease.aborted || output?.controller.signal.aborted ? "aborted" : "failed",
+                );
+                if (batch) {
+                  const run = await persistence.stores.runs.get(runId);
+                  if (run?.status !== "completed" && run?.status !== "interrupted")
+                    await batch.releaseUnexecuted(db).catch(onStoreError);
+                }
               }
             } finally {
+              materials?.clear();
               await dynamicTools?.close().catch(options.onError);
             }
           })
           .catch((cause: unknown) => {
-            if (cause instanceof ResumeError) respond(error(cause.status));
+            if (cause instanceof ChatRejected) respond(cause.response());
+            else if (cause instanceof ResumeError) respond(error(cause.status));
             else if (
               cause instanceof Error &&
               z.object({ code: z.literal("23505") }).safeParse(cause.cause).success
             )
               respond(error(409));
             else if (cause instanceof ThreadAccessError) respond(error(403));
-            else if (cause instanceof ThreadBusyError) respond(error(409));
+            else if (cause instanceof ThreadBusyError)
+              respond(Response.json({ reasonCode: "THREAD_BUSY" }, { status: 409 }));
             else {
-              options.onError(cause);
+              // A driver error may include SQL parameters with filenames or prompts.
+              options.onError(submission ? new Error("Conversation submission failed") : cause);
               respond(error(503));
             }
           })
@@ -335,6 +460,9 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         return await handle(request, auth, traceId);
       } catch (cause) {
         if (cause instanceof Response) return cause;
+        if (cause instanceof ChatRejected) return cause.response();
+        if (cause instanceof ResumeError) return error(cause.status);
+        if (cause instanceof ThreadAccessError) return error(403);
         throw cause;
       }
     },

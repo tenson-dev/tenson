@@ -1,4 +1,22 @@
 export default {
+  chatFileRestriction: {
+    PROBE_PENDING: "Check before selecting",
+    PROBE_FAILED: "Check failed. Try again.",
+    NO_TEXT_LAYER: "This PDF has no extractable text. The current model cannot read the pages.",
+    PAGE_LIMIT: "This PDF exceeds 500 pages",
+    CHARACTER_LIMIT: "This PDF exceeds the text limit",
+    INVALID_DOCUMENT: "The PDF is damaged, password-protected or invalid",
+    PIXEL_LIMIT: "Image exceeds 40 megapixels",
+    INVALID_MEDIA: "The recording is damaged or has the wrong format.",
+    NO_AUDIO_TRACK: "No readable audio track was found.",
+    DURATION_LIMIT: "Audio and video must be 10 minutes or shorter.",
+    TRANSCRIPTION_UNAVAILABLE: "A transcription model is required to send audio and video.",
+    INVALID_IMAGE: "The image is damaged or has an invalid format",
+    MODEL_UNSUPPORTED: "This model cannot read this file",
+    SCAN_PENDING: "Scanning file",
+    UNSUPPORTED_FORMAT: "This file format is unavailable in this chat",
+    SIZE_LIMIT: "This file exceeds the size limit for this chat",
+  },
   attachmentExample: {
     name: "Attachment example",
     body: "Main document",

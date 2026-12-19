@@ -36,8 +36,7 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
   agent?: Omit<AgentConfig, keyof AgentModelSource> & { adapters?: AgentAdapters };
-  ollamaBaseUrl?: string;
-  modelAllowedHosts?: readonly string[];
+  modelImageUrlHosts?: readonly string[];
   captcha?: CaptchaConfig | null;
   corsAllowedOrigins?: readonly string[];
   trustedProxies?: string[];
@@ -80,11 +79,16 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const agentConfig = deps.agent && {
     ...deps.agent,
     ...(adapters
-      ? { loadRunModels: async () => adapters, loadEvaluationModel: async () => adapters.adapter }
+      ? {
+          loadAttachmentInputs: async () => adapters.attachmentInputs ?? {},
+          loadRunModels: async () => adapters,
+          loadEvaluationModel: async () => adapters.adapter,
+        }
       : createAgentModelSource(
           { db, fieldCryptoKeyRing },
           deps.modelAllowedHosts,
           deps.ollamaBaseUrl,
+          deps.modelImageUrlHosts,
         )),
   };
   const runtime = createApiRuntime({
@@ -108,6 +112,8 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     webhooks: deps.webhooks,
     meteringEnabled: deps.meteringEnabled,
     agentEnabled: !!deps.agent,
+    ollamaBaseUrl: deps.ollamaBaseUrl,
+    modelAllowedHosts: deps.modelAllowedHosts,
     agent: agentConfig,
     permissionCodes:
       deps.permissionCodes ?? getPermissionCodes({ includeDemoModules: deps.enableDemoModules }),
@@ -220,12 +226,11 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     },
     captchaPublicConfig: deps.captchaPublicConfig,
     aiEnabled: !!deps.agent,
+    loadAttachmentInputs: agentConfig?.loadAttachmentInputs,
     meteringEnabled: deps.meteringEnabled !== false,
     skills: deps.agent?.skills,
     phoenixUrl: deps.agent?.observers?.phoenix?.url,
     mcpAllowedHosts: deps.agent?.mcpAllowedHosts,
-    ollamaBaseUrl: deps.ollamaBaseUrl,
-    modelAllowedHosts: deps.modelAllowedHosts,
     captcha: deps.captcha,
     sseHeartbeatMs: deps.sseHeartbeatMs,
     sseSessionCheckIntervalMs: deps.sseSessionCheckIntervalMs,
@@ -233,7 +238,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   });
 
   app.route("/", createQueueBoardRoute(runtime));
-  const agent = agentConfig && mountAgentChat(app, runtime, agentConfig);
+  const agent = agentConfig && mountAgentChat(app, runtime, agentConfig, deps.authSecret);
 
   const scrape = metrics?.scrape;
   if (scrape) {

@@ -7,13 +7,16 @@ import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MessageAttachments } from "@/components/agent/message-attachments";
 import { AgentWorkspace } from "@/components/agent/workspace";
 import en from "@/i18n/messages/en-US";
 import { AgentGate } from "@/routes/_dashboard/agent/route";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
-const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
+const { agentAttachmentCapabilities, api, server, calls } = await vi.hoisted(
+  () => import("../../support/api-server"),
+);
 const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -38,6 +41,7 @@ let unbind: () => void;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   unbind = bindTestRegionalPreferences();
+  server.use(agentAttachmentCapabilities());
 });
 
 afterEach(() => {
@@ -63,6 +67,83 @@ function renderWithProviders(node: ReactNode, client?: QueryClient) {
 }
 
 describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
+  it("discloses possible original PDF delivery on a follow-up only for visible files", () => {
+    const pdf = {
+      fileId: 1,
+      kind: "pdf",
+      filename: "terms.pdf",
+      sizeBytes: 50,
+      mimeType: "application/pdf",
+    };
+    renderWithProviders(
+      <MessageAttachments
+        threadId="t-1"
+        messageId="entry"
+        attachments={[pdf, { unavailable: true }]}
+      />,
+    );
+    const disclosure = screen.getByText(/model may receive the unredacted original/);
+    expect(disclosure.closest("li")?.textContent).toContain("terms.pdf");
+    expect(screen.getByText(copilotLabels.sentAttachmentUnavailable)).toBeDefined();
+  });
+  it("hides only revoked attachments and continues renewing visible thumbnails", async () => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class extends IntersectionObserver {
+        constructor(callback: IntersectionObserverCallback) {
+          super(callback);
+          callback([{ isIntersecting: true } as IntersectionObserverEntry], this);
+        }
+      },
+    );
+    const attachments = [11, 12].map((fileId) => ({
+      fileId,
+      kind: "image",
+      filename: `photo-${fileId}.png`,
+      sizeBytes: 50,
+      mimeType: "image/png",
+    }));
+    const renewals: unknown[] = [];
+    server.use(
+      api.post(
+        "/api/agents/{agentId}/threads/{threadId}/attachments/previews",
+        async ({ request, response }) => {
+          renewals.push(await request.json());
+          return response(200).json([
+            {
+              fileId: 12,
+              previewUrl: `https://storage.example/${renewals.length}`,
+              expiresAt: new Date(
+                Date.now() + (renewals.length === 1 ? 300 : 60_000),
+              ).toISOString(),
+            },
+          ]);
+        },
+      ),
+      api.untyped.get(
+        "https://storage.example/:id",
+        () =>
+          new Response("thumbnail", {
+            headers: { "Access-Control-Allow-Origin": location.origin },
+          }),
+      ),
+    );
+    renderWithProviders(
+      <MessageAttachments threadId="t-1" messageId="entry" attachments={attachments} />,
+    );
+    await screen.findByText(copilotLabels.sentAttachmentUnavailable);
+    expect(screen.queryByText("photo-11.png")).toBeNull();
+    expect(screen.getByText("photo-12.png")).toBeDefined();
+    await waitFor(() =>
+      expect(calls.some((r) => r.url === "https://storage.example/2")).toBe(true),
+    );
+    expect(renewals).toEqual([
+      { messageId: "entry", attachmentIds: [11, 12] },
+      { messageId: "entry", attachmentIds: [12] },
+    ]);
+    expect(screen.getByRole("presentation").getAttribute("src")).toMatch(/^blob:/);
+  });
+
   it("lists threads, switches conversations, renders reasoning & Markdown, and keeps memories out", async () => {
     const path = location.origin + "/api/agents/copilot/chat";
     const hydratedIds: string[] = [];

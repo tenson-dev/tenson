@@ -16,8 +16,8 @@ import { createBullMQQueue, createQueueRegistry, QUEUE_NAMES } from "../../src/l
 import { logger } from "../../src/lib/observability";
 import { REDIS_KEY_PREFIXES } from "../../src/lib/redis-namespaces";
 import { createAgentAudit } from "../../src/modules/agent/audit";
-import { createAgentMeter } from "../../src/modules/agent/chat";
 import { createEvaluations } from "../../src/modules/agent/evaluation";
+import { createAgentMeter } from "../../src/modules/agent/meter";
 import { agentTurn as input } from "../support/agent-turn";
 import { reportedTokenCounts } from "../support/agent-usage";
 import {

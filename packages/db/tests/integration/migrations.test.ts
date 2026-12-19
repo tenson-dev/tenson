@@ -79,6 +79,53 @@ describe("@workspace/db standalone production migration CLI", () => {
     }
   });
 
+  it("adds optional attachment transcription without changing existing Model Assignments", async () => {
+    const pool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await pool.query("CREATE DATABASE attachment_assignment_upgrade");
+    } finally {
+      await pool.end();
+    }
+    const url = new URL(databaseUrl);
+    url.pathname = "/attachment_assignment_upgrade";
+    const upgradePool = createDbPool(url.href, { max: 1 });
+    const db = createDb(upgradePool);
+    const assignments = schema.agentModelAssignments;
+    try {
+      await migrateTestDatabaseThrough(db, 43);
+      await db.execute(sql`
+        INSERT INTO agent_model_connections (id, name, provider, base_url, account_id, gateway_id)
+          VALUES ('gateway', 'Gateway', 'custom', 'https://example.test/v1', '', '');
+        INSERT INTO agent_models (id, connection_id, name, display_name, type, enabled)
+          VALUES ('llm', 'gateway', 'llm', '', 'chat', true),
+                 ('vectors', 'gateway', 'vectors', '', 'embedding', true),
+                 ('speech', 'gateway', 'speech', '', 'asr', true);
+        INSERT INTO agent_model_assignments (slot, model_id, api, reasoning_effort)
+          VALUES ('chat', 'llm', 'responses', 'medium'),
+                 ('memory', 'llm', 'chat-completions', NULL),
+                 ('memoryEmbedding', 'vectors', NULL, NULL),
+                 ('evaluation', 'llm', 'responses', NULL);
+      `);
+      const list = () => db.select().from(assignments).orderBy(assignments.slot);
+      const before = await list();
+      await runDatabaseMigrations(url.href);
+      expect(await list()).toEqual(before);
+      const speech = { slot: "attachmentTranscription", modelId: "speech" } as const;
+      for (const invalid of [{ api: "responses" }, { reasoningEffort: "low" }] as const) {
+        await expect(
+          db.insert(assignments).values({ ...speech, ...invalid }),
+        ).rejects.toMatchObject({
+          cause: { constraint: "agent_model_assignments_api_check" },
+        });
+      }
+      expect(await db.insert(assignments).values(speech).returning()).toEqual([
+        { ...speech, api: null, reasoningEffort: null },
+      ]);
+    } finally {
+      await upgradePool.end();
+    }
+  });
+
   it("upgrades a populated 0016 database and retains User references while expiring credentials", async () => {
     const pool = createDbPool(databaseUrl, { max: 1 });
     try {

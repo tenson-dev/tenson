@@ -72,6 +72,72 @@ runPersistenceConformance("PostgreSQL + Redis chat", () => store.persistence, {
   twin: () => makeStore().persistence,
 });
 
+it("finishes a reserved Agent Run when the stream cannot start and releases the thread", async ({
+  onTestFinished,
+}) => {
+  const threadId = "failed-stream";
+  const runtime = createAgentRuntime({
+    db: createDb(pool),
+    redis,
+    prefix: "test:",
+    storage: blobStorage,
+    agentId: "assistant",
+    loadRun: async () => ({
+      adapter: fakeText(),
+      profile: { tools: [] },
+      memory: createAgentMemory({ client: redis, prefix: "memory:", onError: vi.fn() }).withModels(
+        fakeMemoryModels,
+      ),
+    }),
+    onError: vi.fn(),
+  });
+  onTestFinished(() => runtime.close());
+  const auth: AgentAuthContext = {
+    userId: "alice",
+    deptId: null,
+    deptPath: null,
+    deptName: null,
+    isSuperAdmin: false,
+    roleIds: [],
+    roleCodes: [],
+    permissions: [],
+    dataScopes: [],
+  };
+  const runId = "no-stream";
+  const timer = vi.spyOn(globalThis, "setInterval").mockImplementationOnce(() => {
+    throw new Error("Unable to schedule cancellation");
+  });
+  try {
+    const response = await runtime.handle(
+      new Request("http://localhost/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          threadId,
+          runId,
+          tools: [],
+          context: [],
+          messages: [{ id: "q", role: "user", content: "Hello" }],
+        }),
+      }),
+      auth,
+    );
+    expect(response.status).toBe(503);
+  } finally {
+    timer.mockRestore();
+  }
+  const { runs } = store.persistence.stores;
+  expect(await runs.get(runId)).toMatchObject({ status: "failed", finishedAt: expect.any(Number) });
+  expect(await runs.findActiveRun(threadId)).toBeNull();
+  const replay = await runtime.handle(
+    new Request("http://localhost/chat?runId=no-stream&offset=-1", {
+      signal: AbortSignal.timeout(1500),
+    }),
+    auth,
+  );
+  expect(await replay.text()).not.toContain("RUN_STARTED");
+});
+
 async function proposeRenames(threadId: string, ...names: string[]) {
   const { stores } = store.persistence;
   const auth: AgentAuthContext = {

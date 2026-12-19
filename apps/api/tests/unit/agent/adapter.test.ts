@@ -53,6 +53,54 @@ describe("agentAdapter", () => {
     vi.unstubAllGlobals();
   });
 
+  it("encodes inline PDFs on compatible Responses and rejects unverified handles before transport", async () => {
+    const requests = stubProviderFetch(RESPONSES_SSE);
+    const bytes = Buffer.from("%PDF-1.4\n").toString("base64");
+    async function document(api: "responses" | "chat-completions", source: "file" | "data") {
+      const adapter = agentAdapter({
+        model: "gpt-4.1",
+        baseURL: "https://provider.test/v1",
+        apiKey: "test-key",
+        api,
+        reasoningEffort: null,
+      });
+      const events = [];
+      for await (const chunk of chat({
+        adapter,
+        threadId: "test-thread",
+        stream: true,
+        debug: false,
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", content: "Read this PDF" },
+              {
+                type: "document",
+                metadata: { filename: "attachment.pdf" },
+                source:
+                  source === "file"
+                    ? { type: "file", provider: "openai", value: "file-remote" }
+                    : { type: "data", mimeType: "application/pdf", value: bytes },
+              },
+            ],
+          },
+        ],
+      }))
+        events.push(chunk.type);
+      return events;
+    }
+    expect(await document("responses", "data")).toContain("RUN_FINISHED");
+    expect(JSON.stringify(requests[0]?.body)).toContain(
+      '"file_data":"data:application/pdf;base64,' + bytes + '"',
+    );
+    expect(JSON.stringify(requests[0]?.body)).toContain('"filename":"attachment.pdf"');
+    expect(await document("chat-completions", "data")).toContain("RUN_ERROR");
+    for (const api of ["responses", "chat-completions"] as const)
+      await expect(document(api, "file")).rejects.toThrow(/file-handle/);
+    expect(requests).toHaveLength(1);
+  });
+
   it("uses the Responses API without injecting reasoning options", async () => {
     const requests = stubProviderFetch(RESPONSES_SSE);
     const adapter = agentAdapter({

@@ -12,3 +12,5 @@ A presigned upload can finish before its content is safe to use. **Standalone Fi
 ## Consequences
 
 All API and Worker processes must share the scan policy and storage bucket. Confirmation can complete while access is still blocked. Clients query upload status before using a **File**. [Source-based retention](0016-source-based-file-retention.md) applies on release. Enabling or disabling the scanner never grants access to existing **Pending Scan** rows.
+
+Chat applies a separate suitability check after release. Images, PDF and audio or video files require Worker inspection even when scanning is disabled. Selecting an existing file can trigger this check. Listing candidates has no such side effect. The server combines the result with current authorization and model capabilities to decide whether a message can use the file.

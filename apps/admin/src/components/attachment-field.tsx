@@ -12,6 +12,7 @@ import {
   ALLOWED_UPLOAD_EXTENSIONS,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
+  FILE_SELECTION_PERMISSIONS,
   PERMISSIONS,
   validateUploadFileMeta,
 } from "@workspace/shared";
@@ -39,8 +40,9 @@ import {
   type UploadedFileItem,
 } from "../lib/file-transfer";
 import { useAdminFormat } from "../lib/format";
+import { enumFilter } from "../lib/table-search";
 import { Can } from "./can";
-import { FilePicker, type FilePickerQuery } from "./file-picker";
+import { FilePicker, type FilePickerQuery, type FilePickerFilters } from "./file-picker";
 import {
   type FileAccess,
   localPreview,
@@ -428,6 +430,13 @@ const statusVariants = {
   failed: "destructive",
 } as const;
 
+// The business endpoint accepts standalone file formats only. Chat-only formats and source
+// filters belong to the conversation endpoint, even though both use the same picker.
+const standaloneType = enumFilter(ALLOWED_UPLOAD_EXTENSIONS);
+function standaloneFilters({ page, pageSize, keyword, fileType }: FilePickerFilters) {
+  return { page, pageSize, keyword, fileType: standaloneType.parse(fileType) };
+}
+
 export function AttachmentField<TKey extends QueryKey>({
   field,
   disabled,
@@ -439,7 +448,7 @@ export function AttachmentField<TKey extends QueryKey>({
 }: {
   field: ReturnType<typeof useAttachmentField>;
   disabled?: boolean;
-  queryCandidates?: FilePickerQuery<TKey>;
+  queryCandidates?: FilePickerQuery<TKey, ReturnType<typeof standaloneFilters>>;
   id?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
@@ -521,7 +530,8 @@ export function AttachmentField<TKey extends QueryKey>({
       </Can>
       {queryCandidates && (
         <FilePicker
-          queryOptions={queryCandidates}
+          permission={FILE_SELECTION_PERMISSIONS}
+          queryOptions={(filters) => queryCandidates(standaloneFilters(filters))}
           disabled={disabled}
           sizeLimit={field.sizeLimit}
           extensions={field.extensions}

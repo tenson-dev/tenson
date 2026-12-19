@@ -314,7 +314,9 @@ test("同一字段的旧编辑窗口不能覆盖另一窗口刚追加的文件",
     await page.getByRole("button", { name: "保存修改" }).click();
     await expect(page.getByRole("dialog")).toBeHidden();
     await other.getByRole("button", { name: "保存修改" }).click();
-    await expect(other.getByText(/此栏附件已被修改/)).toBeVisible();
+    await expect(
+      other.getByRole("region", { name: "通知" }).getByText(/此栏附件已被修改/),
+    ).toBeVisible();
     await expect(other.getByRole("dialog")).toBeVisible();
     await other.getByRole("button", { name: "取消", exact: true }).click();
     await confirmDiscard(other);

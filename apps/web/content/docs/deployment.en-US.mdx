@@ -139,6 +139,8 @@ Production commands read `.env.production` and `docker-compose.prod.yml`. Copy `
 
 - Point `APP_DOMAIN` at Caddy and set `APP_URL` to the same public HTTPS origin. Only Caddy publishes ports 80 and 443. Caddy replaces client forwarding headers and Admin validates the public origin and single client IP before passing them to SSR. Enable `ADMIN_TRUST_PROXY=true` only on a listener reachable by trusted proxies.
 - Use external S3 by default. To run bundled RustFS, set `COMPOSE_PROFILES=rustfs` and `S3_ENDPOINT=http://rustfs:9000`. Set `S3_PUBLIC_ENDPOINT` to a separate HTTPS hostname and point both hostnames at Caddy. Caddy serves the dedicated object storage site and preserves the signed Host, path and query. The initializer configures bucket CORS for `APP_URL`.
+- Add a **model service hostname** to `AI_MODEL_IMAGE_URL_HOSTS` only when that service is allowed and able to fetch images from `S3_PUBLIC_ENDPOINT`. Use comma-separated `hostname` or `host:port` entries. This setting grants no network access. Leave it empty for private RustFS even if the browser can reach it. By default the API sends processed images from memory. Thumbnails up to 320 pixels and model images delivered by signed URL count toward storage until the Worker removes them after the last chat reference is released.
+- The release image uses `ffprobe` to check audio tracks and duration and `ffmpeg` to extract mono WAV segments of up to 60 seconds. Both embedded and standalone Workers need a private writable temporary directory with room for the largest original plus about 2 MiB per concurrent task. Use the same model host permissions and field key ring in both processes. Disabling AI stops new inference and keeps expired transcript cleanup running.
 - Both `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are required. Use URL-safe random passwords for the generated connection URLs. For other characters supply percent-encoded credentials in `DATABASE_URL` and `REDIS_URL`. API and Worker share PostgreSQL, Redis, S3 and encryption settings. Compose defaults to `ENABLE_EMBEDDED_WORKERS=false`. See the [rotation guide](./audit-and-crypto) for the field encryption and blind index cutover sequence.
 - `/livez` checks that the process responds. Use `/readyz` to admit traffic. It checks PostgreSQL, Redis, bucket access, and drain state. Both endpoints are rate-limited and dependency failures report sanitized status and latency. The S3 credential needs permission to call `HeadBucket`.
 
@@ -226,7 +228,9 @@ Wait for the migration Job to succeed before running the upgrade command. For ro
 
 Direct pushes to `develop` run only `quality-gates`. This job runs `pnpm architecture:check` and skips the scaffold end-to-end test.
 
-`.github/workflows/ci.yml` starts four jobs in parallel for pull requests and pushes to `main`. Builds and tests use Node.js 24.
+CI and Security check only pull requests targeting `main` or `develop`. Drafts skip all jobs until marked ready for review. Pull requests between feature branches trigger neither workflow.
+
+`.github/workflows/ci.yml` starts four jobs in parallel when an eligible pull request is opened, reopened, marked ready for review, or updated with new commits. Pushes to `main` run the same jobs. Builds and tests use Node.js 24.
 
 - `quality-gates` checks the branch name, formatting, type-aware lint, OpenAPI drift, types and translation catalogs. It then runs `pnpm test:scaffold-e2e` in isolation to verify the generated modules.
 - `unit-and-integration-tests` runs `pnpm build`, then `pnpm test:build --concurrency=1` against the Admin and Web artifacts. It runs workspace, repository and tooling tests with `pnpm test --concurrency=1`, including Testcontainers, graceful shutdown and migration CLI checks.

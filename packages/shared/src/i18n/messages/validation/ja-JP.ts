@@ -161,6 +161,7 @@ export default {
   attachmentExampleBodyMax: "本文にはファイルを 1 件まで添付できます。",
   attachmentExampleSupplementsMax: "補足資料にはファイルを 5 件まで添付できます。",
   attachmentUploadFailed: "アップロードに失敗した添付ファイルを再試行するか、削除してください。",
+  attachmentDuplicate: "同じファイルは一度だけ添付できます。",
   fileNameRequired: "ファイル名を入力してください。",
   mimeRequired: "ファイルの種類を指定してください。",
   fileNonempty: "空のファイルは指定できません。",

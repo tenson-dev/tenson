@@ -206,7 +206,7 @@ export default {
   agentModelEffortInUse:
     "This model does not support the saved reasoning effort. Update the model assignments first.",
   agentModelInUse:
-    "This model is in use. Select a different model in the assignment settings first.",
+    "This model is in use. Reassign it first. For attachment transcription, you can also select Off.",
   agentModelTypeUnsupported: "This provider does not support the selected model type.",
   agentModelCredentialRequired: "This provider requires an API key.",
   agentModelCredentialReplace:
@@ -265,6 +265,8 @@ export default {
   uploadDepartmentRequired: "You must belong to a department to upload files.",
   invalidAttachmentSelection:
     "Check the attachment count and select each file only once per field.",
+  attachmentTranscriptionMissing: "A transcription model is required to send audio and video.",
+  attachmentModelUnsupported: "The current model cannot read this file.",
   attachmentFormat: "This field does not support the selected file format.",
   attachmentSelectionChanged:
     "These attachments have changed. Close and reopen the editor to review the latest files before saving.",

@@ -17,6 +17,8 @@ AI_SKILLS_SOURCE=both
 METERING_ENABLED=true
 ```
 
+Use the same `AI_ENABLED`, `METERING_ENABLED`, `AI_MODEL_ALLOWED_HOSTS` and `OLLAMA_BASE_URL` settings for the API and Worker. For transcription, the Worker needs access to object storage and the selected speech service. Reassignment affects new runs. Disabling the original model or rotating the connection credentials stops pending segments.
+
 Administrators enter service credentials and select models in Admin. The API encrypts credentials. Keep them out of `VITE_*` variables.
 
 ## Manage models and service configurations
@@ -40,10 +42,11 @@ Administrators with `agent:model:update` can open **Model assignments**. First a
 - **Chat** uses a language model that supports tool calls in both the workspace and Copilot. Select **None** if the protocol requires reasoning to be off for tool calls. If the model only supports tools through Responses, select that protocol before saving.
 - **Memory** uses a language model with structured output to extract and reconcile facts and a separate embedding model for semantic recall via `/embeddings`. They may use different service configurations.
 - **Evaluation** uses a language model with structured output. Set `AI_EVAL_SAMPLE_RATE` to `0` to run only rule-based evaluations.
+- **Attachment transcription** is optional and defaults to **Off**. Select an enabled speech recognition model to use audio and video attachments. Transcription processes only the audio track and may incur charges. Leaving it off preserves text chat, memory and evaluation.
 
 Choose Responses or Chat Completions for each language model. **Reasoning effort** shows only the levels confirmed for the selected provider, model ID and protocol. The field is hidden when there are no known levels. Changing the model or protocol clears an unsupported selection. With **Default** or a hidden field, requests omit the effort parameter.
 
-Saved settings apply to the next chat turn or evaluation without a restart. Reassign a model before disabling it, deleting it or changing its type. If a new model ID or connection does not support the saved effort, update the affected model assignments first.
+Saved settings apply to the next chat turn or evaluation without a restart. Before disabling a model, deleting it or changing its type, reassign it or set attachment transcription to **Off**. If a new model ID or connection does not support the saved effort, update the affected model assignments first.
 
 Changing the embedding model preserves the original text. The next time a user accesses memory, the new model receives the text to generate new vectors. Charges may apply. Viewing or deleting memories in Account Center does not trigger embedding requests.
 
@@ -64,7 +67,7 @@ Open **Ollama** next to **Add model** to check the service and installed models.
 
 To register an installed model, select **Add model**, choose a model type and **Ollama**, search for the model and save. No connection name, address or key is required. Downloading alone does not register a model.
 
-Set `OLLAMA_BASE_URL` to the service origin reachable from the API. It defaults to `http://127.0.0.1:11434`. In containers you can use `http://host.docker.internal:11434` without `/v1`. The Ollama host stores the files. Other internal providers still require `AI_MODEL_ALLOWED_HOSTS` approval.
+Set `OLLAMA_BASE_URL` to the service origin reachable from the API and Worker. It defaults to `http://127.0.0.1:11434`. In containers you can use `http://host.docker.internal:11434` without `/v1`. The Ollama host stores the files. Other internal providers still require `AI_MODEL_ALLOWED_HOSTS` approval.
 
 ## Assign access by responsibility
 

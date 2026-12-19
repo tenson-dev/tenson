@@ -29,6 +29,18 @@ if (process.env.AI_ENABLED !== "true") {
     expect((await page.request.get(chat)).status()).toBe(404);
     expect((await page.request.post(chat, { data: {} })).status()).toBe(404);
     expect((await page.request.get("/api/agents/copilot/threads")).status()).toBe(404);
+    const files = `/api/agents/copilot/threads/${crypto.randomUUID()}/attachments`;
+    expect((await page.request.get(`${files}/capabilities`)).status()).toBe(404);
+    expect((await page.request.get(`${files}/candidates`)).status()).toBe(404);
+    expect((await page.request.get(`${files}/candidates/1/preview-url`)).status()).toBe(404);
+    const selection = await page.request.post(`${files}/candidates/check`, {
+      data: { attachmentIds: [1] },
+    });
+    expect(selection.status()).toBe(404);
+    const upload = await page.request.post(`${files}/presign-upload`, {
+      data: { fileName: "internal.txt", mimeType: "text/plain", sizeBytes: 5 },
+    });
+    expect(upload.status()).toBe(404);
   });
 } else {
   test("Model management reuses a write-only connection and retains it until the last model is deleted", async ({
@@ -63,6 +75,8 @@ if (process.env.AI_ENABLED !== "true") {
       } else {
         const create = sheet.getByText("新建配置", { exact: true });
         if (await create.isVisible()) await create.click();
+        await sheet.getByRole("combobox", { name: "服务商" }).fill("Vercel");
+        await page.getByRole("option", { name: "Vercel AI Gateway" }).click();
         await sheet.getByLabel("服务配置名称").fill(prefix);
         await sheet.getByLabel("API 密钥").fill(key);
       }
@@ -224,7 +238,7 @@ if (process.env.AI_ENABLED !== "true") {
         cursor.has("offset") || (await stream.request().headerValue("last-event-id")) !== null,
       ).toBe(true);
       expect(await snapshot.json()).toMatchObject({ activeRun: { runId: cursor.get("runId") } });
-      await expect(panel.getByText(prompt)).toBeVisible();
+      await expect(panel.getByRole("region").getByText(prompt, { exact: true })).toBeVisible();
       const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
       const { rows } = await readExportWorkbook(file);
       expect(rows.map(([name, dept]) => [name, dept])).toEqual([[ns.userAName, ns.deptAName]]);

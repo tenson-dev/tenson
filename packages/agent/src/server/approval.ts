@@ -23,6 +23,7 @@ export function approvalMiddleware(
     audit?: (event: AgentAuditEvent) => Promise<void>;
     onError: (cause: unknown) => void;
     stopAfterWrite?: boolean;
+    beforeDispatch?: () => Promise<void>;
     onDenied?: () => void;
   },
 ) {
@@ -30,13 +31,14 @@ export function approvalMiddleware(
   const committed = new Map<string, string>();
   const middleware: ChatMiddleware = {
     name: "approval-audit",
-    onGuardToolCall(ctx, call) {
+    async onGuardToolCall(ctx, call) {
       if (!call.tool?.needsApproval) return;
       const approval = consume?.(call);
       if (!approval) {
         options.onDenied?.();
         return { type: "skip", result: { error: "FORBIDDEN" } };
       }
+      await options.beforeDispatch?.();
       const start = Date.now();
       active.set(call.toolCallId, (statusCode, diff) => {
         active.delete(call.toolCallId);

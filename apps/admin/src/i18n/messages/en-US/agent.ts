@@ -96,6 +96,13 @@ export default {
       chat: "Chat",
       memory: "Memory",
       evaluation: "Evaluation",
+      attachmentTranscription: "Attachment transcription",
+      speechModel: "Speech recognition model",
+      off: "Off",
+      transcriptionHint:
+        "Selecting a model enables speech transcription for audio and video attachments. Charges may apply.",
+      missingSpeechModel:
+        "Add and enable a compatible speech recognition model to transcribe audio and video attachments.",
       language: "Language model",
       embedding: "Embedding model",
       api: "API protocol",
@@ -227,7 +234,8 @@ export default {
     impersonationBlocked:
       "You cannot access models or service configurations during impersonation.",
     title: "Model Management",
-    description: "Manage models and service configurations for chat, memory and evaluations.",
+    description:
+      "Manage models and service configurations for chat, memory, evaluations and attachment transcription.",
     type: "Model type",
     chat: "Chat",
     embedding: "Embedding",

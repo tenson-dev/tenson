@@ -101,6 +101,7 @@ Run `pnpm exec intent list` at the repository root, then `pnpm exec intent load 
 - **Node.js** 24 LTS (`>= 24.10.0`)
 - **pnpm** `11.25.0` (Corepack recommended)
 - **Docker** (for PostgreSQL 17, Redis 7, and RustFS)
+- **FFmpeg** Put `ffmpeg` and `ffprobe` on the local Worker’s PATH for audio and video processing and related integration and browser tests. The release image includes both.
 
 ### Local Development
 
