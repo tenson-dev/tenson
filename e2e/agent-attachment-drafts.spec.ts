@@ -69,15 +69,26 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
     await expect(preview).toBeFocused();
     const dataTransfer = await page.evaluateHandle(() => {
       const data = new DataTransfer();
-      data.items.add(new File(["Second document"], "second.txt", { type: "text/plain" }));
+      for (let i = 0; i < 4; i++) {
+        data.items.add(new File(["Quote".repeat(i + 1)], "second.txt", { type: "text/plain" }));
+      }
       return data;
     });
     await box.dispatchEvent("drop", { dataTransfer });
     await dataTransfer.dispose();
-    await expect(list.getByRole("status")).toHaveText([/first.txt.*可发送/, /second.txt.*可发送/]);
+    await expect(list.getByRole("status").filter({ hasText: "可发送" })).toHaveCount(5);
+    await page.setViewportSize({ width: 360, height: 660 });
+    await expect(root.getByText("今天想处理什么？", { exact: true })).toBeInViewport({
+      ratio: 0.99,
+    });
+    await expect(send).toBeInViewport({ ratio: 0.99 });
+    const last = list.getByRole("button", { name: "预览 第 5 项，second.txt" });
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
     await list.getByRole("button", { name: "移除 first.txt" }).press("Enter");
     await expect(trigger).toBeFocused();
-    await expect(list.getByRole("status")).toContainText("second.txt");
+    await expect(list.getByRole("status").filter({ hasText: "second.txt" })).toHaveCount(4);
+    await expect(list.getByRole("button", { name: "预览 第 4 项，second.txt" })).toBeVisible();
     await expect(box).toHaveValue("核对这份材料");
     await root.getByRole("button", { name: "清空附件" }).click();
     await expect(list).toHaveCount(0);

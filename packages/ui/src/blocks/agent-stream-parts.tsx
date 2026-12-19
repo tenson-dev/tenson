@@ -88,7 +88,7 @@ export function AgentStream({
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <StreamAutoScroll streaming={streaming} />
-      <MessageScroller className="min-h-0 flex-1">
+      <MessageScroller className={cn("min-h-0 flex-1", emptyState && "[container-type:size]")}>
         <ScrollArea
           className="min-h-0 flex-1"
           viewportRender={(props) => (
@@ -104,7 +104,12 @@ export function AgentStream({
         >
           <MessageScrollerContent
             role="presentation"
-            className={cn("gap-4 px-6 pt-5 pb-10", contentClassName)}
+            className={cn(
+              "gap-4 px-6 pt-5 pb-10",
+              contentClassName,
+              // An expanded composer can leave very little height even in a wide window.
+              emptyState && "[@container(height<20rem)]:gap-0 [@container(height<20rem)]:py-2",
+            )}
           >
             {emptyState}
             <div
@@ -159,15 +164,15 @@ export function AgentEmptyState({
         isPlain
           ? "border-0 bg-transparent px-4 py-12"
           : "border border-dashed border-border/70 bg-muted/20 p-6",
+        "[@container(height<20rem)]:py-2",
       )}
     >
       <EmptyHeader className={isPlain ? "max-w-md gap-3" : undefined}>
         <EmptyMedia
-          className={
-            isPlain
-              ? "size-12 rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15"
-              : undefined
-          }
+          className={cn(
+            "[@container(height<14rem)]:hidden",
+            isPlain && "size-12 rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15",
+          )}
           variant="icon"
         >
           <HugeiconsIcon
