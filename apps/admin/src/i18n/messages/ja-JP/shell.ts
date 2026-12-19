@@ -60,6 +60,13 @@ export default {
   commandDepartments: "部署",
   commandActions: "クイック操作",
   copilot: {
+    uploadFiles: "ローカルファイルをアップロード",
+    attachmentReady: "送信可能 · {mode}",
+    processingMode: { text: "テキストとして処理" },
+    clearAttachments: "添付ファイルをクリア",
+    attachmentIndex: "{index, number} 件目、{name}",
+    attachmentTimeout: "添付ファイルの確認がタイムアウトしました。もう一度確認してください。",
+    attachmentUnavailable: "この添付ファイルは利用できません。削除して選び直してください。",
     scope: "ユーザーと対応方法を選択",
     user: "ユーザー",
     status: "変更後の状態",

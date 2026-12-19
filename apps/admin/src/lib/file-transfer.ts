@@ -233,12 +233,17 @@ export type DirectUploadProgress = number | "accepted" | "scanning";
 
 export function progressUploadTransport(
   onProgress: (progress: DirectUploadProgress) => void,
+  signal?: AbortSignal,
 ): DirectUploadTransport {
   const { translate: t } = getBrowserPresentation();
   return {
     putObject: ({ url, headers, file }) =>
       new Promise<void>((resolve, reject) => {
+        signal?.throwIfAborted();
         const request = new XMLHttpRequest();
+        const abort = () => request.abort();
+        signal?.addEventListener("abort", abort, { once: true });
+        request.onloadend = () => signal?.removeEventListener("abort", abort);
         request.upload.onprogress = ({ loaded }) =>
           onProgress(Math.floor((loaded / file.size) * 100));
         request.onerror = request.onabort = () =>

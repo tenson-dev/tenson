@@ -4,6 +4,10 @@ import { type ExcelModules, productionExcel } from "./lib/excel-modules";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
+import {
+  agentAttachmentRouteContracts,
+  createAgentAttachmentRoute,
+} from "./modules/agent/attachments/route";
 import type { AgentConfig } from "./modules/agent/chat";
 import { createMcpServerRoute, mcpServerRouteContracts } from "./modules/agent/mcp/route";
 import { agentModelRouteContracts, createAgentModelRoute } from "./modules/agent/models/route";
@@ -119,6 +123,7 @@ const routeGroups = [
 
 const aiRouteGroups = [
   { contracts: agentRouteContracts, bind: createAgentRoute },
+  { contracts: agentAttachmentRouteContracts, bind: createAgentAttachmentRoute },
   {
     contracts: agentModelRouteContracts,
     bind: (runtime, options) =>

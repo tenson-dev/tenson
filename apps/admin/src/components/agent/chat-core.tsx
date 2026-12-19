@@ -6,7 +6,6 @@ import { parsePartialJSON } from "@workspace/agent/client";
 import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
 import type { ApiComponents } from "@workspace/api-client";
 import { exportCardSchema, userListNavigation } from "@workspace/shared";
-import { AgentComposer } from "@workspace/ui/blocks/agent-copilot";
 import {
   AgentCopyButton,
   AgentEmptyState,
@@ -22,7 +21,9 @@ import { useTranslations } from "use-intl";
 
 import { copilotClient } from "../../lib/agent-client";
 import { $api } from "../../lib/api";
+import { useAuthz } from "../../lib/authz";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
+import { AgentAttachmentComposer } from "./attachment-composer";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
@@ -233,6 +234,7 @@ export function AgentConversationView({
 }) {
   const t = useTranslations("shell.copilot");
   const isWorkspace = layout === "workspace";
+  const userId = useAuthz()?.userId;
   const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
 
   return (
@@ -269,7 +271,10 @@ export function AgentConversationView({
           </CopilotStreamingContext>
         </ConversationLayoutContext>
       </AgentStream>
-      <AgentComposer
+      <AgentAttachmentComposer
+        key={JSON.stringify([userId, threadId])}
+        agentId={COPILOT_AGENT_ID}
+        threadId={threadId}
         contentClassName={isWorkspace ? "mx-auto w-full max-w-3xl" : undefined}
         labels={{
           message: t("message"),

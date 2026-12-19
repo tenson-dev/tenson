@@ -37,6 +37,7 @@ export type FileAssociationStatus = (typeof FILE_ASSOCIATION_STATUS_VALUES)[numb
 
 export const FILE_BIZ_TYPES = {
   GENERAL_ATTACHMENT: "general_attachment",
+  AGENT_ATTACHMENT: "agent_attachment",
   STANDALONE: "standalone",
   EXPORT_ARTIFACT: "export_artifact",
   IMPORT_ERROR_REPORT: "import_error_report",
@@ -50,6 +51,7 @@ export const MANAGED_FILE_BIZ_TYPE_VALUES = [
 
 export const FILE_BIZ_TYPE_VALUES = [
   ...MANAGED_FILE_BIZ_TYPE_VALUES,
+  FILE_BIZ_TYPES.AGENT_ATTACHMENT,
   FILE_BIZ_TYPES.EXPORT_ARTIFACT,
   FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
   FILE_BIZ_TYPES.IMPORT_SOURCE,
@@ -58,7 +60,7 @@ export const FILE_BIZ_TYPE_VALUES = [
 export type FileBizType = (typeof FILE_BIZ_TYPE_VALUES)[number];
 
 /**
- * Business categories allowed for browser-initiated presigned uploads.
+ * Business categories allowed for generic uploads. Agent uploads have a separate thread scope.
  * System-generated categories (`export_artifact`, `import_error_report`) are reserved for server workers.
  */
 export const CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES = MANAGED_FILE_BIZ_TYPE_VALUES;
@@ -67,6 +69,14 @@ export type ClientUploadFileBizType = (typeof CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES
 
 export const DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 export const DEFAULT_PRESIGNED_URL_TTL_SECONDS = 5 * 60;
+
+export const AGENT_ATTACHMENT_UPLOAD_PERMISSIONS = [
+  PERMISSIONS.AGENT_CHAT,
+  PERMISSIONS.SYSTEM_FILE_UPLOAD,
+  PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+] as const;
+
+export const AGENT_ATTACHMENT_MAX_FILES = 5;
 
 export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
   "image/png": [".png"],
@@ -83,6 +93,11 @@ export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
   "application/msword": [".doc"],
   "application/vnd.ms-powerpoint": [".ppt"],
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
+} as const;
+
+// Agent uploads use their own allowlist. Adding a chat format must not unlock it in other forms.
+export const AGENT_ATTACHMENT_MIME_EXTENSIONS = {
+  "text/plain": ALLOWED_UPLOAD_MIME_EXTENSIONS["text/plain"],
 } as const;
 
 const previewKinds = new Map<string, "image" | "pdf" | "text" | "csv">([
@@ -168,9 +183,11 @@ export function validateUploadFileMeta(input: {
   mimeType: string;
   sizeBytes: number;
   maxSizeBytes?: number;
+  allowedMimeExtensions?: Readonly<Record<string, readonly string[]>>;
 }): UploadFileMetaValidationResult {
   const maxSizeBytes = input.maxSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
-  const allowlist: Readonly<Record<string, readonly string[]>> = ALLOWED_UPLOAD_MIME_EXTENSIONS;
+  const allowlist: Readonly<Record<string, readonly string[]>> =
+    input.allowedMimeExtensions ?? ALLOWED_UPLOAD_MIME_EXTENSIONS;
 
   const normalizedFileName = sanitizeFileName(input.fileName);
   const extension = extractFileExtension(normalizedFileName);

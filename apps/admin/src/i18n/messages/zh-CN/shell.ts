@@ -57,6 +57,13 @@ export default {
   commandDepartments: "部门",
   commandActions: "快捷操作",
   copilot: {
+    uploadFiles: "上传本地文件",
+    attachmentReady: "可发送 · {mode}",
+    processingMode: { text: "按文本处理" },
+    clearAttachments: "清空附件",
+    attachmentIndex: "第 {index, number} 项，{name}",
+    attachmentTimeout: "附件检查超时，请重试确认。",
+    attachmentUnavailable: "附件暂不可用，请移除后重新选择。",
     scope: "选择用户和处置方式",
     user: "用户",
     status: "目标状态",

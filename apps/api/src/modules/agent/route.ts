@@ -34,7 +34,7 @@ export const agentId = "copilot";
 export const chatPolicy = { permission: PERMISSIONS.AGENT_CHAT, blockImpersonation: true };
 const tags = ["Agents"];
 const params = z.object({ agentId: z.literal(agentId) });
-const threadParams = params.extend({ threadId: z.string().min(1).max(128) });
+export const threadParams = params.extend({ threadId: z.string().min(1).max(128) });
 const title = z.string().trim().min(1).max(128);
 const thread = z
   .object({ id: z.string(), title: z.string(), updatedAt: z.iso.datetime() })

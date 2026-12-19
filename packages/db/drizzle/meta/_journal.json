@@ -316,6 +316,13 @@
       "when": 1797673899035,
       "tag": "0044_attachment-transcription-assignment",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797675866158,
+      "tag": "0045_agent-attachment-drafts",
+      "breakpoints": true
     }
   ]
 }

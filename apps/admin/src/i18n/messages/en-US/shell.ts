@@ -58,6 +58,13 @@ export default {
   commandDepartments: "Departments",
   commandActions: "Quick actions",
   copilot: {
+    uploadFiles: "Upload local files",
+    attachmentReady: "Ready to send · {mode}",
+    processingMode: { text: "Read as text" },
+    clearAttachments: "Clear attachments",
+    attachmentIndex: "Item {index, number}, {name}",
+    attachmentTimeout: "The attachment check timed out. Retry confirmation.",
+    attachmentUnavailable: "Attachment unavailable. Remove it and choose again.",
     scope: "Choose a User and action",
     user: "User",
     status: "New status",
