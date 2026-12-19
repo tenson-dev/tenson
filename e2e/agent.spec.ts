@@ -31,6 +31,12 @@ if (process.env.AI_ENABLED !== "true") {
     expect((await page.request.get("/api/agents/copilot/threads")).status()).toBe(404);
     const files = `/api/agents/copilot/threads/${crypto.randomUUID()}/attachments`;
     expect((await page.request.get(`${files}/capabilities`)).status()).toBe(404);
+    expect((await page.request.get(`${files}/candidates`)).status()).toBe(404);
+    expect((await page.request.get(`${files}/candidates/1/preview-url`)).status()).toBe(404);
+    const selection = await page.request.post(`${files}/candidates/check`, {
+      data: { attachmentIds: [1] },
+    });
+    expect(selection.status()).toBe(404);
     const upload = await page.request.post(`${files}/presign-upload`, {
       data: { fileName: "internal.txt", mimeType: "text/plain", sizeBytes: 5 },
     });

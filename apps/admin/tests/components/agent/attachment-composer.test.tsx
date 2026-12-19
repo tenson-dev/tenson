@@ -181,8 +181,9 @@ it("cancels the active PUT and abandons queued requests on exit", async () => {
   expect(calls.filter((request) => request.url.endsWith("/presign-upload"))).toHaveLength(1);
 });
 
-it("leaves plain text usable without upload Permission", () => {
-  const { plain, button } = setup([PERMISSIONS.AGENT_CHAT, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+it("leaves plain text usable without file download Permission", () => {
+  const { plain, button } = setup([PERMISSIONS.AGENT_CHAT]);
+  expect(screen.queryByRole("button", { name: "从可用文件选择" })).toBeNull();
   expect(screen.queryByRole("button", { name: "上传本地文件" })).toBeNull();
   fireEvent.click(button);
   expect(plain).toHaveBeenCalledWith("核对报价");
@@ -253,4 +254,90 @@ it("preserves the question and all four eligible files when one of five is denie
   await waitFor(() => expect(box.value).toBe(""));
   expect(send.mock.lastCall?.[1].map((file) => file.fileId)).toEqual([1, 2, 4, 5]);
   expect(requests).toHaveLength(5);
+});
+
+const candidates = [41, 42].map((id) => ({
+  id,
+  fileId: id,
+  originalName: `item-${id}.txt`,
+  mimeType: "text/plain",
+  sizeBytes: 4,
+  uploaderName: "Editor",
+  uploaderArchived: false,
+  createdAt: "2026-12-01T12:00:00.000Z",
+  source: "general_attachment" as const,
+  restriction: null,
+  ...ready,
+}));
+
+it("chooses previously uploaded files without upload or file list Permission, sharing order and avoiding PUT", async () => {
+  const { button, send, requests, box } = setup([
+    PERMISSIONS.AGENT_CHAT,
+    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+  ]);
+  server.use(
+    api.get(`${base}/candidates`, ({ response }) =>
+      response(200).json({ items: candidates, total: 2, page: 1, pageSize: 10 }),
+    ),
+    api.post(`${base}/candidates/check`, ({ response }) =>
+      response(200).json(candidates.map(({ fileId }) => ({ fileId, ...ready }))),
+    ),
+  );
+  const pick = await screen.findByRole("button", { name: "从可用文件选择" });
+  expect(screen.queryByRole("button", { name: "上传本地文件" })).toBeNull();
+  fireEvent.click(pick);
+  for (const id of [41, 42]) {
+    fireEvent.click(await screen.findByRole("checkbox", { name: new RegExp(`item-${id}`) }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: "确认选择" }));
+  await waitFor(() => expect(screen.getAllByText(/可发送/)).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: "上移 item-42.txt" }));
+  send.mockResolvedValueOnce({
+    accepted: false,
+    status: 403,
+    details: { invalidAttachments: [{ fileId: 41, code: "UNAVAILABLE" }] },
+  });
+  fireEvent.click(button);
+  expect(
+    (await screen.findByText(messages.shell.copilot.attachmentUnavailable)).closest("li")
+      ?.textContent,
+  ).toContain("item-41.txt");
+  expect(box.value).toBe("核对报价");
+  expect(send.mock.lastCall?.[1].map((file) => file.fileId)).toEqual([42, 41]);
+  expect(requests).toHaveLength(0);
+  expect(calls.filter((request) => request.url.endsWith("/presign-upload"))).toHaveLength(0);
+});
+
+it("keeps a pending batch alive for its remaining file and retries only that file after a transient failure", async () => {
+  const { button, requests, send } = setup();
+  const checks: unknown[] = [];
+  const first = Promise.withResolvers<void>();
+  server.use(
+    api.get(`${base}/candidates`, ({ response }) =>
+      response(200).json({ items: candidates, total: 2, page: 1, pageSize: 10 }),
+    ),
+    api.post(`${base}/candidates/check`, async ({ request, response }) => {
+      checks.push(await request.json());
+      if (checks.length === 1) {
+        await first.promise;
+        return response(503).json({ code: "SERVICE_UNAVAILABLE", message: "请重试检查" });
+      }
+      return response(200).json([{ ...ready, fileId: 42 }]);
+    }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "从可用文件选择" }));
+  for (const { originalName } of candidates) {
+    fireEvent.click(await screen.findByRole("checkbox", { name: new RegExp(originalName) }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: "确认选择" }));
+  await waitFor(() => expect(checks).toHaveLength(1));
+  fireEvent.click(screen.getByRole("button", { name: "移除 item-41.txt" }));
+  first.resolve();
+  expect(button.disabled).toBe(true);
+  fireEvent.click(await screen.findByRole("button", { name: "重新检查 item-42.txt" }));
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+  expect(checks).toEqual([{ attachmentIds: [41, 42] }, { attachmentIds: [42] }]);
+  expect(send.mock.lastCall?.[1].map((file) => file.fileId)).toEqual([42]);
+  expect(requests).toHaveLength(0);
 });

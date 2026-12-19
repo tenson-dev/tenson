@@ -1,4 +1,8 @@
 export default {
+  chatFileRestriction: {
+    UNSUPPORTED_FORMAT: "This file format is unavailable in this chat",
+    SIZE_LIMIT: "This file exceeds the size limit for this chat",
+  },
   attachmentExample: {
     name: "Attachment example",
     body: "Main document",

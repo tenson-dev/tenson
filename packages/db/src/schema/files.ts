@@ -39,6 +39,9 @@ export const sysFiles = pgTable(
     index("sys_files_storage_metered_idx")
       .on(table.deptId, table.createdBy, table.sizeBytes)
       .where(sql`${table.storageMetered} AND ${table.status} <> 'cleaned'`),
+    index("sys_files_available_by_date_idx")
+      .on(table.createdAt, table.id)
+      .where(sql`${table.status} = 'ready' AND ${table.expiresAt} IS NULL`),
     index("sys_files_status_expires_at_idx").on(table.status, table.expiresAt),
     index("sys_files_dept_id_idx").on(table.deptId),
     index("sys_files_created_by_idx").on(table.createdBy),

@@ -1,4 +1,8 @@
 export default {
+  chatFileRestriction: {
+    UNSUPPORTED_FORMAT: "当前对话不支持此文件格式",
+    SIZE_LIMIT: "文件超过当前对话的大小限制",
+  },
   attachmentExample: { name: "附件示例", body: "正文", supplements: "补充材料" },
   cacheNamespaces: {
     agentMemory: { label: "记忆", description: "用户在对话中保存的个人偏好。" },

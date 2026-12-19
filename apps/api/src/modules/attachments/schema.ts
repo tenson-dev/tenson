@@ -18,7 +18,7 @@ export const candidateQuerySchema = listFilesQuerySchema.pick({
   fileType: true,
 });
 
-const fileCandidateSchema = attachmentItemSchema
+export const fileCandidateSchema = attachmentItemSchema
   .extend({
     uploaderName: z.string(),
     uploaderArchived: z.boolean(),

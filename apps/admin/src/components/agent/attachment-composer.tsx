@@ -1,7 +1,18 @@
-import { Cancel01Icon, PaperclipIcon, RefreshIcon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown02Icon,
+  ArrowUp02Icon,
+  Cancel01Icon,
+  PaperclipIcon,
+  RefreshIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { AttachmentReceipt } from "@workspace/agent/client";
-import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, type MessageAttachment } from "@workspace/shared";
+import {
+  AGENT_ATTACHMENT_READ_PERMISSIONS,
+  AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
+  AGENT_CANDIDATE_SOURCES,
+  type MessageAttachment,
+} from "@workspace/shared";
 import { AgentComposer } from "@workspace/ui/blocks/agent-copilot";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Button } from "@workspace/ui/components/button";
@@ -12,12 +23,13 @@ import { cn } from "@workspace/ui/lib/utils";
 import { type ComponentProps, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
+import { $api, apiFetchClient } from "../../lib/api";
 import { useAttachmentQueryOptions } from "../../lib/attachment-query";
 import { useHasPermission } from "../../lib/authz";
 import { useAdminFormat } from "../../lib/format";
-import { localPreview, useFilePreview } from "../file-preview";
-import { type AgentDraft, useAgentAttachmentQueue } from "./attachment-queue";
+import { FilePicker } from "../file-picker";
+import { type FileAccess, localPreview, storedPreview, useFilePreview } from "../file-preview";
+import { type AgentDraft, draftFile, useAgentAttachmentQueue } from "./attachment-queue";
 
 function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
   const t = useTranslations();
@@ -29,13 +41,15 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
       ? t("shell.copilot.attachmentReady", {
           mode: t(`shell.copilot.processingMode.${status.processingMode}`),
         })
-      : progress === "queued"
-        ? t("transfer.queued")
-        : progress === "scanning"
-          ? t("transfer.scanning")
-          : progress === "accepted"
-            ? t("transfer.confirming")
-            : t("transfer.uploading"));
+      : progress === "checking"
+        ? t("shell.copilot.checking")
+        : progress === "queued"
+          ? t("transfer.queued")
+          : progress === "scanning"
+            ? t("transfer.scanning")
+            : progress === "accepted"
+              ? t("transfer.confirming")
+              : t("transfer.uploading"));
   const uploading = typeof progress === "number" && !error;
   return (
     <>
@@ -76,7 +90,9 @@ export function AgentAttachmentComposer({
   const t = useTranslations("shell.copilot");
   const transfer = useTranslations("transfer");
   const { formatBytes } = useAdminFormat();
-  const allowed = useHasPermission(AGENT_ATTACHMENT_UPLOAD_PERMISSIONS);
+  const sources = useTranslations("files.sources");
+  const allowed = useHasPermission(AGENT_ATTACHMENT_READ_PERMISSIONS);
+  const canUpload = useHasPermission(AGENT_ATTACHMENT_UPLOAD_PERMISSIONS);
   const target = { agentId, threadId };
   const capabilities = $api.useQuery(
     "get",
@@ -87,12 +103,27 @@ export function AgentAttachmentComposer({
   const limits = allowed && !capabilities.isError ? capabilities.data : undefined;
   const queue = useAgentAttachmentQueue(target, limits);
   const { drafts, rejection } = queue;
+  const access: Pick<FileAccess, "requestPreview"> = {
+    requestPreview: (fileId, signal) =>
+      apiFetchClient.GET(
+        "/api/agents/{agentId}/threads/{threadId}/attachments/candidates/{fileId}/preview-url",
+        { params: { path: { ...target, fileId } }, signal },
+      ),
+  };
   const preview = useFilePreview(
-    drafts.map((draft) => (draft.error ? undefined : localPreview(draft.key, draft.file))),
+    drafts.map((draft) =>
+      draft.error
+        ? undefined
+        : draft.candidate
+          ? storedPreview(draft.candidate, access, draft.key)
+          : localPreview(draft.key, draft.file),
+    ),
   );
   const [submitError, setSubmitError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const pickerTrigger = useRef<HTMLButtonElement>(null);
+  const [announcement, setAnnouncement] = useState("");
   const hintId = useId();
   const busy = composer.loading || composer.streaming || submitting;
   const extensions = limits?.formats.flatMap(({ extensions }) => extensions) ?? [];
@@ -109,7 +140,7 @@ export function AgentAttachmentComposer({
   function remove(key?: string) {
     setSubmitError(undefined);
     queue.remove(key);
-    trigger.current?.focus();
+    (trigger.current ?? pickerTrigger.current)?.focus();
   }
 
   async function submit(text: string) {
@@ -118,13 +149,16 @@ export function AgentAttachmentComposer({
     try {
       const result = await onSendAttachments(
         text,
-        drafts.map(({ file, status }) => ({
-          fileId: status!.fileId,
-          filename: file.name,
-          mimeType: file.type,
-          sizeBytes: file.size,
-          kind: "text",
-        })),
+        drafts.map((draft) => {
+          const file = draftFile(draft);
+          return {
+            fileId: draft.status!.fileId,
+            filename: file.name,
+            mimeType: file.type,
+            sizeBytes: file.size,
+            kind: "text",
+          };
+        }),
       );
       if (result.accepted) queue.remove();
       else if (result.details && "invalidAttachments" in result.details)
@@ -146,32 +180,56 @@ export function AgentAttachmentComposer({
         {...composer}
         submitDisabled={submitting || (drafts.length > 0 && (!limits || !queue.ready))}
         onSend={drafts.length ? submit : composer.onSend}
-        onFiles={limits && !busy ? queue.add : undefined}
+        onFiles={limits && canUpload && !busy ? queue.add : undefined}
         actions={
           limits && (
             <>
               <span className="sr-only" id={hintId}>
                 {hint}
               </span>
-              <FileInput
-                multiple
-                accept={extensions.join(",")}
-                value={[]}
-                onValueChange={queue.add}
-                onReject={(items) => queue.reject(items.map(({ file }) => file.name))}
-                disabled={busy}
-                announcement={() => null}
-              >
-                <FileInputTrigger
-                  ref={trigger}
-                  aria-label={t("uploadFiles")}
-                  aria-describedby={hintId}
-                  title={hint}
-                  className="size-8 rounded-lg border-transparent bg-transparent p-0 shadow-none"
+              {canUpload && (
+                <FileInput
+                  multiple
+                  accept={extensions.join(",")}
+                  value={[]}
+                  onValueChange={queue.add}
+                  onReject={(items) => queue.reject(items.map(({ file }) => file.name))}
+                  disabled={busy}
+                  announcement={() => null}
                 >
-                  <HugeiconsIcon aria-hidden="true" icon={PaperclipIcon} strokeWidth={2} />
-                </FileInputTrigger>
-              </FileInput>
+                  <FileInputTrigger
+                    ref={trigger}
+                    aria-label={t("uploadFiles")}
+                    aria-describedby={hintId}
+                    title={hint}
+                    className="size-8 rounded-lg border-transparent bg-transparent p-0 shadow-none"
+                  >
+                    <HugeiconsIcon aria-hidden="true" icon={PaperclipIcon} strokeWidth={2} />
+                  </FileInputTrigger>
+                </FileInput>
+              )}
+              <FilePicker
+                permission={AGENT_ATTACHMENT_READ_PERMISSIONS}
+                label={t("availableFiles")}
+                compact
+                triggerRef={pickerTrigger}
+                queryOptions={(query) =>
+                  $api.queryOptions(
+                    "get",
+                    "/api/agents/{agentId}/threads/{threadId}/attachments/candidates",
+                    { params: { path: target, query } },
+                  )
+                }
+                sources={AGENT_CANDIDATE_SOURCES.map((value) => ({ value, label: sources(value) }))}
+                access={access}
+                disabled={busy}
+                extensions={extensions}
+                sizeLimit={limits.maxSizeBytes}
+                maxFiles={limits.maxFiles}
+                retainedIds={queue.retainedIds}
+                remaining={limits.maxFiles - drafts.length}
+                onSelect={queue.pick}
+              />
             </>
           )
         }
@@ -193,12 +251,16 @@ export function AgentAttachmentComposer({
                     {t("clearAttachments")}
                   </Button>
                 </div>
+                <span className="sr-only" aria-live="polite">
+                  {announcement}
+                </span>
                 <ScrollArea className="max-h-48">
                   <ol aria-label={transfer("attachmentFiles")} className="space-y-1.5 pb-1">
                     {drafts.map((draft, index) => {
-                      const { file, key } = draft;
+                      const { key } = draft;
+                      const file = draftFile(draft);
                       const name = drafts.some(
-                        (other) => other.key !== key && other.file.name === file.name,
+                        (other) => other.key !== key && draftFile(other).name === file.name,
                       )
                         ? t("attachmentIndex", { index: index + 1, name: file.name })
                         : file.name;
@@ -233,19 +295,57 @@ export function AgentAttachmentComposer({
                             </div>
                             <DraftStatus draft={draft} name={name} />
                           </div>
+                          {drafts.length > 1 &&
+                            ([-1, 1] as const).map((offset) => {
+                              const destination = index + offset;
+                              const blocked = destination < 0 || destination >= drafts.length;
+                              return (
+                                <Button
+                                  key={offset}
+                                  type="button"
+                                  size="icon-xs"
+                                  variant="ghost"
+                                  disabled={busy}
+                                  aria-disabled={blocked}
+                                  className="aria-disabled:opacity-40"
+                                  aria-label={transfer(offset === -1 ? "moveUp" : "moveDown", {
+                                    fileName: name,
+                                  })}
+                                  onClick={() => {
+                                    if (blocked) return;
+                                    queue.move(index, offset);
+                                    setAnnouncement(
+                                      t("attachmentIndex", {
+                                        index: destination + 1,
+                                        name: file.name,
+                                      }),
+                                    );
+                                  }}
+                                >
+                                  <HugeiconsIcon
+                                    aria-hidden="true"
+                                    icon={offset === -1 ? ArrowUp02Icon : ArrowDown02Icon}
+                                  />
+                                </Button>
+                              );
+                            })}
                           {draft.retryable && (
                             <Button
                               type="button"
                               size="icon-xs"
                               variant="ghost"
                               disabled={busy || !limits}
-                              aria-label={transfer(
-                                draft.confirmationId ? "retryConfirmation" : "retryFile",
-                                { fileName: name },
-                              )}
+                              aria-label={
+                                draft.candidate
+                                  ? t("retryCheck", { name })
+                                  : transfer(
+                                      draft.confirmationId ? "retryConfirmation" : "retryFile",
+                                      { fileName: name },
+                                    )
+                              }
                               onClick={() => {
                                 queue.retry(draft);
-                                trigger.current?.focus();
+                                (trigger.current ?? pickerTrigger.current)?.focus();
                               }}
                             >
                               <HugeiconsIcon aria-hidden="true" icon={RefreshIcon} />

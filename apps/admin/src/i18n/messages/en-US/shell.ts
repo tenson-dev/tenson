@@ -58,6 +58,10 @@ export default {
   commandDepartments: "Departments",
   commandActions: "Quick actions",
   copilot: {
+    availableFiles: "Choose from available files",
+    checking: "Checking…",
+    checkFailed: "Could not check this file. Try again.",
+    retryCheck: "Check {name} again",
     uploadFiles: "Upload local files",
     sentAttachments: "Sent attachments",
     sentAttachmentUnavailable: "Attachment unavailable",

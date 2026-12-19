@@ -51,7 +51,7 @@ export function createAttachmentOperations(
       return visibleMessageFiles(
         tx,
         actor,
-        { ...input, apiKeyId: input.auth.apiKeyId },
+        { ...input, apiKeyId: input.auth.apiKeyId, enableDemoModules: runtime.enableDemoModules },
         input.selections,
       );
     });
