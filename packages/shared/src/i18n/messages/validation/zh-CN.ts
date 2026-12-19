@@ -1,4 +1,10 @@
 export default {
+  agentModelConnectionRequired: "请输入服务配置名称",
+  agentModelApiKeyRequired: "请输入 API 密钥",
+  agentModelUrlInvalid: "请输入有效的 HTTP 或 HTTPS 接口地址，不含凭据、查询参数或片段。",
+  agentModelAccountInvalid: "请输入 32 位十六进制账户 ID",
+  agentModelGatewayInvalid: "网关 ID 仅可包含英文字母、数字和连字符",
+  agentModelNameRequired: "请输入模型 ID",
   exportRetentionDaysRange: "导出文件保留天数必须是 1 至 365 之间的整数。",
   exportMaxRowsRange: "单次导出最大行数必须是大于或等于 0 的整数。",
   storageMaxBytesRange: "受控文件存储容量上限必须是大于或等于 0 的整数。",

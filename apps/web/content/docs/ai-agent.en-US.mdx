@@ -23,11 +23,29 @@ METERING_ENABLED=true
 
 The default protocol, `responses`, uses the Responses API. Set `AI_PROVIDER_API=chat-completions` for a Chat Completions gateway. The chat model needs tool calling and structured output. Personal memory also calls `/embeddings` with `text-embedding-3-small` on the same gateway and key. A successful chat alone does not verify embedding access.
 
+## Manage models and service configurations
+
+Under **AI Agent → Model Management**, select **Add model**. Choose the model type and source in the panel on the right. Choose **Saved configuration** or **New configuration**. A **Service configuration name** such as “Production” or “Testing” distinguishes sets of credentials for the same provider. Several models can share a configuration.
+
+Select **Fetch models**, search by name or ID, then check the models to add and confirm. Fetching leaves the configuration and saved list unchanged. Confirming saves the selection together. Models already added for this configuration and type are marked **Already added**. You can also select or enter a single model ID. The display name is only a label.
+
+Cloudflare, Vercel and Lovable return public catalogs. Other providers return an account or server catalog. Some services list only model IDs. Test a model to confirm access and support for the selected capability.
+
+For Alibaba Cloud Model Studio (Qwen), Volcengine Ark (Doubao), Zhipu AI (GLM), Moonshot AI (Kimi) and SiliconFlow, enter the provider’s API key before selecting **Fetch models**. The Model Studio and Ark presets use the Beijing region. If you know a model ID that the directory omits, select **Enter manually** and enter the ID.
+
+- Testing sends a sample request to the provider and may incur charges. You can test before saving. A successful test covers only the selected capability.
+- Editing a service configuration affects every model that shares it. Saved keys are write-only. Removing or moving the last model using a configuration deletes that configuration and its credential.
+- Use HTTPS for connections with credentials. HTTP requires an explicit entry in the deployment allowlist.
+- For local Ollama, use an address reachable from the API process. Add the trusted internal host to `AI_MODEL_ALLOWED_HOSTS`. Inside a container, localhost refers to that container.
+
+Enabling or disabling a catalog entry leaves chat, memory and evaluations on their existing environment settings.
+
 ## Assign access by responsibility
 
 | Page                                                 | Admin path        | Permission            |
 | ---------------------------------------------------- | ----------------- | --------------------- |
 | [Agent Workspace and memory](/en-US/docs/agent-chat) | `/agent/chat`     | `agent:chat`          |
+| Model Management                                     | `/agent/models`   | `agent:model:list`    |
 | [Agent Skills](/en-US/docs/agent-skills)             | `/agent/skills`   | `agent:skill:list`    |
 | [MCP Tool Sources](/en-US/docs/agent-mcp)            | `/agent/mcp`      | `agent:mcp:list`      |
 | [Runs and approvals](/en-US/docs/agent-runs)         | `/agent/runs`     | `agent:run:list`      |

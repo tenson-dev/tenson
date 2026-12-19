@@ -194,6 +194,23 @@ export default {
     "Webhook target URL resolves to a blocked private, loopback, or link-local address.",
   webhookReplayInvalidStatus: "Only failed or dead-letter deliveries can be replayed.",
   webhookSubscriptionDisabled: "This webhook subscription is disabled and cannot send test events.",
+  agentModelNotFound: "Model not found.",
+  agentModelConnectionNotFound: "Service configuration not found.",
+  agentModelConnectionInvalid:
+    "Check the provider, endpoint, account details and allowed hosts. Connections with API keys require HTTPS or an HTTP endpoint explicitly allowed by the deployment.",
+  agentModelConnectionExists:
+    "A service configuration with this name already exists. Select it or use another name.",
+  agentModelTypeUnsupported: "This provider does not support the selected model type.",
+  agentModelCredentialRequired: "This provider requires an API key.",
+  agentModelCredentialReplace:
+    "Re-enter the API key when changing the endpoint or gateway details.",
+  agentModelProviderLocked: "You cannot change the provider of an existing service configuration.",
+  agentModelDiscoveryFailed:
+    "Could not retrieve models. Check the endpoint, API key and catalog access.",
+  agentModelAlreadyAdded:
+    "A selected model already exists for this configuration and type. Refresh the list and select again.",
+  agentModelProbeFailed:
+    "Model test failed. Check the model name, service configuration and API key.",
   mcpServerNotFound: "MCP tool source not found.",
   mcpServerSlugExists: "An MCP tool source with slug {slug} already exists.",
   mcpUrlInvalid:

@@ -224,6 +224,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     ]);
     expect(withAi.find((item) => item.id === "agent")?.children?.map((child) => child.to)).toEqual([
       "/agent/chat",
+      "/agent/models",
       "/agent/skills",
       "/agent/mcp",
       "/agent/runs",
@@ -251,6 +252,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       ),
     );
     expect(collectMenuSearchTerms(disabledCommands).has("agent-chat")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-models")).toBe(false);
     expect(collectMenuSearchTerms(disabledCommands).has("agent-runs")).toBe(false);
     expect(collectMenuSearchTerms(disabledCommands).has("agent-metering")).toBe(false);
 

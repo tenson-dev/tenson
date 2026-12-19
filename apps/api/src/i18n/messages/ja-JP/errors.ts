@@ -190,6 +190,23 @@ export default {
   webhookReplayInvalidStatus: "再送できるのは失敗またはデッドレター状態の配信ログのみです。",
   webhookSubscriptionDisabled:
     "この Webhook 購読は無効化されているため、テストイベントを送信できません。",
+  agentModelNotFound: "モデルが見つかりません。",
+  agentModelConnectionNotFound: "サービス設定が見つかりません。",
+  agentModelConnectionInvalid:
+    "プロバイダー、接続先 URL、アカウント情報とホストの許可設定を確認してください。API キーを送信する場合は HTTPS、または配置時に明示的に許可された HTTP 接続先が必要です。",
+  agentModelConnectionExists:
+    "同名のサービス設定があります。既存の設定を選ぶか、別の名前を入力してください。",
+  agentModelTypeUnsupported: "このプロバイダーは選択したモデルタイプに対応していません。",
+  agentModelCredentialRequired: "このプロバイダーには API キーが必要です。",
+  agentModelCredentialReplace:
+    "接続先 URL またはゲートウェイ情報を変更する場合は、API キーを再入力してください。",
+  agentModelProviderLocked: "既存のサービス設定のプロバイダーは変更できません。",
+  agentModelDiscoveryFailed:
+    "モデル一覧を取得できませんでした。接続先、API キー、カタログへのアクセス権を確認してください。",
+  agentModelAlreadyAdded:
+    "選択したモデルはこの設定と種類に追加済みです。一覧を更新して選択し直してください。",
+  agentModelProbeFailed:
+    "モデルのテストに失敗しました。モデル名、サービス設定、API キーを確認してください。",
   mcpServerNotFound: "MCP ツールソースが見つかりません。",
   mcpServerSlugExists: "スラッグ「{slug}」の MCP ツールソースは既に存在します。",
   mcpUrlInvalid:

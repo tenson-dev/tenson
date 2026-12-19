@@ -1,0 +1,664 @@
+import {
+  AlertCircleIcon,
+  CheckmarkCircle01Icon,
+  CloudIcon,
+  RefreshIcon,
+  ServerIcon,
+  TestTube01Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { useSelector } from "@tanstack/react-form";
+import { PERMISSIONS, validationMessage } from "@workspace/shared";
+import { Button } from "@workspace/ui/components/button";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@workspace/ui/components/combobox";
+import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@workspace/ui/components/segmented-control";
+import { useState, useRef, useEffect } from "react";
+import { useTranslations } from "use-intl";
+import { z } from "zod";
+
+import { useApiAction } from "../../lib/api-action";
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
+import { Can } from "../can";
+import {
+  type AgentModel,
+  type ModelCatalog,
+  lastConnectionName,
+  modelTypes,
+  typeIcons,
+  typeStyles,
+  useProviderName,
+} from "./model-catalog";
+import {
+  ModelConnectionFields,
+  connectionBody,
+  connectionSchema,
+  newConnection,
+} from "./model-connection-fields";
+import { ModelDiscoveryList, type ModelDiscovery } from "./model-discovery-list";
+import { ModelProviderPicker, ProviderMark } from "./model-provider-picker";
+
+function accessOptions(catalog: ModelCatalog, type: AgentModel["type"], ollama: boolean) {
+  const providers = catalog.providers.filter(
+    (provider) => (provider.id === "ollama") === ollama && provider.types.includes(type),
+  );
+  const connections = catalog.connections.filter((connection) =>
+    providers.some((provider) => provider.id === connection.provider),
+  );
+  return { providers, connections };
+}
+
+const modelSchema = z
+  .object({
+    name: z.string().trim().max(256),
+    selected: z.array(z.string()),
+    displayName: z.string().trim().max(128),
+    type: z.enum(modelTypes),
+    enabled: z.boolean(),
+    connectionId: z.string(),
+    connection: connectionSchema().nullable(),
+  })
+  .refine(({ name, selected }) => !!name || selected.length > 0, {
+    path: ["name"],
+    message: validationMessage("validation.agentModelNameRequired"),
+  });
+
+export function ModelFormSheet({
+  catalog,
+  editing,
+  initialType = "chat",
+  onClose,
+}: {
+  catalog: ModelCatalog;
+  editing?: AgentModel;
+  initialType?: AgentModel["type"];
+  onClose: () => void;
+}) {
+  const t = useTranslations("agent.models");
+  const common = useTranslations("system.common");
+  const providerName = useProviderName();
+  const save = useDialogFormAction(onClose);
+  const test = useApiAction();
+  const discovery = useApiAction();
+  const [directory, setDirectory] = useState<ModelDiscovery | null>(null);
+  const [directoryError, setDirectoryError] = useState("");
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  const [result, setResult] = useState<"success" | "error" | null>(null);
+  const getProvider = (id: string) => catalog.providers.find((item) => item.id === id)!;
+  const defaultType = editing?.type ?? initialType;
+  const firstConnection = editing
+    ? catalog.connections.find((item) => item.id === editing.connectionId)
+    : catalog.connections.find((item) => getProvider(item.provider).types.includes(defaultType));
+  const firstProvider = catalog.providers.find((item) => item.types.includes(defaultType))!;
+  const form = useAdminForm({
+    defaultValues: {
+      connectionId: firstConnection?.id ?? "",
+      connection: firstConnection ? null : newConnection(firstProvider),
+      type: defaultType,
+      name: editing?.name ?? "",
+      selected: [] as string[],
+      displayName: editing?.displayName ?? "",
+      enabled: editing?.enabled ?? true,
+    },
+    ...formValidation(modelSchema),
+    listeners: {
+      onChange: ({ fieldApi, formApi }) => {
+        setResult(null);
+        // 公开目录只取决于服务商和模型类型。先勾选再填写密钥也应保留选择。
+        const field = fieldApi.name;
+        const draft = formApi.state.values.connection;
+        const credentialsChanged =
+          field.startsWith("connection.") &&
+          field !== "connection.name" &&
+          draft &&
+          getProvider(draft.provider).directorySource !== "public";
+        if (
+          field === "type" ||
+          field === "connectionId" ||
+          field === "connection" ||
+          credentialsChanged
+        ) {
+          request.current?.abort();
+          setDirectory(null);
+          setDirectoryError("");
+          if (formApi.state.values.selected.length) formApi.setFieldValue("selected", []);
+        }
+      },
+    },
+    onSubmitMeta: { test: false },
+    onSubmit: async ({ value, meta, formApi }) => {
+      if (discovery.pending) return;
+      const { connection, connectionId, selected, type, enabled, name, displayName } =
+        modelSchema.parse(value);
+      const target = connection ? { connection: connectionBody(connection) } : { connectionId };
+      const picked = new Set(selected);
+      const items = directory?.items.filter((item) => picked.has(item.name));
+      if (items && !items.length) return;
+      if (items && !meta.test) {
+        await save.run(
+          (api) =>
+            api.POST("/api/agents/models/batch", { body: { ...target, type, enabled, items } }),
+          {
+            fallbackError: t("saveFailed"),
+            successMessage: t("batchSaved", { count: items.length }),
+            invalidateKeys: INVALIDATE_SCOPES.agentModels,
+          },
+        );
+        return;
+      }
+      const body = { ...target, type, enabled, ...(items ? items[0]! : { name, displayName }) };
+      if (meta.test) {
+        setResult(null);
+        const ok = await test.run((api) => api.POST("/api/agents/models/test", { body }), {
+          fallbackError: t("testFailed"),
+        });
+        // 测试期间仍可编辑。返回结果仅适用于发起请求时的草稿。
+        if (formApi.state.values === value) setResult(ok ? "success" : "error");
+        return;
+      }
+      await save.run(
+        (api) =>
+          editing
+            ? api.PUT("/api/agents/models/{id}", { params: { path: { id: editing.id } }, body })
+            : api.POST("/api/agents/models", { body }),
+        {
+          fallbackError: t("saveFailed"),
+          successMessage: t(editing ? "updated" : "created"),
+          invalidateKeys: INVALIDATE_SCOPES.agentModels,
+        },
+      );
+    },
+  });
+  const selected = useSelector(form.store, (state) => state.values.selected);
+  const connectionId = useSelector(form.store, (state) => state.values.connectionId);
+  const newProvider = useSelector(form.store, (state) => state.values.connection?.provider);
+  const type = useSelector(form.store, (state) => state.values.type);
+  const connection = catalog.connections.find((item) => item.id === connectionId)!;
+  const provider = getProvider(newProvider ?? connection.provider);
+  const ollama = provider.id === "ollama";
+  const supportsOllama = catalog.providers.some(
+    (item) => item.id === "ollama" && item.types.includes(type),
+  );
+  const { providers, connections } = accessOptions(catalog, type, ollama);
+  const models = provider.models
+    .filter((model) => model.types.includes(type))
+    .map((model) => model.name);
+  const released =
+    editing && (newProvider || editing.connectionId !== connectionId)
+      ? lastConnectionName(catalog, editing)
+      : undefined;
+
+  function showManual() {
+    form.setFieldValue("selected", []);
+    setDirectory(null);
+    setDirectoryError("");
+    setResult(null);
+  }
+
+  async function fetchDirectory() {
+    const { connection, connectionId, type } = form.state.values;
+    const controller = new AbortController();
+    request.current = controller;
+    setDirectoryError("");
+    setResult(null);
+    // 获取公开目录不需要发送本地名称、账户信息或密钥。
+    const isPublic = provider.directorySource === "public";
+    const target = connection
+      ? {
+          connection: {
+            provider: connection.provider,
+            baseUrl: connection.baseUrl.trim(),
+            accountId: isPublic ? "" : connection.accountId.trim(),
+            gatewayId: isPublic ? "" : connection.gatewayId.trim(),
+            apiKey: isPublic ? undefined : connection.apiKey.trim() || undefined,
+          },
+        }
+      : { connectionId };
+    await discovery.run(
+      (api) =>
+        api.POST("/api/agents/models/discover", {
+          body: { type, ...target },
+          signal: controller.signal,
+        }),
+      {
+        fallbackError: t("discoveryFailed"),
+        notifyError: (message) => {
+          if (!controller.signal.aborted) setDirectoryError(message);
+        },
+        onSuccess: (data) => {
+          if (!data || controller.signal.aborted) return;
+          const returned = new Set(data.items.map((item) => item.name));
+          if (selected.length)
+            form.setFieldValue(
+              "selected",
+              selected.filter((id) => returned.has(id)),
+            );
+          setDirectory(data);
+        },
+      },
+    );
+  }
+
+  const submitLabel = directory ? t("batchSubmit", { count: selected.length }) : common("save");
+  const oneModel = !directory || selected.length === 1;
+  function selectProvider(next: ModelCatalog["providers"][number]) {
+    // 连接名称可以沿用。换服务商时凭据、地址及网关信息都属于上一个目标。
+    form.setFieldValue("connection", (draft) => ({
+      ...newConnection(next),
+      name: draft?.name ?? "",
+    }));
+  }
+
+  function changeAccess(nextType: AgentModel["type"], local: boolean) {
+    const choices = accessOptions(catalog, nextType, local);
+    if (!newProvider && choices.connections.length) {
+      form.setFieldValue("connectionId", choices.connections[0]!.id);
+    } else {
+      selectProvider(choices.providers[0]!);
+    }
+  }
+
+  return (
+    <form.AppForm>
+      <form.Sheet
+        onClose={onClose}
+        title={
+          <span className="flex items-center gap-2.5">
+            <span
+              className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${typeStyles[type]}`}
+            >
+              <HugeiconsIcon aria-hidden icon={typeIcons[type]} className="size-4" />
+            </span>
+            {t(editing ? "edit" : "create")}
+          </span>
+        }
+        submitLabel={submitLabel}
+        submitDisabled={discovery.pending || (!!directory && !selected.length)}
+        submitPendingLabel={test.pending ? submitLabel : undefined}
+        footerAction={
+          <Can permission={PERMISSIONS.AGENT_MODEL_TEST}>
+            <Button
+              className={
+                result === "success"
+                  ? "mr-auto border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/5 hover:text-emerald-700 dark:border-emerald-500/40 dark:text-emerald-400"
+                  : result === "error"
+                    ? "mr-auto border-destructive/40 text-destructive hover:bg-destructive/5 hover:text-destructive"
+                    : "mr-auto"
+              }
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!oneModel || discovery.pending || test.pending || save.pending}
+              onClick={() => form.handleSubmit({ test: true })}
+            >
+              <HugeiconsIcon
+                aria-hidden
+                className={test.pending ? "animate-spin" : undefined}
+                icon={
+                  test.pending
+                    ? RefreshIcon
+                    : result === "success"
+                      ? CheckmarkCircle01Icon
+                      : result === "error"
+                        ? AlertCircleIcon
+                        : TestTube01Icon
+                }
+              />
+              {test.pending ? t("testing") : t("testModel")}
+            </Button>
+          </Can>
+        }
+        footerNote={
+          <Can permission={PERMISSIONS.AGENT_MODEL_TEST}>
+            <output
+              data-result={result}
+              className="flex items-center gap-1.5 text-xs text-muted-foreground data-[result=error]:text-destructive data-[result=success]:text-emerald-700 dark:data-[result=success]:text-emerald-400"
+            >
+              {result === "success" ? (
+                <HugeiconsIcon
+                  aria-hidden
+                  icon={CheckmarkCircle01Icon}
+                  className="size-3.5 shrink-0"
+                />
+              ) : result === "error" ? (
+                <HugeiconsIcon aria-hidden icon={AlertCircleIcon} className="size-3.5 shrink-0" />
+              ) : null}
+              <span>
+                {result === "success"
+                  ? t("testPassed")
+                  : result === "error"
+                    ? t("testFailed")
+                    : t(oneModel ? "testHint" : "testOne")}
+              </span>
+            </output>
+          </Can>
+        }
+      >
+        <form.AppField name="type">
+          {(field) => (
+            <field.Control
+              group
+              label={t("type")}
+              fieldClassName="gap-2.5"
+              labelClassName="font-semibold"
+            >
+              {(attrs) => (
+                <RadioGroup
+                  {...attrs}
+                  name={field.name}
+                  value={type}
+                  className="flex flex-wrap gap-1.5"
+                  onValueChange={(value) => {
+                    const next = modelTypes.find((item) => item === value);
+                    if (!next || next === type) return;
+                    field.handleChange(next);
+                    // 用户先选类型。只有当前服务商不支持时才换接入配置。
+                    if (!provider.types.includes(next)) changeAccess(next, false);
+                    const preset = provider.models.find(
+                      (item) => item.name === form.state.values.name,
+                    );
+                    if (preset && !preset.types.includes(next)) form.setFieldValue("name", "");
+                  }}
+                >
+                  {modelTypes.map((value) => {
+                    const id = attrs.id + "-" + value;
+                    return (
+                      <label
+                        key={value}
+                        htmlFor={id}
+                        className="relative flex h-9 flex-auto cursor-pointer items-center justify-center gap-1.5 rounded-lg border bg-background px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:border-foreground/25 hover:bg-muted/40 hover:text-foreground has-data-checked:border-foreground/70 has-data-checked:bg-muted/80 has-data-checked:text-foreground has-data-checked:shadow-xs has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/30"
+                      >
+                        <RadioGroupItem
+                          id={id}
+                          className="absolute inset-0 aspect-auto size-full cursor-pointer opacity-0 after:hidden"
+                          value={value}
+                        />
+                        <HugeiconsIcon
+                          aria-hidden
+                          icon={typeIcons[value]}
+                          className="size-3.5 shrink-0"
+                        />
+                        <span>{t(value)}</span>
+                      </label>
+                    );
+                  })}
+                </RadioGroup>
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        {/* 来源和连接方式共用一次字段注册，隐藏连接方式时仍能监听草稿变化并清除旧测试结果。 */}
+        <form.AppField name="connection">
+          {(field) => (
+            <section className="space-y-4 rounded-xl border bg-muted/20 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">{t("accessSettings")}</h3>
+                {connections.length ? (
+                  <field.Control
+                    group
+                    label={t("mode")}
+                    fieldClassName="w-auto"
+                    labelClassName="sr-only"
+                  >
+                    {(attrs) => (
+                      <SegmentedControl
+                        {...attrs}
+                        size="sm"
+                        value={newProvider ? "new" : "existing"}
+                        onValueChange={(mode) => {
+                          if (!mode) return;
+                          if (mode === "new") field.handleChange(newConnection(provider));
+                          else {
+                            const existing =
+                              connections.find((item) => item.id === connectionId) ??
+                              connections[0]!;
+                            form.setFieldValue("connectionId", existing.id);
+                            field.handleChange(null);
+                          }
+                        }}
+                      >
+                        <SegmentedControlIndicator />
+                        <SegmentedControlItem value="existing">
+                          {t("existing")}
+                        </SegmentedControlItem>
+                        <SegmentedControlItem value="new">
+                          {t("newConnection")}
+                        </SegmentedControlItem>
+                      </SegmentedControl>
+                    )}
+                  </field.Control>
+                ) : null}
+              </div>
+              <field.Control
+                group
+                horizontal
+                label={t("source")}
+                labelClassName="text-xs font-medium text-muted-foreground"
+              >
+                {(attrs) => (
+                  <SegmentedControl
+                    {...attrs}
+                    size="sm"
+                    value={ollama ? "ollama" : "api"}
+                    onValueChange={(value) => {
+                      if (value) changeAccess(type, value === "ollama");
+                    }}
+                  >
+                    <SegmentedControlIndicator />
+                    <SegmentedControlItem value="api">
+                      <HugeiconsIcon aria-hidden icon={CloudIcon} className="size-3.5" />
+                      {t("apiSource")}
+                    </SegmentedControlItem>
+                    <SegmentedControlItem value="ollama" disabled={!supportsOllama}>
+                      <HugeiconsIcon aria-hidden icon={ServerIcon} className="size-3.5" />
+                      Ollama
+                    </SegmentedControlItem>
+                  </SegmentedControl>
+                )}
+              </field.Control>
+              <div className="border-t border-border/60 pt-4">
+                {newProvider ? (
+                  <div className="grid items-start gap-4 sm:grid-cols-2">
+                    {!ollama ? (
+                      <ModelProviderPicker
+                        providers={providers}
+                        value={newProvider}
+                        onValueChange={(id) => selectProvider(getProvider(id))}
+                      />
+                    ) : null}
+                    <ModelConnectionFields fields="connection" form={form} />
+                  </div>
+                ) : (
+                  <form.AppField name="connectionId">
+                    {(field) => (
+                      <field.Select
+                        label={t("connection")}
+                        items={connections.map((item) => ({ value: item.id, label: item.name }))}
+                        descriptionClassName="text-xs"
+                        description={
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <ProviderMark id={connection.provider} compact />
+                            <span className="shrink-0 font-medium text-foreground/80">
+                              {providerName(connection.provider)}
+                            </span>
+                            <span aria-hidden>·</span>
+                            <code className="min-w-0 truncate" title={connection.baseUrl}>
+                              {connection.baseUrl}
+                            </code>
+                          </span>
+                        }
+                      />
+                    )}
+                  </form.AppField>
+                )}
+              </div>
+              {released ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+                >
+                  <HugeiconsIcon
+                    aria-hidden
+                    icon={AlertCircleIcon}
+                    className="mt-0.5 size-4 shrink-0"
+                  />
+                  <span>{t("rebindLast", { connection: released })}</span>
+                </div>
+              ) : null}
+            </section>
+          )}
+        </form.AppField>
+        <section className="space-y-4 rounded-xl border bg-muted/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">{t("modelSettings")}</h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {directory ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={discovery.pending || test.pending || save.pending}
+                  onClick={showManual}
+                >
+                  {t("manual")}
+                </Button>
+              ) : null}
+              {!editing ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="bg-background"
+                  onClick={() => void fetchDirectory()}
+                  disabled={discovery.pending || test.pending || save.pending}
+                >
+                  <HugeiconsIcon
+                    aria-hidden
+                    icon={RefreshIcon}
+                    className={discovery.pending ? "animate-spin" : undefined}
+                  />
+                  {t(
+                    discovery.pending ? "discovering" : directory ? "refreshDirectory" : "discover",
+                  )}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          {directoryError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+            >
+              <HugeiconsIcon
+                aria-hidden
+                icon={AlertCircleIcon}
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <span>{directoryError}</span>
+            </div>
+          ) : null}
+          {directory ? (
+            <form.AppField name="selected">
+              {(field) => (
+                <ModelDiscoveryList
+                  directory={directory}
+                  added={
+                    new Set(
+                      catalog.items
+                        .filter(
+                          (item) =>
+                            !newProvider &&
+                            item.connectionId === connectionId &&
+                            item.type === type,
+                        )
+                        .map((item) => item.name),
+                    )
+                  }
+                  selected={field.state.value}
+                  onChange={field.handleChange}
+                />
+              )}
+            </form.AppField>
+          ) : (
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <form.AppField name="name">
+                {(field) =>
+                  models.length === 0 ? (
+                    <field.Text
+                      required
+                      autoComplete="off"
+                      label={t("name")}
+                      maxLength={256}
+                      placeholder={t("idPlaceholder")}
+                    />
+                  ) : (
+                    <field.Control label={t("name")} required>
+                      {(attrs) => (
+                        <Combobox
+                          allowCustomValue
+                          items={models}
+                          query={field.state.value}
+                          onQueryChange={field.handleChange}
+                        >
+                          <div id={`${attrs.id}-anchor`}>
+                            <ComboboxInput
+                              {...attrs}
+                              required
+                              maxLength={256}
+                              placeholder={t("idPlaceholder")}
+                              className="w-full border-input bg-background shadow-xs"
+                            />
+                          </div>
+                          <ComboboxContent
+                            anchor={`[id="${attrs.id}-anchor"] > [data-slot="input-group"]`}
+                          >
+                            <ComboboxList>
+                              {models.map((name) => (
+                                <ComboboxItem value={name} key={name}>
+                                  {name}
+                                </ComboboxItem>
+                              ))}
+                            </ComboboxList>
+                            <ComboboxEmpty>{t("customModel")}</ComboboxEmpty>
+                          </ComboboxContent>
+                        </Combobox>
+                      )}
+                    </field.Control>
+                  )
+                }
+              </form.AppField>
+              <form.AppField name="displayName">
+                {(field) => (
+                  <field.Text
+                    label={t("displayName")}
+                    maxLength={128}
+                    placeholder={t("displayPlaceholder")}
+                  />
+                )}
+              </form.AppField>
+            </div>
+          )}
+          <div className="border-t border-border/60 pt-3">
+            <form.AppField name="enabled">
+              {(field) => <field.Switch fieldClassName="w-full" label={t("enabled")} />}
+            </form.AppField>
+          </div>
+        </section>
+      </form.Sheet>
+    </form.AppForm>
+  );
+}

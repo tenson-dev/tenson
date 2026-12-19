@@ -16,6 +16,19 @@ const BASE_API_ENV = {
 };
 
 describe("Profile-scoped startup environment validation", () => {
+  it("keeps trusted model gateways separate from MCP and from non-API processes", () => {
+    const env = { ...BASE_API_ENV, AI_MODEL_ALLOWED_HOSTS: "models.internal, 127.0.0.1:11434" };
+    expect(parseApiEnv(env)).toMatchObject({
+      AI_MODEL_ALLOWED_HOSTS: ["models.internal", "127.0.0.1:11434"],
+      AI_MCP_ALLOWED_HOSTS: [],
+    });
+    expect(parseWorkerEnv(env)).not.toHaveProperty("AI_MODEL_ALLOWED_HOSTS");
+    expect(parseSeedEnv(env)).not.toHaveProperty("AI_MODEL_ALLOWED_HOSTS");
+    expect(() =>
+      parseApiEnv({ ...env, AI_MODEL_ALLOWED_HOSTS: "https://gateway.invalid/v1" }),
+    ).toThrow(/AI_MODEL_ALLOWED_HOSTS/);
+  });
+
   it("requires provider credentials only for the enabled API and never passes them to workers", () => {
     expect(parseApiEnv(BASE_API_ENV).AI_ENABLED).toBe(false);
     expect(parseApiEnv(BASE_API_ENV).AI_EVAL_SAMPLE_RATE).toBe(0.1);

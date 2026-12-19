@@ -1,4 +1,11 @@
 export default {
+  agentModelConnectionRequired: "サービス設定名を入力してください。",
+  agentModelApiKeyRequired: "API キーを入力してください。",
+  agentModelUrlInvalid:
+    "認証情報、クエリ、フラグメントを含まない HTTP または HTTPS の URL を入力してください。",
+  agentModelAccountInvalid: "アカウント ID を 32 桁の 16 進数で入力してください。",
+  agentModelGatewayInvalid: "ゲートウェイ ID は半角英数字とハイフンで入力してください。",
+  agentModelNameRequired: "モデル ID を入力してください。",
   exportRetentionDaysRange: "エクスポートファイルの保持日数には 1～365 の整数を入力してください。",
   exportMaxRowsRange: "1 回のエクスポート最大行数には 0 以上の整数を入力してください。",
   storageMaxBytesRange: "管理対象ファイルストレージ上限には 0 以上の整数を入力してください。",

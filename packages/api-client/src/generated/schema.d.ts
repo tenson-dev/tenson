@@ -10790,6 +10790,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List models, shared connections and supported providers */
+        get: operations["listAgentModels"];
+        put?: never;
+        /** Create a model with a new or existing connection */
+        post: operations["createAgentModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/models/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List candidate models for a new or existing connection without saving it */
+        post: operations["discoverAgentModels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/models/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add selected models on one connection in a single transaction */
+        post: operations["createAgentModelBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a model or switch its connection */
+        put: operations["updateAgentModel"];
+        post?: never;
+        /** Delete a model and release its connection when no longer used */
+        delete: operations["deleteAgentModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/models/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test model connectivity without saving the draft */
+        post: operations["testAgentModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/models/connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit a shared connection for every model using it */
+        put: operations["updateAgentModelConnection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{agentId}/skills": {
         parameters: {
             query?: never;
@@ -10982,7 +11086,7 @@ export interface paths {
                         name: string;
                         description: string;
                         contentMd: string;
-                        requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+                        requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
                         agentIds: "copilot"[];
                         /** @enum {string} */
                         status: "active" | "disabled";
@@ -11086,7 +11190,7 @@ export interface paths {
                         name: string;
                         description: string;
                         contentMd: string;
-                        requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+                        requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
                         agentIds: "copilot"[];
                         /** @enum {string} */
                         status: "active" | "disabled";
@@ -14741,11 +14845,111 @@ export interface components {
             tags?: ("incorrect" | "irrelevant" | "incomplete" | "other")[];
             comment?: string;
         };
+        AgentModelList: {
+            items: components["schemas"]["AgentModel"][];
+            connections: components["schemas"]["AgentModelConnection"][];
+            providers: components["schemas"]["AgentModelProvider"][];
+        };
+        AgentModel: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            displayName: string;
+            /** @enum {string} */
+            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            enabled: boolean;
+            /** Format: uuid */
+            connectionId: string;
+        };
+        AgentModelConnection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            provider: string;
+            baseUrl: string;
+            accountId: string;
+            gatewayId: string;
+            hasApiKey: boolean;
+        };
+        AgentModelProvider: {
+            id: string;
+            baseUrl: string;
+            /** @enum {string} */
+            directorySource: "public" | "account" | "server";
+            types: ("chat" | "embedding" | "rerank" | "vision" | "asr")[];
+            models: {
+                name: string;
+                types: ("chat" | "embedding" | "rerank" | "vision" | "asr")[];
+            }[];
+        };
+        AgentModelBody: {
+            name: string;
+            displayName: string;
+            /** @enum {string} */
+            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            enabled: boolean;
+            /** Format: uuid */
+            connectionId: string;
+        } | {
+            name: string;
+            displayName: string;
+            /** @enum {string} */
+            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            enabled: boolean;
+            connection: components["schemas"]["AgentModelConnectionBody"];
+        };
+        AgentModelConnectionBody: {
+            name: string;
+            provider: string;
+            baseUrl: string;
+            accountId: string;
+            gatewayId: string;
+            apiKey?: string;
+        };
+        AgentModelDiscovery: {
+            /** @enum {string} */
+            source: "public" | "account" | "server";
+            items: components["schemas"]["AgentModelCandidate"][];
+        };
+        AgentModelCandidate: {
+            name: string;
+            displayName: string;
+        };
+        AgentModelDiscoveryBody: {
+            /** @enum {string} */
+            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            /** Format: uuid */
+            connectionId: string;
+        } | {
+            /** @enum {string} */
+            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            connection: {
+                provider: string;
+                baseUrl: string;
+                accountId: string;
+                gatewayId: string;
+                apiKey?: string;
+            };
+        };
+        AgentModelBatchBody: {
+            /** @enum {string} */
+            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            enabled: boolean;
+            items: components["schemas"]["AgentModelCandidate"][];
+            /** Format: uuid */
+            connectionId: string;
+        } | {
+            /** @enum {string} */
+            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            enabled: boolean;
+            items: components["schemas"]["AgentModelCandidate"][];
+            connection: components["schemas"]["AgentModelConnectionBody"];
+        };
         AgentSkill: {
             name: string;
             description: string;
             contentMd: string;
-            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
             agentIds: "copilot"[];
             /** @enum {string} */
             status: "active" | "disabled";
@@ -14822,7 +15026,7 @@ export interface components {
             transport: "http" | "sse";
             url: string;
             authHeaderNames: string[];
-            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
             agentIds: "copilot"[];
             toolPolicy: {
                 name: string;
@@ -14854,7 +15058,7 @@ export interface components {
                 [key: string]: string;
             };
             /** @default [] */
-            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
             /**
              * @default [
              *       "copilot"
@@ -14874,7 +15078,7 @@ export interface components {
                 [key: string]: string;
             };
             clearAuthHeaders?: boolean;
-            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
             /**
              * @default [
              *       "copilot"
@@ -15092,4 +15296,581 @@ export interface components {
     pathItems: never;
 }
 export type $defs = Record<string, never>;
-export type operations = Record<string, never>;
+export interface operations {
+    listAgentModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Model catalog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelList"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createAgentModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelBody"];
+            };
+        };
+        responses: {
+            /** @description Created model */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModel"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    discoverAgentModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelDiscoveryBody"];
+            };
+        };
+        responses: {
+            /** @description Model candidates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelDiscovery"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createAgentModelBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelBatchBody"];
+            };
+        };
+        responses: {
+            /** @description Created models */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AgentModel"][];
+                    };
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateAgentModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelBody"];
+            };
+        };
+        responses: {
+            /** @description Updated model */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModel"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteAgentModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted model */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        deleted: true;
+                    };
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    testAgentModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelBody"];
+            };
+        };
+        responses: {
+            /** @description Model responded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateAgentModelConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelConnectionBody"];
+            };
+        };
+        responses: {
+            /** @description Updated shared connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelConnection"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+}

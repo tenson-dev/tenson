@@ -1,0 +1,107 @@
+import { z } from "@hono/zod-openapi";
+import { schema } from "@workspace/db";
+import { validationMessage } from "@workspace/shared";
+
+const modelType = z.enum(schema.agentModelTypes);
+const id = z.uuid();
+const connectionFields = {
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.agentModelConnectionRequired"))
+    .max(128),
+  provider: z.string().trim().min(1).max(64),
+  baseUrl: z.string().trim().min(1, validationMessage("validation.agentModelUrlInvalid")).max(2048),
+  accountId: z.string().trim().max(128),
+  gatewayId: z.string().trim().max(128),
+};
+const modelFields = {
+  name: z.string().trim().min(1, validationMessage("validation.agentModelNameRequired")).max(256),
+  displayName: z.string().trim().max(128),
+  type: modelType,
+  enabled: z.boolean(),
+};
+
+export const modelIdParams = z.object({ id });
+export const modelConnectionBody = z
+  .strictObject({
+    ...connectionFields,
+    apiKey: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.agentModelApiKeyRequired"))
+      .max(4096)
+      .optional()
+      .openapi({ writeOnly: true }),
+  })
+  .openapi("AgentModelConnectionBody");
+export const modelBody = z
+  .union([
+    z.strictObject({ ...modelFields, connectionId: id }),
+    z.strictObject({ ...modelFields, connection: modelConnectionBody }),
+  ])
+  .openapi("AgentModelBody");
+
+const candidate = z
+  .object({
+    name: modelFields.name,
+    displayName: modelFields.displayName,
+  })
+  .strict()
+  .openapi("AgentModelCandidate");
+
+export const discoveryBody = z
+  .union([
+    z.strictObject({ type: modelType, connectionId: id }),
+    z.strictObject({ type: modelType, connection: modelConnectionBody.omit({ name: true }) }),
+  ])
+  .openapi("AgentModelDiscoveryBody");
+const directorySource = z.enum(["public", "account", "server"]);
+export const discoveryResult = z
+  .object({
+    source: directorySource,
+    items: z.array(candidate),
+  })
+  .openapi("AgentModelDiscovery");
+
+const batchFields = {
+  type: modelType,
+  enabled: modelFields.enabled,
+  items: z
+    .array(candidate)
+    .min(1)
+    .refine((items) => new Set(items.map((item) => item.name)).size === items.length),
+};
+export const batchBody = z
+  .union([
+    z.strictObject({ ...batchFields, connectionId: id }),
+    z.strictObject({ ...batchFields, connection: modelConnectionBody }),
+  ])
+  .openapi("AgentModelBatchBody");
+export type AgentModelDiscoveryBody = z.output<typeof discoveryBody>;
+export type AgentModelDiscovery = z.output<typeof discoveryResult>;
+export type AgentModelBatchBody = z.output<typeof batchBody>;
+
+export const modelItem = z.object({ id, ...modelFields, connectionId: id }).openapi("AgentModel");
+export const modelConnection = z
+  .object({ id, ...connectionFields, hasApiKey: z.boolean() })
+  .openapi("AgentModelConnection");
+const modelProvider = z
+  .object({
+    id: z.string(),
+    baseUrl: z.string(),
+    directorySource,
+    types: z.array(modelType),
+    models: z.array(z.object({ name: z.string(), types: z.array(modelType) })),
+  })
+  .openapi("AgentModelProvider");
+export const modelList = z
+  .object({
+    items: z.array(modelItem),
+    connections: z.array(modelConnection),
+    providers: z.array(modelProvider),
+  })
+  .openapi("AgentModelList");
+
+export type AgentModelBody = z.output<typeof modelBody>;
+export type AgentModelConnectionBody = z.output<typeof modelConnectionBody>;

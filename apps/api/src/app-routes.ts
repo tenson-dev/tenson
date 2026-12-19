@@ -6,6 +6,7 @@ import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import type { AgentConfig } from "./modules/agent/chat";
 import { createMcpServerRoute, mcpServerRouteContracts } from "./modules/agent/mcp/route";
+import { agentModelRouteContracts, createAgentModelRoute } from "./modules/agent/models/route";
 import { agentRouteContracts, createAgentRoute } from "./modules/agent/route";
 import { agentRunsRouteContracts, createAgentRunsRoute } from "./modules/agent/runs/route";
 import { createSkillRoute, skillRouteContracts } from "./modules/agent/skills/route";
@@ -68,6 +69,7 @@ interface MountOptions {
   skills?: AgentConfig["skills"];
   phoenixUrl?: string;
   mcpAllowedHosts?: readonly string[];
+  modelAllowedHosts?: readonly string[];
 }
 
 interface RouteGroup {
@@ -116,6 +118,10 @@ const routeGroups = [
 
 const aiRouteGroups = [
   { contracts: agentRouteContracts, bind: createAgentRoute },
+  {
+    contracts: agentModelRouteContracts,
+    bind: (runtime, options) => createAgentModelRoute(runtime, options.modelAllowedHosts),
+  },
   { contracts: skillRouteContracts, bind: createSkillRoute },
   {
     contracts: agentRunsRouteContracts,

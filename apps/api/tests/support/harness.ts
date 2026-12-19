@@ -157,7 +157,7 @@ export function createTestSession(
 
 export interface ApiTestHarnessOptions extends Pick<
   AppDeps,
-  "excel" | "permissionCodes" | "identityProviders" | "meteringEnabled"
+  "excel" | "permissionCodes" | "identityProviders" | "meteringEnabled" | "modelAllowedHosts"
 > {
   agent?: Omit<Extract<NonNullable<AppDeps["agent"]>, { adapter: unknown }>, "memoryModels">;
   /** Whether to clone/apply DB migrations. Defaults to true. */
@@ -390,6 +390,7 @@ export async function createApiTestHarness(
       identityProviders: options.identityProviders,
       agent: options.agent && { memoryModels: fakeMemoryModels, ...options.agent },
       meteringEnabled: options.meteringEnabled,
+      modelAllowedHosts: options.modelAllowedHosts,
       appUrl: TEST_BASE_URL,
       mail,
       trustedOrigins,

@@ -36,7 +36,7 @@ Production
 
 For setup and console workflows, see [Enable AI Agent](/en-US/docs/ai-agent).
 
-**AI Agent** is a standalone top-level module placed immediately after **System** (`/agent/*`, governed by the `agent:*` Permission namespace) with five operational surfaces: **Agent Workspace** (`/agent/chat`, sharing threads and stream resumption with the global Copilot drawer), **Agent Skills** (`/agent/skills`), **MCP Tool Sources** (`/agent/mcp`), **Runs & approvals** (`/agent/runs`), and **Metering** (`/agent/metering`). Personal **Agent Memory** remains exclusively in Account Center (`/account?tab=memories`) per ADR-0023.
+**AI Agent** is a standalone top-level module placed immediately after **System** (`/agent/*`, governed by the `agent:*` Permission namespace) with six operational surfaces: **Agent Workspace** (`/agent/chat`, sharing threads and stream resumption with the global Copilot drawer), **Model Management** (`/agent/models`), **Agent Skills** (`/agent/skills`), **MCP Tool Sources** (`/agent/mcp`), **Runs & approvals** (`/agent/runs`), and **Metering** (`/agent/metering`). Personal **Agent Memory** remains exclusively in Account Center (`/account?tab=memories`) per ADR-0023.
 
 With `AI_ENABLED=false`, the entire **AI Agent** menu group is omitted from both the sidebar and Cmd+K command palette, `/agent/*` routes show an unavailable state without firing failing requests, and the API unmounts `/api/agents/*` and `/api/metering/*`. Enabling AI requires `AI_API_KEY` and `AI_DEFAULT_MODEL` in the API runtime; never expose model or observability credentials through `VITE_*`. Non-AI export row and managed file storage caps are governed independently in **System Settings** (`/system/settings`) and stay enforced even when AI is disabled.
 

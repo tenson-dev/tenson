@@ -31,6 +31,7 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
   agent?: AgentConfig;
+  modelAllowedHosts?: readonly string[];
   captcha?: CaptchaConfig | null;
   corsAllowedOrigins?: readonly string[];
   trustedProxies?: string[];
@@ -206,6 +207,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     skills: deps.agent?.skills,
     phoenixUrl: deps.agent?.observers?.phoenix?.url,
     mcpAllowedHosts: deps.agent?.mcpAllowedHosts,
+    modelAllowedHosts: deps.modelAllowedHosts,
     captcha: deps.captcha,
     sseHeartbeatMs: deps.sseHeartbeatMs,
     sseSessionCheckIntervalMs: deps.sseSessionCheckIntervalMs,

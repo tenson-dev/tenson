@@ -17,6 +17,25 @@ import {
 } from "../../src/permissions";
 
 describe("modular permission registry", () => {
+  it("keeps model administration independent of chat and separates testing from writes", () => {
+    const menu = PERMISSION_CATALOG.find((entry) => entry.routeKey === "/agent/models");
+    expect(menu).toMatchObject({
+      code: "agent:model:list",
+      parentCode: "agent",
+      type: PERMISSION_TYPES.MENU,
+    });
+    expect(
+      PERMISSION_CATALOG.filter((entry) => entry.parentCode === menu?.code)
+        .map((entry) => entry.code)
+        .sort(),
+    ).toEqual([
+      "agent:model:create",
+      "agent:model:delete",
+      "agent:model:test",
+      "agent:model:update",
+    ]);
+  });
+
   it("excludes optional demo/example permissions and audit prefixes from production defaults", () => {
     const coreCodes = new Set(PERMISSION_CATALOG.map((entry) => entry.code));
     expect(coreCodes.has(PERMISSIONS.SYSTEM)).toBe(true);

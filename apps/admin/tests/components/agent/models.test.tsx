@@ -1,0 +1,810 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ApiComponents } from "@workspace/api-client";
+import { PERMISSIONS } from "@workspace/shared";
+import { Toaster } from "@workspace/ui/components/toast";
+import { IntlProvider } from "use-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AgentModelsConsole } from "@/components/agent/models-console";
+import en from "@/i18n/messages/en-US";
+import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+
+import { bindTestRegionalPreferences } from "../../support/regional-preferences";
+
+const { api, calls, server } = await vi.hoisted(() => import("../../support/api-server"));
+
+const labels = en.agent.models;
+const common = en.system.common;
+const catalog: ApiComponents["schemas"]["AgentModelList"] = {
+  items: [
+    {
+      id: "a",
+      connectionId: "team",
+      name: "team-chat",
+      displayName: "Support",
+      type: "chat",
+      enabled: true,
+    },
+    {
+      id: "b",
+      connectionId: "team",
+      name: "team-index",
+      displayName: "Knowledge",
+      type: "embedding",
+      enabled: false,
+    },
+    {
+      id: "c",
+      connectionId: "other",
+      name: "public-chat",
+      displayName: "Assistant",
+      type: "chat",
+      enabled: true,
+    },
+  ],
+  connections: [
+    {
+      id: "team",
+      name: "Operations",
+      provider: "custom",
+      baseUrl: "https://gateway.example/v1",
+      hasApiKey: true,
+      accountId: "",
+      gatewayId: "",
+    },
+    {
+      id: "other",
+      name: "Sales",
+      provider: "openai",
+      baseUrl: "https://api.openai.com/v1",
+      hasApiKey: true,
+      accountId: "",
+      gatewayId: "",
+    },
+  ],
+  providers: [
+    {
+      id: "openai",
+      directorySource: "account",
+      baseUrl: "https://api.openai.com/v1",
+      types: ["chat", "embedding", "vision"],
+      models: [{ name: "gpt-6.3-astra", types: ["chat", "vision"] }],
+    },
+    {
+      id: "custom",
+      directorySource: "server",
+      baseUrl: "",
+      types: ["chat", "embedding", "asr"],
+      models: [],
+    },
+    {
+      id: "vercel",
+      directorySource: "public",
+      baseUrl: "https://ai-gateway.vercel.sh/v1",
+      types: ["rerank"],
+      models: [{ name: "cohere/rerank-v3.5", types: ["rerank"] }],
+    },
+    {
+      id: "ollama",
+      directorySource: "server",
+      baseUrl: "http://localhost:11434/v1",
+      types: ["chat", "embedding"],
+      models: [
+        { name: "llama3.2", types: ["chat"] },
+        { name: "embeddinggemma", types: ["embedding"] },
+      ],
+    },
+  ],
+};
+
+let unbind: () => void;
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  unbind = bindTestRegionalPreferences();
+  server.use(api.get("/api/agents/models", ({ response }) => response(200).json(catalog)));
+});
+
+afterEach(() => {
+  cleanup();
+  unbind();
+  vi.unstubAllGlobals();
+});
+
+function renderConsole(permissions: AuthzMe["permissions"] = [], impersonated = false) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const authz: AuthzMe = {
+    userId: "operator",
+    deptId: 1,
+    deptPath: "1",
+    deptName: "HQ",
+    isSuperAdmin: false,
+    roleCodes: [],
+    permissions: [PERMISSIONS.AGENT_MODEL_LIST, ...permissions],
+    dataScopes: [],
+  };
+  render(
+    <QueryClientProvider client={queryClient}>
+      <IntlProvider locale="en-US" messages={en} timeZone="UTC">
+        <AuthzProvider initialAuthz={authz}>
+          <AgentModelsConsole impersonated={impersonated} />
+          <Toaster />
+        </AuthzProvider>
+      </IntlProvider>
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+async function settingsSheet(title: string) {
+  const sheet = await screen.findByRole("dialog", { name: title });
+  expect(sheet.dataset.side).toBe("right");
+  return within(sheet);
+}
+
+describe("Agent Models (/agent/models)", () => {
+  it("discovers through the saved connection, skips existing IDs and preserves selections across search", async () => {
+    const discovered: unknown[] = [];
+    const saved: unknown[] = [];
+    const items = [
+      { name: "team-chat", displayName: "" },
+      { name: "first", displayName: "Alpha" },
+      { name: "second", displayName: "Beta" },
+    ];
+    server.use(
+      api.post("/api/agents/models/discover", async ({ request, response }) => {
+        discovered.push(await request.json());
+        return response(200).json({ source: "server", items });
+      }),
+      api.post("/api/agents/models/batch", async ({ request, response }) => {
+        saved.push(await request.json());
+        return response(201).json({ items: [] });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE, PERMISSIONS.AGENT_MODEL_TEST]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    expect(discovered).toHaveLength(0);
+    await user.click(sheet.getByRole("button", { name: labels.discover }));
+    const existing = await sheet.findByRole("checkbox", { name: /team-chat/ });
+    expect(
+      existing.hasAttribute("disabled") || existing.getAttribute("aria-disabled") === "true",
+    ).toBe(true);
+    expect(discovered).toEqual([{ connectionId: "team", type: "chat" }]);
+    expect(saved).toHaveLength(0);
+    await user.click(sheet.getByRole("checkbox", { name: /Alpha/ }));
+    fireEvent.input(sheet.getByLabelText(labels.searchDiscovered), { target: { value: "second" } });
+    expect(sheet.queryByRole("checkbox", { name: /Alpha/ })).toBeNull();
+    await user.click(sheet.getByRole("checkbox", { name: /Beta/ }));
+    expect(sheet.getByRole<HTMLButtonElement>("button", { name: labels.testModel }).disabled).toBe(
+      true,
+    );
+    await user.click(sheet.getByRole("button", { name: "Add 2 models" }));
+    await waitFor(() =>
+      expect(saved).toEqual([
+        { connectionId: "team", type: "chat", enabled: true, items: items.slice(1) },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("fetches before naming a new connection and discards the result on credential or type change", async () => {
+    const requests: unknown[] = [];
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({ ...catalog, items: [], connections: [] }),
+      ),
+      api.post("/api/agents/models/discover", async ({ request, response }) => {
+        requests.push(await request.json());
+        return response(200).json({
+          source: "account",
+          items: [{ name: "alpha", displayName: "" }],
+        });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByRole("button", { name: labels.addCard });
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    const key = sheet.getByLabelText(labels.apiKey, { exact: false });
+    fireEvent.input(key, { target: { value: "draft-key" } });
+    await user.click(sheet.getByRole("button", { name: labels.discover }));
+    await user.click(await sheet.findByRole("checkbox", { name: /alpha/ }));
+    expect(sheet.getByText(labels.accountCatalog)).toBeDefined();
+    expect(requests).toEqual([
+      {
+        type: "chat",
+        connection: {
+          provider: "openai",
+          baseUrl: "https://api.openai.com/v1",
+          accountId: "",
+          gatewayId: "",
+          apiKey: "draft-key",
+        },
+      },
+    ]);
+    fireEvent.input(sheet.getByLabelText(labels.connectionName, { exact: false }), {
+      target: { value: "My account" },
+    });
+    expect(sheet.getByRole("checkbox", { name: /alpha/, checked: true })).toBeDefined();
+    fireEvent.input(key, { target: { value: "other-key" } });
+    expect(sheet.queryByRole("checkbox")).toBeNull();
+    await user.click(sheet.getByRole("button", { name: labels.discover }));
+    await user.click(await sheet.findByRole("checkbox", { name: /alpha/ }));
+    await user.click(sheet.getByRole("radio", { name: labels.vision }));
+    expect(sheet.queryByRole("checkbox")).toBeNull();
+    expect(sheet.getByRole("button", { name: common.save })).toBeDefined();
+  });
+
+  it("keeps public catalog picks while filling credentials and never sends a key to fetch the public list", async () => {
+    const lookups: unknown[] = [];
+    server.use(
+      api.post("/api/agents/models/discover", async ({ response, request }) => {
+        lookups.push(await request.json());
+        return response(200).json({
+          source: "public",
+          items: [{ name: "reranker", displayName: "Rank" }],
+        });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("tab", { name: /Rerank/ }));
+    await user.click(screen.getByRole("button", { name: labels.addCard }));
+    const sheet = await settingsSheet(labels.create);
+    await user.click(sheet.getByRole("button", { name: labels.discover }));
+    await user.click(await sheet.findByRole("checkbox", { name: /Rank/ }));
+    expect(sheet.getByText(labels.publicCatalog)).toBeDefined();
+    fireEvent.input(sheet.getByLabelText(labels.apiKey, { exact: false }), {
+      target: { value: "private-draft-key" },
+    });
+    expect(sheet.getByRole("checkbox", { name: /Rank/, checked: true })).toBeDefined();
+    await user.click(sheet.getByRole("button", { name: labels.refreshDirectory }));
+    await waitFor(() => expect(lookups).toHaveLength(2));
+    expect(JSON.stringify(lookups)).not.toContain("private-draft-key");
+    expect(sheet.getByRole("checkbox", { name: /Rank/, checked: true })).toBeDefined();
+  });
+
+  it("keeps an empty directory distinct from manual entry and prevents empty submissions", async () => {
+    server.use(
+      api.post("/api/agents/models/discover", ({ response }) =>
+        response(200).json({ source: "server", items: [] }),
+      ),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    fireEvent.input(sheet.getByLabelText(labels.name, { exact: false }), {
+      target: { value: "manual-id" },
+    });
+    await user.click(sheet.getByRole("button", { name: labels.discover }));
+    await sheet.findByText(labels.directoryEmpty);
+    expect(sheet.getByRole<HTMLButtonElement>("button", { name: "Add 0 models" }).disabled).toBe(
+      true,
+    );
+    await user.click(sheet.getByRole("button", { name: labels.manual }));
+    expect(sheet.getByDisplayValue("manual-id")).toBeDefined();
+    expect(calls.filter((r) => r.method === "POST")).toHaveLength(1);
+  });
+
+  it("cancels an in-flight directory lookup when switching connection sources", async () => {
+    const finish = Promise.withResolvers<void>();
+    server.use(
+      api.post("/api/agents/models/discover", async ({ response }) => {
+        await finish.promise;
+        return response(200).json({
+          source: "server",
+          items: [{ name: "stale-model", displayName: "" }],
+        });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    await user.click(sheet.getByRole("button", { name: labels.discover }));
+    await sheet.findByText(labels.discovering);
+    await user.click(sheet.getByRole("radio", { name: "Ollama" }));
+    finish.resolve();
+    await waitFor(() =>
+      expect(sheet.getByRole<HTMLButtonElement>("button", { name: labels.discover }).disabled).toBe(
+        false,
+      ),
+    );
+    expect(sheet.queryByText("stale-model")).toBeNull();
+    expect(sheet.queryByRole("alert")).toBeNull();
+  });
+
+  it("starts from the active type and keeps compatible settings when the type changes", async () => {
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("tab", { name: /Embedding/ }));
+    await user.click(screen.getByRole("button", { name: labels.addCard }));
+    const sheet = await settingsSheet(labels.create);
+    expect(sheet.getByRole("radio", { name: labels.embedding, checked: true })).toBeDefined();
+    await user.click(sheet.getByRole("radio", { name: "Ollama" }));
+    expect(sheet.getByRole("radio", { name: labels.embedding, checked: true })).toBeDefined();
+    await user.click(sheet.getByLabelText(labels.name, { exact: false }));
+    expect(screen.queryByRole("option", { name: "llama3.2" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "embeddinggemma" }));
+    fireEvent.input(sheet.getByLabelText(labels.apiKey), { target: { value: "local-key" } });
+    await user.click(sheet.getByRole("radio", { name: labels.chat }));
+    expect(sheet.getByRole("radio", { name: "Ollama", checked: true })).toBeDefined();
+    expect(sheet.getByLabelText<HTMLInputElement>(labels.apiKey).value).toBe("local-key");
+    expect(sheet.getByLabelText<HTMLInputElement>(labels.name, { exact: false }).value).toBe("");
+  });
+
+  it("shows icons and localized names for the five Chinese providers and fills the selected endpoint", async () => {
+    const services = [
+      [
+        "bailian",
+        "Alibaba Cloud Model Studio (Qwen)",
+        "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      ],
+      ["ark", "Volcengine Ark (Doubao)", "https://ark.cn-beijing.volces.com/api/v3"],
+      ["zhipu", "Zhipu AI (GLM)", "https://open.bigmodel.cn/api/paas/v4"],
+      ["moonshot", "Moonshot AI (Kimi)", "https://api.moonshot.cn/v1"],
+      ["siliconflow", "SiliconFlow", "https://api.siliconflow.cn/v1"],
+    ] as const;
+    const providers = services.map(([id, , baseUrl]) => ({
+      id,
+      baseUrl,
+      directorySource: "account" as const,
+      types: ["chat" as const],
+      models: [],
+    }));
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({ items: [], connections: [], providers }),
+      ),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await user.click(await screen.findByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    const picker = sheet.getByRole("combobox", { name: labels.provider });
+    await user.click(picker);
+    for (const [id, name] of services) {
+      const option = await screen.findByRole("option", { name });
+      expect(option.textContent?.startsWith(name)).toBe(true);
+      const logo = option.querySelector("img");
+      expect(logo?.alt).toBe("");
+      expect(logo?.getAttribute("src")).toContain(`/${id}.`);
+      expect(option.textContent).toContain(id === "siliconflow" ? labels.gateway : labels.direct);
+    }
+    await user.click(screen.getByRole("option", { name: "Volcengine Ark (Doubao)" }));
+    expect(
+      sheet.getByDisplayValue<HTMLInputElement>("https://ark.cn-beijing.volces.com/api/v3")
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("filters saved connections, sources and providers by the selected model type", async () => {
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    const types = within(sheet.getByRole("radiogroup", { name: labels.type }));
+    expect(types.getAllByRole("radio")).toHaveLength(5);
+    expect(types.getByRole("radio", { name: labels.chat, checked: true })).toBeDefined();
+    await user.click(types.getByRole("radio", { name: labels.vision }));
+    expect(sheet.getByLabelText(labels.connection).textContent).toContain("Sales");
+    await user.click(sheet.getByLabelText(labels.connection));
+    expect(screen.queryByRole("option", { name: "Operations" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(types.getByRole("radio", { name: labels.rerank }));
+    expect(sheet.queryByLabelText(labels.connection)).toBeNull();
+    expect(sheet.getByDisplayValue("https://ai-gateway.vercel.sh/v1")).toBeDefined();
+    await user.click(sheet.getByRole("radio", { name: "Ollama" }));
+    expect(types.getByRole("radio", { name: labels.rerank, checked: true })).toBeDefined();
+    expect(sheet.getByRole("radio", { name: labels.apiSource, checked: true })).toBeDefined();
+    await user.click(sheet.getByRole("combobox", { name: labels.provider }));
+    expect(await screen.findByRole("option", { name: "Vercel AI Gateway" })).toBeDefined();
+    expect(screen.queryByRole("option", { name: "OpenAI" })).toBeNull();
+  });
+
+  it("closes the right-hand settings sheet on cancel without saving an untouched draft", async () => {
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    await user.click(sheet.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls).toHaveLength(1);
+  });
+
+  it("keeps a modified draft in the sheet until the User confirms discarding it", async () => {
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    fireEvent.input(sheet.getByLabelText(labels.displayName), { target: { value: "Draft" } });
+    await user.click(sheet.getByRole("button", { name: "Cancel" }));
+    const confirmation = within(await screen.findByRole("alertdialog"));
+    await user.click(confirmation.getByRole("button", { name: "Keep editing" }));
+    expect(sheet.getByDisplayValue("Draft")).toBeDefined();
+    await user.click(sheet.getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Discard changes" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls).toHaveLength(1);
+  });
+
+  it("discards the unsaved key when switching back to an existing connection", async () => {
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    await user.click(sheet.getByRole("radio", { name: labels.newConnection }));
+    fireEvent.input(sheet.getByLabelText(labels.apiKey, { exact: false }), {
+      target: { value: "temporary-key" },
+    });
+    await user.click(sheet.getByRole("radio", { name: labels.existing }));
+    expect(sheet.queryByLabelText(labels.apiKey, { exact: false })).toBeNull();
+    expect(sheet.getByLabelText(labels.connection).textContent).toContain("Operations");
+    await user.click(sheet.getByRole("radio", { name: labels.newConnection }));
+    expect(sheet.getByLabelText<HTMLInputElement>(labels.apiKey, { exact: false }).value).toBe("");
+  });
+
+  it("keeps the configured key when only the shared connection name changes", async () => {
+    const saved: unknown[] = [];
+    server.use(
+      api.put("/api/agents/models/connections/{id}", async ({ request, response }) => {
+        saved.push(await request.json());
+        return response(200).json({ ...catalog.connections[1]!, name: "Sales renamed" });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await user.click(
+      within(await screen.findByRole("article", { name: /Assistant/ })).getByRole("button", {
+        name: /model actions/i,
+      }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: labels.editConnection }));
+    const sheet = await settingsSheet(labels.editConnection);
+    expect(sheet.getByText(labels.keepKey)).toBeDefined();
+    fireEvent.input(sheet.getByLabelText(labels.connectionName, { exact: false }), {
+      target: { value: "Sales renamed" },
+    });
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(saved).toEqual([
+      {
+        provider: "openai",
+        name: "Sales renamed",
+        baseUrl: "https://api.openai.com/v1",
+        accountId: "",
+        gatewayId: "",
+      },
+    ]);
+  });
+
+  it("warns when switching the last model linked to a shared connection and submits only the selected connection ID", async () => {
+    let updated: unknown;
+    server.use(
+      api.put("/api/agents/models/{id}", async ({ request, response }) => {
+        updated = await request.json();
+        return response(200).json({ ...catalog.items[2]!, connectionId: "team" });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await user.click(
+      within(await screen.findByRole("article", { name: /Assistant/ })).getByRole("button", {
+        name: "Edit Assistant",
+      }),
+    );
+    const sheet = await settingsSheet(labels.edit);
+    await user.click(sheet.getByLabelText(labels.connection));
+    await user.click(await screen.findByRole("option", { name: "Operations" }));
+    expect(sheet.getByRole("alert").textContent).toContain("Sales");
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(updated).toEqual({
+      name: "public-chat",
+      displayName: "Assistant",
+      type: "chat",
+      enabled: true,
+      connectionId: "team",
+    });
+  });
+
+  it("lets a User with test but no write Permission probe a saved model without opening an editor", async () => {
+    const requests: unknown[] = [];
+    server.use(
+      api.post("/api/agents/models/test", async ({ request, response }) => {
+        requests.push(await request.json());
+        return response(200).json({ ok: true });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
+    const row = within(await screen.findByRole("article", { name: /Knowledge/ }));
+    expect(row.queryByRole("button", { name: "Edit Knowledge" })).toBeNull();
+    await user.click(row.getByRole("button", { name: "Test" }));
+    await waitFor(() =>
+      expect(requests).toEqual([
+        {
+          connectionId: "team",
+          name: "team-index",
+          displayName: "Knowledge",
+          type: "embedding",
+          enabled: false,
+        },
+      ]),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("warns before deleting the last model using a connection and removes it only on confirmation", async () => {
+    const deleted: string[] = [];
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({
+          ...catalog,
+          items: catalog.items.filter((item) => !deleted.includes(item.id)),
+        }),
+      ),
+      api.delete("/api/agents/models/{id}", ({ params, response }) => {
+        deleted.push(params.id);
+        return response(200).json({ deleted: true });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_DELETE]);
+    const row = within(await screen.findByRole("article", { name: /Assistant/ }));
+    await user.click(row.getByRole("button", { name: /model actions/i }));
+    await user.click(await screen.findByRole("menuitem", { name: common.delete }));
+    const confirm = within(await screen.findByRole("alertdialog"));
+    expect(confirm.getByText(/Sales/)).toBeDefined();
+    expect(deleted).toEqual([]);
+    await user.click(confirm.getByRole("button", { name: common.deleteConfirm }));
+    await waitFor(() => expect(screen.queryByText("Assistant")).toBeNull());
+    expect(deleted).toEqual(["c"]);
+    expect(screen.getByText("Support")).toBeDefined();
+  });
+
+  it("lists every model affected by a shared change and requires a fresh key for a new endpoint", async () => {
+    const updates: unknown[] = [];
+    server.use(
+      api.put("/api/agents/models/connections/{id}", async ({ request, params, response }) => {
+        const body = await request.json();
+        updates.push([params.id, body]);
+        return response(200).json({
+          ...catalog.connections[0]!,
+          baseUrl: "https://next.example/v1",
+        });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await user.click(
+      within(await screen.findByRole("article", { name: /Support/ })).getByRole("button", {
+        name: /model actions/i,
+      }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: labels.editConnection }));
+    const sheet = await settingsSheet(labels.editConnection);
+    expect(sheet.getByText("Support")).toBeDefined();
+    expect(sheet.getByText("Knowledge")).toBeDefined();
+    expect(sheet.queryByText("Assistant")).toBeNull();
+    const apiKey = sheet.getByLabelText<HTMLInputElement>(labels.apiKey);
+    expect(apiKey.value).toBe("");
+    expect(apiKey.type).toBe("password");
+    fireEvent.input(apiKey, { target: { value: "key-for-old-target" } });
+    fireEvent.input(sheet.getByLabelText(labels.baseUrl, { exact: false }), {
+      target: { value: "https://next.example/v1" },
+    });
+    expect(apiKey.value).toBe("");
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    expect(await sheet.findByText(en.validation.agentModelApiKeyRequired)).toBeDefined();
+    expect(updates).toEqual([]);
+    fireEvent.input(apiKey, { target: { value: "fresh-key" } });
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(updates).toEqual([
+        [
+          "team",
+          {
+            name: "Operations",
+            provider: "custom",
+            baseUrl: "https://next.example/v1",
+            accountId: "",
+            gatewayId: "",
+            apiKey: "fresh-key",
+          },
+        ],
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("edits only the chosen model and preserves the latest model fields when disabling it", async () => {
+    let current = catalog.items[0]!;
+    const updates: unknown[] = [];
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({ ...catalog, items: [current, ...catalog.items.slice(1)] }),
+      ),
+      api.put("/api/agents/models/{id}", async ({ request, response, params }) => {
+        const body = await request.json();
+        updates.push([params.id, body]);
+        current = { ...current, ...body };
+        return response(200).json(current);
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    const row = within(await screen.findByRole("article", { name: /Support/ }));
+    await user.click(row.getByRole("button", { name: "Edit Support" }));
+    const sheet = await settingsSheet(labels.edit);
+    expect(sheet.getByDisplayValue("team-chat")).toBeDefined();
+    expect(sheet.queryByLabelText(labels.apiKey, { exact: false })).toBeNull();
+    fireEvent.input(sheet.getByLabelText(labels.displayName), {
+      target: { value: "Support assistant" },
+    });
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    const renamed = {
+      connectionId: "team",
+      name: "team-chat",
+      displayName: "Support assistant",
+      type: "chat",
+      enabled: true,
+    };
+    expect(await screen.findByText("Support assistant")).toBeDefined();
+    expect(updates).toEqual([["a", renamed]]);
+    await user.click(screen.getByRole("switch", { name: /Disable Support assistant/ }));
+    await waitFor(() =>
+      expect(updates).toEqual([
+        ["a", renamed],
+        ["a", { ...renamed, enabled: false }],
+      ]),
+    );
+    expect(await screen.findByRole("switch", { name: /Enable Support assistant/ })).toBeDefined();
+  });
+
+  it("pre-fills the provider endpoint, accepts catalog and custom model IDs, and clears keys on provider change", async () => {
+    let created: unknown;
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({ ...catalog, items: [], connections: [] }),
+      ),
+      api.post("/api/agents/models", async ({ request, response }) => {
+        created = await request.json();
+        return response(201).json({
+          id: "e",
+          connectionId: "lab",
+          name: "private-model",
+          displayName: "",
+          type: "chat",
+          enabled: true,
+        });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByRole("button", { name: labels.addCard });
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    expect(sheet.queryByRole("button", { name: labels.testModel })).toBeNull();
+    expect(sheet.getByDisplayValue("https://api.openai.com/v1")).toBeDefined();
+    fireEvent.input(sheet.getByLabelText(labels.connectionName, { exact: false }), {
+      target: { value: "Lab" },
+    });
+    fireEvent.input(sheet.getByLabelText(labels.apiKey, { exact: false }), {
+      target: { value: "draft-key" },
+    });
+    await user.click(sheet.getByRole("combobox", { name: labels.provider }));
+    await user.click(await screen.findByRole("option", { name: labels.custom }));
+    expect(sheet.getByLabelText<HTMLInputElement>(labels.apiKey).value).toBe("");
+    fireEvent.input(sheet.getByLabelText(labels.apiKey), { target: { value: "custom-key" } });
+    await user.click(sheet.getByRole("radio", { name: "Ollama" }));
+    expect(sheet.getByDisplayValue("http://localhost:11434/v1")).toBeDefined();
+    expect(sheet.getByLabelText<HTMLInputElement>(labels.apiKey).value).toBe("");
+    const modelId = sheet.getByLabelText<HTMLInputElement>(labels.name, { exact: false });
+    await user.click(modelId);
+    expect(screen.queryByRole("option", { name: "embeddinggemma" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "llama3.2" }));
+    expect(modelId.value).toBe("llama3.2");
+    await user.clear(modelId);
+    await user.type(modelId, "private-model");
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(created).toEqual({
+        name: "private-model",
+        displayName: "",
+        type: "chat",
+        enabled: true,
+        connection: {
+          name: "Lab",
+          provider: "ollama",
+          baseUrl: "http://localhost:11434/v1",
+          accountId: "",
+          gatewayId: "",
+        },
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("clears a successful draft test when changing the source after leaving a saved connection", async () => {
+    server.use(
+      api.post("/api/agents/models/test", ({ response }) => response(200).json({ ok: true })),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE, PERMISSIONS.AGENT_MODEL_TEST]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    await user.click(sheet.getByRole("radio", { name: "Ollama" }));
+    fireEvent.input(sheet.getByLabelText(labels.connectionName, { exact: false }), {
+      target: { value: "Lab" },
+    });
+    fireEvent.input(sheet.getByLabelText(labels.name, { exact: false }), {
+      target: { value: "llama3.2" },
+    });
+    await user.click(sheet.getByRole("button", { name: labels.testModel }));
+    expect(await sheet.findByText(labels.testPassed)).toBeDefined();
+    await user.click(sheet.getByRole("radio", { name: labels.apiSource }));
+    expect(sheet.queryByText(labels.testPassed)).toBeNull();
+  });
+
+  it("tests a draft against an existing connection before saving, without resubmitting credentials", async () => {
+    const expected = {
+      name: "new-chat",
+      displayName: "",
+      type: "chat",
+      enabled: true,
+      connectionId: "team",
+    };
+    const tested: unknown[] = [];
+    const created: unknown[] = [];
+    server.use(
+      api.post("/api/agents/models/test", async ({ request, response }) => {
+        tested.push(await request.json());
+        return response(200).json({ ok: true });
+      }),
+      api.post("/api/agents/models", async ({ request, response }) => {
+        created.push(await request.json());
+        return response(201).json({ ...expected, type: "chat", id: "d" });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE, PERMISSIONS.AGENT_MODEL_TEST]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    expect(sheet.queryByLabelText(labels.apiKey, { exact: false })).toBeNull();
+    fireEvent.input(sheet.getByLabelText(labels.name, { exact: false }), {
+      target: { value: "new-chat" },
+    });
+    const testButton = sheet.getByRole("button", { name: labels.testModel });
+    expect(testButton.closest('[data-slot="sheet-footer"]')).not.toBeNull();
+    await user.click(testButton);
+    expect(await sheet.findByText(labels.testPassed)).toBeDefined();
+    expect(tested).toEqual([expected]);
+    expect(created).toEqual([]);
+    fireEvent.input(sheet.getByLabelText(labels.displayName), { target: { value: "Shared" } });
+    expect(sheet.queryByText(labels.testPassed)).toBeNull();
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() => expect(created).toEqual([{ ...expected, displayName: "Shared" }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("blocks access during Impersonation without fetching the model catalog", () => {
+    renderConsole([PERMISSIONS.AGENT_MODEL_CREATE], true);
+    expect(screen.getByText(labels.impersonationBlocked)).toBeDefined();
+    expect(screen.queryByRole("button", { name: labels.create })).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("combines a model ID search with a type filter and restricts actions to granted Permissions", async () => {
+    const user = renderConsole();
+    expect(await screen.findByText("Support")).toBeDefined();
+    expect(screen.getAllByText("Operations")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: labels.create })).toBeNull();
+    expect(screen.queryByRole("button", { name: /model actions/i })).toBeNull();
+    expect(screen.getByRole("tab", { name: /All 3/ })).toBeDefined();
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.input(screen.getByLabelText(labels.search), { target: { value: "team-" } });
+    await waitFor(() => expect(screen.queryByText("Assistant")).toBeNull());
+    expect(screen.getByText("Knowledge")).toBeDefined();
+    await user.click(screen.getByRole("tab", { name: /Embedding 1/ }));
+    await waitFor(() => expect(screen.queryByText("Support")).toBeNull());
+    expect(screen.getByText("Knowledge")).toBeDefined();
+  });
+});

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
+  boolean,
   check,
   index,
   integer,
@@ -15,6 +16,39 @@ import {
 
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
+
+export const agentModelConnections = pgTable("agent_model_connections", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  provider: text("provider").notNull(),
+  baseUrl: text("base_url").notNull(),
+  accountId: text("account_id").notNull(),
+  gatewayId: text("gateway_id").notNull(),
+  apiKeyEncrypted: text("api_key_encrypted"),
+});
+
+export const agentModelTypes = ["chat", "embedding", "rerank", "vision", "asr"] as const;
+
+export const agentModels = pgTable(
+  "agent_models",
+  {
+    id: text("id").primaryKey(),
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => agentModelConnections.id),
+    name: text("name").notNull(),
+    displayName: text("display_name").notNull(),
+    type: text("type", { enum: agentModelTypes }).notNull(),
+    enabled: boolean("enabled").notNull(),
+  },
+  (t) => [
+    index("agent_models_connection_idx").on(t.connectionId),
+    check(
+      "agent_models_type_check",
+      sql`${t.type} IN ('chat', 'embedding', 'rerank', 'vision', 'asr')`,
+    ),
+  ],
+);
 
 export const agentSkills = pgTable("agent_skills", {
   id: bigserial("id", { mode: "number" }).primaryKey(),

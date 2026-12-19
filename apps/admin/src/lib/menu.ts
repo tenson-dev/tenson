@@ -1,5 +1,6 @@
 import {
   Activity01Icon,
+  AiChipIcon,
   AiSparklesIcon,
   ApiGatewayIcon,
   Audit01Icon,
@@ -86,6 +87,7 @@ export const MENU_LEAF_KEYWORDS = {
   "/system/files": "kwFiles",
   "/system/webhooks": "kwWebhooks",
   "/agent/chat": "kwAgentChat",
+  "/agent/models": "kwAgentModels",
   "/agent/skills": "kwAgentSkills",
   "/agent/mcp": "kwAgentMcp",
   "/agent/runs": "kwAgentRuns",
@@ -112,6 +114,7 @@ export const MENU_LEAF_ICONS = {
   "/system/files": Folder01Icon,
   "/system/webhooks": ApiGatewayIcon,
   "/agent/chat": AiSparklesIcon,
+  "/agent/models": AiChipIcon,
   "/agent/skills": BookBookmark01Icon,
   "/agent/mcp": ApiGatewayIcon,
   "/agent/runs": Activity01Icon,

@@ -1,0 +1,309 @@
+import { randomUUID } from "node:crypto";
+
+import { type DatabaseTransaction, schema } from "@workspace/db";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
+
+import { DomainError, extractPgConstraintName } from "../../../lib/errors";
+import type { ApiRuntime } from "../../../lib/runtime";
+import { recordAuditDiff } from "../../../middlewares/audit";
+import { assertModelConnection, type RemoteConnection } from "./connection";
+import { decryptCredential, encryptCredential } from "./credentials";
+import { discoverModels } from "./discovery";
+import { probeModel } from "./probe";
+import { isModelTypeSupported, providers, directorySource } from "./providers";
+import type {
+  AgentModelBody,
+  AgentModelBatchBody,
+  AgentModelConnectionBody,
+  AgentModelDiscoveryBody,
+} from "./schema";
+
+const { agentModels: models, agentModelConnections: connections } = schema;
+const publicConnection = {
+  id: connections.id,
+  name: connections.name,
+  provider: connections.provider,
+  baseUrl: connections.baseUrl,
+  accountId: connections.accountId,
+  gatewayId: connections.gatewayId,
+  hasApiKey: sql<boolean>`${connections.apiKeyEncrypted} is not null`,
+};
+
+function connectionWriteError(error: unknown): never {
+  if (extractPgConstraintName(error) === "agent_model_connections_name_unique") {
+    throw DomainError.conflict("errors.agentModelConnectionExists");
+  }
+  throw error;
+}
+
+function assertType(provider: string, type: AgentModelBody["type"], name?: string) {
+  if (!isModelTypeSupported(provider, type, name)) {
+    throw DomainError.badRequest("errors.agentModelTypeUnsupported");
+  }
+}
+
+function assertCredential({ provider, apiKey }: RemoteConnection) {
+  if (provider !== "custom" && provider !== "ollama" && !apiKey) {
+    throw DomainError.badRequest("errors.agentModelCredentialRequired");
+  }
+}
+
+// Lock both ends in a stable order. A concurrent rebind or last-reference deletion
+// must finish before another writer checks whether the credential can be released.
+async function lockConnections(tx: DatabaseTransaction, ids: string[]) {
+  return tx
+    .select(publicConnection)
+    .from(connections)
+    .where(inArray(connections.id, ids))
+    .orderBy(connections.id)
+    .for("update");
+}
+
+async function releaseUnusedConnection(tx: DatabaseTransaction, id: string) {
+  const references = tx.select({ id: models.id }).from(models).where(eq(models.connectionId, id));
+  await tx.delete(connections).where(and(eq(connections.id, id), notExists(references)));
+}
+
+export function createAgentModelService(
+  { db, fieldCryptoKeyRing }: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing">,
+  allowedHosts: readonly string[],
+) {
+  async function validateEndpoint(connection: AgentModelConnectionBody) {
+    try {
+      await assertModelConnection(connection, allowedHosts);
+    } catch {
+      throw DomainError.badRequest("errors.agentModelConnectionInvalid");
+    }
+  }
+
+  async function write(body: AgentModelBody | AgentModelBatchBody, id?: string) {
+    const { type, enabled } = body;
+    const items =
+      "items" in body ? body.items : [{ name: body.name, displayName: body.displayName }];
+    function validateTypes(provider: string) {
+      for (const item of items) assertType(provider, type, item.name);
+    }
+    if ("connection" in body) {
+      validateTypes(body.connection.provider);
+      assertCredential(body.connection);
+      // DNS resolution precedes the transaction so unavailable gateways never hold database locks.
+      await validateEndpoint(body.connection);
+    }
+    const { before, after } = await db.transaction(async (tx) => {
+      const [before] = id
+        ? await tx.select().from(models).where(eq(models.id, id)).for("update")
+        : [];
+      if (id && !before) throw DomainError.notFound("errors.agentModelNotFound");
+      const connectionId = "connectionId" in body ? body.connectionId : randomUUID();
+      const ids = before ? [before.connectionId] : [];
+      if ("connectionId" in body) ids.push(connectionId);
+      const locked = ids.length ? await lockConnections(tx, ids) : [];
+      if ("connection" in body) {
+        const { apiKey, ...fields } = body.connection;
+        await tx
+          .insert(connections)
+          .values({
+            id: connectionId,
+            ...fields,
+            apiKeyEncrypted: apiKey
+              ? encryptCredential(apiKey, connectionId, fieldCryptoKeyRing)
+              : null,
+          })
+          .catch(connectionWriteError);
+      } else {
+        const target = locked.find((row) => row.id === connectionId);
+        if (!target) throw DomainError.notFound("errors.agentModelConnectionNotFound");
+        validateTypes(target.provider);
+        // Discovery is a snapshot. Serialize additions on the shared connection and
+        // reject a stale selection before inserting any of its other models.
+        if ("items" in body) {
+          const [existing] = await tx
+            .select({ id: models.id })
+            .from(models)
+            .where(
+              and(
+                eq(models.connectionId, connectionId),
+                eq(models.type, type),
+                inArray(
+                  models.name,
+                  items.map((item) => item.name),
+                ),
+              ),
+            )
+            .limit(1);
+          if (existing) throw DomainError.conflict("errors.agentModelAlreadyAdded");
+        }
+      }
+      const values = items.map((item) => ({ ...item, enabled, type, connectionId }));
+      const after = before
+        ? await tx.update(models).set(values[0]!).where(eq(models.id, before.id)).returning()
+        : await tx
+            .insert(models)
+            .values(values.map((row) => ({ ...row, id: randomUUID() })))
+            .returning();
+      if (before && before.connectionId !== connectionId) {
+        await releaseUnusedConnection(tx, before.connectionId);
+      }
+      return { before: before ?? null, after };
+    });
+    if ("items" in body) {
+      recordAuditDiff({
+        meta: {
+          operation: "batch",
+          connectionId: after[0]!.connectionId,
+          type,
+          enabled,
+          ids: after.map((item) => item.id),
+        },
+      });
+    } else {
+      recordAuditDiff({ before, after: after[0] });
+    }
+    return after;
+  }
+
+  // Read the complete destination and ciphertext from the same row. Reusing a
+  // connection never allows the caller to change the target of the credential.
+  async function resolveConnection(body: AgentModelDiscoveryBody) {
+    if ("connection" in body) return body.connection;
+    const [connection] = await db
+      .select()
+      .from(connections)
+      .where(eq(connections.id, body.connectionId));
+    if (!connection) throw DomainError.notFound("errors.agentModelConnectionNotFound");
+    return connection;
+  }
+
+  function remote(
+    connection: Awaited<ReturnType<typeof resolveConnection>>,
+    useKey = true,
+  ): RemoteConnection {
+    const { provider, baseUrl, accountId, gatewayId } = connection;
+    const apiKey = !useKey
+      ? undefined
+      : "apiKeyEncrypted" in connection
+        ? connection.apiKeyEncrypted
+          ? decryptCredential(connection.apiKeyEncrypted, connection.id, fieldCryptoKeyRing)
+          : undefined
+        : connection.apiKey;
+    return { provider, baseUrl, accountId, gatewayId, apiKey };
+  }
+
+  return {
+    async list() {
+      // One snapshot keeps connection usage accurate during concurrent edits without selecting ciphertext.
+      const rows = await db
+        .select({ model: models, connection: publicConnection })
+        .from(models)
+        .innerJoin(connections, eq(connections.id, models.connectionId))
+        .orderBy(models.displayName, models.name, models.id);
+      const byId = new Map(rows.map(({ connection }) => [connection.id, connection]));
+      return {
+        items: rows.map(({ model }) => model),
+        connections: Array.from(byId.values()),
+        providers,
+      };
+    },
+
+    async save(body: AgentModelBody, id?: string) {
+      const [model] = await write(body, id);
+      return model!;
+    },
+
+    async addBatch(body: AgentModelBatchBody) {
+      return { items: await write(body) };
+    },
+
+    async discover(body: AgentModelDiscoveryBody, signal: AbortSignal) {
+      const connection = await resolveConnection(body);
+      const { provider } = connection;
+      const { type } = body;
+      assertType(provider, type);
+      const useKey = directorySource(provider) !== "public";
+      if ("connection" in body && useKey) assertCredential(body.connection);
+      const meta = {
+        operation: "discover",
+        provider,
+        type,
+        connectionId: "connectionId" in body ? body.connectionId : null,
+      };
+      try {
+        const result = await discoverModels(remote(connection, useKey), type, allowedHosts, signal);
+        recordAuditDiff({ meta: { ...meta, ok: true, count: result.items.length } });
+        return result;
+      } catch {
+        recordAuditDiff({ meta: { ...meta, ok: false } });
+        throw DomainError.badRequest("errors.agentModelDiscoveryFailed");
+      }
+    },
+
+    async remove(id: string) {
+      const before = await db.transaction(async (tx) => {
+        const [deleted] = await tx.delete(models).where(eq(models.id, id)).returning();
+        if (!deleted) throw DomainError.notFound("errors.agentModelNotFound");
+        await lockConnections(tx, [deleted.connectionId]);
+        await releaseUnusedConnection(tx, deleted.connectionId);
+        return deleted;
+      });
+      recordAuditDiff({ before, after: null });
+    },
+
+    async updateConnection(id: string, body: AgentModelConnectionBody) {
+      await validateEndpoint(body);
+      const { apiKey, name, baseUrl, accountId, gatewayId } = body;
+      const { before, after } = await db.transaction(async (tx) => {
+        const [before] = await lockConnections(tx, [id]);
+        if (!before) throw DomainError.notFound("errors.agentModelConnectionNotFound");
+        if (body.provider !== before.provider) {
+          throw DomainError.badRequest("errors.agentModelProviderLocked");
+        }
+        // Cloudflare selects the account by URL and the gateway by header.
+        // Changing either one redirects the credential even on the same host.
+        const targetChanged =
+          before.baseUrl !== baseUrl ||
+          before.accountId !== accountId ||
+          before.gatewayId !== gatewayId;
+        if (targetChanged && before.hasApiKey && !apiKey) {
+          throw DomainError.badRequest("errors.agentModelCredentialReplace");
+        }
+        const [after] = await tx
+          .update(connections)
+          .set({
+            name,
+            baseUrl,
+            accountId,
+            gatewayId,
+            apiKeyEncrypted: apiKey ? encryptCredential(apiKey, id, fieldCryptoKeyRing) : undefined,
+          })
+          .where(eq(connections.id, id))
+          .returning(publicConnection)
+          .catch(connectionWriteError);
+        return { before, after };
+      });
+      recordAuditDiff({ before, after, meta: { keyReplaced: !!apiKey } });
+      return after;
+    },
+
+    async test(body: AgentModelBody, signal: AbortSignal) {
+      const connection = await resolveConnection(body);
+      const { provider } = connection;
+      const { name, type } = body;
+      assertType(provider, type, name);
+      if ("connection" in body) assertCredential(body.connection);
+      const meta = {
+        provider,
+        name,
+        type,
+        connectionId: "connectionId" in body ? body.connectionId : null,
+      };
+      try {
+        await probeModel({ ...remote(connection), name, type }, allowedHosts, signal);
+      } catch {
+        // A provider may echo the authorization header in its response or exception.
+        recordAuditDiff({ meta: { ...meta, ok: false } });
+        throw DomainError.badRequest("errors.agentModelProbeFailed");
+      }
+      recordAuditDiff({ meta: { ...meta, ok: true } });
+    },
+  };
+}

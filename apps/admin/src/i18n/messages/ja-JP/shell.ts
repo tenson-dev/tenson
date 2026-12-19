@@ -137,6 +137,7 @@ export default {
   kwMetering: "AI 上限, 使用量, 予算, トークン, 制限",
   kwWebhooks: "Webhook, イベント配信, コールバック, 購読",
   kwAgentChat: "エージェント, ワークスペース, 会話, チャット, AI, アシスタント",
+  kwAgentModels: "モデル管理, サービス設定, プロバイダー, API キー, LLM, AI",
   kwAgentSkills: "エージェントスキル, スキル, 業務手順, SOP, Markdown",
   kwAgentMcp: "MCP, ツールソース, 外部ツール, ゲートウェイ, エージェント, AI",
   kwAgentRuns: "エージェント, 実行履歴, 承認, 割り込み, トレース, AI",

@@ -207,6 +207,12 @@ _Avoid_: Chat history, prompt cache, user profile notes
 The dedicated full-page multi-thread conversation view (`/agent/chat`) under the **AI Agent** module that shares threads and runtime state with the global right-hand Copilot drawer.
 _Avoid_: Chatbot tab, AI page
 
+**Model Connection**:
+A named provider or gateway endpoint with a write-only credential shared by one or more **Agent Models**. Changing its credential affects every model using the connection. Removing its last reference retires the connection.
+
+**Agent Model**:
+A model ID on a **Model Connection** registered for one capability (chat, embedding, reranking, vision or speech recognition). Its display name and enabled state belong to the catalog. Registration alone does not select a model for an **Agent Run**.
+
 **Agent Skill**:
 A permission-scoped Markdown procedure (either packaged in code or managed in PostgreSQL via `/agent/skills`) loaded on demand by an agent to guide multi-step operational workflows without granting **Permissions** beyond the acting **User**'s **Authorization Snapshot**.
 _Avoid_: Prompt template, bot script, plugin

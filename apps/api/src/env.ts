@@ -56,6 +56,22 @@ function splitCommaSeparated(value: string): string[] {
     .filter(Boolean);
 }
 
+function allowedHostsSchema(variable: string) {
+  return z
+    .string()
+    .default("")
+    .transform(splitCommaSeparated)
+    .superRefine((entries, ctx) => {
+      const invalid = entries.filter((entry) => !isValidAllowedHostEntry(entry));
+      if (invalid.length > 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Invalid ${variable} entries: ${invalid.join(", ")}`,
+        });
+      }
+    });
+}
+
 const httpUrlSchema = z.url({ protocol: /^https?$/ });
 const corsOriginSchema = httpUrlSchema
   .transform((value) => new URL(value))
@@ -553,19 +569,8 @@ export const envSchema = z
       z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
     ),
     AI_API_KEY: z.string().trim().default(""),
-    AI_MCP_ALLOWED_HOSTS: z
-      .string()
-      .default("")
-      .transform(splitCommaSeparated)
-      .superRefine((entries, ctx) => {
-        const invalid = entries.filter((entry) => !isValidAllowedHostEntry(entry));
-        if (invalid.length > 0) {
-          ctx.addIssue({
-            code: "custom",
-            message: `Invalid AI_MCP_ALLOWED_HOSTS entries: ${invalid.join(", ")}`,
-          });
-        }
-      }),
+    AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
+    AI_MODEL_ALLOWED_HOSTS: allowedHostsSchema("AI_MODEL_ALLOWED_HOSTS"),
     OIDC_PROVIDERS: z
       .string()
       .default("[]")

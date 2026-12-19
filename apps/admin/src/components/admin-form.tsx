@@ -32,6 +32,7 @@ import { DeptTreeSelect, type DeptTreeSelectProps } from "@workspace/ui/blocks/d
 import { JsonEditor as UiJsonEditor, type JsonEditorProps } from "@workspace/ui/blocks/json-editor";
 import type { PhoneInputProps } from "@workspace/ui/blocks/phone-input";
 import type { JSONContent, RichTextEditorProps } from "@workspace/ui/blocks/rich-text-editor";
+import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
   Combobox as UiCombobox,
@@ -73,9 +74,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@workspace/ui/components/sheet";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { Switch } from "@workspace/ui/components/switch";
 import { Textarea } from "@workspace/ui/components/textarea";
+import { useUiLabels } from "@workspace/ui/lib/labels";
 import { cn } from "@workspace/ui/lib/utils";
 import diff from "microdiff";
 import { type ComponentProps, type ReactNode, Suspense, useEffect, useId, useRef } from "react";
@@ -90,7 +100,7 @@ import {
 import { AttachmentField, type AttachmentValue, type useAttachmentField } from "./attachment-field";
 import type { FilePickerQuery } from "./file-picker";
 import { FormDialog, type FormDialogProps } from "./form-dialog";
-import { useUnsavedChanges } from "./unsaved-changes";
+import { useDiscardConfirmDialog, useUnsavedChanges } from "./unsaved-changes";
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts();
 
@@ -1159,7 +1169,91 @@ function BoundDialog(props: Omit<FormDialogProps, "onSubmit" | "pending" | "isDi
   );
 }
 
-export const { useAppForm: useAdminForm } = createFormHook({
+function BoundSheet({
+  title,
+  onClose,
+  submitLabel,
+  submitPendingLabel,
+  submitDisabled,
+  footerAction,
+  footerNote,
+  children,
+}: Pick<FormDialogProps, "title" | "submitLabel" | "submitPendingLabel" | "children"> & {
+  onClose: () => void;
+  footerAction?: ReactNode;
+  footerNote?: ReactNode;
+  submitDisabled?: boolean;
+}) {
+  const form = useFormContext();
+  const pending = useSelector(form.store, (state) => state.isSubmitting);
+  const attempts = useSelector(form.store, (state) => state.submissionAttempts);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // 密码框等复合控件的容器也带错误标记。聚焦实际控件，才能把视口外的错误带回侧栏。
+    if (attempts && !pending) {
+      body.current
+        ?.querySelector<HTMLElement>(
+          ':is(input, textarea, select, button, [tabindex])[aria-invalid="true"]:not(:disabled)',
+        )
+        ?.focus();
+    }
+  }, [attempts, pending]);
+  const text = useUiLabels("form", {});
+  const { confirmDiscard, dialog } = useDiscardConfirmDialog();
+  async function requestClose() {
+    if (form.state.isSubmitting) return;
+    if (form.state.isDefaultValue || (await confirmDiscard())) onClose();
+  }
+  return (
+    <>
+      <Sheet
+        open
+        onOpenChange={(open) => {
+          if (!open) void requestClose();
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+        >
+          <SheetHeader>
+            <SheetTitle>{title}</SheetTitle>
+          </SheetHeader>
+          <BoundForm
+            blocked={submitDisabled}
+            protectUnsaved
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <SheetBody ref={body} className="space-y-5 px-4 sm:px-6">
+              {children}
+            </SheetBody>
+            <SheetFooter className="px-4 sm:px-6">
+              {footerNote}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {footerAction}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={requestClose}
+                >
+                  {text.cancel}
+                </Button>
+                <Button type="submit" size="sm" disabled={pending || submitDisabled}>
+                  {pending ? (submitPendingLabel ?? text.saving) : submitLabel}
+                </Button>
+              </div>
+            </SheetFooter>
+          </BoundForm>
+        </SheetContent>
+      </Sheet>
+      {dialog}
+    </>
+  );
+}
+
+export const { useAppForm: useAdminForm, withFieldGroup: withAdminFieldGroup } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: {
@@ -1185,7 +1279,7 @@ export const { useAppForm: useAdminForm } = createFormHook({
     Text,
     Textarea: TextArea,
   },
-  formComponents: { Dialog: BoundDialog, Form: BoundForm },
+  formComponents: { Dialog: BoundDialog, Form: BoundForm, Sheet: BoundSheet },
 });
 
 const validateOnBlur = revalidateLogic({ mode: "blur", modeAfterSubmission: "blur" });

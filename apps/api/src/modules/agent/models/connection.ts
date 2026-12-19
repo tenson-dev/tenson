@@ -1,0 +1,106 @@
+import { addAbortListener } from "node:events";
+
+import { assertSafeNetworkUrl, createSafeNetworkFetch, isHostAllowlisted } from "../../../lib/ssrf";
+import { providers } from "./providers";
+import type { AgentModelConnectionBody } from "./schema";
+
+export type RemoteConnection = Omit<AgentModelConnectionBody, "name">;
+
+function hasCustomEndpoint(provider: string) {
+  return provider === "custom" || provider === "ollama";
+}
+
+export function connectionBase(
+  { provider, baseUrl, accountId, gatewayId, apiKey }: RemoteConnection,
+  allowedHosts: readonly string[],
+) {
+  const preset = providers.find(({ id }) => id === provider);
+  const url = URL.parse(baseUrl);
+  if (
+    !url ||
+    baseUrl.includes("?") ||
+    baseUrl.includes("#") ||
+    (apiKey && url.protocol === "http:" && !isHostAllowlisted(url, allowedHosts)) ||
+    (provider !== "cloudflare" && (accountId || gatewayId))
+  ) {
+    throw new Error("Invalid model connection");
+  }
+  const base = url.href.replace(/\/$/, "");
+  if (provider === "neon") {
+    // Neon assigns a dedicated AI Gateway to each branch, unlike the shared hosts below.
+    if (!/^https:\/\/br-[a-z0-9-]+-api\.ai\.[a-z0-9-]+\.[a-z0-9-]+\.aws\.neon\.tech$/.test(base)) {
+      throw new Error("Invalid Neon gateway");
+    }
+    return `${base}/v1`;
+  }
+  // The network allowlist can permit a private gateway, but it must never redirect a vendor credential.
+  if (!preset || (!hasCustomEndpoint(provider) && base !== preset.baseUrl)) {
+    throw new Error("Invalid model provider endpoint");
+  }
+  if (provider === "cloudflare") {
+    if (!/^[a-f0-9]{32}$/i.test(accountId) || !/^[a-z0-9-]+$/i.test(gatewayId)) {
+      throw new Error("Invalid Cloudflare account or gateway");
+    }
+    return `${base}/${accountId}/ai/v1`;
+  }
+  return base;
+}
+
+export async function assertModelConnection(
+  input: RemoteConnection,
+  allowedHosts: readonly string[],
+): Promise<void> {
+  const base = connectionBase(input, allowedHosts);
+  // Fixed vendor endpoints can be saved offline. Every outbound request still checks and pins DNS.
+  if (hasCustomEndpoint(input.provider)) await assertSafeNetworkUrl(base, { allowedHosts });
+}
+
+export function modelHeaders({ apiKey, provider, gatewayId }: RemoteConnection) {
+  const headers = new Headers();
+  if (apiKey) {
+    if (provider === "anthropic") {
+      headers.set("x-api-key", apiKey);
+      headers.set("anthropic-version", "2026-10-21");
+    } else {
+      headers.set("authorization", `Bearer ${apiKey}`);
+    }
+    if (provider === "lovable") {
+      headers.set("lovable-api-key", apiKey);
+      headers.set("x-lovable-aig-sdk", "tanstack-ai");
+    }
+  }
+  if (provider === "cloudflare") headers.set("cf-aig-gateway-id", gatewayId);
+
+  return headers;
+}
+
+// Keep one deadline for all pages. DNS can outlive the HTTP abort signal.
+export function modelRequest(allowedHosts: readonly string[], signal?: AbortSignal) {
+  const send = createSafeNetworkFetch({ allowedHosts });
+  const deadline = AbortSignal.timeout(15_000);
+  const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  return async (request: Request, maxBytes: number): Promise<unknown> => {
+    stop.throwIfAborted();
+    const cancelled = Promise.withResolvers<never>();
+    using _ = addAbortListener(stop, () => cancelled.reject(stop.reason));
+    const response = await Promise.race([send(request, { signal: stop }), cancelled.promise]);
+    return readResult(response, maxBytes);
+  };
+}
+
+async function readResult(response: Response, maxBytes: number): Promise<unknown> {
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw new Error("No model response");
+  }
+
+  // A gateway can stream without Content-Length. Stop reading before buffering an unbounded reply.
+  let bytes = 0;
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of response.body) {
+    bytes += chunk.byteLength;
+    if (bytes > maxBytes) throw new Error("Oversized model response");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
