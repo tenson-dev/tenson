@@ -9,6 +9,7 @@ import { fakeText } from "@workspace/agent/testing";
 import { schema, createFieldCryptoKeyRing, FieldCryptoError } from "@workspace/db";
 import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS } from "@workspace/shared";
 import { eq } from "drizzle-orm";
+import sharp from "sharp";
 import { expect, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../../src/env";
@@ -31,6 +32,7 @@ import {
   TEST_BASE_URL,
   TEST_SECRET,
 } from "../../support/harness";
+import { samplePdf } from "../../support/pdf";
 import { transcriptionEndpoint, type Segment } from "../../support/transcription-endpoint";
 
 async function recording(format: "wav" | "mp3" | "mp4", duration: number, silent = false) {
@@ -257,7 +259,11 @@ const it = attachmentTest.extend("voice", async ({ rustfs }, { onCleanup }) => {
       objectStorage: createS3ObjectStorageClient(rustfs.config),
       modelAllowedHosts: [host],
       meteringEnabled,
-      agent: { adapter, sampleRate: 0, attachmentInputs: { transcription } },
+      agent: {
+        adapter,
+        sampleRate: 0,
+        attachmentInputs: { transcription, image: "data", pdf: { transport: "inline" } },
+      },
     });
     resources.defer(h.dispose);
     await h.db.insert(schema.agentModelConnections).values({
@@ -760,4 +766,101 @@ it("cleans expired encrypted segments after AI and storage are switched off", as
     await worker.shutdown();
     worker.uninstall();
   }
+});
+
+it("preserves user order around native images and PDF pages while inserting only the redacted speech segment", async ({
+  voice: { adapter, start, requests },
+}) => {
+  const { h, user, thread, upload } = await start();
+  const speechId = await upload(2);
+  const screenshot = await sharp({
+    create: { width: 110, height: 32, channels: 3, background: "#247bad" },
+  })
+    .png()
+    .toBuffer();
+  const page = samplePdf(1, [1]);
+  const files = [
+    await uploadAgentDraft(user, thread, "item,price\nPO-COPPER,63", "quote.csv", "text/csv"),
+    await uploadAgentDraft(user, thread, screenshot, "order.png", "image/png"),
+    await uploadAgentDraft(user, thread, page, "terms.pdf", "application/pdf"),
+    await uploadAgentDraft(user, thread, "DELIVERY-ACCEPTED", "shipping.txt"),
+  ] as const;
+  for (const file of files) expect((await file.confirm()).status).toBe(200);
+  for (const file of files)
+    await waitForCondition(
+      async () => ((await (await file.status()).json()) as { canSend: boolean }).canSend,
+      15000,
+    );
+
+  // A transcript between two binary parts must stay next to its own position.
+  // In particular it cannot be moved to a trailing text block or stored there.
+  const ids = [files[0].fileId, files[1].fileId, speechId, files[2].fileId, files[3].fileId];
+  const question = "Cross-check the order against the quote, call, terms and dispatch.";
+  const messageId = randomUUID();
+  const path = "/api/agents/copilot/chat";
+  const send = () =>
+    user.json(path, "POST", {
+      ...agentTurn(thread, randomUUID()),
+      messages: [{ id: messageId, role: "user", content: question }],
+      forwardedProps: { attachmentIds: ids },
+    });
+  const delivered: unknown[] = [];
+  adapter.setResponses([
+    ({ request }) => {
+      delivered.push(request.messages.findLast((message) => message.role === "user")?.content);
+      return { text: "Order verified" };
+    },
+  ]);
+  expect(requests).toHaveLength(0);
+  const events = await (await send()).text();
+  expect(events).toContain("RUN_FINISHED");
+  expect(delivered).toHaveLength(1);
+  expect(delivered[0]).toMatchObject([
+    { type: "text", content: expect.stringMatching(/PO-COPPER[\s\S]*order\.png/) },
+    {
+      type: "image",
+      source: { type: "data", mimeType: "image/webp", value: expect.stringMatching(/^UklGR/) },
+    },
+    {
+      type: "text",
+      content: expect.stringMatching(/recording\.wav[\s\S]*ASR-PRIVATE-1[\s\S]*terms\.pdf/),
+    },
+    {
+      type: "document",
+      source: {
+        type: "data",
+        mimeType: "application/pdf",
+        value: Buffer.from(page).toString("base64"),
+      },
+    },
+    { type: "text", content: expect.stringContaining("DELIVERY-ACCEPTED") },
+  ]);
+  expect(JSON.stringify(delivered)).not.toContain("13812348888");
+  const retry = await send();
+  expect(retry.status).toBe(409);
+  expect(await retry.json()).toMatchObject({ reasonCode: "MESSAGE_ALREADY_COMMITTED", messageId });
+  expect(requests).toHaveLength(1);
+  const history = await (await user.request(path + "?threadId=" + thread)).json();
+  expect(history).toMatchObject({
+    messages: [
+      { id: messageId, metadata: { attachments: ids.map((fileId) => ({ fileId })) } },
+      {
+        role: "activity",
+        parts: [
+          {
+            type: "activity",
+            activityType: "attachment.transcription",
+            content: { fileIndex: 3, stage: "completed", completed: 1, total: 1 },
+          },
+        ],
+      },
+      { role: "assistant" },
+    ],
+  });
+  const snapshots = await h.db
+    .select({ value: schema.agentMessages.value })
+    .from(schema.agentMessages);
+  expect(JSON.stringify([events, history, snapshots])).not.toMatch(
+    /PO-COPPER|ASR-PRIVATE|13812348888|DELIVERY-ACCEPTED|JVBERi|UklGR/,
+  );
 });
