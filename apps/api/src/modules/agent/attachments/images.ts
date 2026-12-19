@@ -1,7 +1,7 @@
 import type { AttachmentFacts } from "@workspace/shared";
 import sharp from "sharp";
 
-const MAX_IMAGE_PIXELS = 40_000_000;
+export const MAX_IMAGE_PIXELS = 40_000_000;
 const MAX_MODEL_EDGE = 2048;
 
 export function renderImage(bytes: Buffer, edge = MAX_MODEL_EDGE) {

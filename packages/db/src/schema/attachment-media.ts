@@ -77,6 +77,8 @@ export const agentAttachmentDerivatives = pgTable(
       .notNull()
       .references(() => sysFiles.id, { onDelete: "restrict" }),
     purpose: text("purpose", { enum: ["thumbnail", "model"] }).notNull(),
+    // Whole-image derivatives use zero. PDF page numbers are one-based.
+    pageNumber: integer("page_number").notNull().default(0),
     version: integer("version").notNull(),
     generation: uuid("generation").defaultRandom().notNull().unique(),
     objectKey: text("object_key").unique(),
@@ -89,9 +91,13 @@ export const agentAttachmentDerivatives = pgTable(
   },
   (t) => [
     primaryKey({
-      columns: [t.fileId, t.purpose, t.version],
+      columns: [t.fileId, t.purpose, t.version, t.pageNumber],
       name: "agent_attachment_derivatives_pk",
     }),
+    check(
+      "agent_attachment_derivatives_page_chk",
+      sql`${t.pageNumber}=0 or (${t.purpose}='model' and ${t.pageNumber}>0)`,
+    ),
     index("agent_attachment_derivatives_cleanup_idx").on(t.status, t.writeUntil),
     check("agent_attachment_derivatives_purpose_chk", sql`${t.purpose} in ('thumbnail','model')`),
     check(

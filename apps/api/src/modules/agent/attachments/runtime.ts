@@ -1,6 +1,7 @@
 import {
   attachmentPage,
   type AttachmentContext,
+  type AttachmentInputs,
   type AttachmentMaterial,
   type AttachmentSelection,
   type AttachmentOperations,
@@ -25,7 +26,7 @@ import {
   readDocument,
 } from "./documents";
 import { renderImage } from "./images";
-import { pdfTransport, type PdfFacts } from "./pdf";
+import { pdfPlan, type PdfFacts, mapPdfImages, PDF_IMAGE_EDGE, PDF_IMAGE_BYTES } from "./pdf";
 import { providerFile } from "./provider-files";
 import {
   bindMessageFiles,
@@ -145,7 +146,7 @@ export function createAttachmentOperations(
   function pdfMaterial(
     file: schema.FileRow,
     facts: PdfFacts,
-    transport: NonNullable<ReturnType<typeof pdfTransport>>,
+    transport: NonNullable<ReturnType<typeof pdfPlan>["native"]>,
     input: AttachmentContext & { messageId: string },
     signal: AbortSignal,
   ): AttachmentMaterial {
@@ -179,6 +180,57 @@ export function createAttachmentOperations(
       },
     };
   }
+  function pageImages(
+    file: schema.FileRow,
+    facts: PdfFacts,
+    transport: NonNullable<AttachmentInputs["image"]>,
+    input: AttachmentContext & { messageId: string },
+    signal: AbortSignal,
+  ): NonNullable<AttachmentMaterial["media"]> {
+    const text = new Set(facts.textPages);
+    const pages = Array.from({ length: facts.pages }, (_, i) => i + 1).filter((n) => !text.has(n));
+    const selection = { messageId: input.messageId, attachmentIds: [file.id] };
+    async function checkAccess() {
+      signal.throwIfAborted();
+      const visible = await allowed({ ...input, selections: [selection] });
+      if (!visible.get(input.messageId)?.has(file.id))
+        throw new Error("PDF is no longer available");
+    }
+    return {
+      kind: "pages",
+      // Include a coordinate and an image part per page. Reserve the maximum
+      // number of tiles before the first raster is allocated.
+      tokens: pages.length * (85 + 170 * Math.ceil(PDF_IMAGE_EDGE / 512) ** 2 + 48),
+      encodedBytes: transport === "data" ? pages.length * 4 * Math.ceil(PDF_IMAGE_BYTES / 3) : 0,
+      async load() {
+        await checkAccess();
+        const images = await mapPdfImages(
+          pages,
+          () => readMedia(objectStorage, file, signal),
+          signal,
+          async (pageNumber, render) => {
+            const source =
+              transport === "url"
+                ? {
+                    type: "url" as const,
+                    value: await modelImageUrl(runtime, { ...input, fileId: file.id }, signal, {
+                      pageNumber,
+                      render,
+                    }),
+                  }
+                : {
+                    type: "data" as const,
+                    mimeType: "image/webp" as const,
+                    value: (await render()).toString("base64"),
+                  };
+            return { pageNumber, image: { type: "image" as const, source } };
+          },
+        );
+        await checkAccess();
+        return images;
+      },
+    };
+  }
   async function materialize(
     files: schema.FileRow[],
     probes: ReadonlyMap<number, Probe>,
@@ -188,6 +240,7 @@ export function createAttachmentOperations(
   ) {
     const audio = files.filter((file) => metadata(file).kind === "audio");
     const media = new Map<number, AttachmentMaterial>();
+    const scans = new Map<number, NonNullable<AttachmentMaterial["media"]>>();
     const documents = [];
     const invalid: InvalidAttachment[] = [];
     for (const file of files) {
@@ -200,10 +253,24 @@ export function createAttachmentOperations(
       }
       if (item.kind === "pdf") {
         if (facts?.kind === "pdf") {
-          const transport = pdfTransport(file.sizeBytes, facts, input.inputs?.pdf);
-          if (transport) {
-            media.set(file.id, pdfMaterial(file, facts, transport, input, signal));
+          const { native, image } = pdfPlan(file.sizeBytes, facts, input.inputs ?? {});
+          if (native) {
+            media.set(file.id, pdfMaterial(file, facts, native, input, signal));
             continue;
+          }
+          if (image) {
+            const pages = pageImages(file, facts, image, input, signal);
+            if (!facts.textPages.length) {
+              // The probe already proved there is no text to extract. A
+              // cached scan should not require a second read of the original.
+              media.set(file.id, {
+                ...item,
+                text: "Scanned PDF. Cite original page numbers.",
+                media: pages,
+              });
+              continue;
+            }
+            scans.set(file.id, pages);
           }
         }
         if (facts?.kind !== "pdf" || !facts.textPages.length) {
@@ -238,7 +305,8 @@ export function createAttachmentOperations(
       const facts = probes.get(file.id)?.facts;
       const prepared = media.get(file.id);
       if (prepared) return prepared;
-      if (item.kind !== "audio") return { ...item, text: texts[index++]! };
+      if (item.kind !== "audio")
+        return { ...item, text: texts[index++]!, media: scans.get(file.id) };
       const service = runtime.transcription;
       if (!service || facts?.kind !== "audio" || !input.inputs?.transcription)
         return { ...item, text: "Audio unavailable on this turn." };
@@ -406,7 +474,10 @@ export function createAttachmentOperations(
         );
         const characters = documents.reduce(
           (sum, item) =>
-            sum + (item.media ? 0 : item.text.length + (item.transcript?.characters ?? 0)),
+            sum +
+            (item.media && item.media.kind !== "pages"
+              ? 0
+              : item.text.length + (item.transcript?.characters ?? 0)),
           0,
         );
         if (characters > remaining) {

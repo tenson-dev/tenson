@@ -295,3 +295,92 @@ it("retries an interrupted PDF check on the same original without triggering del
   expect(await harness.db.$count(schema.sysFiles)).toBe(1);
   expect(await harness.db.$count(schema.agentMessages)).toBe(0);
 });
+
+it("sends only the missing pages as indexed WebP images, preserving text and keeping pixels out of history", async ({
+  chat: { draft, inputs, start, ready, status, send, adapter, user, threadId },
+}) => {
+  inputs.image = "data";
+  const mixed = await draft(4, [1, 3]);
+  const text = await draft(1, [1]);
+  for (const file of [mixed, text]) await file.confirm();
+  const ids = [mixed.fileId, text.fileId];
+  await start();
+  await ready(ids);
+  expect(await status(ids)).toMatchObject([
+    { canSend: true, processingMode: "pdfImages" },
+    { canSend: true, processingMode: "pdfText" },
+  ]);
+  let delivered;
+  adapter.setResponses([
+    ({ request }) => {
+      delivered = request.messages.at(-1)?.content;
+      return { text: "See page 2." };
+    },
+  ]);
+  const stream = await (await send(ids)).text();
+  expect(stream).toContain("RUN_FINISHED");
+  const image = {
+    type: "image",
+    source: { type: "data", mimeType: "image/webp", value: expect.stringMatching(/^UklGR/) },
+  };
+  expect(delivered).toMatchObject([
+    {
+      type: "text",
+      content: expect.stringMatching(
+        /中文测试1[\s\S]*中文测试3[\s\S]*"page":2,"source":"pageImage"/,
+      ),
+    },
+    image,
+    { type: "text", content: expect.stringContaining('"page":4,"source":"pageImage"') },
+    image,
+    { type: "text", content: expect.stringContaining("中文测试1") },
+  ]);
+  const history = await (await user.request(path + "?threadId=" + threadId)).text();
+  expect(history + stream).not.toMatch(/UklGR|中文测试|pageImage/);
+});
+
+it("reuses distinct private derivatives per scanned page and retires all pages on the last unlink", async ({
+  chat: { draft, inputs, start, ready, status, send, adapter, harness, user, threadId },
+}) => {
+  inputs.image = "url";
+  const { fileId, confirm } = await draft(2, []);
+  await confirm();
+  await start();
+  await ready([fileId]);
+  expect(await status([fileId])).toMatchObject([{ canSend: true, processingMode: "pdfImages" }]);
+  const links: string[] = [];
+  adapter.setResponses(
+    [1, 2].map(() => ({ request }) => {
+      const content = request.messages.at(-1)?.content;
+      if (Array.isArray(content))
+        for (const part of content) {
+          if (part.type === "image" && part.source.type === "url") links.push(part.source.value);
+        }
+      return { text: "Scan received" };
+    }),
+  );
+  const copies = schema.agentAttachmentDerivatives;
+  for (let i = 0; i < 2; i++) {
+    const response = await (await send([fileId])).text();
+    expect(response).toContain("RUN_FINISHED");
+    expect(response).not.toMatch(/agent-derivatives|X-Amz-Signature/);
+    expect(await harness.db.$count(copies)).toBe(2);
+  }
+  expect(links).toHaveLength(4);
+  const paths = links.map((link) => new URL(link).pathname);
+  expect(paths[0]).not.toBe(paths[1]);
+  expect(paths.slice(2)).toEqual(paths.slice(0, 2));
+  const rows = await harness.db.select().from(copies).orderBy(copies.pageNumber);
+  for (const [index, row] of rows.entries()) {
+    expect(row).toMatchObject({ fileId, pageNumber: index + 1, purpose: "model", status: "ready" });
+    expect(paths[index]).toContain(row.objectKey);
+    const response = await fetch(links[index]!);
+    expect(response.headers.get("content-type")).toContain("image/webp");
+    expect((await response.arrayBuffer()).byteLength).toBe(row.sizeBytes);
+  }
+  expect((await user.json("/api/agents/copilot/threads/" + threadId, "DELETE")).status).toBe(200);
+  expect((await harness.db.select().from(copies)).map((row) => row.status)).toEqual([
+    "pending_cleanup",
+    "pending_cleanup",
+  ]);
+});

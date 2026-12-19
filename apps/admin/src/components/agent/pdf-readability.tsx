@@ -14,7 +14,10 @@ export function PdfReadability({ facts: { pages, textPages }, mode }: Props) {
   const locale = useLocale();
   const { formatNumber } = useAdminFormat();
   const missing: string[] = [];
-  if (mode === "pdfText" && textPages.length && textPages.length < pages) {
+  if (
+    (mode === "pdfImages" || (mode === "pdfText" && textPages.length)) &&
+    textPages.length < pages
+  ) {
     // Collapse consecutive scans into ranges while keeping the original
     // page numbers the User will see in the PDF viewer.
     const readable = new Set(textPages);
@@ -35,7 +38,9 @@ export function PdfReadability({ facts: { pages, textPages }, mode }: Props) {
       })}
       {missing.length > 0 && (
         <span className="block">
-          {t("pdfMissingPages", { pages: missing.join(locale === "en-US" ? ", " : "、") })}
+          {t(mode === "pdfImages" ? "pdfImagePages" : "pdfMissingPages", {
+            pages: missing.join(locale === "en-US" ? ", " : "、"),
+          })}
         </span>
       )}
     </span>

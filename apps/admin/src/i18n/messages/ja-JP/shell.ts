@@ -72,6 +72,7 @@ export default {
     attachmentQuota: "AI の利用上限に達しました。管理者にお問い合わせください。",
     attachmentThrottled: "送信が多すぎます。しばらくしてから再試行してください。",
     attachmentSendFailed: "添付ファイルの送信を確認できませんでした。再試行してください。",
+    attachmentDetails: "{name} の読み取り方法を確認",
     attachmentReady: "送信可能 · {mode}",
     attachmentCapabilitiesFailed: "添付ファイルの対応形式とサイズ制限を読み込めませんでした。",
     firstFrameBadge: "先頭のみ",
@@ -98,9 +99,11 @@ export default {
       "PDF の処理方法が変更されました。添付ファイルの説明を確認してから再送信してください。",
     pdfFollowUp:
       "追加の質問では、その時点のモデルの機能に応じて PDF を処理し、マスキングなしで原本をモデルに送信する場合があります。",
+    pdfImagePages: "{pages} ページは画像として読み取ります。",
     pdfMissingPages: "{pages} ページには抽出できる文字がないため読み取れません。",
     processingMode: {
       pdf: "PDF のページ数と文字を確認",
+      pdfImages: "文字のないページはマスキングせずに画像としてモデルに送信されます",
       pdfText: "PDF の文字をページごとに読み取ります",
       pdfInline: "選択したモデルにマスキングなしで元の PDF を送信します",
       pdfFile:
@@ -145,7 +148,6 @@ export default {
       empty: "一致する内容がありません",
       next: "位置 {position, number}、オフセット {offset, number} から続行",
     },
-    clearAttachments: "添付ファイルをクリア",
     attachmentIndex: "{index, number} 件目、{name}",
     attachmentTimeout: "添付ファイルの確認がタイムアウトしました。もう一度確認してください。",
     attachmentUnavailable: "この添付ファイルは利用できません。削除して選び直してください。",

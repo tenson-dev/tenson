@@ -33,7 +33,7 @@ import { lockAttachmentFiles } from "../../attachments/service";
 import { agentDraftFilter, type AgentDraftScope } from "../../storage/agent-draft";
 import { uploadLimits } from "../../storage/content";
 import { fileProbes, needsProbe, requestProbes, type Probe } from "../../storage/probes";
-import { pdfMode, pdfTransport } from "./pdf";
+import { pdfPlan } from "./pdf";
 import type { AttachmentIdentity } from "./references";
 
 const { sysFiles: files, sysUsers: users } = schema;
@@ -81,6 +81,7 @@ export const attachmentStatusSchema = z
     processingMode: z.enum([
       ...messageAttachmentSchema.shape.kind.options,
       "pdfText",
+      "pdfImages",
       "pdfInline",
       "pdfFile",
     ]),
@@ -137,7 +138,7 @@ export function candidateStatus(
   const probeStatus = needsProbe(file.mimeType) ? (probe?.status ?? "missing") : "not_required";
   const pdf = probe?.facts?.kind === "pdf" ? probe.facts : undefined;
   const processingMode = pdf
-    ? pdfMode(pdfTransport(file.sizeBytes, pdf, inputs.pdf))
+    ? pdfPlan(file.sizeBytes, pdf, inputs).mode
     : attachmentKind(file.mimeType);
   const reasonCode =
     fileStatus === FILE_STATUSES.PENDING_SCAN

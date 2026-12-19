@@ -267,7 +267,9 @@ export function createAgentAttachmentRoute(
                   mimeType,
                   extensions: extensions.slice(),
                   processingMode:
-                    mimeType === "application/pdf" ? pdfMode(inputs.pdf) : attachmentKind(mimeType),
+                    mimeType === "application/pdf"
+                      ? pdfMode(inputs.pdf, inputs.image)
+                      : attachmentKind(mimeType),
                 }) as const,
             ),
         },

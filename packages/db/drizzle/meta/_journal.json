@@ -365,6 +365,13 @@
       "when": 1797690415893,
       "tag": "0051_evaluation-sampling",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797692976793,
+      "tag": "0052_pdf-page-derivatives",
+      "breakpoints": true
     }
   ]
 }

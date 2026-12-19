@@ -70,6 +70,7 @@ export default {
     attachmentQuota: "AI quota reached. Contact your administrator.",
     attachmentThrottled: "Too many requests. Try again later.",
     attachmentSendFailed: "Attachment submission could not be confirmed. Try again.",
+    attachmentDetails: "How {name} will be read",
     attachmentReady: "Ready to send · {mode}",
     attachmentCapabilitiesFailed: "Could not load supported attachment formats and size limits.",
     firstFrameBadge: "1st frame",
@@ -96,9 +97,11 @@ export default {
       "PDF processing has changed. Review the attachment details before sending again.",
     pdfFollowUp:
       "How the PDF is processed depends on the model available when you follow up. The model may receive the unredacted original.",
+    pdfImagePages: "Read as images: {pages}.",
     pdfMissingPages: "Text extraction skips these pages: {pages}.",
     processingMode: {
       pdf: "Check PDF pages and text",
+      pdfImages: "Pages without text are sent to the model as unredacted images",
       pdfText: "Read PDF text by page",
       pdfInline: "The selected model receives the original PDF without redaction",
       pdfFile:
@@ -143,7 +146,6 @@ export default {
       empty: "No matches",
       next: "Continue at position {position, number}, offset {offset, number}",
     },
-    clearAttachments: "Clear attachments",
     attachmentIndex: "Item {index, number}, {name}",
     attachmentTimeout: "The attachment check timed out. Retry confirmation.",
     attachmentUnavailable: "Attachment unavailable. Remove it and choose again.",

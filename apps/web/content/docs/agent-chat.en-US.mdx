@@ -17,16 +17,22 @@ Local uploads require upload and download permissions. You can also select Stand
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Screenshots and images                 | Use a chat model that accepts images. Each image can contain up to 40 million pixels. The model receives a processed image up to 2,048 pixels on its longest side. It sees only the first frame of animated GIF and WebP files. Open the preview to inspect the original. |
 | Spreadsheets, documents, code and logs | The initial view of a large file may contain only a directory and samples. Ask for a specific sheet, column or paragraph and request source locations.                                                                                                                    |
-| PDF                                    | Check the reading mode before sending. Text mode identifies pages without a text layer. Scanned documents with no text require a model that can read PDF pages directly.                                                                                                  |
+| PDF                                    | Check the page numbers before sending. Models with image input can read both scan-only PDFs and PDFs that mix scans and text.                                                                                                                                             |
 | MP3, WAV and MP4                       | An administrator must assign a transcription model. Each file must fit both the size limit and the ten-minute limit. Only the audio track of an MP4 is analyzed. Use a short screen recording or a low-bitrate meeting clip. Ask about a particular time range.           |
 
 Open the same thread in either view to check the files you sent. A file can become unavailable when access to its source changes. Deleting a thread removes its references. Files in use by other threads remain available, and Standalone Files and Business Attachments follow their own retention rules. Unsent uploads become eligible for cleanup 24 hours after the upload was authorized.
 
 ### Verify a PDF page
 
-When you first select an existing PDF, wait for the page and text checks. Text mode can read only pages with extractable text. If page 8 is a scan, ask “Which acceptance criteria appear on pages 9–12? Cite each page.” Open the preview from the message and turn to the cited pages. A scan-only PDF requires a model that can read PDF pages directly.
+Hover over the PDF and select the info icon in the upper left to check how the pages will be read. On touchscreens, tap the icon directly.
 
-Text mode supports up to 500 pages. A supported model on a direct OpenAI Responses connection can read up to 100 pages in their original layout. PDFs up to 4 MiB travel with the request. Larger originals go to the connection’s file service with a 24-hour expiration. Review the mode and contents before sending because the original PDF is unredacted.
+Native PDF input takes priority when available for the file. In page mode, the assistant extracts text from pages with a text layer and renders only the other pages as images. If page 8 is a scan and page 9 has text, ask “Compare the acceptance criteria on pages 8 and 9.” Open the preview to verify the original page numbers.
+
+The model reads the page images directly. Sensitive content in images is unredacted. The PDF stays unchanged and scans do not gain a searchable text layer. With a text-only model, the picker identifies unreadable pages and blocks PDFs with no extractable text.
+
+The page check accepts up to 500 pages. Rendered images measure up to 1,536 pixels on the long edge. Scans also count toward the context and image transfer limits. If a request exceeds the budget, split the PDF and send it in several turns.
+
+A supported model on a direct OpenAI Responses connection can read up to 100 pages in their original layout. PDFs up to 4 MiB travel with the request. Larger originals go to the connection’s file service with a 24-hour expiration. Review the mode and contents before sending because the original PDF is unredacted.
 
 ### Verify a statement in a recording
 

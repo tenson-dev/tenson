@@ -27,8 +27,10 @@ export type AttachmentMaterial = MessageAttachment & {
   media?: {
     tokens: number;
     encodedBytes: number;
-    load: () => Promise<ImagePart | DocumentPart>;
-  };
+  } & (
+    | { kind?: "single"; load: () => Promise<ImagePart | DocumentPart> }
+    | { kind: "pages"; load: () => Promise<{ pageNumber: number; image: ImagePart }[]> }
+  );
 };
 
 export function availableAttachmentTokens(
@@ -58,10 +60,16 @@ function description(
   const parts = files.map(({ fileId, filename, kind, sizeBytes }) => {
     const material = documents?.find((item) => item.fileId === fileId);
     const title = JSON.stringify({ fileId, filename: redact(filename), kind });
+    const visual =
+      material?.media?.kind === "pages"
+        ? "\nRead each pageImage directly and cite its original page number. The text tool cannot extract these pages."
+        : "";
     return {
-      text: material ? title + "\n" + material.text : title,
+      text: material ? title + visual + "\n" + material.text : title,
+      fileId,
       media: material?.media,
-      pdfBytes: kind === "pdf" && material?.media ? sizeBytes : 0,
+      pdfBytes:
+        kind === "pdf" && material?.media && material.media.kind !== "pages" ? sizeBytes : 0,
       transcript: material?.transcript,
     };
   });
@@ -99,8 +107,19 @@ async function contentFor(question: string, { parts }: ReturnType<typeof descrip
       text += transcript;
     }
     if (!item.media) continue;
-    content.push({ type: "text", content: text }, await item.media.load());
-    text = "";
+    if (item.media.kind === "pages") {
+      // Keep the page coordinate next to its image even when a single turn
+      // contains several PDFs or the text was reduced to a directory.
+      for (const { pageNumber, image } of await item.media.load()) {
+        text +=
+          "\n" + JSON.stringify({ fileId: item.fileId, page: pageNumber, source: "pageImage" });
+        content.push({ type: "text", content: text }, image);
+        text = "";
+      }
+    } else {
+      content.push({ type: "text", content: text }, await item.media.load());
+      text = "";
+    }
   }
   if (!content.length) return text;
   if (text) content.push({ type: "text", content: text });

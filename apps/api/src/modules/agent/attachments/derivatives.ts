@@ -72,10 +72,16 @@ function withOriginal<T>(
   );
 }
 
-function keyFor(fileId: number, purpose: Purpose) {
+interface PdfPage {
+  pageNumber: number;
+  render: () => Promise<Buffer>;
+}
+
+function keyFor(fileId: number, purpose: Purpose, pageNumber = 0) {
   return and(
     eq(copies.fileId, fileId),
     eq(copies.purpose, purpose),
+    eq(copies.pageNumber, pageNumber),
     eq(copies.version, DERIVATIVE_VERSION),
   );
 }
@@ -85,10 +91,12 @@ async function prepare(
   input: Original,
   purpose: Purpose,
   signal: AbortSignal,
+  page?: PdfPage,
 ) {
   const { fileId } = input;
   const { db, objectStorage: storage } = runtime;
-  const key = keyFor(fileId, purpose);
+  const pageNumber = page?.pageNumber ?? 0;
+  const key = keyFor(fileId, purpose, pageNumber);
   signal.throwIfAborted();
   const claim = await withOriginal(runtime, input, async (tx, file) => {
     const [owner] = await tx
@@ -96,6 +104,7 @@ async function prepare(
       .values({
         fileId,
         purpose,
+        pageNumber,
         version: DERIVATIVE_VERSION,
         writeUntil: sql`now()+ interval '1 minute'`,
       })
@@ -123,8 +132,12 @@ async function prepare(
   const live = and(owned, gt(copies.writeUntil, sql`clock_timestamp()`));
   let written = false;
   try {
-    const bytes = await readMedia(storage, claim.file, signal);
-    const data = await renderImage(bytes, purpose === "thumbnail" ? 320 : undefined);
+    const data = page
+      ? await page.render()
+      : await renderImage(
+          await readMedia(storage, claim.file, signal),
+          purpose === "thumbnail" ? 320 : undefined,
+        );
     const objectKey = "agent-derivatives/" + claim.owner.generation + ".webp";
     await withOriginal(runtime, input, async (tx) => {
       await assertStorageHasCapacity(tx, runtime.settings, data.length, { lock: true });
@@ -187,13 +200,18 @@ async function signedImage(runtime: ApiRuntime, row: Derivative) {
   return { previewUrl, expiresAt };
 }
 
-export async function modelImageUrl(runtime: ApiRuntime, input: Original, signal: AbortSignal) {
-  await prepare(runtime, input, "model", signal);
+export async function modelImageUrl(
+  runtime: ApiRuntime,
+  input: Original,
+  signal: AbortSignal,
+  page?: PdfPage,
+) {
+  await prepare(runtime, input, "model", signal, page);
   return withOriginal(runtime, input, async (tx) => {
     const [row] = await tx
       .select()
       .from(copies)
-      .where(and(keyFor(input.fileId, "model"), eq(copies.status, "ready")));
+      .where(and(keyFor(input.fileId, "model", page?.pageNumber), eq(copies.status, "ready")));
     if (!row) throw denied();
     return (await signedImage(runtime, row)).previewUrl;
   });

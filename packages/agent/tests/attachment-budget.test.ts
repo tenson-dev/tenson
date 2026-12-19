@@ -157,3 +157,44 @@ it("counts native PDFs across turns even when only remote IDs are sent", async (
   );
   expect(delivered).toEqual([1, 2]);
 });
+
+it("charges scanned pages as image parts and skips rendering when the entire PDF turn is folded", async () => {
+  let loads = 0;
+  const pdf = {
+    ...file(7),
+    kind: "pdf" as const,
+    sizeBytes: 20_000_000,
+    text: "Mixed PDF",
+    media: {
+      kind: "pages" as const,
+      tokens: 3200,
+      encodedBytes: 1_000_000,
+      async load() {
+        loads++;
+        return [2, 4].map((pageNumber) => ({
+          pageNumber,
+          image: {
+            type: "image" as const,
+            source: { type: "url" as const, value: "https://example.test/" + pageNumber },
+          },
+        }));
+      },
+    },
+  };
+  const turns = ["older", "previous", "current"];
+  const source = turns.map((id) => turn(id, [pdf]));
+  const visible = new Map(turns.map((id) => [id, new Map([[7, pdf]])]));
+  const materials = new Map(turns.map((id) => [id, [pdf]]));
+  const cost = documentTokens([pdf], redact);
+  expect(documentTokens([pdf, pdf, pdf], redact)).toBeLessThan(Infinity);
+  const result = await projectDocuments(source, "current", visible, materials, cost, redact);
+  expect(loads).toBe(1);
+  expect(result.messages.at(-1)?.content).toMatchObject([
+    { type: "text", content: expect.stringContaining('"fileId":7,"page":2') },
+    { type: "image", source: { value: "https://example.test/2" } },
+    { type: "text", content: expect.stringContaining('"fileId":7,"page":4') },
+    { type: "image", source: { value: "https://example.test/4" } },
+  ]);
+  pdf.media.encodedBytes = 21 * 1024 * 1024;
+  expect(documentTokens([pdf], redact)).toBe(Infinity);
+});

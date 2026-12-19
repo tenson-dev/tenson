@@ -50,19 +50,27 @@ test("Copilot inspects existing PDFs and Agent Workspace verifies the cited page
     await box(scanned).press("Space");
     await expect(row(scanned)).toContainText("正在检查");
     await expect(confirm).toBeDisabled();
-    await expect(row(scanned)).toContainText("没有可提取的文字", { timeout: 20_000 });
+    await expect(row(scanned)).toContainText("第 1 页将按图片读取", { timeout: 20_000 });
     await expect(row(scanned)).toContainText("共 1 页，0 页有文字");
-    await expect(confirm).toBeDisabled();
+    await expect(confirm).toBeEnabled();
     await page.keyboard.press("Escape");
     await trigger.press("Enter");
-    await expect(box(scanned)).toBeDisabled();
+    await expect(box(scanned)).toBeEnabled();
     await box(report).press("Space");
     await expect(row(report)).toContainText("共 3 页，2 页有文字", { timeout: 20_000 });
-    await expect(row(report)).toContainText("第 2 页没有文字");
+    await expect(row(report)).toContainText("第 2 页将按图片读取");
     await confirm.press("Enter");
     const queue = root.getByRole("list", { name: "附件列表" });
-    await expect(queue).toContainText("按页读取 PDF 文字");
-    await expect(queue).toContainText("第 2 页没有文字");
+    const card = queue.getByRole("listitem");
+    const info = card.getByRole("button", { name: "查看 " + report + " 的读取方式" });
+    await card.hover();
+    await info.click();
+    const details = page.getByRole("dialog", { name: "查看 " + report + " 的读取方式" });
+    await expect(details).toContainText("图片内容未经脱敏");
+    await expect(details).toContainText("第 2 页将按图片读取");
+    await page.keyboard.press("Escape");
+    await expect(card).toHaveCSS("width", "64px");
+    await expect(card).toHaveCSS("height", "64px");
     const post = page.waitForRequest(
       (req) => req.method() === "POST" && req.url().endsWith("/api/agents/copilot/chat"),
     );
@@ -96,7 +104,7 @@ test("Copilot inspects existing PDFs and Agent Workspace verifies the cited page
   }
 });
 
-test("Agent Workspace blocks a scan without losing the question in all three languages", async ({
+test("Agent Workspace discloses scan delivery and accepts a scan in all three languages", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -105,22 +113,15 @@ test("Agent Workspace blocks a scan without losing the question in all three lan
   const { locale, timezone } = await (await page.request.get("/api/me")).json();
   try {
     for (const [language, uploadLabel, newChat, message, send, warning] of [
-      ["zh-CN", "上传本地文件", "新对话", "消息", "发送", "PDF 没有可提取的文字"],
-      [
-        "en-US",
-        "Upload local files",
-        "New conversation",
-        "Message",
-        "Send",
-        "This PDF has no extractable text.",
-      ],
+      ["zh-CN", "上传本地文件", "新对话", "消息", "发送", "第 1 页将按图片读取"],
+      ["en-US", "Upload local files", "New conversation", "Message", "Send", "Read as images: 1."],
       [
         "ja-JP",
         "ローカルファイルをアップロード",
         "新しい会話",
         "メッセージ",
         "送信",
-        "PDF から文字を抽出できず",
+        "1 ページは画像として読み取ります",
       ],
     ] as const) {
       await expect(
@@ -143,7 +144,7 @@ test("Agent Workspace blocks a scan without losing the question in all three lan
       const status = main.getByRole("status").filter({ hasText: "scan.pdf" });
       await expect(status).toContainText(warning, { timeout: 20_000 });
       await expect(prompt).toHaveValue("Check the title");
-      await expect(main.getByRole("button", { name: send, exact: true })).toBeDisabled();
+      await expect(main.getByRole("button", { name: send, exact: true })).toBeEnabled();
     }
   } finally {
     await expect(

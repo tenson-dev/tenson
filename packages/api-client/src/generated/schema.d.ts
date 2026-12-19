@@ -15998,7 +15998,7 @@ export interface components {
                 mimeType: string;
                 extensions: string[];
                 /** @enum {string} */
-                processingMode: "text" | "table" | "document" | "image" | "pdf" | "audio" | "pdfText" | "pdfInline" | "pdfFile";
+                processingMode: "text" | "table" | "document" | "image" | "pdf" | "audio" | "pdfText" | "pdfImages" | "pdfInline" | "pdfFile";
             }[];
         };
         AgentAttachmentCandidates: {
@@ -16040,7 +16040,7 @@ export interface components {
             /** @enum {string|null} */
             reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "NO_TEXT_LAYER" | "PAGE_LIMIT" | "CHARACTER_LIMIT" | "INVALID_DOCUMENT" | "INVALID_IMAGE" | "NO_AUDIO_TRACK" | "DURATION_LIMIT" | "INVALID_MEDIA" | "TRANSCRIPTION_UNAVAILABLE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
             /** @enum {string} */
-            processingMode: "text" | "table" | "document" | "image" | "pdf" | "audio" | "pdfText" | "pdfInline" | "pdfFile";
+            processingMode: "text" | "table" | "document" | "image" | "pdf" | "audio" | "pdfText" | "pdfImages" | "pdfInline" | "pdfFile";
             /** @enum {string} */
             source: "general_attachment" | "standalone" | "agent_attachment";
             restriction: string | null;
@@ -16089,7 +16089,7 @@ export interface components {
             /** @enum {string|null} */
             reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "NO_TEXT_LAYER" | "PAGE_LIMIT" | "CHARACTER_LIMIT" | "INVALID_DOCUMENT" | "INVALID_IMAGE" | "NO_AUDIO_TRACK" | "DURATION_LIMIT" | "INVALID_MEDIA" | "TRANSCRIPTION_UNAVAILABLE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
             /** @enum {string} */
-            processingMode: "text" | "table" | "document" | "image" | "pdf" | "audio" | "pdfText" | "pdfInline" | "pdfFile";
+            processingMode: "text" | "table" | "document" | "image" | "pdf" | "audio" | "pdfText" | "pdfImages" | "pdfInline" | "pdfFile";
         };
         AgentAttachmentUpload: {
             fileName: string;

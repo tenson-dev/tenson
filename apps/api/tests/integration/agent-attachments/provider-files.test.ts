@@ -321,7 +321,7 @@ const it = attachmentTest.extend("provider", async ({ rustfs }, { onCleanup }) =
   };
 });
 
-it("selects page input for a verified Responses model and sends page text only via Chat Completions", async ({
+it("selects native PDF input for Responses and pairs extracted text with scans via Chat Completions", async ({
   provider: { prepare, status, assign, send, requests },
 }) => {
   const pdf = samplePdf(2, [1]);
@@ -335,12 +335,14 @@ it("selects page input for a verified Responses model and sends page text only v
   );
   expect(JSON.stringify(native?.body)).toContain('"filename":"attachment.pdf"');
   await assign("chat-completions");
-  expect(await status(id)).toMatchObject([{ canSend: true, processingMode: "pdfText" }]);
+  expect(await status(id)).toMatchObject([{ canSend: true, processingMode: "pdfImages" }]);
   expect((await send(id)).stream).toContain("Read page 1.");
   const cc = requests.find(
     (row) => row.path === "POST /v1/chat/completions" && row.body.model === "gpt-4.1",
   );
   expect(JSON.stringify(cc?.body)).toContain("中文测试1");
+  expect(JSON.stringify(cc?.body)).toContain("image_url");
+  expect(JSON.stringify(cc?.body)).toContain("pageImage");
   expect(JSON.stringify(cc?.body)).not.toMatch(/input_file|file_data|JVBERi/);
 });
 
@@ -627,16 +629,25 @@ it("applies page limits before real Responses encoding and preserves the model r
   expect((await send(scan)).stream).toContain("Read page 1.");
   expect(deliveries()[0]?.body).toMatchObject({ store: false, reasoning: { effort: "low" } });
   expect(JSON.stringify(deliveries()[0]?.body)).toContain("file_data");
+  const mixed = await prepare(
+    samplePdf(
+      101,
+      Array.from({ length: 100 }, (_, i) => i + 2),
+    ),
+  );
+  expect((await send(mixed)).stream).toContain("Read page 1.");
+  const mixedRequest = JSON.stringify(deliveries().at(-1)?.body);
+  expect(mixedRequest).toContain("中文测试101");
+  expect(mixedRequest).toContain("input_image");
+  expect(mixedRequest).not.toMatch(/file_id|file_data/);
   for (const pages of [101, 500]) {
     const id = await prepare(samplePdf(pages, [pages]));
-    expect((await send(id)).stream).toContain("Read page 1.");
-    const data = JSON.stringify(deliveries().at(-1)?.body);
-    expect(data).toContain("中文测试" + pages);
-    expect(data).not.toMatch(/file_id|file_data/);
+    // Beyond the native limit, hundreds of scans cannot fit in one turn.
+    expect((await send(id)).stream).toContain("ATTACHMENT_BUDGET_EXCEEDED");
   }
   const oversized = await prepare(samplePdf(501, [1]), "rejected");
   expect((await send(oversized)).status).toBe(400);
-  expect(deliveries()).toHaveLength(3);
+  expect(deliveries()).toHaveLength(2);
 });
 
 it("never sends Files IDs through a compatible gateway, even for an identical endpoint and model name", async ({

@@ -472,7 +472,7 @@ it("checks a selected image and polls only that file before enabling confirmatio
   expect(revoke).toHaveBeenCalledWith(url);
 });
 
-function pdf(fileId: number, processingMode: "pdfText" | "pdfFile" | "pdfInline") {
+function pdf(fileId: number, processingMode: "pdfText" | "pdfFile" | "pdfInline" | "pdfImages") {
   return {
     ...ready,
     fileId,
@@ -484,7 +484,7 @@ function pdf(fileId: number, processingMode: "pdfText" | "pdfFile" | "pdfInline"
 
 it("shows the PDF path, missing page numbers and original disclosure before sending a stable attachment kind", async () => {
   const { select, finish, send, button } = setup();
-  const statuses = [pdf(1, "pdfText"), pdf(2, "pdfFile")];
+  const statuses = [pdf(1, "pdfText"), pdf(2, "pdfFile"), pdf(3, "pdfImages")];
   const checks: unknown[] = [];
   server.use(
     api.post(`${base}/{fileId}/confirm`, ({ params, response }) =>
@@ -495,20 +495,23 @@ it("shows the PDF path, missing page numbers and original disclosure before send
       return response(200).json(statuses);
     }),
   );
-  await select("报价.pdf", "扫描件.pdf");
+  await select("报价.pdf", "扫描件.pdf", "混合.pdf");
   await finish(0);
   await finish(1);
-  await screen.findByText(/第 2–4、6 页/);
+  await finish(2);
+  await screen.findByText(/第 2–4、6 页将按图片读取/);
+  expect(screen.getByText(/第 2–4、6 页没有文字/)).toBeDefined();
   expect(screen.getByText(/原件.*24 小时/)).toBeDefined();
-  expect(screen.getAllByText(/共 7 页/)).toHaveLength(2);
+  expect(screen.getAllByText(/共 7 页/)).toHaveLength(3);
   fireEvent.click(button);
   await waitFor(() =>
     expect(send).toHaveBeenCalledWith("核对报价", [
       expect.objectContaining({ kind: "pdf", fileId: 1 }),
       expect.objectContaining({ kind: "pdf", fileId: 2 }),
+      expect.objectContaining({ kind: "pdf", fileId: 3 }),
     ]),
   );
-  expect(checks).toEqual([{ attachmentIds: [1, 2] }]);
+  expect(checks).toEqual([{ attachmentIds: [1, 2, 3] }]);
 });
 
 it("discloses a changed PDF transport before sending and retains both the question and selection", async () => {

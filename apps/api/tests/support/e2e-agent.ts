@@ -98,11 +98,20 @@ export function createE2EAgent() {
         const source = messages.findLast(
           (item) =>
             item.role === "user" &&
-            typeof item.content === "string" &&
-            item.content.includes('"kind":"pdf"'),
-        );
-        const text = z.string().parse(source?.content);
-        if (!text.includes('"pagesWithoutText":[2]')) throw new Error("Missing scan disclosure");
+            Array.isArray(item.content) &&
+            item.content.some(
+              (part) => part.type === "text" && part.content.includes('"kind":"pdf"'),
+            ),
+        )?.content;
+        if (!Array.isArray(source)) throw new Error("Expected a mixed PDF");
+        const text = source
+          .flatMap((part) => (part.type === "text" ? [part.content] : []))
+          .join("\n");
+        if (
+          !text.includes('"page":2,"source":"pageImage"') ||
+          source.filter((part) => part.type === "image").length !== 1
+        )
+          throw new Error("Missing page image");
         const { fileId } = z
           .object({ fileId: z.int().positive() })
           .parse(parse(text.split("\n").find((line) => line.includes('"kind":"pdf"'))));

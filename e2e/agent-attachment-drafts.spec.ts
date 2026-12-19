@@ -95,7 +95,12 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
     await expect(list.getByRole("status").filter({ hasText: "second.txt" })).toHaveCount(4);
     await expect(list.getByRole("button", { name: "预览 第 4 项，second.txt" })).toBeVisible();
     await expect(box).toHaveValue("核对这份材料");
-    await root.getByRole("button", { name: "清空附件" }).click();
+    await expect(root.getByRole("button", { name: "清空附件" })).toHaveCount(0);
+    for (let remaining = 4; remaining > 0; remaining--) {
+      const remove = list.getByRole("button", { name: /^移除 / });
+      await expect(remove).toHaveCount(remaining);
+      await remove.last().click();
+    }
     await expect(list).toHaveCount(0);
     // Keep a response in flight across a conversation switch.
     const held = Promise.withResolvers<void>();
