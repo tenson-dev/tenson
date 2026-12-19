@@ -133,10 +133,24 @@ export const ModelConnectionFields = withAdminFieldGroup<
         {provider === "cloudflare" ? (
           <>
             <group.AppField name="accountId" listeners={clearKey}>
-              {(field) => <field.Text label={t("accountId")} required maxLength={128} />}
+              {(field) => (
+                <field.Text
+                  label={t("accountId")}
+                  placeholder={t("accountIdPlaceholder")}
+                  required
+                  maxLength={128}
+                />
+              )}
             </group.AppField>
             <group.AppField name="gatewayId" listeners={clearKey}>
-              {(field) => <field.Text label={t("gatewayId")} required maxLength={128} />}
+              {(field) => (
+                <field.Text
+                  label={t("gatewayId")}
+                  placeholder={t("gatewayIdPlaceholder")}
+                  required
+                  maxLength={128}
+                />
+              )}
             </group.AppField>
           </>
         ) : null}

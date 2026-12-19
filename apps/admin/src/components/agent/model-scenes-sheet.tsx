@@ -1,5 +1,6 @@
 import {
   AiBrain01Icon,
+  AlertCircleIcon,
   CheckmarkCircle01Icon,
   Message01Icon,
   SlidersHorizontalIcon,
@@ -108,10 +109,11 @@ export function ModelScenesSheet({
       >
         {missing ? (
           <Alert>
+            <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
             <AlertDescription>{t("missing")}</AlertDescription>
           </Alert>
         ) : (
-          <p className="text-sm text-muted-foreground">{t("description")}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t("description")}</p>
         )}
         {sections.map(({ key, icon }) => {
           const { levels, required } = key === "chat" ? chat : effortSettings(key, values[key]);
@@ -124,7 +126,9 @@ export function ModelScenesSheet({
               className="space-y-3 rounded-xl border bg-muted/20 p-4"
             >
               <h3 id={heading + key} className="flex items-center gap-2 text-sm font-semibold">
-                <HugeiconsIcon aria-hidden icon={icon} className="size-4 text-muted-foreground" />
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-background text-muted-foreground ring-1 ring-border/70">
+                  <HugeiconsIcon aria-hidden icon={icon} className="size-3.5" />
+                </span>
                 {t(key)}
               </h3>
               <form.AppField
@@ -174,24 +178,27 @@ export function ModelScenesSheet({
                 ) : null}
               </div>
               {key === "memory" ? (
-                <form.AppField name="memory.embeddingModelId" validators={selection}>
-                  {(field) => (
-                    <field.Select
-                      required
-                      label={t("embedding")}
-                      items={embeddings}
-                      disabled={!embeddings.length}
-                      value={field.state.value || null}
-                      placeholder={t("select")}
-                      description={
-                        catalog.scenes &&
-                        field.state.value !== catalog.scenes.memory.embeddingModelId
-                          ? t("reembed")
-                          : undefined
-                      }
-                    />
-                  )}
-                </form.AppField>
+                <div className="border-t border-border/60 pt-3">
+                  <form.AppField name="memory.embeddingModelId" validators={selection}>
+                    {(field) => (
+                      <field.Select
+                        required
+                        label={t("embedding")}
+                        items={embeddings}
+                        disabled={!embeddings.length}
+                        value={field.state.value || null}
+                        placeholder={t("select")}
+                        descriptionClassName="text-xs"
+                        description={
+                          catalog.scenes &&
+                          field.state.value !== catalog.scenes.memory.embeddingModelId
+                            ? t("reembed")
+                            : undefined
+                        }
+                      />
+                    )}
+                  </form.AppField>
+                </div>
               ) : null}
             </section>
           );

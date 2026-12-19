@@ -1,4 +1,4 @@
-import { Copy01Icon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, Copy01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ApiComponents } from "@workspace/api-client";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
@@ -55,15 +55,21 @@ function Failure({ result }: { result: Extract<Result, { ok: false }> }) {
           ? "rejected"
           : null;
   return (
-    <p role="alert" className="text-sm text-destructive">
-      {error === "upstream" ? t(error, { status: status! }) : t(error)} {hint ? t(hint) : null}
-    </p>
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+    >
+      <HugeiconsIcon aria-hidden icon={AlertCircleIcon} className="mt-0.5 size-4 shrink-0" />
+      <span>
+        {error === "upstream" ? t(error, { status: status! }) : t(error)} {hint ? t(hint) : null}
+      </span>
+    </div>
   );
 }
 
 function JsonView({ value }: { value: string }) {
   return (
-    <ScrollArea className="max-h-72 rounded-lg border bg-muted/30">
+    <ScrollArea className="max-h-72 rounded-lg border bg-background">
       <pre className="p-3 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
         {value}
       </pre>
@@ -103,10 +109,13 @@ export function ModelDebugResults({ history }: { history: ModelTestRun[] }) {
     }
   }
   return (
-    <section ref={section} className="min-w-0 scroll-mb-4 space-y-3 border-t pt-4">
+    <section
+      ref={section}
+      className="min-w-0 scroll-mb-4 space-y-3 rounded-xl border bg-muted/20 p-4"
+    >
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{t("results")}</h3>
-        <Button type="button" size="sm" variant="ghost" onClick={copy}>
+        <Button type="button" size="xs" variant="ghost" onClick={copy}>
           <HugeiconsIcon aria-hidden icon={Copy01Icon} />
           {t("copy")}
         </Button>
@@ -150,10 +159,15 @@ export function ModelDebugResults({ history }: { history: ModelTestRun[] }) {
         </TabsList>
         <TabsContent value="response" className="min-w-0 space-y-3">
           {result.ok && "results" in result.response ? (
-            <ol className="space-y-2">
+            <ol className="space-y-1.5">
               {result.response.results.map(({ index, score }, i) => (
-                <li key={index} className="flex items-start gap-3 text-sm">
-                  <span className="text-muted-foreground">{i + 1}</span>
+                <li
+                  key={index}
+                  className="flex items-start gap-3 rounded-lg border bg-background px-3 py-2 text-sm"
+                >
+                  <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                    {i + 1}
+                  </span>
                   <span className="min-w-0 flex-1 wrap-anywhere">{candidates[index]}</span>
                   {result.response.type === "similarity" ? (
                     <span

@@ -1,6 +1,12 @@
-import { Download04Icon, RefreshIcon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
+import {
+  AlertCircleIcon,
+  Download04Icon,
+  LinkSquare02Icon,
+  RefreshIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PERMISSIONS } from "@workspace/shared";
+import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
 import { Progress } from "@workspace/ui/components/progress";
@@ -125,7 +131,7 @@ export function OllamaSheet() {
       <Button
         type="button"
         variant="ghost"
-        size="sm"
+        size="xs"
         disabled={isFetching}
         onClick={() => void query.refetch()}
       >
@@ -150,61 +156,69 @@ export function OllamaSheet() {
           className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
         >
           <SheetHeader>
-            <SheetTitle className="flex items-center gap-2">
-              <ProviderMark id="ollama" />
+            <SheetTitle className="flex items-center gap-2.5">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted">
+                <ProviderMark id="ollama" size="sm" />
+              </span>
               Ollama
             </SheetTitle>
             <SheetDescription>{t("description")}</SheetDescription>
           </SheetHeader>
-          <SheetBody className="divide-y py-0 text-sm">
-            <section className="flex flex-wrap items-center justify-between gap-3 py-5">
-              <div className="space-y-1">
-                <h2 className="font-semibold">{t("status")}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {available || query.isPending ? t("hint") : t("offline")}
-                </p>
+          <SheetBody className="space-y-4 px-4 sm:px-6">
+            <section className="space-y-4 rounded-xl border bg-muted/20 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <h2 className="text-sm font-semibold">{t("status")}</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {available || query.isPending ? t("hint") : t("offline")}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <output
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${query.isPending ? "bg-muted text-muted-foreground" : available ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-destructive/10 text-destructive"}`}
+                  >
+                    <span
+                      className={`size-1.5 rounded-full bg-current ${query.isPending ? "animate-pulse" : ""}`}
+                    />
+                    {query.isPending
+                      ? t("checking")
+                      : available
+                        ? t("online") + " · v" + data.version
+                        : t("unavailable")}
+                  </output>
+                  {reload(t("check"))}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <output
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ${query.isPending ? "bg-muted" : available ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-destructive/10 text-destructive"}`}
-                >
-                  <span className="size-1.5 rounded-full bg-current" />
-                  {query.isPending
-                    ? t("checking")
-                    : available
-                      ? t("online") + " · v" + data.version
-                      : t("unavailable")}
-                </output>
-                {reload(t("check"))}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3.5">
+                <div className="min-w-0 space-y-0.5">
+                  <h2 className="text-sm font-semibold">{t("address")}</h2>
+                  <p className="text-xs text-muted-foreground">{t("configured")}</p>
+                </div>
+                <Input
+                  aria-label={t("address")}
+                  value={data?.address ?? ""}
+                  readOnly
+                  className="bg-background font-mono text-xs sm:max-w-72"
+                />
               </div>
-            </section>
-            <section className="flex flex-wrap items-center justify-between gap-3 py-5">
-              <div className="space-y-1">
-                <h2 className="font-semibold">{t("address")}</h2>
-                <p className="text-sm text-muted-foreground">{t("configured")}</p>
-              </div>
-              <Input
-                aria-label={t("address")}
-                value={data?.address ?? ""}
-                readOnly
-                className="font-mono text-sm sm:max-w-60"
-              />
             </section>
             <Can permission={PERMISSIONS.AGENT_MODEL_PULL}>
-              <section className="space-y-3 py-6">
-                <h2 className="font-semibold">{t("pull")}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {t("instructions")}{" "}
-                  <a
-                    href="https://ollama.com/search"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
-                  >
-                    {t("library")}{" "}
-                    <HugeiconsIcon aria-hidden icon={LinkSquare02Icon} className="size-3.5" />
-                  </a>
-                </p>
+              <section className="space-y-3 rounded-xl border bg-muted/20 p-4">
+                <div className="space-y-0.5">
+                  <h2 className="text-sm font-semibold">{t("pull")}</h2>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {t("instructions")}{" "}
+                    <a
+                      href="https://ollama.com/search"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
+                    >
+                      {t("library")}{" "}
+                      <HugeiconsIcon aria-hidden icon={LinkSquare02Icon} className="size-3" />
+                    </a>
+                  </p>
+                </div>
                 <form.AppForm>
                   <form.Form
                     className="flex items-start gap-2"
@@ -218,6 +232,7 @@ export function OllamaSheet() {
                             label={t("name")}
                             fieldClassName="min-w-0 flex-1"
                             labelClassName="sr-only"
+                            className="bg-background font-mono text-xs"
                             autoComplete="off"
                             maxLength={256}
                             placeholder="qwen2.5:0.5b"
@@ -225,9 +240,14 @@ export function OllamaSheet() {
                           />
                           <Button
                             type="submit"
+                            className="shrink-0"
                             disabled={!available || !field.state.value.trim() || pull.pending}
                           >
-                            <HugeiconsIcon aria-hidden icon={Download04Icon} />
+                            <HugeiconsIcon
+                              aria-hidden
+                              icon={pull.pending ? RefreshIcon : Download04Icon}
+                              className={pull.pending ? "animate-spin" : undefined}
+                            />
                             {pull.pending ? t("pulling") : t("download")}
                           </Button>
                         </>
@@ -236,36 +256,56 @@ export function OllamaSheet() {
                   </form.Form>
                 </form.AppForm>
                 {pull.pending ? (
-                  <div className="space-y-1">
-                    <output className="text-xs text-muted-foreground">
-                      {progress === null ? t("pulling") : t("layer", { percent: progress })}
-                    </output>
+                  <div className="space-y-1.5 rounded-lg border bg-background p-3">
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <output className="tabular-nums">
+                        {progress === null ? t("pulling") : t("layer", { percent: progress })}
+                      </output>
+                    </div>
                     <Progress aria-label={t("pulling")} value={progress} />
                   </div>
                 ) : null}
                 {error ? (
-                  <p role="alert" className="text-sm text-destructive">
-                    {error}
-                  </p>
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+                  >
+                    <HugeiconsIcon
+                      aria-hidden
+                      icon={AlertCircleIcon}
+                      className="mt-0.5 size-4 shrink-0"
+                    />
+                    <span>{error}</span>
+                  </div>
                 ) : null}
               </section>
             </Can>
-            <section className="space-y-4 py-6">
+            <section className="space-y-3 rounded-xl border bg-muted/20 p-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-semibold">{t("installed")}</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold">{t("installed")}</h2>
+                  {available && data.models.length ? (
+                    <Badge variant="secondary" className="tabular-nums">
+                      {data.models.length}
+                    </Badge>
+                  ) : null}
+                </div>
                 {reload(refresh("refresh"))}
               </div>
               {available && data.models.length ? (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-2.5 sm:grid-cols-2">
                   {data.models.map((item) => (
                     <article
                       key={item.name}
-                      className="min-w-0 rounded-lg border bg-muted/25 px-4 py-3"
+                      className="min-w-0 rounded-lg border bg-background px-3.5 py-2.5 shadow-xs"
                     >
                       <div className="min-w-0 space-y-1">
-                        <h3 className="font-mono text-sm font-medium break-all">{item.name}</h3>
-                        <p className="flex gap-3 text-xs text-muted-foreground tabular-nums">
-                          {formatBytes(item.size)}
+                        <h3 className="font-mono text-xs font-medium break-all text-foreground">
+                          {item.name}
+                        </h3>
+                        <p className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                          <span>{formatBytes(item.size)}</span>
+                          <span aria-hidden>·</span>
                           <time dateTime={item.modified_at}>
                             {dateTime(new Date(item.modified_at), { dateStyle: "medium" })}
                           </time>
@@ -275,9 +315,9 @@ export function OllamaSheet() {
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">
+                <div className="rounded-lg border border-dashed bg-background py-6 text-center text-sm text-muted-foreground">
                   {query.isPending ? t("checking") : available ? t("none") : t("offline")}
-                </p>
+                </div>
               )}
             </section>
           </SheetBody>

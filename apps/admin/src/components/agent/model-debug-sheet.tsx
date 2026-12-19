@@ -1,4 +1,4 @@
-import { PlayCircleIcon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, PlayCircleIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
 import { Button } from "@workspace/ui/components/button";
@@ -149,18 +149,20 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
     >
       <SheetContent side="right" className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
         <SheetHeader>
-          <SheetTitle className="flex items-center gap-2">
-            <HugeiconsIcon aria-hidden icon={PlayCircleIcon} className="size-5" />
+          <SheetTitle className="flex items-center gap-2.5">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+              <HugeiconsIcon aria-hidden icon={PlayCircleIcon} className="size-4" />
+            </span>
             {t("title")}
           </SheetTitle>
           <SheetDescription>{t("description")}</SheetDescription>
         </SheetHeader>
         <form.AppForm>
           <form.Form className="flex min-h-0 flex-1 flex-col" blocked={blocked || pending}>
-            <SheetBody className="space-y-5 px-4 sm:px-6">
-              <section className="space-y-4 rounded-xl border bg-muted/20 p-4">
+            <SheetBody className="space-y-4 px-4 sm:px-6">
+              <section className="space-y-3 rounded-xl border bg-muted/20 p-4">
                 <h3 className="text-sm font-semibold">{t("select")}</h3>
-                <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                <div className="grid items-start gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
                   <form.AppField name="type">
                     {(field) => (
                       <field.Select
@@ -193,7 +195,10 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                   </form.AppField>
                 </div>
               </section>
-              <fieldset disabled={pending} className="min-w-0 space-y-4">
+              <fieldset
+                disabled={pending}
+                className="min-w-0 space-y-3 rounded-xl border bg-muted/20 p-4"
+              >
                 <h3 className="text-sm font-semibold">{t("input")}</h3>
                 {type === "embedding" ? (
                   <form.AppField name="mode">
@@ -237,7 +242,7 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                             }}
                             value={file ? [file] : []}
                           >
-                            <FileInputDropzone className="flex-row flex-wrap text-sm">
+                            <FileInputDropzone className="flex-row flex-wrap bg-background text-sm">
                               <span className="text-muted-foreground">{transfer("dropFiles")}</span>
                               <FileInputTrigger
                                 {...attrs}
@@ -271,9 +276,17 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                   </form.AppField>
                 ) : null}
                 {fileError ? (
-                  <p role="alert" className="text-sm text-destructive">
-                    {t("fileError")}
-                  </p>
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+                  >
+                    <HugeiconsIcon
+                      aria-hidden
+                      icon={AlertCircleIcon}
+                      className="mt-0.5 size-4 shrink-0"
+                    />
+                    <span>{t("fileError")}</span>
+                  </div>
                 ) : null}
                 {type !== "asr" && !imageOnly ? (
                   <form.AppField name="input">
@@ -288,6 +301,15 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                                 ? "vision"
                                 : "embedding",
                         )}
+                        placeholder={t(
+                          needsDocuments
+                            ? "queryPlaceholder"
+                            : type === "chat"
+                              ? "promptPlaceholder"
+                              : type === "vision"
+                                ? "visionPlaceholder"
+                                : "embeddingPlaceholder",
+                        )}
                         required={needsText}
                         maxLength={16000}
                         rows={4}
@@ -300,6 +322,9 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                     {(field) => (
                       <field.Textarea
                         label={t(similarity ? "candidates" : "documents")}
+                        placeholder={t(
+                          similarity ? "candidatesPlaceholder" : "documentsPlaceholder",
+                        )}
                         required={needsCandidates}
                         description={t("lines")}
                         rows={4}
@@ -308,21 +333,36 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                   </form.AppField>
                 ) : null}
                 {tooMany ? (
-                  <p role="alert" className="text-sm text-destructive">
-                    {t("tooMany")}
-                  </p>
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+                  >
+                    <HugeiconsIcon
+                      aria-hidden
+                      icon={AlertCircleIcon}
+                      className="mt-0.5 size-4 shrink-0"
+                    />
+                    <span>{t("tooMany")}</span>
+                  </div>
                 ) : null}
               </fieldset>
               {type === "chat" ? (
                 <fieldset
                   disabled={pending}
-                  className="min-w-0 space-y-4 rounded-xl border bg-muted/20 p-4"
+                  className="min-w-0 space-y-3 rounded-xl border bg-muted/20 p-4"
                 >
                   <h3 className="text-sm font-semibold">{t("parameters")}</h3>
                   <form.AppField name="systemPrompt">
-                    {(field) => <field.Textarea label={t("system")} rows={2} maxLength={16000} />}
+                    {(field) => (
+                      <field.Textarea
+                        label={t("system")}
+                        placeholder={t("systemPlaceholder")}
+                        rows={2}
+                        maxLength={16000}
+                      />
+                    )}
                   </form.AppField>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-2 items-start gap-3">
                     <form.AppField name="temperature">
                       {(field) => (
                         <field.Number
@@ -346,7 +386,9 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                       )}
                     </form.AppField>
                   </div>
-                  <div className={efforts.length ? "grid grid-cols-2 gap-4" : undefined}>
+                  <div
+                    className={efforts.length ? "grid grid-cols-2 items-start gap-3" : undefined}
+                  >
                     <form.AppField name="maxTokens">
                       {(field) => (
                         <field.Number label={t("tokens")} min={1} max={8192} step={1} required />
@@ -361,15 +403,27 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                 </fieldset>
               ) : null}
               {error ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {error}
-                </p>
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+                >
+                  <HugeiconsIcon
+                    aria-hidden
+                    icon={AlertCircleIcon}
+                    className="mt-0.5 size-4 shrink-0"
+                  />
+                  <span>{error}</span>
+                </div>
               ) : null}
               {history.length ? <ModelDebugResults key={history[0]!.id} history={history} /> : null}
             </SheetBody>
             <SheetFooter className="flex-row justify-end px-4 sm:px-6">
               <Button type="submit" size="sm" disabled={blocked || pending}>
-                <HugeiconsIcon aria-hidden icon={PlayCircleIcon} />
+                <HugeiconsIcon
+                  aria-hidden
+                  icon={pending ? RefreshIcon : PlayCircleIcon}
+                  className={pending ? "animate-spin" : undefined}
+                />
                 {t(pending ? "running" : "run")}
               </Button>
             </SheetFooter>
