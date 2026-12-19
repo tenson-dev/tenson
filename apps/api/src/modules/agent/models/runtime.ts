@@ -14,6 +14,7 @@ import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from
 import { DEFAULT_OLLAMA_BASE_URL } from "./providers";
 import { supportsAssignmentEffort } from "./reasoning";
 import type { AgentModelScenes } from "./schema";
+import { transcriptionProtocol } from "./transcription";
 
 const {
   agentModelAssignments: assignments,
@@ -21,7 +22,13 @@ const {
   agentModelConnections: connections,
 } = schema;
 type Slot = (typeof assignments.$inferSelect)["slot"];
-export type AgentAdapters = { adapter: AnyTextAdapter; memoryModels: MemoryModels };
+export type AgentAdapters = {
+  adapter: AnyTextAdapter;
+  memoryModels: MemoryModels;
+  attachmentTranscription?: Pick<typeof models.$inferSelect, "name" | "connectionId"> & {
+    modelId: string;
+  };
+};
 export interface AgentModelSource {
   loadRunModels(agentId: string, meter?: AgentMeter): Promise<AgentAdapters>;
   loadEvaluationModel(): Promise<AnyTextAdapter>;
@@ -71,14 +78,21 @@ export function createAgentModelSource(
     // Resolve a complete run from one database snapshot. A switch or key rotation
     // affects the next run without changing the destination mid-conversation.
     const rows = await db
-      .select({ assignment: assignments, name: models.name, connection: connections })
+      .select({
+        assignment: assignments,
+        name: models.name,
+        type: models.type,
+        connection: connections,
+      })
       .from(assignments)
       .innerJoin(models, eq(assignments.modelId, models.id))
       .innerJoin(connections, eq(models.connectionId, connections.id))
       .where(and(inArray(assignments.slot, slots), eq(models.enabled, true)));
-    if (rows.length !== slots.length) throw new Error("Agent models have not been configured");
-    return (slot: Slot) => {
-      const { name, assignment, connection } = rows.find((row) => row.assignment.slot === slot)!;
+    const bySlot = new Map(rows.map((row) => [row.assignment.slot, row]));
+    function selected(slot: Exclude<Slot, "attachmentTranscription">) {
+      const row = bySlot.get(slot);
+      if (!row) throw new Error("Agent models have not been configured");
+      const { name, assignment, connection } = row;
       const { api, reasoningEffort } = assignment;
       // A catalog revision can invalidate an earlier assignment between deployments.
       if (!supportsAssignmentEffort(connection.provider, name, assignment)) {
@@ -91,14 +105,32 @@ export function createAgentModelSource(
         api: api!,
         reasoningEffort,
       };
-    };
+    }
+    // Only the Worker needs the transcription credential. A missing assignment
+    // must never make conversation or memory depend on a speech service.
+    const speech = bySlot.get("attachmentTranscription");
+    const attachmentTranscription =
+      speech?.type === "asr" && transcriptionProtocol(speech.connection.provider, speech.name)
+        ? {
+            modelId: speech.assignment.modelId,
+            name: speech.name,
+            connectionId: speech.connection.id,
+          }
+        : undefined;
+    return { selected, attachmentTranscription };
   }
   return {
     async loadRunModels(agentId, meter) {
-      const selected = await load(["chat", "memory", "memoryEmbedding"]);
+      const { selected, attachmentTranscription } = await load([
+        "chat",
+        "memory",
+        "memoryEmbedding",
+        "attachmentTranscription",
+      ]);
       const { model, baseURL, apiKey, fetch } = selected("memoryEmbedding");
       return {
         adapter: agentAdapter(selected("chat")),
+        attachmentTranscription,
         memoryModels: createMemoryModels(
           agentAdapter(selected("memory")),
           { model, baseURL, apiKey, fetch },
@@ -108,7 +140,7 @@ export function createAgentModelSource(
       };
     },
     async loadEvaluationModel() {
-      const selected = await load(["evaluation"]);
+      const { selected } = await load(["evaluation"]);
       return agentAdapter(selected("evaluation"));
     },
   };

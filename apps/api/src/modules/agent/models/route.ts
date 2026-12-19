@@ -104,7 +104,8 @@ const updateScenes = createRoute({
   path: "/api/agents/models/scenes",
   operationId: "updateAgentModelScenes",
   tags,
-  summary: "Select the models used for conversations, memory and evaluations",
+  summary:
+    "Select the models used for conversations, memory, evaluations and attachment transcription",
   request: { body: requiredJsonBody(modelScenes) },
   responses: {
     200: jsonResponse("Selected models", modelScenes),

@@ -1,4 +1,5 @@
 import {
+  AiAudioIcon,
   AiBrain01Icon,
   AlertCircleIcon,
   CheckmarkCircle01Icon,
@@ -24,6 +25,7 @@ const sections = [
   { key: "memory", icon: AiBrain01Icon },
   { key: "evaluation", icon: CheckmarkCircle01Icon },
 ] as const;
+type LanguageScene = (typeof sections)[number]["key"];
 const protocols = [
   { value: "responses", label: "Responses" },
   { value: "chat-completions", label: "Chat Completions" },
@@ -36,6 +38,7 @@ const initialScenes: Scenes = {
   chat: initialLanguage,
   memory: { ...initialLanguage, embeddingModelId: "" },
   evaluation: initialLanguage,
+  attachmentTranscriptionModelId: null,
 };
 
 export function ModelScenesSheet({
@@ -52,7 +55,7 @@ export function ModelScenesSheet({
   const heading = useId();
   const eligible = new Set(catalog.sceneModelIds);
   const services = new Map(catalog.connections.map((c) => [c.id, c.name]));
-  function choices(type: "chat" | "embedding") {
+  function choices(type: "chat" | "embedding" | "asr") {
     return catalog.items
       .filter((model) => model.type === type && eligible.has(model.id))
       .map((model) => ({
@@ -62,9 +65,10 @@ export function ModelScenesSheet({
   }
   const languages = choices("chat");
   const embeddings = choices("embedding");
+  const transcribers = choices("asr");
   const missing = !languages.length || !embeddings.length;
   const effortOptions = useEffortOptions();
-  function effortSettings(key: keyof Scenes, { modelId, api }: Scenes["chat"]) {
+  function effortSettings(key: LanguageScene, { modelId, api }: Scenes["chat"]) {
     const supported = catalog.reasoningEfforts[modelId];
     const toolLevels =
       key === "chat" && api === "chat-completions"
@@ -85,12 +89,25 @@ export function ModelScenesSheet({
   const values = useSelector(form.store, (state) => state.values);
   const chat = effortSettings("chat", values.chat);
   const needsEffort = chat.required && !values.chat.reasoningEffort;
-  function clearUnsupportedEffort(key: keyof Scenes) {
+  function clearUnsupportedEffort(key: LanguageScene) {
     const current = form.state.values[key];
     const { levels } = effortSettings(key, current);
     if (current.reasoningEffort && !levels?.includes(current.reasoningEffort)) {
       form.setFieldValue(`${key}.reasoningEffort`, null);
     }
+  }
+  function sectionHeading(
+    key: LanguageScene | "attachmentTranscription",
+    icon: typeof AiAudioIcon,
+  ) {
+    return (
+      <h3 id={heading + key} className="flex items-center gap-2 text-sm font-semibold">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-background text-muted-foreground ring-1 ring-border/70">
+          <HugeiconsIcon aria-hidden icon={icon} className="size-3.5" />
+        </span>
+        {t(key)}
+      </h3>
+    );
   }
   return (
     <form.AppForm>
@@ -125,12 +142,7 @@ export function ModelScenesSheet({
               aria-labelledby={heading + key}
               className="space-y-3 rounded-xl border bg-muted/20 p-4"
             >
-              <h3 id={heading + key} className="flex items-center gap-2 text-sm font-semibold">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-background text-muted-foreground ring-1 ring-border/70">
-                  <HugeiconsIcon aria-hidden icon={icon} className="size-3.5" />
-                </span>
-                {t(key)}
-              </h3>
+              {sectionHeading(key, icon)}
               <form.AppField
                 name={`${key}.modelId`}
                 validators={selection}
@@ -203,6 +215,25 @@ export function ModelScenesSheet({
             </section>
           );
         })}
+        <section
+          aria-labelledby={heading + "attachmentTranscription"}
+          className="space-y-3 rounded-xl border bg-muted/20 p-4"
+        >
+          {sectionHeading("attachmentTranscription", AiAudioIcon)}
+          <form.AppField name="attachmentTranscriptionModelId">
+            {(field) => (
+              <field.Select
+                label={t("speechModel")}
+                items={[{ value: "off", label: t("off") }, ...transcribers]}
+                value={field.state.value ?? "off"}
+                onValueChange={(value) => field.handleChange(value === "off" ? null : value)}
+                disabled={!transcribers.length && field.state.value === null}
+                description={transcribers.length ? t("transcriptionHint") : t("missingSpeechModel")}
+                descriptionClassName="text-xs"
+              />
+            )}
+          </form.AppField>
+        </section>
       </form.Sheet>
     </form.AppForm>
   );

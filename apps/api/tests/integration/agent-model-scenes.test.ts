@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { createAgentModelSource } from "../../src/modules/agent/models/runtime";
 import type { AgentModelScenes } from "../../src/modules/agent/models/schema";
 import { agentTurn } from "../support/agent-turn";
 import { createApiTestHarness } from "../support/harness";
@@ -160,11 +161,21 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
       embeddingModelId: await register("vector", "embedding"),
     },
     evaluation: await language("judge"),
+    attachmentTranscriptionModelId: null,
   };
   const save = async () =>
     expect((await admin.json(path + "/scenes", "PUT", scenes)).status).toBe(200);
   await save();
-  // Simulate an assignment saved before the provider stopped accepting this effort.
+  // A provider can stop accepting an effort after the assignment was saved.
+  // A stale evaluation must affect the judge only, never block a conversation.
+  const source = createAgentModelSource(h, [host]);
+  await h.db
+    .update(schema.agentModelAssignments)
+    .set({ reasoningEffort: "high" })
+    .where(eq(schema.agentModelAssignments.slot, "evaluation"));
+  expect((await source.loadRunModels("copilot")).attachmentTranscription).toBeUndefined();
+  await expect(source.loadEvaluationModel()).rejects.toThrow("reasoning effort");
+  await save();
   await h.db
     .update(schema.agentModelAssignments)
     .set({ reasoningEffort: "high" })
@@ -208,4 +219,159 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   });
   expect(requests.some((r) => r.model === "chat" || r.model === "vector")).toBe(false);
   expect(reembedded[0]).toBe("I like coffee");
+});
+
+it("saves, reassigns and clears attachment transcription atomically with the other Model Assignments", async ({
+  onTestFinished,
+}) => {
+  const host = "127.0.0.1:11434";
+  const h = await createApiTestHarness({
+    seed: true,
+    agent: { sampleRate: 0 },
+    modelAllowedHosts: [host],
+  });
+  onTestFinished(() => h.dispose());
+  const admin = await h.signIn("admin", "Admin123!");
+  const path = "/api/agents/models";
+  const list = async () => (await admin.request(path)).json();
+  const save = (body: unknown) => admin.json(path + "/scenes", "PUT", body);
+  const model = { type: "chat", name: "chat", displayName: "", enabled: true };
+  const created = await admin.json(path, "POST", {
+    ...model,
+    connection: {
+      name: "Speech service",
+      provider: "custom",
+      baseUrl: "http://" + host + "/v1",
+      apiKey: "speech-secret",
+      accountId: "",
+      gatewayId: "",
+    },
+  });
+  expect(created.status).toBe(201);
+  const { id, connectionId } = (await created.json()) as typeof schema.agentModels.$inferSelect;
+  async function add(name: string, type: string, enabled = true) {
+    const result = await admin.json(path, "POST", { ...model, name, type, enabled, connectionId });
+    expect(result.status).toBe(201);
+    return ((await result.json()) as { id: string }).id;
+  }
+  const api = "chat-completions";
+  const choice = { modelId: id, api, reasoningEffort: null } as const;
+  const required = {
+    chat: choice,
+    memory: { ...choice, embeddingModelId: await add("vector", "embedding") },
+    evaluation: choice,
+  };
+  const speech = await add("speech", "asr");
+  const replacement = await add("other", "asr");
+  const disabled = await add("disabled", "asr", false);
+  // A stored model may outlive the protocol supported by a provider.
+  const stale = crypto.randomUUID();
+  const [connection] = await h.db
+    .insert(schema.agentModelConnections)
+    .values({
+      id: crypto.randomUUID(),
+      name: "Old service",
+      provider: "ollama",
+      baseUrl: "http://" + host + "/v1",
+      accountId: "",
+      gatewayId: "",
+    })
+    .returning();
+  await h.db.insert(schema.agentModels).values({
+    ...model,
+    id: stale,
+    connectionId: connection!.id,
+    type: "asr",
+    name: "unsupported",
+  });
+  const unassigned = { ...required, attachmentTranscriptionModelId: null };
+  const assigned = { ...required, attachmentTranscriptionModelId: speech };
+  const reassigned = { ...required, attachmentTranscriptionModelId: replacement };
+  const source = createAgentModelSource(h, [host]);
+  const snapshot = async () => (await source.loadRunModels("copilot")).attachmentTranscription;
+  expect(await list()).toMatchObject({
+    scenes: null,
+    sceneModelIds: expect.arrayContaining([speech, replacement]),
+  });
+  for (const excluded of [stale, disabled]) {
+    expect(await list()).toMatchObject({ sceneModelIds: expect.not.arrayContaining([excluded]) });
+  }
+  expect((await save(required)).status).toBe(400);
+  expect((await save(unassigned)).status).toBe(200);
+  expect(await snapshot()).toBeUndefined();
+  expect((await save(assigned)).status).toBe(200);
+  const first = await snapshot();
+  expect(first).toEqual({ modelId: speech, connectionId, name: "speech" });
+  expect(await list()).toMatchObject({ scenes: assigned });
+  const rows = () =>
+    h.db
+      .select()
+      .from(schema.agentModelAssignments)
+      .where(eq(schema.agentModelAssignments.slot, "attachmentTranscription"));
+  expect(await rows()).toEqual([
+    { slot: "attachmentTranscription", modelId: speech, api: null, reasoningEffort: null },
+  ]);
+  for (const invalid of [id, stale, disabled, crypto.randomUUID()]) {
+    expect(
+      (
+        await save({
+          ...required,
+          chat: { ...choice, api: "responses" },
+          attachmentTranscriptionModelId: invalid,
+        })
+      ).status,
+    ).toBe(400);
+  }
+  expect((await save({ ...assigned, chat: { ...choice, modelId: speech } })).status).toBe(400);
+  expect(await list()).toMatchObject({ scenes: assigned });
+  const edit = (modelId: string, enabled: boolean, type = "asr") =>
+    admin.json(path + "/" + modelId, "PUT", {
+      ...model,
+      name: "speech",
+      connectionId,
+      enabled,
+      type,
+    });
+  expect((await edit(speech, false)).status).toBe(409);
+  expect((await edit(speech, true, "chat")).status).toBe(409);
+  expect((await admin.json(path + "/" + speech, "DELETE")).status).toBe(409);
+  expect((await save(reassigned)).status).toBe(200);
+  expect(await rows()).toMatchObject([{ modelId: replacement }]);
+  expect(await snapshot()).toEqual({ modelId: replacement, connectionId, name: "other" });
+  expect(first?.modelId).toBe(speech);
+  expect((await admin.json(path + "/" + speech, "DELETE")).status).toBe(200);
+  expect((await save(unassigned)).status).toBe(200);
+  expect(await rows()).toEqual([]);
+  expect(await list()).toMatchObject({ scenes: unassigned });
+  expect(await snapshot()).toBeUndefined();
+  expect((await admin.json(path + "/" + replacement, "DELETE")).status).toBe(200);
+  const audits = await h.db
+    .select()
+    .from(schema.sysAuditLogs)
+    .where(eq(schema.sysAuditLogs.path, path + "/scenes"));
+  for (const [before, after] of [
+    [unassigned, assigned],
+    [assigned, reassigned],
+    [reassigned, unassigned],
+  ]) {
+    expect(audits).toContainEqual(
+      expect.objectContaining({
+        payload: { before, after, meta: { operation: "scenes" } },
+      }),
+    );
+  }
+  expect(JSON.stringify(audits)).not.toContain("speech-secret");
+
+  const concurrent = await add("speech", "asr");
+  const update = {
+    ...required,
+    chat: { ...choice, api: "responses" },
+    attachmentTranscriptionModelId: concurrent,
+  };
+  const [saved, deactivated] = await Promise.all([save(update), edit(concurrent, false)]);
+  expect([
+    [200, 409],
+    [400, 200],
+  ]).toContainEqual([saved.status, deactivated.status]);
+  expect(await list()).toMatchObject({ scenes: saved.ok ? update : unassigned });
 });

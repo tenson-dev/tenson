@@ -5,6 +5,7 @@ import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { supportsAssignmentEffort } from "./reasoning";
 import type { AgentModelScenes } from "./schema";
+import { transcriptionProtocol } from "./transcription";
 
 const {
   agentModelAssignments: assignments,
@@ -12,10 +13,18 @@ const {
   agentModelConnections: connections,
 } = schema;
 type Assignment = typeof assignments.$inferSelect;
+const modelTypes = {
+  chat: "chat",
+  memory: "chat",
+  memoryEmbedding: "embedding",
+  evaluation: "chat",
+  attachmentTranscription: "asr",
+} satisfies Record<Assignment["slot"], (typeof models.$inferSelect)["type"]>;
 
 // The runtime speaks OpenAI-compatible protocols. Native Messages and
 // multimodal Ark embeddings use different wire formats in the test panel.
-export function supportsScene(provider: string, type: string) {
+export function supportsScene(provider: string, type: string, name: string) {
+  if (type === "asr") return transcriptionProtocol(provider, name) !== undefined;
   return (
     (type === "chat" && provider !== "anthropic") || (type === "embedding" && provider !== "ark")
   );
@@ -24,7 +33,7 @@ export function supportsScene(provider: string, type: string) {
 export function readScenes(rows: Assignment[]): AgentModelScenes | null {
   if (!rows.length) return null;
   const slots = new Map(rows.map((row) => [row.slot, row]));
-  function language(slot: keyof AgentModelScenes) {
+  function language(slot: "chat" | "memory" | "evaluation") {
     const { modelId, api, reasoningEffort } = slots.get(slot)!;
     return { modelId, api: api!, reasoningEffort };
   }
@@ -32,6 +41,7 @@ export function readScenes(rows: Assignment[]): AgentModelScenes | null {
     chat: language("chat"),
     memory: { ...language("memory"), embeddingModelId: slots.get("memoryEmbedding")!.modelId },
     evaluation: language("evaluation"),
+    attachmentTranscriptionModelId: slots.get("attachmentTranscription")?.modelId ?? null,
   };
 }
 
@@ -58,8 +68,16 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
     { slot: "memoryEmbedding", modelId: embeddingModelId, api: null, reasoningEffort: null },
     { slot: "evaluation", ...scenes.evaluation },
   ];
+  if (scenes.attachmentTranscriptionModelId !== null) {
+    selected.push({
+      slot: "attachmentTranscription",
+      modelId: scenes.attachmentTranscriptionModelId,
+      api: null,
+      reasoningEffort: null,
+    });
+  }
   const before = await db.transaction(async (tx) => {
-    // Model edits and deletions take the same lock. Hold it until all four
+    // Model edits and deletions take the same lock. Hold it until all
     // choices are committed so a concurrent disable cannot invalidate a selection.
     const candidates = await tx
       .select({ model: models, provider: connections.provider })
@@ -76,8 +94,12 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
     for (const selection of selected) {
       const { slot, modelId } = selection;
       const item = candidates.find(({ model }) => model.id === modelId);
-      const type = slot === "memoryEmbedding" ? "embedding" : "chat";
-      if (!item?.model.enabled || item.model.type !== type || !supportsScene(item.provider, type)) {
+      const type = modelTypes[slot];
+      if (
+        !item?.model.enabled ||
+        item.model.type !== type ||
+        !supportsScene(item.provider, type, item.model.name)
+      ) {
         throw DomainError.badRequest("errors.agentModelSceneInvalid");
       }
       if (!supportsAssignmentEffort(item.provider, item.model.name, selection)) {
@@ -96,6 +118,9 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
           reasoningEffort: sql`excluded.reasoning_effort`,
         },
       });
+    if (scenes.attachmentTranscriptionModelId === null) {
+      await tx.delete(assignments).where(eq(assignments.slot, "attachmentTranscription"));
+    }
     return readScenes(prior);
   });
   recordAuditDiff({ before, after: scenes, meta: { operation: "scenes" } });
