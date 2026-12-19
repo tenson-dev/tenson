@@ -29,6 +29,12 @@ if (process.env.AI_ENABLED !== "true") {
     expect((await page.request.get(chat)).status()).toBe(404);
     expect((await page.request.post(chat, { data: {} })).status()).toBe(404);
     expect((await page.request.get("/api/agents/copilot/threads")).status()).toBe(404);
+    const files = `/api/agents/copilot/threads/${crypto.randomUUID()}/attachments`;
+    expect((await page.request.get(`${files}/capabilities`)).status()).toBe(404);
+    const upload = await page.request.post(`${files}/presign-upload`, {
+      data: { fileName: "internal.txt", mimeType: "text/plain", sizeBytes: 5 },
+    });
+    expect(upload.status()).toBe(404);
   });
 } else {
   test("Model management reuses a write-only connection and retains it until the last model is deleted", async ({
