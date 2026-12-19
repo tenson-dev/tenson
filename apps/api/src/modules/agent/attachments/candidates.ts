@@ -32,6 +32,7 @@ import { lockAttachmentFiles } from "../../attachments/service";
 import { agentDraftFilter, type AgentDraftScope } from "../../storage/agent-draft";
 import { uploadLimits } from "../../storage/content";
 import { fileProbes, needsProbe, requestProbes, type Probe } from "../../storage/probes";
+import { pdfMode, pdfTransport } from "./pdf";
 import type { AttachmentIdentity } from "./references";
 
 const { sysFiles: files, sysUsers: users } = schema;
@@ -61,6 +62,10 @@ export const attachmentStatusSchema = z
         "PROBE_PENDING",
         "PROBE_FAILED",
         "PIXEL_LIMIT",
+        "NO_TEXT_LAYER",
+        "PAGE_LIMIT",
+        "CHARACTER_LIMIT",
+        "INVALID_DOCUMENT",
         "INVALID_IMAGE",
         "UNSUPPORTED_FORMAT",
         "SIZE_LIMIT",
@@ -68,7 +73,12 @@ export const attachmentStatusSchema = z
         "SCAN_PENDING",
       ])
       .nullable(),
-    processingMode: messageAttachmentSchema.shape.kind,
+    processingMode: z.enum([
+      ...messageAttachmentSchema.shape.kind.options,
+      "pdfText",
+      "pdfInline",
+      "pdfFile",
+    ]),
   })
   .openapi("AgentAttachmentStatus");
 
@@ -105,7 +115,8 @@ export function fileRestriction(
 }
 
 export function attachmentKind(mimeType: string): z.output<typeof messageAttachmentSchema>["kind"] {
-  return filePreviewKind(mimeType) === "image" ? "image" : agentDocumentKind(mimeType);
+  const preview = filePreviewKind(mimeType);
+  return preview === "image" || preview === "pdf" ? preview : agentDocumentKind(mimeType);
 }
 
 export function candidateStatus(
@@ -116,11 +127,16 @@ export function candidateStatus(
   fileStatus: schema.FileRow["status"] = FILE_STATUSES.READY,
 ): z.output<typeof attachmentStatusSchema> {
   const probeStatus = needsProbe(file.mimeType) ? (probe?.status ?? "missing") : "not_required";
+  const pdf = probe?.facts?.kind === "pdf" ? probe.facts : undefined;
+  const processingMode = pdf
+    ? pdfMode(pdfTransport(file.sizeBytes, pdf, inputs.pdf))
+    : attachmentKind(file.mimeType);
   const reasonCode =
     fileStatus === FILE_STATUSES.PENDING_SCAN
       ? "SCAN_PENDING"
       : (fileRestriction(file, deploymentLimit, inputs) ??
         probe?.reasonCode ??
+        (processingMode === "pdfText" && !pdf?.textPages.length ? "NO_TEXT_LAYER" : null) ??
         (probeStatus === "not_required" || probeStatus === "passed" ? null : "PROBE_PENDING"));
   return {
     fileId: file.id,
@@ -128,7 +144,7 @@ export function candidateStatus(
     probeStatus,
     facts: probe?.facts ?? null,
     canSend: fileStatus === FILE_STATUSES.READY && reasonCode === null,
-    processingMode: attachmentKind(file.mimeType),
+    processingMode,
     reasonCode,
   };
 }

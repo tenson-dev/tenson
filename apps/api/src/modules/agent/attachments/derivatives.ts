@@ -10,9 +10,10 @@ import { and, eq, gt, inArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
+import { readMedia } from "../../storage/content";
 import { DERIVATIVE_VERSION } from "../../storage/derivatives";
 import { assertStorageHasCapacity } from "../../storage/quota";
-import { readImage, renderImage } from "./images";
+import { renderImage } from "./images";
 import {
   type AttachmentIdentity,
   metadata,
@@ -122,7 +123,7 @@ async function prepare(
   const live = and(owned, gt(copies.writeUntil, sql`clock_timestamp()`));
   let written = false;
   try {
-    const bytes = await readImage(storage, claim.file, signal);
+    const bytes = await readMedia(storage, claim.file, signal);
     const data = await renderImage(bytes, purpose === "thumbnail" ? 320 : undefined);
     const objectKey = "agent-derivatives/" + claim.owner.generation + ".webp";
     await withOriginal(runtime, input, async (tx) => {

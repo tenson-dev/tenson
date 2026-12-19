@@ -99,7 +99,14 @@ function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD
     // The first queue update runs in a microtask after the change event.
     await act(async () => {
       fireEvent.change(input, {
-        target: { files: names.map((name) => new File(["text"], name, { type: "text/plain" })) },
+        target: {
+          files: names.map(
+            (name) =>
+              new File(["text"], name, {
+                type: name.endsWith(".pdf") ? "application/pdf" : "text/plain",
+              }),
+          ),
+        },
       });
     });
   }
@@ -218,8 +225,8 @@ it("blocks an unavailable item without retrying the same reservation or losing t
 
 it("limits the queue to five and rejects unsupported formats before signing", async () => {
   const { select, requests, button } = setup();
-  await select("other.pdf");
-  expect(screen.getByRole("alert").textContent).toContain("other.pdf");
+  await select("other.zip");
+  expect(screen.getByRole("alert").textContent).toContain("other.zip");
   expect(calls.some((request) => request.url.endsWith("/presign-upload"))).toBe(false);
   await select("1.txt", "2.txt", "3.txt", "4.txt", "5.txt", "6.txt");
   expect(screen.getByRole("alert").textContent).toContain("6.txt");
@@ -429,4 +436,32 @@ it("checks a selected image and polls only that file before enabling confirmatio
   fireEvent.click(confirm);
   await waitFor(() => expect(button.disabled).toBe(false));
   expect(await screen.findByText(/仅分析首帧/)).toBeDefined();
+});
+
+it("shows the PDF path, missing page numbers and original disclosure before sending a stable attachment kind", async () => {
+  const { select, finish, send, button } = setup();
+  server.use(
+    api.post(`${base}/{fileId}/confirm`, ({ params, response }) =>
+      response(200).json({
+        ...ready,
+        fileId: Number(params.fileId),
+        probeStatus: "passed",
+        facts: { kind: "pdf", pages: 7, textPages: [1, 5, 7], textCharacters: 130 },
+        processingMode: Number(params.fileId) === 1 ? "pdfText" : "pdfFile",
+      }),
+    ),
+  );
+  await select("报价.pdf", "扫描件.pdf");
+  await finish(0);
+  await finish(1);
+  await screen.findByText(/第 2–4、6 页/);
+  expect(screen.getByText(/原件.*24 小时/)).toBeDefined();
+  expect(screen.getAllByText(/共 7 页/)).toHaveLength(2);
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith("核对报价", [
+      expect.objectContaining({ kind: "pdf", fileId: 1 }),
+      expect.objectContaining({ kind: "pdf", fileId: 2 }),
+    ]),
+  );
 });

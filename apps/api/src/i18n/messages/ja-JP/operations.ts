@@ -2,6 +2,10 @@ export default {
   chatFileRestriction: {
     PROBE_PENDING: "確認後に選択できます",
     PROBE_FAILED: "確認できませんでした。もう一度お試しください",
+    NO_TEXT_LAYER: "PDF から文字を抽出できず、現在のモデルではページを読み取れません",
+    PAGE_LIMIT: "PDF が 500 ページを超えています",
+    CHARACTER_LIMIT: "PDF の文字数が上限を超えています",
+    INVALID_DOCUMENT: "PDF が破損しているか、パスワードで保護されているか、形式が正しくありません",
     PIXEL_LIMIT: "画像が 4,000 万画素を超えています",
     INVALID_IMAGE: "画像が壊れているか形式が正しくありません",
     MODEL_UNSUPPORTED: "現在のモデルはこのファイルを読み取れません",

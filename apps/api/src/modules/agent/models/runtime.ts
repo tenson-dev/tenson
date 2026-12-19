@@ -14,7 +14,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { createSafeNetworkFetch, isHostAllowlisted } from "../../../lib/ssrf";
 import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
-import { DEFAULT_OLLAMA_BASE_URL, providers } from "./providers";
+import { providers } from "./providers";
 import { supportsAssignmentEffort } from "./reasoning";
 import type { AgentModelScenes } from "./schema";
 import { transcriptionProtocol } from "./transcription";
@@ -40,7 +40,7 @@ export interface AgentModelSource {
   loadEvaluationModel(): Promise<AnyTextAdapter>;
 }
 
-function clientOptions(
+export function clientOptions(
   target: RemoteConnection,
   allowedHosts: readonly string[],
   verifyTarget: () => Promise<void>,
@@ -79,29 +79,57 @@ export function agentAdapter({ model, api, reasoningEffort, ...client }: Languag
   return openaiCompatibleText(model, { ...client, api, defaultModelOptions });
 }
 
-function supportsImages(provider: string, name: string, api: AgentModelScenes["chat"]["api"]) {
+type OpenAiModel = (typeof OPENAI_CHAT_MODELS)[number];
+
+function modelMedia(
+  provider: string,
+  name: string,
+  api: AgentModelScenes["chat"]["api"],
+): {
+  image?: boolean;
+  native?: OpenAiModel;
+} {
   if (provider === "openai") {
-    // The generic wire adapter does not expose input modalities. Consult
-    // the installed SDK's exact model metadata without using a credential.
+    // The compatible adapter does not declare modalities. Require exact
+    // SDK metadata and a Responses adapter that can consume Files IDs.
     const model = OPENAI_CHAT_MODELS.find((id) => id === name);
-    if (!model) return false;
-    const modalities: readonly string[] | undefined = createOpenaiChat(
-      model,
-      "managed",
-    ).inputModalities;
-    return modalities?.includes("image") === true;
+    if (!model) return {};
+    const adapter = createOpenaiChat(model, "managed");
+    const inputs: readonly string[] | undefined = adapter.inputModalities;
+    if (!inputs?.includes("image")) return {};
+    const native =
+      api === "responses" && inputs.includes("document") && adapter.supportsFileSources;
+    return { image: true, native: native ? model : undefined };
   }
-  if (api !== "chat-completions") return false;
+  if (api !== "chat-completions") return {};
   const preset = providers
     .find((item) => item.id === provider)
     ?.models.find((item) => item.name === name);
-  return preset?.types.includes("chat") && preset.types.includes("vision");
+  return { image: preset?.types.includes("chat") && preset.types.includes("vision") };
+}
+
+function nativeResponses(
+  model: OpenAiModel,
+  { baseURL, apiKey, fetch, reasoningEffort }: LanguageOptions,
+): AnyTextAdapter {
+  return createOpenaiChat(model, apiKey, {
+    baseURL,
+    fetch,
+    maxRetries: 0,
+    logLevel: "off",
+    project: null,
+    organization: null,
+    defaultModelOptions: {
+      store: false,
+      ...(reasoningEffort && { reasoning: { effort: reasoningEffort } }),
+    },
+  });
 }
 
 export function createAgentModelSource(
   { db, fieldCryptoKeyRing }: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing">,
-  allowedHosts: readonly string[] = [],
-  ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
+  allowedHosts?: readonly string[],
+  ollamaBaseUrl?: string,
   imageUrlHosts: readonly string[] = [],
 ): AgentModelSource {
   const { remote, hostsFor } = modelAccess(fieldCryptoKeyRing, allowedHosts, ollamaBaseUrl);
@@ -169,34 +197,50 @@ export function createAgentModelSource(
         : undefined;
     const chat = bySlot.get("chat");
     const attachmentInputs: AttachmentInputs = {};
+    let native: OpenAiModel | undefined;
     if (
       chat?.type === "chat" &&
       chat.assignment.api &&
-      supportsAssignmentEffort(chat.connection.provider, chat.name, chat.assignment) &&
-      supportsImages(chat.connection.provider, chat.name, chat.assignment.api)
+      supportsAssignmentEffort(chat.connection.provider, chat.name, chat.assignment)
     ) {
-      // The deployment declares which model hosts may fetch from the signed
-      // storage endpoint. This list never authorizes an outbound API request.
-      const target = remote(chat.connection, false);
-      const endpoint = connectionBase(target, hostsFor(target));
-      attachmentInputs.image = isHostAllowlisted(new URL(endpoint), imageUrlHosts) ? "url" : "data";
+      const media = modelMedia(chat.connection.provider, chat.name, chat.assignment.api);
+      if (media.image) {
+        // The deployment declares which model hosts may fetch from the signed
+        // storage endpoint. This list never authorizes an outbound API request.
+        const target = remote(chat.connection, false);
+        const endpoint = connectionBase(target, hostsFor(target));
+        attachmentInputs.image = isHostAllowlisted(new URL(endpoint), imageUrlHosts)
+          ? "url"
+          : "data";
+        if (media.native && chat.connection.apiKeyEncrypted) {
+          native = media.native;
+          attachmentInputs.pdf = {
+            transport: "file",
+            modelId: chat.assignment.modelId,
+            name: chat.name,
+            connectionId: chat.connection.id,
+            connectionVersion: chat.connection.accessVersion,
+          };
+        }
+      }
     }
-    return { selected, attachmentTranscription, attachmentInputs };
+    return { selected, attachmentTranscription, attachmentInputs, native };
   }
   return {
     async loadAttachmentInputs() {
       return (await load(["chat"])).attachmentInputs;
     },
     async loadRunModels(agentId, meter) {
-      const { selected, attachmentTranscription, attachmentInputs } = await load([
+      const { selected, attachmentTranscription, attachmentInputs, native } = await load([
         "chat",
         "memory",
         "memoryEmbedding",
         "attachmentTranscription",
       ]);
       const { model, baseURL, apiKey, fetch } = selected("memoryEmbedding");
+      const chat = selected("chat");
       return {
-        adapter: agentAdapter(selected("chat")),
+        adapter: native ? nativeResponses(native, chat) : agentAdapter(chat),
         attachmentInputs,
         attachmentTranscription,
         memoryModels: createMemoryModels(

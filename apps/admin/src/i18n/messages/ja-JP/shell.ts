@@ -77,7 +77,14 @@ export default {
     firstFrame: "処理済みの画像を選択したモデルに送信します。最初のフレームのみを分析します",
     thumbnailStorageLimit: "ストレージの空き容量が不足しているため、サムネイルを作成できません。",
     thumbnailFailed: "サムネイルを読み込めません。",
+    pdfReadability: "全 {total} ページのうち文字があるのは {readable} ページ",
+    pdfMissingPages: "{pages} ページには抽出できる文字がないため読み取れません。",
     processingMode: {
+      pdf: "PDF のページ数と文字を確認",
+      pdfText: "PDF の文字をページごとに読み取ります",
+      pdfInline: "選択したモデルにマスキングなしで元の PDF を送信します",
+      pdfFile:
+        "選択したモデルにマスキングなしで元の PDF をアップロードします。保存期間は最長 24 時間です",
       image: "処理済みの画像を選択したモデルに送信します",
       text: "テキストとして処理",
       table: "表として処理",
@@ -85,7 +92,9 @@ export default {
     },
     documentErrors: {
       PROBE_PENDING: "確認中…",
-      PROBE_FAILED: "画像の確認に失敗しました。再試行してください。",
+      PROBE_FAILED: "確認に失敗しました。再試行してください。",
+      NO_TEXT_LAYER: "PDF から文字を抽出できず、現在のモデルではページを読み取れません。",
+      PAGE_LIMIT: "PDF は 500 ページ以内にしてください。",
       INVALID_IMAGE: "画像が破損しているか、形式が正しくありません。",
       PIXEL_LIMIT: "画像は 4,000 万画素以下にしてください。",
       MODEL_UNSUPPORTED: "現在のモデルは画像に対応していません。",

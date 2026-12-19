@@ -18,6 +18,9 @@ const instruction =
 // Keep encoded media out of the model's text-token estimator. A transport
 // envelope is bounded separately so several inline images cannot exhaust memory.
 const MAX_INLINE_BYTES = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
+// File inputs share the Responses request limit even when a remote
+// handle contributes no inline bytes.
+const MAX_NATIVE_PDF_BYTES = 50_000_000;
 export type AttachmentMaterial = MessageAttachment & {
   text: string;
   media?: {
@@ -51,10 +54,14 @@ function description(
   documents: AttachmentMaterial[] | undefined,
   redact: (text: string) => string,
 ) {
-  const parts = files.map(({ fileId, filename, kind }) => {
+  const parts = files.map(({ fileId, filename, kind, sizeBytes }) => {
     const material = documents?.find((item) => item.fileId === fileId);
     const title = JSON.stringify({ fileId, filename: redact(filename), kind });
-    return { text: material ? title + "\n" + material.text : title, media: material?.media };
+    return {
+      text: material ? title + "\n" + material.text : title,
+      media: material?.media,
+      pdfBytes: kind === "pdf" && material?.media ? sizeBytes : 0,
+    };
   });
   const text = ["", instruction, ...parts.map((part) => part.text)].join("\n");
   const mediaTokens = parts.reduce((sum, item) => sum + (item.media?.tokens ?? 0), 0);
@@ -63,12 +70,15 @@ function description(
     parts,
     tokens: estimateMessageTokens({ role: "user", content: text }) + mediaTokens,
     encodedBytes,
+    pdfBytes: parts.reduce((sum, part) => sum + part.pdfBytes, 0),
   };
 }
 
 export function documentTokens(files: AttachmentMaterial[], redact: (text: string) => string) {
   const full = description(files, files, redact);
-  return full.encodedBytes > MAX_INLINE_BYTES ? Infinity : full.tokens;
+  return full.encodedBytes > MAX_INLINE_BYTES || full.pdfBytes > MAX_NATIVE_PDF_BYTES
+    ? Infinity
+    : full.tokens;
 }
 
 async function contentFor(question: string, { parts }: ReturnType<typeof description>) {
@@ -108,6 +118,7 @@ export async function projectDocuments(
   });
   const chosen = new Map<string, ReturnType<typeof description>>();
   let inlineBytes = MAX_INLINE_BYTES;
+  let pdfBytes = MAX_NATIVE_PDF_BYTES;
   const skip = new Set<ModelMessage>();
   for (const { id, files, message: question } of candidates) {
     if (skip.has(question)) continue;
@@ -125,9 +136,10 @@ export async function projectDocuments(
       }
       if (full.tokens > available) throw new Error("Insufficient attachment context");
     }
-    if (full.encodedBytes > inlineBytes && id === current)
-      throw new Error("Insufficient media budget");
-    if (full.tokens > available || full.encodedBytes > inlineBytes) break;
+    const tooLarge = full.encodedBytes > inlineBytes || full.pdfBytes > pdfBytes;
+    if (tooLarge && id === current) throw new Error("Insufficient media budget");
+    if (full.tokens > available || tooLarge) break;
+    pdfBytes -= full.pdfBytes;
     inlineBytes -= full.encodedBytes;
     chosen.set(id, full);
     available -= full.tokens;

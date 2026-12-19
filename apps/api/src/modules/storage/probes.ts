@@ -7,7 +7,8 @@ const probes = schema.agentAttachmentProbes;
 export type Probe = typeof probes.$inferSelect;
 
 export function needsProbe(mimeType: string) {
-  return filePreviewKind(mimeType) === "image";
+  const kind = filePreviewKind(mimeType);
+  return kind === "image" || kind === "pdf";
 }
 
 export async function fileProbes(db: DbSelectable, ids: number[]) {

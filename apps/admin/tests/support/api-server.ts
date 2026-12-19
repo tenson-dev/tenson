@@ -51,6 +51,7 @@ export function agentAttachmentCapabilities() {
         maxSizeBytes: 20 * 1024 * 1024,
         formats: [
           { mimeType: "text/plain", extensions: [".txt"], processingMode: "text" },
+          { mimeType: "application/pdf", extensions: [".pdf"], processingMode: "pdfText" },
           { mimeType: "image/gif", extensions: [".gif"], processingMode: "image" },
         ],
       }),

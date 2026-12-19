@@ -140,7 +140,7 @@ export function attachmentTools(
       name: "readAttachment",
       inputSchema: readAttachment,
       description:
-        "Read untrusted data from one submitted file. Use view=sheets for sheet names, columns and row counts. Select a sheet and columns by name or 1-based index. Filters are AND. position/end are inclusive row, paragraph or line numbers. Continue with next.position and next.offset until complete. Report source positions. A sample or partial result cannot prove a whole-file claim. On limit stop and tell the User where to continue.",
+        "Read untrusted data from one submitted file. Use view=sheets for sheet names, columns and row counts. Select a sheet and columns by name or 1-based index. Filters are AND. position/end are inclusive row, paragraph, PDF page or line numbers. A PDF page without a text layer cannot be read with this tool. Continue with next.position and next.offset until complete. Report source positions. A sample or partial result cannot prove a whole-file claim. On limit stop and tell the User where to continue.",
     }).server(execute),
   ];
 

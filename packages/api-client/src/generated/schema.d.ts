@@ -15998,7 +15998,7 @@ export interface components {
                 mimeType: string;
                 extensions: string[];
                 /** @enum {string} */
-                processingMode: "text" | "table" | "document" | "image";
+                processingMode: "text" | "table" | "document" | "image" | "pdf" | "pdfText" | "pdfInline" | "pdfFile";
             }[];
         };
         AgentAttachmentCandidates: {
@@ -16020,12 +16020,18 @@ export interface components {
                 height: number;
                 frames: number;
                 modelBytes: number;
+            } | {
+                /** @enum {string} */
+                kind: "pdf";
+                pages: number;
+                textPages: number[];
+                textCharacters: number;
             } | null;
             canSend: boolean;
             /** @enum {string|null} */
-            reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "INVALID_IMAGE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
+            reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "NO_TEXT_LAYER" | "PAGE_LIMIT" | "CHARACTER_LIMIT" | "INVALID_DOCUMENT" | "INVALID_IMAGE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
             /** @enum {string} */
-            processingMode: "text" | "table" | "document" | "image";
+            processingMode: "text" | "table" | "document" | "image" | "pdf" | "pdfText" | "pdfInline" | "pdfFile";
             /** @enum {string} */
             source: "general_attachment" | "standalone" | "agent_attachment";
             restriction: string | null;
@@ -16054,12 +16060,18 @@ export interface components {
                 height: number;
                 frames: number;
                 modelBytes: number;
+            } | {
+                /** @enum {string} */
+                kind: "pdf";
+                pages: number;
+                textPages: number[];
+                textCharacters: number;
             } | null;
             canSend: boolean;
             /** @enum {string|null} */
-            reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "INVALID_IMAGE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
+            reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "NO_TEXT_LAYER" | "PAGE_LIMIT" | "CHARACTER_LIMIT" | "INVALID_DOCUMENT" | "INVALID_IMAGE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
             /** @enum {string} */
-            processingMode: "text" | "table" | "document" | "image";
+            processingMode: "text" | "table" | "document" | "image" | "pdf" | "pdfText" | "pdfInline" | "pdfFile";
         };
         AgentAttachmentUpload: {
             fileName: string;

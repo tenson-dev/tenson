@@ -31,6 +31,7 @@ import { hasActiveUserSession } from "../../sessions/store";
 import { agentDraftFilter } from "../../storage/agent-draft";
 import { retireUnusedDerivatives } from "../../storage/derivatives";
 import { fileProbes } from "../../storage/probes";
+import { retireUnusedHandles } from "../../storage/provider-handles";
 import { candidateStatus, attachmentKind } from "./candidates";
 
 const {
@@ -216,6 +217,7 @@ export async function releaseMessageFiles(
   await lockAttachmentFiles(tx, ids);
   await tx.delete(links).where(selected);
   await retireUnusedDerivatives(tx, ids);
+  await retireUnusedHandles(tx, ids);
   await tx
     .update(files)
     .set({ expiresAt: new Date() })

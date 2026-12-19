@@ -121,3 +121,39 @@ it("folds the two earlier image turns in sequence and never loads media omitted 
   await projectDocuments(source, "current", visible, materials, 100000, redact);
   expect(loaded).toEqual([2]);
 });
+
+it("counts native PDFs across turns even when only remote IDs are sent", async () => {
+  const delivered: number[] = [];
+  const files = [18_000_000, 18_000_000, 14_000_000].map((sizeBytes, fileId) => ({
+    ...file(fileId + 1),
+    sizeBytes,
+    kind: "pdf" as const,
+    filename: "report.pdf",
+    mimeType: "application/pdf",
+    text: "Pages",
+    media: {
+      tokens: 100,
+      encodedBytes: 0,
+      async load() {
+        delivered.push(fileId);
+        return {
+          type: "document" as const,
+          source: { type: "file" as const, provider: "openai", value: "file-" + fileId },
+        };
+      },
+    },
+  }));
+  expect(documentTokens(files, redact)).toBeLessThan(Infinity);
+  files[0]!.sizeBytes++;
+  expect(documentTokens(files, redact)).toBe(Infinity);
+  const ids = ["older", "previous", "current"];
+  await projectDocuments(
+    ids.map((id, i) => turn(id, [files[i]!])),
+    "current",
+    new Map(ids.map((id, i) => [id, new Map([[i + 1, files[i]!]])])),
+    new Map(ids.map((id, i) => [id, [files[i]!]])),
+    1_000_000,
+    redact,
+  );
+  expect(delivered).toEqual([1, 2]);
+});

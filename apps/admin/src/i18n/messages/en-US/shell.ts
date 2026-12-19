@@ -75,7 +75,14 @@ export default {
     firstFrame: "The selected model receives only the first frame of the processed image",
     thumbnailStorageLimit: "Not enough storage to create the thumbnail.",
     thumbnailFailed: "Unable to load the thumbnail.",
+    pdfReadability: "Pages with text: {readable} of {total}",
+    pdfMissingPages: "Text extraction skips these pages: {pages}.",
     processingMode: {
+      pdf: "Check PDF pages and text",
+      pdfText: "Read PDF text by page",
+      pdfInline: "The selected model receives the original PDF without redaction",
+      pdfFile:
+        "The original PDF is uploaded to the selected model without redaction for up to 24 hours",
       image: "The selected model receives the processed image",
       text: "Read as text",
       table: "Read as a table",
@@ -83,7 +90,9 @@ export default {
     },
     documentErrors: {
       PROBE_PENDING: "Checking…",
-      PROBE_FAILED: "Image check failed. Try again.",
+      PROBE_FAILED: "Check failed. Try again.",
+      NO_TEXT_LAYER: "This PDF has no extractable text. The current model cannot read the pages.",
+      PAGE_LIMIT: "PDFs cannot exceed 500 pages.",
       INVALID_IMAGE: "The image is damaged or has an invalid format.",
       PIXEL_LIMIT: "Images cannot exceed 40 million pixels.",
       MODEL_UNSUPPORTED: "The current model does not support images.",

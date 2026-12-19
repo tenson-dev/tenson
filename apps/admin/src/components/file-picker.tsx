@@ -50,6 +50,7 @@ import { useAttachmentQueryOptions } from "../lib/attachment-query";
 import { useAdminDateTime } from "../lib/date";
 import { useAdminFormat } from "../lib/format";
 import { defineTableSearch, enumFilter, stringFilter } from "../lib/table-search";
+import { PdfReadability } from "./agent/pdf-readability";
 import { Can } from "./can";
 import { type FileAccess, storedPreview, useFilePreview } from "./file-preview";
 import { ServerDataTable } from "./server-data-table";
@@ -68,7 +69,7 @@ type Candidate = ApiComponents["schemas"]["FileCandidate"] &
   Partial<
     Pick<
       ApiComponents["schemas"]["AgentAttachmentCandidate"],
-      "source" | "canSend" | "restriction" | "reasonCode"
+      "source" | "canSend" | "restriction" | "reasonCode" | "facts" | "processingMode"
     >
   >;
 type Page = Omit<ApiComponents["schemas"]["FileCandidates"], "items"> & { items: Candidate[] };
@@ -97,7 +98,12 @@ interface FilePickerProps<TKey extends QueryKey> {
   checkSelection?: (
     ids: number[],
     signal: AbortSignal,
-  ) => Promise<{ fileId: number; canSend: boolean; restriction: string | null }[]>;
+  ) => Promise<
+    ({ fileId: number; canSend: boolean; restriction: string | null } & Pick<
+      Candidate,
+      "facts" | "processingMode"
+    >)[]
+  >;
 }
 
 export function FilePicker<TKey extends QueryKey>(props: FilePickerProps<TKey>) {
@@ -207,6 +213,9 @@ function CandidateName({ row: { original: file } }: { row: DataTableRow<Candidat
           {extractFileExtension(file.originalName)?.slice(1).toUpperCase()} ·{" "}
           {formatBytes(file.sizeBytes)}
         </span>
+        {file.facts?.kind === "pdf" && (
+          <PdfReadability facts={file.facts} mode={file.processingMode} />
+        )}
         {file.restriction && (
           <output
             className={
@@ -260,6 +269,8 @@ function CandidateTable<TKey extends QueryKey>({
             ? {
                 ...item,
                 canSend: result.canSend,
+                facts: result.facts,
+                processingMode: result.processingMode,
                 restriction: result.restriction,
                 reasonCode: null,
               }

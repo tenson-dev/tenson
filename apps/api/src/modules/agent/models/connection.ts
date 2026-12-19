@@ -5,15 +5,17 @@ import type { FieldCryptoKeyRing, schema } from "@workspace/db";
 import { DomainError } from "../../../lib/errors";
 import { assertSafeNetworkUrl, createSafeNetworkFetch, isHostAllowlisted } from "../../../lib/ssrf";
 import { decryptCredential } from "./credentials";
-import { providers } from "./providers";
+import { DEFAULT_OLLAMA_BASE_URL, providers } from "./providers";
 import type { AgentModelConnectionBody } from "./schema";
 
 export type RemoteConnection = Omit<AgentModelConnectionBody, "name">;
 
+export type ModelAccess = ReturnType<typeof modelAccess>;
+
 export function modelAccess(
   fieldCryptoKeyRing: FieldCryptoKeyRing,
-  allowedHosts: readonly string[],
-  ollamaBaseUrl: string,
+  allowedHosts: readonly string[] = [],
+  ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
 ) {
   const localEndpoint = ollamaBaseUrl + "/v1";
   // 仅内置 Ollama 可以访问部署指定的本机地址，不扩大自定义 API 连接的网络权限。
@@ -42,7 +44,7 @@ export function modelAccess(
     return { provider, baseUrl, accountId, gatewayId, apiKey };
   }
 
-  return { localEndpoint, hostsFor, remote };
+  return { ollamaBaseUrl, localEndpoint, hostsFor, remote };
 }
 
 function hasCustomEndpoint(provider: string) {

@@ -22,6 +22,7 @@ import { and, eq, exists, inArray, isNull, ne, not, notInArray, or, sql } from "
 import { DomainError } from "../../lib/errors";
 import type { DatabaseTransaction } from "../authz/service";
 import { retireUnusedDerivatives } from "../storage/derivatives";
+import { retireUnusedHandles } from "../storage/provider-handles";
 import { chatAttachmentField, hasAttachmentReference, inChat } from "./references";
 
 const { sysFiles, sysAttachments } = schema;
@@ -253,10 +254,9 @@ export async function syncAttachments(
             ),
           ),
         );
-        await retireUnusedDerivatives(
-          tx,
-          expired.map(({ id }) => id),
-        );
+        const expiredIds = expired.map(({ id }) => id);
+        await retireUnusedDerivatives(tx, expiredIds);
+        await retireUnusedHandles(tx, expiredIds);
       }
     }
   }

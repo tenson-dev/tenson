@@ -52,7 +52,11 @@ export {
   type NewExportBizTypeRow,
   type NewExportJobRow,
 } from "./exports";
-export { agentAttachmentProbes, agentAttachmentDerivatives } from "./attachment-media";
+export {
+  agentAttachmentProbes,
+  agentAttachmentDerivatives,
+  agentAttachmentProviderHandles,
+} from "./attachment-media";
 export { agentAttachmentDrafts, sysFiles, type FileRow, type NewFileRow } from "./files";
 export { sysImportJobs, type ImportJobRow, type NewImportJobRow } from "./imports";
 export {

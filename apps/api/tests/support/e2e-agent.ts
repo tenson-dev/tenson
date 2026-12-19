@@ -65,6 +65,27 @@ export function createE2EAgent() {
         throw new Error("The current selection must stay ordered and isolated");
       return { text: "四份原件顺序正确" };
     }
+    if (prompt.startsWith("核对 PDF 第三页") || prompt === "复核 PDF 第一页") {
+      const position = prompt.includes("第三页") ? 3 : 1;
+      const result = messages.slice(start + 1).find((item) => item.role === "tool");
+      if (!result) {
+        const source = messages.findLast(
+          (item) =>
+            item.role === "user" &&
+            typeof item.content === "string" &&
+            item.content.includes('"kind":"pdf"'),
+        );
+        const text = z.string().parse(source?.content);
+        if (!text.includes('"pagesWithoutText":[2]')) throw new Error("Missing scan disclosure");
+        const { fileId } = z
+          .object({ fileId: z.int().positive() })
+          .parse(parse(text.split("\n").find((line) => line.includes('"kind":"pdf"'))));
+        return call("readAttachment", { fileId, position, end: position });
+      }
+      const content = z.string().parse(result.content);
+      if (!content.includes("REPORT-PAGE-" + position)) throw new Error("Missing PDF page");
+      return { text: position === 3 ? "已核对第三页" : "已复核第一页" };
+    }
     if (prompt.startsWith("检查样本外的报价") || prompt.startsWith("再看下一行报价")) {
       const position = prompt.startsWith("检查样本外的报价") ? 113 : 114;
       const result = messages.slice(start + 1).find((item) => item.role === "tool");

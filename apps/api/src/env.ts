@@ -453,10 +453,16 @@ function validateFieldCryptoConfig(
   }
 }
 
+const agentEnvFields = {
+  AI_ENABLED: booleanFalseDefaultSchema,
+  OLLAMA_BASE_URL: httpOriginSchema.default(DEFAULT_OLLAMA_BASE_URL),
+  AI_MODEL_ALLOWED_HOSTS: allowedHostsSchema("AI_MODEL_ALLOWED_HOSTS"),
+};
+
 export const workerEnvSchema = z
   .object({
     ...baseEnvFields,
-    AI_ENABLED: booleanFalseDefaultSchema,
+    ...agentEnvFields,
     ...observabilityEnvFields,
     OTEL_SERVICE_NAME: z.preprocess(
       emptyStringToUndefined,
@@ -550,15 +556,13 @@ export const envSchema = z
     ...storageEnvFields,
     ...scanEnvFields,
     ...mailEnvFields,
-    AI_ENABLED: booleanFalseDefaultSchema,
+    ...agentEnvFields,
     AI_EVAL_SAMPLE_RATE: z.preprocess(
       emptyStringToUndefined,
       z.coerce.number().min(0).max(1).default(0.1),
     ),
     AI_SKILLS_SOURCE: z.enum(["code", "db", "both"]).default("both"),
     AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
-    OLLAMA_BASE_URL: httpOriginSchema.default(DEFAULT_OLLAMA_BASE_URL),
-    AI_MODEL_ALLOWED_HOSTS: allowedHostsSchema("AI_MODEL_ALLOWED_HOSTS"),
     AI_MODEL_IMAGE_URL_HOSTS: allowedHostsSchema("AI_MODEL_IMAGE_URL_HOSTS"),
     OIDC_PROVIDERS: z
       .string()

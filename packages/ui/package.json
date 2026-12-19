@@ -64,7 +64,7 @@
     "cn": "^0.5.2",
     "echarts": "^6.1.0",
     "papaparse": "catalog:",
-    "pdfjs-dist": "^6.5.438",
+    "pdfjs-dist": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-phone-number-input": "^3.4.18",

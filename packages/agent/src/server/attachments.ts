@@ -19,6 +19,15 @@ import type { AgentAuthContext } from "./registry";
 
 export interface AttachmentInputs {
   image?: "data" | "url";
+  pdf?:
+    | { transport: "inline" }
+    | {
+        transport: "file";
+        modelId: string;
+        name: string;
+        connectionId: string;
+        connectionVersion: number;
+      };
 }
 export interface AttachmentContext {
   inputs?: AttachmentInputs;

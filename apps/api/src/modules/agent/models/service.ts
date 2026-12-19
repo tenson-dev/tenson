@@ -6,7 +6,8 @@ import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
 import { DomainError, extractPgConstraintName } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff } from "../../../middlewares/audit";
-import { assertModelConnection, modelAccess, type RemoteConnection } from "./connection";
+import { retireConnectionHandles } from "../../storage/provider-handles";
+import { assertModelConnection, type RemoteConnection } from "./connection";
 import { encryptCredential } from "./credentials";
 import { debugModel } from "./debug";
 import type { DebugBody } from "./debug-schema";
@@ -71,19 +72,19 @@ async function lockConnections(tx: DatabaseTransaction, ids: string[]) {
 
 async function releaseUnusedConnection(tx: DatabaseTransaction, id: string) {
   const references = tx.select({ id: models.id }).from(models).where(eq(models.connectionId, id));
-  await tx.delete(connections).where(and(eq(connections.id, id), notExists(references)));
+  const [retired] = await tx
+    .delete(connections)
+    .where(and(eq(connections.id, id), notExists(references)))
+    .returning({ id: connections.id });
+  if (retired) await retireConnectionHandles(tx, id);
 }
 
-export function createAgentModelService(
-  { db, fieldCryptoKeyRing }: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing">,
-  allowedHosts: readonly string[],
-  ollamaBaseUrl: string,
-) {
-  const { localEndpoint, hostsFor, remote } = modelAccess(
-    fieldCryptoKeyRing,
-    allowedHosts,
-    ollamaBaseUrl,
-  );
+export function createAgentModelService({
+  db,
+  fieldCryptoKeyRing,
+  modelAccess,
+}: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing" | "modelAccess">) {
+  const { localEndpoint, hostsFor, remote } = modelAccess;
   async function validateEndpoint(connection: AgentModelConnectionBody) {
     try {
       await assertModelConnection(connection, hostsFor(connection));
@@ -320,6 +321,7 @@ export function createAgentModelService(
           .where(eq(connections.id, id))
           .returning(publicConnection)
           .catch(connectionWriteError);
+        if (targetChanged || apiKey) await retireConnectionHandles(tx, id);
         return { before, after };
       });
       recordAuditDiff({ before, after, meta: { keyReplaced: !!apiKey } });

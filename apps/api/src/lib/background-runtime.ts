@@ -5,9 +5,11 @@ import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
 import { startAttachmentProbeWorker } from "../modules/agent/attachments/probe-worker";
+import { cleanupProviderFiles } from "../modules/agent/attachments/provider-cleanup";
 import { createAgentAudit } from "../modules/agent/audit";
 import type { AgentConfig } from "../modules/agent/chat";
 import { createEvaluations } from "../modules/agent/evaluation";
+import { modelAccess, type ModelAccess } from "../modules/agent/models/connection";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
@@ -82,6 +84,7 @@ export interface StartedBackgroundWorkers {
 }
 
 export interface BackgroundRuntime {
+  readonly modelAccess: ModelAccess;
   readonly authzService: AuthzService;
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
@@ -105,7 +108,7 @@ export interface BackgroundRuntime {
    * Idempotently drains background resources in canonical order:
    * 1. `exportsModule.close()` — drains in-flight Export Jobs while Redis Pub/Sub is STILL open so
    *    final `export.completed` SSE notifications reach connected replicas
-   * 2. Drain imports, webhooks, image cleanup, File probes and scans, then Agent audit and evaluation workers.
+   * 2. Drain imports, webhooks, image and provider cleanup, File probes and scans, then Agent audit and evaluation workers.
    * 3. Drain Scheduled Jobs before metering and mail so cleanup can credit storage and
    *    failures can enqueue alerts. Close shared queues only after all producers drain.
    * 4. `eventHub.close()` — terminates remaining SSE streams and quits Redis Pub/Sub
@@ -139,6 +142,8 @@ export interface CreateBackgroundRuntimeDeps {
   readonly webhooks?: WebhooksModuleConfig;
   readonly meteringEnabled?: boolean;
   readonly agentEnabled?: boolean;
+  readonly ollamaBaseUrl?: string;
+  readonly modelAllowedHosts?: readonly string[];
   readonly agent?: AgentConfig;
 }
 
@@ -147,6 +152,7 @@ export interface CreateBackgroundRuntimeDeps {
  * standalone Worker (`worker.ts`), and integration test harness (`harness.ts`).
  */
 export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): BackgroundRuntime {
+  const access = modelAccess(deps.fieldCryptoKeyRing, deps.modelAllowedHosts, deps.ollamaBaseUrl);
   const authzService = createAuthzService(deps.db, deps.redis, deps.permissionCodes);
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
   const configValues = createConfigValues(deps.db, deps.redis);
@@ -170,6 +176,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     scanUploads: !!deps.fileScanner,
     enableDemoModules,
   });
+  let stopProviderCleanup: (() => Promise<void>) | undefined;
   let stopImageCleanup: (() => Promise<void>) | undefined;
   let recoveryTimer: NodeJS.Timeout | undefined;
   let recovering: Promise<void> | undefined;
@@ -243,6 +250,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   let closePromise: Promise<void> | null = null;
 
   return {
+    modelAccess: access,
     authzService,
     objectStorage,
     fileStorage,
@@ -288,6 +296,12 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         });
         await scanWorker.waitUntilReady();
       }
+      // Removal outlives both chat availability and the local storage bucket.
+      stopProviderCleanup ??= startReconciliation(
+        5_000,
+        (signal) => cleanupProviderFiles(deps.db, access, signal),
+        () => logger.error({ scope: "agent:provider-cleanup" }, "Could not reconcile remote files"),
+      );
       if (fileStorage.isConfigured) {
         stopImageCleanup ??= startReconciliation(
           60_000,
@@ -362,6 +376,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         closePromise = (async () => {
           clearInterval(recoveryTimer);
           const imageCleanup = stopImageCleanup?.();
+          const providerCleanup = stopProviderCleanup?.();
           if (recovering) await recovering;
           await exportsModule.close().catch((error) => {
             logger.error(
@@ -381,7 +396,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
               "[runtime] error closing WebhooksModule",
             );
           });
-          await imageCleanup;
+          await Promise.all([imageCleanup, providerCleanup]);
           await probeWorker?.close().catch(() => {
             logger.error({ scope: "agent:probe" }, "Could not close attachment inspection Worker");
           });
