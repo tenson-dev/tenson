@@ -22,6 +22,7 @@ import {
   submittedFiles,
   type AttachmentOperations,
 } from "./attachments";
+import { pinnedMessages } from "./compaction";
 import { createStreamDelivery, threadLocks, ThreadBusyError } from "./delivery";
 import { runtimeEvalMiddleware, type EvaluationSink } from "./evaluators/runtime";
 import type { AgentMemory } from "./memory";
@@ -261,8 +262,9 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               const forms = profile.forms ?? [];
               if (submission) {
                 const required = await attachments!.validate({ ...submission, inputs }, lease);
+                const history = await persistence.stores.messages.loadThread(threadId);
                 const available = availableAttachmentTokens(
-                  messages,
+                  [...pinnedMessages(profile, [...history, ...messages])],
                   profile.systemPrompts,
                   runRegistry.tools(auth),
                 );
