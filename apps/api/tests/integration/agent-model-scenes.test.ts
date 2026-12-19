@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import { chat as invoke } from "@workspace/agent/testing";
 import { schema } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
@@ -203,6 +204,8 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
     { text: "I like coffee" },
   ]);
   expect(requests.every((r) => r.effort === undefined)).toBe(true);
+  const pinned = await source.loadRunModels("copilot");
+  const original = scenes.chat.modelId;
   scenes.chat = {
     modelId: await register("gpt-oss:20b", "chat", "ollama"),
     api: "responses",
@@ -219,6 +222,41 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   });
   expect(requests.some((r) => r.model === "chat" || r.model === "vector")).toBe(false);
   expect(reembedded[0]).toBe("I like coffee");
+
+  // Reassignment does not move an existing run. Rotating its connection must
+  // stop further requests before even the old credential reaches the server.
+  const deliver = async () => {
+    const stream = invoke({
+      adapter: pinned.adapter,
+      threadId: "pinned",
+      messages: [{ role: "user", content: "Continue" }],
+    });
+    const events = [];
+    for await (const event of stream) events.push(event.type);
+    return events;
+  };
+  expect(await deliver()).toContain("RUN_FINISHED");
+  expect(requests.filter((row) => row.model === "chat")).toMatchObject([
+    { authorization: "Bearer key-chat" },
+  ]);
+  const [model] = await h.db
+    .select()
+    .from(schema.agentModels)
+    .where(eq(schema.agentModels.id, original));
+  expect(
+    (
+      await admin.json(path + "/connections/" + model!.connectionId, "PUT", {
+        name: "Rotated",
+        provider: "custom",
+        baseUrl: "http://" + host + "/v1",
+        accountId: "",
+        gatewayId: "",
+        apiKey: "rotated-key",
+      })
+    ).status,
+  ).toBe(200);
+  expect(await deliver()).toContain("RUN_ERROR");
+  expect(requests.filter((row) => row.model === "chat")).toHaveLength(1);
 });
 
 it("saves, reassigns and clears attachment transcription atomically with the other Model Assignments", async ({
@@ -301,7 +339,7 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   expect(await snapshot()).toBeUndefined();
   expect((await save(assigned)).status).toBe(200);
   const first = await snapshot();
-  expect(first).toEqual({ modelId: speech, connectionId, name: "speech" });
+  expect(first).toEqual({ modelId: speech, connectionId, connectionVersion: 1, name: "speech" });
   expect(await list()).toMatchObject({ scenes: assigned });
   const rows = () =>
     h.db
@@ -337,8 +375,27 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   expect((await admin.json(path + "/" + speech, "DELETE")).status).toBe(409);
   expect((await save(reassigned)).status).toBe(200);
   expect(await rows()).toMatchObject([{ modelId: replacement }]);
-  expect(await snapshot()).toEqual({ modelId: replacement, connectionId, name: "other" });
+  expect(await snapshot()).toEqual({
+    modelId: replacement,
+    connectionId,
+    connectionVersion: 1,
+    name: "other",
+  });
   expect(first?.modelId).toBe(speech);
+  const editConnection = (apiKey?: string) =>
+    admin.json(`${path}/connections/${connectionId}`, "PUT", {
+      name: "New title",
+      provider: "custom",
+      baseUrl: "http://" + host + "/v1",
+      accountId: "",
+      gatewayId: "",
+      apiKey,
+    });
+  expect((await editConnection()).status).toBe(200);
+  expect((await snapshot())?.connectionVersion).toBe(1);
+  expect((await editConnection("updated-secret")).status).toBe(200);
+  expect((await snapshot())?.connectionVersion).toBe(2);
+  expect(JSON.stringify(await list())).not.toContain("connectionVersion");
   expect((await admin.json(path + "/" + speech, "DELETE")).status).toBe(200);
   expect((await save(unassigned)).status).toBe(200);
   expect(await rows()).toEqual([]);

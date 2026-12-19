@@ -9,7 +9,12 @@ import {
 } from "@workspace/agent/server";
 import { schema } from "@workspace/db";
 import type { Quota, Usage } from "@workspace/metering";
-import { ERROR_CODES, PERMISSIONS, userListNavigation } from "@workspace/shared";
+import {
+  chatRejectionSchema,
+  ERROR_CODES,
+  PERMISSIONS,
+  userListNavigation,
+} from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -27,6 +32,7 @@ import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { applicableQuotas } from "../metering/policies";
+import { createAttachmentOperations } from "./attachments/runtime";
 import { departmentAudit } from "./department-audit";
 import { createMcpServerService } from "./mcp/service";
 import type { AgentModelSource } from "./models/runtime";
@@ -89,6 +95,7 @@ export function mountAgentChat(
   app: ReturnType<typeof createOpenAPIApp>,
   runtime: ApiRuntime,
   config: AgentConfig,
+  authSecret: string,
 ) {
   const countMyConversations = defineAgentTool({
     name: "countMyConversations",
@@ -121,6 +128,7 @@ export function mountAgentChat(
     redis: runtime.redis,
     prefix: REDIS_KEY_PREFIXES.agent,
     storage: runtime.objectStorage,
+    attachments: createAttachmentOperations(runtime, authSecret),
     agentId,
     loadTools: (auth, signal) => mcpService.loadRuntimeToolsForActor(agentId, auth, signal),
     async loadRun() {
@@ -173,10 +181,34 @@ export function mountAgentChat(
     if (retry) c.header("Retry-After", retry);
     if (response.status === 402)
       return jsonHttpError(c, 402, ERROR_CODES.RATE_LIMITED, "errors.quotaExceeded");
+    const details = response.headers.get("Content-Type")?.includes("application/json")
+      ? chatRejectionSchema.safeParse(await response.json())
+      : undefined;
+    if (response.status === 403) {
+      const invalid =
+        details?.data && "invalidAttachments" in details.data
+          ? details.data.invalidAttachments
+          : [];
+      await runtime.agentAudit?.record({
+        userId: snapshot.userId,
+        apiKeyId,
+        sessionId: c.get("auth")?.sessionId,
+        ip: resolveRequestClientIp(c),
+        action: invalid.length ? "agent:attachment:submit" : "agent:chat:access",
+        statusCode: 403,
+        durationMs: 0,
+        payload: {
+          meta: { requestId: c.get("requestId"), fileIds: invalid.map((item) => item.fileId) },
+        },
+      });
+    }
     return jsonHttpError(
       c,
       response.status as ApiErrorStatus,
       mapStatusToErrorCode(response.status),
+      undefined,
+      undefined,
+      details?.data,
     );
   });
   app.route("/", router);

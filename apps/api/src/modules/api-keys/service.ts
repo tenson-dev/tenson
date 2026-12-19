@@ -65,6 +65,22 @@ export async function revokeApiKeysForUsers(tx: DatabaseTransaction, userIds: st
     .where(and(inArray(keys.userId, userIds), isNull(keys.revokedAt)));
 }
 
+export async function activeApiKeyPermissions(tx: DatabaseTransaction, userId: string, id: string) {
+  const [key] = await tx
+    .select({ permissions: keys.permissions })
+    .from(keys)
+    .where(
+      and(
+        eq(keys.userId, userId),
+        eq(keys.id, id),
+        isNull(keys.revokedAt),
+        sql`${keys.expiresAt} > clock_timestamp()`,
+      ),
+    )
+    .for("share");
+  return key?.permissions;
+}
+
 export function createApiKeyService(
   db: Database,
   authSecret: string,

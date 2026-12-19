@@ -27,6 +27,7 @@ export type AgentAdapters = {
   memoryModels: MemoryModels;
   attachmentTranscription?: Pick<typeof models.$inferSelect, "name" | "connectionId"> & {
     modelId: string;
+    connectionVersion: number;
   };
 };
 export interface AgentModelSource {
@@ -34,12 +35,17 @@ export interface AgentModelSource {
   loadEvaluationModel(): Promise<AnyTextAdapter>;
 }
 
-function clientOptions(target: RemoteConnection, allowedHosts: readonly string[]) {
+function clientOptions(
+  target: RemoteConnection,
+  allowedHosts: readonly string[],
+  verifyTarget: () => Promise<void>,
+) {
   const baseURL = connectionBase(target, allowedHosts);
   const send = createSafeNetworkFetch({ allowedHosts });
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     if (!request.url.startsWith(baseURL + "/")) throw new Error("Invalid model destination");
+    await verifyTarget();
     request.headers.delete("authorization");
     modelHeaders(target).forEach((value, key) => request.headers.set(key, value));
     const response = await send(request);
@@ -101,7 +107,25 @@ export function createAgentModelSource(
       const target = remote(connection);
       return {
         model: name,
-        ...clientOptions(target, hostsFor(target)),
+        ...clientOptions(target, hostsFor(target), async () => {
+          // Reassignment affects future runs. A changed or retired destination
+          // must never receive this run's remaining requests or credential.
+          const [active] = await db
+            .select({ id: models.id })
+            .from(models)
+            .innerJoin(connections, eq(models.connectionId, connections.id))
+            .where(
+              and(
+                eq(models.id, assignment.modelId),
+                eq(models.enabled, true),
+                eq(models.name, name),
+                eq(models.type, row.type),
+                eq(connections.id, connection.id),
+                eq(connections.accessVersion, connection.accessVersion),
+              ),
+            );
+          if (!active) throw new Error("The assigned model is no longer available");
+        }),
         api: api!,
         reasoningEffort,
       };
@@ -115,6 +139,7 @@ export function createAgentModelSource(
             modelId: speech.assignment.modelId,
             name: speech.name,
             connectionId: speech.connection.id,
+            connectionVersion: speech.connection.accessVersion,
           }
         : undefined;
     return { selected, attachmentTranscription };

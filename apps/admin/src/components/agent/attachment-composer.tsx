@@ -1,6 +1,7 @@
 import { Cancel01Icon, PaperclipIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS } from "@workspace/shared";
+import type { AttachmentReceipt } from "@workspace/agent/client";
+import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, type MessageAttachment } from "@workspace/shared";
 import { AgentComposer } from "@workspace/ui/blocks/agent-copilot";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Button } from "@workspace/ui/components/button";
@@ -63,7 +64,7 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
 type ComposerProps = ComponentProps<typeof AgentComposer> & {
   agentId: "copilot";
   threadId: string;
-  onSendAttachments?: (text: string, ids: number[]) => Promise<boolean>;
+  onSendAttachments: (text: string, files: MessageAttachment[]) => Promise<AttachmentReceipt>;
 };
 
 export function AgentAttachmentComposer({
@@ -89,6 +90,7 @@ export function AgentAttachmentComposer({
   const preview = useFilePreview(
     drafts.map((draft) => (draft.error ? undefined : localPreview(draft.key, draft.file))),
   );
+  const [submitError, setSubmitError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const hintId = useId();
@@ -105,17 +107,34 @@ export function AgentAttachmentComposer({
     ].join(" · ");
 
   function remove(key?: string) {
+    setSubmitError(undefined);
     queue.remove(key);
     trigger.current?.focus();
   }
 
   async function submit(text: string) {
-    if (!onSendAttachments) return false;
+    setSubmitError(undefined);
     setSubmitting(true);
     try {
-      const accepted = await onSendAttachments(text, queue.ids);
-      if (accepted) queue.remove();
-      return accepted;
+      const result = await onSendAttachments(
+        text,
+        drafts.map(({ file, status }) => ({
+          fileId: status!.fileId,
+          filename: file.name,
+          mimeType: file.type,
+          sizeBytes: file.size,
+          kind: "text",
+        })),
+      );
+      if (result.accepted) queue.remove();
+      else if (result.details && "invalidAttachments" in result.details)
+        queue.invalidate(result.details.invalidAttachments);
+      else if (result.details && result.details.reasonCode === "ATTACHMENT_BUDGET_EXCEEDED")
+        setSubmitError(t("attachmentBudget"));
+      else if (result.status === 402) setSubmitError(t("attachmentQuota"));
+      else if (result.status === 429) setSubmitError(t("attachmentThrottled"));
+      else setSubmitError(t("attachmentSendFailed"));
+      return result.accepted;
     } finally {
       setSubmitting(false);
     }
@@ -125,9 +144,7 @@ export function AgentAttachmentComposer({
     <>
       <AgentComposer
         {...composer}
-        submitDisabled={
-          submitting || (drafts.length > 0 && (!limits || !queue.ready || !onSendAttachments))
-        }
+        submitDisabled={submitting || (drafts.length > 0 && (!limits || !queue.ready))}
         onSend={drafts.length ? submit : composer.onSend}
         onFiles={limits && !busy ? queue.add : undefined}
         actions={
@@ -251,9 +268,9 @@ export function AgentAttachmentComposer({
                 </ScrollArea>
               </div>
             )}
-            {rejection && (
+            {(submitError || rejection) && (
               <p className="w-full px-3 pt-2 text-xs wrap-anywhere text-destructive" role="alert">
-                {rejection}
+                {submitError || rejection}
               </p>
             )}
           </>

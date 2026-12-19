@@ -15,6 +15,7 @@ import type { Redis } from "ioredis";
 import type { StoreOptions } from "./persistence";
 
 export class ThreadBusyError extends Error {}
+export const THREAD_LEASE_SECONDS = 330;
 
 // The producer deadline is shorter than its lease. WATCH is connection-local;
 // sharing a client here could release the next owner's lease after expiry.
@@ -29,7 +30,7 @@ export function threadLocks(
       const token = randomUUID();
       const lock = `${prefix}lock:${key}`;
       const deadline = AbortSignal.timeout(5000);
-      while (!(await redis.set(lock, token, "EX", 330, "NX"))) {
+      while (!(await redis.set(lock, token, "EX", THREAD_LEASE_SECONDS, "NX"))) {
         if (deadline.aborted) throw new ThreadBusyError();
         await wait(50, undefined, { signal });
       }
@@ -57,19 +58,31 @@ type Run = Pick<RunRecord, "runId" | "startedAt">;
 type Owner = StoreOptions["owner"];
 type Respond = (response: Response) => void;
 
+// A User can delete a thread and reuse its run ID before Redis expires either
+// the replay log or the cancellation marker. Local Stop must use the same identity.
+function streamKey(
+  prefix: string,
+  { userId, apiKeyId, agentId }: Owner,
+  { runId, startedAt }: Run,
+) {
+  const hash = createHash("sha256")
+    .update(JSON.stringify([userId, apiKeyId, agentId, runId, startedAt]))
+    .digest("hex");
+  return `${prefix}stream:${hash}`;
+}
+
+// A producer can fail before the SDK has opened its durability log. Make an
+// empty replay finite as well, without adding a second terminal marker.
+export async function finishDelivery(redis: Redis, prefix: string, owner: Owner, run: Run) {
+  const key = streamKey(prefix, owner, run);
+  if ((await redis.lindex(key, -1)) !== "end")
+    await redis.multi().rpush(key, "end").expire(key, 600).exec();
+}
+
 export function createStreamDelivery(redis: Redis, prefix: string) {
   const shutdown = new AbortController();
   const tasks = new Set<Promise<void>>();
   const controllers = new Map<string, AbortController>();
-
-  // A User can delete a thread and reuse its run ID before Redis expires either
-  // the replay log or the cancellation marker. Local Stop must use the same identity.
-  function streamKey({ userId, apiKeyId, agentId }: Owner, { runId, startedAt }: Run) {
-    const hash = createHash("sha256")
-      .update(JSON.stringify([userId, apiKeyId, agentId, runId, startedAt]))
-      .digest("hex");
-    return `${prefix}stream:${hash}`;
-  }
 
   function trackTask() {
     const { promise, resolve } = Promise.withResolvers<void>();
@@ -98,11 +111,9 @@ export function createStreamDelivery(redis: Redis, prefix: string) {
       return reply.promise;
     },
     open(owner: Owner, run: Run, lease: AbortSignal) {
-      const key = streamKey(owner, run);
+      const key = streamKey(prefix, owner, run);
       const controller = new AbortController();
       const abort = () => controller.abort(lease.reason);
-      lease.addEventListener("abort", abort, { once: true });
-      controllers.set(key, controller);
       const timer = setInterval(() => {
         void redis.exists(`${key}:cancel`).then(
           (cancel) => {
@@ -111,6 +122,8 @@ export function createStreamDelivery(redis: Redis, prefix: string) {
           () => controller.abort(),
         );
       }, 250);
+      lease.addEventListener("abort", abort, { once: true });
+      controllers.set(key, controller);
       return {
         controller,
         send(stream: AsyncIterable<StreamChunk>, respond: Respond) {
@@ -139,7 +152,7 @@ export function createStreamDelivery(redis: Redis, prefix: string) {
       const abort = () => controller.abort(stop.reason);
       stop.addEventListener("abort", abort, { once: true });
       const done = trackTask();
-      const log = deliveryLog(redis, streamKey(owner, run), offset, () => {
+      const log = deliveryLog(redis, streamKey(prefix, owner, run), offset, () => {
         stop.removeEventListener("abort", abort);
         done();
       });
@@ -149,9 +162,9 @@ export function createStreamDelivery(redis: Redis, prefix: string) {
       });
     },
     async cancel(owner: Owner, run: Run) {
-      const key = streamKey(owner, run);
+      const key = streamKey(prefix, owner, run);
       controllers.get(key)?.abort(RUN_CANCEL_REASON);
-      await redis.set(`${key}:cancel`, "1", "EX", 330);
+      await redis.set(`${key}:cancel`, "1", "EX", THREAD_LEASE_SECONDS);
     },
     close: async () => {
       shutdown.abort();

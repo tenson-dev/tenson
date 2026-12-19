@@ -75,6 +75,7 @@ interface MiddlewareOptions {
   profile: AgentProfile;
   memory: AgentMemory;
   cache: ChatMiddleware;
+  attachments?: ChatMiddleware;
   evaluation: RuntimeEvaluation;
   inference: ChatMiddleware;
   source?: SkillSource;
@@ -91,6 +92,7 @@ export function composeMiddleware({
   profile,
   memory,
   cache,
+  attachments,
   evaluation,
   inference,
   source,
@@ -169,6 +171,7 @@ export function composeMiddleware({
         },
       ],
     }),
+    ...(attachments ? [attachments] : []),
     cache,
     persistHistory,
     inference,

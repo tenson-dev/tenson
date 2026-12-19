@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
+  agentAttachmentIds,
   AGENT_ATTACHMENT_MAX_FILES,
   AGENT_ATTACHMENT_MIME_EXTENSIONS,
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
@@ -21,9 +22,13 @@ import {
 import type { ApiRuntime } from "../../../lib/runtime";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { uploadLimits } from "../../storage/content";
-import { presignUploadBodySchema, presignUploadResponseSchema } from "../../storage/schema";
+import {
+  fileDownloadUrlResponseSchema,
+  presignUploadBodySchema,
+  presignUploadResponseSchema,
+} from "../../storage/schema";
 import { agentId, chatPolicy, threadParams } from "../route";
-import { attachmentUploadStatus, requireAttachmentThread } from "./service";
+import { attachmentUploadStatus, requireAttachmentThread, signMessageFiles } from "./service";
 
 const tags = ["Agents"];
 const errors = errorResponses(400, 401, 403, 404, 409, 429, 503);
@@ -98,7 +103,51 @@ const status = createRoute({
   responses: { 200: jsonResponse("Attachment availability", statusSchema), ...errors },
 });
 
-export const agentAttachmentRouteContracts = [capabilities, presign, confirm, status];
+const messageTarget = z.object({ messageId: z.uuidv4() });
+const previews = createRoute({
+  method: "post",
+  path: "/api/agents/{agentId}/threads/{threadId}/attachments/previews",
+  tags,
+  summary: "Request short-lived previews for the ordered files of one message",
+  request: {
+    params: threadParams,
+    body: requiredJsonBody(messageTarget.extend({ attachmentIds: agentAttachmentIds }).strict()),
+  },
+  responses: {
+    200: jsonResponse(
+      "Message file previews",
+      z
+        .array(
+          z.object({
+            fileId: z.int().positive(),
+            previewUrl: z.url(),
+            expiresAt: z.iso.datetime(),
+          }),
+        )
+        .openapi("AgentAttachmentPreviews"),
+    ),
+    ...errors,
+  },
+});
+const download = createRoute({
+  method: "get",
+  path: "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/download-url",
+  tags,
+  summary: "Download an original file through its message reference",
+  request: { params: attachmentParams, query: messageTarget },
+  responses: {
+    200: jsonResponse("Short-lived original file URL", fileDownloadUrlResponseSchema),
+    ...errors,
+  },
+});
+export const agentAttachmentRouteContracts = [
+  capabilities,
+  presign,
+  confirm,
+  status,
+  previews,
+  download,
+];
 
 export function createAgentAttachmentRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
@@ -188,6 +237,46 @@ export function createAgentAttachmentRoute(runtime: ApiRuntime) {
         attachmentUploadStatus(await storage.getUploadStatus(fileId, actor, draft)),
         200,
       );
+    },
+  );
+  const readPolicy = {
+    ...chatPolicy,
+    permission: [PERMISSIONS.AGENT_CHAT, PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
+  };
+  router.openapi(
+    {
+      ...previews,
+      middleware: runtime.protect({
+        ...readPolicy,
+        audit: { action: "agent:attachment:preview", omitRequestBody: true },
+      }),
+    },
+    async (c) => {
+      const { actor, draft } = await access(c, c.req.valid("param").threadId);
+      const signed = await signMessageFiles(runtime, actor, draft, c.req.valid("json"));
+      return c.json(
+        signed.map(({ fileId, downloadUrl, expiresAt }) => ({
+          fileId,
+          previewUrl: downloadUrl,
+          expiresAt,
+        })),
+        200,
+      );
+    },
+  );
+  router.openapi(
+    {
+      ...download,
+      middleware: runtime.protect({ ...readPolicy, audit: "agent:attachment:download" }),
+    },
+    async (c) => {
+      const { fileId, threadId } = c.req.valid("param");
+      const { actor, draft } = await access(c, threadId);
+      const [signed] = await signMessageFiles(runtime, actor, draft, {
+        messageId: c.req.valid("query").messageId,
+        attachmentIds: [fileId],
+      });
+      return c.json(signed!, 200);
     },
   );
   return router;

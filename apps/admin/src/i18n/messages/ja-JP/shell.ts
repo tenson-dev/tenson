@@ -61,6 +61,13 @@ export default {
   commandActions: "クイック操作",
   copilot: {
     uploadFiles: "ローカルファイルをアップロード",
+    sentAttachments: "送信済みの添付ファイル",
+    sentAttachmentUnavailable: "添付ファイルを利用できません",
+    attachmentBudget:
+      "添付ファイルの文字数が上限を超えています。内容を減らして再試行してください。",
+    attachmentQuota: "AI の利用上限に達しました。管理者にお問い合わせください。",
+    attachmentThrottled: "送信が多すぎます。しばらくしてから再試行してください。",
+    attachmentSendFailed: "添付ファイルの送信を確認できませんでした。再試行してください。",
     attachmentReady: "送信可能 · {mode}",
     processingMode: { text: "テキストとして処理" },
     clearAttachments: "添付ファイルをクリア",

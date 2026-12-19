@@ -58,6 +58,12 @@ export default {
   commandActions: "快捷操作",
   copilot: {
     uploadFiles: "上传本地文件",
+    sentAttachments: "已发送的附件",
+    sentAttachmentUnavailable: "附件已不可用",
+    attachmentBudget: "附件文字总量超出本次可读范围，请减少内容后重试。",
+    attachmentQuota: "AI 用量已达上限，请联系管理员。",
+    attachmentThrottled: "发送过于频繁，请稍后重试。",
+    attachmentSendFailed: "附件未能确认发送，请重试。",
     attachmentReady: "可发送 · {mode}",
     processingMode: { text: "按文本处理" },
     clearAttachments: "清空附件",

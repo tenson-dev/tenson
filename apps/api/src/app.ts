@@ -233,7 +233,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   });
 
   app.route("/", createQueueBoardRoute(runtime));
-  const agent = agentConfig && mountAgentChat(app, runtime, agentConfig);
+  const agent = agentConfig && mountAgentChat(app, runtime, agentConfig, deps.authSecret);
 
   const scrape = metrics?.scrape;
   if (scrape) {

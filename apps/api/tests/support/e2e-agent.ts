@@ -23,6 +23,16 @@ export function createE2EAgent() {
     const messages = request.messages;
     const start = messages.findLastIndex((m) => m.role === "user");
     const prompt = z.string().parse(messages[start]?.content);
+    if (prompt.startsWith("核对附件批次")) {
+      if (!prompt.includes("BATCH-ASH") || !prompt.includes("BATCH-ELM"))
+        throw new Error("Both originals are required");
+      return { text: "已核对两个批次" };
+    }
+    if (prompt === "再确认上一条记录") {
+      if (!JSON.stringify(messages).includes("BATCH-ELM"))
+        throw new Error("Previous material is missing");
+      return { text: "已再次核对" };
+    }
     const department = /导出 Excel，部门编号 (\d+)$/.exec(prompt);
     if (department) {
       const filters = { deptId: Number(department[1]) };

@@ -41,7 +41,6 @@ import {
   AgentConversationView,
   type AgentThread,
   COPILOT_AGENT_ID,
-  useAgentConversation,
   useAgentThreadsQuery,
 } from "./chat-core";
 
@@ -235,7 +234,7 @@ function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
     ? activeThread.title || copilotT("untitled")
     : copilotT("newChat");
 
-  const { chat, streaming, busy } = useAgentConversation({ threadId: activeThreadId });
+  const [busy, setBusy] = useState(false);
 
   const startNewThread = () => {
     const next = crypto.randomUUID();
@@ -414,9 +413,8 @@ function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
         </div>
 
         <AgentConversationView
-          chat={chat}
+          onBusyChange={setBusy}
           layout="workspace"
-          streaming={streaming}
           threadId={activeThreadId}
         />
       </section>

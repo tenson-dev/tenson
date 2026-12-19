@@ -1,3 +1,4 @@
+import { recoverExpiredRuns } from "@workspace/agent/server";
 import type { Database, FieldCryptoKeyRing } from "@workspace/db";
 import type { PermissionCode } from "@workspace/shared";
 import type { Redis } from "ioredis";
@@ -50,6 +51,7 @@ import {
 } from "./mail";
 import { createMailQueue } from "./mail-queue";
 import { logger } from "./observability";
+import { REDIS_KEY_PREFIXES } from "./redis-namespaces";
 
 export interface StartBackgroundWorkersOptions {
   readonly logPrefix?: string;
@@ -165,6 +167,21 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     scanUploads: !!deps.fileScanner,
     enableDemoModules,
   });
+  let recoveryTimer: NodeJS.Timeout | undefined;
+  let recovering: Promise<void> | undefined;
+  function sweepExpiredRuns() {
+    recovering ??= recoverExpiredRuns({
+      db: deps.db,
+      redis: deps.redis,
+      prefix: REDIS_KEY_PREFIXES.agent,
+    })
+      .catch((err) =>
+        logger.error({ scope: "agent:runs", err }, "Could not recover expired Agent Runs"),
+      )
+      .finally(() => {
+        recovering = undefined;
+      });
+  }
   let scanWorker: ReturnType<typeof startFileScanWorker> | undefined;
   const eventHub = createRealtimeEventHub({
     redis: deps.redis,
@@ -309,11 +326,18 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         );
       }
 
+      // A previous deployment may have crashed before AI was switched off.
+      if (!recoveryTimer) {
+        sweepExpiredRuns();
+        recoveryTimer = setInterval(sweepExpiredRuns, 60_000).unref();
+      }
       return { scheduledJobsWorker, exportJobsWorker, importJobsWorker, webhooksWorker };
     },
     close(): Promise<void> {
       if (!closePromise) {
         closePromise = (async () => {
+          clearInterval(recoveryTimer);
+          if (recovering) await recovering;
           await exportsModule.close().catch((error) => {
             logger.error(
               { scope: "[runtime]", err: error },
