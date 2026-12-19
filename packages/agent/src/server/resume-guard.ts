@@ -212,6 +212,7 @@ export async function guardResume({
   const decidedAt = new Date();
   return {
     consume,
+    decidedAt,
     outcomes: claims.flatMap(({ interruptId, decision, editedArgs }) =>
       decision === "approved" || decision === "rejected"
         ? [

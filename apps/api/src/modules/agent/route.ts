@@ -25,6 +25,7 @@ import {
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
+import { releaseMessageFiles } from "./attachments/references";
 
 export function reportAgentStoreError(err: unknown) {
   logger.warn({ scope: "agent:store", err }, "Agent cleanup or log polling failed");
@@ -184,6 +185,7 @@ export function createAgentRoute(runtime: ApiRuntime) {
         prefix,
         owner: owner(c),
         storage: runtime.objectStorage,
+        attachments: { release: releaseMessageFiles },
         onError: reportAgentStoreError,
       });
       try {

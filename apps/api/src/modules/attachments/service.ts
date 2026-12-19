@@ -25,6 +25,43 @@ import { hasAttachmentReference } from "./references";
 
 const { sysFiles, sysAttachments } = schema;
 
+export function lockAttachmentFiles(tx: DatabaseTransaction, ids: number[], skipLocked = false) {
+  return tx
+    .select({ id: sysFiles.id })
+    .from(sysFiles)
+    .where(inArray(sysFiles.id, ids))
+    .orderBy(sysFiles.id)
+    .for("no key update", skipLocked ? { skipLocked: true } : {});
+}
+
+export async function writeAttachmentReferences(
+  tx: DatabaseTransaction,
+  links: (typeof sysAttachments.$inferInsert)[],
+  temporary: ReadonlySet<number>,
+) {
+  if (temporary.size) {
+    await tx
+      .update(sysFiles)
+      .set({ expiresAt: null })
+      .where(inArray(sysFiles.id, [...temporary]));
+  }
+  if (links.length) {
+    // Reordering keeps the original link's actor and creation time.
+    await tx
+      .insert(sysAttachments)
+      .values(links)
+      .onConflictDoUpdate({
+        target: [
+          sysAttachments.entityType,
+          sysAttachments.entityId,
+          sysAttachments.field,
+          sysAttachments.fileId,
+        ],
+        set: { sortOrder: sql`excluded.sort_order` },
+      });
+  }
+}
+
 interface AttachmentEntity {
   readonly entityType: string;
   readonly fields: Readonly<Record<string, AttachmentFieldRule>>;
@@ -70,12 +107,7 @@ export async function syncAttachments(
 
   // Save in ID order, excluding other saves, deletion and cleanup. NO KEY UPDATE
   // also lets standalone downloads hold KEY SHARE without rejecting a valid save.
-  const locked = await tx
-    .select({ id: sysFiles.id })
-    .from(sysFiles)
-    .where(inArray(sysFiles.id, ids))
-    .orderBy(sysFiles.id)
-    .for("no key update", { skipLocked: true });
+  const locked = await lockAttachmentFiles(tx, ids, true);
   if (locked.length !== ids.length) throw DomainError.badRequest("errors.attachmentUnavailable");
 
   // Read references in a fresh statement after locking every file. A standalone
@@ -158,27 +190,7 @@ export async function syncAttachments(
       };
     }),
   );
-  if (temporary.size) {
-    await tx
-      .update(sysFiles)
-      .set({ expiresAt: null })
-      .where(inArray(sysFiles.id, [...temporary]));
-  }
-  if (links.length) {
-    // Reordering keeps the original link's actor and creation time.
-    await tx
-      .insert(sysAttachments)
-      .values(links)
-      .onConflictDoUpdate({
-        target: [
-          sysAttachments.entityType,
-          sysAttachments.entityId,
-          sysAttachments.field,
-          sysAttachments.fileId,
-        ],
-        set: { sortOrder: sql`excluded.sort_order` },
-      });
-  }
+  await writeAttachmentReferences(tx, links, temporary);
   if (previous.length) {
     const removed = await tx
       .delete(sysAttachments)

@@ -16,7 +16,16 @@ import {
 } from "@workspace/ui/blocks/agent-stream-parts";
 import { Badge } from "@workspace/ui/components/badge";
 import { cn } from "@workspace/ui/lib/utils";
-import { createContext, Suspense, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  Suspense,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "use-intl";
 
 import { copilotClient } from "../../lib/agent-client";
@@ -27,12 +36,14 @@ import { AgentAttachmentComposer } from "./attachment-composer";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
+import { MessageAttachments } from "./message-attachments";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
 export type AgentThread = ApiComponents["schemas"]["AgentThread"];
 
 export const COPILOT_AGENT_ID = "copilot" as const;
 
+const ConversationThreadContext = createContext("");
 const CopilotStreamingContext = createContext(false);
 const ConversationLayoutContext = createContext<"drawer" | "workspace">("drawer");
 const preview = userListNavigation.inputSchema.partial();
@@ -89,7 +100,7 @@ function bindChat(router: RegisteredRouter) {
   };
   const staticInterruptTools = { updateUserStatus: UserStatusApproval };
 
-  return createChatHook({
+  const binding = createChatHook({
     options,
     components: {
       layout: ({ Messages, Interrupts }) => (
@@ -101,6 +112,7 @@ function bindChat(router: RegisteredRouter) {
       message: function Message({ message, Parts }) {
         const t = useTranslations("shell.copilot");
         const layout = useContext(ConversationLayoutContext);
+        const threadId = useContext(ConversationThreadContext);
         const user = message.role === "user";
         if (!user) {
           const toolResults = new Map(
@@ -154,6 +166,13 @@ function bindChat(router: RegisteredRouter) {
               ) : undefined
             }
           >
+            {user && message.metadata?.attachments != null && (
+              <MessageAttachments
+                threadId={threadId}
+                messageId={message.id}
+                attachments={message.metadata.attachments}
+              />
+            )}
             <Parts />
           </AgentMessage>
         );
@@ -184,9 +203,8 @@ function bindChat(router: RegisteredRouter) {
       },
     }),
   });
+  return { ...binding, submitAttachments: options.submitAttachments };
 }
-
-export type BoundAppChat = ReturnType<ReturnType<typeof bindChat>["useAppChat"]>;
 
 export function useAgentThreadsQuery(options?: { enabled?: boolean }) {
   return $api.useQuery(
@@ -200,10 +218,10 @@ export function useAgentThreadsQuery(options?: { enabled?: boolean }) {
   );
 }
 
-export function useAgentConversation({ threadId }: { threadId: string }) {
+function useAgentConversation({ threadId }: { threadId: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [{ useAppChat }] = useState(() => bindChat(router));
+  const [{ useAppChat, submitAttachments }] = useState(() => bindChat(router));
   const chat = useAppChat({ threadId });
   const streaming = chat.isLoading || chat.sessionGenerating;
   const busy = streaming || chat.isHydrating;
@@ -216,22 +234,41 @@ export function useAgentConversation({ threadId }: { threadId: string }) {
     wasStreamingRef.current = streaming;
   }, [queryClient, streaming]);
 
-  return { chat, streaming, busy };
+  return { chat, streaming, busy, submitAttachments };
 }
 
-export function AgentConversationView({
-  threadId,
-  chat,
-  streaming,
-  layout = "drawer",
-  className,
-}: {
+interface ConversationProps {
   threadId: string;
-  chat: BoundAppChat;
-  streaming: boolean;
   layout?: "drawer" | "workspace";
   className?: string;
-}) {
+  onBusyChange: (busy: boolean) => void;
+}
+
+export function AgentConversationView(props: ConversationProps) {
+  const [revision, recover] = useReducer((count: number) => count + 1, 0);
+  // Mount a fresh client only when a lost POST was already committed.
+  // The SDK then hydrates the authoritative snapshot and rejoins the active run.
+  return (
+    <AgentConversationSession
+      key={JSON.stringify([props.threadId, revision])}
+      {...props}
+      recover={recover}
+    />
+  );
+}
+
+function AgentConversationSession({
+  threadId,
+  onBusyChange,
+  recover,
+  layout = "drawer",
+  className,
+}: ConversationProps & { recover: () => void }) {
+  const { chat, streaming, busy, submitAttachments } = useAgentConversation({ threadId });
+  const pending = useRef<{ key: string; id: string } | null>(null);
+  useLayoutEffect(() => {
+    onBusyChange(busy);
+  }, [busy, onBusyChange]);
   const t = useTranslations("shell.copilot");
   const isWorkspace = layout === "workspace";
   const userId = useAuthz()?.userId;
@@ -266,7 +303,9 @@ export function AgentConversationView({
         <ConversationLayoutContext value={layout}>
           <CopilotStreamingContext value={streaming}>
             <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
-              <chat.AppChat />
+              <ConversationThreadContext value={threadId}>
+                <chat.AppChat />
+              </ConversationThreadContext>
             </FeedbackThread>
           </CopilotStreamingContext>
         </ConversationLayoutContext>
@@ -287,6 +326,26 @@ export function AgentConversationView({
         streaming={streaming}
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
         onSend={(text) => void chat.sendMessage(text)}
+        onSendAttachments={async (content, files) => {
+          const attachmentIds = files.map(({ fileId }) => fileId);
+          const key = JSON.stringify([content, attachmentIds]);
+          const id = pending.current?.key === key ? pending.current.id : crypto.randomUUID();
+          pending.current = { key, id };
+          const receipt = await submitAttachments(threadId, id, () =>
+            chat.sendMessage(
+              { id, content, metadata: { attachments: files } },
+              { body: { attachmentIds } },
+            ),
+          );
+          if (receipt.accepted) {
+            pending.current = null;
+            if (receipt.reconstruct) recover();
+          } else {
+            // A pre-commit refusal must remove only the SDK's optimistic message.
+            chat.setMessages(chat.messages);
+          }
+          return receipt;
+        }}
         onStop={chat.stop}
       />
       {import.meta.env.DEV &&

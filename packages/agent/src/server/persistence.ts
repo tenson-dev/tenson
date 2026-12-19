@@ -14,12 +14,13 @@ import {
   type InterruptRecord,
   type InterruptCommitEntry,
 } from "@tanstack/ai-persistence";
-import { type Database, schema } from "@workspace/db";
+import { type Database, type DatabaseTransaction, type DbClient, schema } from "@workspace/db";
 import type { agentFeedbackSchema } from "@workspace/shared";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import type { z } from "zod";
 
+import { ChatRejected, type AttachmentOperations } from "./attachments";
 import { blobStore, generationStores, sessionIndex } from "./auxiliary";
 import { metadataStore } from "./checkpoints";
 import { createLogStore } from "./log";
@@ -40,6 +41,7 @@ export interface StoreOptions {
   redis: Redis;
   prefix: string;
   storage: BlobStorage;
+  attachments?: Pick<AttachmentOperations, "release">;
   owner: Pick<typeof threads.$inferInsert, "userId" | "deptId" | "agentId" | "apiKeyId">;
   traceId?: string;
   onError?: (cause: unknown) => void;
@@ -126,9 +128,9 @@ export function createChatPersistence(options: StoreOptions) {
     // Hydration before a first message must not allocate a thread.
     return row === undefined || row.allowed === true;
   }
-  async function ensure(threadId: string, initialTitle?: string) {
+  async function ensure(threadId: string, initialTitle?: string, source: DbClient = db) {
     const title = initialTitle?.trim() || "";
-    const [row] = await db
+    const [row] = await source
       .insert(threads)
       .values({ ...owner, id: threadId, ...(title ? { title } : {}) })
       .onConflictDoUpdate({
@@ -149,8 +151,56 @@ export function createChatPersistence(options: StoreOptions) {
       .select({ value: snapshots.value, blobs: snapshots.blobs })
       .from(snapshots)
       .innerJoin(threads, eq(threads.id, snapshots.threadId))
-      .where(owned(id));
+      .where(and(owned(id), eq(snapshots.namespace, "transcript")));
     return row;
+  }
+  async function checkSubmission(threadId: string, messageId: string, fingerprint?: string) {
+    const { agentRuns: runs } = schema;
+    // Read the receipt and the transcript in the same MVCC snapshot. A replay
+    // can race a committed reservation while its producer still holds the lock.
+    const [row] = await db
+      .select({
+        allowed: sql<boolean>`${threadOwner(owner)}`,
+        reused: sql<boolean>`EXISTS (SELECT 1 FROM jsonb_array_elements(${snapshots.value}) AS m WHERE m->>'id' = ${messageId})`,
+        lastUser: sql<
+          string | null
+        >`(SELECT m->>'id' FROM jsonb_array_elements(${snapshots.value}) WITH ORDINALITY AS msgs(m,n) WHERE m->>'role' = 'user' ORDER BY n DESC LIMIT 1)`,
+        runId: runs.runId,
+        fingerprint: runs.requestFingerprint,
+      })
+      .from(threads)
+      .leftJoin(
+        snapshots,
+        and(eq(snapshots.threadId, threads.id), eq(snapshots.namespace, "transcript")),
+      )
+      .leftJoin(runs, and(eq(runs.threadId, threads.id), eq(runs.submittedMessageId, messageId)))
+      .where(eq(threads.id, threadId));
+    if (!row) return false;
+    if (!row.allowed) throw new ThreadAccessError();
+    if (row.runId && row.lastUser === messageId && fingerprint && row.fingerprint === fingerprint)
+      throw new ChatRejected(409, {
+        reasonCode: "MESSAGE_ALREADY_COMMITTED",
+        messageId,
+        runId: row.runId,
+      });
+    if (row.reused || row.runId) throw new ChatRejected(409, { reasonCode: "MESSAGE_ID_CONFLICT" });
+    return true;
+  }
+  async function appendSubmission(
+    tx: DatabaseTransaction,
+    threadId: string,
+    message: ModelMessage,
+  ) {
+    // Existing tool blobs are indexed by array position. Appending to JSON in
+    // the database preserves them without any object-store I/O in the transaction.
+    const revision = randomUUID();
+    await tx
+      .insert(snapshots)
+      .values({ threadId, namespace: "transcript", key: threadId, revision, value: [message] })
+      .onConflictDoUpdate({
+        target: [snapshots.namespace, snapshots.key],
+        set: { revision, value: sql`${snapshots.value} || excluded.value` },
+      });
   }
   // Cleanup must not change the outcome of either a committed write or a rollback.
   async function removeBlob(key: string) {
@@ -226,10 +276,27 @@ export function createChatPersistence(options: StoreOptions) {
             };
           }
           const set = { value, blobs, revision: randomUUID() };
-          await db
-            .insert(snapshots)
-            .values({ namespace: "transcript", threadId: id, key: id, ...set })
-            .onConflictDoUpdate({ target: [snapshots.namespace, snapshots.key], set });
+          const save = (source: DbClient) =>
+            source
+              .insert(snapshots)
+              .values({ namespace: "transcript", threadId: id, key: id, ...set })
+              .onConflictDoUpdate({ target: [snapshots.namespace, snapshots.key], set });
+          const retained = new Set(value.map((message) => message.id));
+          const removed = (old?.value as ModelMessage[] | undefined)?.flatMap((message) =>
+            message.role === "user" &&
+            message.metadata?.attachments &&
+            message.id &&
+            !retained.has(message.id)
+              ? [message.id]
+              : [],
+          );
+          const attachments = options.attachments;
+          if (removed?.length && attachments) {
+            await db.transaction(async (tx) => {
+              await attachments.release(tx, id, removed);
+              await save(tx);
+            });
+          } else await save(db);
         } catch (error) {
           await removeBlobs(blobs);
           throw error;
@@ -301,9 +368,20 @@ export function createChatPersistence(options: StoreOptions) {
     persistence,
     authorize,
     ensure,
+    checkSubmission,
+    appendSubmission,
     async deleteThread(id: string) {
       const old = await snapshot(id);
-      const rows = await db.delete(threads).where(owned(id)).returning({ id: threads.id });
+      const rows = await db.transaction(async (tx) => {
+        const [thread] = await tx
+          .select({ id: threads.id })
+          .from(threads)
+          .where(owned(id))
+          .for("update");
+        if (!thread) return [];
+        await options.attachments?.release(tx, id);
+        return tx.delete(threads).where(owned(id)).returning({ id: threads.id });
+      });
       if (rows.length && old) await removeBlobs(old.blobs);
       return rows.length > 0;
     },

@@ -1,12 +1,18 @@
-import { threadOwner } from "@workspace/agent/server";
+import { threadOwner, type AttachmentSelection } from "@workspace/agent/server";
 import { type DbSelectable, schema } from "@workspace/db";
-import { type AuthzSnapshot, FILE_STATUSES } from "@workspace/shared";
+import {
+  type AuthzSnapshot,
+  FILE_STATUSES,
+  DEFAULT_PRESIGNED_URL_TTL_SECONDS,
+} from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
+import type { ApiRuntime } from "../../../lib/runtime";
 import type { FileItemDto } from "../../storage";
 import type { AgentDraftScope } from "../../storage/agent-draft";
+import { visibleMessageFiles } from "./references";
 
 const newThreadId = z.uuidv4();
 
@@ -37,4 +43,34 @@ export function attachmentUploadStatus(file: FileItemDto) {
     reasonCode: file.status === FILE_STATUSES.PENDING_SCAN ? "SCAN_PENDING" : null,
     processingMode: "text",
   } as const;
+}
+
+export async function signMessageFiles(
+  runtime: ApiRuntime,
+  actor: AuthzSnapshot,
+  scope: AgentDraftScope,
+  selection: AttachmentSelection,
+) {
+  const visible = await runtime.db.transaction((tx) =>
+    visibleMessageFiles(tx, actor, { ...scope, apiKeyId: scope.apiKeyId ?? undefined }, [
+      selection,
+    ]),
+  );
+  const rows = visible.get(selection.messageId);
+  if (rows?.size !== selection.attachmentIds.length)
+    throw DomainError.forbidden("errors.attachmentUnavailable");
+  const expiresInSeconds = DEFAULT_PRESIGNED_URL_TTL_SECONDS;
+  const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
+  return Promise.all(
+    selection.attachmentIds.map(async (fileId) => {
+      const { originalName: fileName, objectKey: key, mimeType, sizeBytes } = rows.get(fileId)!;
+      const downloadUrl = await runtime.objectStorage.createPresignedDownloadUrl({
+        key,
+        fileName,
+        contentType: mimeType,
+        expiresInSeconds,
+      });
+      return { fileId, fileName, mimeType, sizeBytes, downloadUrl, expiresInSeconds, expiresAt };
+    }),
+  );
 }

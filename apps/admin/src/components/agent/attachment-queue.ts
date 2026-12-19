@@ -1,5 +1,5 @@
 import type { ApiComponents } from "@workspace/api-client";
-import { validateUploadFileMeta } from "@workspace/shared";
+import { type InvalidAttachment, validateUploadFileMeta } from "@workspace/shared";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -174,6 +174,23 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
     setDrafts((items) => (key ? items.filter((item) => item.key !== key) : []));
   }
 
+  function invalidate(invalid: InvalidAttachment[]) {
+    const reasons = new Map(invalid.map(({ fileId, code }) => [fileId, code]));
+    setDrafts((items) =>
+      items.map((item) => {
+        const code = item.status && reasons.get(item.status.fileId);
+        if (!code) return item;
+        const error =
+          code === "SCAN_PENDING"
+            ? t("transfer.scanning")
+            : code === "UNSUPPORTED_FORMAT"
+              ? t("transfer.unsupportedFormat")
+              : t("shell.copilot.attachmentUnavailable");
+        return { ...item, status: undefined, error, retryable: code === "SCAN_PENDING" };
+      }),
+    );
+  }
+
   function retry(draft: AgentDraft) {
     const next: AgentDraft = {
       key: draft.key,
@@ -193,6 +210,7 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
     reject,
     remove,
     retry,
+    invalidate,
     ids,
     ready: ids.length === drafts.length,
   };

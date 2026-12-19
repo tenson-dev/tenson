@@ -44,3 +44,11 @@ export {
 export { threadLocks, ThreadBusyError } from "./delivery";
 export { meteringMiddleware, redactChatText, type AgentMeter } from "./middleware";
 export { createMemoryModels, type MemoryModels } from "./memory/models";
+
+export { recoverExpiredRuns } from "./runs";
+export {
+  ChatRejected,
+  type AttachmentOperations,
+  type AttachmentContext,
+  type AttachmentSelection,
+} from "./attachments";

@@ -312,6 +312,9 @@ export function createAgentModelService(
             baseUrl,
             accountId,
             gatewayId,
+            // A display-name edit must not invalidate a run pinned to this connection.
+            accessVersion:
+              targetChanged || apiKey ? sql`${connections.accessVersion} + 1` : undefined,
             apiKeyEncrypted: apiKey ? encryptCredential(apiKey, id, fieldCryptoKeyRing) : undefined,
           })
           .where(eq(connections.id, id))

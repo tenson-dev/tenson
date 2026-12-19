@@ -59,6 +59,12 @@ export default {
   commandActions: "Quick actions",
   copilot: {
     uploadFiles: "Upload local files",
+    sentAttachments: "Sent attachments",
+    sentAttachmentUnavailable: "Attachment unavailable",
+    attachmentBudget: "The attachments contain too much text. Reduce the content and try again.",
+    attachmentQuota: "AI quota reached. Contact your administrator.",
+    attachmentThrottled: "Too many requests. Try again later.",
+    attachmentSendFailed: "Attachment submission could not be confirmed. Try again.",
     attachmentReady: "Ready to send · {mode}",
     processingMode: { text: "Read as text" },
     clearAttachments: "Clear attachments",

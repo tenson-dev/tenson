@@ -12,6 +12,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
@@ -25,6 +26,7 @@ export const agentModelConnections = pgTable("agent_model_connections", {
   accountId: text("account_id").notNull(),
   gatewayId: text("gateway_id").notNull(),
   apiKeyEncrypted: text("api_key_encrypted"),
+  accessVersion: integer("access_version").notNull().default(1),
 });
 
 export const agentModelTypes = ["chat", "embedding", "rerank", "vision", "asr"] as const;
@@ -133,6 +135,8 @@ export const agentRuns = pgTable(
     runId: text("run_id").primaryKey(),
     threadId: threadReference().notNull(),
     parentRunId: text("parent_run_id"),
+    submittedMessageId: text("submitted_message_id"),
+    requestFingerprint: text("request_fingerprint"),
     status: text("status").notNull(),
     traceId: text("trace_id"),
     startedAt: bigint("started_at", { mode: "number" }).notNull(),
@@ -142,6 +146,16 @@ export const agentRuns = pgTable(
   (t) => [
     index("agent_runs_thread_idx").on(t.threadId, t.startedAt),
     index("agent_runs_parent_idx").on(t.parentRunId),
+    uniqueIndex("agent_runs_submission_idx")
+      .on(t.threadId, t.submittedMessageId)
+      .where(sql`${t.submittedMessageId} IS NOT NULL`),
+    index("agent_runs_running_idx")
+      .on(t.startedAt)
+      .where(sql`${t.status} = 'running'`),
+    check(
+      "agent_runs_submission_pair",
+      sql`(${t.submittedMessageId} IS NULL) = (${t.requestFingerprint} IS NULL)`,
+    ),
   ],
 );
 

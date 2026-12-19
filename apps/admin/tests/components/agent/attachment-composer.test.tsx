@@ -2,7 +2,12 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, PERMISSIONS } from "@workspace/shared";
+import type { AttachmentReceipt } from "@workspace/agent/client";
+import {
+  AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
+  PERMISSIONS,
+  type MessageAttachment,
+} from "@workspace/shared";
 import { act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -36,7 +41,11 @@ afterEach(() => {
 });
 
 function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD_PERMISSIONS]) {
-  const send = vi.fn(async (_text: string, _ids: number[]) => false);
+  const send = vi.fn(
+    async (_text: string, _files: MessageAttachment[]): Promise<AttachmentReceipt> => ({
+      accepted: false,
+    }),
+  );
   const plain = vi.fn();
   const requests: XMLHttpRequest[] = [];
   vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
@@ -146,12 +155,17 @@ it("waits for scan approval, keeps duplicates distinguishable, and clears only a
   await finish(1);
   await waitFor(() => expect(button.disabled).toBe(false));
   fireEvent.click(button);
-  await waitFor(() => expect(send).toHaveBeenCalledWith("核对报价", [1, 2]));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith("核对报价", [
+      expect.objectContaining({ fileId: 1 }),
+      expect.objectContaining({ fileId: 2 }),
+    ]),
+  );
   expect(plain).not.toHaveBeenCalled();
   await waitFor(() => expect(button.disabled).toBe(false));
   expect(box.value).toBe("核对报价");
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
-  send.mockResolvedValueOnce(true);
+  send.mockResolvedValueOnce({ accepted: true, reconstruct: false });
   fireEvent.click(button);
   await waitFor(() => expect(box.value).toBe(""));
   expect(screen.queryByRole("listitem")).toBeNull();
@@ -207,4 +221,36 @@ it("limits the queue to five and rejects unsupported formats before signing", as
   expect(screen.getAllByRole("listitem")).toHaveLength(5);
   await waitFor(() => expect(requests).toHaveLength(1));
   expect(button.disabled).toBe(true);
+});
+
+it("preserves the question and all four eligible files when one of five is denied at submission", async () => {
+  const { box, select, finish, button, send, requests } = setup();
+  await select("one.txt", "two.txt", "three.txt", "four.txt", "five.txt");
+  for (let i = 0; i < 5; i++) await finish(i);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  send.mockResolvedValueOnce({
+    accepted: false,
+    status: 403,
+    details: {
+      invalidAttachments: [{ fileId: 3, code: "UNAVAILABLE" }],
+    },
+  });
+  fireEvent.click(button);
+  const failed = await screen.findByText(messages.shell.copilot.attachmentUnavailable);
+  expect(failed.closest("li")?.textContent).toContain("three.txt");
+  expect(screen.getAllByText(/可发送/)).toHaveLength(4);
+  expect(box.value).toBe("核对报价");
+  expect(button.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "移除 three.txt" }));
+  expect(button.disabled).toBe(false);
+  send.mockResolvedValueOnce({ accepted: false, status: 429, retryAfter: "21" });
+  fireEvent.click(button);
+  expect(await screen.findByText(messages.shell.copilot.attachmentThrottled)).toBeDefined();
+  expect(box.value).toBe("核对报价");
+  expect(screen.getAllByRole("listitem")).toHaveLength(4);
+  send.mockResolvedValueOnce({ accepted: true, reconstruct: false });
+  fireEvent.click(button);
+  await waitFor(() => expect(box.value).toBe(""));
+  expect(send.mock.lastCall?.[1].map((file) => file.fileId)).toEqual([1, 2, 4, 5]);
+  expect(requests).toHaveLength(5);
 });
