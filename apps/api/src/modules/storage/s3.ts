@@ -71,6 +71,7 @@ export interface ObjectDeletionResult {
 }
 
 export interface ObjectStorageClient {
+  readonly publicEndpoint?: string;
   readonly isConfigured: boolean;
   readonly bucket: string;
   checkBucket: (signal: AbortSignal) => Promise<void>;
@@ -187,6 +188,7 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
 
   return {
     isConfigured: true,
+    publicEndpoint: config.publicEndpoint,
     bucket,
 
     async checkBucket(signal) {

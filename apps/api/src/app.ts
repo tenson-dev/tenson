@@ -36,7 +36,6 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
   agent?: Omit<AgentConfig, keyof AgentModelSource> & { adapters?: AgentAdapters };
-  modelImageUrlHosts?: readonly string[];
   captcha?: CaptchaConfig | null;
   corsAllowedOrigins?: readonly string[];
   trustedProxies?: string[];
@@ -88,7 +87,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
           { db, fieldCryptoKeyRing },
           deps.modelAllowedHosts,
           deps.ollamaBaseUrl,
-          deps.modelImageUrlHosts,
+          deps.objectStorage?.publicEndpoint,
         )),
   };
   const runtime = createApiRuntime({

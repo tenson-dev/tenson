@@ -96,7 +96,6 @@ export async function startApiProcess(
     production: env.NODE_ENV === "production",
     meteringEnabled: env.METERING_ENABLED,
     ...modelAccessConfig(env),
-    modelImageUrlHosts: env.storage.publicEndpoint ? env.AI_MODEL_IMAGE_URL_HOSTS : [],
     agent: env.AI_ENABLED
       ? {
           adapters: options.agentAdapter,

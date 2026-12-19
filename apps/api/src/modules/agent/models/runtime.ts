@@ -12,7 +12,7 @@ import { schema } from "@workspace/db";
 import { and, eq, inArray } from "drizzle-orm";
 
 import type { ApiRuntime } from "../../../lib/runtime";
-import { createSafeNetworkFetch, isHostAllowlisted } from "../../../lib/ssrf";
+import { createSafeNetworkFetch } from "../../../lib/ssrf";
 import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
 import { providers } from "./providers";
 import { supportsAssignmentEffort } from "./reasoning";
@@ -126,7 +126,7 @@ export function createAgentModelSource(
   { db, fieldCryptoKeyRing }: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing">,
   allowedHosts?: readonly string[],
   ollamaBaseUrl?: string,
-  imageUrlHosts: readonly string[] = [],
+  storagePublicEndpoint?: string,
 ): AgentModelSource {
   const { remote, hostsFor } = modelAccess(fieldCryptoKeyRing, allowedHosts, ollamaBaseUrl);
   async function load(slots: Slot[]) {
@@ -200,13 +200,10 @@ export function createAgentModelSource(
     ) {
       const media = modelMedia(chat.connection.provider, chat.name, chat.assignment.api);
       if (media.image) {
-        // The deployment declares which model hosts may fetch from the signed
-        // storage endpoint. This list never authorizes an outbound API request.
         const target = remote(chat.connection, false);
-        const endpoint = connectionBase(target, hostsFor(target));
-        attachmentInputs.image = isHostAllowlisted(new URL(endpoint), imageUrlHosts)
-          ? "url"
-          : "data";
+        connectionBase(target, hostsFor(target));
+        // The internal storage address may only be reachable from the API.
+        attachmentInputs.image = storagePublicEndpoint ? "url" : "data";
         if (media.native && chat.connection.apiKeyEncrypted) {
           native = media.native;
           attachmentInputs.pdf = {

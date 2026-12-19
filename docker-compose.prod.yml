@@ -282,7 +282,6 @@ services:
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
       AI_SKILLS_SOURCE: ${AI_SKILLS_SOURCE:-both}
-      AI_MODEL_IMAGE_URL_HOSTS: ${AI_MODEL_IMAGE_URL_HOSTS:-}
     healthcheck:
       test:
         [

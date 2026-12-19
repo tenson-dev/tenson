@@ -563,7 +563,6 @@ export const envSchema = z
     ),
     AI_SKILLS_SOURCE: z.enum(["code", "db", "both"]).default("both"),
     AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
-    AI_MODEL_IMAGE_URL_HOSTS: allowedHostsSchema("AI_MODEL_IMAGE_URL_HOSTS"),
     OIDC_PROVIDERS: z
       .string()
       .default("[]")

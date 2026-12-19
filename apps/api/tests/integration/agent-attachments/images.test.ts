@@ -205,7 +205,7 @@ async function animation(format: "gif" | "webp") {
     .toFormat(format, { delay: [50, 50] })
     .toBuffer();
 }
-it("requires an exact visual model and only permits image URLs for declared reachable targets", async ({
+it("requires an exact visual model and uses signed images when storage has a public endpoint", async ({
   rustfs,
   onTestFinished,
 }) => {
@@ -260,11 +260,15 @@ it("requires an exact visual model and only permits image URLs for declared reac
     .set({ name: "gpt-4.1" })
     .where(eq(schema.agentModels.id, id));
   expect(await capabilities()).toHaveLength(4);
-  const input = async (hosts: string[]) =>
-    createAgentModelSource(harness, [], undefined, hosts).loadAttachmentInputs();
-  expect(await input([])).toMatchObject({ image: "data" });
-  expect(await input(["unrelated.example"])).toMatchObject({ image: "data" });
-  expect(await input(["api.openai.com"])).toMatchObject({ image: "url" });
+  const input = (storage: typeof harness.objectStorage) =>
+    createAgentModelSource(harness, [], undefined, storage.publicEndpoint).loadAttachmentInputs();
+  expect(await input(harness.objectStorage)).toMatchObject({ image: "data" });
+  const storage = createS3ObjectStorageClient({
+    ...rustfs.config,
+    publicEndpoint: "https://files.example.com",
+  });
+  onTestFinished(() => storage.close());
+  expect(await input(storage)).toMatchObject({ image: "url" });
   const check = await user.json(base + "/candidates/check", "POST", { attachmentIds: [fileId] });
   expect(check.status).toBe(202);
   await harness.startWorkers(

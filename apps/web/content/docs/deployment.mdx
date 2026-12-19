@@ -140,7 +140,7 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 
 - 将 `APP_DOMAIN` 指向 Caddy，`APP_URL` 填同一公开 HTTPS 来源。只有 Caddy 公开 80/443。Caddy 覆写代理来源头，Admin 校验公开来源及单个客户端 IP 后再转给 SSR。仅在 Admin 入口隔离于受信任代理后时启用 `ADMIN_TRUST_PROXY=true`。
 - 默认使用外部 S3。启用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs`、`S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为与 Admin 不同的 HTTPS 域名，两个域名都指向 Caddy。Caddy 自动为对象存储启用独立站点，保留签名的 Host、路径和查询参数。初始化器使用 `APP_URL` 配置桶 CORS。
-- 仅在模型服务明确允许并能访问 `S3_PUBLIC_ENDPOINT` 时，才将**模型服务的主机名**加入 `AI_MODEL_IMAGE_URL_HOSTS`。按逗号分隔，可使用 `hostname` 或 `host:port`。此项不授予新的网络访问权限。未声明可达性时，API 在内存中发送处理后的图片。内网 RustFS 即使能在浏览器中打开，也应保持此项为空。320 像素缩略图和通过短链投递的模型图计入存储上限，消息解除最后一个引用后由 Worker 清理。
+- 配置 `S3_PUBLIC_ENDPOINT` 后，API 向视觉模型发送处理图的短期签名 URL。请确保浏览器和模型服务都能访问该地址。留空时，浏览器使用 `S3_ENDPOINT`，API 将处理图直接嵌入模型请求。320 像素缩略图和通过短链投递的模型图计入存储上限，消息解除最后一个引用后由 Worker 清理。
 - 生产镜像中的 `ffprobe` 检查音轨与时长，`ffmpeg` 提取最长 60 秒的单声道 WAV。独立和嵌入式 Worker 均须有可写的私有临时目录，每个并发任务预留原件上限加约 2 MiB。两种进程使用相同的模型主机许可和字段密钥环。关闭 AI 可停止新的推理，Worker 仍会清理过期转写。
 - `POSTGRES_PASSWORD`、`REDIS_PASSWORD` 必填。内置服务的连接 URL 使用 URL 安全的随机密码。使用其他字符时，通过 `DATABASE_URL`、`REDIS_URL` 显式传入正确编码的凭据。API 与独立 Worker 共享 Redis、PostgreSQL、S3 和加密配置。Compose 默认 `ENABLE_EMBEDDED_WORKERS=false`。字段加密和盲索引的变更顺序见[轮换指南](./audit-and-crypto)。
 - `/livez` 检查进程存活。将 `/readyz` 用于接流量前的检查，它要求 PostgreSQL、Redis、对象桶可读且 API 未排水。两条探针都限制请求频率，依赖异常只公开状态与延迟。S3 凭据需要对桶执行 `HeadBucket` 的权限。
