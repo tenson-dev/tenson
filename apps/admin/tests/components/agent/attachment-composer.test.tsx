@@ -33,6 +33,7 @@ const ready = {
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  server.use(agentAttachmentCapabilities());
   return bindTestRegionalPreferences();
 });
 afterEach(() => {
@@ -54,7 +55,6 @@ function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD
   });
   let sequence = 0;
   server.use(
-    agentAttachmentCapabilities(),
     api.post(`${base}/presign-upload`, ({ response }) =>
       response(201).json(presignedUpload(++sequence)),
     ),
@@ -194,11 +194,31 @@ it("cancels the active PUT and abandons queued requests on exit", async () => {
 
 it("leaves plain text usable without file download Permission", () => {
   const { plain, button } = setup([PERMISSIONS.AGENT_CHAT]);
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button", { name: "从可用文件选择" })).toBeNull();
   expect(screen.queryByRole("button", { name: "上传本地文件" })).toBeNull();
   fireEvent.click(button);
   expect(plain).toHaveBeenCalledWith("核对报价");
   expect(calls).toHaveLength(0);
+});
+
+it("keeps plain text usable and restores both attachment actions after retrying capabilities", async () => {
+  server.use(
+    api.get(
+      `${base}/capabilities`,
+      ({ response }) => response(503).json({ code: "SERVICE_UNAVAILABLE", message: "请重试" }),
+      { once: true },
+    ),
+  );
+  const { plain, button } = setup();
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("button", { name: "上传本地文件" })).toBeNull();
+  fireEvent.click(button);
+  expect(plain).toHaveBeenCalledWith("核对报价");
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await screen.findByRole("button", { name: "上传本地文件" });
+  expect(screen.getByRole("button", { name: "从可用文件选择" })).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("blocks an unavailable item without retrying the same reservation or losing the question", async () => {

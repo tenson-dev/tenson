@@ -73,6 +73,7 @@ export default {
     attachmentThrottled: "送信が多すぎます。しばらくしてから再試行してください。",
     attachmentSendFailed: "添付ファイルの送信を確認できませんでした。再試行してください。",
     attachmentReady: "送信可能 · {mode}",
+    attachmentCapabilitiesFailed: "添付ファイルの対応形式とサイズ制限を読み込めませんでした。",
     supportedFormats: "対応ファイル形式",
     firstFrame: "処理済みの画像を選択したモデルに送信します。最初のフレームのみを分析します",
     thumbnailStorageLimit: "ストレージの空き容量が不足しているため、サムネイルを作成できません。",

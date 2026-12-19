@@ -30,6 +30,7 @@ import { useHasPermission } from "../../lib/authz";
 import { useAdminFormat } from "../../lib/format";
 import { FilePicker } from "../file-picker";
 import { type FileAccess, localPreview, storedPreview, useFilePreview } from "../file-preview";
+import { QueryErrorAlert } from "../query-error-alert";
 import { type AgentDraft, draftFile, useAgentAttachmentQueue } from "./attachment-queue";
 import { AttachmentThumbnail } from "./attachment-thumbnail";
 import { PdfReadability } from "./pdf-readability";
@@ -251,6 +252,13 @@ export function AgentAttachmentComposer({
         }
         attachments={
           <>
+            {allowed && capabilities.isError && (
+              <QueryErrorAlert
+                className="m-2 grow"
+                message={t("attachmentCapabilitiesFailed")}
+                onRetry={() => void capabilities.refetch()}
+              />
+            )}
             {drafts.length > 0 && (
               <div className="w-full px-3 pt-2">
                 <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
