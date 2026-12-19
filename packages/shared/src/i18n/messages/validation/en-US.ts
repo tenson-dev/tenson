@@ -162,6 +162,7 @@ export default {
   attachmentExampleBodyMax: "The main document allows up to 1 attachment.",
   attachmentExampleSupplementsMax: "Supporting documents allow up to 5 attachments.",
   attachmentUploadFailed: "Retry or remove the attachments that failed to upload.",
+  attachmentDuplicate: "You can attach each file only once.",
   fileNameRequired: "Enter a file name.",
   mimeRequired: "Provide the file type.",
   fileNonempty: "The file must not be empty.",

@@ -33,6 +33,29 @@ const body = { fileName: "private.txt", mimeType: "text/plain", sizeBytes: 4 };
 const files = schema.sysFiles;
 const drafts = schema.agentAttachmentDrafts;
 
+it("explains duplicate files in the requested Locale before checking attachment status", async ({
+  chat: { user },
+}) => {
+  const path = agentAttachmentPath(randomUUID()) + "/status";
+  for (const [locale, message] of [
+    ["zh-CN", "同一文件只能添加一次。"],
+    ["en-US", "You can attach each file only once."],
+    ["ja-JP", "同じファイルは一度だけ添付できます。"],
+  ] as const) {
+    const response = await user.json(
+      path,
+      "POST",
+      { attachmentIds: [1, 1] },
+      { "accept-language": locale },
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      message,
+      details: [{ path: ["attachmentIds"], message }],
+    });
+  }
+});
+
 it("issues create-only PUTs and exposes a confirmed TXT only within its draft scope", async ({
   chat: { harness, user, adapter },
 }) => {
