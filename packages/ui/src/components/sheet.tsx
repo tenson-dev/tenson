@@ -76,7 +76,7 @@ function SheetContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-4 right-4 bg-secondary"
+                className="absolute top-3 right-4 bg-secondary"
                 size="icon-sm"
               />
             }
@@ -95,7 +95,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-header"
       className={cn(
-        "flex shrink-0 flex-col gap-1.5 border-b border-border/70 p-6 pr-16",
+        "flex shrink-0 flex-col gap-1.5 border-b border-border/70 py-4 pr-16 pl-6",
         className,
       )}
       {...props}
