@@ -425,7 +425,9 @@ it("isolates cancellation and replay when a User stops on another replica, delet
     fieldCryptoKeyRing: producer.fieldCryptoKeyRing,
     authSecret: TEST_SECRET,
     appUrl: TEST_BASE_URL,
-    agent: { adapters: { adapter: fakeText(), memoryModels: fakeMemoryModels }, sampleRate: 0 },
+    agent: {
+      adapters: { adapter: fakeText(), memoryModels: fakeMemoryModels, evaluationSampleRate: 0 },
+    },
   });
   onTestFinished(() => replica.close());
   const remote = createTestSession(replica.app);

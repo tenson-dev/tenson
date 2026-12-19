@@ -524,7 +524,7 @@ it("uses registered field visibility with the demo module off and never grants a
     authSecret: TEST_SECRET,
     appUrl: TEST_BASE_URL,
     objectStorage: createS3ObjectStorageClient(rustfs.config),
-    agent: { adapters: { adapter, memoryModels: fakeMemoryModels }, sampleRate: 0 },
+    agent: { adapters: { adapter, memoryModels: fakeMemoryModels, evaluationSampleRate: 0 } },
   });
   const client = createTestSession(production.app);
   const get = async () =>

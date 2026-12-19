@@ -70,7 +70,6 @@ interface MountOptions {
   enableDemoModules?: boolean;
   aiEnabled?: boolean;
   meteringEnabled?: boolean;
-  skills?: AgentConfig["skills"];
   loadAttachmentInputs?: AgentConfig["loadAttachmentInputs"];
   phoenixUrl?: string;
   mcpAllowedHosts?: readonly string[];

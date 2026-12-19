@@ -18,7 +18,7 @@ status: new
 
 启用 `AI_ENABLED` 后，拥有 `agent:chat`、`system:user:list` 和 `system:user:export` 权限的用户可在 **对话工作台**（`/agent/chat`）或右侧副驾驶抽屉中输入「按部门合规规范查近 7 天已封禁用户并导出 Excel」。默认查询本人所在部门及下级部门，并与当前 **Data Scope** 取交集。只统计过去 168 小时内开始且仍生效的封禁；升级前未记录封禁时间的用户不计入。即使只有一行，也会创建异步 **Export Job** 并受 `sys.export.maxRows` 硬上限约束。任务完成后，可在对话卡片中下载。
 
-`AI_SKILLS_SOURCE` 默认为 `both`，也可设为 `code`（仅内置规范）或 `db`（仅数据库规范）。`GET /api/agents/copilot/skills` 返回当前用户权限范围内的可用 **Agent Skill**。管理员可在「AI 智能体 → 智能体技能」（`/agent/skills`，对应细粒度权限 `agent:skill:{list,create,update,delete}`，后端接口 `/api/agents/skills`）管理数据库 Markdown 规范；所配置所需权限不可超出操作者自身的 **Authorization Snapshot**，且不可覆盖内置的 `dept-audit-export`。规范只提供操作说明，不执行本地脚本。
+内置技能和后台启用的技能共用同一目录。`GET /api/agents/copilot/skills` 返回当前用户权限范围内的可用 **Agent Skill**。管理员可在「AI 智能体 → 智能体技能」（`/agent/skills`，对应细粒度权限 `agent:skill:{list,create,update,delete}`，后端接口 `/api/agents/skills`）管理数据库 Markdown 规范；所配置所需权限不可超出操作者自身的 **Authorization Snapshot**，且不可覆盖内置的 `dept-audit-export`。规范只提供操作说明，不执行本地脚本。
 
 ## 私有对象存储与安全直传协议
 

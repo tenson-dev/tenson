@@ -5,7 +5,6 @@ import { type Database, schema } from "@workspace/db";
 import { PERMISSIONS, type PermissionCode } from "@workspace/shared";
 import { and, arrayContained, arrayContains, eq, ne, sql } from "drizzle-orm";
 
-export type SkillMode = "code" | "db" | "both";
 export const departmentAuditSkill = "dept-audit-export";
 const departmentAuditPermissions = [
   PERMISSIONS.SYSTEM_USER_LIST,
@@ -71,12 +70,9 @@ export function createSkillSource(
   db: Database,
   agentId: string,
   permissions: PermissionCode[],
-  mode: SkillMode = "both",
 ): SkillSource {
   const code = codeSource(agentId, permissions);
   const stored = dbSource(db, agentId, permissions);
-  if (mode === "code") return code;
-  if (mode === "db") return stored;
   return {
     async list() {
       return (await Promise.all([code.list(), stored.list()])).flat();

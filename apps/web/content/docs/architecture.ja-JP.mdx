@@ -44,7 +44,7 @@ Admin が使うのは `@workspace/agent/client` と `@workspace/agent/ui` だけ
 
 再読み込み時に `GET /api/agents/copilot/chat` が `threadId` で履歴を復元し、`runId` とオフセットで配信を再開します。SIGTERM を受けると `/readyz` は 503 を返します。API は `SHUTDOWN_DRAIN_DELAY_MS` だけ待ってから SSE を閉じ、ワーカーとキューの処理を終えて Redis と PostgreSQL を切断します。待機時間は `SHUTDOWN_TIMEOUT_MS` に含まれます。コンテナの停止猶予期間はこの上限より長く設定してください。
 
-開発時はリポジトリのルートで `pnpm exec intent list` と `pnpm exec intent load @tanstack/ai#ai-core` を実行します。ツールと計測の実装は `.agents/skills/agent-tool-metering/SKILL.md` を参照してください。実行時の **Agent Skill** は `AI_SKILLS_SOURCE` で `packages/agent/skills/`（`code`）、データベース（`/agent/skills`、`db`）、両方（`both`）から選べます。
+開発時はリポジトリのルートで `pnpm exec intent list` と `pnpm exec intent load @tanstack/ai#ai-core` を実行します。ツールと計測の実装は `.agents/skills/agent-tool-metering/SKILL.md` を参照してください。実行時は `packages/agent/skills/` の組み込みスキルと `/agent/skills` で有効にしたスキルを併用し、エージェントと利用権限で絞り込みます。
 
 ## 言語とタイムゾーン
 

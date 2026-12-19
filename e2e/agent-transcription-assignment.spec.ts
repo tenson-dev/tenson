@@ -98,7 +98,7 @@ test("saves attachment transcription, keeps a rejected choice and shows the next
   const scenes = {
     chat: choice,
     memory: { ...choice, embeddingModelId },
-    evaluation: choice,
+    evaluation: { ...choice, samplePercent: 10 },
     attachmentTranscriptionModelId: null,
   };
   await expect(await request.put(assignments, { data: scenes })).toBeOK();

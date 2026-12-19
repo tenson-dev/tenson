@@ -213,7 +213,7 @@ const it = attachmentTest.extend("provider", async ({ rustfs }, { onCleanup }) =
   const harness = await createApiTestHarness({
     seed: true,
     enableDemoModules: true,
-    agent: { sampleRate: 0 },
+    agent: {},
     objectStorage: createS3ObjectStorageClient(rustfs.config),
   });
   onCleanup(async () => {
@@ -245,7 +245,7 @@ const it = attachmentTest.extend("provider", async ({ rustfs }, { onCleanup }) =
     const saved = await user.json(path + "/scenes", "PUT", {
       chat: { api, modelId, reasoningEffort },
       memory: { ...language, embeddingModelId: vector.id },
-      evaluation: language,
+      evaluation: { ...language, samplePercent: 0 },
       attachmentTranscriptionModelId: null,
     });
     expect(saved.status).toBe(200);

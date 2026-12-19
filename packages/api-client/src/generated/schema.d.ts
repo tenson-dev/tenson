@@ -16187,6 +16187,7 @@ export interface components {
                 api: "responses" | "chat-completions";
                 /** @enum {string|null} */
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+                samplePercent: number;
             };
             /** Format: uuid */
             attachmentTranscriptionModelId: string | null;

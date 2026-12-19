@@ -61,10 +61,6 @@ describe("Profile-scoped startup environment validation", () => {
 
   it("enables model management before any provider has been configured", () => {
     expect(parseApiEnv(BASE_API_ENV).AI_ENABLED).toBe(false);
-    expect(parseApiEnv(BASE_API_ENV).AI_EVAL_SAMPLE_RATE).toBe(0.1);
-    expect(() => parseApiEnv({ ...BASE_API_ENV, AI_EVAL_SAMPLE_RATE: "1.1" })).toThrow(
-      /AI_EVAL_SAMPLE_RATE/,
-    );
     const enabled = { ...BASE_API_ENV, AI_ENABLED: "true" };
     expect(parseApiEnv(enabled).AI_ENABLED).toBe(true);
   });

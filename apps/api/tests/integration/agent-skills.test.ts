@@ -161,6 +161,12 @@ it("filters the catalog, refuses guessed load_skill calls and rechecks DB restri
   expect(await (await analyst.request(catalog)).json()).toEqual([
     expect.objectContaining({ name: "dept-audit-export" }),
   ]);
+  expect(await (await owner.request(catalog)).json()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: "dept-audit-export" }),
+      expect.objectContaining({ name: slug }),
+    ]),
+  );
   let available = "";
   const denied = await run(analyst, "denied", [
     ({ request }) => {
@@ -205,7 +211,7 @@ it("hides the built-in procedure from a Super Admin's chat-only API Key", async 
   const response = await h.app.request(catalog, { headers: { Authorization: `Bearer ${token}` } });
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual([]);
-  const source = createSkillSource(h.db, "copilot", [PERMISSIONS.AGENT_CHAT], "code");
+  const source = createSkillSource(h.db, "copilot", [PERMISSIONS.AGENT_CHAT]);
   await expect(source.load("dept-audit-export")).rejects.toThrow("FORBIDDEN");
 });
 

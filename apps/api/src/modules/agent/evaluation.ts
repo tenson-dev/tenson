@@ -35,7 +35,7 @@ export function createEvaluations(
   redis: Redis,
   queueRegistry: QueueRegistry,
   metering?: Metering,
-  config?: Pick<AgentConfig, "loadEvaluationModel" | "sampleRate" | "publishScore" | "observers">,
+  config?: Pick<AgentConfig, "loadEvaluationModel" | "publishScore" | "observers">,
 ) {
   const queueName = QUEUE_NAMES.AGENT_EVALUATION;
   const queue = createManagedQueueHandle<Evaluation>(redis, queueName, {
@@ -141,7 +141,6 @@ export function createEvaluations(
       );
   }
   return {
-    sampleRate: config?.sampleRate ?? 0.1,
     enqueue,
     exportJobOutcome: (run: AgentRun, jobId: number, status: "completed" | "failed") => {
       return enqueue({

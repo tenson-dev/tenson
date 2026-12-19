@@ -117,7 +117,6 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   const h = await createApiTestHarness({
     seed: true,
     agent: {
-      sampleRate: 1,
       publishScore: async (score) => {
         scores.push(score.name);
       },
@@ -161,7 +160,7 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
       ...(await language("extract")),
       embeddingModelId: await register("vector", "embedding"),
     },
-    evaluation: await language("judge"),
+    evaluation: { ...(await language("judge")), samplePercent: 100 },
     attachmentTranscriptionModelId: null,
   };
   const save = async () =>
@@ -212,7 +211,10 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
     reasoningEffort: "medium",
   };
   scenes.memory.embeddingModelId = await register("vector-next", "embedding");
+  scenes.evaluation.samplePercent = 0;
   await save();
+  expect(pinned.evaluationSampleRate).toBe(1);
+  expect((await source.loadRunModels("copilot")).evaluationSampleRate).toBe(0);
   requests.length = 0;
   expect(await (await chat("second")).text()).toContain("Hello there!");
   expect(requests.find((r) => r.model === "gpt-oss:20b")).toMatchObject({
@@ -222,6 +224,14 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   });
   expect(requests.some((r) => r.model === "chat" || r.model === "vector")).toBe(false);
   expect(reembedded[0]).toBe("I like coffee");
+  await vi.waitFor(
+    () =>
+      expect(scores.filter((name) => name === "runtime_guard_pass").length).toBeGreaterThanOrEqual(
+        2,
+      ),
+    { timeout: 10000 },
+  );
+  expect(requests.some((r) => r.model === "judge")).toBe(false);
 
   // Reassignment does not move an existing run. Rotating its connection must
   // stop further requests before even the old credential reaches the server.
@@ -265,7 +275,7 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   const host = "127.0.0.1:11434";
   const h = await createApiTestHarness({
     seed: true,
-    agent: { sampleRate: 0 },
+    agent: {},
     modelAllowedHosts: [host],
   });
   onTestFinished(() => h.dispose());
@@ -297,7 +307,7 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   const required = {
     chat: choice,
     memory: { ...choice, embeddingModelId: await add("vector", "embedding") },
-    evaluation: choice,
+    evaluation: { ...choice, samplePercent: 25 },
   };
   const speech = await add("speech", "asr");
   const replacement = await add("other", "asr");
@@ -338,6 +348,7 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   expect((await save(required)).status).toBe(400);
   expect((await save(unassigned)).status).toBe(200);
   expect(await snapshot()).toBeUndefined();
+  expect((await source.loadRunModels("copilot")).evaluationSampleRate).toBe(0.25);
   expect((await save(assigned)).status).toBe(200);
   const first = await snapshot();
   expect(first).toEqual({ modelId: speech, connectionId, connectionVersion: 1, name: "speech" });
@@ -348,7 +359,13 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
       .from(schema.agentModelAssignments)
       .where(eq(schema.agentModelAssignments.slot, "attachmentTranscription"));
   expect(await rows()).toEqual([
-    { slot: "attachmentTranscription", modelId: speech, api: null, reasoningEffort: null },
+    {
+      slot: "attachmentTranscription",
+      modelId: speech,
+      api: null,
+      reasoningEffort: null,
+      samplePercent: null,
+    },
   ]);
   for (const invalid of [id, stale, disabled, crypto.randomUUID()]) {
     expect(

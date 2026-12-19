@@ -204,12 +204,12 @@ describe("Agent Models (/agent/models)", () => {
     expect(sheet.getByRole("button", { name: common.save })).toHaveProperty("disabled", true);
   });
 
-  it("edits a memory language model independently of its embedding model and the other scenes", async () => {
+  it("saves independent memory assignments and a zero evaluation percentage", async () => {
     const language = { modelId: "a", api: "responses", reasoningEffort: null } as const;
     const scenes = {
       chat: language,
       memory: { ...language, embeddingModelId: "d" },
-      evaluation: language,
+      evaluation: { ...language, samplePercent: 25 },
       attachmentTranscriptionModelId: null,
     };
     const saved: unknown[] = [];
@@ -260,11 +260,18 @@ describe("Agent Models (/agent/models)", () => {
     expect(screen.queryByRole("option", { name: /Knowledge|Assistant|Support/ })).toBeNull();
     await user.click(await screen.findByRole("option", { name: /New vectors/ }));
     expect(memory.getByText(labels.scenes.reembed)).toBeDefined();
+    const evaluation = within(sheet.getByRole("region", { name: labels.scenes.evaluation }));
+    const percent = evaluation.getByRole("textbox", { name: labels.scenes.samplePercent });
+    expect(percent).toHaveProperty("value", "25");
+    await user.clear(percent);
+    await user.type(percent, "0");
+    await user.tab();
     await user.click(sheet.getByRole("button", { name: common.save }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(saved).toEqual([
       {
         ...scenes,
+        evaluation: { ...scenes.evaluation, samplePercent: 0 },
         memory: {
           modelId: "c",
           api: "chat-completions",
@@ -280,7 +287,7 @@ describe("Agent Models (/agent/models)", () => {
     const scenes: NonNullable<typeof catalog.scenes> = {
       chat: language,
       memory: { ...language, embeddingModelId: "b" },
-      evaluation: language,
+      evaluation: { ...language, samplePercent: 25 },
       attachmentTranscriptionModelId: "speech",
     };
     const saved: unknown[] = [];
@@ -354,7 +361,7 @@ describe("Agent Models (/agent/models)", () => {
           scenes: {
             chat: choice,
             memory: { ...choice, embeddingModelId: "b" },
-            evaluation: { ...choice, api: "chat-completions" },
+            evaluation: { ...choice, api: "chat-completions", samplePercent: 10 },
             attachmentTranscriptionModelId: null,
           },
         }),
@@ -390,7 +397,12 @@ describe("Agent Models (/agent/models)", () => {
       memory: { modelId: "c", api: "responses", reasoningEffort: "max", embeddingModelId: "b" },
       attachmentTranscriptionModelId: null,
       // A previously saved effort can disappear when a provider revises its model.
-      evaluation: { modelId: "a", api: "chat-completions", reasoningEffort: "low" },
+      evaluation: {
+        modelId: "a",
+        api: "chat-completions",
+        reasoningEffort: "low",
+        samplePercent: 10,
+      },
     } as const;
     let saved: unknown;
     server.use(

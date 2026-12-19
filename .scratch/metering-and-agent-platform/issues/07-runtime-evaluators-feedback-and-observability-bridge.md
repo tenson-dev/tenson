@@ -7,7 +7,7 @@
 **Status:** resolved
 
 - [x] 落地全量异步确定性规则评测器（经 BullMQ 执行，零大模型成本），覆盖 `approval_outcome`（HITL 直接批准/改参批准/拒绝）、`runtime_guard_pass`（权限/Skill/脱敏/**Data Scope** 合规）与 `task_execution_success`（异步派发任务终态）
-- [x] 落地基于 TanStack AI 原生 `decide()`（`choice`/`score`/`boolean`）的异步抽样裁判评测器，受 `AI_EVAL_SAMPLE_RATE` 控制、强制标 `skipEval: true` 防递归循环，并将裁判 Token 成本自动计入 `@workspace/metering` 的 `eval.judge` 分类
+- [x] 落地基于 TanStack AI 原生 `decide()`（`choice`/`score`/`boolean`）的异步抽样裁判评测器，按模型管理中评估场景的采样率执行、强制标 `skipEval: true` 防递归循环，并将裁判 Token 成本自动计入 `@workspace/metering` 的 `eval.judge` 分类
 - [x] 提供 OpenAPI 人工反馈端点（`POST /api/agents/:agentId/feedback`）与副驾驶赞/踩及问题标签交互（同步维护三语词条与 `@workspace/api-client`）
 - [x] 落地 OpenInference + OTel 观测胶水与 `score-bridge`：原生兼容仓库既有 `@opentelemetry/sdk-node@^0.302.0` 栈直连单容器 **Arize Phoenix**；提供可选 Langfuse v6 接入方案（启用前核验与 `0.302.x` 兼容性或采用标准 OTLP 端点直连，严禁破坏现有 API 观测链路）；未配置观测 Key 时静默降级为结构化日志 no-op
 - [x] 在本地与生产 Docker Compose 中通过 `profiles: ['ai-obs']` 新增可选观测栈模板（默认单容器 Phoenix 直连现有 PG 17，生产模板遵守既有容器硬化规范，默认 `pnpm infra:up` 零额外内存占用）

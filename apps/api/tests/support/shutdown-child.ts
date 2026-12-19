@@ -37,7 +37,7 @@ adapter.setResponses([
 ]);
 
 await startApiProcess({
-  agentAdapter: { adapter, memoryModels: fakeMemoryModels },
+  agentAdapter: { evaluationSampleRate: 0, adapter, memoryModels: fakeMemoryModels },
   jobHandlerRegistry,
   enableExports: false,
   logPrefix: "[shutdown-child]",

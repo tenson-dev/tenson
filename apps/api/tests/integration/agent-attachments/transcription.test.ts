@@ -53,7 +53,7 @@ attachmentTest(
     const h = await createApiTestHarness({
       seed: true,
       modelAllowedHosts: ["127.0.0.1:11434"],
-      agent: { sampleRate: 0 },
+      agent: {},
       objectStorage: createS3ObjectStorageClient(rustfs.config),
     });
     onTestFinished(h.dispose);
@@ -112,7 +112,7 @@ attachmentTest(
     const saved = await user.json(models + "/scenes", "PUT", {
       chat,
       memory: { ...chat, embeddingModelId: await register("embedding") },
-      evaluation: chat,
+      evaluation: { ...chat, samplePercent: 0 },
       attachmentTranscriptionModelId: id,
     });
     expect(saved.status).toBe(200);

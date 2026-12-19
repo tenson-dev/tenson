@@ -48,7 +48,7 @@ Admin 只用 `@workspace/agent/client` 和 `@workspace/agent/ui`，严禁引入 
 
 刷新页面后，`GET /api/agents/copilot/chat` 按 `threadId` 恢复历史，活跃流按 `runId` 和偏移量续传。收到 SIGTERM 后，`/readyz` 返回 503。等待 `SHUTDOWN_DRAIN_DELAY_MS` 后，API 关闭 SSE，再排空后台任务与队列，最后断开 Redis 和 PostgreSQL。`SHUTDOWN_TIMEOUT_MS` 包含摘流等待时间，容器宽限期应长于总超时。
 
-开发时在仓库根目录执行 `pnpm exec intent list` 和 `pnpm exec intent load @tanstack/ai#ai-core`。工具与计量接入见 `.agents/skills/agent-tool-metering/SKILL.md`。运行时 **Agent Skill** 来自 `packages/agent/skills/` 或数据库（`/agent/skills`），由 `AI_SKILLS_SOURCE` 选择 `code`、`db` 或 `both`。
+开发时在仓库根目录执行 `pnpm exec intent list` 和 `pnpm exec intent load @tanstack/ai#ai-core`。工具与计量接入见 `.agents/skills/agent-tool-metering/SKILL.md`。运行时同时加载 `packages/agent/skills/` 中的内置技能和 `/agent/skills` 中已启用的技能，按智能体和用户权限筛选。
 
 ## 全栈国际化与用户时区
 

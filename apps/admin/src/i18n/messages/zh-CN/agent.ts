@@ -96,6 +96,8 @@ export default {
       chat: "对话",
       memory: "记忆",
       evaluation: "评估",
+      samplePercent: "质量评估采样率（%）",
+      sampleHint: "对抽中的回复调用评估模型，可能产生费用。设为 0 只运行规则评估。",
       attachmentTranscription: "附件转写",
       speechModel: "语音识别模型",
       off: "不启用",

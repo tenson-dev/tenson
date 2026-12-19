@@ -40,7 +40,10 @@ export function readScenes(rows: Assignment[]): AgentModelScenes | null {
   return {
     chat: language("chat"),
     memory: { ...language("memory"), embeddingModelId: slots.get("memoryEmbedding")!.modelId },
-    evaluation: language("evaluation"),
+    evaluation: {
+      ...language("evaluation"),
+      samplePercent: slots.get("evaluation")!.samplePercent!,
+    },
     attachmentTranscriptionModelId: slots.get("attachmentTranscription")?.modelId ?? null,
   };
 }
@@ -63,9 +66,15 @@ export async function assertModelChangeAllowed(
 export async function saveScenes(db: Database, scenes: AgentModelScenes) {
   const { embeddingModelId, ...memory } = scenes.memory;
   const selected: Assignment[] = [
-    { slot: "chat", ...scenes.chat },
-    { slot: "memory", ...memory },
-    { slot: "memoryEmbedding", modelId: embeddingModelId, api: null, reasoningEffort: null },
+    { slot: "chat", ...scenes.chat, samplePercent: null },
+    { slot: "memory", ...memory, samplePercent: null },
+    {
+      slot: "memoryEmbedding",
+      modelId: embeddingModelId,
+      api: null,
+      reasoningEffort: null,
+      samplePercent: null,
+    },
     { slot: "evaluation", ...scenes.evaluation },
   ];
   if (scenes.attachmentTranscriptionModelId !== null) {
@@ -74,6 +83,7 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
       modelId: scenes.attachmentTranscriptionModelId,
       api: null,
       reasoningEffort: null,
+      samplePercent: null,
     });
   }
   const before = await db.transaction(async (tx) => {
@@ -116,6 +126,7 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
           modelId: sql`excluded.model_id`,
           api: sql`excluded.api`,
           reasoningEffort: sql`excluded.reasoning_effort`,
+          samplePercent: sql`excluded.sample_percent`,
         },
       });
     if (scenes.attachmentTranscriptionModelId === null) {

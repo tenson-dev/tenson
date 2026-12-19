@@ -5,6 +5,7 @@ export default {
     "Enter an HTTP or HTTPS endpoint without credentials, query parameters or fragments.",
   agentModelAccountInvalid: "Enter a 32-digit hexadecimal account ID.",
   agentModelGatewayInvalid: "Use letters, numbers and hyphens for the gateway ID.",
+  agentEvaluationSamplePercent: "Enter a whole number from 0 to 100.",
   agentModelSelectionRequired: "Select a model.",
   agentModelNameRequired: "Enter a model ID.",
   exportRetentionDaysRange: "Export file retention must be a whole number from 1 to 365 days.",

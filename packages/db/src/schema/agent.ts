@@ -73,9 +73,15 @@ export const agentModelAssignments = pgTable(
       .references(() => agentModels.id),
     api: text("api", { enum: agentModelApis }),
     reasoningEffort: text("reasoning_effort", { enum: agentReasoningEfforts }),
+    samplePercent: integer("sample_percent"),
   },
   (t) => [
     index("agent_model_assignments_model_idx").on(t.modelId),
+    check(
+      "agent_model_assignments_sample_percent_check",
+      sql`(${t.slot} = 'evaluation' AND ${t.samplePercent} IS NOT NULL AND ${t.samplePercent} BETWEEN 0 AND 100)
+        OR (${t.slot} <> 'evaluation' AND ${t.samplePercent} IS NULL)`,
+    ),
     check(
       "agent_model_assignments_api_check",
       sql`(${t.slot} IN ('memoryEmbedding', 'attachmentTranscription') AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL)

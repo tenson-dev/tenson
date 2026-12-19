@@ -1,15 +1,15 @@
 ---
 title: 智能体技能
-description: 编写 Markdown 流程，选择技能来源，核对使用者的权限。
+description: 编写 Markdown 流程，管理技能的启用状态和使用权限。
 icon: BookOpen
 status: new
 ---
 
 智能体技能用 Markdown 描述业务步骤。例如，团队可约定先统计部门内受影响的用户，再根据明确的导出请求生成 Excel。技能不能授予工具权限。
 
-## 选择来源
+## 可用技能
 
-API 通过 `AI_SKILLS_SOURCE` 选择运行时来源。`code` 只加载随应用发布的流程，`db` 只加载数据库流程，默认的 `both` 同时加载两者。`/agent/skills` 管理数据库中的流程，列表包括停用项。
+智能体同时提供内置技能和后台已启用的技能。用户只能看到当前智能体支持且自己有权使用的技能。管理页 `/agent/skills` 只列出后台维护的技能，包括已停用的技能。
 
 ## 发布一条部门周报流程
 
@@ -28,6 +28,6 @@ API 通过 `AI_SKILLS_SOURCE` 选择运行时来源。`code` 只加载随应用�
 
 ## 排查技能不可见
 
-对比管理列表 `GET /api/agents/skills` 和当前用户的可用列表 `GET /api/agents/copilot/skills`。依次核对运行时来源、启用状态、目标智能体和所需权限。
+对比管理列表 `GET /api/agents/skills` 和当前用户的可用列表 `GET /api/agents/copilot/skills`。对于后台添加的技能，核对启用状态、目标智能体和所需权限。
 
 内置标识 `dept-audit-export` 不能覆盖。它需要 `system:user:list` 和 `system:user:export`，统计过去 168 小时内开始封禁且当前仍被封禁的用户。没有封禁起始时间的记录不计入。需要文件时请明确提出导出请求。

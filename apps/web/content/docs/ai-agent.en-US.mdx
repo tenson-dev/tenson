@@ -13,7 +13,6 @@ Set these variables in the root `.env` for [local development](/en-US/docs/getti
 
 ```dotenv
 AI_ENABLED=true
-AI_SKILLS_SOURCE=both
 METERING_ENABLED=true
 ```
 
@@ -41,7 +40,10 @@ Administrators with `agent:model:update` can open **Model assignments**. First a
 
 - **Chat** uses a language model that supports tool calls in both the workspace and Copilot. Select **None** if the protocol requires reasoning to be off for tool calls. If the model only supports tools through Responses, select that protocol before saving.
 - **Memory** uses a language model with structured output to extract and reconcile facts and a separate embedding model for semantic recall via `/embeddings`. They may use different service configurations.
-- **Evaluation** uses a language model with structured output. Set `AI_EVAL_SAMPLE_RATE` to `0` to run only rule-based evaluations.
+- **Evaluation** uses a language model with structured output. Set **Quality evaluation sampling rate** to a whole percentage from 0 to 100. The default is 10%. At 0%, only rule checks run. At 100%, the model evaluates every eligible reply. Model calls may incur charges.
+
+  The migration sets existing evaluation assignments to 10%. If you previously disabled paid evaluations through the environment, save 0% before resuming chat traffic.
+
 - **Attachment transcription** is optional and defaults to **Off**. Select an enabled speech recognition model to use audio and video attachments. Transcription processes only the audio track and may incur charges. Leaving it off preserves text chat, memory and evaluation.
 
 Choose Responses or Chat Completions for each language model. **Reasoning effort** shows only the levels confirmed for the selected provider, model ID and protocol. The field is hidden when there are no known levels. Changing the model or protocol clears an unsupported selection. With **Default** or a hidden field, requests omit the effort parameter.

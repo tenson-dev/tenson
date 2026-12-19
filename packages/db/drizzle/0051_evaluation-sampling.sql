@@ -1,0 +1,4 @@
+ALTER TABLE "agent_model_assignments" ADD COLUMN "sample_percent" integer;--> statement-breakpoint
+UPDATE "agent_model_assignments" SET "sample_percent" = 10 WHERE "slot" = 'evaluation';--> statement-breakpoint
+ALTER TABLE "agent_model_assignments" ADD CONSTRAINT "agent_model_assignments_sample_percent_check" CHECK (("agent_model_assignments"."slot" = 'evaluation' AND "agent_model_assignments"."sample_percent" IS NOT NULL AND "agent_model_assignments"."sample_percent" BETWEEN 0 AND 100)
+        OR ("agent_model_assignments"."slot" <> 'evaluation' AND "agent_model_assignments"."sample_percent" IS NULL));

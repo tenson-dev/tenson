@@ -139,7 +139,6 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
       cwd: apiDir,
       env: buildChildEnv(harness, port, rustfs, {
         AI_ENABLED: "true",
-        AI_EVAL_SAMPLE_RATE: "0",
       }),
       stdio: ["ignore", "pipe", "pipe"],
     });

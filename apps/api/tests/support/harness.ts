@@ -167,6 +167,7 @@ export interface ApiTestHarnessOptions extends Pick<
 > {
   agent?: Omit<NonNullable<AppDeps["agent"]>, "adapters"> & {
     adapter?: AnyTextAdapter;
+    sampleRate?: number;
     attachmentInputs?: AttachmentInputs;
   };
   /** Whether to clone/apply DB migrations. Defaults to true. */
@@ -401,6 +402,7 @@ export async function createApiTestHarness(
         ...options.agent,
         adapters: options.agent.adapter && {
           adapter: options.agent.adapter,
+          evaluationSampleRate: options.agent.sampleRate ?? 0,
           attachmentInputs: options.agent.attachmentInputs,
           memoryModels: fakeMemoryModels,
         },

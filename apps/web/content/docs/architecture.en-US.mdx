@@ -44,7 +44,7 @@ Admin uses only `@workspace/agent/client` and `@workspace/agent/ui`; architectur
 
 After a reload, `GET /api/agents/copilot/chat` restores history by `threadId` and resumes an active stream by `runId` and offset. On SIGTERM, `/readyz` returns 503. After `SHUTDOWN_DRAIN_DELAY_MS`, the API closes SSE streams, drains workers and queues, then disconnects Redis and PostgreSQL. The delay counts toward `SHUTDOWN_TIMEOUT_MS`; set the container grace period longer than that timeout.
 
-Run `pnpm exec intent list` and `pnpm exec intent load @tanstack/ai#ai-core` at the repository root. See `.agents/skills/agent-tool-metering/SKILL.md` for tools and quotas. At runtime, `AI_SKILLS_SOURCE` selects **Agent Skills** from `packages/agent/skills/` (`code`), PostgreSQL via `/agent/skills` (`db`), or `both`.
+Run `pnpm exec intent list` and `pnpm exec intent load @tanstack/ai#ai-core` at the repository root. See `.agents/skills/agent-tool-metering/SKILL.md` for tools and quotas. At runtime, agents combine packaged skills from `packages/agent/skills/` with enabled skills from `/agent/skills`, filtered by agent and User Permissions.
 
 ## Localization and time zones
 

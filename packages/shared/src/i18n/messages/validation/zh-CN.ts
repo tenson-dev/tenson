@@ -4,6 +4,7 @@ export default {
   agentModelUrlInvalid: "请输入有效的 HTTP 或 HTTPS 接口地址，不含凭据、查询参数或片段。",
   agentModelAccountInvalid: "请输入 32 位十六进制账户 ID",
   agentModelGatewayInvalid: "网关 ID 仅可包含英文字母、数字和连字符",
+  agentEvaluationSamplePercent: "请输入 0 至 100 之间的整数",
   agentModelSelectionRequired: "请选择模型",
   agentModelNameRequired: "请输入模型 ID",
   exportRetentionDaysRange: "导出文件保留天数必须是 1 至 365 之间的整数。",

@@ -109,6 +109,7 @@ const modelEfforts = z.object({
 });
 export type ModelEfforts = z.output<typeof modelEfforts>;
 
+const sampleError = validationMessage("validation.agentEvaluationSamplePercent");
 const languageModel = z.strictObject({
   modelId: id,
   api: z.enum(schema.agentModelApis),
@@ -118,7 +119,9 @@ export const modelScenes = z
   .strictObject({
     chat: languageModel,
     memory: languageModel.extend({ embeddingModelId: id }),
-    evaluation: languageModel,
+    evaluation: languageModel.extend({
+      samplePercent: z.int(sampleError).min(0, sampleError).max(100, sampleError),
+    }),
     attachmentTranscriptionModelId: id.nullable(),
   })
   .openapi("AgentModelScenes");

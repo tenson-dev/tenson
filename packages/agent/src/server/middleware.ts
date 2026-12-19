@@ -85,7 +85,7 @@ interface MiddlewareOptions {
   attachments?: ChatMiddleware;
   evaluation: RuntimeEvaluation;
   inference: ChatMiddleware;
-  source?: SkillSource;
+  source: SkillSource;
   resume?: { deferredAnswers: FormAnswer[] };
 }
 
@@ -118,37 +118,35 @@ export function composeMiddleware({
     },
   });
   const { available: names, loaded } = evaluation.skills;
-  const skills =
-    source &&
-    withSkills(
-      {
-        async list() {
-          const available = await source.list();
-          for (const entry of available) names.add(entry.name);
-          return available;
-        },
-        async load(name) {
-          try {
-            const content = await source.load(name);
-            loaded.add(name);
-            return content;
-          } catch (error) {
-            evaluation.violations.add("skill");
-            throw error;
-          }
-        },
+  const skills = withSkills(
+    {
+      async list() {
+        const available = await source.list();
+        for (const entry of available) names.add(entry.name);
+        return available;
       },
-      {
-        onLimitExceeded(entries) {
-          for (const entry of entries.slice(10)) names.delete(entry.name);
-          return entries.slice(0, 10);
-        },
+      async load(name) {
+        try {
+          const content = await source.load(name);
+          loaded.add(name);
+          return content;
+        } catch (error) {
+          evaluation.violations.add("skill");
+          throw error;
+        }
       },
-    );
+    },
+    {
+      onLimitExceeded(entries) {
+        for (const entry of entries.slice(10)) names.delete(entry.name);
+        return entries.slice(0, 10);
+      },
+    },
+  );
   return [
     withLocks(locks),
     meter,
-    ...(skills ? [skills] : []),
+    skills,
     ...optimize(profile),
     { name: "restore-history", onConfig: restoreHistory },
     memory.middleware(auth, { skipSave: !!resume }),

@@ -99,8 +99,6 @@ export async function startApiProcess(
     agent: env.AI_ENABLED
       ? {
           adapters: options.agentAdapter,
-          skills: env.AI_SKILLS_SOURCE,
-          sampleRate: env.AI_EVAL_SAMPLE_RATE,
           observers: agentObservers(env),
           mcpAllowedHosts: env.AI_MCP_ALLOWED_HOSTS,
         }

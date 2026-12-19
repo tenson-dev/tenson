@@ -5,7 +5,6 @@ import { bootstrapProcessObservability } from "../../src/lib/observability";
 // Never send browser fixtures to a real provider, even with a developer's .env present.
 const enabled = process.env.AI_ENABLED === "true";
 process.env.AI_ENABLED = String(enabled);
-process.env.AI_EVAL_SAMPLE_RATE = "0";
 bootstrapProcessObservability("api");
 const { startApiProcess } = await import("../../src/lib/process-host");
 
@@ -21,6 +20,7 @@ if (recording) process.env.AI_MODEL_ALLOWED_HOSTS = recording.host;
 const { server } = await startApiProcess({
   agentAdapter: agent && {
     adapter: agent.adapter,
+    evaluationSampleRate: 0,
     attachmentInputs: { image: "data", transcription: recording?.transcription },
     memoryModels: (await import("@workspace/agent/testing")).fakeMemoryModels,
   },

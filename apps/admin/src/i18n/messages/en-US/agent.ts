@@ -96,6 +96,9 @@ export default {
       chat: "Chat",
       memory: "Memory",
       evaluation: "Evaluation",
+      samplePercent: "Quality evaluation sampling rate (%)",
+      sampleHint:
+        "Sampled replies are evaluated by the model and may incur charges. Set to 0 for rule checks only.",
       attachmentTranscription: "Attachment transcription",
       speechModel: "Speech recognition model",
       off: "Off",

@@ -26,6 +26,7 @@ const {
 } = schema;
 type Slot = (typeof assignments.$inferSelect)["slot"];
 export type AgentAdapters = {
+  evaluationSampleRate: number;
   adapter: AnyTextAdapter;
   attachmentInputs?: AttachmentInputs;
   memoryModels: MemoryModels;
@@ -216,14 +217,15 @@ export function createAgentModelSource(
         }
       }
     }
-    return { selected, attachmentInputs, native };
+    return { selected, attachmentInputs, native, evaluation: bySlot.get("evaluation") };
   }
   return {
     async loadAttachmentInputs() {
       return (await load(["chat", "attachmentTranscription"])).attachmentInputs;
     },
     async loadRunModels(agentId, meter) {
-      const { selected, attachmentInputs, native } = await load([
+      const { selected, attachmentInputs, native, evaluation } = await load([
+        "evaluation",
         "chat",
         "memory",
         "memoryEmbedding",
@@ -233,6 +235,8 @@ export function createAgentModelSource(
       const chat = selected("chat");
       return {
         adapter: native ? nativeResponses(native, chat) : agentAdapter(chat),
+        // Pin the sampling decision to this run without requiring a working judge for chat.
+        evaluationSampleRate: (evaluation?.assignment.samplePercent ?? 0) / 100,
         attachmentInputs,
         memoryModels: createMemoryModels(
           agentAdapter(selected("memory")),

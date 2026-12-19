@@ -16,7 +16,7 @@ status: new
 
 `AI_ENABLED` が有効で、`agent:chat`、`system:user:list`、`system:user:export` の権限があれば、**エージェントワークスペース**（`/agent/chat`）または Copilot ドロワーから「部門の監査手順に従い、過去 7 日間に利用停止となったユーザーを Excel に出力して」と依頼できます。既定の対象は所属部門とその配下のうち閲覧できる範囲で、過去 168 時間に利用停止となり現在も停止中のユーザーを集計します。1 行でも非同期の **Export Job** として処理され、`sys.export.maxRows` の上限が適用されます。
 
-`AI_SKILLS_SOURCE` の既定値は `both` です（`code` で組み込み手順のみ、`db` でデータベース手順のみ）。利用できる手順は `GET /api/agents/copilot/skills` で確認できます。管理者は「AI エージェント → エージェントスキル」（`/agent/skills`、API `/api/agents/skills`、細粒度権限 `agent:skill:{list,create,update,delete}`）から Markdown 手順を管理できます。編集者自身の権限範囲外は必要権限に指定できず、組み込みの `dept-audit-export` も上書きできません。手順は説明文のみでローカルスクリプトは実行しません。
+組み込みスキルと有効な登録スキルは同じ一覧に表示されます。利用できる手順は `GET /api/agents/copilot/skills` で確認できます。管理者は「AI エージェント → エージェントスキル」（`/agent/skills`、API `/api/agents/skills`、細粒度権限 `agent:skill:{list,create,update,delete}`）から Markdown 手順を管理できます。編集者自身の権限範囲外は必要権限に指定できず、組み込みの `dept-audit-export` も上書きできません。手順は説明文のみでローカルスクリプトは実行しません。
 
 ## 非公開ファイルの転送
 

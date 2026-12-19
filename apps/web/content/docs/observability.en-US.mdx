@@ -27,7 +27,7 @@ An ESM instrumentation hook initializes `@opentelemetry/sdk-node` in the API and
 
 ## Copilot evaluations and feedback
 
-With `AI_ENABLED` on, a dedicated BullMQ worker in the API process scores Permission, Skill, redaction and Data Scope checks, approval decisions and terminal Export Job outcomes. Standalone Workers publish Export Job outcomes and use saved Model Connections for enabled audio transcription. `AI_EVAL_SAMPLE_RATE` defaults to `0.1`. The judge checks relevance and tool choice and records provider-reported tokens and cost under `eval.judge`. Set the rate to `0` to disable only the judge, or `1` to judge every eligible reply.
+With `AI_ENABLED` on, a dedicated BullMQ worker in the API process scores Permission, Skill, redaction and Data Scope checks, approval decisions and terminal Export Job outcomes. Standalone Workers publish Export Job outcomes and use saved Model Connections for enabled audio transcription. Set the sampling rate under **Model assignments → Evaluation**. Each turn uses the rate in effect when it starts (default 10%). The judge checks relevance and tool choice, with usage recorded under `eval.judge`. At 0%, new turns run only rule checks. Queued evaluations still run.
 
 With tracing enabled, `agent.transcription.first_activity` marks the first transcription update and `agent.model.first_text` marks the first text from the model. An unchanged progress snapshot repeats every 15 seconds. The Worker records `ai.requests` for dispatched segments and `ai.tokens` from provider-reported usage.
 

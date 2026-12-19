@@ -33,11 +33,12 @@ const protocols = [
 const selection = {
   onChange: z.string().min(1, validationMessage("validation.agentModelSelectionRequired")),
 };
+const sampleError = validationMessage("validation.agentEvaluationSamplePercent");
 const initialLanguage: Scenes["chat"] = { modelId: "", api: "responses", reasoningEffort: null };
 const initialScenes: Scenes = {
   chat: initialLanguage,
   memory: { ...initialLanguage, embeddingModelId: "" },
-  evaluation: initialLanguage,
+  evaluation: { ...initialLanguage, samplePercent: 10 },
   attachmentTranscriptionModelId: null,
 };
 
@@ -189,6 +190,25 @@ export function ModelScenesSheet({
                   </form.AppField>
                 ) : null}
               </div>
+              {key === "evaluation" ? (
+                <form.AppField
+                  name="evaluation.samplePercent"
+                  validators={{
+                    onChange: z.int(sampleError).min(0, sampleError).max(100, sampleError),
+                  }}
+                >
+                  {(field) => (
+                    <field.Number
+                      label={t("samplePercent")}
+                      description={t("sampleHint")}
+                      required
+                      min={0}
+                      max={100}
+                      step={1}
+                    />
+                  )}
+                </form.AppField>
+              ) : null}
               {key === "memory" ? (
                 <div className="border-t border-border/60 pt-3">
                   <form.AppField name="memory.embeddingModelId" validators={selection}>

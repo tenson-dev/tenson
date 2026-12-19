@@ -91,9 +91,9 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
     memory: AgentMemory;
     adapter: AnyTextAdapter;
     attachmentInputs?: AttachmentInputs;
+    evaluation?: EvaluationSink;
   }>;
   meter?: AgentMeter;
-  evaluation?: EvaluationSink;
   audit?: (event: AgentAuditEvent) => Promise<void>;
   loadTools?: (auth: AgentAuthContext, signal: AbortSignal) => Promise<DynamicToolsResult>;
   onError: (cause: unknown) => void;
@@ -221,6 +221,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               adapter,
               memory,
               attachmentInputs: inputs,
+              evaluation: evaluationSink,
             } = await options.loadRun();
             const dynamicTools = options.loadTools
               ? await options.loadTools(auth, lease)
@@ -349,7 +350,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 const evaluation = runtimeEvalMiddleware(
                   agentRun,
                   auth,
-                  options.evaluation,
+                  evaluationSink,
                   batch?.outcomes ?? [],
                   redactChatText,
                 );
@@ -363,9 +364,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 output = delivery.open(owner, { runId, startedAt }, lease);
                 lease.throwIfAborted();
                 const agents = runRegistry.subagents(auth);
-                const source =
-                  profile.skills &&
-                  createSkillSource(db, profile.id, auth.permissions, profile.skills);
+                const source = createSkillSource(db, profile.id, auth.permissions);
                 const cache = scopedToolCache(
                   redis,
                   prefix,

@@ -275,13 +275,11 @@ services:
         aliases: [api-probes]
     environment:
       <<: *api-env
-      AI_EVAL_SAMPLE_RATE: ${AI_EVAL_SAMPLE_RATE:-0.1}
       PHOENIX_COLLECTOR_ENDPOINT: ${PHOENIX_COLLECTOR_ENDPOINT:-}
       PHOENIX_API_KEY: ${PHOENIX_API_KEY:-}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
-      AI_SKILLS_SOURCE: ${AI_SKILLS_SOURCE:-both}
     healthcheck:
       test:
         [

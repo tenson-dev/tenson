@@ -3,7 +3,6 @@ import {
   createSkillSource,
   departmentAuditSkill,
   skillPermissionFilter,
-  type SkillMode,
 } from "@workspace/agent/server";
 import { schema } from "@workspace/db";
 import { ALL_PERMISSION_CODES, PERMISSIONS, validationMessage } from "@workspace/shared";
@@ -121,7 +120,7 @@ function toSkillAuditSnapshot(row: typeof table.$inferSelect) {
   };
 }
 
-export function createSkillRoute(runtime: ApiRuntime, options: { skills?: SkillMode }) {
+export function createSkillRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
   const { db } = runtime;
   const listPolicy = runtime.protect({
@@ -144,12 +143,7 @@ export function createSkillRoute(runtime: ApiRuntime, options: { skills?: SkillM
     audit: { action: PERMISSIONS.AGENT_SKILL_DELETE, omitRequestBody: true },
   });
   router.openapi({ ...catalog, middleware: runtime.protect(chatPolicy) }, async (c) => {
-    const source = createSkillSource(
-      db,
-      agentId,
-      requireAuthzContext(c).permissions,
-      options.skills,
-    );
+    const source = createSkillSource(db, agentId, requireAuthzContext(c).permissions);
     return c.json(await source.list(), 200);
   });
   router.openapi({ ...list, middleware: listPolicy }, async (c) => {

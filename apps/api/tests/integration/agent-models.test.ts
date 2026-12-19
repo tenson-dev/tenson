@@ -810,7 +810,7 @@ describe("Agent Model management", () => {
     const scenes = {
       chat: choice,
       memory: { ...choice, embeddingModelId },
-      evaluation: choice,
+      evaluation: { ...choice, samplePercent: 10 },
       attachmentTranscriptionModelId: null,
     };
     expect((await admin.json(path + "/scenes", "PUT", scenes)).status).toBe(200);
@@ -826,7 +826,7 @@ describe("Agent Model management", () => {
     expect(calls).toHaveLength(count);
     expect((await test("xhigh")).status).toBe(200);
     expect(calls.at(-1)?.url).toBe("/v1/chat/completions");
-    const invalid = { ...scenes, evaluation: { ...choice, reasoningEffort: "xhigh" } };
+    const invalid = { ...scenes, evaluation: { ...scenes.evaluation, reasoningEffort: "xhigh" } };
     expect((await admin.json(path + "/scenes", "PUT", invalid)).status).toBe(400);
     expect(await (await admin.request(path)).json()).toMatchObject({ scenes });
   });
@@ -869,7 +869,12 @@ describe("Agent Model management", () => {
         reasoningEffort: null,
         embeddingModelId,
       },
-      evaluation: { modelId: evaluationId, api: "responses", reasoningEffort: "none" },
+      evaluation: {
+        samplePercent: 10,
+        modelId: evaluationId,
+        api: "responses",
+        reasoningEffort: "none",
+      },
       attachmentTranscriptionModelId: null,
     };
     const save = (body: unknown) => admin.json(path + "/scenes", "PUT", body);
@@ -882,6 +887,11 @@ describe("Agent Model management", () => {
       sceneModelIds: expect.arrayContaining([id, memoryId, embeddingModelId, evaluationId]),
     });
     for (const invalid of [
+      ...[undefined, null, -1, 101, 0.5].map((samplePercent) => ({
+        ...scenes,
+        evaluation: { ...scenes.evaluation, samplePercent },
+      })),
+      { ...scenes, chat: { ...scenes.chat, samplePercent: 10 } },
       { ...scenes, memory: { ...scenes.memory, embeddingModelId: id } },
       { ...scenes, chat: { ...scenes.chat, modelId: embeddingModelId } },
       { ...scenes, evaluation: { ...scenes.evaluation, modelId: disabled } },
@@ -921,11 +931,14 @@ describe("Agent Model management", () => {
     const withTools = {
       ...scenes,
       chat: { ...completion, reasoningEffort: "none" },
-      evaluation: { ...completion, reasoningEffort: "high" },
+      evaluation: { ...completion, reasoningEffort: "high", samplePercent: 100 },
     };
     expect((await save(withTools)).status).toBe(200);
     expect(await list()).toMatchObject({ scenes: withTools });
-    const changed = { ...scenes, chat: scenes.evaluation };
+    const changed = {
+      ...scenes,
+      chat: { ...scenes.chat, modelId: evaluationId, reasoningEffort: "none" },
+    };
     expect((await save(changed)).status).toBe(200);
     expect(await list()).toMatchObject({ scenes: changed });
     expect((await admin.json(path + "/" + id, "DELETE")).status).toBe(200);

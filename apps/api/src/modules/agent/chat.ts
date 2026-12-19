@@ -4,7 +4,6 @@ import {
   threadOwner,
   type AgentScore,
   type Observers,
-  type SkillMode,
 } from "@workspace/agent/server";
 import { schema } from "@workspace/db";
 import {
@@ -37,8 +36,6 @@ import { agentId, agentMemory, chatPolicy, reportAgentStoreError } from "./route
 import { userStatusTools } from "./user-status";
 
 export type AgentConfig = AgentModelSource & {
-  skills?: SkillMode;
-  sampleRate?: number;
   observers?: Observers;
   mcpAllowedHosts?: readonly string[];
   publishScore?: (score: AgentScore, id?: string) => Promise<void>;
@@ -76,7 +73,6 @@ export function mountAgentChat(
   });
   const agent = createAgentRuntime({
     audit: runtime.agentAudit?.record,
-    evaluation: runtime.evaluations,
     db: runtime.db,
     redis: runtime.redis,
     prefix: REDIS_KEY_PREFIXES.agent,
@@ -85,17 +81,18 @@ export function mountAgentChat(
     agentId,
     loadTools: (auth, signal) => mcpService.loadRuntimeToolsForActor(agentId, auth, signal),
     async loadRun() {
-      const { adapter, memoryModels, attachmentInputs } = await config.loadRunModels(
-        agentId,
-        meter,
-      );
+      const { adapter, memoryModels, attachmentInputs, evaluationSampleRate } =
+        await config.loadRunModels(agentId, meter);
       const audit = departmentAudit(runtime, adapter);
       return {
         adapter,
         attachmentInputs,
         memory: memory.withModels(memoryModels),
+        evaluation: runtime.evaluations && {
+          enqueue: runtime.evaluations.enqueue,
+          sampleRate: evaluationSampleRate,
+        },
         profile: {
-          skills: config.skills ?? "both",
           tools: [countMyConversations, openUsers, ...status.tools, ...audit.tools],
           subagents: audit.subagents,
           forms: status.forms,

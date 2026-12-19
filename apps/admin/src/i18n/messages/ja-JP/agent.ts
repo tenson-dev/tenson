@@ -98,6 +98,9 @@ export default {
       chat: "チャット",
       memory: "メモリ",
       evaluation: "評価",
+      samplePercent: "品質評価のサンプリング率（%）",
+      sampleHint:
+        "抽出した回答をモデルで評価するため、料金が発生する場合があります。0 にするとルールによる評価のみを行います。",
       attachmentTranscription: "添付ファイルの文字起こし",
       speechModel: "音声認識モデル",
       off: "使用しない",

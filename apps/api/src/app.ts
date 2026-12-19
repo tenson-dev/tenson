@@ -227,7 +227,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     aiEnabled: !!deps.agent,
     loadAttachmentInputs: agentConfig?.loadAttachmentInputs,
     meteringEnabled: deps.meteringEnabled !== false,
-    skills: deps.agent?.skills,
     phoenixUrl: deps.agent?.observers?.phoenix?.url,
     mcpAllowedHosts: deps.agent?.mcpAllowedHosts,
     captcha: deps.captcha,

@@ -106,10 +106,33 @@ describe("@workspace/db standalone production migration CLI", () => {
                  ('memoryEmbedding', 'vectors', NULL, NULL),
                  ('evaluation', 'llm', 'responses', NULL);
       `);
-      const list = () => db.select().from(assignments).orderBy(assignments.slot);
-      const before = await list();
+      const before = await db
+        .select({
+          slot: assignments.slot,
+          modelId: assignments.modelId,
+          api: assignments.api,
+          reasoningEffort: assignments.reasoningEffort,
+        })
+        .from(assignments)
+        .orderBy(assignments.slot);
       await runDatabaseMigrations(url.href);
-      expect(await list()).toEqual(before);
+      expect(await db.select().from(assignments).orderBy(assignments.slot)).toEqual(
+        before.map((row) => ({ ...row, samplePercent: row.slot === "evaluation" ? 10 : null })),
+      );
+      for (const [slot, percent] of [
+        ["chat", 10],
+        ["evaluation", null],
+        ["evaluation", -1],
+        ["evaluation", 101],
+      ] as const) {
+        await expect(
+          db.execute(
+            sql`UPDATE agent_model_assignments SET sample_percent = ${percent} WHERE slot = ${slot}`,
+          ),
+        ).rejects.toMatchObject({
+          cause: { constraint: "agent_model_assignments_sample_percent_check" },
+        });
+      }
       const speech = { slot: "attachmentTranscription", modelId: "speech" } as const;
       for (const invalid of [{ api: "responses" }, { reasoningEffort: "low" }] as const) {
         await expect(
@@ -119,7 +142,7 @@ describe("@workspace/db standalone production migration CLI", () => {
         });
       }
       expect(await db.insert(assignments).values(speech).returning()).toEqual([
-        { ...speech, api: null, reasoningEffort: null },
+        { ...speech, api: null, reasoningEffort: null, samplePercent: null },
       ]);
     } finally {
       await upgradePool.end();

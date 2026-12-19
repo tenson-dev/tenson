@@ -557,11 +557,6 @@ export const envSchema = z
     ...scanEnvFields,
     ...mailEnvFields,
     ...agentEnvFields,
-    AI_EVAL_SAMPLE_RATE: z.preprocess(
-      emptyStringToUndefined,
-      z.coerce.number().min(0).max(1).default(0.1),
-    ),
-    AI_SKILLS_SOURCE: z.enum(["code", "db", "both"]).default("both"),
     AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
     OIDC_PROVIDERS: z
       .string()

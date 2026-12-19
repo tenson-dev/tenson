@@ -15,7 +15,6 @@ import { approvalSchema } from "../interrupts";
 import type { GuardViolation } from "./evaluators/rules";
 import type { AgentForm } from "./forms";
 import type { AgentRun } from "./observability/score-bridge";
-import type { SkillMode } from "./skills";
 
 export type AgentAuthContext = AuthzSnapshot & {
   preferences?: RegionalPreferences;
@@ -100,7 +99,6 @@ export interface AgentProfile {
   systemPrompts?: string[];
   forms?: readonly AgentForm[];
   stopAfterWrite?: boolean;
-  skills?: SkillMode;
   subagents?: readonly { permission: PermissionCode; agent: DefinedAgent }[];
 }
 export function defineAgentProfile<const Profile extends AgentProfile>(profile: Profile): Profile {
