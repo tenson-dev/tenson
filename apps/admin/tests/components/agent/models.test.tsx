@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createAgent } from "@ui-sdk/react/agent";
 import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
 import { Toaster } from "@workspace/ui/components/toast";
@@ -164,6 +165,25 @@ describe("Agent Models (/agent/models)", () => {
     const sheet = await settingsSheet("Ollama");
     expect(await sheet.findByText("private-model")).toBeDefined();
     expect(sheet.queryByRole("button", { name: labels.ollama.download })).toBeNull();
+  });
+
+  it("lets keyboard users copy the Ollama address without editing it", async () => {
+    const user = renderConsole();
+    await user.click(screen.getByRole("button", { name: "Ollama" }));
+    const sheet = await settingsSheet("Ollama");
+    const address = await sheet.findByDisplayValue("http://localhost:11434");
+    expect(address).toHaveProperty("readOnly", true);
+    expect(
+      createAgent()
+        .snapshot()
+        .some((entry) => entry.label === labels.ollama.address),
+    ).toBe(true);
+
+    sheet.getByRole("button", { name: labels.ollama.check }).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(address);
+    await user.keyboard("{Control>}a{/Control}");
+    expect((await user.copy())?.getData("text/plain")).toBe("http://localhost:11434");
   });
 
   it("streams split download events and refreshes installed models after success", async () => {

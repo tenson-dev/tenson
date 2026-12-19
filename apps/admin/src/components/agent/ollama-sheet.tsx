@@ -184,11 +184,10 @@ export function OllamaSheet() {
                 <p className="text-sm text-muted-foreground">{t("configured")}</p>
               </div>
               <Input
-                tabIndex={-1}
                 aria-label={t("address")}
                 value={data?.address ?? ""}
                 readOnly
-                className="bg-muted font-mono text-sm sm:max-w-60"
+                className="font-mono text-sm sm:max-w-60"
               />
             </section>
             <Can permission={PERMISSIONS.AGENT_MODEL_PULL}>

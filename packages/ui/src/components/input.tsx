@@ -22,6 +22,7 @@ function Input({
           variant === "filled"
             ? "border-transparent bg-input/50"
             : "border-input bg-background shadow-xs",
+          "data-readonly:cursor-default data-readonly:bg-muted data-readonly:text-foreground/65 data-readonly:caret-transparent data-readonly:shadow-none data-readonly:focus-visible:border-muted-foreground data-readonly:focus-visible:ring-0",
         ),
         className,
       )}
