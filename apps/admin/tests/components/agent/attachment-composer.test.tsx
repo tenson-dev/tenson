@@ -42,6 +42,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+async function openAttachmentMenu() {
+  fireEvent.click(await screen.findByRole("button", { name: "添加附件" }));
+  return screen.findByRole("menuitem", { name: "从可用文件选择" });
+}
+
 function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD_PERMISSIONS]) {
   const send = vi.fn(
     async (_text: string, _files: MessageAttachment[]): Promise<AttachmentReceipt> => ({
@@ -94,7 +99,7 @@ function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD
   const box = screen.getByRole<HTMLTextAreaElement>("textbox");
   fireEvent.change(box, { target: { value: "核对报价" } });
   async function select(...names: string[]) {
-    await screen.findByRole("button", { name: "上传本地文件" });
+    await screen.findByRole("button", { name: "添加附件" });
     const input = view.container.querySelector("input[type=file]")!;
     // The first queue update runs in a microtask after the change event.
     await act(async () => {
@@ -195,8 +200,7 @@ it("cancels the active PUT and abandons queued requests on exit", async () => {
 it("leaves plain text usable without file download Permission", () => {
   const { plain, button } = setup([PERMISSIONS.AGENT_CHAT]);
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.queryByRole("button", { name: "从可用文件选择" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "上传本地文件" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "添加附件" })).toBeNull();
   fireEvent.click(button);
   expect(plain).toHaveBeenCalledWith("核对报价");
   expect(calls).toHaveLength(0);
@@ -212,12 +216,12 @@ it("keeps plain text usable and restores both attachment actions after retrying 
   );
   const { plain, button } = setup();
   await screen.findByRole("alert");
-  expect(screen.queryByRole("button", { name: "上传本地文件" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "添加附件" })).toBeNull();
   fireEvent.click(button);
   expect(plain).toHaveBeenCalledWith("核对报价");
   fireEvent.click(screen.getByRole("button", { name: "重试" }));
-  await screen.findByRole("button", { name: "上传本地文件" });
-  expect(screen.getByRole("button", { name: "从可用文件选择" })).toBeDefined();
+  await openAttachmentMenu();
+  expect(screen.getByRole("menuitem", { name: "上传本地文件" })).toBeDefined();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -314,8 +318,8 @@ it("chooses previously uploaded files in selection order without upload or file 
       response(200).json(candidates.map(({ fileId }) => ({ fileId, ...ready }))),
     ),
   );
-  const pick = await screen.findByRole("button", { name: "从可用文件选择" });
-  expect(screen.queryByRole("button", { name: "上传本地文件" })).toBeNull();
+  const pick = await openAttachmentMenu();
+  expect(screen.queryByRole("menuitem", { name: "上传本地文件" })).toBeNull();
   fireEvent.click(pick);
   for (const id of [42, 41]) {
     fireEvent.click(await screen.findByRole("checkbox", { name: new RegExp(`item-${id}`) }));
@@ -356,7 +360,7 @@ it("keeps a pending batch alive for its remaining file and retries only that fil
       return response(200).json([{ ...ready, fileId: 42 }]);
     }),
   );
-  fireEvent.click(await screen.findByRole("button", { name: "从可用文件选择" }));
+  fireEvent.click(await openAttachmentMenu());
   for (const { originalName } of candidates) {
     fireEvent.click(await screen.findByRole("checkbox", { name: new RegExp(originalName) }));
   }
@@ -399,7 +403,7 @@ it("retains the question on paste and retries an interrupted image inspection wi
       response(200).json({ ...inspection, probeStatus: "failed", reasonCode: "PROBE_FAILED" }),
     ),
   );
-  await screen.findByRole("button", { name: "上传本地文件" });
+  await screen.findByRole("button", { name: "添加附件" });
   const data = new DataTransfer();
   expect(fireEvent.paste(box, { clipboardData: data })).toBe(true);
   data.items.add(new File(["animation"], "motion.gif", { type: "image/gif" }));
@@ -454,7 +458,7 @@ it("checks a selected image and polls only that file before enabling confirmatio
       () => new Response("image", { headers: { "Access-Control-Allow-Origin": location.origin } }),
     ),
   );
-  fireEvent.click(await screen.findByRole("button", { name: "从可用文件选择" }));
+  fireEvent.click(await openAttachmentMenu());
   const option = await screen.findByRole("checkbox", { name: /motion.gif/ });
   fireEvent.click(option);
   const confirm = screen.getByRole<HTMLButtonElement>("button", { name: "确认选择" });

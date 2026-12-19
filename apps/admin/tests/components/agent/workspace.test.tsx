@@ -82,8 +82,10 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
         attachments={[pdf, { unavailable: true }]}
       />,
     );
-    const disclosure = screen.getByText(/model may receive the unredacted original/);
-    expect(disclosure.closest("li")?.textContent).toContain("terms.pdf");
+    const disclosure = screen.getByTitle(/model may receive the unredacted original/);
+    expect(disclosure.title).toContain("terms.pdf");
+    expect(screen.queryByText("terms.pdf")).toBeNull();
+    expect(within(disclosure).getByRole("button", { name: "Preview terms.pdf" })).toBeDefined();
     expect(screen.getByText(copilotLabels.sentAttachmentUnavailable)).toBeDefined();
   });
   it("hides only revoked attachments and continues renewing visible thumbnails", async () => {
@@ -132,8 +134,9 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
       <MessageAttachments threadId="t-1" messageId="entry" attachments={attachments} />,
     );
     await screen.findByText(copilotLabels.sentAttachmentUnavailable);
-    expect(screen.queryByText("photo-11.png")).toBeNull();
-    expect(screen.getByText("photo-12.png")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /photo-11/ })).toBeNull();
+    expect(screen.queryByTitle(/photo-11/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Preview photo-12.png" })).toBeDefined();
     await waitFor(() =>
       expect(calls.some((r) => r.url === "https://storage.example/2")).toBe(true),
     );

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { attachmentTrigger, selectAttachmentAction } from "./helpers/agent-attachments";
 import { E2E_CONFIG, signIn } from "./helpers/fixtures";
 
 test.skip(process.env.AI_ENABLED !== "true", "Document analysis requires AI_ENABLED");
@@ -10,14 +11,11 @@ async function upload(
   content: string,
   name = "quotes.csv",
   mimeType = "text/csv",
+  label = "上传本地文件",
 ) {
-  // Hydrating a newly selected thread briefly disables its composer.
-  // A keyboard event sent during that window cannot open the file chooser.
-  await expect(trigger).toBeEnabled();
-  await trigger.focus();
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser", { timeout: 10_000 }),
-    trigger.press("Enter"),
+    selectAttachmentAction(trigger, label),
   ]);
   await chooser.setFiles({
     name,
@@ -38,7 +36,7 @@ test("Copilot and Agent Workspace show verified source coordinates across a relo
   await page.getByRole("button", { name: "打开 AI 副驾驶" }).click();
   const drawer = page.getByRole("dialog", { name: "AI 副驾驶" });
   await drawer.getByRole("button", { name: "新对话", exact: true }).click();
-  const trigger = drawer.getByRole("button", { name: "上传本地文件" });
+  const trigger = attachmentTrigger(drawer);
   // Chromium on some platforms reports a TypeScript file as an MPEG stream.
   await upload(page, trigger, "type Quote = { sku: string }", "quote.ts", "video/mp2t");
   await expect(drawer.getByRole("status").filter({ hasText: "quote.ts" })).toContainText(
@@ -114,8 +112,11 @@ test("overlong CSV cells retain the prompt and show a localized limit in all thr
       await main.getByRole("button", { name: newChat, exact: true }).click();
       await upload(
         page,
-        main.getByRole("button", { name: uploadLabel }),
+        attachmentTrigger(main),
         "Label\n" + "X".repeat(2001),
+        "quotes.csv",
+        "text/csv",
+        uploadLabel,
       );
       const prompt = main.getByRole("textbox", { name: message, exact: true });
       await prompt.fill("Review the quote");

@@ -1,8 +1,39 @@
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { type createRunNamespace, type E2EAdminFixtures, signIn } from "./fixtures";
 
 const threads = "/api/agents/copilot/threads";
+
+export function attachmentTrigger(root: Locator | Page) {
+  return root.getByRole("button", { name: /^(添加附件|Add attachment|添付ファイルを追加)$/ });
+}
+
+export async function selectAttachmentAction(trigger: Locator, name: string) {
+  await expect(trigger).toBeEnabled();
+  await trigger.press("Enter");
+  const item = trigger.page().getByRole("menuitem", { name, exact: true });
+  await expect(item).toBeVisible();
+  await item.press("Enter");
+}
+
+export async function expectSentAttachments(list: Locator, names: string[]) {
+  const items = list.getByRole("listitem");
+  await expect(items).toHaveCount(names.length);
+  for (const [index, name] of names.entries()) {
+    await expect(
+      items.nth(index).getByRole("button", { name: "下载 " + name, exact: true }),
+    ).toHaveCount(1);
+  }
+  const layout = await list.evaluate((el) => {
+    const bounds = Array.from(el.children, (child) => child.getBoundingClientRect());
+    return {
+      rows: new Set(bounds.map((item) => item.top)).size,
+      square: bounds.every(({ width, height }) => width === 64 && height === 64),
+    };
+  });
+  expect(layout).toEqual({ rows: 1, square: true });
+  await expect(list).toHaveText("", { useInnerText: true });
+}
 
 export async function upload(
   client: APIRequestContext,

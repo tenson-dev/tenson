@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { attachmentTrigger, selectAttachmentAction } from "./helpers/agent-attachments";
 import { E2E_CONFIG, signIn } from "./helpers/fixtures";
 
 test.skip(
@@ -13,10 +14,11 @@ test.skip(
   "Audio checks require the isolated ASR fixture",
 );
 
-async function choose(page: Page, trigger: Locator, path: string) {
-  await expect(trigger).toBeEnabled();
-  await trigger.focus();
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), trigger.press("Enter")]);
+async function choose(page: Page, trigger: Locator, path: string, label = "上传本地文件") {
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    selectAttachmentAction(trigger, label),
+  ]);
   await chooser.setFiles(path);
 }
 
@@ -50,12 +52,17 @@ test("Copilot streams ten segments across reload, Agent Workspace verifies a tim
   const drawer = page.getByRole("dialog", { name: "AI 副驾驶" });
   await drawer.getByRole("button", { name: "新对话", exact: true }).click();
   const upload = async (root: Locator) => {
-    await choose(page, root.getByRole("button", { name: "上传本地文件" }), recording);
-    await expect(root.getByText(/^音视频每个.*MP4 仅适合轻量录屏/)).toBeVisible();
+    const trigger = attachmentTrigger(root);
+    await expect(trigger).toHaveAccessibleDescription(/音视频每个.*MP4 仅适合轻量录屏/);
+    await choose(page, trigger, recording);
     await expect(root.getByRole("status").filter({ hasText: "review.wav" })).toContainText(
       "可发送",
       { timeout: 20_000 },
     );
+    const details = { name: "查看 review.wav 的读取方式" };
+    await root.getByRole("button", details).click();
+    await expect(page.getByRole("dialog", details)).toContainText("MP4 只分析音轨");
+    await page.keyboard.press("Escape");
     const input = root.getByRole("textbox", { name: "消息" });
     await input.fill("核对录音");
     await input.press("Enter");
@@ -156,8 +163,8 @@ test("MP4 selection explains track-only processing and rejects silent recordings
       await page.goto("/agent/chat");
       const main = page.getByRole("main");
       await main.getByRole("button", { name: newChat, exact: true }).click();
-      const trigger = main.getByRole("button", { name: label });
-      await choose(page, trigger, silent);
+      const trigger = attachmentTrigger(main);
+      await choose(page, trigger, silent, label);
       await expect(trigger).toHaveAccessibleDescription(new RegExp(hint));
       await expect(main.getByRole("status").filter({ hasText: "silent.mp4" })).toContainText(
         warning,

@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-import { openChat, upload, signInColleague } from "./helpers/agent-attachments";
+import {
+  attachmentTrigger,
+  expectSentAttachments,
+  selectAttachmentAction,
+  openChat,
+  upload,
+  signInColleague,
+} from "./helpers/agent-attachments";
 import { createRunNamespace, E2EAdminFixtures, E2E_CONFIG, signIn } from "./helpers/fixtures";
 
 test.skip(process.env.AI_ENABLED !== "true", "File selection requires AI_ENABLED");
@@ -95,12 +102,12 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       const box = root.getByRole("textbox", { name: "消息" });
       await box.fill(prompt);
       const queue = root.getByRole("list", { name: "附件列表" });
-      const trigger = root.getByRole("button", { name: "从可用文件选择" });
+      const trigger = attachmentTrigger(root);
       const picker = page.getByRole("dialog", { name: "从可用文件选择" });
       const checkbox = (name: string) =>
         picker.getByRole("listitem").filter({ hasText: name }).getByRole("checkbox");
       await expect(trigger).toBeEnabled();
-      await trigger.press("Enter");
+      await selectAttachmentAction(trigger, "从可用文件选择");
       await checkbox(original.fileName).press("Space");
       await expect(picker.getByText("还可选择 4 个文件")).toBeVisible();
       await page.keyboard.press("Escape");
@@ -108,7 +115,7 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       await expect(queue).toHaveCount(0);
       expect(checks).toEqual([]);
       await expect(trigger).toBeEnabled();
-      await trigger.press("Enter");
+      await selectAttachmentAction(trigger, "从可用文件选择");
       await expect(checkbox(original.fileName)).toHaveAttribute("aria-checked", "false");
       await picker.getByRole("textbox", { name: "搜索文件名" }).fill(ns.prefix);
       await expect(picker.getByRole("checkbox")).toHaveCount(4);
@@ -137,7 +144,7 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       await expect(trigger).toBeFocused();
       await expect(queue.getByRole("status").filter({ hasText: "可发送" })).toHaveCount(4);
       expect(checks).toHaveLength(1);
-      await trigger.press("Enter");
+      await selectAttachmentAction(trigger, "从可用文件选择");
       await expect(checkbox(original.fileName)).toBeDisabled();
       await expect(checkbox(original.fileName)).toHaveAttribute("aria-checked", "true");
       await expect(picker.getByText("还可选择 1 个文件")).toBeVisible();
@@ -148,7 +155,7 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       const local = "local.txt";
       const [chooser] = await Promise.all([
         page.waitForEvent("filechooser"),
-        root.getByRole("button", { name: "上传本地文件" }).press("Enter"),
+        selectAttachmentAction(trigger, "上传本地文件"),
       ]);
       const confirmed = page.waitForResponse((res) =>
         /\/attachments\/\d+\/confirm$/.test(res.url()),
@@ -193,7 +200,7 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       await remove.scrollIntoViewIfNeeded();
       await expect(remove).toBeInViewport({ ratio: 0.99 });
       await remove.press("Enter");
-      await expect(root.getByRole("button", { name: "上传本地文件" })).toBeFocused();
+      await expect(trigger).toBeFocused();
       await send.press("Enter");
       await expect(root.getByText("四份原件顺序正确", { exact: true })).toBeVisible({
         timeout: 30_000,
@@ -207,7 +214,7 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       if (drawer) await root.getByRole("button", { name: "关闭", exact: true }).click();
       const other = await openChat(page, !drawer);
       const sent = other.getByRole("list", { name: "已发送的附件" });
-      await expect(sent.getByRole("listitem")).toContainText([
+      await expectSentAttachments(sent, [
         original.fileName,
         business.fileName,
         old.fileName,
@@ -264,9 +271,9 @@ test("available files explain a disabled selection in each supported language", 
         .context()
         .addCookies([{ name: "admin-locale", value: language, url: E2E_CONFIG.baseURL }]);
       await page.goto("/agent/chat");
-      const trigger = page.getByRole("button", { name: label });
+      const trigger = attachmentTrigger(page);
       await expect(trigger).toBeEnabled();
-      await trigger.press("Enter");
+      await selectAttachmentAction(trigger, label);
       const row = page
         .getByRole("dialog", { name: label })
         .getByRole("listitem")

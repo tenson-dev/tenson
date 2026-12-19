@@ -1,6 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { openChat, upload } from "./helpers/agent-attachments";
+import {
+  attachmentTrigger,
+  selectAttachmentAction,
+  openChat,
+  upload,
+} from "./helpers/agent-attachments";
 import { createRunNamespace, E2E_CONFIG, signIn } from "./helpers/fixtures";
 
 test.skip(process.env.AI_ENABLED !== "true", "PDF analysis requires AI_ENABLED");
@@ -40,8 +45,8 @@ test("Copilot inspects existing PDFs and Agent Workspace verifies the cited page
     const root = await openChat(page, true);
     await root.getByRole("button", { name: "新对话", exact: true }).click();
     await root.getByRole("textbox", { name: "消息" }).fill("核对 PDF 第三页");
-    const trigger = root.getByRole("button", { name: "从可用文件选择" });
-    await trigger.click();
+    const trigger = attachmentTrigger(root);
+    await selectAttachmentAction(trigger, "从可用文件选择");
     const picker = page.getByRole("dialog", { name: "从可用文件选择" });
     const row = (name: string) => picker.getByRole("listitem").filter({ hasText: name });
     const confirm = picker.getByRole("button", { name: "确认选择" });
@@ -54,7 +59,7 @@ test("Copilot inspects existing PDFs and Agent Workspace verifies the cited page
     await expect(row(scanned)).toContainText("共 1 页，0 页有文字");
     await expect(confirm).toBeEnabled();
     await page.keyboard.press("Escape");
-    await trigger.press("Enter");
+    await selectAttachmentAction(trigger, "从可用文件选择");
     await expect(box(scanned)).toBeEnabled();
     await box(report).press("Space");
     await expect(row(report)).toContainText("共 3 页，2 页有文字", { timeout: 20_000 });
@@ -138,7 +143,7 @@ test("Agent Workspace discloses scan delivery and accepts a scan in all three la
       await prompt.fill("Check the title");
       const [chooser] = await Promise.all([
         page.waitForEvent("filechooser"),
-        main.getByRole("button", { name: uploadLabel }).click(),
+        selectAttachmentAction(attachmentTrigger(main), uploadLabel),
       ]);
       await chooser.setFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer });
       const status = main.getByRole("status").filter({ hasText: "scan.pdf" });

@@ -1,12 +1,15 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { attachmentTrigger, selectAttachmentAction } from "./helpers/agent-attachments";
 import { E2E_CONFIG, loginViaUI, signIn } from "./helpers/fixtures";
 
 test.skip(process.env.AI_ENABLED !== "true", "Agent uploads require AI_ENABLED");
 
-async function choose(page: Page, trigger: Locator, name: string) {
-  await trigger.focus();
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), trigger.press("Enter")]);
+async function choose(page: Page, trigger: Locator, name: string, label = "上传本地文件") {
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    selectAttachmentAction(trigger, label),
+  ]);
   await chooser.setFiles({
     name,
     mimeType: "text/plain",
@@ -42,7 +45,7 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
     const root = drawer ? page.getByRole("dialog", { name: "AI 副驾驶" }) : page.getByRole("main");
     const newChat = root.getByRole("button", { name: "新对话", exact: true });
     await newChat.click();
-    const trigger = root.getByRole("button", { name: "上传本地文件" });
+    const trigger = attachmentTrigger(root);
     const box = root.getByRole("textbox", { name: "消息" });
     const send = root.getByRole("button", { name: "发送", exact: true });
     const list = root.getByRole("list", { name: "附件列表" });
@@ -145,9 +148,9 @@ test("Agent Workspace announces upload readiness in en-US and ja-JP", async ({ p
         .context()
         .addCookies([{ name: "admin-locale", value: language, url: E2E_CONFIG.baseURL }]);
       await page.goto("/agent/chat");
-      const trigger = page.getByRole("button", { name: label });
+      const trigger = attachmentTrigger(page);
       await expect(trigger).toBeEnabled();
-      await choose(page, trigger, "draft.txt");
+      await choose(page, trigger, "draft.txt", label);
       await expect(page.getByRole("status").filter({ hasText: "draft.txt" })).toContainText(state);
     }
   } finally {

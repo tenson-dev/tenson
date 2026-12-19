@@ -1,11 +1,14 @@
 import {
   Cancel01Icon,
   InformationCircleIcon,
-  PaperclipIcon,
+  FolderOpenIcon,
+  PlusSignIcon,
+  Upload01Icon,
   RefreshIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
+import { createDialogController } from "@ui-sdk/react/dialog";
 import type { AttachmentReceipt } from "@workspace/agent/client";
 import {
   AGENT_ATTACHMENT_READ_PERMISSIONS,
@@ -16,11 +19,17 @@ import {
 import { AgentComposer } from "@workspace/ui/blocks/agent-copilot";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Button } from "@workspace/ui/components/button";
-import { FileInput, FileInputTrigger } from "@workspace/ui/components/file-input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu";
+import { FileInput, createFileInputController } from "@workspace/ui/components/file-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
 import { Progress } from "@workspace/ui/components/progress";
 import { cn } from "@workspace/ui/lib/utils";
-import { type ComponentProps, useId, useRef, useState } from "react";
+import { type ComponentProps, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api, apiFetchClient } from "../../lib/api";
@@ -204,8 +213,9 @@ export function AgentAttachmentComposer({
   const preview = useFilePreview(previews);
   const [submitError, setSubmitError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const pickerTrigger = useRef<HTMLButtonElement>(null);
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+  const [upload] = useState(createFileInputController);
+  const [picker] = useState(() => createDialogController());
   const hintId = useId();
   const busy = composer.loading || composer.streaming || submitting;
   const extensions = [...new Set(limits?.formats.flatMap(({ extensions }) => extensions))];
@@ -226,7 +236,7 @@ export function AgentAttachmentComposer({
   function remove(key: string) {
     setSubmitError(undefined);
     queue.remove(key);
-    (trigger.current ?? pickerTrigger.current)?.focus();
+    trigger?.focus();
   }
 
   async function submit(text: string) {
@@ -282,8 +292,47 @@ export function AgentAttachmentComposer({
               <span className="sr-only" id={hintId}>
                 {hint}
               </span>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  ref={setTrigger}
+                  disabled={busy}
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      className="rounded-full"
+                      aria-label={t("addAttachment")}
+                      aria-describedby={hintId}
+                      title={t("addAttachment")}
+                    />
+                  }
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    className="size-5"
+                    icon={PlusSignIcon}
+                    strokeWidth={2}
+                  />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start" className="w-max">
+                  {canUpload && (
+                    <DropdownMenuItem disabled={busy} onSelect={() => upload.open()}>
+                      <HugeiconsIcon aria-hidden="true" icon={Upload01Icon} />
+                      {t("uploadFiles")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem disabled={busy} onSelect={() => void picker.open()}>
+                    <HugeiconsIcon aria-hidden="true" icon={FolderOpenIcon} />
+                    {t("availableFiles")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {/* Both targets must outlive the menu items that launch them. */}
               {canUpload && (
                 <FileInput
+                  controller={upload}
+                  className="hidden"
                   multiple
                   accept={extensions.join(",")}
                   value={[]}
@@ -291,23 +340,12 @@ export function AgentAttachmentComposer({
                   onReject={(items) => queue.reject(items.map(({ file }) => file.name))}
                   disabled={busy}
                   announcement={() => null}
-                >
-                  <FileInputTrigger
-                    ref={trigger}
-                    aria-label={t("uploadFiles")}
-                    aria-describedby={hintId}
-                    title={hint}
-                    className="size-8 rounded-lg border-transparent bg-transparent p-0 shadow-none"
-                  >
-                    <HugeiconsIcon aria-hidden="true" icon={PaperclipIcon} strokeWidth={2} />
-                  </FileInputTrigger>
-                </FileInput>
+                />
               )}
               <FilePicker
                 permission={AGENT_ATTACHMENT_READ_PERMISSIONS}
                 label={t("availableFiles")}
-                compact
-                triggerRef={pickerTrigger}
+                menu={{ controller: picker, trigger }}
                 queryOptions={(query) =>
                   $api.queryOptions(
                     "get",
@@ -407,7 +445,7 @@ export function AgentAttachmentComposer({
                             }
                             onClick={() => {
                               queue.retry(draft);
-                              (trigger.current ?? pickerTrigger.current)?.focus();
+                              trigger?.focus();
                             }}
                           >
                             <HugeiconsIcon aria-hidden="true" icon={RefreshIcon} />

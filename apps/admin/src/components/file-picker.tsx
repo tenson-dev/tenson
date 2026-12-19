@@ -35,7 +35,6 @@ import { useUiLabels } from "@workspace/ui/lib/labels";
 import { cn } from "@workspace/ui/lib/utils";
 import {
   type ComponentProps,
-  type RefObject,
   useId,
   useState,
   useCallback,
@@ -85,8 +84,10 @@ interface FilePickerProps<TKey extends QueryKey> {
   queryOptions: FilePickerQuery<TKey>;
   permission: readonly PermissionCode[];
   label?: string;
-  compact?: boolean;
-  triggerRef?: RefObject<HTMLButtonElement | null>;
+  menu?: {
+    controller: NonNullable<ComponentProps<typeof Dialog>["controller"]>;
+    trigger: HTMLButtonElement | null;
+  };
   sources?: { value: NonNullable<Candidate["source"]>; label: string }[];
   access?: Pick<FileAccess, "requestPreview">;
   extensions: readonly string[];
@@ -109,44 +110,32 @@ interface FilePickerProps<TKey extends QueryKey> {
 
 export function FilePicker<TKey extends QueryKey>(props: FilePickerProps<TKey>) {
   const t = useTranslations("transfer");
-  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
   const { formatBytes } = useAdminFormat();
-  const { triggerRef, compact } = props;
+  const trigger = props.menu ? props.menu.trigger : button;
   // 关闭动画结束前就可能重新打开，每次打开都必须使用独立的选择和筛选状态。
   const [draftId, setDraftId] = useState(0);
   const label = props.label ?? t("pickFile");
-  const assignTrigger = useCallback(
-    (element: HTMLButtonElement | null) => {
-      setTrigger(element);
-      if (triggerRef) triggerRef.current = element;
-    },
-    [triggerRef],
-  );
   return (
     <Can permission={props.permission}>
       {/* Keep the picker inside the parent dialog but outside its form so Enter cannot submit the record. */}
       <Dialog
+        controller={props.menu?.controller}
         container={trigger?.form?.parentElement}
         onOpenChange={(open) => {
           if (open) setDraftId((id) => id + 1);
         }}
       >
-        <DialogTrigger
-          ref={assignTrigger}
-          disabled={props.disabled}
-          aria-label={label}
-          title={label}
-          render={
-            <Button
-              type="button"
-              variant={compact ? "ghost" : "outline"}
-              size={compact ? "icon-sm" : "sm"}
-            />
-          }
-        >
-          <HugeiconsIcon icon={FolderOpenIcon} aria-hidden="true" />
-          {!compact && label}
-        </DialogTrigger>
+        {!props.menu && (
+          <DialogTrigger
+            ref={setButton}
+            disabled={props.disabled}
+            render={<Button type="button" variant="outline" size="sm" />}
+          >
+            <HugeiconsIcon icon={FolderOpenIcon} aria-hidden="true" />
+            {label}
+          </DialogTrigger>
+        )}
         <DialogContent
           finalFocus={() => trigger}
           className="flex max-h-[80dvh] min-w-0 flex-col gap-4 p-4 sm:max-w-4xl sm:p-6"

@@ -60,6 +60,7 @@ export default {
   commandDepartments: "部署",
   commandActions: "クイック操作",
   copilot: {
+    addAttachment: "添付ファイルを追加",
     availableFiles: "利用可能なファイルから選択",
     checking: "確認中…",
     checkFailed: "ファイルを確認できませんでした。再試行してください。",

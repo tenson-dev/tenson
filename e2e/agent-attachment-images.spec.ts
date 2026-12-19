@@ -1,6 +1,13 @@
 import { test, expect, type Locator } from "@playwright/test";
 
-import { openChat, upload, signInColleague } from "./helpers/agent-attachments";
+import {
+  attachmentTrigger,
+  expectSentAttachments,
+  selectAttachmentAction,
+  openChat,
+  upload,
+  signInColleague,
+} from "./helpers/agent-attachments";
 import { createRunNamespace, E2EAdminFixtures, E2E_CONFIG, signIn } from "./helpers/fixtures";
 
 test.skip(process.env.AI_ENABLED !== "true", "Image attachments require AI_ENABLED");
@@ -94,9 +101,9 @@ for (const drawer of [true, false]) {
       const question = "核对图片与报价";
       await box.fill(question);
       if (drawer) await page.setViewportSize({ width: 360, height: 660 });
-      const trigger = root.getByRole("button", { name: "从可用文件选择" });
+      const trigger = attachmentTrigger(root);
       await expect(trigger).toBeEnabled();
-      await trigger.press("Enter");
+      await selectAttachmentAction(trigger, "从可用文件选择");
       const picker = page.getByRole("dialog", { name: "从可用文件选择" });
       const row = (name: string) => picker.getByRole("listitem").filter({ hasText: name });
       const confirm = picker.getByRole("button", { name: "确认选择" });
@@ -148,7 +155,7 @@ for (const drawer of [true, false]) {
       await page.clock.setFixedTime(Date.now() - 24 * 60 * 60 * 1000);
       const other = await openChat(page, !drawer);
       const sent = other.getByRole("list", { name: "已发送的附件" });
-      await expect(sent.getByRole("listitem")).toContainText(names);
+      await expectSentAttachments(sent, names);
       const thumbs = sent.locator("img");
       await expect(thumbs).toHaveCount(3);
       await expect(thumbs.last()).toHaveJSProperty("naturalWidth", 32);
@@ -210,11 +217,11 @@ test("animation status announces the processing mode in all three languages", as
         .context()
         .addCookies([{ name: "admin-locale", value: language, url: E2E_CONFIG.baseURL }]);
       await page.goto("/agent/chat");
-      const trigger = page.getByRole("button", { name: label });
+      const trigger = attachmentTrigger(page);
       await expect(trigger).toBeEnabled();
       const [chooser] = await Promise.all([
         page.waitForEvent("filechooser"),
-        trigger.press("Enter"),
+        selectAttachmentAction(trigger, label),
       ]);
       await chooser.setFiles({
         name: "motion.gif",

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, type Page, test } from "@playwright/test";
 
+import { attachmentTrigger, expectSentAttachments } from "./helpers/agent-attachments";
 import { signIn } from "./helpers/fixtures";
 
 test.skip(process.env.AI_ENABLED !== "true", "Chat attachments require AI_ENABLED");
@@ -21,7 +22,7 @@ async function openConversation(page: Page, drawer: boolean) {
 }
 
 for (const surface of ["Copilot", "Agent Workspace"]) {
-  test(`${surface} submits two ordered TXT files and reopens the originals in the other conversation view`, async ({
+  test(`${surface} submits five ordered TXT files in one row and reopens the originals in the other conversation view`, async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -37,20 +38,27 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       )
         posts.push(request.postDataJSON());
     });
-    const trigger = root.getByRole("button", { name: "上传本地文件" });
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), trigger.click()]);
+    const trigger = attachmentTrigger(root);
+    await trigger.click();
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("menuitem", { name: "上传本地文件" }).click(),
+    ]);
     const secondFile = "华东供应商季度报价单_机电设备_修订版_含税价_elm.txt";
+    const names = ["ash.txt", secondFile, "oak.txt", "pine.txt", "cedar.txt"];
     await chooser.setFiles(
-      ["ash", "elm"].map((name) => ({
-        name: name === "elm" ? secondFile : "ash.txt",
+      names.map((name) => ({
+        name,
         mimeType: "text/plain",
-        buffer: Buffer.from("BATCH-" + name.toUpperCase()),
+        buffer: Buffer.from(
+          "BATCH-" + (name === secondFile ? "ELM" : name.split(".")[0]!.toUpperCase()),
+        ),
       })),
     );
     const prompt = "核对附件批次";
     await root.getByRole("textbox", { name: "消息" }).fill(prompt);
     const queue = root.getByRole("list", { name: "附件列表" });
-    await expect(queue.getByRole("status")).toHaveText([/ash.txt.*可发送/, /elm.txt.*可发送/]);
+    await expect(queue.getByRole("status").filter({ hasText: "可发送" })).toHaveCount(5);
     if (!drawer) {
       // Lose the HTTP reply only after the server has accepted the POST.
       // Hydrating the thread must reveal the answer without a second turn.
@@ -80,7 +88,7 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       },
     ]);
     expect(posts[0]!.forwardedProps).toEqual({
-      attachmentIds: [expect.any(Number), expect.any(Number)],
+      attachmentIds: names.map(() => expect.any(Number)),
     });
     expect(JSON.stringify(posts[0])).not.toMatch(/\.txt|BATCH-|Signature=/);
     await expect(root.getByRole("list", { name: "已发送的附件" })).toHaveCount(1);
@@ -91,12 +99,17 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
     }
     const other = await openConversation(page, !drawer);
     const sent = other.getByRole("list", { name: "已发送的附件" });
-    await expect(sent.getByRole("listitem")).toHaveText([/ash.txt/, /elm.txt/]);
+    await expectSentAttachments(sent, names);
     if (drawer) {
       await page.reload();
-      await expect(sent.getByRole("listitem")).toHaveText([/ash.txt/, /elm.txt/]);
+      await expectSentAttachments(sent, names);
     }
     await page.setViewportSize({ width: 360, height: 660 });
+    await expectSentAttachments(sent, names);
+    await expect.poll(() => sent.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const last = sent.getByRole("button", { name: "预览 cedar.txt" });
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 0.99 });
     const downloadButton = sent.getByRole("button", { name: `下载 ${secondFile}` });
     await downloadButton.scrollIntoViewIfNeeded();
     await expect(downloadButton).toBeInViewport({ ratio: 0.99 });

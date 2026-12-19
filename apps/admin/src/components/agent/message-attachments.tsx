@@ -1,8 +1,9 @@
-import { Download04Icon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, Download04Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { messageAttachmentViewSchema, PERMISSIONS } from "@workspace/shared";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Button } from "@workspace/ui/components/button";
+import { cn } from "@workspace/ui/lib/utils";
 import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
@@ -11,7 +12,7 @@ import { apiFetchClient } from "../../lib/api";
 import { useHasPermission } from "../../lib/authz";
 import { useControlledDownload } from "../../lib/file-transfer";
 import { useAdminFormat } from "../../lib/format";
-import { type FileAccess, PreviewName, storedPreview, useFilePreview } from "../file-preview";
+import { type FileAccess, storedPreview, useFilePreview } from "../file-preview";
 import { AttachmentThumbnail, useThumbnails } from "./attachment-thumbnail";
 
 const view = z.array(
@@ -80,12 +81,21 @@ export function MessageAttachments({
   if (!files.length) return null;
   return (
     <>
-      <ol ref={list} className="mt-2 space-y-1.5" aria-label={t("sentAttachments")}>
+      <ol
+        ref={list}
+        className="flex max-w-full min-w-0 gap-2 overflow-x-auto overscroll-x-contain"
+        aria-label={t("sentAttachments")}
+      >
         {files.map((file, index) => {
           if (!canRead || !("fileId" in file) || thumbnails.get(file.fileId) === "UNAVAILABLE")
             return (
-              <li key={index} className="text-sm opacity-80">
-                {t("sentAttachmentUnavailable")}
+              <li
+                key={"unavailable-" + index}
+                title={t("sentAttachmentUnavailable")}
+                className="grid size-16 shrink-0 place-items-center rounded-lg border border-dashed text-muted-foreground"
+              >
+                <HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" className="size-5" />
+                <span className="sr-only">{t("sentAttachmentUnavailable")}</span>
               </li>
             );
           const { fileId, filename, sizeBytes } = file;
@@ -95,44 +105,63 @@ export function MessageAttachments({
           )
             ? t("attachmentIndex", { index: index + 1, name: filename })
             : filename;
+          const canPreview = preview.canPreview(fileId);
+          const error =
+            typeof thumbnail === "string"
+              ? t(thumbnail === "STORAGE_LIMIT" ? "thumbnailStorageLimit" : "thumbnailFailed")
+              : undefined;
+          const description = [
+            formatBytes(sizeBytes),
+            file.kind === "pdf" && t("pdfFollowUp"),
+            error,
+          ]
+            .filter(Boolean)
+            .join(" · ");
           return (
             <li
               key={fileId}
-              className="flex min-w-0 items-center gap-2 rounded-lg border bg-background px-2 py-1.5 text-foreground"
+              className="group/file relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg border bg-background text-foreground [&>img]:size-full [&>img]:object-cover"
+              title={name + " · " + description}
             >
               {thumbnail instanceof Blob ? (
                 <AttachmentThumbnail image={thumbnail} />
               ) : (
-                <FileTypeIcon fileName={filename} size={28} />
+                <FileTypeIcon fileName={filename} size={32} />
               )}
-              <div className="min-w-0 flex-1">
-                {preview.canPreview(fileId) ? (
-                  <PreviewName name={name} onClick={() => preview.open(fileId)} />
-                ) : (
-                  <span className="block truncate text-sm" title={name}>
-                    {name}
-                  </span>
-                )}
-                <div className="text-xs text-muted-foreground">{formatBytes(sizeBytes)}</div>
-                {file.kind === "pdf" && (
-                  <p className="text-xs text-muted-foreground">{t("pdfFollowUp")}</p>
-                )}
-                {typeof thumbnail === "string" && (
-                  <output className="block text-xs text-destructive">
-                    {t(thumbnail === "STORAGE_LIMIT" ? "thumbnailStorageLimit" : "thumbnailFailed")}
-                  </output>
-                )}
-              </div>
+              {canPreview && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute inset-0 size-full hover:bg-foreground/5 focus-visible:ring-inset"
+                  aria-label={transfer("previewFile", { fileName: name })}
+                  aria-description={description}
+                  onClick={() => preview.open(fileId)}
+                />
+              )}
               <Button
                 type="button"
                 size="icon-xs"
                 variant="ghost"
+                className={cn(
+                  "absolute focus-visible:ring-inset",
+                  canPreview
+                    ? "right-0.5 bottom-0.5 rounded-full bg-background/90 shadow-sm group-focus-within/file:opacity-100 group-hover/file:opacity-100 pointer-fine:opacity-0"
+                    : "inset-0 size-full items-end justify-end p-1",
+                )}
                 disabled={pending}
                 aria-label={transfer("downloadFile", { fileName: name })}
+                aria-description={canPreview ? undefined : description}
                 onClick={() => void download(fileId, () => access.requestDownload(fileId))}
               >
                 <HugeiconsIcon icon={Download04Icon} aria-hidden="true" />
               </Button>
+              {error && (
+                <output className="pointer-events-none absolute top-0.5 left-0.5 rounded-full bg-background text-destructive">
+                  <HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" className="size-4" />
+                  <span className="sr-only">{error}</span>
+                </output>
+              )}
             </li>
           );
         })}

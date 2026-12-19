@@ -57,6 +57,7 @@ export default {
   commandDepartments: "部门",
   commandActions: "快捷操作",
   copilot: {
+    addAttachment: "添加附件",
     availableFiles: "从可用文件选择",
     checking: "正在检查…",
     checkFailed: "文件检查失败，请重试。",
