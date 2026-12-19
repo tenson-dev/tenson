@@ -51,6 +51,7 @@ export function useThumbnails(
     let loading = false;
     let initial = true;
     const ids = images.map((image) => image.fileId);
+    let visibleIds = ids;
     async function load() {
       const fromHistory =
         initial &&
@@ -65,19 +66,25 @@ export function useThumbnails(
         "/api/agents/{agentId}/threads/{threadId}/attachments/previews",
         {
           params: { path: { agentId: "copilot", threadId } },
-          body: { messageId, attachmentIds: ids },
+          body: { messageId, attachmentIds: visibleIds },
           signal,
           cache: "no-store",
         },
       );
-      if (result.data) return result.data;
+      if (result.data) {
+        visibleIds = result.data.map(({ fileId }) => fileId);
+        return result.data;
+      }
       const error =
         result.response.status === 403
           ? "UNAVAILABLE"
           : result.error?.messageKey === "errors.storageQuotaExceeded"
             ? "STORAGE_LIMIT"
             : "PREVIEW_FAILED";
-      return ids.map((fileId) => ({ fileId, previewError: error as Exclude<Thumbnail, Blob> }));
+      return visibleIds.map((fileId) => ({
+        fileId,
+        previewError: error as Exclude<Thumbnail, Blob>,
+      }));
     }
     async function refresh() {
       window.clearTimeout(timer);
@@ -87,9 +94,10 @@ export function useThumbnails(
         return;
       }
       loading = true;
+      // Renewal omits revoked references. Never reuse their old names, links or blobs.
+      const next = new Map<number, Thumbnail>(ids.map((id) => [id, "UNAVAILABLE"]));
       try {
         const views = await load();
-        const next = new Map<number, Thumbnail>();
         expires = Infinity;
         await Promise.all(
           views.map(async (file) => {
@@ -103,7 +111,8 @@ export function useThumbnails(
         );
         if (!signal.aborted) setThumbnails(next);
       } catch {
-        if (!signal.aborted) setThumbnails(new Map(ids.map((id) => [id, "PREVIEW_FAILED"])));
+        for (const id of visibleIds) next.set(id, "PREVIEW_FAILED");
+        if (!signal.aborted) setThumbnails(next);
       } finally {
         loading = false;
       }

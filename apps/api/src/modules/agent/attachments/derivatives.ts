@@ -236,7 +236,13 @@ export async function imageViews(
       await prepare(runtime, { ...input, fileId, messageId }, "thumbnail", signal);
     } catch (error) {
       signal.throwIfAborted();
-      if (previewOther) throw error;
+      // A source can be revoked during generation. The final visibility check
+      // excludes that file without invalidating other previews in the message.
+      if (
+        previewOther &&
+        !(error instanceof DomainError && error.messageKey === "errors.attachmentUnavailable")
+      )
+        throw error;
       errors.set(
         fileId,
         error instanceof DomainError && error.messageKey === "errors.storageQuotaExceeded"

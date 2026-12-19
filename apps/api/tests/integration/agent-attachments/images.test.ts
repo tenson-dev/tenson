@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { fakeText } from "@workspace/agent/testing";
 import { schema } from "@workspace/db";
+import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, PERMISSIONS } from "@workspace/shared";
 import { storageMaxBytesSetting } from "@workspace/shared/settings";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
@@ -13,8 +14,8 @@ import { agentAdapter, createAgentModelSource } from "../../../src/modules/agent
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import { agentAttachmentPath, uploadAgentDraft } from "../../support/agent-attachments";
 import { agentTurn } from "../../support/agent-turn";
-import { attachmentTest } from "../../support/attachments";
-import { uploadAttachment } from "../../support/file-upload";
+import { attachmentTest, records } from "../../support/attachments";
+import { createAttachmentParticipantFactory, uploadAttachment } from "../../support/file-upload";
 import {
   createApiTestHarness,
   waitForCondition,
@@ -28,6 +29,7 @@ const it = attachmentTest.extend("chat", async ({ rustfs }, { onCleanup }) => {
   const attachmentInputs: { image: "data" | "url" } = { image: "data" };
   const harness = await createApiTestHarness({
     seed: true,
+    enableDemoModules: true,
     objectStorage: createS3ObjectStorageClient(rustfs.config),
     agent: { adapter, sampleRate: 0, attachmentInputs },
   });
@@ -359,6 +361,62 @@ it("delivers only oriented WebP data in the submitted order, with an explicit fi
   expect(await harness.db.$count(schema.sysFiles)).toBe(4);
   expect(await harness.db.$count(schema.agentAttachmentDerivatives)).toBe(0);
 });
+it("renews only the remaining thumbnail after access to a Business Attachment is withdrawn", async ({
+  chat: { user: admin, base, threadId, startWorkers, adapter, harness, turn },
+}) => {
+  const participant = createAttachmentParticipantFactory(harness, admin);
+  const permissions = [...AGENT_ATTACHMENT_UPLOAD_PERMISSIONS];
+  const { session, roleId } = await participant(
+    "image_reader",
+    [...permissions, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
+    "ALL",
+  );
+  const business = await uploadAttachment(admin, png, "record.png", { mimeType: "image/png" });
+  expect(
+    (
+      await admin.json(records, "POST", {
+        recordNo: "PRIVATE",
+        body: [],
+        supplements: [business],
+      })
+    ).status,
+  ).toBe(201);
+  const draft = await uploadAgentDraft(session, threadId, png, "own.png", "image/png");
+  await draft.confirm();
+  await session.json(base + "/candidates/check", "POST", { attachmentIds: [business] });
+  const attachmentIds = [business, draft.fileId];
+  await startWorkers();
+  await waitForCondition(async () => {
+    const status = await session.json(base + "/status", "POST", { attachmentIds });
+    return ((await status.json()) as { canSend: boolean }[]).every((item) => item.canSend);
+  }, 10000);
+  const body = turn(attachmentIds);
+  adapter.setResponses([{ text: "Received" }]);
+  expect(await (await session.json("/api/agents/copilot/chat", "POST", body)).text()).toContain(
+    "Received",
+  );
+  const messageId = body.messages[0]!.id;
+  const preview = (ids: number[], original = false) =>
+    session.json(base + "/previews", "POST", {
+      messageId,
+      attachmentIds: ids,
+      original,
+    });
+  expect(await (await preview(attachmentIds)).json()).toMatchObject(
+    attachmentIds.map((fileId) => ({ fileId })),
+  );
+  expect(
+    (await admin.json(`/api/roles/${roleId}`, "PATCH", { permissionCodes: permissions })).status,
+  ).toBe(200);
+  const renewed = await preview(attachmentIds);
+  expect(renewed.status).toBe(200);
+  expect(await renewed.json()).toEqual([
+    { fileId: draft.fileId, previewUrl: expect.any(String), expiresAt: expect.any(String) },
+  ]);
+  expect((await preview([business])).status).toBe(403);
+  expect((await preview(attachmentIds, true)).status).toBe(403);
+});
+
 it("publishes one quota-bound thumbnail per original, renews it and retires it separately from a Standalone File", async ({
   chat: { user, base, threadId, startWorkers, adapter, harness, turn },
 }) => {
