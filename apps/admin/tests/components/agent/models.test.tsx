@@ -20,6 +20,16 @@ const { api, calls, server } = await vi.hoisted(() => import("../../support/api-
 const labels = en.agent.models;
 const common = en.system.common;
 const catalog: ApiComponents["schemas"]["AgentModelList"] = {
+  scenes: null,
+  sceneModelIds: ["a", "c"],
+  reasoningEfforts: {
+    c: {
+      responses: ["none", "low", "medium", "high", "xhigh", "max"],
+      "chat-completions": ["none", "low", "medium", "high", "xhigh", "max"],
+      chatCompletionsWithTools: ["none"],
+      debug: ["none", "low", "medium", "high", "xhigh", "max"],
+    },
+  },
   items: [
     {
       id: "a",
@@ -40,7 +50,7 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
     {
       id: "c",
       connectionId: "other",
-      name: "public-chat",
+      name: "gpt-6-luna",
       displayName: "Assistant",
       type: "chat",
       enabled: true,
@@ -157,6 +167,231 @@ async function settingsSheet(title: string) {
 }
 
 describe("Agent Models (/agent/models)", () => {
+  it("requires explicit choices on first setup and does not preselect a provider", async () => {
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({
+          ...catalog,
+          items: catalog.items.map((model) => ({ ...model, enabled: true })),
+          sceneModelIds: ["a", "b", "c"],
+        }),
+      ),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
+    const sheet = await settingsSheet(labels.scenes.title);
+    expect(sheet.getAllByText(labels.scenes.select)).toHaveLength(4);
+    expect(sheet.queryByText(labels.debug.effort)).toBeNull();
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(sheet.getAllByText(en.validation.agentModelSelectionRequired)).toHaveLength(4),
+    );
+    expect(calls.some((call) => call.method === "PUT")).toBe(false);
+  });
+
+  it("explains when no enabled embedding model is available", async () => {
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
+    const sheet = await settingsSheet(labels.scenes.title);
+    expect(sheet.getByText(labels.scenes.missing)).toBeDefined();
+    expect(sheet.getByRole("button", { name: common.save })).toHaveProperty("disabled", true);
+  });
+
+  it("edits a memory language model independently of its embedding model and the other scenes", async () => {
+    const language = { modelId: "a", api: "responses", reasoningEffort: null } as const;
+    const scenes = {
+      chat: language,
+      memory: { ...language, embeddingModelId: "d" },
+      evaluation: language,
+    };
+    const saved: unknown[] = [];
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({
+          ...catalog,
+          items: [
+            ...catalog.items,
+            {
+              ...catalog.items[1]!,
+              id: "d",
+              enabled: true,
+              name: "current",
+              displayName: "Current vectors",
+            },
+            {
+              ...catalog.items[1]!,
+              id: "e",
+              enabled: true,
+              name: "new",
+              displayName: "New vectors",
+            },
+          ],
+          sceneModelIds: ["a", "c", "d", "e"],
+          scenes,
+        }),
+      ),
+      api.put("/api/agents/models/scenes", async ({ request, response }) => {
+        const next = await request.json();
+        saved.push(next);
+        return response(200).json(next);
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
+    const sheet = await settingsSheet(labels.scenes.title);
+    const memory = within(sheet.getByRole("region", { name: labels.scenes.memory }));
+    const select = async (label: string, option: RegExp) => {
+      await user.click(memory.getByRole("combobox", { name: label }));
+      await user.click(await screen.findByRole("option", { name: option }));
+    };
+    await select(labels.scenes.language, /Assistant/);
+    await select(labels.scenes.api, /Chat Completions/);
+    await select(labels.debug.effort, /High/);
+    await user.click(memory.getByRole("combobox", { name: labels.scenes.embedding }));
+    expect(screen.queryByRole("option", { name: /Knowledge|Assistant|Support/ })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: /New vectors/ }));
+    expect(memory.getByText(labels.scenes.reembed)).toBeDefined();
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(saved).toEqual([
+      {
+        ...scenes,
+        memory: {
+          modelId: "c",
+          api: "chat-completions",
+          reasoningEffort: "high",
+          embeddingModelId: "e",
+        },
+      },
+    ]);
+  });
+
+  it("requires an explicit compatible effort only for conversation tool calls", async () => {
+    const choice = { modelId: "c", api: "responses", reasoningEffort: "high" } as const;
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({
+          ...catalog,
+          items: [
+            ...catalog.items.map((item) => ({ ...item, enabled: true })),
+            { ...catalog.items[2]!, id: "d", name: "gpt-6.3-astra", displayName: "Astra" },
+          ],
+          sceneModelIds: ["a", "b", "c", "d"],
+          reasoningEfforts: {
+            ...catalog.reasoningEfforts,
+            d: {
+              responses: ["low", "medium", "high", "xhigh", "max"],
+              "chat-completions": ["low", "medium", "high", "xhigh", "max"],
+              chatCompletionsWithTools: [],
+            },
+          },
+          scenes: {
+            chat: choice,
+            memory: { ...choice, embeddingModelId: "b" },
+            evaluation: { ...choice, api: "chat-completions" },
+          },
+        }),
+      ),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await screen.findByText("Assistant");
+    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
+    const sheet = await settingsSheet(labels.scenes.title);
+    const chat = within(sheet.getByRole("region", { name: labels.scenes.chat }));
+    const save = sheet.getByRole("button", { name: common.save });
+    await user.click(chat.getByRole("combobox", { name: labels.scenes.api }));
+    await user.click(await screen.findByRole("option", { name: "Chat Completions" }));
+    expect(save).toHaveProperty("disabled", true);
+    await user.click(chat.getByRole("combobox", { name: labels.debug.effort }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["None"]);
+    await user.click(screen.getByRole("option", { name: "None" }));
+    expect(save).toHaveProperty("disabled", false);
+    expect(sheet.getAllByText("High")).toHaveLength(2);
+    await user.click(chat.getByRole("combobox", { name: labels.scenes.language }));
+    await user.click(await screen.findByRole("option", { name: /Astra/ }));
+    expect(chat.queryByText(labels.debug.effort)).toBeNull();
+    expect(save).toHaveProperty("disabled", true);
+    await user.click(chat.getByRole("combobox", { name: labels.scenes.api }));
+    await user.click(await screen.findByRole("option", { name: "Responses" }));
+    expect(save).toHaveProperty("disabled", false);
+    expect(chat.getByText("Default")).toBeDefined();
+  });
+
+  it("filters reasoning per scene and clears stale choices when changing protocol or model", async () => {
+    const scenes = {
+      chat: { modelId: "c", api: "responses", reasoningEffort: "none" },
+      memory: { modelId: "c", api: "responses", reasoningEffort: "max", embeddingModelId: "b" },
+      // A previously saved effort can disappear when a provider revises its model.
+      evaluation: { modelId: "a", api: "chat-completions", reasoningEffort: "low" },
+    } as const;
+    let saved: unknown;
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({
+          ...catalog,
+          items: catalog.items.map((model) =>
+            model.id === "c" ? { ...model, name: "deepseek-flash" } : { ...model, enabled: true },
+          ),
+          connections: [
+            catalog.connections[0]!,
+            {
+              ...catalog.connections[1]!,
+              provider: "deepseek",
+              baseUrl: "https://api.deepseek.com",
+            },
+          ],
+          scenes,
+          sceneModelIds: ["a", "b", "c"],
+          reasoningEfforts: {
+            c: {
+              responses: ["none", "low", "high", "max"],
+              "chat-completions": ["low", "high", "max"],
+              debug: ["low", "high", "max"],
+            },
+          },
+        }),
+      ),
+      api.put("/api/agents/models/scenes", async ({ request, response }) => {
+        const next = await request.json();
+        saved = next;
+        return response(200).json(next);
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
+    const sheet = await settingsSheet(labels.scenes.title);
+    const chat = within(sheet.getByRole("region", { name: labels.scenes.chat }));
+    const effort = () => chat.queryByRole("combobox", { name: labels.debug.effort });
+    expect(sheet.getAllByText(labels.debug.effort)).toHaveLength(2);
+    expect(effort()?.textContent).toBe("None");
+    await user.click(chat.getByRole("combobox", { name: labels.scenes.api }));
+    await user.click(await screen.findByRole("option", { name: "Chat Completions" }));
+    expect(effort()?.textContent).toBe("Default");
+    await user.click(effort()!);
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "Default",
+      "Low",
+      "High",
+      "Maximum",
+    ]);
+    await user.click(screen.getByRole("option", { name: "Maximum" }));
+    await user.click(chat.getByRole("combobox", { name: labels.scenes.language }));
+    await user.click(await screen.findByRole("option", { name: /Support/ }));
+    expect(effort()).toBeNull();
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(saved).toEqual({
+        ...scenes,
+        chat: { modelId: "a", api: "chat-completions", reasoningEffort: null },
+        evaluation: { ...scenes.evaluation, reasoningEffort: null },
+      }),
+    );
+  });
+
   it("opens Ollama outside the model type filters and requires download Permission", async () => {
     const user = renderConsole();
     await screen.findByText("Support");
@@ -525,7 +760,14 @@ describe("Agent Models (/agent/models)", () => {
     }));
     server.use(
       api.get("/api/agents/models", ({ response }) =>
-        response(200).json({ items: [], connections: [], providers }),
+        response(200).json({
+          items: [],
+          connections: [],
+          providers,
+          scenes: null,
+          sceneModelIds: [],
+          reasoningEfforts: {},
+        }),
       ),
     );
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
@@ -668,7 +910,7 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(sheet.getByRole("button", { name: common.save }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(updated).toEqual({
-      name: "public-chat",
+      name: "gpt-6-luna",
       displayName: "Assistant",
       type: "chat",
       enabled: true,
@@ -963,6 +1205,7 @@ describe("Agent Models (/agent/models)", () => {
     expect(screen.queryByRole("button", { name: labels.create })).toBeNull();
     expect(screen.queryByRole("button", { name: /model actions/i })).toBeNull();
     expect(screen.queryByRole("button", { name: labels.debug.title })).toBeNull();
+    expect(screen.queryByRole("button", { name: labels.scenes.title })).toBeNull();
     expect(screen.getByRole("tab", { name: /All 3/ })).toBeDefined();
     expect(screen.queryByRole("switch")).toBeNull();
     fireEvent.input(screen.getByLabelText(labels.search), { target: { value: "team-" } });
@@ -975,6 +1218,53 @@ describe("Agent Models (/agent/models)", () => {
 });
 
 describe("Interactive model tests", () => {
+  it("offers only the test protocol's efforts and drops the override on model switch", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      api.post("/api/agents/models/{id}/debug", async ({ request, response }) => {
+        sent.push(await request.json());
+        return response(200).json({
+          ok: true,
+          elapsedMs: 1,
+          response: { type: "chat", text: "ok" },
+        });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: "Model test" }));
+    const sheet = await settingsSheet("Model test");
+    const effort = () => sheet.queryByRole("combobox", { name: "Reasoning effort" });
+    const switchTo = async (name: RegExp) => {
+      await user.click(sheet.getByRole("combobox", { name: "Model" }));
+      await user.click(await screen.findByRole("option", { name }));
+    };
+    expect(effort()).toBeNull();
+    await switchTo(/Assistant/);
+    await user.click(effort()!);
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "Default",
+      "None",
+      "Low",
+      "Medium",
+      "High",
+      "Extra high",
+      "Maximum",
+    ]);
+    await user.click(screen.getByRole("option", { name: "Maximum" }));
+    await user.type(sheet.getByRole("textbox", { name: /Prompt/ }), "go");
+    await user.click(sheet.getByRole("button", { name: "Run test" }));
+    await waitFor(() => expect(sent[0]).toMatchObject({ reasoningEffort: "max" }));
+    await switchTo(/Support/);
+    expect(effort()).toBeNull();
+    await user.type(sheet.getByRole("textbox", { name: /Prompt/ }), "again");
+    await user.click(sheet.getByRole("button", { name: "Run test" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).not.toHaveProperty("reasoningEffort");
+    await switchTo(/Assistant/);
+    expect(effort()?.textContent).toBe("Default");
+  });
+
   it("runs independent chat prompts, keeps the last six previews and clears them on model change", async () => {
     const sent: unknown[] = [];
     server.use(

@@ -1,0 +1,115 @@
+import {
+  createMemoryModels,
+  openaiCompatibleText,
+  type AgentMeter,
+  type AnyTextAdapter,
+  type MemoryModels,
+} from "@workspace/agent/server";
+import { schema } from "@workspace/db";
+import { and, eq, inArray } from "drizzle-orm";
+
+import type { ApiRuntime } from "../../../lib/runtime";
+import { createSafeNetworkFetch } from "../../../lib/ssrf";
+import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
+import { DEFAULT_OLLAMA_BASE_URL } from "./providers";
+import { supportsAssignmentEffort } from "./reasoning";
+import type { AgentModelScenes } from "./schema";
+
+const {
+  agentModelAssignments: assignments,
+  agentModels: models,
+  agentModelConnections: connections,
+} = schema;
+type Slot = (typeof assignments.$inferSelect)["slot"];
+export type AgentAdapters = { adapter: AnyTextAdapter; memoryModels: MemoryModels };
+export interface AgentModelSource {
+  loadRunModels(agentId: string, meter?: AgentMeter): Promise<AgentAdapters>;
+  loadEvaluationModel(): Promise<AnyTextAdapter>;
+}
+
+function clientOptions(target: RemoteConnection, allowedHosts: readonly string[]) {
+  const baseURL = connectionBase(target, allowedHosts);
+  const send = createSafeNetworkFetch({ allowedHosts });
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (!request.url.startsWith(baseURL + "/")) throw new Error("Invalid model destination");
+    request.headers.delete("authorization");
+    modelHeaders(target).forEach((value, key) => request.headers.set(key, value));
+    const response = await send(request);
+    if (response.ok) return response;
+    // Do not expose a gateway error body to the SDK's stream or logs. It can echo credentials.
+    await response.body?.cancel();
+    return new Response(null, { status: response.status });
+  };
+  // The SDK requires a non-empty key even for Ollama. Only the transport above
+  // handles real credentials, after checking the destination.
+  return { baseURL, apiKey: "managed", fetch };
+}
+
+type LanguageOptions = Omit<AgentModelScenes["chat"], "modelId"> & {
+  model: string;
+  baseURL: string;
+  apiKey: string;
+  fetch?: typeof globalThis.fetch;
+};
+export function agentAdapter({ model, api, reasoningEffort, ...client }: LanguageOptions) {
+  const defaultModelOptions = reasoningEffort
+    ? api === "responses"
+      ? { reasoning: { effort: reasoningEffort } }
+      : { reasoning_effort: reasoningEffort }
+    : undefined;
+  return openaiCompatibleText(model, { ...client, api, defaultModelOptions });
+}
+
+export function createAgentModelSource(
+  { db, fieldCryptoKeyRing }: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing">,
+  allowedHosts: readonly string[] = [],
+  ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
+): AgentModelSource {
+  const { remote, hostsFor } = modelAccess(fieldCryptoKeyRing, allowedHosts, ollamaBaseUrl);
+  async function load(slots: Slot[]) {
+    // Resolve a complete run from one database snapshot. A switch or key rotation
+    // affects the next run without changing the destination mid-conversation.
+    const rows = await db
+      .select({ assignment: assignments, name: models.name, connection: connections })
+      .from(assignments)
+      .innerJoin(models, eq(assignments.modelId, models.id))
+      .innerJoin(connections, eq(models.connectionId, connections.id))
+      .where(and(inArray(assignments.slot, slots), eq(models.enabled, true)));
+    if (rows.length !== slots.length) throw new Error("Agent models have not been configured");
+    return (slot: Slot) => {
+      const { name, assignment, connection } = rows.find((row) => row.assignment.slot === slot)!;
+      const { api, reasoningEffort } = assignment;
+      // A catalog revision can invalidate an earlier assignment between deployments.
+      if (!supportsAssignmentEffort(connection.provider, name, assignment)) {
+        throw new Error("The assigned model no longer supports its reasoning effort");
+      }
+      const target = remote(connection);
+      return {
+        model: name,
+        ...clientOptions(target, hostsFor(target)),
+        api: api!,
+        reasoningEffort,
+      };
+    };
+  }
+  return {
+    async loadRunModels(agentId, meter) {
+      const selected = await load(["chat", "memory", "memoryEmbedding"]);
+      const { model, baseURL, apiKey, fetch } = selected("memoryEmbedding");
+      return {
+        adapter: agentAdapter(selected("chat")),
+        memoryModels: createMemoryModels(
+          agentAdapter(selected("memory")),
+          { model, baseURL, apiKey, fetch },
+          agentId,
+          meter,
+        ),
+      };
+    },
+    async loadEvaluationModel() {
+      const selected = await load(["evaluation"]);
+      return agentAdapter(selected("evaluation"));
+    },
+  };
+}

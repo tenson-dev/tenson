@@ -104,7 +104,7 @@
     },
     "admin#test:build": {
       "cache": false,
-      "passThroughEnv": ["AI_API_KEY", "PHOENIX_API_KEY", "LANGFUSE_SECRET_KEY"]
+      "passThroughEnv": ["PHOENIX_API_KEY", "LANGFUSE_SECRET_KEY"]
     },
     "dev": {
       "cache": false,

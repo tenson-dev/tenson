@@ -1,10 +1,49 @@
 import { addAbortListener } from "node:events";
 
+import type { FieldCryptoKeyRing, schema } from "@workspace/db";
+
+import { DomainError } from "../../../lib/errors";
 import { assertSafeNetworkUrl, createSafeNetworkFetch, isHostAllowlisted } from "../../../lib/ssrf";
+import { decryptCredential } from "./credentials";
 import { providers } from "./providers";
 import type { AgentModelConnectionBody } from "./schema";
 
 export type RemoteConnection = Omit<AgentModelConnectionBody, "name">;
+
+export function modelAccess(
+  fieldCryptoKeyRing: FieldCryptoKeyRing,
+  allowedHosts: readonly string[],
+  ollamaBaseUrl: string,
+) {
+  const localEndpoint = ollamaBaseUrl + "/v1";
+  // 仅内置 Ollama 可以访问部署指定的本机地址，不扩大自定义 API 连接的网络权限。
+  function hostsFor(connection: RemoteConnection) {
+    if (connection.provider !== "ollama") return allowedHosts;
+    if (connection.baseUrl !== localEndpoint || connection.apiKey)
+      throw DomainError.badRequest("errors.agentModelConnectionInvalid");
+    return [new URL(ollamaBaseUrl).host];
+  }
+  function remote(
+    connection: typeof schema.agentModelConnections.$inferSelect | RemoteConnection,
+    useKey = true,
+  ): RemoteConnection {
+    const { provider, baseUrl, accountId, gatewayId } = connection;
+    // 内置来源跟随部署地址。切换服务时绝不把旧连接的凭证发送到新地址。
+    if (provider === "ollama" && "apiKeyEncrypted" in connection) {
+      return { provider, baseUrl: localEndpoint, accountId: "", gatewayId: "" };
+    }
+    const apiKey = !useKey
+      ? undefined
+      : "apiKeyEncrypted" in connection
+        ? connection.apiKeyEncrypted
+          ? decryptCredential(connection.apiKeyEncrypted, connection.id, fieldCryptoKeyRing)
+          : undefined
+        : connection.apiKey;
+    return { provider, baseUrl, accountId, gatewayId, apiKey };
+  }
+
+  return { localEndpoint, hostsFor, remote };
+}
 
 function hasCustomEndpoint(provider: string) {
   return provider === "custom" || provider === "ollama";

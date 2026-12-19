@@ -200,6 +200,13 @@ export default {
     "Check the provider, endpoint, account details and allowed hosts. Connections with API keys require HTTPS or an HTTP endpoint explicitly allowed by the deployment.",
   agentModelConnectionExists:
     "A service configuration with this name already exists. Select it or use another name.",
+  agentModelSceneInvalid: "Choose an enabled model that supports this use.",
+  agentModelEffortUnsupported:
+    "The selected reasoning effort is unavailable for this provider, model and API.",
+  agentModelEffortInUse:
+    "This model does not support the saved reasoning effort. Update the model assignments first.",
+  agentModelInUse:
+    "This model is in use. Select a different model in the assignment settings first.",
   agentModelTypeUnsupported: "This provider does not support the selected model type.",
   agentModelCredentialRequired: "This provider requires an API key.",
   agentModelCredentialReplace:

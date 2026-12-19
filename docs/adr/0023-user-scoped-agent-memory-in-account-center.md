@@ -2,7 +2,7 @@
 
 **Agent Memory** is personal **User** data. Extracted facts and preferences persist across conversations without expiry or count-based eviction. Each memory is isolated by owning **User**, **Session** and **API Key**.
 
-After a completed turn, the current chat model extracts durable details and explicit requests to forget a specific subject. Embeddings select candidates within the same identity. Equivalent statements produce no write. Corrections replace the matching memory and vector under the same ID. A direct request to forget removes only matching entries. Deleting a memory leaves the original conversation intact. Concurrent changes invalidate stale writes.
+After a completed turn, the language model assigned to memory under ADR-0026 extracts durable details and explicit requests to forget a specific subject. Embeddings select candidates within the same identity. Equivalent statements produce no write. Corrections replace the matching memory and vector under the same ID. A direct request to forget removes only matching entries. Deleting a memory leaves the original conversation intact. Concurrent changes invalidate stale writes.
 
 Storing and managing those entries as a full modal dialog inside the Copilot chat drawer conflates thread-scoped conversation controls with account-level personal data governance.
 

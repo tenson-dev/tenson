@@ -617,24 +617,24 @@ it("sends chat parameters and the token budget using the OpenAI completion contr
   });
   tlsHost = server.host;
   const result = await debugModel(
-    { ...chat, provider: "openai", baseUrl: "https://api.openai.com/v1" },
+    { ...chat, name: "gpt-6-luna", provider: "openai", baseUrl: "https://api.openai.com/v1" },
     {
       type: "chat",
       input: "ping",
       systemPrompt: "answer briefly",
       maxTokens: 256,
-      reasoningEffort: "low",
+      reasoningEffort: "max",
     },
     [],
   );
   expect(await server.requests[0]!.json()).toEqual({
-    model: chat.name,
+    model: "gpt-6-luna",
     messages: [
       { role: "system", content: "answer briefly" },
       { role: "user", content: "ping" },
     ],
     max_completion_tokens: 256,
-    reasoning_effort: "low",
+    reasoning_effort: "max",
   });
   expect(result).toMatchObject({
     ok: true,

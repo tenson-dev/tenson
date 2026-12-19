@@ -92,8 +92,8 @@ describe("Agent Model management", () => {
     h = await createApiTestHarness({
       seed: true,
       agent: { adapter: fakeText() },
-      // 同一管理员在一个限流窗口内跑完目录、连接和下载用例，避免后续并发写入被前序请求限流。
-      rateLimit: { mutation: { windowMs: 60_000, max: 100 } },
+      // 目录、连接、下载和场景校验在同一测试窗口内共用管理员的写入额度。
+      rateLimit: { mutation: { windowMs: 60_000, max: 150 } },
       ollamaBaseUrl: new URL(connection.baseUrl).origin,
       modelAllowedHosts: [new URL(connection.baseUrl).host],
     });
@@ -119,6 +119,9 @@ describe("Agent Model management", () => {
     expect(list.status).toBe(200);
     expect(await list.json()).toEqual({
       items: expect.arrayContaining([created]),
+      sceneModelIds: [created.id],
+      reasoningEfforts: {},
+      scenes: null,
       connections: expect.arrayContaining([
         { ...connection, id: created.connectionId, hasApiKey: true },
       ]),
@@ -583,6 +586,7 @@ describe("Agent Model management", () => {
     for (const bad of [
       { ...body, connection },
       { ...body, input: " " },
+      { ...body, reasoningEffort: "high" },
       { type: "embedding", input: "test" },
     ]) {
       expect((await admin.json(url, "POST", bad)).status).toBe(400);
@@ -628,6 +632,7 @@ describe("Agent Model management", () => {
       200,
     );
     expect((await tester.json(path, "POST", draft)).status).toBe(403);
+    expect((await tester.json(path + "/scenes", "PUT", {})).status).toBe(403);
     expect(
       (await tester.json(path + "/discover", "POST", { connectionId, type: "chat" })).status,
     ).toBe(403);
@@ -651,6 +656,7 @@ describe("Agent Model management", () => {
     expect(impersonation.status).toBe(200);
     const impersonated = createTestSession(h.app, impersonation.headers.getSetCookie());
     expect((await impersonated.request(path)).status).toBe(403);
+    expect((await impersonated.json(path + "/scenes", "PUT", {})).status).toBe(403);
     expect((await impersonated.json(`${path}/${id}/debug`, "POST", input)).status).toBe(403);
     expect(
       (await impersonated.json(path + "/discover", "POST", { connectionId, type: "chat" })).status,
@@ -683,6 +689,209 @@ describe("Agent Model management", () => {
     expect((await admin.json(path, "POST", { ...model, connectionId })).status).toBe(404);
   });
 
+  it("lists reasoning efforts for the saved provider, model ID and actual request protocol", async () => {
+    async function register(provider: string, name: string, baseUrl: string) {
+      const result = await admin.json(path, "POST", {
+        ...model,
+        name,
+        connection: {
+          ...connection,
+          name: provider + "-" + name,
+          provider,
+          baseUrl,
+          apiKey: "test",
+        },
+      });
+      expect(result.status).toBe(201);
+      return ((await result.json()) as { id: string }).id;
+    }
+    const luna = await register("openai", "gpt-6-luna", "https://api.openai.com/v1");
+    const custom = await register("custom", "gpt-6-luna", connection.baseUrl);
+    const unknown = await register("openai", "other", "https://api.openai.com/v1");
+    const deepseek = await register("deepseek", "deepseek-flash", "https://api.deepseek.com");
+    const claude = await register("anthropic", "claude-sonnet-5-5", "https://api.anthropic.com/v1");
+    const gemini = await register(
+      "gemini",
+      "gemini-4-carbon",
+      "https://generativelanguage.googleapis.com/v1beta/openai",
+    );
+    const gateway = await register("llmgateway", "gemini-4-carbon", "https://api.llmgateway.io/v1");
+    const routed = await register(
+      "openrouter",
+      "google/gemini-4-carbon",
+      "https://openrouter.ai/api/v1",
+    );
+    const pro = await register("openai", "gpt-5.4-pro", "https://api.openai.com/v1");
+    const qwen = await register(
+      "bailian",
+      "qwen4-max",
+      "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    );
+    const { reasoningEfforts } = (await (await admin.request(path)).json()) as {
+      reasoningEfforts: Record<string, unknown>;
+    };
+    const standard = ["none", "low", "medium", "high", "xhigh", "max"];
+    expect(reasoningEfforts).toMatchObject({
+      [luna]: {
+        responses: standard,
+        "chat-completions": standard,
+        chatCompletionsWithTools: ["none"],
+        debug: standard,
+      },
+      [deepseek]: {
+        responses: ["none", "low", "high", "max"],
+        "chat-completions": ["low", "high", "max"],
+        debug: ["low", "high", "max"],
+      },
+    });
+    expect(reasoningEfforts[claude]).toEqual({ debug: ["low", "medium", "high", "xhigh", "max"] });
+    expect(reasoningEfforts[gemini]).toEqual({
+      "chat-completions": ["low", "medium", "high"],
+      debug: ["low", "medium", "high"],
+    });
+    expect(reasoningEfforts[gateway]).toMatchObject({ debug: ["medium", "high"] });
+    expect(reasoningEfforts[routed]).toMatchObject({ responses: ["low", "medium", "high"] });
+    expect(reasoningEfforts[pro]).toEqual({ responses: ["medium", "high", "xhigh"] });
+    expect(reasoningEfforts[qwen]).toMatchObject({ debug: ["none", "low", "high", "xhigh"] });
+    expect(reasoningEfforts[custom]).toBeUndefined();
+    expect(reasoningEfforts[unknown]).toBeUndefined();
+  });
+
+  it("uses the protocol of the test panel even when a scene uses Responses", async () => {
+    const created = await admin.json(path, "POST", {
+      ...model,
+      name: "qwen3.8:27b",
+      connection: { ...connection, name: "Local Qwen", provider: "ollama" },
+    });
+    expect(created.status).toBe(201);
+    const { id, connectionId } = (await created.json()) as { id: string; connectionId: string };
+    const vectors = await admin.json(path, "POST", {
+      ...model,
+      name: "embeddinggemma",
+      type: "embedding",
+      connectionId,
+    });
+    expect(vectors.status).toBe(201);
+    const { id: embeddingModelId } = (await vectors.json()) as { id: string };
+    const choice = { modelId: id, api: "responses", reasoningEffort: "medium" };
+    const scenes = { chat: choice, memory: { ...choice, embeddingModelId }, evaluation: choice };
+    expect((await admin.json(path + "/scenes", "PUT", scenes)).status).toBe(200);
+    const test = (reasoningEffort: string) =>
+      admin.json(path + "/" + id + "/debug", "POST", {
+        type: "chat",
+        input: "hello",
+        maxTokens: 128,
+        reasoningEffort,
+      });
+    const count = calls.length;
+    expect((await test("high")).status).toBe(400);
+    expect(calls).toHaveLength(count);
+    expect((await test("xhigh")).status).toBe(200);
+    expect(calls.at(-1)?.url).toBe("/v1/chat/completions");
+    const invalid = { ...scenes, evaluation: { ...choice, reasoningEffort: "xhigh" } };
+    expect((await admin.json(path + "/scenes", "PUT", invalid)).status).toBe(400);
+    expect(await (await admin.request(path)).json()).toMatchObject({ scenes });
+  });
+
+  it("saves independent model choices for conversations, memory and evaluations", async () => {
+    const create = await admin.json(path, "POST", {
+      ...model,
+      name: "gpt-6-luna",
+      connection: {
+        ...connection,
+        name: "Scene gateway",
+        provider: "openai",
+        baseUrl: "https://api.openai.com/v1",
+        apiKey: "scene-secret",
+      },
+    });
+    expect(create.status).toBe(201);
+    const { id, connectionId } = (await create.json()) as { id: string; connectionId: string };
+    async function add(name: string, type: string, enabled = true) {
+      const response = await admin.json(path, "POST", {
+        ...model,
+        name,
+        type,
+        enabled,
+        connectionId,
+      });
+      expect(response.status).toBe(201);
+      return ((await response.json()) as { id: string }).id;
+    }
+    const memoryId = await add("extract", "chat");
+    const embeddingModelId = await add("embed", "embedding");
+    const evaluationId = await add("gpt-5.4", "chat");
+    const astra = await add("gpt-6.3-astra", "chat");
+    const disabled = await add("disabled", "chat", false);
+    const scenes = {
+      chat: { modelId: id, api: "responses", reasoningEffort: "low" },
+      memory: {
+        modelId: memoryId,
+        api: "chat-completions",
+        reasoningEffort: null,
+        embeddingModelId,
+      },
+      evaluation: { modelId: evaluationId, api: "responses", reasoningEffort: "none" },
+    };
+    const save = (body: unknown) => admin.json(path + "/scenes", "PUT", body);
+    const saved = await save(scenes);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual(scenes);
+    const list = async () => (await admin.request(path)).json();
+    expect(await list()).toMatchObject({
+      scenes,
+      sceneModelIds: expect.arrayContaining([id, memoryId, embeddingModelId, evaluationId]),
+    });
+    for (const invalid of [
+      { ...scenes, memory: { ...scenes.memory, embeddingModelId: id } },
+      { ...scenes, chat: { ...scenes.chat, modelId: embeddingModelId } },
+      { ...scenes, evaluation: { ...scenes.evaluation, modelId: disabled } },
+      { ...scenes, chat: { ...scenes.chat, modelId: crypto.randomUUID() } },
+      { ...scenes, chat: { ...scenes.chat, api: "unknown" } },
+      { ...scenes, chat: { ...scenes.chat, reasoningEffort: "unknown" } },
+      { ...scenes, chat: { ...scenes.chat, reasoningEffort: "minimal" } },
+      { ...scenes, chat: { ...scenes.chat, api: "chat-completions" } },
+      { ...scenes, chat: { modelId: id, api: "chat-completions", reasoningEffort: null } },
+      { ...scenes, chat: { modelId: astra, api: "chat-completions", reasoningEffort: "high" } },
+      { ...scenes, memory: { ...scenes.memory, reasoningEffort: "high" } },
+      { ...scenes, evaluation: { ...scenes.evaluation, reasoningEffort: "max" } },
+    ])
+      expect((await save(invalid)).status).toBe(400);
+    expect(await list()).toMatchObject({ scenes });
+    expect(
+      (await admin.json(path + "/" + id, "PUT", { ...model, connectionId, enabled: false })).status,
+    ).toBe(409);
+    expect(
+      (await admin.json(path + "/" + id, "PUT", { ...model, connectionId, type: "embedding" }))
+        .status,
+    ).toBe(409);
+    expect((await admin.json(path + "/" + embeddingModelId, "DELETE")).status).toBe(409);
+    expect(
+      (await admin.json(path + "/" + id, "PUT", { ...model, connectionId, name: "gpt-4o" })).status,
+    ).toBe(409);
+    expect(
+      (
+        await admin.json(path + "/" + id, "PUT", {
+          ...model,
+          name: "gpt-6-luna",
+          connection: { ...connection, name: "Rebound" },
+        })
+      ).status,
+    ).toBe(409);
+    const completion = { modelId: id, api: "chat-completions" };
+    const withTools = {
+      ...scenes,
+      chat: { ...completion, reasoningEffort: "none" },
+      evaluation: { ...completion, reasoningEffort: "high" },
+    };
+    expect((await save(withTools)).status).toBe(200);
+    expect(await list()).toMatchObject({ scenes: withTools });
+    const changed = { ...scenes, chat: scenes.evaluation };
+    expect((await save(changed)).status).toBe(200);
+    expect(await list()).toMatchObject({ scenes: changed });
+    expect((await admin.json(path + "/" + id, "DELETE")).status).toBe(200);
+  });
+
   it("mounts all static model contracts only when AI is enabled", async () => {
     const doc = (await (await h.app.request("/doc")).json()) as ReturnType<
       typeof createOpenApiDocument
@@ -695,6 +904,7 @@ describe("Agent Model management", () => {
       `${path}/connections/{id}`,
       `${path}/test`,
       `${path}/{id}/debug`,
+      path + "/scenes",
       path + "/discover",
       path + "/batch",
     ]) {

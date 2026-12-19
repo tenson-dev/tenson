@@ -7,7 +7,7 @@ import type { Redis } from "ioredis";
 import { redactChatText } from "../middleware";
 import type { AgentAuthContext } from "../registry";
 import type { MemoryModels } from "./models";
-import { memoryStore, reconcileMemory } from "./reconcile";
+import { memoryStore, recallStore, reconcileMemory } from "./reconcile";
 
 type Owner = Pick<AgentAuthContext, "userId" | "tenantId" | "apiKeyId" | "impersonatedBy">;
 
@@ -36,7 +36,7 @@ export function createAgentMemory({
     withModels(models: MemoryModels) {
       return {
         middleware(auth: AgentAuthContext, { skipSave = false } = {}) {
-          const { scope, snapshot, key } = bind(auth);
+          const { scope, key } = bind(auth);
           const model = models(auth);
           const middleware = memoryMiddleware({
             scope,
@@ -47,7 +47,7 @@ export function createAgentMemory({
                   if (auth.impersonatedBy || !(await client.hlen(key))) return { systemPrompt: "" };
                   // Recency and importance alone can contribute 0.25 even for unrelated text.
                   const adapter = redis({
-                    redis: await snapshot(),
+                    redis: await recallStore(client, key, model, context?.signal),
                     embedder: model,
                     minScore: 0.35,
                   });

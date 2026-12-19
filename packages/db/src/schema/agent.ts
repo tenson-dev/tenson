@@ -50,6 +50,41 @@ export const agentModels = pgTable(
   ],
 );
 
+export const agentModelApis = ["responses", "chat-completions"] as const;
+export const agentReasoningEfforts = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
+export const agentModelAssignments = pgTable(
+  "agent_model_assignments",
+  {
+    slot: text("slot", { enum: ["chat", "memory", "memoryEmbedding", "evaluation"] }).primaryKey(),
+    modelId: text("model_id")
+      .notNull()
+      .references(() => agentModels.id),
+    api: text("api", { enum: agentModelApis }),
+    reasoningEffort: text("reasoning_effort", { enum: agentReasoningEfforts }),
+  },
+  (t) => [
+    index("agent_model_assignments_model_idx").on(t.modelId),
+    check(
+      "agent_model_assignments_api_check",
+      sql`(${t.slot} = 'memoryEmbedding' AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL)
+        OR (${t.slot} IN ('chat', 'memory', 'evaluation') AND ${t.api} IS NOT NULL
+          AND ${t.api} IN ('responses', 'chat-completions'))`,
+    ),
+    check(
+      "agent_model_assignments_reasoning_check",
+      sql`${t.reasoningEffort} IN ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')`,
+    ),
+  ],
+);
+
 export const agentSkills = pgTable("agent_skills", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   slug: text("slug").notNull().unique(),

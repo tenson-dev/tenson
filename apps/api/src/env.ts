@@ -556,20 +556,6 @@ export const envSchema = z
       z.coerce.number().min(0).max(1).default(0.1),
     ),
     AI_SKILLS_SOURCE: z.enum(["code", "db", "both"]).default("both"),
-    AI_PROVIDER_API: z.preprocess(
-      emptyStringToUndefined,
-      z.enum(["responses", "chat-completions"]).default("responses"),
-    ),
-    AI_PROVIDER_BASE_URL: z.preprocess(
-      emptyStringToUndefined,
-      httpUrlSchema.default("https://api.openai.com/v1"),
-    ),
-    AI_DEFAULT_MODEL: z.string().trim().default("gpt-4o-mini"),
-    AI_REASONING_EFFORT: z.preprocess(
-      emptyStringToUndefined,
-      z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
-    ),
-    AI_API_KEY: z.string().trim().default(""),
     AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
     OLLAMA_BASE_URL: httpOriginSchema.default(DEFAULT_OLLAMA_BASE_URL),
     AI_MODEL_ALLOWED_HOSTS: allowedHostsSchema("AI_MODEL_ALLOWED_HOSTS"),
@@ -587,16 +573,6 @@ export const envSchema = z
       .pipe(oidcProvidersSchema),
   })
   .superRefine((data, ctx) => {
-    if (data.AI_ENABLED) {
-      for (const key of ["AI_API_KEY", "AI_DEFAULT_MODEL"] as const) {
-        if (!data[key])
-          ctx.addIssue({
-            code: "custom",
-            path: [key],
-            message: `${key} is required when AI_ENABLED=true`,
-          });
-      }
-    }
     const trustedProxies = splitCommaSeparated(data.TRUSTED_PROXIES);
     const invalidCidrs = findInvalidTrustedProxyCidrs(trustedProxies);
     if (invalidCidrs.length > 0) {
@@ -646,8 +622,6 @@ export type ApiEnv = z.infer<typeof envSchema> & {
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly storage: ObjectStorageConfig;
 };
-
-export type AiReasoningEffort = NonNullable<ApiEnv["AI_REASONING_EFFORT"]>;
 
 type DbPoolEnv = Pick<ApiEnv, keyof typeof databaseEnvFields>;
 

@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
+import type { AnyTextAdapter } from "@workspace/agent/server";
 import { fakeMemoryModels } from "@workspace/agent/testing";
 import {
   createDbPool,
@@ -164,7 +165,9 @@ export interface ApiTestHarnessOptions extends Pick<
   | "modelAllowedHosts"
   | "ollamaBaseUrl"
 > {
-  agent?: Omit<Extract<NonNullable<AppDeps["agent"]>, { adapter: unknown }>, "memoryModels">;
+  agent?: Omit<NonNullable<AppDeps["agent"]>, "adapters"> & {
+    adapter?: AnyTextAdapter;
+  };
   /** Whether to clone/apply DB migrations. Defaults to true. */
   migrate?: boolean;
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
@@ -393,7 +396,13 @@ export async function createApiTestHarness(
       redis,
       authSecret,
       identityProviders: options.identityProviders,
-      agent: options.agent && { memoryModels: fakeMemoryModels, ...options.agent },
+      agent: options.agent && {
+        ...options.agent,
+        adapters: options.agent.adapter && {
+          adapter: options.agent.adapter,
+          memoryModels: fakeMemoryModels,
+        },
+      },
       meteringEnabled: options.meteringEnabled,
       ollamaBaseUrl: options.ollamaBaseUrl,
       modelAllowedHosts: options.modelAllowedHosts,

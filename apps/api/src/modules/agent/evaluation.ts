@@ -27,14 +27,14 @@ import {
 } from "../../lib/bullmq";
 import { logger } from "../../lib/observability";
 import type { Metering } from "../metering/policies";
-import { type AgentConfig, agentAdapter, createAgentMeter } from "./chat";
+import { type AgentConfig, createAgentMeter } from "./chat";
 
 export function createEvaluations(
   db: Database,
   redis: Redis,
   queueRegistry: QueueRegistry,
   metering?: Metering,
-  config?: AgentConfig,
+  config?: Pick<AgentConfig, "loadEvaluationModel" | "sampleRate" | "publishScore" | "observers">,
 ) {
   const queueName = QUEUE_NAMES.AGENT_EVALUATION;
   const queue = createManagedQueueHandle<Evaluation>(redis, queueName, {
@@ -44,7 +44,6 @@ export function createEvaluations(
   const scope = "agent:evaluation";
   const log = (score: AgentScore) => logger.info({ scope, score }, "Agent score");
   const publish = config?.publishScore ?? createScoreBridge(config?.observers ?? {}, log);
-  const adapter = config && agentAdapter(config);
   const meter = createAgentMeter({ db, metering });
   let handle: ManagedWorkerHandle<Evaluation> | undefined;
   let draining = false;
@@ -114,9 +113,9 @@ export function createEvaluations(
         tags: rule.name === "runtime_guard_pass" ? rule.violations : undefined,
       });
     }
-    if (!adapter) return;
+    if (!config) return;
     const result = await judge(
-      adapter,
+      await config.loadEvaluationModel(),
       event.input,
       { ...event.owner, traceId: run.traceId, agentId: run.agentId },
       meter,
@@ -151,7 +150,7 @@ export function createEvaluations(
         subjectId: String(jobId),
       });
     },
-    // Only API processes own provider credentials. Standalone Export Job workers only produce events.
+    // Only API processes resolve scene models. Standalone Export Job workers only produce events.
     startWorker() {
       if (!config) return;
       if (handle) return handle;

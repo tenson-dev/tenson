@@ -6,21 +6,29 @@ import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
 import { DomainError, extractPgConstraintName } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff } from "../../../middlewares/audit";
-import { assertModelConnection, type RemoteConnection } from "./connection";
-import { decryptCredential, encryptCredential } from "./credentials";
+import { assertModelConnection, modelAccess, type RemoteConnection } from "./connection";
+import { encryptCredential } from "./credentials";
 import { debugModel } from "./debug";
 import type { DebugBody } from "./debug-schema";
 import { discoverModels } from "./discovery";
 import { probeModel } from "./probe";
 import { isModelTypeSupported, providers, directorySource } from "./providers";
+import { modelEfforts } from "./reasoning";
+import { assertModelChangeAllowed, readScenes, saveScenes, supportsScene } from "./scenes";
 import type {
+  AgentModelScenes,
+  ModelEfforts,
   AgentModelBody,
   AgentModelBatchBody,
   AgentModelConnectionBody,
   AgentModelDiscoveryBody,
 } from "./schema";
 
-const { agentModels: models, agentModelConnections: connections } = schema;
+const {
+  agentModelAssignments: assignments,
+  agentModels: models,
+  agentModelConnections: connections,
+} = schema;
 const publicConnection = {
   id: connections.id,
   name: connections.name,
@@ -71,14 +79,11 @@ export function createAgentModelService(
   allowedHosts: readonly string[],
   ollamaBaseUrl: string,
 ) {
-  const localEndpoint = ollamaBaseUrl + "/v1";
-  // 仅内置 Ollama 可以访问部署指定的本机地址，不扩大自定义 API 连接的网络权限。
-  function hostsFor(connection: RemoteConnection) {
-    if (connection.provider !== "ollama") return allowedHosts;
-    if (connection.baseUrl !== localEndpoint || connection.apiKey)
-      throw DomainError.badRequest("errors.agentModelConnectionInvalid");
-    return [new URL(ollamaBaseUrl).host];
-  }
+  const { localEndpoint, hostsFor, remote } = modelAccess(
+    fieldCryptoKeyRing,
+    allowedHosts,
+    ollamaBaseUrl,
+  );
   async function validateEndpoint(connection: AgentModelConnectionBody) {
     try {
       await assertModelConnection(connection, hostsFor(connection));
@@ -146,6 +151,18 @@ export function createAgentModelService(
           if (existing) throw DomainError.conflict("errors.agentModelAlreadyAdded");
         }
       }
+      if (before) {
+        const provider =
+          "connection" in body
+            ? body.connection.provider
+            : locked.find((row) => row.id === connectionId)!.provider;
+        const { name } = items[0]!;
+        if (!enabled || before.type !== type || !supportsScene(provider, type)) {
+          await assertModelChangeAllowed(tx, before.id);
+        } else if (name !== before.name || connectionId !== before.connectionId) {
+          await assertModelChangeAllowed(tx, before.id, { provider, name });
+        }
+      }
       const values = items.map((item) => ({ ...item, enabled, type, connectionId }));
       const after = before
         ? await tx.update(models).set(values[0]!).where(eq(models.id, before.id)).returning()
@@ -186,36 +203,32 @@ export function createAgentModelService(
     return connection;
   }
 
-  function remote(
-    connection: Awaited<ReturnType<typeof resolveConnection>>,
-    useKey = true,
-  ): RemoteConnection {
-    const { provider, baseUrl, accountId, gatewayId } = connection;
-    // 内置来源跟随部署地址。切换服务时绝不把旧连接的凭证发送到新地址。
-    if (provider === "ollama" && "apiKeyEncrypted" in connection) {
-      return { provider, baseUrl: localEndpoint, accountId: "", gatewayId: "" };
-    }
-    const apiKey = !useKey
-      ? undefined
-      : "apiKeyEncrypted" in connection
-        ? connection.apiKeyEncrypted
-          ? decryptCredential(connection.apiKeyEncrypted, connection.id, fieldCryptoKeyRing)
-          : undefined
-        : connection.apiKey;
-    return { provider, baseUrl, accountId, gatewayId, apiKey };
-  }
-
   return {
+    saveScenes: (body: AgentModelScenes) => saveScenes(db, body),
     async list() {
       // One snapshot keeps connection usage accurate during concurrent edits without selecting ciphertext.
       const rows = await db
-        .select({ model: models, connection: publicConnection })
+        .select({ model: models, connection: publicConnection, assignment: assignments })
         .from(models)
         .innerJoin(connections, eq(connections.id, models.connectionId))
+        .leftJoin(assignments, eq(assignments.modelId, models.id))
         .orderBy(models.displayName, models.name, models.id);
+      const items = Array.from(new Map(rows.map(({ model }) => [model.id, model])).values());
       const byId = new Map(rows.map(({ connection }) => [connection.id, connection]));
+      const sceneModelIds: string[] = [];
+      const reasoningEfforts: Record<string, ModelEfforts> = {};
+      for (const model of items) {
+        const { provider } = byId.get(model.connectionId)!;
+        if (model.enabled && supportsScene(provider, model.type)) sceneModelIds.push(model.id);
+        if (model.type !== "chat") continue;
+        const efforts = modelEfforts(provider, model.name);
+        if (efforts) reasoningEfforts[model.id] = efforts;
+      }
       return {
-        items: rows.map(({ model }) => model),
+        items,
+        reasoningEfforts,
+        scenes: readScenes(rows.flatMap(({ assignment }) => (assignment ? [assignment] : []))),
+        sceneModelIds,
         connections: Array.from(byId.values(), (item) =>
           item.provider === "ollama" ? { ...item, baseUrl: localEndpoint, hasApiKey: false } : item,
         ),
@@ -260,8 +273,10 @@ export function createAgentModelService(
 
     async remove(id: string) {
       const before = await db.transaction(async (tx) => {
-        const [deleted] = await tx.delete(models).where(eq(models.id, id)).returning();
+        const [deleted] = await tx.select().from(models).where(eq(models.id, id)).for("update");
         if (!deleted) throw DomainError.notFound("errors.agentModelNotFound");
+        await assertModelChangeAllowed(tx, id);
+        await tx.delete(models).where(eq(models.id, id));
         await lockConnections(tx, [deleted.connectionId]);
         await releaseUnusedConnection(tx, deleted.connectionId);
         return deleted;
@@ -321,6 +336,13 @@ export function createAgentModelService(
         (body.type === "embedding" && body.image && row.connection.provider !== "ark")
       )
         throw DomainError.badRequest("errors.agentModelTypeUnsupported");
+      if (
+        body.type === "chat" &&
+        body.reasoningEffort &&
+        !modelEfforts(row.connection.provider, name)?.debug?.includes(body.reasoningEffort)
+      ) {
+        throw DomainError.badRequest("errors.agentModelEffortUnsupported");
+      }
       const target = remote(row.connection);
       assertType(target.provider, type, name);
       const result = await debugModel({ ...target, name }, body, hostsFor(target), signal);

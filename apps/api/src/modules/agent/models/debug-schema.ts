@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { schema } from "@workspace/db";
 
 const input = z.string().trim().min(1).max(16000);
 
@@ -36,7 +37,7 @@ export const debugBody = z
       temperature: z.number().min(0).max(2).optional(),
       topP: z.number().min(0.01).max(1).optional(),
       maxTokens: z.int().min(1).max(8192),
-      reasoningEffort: z.enum(["low", "medium", "high"]).optional(),
+      reasoningEffort: z.enum(schema.agentReasoningEfforts).optional(),
     }),
   ])
   .openapi("AgentModelDebugBody");

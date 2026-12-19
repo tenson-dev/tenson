@@ -1,7 +1,7 @@
-import { chat, fakeText, fakeMemoryModels } from "@workspace/agent/testing";
+import { chat } from "@workspace/agent/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { agentAdapter } from "../../../src/modules/agent/chat";
+import { agentAdapter } from "../../../src/modules/agent/models/runtime";
 
 interface RecordedRequest {
   url: string;
@@ -53,12 +53,14 @@ describe("agentAdapter", () => {
     vi.unstubAllGlobals();
   });
 
-  it("defaults to the Responses API without injecting reasoning options", async () => {
+  it("uses the Responses API without injecting reasoning options", async () => {
     const requests = stubProviderFetch(RESPONSES_SSE);
     const adapter = agentAdapter({
       baseURL: "https://provider.test/v1",
       apiKey: "test-key",
       model: "gpt-6-luna",
+      api: "responses",
+      reasoningEffort: null,
     });
 
     await drainChat(adapter);
@@ -95,6 +97,7 @@ describe("agentAdapter", () => {
       apiKey: "test-key",
       model: "gpt-6-luna",
       api: "chat-completions",
+      reasoningEffort: null,
     });
 
     await drainChat(adapter);
@@ -121,10 +124,5 @@ describe("agentAdapter", () => {
     expect(requests[0]!.url).toBe("https://provider.test/v1/chat/completions");
     expect(requests[0]!.body.reasoning_effort).toBe("none");
     expect(requests[0]!.body).not.toHaveProperty("reasoning");
-  });
-
-  it("returns an explicit adapter instance unchanged", () => {
-    const custom = fakeText();
-    expect(agentAdapter({ adapter: custom, memoryModels: fakeMemoryModels })).toBe(custom);
   });
 });

@@ -46,7 +46,9 @@ function conversation() {
   const embed = vi.fn<Model["embed"]>(async (text) =>
     text === code ? [0, 0, 1] : text === black ? [0, 1, 0] : [1, 0, 0],
   );
-  const memory = store.withModels(() => ({ extract, decide, embed }));
+  const reembed = vi.fn(async (texts: string[]) => texts.map(() => [0, 1]));
+  let embeddingModel = "original";
+  const memory = store.withModels(() => ({ extract, decide, embed, embeddingModel, reembed }));
   async function send(content: string, skipSave = false) {
     const adapter = fakeText();
     let prompt = "";
@@ -67,6 +69,11 @@ function conversation() {
   }
   return {
     send,
+    reembed,
+    switchModel: () => {
+      embeddingModel = "new";
+      embed.mockResolvedValue([0, 1]);
+    },
     list: () => store.list(auth),
     remove: (id: string) => store.delete(auth, id),
     decide,
@@ -75,6 +82,39 @@ function conversation() {
     onError,
   };
 }
+
+it("re-embeds saved text once on next use and keeps Account Center identities after a model change", async () => {
+  const { send, list, switchModel, reembed, onError } = conversation();
+  await send(latte);
+  await send(code);
+  const before = await list();
+  switchModel();
+  expect(await list()).toEqual(before);
+  expect(reembed).not.toHaveBeenCalled();
+  const prompt = await send("coffee", true);
+  expect(reembed).toHaveBeenCalledOnce();
+  expect(reembed.mock.calls[0]![0]).toEqual(expect.arrayContaining([latte, code]));
+  expect(prompt).toContain(latte);
+  expect(prompt).toContain(code);
+  expect(await send("coffee", true)).toContain(latte);
+  expect(reembed).toHaveBeenCalledOnce();
+  expect(await list()).toEqual(before);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("does not restore a fact deleted while a replacement embedding is in flight", async () => {
+  const { send, list, remove, switchModel, reembed } = conversation();
+  await send(latte);
+  const [original] = await list();
+  switchModel();
+  reembed.mockImplementationOnce(async () => {
+    await remove(original!.id);
+    return [[0, 1]];
+  });
+  expect(await send("coffee", true)).not.toContain(latte);
+  expect(reembed).toHaveBeenCalledOnce();
+  expect(await list()).toEqual([]);
+});
 
 it("keeps a single identity for a preference across threads and only forgets the selected topic", async () => {
   const { send, list, decide, extract, onError } = conversation();

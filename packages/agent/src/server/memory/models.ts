@@ -1,5 +1,10 @@
+import { createHash } from "node:crypto";
+
 import { chat, embed, type AnyTextAdapter, type TokenUsage } from "@tanstack/ai";
-import { createOpenaiEmbedding } from "@tanstack/ai-openai";
+import {
+  openaiCompatibleEmbedding,
+  type OpenAICompatibleEmbeddingConfig,
+} from "@tanstack/ai-openai/compatible";
 import { z } from "zod";
 
 import { tokenUsage, type AgentMeter } from "../../usage";
@@ -25,6 +30,8 @@ const decisionSchema = z.object({
 type Intent = z.output<typeof extractionSchema>["memories"][number];
 
 export type MemoryModels = (auth: Pick<AgentAuthContext, "userId" | "deptId" | "apiKeyId">) => {
+  embeddingModel: string;
+  reembed(texts: string[], signal?: AbortSignal): Promise<number[][]>;
   embed(text: string, options?: { signal?: AbortSignal }): Promise<number[]>;
   extract(text: string): Promise<Intent[]>;
   decide(
@@ -36,11 +43,16 @@ export type MemoryModels = (auth: Pick<AgentAuthContext, "userId" | "deptId" | "
 
 export function createMemoryModels(
   adapter: AnyTextAdapter,
-  { apiKey, baseURL }: { apiKey: string; baseURL: string },
+  { model, ...client }: OpenAICompatibleEmbeddingConfig & { model: string },
   agentId: string,
   meter?: AgentMeter,
 ): MemoryModels {
-  const embedding = createOpenaiEmbedding("text-embedding-3-small", apiKey, { baseURL });
+  const embedding = openaiCompatibleEmbedding(model, client);
+  // Key rotation leaves the vector space unchanged. Changing the serving
+  // endpoint or upstream model name can change it, even at the same dimension.
+  const embeddingModel = createHash("sha256")
+    .update(JSON.stringify([client.baseURL, model]))
+    .digest("hex");
   return ({ userId, deptId, apiKeyId }) => {
     async function usage(activity: string) {
       const request = {
@@ -86,17 +98,31 @@ export function createMemoryModels(
         clearTimeout(deadline);
       }
     }
+    async function reembed(input: string[], signal?: AbortSignal) {
+      const { embeddings } = await embed({
+        adapter: embedding,
+        input,
+        debug: false,
+        timeout: 10_000,
+        abortSignal: signal,
+        middleware: [await usage("memory.embed")],
+      });
+      if (
+        embeddings.length !== input.length ||
+        embeddings.some(
+          ({ index, vector }, i) =>
+            index !== i || !vector.length || vector.length !== embeddings[0]!.vector.length,
+        )
+      ) {
+        throw new Error("Invalid memory embeddings");
+      }
+      return embeddings.map((item) => item.vector);
+    }
     return {
+      embeddingModel,
+      reembed,
       async embed(input, options) {
-        const result = await embed({
-          adapter: embedding,
-          input,
-          debug: false,
-          timeout: 10_000,
-          abortSignal: options?.signal,
-          middleware: [await usage("memory.embed")],
-        });
-        return result.embeddings[0]!.vector;
+        return (await reembed([input], options?.signal))[0]!;
       },
       async extract(text) {
         const result = await structured(

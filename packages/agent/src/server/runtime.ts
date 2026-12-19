@@ -64,9 +64,12 @@ export interface DynamicToolsResult {
 }
 
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
-  profile: AgentProfile;
-  memory: AgentMemory;
-  adapter: AnyTextAdapter;
+  agentId: string;
+  loadRun(): Promise<{
+    profile: Omit<AgentProfile, "id">;
+    memory: AgentMemory;
+    adapter: AnyTextAdapter;
+  }>;
   meter?: AgentMeter;
   evaluation?: EvaluationSink;
   audit?: (event: AgentAuditEvent) => Promise<void>;
@@ -76,14 +79,13 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
 }
 
 export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
-  const { db, redis, prefix, profile, adapter, onStoreError = options.onError } = options;
-  const registry = new ToolRegistry(profile);
+  const { db, redis, prefix, agentId, onStoreError = options.onError } = options;
   const delivery = createStreamDelivery(redis, prefix);
 
   async function handle(request: Request, auth: AgentAuthContext, traceId?: string) {
     if (delivery.closed) return error(503);
     const { userId, deptId, apiKeyId } = auth;
-    const owner = { userId, deptId, agentId: profile.id, apiKeyId };
+    const owner = { userId, deptId, agentId, apiKeyId };
     const { persistence, authorize, ensure } = createChatPersistence({
       ...options,
       onError: onStoreError,
@@ -143,6 +145,9 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         locks
           .withLock(threadId, async (lease) => {
             if (!(await authorize(threadId))) throw new ThreadAccessError();
+            // Replays and cancellation remain available even before models are configured.
+            const { profile: definition, adapter, memory } = await options.loadRun();
+            const profile = defineAgentProfile({ ...definition, id: agentId });
             const dynamicTools = options.loadTools
               ? await options.loadTools(auth, lease)
               : undefined;
@@ -154,7 +159,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                       tools: [...profile.tools, ...dynamicTools.tools],
                     }),
                   )
-                : registry;
+                : new ToolRegistry(profile);
               const forms = profile.forms ?? [];
               const pending = await persistence.stores.interrupts.listPending(threadId);
               if (!resume && pending.length) throw new ResumeError(409);
@@ -281,7 +286,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                     persistence,
                     approval: approval.middleware,
                     profile,
-                    memory: options.memory,
+                    memory,
                     cache,
                     evaluation,
                     inference: openInferenceMiddleware(span, profile.id, evaluation.skills),

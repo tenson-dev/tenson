@@ -22,4 +22,4 @@ Listing installed models requires `agent:model:list`. Pulling model files requir
 
 ## Consequences
 
-Editing a connection affects all its models. Removing the last reference deletes the connection in the same transaction. Tests can run before saving. They verify only the requested capability. The catalog does not change the adapter used for conversations, memory or evaluations. Existing deployment settings continue to select those models.
+Editing a connection affects all its models. Removing the last reference deletes the connection in the same transaction. Tests can run before saving. They verify only the requested capability. Registration alone leaves model selection unchanged. ADR-0026 supersedes the original decision to select conversation, memory and evaluation models through deployment settings.

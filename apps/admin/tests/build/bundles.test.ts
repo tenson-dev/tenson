@@ -20,12 +20,8 @@ describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
     ).toBeGreaterThan(0);
 
     const forbiddenBundleToken =
-      /drizzle-orm|pg-pool|ioredis|@workspace\/(?:agent\/(?:server|testing|mcp)|metering)|AUTH_SECRET|FIELD_ENCRYPTION_KEY|BLIND_INDEX_KEY|AI_API_KEY|AI_PROVIDER_BASE_URL|PHOENIX_API_KEY|LANGFUSE_SECRET_KEY|@tanstack\/(?:react-ai-devtools|ai-devtools-core|ai-openai|ai-mcp)|AiDevtoolsPanel|aiDevtoolsPlugin|tanstack-ai-devtools|tanstack\.ai\.devtools\.eventClient/;
-    const secrets = [
-      process.env.AI_API_KEY,
-      process.env.PHOENIX_API_KEY,
-      process.env.LANGFUSE_SECRET_KEY,
-    ];
+      /drizzle-orm|pg-pool|ioredis|@workspace\/(?:agent\/(?:server|testing|mcp)|metering)|AUTH_SECRET|FIELD_ENCRYPTION_KEY|BLIND_INDEX_KEY|apiKeyEncrypted|PHOENIX_API_KEY|LANGFUSE_SECRET_KEY|@tanstack\/(?:react-ai-devtools|ai-devtools-core|ai-openai|ai-mcp)|AiDevtoolsPanel|aiDevtoolsPlugin|tanstack-ai-devtools|tanstack\.ai\.devtools\.eventClient/;
+    const secrets = [process.env.PHOENIX_API_KEY, process.env.LANGFUSE_SECRET_KEY];
     for (const filePath of listFiles(distDir, /\.(js|mjs|cjs|css|html|json|map)$/)) {
       const content = readFileSync(filePath, "utf8");
       // Do not print bundle contents (or the secret itself) on failure.

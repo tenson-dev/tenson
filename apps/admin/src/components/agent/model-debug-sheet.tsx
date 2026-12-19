@@ -25,7 +25,7 @@ import { useTranslations } from "use-intl";
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { useAdminForm } from "../admin-form";
-import { type AgentModel, type ModelCatalog, modelTypes } from "./model-catalog";
+import { type AgentModel, type ModelCatalog, modelTypes, useEffortOptions } from "./model-catalog";
 import { initialInput, testInput } from "./model-debug-input";
 import { ModelDebugResults, type ModelTestRun } from "./model-debug-results";
 
@@ -43,6 +43,8 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
   const labels = useTranslations("agent.models");
   const model = catalog.items.find((item) => item.id === modelId)!;
   const { type } = model;
+  const effortOptions = useEffortOptions();
+  const efforts = effortOptions(catalog.reasoningEfforts[modelId]?.debug);
   const groups = Map.groupBy(catalog.items, (item) => item.type);
   const connections = new Map(catalog.connections.map((item) => [item.id, item]));
   const ark = connections.get(model.connectionId)!.provider === "ark";
@@ -343,22 +345,18 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                         />
                       )}
                     </form.AppField>
+                  </div>
+                  <div className={efforts.length ? "grid grid-cols-2 gap-4" : undefined}>
                     <form.AppField name="maxTokens">
                       {(field) => (
                         <field.Number label={t("tokens")} min={1} max={8192} step={1} required />
                       )}
                     </form.AppField>
-                    <form.AppField name="effort">
-                      {(field) => (
-                        <field.Select
-                          label={t("effort")}
-                          items={(["default", "low", "medium", "high"] as const).map((value) => ({
-                            value,
-                            label: t(value),
-                          }))}
-                        />
-                      )}
-                    </form.AppField>
+                    {efforts.length ? (
+                      <form.AppField name="effort">
+                        {(field) => <field.Select label={t("effort")} items={efforts} />}
+                      </form.AppField>
+                    ) : null}
                   </div>
                 </fieldset>
               ) : null}

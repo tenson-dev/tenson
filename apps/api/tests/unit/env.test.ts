@@ -46,70 +46,14 @@ describe("Profile-scoped startup environment validation", () => {
     ).toThrow(/AI_MODEL_ALLOWED_HOSTS/);
   });
 
-  it("requires provider credentials only for the enabled API and never passes them to workers", () => {
+  it("enables model management before any provider has been configured", () => {
     expect(parseApiEnv(BASE_API_ENV).AI_ENABLED).toBe(false);
     expect(parseApiEnv(BASE_API_ENV).AI_EVAL_SAMPLE_RATE).toBe(0.1);
     expect(() => parseApiEnv({ ...BASE_API_ENV, AI_EVAL_SAMPLE_RATE: "1.1" })).toThrow(
       /AI_EVAL_SAMPLE_RATE/,
     );
     const enabled = { ...BASE_API_ENV, AI_ENABLED: "true" };
-    expect(() => parseApiEnv(enabled)).toThrow(/AI_API_KEY/);
-    const input = { ...enabled, AI_API_KEY: "test-key" };
-    expect(parseApiEnv(input).AI_ENABLED).toBe(true);
-    expect(parseWorkerEnv(input)).not.toHaveProperty("AI_API_KEY");
-    expect(parseSeedEnv(input)).not.toHaveProperty("AI_API_KEY");
-  });
-
-  it("parses AI_PROVIDER_API and AI_REASONING_EFFORT only for the API profile", () => {
-    const defaults = parseApiEnv(BASE_API_ENV);
-    expect(defaults.AI_PROVIDER_API).toBe("responses");
-    expect(defaults.AI_REASONING_EFFORT).toBeUndefined();
-
-    const blank = parseApiEnv({
-      ...BASE_API_ENV,
-      AI_PROVIDER_API: "   ",
-      AI_REASONING_EFFORT: "",
-    });
-    expect(blank.AI_PROVIDER_API).toBe("responses");
-    expect(blank.AI_REASONING_EFFORT).toBeUndefined();
-
-    const chatCompletions = parseApiEnv({
-      ...BASE_API_ENV,
-      AI_PROVIDER_API: "chat-completions",
-      AI_REASONING_EFFORT: "none",
-    });
-    expect(chatCompletions.AI_PROVIDER_API).toBe("chat-completions");
-    expect(chatCompletions.AI_REASONING_EFFORT).toBe("none");
-
-    for (const effort of ["high", "max"] as const) {
-      expect(
-        parseApiEnv({
-          ...BASE_API_ENV,
-          AI_PROVIDER_API: "responses",
-          AI_REASONING_EFFORT: effort,
-        }),
-      ).toMatchObject({
-        AI_PROVIDER_API: "responses",
-        AI_REASONING_EFFORT: effort,
-      });
-    }
-
-    expect(() => parseApiEnv({ ...BASE_API_ENV, AI_PROVIDER_API: "completions" })).toThrow(
-      /AI_PROVIDER_API/,
-    );
-    expect(() => parseApiEnv({ ...BASE_API_ENV, AI_REASONING_EFFORT: "extreme" })).toThrow(
-      /AI_REASONING_EFFORT/,
-    );
-
-    const workerInput = {
-      ...BASE_API_ENV,
-      AI_PROVIDER_API: "chat-completions",
-      AI_REASONING_EFFORT: "low",
-    };
-    expect(parseWorkerEnv(workerInput)).not.toHaveProperty("AI_PROVIDER_API");
-    expect(parseWorkerEnv(workerInput)).not.toHaveProperty("AI_REASONING_EFFORT");
-    expect(parseSeedEnv(workerInput)).not.toHaveProperty("AI_PROVIDER_API");
-    expect(parseSeedEnv(workerInput)).not.toHaveProperty("AI_REASONING_EFFORT");
+    expect(parseApiEnv(enabled).AI_ENABLED).toBe(true);
   });
 
   it("keeps agent observer settings exclusive to the API", () => {
@@ -120,7 +64,7 @@ describe("Profile-scoped startup environment validation", () => {
       LANGFUSE_SECRET_KEY: "secret-key",
       LANGFUSE_BASE_URL: "https://lf.test/base",
     };
-    const input = { ...BASE_API_ENV, AI_ENABLED: "true", AI_API_KEY: "test-key", ...observers };
+    const input = { ...BASE_API_ENV, AI_ENABLED: "true", ...observers };
     expect(parseApiEnv(input)).toMatchObject(observers);
     const worker = parseWorkerEnv(input);
     for (const field of Object.keys(observers)) expect(worker).not.toHaveProperty(field);

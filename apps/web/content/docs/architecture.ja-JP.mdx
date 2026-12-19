@@ -38,7 +38,7 @@ Production
 
 **AI エージェント**は「システム管理」の直後に配置された独立モジュール（`/agent/*`、`agent:*` 権限）で、**エージェントワークスペース**（`/agent/chat`、右側の Copilot ドロワーとスレッド・状態を共有）、**モデル管理**（`/agent/models`）、**エージェントスキル**（`/agent/skills`）、**MCP ツールソース**（`/agent/mcp`）、**実行と承認**（`/agent/runs`）、**上限と使用量**（`/agent/metering`）の 6 画面で構成されます。個人の **Agent Memory** 管理は ADR-0023 に従いアカウント設定（`/account?tab=memories`）のみに配置します。
 
-`AI_ENABLED=false` の場合、サイドバーとコマンドパレットから **AI エージェント** グループ全体が非表示となり、`/agent/*` は利用不可状態を表示して API へのエラー送信を防ぎます。API でも `/api/agents/*` と `/api/metering/*` はマウントされません。有効化には API 環境変数に `AI_API_KEY` と `AI_DEFAULT_MODEL` が必要です（`VITE_*` には設定しません）。非 AI のエクスポート行数・ストレージ容量上限は **System Setting**（`/system/settings`）で独立管理されるため、AI 無効時もそのまま機能します。
+`AI_ENABLED=false` の場合、サイドバーとコマンドパレットから **AI エージェント** グループ全体が非表示となり、`/agent/*` は利用不可状態を表示して API へのエラー送信を防ぎます。API でも `/api/agents/*` と `/api/metering/*` はマウントされません。有効化後、**モデル管理 → 用途別設定** でチャット、メモリ、評価のモデルを選択します。API はモデルの認証情報を暗号化して保存します。モデルや監視の認証情報は `VITE_*` に設定しないでください。非 AI のエクスポート行数・ストレージ容量上限は **System Setting**（`/system/settings`）で独立管理されるため、AI 無効時もそのまま機能します。
 
 Admin が使うのは `@workspace/agent/client` と `@workspace/agent/ui` だけで、クライアント／Admin バンドルへの `@workspace/agent/mcp` や `@tanstack/ai-mcp` の混入はアーキテクチャ・ビルドテストで禁止しています。API は `defineAgentTool` に加え、`@workspace/agent/mcp` 経由でリモート **MCP ツールソース**（`http` / `sse` のみ、`stdio` は常に拒否、SSRF 検証と `AI_MCP_ALLOWED_HOSTS` 許可リスト、暗号化認証ヘッダー、管理者承認ツール許可リスト、書き込みツールの承認フロー付き）を動的に読み込みます。実行履歴と承認差分は `/agent/runs` でデータ範囲内に限定して確認できます（会話本文は露出しません）。
 

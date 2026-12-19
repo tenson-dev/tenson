@@ -3,7 +3,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createMemoryModels } from "../src/server/memory/models";
 import { fakeText } from "../src/testing";
 
-const gateway = { baseURL: "https://provider.test/v1", apiKey: "test-key" };
+const gateway = {
+  model: "custom-embedding",
+  baseURL: "https://provider.test/v1",
+  apiKey: "test-key",
+};
 const owner = { userId: "alice", deptId: null };
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -25,7 +29,7 @@ it("uses the configured gateway for embeddings and the chat adapter for structur
   const request = vi.fn(async () =>
     Response.json({
       object: "list",
-      model: "text-embedding-3-small",
+      model: "custom-embedding",
       data: [{ object: "embedding", index: 0, embedding: [1, 0] }],
       usage: { prompt_tokens: 3, total_tokens: 3 },
     }),
@@ -48,7 +52,7 @@ it("uses the configured gateway for embeddings and the chat adapter for structur
   ).toEqual(decision);
   expect(request).toHaveBeenCalledWith(
     "https://provider.test/v1/embeddings",
-    expect.objectContaining({ body: expect.stringContaining("text-embedding-3-small") }),
+    expect.objectContaining({ body: expect.stringContaining("custom-embedding") }),
   );
   expect(
     record.mock.calls.map(([usage]) => [usage.metadata.activity, usage.metricCode, usage.quantity]),

@@ -207,8 +207,7 @@ it("delivers both scores from an in-flight judge before the last evaluation work
   ]);
   const scores: AgentScore[] = [];
   const evaluations = createEvaluations(app.db, app.redis, queues, undefined, {
-    memoryModels: fakeMemoryModels,
-    adapter: model,
+    loadEvaluationModel: async () => model,
     publishScore: async (score) => {
       scores.push(score);
     },
@@ -426,7 +425,7 @@ it("isolates cancellation and replay when a User stops on another replica, delet
     fieldCryptoKeyRing: producer.fieldCryptoKeyRing,
     authSecret: TEST_SECRET,
     appUrl: TEST_BASE_URL,
-    agent: { adapter: fakeText(), memoryModels: fakeMemoryModels, sampleRate: 0 },
+    agent: { adapters: { adapter: fakeText(), memoryModels: fakeMemoryModels }, sampleRate: 0 },
   });
   onTestFinished(() => replica.close());
   const remote = createTestSession(replica.app);
@@ -984,12 +983,10 @@ it("retains more than 50 extracted memories without expiry and recalls related C
   const preference = "用户偏爱无糖拿铁";
   const queries: string[] = [];
   const bound = memory.withModels(() => ({
+    ...fakeMemoryModels(auth),
     async embed(text) {
       queries.push(text);
       return [preference, "早餐要喝什么"].includes(text) ? [1, 0] : [0, 1];
-    },
-    async decide() {
-      return { action: "ADD", targets: [] };
     },
     async extract(text) {
       if (text === "早餐要喝什么") return [];

@@ -23,14 +23,19 @@ import type { CaptchaConfig } from "./middlewares/captcha";
 import { requestLoggerMiddleware } from "./middlewares/request-logger";
 import { createApiCorsMiddleware } from "./middlewares/trusted-origin";
 import { mountAgentChat, type AgentConfig } from "./modules/agent/chat";
+import {
+  createAgentModelSource,
+  type AgentAdapters,
+  type AgentModelSource,
+} from "./modules/agent/models/runtime";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 
-export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoKeyRing"> {
+export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoKeyRing" | "agent"> {
   pool: DbPool;
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
-  agent?: AgentConfig;
+  agent?: Omit<AgentConfig, keyof AgentModelSource> & { adapters?: AgentAdapters };
   ollamaBaseUrl?: string;
   modelAllowedHosts?: readonly string[];
   captcha?: CaptchaConfig | null;
@@ -71,6 +76,17 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(deps.fieldCryptoKeyRing);
   const trustedProxies = deps.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
   const excel = deps.excel ?? productionExcel;
+  const adapters = deps.agent?.adapters;
+  const agentConfig = deps.agent && {
+    ...deps.agent,
+    ...(adapters
+      ? { loadRunModels: async () => adapters, loadEvaluationModel: async () => adapters.adapter }
+      : createAgentModelSource(
+          { db, fieldCryptoKeyRing },
+          deps.modelAllowedHosts,
+          deps.ollamaBaseUrl,
+        )),
+  };
   const runtime = createApiRuntime({
     excel,
     db,
@@ -92,7 +108,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     webhooks: deps.webhooks,
     meteringEnabled: deps.meteringEnabled,
     agentEnabled: !!deps.agent,
-    agent: deps.agent,
+    agent: agentConfig,
     permissionCodes:
       deps.permissionCodes ?? getPermissionCodes({ includeDemoModules: deps.enableDemoModules }),
   });
@@ -217,7 +233,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   });
 
   app.route("/", createQueueBoardRoute(runtime));
-  const agent = deps.agent && mountAgentChat(app, runtime, deps.agent);
+  const agent = agentConfig && mountAgentChat(app, runtime, agentConfig);
 
   const scrape = metrics?.scrape;
   if (scrape) {

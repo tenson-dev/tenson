@@ -21,6 +21,7 @@ import {
   modelIdParams,
   modelItem,
   modelList,
+  modelScenes,
 } from "./schema";
 import { createAgentModelService } from "./service";
 
@@ -98,6 +99,18 @@ const addBatch = createRoute({
     ...errorResponses(400, 401, 403, 404, 409, 429),
   },
 });
+const updateScenes = createRoute({
+  method: "put",
+  path: "/api/agents/models/scenes",
+  operationId: "updateAgentModelScenes",
+  tags,
+  summary: "Select the models used for conversations, memory and evaluations",
+  request: { body: requiredJsonBody(modelScenes) },
+  responses: {
+    200: jsonResponse("Selected models", modelScenes),
+    ...errorResponses(400, 401, 403, 429),
+  },
+});
 const update = createRoute({
   method: "put",
   path: "/api/agents/models/{id}",
@@ -119,7 +132,7 @@ const remove = createRoute({
   request: { params: modelIdParams },
   responses: {
     200: jsonResponse("Deleted model", z.object({ deleted: z.literal(true) })),
-    ...errorResponses(400, 401, 403, 404, 429),
+    ...errorResponses(400, 401, 403, 404, 409, 429),
   },
 });
 const debug = createRoute({
@@ -166,6 +179,7 @@ export const agentModelRouteContracts = [
   create,
   discover,
   addBatch,
+  updateScenes,
   update,
   remove,
   test,
@@ -229,6 +243,10 @@ export function createAgentModelRoute(
   router.openapi(
     { ...addBatch, middleware: protectWrite(PERMISSIONS.AGENT_MODEL_CREATE) },
     async (c) => c.json(await service.addBatch(c.req.valid("json")), 201),
+  );
+  router.openapi(
+    { ...updateScenes, middleware: protectWrite(PERMISSIONS.AGENT_MODEL_UPDATE) },
+    async (c) => c.json(await service.saveScenes(c.req.valid("json")), 200),
   );
   router.openapi(
     { ...update, middleware: protectWrite(PERMISSIONS.AGENT_MODEL_UPDATE) },

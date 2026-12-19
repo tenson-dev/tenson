@@ -5,7 +5,6 @@ import { bootstrapProcessObservability } from "../../src/lib/observability";
 // Never send browser fixtures to a real provider, even with a developer's .env present.
 const enabled = process.env.AI_ENABLED === "true";
 process.env.AI_ENABLED = String(enabled);
-process.env.AI_API_KEY = "e2e-only";
 process.env.AI_EVAL_SAMPLE_RATE = "0";
 bootstrapProcessObservability("api");
 const { startApiProcess } = await import("../../src/lib/process-host");

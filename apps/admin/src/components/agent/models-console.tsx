@@ -4,6 +4,7 @@ import {
   GridViewIcon,
   PlayCircleIcon,
   Search01Icon,
+  SlidersHorizontalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PERMISSIONS } from "@workspace/shared";
@@ -46,6 +47,7 @@ import { ModelConnectionSheet } from "./model-connection-sheet";
 import { ModelDebugSheet } from "./model-debug-sheet";
 import { ModelFormSheet } from "./model-form-sheet";
 import { ProviderMark } from "./model-provider-picker";
+import { ModelScenesSheet } from "./model-scenes-sheet";
 import { OllamaSheet } from "./ollama-sheet";
 
 const EMPTY_MODELS: AgentModel[] = [];
@@ -58,6 +60,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
   const query = $api.useQuery("get", "/api/agents/models", {}, { enabled: !impersonated });
   const canUpdate = useHasPermission(PERMISSIONS.AGENT_MODEL_UPDATE);
   const canTest = useHasPermission(PERMISSIONS.AGENT_MODEL_TEST);
+  const [scenesOpen, setScenesOpen] = useState(false);
   const [debugId, setDebugId] = useState<string | null>(null);
   const canDelete = useHasPermission(PERMISSIONS.AGENT_MODEL_DELETE);
   const remove = useConfirmAction<{ model: AgentModel; released?: string }>();
@@ -95,7 +98,8 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
       <article
         key={model.id}
         aria-label={title}
-        className="relative flex min-h-28 min-w-0 flex-col justify-center gap-2 rounded-xl border bg-card p-3.5 text-card-foreground transition-colors has-[button]:hover:border-foreground/25"
+        data-disabled={!model.enabled ? "" : undefined}
+        className="group relative flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-xs transition-[border-color,box-shadow,background-color] has-[>button]:hover:border-foreground/25 has-[>button]:hover:shadow-sm"
       >
         {canUpdate ? (
           <Button
@@ -106,29 +110,32 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
             onClick={() => setEditor(model)}
           />
         ) : null}
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-1 items-center gap-3 p-3.5">
           <span
-            className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${typeStyles[model.type]}`}
+            className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition-opacity group-data-disabled:opacity-55 ${typeStyles[model.type]}`}
           >
             <HugeiconsIcon aria-hidden icon={typeIcons[model.type]} className="size-5" />
           </span>
-          <div className="min-w-0 flex-1">
-            <h3 className="truncate text-sm font-semibold" title={title}>
+          <div className="min-w-0 flex-1 transition-opacity group-data-disabled:opacity-65">
+            <h3
+              className="truncate text-sm leading-snug font-semibold tracking-[-0.01em]"
+              title={title}
+            >
               {title}
             </h3>
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               <span className="shrink-0">{t(model.type)}</span>
               {model.displayName && model.name !== title ? (
                 <>
                   <span aria-hidden>·</span>
-                  <code className="truncate" title={model.name}>
+                  <code className="truncate font-mono text-[11px]" title={model.name}>
                     {model.name}
                   </code>
                 </>
               ) : null}
             </p>
           </div>
-          <div className="relative flex shrink-0 items-center">
+          <div className="relative z-10 flex shrink-0 items-center">
             {canUpdate ? (
               <Switch
                 checked={model.enabled}
@@ -159,30 +166,34 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
             )}
           </div>
         </div>
-        <div className="flex min-h-7 items-center justify-between gap-2">
+        <div className="flex min-h-11 items-center justify-between gap-2 rounded-b-[calc(var(--radius-xl)-1px)] border-t border-border/60 bg-muted/25 px-3.5 py-2">
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <ProviderMark id={connection.provider} compact />
             {vendor !== connection.name ? (
               <>
-                <span className="truncate" title={vendor}>
+                <span className="truncate font-medium text-foreground/75" title={vendor}>
                   {vendor}
                 </span>
                 <span aria-hidden>·</span>
               </>
             ) : null}
-            <span className="truncate" title={connection.name}>
+            <span
+              className={`truncate ${vendor === connection.name ? "font-medium text-foreground/75" : ""}`}
+              title={connection.name}
+            >
               {connection.name}
             </span>
           </div>
           <DataTableRowActions<AgentModel, AgentModel>
             row={model}
             triggerLabel={t("actions", { name: title })}
-            className="relative shrink-0"
+            className="relative z-10 shrink-0"
             maxInline={1}
             actions={[
               {
                 id: "test",
                 label: t("test"),
+                icon: <HugeiconsIcon aria-hidden icon={PlayCircleIcon} className="size-3.5" />,
                 hidden: !canTest,
                 onSelect: (model) => setDebugId(model.id),
               },
@@ -217,6 +228,17 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
       description={t("description")}
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          <Can permission={PERMISSIONS.AGENT_MODEL_UPDATE}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!query.data}
+              onClick={() => setScenesOpen(true)}
+            >
+              <HugeiconsIcon aria-hidden icon={SlidersHorizontalIcon} />
+              {t("scenes.title")}
+            </Button>
+          </Can>
           <OllamaSheet />
           <Can permission={PERMISSIONS.AGENT_MODEL_TEST}>
             <Button
@@ -289,15 +311,15 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
           </InputGroup>
         </div>
         <TabsContent key={category} value={category}>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3.5">
             {query.isPending
-              ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)
+              ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-[114px] rounded-xl" />)
               : null}
             {visible.map(modelCard)}
             {query.data && !keyword && canCreate ? (
               <Button
                 variant="outline"
-                className="h-auto min-h-28 flex-col gap-2 rounded-xl border-dashed text-muted-foreground shadow-none hover:border-foreground/40"
+                className="h-full min-h-[114px] flex-col gap-2 rounded-xl border-dashed bg-muted/10 text-muted-foreground shadow-none hover:border-foreground/35 hover:bg-muted/30 hover:text-foreground"
                 onClick={() => setEditor("create")}
               >
                 <span className="flex size-9 items-center justify-center rounded-full bg-muted">
@@ -319,6 +341,9 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
           </div>
         </TabsContent>
       </Tabs>
+      {canUpdate && scenesOpen && query.data ? (
+        <ModelScenesSheet catalog={query.data} onClose={() => setScenesOpen(false)} />
+      ) : null}
       {canTest && debugId && query.data && models.some((model) => model.id === debugId) ? (
         <ModelDebugSheet
           catalog={query.data}

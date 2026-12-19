@@ -399,7 +399,7 @@ export function createLogger(options: CreateLoggerOptions = {}): Logger {
     redact: {
       paths: [
         ...PINO_REDACT_PATHS,
-        ...["AI_API_KEY", "PHOENIX_API_KEY", "LANGFUSE_SECRET_KEY"].flatMap((key) => [
+        ...["PHOENIX_API_KEY", "LANGFUSE_SECRET_KEY"].flatMap((key) => [
           key,
           `*.${key}`,
           `*.*.${key}`,

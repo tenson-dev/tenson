@@ -10876,6 +10876,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/models/scenes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Select the models used for conversations, memory and evaluations */
+        put: operations["updateAgentModelScenes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/models/{id}": {
         parameters: {
             query?: never;
@@ -14910,6 +14927,17 @@ export interface components {
             items: components["schemas"]["AgentModel"][];
             connections: components["schemas"]["AgentModelConnection"][];
             providers: components["schemas"]["AgentModelProvider"][];
+            scenes: components["schemas"]["AgentModelScenes"] | null;
+            sceneModelIds: string[];
+            reasoningEfforts: {
+                [key: string]: {
+                    responses?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                    "chat-completions"?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                    /** @description When present, tool calls require an explicit listed effort. An empty list rules out this protocol for conversation tools. */
+                    chatCompletionsWithTools?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                    debug?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                };
+            };
         };
         AgentModel: {
             /** Format: uuid */
@@ -14942,6 +14970,34 @@ export interface components {
                 name: string;
                 types: ("chat" | "embedding" | "rerank" | "vision" | "asr")[];
             }[];
+        };
+        AgentModelScenes: {
+            chat: {
+                /** Format: uuid */
+                modelId: string;
+                /** @enum {string} */
+                api: "responses" | "chat-completions";
+                /** @enum {string|null} */
+                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+            };
+            memory: {
+                /** Format: uuid */
+                modelId: string;
+                /** @enum {string} */
+                api: "responses" | "chat-completions";
+                /** @enum {string|null} */
+                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+                /** Format: uuid */
+                embeddingModelId: string;
+            };
+            evaluation: {
+                /** Format: uuid */
+                modelId: string;
+                /** @enum {string} */
+                api: "responses" | "chat-completions";
+                /** @enum {string|null} */
+                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+            };
         };
         AgentModelBody: {
             name: string;
@@ -15090,7 +15146,7 @@ export interface components {
             topP?: number;
             maxTokens: number;
             /** @enum {string} */
-            reasoningEffort?: "low" | "medium" | "high";
+            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
         };
         AgentSkill: {
             name: string;
@@ -15825,6 +15881,66 @@ export interface operations {
             };
         };
     };
+    updateAgentModelScenes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelScenes"];
+            };
+        };
+        responses: {
+            /** @description Selected models */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelScenes"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     updateAgentModel: {
         parameters: {
             query?: never;
@@ -15957,6 +16073,15 @@ export interface operations {
             };
             /** @description Resource not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

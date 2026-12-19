@@ -143,11 +143,14 @@ it("retries an interrupted resume only if the User's write has not passed the gu
     redis,
     prefix: "test:",
     storage: blobStorage,
-    adapter,
-    profile,
-    memory: createAgentMemory({ client: redis, prefix: "memory:", onError }).withModels(
-      fakeMemoryModels,
-    ),
+    agentId: profile.id,
+    loadRun: async () => ({
+      adapter,
+      profile,
+      memory: createAgentMemory({ client: redis, prefix: "memory:", onError }).withModels(
+        fakeMemoryModels,
+      ),
+    }),
     meter: {
       async admit() {
         // The first request disconnects during admission, before any tool can run.

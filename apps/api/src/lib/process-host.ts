@@ -10,7 +10,7 @@ import {
   resolveFieldCryptoKeyRing,
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
-import type { AgentAdapters } from "../modules/agent/chat";
+import type { AgentAdapters } from "../modules/agent/models/runtime";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import { startServerNodeHeartbeat } from "../modules/monitor/server/service";
 import { createOidcProvider } from "../modules/sso/providers";
@@ -94,15 +94,7 @@ export async function startApiProcess(
     modelAllowedHosts: env.AI_MODEL_ALLOWED_HOSTS,
     agent: env.AI_ENABLED
       ? {
-          ...(options.agentAdapter
-            ? options.agentAdapter
-            : {
-                baseURL: env.AI_PROVIDER_BASE_URL,
-                apiKey: env.AI_API_KEY,
-                model: env.AI_DEFAULT_MODEL,
-                api: env.AI_PROVIDER_API,
-                reasoningEffort: env.AI_REASONING_EFFORT,
-              }),
+          adapters: options.agentAdapter,
           skills: env.AI_SKILLS_SOURCE,
           sampleRate: env.AI_EVAL_SAMPLE_RATE,
           observers: agentObservers(env),

@@ -90,7 +90,7 @@ flowchart LR
 
 ## 副驾驶与计量
 
-默认 `AI_ENABLED=false`，不挂载对话接口，快捷搜索中也没有副驾驶入口。`METERING_ENABLED=true` 独立控制导出、存储等用量计量。启用副驾驶时，在 API 运行环境中设置 `AI_ENABLED=true`、`AI_API_KEY`、`AI_PROVIDER_BASE_URL` 和 `AI_DEFAULT_MODEL`。记忆提取复用当前对话模型的结构化输出，语义召回通过同一网关和密钥调用 `/embeddings`（`text-embedding-3-small`）。助手自动去重、更新事实和偏好。Redis 长期保存记忆及向量，用户可在对话中明确要求遗忘某条记忆，或在个人中心删除。不要将密钥传给 Admin 或加上 `VITE_` 前缀。
+默认 `AI_ENABLED=false`，对话接口和快捷搜索中的副驾驶入口关闭。设置 `AI_ENABLED=true` 并重启 API，在 **AI 智能体 → 模型管理** 中添加服务配置，启用对话模型和向量模型。打开 **场景配置**，分别为对话、记忆和评估选择语言模型，为记忆选择向量模型。保存后，新请求直接使用这些设置。切换向量模型后，系统在用户下次使用记忆时用原文重新生成向量，可能产生费用。用户可以在对话中明确要求遗忘某条记忆，或在个人中心删除。密钥由 API 加密保存，不要添加到 `VITE_*` 变量。
 
 从仓库根目录运行 `pnpm exec intent list`，再用 `pnpm exec intent load @tanstack/ai#ai-core` 读取当前版本的官方指南。新增工具或接入配额时参阅[开发期框架指南](./.agents/skills/agent-tool-metering/SKILL.md)。业务 SOP 位于 `packages/agent/skills/`，随 API 镜像发布。
 

@@ -95,11 +95,42 @@ const modelProvider = z
     models: z.array(z.object({ name: z.string(), types: z.array(modelType) })),
   })
   .openapi("AgentModelProvider");
+const reasoningEffort = z.enum(schema.agentReasoningEfforts);
+const modelEfforts = z.object({
+  responses: z.array(reasoningEffort).optional(),
+  "chat-completions": z.array(reasoningEffort).optional(),
+  chatCompletionsWithTools: z
+    .array(reasoningEffort)
+    .optional()
+    .describe(
+      "When present, tool calls require an explicit listed effort. An empty list rules out this protocol for conversation tools.",
+    ),
+  debug: z.array(reasoningEffort).optional(),
+});
+export type ModelEfforts = z.output<typeof modelEfforts>;
+
+const languageModel = z.strictObject({
+  modelId: id,
+  api: z.enum(schema.agentModelApis),
+  reasoningEffort: reasoningEffort.nullable(),
+});
+export const modelScenes = z
+  .strictObject({
+    chat: languageModel,
+    memory: languageModel.extend({ embeddingModelId: id }),
+    evaluation: languageModel,
+  })
+  .openapi("AgentModelScenes");
+export type AgentModelScenes = z.output<typeof modelScenes>;
+
 export const modelList = z
   .object({
     items: z.array(modelItem),
     connections: z.array(modelConnection),
     providers: z.array(modelProvider),
+    scenes: z.union([modelScenes, z.null()]),
+    sceneModelIds: z.array(id),
+    reasoningEfforts: z.record(id, modelEfforts),
   })
   .openapi("AgentModelList");
 

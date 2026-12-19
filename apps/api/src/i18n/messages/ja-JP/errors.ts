@@ -196,6 +196,12 @@ export default {
     "プロバイダー、接続先 URL、アカウント情報とホストの許可設定を確認してください。API キーを送信する場合は HTTPS、または配置時に明示的に許可された HTTP 接続先が必要です。",
   agentModelConnectionExists:
     "同名のサービス設定があります。既存の設定を選ぶか、別の名前を入力してください。",
+  agentModelSceneInvalid: "この用途に対応する有効なモデルを選択してください。",
+  agentModelEffortUnsupported:
+    "このプロバイダー、モデル、API の組み合わせでは、選択した推論の強度を使用できません。",
+  agentModelEffortInUse:
+    "変更後のモデルでは設定済みの推論の強度を使用できません。先に用途別設定を変更してください。",
+  agentModelInUse: "使用中のモデルです。先に用途別設定で別のモデルに変更してください。",
   agentModelTypeUnsupported: "このプロバイダーは選択したモデルタイプに対応していません。",
   agentModelCredentialRequired: "このプロバイダーには API キーが必要です。",
   agentModelCredentialReplace:

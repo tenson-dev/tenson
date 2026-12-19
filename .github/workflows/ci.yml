@@ -92,7 +92,6 @@ jobs:
       # synthetic values without allowing real provider secrets through the build DAG.
       - name: Verify Admin production server, bundles and prerendered Web output
         env:
-          AI_API_KEY: ci-model-canary-do-not-ship-83564
           PHOENIX_API_KEY: ci-phoenix-canary-do-not-ship-59162
           LANGFUSE_SECRET_KEY: ci-langfuse-canary-do-not-ship-71652
         run: |

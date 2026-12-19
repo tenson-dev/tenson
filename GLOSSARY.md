@@ -213,6 +213,9 @@ A named provider or gateway endpoint with a write-only credential shared by one 
 **Agent Model**:
 A model ID on a **Model Connection** registered for one capability (chat, embedding, reranking, vision or speech recognition). Its display name and enabled state belong to the catalog. Registration alone does not select a model for an **Agent Run**.
 
+**Model Assignment**:
+The selection of an enabled **Agent Model** for conversation, memory extraction and reconciliation, memory embeddings, or evaluation. Each language model assignment specifies the API protocol and optional reasoning effort.
+
 **Agent Skill**:
 A permission-scoped Markdown procedure (either packaged in code or managed in PostgreSQL via `/agent/skills`) loaded on demand by an agent to guide multi-step operational workflows without granting **Permissions** beyond the acting **User**'s **Authorization Snapshot**.
 _Avoid_: Prompt template, bot script, plugin

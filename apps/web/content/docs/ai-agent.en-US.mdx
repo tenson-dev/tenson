@@ -7,21 +7,17 @@ status: new
 
 Start with a regular User who has `agent:chat`. Verify one conversation before granting access to procedures, external tools, run records or quotas. The paths below belong to Admin. The documentation site has no connection to the model or business database.
 
-## Connect the gateway
+## Enable the API module
 
-Set these variables in the root `.env` for [local development](/en-US/docs/getting-started) or in the deployed API environment. Replace the example key and restart the API. Keep the key on the server and never give it a `VITE_` prefix.
+Set these variables in the root `.env` for [local development](/en-US/docs/getting-started) or in the deployed API environment, then restart the API.
 
 ```dotenv
 AI_ENABLED=true
-AI_PROVIDER_API=responses
-AI_PROVIDER_BASE_URL=https://api.openai.com/v1
-AI_API_KEY=replace-with-your-key
-AI_DEFAULT_MODEL=gpt-4o-mini
 AI_SKILLS_SOURCE=both
 METERING_ENABLED=true
 ```
 
-The default protocol, `responses`, uses the Responses API. Set `AI_PROVIDER_API=chat-completions` for a Chat Completions gateway. The chat model needs tool calling and structured output. Personal memory also calls `/embeddings` with `text-embedding-3-small` on the same gateway and key. A successful chat alone does not verify embedding access.
+Administrators enter service credentials and select models in Admin. The API encrypts credentials. Keep them out of `VITE_*` variables.
 
 ## Manage models and service configurations
 
@@ -37,13 +33,25 @@ For Alibaba Cloud Model Studio (Qwen), Volcengine Ark (Doubao), Zhipu AI (GLM), 
 - Editing a service configuration affects every model that shares it. Saved keys are write-only. Removing or moving the last model using a configuration deletes that configuration and its credential.
 - Use HTTPS for connections with credentials. HTTP requires an explicit entry in the deployment allowlist.
 
-Enabling or disabling a catalog entry leaves chat, memory and evaluations on their existing environment settings.
+### Model assignments
+
+Administrators with `agent:model:update` can open **Model assignments**. First add and enable OpenAI-compatible chat and embedding models. Multiple assignments can use the same model.
+
+- **Chat** uses a language model that supports tool calls in both the workspace and Copilot. Select **None** if the protocol requires reasoning to be off for tool calls. If the model only supports tools through Responses, select that protocol before saving.
+- **Memory** uses a language model with structured output to extract and reconcile facts and a separate embedding model for semantic recall via `/embeddings`. They may use different service configurations.
+- **Evaluation** uses a language model with structured output. Set `AI_EVAL_SAMPLE_RATE` to `0` to run only rule-based evaluations.
+
+Choose Responses or Chat Completions for each language model. **Reasoning effort** shows only the levels confirmed for the selected provider, model ID and protocol. The field is hidden when there are no known levels. Changing the model or protocol clears an unsupported selection. With **Default** or a hidden field, requests omit the effort parameter.
+
+Saved settings apply to the next chat turn or evaluation without a restart. Reassign a model before disabling it, deleting it or changing its type. If a new model ID or connection does not support the saved effort, update the affected model assignments first.
+
+Changing the embedding model preserves the original text. The next time a user accesses memory, the new model receives the text to generate new vectors. Charges may apply. Viewing or deleting memories in Account Center does not trigger embedding requests.
 
 ### Test a model
 
 Select **Model test** at the top of the page, then choose a type and a saved model. **Test** on a model card opens the same panel with that model selected. Opening the panel sends no inference request. **Run test** submits your input to the provider and may incur charges. Both tests require `agent:model:test`.
 
-- **Chat** sends one independent message per run. You can adjust the system prompt, temperature, Top P, maximum output tokens and reasoning effort. Supported parameters depend on the provider and model.
+- **Chat** sends one independent message per run. You can adjust the system prompt, temperature, Top P and maximum output tokens. Tests use Messages for Anthropic and Chat Completions for other providers. Reasoning effort options follow the test protocol independently of model assignments.
 - **Embedding** returns a vector or ranks candidates by cosine similarity to a query. Volcengine Ark also accepts images and sends a separate request for the query and each candidate.
 - **Rerank** shows documents in the order returned by the service with their relevance scores. Enter up to 10 candidates for reranking or similarity, one per non-empty line.
 - **Vision** accepts a PNG, JPEG or WebP image with an optional prompt. **Speech recognition** accepts WAV, MP3, M4A or WebM audio. Each file can be up to 1 MB.

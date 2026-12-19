@@ -176,6 +176,10 @@ export default {
   agentModelConnectionInvalid:
     "请检查服务商、网关地址、账户信息和主机访问权限。携带密钥的连接须使用 HTTPS 或部署时明确允许的 HTTP 地址。",
   agentModelConnectionExists: "服务配置名称已存在，请选择已有配置或更换名称",
+  agentModelSceneInvalid: "请选择已启用且支持该场景的模型。",
+  agentModelEffortUnsupported: "当前服务商、模型和接口协议不支持所选思考强度。",
+  agentModelEffortInUse: "新模型不支持场景中已设置的思考强度，请先调整场景配置。",
+  agentModelInUse: "该模型正在使用，请先在场景配置中换用其他模型。",
   agentModelTypeUnsupported: "该服务商不支持所选模型类型",
   agentModelCredentialRequired: "该服务商需要填写 API 密钥",
   agentModelCredentialReplace: "更改连接地址或网关信息时，请重新输入 API 密钥",
