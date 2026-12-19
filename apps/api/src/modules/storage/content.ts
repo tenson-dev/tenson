@@ -1,12 +1,26 @@
 import { buffer } from "node:stream/consumers";
 
 import type { schema } from "@workspace/db";
-import { validateUploadFileMeta } from "@workspace/shared";
+import {
+  AGENT_ATTACHMENT_MIME_EXTENSIONS,
+  DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+  FILE_BIZ_TYPES,
+  validateUploadFileMeta,
+} from "@workspace/shared";
 import { fileTypeFromBuffer } from "file-type";
 
 import type { ObjectStorageClient } from "./s3";
 
 const HEADER_BYTES = 64 * 1024;
+
+export function uploadLimits(bizType: schema.FileRow["bizType"], deploymentLimit: number) {
+  return bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT
+    ? {
+        maxSizeBytes: Math.min(deploymentLimit, DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES),
+        allowedMimeExtensions: AGENT_ATTACHMENT_MIME_EXTENSIONS,
+      }
+    : { maxSizeBytes: deploymentLimit };
+}
 
 export async function matchesUploadContent(
   storage: ObjectStorageClient,
@@ -17,7 +31,7 @@ export async function matchesUploadContent(
     fileName: file.originalName,
     mimeType: file.mimeType,
     sizeBytes: file.sizeBytes,
-    maxSizeBytes,
+    ...uploadLimits(file.bizType, maxSizeBytes),
   });
   if (!metadata.ok) return false;
 
@@ -38,5 +52,11 @@ export async function matchesUploadContent(
   } catch {
     return false;
   }
+  // Active documents can start with a comment or other text before the first tag.
+  if (
+    file.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT &&
+    /<(?:!doctype\s+html|html|head|body|svg|script|iframe|object|embed|style|\?xml)\b/i.test(text)
+  )
+    return false;
   return !text.includes("\0") && !/^\s*<(?:!doctype\s+html|html|svg|script|\?xml)\b/i.test(text);
 }

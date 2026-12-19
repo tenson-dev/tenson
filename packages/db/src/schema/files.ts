@@ -45,7 +45,7 @@ export const sysFiles = pgTable(
     index("sys_files_biz_type_created_at_idx").on(table.bizType, table.createdAt),
     check(
       "sys_files_biz_type_chk",
-      sql`${table.bizType} IN ('general_attachment', 'standalone', 'user_avatar', 'export_artifact', 'import_error_report', 'import_source')`,
+      sql`${table.bizType} IN ('general_attachment', 'agent_attachment', 'standalone', 'user_avatar', 'export_artifact', 'import_error_report', 'import_source')`,
     ),
     check(
       "sys_files_status_chk",
@@ -56,3 +56,14 @@ export const sysFiles = pgTable(
 
 export type FileRow = typeof sysFiles.$inferSelect;
 export type NewFileRow = typeof sysFiles.$inferInsert;
+
+// A draft may precede the first message, so its target cannot require an existing thread.
+// This scope disappears on first binding or retirement. It never grants access to a message.
+export const agentAttachmentDrafts = pgTable("agent_attachment_drafts", {
+  fileId: bigint("file_id", { mode: "number" })
+    .primaryKey()
+    .references(() => sysFiles.id, { onDelete: "cascade" }),
+  agentId: text("agent_id").notNull(),
+  threadId: text("thread_id").notNull(),
+  apiKeyId: text("api_key_id"),
+});

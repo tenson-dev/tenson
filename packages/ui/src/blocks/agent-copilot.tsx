@@ -70,6 +70,10 @@ export function AgentComposer({
   streaming,
   layout = "drawer",
   contentClassName,
+  attachments,
+  actions,
+  submitDisabled,
+  onFiles,
   locale,
   onSend,
   onStop,
@@ -79,19 +83,31 @@ export function AgentComposer({
   streaming: boolean;
   layout?: "drawer" | "workspace";
   contentClassName?: string;
-  onSend: (text: string) => void;
+  attachments?: ReactNode;
+  actions?: ReactNode;
+  submitDisabled?: boolean;
+  onFiles?: (files: File[]) => void;
+  onSend: (text: string) => void | Promise<boolean>;
   onStop: () => void;
 } & Pick<UiLabelProps<"agent">, "locale">) {
   const id = useId();
   const [draft, setDraft] = useState("");
   const defaults = useUiLabels("agent", { locale });
   const isWorkspace = layout === "workspace";
-  const canSend = Boolean(draft.trim()) && !loading && !streaming;
+  const [dropping, setDropping] = useState(false);
+  const canSend = Boolean(draft.trim()) && !loading && !streaming && !submitDisabled;
 
   function submitDraft() {
     if (!canSend) return;
-    onSend(draft.trim());
-    setDraft("");
+    const submitted = onSend(draft.trim());
+    if (!submitted) {
+      setDraft("");
+      return;
+    }
+    // A rejected submission must preserve the question. A late acceptance must not erase new edits.
+    void submitted.then((accepted) => {
+      if (accepted) setDraft((current) => (current === draft ? "" : current));
+    });
   }
 
   return (
@@ -114,13 +130,31 @@ export function AgentComposer({
           {labels.message}
         </label>
         <InputGroup
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = onFiles ? "copy" : "none";
+            setDropping(Boolean(onFiles));
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+              setDropping(false);
+          }}
+          onDrop={(event) => {
+            if (!event.dataTransfer.files.length) return;
+            event.preventDefault();
+            setDropping(false);
+            onFiles?.(Array.from(event.dataTransfer.files));
+          }}
           className={cn(
             "h-auto transition-[border-color,background-color,box-shadow]",
+            dropping && "ring-2 ring-primary",
             isWorkspace
               ? "rounded-2xl border-border/80 bg-muted/30 shadow-xs focus-within:border-primary/40 focus-within:bg-background focus-within:shadow-sm focus-within:ring-3 focus-within:ring-ring/15"
               : "rounded-xl border-border/80 bg-muted/40 shadow-xs focus-within:border-ring focus-within:bg-background",
           )}
         >
+          {attachments}
           <ScrollArea className={cn("mt-1.5 w-full", isWorkspace ? "max-h-48" : "max-h-40")}>
             <InputGroupTextarea
               id={id}
@@ -148,7 +182,8 @@ export function AgentComposer({
               isWorkspace ? "px-3 pt-1 pb-2.5" : "border-t border-border/40 px-2.5 py-2",
             )}
           >
-            <InputGroupText className="text-xs text-muted-foreground/75">
+            {actions}
+            <InputGroupText className="min-w-0 flex-1 text-xs text-muted-foreground/75">
               {labels.hint ?? defaults.composerHint}
             </InputGroupText>
             {streaming ? (
@@ -171,7 +206,7 @@ export function AgentComposer({
                 className={isWorkspace ? "rounded-full" : "rounded-lg"}
                 aria-label={labels.send}
                 title={labels.send}
-                disabled={loading || !draft.trim()}
+                disabled={!canSend}
               >
                 <HugeiconsIcon icon={ArrowUp02Icon} strokeWidth={2} aria-hidden="true" />
               </InputGroupButton>
