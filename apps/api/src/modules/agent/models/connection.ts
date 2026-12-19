@@ -88,18 +88,28 @@ export function modelRequest(allowedHosts: readonly string[], signal?: AbortSign
   };
 }
 
-async function readResult(response: Response, maxBytes: number): Promise<unknown> {
-  if (!response.ok || !response.body) {
-    await response.body?.cancel();
-    throw new Error("No model response");
+export class InvalidModelResponse extends Error {}
+
+export class ModelHttpError extends Error {
+  constructor(readonly status: number) {
+    super("No model response");
   }
+}
+
+async function readResult(response: Response, maxBytes: number): Promise<unknown> {
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new ModelHttpError(response.status);
+  }
+
+  if (!response.body) throw new InvalidModelResponse();
 
   // A gateway can stream without Content-Length. Stop reading before buffering an unbounded reply.
   let bytes = 0;
   const chunks: Uint8Array[] = [];
   for await (const chunk of response.body) {
     bytes += chunk.byteLength;
-    if (bytes > maxBytes) throw new Error("Oversized model response");
+    if (bytes > maxBytes) throw new InvalidModelResponse("Oversized model response");
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));

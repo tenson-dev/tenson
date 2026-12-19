@@ -10911,6 +10911,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/models/{id}/debug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run one test with a saved model */
+        post: operations["debugAgentModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/models/connections/{id}": {
         parameters: {
             query?: never;
@@ -14989,6 +15006,92 @@ export interface components {
             items: components["schemas"]["AgentModelCandidate"][];
             connection: components["schemas"]["AgentModelConnectionBody"];
         };
+        AgentModelDebugResult: {
+            /** @enum {boolean} */
+            ok: true;
+            elapsedMs: number;
+            response: {
+                /** @enum {string} */
+                type: "asr";
+                text: string;
+            } | {
+                /** @enum {string} */
+                type: "embedding";
+                embedding: number[];
+            } | {
+                /** @enum {string} */
+                type: "rerank";
+                results: {
+                    index: number;
+                    score: number;
+                }[];
+            } | {
+                /** @enum {string} */
+                type: "similarity";
+                dimension: number;
+                results: {
+                    index: number;
+                    score: number;
+                }[];
+            } | {
+                /** @enum {string} */
+                type: "chat" | "vision";
+                text: string;
+                reasoning?: string;
+                inputTokens?: number;
+                outputTokens?: number;
+            };
+        } | {
+            /** @enum {boolean} */
+            ok: false;
+            elapsedMs: number;
+            /** @enum {string} */
+            error: "network" | "timeout" | "invalidResponse" | "upstream";
+            status?: number;
+        };
+        AgentModelDebugBody: {
+            /** @enum {string} */
+            type: "asr";
+            audio: {
+                /** @enum {string} */
+                mime: "audio/wav" | "audio/mpeg" | "audio/mp4" | "audio/webm";
+                data: string;
+            };
+        } | {
+            /** @enum {string} */
+            type: "vision";
+            image: {
+                /** @enum {string} */
+                mime: "image/png" | "image/jpeg" | "image/webp";
+                data: string;
+            };
+            input: string;
+        } | {
+            /** @enum {string} */
+            type: "rerank";
+            input: string;
+            documents: string[];
+        } | {
+            /** @enum {string} */
+            type: "embedding";
+            input?: string;
+            image?: {
+                /** @enum {string} */
+                mime: "image/png" | "image/jpeg" | "image/webp";
+                data: string;
+            };
+            documents?: string[];
+        } | {
+            /** @enum {string} */
+            type: "chat";
+            input: string;
+            systemPrompt?: string;
+            temperature?: number;
+            topP?: number;
+            maxTokens: number;
+            /** @enum {string} */
+            reasoningEffort?: "low" | "medium" | "high";
+        };
         AgentSkill: {
             name: string;
             description: string;
@@ -15926,6 +16029,86 @@ export interface operations {
             };
             /** @description Resource not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    debugAgentModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelDebugBody"];
+            };
+        };
+        responses: {
+            /** @description Model test result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelDebugResult"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

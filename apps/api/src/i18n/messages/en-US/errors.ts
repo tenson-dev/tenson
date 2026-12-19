@@ -211,7 +211,7 @@ export default {
   agentModelAlreadyAdded:
     "A selected model already exists for this configuration and type. Refresh the list and select again.",
   agentModelProbeFailed:
-    "Model test failed. Check the model name, service configuration and API key.",
+    "Model connection test failed. Check the model name, service configuration and API key.",
   mcpServerNotFound: "MCP tool source not found.",
   mcpServerSlugExists: "An MCP tool source with slug {slug} already exists.",
   mcpUrlInvalid:

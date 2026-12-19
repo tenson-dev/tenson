@@ -1,0 +1,393 @@
+import { PlayCircleIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { useSelector } from "@tanstack/react-form";
+import { Button } from "@workspace/ui/components/button";
+import {
+  FileInput,
+  FileInputTrigger,
+  FileInputDropzone,
+  FileInputList,
+  FileInputItem,
+  FileInputItemRemove,
+} from "@workspace/ui/components/file-input";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@workspace/ui/components/sheet";
+import { useEffect, useId, useRef, useState } from "react";
+import { useTranslations } from "use-intl";
+
+import { apiFetchClient } from "../../lib/api";
+import { useApiAction } from "../../lib/api-action";
+import { useAdminForm } from "../admin-form";
+import { type AgentModel, type ModelCatalog, modelTypes } from "./model-catalog";
+import { initialInput, testInput } from "./model-debug-input";
+import { ModelDebugResults, type ModelTestRun } from "./model-debug-results";
+
+interface Props {
+  catalog: ModelCatalog;
+  modelId: string;
+  onSelect: (id: string) => void;
+  onClose: () => void;
+}
+
+export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) {
+  const t = useTranslations("agent.models.debug");
+  const transfer = useTranslations("transfer");
+  const chooseId = useId();
+  const labels = useTranslations("agent.models");
+  const model = catalog.items.find((item) => item.id === modelId)!;
+  const { type } = model;
+  const groups = Map.groupBy(catalog.items, (item) => item.type);
+  const connections = new Map(catalog.connections.map((item) => [item.id, item]));
+  const ark = connections.get(model.connectionId)!.provider === "ark";
+  function defaults(item: AgentModel) {
+    const provider = connections.get(item.connectionId)!.provider;
+    // These APIs restrict sampling parameters on some reasoning models. Only send explicit overrides.
+    const useModelSampling = provider === "openai" || provider === "anthropic";
+    return {
+      ...initialInput,
+      type: item.type,
+      modelId: item.id,
+      temperature: useModelSampling ? null : initialInput.temperature,
+      topP: useModelSampling ? null : initialInput.topP,
+    };
+  }
+  const [history, setHistory] = useState<ModelTestRun[]>([]);
+  const [error, setError] = useState("");
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  // A test is a one-off inference, not a catalog mutation. Its media and response must not enter the idempotency cache.
+  const action = useApiAction(apiFetchClient);
+  const form = useAdminForm({
+    defaultValues: defaults(model),
+    listeners: {
+      onChange: ({ fieldApi, formApi }) => {
+        if (fieldApi.name === "mode") {
+          formApi.setFieldValue("file", null);
+          setHistory([]);
+          setError("");
+        }
+      },
+    },
+    onSubmit: async ({ value }) => {
+      const submission = testInput(type, value, ark);
+      if (submission.blocked) return;
+      const { file, documents } = submission;
+      const candidates = file ? [...documents, file.name] : documents;
+      const request = new AbortController();
+      controller.current = request;
+      setError("");
+      let preview: string;
+      await action.run(
+        async (api) => {
+          const body = await submission.build();
+          // Snapshot the submitted payload without keeping uploaded bytes in browser history.
+          preview = JSON.stringify(
+            { model: model.name, ...body },
+            (key, item) =>
+              file && (key === "image" || key === "audio")
+                ? { name: file.name, mime: file.type, size: file.size }
+                : item,
+            2,
+          );
+          return api.POST("/api/agents/models/{id}/debug", {
+            params: { path: { id: modelId } },
+            body,
+            signal: request.signal,
+          });
+        },
+        {
+          fallbackError: t("failure"),
+          notifyError: setError,
+          onSuccess: (result) => {
+            if (!result) return;
+            setHistory((runs) =>
+              [{ id: (runs[0]?.id ?? 0) + 1, result, preview, candidates }, ...runs].slice(0, 6),
+            );
+          },
+        },
+      );
+    },
+  });
+  const values = useSelector(form.store, (state) => state.values);
+  const pending = useSelector(form.store, (state) => state.isSubmitting);
+  const {
+    needsText,
+    imageOnly,
+    similarity,
+    needsDocuments,
+    needsCandidates,
+    tooMany,
+    needsFile,
+    showFile,
+    formats,
+    file,
+    fileError,
+    blocked,
+  } = testInput(type, values, ark);
+  function select(id: string) {
+    if (modelId === id) return;
+    form.reset(defaults(catalog.items.find((item) => item.id === id)!));
+    setError("");
+    setHistory([]);
+    onSelect(id);
+  }
+  return (
+    <Sheet
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <SheetContent side="right" className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2">
+            <HugeiconsIcon aria-hidden icon={PlayCircleIcon} className="size-5" />
+            {t("title")}
+          </SheetTitle>
+          <SheetDescription>{t("description")}</SheetDescription>
+        </SheetHeader>
+        <form.AppForm>
+          <form.Form className="flex min-h-0 flex-1 flex-col" blocked={blocked || pending}>
+            <SheetBody className="space-y-5 px-4 sm:px-6">
+              <section className="space-y-4 rounded-xl border bg-muted/20 p-4">
+                <h3 className="text-sm font-semibold">{t("select")}</h3>
+                <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                  <form.AppField name="type">
+                    {(field) => (
+                      <field.Select
+                        label={labels("type")}
+                        value={type}
+                        disabled={pending}
+                        items={modelTypes
+                          .filter((key) => groups.has(key))
+                          .map((value) => ({ value, label: labels(value) }))}
+                        onValueChange={(next) => select(groups.get(next)![0]!.id)}
+                      />
+                    )}
+                  </form.AppField>
+                  <form.AppField name="modelId">
+                    {(field) => (
+                      <field.Select
+                        label={t("model")}
+                        value={modelId}
+                        disabled={pending}
+                        items={groups.get(type)!.map((item) => ({
+                          value: item.id,
+                          label: [
+                            item.displayName || item.name,
+                            connections.get(item.connectionId)!.name,
+                          ].join(" · "),
+                        }))}
+                        onValueChange={select}
+                      />
+                    )}
+                  </form.AppField>
+                </div>
+              </section>
+              <fieldset disabled={pending} className="min-w-0 space-y-4">
+                <h3 className="text-sm font-semibold">{t("input")}</h3>
+                {type === "embedding" ? (
+                  <form.AppField name="mode">
+                    {(field) => (
+                      <field.Segmented
+                        label={t("mode")}
+                        items={[
+                          { value: "text", label: t("text") },
+                          ...(ark ? [{ value: "image", label: t("image") }] : []),
+                          { value: "similarity", label: t("similarity") },
+                        ]}
+                      />
+                    )}
+                  </form.AppField>
+                ) : null}
+                {showFile ? (
+                  <form.AppField name="file">
+                    {(field) => (
+                      <field.Control
+                        label={t(
+                          type === "asr" ? "audio" : similarity ? "imageCandidate" : "image",
+                        )}
+                        required={needsFile}
+                        description={t("fileHint", {
+                          formats: type === "asr" ? "WAV, MP3, M4A, WebM" : "PNG, JPEG, WebP",
+                        })}
+                      >
+                        {(attrs) => (
+                          <FileInput
+                            aria-labelledby={attrs["aria-labelledby"]}
+                            disabled={pending}
+                            accept={formats.options.join(",")}
+                            multiple={false}
+                            onReject={() => {
+                              field.handleChange(null);
+                              setError(t("fileError"));
+                            }}
+                            onValueChange={(files) => {
+                              setError("");
+                              field.handleChange(files[0] ?? null);
+                            }}
+                            value={file ? [file] : []}
+                          >
+                            <FileInputDropzone className="flex-row flex-wrap text-sm">
+                              <span className="text-muted-foreground">{transfer("dropFiles")}</span>
+                              <FileInputTrigger
+                                {...attrs}
+                                aria-labelledby={attrs["aria-labelledby"] + " " + chooseId}
+                                aria-invalid={fileError}
+                              >
+                                <span id={chooseId}>{transfer("chooseFiles")}</span>
+                              </FileInputTrigger>
+                            </FileInputDropzone>
+                            <FileInputList aria-label={transfer("queuedFiles")}>
+                              <FileInputItem>
+                                {({ file: item }) => (
+                                  <>
+                                    {!fileError && type !== "asr" ? (
+                                      <ImagePreview file={item} />
+                                    ) : null}
+                                    <span className="min-w-0 flex-1 truncate" title={item.name}>
+                                      {item.name}
+                                    </span>
+                                    <FileInputItemRemove
+                                      aria-label={transfer("removeQueued", { fileName: item.name })}
+                                    />
+                                  </>
+                                )}
+                              </FileInputItem>
+                            </FileInputList>
+                          </FileInput>
+                        )}
+                      </field.Control>
+                    )}
+                  </form.AppField>
+                ) : null}
+                {fileError ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {t("fileError")}
+                  </p>
+                ) : null}
+                {type !== "asr" && !imageOnly ? (
+                  <form.AppField name="input">
+                    {(field) => (
+                      <field.Textarea
+                        label={t(
+                          needsDocuments
+                            ? "query"
+                            : type === "chat"
+                              ? "prompt"
+                              : type === "vision"
+                                ? "vision"
+                                : "embedding",
+                        )}
+                        required={needsText}
+                        maxLength={16000}
+                        rows={4}
+                      />
+                    )}
+                  </form.AppField>
+                ) : null}
+                {needsDocuments ? (
+                  <form.AppField name="documents">
+                    {(field) => (
+                      <field.Textarea
+                        label={t(similarity ? "candidates" : "documents")}
+                        required={needsCandidates}
+                        description={t("lines")}
+                        rows={4}
+                      />
+                    )}
+                  </form.AppField>
+                ) : null}
+                {tooMany ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {t("tooMany")}
+                  </p>
+                ) : null}
+              </fieldset>
+              {type === "chat" ? (
+                <fieldset
+                  disabled={pending}
+                  className="min-w-0 space-y-4 rounded-xl border bg-muted/20 p-4"
+                >
+                  <h3 className="text-sm font-semibold">{t("parameters")}</h3>
+                  <form.AppField name="systemPrompt">
+                    {(field) => <field.Textarea label={t("system")} rows={2} maxLength={16000} />}
+                  </form.AppField>
+                  <div className="grid grid-cols-2 gap-4">
+                    <form.AppField name="temperature">
+                      {(field) => (
+                        <field.Number
+                          label={t("temperature")}
+                          placeholder={t("default")}
+                          min={0}
+                          max={2}
+                          step={0.1}
+                        />
+                      )}
+                    </form.AppField>
+                    <form.AppField name="topP">
+                      {(field) => (
+                        <field.Number
+                          label={t("topP")}
+                          placeholder={t("default")}
+                          min={0.01}
+                          max={1}
+                          step={0.1}
+                        />
+                      )}
+                    </form.AppField>
+                    <form.AppField name="maxTokens">
+                      {(field) => (
+                        <field.Number label={t("tokens")} min={1} max={8192} step={1} required />
+                      )}
+                    </form.AppField>
+                    <form.AppField name="effort">
+                      {(field) => (
+                        <field.Select
+                          label={t("effort")}
+                          items={(["default", "low", "medium", "high"] as const).map((value) => ({
+                            value,
+                            label: t(value),
+                          }))}
+                        />
+                      )}
+                    </form.AppField>
+                  </div>
+                </fieldset>
+              ) : null}
+              {error ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              ) : null}
+              {history.length ? <ModelDebugResults key={history[0]!.id} history={history} /> : null}
+            </SheetBody>
+            <SheetFooter className="flex-row justify-end px-4 sm:px-6">
+              <Button type="submit" size="sm" disabled={blocked || pending}>
+                <HugeiconsIcon aria-hidden icon={PlayCircleIcon} />
+                {t(pending ? "running" : "run")}
+              </Button>
+            </SheetFooter>
+          </form.Form>
+        </form.AppForm>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function ImagePreview({ file }: { file: File }) {
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const src = URL.createObjectURL(file);
+    ref.current!.src = src;
+    return () => URL.revokeObjectURL(src);
+  }, [file]);
+  return <img ref={ref} alt="" className="size-16 rounded-md border object-contain" />;
+}

@@ -1,4 +1,10 @@
-import { Add01Icon, Cancel01Icon, GridViewIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import {
+  Add01Icon,
+  Cancel01Icon,
+  GridViewIcon,
+  PlayCircleIcon,
+  Search01Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PERMISSIONS } from "@workspace/shared";
 import { DataTableRowActions } from "@workspace/ui/blocks/data-table";
@@ -37,6 +43,7 @@ import {
   useProviderName,
 } from "./model-catalog";
 import { ModelConnectionSheet } from "./model-connection-sheet";
+import { ModelDebugSheet } from "./model-debug-sheet";
 import { ModelFormSheet } from "./model-form-sheet";
 import { ProviderMark } from "./model-provider-picker";
 import { OllamaSheet } from "./ollama-sheet";
@@ -51,7 +58,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
   const query = $api.useQuery("get", "/api/agents/models", {}, { enabled: !impersonated });
   const canUpdate = useHasPermission(PERMISSIONS.AGENT_MODEL_UPDATE);
   const canTest = useHasPermission(PERMISSIONS.AGENT_MODEL_TEST);
-  const probe = useApiAction();
+  const [debugId, setDebugId] = useState<string | null>(null);
   const canDelete = useHasPermission(PERMISSIONS.AGENT_MODEL_DELETE);
   const remove = useConfirmAction<{ model: AgentModel; released?: string }>();
   const [editor, setEditor] = useState<"create" | AgentModel | null>(null);
@@ -177,20 +184,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
                 id: "test",
                 label: t("test"),
                 hidden: !canTest,
-                disabled: probe.pending,
-                onSelect: (model) => {
-                  const { name, displayName, type, connectionId, enabled } = model;
-                  return probe.run(
-                    (api) =>
-                      api.POST("/api/agents/models/test", {
-                        body: { name, displayName, type, connectionId, enabled },
-                      }),
-                    {
-                      fallbackError: t("testFailed"),
-                      successMessage: t("savedTestPassed", { name: displayName || name }),
-                    },
-                  );
-                },
+                onSelect: (model) => setDebugId(model.id),
               },
               {
                 id: "connection",
@@ -222,8 +216,21 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
       title={t("title")}
       description={t("description")}
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <OllamaSheet />
+          <Can permission={PERMISSIONS.AGENT_MODEL_TEST}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!models.length}
+              onClick={() =>
+                setDebugId((models.find((model) => model.type === category) ?? models[0]!).id)
+              }
+            >
+              <HugeiconsIcon aria-hidden icon={PlayCircleIcon} />
+              {t("debug.title")}
+            </Button>
+          </Can>
           <Can permission={PERMISSIONS.AGENT_MODEL_CREATE}>
             <Button size="sm" disabled={!query.data} onClick={() => setEditor("create")}>
               <HugeiconsIcon aria-hidden icon={Add01Icon} />
@@ -312,6 +319,14 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
           </div>
         </TabsContent>
       </Tabs>
+      {canTest && debugId && query.data && models.some((model) => model.id === debugId) ? (
+        <ModelDebugSheet
+          catalog={query.data}
+          modelId={debugId}
+          onSelect={setDebugId}
+          onClose={() => setDebugId(null)}
+        />
+      ) : null}
       {editor && query.data ? (
         <ModelFormSheet
           catalog={query.data}

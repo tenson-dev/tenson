@@ -207,7 +207,7 @@ export default {
   agentModelAlreadyAdded:
     "選択したモデルはこの設定と種類に追加済みです。一覧を更新して選択し直してください。",
   agentModelProbeFailed:
-    "モデルのテストに失敗しました。モデル名、サービス設定、API キーを確認してください。",
+    "モデルの接続テストに失敗しました。モデル名、サービス設定、API キーを確認してください。",
   mcpServerNotFound: "MCP ツールソースが見つかりません。",
   mcpServerSlugExists: "スラッグ「{slug}」の MCP ツールソースは既に存在します。",
   mcpUrlInvalid:

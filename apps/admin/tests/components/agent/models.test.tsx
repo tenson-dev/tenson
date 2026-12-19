@@ -676,30 +676,31 @@ describe("Agent Models (/agent/models)", () => {
     });
   });
 
-  it("lets a User with test but no write Permission probe a saved model without opening an editor", async () => {
+  it("opens a saved model without sending a probe and runs only on explicit input", async () => {
     const requests: unknown[] = [];
     server.use(
-      api.post("/api/agents/models/test", async ({ request, response }) => {
-        requests.push(await request.json());
-        return response(200).json({ ok: true });
+      api.post("/api/agents/models/{id}/debug", async ({ request, params, response }) => {
+        requests.push([params.id, await request.json()]);
+        return response(200).json({
+          ok: true,
+          elapsedMs: 32,
+          response: { type: "embedding", embedding: [0.1, 0.9] },
+        });
       }),
     );
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
     const row = within(await screen.findByRole("article", { name: /Knowledge/ }));
     expect(row.queryByRole("button", { name: "Edit Knowledge" })).toBeNull();
     await user.click(row.getByRole("button", { name: "Test" }));
-    await waitFor(() =>
-      expect(requests).toEqual([
-        {
-          connectionId: "team",
-          name: "team-index",
-          displayName: "Knowledge",
-          type: "embedding",
-          enabled: false,
-        },
-      ]),
-    );
-    expect(screen.queryByRole("dialog")).toBeNull();
+    const sheet = await settingsSheet("Model test");
+    expect(requests).toHaveLength(0);
+    const run = sheet.getByRole<HTMLButtonElement>("button", { name: "Run test" });
+    expect(run.disabled).toBe(true);
+    await user.type(sheet.getByRole("textbox", { name: /Text to embed/ }), "fruit");
+    await user.click(run);
+    expect(await sheet.findByText("Call succeeded")).toBeDefined();
+    expect(sheet.getByText(/0.9/)).toBeDefined();
+    expect(requests).toEqual([["b", { type: "embedding", input: "fruit" }]]);
   });
 
   it("warns before deleting the last model using a connection and removes it only on confirmation", async () => {
@@ -961,6 +962,7 @@ describe("Agent Models (/agent/models)", () => {
     expect(screen.getAllByText("Operations")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: labels.create })).toBeNull();
     expect(screen.queryByRole("button", { name: /model actions/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: labels.debug.title })).toBeNull();
     expect(screen.getByRole("tab", { name: /All 3/ })).toBeDefined();
     expect(screen.queryByRole("switch")).toBeNull();
     fireEvent.input(screen.getByLabelText(labels.search), { target: { value: "team-" } });
@@ -969,5 +971,161 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(screen.getByRole("tab", { name: /Embedding 1/ }));
     await waitFor(() => expect(screen.queryByText("Support")).toBeNull());
     expect(screen.getByText("Knowledge")).toBeDefined();
+  });
+});
+
+describe("Interactive model tests", () => {
+  it("runs independent chat prompts, keeps the last six previews and clears them on model change", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      api.post("/api/agents/models/{id}/debug", async ({ request, response }) => {
+        sent.push(await request.json());
+        return response(200).json({
+          ok: true,
+          elapsedMs: 24,
+          response: {
+            type: "chat",
+            text: "answer-" + sent.length,
+            inputTokens: 4,
+            outputTokens: 2,
+          },
+        });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: "Model test" }));
+    const sheet = await settingsSheet("Model test");
+    const prompt = sheet.getByRole("textbox", { name: /Prompt/ });
+    await user.type(sheet.getByRole("textbox", { name: "System prompt" }), "concise");
+    for (let i = 1; i <= 7; i++) {
+      fireEvent.change(prompt, { target: { value: "question-" + i } });
+      await user.click(sheet.getByRole("button", { name: "Run test" }));
+      expect(await sheet.findByText(new RegExp("answer-" + i))).toBeDefined();
+    }
+    expect(sent[6]).toEqual({
+      type: "chat",
+      input: "question-7",
+      systemPrompt: "concise",
+      maxTokens: 1024,
+      temperature: 0.7,
+      topP: 1,
+    });
+    expect(sheet.queryByRole("button", { name: "Run 1" })).toBeNull();
+    await user.click(sheet.getByRole("button", { name: "Run 2" }));
+    expect(sheet.getByText(/answer-2/)).toBeDefined();
+    await user.click(sheet.getByRole("tab", { name: "Request preview" }));
+    expect(sheet.getByText(/question-2/)).toBeDefined();
+    await user.click(sheet.getByRole("combobox", { name: "Model" }));
+    await user.click(await screen.findByRole("option", { name: /Assistant/ }));
+    expect(sheet.queryByText(/question-2/)).toBeNull();
+    expect(sheet.queryByText("History")).toBeNull();
+  });
+
+  it("switches to similarity and shows ranked candidates from the submitted snapshot", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      api.post("/api/agents/models/{id}/debug", async ({ request, response }) => {
+        sent.push(await request.json());
+        return response(200).json({
+          ok: true,
+          elapsedMs: 20,
+          response: {
+            type: "similarity",
+            dimension: 3,
+            results: [
+              { index: 1, score: 0.9 },
+              { index: 0, score: -0.1 },
+            ],
+          },
+        });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
+    await user.click(
+      within(await screen.findByRole("article", { name: "Knowledge" })).getByRole("button", {
+        name: "Test",
+      }),
+    );
+    const sheet = await settingsSheet("Model test");
+    await user.click(sheet.getByText("Similarity"));
+    await user.type(sheet.getByRole("textbox", { name: /Query/ }), "fruit");
+    const candidates = sheet.getByRole("textbox", { name: /Candidate texts/ });
+    fireEvent.change(candidates, { target: { value: "chair\n\n apple " } });
+    await user.click(sheet.getByRole("button", { name: "Run test" }));
+    expect(await sheet.findByText("apple")).toBeDefined();
+    fireEvent.change(candidates, { target: { value: "changed" } });
+    expect(sheet.getAllByRole("listitem")[0]!.textContent).toContain("apple");
+    expect(sent).toEqual([{ type: "embedding", input: "fruit", documents: ["chair", "apple"] }]);
+  });
+
+  it.each([
+    { type: "vision", label: "Image", mime: "image/png", name: "cat.png", key: "image" },
+    { type: "asr", label: "Audio", mime: "audio/wav", name: "sample.wav", key: "audio" },
+  ] as const)(
+    "sends $type media only after selection and omits bytes from previews",
+    async ({ type, label, mime, name, key }) => {
+      const sent: unknown[] = [];
+      const item = { ...catalog.items[0]!, type };
+      server.use(
+        api.get("/api/agents/models", ({ response }) =>
+          response(200).json({ ...catalog, items: [item] }),
+        ),
+        api.post("/api/agents/models/{id}/debug", async ({ request, response }) => {
+          sent.push(await request.json());
+          return response(200).json({ ok: false, error: "upstream", status: 401, elapsedMs: 28 });
+        }),
+      );
+      const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
+      await screen.findByText("Support");
+      await user.click(screen.getByRole("button", { name: "Model test" }));
+      const sheet = await settingsSheet("Model test");
+      expect(sheet.getByRole("button", { name: new RegExp("^" + label) })).toBeDefined();
+      const file = screen.getByRole("dialog").querySelector<HTMLInputElement>("input[type=file]")!;
+      const run = sheet.getByRole<HTMLButtonElement>("button", { name: "Run test" });
+      expect(run.disabled).toBe(true);
+      fireEvent.change(file, {
+        target: { files: [new File([new Uint8Array(1048577)], name, { type: mime })] },
+      });
+      expect(run.disabled).toBe(true);
+      expect(sheet.getByRole("alert").textContent).toContain("1 MB");
+      fireEvent.change(file, { target: { files: [new File(["test"], name, { type: mime })] } });
+      await waitFor(() => expect(run.disabled).toBe(false));
+      await user.click(run);
+      expect(await sheet.findByText(/HTTP 401/)).toBeDefined();
+      expect(sent).toEqual([
+        { type, [key]: { data: "dGVzdA==", mime }, ...(type === "vision" ? { input: "" } : {}) },
+      ]);
+      await user.click(sheet.getByRole("tab", { name: "Request preview" }));
+      expect(sheet.getByText(new RegExp(name), { selector: "pre" })).toBeDefined();
+      expect(sheet.queryByText(/dGVzdA==/)).toBeNull();
+      await user.click(sheet.getByRole("button", { name: new RegExp("Remove " + name) }));
+      expect(run.disabled).toBe(true);
+    },
+  );
+
+  it("leaves provider-specific sampling parameters unset for an OpenAI model", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      api.post("/api/agents/models/{id}/debug", async ({ request, response }) => {
+        sent.push(await request.json());
+        return response(200).json({
+          ok: true,
+          elapsedMs: 25,
+          response: { type: "chat", text: "ok" },
+        });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
+    await user.click(
+      within(await screen.findByRole("article", { name: "Assistant" })).getByRole("button", {
+        name: "Test",
+      }),
+    );
+    const sheet = await settingsSheet("Model test");
+    await user.type(sheet.getByRole("textbox", { name: /Prompt/ }), "query");
+    await user.click(sheet.getByRole("button", { name: "Run test" }));
+    await sheet.findByText("Call succeeded");
+    expect(sent).toEqual([{ type: "chat", input: "query", maxTokens: 1024 }]);
   });
 });

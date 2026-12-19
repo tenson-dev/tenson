@@ -8,6 +8,8 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { assertModelConnection, type RemoteConnection } from "./connection";
 import { decryptCredential, encryptCredential } from "./credentials";
+import { debugModel } from "./debug";
+import type { DebugBody } from "./debug-schema";
 import { discoverModels } from "./discovery";
 import { probeModel } from "./probe";
 import { isModelTypeSupported, providers, directorySource } from "./providers";
@@ -303,6 +305,27 @@ export function createAgentModelService(
       });
       recordAuditDiff({ before, after, meta: { keyReplaced: !!apiKey } });
       return after;
+    },
+
+    async debug(id: string, body: DebugBody, signal: AbortSignal) {
+      // One snapshot binds the saved model ID to its destination and credential throughout the call.
+      const [row] = await db
+        .select({ model: models, connection: connections })
+        .from(models)
+        .innerJoin(connections, eq(connections.id, models.connectionId))
+        .where(eq(models.id, id));
+      if (!row) throw DomainError.notFound("errors.agentModelNotFound");
+      const { name, type, connectionId } = row.model;
+      if (
+        body.type !== type ||
+        (body.type === "embedding" && body.image && row.connection.provider !== "ark")
+      )
+        throw DomainError.badRequest("errors.agentModelTypeUnsupported");
+      const target = remote(row.connection);
+      assertType(target.provider, type, name);
+      const result = await debugModel({ ...target, name }, body, hostsFor(target), signal);
+      recordAuditDiff({ meta: { operation: "debug", id, connectionId, type, ok: result.ok } });
+      return result;
     },
 
     async test(body: AgentModelBody, signal: AbortSignal) {

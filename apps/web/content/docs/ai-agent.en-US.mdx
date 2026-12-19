@@ -33,11 +33,22 @@ Cloudflare, Vercel and Lovable return public catalogs. Other providers return an
 
 For Alibaba Cloud Model Studio (Qwen), Volcengine Ark (Doubao), Zhipu AI (GLM), Moonshot AI (Kimi) and SiliconFlow, enter the provider’s API key before selecting **Fetch models**. The Model Studio and Ark presets use the Beijing region. If you know a model ID that the directory omits, select **Enter manually** and enter the ID.
 
-- Testing sends a sample request to the provider and may incur charges. You can test before saving. A successful test covers only the selected capability.
+- **Test connection** sends a fixed sample using the current form values, even before saving. A successful connection confirms that the service returned the expected response format. It does not assess answer quality.
 - Editing a service configuration affects every model that shares it. Saved keys are write-only. Removing or moving the last model using a configuration deletes that configuration and its credential.
 - Use HTTPS for connections with credentials. HTTP requires an explicit entry in the deployment allowlist.
 
 Enabling or disabling a catalog entry leaves chat, memory and evaluations on their existing environment settings.
+
+### Test a model
+
+Select **Model test** at the top of the page, then choose a type and a saved model. **Test** on a model card opens the same panel with that model selected. Opening the panel sends no inference request. **Run test** submits your input to the provider and may incur charges. Both tests require `agent:model:test`.
+
+- **Chat** sends one independent message per run. You can adjust the system prompt, temperature, Top P, maximum output tokens and reasoning effort. Supported parameters depend on the provider and model.
+- **Embedding** returns a vector or ranks candidates by cosine similarity to a query. Volcengine Ark also accepts images and sends a separate request for the query and each candidate.
+- **Rerank** shows documents in the order returned by the service with their relevance scores. Enter up to 10 candidates for reranking or similarity, one per non-empty line.
+- **Vision** accepts a PNG, JPEG or WebP image with an optional prompt. **Speech recognition** accepts WAV, MP3, M4A or WebM audio. Each file can be up to 1 MB.
+
+**Results** shows elapsed time, the response and model-specific metrics. **Request preview** shows inputs and parameters, with only the name, format and size for files. Review and copy results from the last six runs. Switching models or closing the panel clears the history.
 
 ### Use local Ollama
 

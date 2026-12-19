@@ -552,6 +552,44 @@ describe("Agent Model management", () => {
     expect(await readEncrypted()).toBe(encrypted);
   }, 120_000);
 
+  it("runs an independent request on a saved model and audits only metadata", async () => {
+    const apiKey = "debug-write-only-key";
+    const saved = await admin.json(path, "POST", {
+      ...model,
+      connection: { ...connection, name: "Debug", apiKey },
+    });
+    const { id } = (await saved.json()) as { id: string };
+    const url = `${path}/${id}/debug`;
+    const body = { type: "chat", input: "private test prompt", maxTokens: 128 };
+    const result = await admin.json(url, "POST", body);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({
+      ok: true,
+      elapsedMs: expect.any(Number),
+      response: { type: "chat", text: "OK" },
+    });
+    expect(calls.at(-1)).toEqual({
+      url: "/v1/chat/completions",
+      authorization: `Bearer ${apiKey}`,
+    });
+    const audits = await h.db
+      .select()
+      .from(schema.sysAuditLogs)
+      .where(eq(schema.sysAuditLogs.action, PERMISSIONS.AGENT_MODEL_TEST));
+    expect(audits.some((row) => JSON.stringify(row.payload).includes(id))).toBe(true);
+    expect(JSON.stringify(audits)).not.toContain(body.input);
+    expect(JSON.stringify(audits)).not.toContain(apiKey);
+    const count = calls.length;
+    for (const bad of [
+      { ...body, connection },
+      { ...body, input: " " },
+      { type: "embedding", input: "test" },
+    ]) {
+      expect((await admin.json(url, "POST", bad)).status).toBe(400);
+    }
+    expect(calls).toHaveLength(count);
+  });
+
   it("enforces model Permissions independently and blocks Impersonation", async () => {
     const role = await admin.json("/api/roles", "POST", {
       name: "Model tester",
@@ -569,6 +607,10 @@ describe("Agent Model management", () => {
       deptId: h.seeded!.rootDepartment.id,
     });
     const tester = await h.signIn("model_tester", "Password123!");
+    const input = { type: "chat", input: "Check permissions", maxTokens: 64 };
+    expect((await tester.json(`${path}/${crypto.randomUUID()}/debug`, "POST", input)).status).toBe(
+      403,
+    );
     expect((await tester.json(path + "/ollama/pull", "POST", { model: "qwen3:4b" })).status).toBe(
       403,
     );
@@ -581,6 +623,7 @@ describe("Agent Model management", () => {
     const saved = await admin.json(path, "POST", draft);
     const { id, connectionId } = (await saved.json()) as { id: string; connectionId: string };
     expect((await tester.request(path)).status).toBe(200);
+    expect((await tester.json(`${path}/${id}/debug`, "POST", input)).status).toBe(200);
     expect((await tester.json(`${path}/test`, "POST", { ...model, connectionId })).status).toBe(
       200,
     );
@@ -608,6 +651,7 @@ describe("Agent Model management", () => {
     expect(impersonation.status).toBe(200);
     const impersonated = createTestSession(h.app, impersonation.headers.getSetCookie());
     expect((await impersonated.request(path)).status).toBe(403);
+    expect((await impersonated.json(`${path}/${id}/debug`, "POST", input)).status).toBe(403);
     expect(
       (await impersonated.json(path + "/discover", "POST", { connectionId, type: "chat" })).status,
     ).toBe(403);
@@ -650,6 +694,7 @@ describe("Agent Model management", () => {
       `${path}/{id}`,
       `${path}/connections/{id}`,
       `${path}/test`,
+      `${path}/{id}/debug`,
       path + "/discover",
       path + "/batch",
     ]) {

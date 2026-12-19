@@ -9,6 +9,7 @@ import { parseBody } from "hono/utils/body";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { assertModelConnection } from "../../../src/modules/agent/models/connection";
+import { debugModel } from "../../../src/modules/agent/models/debug";
 import { probeModel } from "../../../src/modules/agent/models/probe";
 import { isModelTypeSupported, providers } from "../../../src/modules/agent/models/providers";
 
@@ -485,4 +486,172 @@ it("rejects redirects without forwarding the probe key even to another trusted g
   ).rejects.toThrow();
   expect(source.requests).toHaveLength(1);
   expect(target.requests).toHaveLength(0);
+});
+
+it("compares query and candidate vectors by index and reports cosine scores in rank order", async () => {
+  const { host, baseUrl, requests } = await gateway({
+    data: [
+      { index: 2, embedding: [1, 0] },
+      { index: 0, embedding: [2, 0] },
+      { index: 1, embedding: [0, 1] },
+    ],
+  });
+  const result = await debugModel(
+    { ...chat, baseUrl },
+    { type: "embedding", input: "fruit", documents: ["chair", "apple"] },
+    [host],
+  );
+  expect(await requests[0]!.json()).toEqual({
+    model: chat.name,
+    input: ["fruit", "chair", "apple"],
+  });
+  expect(result).toMatchObject({
+    ok: true,
+    response: {
+      type: "similarity",
+      dimension: 2,
+      results: [
+        { index: 1, score: 1 },
+        { index: 0, score: 0 },
+      ],
+    },
+  });
+});
+
+it("reranks all user documents and rejects indices outside the actual input", async () => {
+  const body = { type: "rerank", input: "news", documents: ["sport", "local", "tech"] } as const;
+  const run = async (index: number) => {
+    const server = await gateway({
+      results: [
+        { index, relevance_score: 0.95 },
+        { index: 0, relevance_score: 0.5 },
+        { index: 1, relevance_score: 0.2 },
+      ],
+    });
+    const result = await debugModel(
+      { ...chat, baseUrl: server.baseUrl },
+      { ...body, documents: [...body.documents] },
+      [server.host],
+    );
+    expect(await server.requests[0]!.json()).toEqual({
+      model: chat.name,
+      query: "news",
+      documents: body.documents,
+      top_n: 3,
+    });
+    return result;
+  };
+  expect(await run(2)).toMatchObject({
+    ok: true,
+    response: {
+      type: "rerank",
+      results: [
+        { index: 2, score: 0.95 },
+        { index: 0, score: 0.5 },
+        { index: 1, score: 0.2 },
+      ],
+    },
+  });
+  expect(await run(3)).toMatchObject({ ok: false, error: "invalidResponse" });
+});
+
+it("forwards uploaded image bytes and the user's vision question", async () => {
+  const server = await gateway(completion);
+  const image = { mime: "image/jpeg", data: "/9j/2Q==" } as const;
+  const result = await debugModel(
+    { ...chat, baseUrl: server.baseUrl },
+    { type: "vision", input: "What?", image },
+    [server.host],
+  );
+  expect(await server.requests[0]!.json()).toMatchObject({
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "image_url", image_url: { url: "data:image/jpeg;base64,/9j/2Q==" } },
+          { type: "text", text: "What?" },
+        ],
+      },
+    ],
+  });
+  expect(result).toMatchObject({ ok: true, response: { type: "vision", text: "OK" } });
+});
+
+it("transcribes the uploaded audio and hides reflected credentials", async () => {
+  const server = await gateway({
+    text: "hello " + chat.apiKey,
+    headers: { authorization: chat.apiKey },
+  });
+  const audio = { mime: "audio/mpeg", data: "SUQzBA==" } as const;
+  const result = await debugModel({ ...chat, baseUrl: server.baseUrl }, { type: "asr", audio }, [
+    server.host,
+  ]);
+  expect(result).toMatchObject({ ok: true, response: { type: "asr", text: "hello [redacted]" } });
+  expect(JSON.stringify(result)).not.toContain(chat.apiKey);
+  const file = (await parseBody(server.requests[0]!)).file as File;
+  expect(file.type).toBe(audio.mime);
+  expect(Buffer.from(await file.arrayBuffer()).toString("base64")).toBe(audio.data);
+});
+
+it("compares a query with an image candidate using separate Ark embeddings", async () => {
+  const server = await gateway({ data: { embedding: [1, 0] } });
+  tlsHost = server.host;
+  const result = await debugModel(
+    { ...chat, provider: "ark", baseUrl: "https://ark.cn-beijing.volces.com/api/v3" },
+    { type: "embedding", input: "a cat", image: { mime: "image/png", data: "iVBORw==" } },
+    [],
+  );
+  expect(result).toMatchObject({
+    ok: true,
+    response: { type: "similarity", results: [{ index: 0, score: 1 }] },
+  });
+  expect(await server.requests[1]!.json()).toMatchObject({
+    input: [{ type: "image_url", image_url: { url: "data:image/png;base64,iVBORw==" } }],
+  });
+});
+
+it("sends chat parameters and the token budget using the OpenAI completion contract", async () => {
+  const server = await gateway({
+    ...completion,
+    usage: { prompt_tokens: 5, completion_tokens: 2 },
+  });
+  tlsHost = server.host;
+  const result = await debugModel(
+    { ...chat, provider: "openai", baseUrl: "https://api.openai.com/v1" },
+    {
+      type: "chat",
+      input: "ping",
+      systemPrompt: "answer briefly",
+      maxTokens: 256,
+      reasoningEffort: "low",
+    },
+    [],
+  );
+  expect(await server.requests[0]!.json()).toEqual({
+    model: chat.name,
+    messages: [
+      { role: "system", content: "answer briefly" },
+      { role: "user", content: "ping" },
+    ],
+    max_completion_tokens: 256,
+    reasoning_effort: "low",
+  });
+  expect(result).toMatchObject({
+    ok: true,
+    response: { text: "OK", inputTokens: 5, outputTokens: 2 },
+  });
+});
+
+it("distinguishes invalid successful replies from HTTP errors without exposing gateway text", async () => {
+  const body = { type: "chat", input: "ping", maxTokens: 64 } as const;
+  for (const status of [204, 401, 429]) {
+    const server = await gateway({ error: { message: chat.apiKey } }, status);
+    const result = await debugModel({ ...chat, baseUrl: server.baseUrl }, body, [server.host]);
+    expect(result).toMatchObject(
+      status === 204
+        ? { ok: false, error: "invalidResponse" }
+        : { ok: false, error: "upstream", status },
+    );
+    expect(JSON.stringify(result)).not.toContain(chat.apiKey);
+  }
 });

@@ -8,6 +8,7 @@ import {
   requiredJsonBody,
 } from "../../../lib/openapi";
 import type { ApiRuntime } from "../../../lib/runtime";
+import { debugBody, debugResult } from "./debug-schema";
 import { createOllamaService, ollamaStatus, pullBody } from "./ollama";
 import { DEFAULT_OLLAMA_BASE_URL } from "./providers";
 import {
@@ -121,6 +122,18 @@ const remove = createRoute({
     ...errorResponses(400, 401, 403, 404, 429),
   },
 });
+const debug = createRoute({
+  method: "post",
+  path: "/api/agents/models/{id}/debug",
+  operationId: "debugAgentModel",
+  tags,
+  summary: "Run one test with a saved model",
+  request: { params: modelIdParams, body: requiredJsonBody(debugBody) },
+  responses: {
+    200: jsonResponse("Model test result", debugResult),
+    ...errorResponses(400, 401, 403, 404, 413, 429),
+  },
+});
 const test = createRoute({
   method: "post",
   path: "/api/agents/models/test",
@@ -156,6 +169,7 @@ export const agentModelRouteContracts = [
   update,
   remove,
   test,
+  debug,
   updateConnection,
 ];
 
@@ -236,5 +250,15 @@ export function createAgentModelRoute(
     await service.test(c.req.valid("json"), c.req.raw.signal);
     return c.json({ ok: true } as const, 200);
   });
+  router.openapi(
+    { ...debug, middleware: protectWrite(PERMISSIONS.AGENT_MODEL_TEST) },
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json(
+        await service.debug(c.req.valid("param").id, c.req.valid("json"), c.req.raw.signal),
+        200,
+      );
+    },
+  );
   return router;
 }
