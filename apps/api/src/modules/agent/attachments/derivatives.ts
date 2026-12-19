@@ -151,7 +151,7 @@ async function prepare(
       signal: writing,
     });
     written = true;
-    const head = await storage.headObject(objectKey);
+    const head = await storage.headObject(objectKey, writing);
     if (!head.exists || head.sizeBytes !== data.length || head.contentType !== "image/webp")
       throw new Error("Invalid stored image");
     writing.throwIfAborted();

@@ -617,10 +617,12 @@ const published = it.extend(
     expect(await (await user.json("/api/agents/copilot/chat", "POST", body)).text()).toContain(
       "Sent",
     );
-    const previews = () =>
-      user.json(base + "/previews", "POST", {
-        messageId: body.messages[0]!.id,
-        attachmentIds: [draft.fileId],
+    const previews = (signal?: AbortSignal) =>
+      user.request(base + "/previews", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messageId: body.messages[0]!.id, attachmentIds: [draft.fileId] }),
+        signal,
       });
     const remove = async () =>
       expect((await user.json("/api/agents/copilot/threads/" + threadId, "DELETE")).status).toBe(
@@ -629,6 +631,29 @@ const published = it.extend(
     const purge = (now = new Date()) =>
       harness.fileStorage.purgeExpiredFiles({ now, exportCutoff: new Date(0) });
     return { previews, remove, purge, fileId: draft.fileId };
+  },
+);
+
+published(
+  "aborts the storage HEAD after a successful thumbnail PUT and releases the unpublished object",
+  async ({ chat: { harness }, publication: { previews, purge } }) => {
+    const controller = new AbortController();
+    const storage = harness.objectStorage;
+    const original = storage.headObject.bind(storage);
+    const head = vi.spyOn(storage, "headObject").mockImplementationOnce((...args) => {
+      controller.abort();
+      return original(...args);
+    });
+    try {
+      expect((await previews(controller.signal)).ok).toBe(false);
+      await expect(head.mock.results[0]!.value).rejects.toMatchObject({ name: "AbortError" });
+      const key = head.mock.calls[0]![0];
+      expect((await original(key)).exists).toBe(true);
+      await purge();
+      expect((await original(key)).exists).toBe(false);
+    } finally {
+      head.mockRestore();
+    }
   },
 );
 
