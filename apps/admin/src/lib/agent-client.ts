@@ -6,6 +6,7 @@ import {
   toolDefinition,
 } from "@workspace/agent/client";
 import {
+  attachmentLocationSchema,
   exportCardSchema,
   userListNavigation,
   userStatusForm,
@@ -31,9 +32,25 @@ export function copilotClient(router: RegisteredRouter) {
     description: "Department audit workbook",
     resultMetadataSchema: exportCardSchema,
   });
+  const readAttachment = toolDefinition({
+    name: "readAttachment",
+    description: "Read submitted material",
+    resultMetadataSchema: attachmentLocationSchema,
+  });
+  const listAttachments = toolDefinition({
+    name: "listAttachments",
+    description: "List submitted materials",
+    resultMetadataSchema: attachmentLocationSchema,
+  });
   return {
     ...createAgentClient({ agentId: "copilot" }),
-    tools: [openUsers, updateUserStatus, exportBannedUsers] as const,
+    tools: [
+      openUsers,
+      updateUserStatus,
+      exportBannedUsers,
+      listAttachments,
+      readAttachment,
+    ] as const,
     interrupts: [defineFormInterrupt(userStatusForm)] as const,
   };
 }

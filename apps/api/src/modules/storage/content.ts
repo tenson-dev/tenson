@@ -3,6 +3,7 @@ import { buffer } from "node:stream/consumers";
 import type { schema } from "@workspace/db";
 import {
   AGENT_ATTACHMENT_MIME_EXTENSIONS,
+  filePreviewKind,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
   validateUploadFileMeta,
@@ -43,7 +44,9 @@ export async function matchesUploadContent(
   if (detected) return detected.mime === file.mimeType;
 
   // Text and CSV have no fixed signature. A range may end midway through a UTF-8 character.
-  if (file.mimeType !== "text/plain" && file.mimeType !== "text/csv") return false;
+  const chatText =
+    file.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT && filePreviewKind(file.mimeType) === "text";
+  if (!chatText && file.mimeType !== "text/plain" && file.mimeType !== "text/csv") return false;
   let text;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes, {

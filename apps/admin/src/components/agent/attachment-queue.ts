@@ -1,5 +1,9 @@
 import type { ApiComponents } from "@workspace/api-client";
-import { type InvalidAttachment, validateUploadFileMeta } from "@workspace/shared";
+import {
+  extractFileExtension,
+  type InvalidAttachment,
+  validateUploadFileMeta,
+} from "@workspace/shared";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -137,7 +141,19 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
     const allowedMimeExtensions = Object.fromEntries(
       limits.formats.map(({ mimeType, extensions }) => [mimeType, extensions]),
     );
-    const added = files.slice(0, remaining).map((file): AgentDraft => {
+    const added = files.slice(0, remaining).map((original): AgentDraft => {
+      // Browsers may omit a code file's MIME type or label .ts as MPEG-2.
+      // Only the advertised text extensions can use the plain-text decoder.
+      const extension = extractFileExtension(original.name);
+      const file =
+        extension &&
+        !allowedMimeExtensions[original.type]?.includes(extension) &&
+        allowedMimeExtensions["text/plain"]?.includes(extension)
+          ? new File([original], original.name, {
+              type: "text/plain",
+              lastModified: original.lastModified,
+            })
+          : original;
       const item = { key: crypto.randomUUID(), file, progress: "queued" as const };
       const validation = validateUploadFileMeta({
         fileName: file.name,
@@ -185,7 +201,9 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
             ? t("transfer.scanning")
             : code === "UNSUPPORTED_FORMAT"
               ? t("transfer.unsupportedFormat")
-              : t("shell.copilot.attachmentUnavailable");
+              : code === "UNAVAILABLE" || code === "SIZE_LIMIT"
+                ? t("shell.copilot.attachmentUnavailable")
+                : t(`shell.copilot.documentErrors.${code}`);
         return { ...item, status: undefined, error, retryable: code === "SCAN_PENDING" };
       }),
     );

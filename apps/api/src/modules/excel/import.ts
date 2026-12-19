@@ -273,6 +273,9 @@ export function inspectZipArchiveSafety(
     }
 
     file.ondata = (err, chunk) => {
+      // UnzipInflate catches exceptions raised by ondata and invokes the
+      // callback again with that error. Preserve a real expansion violation.
+      if (err instanceof ExcelImportError) throw err;
       if (err) {
         throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelUnzipFailed");
       }
@@ -719,6 +722,9 @@ export async function inspectZipArchiveFile(
     }
 
     file.ondata = (err, chunk) => {
+      // UnzipInflate catches exceptions raised by ondata and invokes the
+      // callback again with that error. Preserve a real expansion violation.
+      if (err instanceof ExcelImportError) throw err;
       if (err) {
         throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelUnzipFailed");
       }
@@ -828,7 +834,7 @@ async function writeBufferToStream(
  * `WorkbookReader` always sees `workbook.xml`, `styles.xml`, and `sharedStrings.xml`
  * before any `xl/worksheets/*.xml` entry, without decompressing or buffering the workbook.
  */
-async function reorderZipArchiveFileForStreaming(
+export async function reorderZipArchiveFileForStreaming(
   sourcePath: string,
   targetPath: string,
 ): Promise<void> {

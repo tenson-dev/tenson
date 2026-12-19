@@ -23,6 +23,38 @@ export function createE2EAgent() {
     const messages = request.messages;
     const start = messages.findLastIndex((m) => m.role === "user");
     const prompt = z.string().parse(messages[start]?.content);
+    if (prompt.startsWith("检查样本外的报价") || prompt.startsWith("再看下一行报价")) {
+      const position = prompt.startsWith("检查样本外的报价") ? 113 : 114;
+      const result = messages.slice(start + 1).find((item) => item.role === "tool");
+      if (!result) {
+        const overview = messages.findLast(
+          (item) =>
+            item.role === "user" &&
+            typeof item.content === "string" &&
+            item.content.includes("quotes.csv"),
+        );
+        const text = z.string().parse(overview?.content);
+        if (!text.includes("type Quote = { sku: string }")) throw new Error("Missing text source");
+        if (text.includes("SKU-113") || text.includes("报价待核"))
+          throw new Error("Full table in sample");
+        const { fileId } = z
+          .object({ fileId: z.int().positive() })
+          .parse(parse(text.split("\n").find((line) => line.includes("quotes.csv"))));
+        return call("readAttachment", {
+          fileId,
+          position,
+          end: position,
+          columns: ["编号", "单价"],
+        });
+      }
+      const excerpt = z.string().parse(result.content);
+      if (
+        !excerpt.includes(`SKU-${position}`) ||
+        !excerpt.includes(position === 113 ? "报价待核" : "常规")
+      )
+        throw new Error("Missing quoted row");
+      return { text: position === 113 ? "已查到待核报价" : "下一行报价正常" };
+    }
     if (prompt.startsWith("核对附件批次")) {
       if (!prompt.includes("BATCH-ASH") || !prompt.includes("BATCH-ELM"))
         throw new Error("Both originals are required");

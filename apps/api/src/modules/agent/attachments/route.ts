@@ -1,6 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   agentAttachmentIds,
+  agentDocumentKind,
+  documentProcessingMode as processingMode,
   AGENT_ATTACHMENT_MAX_FILES,
   AGENT_ATTACHMENT_MIME_EXTENSIONS,
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
@@ -33,7 +35,6 @@ import { attachmentUploadStatus, requireAttachmentThread, signMessageFiles } fro
 const tags = ["Agents"];
 const errors = errorResponses(400, 401, 403, 404, 409, 429, 503);
 const attachmentParams = threadParams.extend({ fileId: z.coerce.number().int().positive() });
-const processingMode = z.literal("text");
 const statusSchema = z
   .object({
     fileId: z.number().int().positive(),
@@ -185,7 +186,7 @@ export function createAgentAttachmentRoute(runtime: ApiRuntime) {
             ([mimeType, extensions]) => ({
               mimeType,
               extensions: [...extensions],
-              processingMode: "text" as const,
+              processingMode: agentDocumentKind(mimeType),
             }),
           ),
         },

@@ -1,27 +1,33 @@
-import { buffer } from "node:stream/consumers";
-
 import {
   type AttachmentContext,
+  type AttachmentMaterial,
   type AttachmentSelection,
   type AttachmentOperations,
   ChatRejected,
+  documentTokens,
+  redactChatText,
 } from "@workspace/agent/server";
 import type { schema } from "@workspace/db";
-import type { MessageAttachment } from "@workspace/shared";
+import type { InvalidAttachment } from "@workspace/shared";
 
 import type { ApiRuntime } from "../../../lib/runtime";
 import { hashToken } from "../../sessions/store";
 import {
+  DocumentError,
+  INLINE_CHARACTERS,
+  initialTexts,
+  queryDocument,
+  readDocument,
+} from "./documents";
+import {
   bindMessageFiles,
   currentAttachmentActor,
   metadata,
+  rejectInvalid,
   releaseMessageFiles,
   submissionFiles,
   visibleMessageFiles,
 } from "./references";
-
-const INLINE_CHARACTERS = 12_000;
-const MAX_TEXT_BYTES = 4 * INLINE_CHARACTERS + 3; // Four UTF-8 bytes per code point plus an optional BOM.
 
 function overBudget() {
   return new ChatRejected(400, { reasonCode: "ATTACHMENT_BUDGET_EXCEEDED" });
@@ -32,16 +38,6 @@ export function createAttachmentOperations(
   authSecret: string,
 ): AttachmentOperations {
   const { db, objectStorage } = runtime;
-  async function readText(file: schema.FileRow, signal: AbortSignal) {
-    if (file.sizeBytes > MAX_TEXT_BYTES) throw overBudget();
-    signal.throwIfAborted();
-    const bytes = await buffer(
-      await objectStorage.readObject(file.objectKey, { signal, maxBytes: MAX_TEXT_BYTES + 1 }),
-    );
-    if (bytes.length !== file.sizeBytes) throw new Error("Incomplete conversation attachment");
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  }
-
   async function allowed(input: AttachmentContext & { selections: AttachmentSelection[] }) {
     if (!input.selections.length || !runtime.fileStorage.isConfigured)
       return new Map<string, Map<number, schema.FileRow>>();
@@ -56,15 +52,51 @@ export function createAttachmentOperations(
       );
     });
   }
+  async function audit(
+    input: AttachmentContext,
+    selection: { messageId?: string; attachmentIds: number[] },
+    statusCode: number,
+  ) {
+    const { userId, sessionId, apiKeyId, ip, agentRun } = input.auth;
+    await runtime.agentAudit?.record({
+      userId,
+      sessionId,
+      apiKeyId,
+      ip,
+      action: "agent:attachment:read",
+      statusCode,
+      durationMs: 0,
+      payload: {
+        meta: {
+          threadId: input.threadId,
+          ...selection,
+          runId: agentRun?.runId,
+          traceId: agentRun?.traceId,
+        },
+      },
+    });
+  }
+  async function materialize(files: schema.FileRow[], signal: AbortSignal) {
+    const documents = [];
+    const invalid: InvalidAttachment[] = [];
+    for (const file of files) {
+      try {
+        documents.push(await readDocument(objectStorage, file, signal, INLINE_CHARACTERS));
+      } catch (error) {
+        if (!(error instanceof DocumentError)) throw error;
+        invalid.push({ fileId: file.id, code: error.code });
+      }
+    }
+    rejectInvalid(invalid);
+    const texts = initialTexts(documents);
+    if (!texts) throw overBudget();
+    return files.map((file, index) => ({ ...metadata(file), text: texts[index]! }));
+  }
   return {
     fingerprint: (value) => hashToken(authSecret, "agent-message", value),
     async validate(input, signal) {
       const rows = await db.transaction((tx) => submissionFiles(tx, runtime, input, false));
-      let remaining = INLINE_CHARACTERS;
-      for (const file of rows) {
-        remaining -= Array.from(await readText(file, signal)).length;
-        if (remaining < 0) throw overBudget();
-      }
+      return documentTokens(await materialize(rows, signal), redactChatText);
     },
     bind: (tx, input) => bindMessageFiles(tx, runtime, input),
     release: releaseMessageFiles,
@@ -77,24 +109,51 @@ export function createAttachmentOperations(
         ]),
       );
     },
+    async query(input, signal) {
+      const { messageId, query, maxCharacters } = input;
+      if (!messageId) {
+        await audit(input, { attachmentIds: [query.fileId] }, 403);
+        return;
+      }
+      const selection = { messageId, attachmentIds: [query.fileId] };
+      const current = async () =>
+        (await allowed({ ...input, selections: [selection] })).get(messageId)?.get(query.fileId);
+      const file = await current();
+      if (file) {
+        try {
+          const result = await queryDocument(objectStorage, file, signal, query, maxCharacters);
+          signal.throwIfAborted();
+          if (await current()) {
+            await audit(input, selection, 200);
+            return result;
+          }
+        } catch (error) {
+          await audit(input, selection, error instanceof DocumentError ? 400 : 500);
+          signal.throwIfAborted();
+          if (error instanceof DocumentError)
+            return {
+              text: "",
+              location: { status: "invalid", unit: "file", positions: [], complete: false },
+            };
+          throw new Error("Document reading failed");
+        }
+      }
+      await audit(input, selection, 403);
+    },
     async read(input, signal) {
       const rows = await allowed(input);
-      const materials = new Map<string, (MessageAttachment & { text: string })[]>();
+      const materials = new Map<string, AttachmentMaterial[]>();
       let remaining = INLINE_CHARACTERS;
       for (const { messageId, attachmentIds } of input.selections.toReversed()) {
         const entries = rows.get(messageId);
         if (!entries) continue;
-        const documents = [];
-        let characters = 0;
-        for (const id of attachmentIds) {
-          const file = entries.get(id);
-          if (!file) continue;
-          const text = await readText(file, signal);
-          characters += Array.from(text).length;
-          if (characters > remaining) break;
-          documents.push({ ...metadata(file), text });
+        const files = attachmentIds.flatMap((id) => entries.get(id) ?? []);
+        const documents = await materialize(files, signal);
+        const characters = documents.reduce((sum, item) => sum + item.text.length, 0);
+        if (characters > remaining) {
+          await audit(input, { messageId, attachmentIds }, 200);
+          break;
         }
-        if (characters > remaining) break;
         remaining -= characters;
         materials.set(messageId, documents);
       }
@@ -102,22 +161,17 @@ export function createAttachmentOperations(
       // revocation, even when the object was authorized at the start.
       signal.throwIfAborted();
       const permitted = await allowed(input);
-      const { userId, sessionId, apiKeyId, ip } = input.auth;
       for (const { messageId, attachmentIds } of input.selections) {
+        if (!materials.has(messageId) && rows.has(messageId)) continue;
         const documents =
           materials.get(messageId)?.filter((file) => permitted.get(messageId)?.has(file.fileId)) ??
           [];
         materials.set(messageId, documents);
-        await runtime.agentAudit?.record({
-          userId,
-          sessionId,
-          apiKeyId,
-          ip,
-          action: "agent:attachment:read",
-          statusCode: documents.length === attachmentIds.length ? 200 : 403,
-          durationMs: 0,
-          payload: { meta: { threadId: input.threadId, messageId, attachmentIds } },
-        });
+        await audit(
+          input,
+          { messageId, attachmentIds },
+          documents.length === attachmentIds.length ? 200 : 403,
+        );
       }
       return materials;
     },

@@ -95,7 +95,7 @@ export function AgentAttachmentComposer({
   const trigger = useRef<HTMLButtonElement>(null);
   const hintId = useId();
   const busy = composer.loading || composer.streaming || submitting;
-  const extensions = limits?.formats.flatMap(({ extensions }) => extensions) ?? [];
+  const extensions = [...new Set(limits?.formats.flatMap(({ extensions }) => extensions))];
   const hint =
     limits &&
     [
@@ -123,7 +123,7 @@ export function AgentAttachmentComposer({
           filename: file.name,
           mimeType: file.type,
           sizeBytes: file.size,
-          kind: "text",
+          kind: status!.processingMode,
         })),
       );
       if (result.accepted) queue.remove();

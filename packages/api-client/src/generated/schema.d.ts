@@ -15549,7 +15549,7 @@ export interface components {
                 mimeType: string;
                 extensions: string[];
                 /** @enum {string} */
-                processingMode: "text";
+                processingMode: "text" | "table" | "document";
             }[];
         };
         AgentAttachmentUpload: {
@@ -15567,7 +15567,7 @@ export interface components {
             /** @enum {string|null} */
             reasonCode: "SCAN_PENDING" | null;
             /** @enum {string} */
-            processingMode: "text";
+            processingMode: "text" | "table" | "document";
         };
         AgentAttachmentPreviews: {
             fileId: number;
