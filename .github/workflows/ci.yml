@@ -193,7 +193,7 @@ jobs:
           curl -sf http://localhost:3000/readyz
 
           if [ "$AI_ENABLED" = true ]; then
-            pnpm test:e2e e2e/agent.spec.ts
+            pnpm test:e2e e2e/agent*.spec.ts
           else
             pnpm test:e2e
           fi
