@@ -11,8 +11,7 @@ import moonshotDark from "@/assets/model-providers/moonshot-dark.png?no-inline";
 import moonshot from "@/assets/model-providers/moonshot.png?no-inline";
 import neonDark from "@/assets/model-providers/neon-dark.svg?no-inline";
 import neon from "@/assets/model-providers/neon.svg?no-inline";
-import ollamaDark from "@/assets/model-providers/ollama-dark.png?no-inline";
-import ollama from "@/assets/model-providers/ollama.png?no-inline";
+import ollama from "@/assets/model-providers/ollama.svg?no-inline";
 import openai from "@/assets/model-providers/openai.svg?no-inline";
 import openrouterDark from "@/assets/model-providers/openrouter-dark.svg?no-inline";
 import openrouter from "@/assets/model-providers/openrouter.svg?no-inline";
@@ -24,7 +23,7 @@ import zhipu from "@/assets/model-providers/zhipu.png?no-inline";
 // 原图和来源见 assets/model-providers/README.md。主题由管理端选择，可能与系统的配色偏好不同。
 export const providerLogos = new Map<
   string,
-  { kind: "direct" | "gateway"; src: string; darkSrc?: string }
+  { kind: "direct" | "gateway"; src: string; darkSrc?: string; monochrome?: boolean }
 >([
   ["bailian", { kind: "direct", src: bailian }],
   ["ark", { kind: "direct", src: ark }],
@@ -41,5 +40,5 @@ export const providerLogos = new Map<
   ["lovable", { kind: "gateway", src: lovable }],
   ["llmgateway", { kind: "gateway", src: llmgateway, darkSrc: llmgatewayDark }],
   ["neon", { kind: "gateway", src: neon, darkSrc: neonDark }],
-  ["ollama", { kind: "direct", src: ollama, darkSrc: ollamaDark }],
+  ["ollama", { kind: "direct", src: ollama, monochrome: true }],
 ]);

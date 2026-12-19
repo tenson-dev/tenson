@@ -39,7 +39,7 @@ export function ProviderMark({
           <img
             src={logo.src}
             alt=""
-            className={`${imageSize} object-contain ${logo.darkSrc ? "dark:hidden" : ""}`}
+            className={`${imageSize} object-contain ${logo.darkSrc ? "dark:hidden" : logo.monochrome ? "dark:invert" : ""}`}
           />
           {logo.darkSrc ? (
             <img
