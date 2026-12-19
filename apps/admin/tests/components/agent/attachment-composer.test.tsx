@@ -423,6 +423,7 @@ it("retains the question on paste and retries an interrupted image inspection wi
 
 it("checks a selected image and polls only that file before enabling confirmation", async () => {
   const { button } = setup();
+  const revoke = vi.spyOn(URL, "revokeObjectURL");
   const candidate = {
     ...candidates[0]!,
     id: 1,
@@ -445,6 +446,13 @@ it("checks a selected image and polls only that file before enabling confirmatio
       polls.push(await request.json());
       return response(200).json([animation]);
     }),
+    api.get(`${base}/candidates/{fileId}/preview-url`, ({ response }) =>
+      response(200).json({ previewUrl: "https://storage.example/1" }),
+    ),
+    api.untyped.get(
+      "https://storage.example/1",
+      () => new Response("image", { headers: { "Access-Control-Allow-Origin": location.origin } }),
+    ),
   );
   fireEvent.click(await screen.findByRole("button", { name: "从可用文件选择" }));
   const option = await screen.findByRole("checkbox", { name: /motion.gif/ });
@@ -453,9 +461,15 @@ it("checks a selected image and polls only that file before enabling confirmatio
   expect(confirm.disabled).toBe(true);
   await waitFor(() => expect(confirm.disabled).toBe(false), { timeout: 3000 });
   expect(polls).toEqual([{ attachmentIds: [1] }]);
+  expect(calls.some((request) => request.url.endsWith("/preview-url"))).toBe(false);
   fireEvent.click(confirm);
   await waitFor(() => expect(button.disabled).toBe(false));
   expect(await screen.findByText(/仅分析首帧/)).toBeDefined();
+  const image = await screen.findByRole<HTMLImageElement>("presentation");
+  const url = image.src;
+  expect(url).toMatch(/^blob:/);
+  fireEvent.click(screen.getByRole("button", { name: "移除 motion.gif" }));
+  expect(revoke).toHaveBeenCalledWith(url);
 });
 
 it("shows the PDF path, missing page numbers and original disclosure before sending a stable attachment kind", async () => {

@@ -122,7 +122,8 @@ for (const drawer of [true, false]) {
       await expect(queue.getByRole("listitem")).toContainText(names);
       await expect(queue).toContainText("仅分析首帧", { timeout: 18000 });
       await expect(send).toBeEnabled();
-      await expect(queue.locator("img")).toHaveCount(2);
+      await expect(queue.locator("img")).toHaveCount(3);
+      await expect(queue.locator("img").first()).toHaveJSProperty("naturalWidth", 10);
       await send.press("Enter");
       await expect(root.getByText("报价与三张处理图顺序一致", { exact: true })).toBeVisible({
         timeout: 30000,
