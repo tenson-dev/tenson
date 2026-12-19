@@ -39,9 +39,10 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
     });
     const trigger = root.getByRole("button", { name: "上传本地文件" });
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), trigger.click()]);
+    const secondFile = "华东供应商季度报价单_机电设备_修订版_含税价_elm.txt";
     await chooser.setFiles(
       ["ash", "elm"].map((name) => ({
-        name: name + ".txt",
+        name: name === "elm" ? secondFile : "ash.txt",
         mimeType: "text/plain",
         buffer: Buffer.from("BATCH-" + name.toUpperCase()),
       })),
@@ -95,6 +96,10 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       await page.reload();
       await expect(sent.getByRole("listitem")).toHaveText([/ash.txt/, /elm.txt/]);
     }
+    await page.setViewportSize({ width: 360, height: 660 });
+    const downloadButton = sent.getByRole("button", { name: `下载 ${secondFile}` });
+    await downloadButton.scrollIntoViewIfNeeded();
+    await expect(downloadButton).toBeInViewport({ ratio: 0.99 });
     const preview = sent.getByRole("button", { name: "预览 ash.txt" });
     await preview.focus();
     await expect(preview).toBeFocused();
@@ -102,11 +107,8 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
     await expect(page.getByRole("dialog", { name: "ash.txt" })).toContainText("BATCH-ASH");
     await page.keyboard.press("Escape");
     await expect(preview).toBeFocused();
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      sent.getByRole("button", { name: "下载 elm.txt" }).click(),
-    ]);
-    expect(download.suggestedFilename()).toBe("elm.txt");
+    const [download] = await Promise.all([page.waitForEvent("download"), downloadButton.click()]);
+    expect(download.suggestedFilename()).toBe(secondFile);
     expect(await readFile(await download.path(), "utf8")).toBe("BATCH-ELM");
     await other.getByRole("textbox", { name: "消息" }).fill("再确认上一条记录");
     await other.getByRole("button", { name: "发送", exact: true }).click();
