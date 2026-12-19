@@ -1,4 +1,5 @@
 import {
+  attachmentPage,
   type AttachmentContext,
   type AttachmentMaterial,
   type AttachmentSelection,
@@ -14,6 +15,7 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { hashToken } from "../../sessions/store";
 import { readMedia } from "../../storage/content";
 import { fileProbes } from "../../storage/probes";
+import { audioRanges, type AudioRange } from "./audio";
 import { imageViews, modelImageUrl } from "./derivatives";
 import {
   DocumentError,
@@ -34,6 +36,11 @@ import {
   submissionFiles,
   visibleMessageFiles,
 } from "./references";
+import { currentTarget } from "./transcript-store";
+
+function timeLabel({ startMs, endMs }: AudioRange) {
+  return "[" + startMs / 1000 + "s–" + endMs / 1000 + "s] ";
+}
 
 function overBudget() {
   return new ChatRejected(400, { reasonCode: "ATTACHMENT_BUDGET_EXCEEDED" });
@@ -44,12 +51,16 @@ export function createAttachmentOperations(
   authSecret: string,
 ): AttachmentOperations {
   const { db, objectStorage } = runtime;
-  async function allowed(input: AttachmentContext & { selections: AttachmentSelection[] }) {
+  async function allowed(
+    input: AttachmentContext & { selections: AttachmentSelection[]; verifyTranscription?: boolean },
+  ) {
     if (!input.selections.length || !runtime.fileStorage.isConfigured)
       return new Map<string, Map<number, schema.FileRow>>();
     return db.transaction(async (tx) => {
       const actor = await currentAttachmentActor(tx, runtime, input.auth);
       if (!actor) return new Map<string, Map<number, schema.FileRow>>();
+      if (input.verifyTranscription && input.inputs?.transcription)
+        await currentTarget(tx, input.inputs.transcription);
       return visibleMessageFiles(
         tx,
         actor,
@@ -172,7 +183,9 @@ export function createAttachmentOperations(
     files: schema.FileRow[],
     input: AttachmentContext & { messageId: string },
     signal: AbortSignal,
+    current = true,
   ) {
+    const audio = files.filter((file) => metadata(file).kind === "audio");
     const probes = await fileProbes(
       db,
       files.map((file) => file.id),
@@ -182,6 +195,7 @@ export function createAttachmentOperations(
     const invalid: InvalidAttachment[] = [];
     for (const file of files) {
       const item = metadata(file);
+      if (item.kind === "audio") continue;
       const facts = probes.get(file.id)?.facts;
       if (item.kind === "image") {
         media.set(file.id, imageMaterial(file, facts ?? undefined, input, signal));
@@ -211,10 +225,55 @@ export function createAttachmentOperations(
       }
     }
     rejectInvalid(invalid);
-    const texts = initialTexts(documents);
+    const audioSpace = audio.length
+      ? Math.floor(INLINE_CHARACTERS / (audio.length + documents.length))
+      : 0;
+    const texts = initialTexts(documents, INLINE_CHARACTERS - audio.length * audioSpace);
     if (!texts) throw overBudget();
     let index = 0;
-    return files.map((file) => media.get(file.id) ?? { ...metadata(file), text: texts[index++]! });
+    const allowance = audio.length
+      ? Math.floor(
+          (INLINE_CHARACTERS - texts.reduce((sum, text) => sum + text.length, 0)) / audio.length,
+        )
+      : 0;
+    return files.map((file, i): AttachmentMaterial => {
+      const item = metadata(file);
+      const facts = probes.get(file.id)?.facts;
+      const prepared = media.get(file.id);
+      if (prepared) return prepared;
+      if (item.kind !== "audio") return { ...item, text: texts[index++]! };
+      const service = runtime.transcription;
+      if (!service || facts?.kind !== "audio" || !input.inputs?.transcription)
+        return { ...item, text: "Audio unavailable on this turn." };
+      const ranges = audioRanges(facts);
+      const text =
+        "Audio track only. Use readAttachment with startSeconds and endSeconds. Intervals: " +
+        ranges.map(timeLabel).join("");
+      // A historical directory is free even when every cached interval has expired.
+      if (!current) return { ...item, text };
+      const characters = allowance - text.length;
+      if (characters < 100) throw overBudget();
+      return {
+        ...item,
+        text,
+        transcript: {
+          characters,
+          async load() {
+            const segments = await service.read(
+              { ...input, fileIndex: i + 1 },
+              file.id,
+              ranges,
+              signal,
+            );
+            const body =
+              "\n" + segments.map((value, j) => timeLabel(ranges[j]!) + value).join("\n");
+            return body.length <= characters
+              ? body
+              : "\nTranscript exceeds inline limits. Query intervals with readAttachment.";
+          },
+        },
+      };
+    });
   }
   return {
     fingerprint: (value) => hashToken(authSecret, "agent-message", value),
@@ -251,7 +310,12 @@ export function createAttachmentOperations(
         (await allowed({ ...input, selections: [selection] })).get(messageId)?.get(query.fileId);
       const file = await current();
       if (file) {
-        if (metadata(file).kind === "image") {
+        const audio = metadata(file).kind === "audio";
+        const { startSeconds, endSeconds } = query;
+        if (
+          metadata(file).kind === "image" ||
+          (!audio && (startSeconds !== undefined || endSeconds !== undefined))
+        ) {
           await audit(input, selection, 400);
           return {
             text: "",
@@ -259,7 +323,50 @@ export function createAttachmentOperations(
           };
         }
         try {
-          const result = await queryDocument(objectStorage, file, signal, query, maxCharacters);
+          const result = await (async () => {
+            if (!audio) return queryDocument(objectStorage, file, signal, query, maxCharacters);
+            const facts = (await fileProbes(db, [file.id])).get(file.id)?.facts;
+            if (
+              facts?.kind !== "audio" ||
+              !runtime.transcription ||
+              !input.inputs?.transcription ||
+              !input.fileIndex ||
+              startSeconds === undefined ||
+              endSeconds === undefined ||
+              startSeconds >= endSeconds ||
+              endSeconds > facts.durationMs / 1000 ||
+              query.sheet ||
+              query.columns ||
+              query.filters ||
+              query.view ||
+              query.end
+            )
+              throw new DocumentError();
+            const all = audioRanges(facts);
+            const ranges = all.filter(
+              ({ startMs, endMs }, i) =>
+                endMs > startSeconds * 1000 &&
+                startMs < endSeconds * 1000 &&
+                i + 1 >= (query.position ?? 1),
+            );
+            const page = attachmentPage("time", query, maxCharacters);
+            if (!ranges.length) throw new DocumentError();
+            const segments = await runtime.transcription.read(
+              { ...input, messageId, fileIndex: input.fileIndex },
+              file.id,
+              ranges,
+              signal,
+            );
+            for (const [i, value] of segments.entries()) {
+              const range = ranges[i]!;
+              if (!query.keyword || value.includes(query.keyword))
+                page.add(all.indexOf(range) + 1, timeLabel(range) + value);
+            }
+            page.location.timeRanges = page.location.positions.map(
+              (position) => all[position - 1]!,
+            );
+            return page.finish();
+          })();
           signal.throwIfAborted();
           if (await current()) {
             await audit(input, selection, 200);
@@ -286,9 +393,15 @@ export function createAttachmentOperations(
         const entries = rows.get(messageId);
         if (!entries) continue;
         const files = attachmentIds.flatMap((id) => entries.get(id) ?? []);
-        const documents = await materialize(files, { ...input, messageId }, signal);
+        const documents = await materialize(
+          files,
+          { ...input, messageId },
+          signal,
+          messageId === input.submittedId,
+        );
         const characters = documents.reduce(
-          (sum, item) => sum + (item.media ? 0 : item.text.length),
+          (sum, item) =>
+            sum + (item.media ? 0 : item.text.length + (item.transcript?.characters ?? 0)),
           0,
         );
         if (characters > remaining) {

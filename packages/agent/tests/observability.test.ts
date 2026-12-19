@@ -9,6 +9,7 @@ import { expect, it, vi } from "vitest";
 import { openInferenceMiddleware } from "../src/server/observability/open-inference";
 import { createScoreBridge } from "../src/server/observability/score-bridge";
 import { fakeText } from "../src/testing";
+import { transcription } from "../src/transcription-activity";
 
 it("exports run, model, usage and loaded Skill attributes without conversation content", async () => {
   const exporter = new InMemorySpanExporter();
@@ -23,6 +24,19 @@ it("exports run, model, usage and loaded Skill attributes without conversation c
     stream: false,
     messages: [{ role: "user", content: "private question" }],
     middleware: [
+      {
+        name: "progress",
+        onConfig(ctx) {
+          if (ctx.phase !== "beforeModel") return;
+          for (const completed of [0, 1])
+            ctx.emitActivity(transcription, "test-progress", {
+              stage: "running",
+              completed,
+              total: 2,
+              fileIndex: 1,
+            });
+        },
+      },
       openInferenceMiddleware(span, "copilot", {
         available: new Set(["dept-audit-export", "other"]),
         loaded: new Set(["dept-audit-export"]),
@@ -30,6 +44,10 @@ it("exports run, model, usage and loaded Skill attributes without conversation c
     ],
   });
   span.end();
+  expect(exporter.getFinishedSpans()[0]!.events.map((event) => event.name)).toEqual([
+    "agent.transcription.first_activity",
+    "agent.model.first_text",
+  ]);
   const attributes = exporter.getFinishedSpans()[0]!.attributes;
   expect(attributes).toMatchObject({
     "openinference.span.kind": "AGENT",

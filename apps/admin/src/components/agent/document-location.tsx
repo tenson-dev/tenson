@@ -26,8 +26,17 @@ export function DocumentLocation({ part }: { part: { resultMetadata?: unknown } 
   const details = [];
   if (fileIndex) details.push(t("file", { positions: formatNumber(fileIndex) }));
   if (sheet) details.push(t("sheet", { positions: formatNumber(sheet) }));
+  const time = (ms: number) =>
+    formatNumber(Math.floor(ms / 60000), { minimumIntegerDigits: 2 }) +
+    ":" +
+    formatNumber((ms % 60000) / 1000, { minimumIntegerDigits: 2, maximumFractionDigits: 3 });
   if (status !== "read") details.push(t(status));
-  else if (positions.length) {
+  else if (location.timeRanges?.length) {
+    const times = location.timeRanges.map(
+      ({ startMs, endMs }) => time(startMs) + "–" + time(endMs),
+    );
+    details.push(t("time", { positions: times.join(", ") }));
+  } else if (positions.length) {
     const ranges: string[] = [];
     for (let i = 0; i < positions.length; i++) {
       const first = positions[i]!;

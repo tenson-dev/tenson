@@ -26,6 +26,8 @@ export const readAttachment = z.strictObject({
     .max(10)
     .optional(),
   end: z.int().positive().optional(),
+  startSeconds: z.number().nonnegative().optional(),
+  endSeconds: z.number().positive().optional(),
   keyword: z.string().min(1).max(2_000).optional(),
 });
 

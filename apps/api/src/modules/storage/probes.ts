@@ -1,5 +1,10 @@
 import { type DatabaseTransaction, type DbSelectable, schema } from "@workspace/db";
-import { FILE_BIZ_TYPES, FILE_STATUSES, filePreviewKind } from "@workspace/shared";
+import {
+  FILE_BIZ_TYPES,
+  FILE_STATUSES,
+  filePreviewKind,
+  agentAudioContainer,
+} from "@workspace/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 export const PROBE_VERSION = 1;
@@ -8,7 +13,7 @@ export type Probe = typeof probes.$inferSelect;
 
 export function needsProbe(mimeType: string) {
   const kind = filePreviewKind(mimeType);
-  return kind === "image" || kind === "pdf";
+  return kind === "image" || kind === "pdf" || !!agentAudioContainer(mimeType);
 }
 
 export async function fileProbes(db: DbSelectable, ids: number[]) {

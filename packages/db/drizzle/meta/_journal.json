@@ -351,6 +351,13 @@
       "when": 1797684776444,
       "tag": "0049_attachment-provider-handles",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797686465383,
+      "tag": "0050_add_attachment_transcription",
+      "breakpoints": true
     }
   ]
 }

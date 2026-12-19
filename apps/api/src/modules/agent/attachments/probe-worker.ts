@@ -1,6 +1,7 @@
 import { type Database, type DatabaseTransaction, schema } from "@workspace/db";
 import {
   FILE_STATUSES,
+  agentAudioContainer,
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   hasPermissions,
 } from "@workspace/shared";
@@ -24,6 +25,7 @@ import type { ObjectStorageClient } from "../../storage";
 import { agentDraftFilter } from "../../storage/agent-draft";
 import { readMedia } from "../../storage/content";
 import { PROBE_VERSION, type Probe } from "../../storage/probes";
+import { inspectRecording, withRecording } from "./audio";
 import { inspectImage } from "./images";
 import { readPdfPages } from "./pdf";
 import { attachmentPrincipal, currentAttachmentActor } from "./references";
@@ -114,6 +116,10 @@ async function inspect(deps: Dependencies, job: ProbeJob) {
       return;
     }
     const result = await withTimeout(30_000, async (signal) => {
+      if (agentAudioContainer(file.mimeType))
+        return withRecording(storage, file, signal, (path) =>
+          inspectRecording(path, file.mimeType, signal),
+        );
       const bytes = await readMedia(storage, file, signal);
       return file.mimeType === "application/pdf"
         ? readPdfPages(bytes, signal)

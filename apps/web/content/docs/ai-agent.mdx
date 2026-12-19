@@ -17,6 +17,8 @@ AI_SKILLS_SOURCE=both
 METERING_ENABLED=true
 ```
 
+API 与 Worker 使用相同的 `AI_ENABLED`、`METERING_ENABLED`、`AI_MODEL_ALLOWED_HOSTS` 和 `OLLAMA_BASE_URL`。配置附件转写时，Worker 必须能访问对象存储和所选语音识别服务。用途改派仅影响新运行，撤销原模型或轮换连接凭据会停止未发出的片段。
+
 管理员在后台添加服务配置并选择模型。密钥由 API 加密保存，禁止将其写入 `VITE_*` 变量。
 
 ## 管理模型与服务配置
@@ -65,7 +67,7 @@ Cloudflare、Vercel 和 Lovable 返回公开目录。其他目录由当前凭证
 
 下载完成后，点击 **新增模型**，选择模型类型和 **Ollama** 来源，搜索已安装模型并保存。无需填写服务配置名称、地址或密钥。下载本身不会把模型添加到目录。
 
-`OLLAMA_BASE_URL` 指定 API 进程可访问的服务根地址，默认值为 `http://127.0.0.1:11434`。容器部署时可指定 `http://host.docker.internal:11434`，不加 `/v1`。模型保存在该服务所在的机器上。此地址仅供内置 Ollama 使用，其他内网模型服务仍需通过 `AI_MODEL_ALLOWED_HOSTS` 放行。
+`OLLAMA_BASE_URL` 指定 API 与 Worker 可访问的服务根地址，默认值为 `http://127.0.0.1:11434`。容器部署时可指定 `http://host.docker.internal:11434`，不加 `/v1`。模型保存在该服务所在的机器上。此地址仅供内置 Ollama 使用，其他内网模型服务仍需通过 `AI_MODEL_ALLOWED_HOSTS` 放行。
 
 ## 按职责授权
 

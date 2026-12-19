@@ -1,4 +1,4 @@
-import type { AttachmentFacts, InvalidAttachment } from "@workspace/shared";
+import type { AttachmentFacts, InvalidAttachment, TranscriptionProgress } from "@workspace/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -36,6 +36,9 @@ export const agentAttachmentProbes = pgTable(
           | "INVALID_DOCUMENT"
           | "PAGE_LIMIT"
           | "CHARACTER_LIMIT"
+          | "INVALID_MEDIA"
+          | "DURATION_LIMIT"
+          | "NO_AUDIO_TRACK"
         >
       >(),
     facts: jsonb("facts").$type<AttachmentFacts>(),
@@ -141,6 +144,95 @@ export const agentAttachmentProviderHandles = pgTable(
     check(
       "agent_provider_handles_ready_chk",
       sql`${t.status} <> 'ready' or (${t.remoteId} is not null and ${t.expiresAt} is not null)`,
+    ),
+  ],
+);
+
+// A Model Connection can be removed during a run. Keep its identity, never a
+// foreign key or the credential. A reassignment alone leaves this key intact.
+function transcriptionSource() {
+  return {
+    fileId: bigint("file_id", { mode: "number" })
+      .notNull()
+      .references(() => sysFiles.id, { onDelete: "cascade" }),
+    modelId: text("model_id").notNull(),
+    name: text("model_name").notNull(),
+    connectionId: text("connection_id").notNull(),
+    connectionVersion: integer("connection_version").notNull(),
+    rulesVersion: integer("rules_version").notNull(),
+  };
+}
+
+export const agentAttachmentTranscripts = pgTable(
+  "agent_attachment_transcripts",
+  {
+    ...transcriptionSource(),
+    startMs: integer("start_ms").notNull(),
+    endMs: integer("end_ms").notNull(),
+    textEncrypted: text("text_encrypted").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp() + interval '24 hours'`),
+  },
+  (t) => [
+    primaryKey({
+      name: "agent_attachment_transcripts_pk",
+      columns: [
+        t.fileId,
+        t.modelId,
+        t.name,
+        t.connectionId,
+        t.connectionVersion,
+        t.rulesVersion,
+        t.startMs,
+        t.endMs,
+      ],
+    }),
+    index("agent_attachment_transcripts_expiry_idx").on(t.expiresAt),
+    check(
+      "agent_attachment_transcripts_range_chk",
+      sql`${t.startMs} >= 0 and ${t.endMs} > ${t.startMs} and ${t.endMs} - ${t.startMs} <= 60000`,
+    ),
+  ],
+);
+
+export const agentAttachmentTranscriptionTasks = pgTable(
+  "agent_attachment_transcription_tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ...transcriptionSource(),
+    status: text("status", { enum: ["queued", "running", "failed"] })
+      .notNull()
+      .default("queued"),
+    errorCode: text("error_code").$type<NonNullable<TranscriptionProgress["code"]>>(),
+    // Share work across overlapping reads. Each requester still requires a
+    // live Run and its own authorization before its segments can be read.
+    waiters: jsonb("waiters").notNull().$type<
+      {
+        runId: string;
+        startedAt: number;
+        threadId: string;
+        messageId: string;
+        userId: string;
+        sessionId?: string;
+        apiKeyId?: string;
+        deptId: number | null;
+        agentId: string;
+        startMs: number;
+        endMs: number;
+      }[]
+    >(),
+    revision: integer("revision").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("agent_attachment_transcription_active_idx")
+      .on(t.fileId, t.modelId, t.name, t.connectionId, t.connectionVersion, t.rulesVersion)
+      .where(sql`${t.status}<>'failed'`),
+    index("agent_attachment_transcription_tasks_updated_idx").on(t.updatedAt),
+    check(
+      "agent_attachment_transcription_tasks_state_chk",
+      sql`${t.status} in ('queued','running','failed') and (${t.status}='failed')=(${t.errorCode} is not null)`,
     ),
   ],
 );

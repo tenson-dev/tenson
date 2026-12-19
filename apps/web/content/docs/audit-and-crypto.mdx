@@ -79,3 +79,5 @@ pnpm --filter api db:reencrypt --batch-size 200 --after-id '<已提交的 afterI
 ```
 
 生产构建可在 API 镜像内运行 `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run`，沿用服务的数据库与密钥环境变量。CLI 扫描所有含密文的 **User**（涵盖手机号与 MFA TOTP 密钥密文，包括已归档记录）。每个批次提交后输出 `afterId`、`scanned`、`changed`、`unchanged` 和 `complete`。写入遇到解密错误时回滚该批，可修正配置后从上一次提交的 `afterId` 继续。成功后的重跑不会改写已更新的行。实际改写时，数据库会更新该行的 `updated_at`。
+
+附件转写的临时片段使用记录绑定密文，写入后 24 小时过期。轮换字段密钥时，自最后一个 Worker 切换写入密钥起，API 与 Worker 应继续保留旧版读取密钥至少 24 小时。临时片段按过期时间清理，不进入批量重写。

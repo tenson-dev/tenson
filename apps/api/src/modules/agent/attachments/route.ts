@@ -257,7 +257,10 @@ export function createAgentAttachmentRoute(
           maxFiles: AGENT_ATTACHMENT_MAX_FILES,
           maxSizeBytes,
           formats: Object.entries(AGENT_ATTACHMENT_MIME_EXTENSIONS)
-            .filter(([mimeType]) => attachmentKind(mimeType) !== "image" || inputs.image)
+            .filter(([mimeType]) => {
+              const kind = attachmentKind(mimeType);
+              return kind === "audio" ? !!inputs.transcription : kind !== "image" || !!inputs.image;
+            })
             .map(
               ([mimeType, extensions]) =>
                 ({
@@ -287,10 +290,10 @@ export function createAgentAttachmentRoute(
         bizType: FILE_BIZ_TYPES.AGENT_ATTACHMENT,
         draft,
       } as const;
-      if (
-        attachmentKind(normalizeUploadMimeType(input.mimeType)) === "image" &&
-        !(await loadInputs()).image
-      )
+      const kind = attachmentKind(normalizeUploadMimeType(input.mimeType));
+      if (kind === "audio" && !(await loadInputs()).transcription)
+        throw DomainError.badRequest("errors.attachmentTranscriptionMissing");
+      if (kind === "image" && !(await loadInputs()).image)
         throw DomainError.badRequest("errors.attachmentModelUnsupported");
       return c.json(await storage.createPresignedUpload(input, actor), 201);
     },

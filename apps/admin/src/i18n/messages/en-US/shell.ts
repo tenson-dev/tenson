@@ -75,6 +75,21 @@ export default {
     firstFrame: "The selected model receives only the first frame of the processed image",
     thumbnailStorageLimit: "Not enough storage to create the thumbnail.",
     thumbnailFailed: "Unable to load the thumbnail.",
+    audioLimits:
+      "Audio and video are limited to {size} and 10 minutes per file. Use MP4 for small screen recordings. Only the audio track is analyzed.",
+    transcription: {
+      file: "Attachment {fileIndex, number}",
+      queued: "Waiting to transcribe",
+      running: "Transcribing {completed, number}/{total, number}",
+      completed: "Transcribed {completed, number}/{total, number}",
+      cancelled: "Transcription stopped",
+      timeout: "Transcription timed out. Ask again.",
+      failed: "Transcription failed. Ask again.",
+      TARGET_CHANGED: "The transcription model or connection changed. Ask again.",
+      ACCESS_REVOKED: "You can no longer read this attachment.",
+      QUOTA_EXCEEDED: "Transcription stopped because the AI quota was reached.",
+      TRANSCRIPTION_FAILED: "Transcription failed. Ask again.",
+    },
     pdfReadability: "Pages with text: {readable} of {total}",
     pdfMissingPages: "Text extraction skips these pages: {pages}.",
     processingMode: {
@@ -83,6 +98,8 @@ export default {
       pdfInline: "The selected model receives the original PDF without redaction",
       pdfFile:
         "The original PDF is uploaded to the selected model without redaction for up to 24 hours",
+      audio:
+        "The selected model will transcribe the audio. Only the audio track of an MP4 is analyzed.",
       image: "The selected model receives the processed image",
       text: "Read as text",
       table: "Read as a table",
@@ -90,9 +107,13 @@ export default {
     },
     documentErrors: {
       PROBE_PENDING: "Checking…",
-      PROBE_FAILED: "Check failed. Try again.",
       NO_TEXT_LAYER: "This PDF has no extractable text. The current model cannot read the pages.",
       PAGE_LIMIT: "PDFs cannot exceed 500 pages.",
+      PROBE_FAILED: "File inspection failed. Try again.",
+      INVALID_MEDIA: "The recording is damaged or has the wrong format.",
+      NO_AUDIO_TRACK: "No readable audio track was found.",
+      DURATION_LIMIT: "Audio and video must be 10 minutes or shorter.",
+      TRANSCRIPTION_UNAVAILABLE: "A transcription model is required to send audio and video.",
       INVALID_IMAGE: "The image is damaged or has an invalid format.",
       PIXEL_LIMIT: "Images cannot exceed 40 million pixels.",
       MODEL_UNSUPPORTED: "The current model does not support images.",
@@ -103,6 +124,7 @@ export default {
       INVALID_DOCUMENT: "Cannot read this document. Check the file format and encoding.",
     },
     documentSource: {
+      time: "Audio {positions}",
       label: "Attachment source",
       file: "File {positions}",
       sheet: "Sheet {positions}",

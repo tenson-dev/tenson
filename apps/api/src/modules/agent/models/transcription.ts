@@ -47,5 +47,21 @@ export async function transcribeAudio(
   }
   const request = new Request(url, { method: "POST", headers, body });
   const response = await modelRequest(hosts, signal)(request, 1024 * 1024);
-  return z.object({ text: z.string() }).parse(response);
+  const count = z.int().nonnegative().optional();
+  return z
+    .object({
+      text: z.string(),
+      // Some providers report duration only. Never convert seconds into tokens.
+      usage: z
+        .object({
+          total_tokens: count,
+          input_tokens: count,
+          output_tokens: count,
+          prompt_tokens: count,
+          completion_tokens: count,
+          cost: z.number().nonnegative().optional(),
+        })
+        .optional(),
+    })
+    .parse(response);
 }

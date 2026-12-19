@@ -1,6 +1,8 @@
 import type { ApiComponents } from "@workspace/api-client";
 import {
   extractFileExtension,
+  AGENT_ATTACHMENT_MIME_EXTENSIONS,
+  agentAudioContainer,
   type InvalidAttachment,
   validateUploadFileMeta,
 } from "@workspace/shared";
@@ -200,16 +202,26 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
       // Browsers may omit a code file's MIME type or label .ts as MPEG-2.
       // Only the advertised text extensions can use the plain-text decoder.
       const extension = extractFileExtension(original.name);
+      const recording = Object.entries(AGENT_ATTACHMENT_MIME_EXTENSIONS).find(
+        ([type, extensions]) =>
+          agentAudioContainer(type) && extensions.some((item) => item === extension),
+      )?.[0];
+      const type =
+        recording && ["", "audio/x-wav", "audio/wave", "audio/mp3"].includes(original.type)
+          ? recording
+          : extension && allowedMimeExtensions["text/plain"]?.includes(extension)
+            ? "text/plain"
+            : undefined;
       const file =
-        extension &&
-        !allowedMimeExtensions[original.type]?.includes(extension) &&
-        allowedMimeExtensions["text/plain"]?.includes(extension)
+        type && extension && !allowedMimeExtensions[original.type]?.includes(extension)
           ? new File([original], original.name, {
-              type: "text/plain",
+              type,
               lastModified: original.lastModified,
             })
           : original;
       const item = { key: crypto.randomUUID(), file, progress: "queued" as const };
+      if (recording && !allowedMimeExtensions[recording])
+        return { ...item, error: t("shell.copilot.documentErrors.TRANSCRIPTION_UNAVAILABLE") };
       const validation = validateUploadFileMeta({
         fileName: file.name,
         mimeType: file.type,

@@ -21,7 +21,19 @@ const pdfFacts = z.object({
   textPages: z.array(z.int().positive()),
   textCharacters: z.int().nonnegative(),
 });
-export const attachmentFactsSchema = z.discriminatedUnion("kind", [imageFacts, pdfFacts]);
+const audioFacts = z.object({
+  kind: z.literal("audio"),
+  container: z.enum(["mp3", "wav", "mp4"]),
+  audioTrack: z.string(),
+  durationMs: z.int().positive(),
+  audioOffsetMs: z.int().nonnegative(),
+  audioDurationMs: z.int().positive(),
+});
+export const attachmentFactsSchema = z.discriminatedUnion("kind", [
+  imageFacts,
+  pdfFacts,
+  audioFacts,
+]);
 export type AttachmentFacts = z.output<typeof attachmentFactsSchema>;
 
 export const documentProcessingMode = z.enum(["text", "table", "document"]);
@@ -30,7 +42,7 @@ export const messageAttachmentSchema = z.object({
   filename: z.string(),
   mimeType: z.string(),
   sizeBytes: z.int().positive(),
-  kind: z.enum([...documentProcessingMode.options, "image", "pdf"]),
+  kind: z.enum([...documentProcessingMode.options, "image", "pdf", "audio"]),
 });
 export type MessageAttachment = z.output<typeof messageAttachmentSchema>;
 
@@ -50,6 +62,10 @@ export const invalidAttachmentSchema = z.object({
     "PROBE_PENDING",
     "PROBE_FAILED",
     "INVALID_IMAGE",
+    "INVALID_MEDIA",
+    "NO_AUDIO_TRACK",
+    "DURATION_LIMIT",
+    "TRANSCRIPTION_UNAVAILABLE",
     "PIXEL_LIMIT",
     "NO_TEXT_LAYER",
     "PAGE_LIMIT",
@@ -86,7 +102,11 @@ export type ChatRejection = z.output<typeof chatRejectionSchema>;
 // only: names, sheet labels and cell contents require fresh authorization.
 export const attachmentLocationSchema = z.object({
   status: z.enum(["read", "unavailable", "invalid", "limit"]),
-  unit: z.enum(["file", "sheet", "row", "paragraph", "line", "page"]),
+  unit: z.enum(["file", "sheet", "row", "paragraph", "line", "page", "time"]),
+  timeRanges: z
+    .array(z.object({ startMs: z.int().nonnegative(), endMs: z.int().positive() }))
+    .max(10)
+    .optional(),
   messageId: z.string().optional(),
   fileIndex: z.int().positive().optional(),
   sheet: z.int().positive().optional(),
@@ -95,3 +115,15 @@ export const attachmentLocationSchema = z.object({
   next: z.object({ position: z.int().positive(), offset: z.int().nonnegative() }).optional(),
 });
 export type AttachmentLocation = z.output<typeof attachmentLocationSchema>;
+
+export const transcriptionActivityType = "attachment.transcription";
+export const transcriptionProgress = z.strictObject({
+  stage: z.enum(["queued", "running", "completed", "failed", "cancelled", "timeout"]),
+  fileIndex: z.int().positive(),
+  completed: z.int().nonnegative(),
+  total: z.int().positive(),
+  code: z
+    .enum(["TARGET_CHANGED", "ACCESS_REVOKED", "QUOTA_EXCEEDED", "TRANSCRIPTION_FAILED"])
+    .optional(),
+});
+export type TranscriptionProgress = z.output<typeof transcriptionProgress>;

@@ -56,6 +56,8 @@ export {
   agentAttachmentProbes,
   agentAttachmentDerivatives,
   agentAttachmentProviderHandles,
+  agentAttachmentTranscripts,
+  agentAttachmentTranscriptionTasks,
 } from "./attachment-media";
 export { agentAttachmentDrafts, sysFiles, type FileRow, type NewFileRow } from "./files";
 export { sysImportJobs, type ImportJobRow, type NewImportJobRow } from "./imports";

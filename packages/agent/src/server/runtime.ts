@@ -412,7 +412,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   }),
                   stream: true,
                 });
-                await output.send(stream, respond);
+                await output.send(stream, respond, materials?.transcribing);
               } finally {
                 output?.close();
                 await finishReservation(

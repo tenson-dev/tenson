@@ -15,6 +15,7 @@ import type { Redis } from "ioredis";
 import type { StoreOptions } from "./persistence";
 
 export class ThreadBusyError extends Error {}
+export const RUN_DEADLINE_MS = 300_000;
 export const THREAD_LEASE_SECONDS = 330;
 
 // The producer deadline is shorter than its lease. WATCH is connection-local;
@@ -36,7 +37,7 @@ export function threadLocks(
       }
       try {
         signal.throwIfAborted();
-        return await fn(AbortSignal.any([signal, AbortSignal.timeout(300000)]));
+        return await fn(AbortSignal.any([signal, AbortSignal.timeout(RUN_DEADLINE_MS)]));
       } finally {
         let client: Redis | undefined;
         try {
@@ -69,6 +70,10 @@ function streamKey(
     .update(JSON.stringify([userId, apiKeyId, agentId, runId, startedAt]))
     .digest("hex");
   return `${prefix}stream:${hash}`;
+}
+
+export async function isAgentRunCancelled(redis: Redis, prefix: string, owner: Owner, run: Run) {
+  return !!(await redis.exists(streamKey(prefix, owner, run) + ":cancel"));
 }
 
 // A producer can fail before the SDK has opened its durability log. Make an
@@ -126,11 +131,19 @@ export function createStreamDelivery(redis: Redis, prefix: string) {
       controllers.set(key, controller);
       return {
         controller,
-        send(stream: AsyncIterable<StreamChunk>, respond: Respond) {
+        send(stream: AsyncIterable<StreamChunk>, respond: Respond, transcribing?: () => boolean) {
+          // Cancellation must stop inference immediately. The durability pump
+          // still needs to drain the pending transcription's last snapshot.
+          const transport = new AbortController();
+          const stop = () => {
+            if (!transcribing?.()) transport.abort(controller.signal.reason);
+          };
+          if (controller.signal.aborted) stop();
+          else controller.signal.addEventListener("abort", stop, { once: true });
           const finished = Promise.withResolvers<void>();
           respond(
             toServerSentEventsResponse(stream, {
-              abortController: controller,
+              abortController: transport,
               durability: { adapter: deliveryLog(redis, key, null, finished.resolve) },
             }),
           );

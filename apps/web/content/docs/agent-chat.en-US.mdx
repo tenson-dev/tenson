@@ -28,6 +28,12 @@ When you first select an existing PDF, wait for the page and text checks. Text m
 
 Text mode supports up to 500 pages. A supported model on a direct OpenAI Responses connection can read up to 100 pages in their original layout. PDFs up to 4 MiB travel with the request. Larger originals go to the connection’s file service with a 24-hour expiration. Review the mode and contents before sending because the original PDF is unredacted.
 
+### Verify a statement in a recording
+
+Copilot and Agent Workspace show progress after you send a recording. Each segment covers up to 60 seconds. Reloading the page resumes progress. Ask “Check the delivery date mentioned from 01:05 to 01:20.” Use the audio interval below the answer to listen again. It identifies the segment reviewed, which may be longer than the statement.
+
+Each audio request can incur a charge. Redacted segments are encrypted for 24 hours from creation. Reading does not extend that period. Reuse requires the same file, model, connection and processing rules, plus current access. Opening history does not trigger transcription. Stopping the run or reaching its five-minute deadline leaves completed segments available. Ask again to process just the missing segments. Each new chat request is metered separately.
+
 ## Continue a thread or start a new one
 
 Select a title in recent conversations to resume that thread. Its action menu lets you rename it or permanently delete it. Start a new thread to test personal memory without giving the model the original messages.
