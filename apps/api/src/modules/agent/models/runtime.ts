@@ -14,7 +14,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { createSafeNetworkFetch, isHostAllowlisted } from "../../../lib/ssrf";
 import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
-import { DEFAULT_OLLAMA_BASE_URL, providers } from "./providers";
+import { providers } from "./providers";
 import { supportsAssignmentEffort } from "./reasoning";
 import type { AgentModelScenes } from "./schema";
 import { transcriptionProtocol } from "./transcription";
@@ -100,8 +100,8 @@ function supportsImages(provider: string, name: string, api: AgentModelScenes["c
 
 export function createAgentModelSource(
   { db, fieldCryptoKeyRing }: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing">,
-  allowedHosts: readonly string[] = [],
-  ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
+  allowedHosts?: readonly string[],
+  ollamaBaseUrl?: string,
   imageUrlHosts: readonly string[] = [],
 ): AgentModelSource {
   const { remote, hostsFor } = modelAccess(fieldCryptoKeyRing, allowedHosts, ollamaBaseUrl);

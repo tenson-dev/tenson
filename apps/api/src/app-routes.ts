@@ -74,8 +74,6 @@ interface MountOptions {
   loadAttachmentInputs?: AgentConfig["loadAttachmentInputs"];
   phoenixUrl?: string;
   mcpAllowedHosts?: readonly string[];
-  ollamaBaseUrl?: string;
-  modelAllowedHosts?: readonly string[];
 }
 
 interface RouteGroup {
@@ -128,11 +126,7 @@ const aiRouteGroups = [
     contracts: agentAttachmentRouteContracts,
     bind: (runtime, opts) => createAgentAttachmentRoute(runtime, opts.loadAttachmentInputs!),
   },
-  {
-    contracts: agentModelRouteContracts,
-    bind: (runtime, options) =>
-      createAgentModelRoute(runtime, options.modelAllowedHosts, options.ollamaBaseUrl),
-  },
+  { contracts: agentModelRouteContracts, bind: createAgentModelRoute },
   { contracts: skillRouteContracts, bind: createSkillRoute },
   {
     contracts: agentRunsRouteContracts,

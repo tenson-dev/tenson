@@ -16,34 +16,47 @@ const BASE_API_ENV = {
 };
 
 describe("Profile-scoped startup environment validation", () => {
-  it("uses one HTTP origin for Ollama without credentials or a provider API suffix", () => {
-    expect(parseApiEnv(BASE_API_ENV).OLLAMA_BASE_URL).toBe("http://127.0.0.1:11434");
-    expect(
-      parseApiEnv({ ...BASE_API_ENV, OLLAMA_BASE_URL: "http://host.docker.internal:11434/" })
-        .OLLAMA_BASE_URL,
-    ).toBe("http://host.docker.internal:11434");
-    for (const address of [
-      "http://user:pass@localhost:11434",
-      "http://localhost:11434/v1",
-      "http://localhost:11434?key=demo",
-    ]) {
-      expect(() => parseApiEnv({ ...BASE_API_ENV, OLLAMA_BASE_URL: address })).toThrow(
-        /OLLAMA_BASE_URL/,
-      );
-    }
-  });
+  it.each([parseApiEnv, parseWorkerEnv])(
+    "uses one HTTP origin for Ollama without credentials or a provider API suffix",
+    (parse) => {
+      expect(parse(BASE_API_ENV).OLLAMA_BASE_URL).toBe("http://127.0.0.1:11434");
+      expect(
+        parse({ ...BASE_API_ENV, OLLAMA_BASE_URL: "http://host.docker.internal:11434/" })
+          .OLLAMA_BASE_URL,
+      ).toBe("http://host.docker.internal:11434");
+      for (const address of [
+        "http://user:pass@localhost:11434",
+        "http://localhost:11434/v1",
+        "http://localhost:11434?key=demo",
+      ]) {
+        expect(() => parse({ ...BASE_API_ENV, OLLAMA_BASE_URL: address })).toThrow(
+          /OLLAMA_BASE_URL/,
+        );
+      }
+    },
+  );
 
-  it("keeps trusted model gateways separate from MCP and from non-API processes", () => {
+  it("shares trusted model gateways with the Worker independently of HTTP and MCP settings", () => {
     const env = { ...BASE_API_ENV, AI_MODEL_ALLOWED_HOSTS: "models.internal, 127.0.0.1:11434" };
     expect(parseApiEnv(env)).toMatchObject({
       AI_MODEL_ALLOWED_HOSTS: ["models.internal", "127.0.0.1:11434"],
       AI_MCP_ALLOWED_HOSTS: [],
     });
-    expect(parseWorkerEnv(env)).not.toHaveProperty("AI_MODEL_ALLOWED_HOSTS");
+    const worker = parseWorkerEnv({
+      ...env,
+      API_PORT: "invalid",
+      AI_MCP_ALLOWED_HOSTS: "invalid.example",
+    });
+    expect(worker.AI_MODEL_ALLOWED_HOSTS).toEqual(["models.internal", "127.0.0.1:11434"]);
+    expect(worker).not.toHaveProperty("API_PORT");
+    expect(worker).not.toHaveProperty("AI_MCP_ALLOWED_HOSTS");
+    expect(parseSeedEnv(env)).not.toHaveProperty("OLLAMA_BASE_URL");
     expect(parseSeedEnv(env)).not.toHaveProperty("AI_MODEL_ALLOWED_HOSTS");
-    expect(() =>
-      parseApiEnv({ ...env, AI_MODEL_ALLOWED_HOSTS: "https://gateway.invalid/v1" }),
-    ).toThrow(/AI_MODEL_ALLOWED_HOSTS/);
+    for (const parse of [parseApiEnv, parseWorkerEnv]) {
+      expect(() => parse({ ...env, AI_MODEL_ALLOWED_HOSTS: "https://gateway.invalid/v1" })).toThrow(
+        /AI_MODEL_ALLOWED_HOSTS/,
+      );
+    }
   });
 
   it("enables model management before any provider has been configured", () => {

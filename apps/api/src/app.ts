@@ -36,8 +36,6 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
   agent?: Omit<AgentConfig, keyof AgentModelSource> & { adapters?: AgentAdapters };
-  ollamaBaseUrl?: string;
-  modelAllowedHosts?: readonly string[];
   modelImageUrlHosts?: readonly string[];
   captcha?: CaptchaConfig | null;
   corsAllowedOrigins?: readonly string[];
@@ -114,6 +112,8 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     webhooks: deps.webhooks,
     meteringEnabled: deps.meteringEnabled,
     agentEnabled: !!deps.agent,
+    ollamaBaseUrl: deps.ollamaBaseUrl,
+    modelAllowedHosts: deps.modelAllowedHosts,
     agent: agentConfig,
     permissionCodes:
       deps.permissionCodes ?? getPermissionCodes({ includeDemoModules: deps.enableDemoModules }),
@@ -231,8 +231,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     skills: deps.agent?.skills,
     phoenixUrl: deps.agent?.observers?.phoenix?.url,
     mcpAllowedHosts: deps.agent?.mcpAllowedHosts,
-    ollamaBaseUrl: deps.ollamaBaseUrl,
-    modelAllowedHosts: deps.modelAllowedHosts,
     captcha: deps.captcha,
     sseHeartbeatMs: deps.sseHeartbeatMs,
     sseSessionCheckIntervalMs: deps.sseSessionCheckIntervalMs,

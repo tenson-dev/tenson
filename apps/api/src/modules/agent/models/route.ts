@@ -10,7 +10,6 @@ import {
 import type { ApiRuntime } from "../../../lib/runtime";
 import { debugBody, debugResult } from "./debug-schema";
 import { createOllamaService, ollamaStatus, pullBody } from "./ollama";
-import { DEFAULT_OLLAMA_BASE_URL } from "./providers";
 import {
   batchBody,
   discoveryBody,
@@ -188,13 +187,9 @@ export const agentModelRouteContracts = [
   updateConnection,
 ];
 
-export function createAgentModelRoute(
-  runtime: ApiRuntime,
-  allowedHosts: readonly string[] = [],
-  ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
-) {
-  const service = createAgentModelService(runtime, allowedHosts, ollamaBaseUrl);
-  const ollama = createOllamaService(ollamaBaseUrl);
+export function createAgentModelRoute(runtime: ApiRuntime) {
+  const service = createAgentModelService(runtime);
+  const ollama = createOllamaService(runtime.modelAccess.ollamaBaseUrl);
   const router = createOpenAPIApp();
   const protectWrite = (permission: PermissionCode) =>
     runtime.protect({

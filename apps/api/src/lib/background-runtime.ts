@@ -8,6 +8,7 @@ import { startAttachmentProbeWorker } from "../modules/agent/attachments/probe-w
 import { createAgentAudit } from "../modules/agent/audit";
 import type { AgentConfig } from "../modules/agent/chat";
 import { createEvaluations } from "../modules/agent/evaluation";
+import { modelAccess, type ModelAccess } from "../modules/agent/models/connection";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
@@ -82,6 +83,7 @@ export interface StartedBackgroundWorkers {
 }
 
 export interface BackgroundRuntime {
+  readonly modelAccess: ModelAccess;
   readonly authzService: AuthzService;
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
@@ -139,6 +141,8 @@ export interface CreateBackgroundRuntimeDeps {
   readonly webhooks?: WebhooksModuleConfig;
   readonly meteringEnabled?: boolean;
   readonly agentEnabled?: boolean;
+  readonly ollamaBaseUrl?: string;
+  readonly modelAllowedHosts?: readonly string[];
   readonly agent?: AgentConfig;
 }
 
@@ -147,6 +151,7 @@ export interface CreateBackgroundRuntimeDeps {
  * standalone Worker (`worker.ts`), and integration test harness (`harness.ts`).
  */
 export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): BackgroundRuntime {
+  const access = modelAccess(deps.fieldCryptoKeyRing, deps.modelAllowedHosts, deps.ollamaBaseUrl);
   const authzService = createAuthzService(deps.db, deps.redis, deps.permissionCodes);
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
   const configValues = createConfigValues(deps.db, deps.redis);
@@ -243,6 +248,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   let closePromise: Promise<void> | null = null;
 
   return {
+    modelAccess: access,
     authzService,
     objectStorage,
     fileStorage,
