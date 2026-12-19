@@ -8,6 +8,8 @@ import {
   requiredJsonBody,
 } from "../../../lib/openapi";
 import type { ApiRuntime } from "../../../lib/runtime";
+import { createOllamaService, ollamaStatus, pullBody } from "./ollama";
+import { DEFAULT_OLLAMA_BASE_URL } from "./providers";
 import {
   batchBody,
   discoveryBody,
@@ -31,6 +33,32 @@ const list = createRoute({
   responses: {
     200: jsonResponse("Model catalog", modelList),
     ...errorResponses(401, 403, 429),
+  },
+});
+const status = createRoute({
+  method: "get",
+  path: "/api/agents/models/ollama",
+  operationId: "getOllamaStatus",
+  tags,
+  summary: "Check Ollama and list installed models",
+  responses: {
+    200: jsonResponse("Ollama status and installed models", ollamaStatus),
+    ...errorResponses(401, 403, 429),
+  },
+});
+const pull = createRoute({
+  method: "post",
+  path: "/api/agents/models/ollama/pull",
+  operationId: "pullOllamaModel",
+  tags,
+  summary: "Download a model on the configured Ollama server",
+  request: { body: requiredJsonBody(pullBody) },
+  responses: {
+    200: {
+      description:
+        "application/x-ndjson stream of Ollama progress events, ending in success or error",
+    },
+    ...errorResponses(400, 401, 403, 429),
   },
 });
 const create = createRoute({
@@ -119,6 +147,8 @@ const updateConnection = createRoute({
 });
 
 export const agentModelRouteContracts = [
+  status,
+  pull,
   list,
   create,
   discover,
@@ -129,8 +159,13 @@ export const agentModelRouteContracts = [
   updateConnection,
 ];
 
-export function createAgentModelRoute(runtime: ApiRuntime, allowedHosts: readonly string[] = []) {
-  const service = createAgentModelService(runtime, allowedHosts);
+export function createAgentModelRoute(
+  runtime: ApiRuntime,
+  allowedHosts: readonly string[] = [],
+  ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
+) {
+  const service = createAgentModelService(runtime, allowedHosts, ollamaBaseUrl);
+  const ollama = createOllamaService(ollamaBaseUrl);
   const router = createOpenAPIApp();
   const protectWrite = (permission: PermissionCode) =>
     runtime.protect({
@@ -139,6 +174,26 @@ export function createAgentModelRoute(runtime: ApiRuntime, allowedHosts: readonl
       audit: { action: permission, omitRequestBody: true },
     });
 
+  router.openapi(
+    {
+      ...status,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.AGENT_MODEL_LIST,
+        blockImpersonation: true,
+      }),
+    },
+    async (c) => c.json(await ollama.status(c.req.raw.signal), 200),
+  );
+  router.openapi({ ...pull, middleware: protectWrite(PERMISSIONS.AGENT_MODEL_PULL) }, async (c) => {
+    const body = await ollama.pull(c.req.valid("json").model, c.req.raw.signal);
+    return new Response(body, {
+      headers: {
+        "Content-Type": "application/x-ndjson",
+        "Cache-Control": "no-store",
+        "X-Accel-Buffering": "no",
+      },
+    });
+  });
   router.openapi(
     {
       ...list,

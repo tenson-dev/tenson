@@ -31,6 +31,7 @@ describe("modular permission registry", () => {
     ).toEqual([
       "agent:model:create",
       "agent:model:delete",
+      "agent:model:pull",
       "agent:model:test",
       "agent:model:update",
     ]);

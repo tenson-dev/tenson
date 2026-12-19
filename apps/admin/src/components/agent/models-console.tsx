@@ -39,6 +39,7 @@ import {
 import { ModelConnectionSheet } from "./model-connection-sheet";
 import { ModelFormSheet } from "./model-form-sheet";
 import { ProviderMark } from "./model-provider-picker";
+import { OllamaSheet } from "./ollama-sheet";
 
 const EMPTY_MODELS: AgentModel[] = [];
 const categories = ["all", ...modelTypes] as const;
@@ -194,7 +195,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
               {
                 id: "connection",
                 label: t("editConnection"),
-                hidden: !canUpdate,
+                hidden: !canUpdate || connection.provider === "ollama",
                 inline: false,
                 menuIcon: rowActionIcons.resetPassword,
                 onSelect: (row) => setEditingConnection(connections.get(row.connectionId)!),
@@ -221,12 +222,15 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
       title={t("title")}
       description={t("description")}
       actions={
-        <Can permission={PERMISSIONS.AGENT_MODEL_CREATE}>
-          <Button size="sm" disabled={!query.data} onClick={() => setEditor("create")}>
-            <HugeiconsIcon aria-hidden icon={Add01Icon} />
-            {t("create")}
-          </Button>
-        </Can>
+        <div className="flex items-center gap-2">
+          <OllamaSheet />
+          <Can permission={PERMISSIONS.AGENT_MODEL_CREATE}>
+            <Button size="sm" disabled={!query.data} onClick={() => setEditor("create")}>
+              <HugeiconsIcon aria-hidden icon={Add01Icon} />
+              {t("create")}
+            </Button>
+          </Can>
+        </div>
       }
     >
       {query.isError ? (

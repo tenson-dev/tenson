@@ -180,6 +180,7 @@ export default {
   agentModelCredentialRequired: "该服务商需要填写 API 密钥",
   agentModelCredentialReplace: "更改连接地址或网关信息时，请重新输入 API 密钥",
   agentModelProviderLocked: "已保存的配置不能更换服务商",
+  ollamaPullFailed: "无法下载模型，请检查模型名称和 Ollama 服务。",
   agentModelDiscoveryFailed: "无法获取模型列表，请检查服务地址、密钥和目录访问权限。",
   agentModelAlreadyAdded: "所选模型已在此服务配置和类型下添加，请刷新列表后重选。",
   agentModelProbeFailed: "模型测试失败，请检查模型名称、服务配置和密钥",

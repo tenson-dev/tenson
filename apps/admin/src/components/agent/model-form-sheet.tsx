@@ -28,6 +28,7 @@ import { useState, useRef, useEffect } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
+import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
@@ -100,10 +101,11 @@ export function ModelFormSheet({
   const [result, setResult] = useState<"success" | "error" | null>(null);
   const getProvider = (id: string) => catalog.providers.find((item) => item.id === id)!;
   const defaultType = editing?.type ?? initialType;
+  const initial = accessOptions(catalog, defaultType, false);
   const firstConnection = editing
     ? catalog.connections.find((item) => item.id === editing.connectionId)
-    : catalog.connections.find((item) => getProvider(item.provider).types.includes(defaultType));
-  const firstProvider = catalog.providers.find((item) => item.types.includes(defaultType))!;
+    : initial.connections[0];
+  const firstProvider = initial.providers[0]!;
   const form = useAdminForm({
     defaultValues: {
       connectionId: firstConnection?.id ?? "",
@@ -144,6 +146,7 @@ export function ModelFormSheet({
       if (discovery.pending) return;
       const { connection, connectionId, selected, type, enabled, name, displayName } =
         modelSchema.parse(value);
+      if (localBlocked) return;
       const target = connection ? { connection: connectionBody(connection) } : { connectionId };
       const picked = new Set(selected);
       const items = directory?.items.filter((item) => picked.has(item.name));
@@ -190,6 +193,32 @@ export function ModelFormSheet({
   const connection = catalog.connections.find((item) => item.id === connectionId)!;
   const provider = getProvider(newProvider ?? connection.provider);
   const ollama = provider.id === "ollama";
+  const installed = $api.useQuery(
+    "get",
+    "/api/agents/models/ollama",
+    {},
+    { enabled: ollama, retry: false },
+  );
+  const name = useSelector(form.store, (state) => state.values.name);
+  const local = useTranslations("agent.models.ollama");
+  const selectable =
+    installed.data?.models
+      .map((item) => item.name)
+      .filter((id) => {
+        const preset = provider.models.find((item) => item.name === id);
+        return (
+          (!preset || preset.types.includes(type)) &&
+          !catalog.items.some(
+            (item) =>
+              item.id !== editing?.id &&
+              item.connectionId === connectionId &&
+              item.type === type &&
+              item.name === id,
+          )
+        );
+      }) ?? [];
+  const localBlocked =
+    ollama && (installed.isFetching || installed.isError || !selectable.includes(name));
   const supportsOllama = catalog.providers.some(
     (item) => item.id === "ollama" && item.types.includes(type),
   );
@@ -265,10 +294,18 @@ export function ModelFormSheet({
 
   function changeAccess(nextType: AgentModel["type"], local: boolean) {
     const choices = accessOptions(catalog, nextType, local);
-    if (!newProvider && choices.connections.length) {
+    if (local !== ollama) {
+      form.setFieldValue("name", "");
+      form.setFieldValue("displayName", "");
+    }
+    if ((local || ollama || !newProvider) && choices.connections.length) {
+      form.setFieldValue("connection", null);
       form.setFieldValue("connectionId", choices.connections[0]!.id);
-    } else {
+    } else if (!local && !ollama) {
       selectProvider(choices.providers[0]!);
+    } else {
+      form.setFieldValue("connection", newConnection(choices.providers[0]!));
+      form.setFieldValue("connectionId", "");
     }
   }
 
@@ -287,7 +324,7 @@ export function ModelFormSheet({
           </span>
         }
         submitLabel={submitLabel}
-        submitDisabled={discovery.pending || (!!directory && !selected.length)}
+        submitDisabled={localBlocked || discovery.pending || (!!directory && !selected.length)}
         submitPendingLabel={test.pending ? submitLabel : undefined}
         footerAction={
           <Can permission={PERMISSIONS.AGENT_MODEL_TEST}>
@@ -302,7 +339,9 @@ export function ModelFormSheet({
               type="button"
               size="sm"
               variant="outline"
-              disabled={!oneModel || discovery.pending || test.pending || save.pending}
+              disabled={
+                localBlocked || !oneModel || discovery.pending || test.pending || save.pending
+              }
               onClick={() => form.handleSubmit({ test: true })}
             >
               <HugeiconsIcon
@@ -368,6 +407,7 @@ export function ModelFormSheet({
                     field.handleChange(next);
                     // 用户先选类型。只有当前服务商不支持时才换接入配置。
                     if (!provider.types.includes(next)) changeAccess(next, false);
+                    else if (ollama) form.setFieldValue("name", "");
                     const preset = provider.models.find(
                       (item) => item.name === form.state.values.name,
                     );
@@ -407,7 +447,7 @@ export function ModelFormSheet({
             <section className="space-y-4 rounded-xl border bg-muted/20 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">{t("accessSettings")}</h3>
-                {connections.length ? (
+                {!ollama && connections.length ? (
                   <field.Control
                     group
                     label={t("mode")}
@@ -470,42 +510,109 @@ export function ModelFormSheet({
                   </SegmentedControl>
                 )}
               </field.Control>
-              <div className="border-t border-border/60 pt-4">
-                {newProvider ? (
-                  <div className="grid items-start gap-4 sm:grid-cols-2">
-                    {!ollama ? (
+              {ollama ? (
+                <form.AppField name="name">
+                  {(field) => (
+                    <field.Control required label={local("name")}>
+                      {(attrs) => (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-2">
+                            <Combobox<string>
+                              items={selectable}
+                              value={field.state.value || null}
+                              onValueChange={(next) => field.handleChange(next ?? "")}
+                              disabled={!selectable.length || installed.isError}
+                            >
+                              <div className="min-w-0 flex-1" id={attrs.id + "-anchor"}>
+                                <ComboboxInput
+                                  {...attrs}
+                                  placeholder={t("searchDiscovered")}
+                                  className="w-full border-input bg-background shadow-xs"
+                                />
+                              </div>
+                              <ComboboxContent
+                                anchor={
+                                  '[id="' + attrs.id + '-anchor"] > [data-slot="input-group"]'
+                                }
+                              >
+                                <ComboboxList>
+                                  {selectable.map((id) => (
+                                    <ComboboxItem key={id} value={id}>
+                                      {id}
+                                    </ComboboxItem>
+                                  ))}
+                                </ComboboxList>
+                                <ComboboxEmpty>{t("noResults")}</ComboboxEmpty>
+                              </ComboboxContent>
+                            </Combobox>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={installed.isFetching}
+                              onClick={() => void installed.refetch()}
+                            >
+                              <HugeiconsIcon
+                                aria-hidden
+                                icon={RefreshIcon}
+                                className={installed.isFetching ? "animate-spin" : undefined}
+                              />
+                              {t("refreshDirectory")}
+                            </Button>
+                          </div>
+                          {installed.isPending ? (
+                            <p className="text-xs text-muted-foreground">{t("discovering")}</p>
+                          ) : installed.isError || !installed.data.version ? (
+                            <p role="alert" className="text-xs text-destructive">
+                              {local("offline")}
+                            </p>
+                          ) : !installed.data.models.length ? (
+                            <p className="text-xs text-muted-foreground">{local("empty")}</p>
+                          ) : !selectable.length ||
+                            (field.state.value && !selectable.includes(field.state.value)) ? (
+                            <p className="text-xs text-muted-foreground">{t("directoryEmpty")}</p>
+                          ) : null}
+                        </div>
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+              ) : (
+                <div className="border-t border-border/60 pt-4">
+                  {newProvider ? (
+                    <div className="grid items-start gap-4 sm:grid-cols-2">
                       <ModelProviderPicker
                         providers={providers}
                         value={newProvider}
                         onValueChange={(id) => selectProvider(getProvider(id))}
                       />
-                    ) : null}
-                    <ModelConnectionFields fields="connection" form={form} />
-                  </div>
-                ) : (
-                  <form.AppField name="connectionId">
-                    {(field) => (
-                      <field.Select
-                        label={t("connection")}
-                        items={connections.map((item) => ({ value: item.id, label: item.name }))}
-                        descriptionClassName="text-xs"
-                        description={
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <ProviderMark id={connection.provider} compact />
-                            <span className="shrink-0 font-medium text-foreground/80">
-                              {providerName(connection.provider)}
+                      <ModelConnectionFields fields="connection" form={form} />
+                    </div>
+                  ) : (
+                    <form.AppField name="connectionId">
+                      {(field) => (
+                        <field.Select
+                          label={t("connection")}
+                          items={connections.map((item) => ({ value: item.id, label: item.name }))}
+                          descriptionClassName="text-xs"
+                          description={
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <ProviderMark id={connection.provider} compact />
+                              <span className="shrink-0 font-medium text-foreground/80">
+                                {providerName(connection.provider)}
+                              </span>
+                              <span aria-hidden>·</span>
+                              <code className="min-w-0 truncate" title={connection.baseUrl}>
+                                {connection.baseUrl}
+                              </code>
                             </span>
-                            <span aria-hidden>·</span>
-                            <code className="min-w-0 truncate" title={connection.baseUrl}>
-                              {connection.baseUrl}
-                            </code>
-                          </span>
-                        }
-                      />
-                    )}
-                  </form.AppField>
-                )}
-              </div>
+                          }
+                        />
+                      )}
+                    </form.AppField>
+                  )}
+                </div>
+              )}
               {released ? (
                 <div
                   role="alert"
@@ -537,7 +644,7 @@ export function ModelFormSheet({
                   {t("manual")}
                 </Button>
               ) : null}
-              {!editing ? (
+              {!editing && !ollama ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -571,7 +678,7 @@ export function ModelFormSheet({
               <span>{directoryError}</span>
             </div>
           ) : null}
-          {directory ? (
+          {ollama ? null : directory ? (
             <form.AppField name="selected">
               {(field) => (
                 <ModelDiscoveryList

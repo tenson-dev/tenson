@@ -35,6 +35,36 @@ describe("Agent Model management", () => {
   const calls: { url?: string; authorization?: string }[] = [];
   const server = createServer((req, res) => {
     calls.push({ url: req.url, authorization: req.headers.authorization });
+    if (req.url === "/api/version") return res.end(JSON.stringify({ version: "0.40.22" }));
+    if (req.url === "/api/tags")
+      return res.end(
+        JSON.stringify({
+          models: [
+            {
+              name: "qwen3:4b",
+              size: 1024,
+              modified_at: "2026-11-06T12:00:00.123456789+08:00",
+              digest: "internal",
+            },
+          ],
+        }),
+      );
+    if (req.url === "/api/pull") {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+      });
+      req.on("end", () => {
+        if (body !== JSON.stringify({ model: "qwen3:4b", stream: true })) {
+          res.writeHead(400);
+          res.end();
+          return;
+        }
+        res.write('{"status":"pulling","completed":1,"total":2}\n');
+        res.end('{"status":"success"}\n');
+      });
+      return;
+    }
     if (req.url === "/v1/models") {
       res.setHeader("content-type", "application/json");
       res.end(
@@ -62,6 +92,9 @@ describe("Agent Model management", () => {
     h = await createApiTestHarness({
       seed: true,
       agent: { adapter: fakeText() },
+      // 同一管理员在一个限流窗口内跑完目录、连接和下载用例，避免后续并发写入被前序请求限流。
+      rateLimit: { mutation: { windowMs: 60_000, max: 100 } },
+      ollamaBaseUrl: new URL(connection.baseUrl).origin,
       modelAllowedHosts: [new URL(connection.baseUrl).host],
     });
     admin = await h.signIn("admin", "Admin123!");
@@ -160,6 +193,26 @@ describe("Agent Model management", () => {
     }
   });
 
+  it("lists and pulls installed models only on the deployment's Ollama service", async () => {
+    const status = await admin.request(path + "/ollama");
+    expect(await status.json()).toEqual({
+      address: new URL(connection.baseUrl).origin,
+      version: "0.40.22",
+      models: [
+        { name: "qwen3:4b", size: 1024, modified_at: "2026-11-06T12:00:00.123456789+08:00" },
+      ],
+    });
+    const pull = (body: object) => admin.json(path + "/ollama/pull", "POST", body);
+    expect((await pull({ model: "qwen3:4b", address: "https://example.com" })).status).toBe(400);
+    expect((await pull({ model: "other.example/library/qwen3" })).status).toBe(400);
+    const result = await pull({ model: "qwen3:4b" });
+    expect(result.headers.get("content-type")).toContain("application/x-ndjson");
+    expect(await result.text()).toBe(
+      '{"status":"pulling","completed":1,"total":2}\n{"status":"success"}\n',
+    );
+    expect((await pull({ model: "unknown" })).status).toBe(400);
+  });
+
   it("validates shared destinations, provider support and required credentials before writing", async () => {
     const create = (fields: Partial<typeof connection> & { apiKey?: string }, type = "chat") =>
       admin.json(path, "POST", {
@@ -176,9 +229,15 @@ describe("Agent Model management", () => {
       (await create({ provider: "openai", baseUrl: "https://api.openai.com/v1" })).status,
     ).toBe(400);
     expect((await create({ provider: "ollama" }, "asr")).status).toBe(400);
+    expect(
+      (await create({ provider: "ollama", baseUrl: connection.baseUrl + "/override" })).status,
+    ).toBe(400);
     const created = await create({ provider: "ollama" });
     expect(created.status).toBe(201);
     const { connectionId } = (await created.json()) as { connectionId: string };
+    expect((await admin.json(path, "POST", { ...model, connectionId })).status).toBe(409);
+    expect((await admin.json(path + "/test", "POST", { ...model, connectionId })).status).toBe(200);
+    expect(calls.at(-1)).toMatchObject({ url: "/v1/chat/completions", authorization: undefined });
     expect((await create({})).status).toBe(409);
     expect(
       (await admin.json(path, "POST", { ...model, connectionId, type: "rerank" })).status,
@@ -510,6 +569,9 @@ describe("Agent Model management", () => {
       deptId: h.seeded!.rootDepartment.id,
     });
     const tester = await h.signIn("model_tester", "Password123!");
+    expect((await tester.json(path + "/ollama/pull", "POST", { model: "qwen3:4b" })).status).toBe(
+      403,
+    );
     expect((await tester.request(path)).status).toBe(403);
     expect((await tester.json(`${path}/test`, "POST", { ...model, connection })).status).toBe(403);
     expect((await admin.json(`/api/users/${user.id}`, "PATCH", { roleIds: [roleId] })).status).toBe(

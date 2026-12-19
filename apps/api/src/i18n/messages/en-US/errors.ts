@@ -205,6 +205,7 @@ export default {
   agentModelCredentialReplace:
     "Re-enter the API key when changing the endpoint or gateway details.",
   agentModelProviderLocked: "You cannot change the provider of an existing service configuration.",
+  ollamaPullFailed: "Could not download the model. Check the model name and Ollama service.",
   agentModelDiscoveryFailed:
     "Could not retrieve models. Check the endpoint, API key and catalog access.",
   agentModelAlreadyAdded:

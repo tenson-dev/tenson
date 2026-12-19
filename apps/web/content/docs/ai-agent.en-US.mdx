@@ -25,7 +25,7 @@ The default protocol, `responses`, uses the Responses API. Set `AI_PROVIDER_API=
 
 ## Manage models and service configurations
 
-Under **AI Agent → Model Management**, select **Add model**. Choose the model type and source in the panel on the right. Choose **Saved configuration** or **New configuration**. A **Service configuration name** such as “Production” or “Testing” distinguishes sets of credentials for the same provider. Several models can share a configuration.
+Under **AI Agent → Model Management**, select **Add model**. Choose the model type and source in the panel on the right. For **API**, choose **Saved configuration** or **New configuration**. A **Service configuration name** such as “Production” or “Testing” distinguishes sets of credentials for the same provider. Several models can share a configuration.
 
 Select **Fetch models**, search by name or ID, then check the models to add and confirm. Fetching leaves the configuration and saved list unchanged. Confirming saves the selection together. Models already added for this configuration and type are marked **Already added**. You can also select or enter a single model ID. The display name is only a label.
 
@@ -36,9 +36,16 @@ For Alibaba Cloud Model Studio (Qwen), Volcengine Ark (Doubao), Zhipu AI (GLM), 
 - Testing sends a sample request to the provider and may incur charges. You can test before saving. A successful test covers only the selected capability.
 - Editing a service configuration affects every model that shares it. Saved keys are write-only. Removing or moving the last model using a configuration deletes that configuration and its credential.
 - Use HTTPS for connections with credentials. HTTP requires an explicit entry in the deployment allowlist.
-- For local Ollama, use an address reachable from the API process. Add the trusted internal host to `AI_MODEL_ALLOWED_HOSTS`. Inside a container, localhost refers to that container.
 
 Enabling or disabling a catalog entry leaves chat, memory and evaluations on their existing environment settings.
+
+### Use local Ollama
+
+Open **Ollama** next to **Add model** to check the service and installed models. Administrators with `agent:model:pull` can download a model by name, such as `qwen2.5:0.5b`. Progress is per layer. The list refreshes on completion. Closing the panel keeps the request running, while leaving Model Management disconnects it.
+
+To register an installed model, select **Add model**, choose a model type and **Ollama**, search for the model and save. No connection name, address or key is required. Downloading alone does not register a model.
+
+Set `OLLAMA_BASE_URL` to the service origin reachable from the API. It defaults to `http://127.0.0.1:11434`. In containers you can use `http://host.docker.internal:11434` without `/v1`. The Ollama host stores the files. Other internal providers still require `AI_MODEL_ALLOWED_HOSTS` approval.
 
 ## Assign access by responsibility
 

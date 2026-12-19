@@ -201,6 +201,7 @@ export default {
   agentModelCredentialReplace:
     "接続先 URL またはゲートウェイ情報を変更する場合は、API キーを再入力してください。",
   agentModelProviderLocked: "既存のサービス設定のプロバイダーは変更できません。",
+  ollamaPullFailed: "モデル名と Ollama サービスを確認してください。",
   agentModelDiscoveryFailed:
     "モデル一覧を取得できませんでした。接続先、API キー、カタログへのアクセス権を確認してください。",
   agentModelAlreadyAdded:

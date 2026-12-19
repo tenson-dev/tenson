@@ -2,6 +2,8 @@ import type { z } from "zod";
 
 import type { modelList } from "./schema";
 
+export const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434";
+
 type Provider = z.output<typeof modelList>["providers"][number];
 
 export function directorySource(provider: string): Provider["directorySource"] {
@@ -130,7 +132,7 @@ export const providers: Provider[] = [
     types: ["chat", "vision", "embedding", "rerank", "asr"],
     models: [],
   },
-  preset("ollama", "http://localhost:11434/v1", {
+  preset("ollama", DEFAULT_OLLAMA_BASE_URL + "/v1", {
     gemma4: ["chat", "vision"],
     "qwen3.8": ["chat", "vision"],
     embeddinggemma: ["embedding"],

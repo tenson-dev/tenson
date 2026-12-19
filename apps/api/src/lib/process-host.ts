@@ -90,6 +90,7 @@ export async function startApiProcess(
     appUrl: env.APP_URL,
     production: env.NODE_ENV === "production",
     meteringEnabled: env.METERING_ENABLED,
+    ollamaBaseUrl: env.OLLAMA_BASE_URL,
     modelAllowedHosts: env.AI_MODEL_ALLOWED_HOSTS,
     agent: env.AI_ENABLED
       ? {

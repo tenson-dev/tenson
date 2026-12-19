@@ -69,7 +69,7 @@ it.each([
   ["ark", "chat", "https://ark.cn-beijing.volces.com/api/v3/models"],
   ["zhipu", "chat", "https://open.bigmodel.cn/api/paas/v4/models"],
   ["moonshot", "chat", "https://api.moonshot.cn/v1/models"],
-  ["ollama", "embedding", "http://localhost:11434/v1/models"],
+  ["ollama", "embedding", "http://127.0.0.1:11434/v1/models"],
   ["llmgateway", "chat", "https://api.llmgateway.io/v1/models"],
   ["neon", "embedding", "https://br-snow-api.ai.c-2.us-east-2.aws.neon.tech/v1/models"],
 ] as const)(
@@ -79,7 +79,7 @@ it.each([
     const connection = vendor(provider);
     if (provider === "neon")
       connection.baseUrl = "https://br-snow-api.ai.c-2.us-east-2.aws.neon.tech";
-    const result = await discoverModels(connection, type, ["localhost"]);
+    const result = await discoverModels(connection, type, ["127.0.0.1:11434"]);
     expect(result.source).toBe(provider === "ollama" ? "server" : "account");
     expect(calls[0]!.method).toBe("GET");
     expect(calls[0]!.url).toBe(url);

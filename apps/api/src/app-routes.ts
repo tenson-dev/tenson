@@ -69,6 +69,7 @@ interface MountOptions {
   skills?: AgentConfig["skills"];
   phoenixUrl?: string;
   mcpAllowedHosts?: readonly string[];
+  ollamaBaseUrl?: string;
   modelAllowedHosts?: readonly string[];
 }
 
@@ -120,7 +121,8 @@ const aiRouteGroups = [
   { contracts: agentRouteContracts, bind: createAgentRoute },
   {
     contracts: agentModelRouteContracts,
-    bind: (runtime, options) => createAgentModelRoute(runtime, options.modelAllowedHosts),
+    bind: (runtime, options) =>
+      createAgentModelRoute(runtime, options.modelAllowedHosts, options.ollamaBaseUrl),
   },
   { contracts: skillRouteContracts, bind: createSkillRoute },
   {

@@ -7,6 +7,7 @@ const AGENT_PERMISSIONS = {
   AGENT_MODEL_CREATE: "agent:model:create",
   AGENT_MODEL_UPDATE: "agent:model:update",
   AGENT_MODEL_DELETE: "agent:model:delete",
+  AGENT_MODEL_PULL: "agent:model:pull",
   AGENT_MODEL_TEST: "agent:model:test",
   AGENT_SKILL_LIST: "agent:skill:list",
   AGENT_SKILL_CREATE: "agent:skill:create",
@@ -85,6 +86,14 @@ export const agentPermissionModule = definePermissionModule({
       routeKey: null,
       icon: null,
       sortOrder: 40,
+    },
+    {
+      code: AGENT_PERMISSIONS.AGENT_MODEL_PULL,
+      parentCode: AGENT_PERMISSIONS.AGENT_MODEL_LIST,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 50,
     },
     {
       code: AGENT_PERMISSIONS.AGENT_SKILL_LIST,

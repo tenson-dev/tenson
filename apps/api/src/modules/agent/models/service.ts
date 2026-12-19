@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type DatabaseTransaction, schema } from "@workspace/db";
-import { and, eq, inArray, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
 
 import { DomainError, extractPgConstraintName } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
@@ -67,10 +67,19 @@ async function releaseUnusedConnection(tx: DatabaseTransaction, id: string) {
 export function createAgentModelService(
   { db, fieldCryptoKeyRing }: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing">,
   allowedHosts: readonly string[],
+  ollamaBaseUrl: string,
 ) {
+  const localEndpoint = ollamaBaseUrl + "/v1";
+  // 仅内置 Ollama 可以访问部署指定的本机地址，不扩大自定义 API 连接的网络权限。
+  function hostsFor(connection: RemoteConnection) {
+    if (connection.provider !== "ollama") return allowedHosts;
+    if (connection.baseUrl !== localEndpoint || connection.apiKey)
+      throw DomainError.badRequest("errors.agentModelConnectionInvalid");
+    return [new URL(ollamaBaseUrl).host];
+  }
   async function validateEndpoint(connection: AgentModelConnectionBody) {
     try {
-      await assertModelConnection(connection, allowedHosts);
+      await assertModelConnection(connection, hostsFor(connection));
     } catch {
       throw DomainError.badRequest("errors.agentModelConnectionInvalid");
     }
@@ -116,13 +125,14 @@ export function createAgentModelService(
         validateTypes(target.provider);
         // Discovery is a snapshot. Serialize additions on the shared connection and
         // reject a stale selection before inserting any of its other models.
-        if ("items" in body) {
+        if ("items" in body || target.provider === "ollama") {
           const [existing] = await tx
             .select({ id: models.id })
             .from(models)
             .where(
               and(
                 eq(models.connectionId, connectionId),
+                id ? ne(models.id, id) : undefined,
                 eq(models.type, type),
                 inArray(
                   models.name,
@@ -179,6 +189,10 @@ export function createAgentModelService(
     useKey = true,
   ): RemoteConnection {
     const { provider, baseUrl, accountId, gatewayId } = connection;
+    // 内置来源跟随部署地址。切换服务时绝不把旧连接的凭证发送到新地址。
+    if (provider === "ollama" && "apiKeyEncrypted" in connection) {
+      return { provider, baseUrl: localEndpoint, accountId: "", gatewayId: "" };
+    }
     const apiKey = !useKey
       ? undefined
       : "apiKeyEncrypted" in connection
@@ -200,8 +214,12 @@ export function createAgentModelService(
       const byId = new Map(rows.map(({ connection }) => [connection.id, connection]));
       return {
         items: rows.map(({ model }) => model),
-        connections: Array.from(byId.values()),
-        providers,
+        connections: Array.from(byId.values(), (item) =>
+          item.provider === "ollama" ? { ...item, baseUrl: localEndpoint, hasApiKey: false } : item,
+        ),
+        providers: providers.map((item) =>
+          item.id === "ollama" ? { ...item, baseUrl: localEndpoint } : item,
+        ),
       };
     },
 
@@ -228,7 +246,8 @@ export function createAgentModelService(
         connectionId: "connectionId" in body ? body.connectionId : null,
       };
       try {
-        const result = await discoverModels(remote(connection, useKey), type, allowedHosts, signal);
+        const target = remote(connection, useKey);
+        const result = await discoverModels(target, type, hostsFor(target), signal);
         recordAuditDiff({ meta: { ...meta, ok: true, count: result.items.length } });
         return result;
       } catch {
@@ -249,6 +268,8 @@ export function createAgentModelService(
     },
 
     async updateConnection(id: string, body: AgentModelConnectionBody) {
+      if (body.provider === "ollama")
+        throw DomainError.badRequest("errors.agentModelProviderLocked");
       await validateEndpoint(body);
       const { apiKey, name, baseUrl, accountId, gatewayId } = body;
       const { before, after } = await db.transaction(async (tx) => {
@@ -297,7 +318,8 @@ export function createAgentModelService(
         connectionId: "connectionId" in body ? body.connectionId : null,
       };
       try {
-        await probeModel({ ...remote(connection), name, type }, allowedHosts, signal);
+        const target = remote(connection);
+        await probeModel({ ...target, name, type }, hostsFor(target), signal);
       } catch {
         // A provider may echo the authorization header in its response or exception.
         recordAuditDiff({ meta: { ...meta, ok: false } });

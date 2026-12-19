@@ -60,6 +60,7 @@ export default {
     [PERMISSIONS.AGENT_MODEL_CREATE]: "Add Model",
     [PERMISSIONS.AGENT_MODEL_UPDATE]: "Edit Models and Connections",
     [PERMISSIONS.AGENT_MODEL_DELETE]: "Delete Model",
+    [PERMISSIONS.AGENT_MODEL_PULL]: "Download Ollama Models",
     [PERMISSIONS.AGENT_MODEL_TEST]: "Test Model Connection",
     [PERMISSIONS.AGENT_SKILL_LIST]: "Agent Skills",
     [PERMISSIONS.AGENT_SKILL_CREATE]: "Add skill",

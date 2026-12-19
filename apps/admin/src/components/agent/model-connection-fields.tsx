@@ -9,7 +9,7 @@ import type { ModelCatalog, ModelConnection } from "./model-catalog";
 
 export function newConnection(provider: Pick<ModelCatalog["providers"][number], "id" | "baseUrl">) {
   return {
-    name: "",
+    name: provider.id === "ollama" ? "Ollama" : "",
     provider: provider.id,
     baseUrl: provider.baseUrl,
     apiKey: "",
@@ -101,7 +101,6 @@ export const ModelConnectionFields = withAdminFieldGroup<
           {(field) => (
             <field.Text
               label={t("connectionName")}
-              fieldClassName={provider === "ollama" && !saved ? "sm:col-span-2" : undefined}
               maxLength={128}
               required
               placeholder={t("connectionPlaceholder")}

@@ -100,10 +100,21 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
   ],
 };
 
+const installed = (...names: string[]) => ({
+  address: "http://localhost:11434",
+  version: "0.40.22",
+  models: names.map((name) => ({ name, size: 1024, modified_at: "2026-11-06T12:00:00Z" })),
+});
+
 let unbind: () => void;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   unbind = bindTestRegionalPreferences();
+  server.use(
+    api.get("/api/agents/models/ollama", ({ response }) =>
+      response(200).json(installed("llama3.2", "embeddinggemma", "private-model")),
+    ),
+  );
   server.use(api.get("/api/agents/models", ({ response }) => response(200).json(catalog)));
 });
 
@@ -145,6 +156,140 @@ async function settingsSheet(title: string) {
 }
 
 describe("Agent Models (/agent/models)", () => {
+  it("opens Ollama outside the model type filters and requires download Permission", async () => {
+    const user = renderConsole();
+    await screen.findByText("Support");
+    expect(screen.queryByRole("tab", { name: "Ollama" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Ollama" }));
+    const sheet = await settingsSheet("Ollama");
+    expect(await sheet.findByText("private-model")).toBeDefined();
+    expect(sheet.queryByRole("button", { name: labels.ollama.download })).toBeNull();
+  });
+
+  it("streams split download events and refreshes installed models after success", async () => {
+    let pulled = false;
+    const finish = Promise.withResolvers<void>();
+    server.use(
+      api.get("/api/agents/models/ollama", ({ response }) =>
+        response(200).json(pulled ? installed("qwen3:4b") : installed()),
+      ),
+      api.untyped.post(location.origin + "/api/agents/models/ollama/pull", async ({ request }) => {
+        const body = await request.json();
+        if (JSON.stringify(body) !== JSON.stringify({ model: "qwen3:4b" }))
+          return new Response(null, { status: 400 });
+        return new Response(
+          new ReadableStream({
+            async start(controller) {
+              const encoder = new TextEncoder();
+              controller.enqueue(encoder.encode('{"status":"pulling","to'));
+              controller.enqueue(encoder.encode('tal":100,"completed":34}\n'));
+              await finish.promise;
+              pulled = true;
+              controller.enqueue(encoder.encode('{"status":"verifying"}\n{"status":"success"}\n'));
+              controller.close();
+            },
+          }),
+          { headers: { "content-type": "application/x-ndjson" } },
+        );
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_PULL]);
+    await user.click(screen.getByRole("button", { name: "Ollama" }));
+    const sheet = await settingsSheet("Ollama");
+    await sheet.findByText(labels.ollama.none);
+    await user.type(sheet.getByLabelText(labels.ollama.name, { exact: false }), "qwen3:4b");
+    await user.click(sheet.getByRole("button", { name: labels.ollama.download }));
+    expect(await sheet.findByText(/34%/)).toBeDefined();
+    finish.resolve();
+    expect(await sheet.findByText("qwen3:4b")).toBeDefined();
+  });
+
+  it("does not report success or refresh when Ollama closes an unfinished pull", async () => {
+    server.use(
+      api.untyped.post(
+        location.origin + "/api/agents/models/ollama/pull",
+        () =>
+          new Response('{"status":"pulling","total":10,"completed":5}\n', {
+            headers: { "content-type": "application/x-ndjson" },
+          }),
+      ),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_PULL]);
+    await user.click(screen.getByRole("button", { name: "Ollama" }));
+    const sheet = await settingsSheet("Ollama");
+    await sheet.findByText("private-model");
+    await user.type(sheet.getByLabelText(labels.ollama.name, { exact: false }), "qwen3:4b");
+    await user.click(sheet.getByRole("button", { name: labels.ollama.download }));
+    expect((await sheet.findByRole("alert")).textContent).toBe(labels.ollama.failed);
+    expect(calls.filter((r) => r.url.endsWith("/models/ollama"))).toHaveLength(1);
+    expect(sheet.getByDisplayValue("qwen3:4b")).toBeDefined();
+  });
+
+  it("refreshes the local list and reuses the existing Ollama connection when saving", async () => {
+    const localConnection = {
+      ...catalog.connections[0]!,
+      id: "local",
+      provider: "ollama",
+      name: "Ollama",
+      baseUrl: "http://localhost:11434/v1",
+      hasApiKey: false,
+    };
+    const names = ["llama3.2"];
+    let created: unknown;
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({
+          ...catalog,
+          connections: [...catalog.connections, localConnection],
+          items: [
+            ...catalog.items,
+            {
+              ...catalog.items[0]!,
+              connectionId: "local",
+              id: "local-chat",
+              name: "llama3.2",
+              displayName: "",
+            },
+          ],
+        }),
+      ),
+      api.get("/api/agents/models/ollama", ({ response }) =>
+        response(200).json(installed(...names)),
+      ),
+      api.post("/api/agents/models", async ({ request, response }) => {
+        created = await request.json();
+        return response(201).json({
+          ...catalog.items[0]!,
+          id: "new",
+          connectionId: "local",
+          name: "qwen3:4b",
+          displayName: "",
+        });
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    await user.click(sheet.getByRole("radio", { name: "Ollama" }));
+    await sheet.findByText(labels.directoryEmpty);
+    names.push("qwen3:4b");
+    await user.click(sheet.getByRole("button", { name: labels.refreshDirectory }));
+    await waitFor(() => expect(sheet.queryByText(labels.directoryEmpty)).toBeNull());
+    await user.click(sheet.getByLabelText(labels.ollama.name, { exact: false }));
+    await user.click(await screen.findByRole("option", { name: "qwen3:4b" }));
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(created).toEqual({
+        connectionId: "local",
+        name: "qwen3:4b",
+        displayName: "",
+        enabled: true,
+        type: "chat",
+      }),
+    );
+  });
+
   it("discovers through the saved connection, skips existing IDs and preserves selections across search", async () => {
     const discovered: unknown[] = [];
     const saved: unknown[] = [];
@@ -311,9 +456,9 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(sheet.getByRole("radio", { name: "Ollama" }));
     finish.resolve();
     await waitFor(() =>
-      expect(sheet.getByRole<HTMLButtonElement>("button", { name: labels.discover }).disabled).toBe(
-        false,
-      ),
+      expect(
+        sheet.getByRole<HTMLButtonElement>("button", { name: labels.refreshDirectory }).disabled,
+      ).toBe(false),
     );
     expect(sheet.queryByText("stale-model")).toBeNull();
     expect(sheet.queryByRole("alert")).toBeNull();
@@ -328,14 +473,15 @@ describe("Agent Models (/agent/models)", () => {
     expect(sheet.getByRole("radio", { name: labels.embedding, checked: true })).toBeDefined();
     await user.click(sheet.getByRole("radio", { name: "Ollama" }));
     expect(sheet.getByRole("radio", { name: labels.embedding, checked: true })).toBeDefined();
-    await user.click(sheet.getByLabelText(labels.name, { exact: false }));
+    await user.click(await sheet.findByLabelText(labels.ollama.name, { exact: false }));
     expect(screen.queryByRole("option", { name: "llama3.2" })).toBeNull();
     await user.click(await screen.findByRole("option", { name: "embeddinggemma" }));
-    fireEvent.input(sheet.getByLabelText(labels.apiKey), { target: { value: "local-key" } });
     await user.click(sheet.getByRole("radio", { name: labels.chat }));
     expect(sheet.getByRole("radio", { name: "Ollama", checked: true })).toBeDefined();
-    expect(sheet.getByLabelText<HTMLInputElement>(labels.apiKey).value).toBe("local-key");
-    expect(sheet.getByLabelText<HTMLInputElement>(labels.name, { exact: false }).value).toBe("");
+    expect(sheet.queryByLabelText(labels.apiKey)).toBeNull();
+    expect(sheet.getByLabelText<HTMLInputElement>(labels.ollama.name, { exact: false }).value).toBe(
+      "",
+    );
   });
 
   it("shows icons and localized names for the five Chinese providers and fills the selected endpoint", async () => {
@@ -660,7 +806,7 @@ describe("Agent Models (/agent/models)", () => {
     expect(await screen.findByRole("switch", { name: /Enable Support assistant/ })).toBeDefined();
   });
 
-  it("pre-fills the provider endpoint, accepts catalog and custom model IDs, and clears keys on provider change", async () => {
+  it("offers only installed Ollama models and discards API connection fields on source change", async () => {
     let created: unknown;
     server.use(
       api.get("/api/agents/models", ({ response }) =>
@@ -695,15 +841,16 @@ describe("Agent Models (/agent/models)", () => {
     expect(sheet.getByLabelText<HTMLInputElement>(labels.apiKey).value).toBe("");
     fireEvent.input(sheet.getByLabelText(labels.apiKey), { target: { value: "custom-key" } });
     await user.click(sheet.getByRole("radio", { name: "Ollama" }));
-    expect(sheet.getByDisplayValue("http://localhost:11434/v1")).toBeDefined();
-    expect(sheet.getByLabelText<HTMLInputElement>(labels.apiKey).value).toBe("");
-    const modelId = sheet.getByLabelText<HTMLInputElement>(labels.name, { exact: false });
+    expect(sheet.queryByDisplayValue("http://localhost:11434/v1")).toBeNull();
+    expect(sheet.queryByLabelText(labels.apiKey)).toBeNull();
+    expect(sheet.queryByLabelText(labels.connectionName, { exact: false })).toBeNull();
+    const modelId = await sheet.findByLabelText<HTMLInputElement>(labels.ollama.name, {
+      exact: false,
+    });
     await user.click(modelId);
     expect(screen.queryByRole("option", { name: "embeddinggemma" })).toBeNull();
-    await user.click(await screen.findByRole("option", { name: "llama3.2" }));
-    expect(modelId.value).toBe("llama3.2");
-    await user.clear(modelId);
-    await user.type(modelId, "private-model");
+    await user.type(modelId, "private");
+    await user.click(await screen.findByRole("option", { name: "private-model" }));
     await user.click(sheet.getByRole("button", { name: common.save }));
     await waitFor(() =>
       expect(created).toEqual({
@@ -712,7 +859,7 @@ describe("Agent Models (/agent/models)", () => {
         type: "chat",
         enabled: true,
         connection: {
-          name: "Lab",
+          name: "Ollama",
           provider: "ollama",
           baseUrl: "http://localhost:11434/v1",
           accountId: "",
@@ -732,12 +879,8 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(screen.getByRole("button", { name: labels.create }));
     const sheet = await settingsSheet(labels.create);
     await user.click(sheet.getByRole("radio", { name: "Ollama" }));
-    fireEvent.input(sheet.getByLabelText(labels.connectionName, { exact: false }), {
-      target: { value: "Lab" },
-    });
-    fireEvent.input(sheet.getByLabelText(labels.name, { exact: false }), {
-      target: { value: "llama3.2" },
-    });
+    await user.click(await sheet.findByLabelText(labels.ollama.name, { exact: false }));
+    await user.click(await screen.findByRole("option", { name: "llama3.2" }));
     await user.click(sheet.getByRole("button", { name: labels.testModel }));
     expect(await sheet.findByText(labels.testPassed)).toBeDefined();
     await user.click(sheet.getByRole("radio", { name: labels.apiSource }));

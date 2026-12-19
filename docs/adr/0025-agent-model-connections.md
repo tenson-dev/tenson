@@ -14,6 +14,12 @@ Administrators with the create **Permission** can request a directory for the se
 
 Saving a selection inserts all the **Agent Models** on one **Model Connection** in a single transaction. During batch creation, lock the existing connection before checking for a conflicting model ID of the same type. This prevents concurrent selections from silently duplicating entries or leaving a partial batch.
 
+## Built-in Ollama
+
+The Ollama action next to Add Model opens a service panel. Ollama is a source, independent of the model type. The panel and model picker use the same deployment origin (`OLLAMA_BASE_URL`). Only this fixed origin is trusted for native Ollama requests and its credential-free OpenAI-compatible endpoint. This does not grant access to private targets for user-defined connections. A change of origin changes the server used by the built-in source without forwarding stored credentials.
+
+Listing installed models requires `agent:model:list`. Pulling model files requires `agent:model:pull` because it consumes disk and bandwidth. Downloading does not create an Agent Model. Adding one still requires the create Permission.
+
 ## Consequences
 
 Editing a connection affects all its models. Removing the last reference deletes the connection in the same transaction. Tests can run before saving. They verify only the requested capability. The catalog does not change the adapter used for conversations, memory or evaluations. Existing deployment settings continue to select those models.

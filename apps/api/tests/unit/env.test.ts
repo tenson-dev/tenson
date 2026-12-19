@@ -16,6 +16,23 @@ const BASE_API_ENV = {
 };
 
 describe("Profile-scoped startup environment validation", () => {
+  it("uses one HTTP origin for Ollama without credentials or a provider API suffix", () => {
+    expect(parseApiEnv(BASE_API_ENV).OLLAMA_BASE_URL).toBe("http://127.0.0.1:11434");
+    expect(
+      parseApiEnv({ ...BASE_API_ENV, OLLAMA_BASE_URL: "http://host.docker.internal:11434/" })
+        .OLLAMA_BASE_URL,
+    ).toBe("http://host.docker.internal:11434");
+    for (const address of [
+      "http://user:pass@localhost:11434",
+      "http://localhost:11434/v1",
+      "http://localhost:11434?key=demo",
+    ]) {
+      expect(() => parseApiEnv({ ...BASE_API_ENV, OLLAMA_BASE_URL: address })).toThrow(
+        /OLLAMA_BASE_URL/,
+      );
+    }
+  });
+
   it("keeps trusted model gateways separate from MCP and from non-API processes", () => {
     const env = { ...BASE_API_ENV, AI_MODEL_ALLOWED_HOSTS: "models.internal, 127.0.0.1:11434" };
     expect(parseApiEnv(env)).toMatchObject({
