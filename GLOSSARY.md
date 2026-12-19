@@ -126,11 +126,11 @@ A **File** uploaded through file management for reuse across records. Once relea
 _Avoid_: Unlinked file, public file
 
 **Business Attachment**:
-A **File** uploaded directly from a business form. Its retention depends on the temporary upload period and its **Attachment References**.
+A **File** uploaded directly from a business form. Its retention depends on the temporary upload period and its business **Attachment References**. A chat message can reference it only while a business record still does.
 _Avoid_: Linked file, selected file
 
 **Attachment Field**:
-A named part of a business record that defines the number, formats and sizes of **Files** it accepts and whether it allows **Standalone Files**.
+A named part of a record that defines which **Files** it accepts, including their count, format, size and source. A chat message has its own ordered field.
 _Avoid_: Upload control, file picker
 
 **Attachment Reference**:

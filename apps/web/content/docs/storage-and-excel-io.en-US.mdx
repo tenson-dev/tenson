@@ -36,6 +36,8 @@ File Management accepts Word (DOC, DOCX), Excel (XLS, XLSX) and PowerPoint (PPT,
 
 **Link status** is either **Linked** or **Unlinked**. Any reference counts, including one the current User cannot read. Deleted and expired files leave the list, search results and totals immediately. Their details return 404 even while storage cleanup is still running.
 
+A [chat](/en-US/docs/agent-chat) reference prevents deletion of a Standalone File. File management keeps thread details private. Removing the last business reference to a Business Attachment also removes its dependent chat references. Direct chat uploads are accessible only through chat. Images, PDFs, audio and video need an additional check before sending.
+
 Two files marked **Unlinked** can have different lifetimes. Under [ADR-0016](/en-US/docs/architecture#adr-0016), check the [file source](/en-US/docs/api-and-conventions#files-and-attachments), references and expiry together. A `ready` status confirms that all required checks passed without specifying how long the file will be kept.
 
 | Event                           | Standalone upload (`standalone`)                               | Local upload (`general_attachment`)                                          |
