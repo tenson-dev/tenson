@@ -224,7 +224,7 @@ if (process.env.AI_ENABLED !== "true") {
         cursor.has("offset") || (await stream.request().headerValue("last-event-id")) !== null,
       ).toBe(true);
       expect(await snapshot.json()).toMatchObject({ activeRun: { runId: cursor.get("runId") } });
-      await expect(panel.getByText(prompt)).toBeVisible();
+      await expect(panel.getByRole("region").getByText(prompt, { exact: true })).toBeVisible();
       const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
       const { rows } = await readExportWorkbook(file);
       expect(rows.map(([name, dept]) => [name, dept])).toEqual([[ns.userAName, ns.deptAName]]);
