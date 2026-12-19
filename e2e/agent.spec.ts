@@ -75,6 +75,8 @@ if (process.env.AI_ENABLED !== "true") {
       } else {
         const create = sheet.getByText("新建配置", { exact: true });
         if (await create.isVisible()) await create.click();
+        await sheet.getByRole("combobox", { name: "服务商" }).fill("Vercel");
+        await page.getByRole("option", { name: "Vercel AI Gateway" }).click();
         await sheet.getByLabel("服务配置名称").fill(prefix);
         await sheet.getByLabel("API 密钥").fill(key);
       }
