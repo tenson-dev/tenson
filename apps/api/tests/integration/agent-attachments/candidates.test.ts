@@ -822,3 +822,98 @@ it("filters standalone and record access by Department and denies list-only acce
   expect((await session.request(`${base}/candidates/${root}/preview-url`)).status).toBe(403);
   expect((await session.json(chat, "POST", submission(threadId, [root]))).status).toBe(403);
 });
+
+it("drops only the withdrawn business excerpt between two tool calls in the same follow-up", async ({
+  chat: { admin, adapter, participant },
+}) => {
+  const grants = [...read, PERMISSIONS.SYSTEM_FILE_LIST];
+  const permissions = [...grants, PERMISSIONS.EXAMPLE_ATTACHMENT_READ];
+  const { session, roleId } = await participant("record_analyst", permissions, "ALL");
+  const prefix = "Neutral line\n".repeat(1500);
+  const business = await upload(admin, prefix + "CONFIDENTIAL-SHIPMENT", "terms-private.txt");
+  const quotes = "item,price\n" + "Neutral,100\n".repeat(1499) + "PUBLIC-QUOTE,140";
+  const independent = await upload(admin, quotes, "prices.csv", {
+    mimeType: "text/csv",
+    bizType: "standalone",
+  });
+  expect(
+    (
+      await admin.json(records, "POST", {
+        recordNo: "TWO-SOURCES",
+        body: [business],
+        supplements: [independent],
+      })
+    ).status,
+  ).toBe(201);
+
+  const threadId = randomUUID();
+  const base = agentAttachmentPath(threadId);
+  expect(await (await session.request(`${base}/candidates?fileType=.csv`)).json()).toMatchObject({
+    total: 1,
+    items: [{ id: independent, canSend: true, processingMode: "table" }],
+  });
+  const selection = await session.json(`${base}/candidates/check`, "POST", {
+    attachmentIds: [business, independent],
+  });
+  expect(await selection.json()).toMatchObject([
+    { fileId: business, canSend: true, processingMode: "text" },
+    { fileId: independent, canSend: true, processingMode: "table" },
+  ]);
+  adapter.setResponses([{ text: "Materials noted." }]);
+  await send(session, submission(threadId, [business, independent]));
+  const changeGrants = async (permissionCodes: typeof permissions) => {
+    expect((await admin.json(`/api/roles/${roleId}`, "PATCH", { permissionCodes })).status).toBe(
+      200,
+    );
+  };
+  const delivered: string[] = [];
+  const lookup = (fileId: number) => ({
+    toolCalls: [{ name: "readAttachment", input: { fileId, position: 1501 } }],
+  });
+  adapter.setResponses([
+    ({ request }) => {
+      delivered.push(JSON.stringify(request.messages));
+      return lookup(business);
+    },
+    async ({ request }) => {
+      delivered.push(JSON.stringify(request.messages));
+      // The next model input must forget the previous tool's payload even though
+      // the user retains the chat, download and standalone file permissions.
+      await changeGrants(grants);
+      return lookup(independent);
+    },
+    ({ request }) => {
+      delivered.push(JSON.stringify(request.messages));
+      return { text: "One source remains." };
+    },
+  ]);
+  async function ask(content: string) {
+    const response = await session.json(chat, "POST", {
+      ...agentTurn(threadId, randomUUID()),
+      messages: [{ id: randomUUID(), role: "user", content }],
+    });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("RUN_FINISHED");
+  }
+  await ask("Compare both last lines");
+  expect(delivered[0]).not.toMatch(/CONFIDENTIAL-SHIPMENT|PUBLIC-QUOTE/);
+  expect(delivered[1]).toContain("CONFIDENTIAL-SHIPMENT");
+  expect(delivered[2]).toContain("PUBLIC-QUOTE");
+  expect(delivered[2]).not.toMatch(/CONFIDENTIAL-SHIPMENT|terms-private/);
+  const history = () => session.request(`${chat}?threadId=${threadId}`).then((res) => res.text());
+  const restricted = await history();
+  expect(restricted).toContain("unavailable");
+  expect(restricted).toContain("prices.csv");
+  expect(restricted).not.toMatch(/CONFIDENTIAL-SHIPMENT|PUBLIC-QUOTE|terms-private/);
+  await changeGrants(permissions);
+  expect(await history()).toContain("terms-private.txt");
+  adapter.setResponses([
+    ({ request }) => {
+      delivered.push(JSON.stringify(request.messages));
+      return { text: "Both sources remain." };
+    },
+  ]);
+  await ask("Which files are available?");
+  expect(delivered[3]).toContain("terms-private.txt");
+  expect(delivered[3]).not.toMatch(/CONFIDENTIAL-SHIPMENT|PUBLIC-QUOTE/);
+});
