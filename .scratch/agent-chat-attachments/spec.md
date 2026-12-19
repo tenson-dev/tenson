@@ -1,6 +1,6 @@
 # Copilot 与 Agent Workspace 的附件上传和多模态水合
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
@@ -349,3 +349,11 @@ API 在一次 Agent Run 的同一数据库快照中解析 Model Assignment、Age
 - 当前线程锁的生产者截止与租约分别为 300 秒和 330 秒。Redis 活跃索引过期后仍会查询数据库中的 running 记录，因此清除索引不能代替终态写入。SDK 会在审批恢复的工具阶段后先检查 onShouldContinue，再决定是否进入下一次 beforeModel。
 
 遵循 ADR-0001、0002、0004、0005、0008 至 0010、0012、0015 至 0017、0018（上传校验与扫描）、0020、0022（Bearer 凭据）、0023 至 0025。ADR-0026 的四用途约束按第 5 节提出扩展，需随实现更新。原 PDF 是设计输入。本文中的附件处理阈值、转写用途和协议支持范围是适配决策，不能视作已部署能力。
+
+## Comments
+
+2026-12-19 · [PR #20](https://github.com/huanancaoo/tanstack-admin/pull/20) 集成工单 01 至 08。各单在 `issues/` 下记录实现与验收结果。
+
+- 以 PostgreSQL、Redis 和 RustFS 验证文件直传、源权限变化、混合发送、幂等重放、工具查证和清理。带历史数据的 0043 数据库连续执行两次迁移至 0050，原文件、业务引用、消息与原四项模型用途保持不变。
+- 在副驾驶和 Agent Workspace 核对混合队列、预览、下载、键盘操作、跨入口追问与权限变化。撤销三张图片中一张的业务来源，续签仅保留另外两张，刷新后失效项也不展示文件名。PDF 处理方式变化时保留问题和队列，提示 User 重新确认。
+- 使用生产镜像、独立 Worker 与本地受控 HTTP 服务发送 CSV、TXT、PNG、PDF 和 61 秒 MP4。首次请求产生两段转写，重放和追问未增加转写调用。下载的五份原件与上传内容一致，删除线程后无法再次签发。未调用外部付费模型。
