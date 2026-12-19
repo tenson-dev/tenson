@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main, develop]
+    types: [opened, reopened, synchronize, ready_for_review]
   schedule:
     - cron: "0 2 * * 1"
   workflow_dispatch:
@@ -17,6 +19,7 @@ concurrency:
 
 jobs:
   dependency-audit:
+    if: github.event.pull_request.draft != true
     name: Dependency Vulnerability Audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -37,6 +40,7 @@ jobs:
         run: pnpm audit --audit-level=high
 
   secret-scan:
+    if: github.event.pull_request.draft != true
     name: Secret Scan (Gitleaks)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -72,7 +76,7 @@ jobs:
   # GitHub Code Scanning accepts SARIF uploads from pull_request runs with read-only permissions.
   codeql-pr:
     name: CodeQL SAST (Pull Request)
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

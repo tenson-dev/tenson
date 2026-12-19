@@ -228,7 +228,9 @@ helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yam
 
 `develop` への直接プッシュでは `quality-gates` のみが実行されます。このジョブは `pnpm architecture:check` を実行し、コード生成の E2E テストを省略します。
 
-`.github/workflows/ci.yml` はプルリクエストと `main` へのプッシュ時に、4 つのジョブを並列で開始します。ビルドとテストには Node.js 24 を使用します。
+CI と Security の対象は、マージ先が `main` または `develop` のプルリクエストに限られます。ドラフトの間はすべてのジョブをスキップし、レビュー可能にすると実行します。機能ブランチ間のプルリクエストでは、どちらのワークフローも起動しません。
+
+対象のプルリクエストを作成、再開、レビュー可能にしたときや新しいコミットをプッシュしたときに、`.github/workflows/ci.yml` は 4 つのジョブを並列で開始します。`main` へのプッシュ時も同じジョブを実行します。ビルドとテストには Node.js 24 を使用します。
 
 - `quality-gates` はブランチ名、書式、型情報を使った Lint、OpenAPI の差分、型、翻訳を確認します。続いて `pnpm test:scaffold-e2e` を単独で実行し、生成後のモジュールを検証します。
 - `unit-and-integration-tests` は `pnpm build` の後、`pnpm test:build --concurrency=1` で Admin と Web の成果物を検証します。次に `pnpm test --concurrency=1` で各ワークスペース、リポジトリ、ツールのテストを順番に実行します。Testcontainers を使った結合テスト、正常終了とマイグレーション CLI の検証も含みます。

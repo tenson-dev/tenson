@@ -228,7 +228,9 @@ Wait for the migration Job to succeed before running the upgrade command. For ro
 
 Direct pushes to `develop` run only `quality-gates`. This job runs `pnpm architecture:check` and skips the scaffold end-to-end test.
 
-`.github/workflows/ci.yml` starts four jobs in parallel for pull requests and pushes to `main`. Builds and tests use Node.js 24.
+CI and Security check only pull requests targeting `main` or `develop`. Drafts skip all jobs until marked ready for review. Pull requests between feature branches trigger neither workflow.
+
+`.github/workflows/ci.yml` starts four jobs in parallel when an eligible pull request is opened, reopened, marked ready for review, or updated with new commits. Pushes to `main` run the same jobs. Builds and tests use Node.js 24.
 
 - `quality-gates` checks the branch name, formatting, type-aware lint, OpenAPI drift, types and translation catalogs. It then runs `pnpm test:scaffold-e2e` in isolation to verify the generated modules.
 - `unit-and-integration-tests` runs `pnpm build`, then `pnpm test:build --concurrency=1` against the Admin and Web artifacts. It runs workspace, repository and tooling tests with `pnpm test --concurrency=1`, including Testcontainers, graceful shutdown and migration CLI checks.
