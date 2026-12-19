@@ -6,7 +6,6 @@ import {
 } from "@workspace/agent/server";
 import { type DatabaseTransaction, schema } from "@workspace/db";
 import {
-  agentDocumentKind,
   type AuthzSnapshot,
   FILE_BIZ_TYPES,
   FILE_STATUSES,
@@ -17,6 +16,7 @@ import {
 } from "@workspace/shared";
 import { and, eq, inArray, not, or, sql } from "drizzle-orm";
 
+import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { activeApiKeyPermissions } from "../../api-keys/service";
 import { readableChatFiles } from "../../attachments/chat";
@@ -29,7 +29,9 @@ import {
 import { lockAttachmentFiles, writeAttachmentReferences } from "../../attachments/service";
 import { hasActiveUserSession } from "../../sessions/store";
 import { agentDraftFilter } from "../../storage/agent-draft";
-import { fileRestriction } from "./candidates";
+import { retireUnusedDerivatives } from "../../storage/derivatives";
+import { fileProbes } from "../../storage/probes";
+import { candidateStatus, attachmentKind } from "./candidates";
 
 const {
   sysAttachments: links,
@@ -51,7 +53,20 @@ export async function currentAttachmentActor(
   runtime: Pick<ApiRuntime, "authzService">,
   identity: AttachmentIdentity,
 ) {
+  const actor = await attachmentPrincipal(tx, runtime, identity);
+  if (!actor) return;
   const { userId, sessionId, apiKeyId } = identity;
+  if (apiKeyId || (sessionId && (await hasActiveUserSession(tx, userId, sessionId)))) return actor;
+}
+
+// A locally scheduled draft inspection can run after the uploading Session
+// ended. It still requires the uploader's current permissions and Data Scope.
+export async function attachmentPrincipal(
+  tx: DatabaseTransaction,
+  runtime: Pick<ApiRuntime, "authzService">,
+  identity: AttachmentIdentity,
+) {
+  const { userId, apiKeyId } = identity;
   const snapshot = await runtime.authzService.getLockedSnapshot(tx, userId);
   if (!snapshot) return;
   let actor = snapshot;
@@ -63,7 +78,7 @@ export async function currentAttachmentActor(
       isSuperAdmin: false,
       permissions: snapshot.permissions.filter((code) => permissions.includes(code)),
     };
-  } else if (!sessionId || !(await hasActiveUserSession(tx, userId, sessionId))) return;
+  }
   if (hasPermissions(actor.permissions, actor.isSuperAdmin, AGENT_ATTACHMENT_READ_PERMISSIONS))
     return actor;
 }
@@ -74,7 +89,7 @@ export function metadata(file: schema.FileRow): MessageAttachment {
     filename: file.originalName,
     mimeType: file.mimeType,
     sizeBytes: file.sizeBytes,
-    kind: agentDocumentKind(file.mimeType),
+    kind: attachmentKind(file.mimeType),
   };
 }
 
@@ -88,7 +103,12 @@ export function rejectInvalid(errors: InvalidAttachment[]) {
   if (!errors.length) return;
   const status = errors.some((item) => item.code === "UNAVAILABLE")
     ? 403
-    : errors.some((item) => item.code === "SCAN_PENDING")
+    : errors.some(
+          (item) =>
+            item.code === "SCAN_PENDING" ||
+            item.code === "PROBE_PENDING" ||
+            item.code === "PROBE_FAILED",
+        )
       ? 409
       : 400;
   throw new ChatRejected(status, { invalidAttachments: errors });
@@ -126,6 +146,10 @@ export async function submissionFiles(
         ),
       ),
     );
+  const probes = await fileProbes(
+    tx,
+    candidates.map((file) => file.id),
+  );
   const byId = new Map(candidates.map((file) => [file.id, file]));
   const invalid: InvalidAttachment[] = [];
   for (const fileId of attachmentIds) {
@@ -138,7 +162,12 @@ export async function submissionFiles(
     } else if (file.status === FILE_STATUSES.PENDING_SCAN) {
       invalid.push({ fileId, code: "SCAN_PENDING" });
     } else {
-      const code = fileRestriction(file, runtime.fileStorage.maxUploadSizeBytes);
+      const code = candidateStatus(
+        file,
+        runtime.fileStorage.maxUploadSizeBytes,
+        input.inputs ?? {},
+        probes.get(fileId),
+      ).reasonCode;
       if (code) invalid.push({ fileId, code });
     }
   }
@@ -186,6 +215,7 @@ export async function releaseMessageFiles(
   const ids = bound.map((row) => row.id);
   await lockAttachmentFiles(tx, ids);
   await tx.delete(links).where(selected);
+  await retireUnusedDerivatives(tx, ids);
   await tx
     .update(files)
     .set({ expiresAt: new Date() })
@@ -239,4 +269,26 @@ export async function visibleMessageFiles(
     allowed.set(requested.messageId, entries);
   }
   return allowed;
+}
+
+// A writer locks the originals before changing references or retention. Wait for that
+// transaction, read the committed sources in a fresh statement and sign under the same lock.
+export async function withSigningAccess<T>(
+  runtime: ApiRuntime,
+  identity: AttachmentIdentity,
+  ids: number[],
+  issue: (tx: DatabaseTransaction, actor: AuthzSnapshot) => Promise<T>,
+) {
+  return runtime.db.transaction(async (tx) => {
+    const actor = await currentAttachmentActor(tx, runtime, identity);
+    if (!actor) throw DomainError.forbidden("errors.attachmentUnavailable");
+    const files = schema.sysFiles;
+    await tx
+      .select({ id: files.id })
+      .from(files)
+      .where(inArray(files.id, ids))
+      .orderBy(files.id)
+      .for("share");
+    return issue(tx, actor);
+  });
 }

@@ -44,7 +44,9 @@ export type AgentThread = ApiComponents["schemas"]["AgentThread"];
 
 export const COPILOT_AGENT_ID = "copilot" as const;
 
-const ConversationThreadContext = createContext("");
+const ConversationThreadContext = createContext<{ threadId: string; pendingId?: string }>({
+  threadId: "",
+});
 const CopilotStreamingContext = createContext(false);
 const ConversationLayoutContext = createContext<"drawer" | "workspace">("drawer");
 const preview = userListNavigation.inputSchema.partial();
@@ -115,7 +117,7 @@ function bindChat(router: RegisteredRouter) {
       message: function Message({ message, Parts }) {
         const t = useTranslations("shell.copilot");
         const layout = useContext(ConversationLayoutContext);
-        const threadId = useContext(ConversationThreadContext);
+        const { threadId, pendingId } = useContext(ConversationThreadContext);
         const user = message.role === "user";
         if (!user) {
           const toolResults = new Map(
@@ -172,7 +174,8 @@ function bindChat(router: RegisteredRouter) {
               ) : undefined
             }
           >
-            {user && message.metadata?.attachments != null && (
+            {/* The SDK inserts an optimistic message before the server binds its files. */}
+            {user && message.id !== pendingId && message.metadata?.attachments != null && (
               <MessageAttachments
                 threadId={threadId}
                 messageId={message.id}
@@ -271,7 +274,7 @@ function AgentConversationSession({
   className,
 }: ConversationProps & { recover: () => void }) {
   const { chat, streaming, busy, submitAttachments } = useAgentConversation({ threadId });
-  const pending = useRef<{ key: string; id: string } | null>(null);
+  const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
   useLayoutEffect(() => {
     onBusyChange(busy);
   }, [busy, onBusyChange]);
@@ -309,7 +312,7 @@ function AgentConversationSession({
         <ConversationLayoutContext value={layout}>
           <CopilotStreamingContext value={streaming}>
             <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
-              <ConversationThreadContext value={threadId}>
+              <ConversationThreadContext value={{ threadId, pendingId: pending?.id }}>
                 <DocumentSources
                   value={
                     new Map(
@@ -347,8 +350,8 @@ function AgentConversationSession({
         onSendAttachments={async (content, files) => {
           const attachmentIds = files.map(({ fileId }) => fileId);
           const key = JSON.stringify([content, attachmentIds]);
-          const id = pending.current?.key === key ? pending.current.id : crypto.randomUUID();
-          pending.current = { key, id };
+          const id = pending?.key === key ? pending.id : crypto.randomUUID();
+          setPending({ key, id });
           const receipt = await submitAttachments(threadId, id, () =>
             chat.sendMessage(
               { id, content, metadata: { attachments: files } },
@@ -356,7 +359,7 @@ function AgentConversationSession({
             ),
           );
           if (receipt.accepted) {
-            pending.current = null;
+            setPending(null);
             if (receipt.reconstruct) recover();
           } else {
             // A pre-commit refusal must remove only the SDK's optimistic message.

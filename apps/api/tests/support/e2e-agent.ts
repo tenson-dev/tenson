@@ -22,7 +22,40 @@ export function createE2EAgent() {
     adapter.appendResponses([respond]);
     const messages = request.messages;
     const start = messages.findLastIndex((m) => m.role === "user");
-    const prompt = z.string().parse(messages[start]?.content);
+    const content = messages[start]?.content;
+    const prompt = Array.isArray(content)
+      ? content.flatMap((part) => (part.type === "text" ? [part.content] : [])).join("\n")
+      : z.string().parse(content);
+    if (prompt.startsWith("核对图片与报价")) {
+      const parts = z
+        .array(
+          z.discriminatedUnion("type", [
+            z.object({ type: z.literal("text"), content: z.string() }),
+            z.object({
+              type: z.literal("image"),
+              source: z.object({
+                type: z.literal("data"),
+                mimeType: z.literal("image/webp"),
+                value: z.string().startsWith("UklGR"),
+              }),
+            }),
+          ]),
+        )
+        .parse(content);
+      if (
+        parts.map((part) => part.type).join(",") !== "text,image,text,image,text,image" ||
+        !/核对图片与报价[\s\S]*COLLEAGUE-QUOTE[\s\S]*business.png[\s\S]*capture.png[\s\S]*motion.gif[\s\S]*first frame/.test(
+          prompt,
+        )
+      )
+        throw new Error("Expected the selected document and three ordered processed images");
+      return { text: "报价与三张处理图顺序一致" };
+    }
+    if (prompt === "继续核对图片") {
+      if (!messages.some((item) => item.role === "user" && Array.isArray(item.content)))
+        throw new Error("Missing image history");
+      return { text: "已复核上一轮图片" };
+    }
     if (prompt.startsWith("核对混合原件")) {
       if (
         !/STANDALONE-DOC[\s\S]*BUSINESS-DOC[\s\S]*LOCAL-DOC[\s\S]*PRIOR-DOC/.test(prompt) ||

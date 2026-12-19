@@ -11112,7 +11112,132 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Recheck selected originals without creating references */
+        /** Check selected originals without creating references */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: "copilot";
+                    threadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        attachmentIds: number[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Current availability in selection order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": (components["schemas"]["AgentAttachmentStatus"] | {
+                            fileId: number;
+                            /** @enum {string} */
+                            reasonCode: "UNAVAILABLE";
+                        })[];
+                    };
+                };
+                /** @description Inspection in progress */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": (components["schemas"]["AgentAttachmentStatus"] | {
+                            fileId: number;
+                            /** @enum {string} */
+                            reasonCode: "UNAVAILABLE";
+                        })[];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agentId}/threads/{threadId}/attachments/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read selected files and draft status without starting inspections */
         post: {
             parameters: {
                 query?: never;
@@ -11553,6 +11678,7 @@ export interface paths {
                         /** Format: uuid */
                         messageId: string;
                         attachmentIds: number[];
+                        original?: boolean;
                     };
                 };
             };
@@ -15872,7 +15998,7 @@ export interface components {
                 mimeType: string;
                 extensions: string[];
                 /** @enum {string} */
-                processingMode: "text" | "table" | "document";
+                processingMode: "text" | "table" | "document" | "image";
             }[];
         };
         AgentAttachmentCandidates: {
@@ -15886,12 +16012,20 @@ export interface components {
             /** @enum {string} */
             fileStatus: "pending" | "pending_scan" | "quarantined" | "ready" | "pending_cleanup" | "cleaned";
             /** @enum {string} */
-            probeStatus: "not_required";
+            probeStatus: "not_required" | "missing" | "pending" | "running" | "passed" | "rejected" | "failed";
+            facts: {
+                /** @enum {string} */
+                kind: "image";
+                width: number;
+                height: number;
+                frames: number;
+                modelBytes: number;
+            } | null;
             canSend: boolean;
             /** @enum {string|null} */
-            reasonCode: "UNAVAILABLE" | "SCAN_PENDING" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "ARCHIVE_SIZE_LIMIT" | "ARCHIVE_ENTRY_LIMIT" | "CELL_LIMIT" | "CHARACTER_LIMIT" | "INVALID_DOCUMENT" | null;
+            reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "INVALID_IMAGE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
             /** @enum {string} */
-            processingMode: "text" | "table" | "document";
+            processingMode: "text" | "table" | "document" | "image";
             /** @enum {string} */
             source: "general_attachment" | "standalone" | "agent_attachment";
             restriction: string | null;
@@ -15912,12 +16046,20 @@ export interface components {
             /** @enum {string} */
             fileStatus: "pending" | "pending_scan" | "quarantined" | "ready" | "pending_cleanup" | "cleaned";
             /** @enum {string} */
-            probeStatus: "not_required";
+            probeStatus: "not_required" | "missing" | "pending" | "running" | "passed" | "rejected" | "failed";
+            facts: {
+                /** @enum {string} */
+                kind: "image";
+                width: number;
+                height: number;
+                frames: number;
+                modelBytes: number;
+            } | null;
             canSend: boolean;
             /** @enum {string|null} */
-            reasonCode: "UNAVAILABLE" | "SCAN_PENDING" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "ARCHIVE_SIZE_LIMIT" | "ARCHIVE_ENTRY_LIMIT" | "CELL_LIMIT" | "CHARACTER_LIMIT" | "INVALID_DOCUMENT" | null;
+            reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "INVALID_IMAGE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
             /** @enum {string} */
-            processingMode: "text" | "table" | "document";
+            processingMode: "text" | "table" | "document" | "image";
         };
         AgentAttachmentUpload: {
             fileName: string;

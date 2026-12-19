@@ -263,6 +263,7 @@ export default {
   uploadDepartmentRequired: "ファイルをアップロードするには部門への所属が必要です。",
   invalidAttachmentSelection:
     "添付ファイル数を確認してください。同じ項目で同じファイルを複数回選択できません。",
+  attachmentModelUnsupported: "現在のモデルはこのファイルを読み取れません。",
   attachmentFormat: "この項目では選択したファイル形式を使用できません。",
   attachmentSelectionChanged:
     "この項目の添付ファイルが変更されました。編集画面を開き直し、最新のファイルを確認してから保存してください。",

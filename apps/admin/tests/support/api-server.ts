@@ -49,7 +49,10 @@ export function agentAttachmentCapabilities() {
       response(200).json({
         maxFiles: 5,
         maxSizeBytes: 20 * 1024 * 1024,
-        formats: [{ mimeType: "text/plain", extensions: [".txt"], processingMode: "text" }],
+        formats: [
+          { mimeType: "text/plain", extensions: [".txt"], processingMode: "text" },
+          { mimeType: "image/gif", extensions: [".gif"], processingMode: "image" },
+        ],
       }),
   );
 }

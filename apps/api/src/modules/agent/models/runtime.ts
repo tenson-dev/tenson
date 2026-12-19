@@ -1,5 +1,8 @@
 import {
   createMemoryModels,
+  createOpenaiChat,
+  OPENAI_CHAT_MODELS,
+  type AttachmentInputs,
   openaiCompatibleText,
   type AgentMeter,
   type AnyTextAdapter,
@@ -9,9 +12,9 @@ import { schema } from "@workspace/db";
 import { and, eq, inArray } from "drizzle-orm";
 
 import type { ApiRuntime } from "../../../lib/runtime";
-import { createSafeNetworkFetch } from "../../../lib/ssrf";
+import { createSafeNetworkFetch, isHostAllowlisted } from "../../../lib/ssrf";
 import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
-import { DEFAULT_OLLAMA_BASE_URL } from "./providers";
+import { DEFAULT_OLLAMA_BASE_URL, providers } from "./providers";
 import { supportsAssignmentEffort } from "./reasoning";
 import type { AgentModelScenes } from "./schema";
 import { transcriptionProtocol } from "./transcription";
@@ -24,6 +27,7 @@ const {
 type Slot = (typeof assignments.$inferSelect)["slot"];
 export type AgentAdapters = {
   adapter: AnyTextAdapter;
+  attachmentInputs?: AttachmentInputs;
   memoryModels: MemoryModels;
   attachmentTranscription?: Pick<typeof models.$inferSelect, "name" | "connectionId"> & {
     modelId: string;
@@ -31,6 +35,7 @@ export type AgentAdapters = {
   };
 };
 export interface AgentModelSource {
+  loadAttachmentInputs: () => Promise<AttachmentInputs>;
   loadRunModels(agentId: string, meter?: AgentMeter): Promise<AgentAdapters>;
   loadEvaluationModel(): Promise<AnyTextAdapter>;
 }
@@ -74,10 +79,30 @@ export function agentAdapter({ model, api, reasoningEffort, ...client }: Languag
   return openaiCompatibleText(model, { ...client, api, defaultModelOptions });
 }
 
+function supportsImages(provider: string, name: string, api: AgentModelScenes["chat"]["api"]) {
+  if (provider === "openai") {
+    // The generic wire adapter does not expose input modalities. Consult
+    // the installed SDK's exact model metadata without using a credential.
+    const model = OPENAI_CHAT_MODELS.find((id) => id === name);
+    if (!model) return false;
+    const modalities: readonly string[] | undefined = createOpenaiChat(
+      model,
+      "managed",
+    ).inputModalities;
+    return modalities?.includes("image") === true;
+  }
+  if (api !== "chat-completions") return false;
+  const preset = providers
+    .find((item) => item.id === provider)
+    ?.models.find((item) => item.name === name);
+  return preset?.types.includes("chat") && preset.types.includes("vision");
+}
+
 export function createAgentModelSource(
   { db, fieldCryptoKeyRing }: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing">,
   allowedHosts: readonly string[] = [],
   ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
+  imageUrlHosts: readonly string[] = [],
 ): AgentModelSource {
   const { remote, hostsFor } = modelAccess(fieldCryptoKeyRing, allowedHosts, ollamaBaseUrl);
   async function load(slots: Slot[]) {
@@ -142,11 +167,28 @@ export function createAgentModelSource(
             connectionVersion: speech.connection.accessVersion,
           }
         : undefined;
-    return { selected, attachmentTranscription };
+    const chat = bySlot.get("chat");
+    const attachmentInputs: AttachmentInputs = {};
+    if (
+      chat?.type === "chat" &&
+      chat.assignment.api &&
+      supportsAssignmentEffort(chat.connection.provider, chat.name, chat.assignment) &&
+      supportsImages(chat.connection.provider, chat.name, chat.assignment.api)
+    ) {
+      // The deployment declares which model hosts may fetch from the signed
+      // storage endpoint. This list never authorizes an outbound API request.
+      const target = remote(chat.connection, false);
+      const endpoint = connectionBase(target, hostsFor(target));
+      attachmentInputs.image = isHostAllowlisted(new URL(endpoint), imageUrlHosts) ? "url" : "data";
+    }
+    return { selected, attachmentTranscription, attachmentInputs };
   }
   return {
+    async loadAttachmentInputs() {
+      return (await load(["chat"])).attachmentInputs;
+    },
     async loadRunModels(agentId, meter) {
-      const { selected, attachmentTranscription } = await load([
+      const { selected, attachmentTranscription, attachmentInputs } = await load([
         "chat",
         "memory",
         "memoryEmbedding",
@@ -155,6 +197,7 @@ export function createAgentModelSource(
       const { model, baseURL, apiKey, fetch } = selected("memoryEmbedding");
       return {
         adapter: agentAdapter(selected("chat")),
+        attachmentInputs,
         attachmentTranscription,
         memoryModels: createMemoryModels(
           agentAdapter(selected("memory")),

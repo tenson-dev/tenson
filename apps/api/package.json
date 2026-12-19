@@ -94,6 +94,7 @@
     "rate-limiter-flexible": "catalog:",
     "resend": "^6.42.0",
     "saxes": "catalog:",
+    "sharp": "catalog:",
     "systeminformation": "^5.33.31",
     "use-intl": "catalog:",
     "zod": "catalog:"

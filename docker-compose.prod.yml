@@ -282,6 +282,7 @@ services:
       AI_SKILLS_SOURCE: ${AI_SKILLS_SOURCE:-both}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       AI_MODEL_ALLOWED_HOSTS: ${AI_MODEL_ALLOWED_HOSTS:-}
+      AI_MODEL_IMAGE_URL_HOSTS: ${AI_MODEL_IMAGE_URL_HOSTS:-}
     healthcheck:
       test:
         [

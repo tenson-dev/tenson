@@ -1,5 +1,6 @@
 import { FolderOpenIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { LiteDebouncer } from "@tanstack/pacer-lite";
 import { type QueryKey, useQuery, type UseQueryOptions } from "@tanstack/react-query";
 import type { ApiComponents } from "@workspace/api-client";
 import {
@@ -32,7 +33,16 @@ import {
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { useUiLabels } from "@workspace/ui/lib/labels";
-import { type ComponentProps, type RefObject, useId, useState, useCallback, useMemo } from "react";
+import {
+  type ComponentProps,
+  type RefObject,
+  useId,
+  useState,
+  useCallback,
+  useMemo,
+  useEffect,
+  useEffectEvent,
+} from "react";
 import { useTranslations } from "use-intl";
 
 import { formatApiErrorMessage } from "../lib/api-error";
@@ -56,7 +66,10 @@ const pickerSearch = defineTableSearch({
 
 type Candidate = ApiComponents["schemas"]["FileCandidate"] &
   Partial<
-    Pick<ApiComponents["schemas"]["AgentAttachmentCandidate"], "source" | "canSend" | "restriction">
+    Pick<
+      ApiComponents["schemas"]["AgentAttachmentCandidate"],
+      "source" | "canSend" | "restriction" | "reasonCode"
+    >
   >;
 type Page = Omit<ApiComponents["schemas"]["FileCandidates"], "items"> & { items: Candidate[] };
 
@@ -81,6 +94,10 @@ interface FilePickerProps<TKey extends QueryKey> {
   retainedIds: ReadonlySet<number>;
   remaining: number;
   onSelect: (files: Candidate[]) => void;
+  checkSelection?: (
+    ids: number[],
+    signal: AbortSignal,
+  ) => Promise<{ fileId: number; canSend: boolean; restriction: string | null }[]>;
 }
 
 export function FilePicker<TKey extends QueryKey>(props: FilePickerProps<TKey>) {
@@ -135,10 +152,12 @@ export function FilePicker<TKey extends QueryKey>(props: FilePickerProps<TKey>) 
             <DialogTitle>{label}</DialogTitle>
             <DialogDescription>
               {t("countLimit", { count: props.maxFiles })} ·{" "}
-              {t("attachmentLimits", {
-                formats: props.extensions.join(", "),
-                size: formatBytes(props.sizeLimit),
-              })}
+              {props.sources
+                ? t("sizeLimit", { size: formatBytes(props.sizeLimit) })
+                : t("attachmentLimits", {
+                    formats: props.extensions.join(", "),
+                    size: formatBytes(props.sizeLimit),
+                  })}
             </DialogDescription>
           </DialogHeader>
           <CandidateTable key={draftId} {...props} />
@@ -189,7 +208,16 @@ function CandidateName({ row: { original: file } }: { row: DataTableRow<Candidat
           {formatBytes(file.sizeBytes)}
         </span>
         {file.restriction && (
-          <span className="block text-xs text-destructive">{file.restriction}</span>
+          <output
+            className={
+              file.disabled || file.reasonCode !== "PROBE_PENDING"
+                ? "block text-xs text-destructive"
+                : "block text-xs text-muted-foreground"
+            }
+            aria-live="polite"
+          >
+            {file.restriction}
+          </output>
         )}
       </span>
     </label>
@@ -206,14 +234,63 @@ function CandidateTable<TKey extends QueryKey>({
   retainedIds,
   remaining,
   onSelect,
+  checkSelection,
 }: FilePickerProps<TKey>) {
   const t = useTranslations("transfer");
   const files = useTranslations("files");
   const form = useUiLabels("form", {});
+  const chat = useTranslations("shell.copilot");
   const formatDateTime = useAdminDateTime();
   const multiple = maxFiles > 1;
   // ServerDataTable clears its bulk actions on filter changes. A picker draft spans filters and pages.
   const [selected, setSelected] = useState<Candidate[]>([]);
+  const selectionDelay = useMemo(
+    () => new LiteDebouncer((check: () => void) => check(), { wait: 100 }),
+    [],
+  );
+  const inspect = useEffectEvent(async (ids: number[], signal: AbortSignal) => {
+    if (!checkSelection) return;
+    try {
+      const results = await checkSelection(ids, signal);
+      if (signal.aborted) return;
+      setSelected((current) =>
+        current.map((item) => {
+          const result = results.find((row) => row.fileId === item.id);
+          return result
+            ? {
+                ...item,
+                canSend: result.canSend,
+                restriction: result.restriction,
+                reasonCode: null,
+              }
+            : item;
+        }),
+      );
+    } catch (error) {
+      if (signal.aborted) return;
+      const restriction = formatApiErrorMessage(error, chat("checkFailed"));
+      setSelected((current) =>
+        current.map((item) =>
+          ids.includes(item.id) ? { ...item, restriction, reasonCode: null } : item,
+        ),
+      );
+    }
+  });
+  useEffect(() => {
+    // A page change keeps the selection. Deselecting or closing the picker
+    // cancels polling so a late result cannot reselect an earlier choice.
+    const ids = selected
+      .filter((item) => item.reasonCode === "PROBE_PENDING")
+      .map((item) => item.id);
+    if (!ids.length) return;
+    const controller = new AbortController();
+    // Coalesce quick keyboard selections into one check for the current set.
+    selectionDelay.maybeExecute(() => void inspect(ids, controller.signal));
+    return () => {
+      selectionDelay.cancel();
+      controller.abort();
+    };
+  }, [selectionDelay, selected]);
   // A single-file field replaces the current file. Only multiple selection consumes extra slots.
   const available = (multiple ? remaining : maxFiles) - selected.length;
   const [search, setSearch] = useState(() => pickerSearch.validateSearch({}));
@@ -232,20 +309,31 @@ function CandidateTable<TKey extends QueryKey>({
         maxSizeBytes: sizeLimit,
       });
     const retained = retainedIds.has(file.id);
-    const checked = selected.some((item) => item.id === file.id);
+    const choice = selected.find((item) => item.id === file.id);
+    const checked = Boolean(choice);
+    const needsCheck = Boolean(
+      checkSelection && (file.reasonCode === "PROBE_PENDING" || file.reasonCode === "PROBE_FAILED"),
+    );
     return {
-      ...file,
+      ...(choice ?? file),
       canPreview: preview.canPreview(file.id),
       checked: retained || checked,
       disabled:
-        file.canSend === false ||
+        (file.canSend === false && !needsCheck && !checked) ||
         (metadata && (!metadata.ok || !extensions.includes(metadata.extension))) ||
         retained ||
         (multiple && !checked && available <= 0),
       onCheckedChange: multiple
         ? (next) =>
             setSelected((current) =>
-              next === true ? [...current, file] : current.filter((item) => item.id !== file.id),
+              next === true
+                ? [
+                    ...current,
+                    needsCheck
+                      ? { ...file, restriction: chat("checking"), reasonCode: "PROBE_PENDING" }
+                      : file,
+                  ]
+                : current.filter((item) => item.id !== file.id),
             )
         : undefined,
     };
@@ -350,6 +438,14 @@ function CandidateTable<TKey extends QueryKey>({
   return (
     <>
       <ScrollArea className="-mr-3 -ml-1 min-h-0 min-w-0 pr-3 pl-1">
+        {sources && (
+          <details className="mb-3 text-sm text-muted-foreground">
+            <summary className="w-fit cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring">
+              {chat("supportedFormats")}
+            </summary>
+            <p className="mt-1 wrap-anywhere">{extensions.join(", ")}</p>
+          </details>
+        )}
         {multiple ? (
           table
         ) : (
@@ -377,7 +473,12 @@ function CandidateTable<TKey extends QueryKey>({
           {form.cancel}
         </DialogClose>
         <DialogClose
-          disabled={!page || !selected.length || available < 0}
+          disabled={
+            !page ||
+            !selected.length ||
+            available < 0 ||
+            selected.some((item) => item.canSend === false)
+          }
           render={<Button type="button" size="sm" />}
           onClick={() => onSelect(selected)}
         >

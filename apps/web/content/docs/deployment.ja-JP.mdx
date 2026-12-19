@@ -139,6 +139,7 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 
 - `APP_DOMAIN` を Caddy に向け、`APP_URL` に同じ公開 HTTPS オリジンを設定します。80 と 443 を公開するのは Caddy です。Caddy は転送ヘッダーを上書きし、Admin は公開オリジンと単一のクライアント IP を検証してから SSR に渡します。`ADMIN_TRUST_PROXY=true` は信頼するプロキシだけが到達できるリスナーで有効にします。
 - 既定では外部 S3 を使います。同梱の RustFS を使う場合は `COMPOSE_PROFILES=rustfs` と `S3_ENDPOINT=http://rustfs:9000` を指定します。`S3_PUBLIC_ENDPOINT` に管理画面とは別の HTTPS ホスト名を設定し、両方のホスト名を Caddy に向けます。Caddy は専用のオブジェクトストレージサイトを提供し、署名対象の Host、パス、クエリーを維持します。初期化処理は `APP_URL` をバケット CORS に登録します。
+- モデルサービスが `S3_PUBLIC_ENDPOINT` から画像を取得でき、取得も許可されている場合に限り、**モデルサービスのホスト名**を `AI_MODEL_IMAGE_URL_HOSTS` に指定します。`hostname` または `host:port` をカンマで区切ります。この設定でネットワーク権限は追加されません。ブラウザーから接続できても、内部ネットワークの RustFS では空欄にします。既定では API が処理済み画像をメモリーから送信します。最長辺 320 ピクセルまでのサムネイルと署名付き URL で渡すモデル用画像は保存容量に含まれ、会話からの最後の参照がなくなると Worker が削除します。
 - `POSTGRES_PASSWORD` と `REDIS_PASSWORD` は必須です。生成される接続 URL には URL 安全なランダム値を使用します。その他の文字を使う場合は `DATABASE_URL` と `REDIS_URL` にパーセントエンコード済みの認証情報を設定します。API と Worker は PostgreSQL、Redis、S3、暗号化設定を共有します。Compose の既定値は `ENABLE_EMBEDDED_WORKERS=false` です。フィールド暗号化とインデックスの切替手順は[ローテーションガイド](./audit-and-crypto)を参照してください。
 - `/livez` はプロセスの応答のみを確認します。`/readyz` は PostgreSQL、Redis、バケットへのアクセスとドレイン状態を確認します。両方のプローブにレート制限があり、依存先のエラーは状態と応答時間に絞って返されます。S3 認証情報には `HeadBucket` を実行できる権限が必要です。
 

@@ -83,6 +83,7 @@ export interface ObjectStorageClient {
   ) => Promise<Readable>;
   headObject: (key: string) => Promise<HeadObjectResult>;
   putObject: (request: {
+    readonly signal?: AbortSignal;
     readonly key: string;
     readonly body: Uint8Array | Buffer | string;
     readonly contentType: string;
@@ -274,6 +275,7 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
           Body: request.body,
           ContentType: request.contentType,
         }),
+        { abortSignal: request.signal },
       );
     },
 

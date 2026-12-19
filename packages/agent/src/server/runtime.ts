@@ -15,6 +15,7 @@ import { z } from "zod";
 import { approvalMiddleware, type AgentAuditEvent } from "./approval";
 import { availableAttachmentTokens } from "./attachment-budget";
 import {
+  type AttachmentInputs,
   attachmentProjection,
   ChatRejected,
   reconstructAttachments,
@@ -88,6 +89,7 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
     profile: Omit<AgentProfile, "id">;
     memory: AgentMemory;
     adapter: AnyTextAdapter;
+    attachmentInputs?: AttachmentInputs;
   }>;
   meter?: AgentMeter;
   evaluation?: EvaluationSink;
@@ -138,7 +140,12 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         },
       });
       return options.attachments
-        ? reconstructAttachments(snapshot, options.attachments, { auth, threadId, agentId })
+        ? reconstructAttachments(
+            snapshot,
+            options.attachments,
+            { auth, threadId, agentId },
+            request.signal,
+          )
         : snapshot;
     }
     if (search.has("cancel")) {
@@ -208,7 +215,12 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             const pending = await persistence.stores.interrupts.listPending(threadId);
             if (!resume && pending.length) throw new ResumeError(409);
             // Replays and cancellation remain available even before models are configured.
-            const { profile: definition, adapter, memory } = await options.loadRun();
+            const {
+              profile: definition,
+              adapter,
+              memory,
+              attachmentInputs: inputs,
+            } = await options.loadRun();
             const dynamicTools = options.loadTools
               ? await options.loadTools(auth, lease)
               : undefined;
@@ -217,6 +229,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               attachmentProjection(
                 attachments,
                 {
+                  inputs,
                   auth: { ...auth, agentRun: { threadId, runId, agentId, traceId } },
                   threadId,
                   agentId,
@@ -239,7 +252,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               );
               const forms = profile.forms ?? [];
               if (submission) {
-                const required = await attachments!.validate(submission, lease);
+                const required = await attachments!.validate({ ...submission, inputs }, lease);
                 const available = availableAttachmentTokens(
                   messages,
                   profile.systemPrompts,
@@ -318,7 +331,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 await reserve(tx);
                 if (batch) await batch.claim(tx);
                 if (submission) {
-                  const files = await attachments!.bind(tx, submission);
+                  const files = await attachments!.bind(tx, { ...submission, inputs });
                   const committed: ModelMessage = {
                     role: "user",
                     id: submission.messageId,

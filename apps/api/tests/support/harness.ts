@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
-import type { AnyTextAdapter } from "@workspace/agent/server";
+import type { AnyTextAdapter, AttachmentInputs } from "@workspace/agent/server";
 import { fakeMemoryModels } from "@workspace/agent/testing";
 import {
   createDbPool,
@@ -167,6 +167,7 @@ export interface ApiTestHarnessOptions extends Pick<
 > {
   agent?: Omit<NonNullable<AppDeps["agent"]>, "adapters"> & {
     adapter?: AnyTextAdapter;
+    attachmentInputs?: AttachmentInputs;
   };
   /** Whether to clone/apply DB migrations. Defaults to true. */
   migrate?: boolean;
@@ -400,6 +401,7 @@ export async function createApiTestHarness(
         ...options.agent,
         adapters: options.agent.adapter && {
           adapter: options.agent.adapter,
+          attachmentInputs: options.agent.attachmentInputs,
           memoryModels: fakeMemoryModels,
         },
       },

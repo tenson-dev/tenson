@@ -1,19 +1,24 @@
 import { z } from "@hono/zod-openapi";
+import type { AttachmentInputs } from "@workspace/agent/server";
 import { matchesKeyword, schema } from "@workspace/db";
 import {
   AGENT_CANDIDATE_EXTENSIONS,
   AGENT_CANDIDATE_SOURCES,
   type AuthzSnapshot,
-  agentDocumentKind,
-  documentProcessingMode,
   FILE_BIZ_TYPES,
+  AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
+  hasPermissions,
+  attachmentFactsSchema,
+  messageAttachmentSchema,
+  agentDocumentKind,
+  filePreviewKind,
   FILE_STATUSES,
   FILE_STATUS_VALUES,
   invalidAttachmentSchema,
   validateUploadFileMeta,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
 
 import { createApiTranslator } from "../../../lib/i18n";
 import type { ApiRuntime } from "../../../lib/runtime";
@@ -23,8 +28,11 @@ import {
   fileCandidateSchema,
   fileCandidatesSchema,
 } from "../../attachments/schema";
-import type { AgentDraftScope } from "../../storage/agent-draft";
+import { lockAttachmentFiles } from "../../attachments/service";
+import { agentDraftFilter, type AgentDraftScope } from "../../storage/agent-draft";
 import { uploadLimits } from "../../storage/content";
+import { fileProbes, needsProbe, requestProbes, type Probe } from "../../storage/probes";
+import type { AttachmentIdentity } from "./references";
 
 const { sysFiles: files, sysUsers: users } = schema;
 const source = z.enum(AGENT_CANDIDATE_SOURCES);
@@ -37,10 +45,30 @@ export const attachmentStatusSchema = z
   .object({
     fileId: z.int().positive(),
     fileStatus: z.enum(FILE_STATUS_VALUES),
-    probeStatus: z.literal("not_required"),
+    probeStatus: z.enum([
+      "not_required",
+      "missing",
+      "pending",
+      "running",
+      "passed",
+      "rejected",
+      "failed",
+    ]),
+    facts: attachmentFactsSchema.nullable(),
     canSend: z.boolean(),
-    reasonCode: invalidAttachmentSchema.shape.code.nullable(),
-    processingMode: documentProcessingMode,
+    reasonCode: invalidAttachmentSchema.shape.code
+      .extract([
+        "PROBE_PENDING",
+        "PROBE_FAILED",
+        "PIXEL_LIMIT",
+        "INVALID_IMAGE",
+        "UNSUPPORTED_FORMAT",
+        "SIZE_LIMIT",
+        "MODEL_UNSUPPORTED",
+        "SCAN_PENDING",
+      ])
+      .nullable(),
+    processingMode: messageAttachmentSchema.shape.kind,
   })
   .openapi("AgentAttachmentStatus");
 
@@ -61,6 +89,7 @@ export const chatCandidates = z
 export function fileRestriction(
   file: Pick<schema.FileRow, "originalName" | "mimeType" | "sizeBytes">,
   deploymentLimit: number,
+  inputs: AttachmentInputs,
 ) {
   const limits = uploadLimits(FILE_BIZ_TYPES.AGENT_ATTACHMENT, deploymentLimit);
   if (file.sizeBytes > limits.maxSizeBytes) return "SIZE_LIMIT";
@@ -70,22 +99,38 @@ export function fileRestriction(
     sizeBytes: file.sizeBytes,
     ...limits,
   });
-  return valid.ok ? null : "UNSUPPORTED_FORMAT";
+  if (!valid.ok) return "UNSUPPORTED_FORMAT";
+  if (attachmentKind(file.mimeType) === "image" && !inputs.image) return "MODEL_UNSUPPORTED";
+  return null;
 }
 
-function candidateStatus(
+export function attachmentKind(mimeType: string): z.output<typeof messageAttachmentSchema>["kind"] {
+  return filePreviewKind(mimeType) === "image" ? "image" : agentDocumentKind(mimeType);
+}
+
+export function candidateStatus(
   file: Pick<schema.FileRow, "id" | "originalName" | "mimeType" | "sizeBytes">,
   deploymentLimit: number,
-) {
-  const reasonCode = fileRestriction(file, deploymentLimit);
+  inputs: AttachmentInputs,
+  probe?: Probe,
+  fileStatus: schema.FileRow["status"] = FILE_STATUSES.READY,
+): z.output<typeof attachmentStatusSchema> {
+  const probeStatus = needsProbe(file.mimeType) ? (probe?.status ?? "missing") : "not_required";
+  const reasonCode =
+    fileStatus === FILE_STATUSES.PENDING_SCAN
+      ? "SCAN_PENDING"
+      : (fileRestriction(file, deploymentLimit, inputs) ??
+        probe?.reasonCode ??
+        (probeStatus === "not_required" || probeStatus === "passed" ? null : "PROBE_PENDING"));
   return {
     fileId: file.id,
-    fileStatus: FILE_STATUSES.READY,
-    probeStatus: "not_required",
-    canSend: reasonCode === null,
-    processingMode: agentDocumentKind(file.mimeType),
+    fileStatus,
+    probeStatus,
+    facts: probe?.facts ?? null,
+    canSend: fileStatus === FILE_STATUSES.READY && reasonCode === null,
+    processingMode: attachmentKind(file.mimeType),
     reasonCode,
-  } as const;
+  };
 }
 
 export async function checkChatCandidates(
@@ -93,23 +138,63 @@ export async function checkChatCandidates(
   actor: AuthzSnapshot,
   scope: AgentDraftScope,
   fileIds: number[],
+  inputs: AttachmentInputs,
+  requester?: AttachmentIdentity,
 ) {
   const { db, enableDemoModules } = runtime;
-  const rows = await db
-    .select({
-      id: files.id,
-      originalName: files.originalName,
-      mimeType: files.mimeType,
-      sizeBytes: files.sizeBytes,
-    })
-    .from(files)
-    .where(readableChatFiles(db, actor, { ...scope, enableDemoModules }, fileIds));
-  const allowed = new Map(
-    rows.map((row) => [row.id, candidateStatus(row, runtime.fileStorage.maxUploadSizeBytes)]),
-  );
-  return fileIds.map(
-    (fileId) => allowed.get(fileId) ?? { fileId, reasonCode: "UNAVAILABLE" as const },
-  );
+  const limit = runtime.fileStorage.maxUploadSizeBytes;
+  return db.transaction(async (tx) => {
+    // Only an explicit selection can request work. Polling may also include
+    // drafts owned by this credential, which are never candidates for reuse.
+    if (requester) await lockAttachmentFiles(tx, fileIds);
+    const drafts =
+      !requester &&
+      hasPermissions(actor.permissions, actor.isSuperAdmin, AGENT_ATTACHMENT_UPLOAD_PERMISSIONS)
+        ? and(
+            agentDraftFilter(tx, actor, scope),
+            gt(files.expiresAt, sql`clock_timestamp()`),
+            inArray(files.status, ["pending", "pending_scan", "ready"]),
+          )
+        : undefined;
+    const rows = await tx
+      .select({
+        id: files.id,
+        originalName: files.originalName,
+        mimeType: files.mimeType,
+        sizeBytes: files.sizeBytes,
+        status: files.status,
+      })
+      .from(files)
+      .where(
+        and(
+          inArray(files.id, fileIds),
+          or(drafts, readableChatFiles(tx, actor, { ...scope, enableDemoModules }, fileIds)),
+        ),
+      );
+    if (requester) {
+      const requested = rows.filter(
+        (file) => needsProbe(file.mimeType) && !fileRestriction(file, limit, inputs),
+      );
+      await requestProbes(
+        tx,
+        requested.map((file) => file.id),
+        { ...requester, agentId: scope.agentId, threadId: scope.threadId },
+      );
+    }
+    const facts = await fileProbes(
+      tx,
+      rows.map((row) => row.id),
+    );
+    const allowed = new Map(
+      rows.map((row) => [
+        row.id,
+        candidateStatus(row, limit, inputs, facts.get(row.id), row.status),
+      ]),
+    );
+    return fileIds.map(
+      (fileId) => allowed.get(fileId) ?? { fileId, reasonCode: "UNAVAILABLE" as const },
+    );
+  });
 }
 
 export async function listChatCandidates(
@@ -118,9 +203,10 @@ export async function listChatCandidates(
   scope: AgentDraftScope,
   { page, pageSize, keyword, source: origin, fileType }: z.output<typeof chatCandidateQuery>,
   locale: Locale,
+  inputs: AttachmentInputs,
 ): Promise<z.output<typeof chatCandidates>> {
   const t = createApiTranslator(locale);
-  const { total, rows } = await runtime.db.transaction(
+  const { total, rows, facts } = await runtime.db.transaction(
     async (tx) => {
       const matches = tx
         .select({
@@ -151,7 +237,14 @@ export async function listChatCandidates(
         .orderBy(desc(files.createdAt), desc(files.id))
         .limit(pageSize)
         .offset((page - 1) * pageSize);
-      return { rows, total };
+      return {
+        rows,
+        total,
+        facts: await fileProbes(
+          tx,
+          rows.map((row) => row.id),
+        ),
+      };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -160,7 +253,12 @@ export async function listChatCandidates(
     pageSize,
     total,
     items: rows.map((file) => {
-      const status = candidateStatus(file, runtime.fileStorage.maxUploadSizeBytes);
+      const status = candidateStatus(
+        file,
+        runtime.fileStorage.maxUploadSizeBytes,
+        inputs,
+        facts.get(file.id),
+      );
       return {
         ...file,
         ...status,

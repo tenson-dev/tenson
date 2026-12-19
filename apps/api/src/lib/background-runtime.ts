@@ -4,6 +4,7 @@ import type { PermissionCode } from "@workspace/shared";
 import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
+import { startAttachmentProbeWorker } from "../modules/agent/attachments/probe-worker";
 import { createAgentAudit } from "../modules/agent/audit";
 import type { AgentConfig } from "../modules/agent/chat";
 import { createEvaluations } from "../modules/agent/evaluation";
@@ -34,12 +35,14 @@ import {
   startFileScanWorker,
   type ObjectStorageClient,
 } from "../modules/storage";
+import { purgeDerivatives } from "../modules/storage/derivatives";
 import {
   createWebhooksModule,
   type WebhooksModule,
   type WebhooksModuleConfig,
   type WebhookWorkerHandle,
 } from "../modules/webhooks";
+import { startReconciliation } from "./async-utils";
 import { reconcileAndStartWorker } from "./bootstrap";
 import { createQueueRegistry } from "./bullmq";
 import { type ExcelModules, productionExcel } from "./excel-modules";
@@ -102,7 +105,7 @@ export interface BackgroundRuntime {
    * Idempotently drains background resources in canonical order:
    * 1. `exportsModule.close()` — drains in-flight Export Jobs while Redis Pub/Sub is STILL open so
    *    final `export.completed` SSE notifications reach connected replicas
-   * 2. Drain imports, webhooks and File scans, then Agent audit and evaluation workers.
+   * 2. Drain imports, webhooks, image cleanup, File probes and scans, then Agent audit and evaluation workers.
    * 3. Drain Scheduled Jobs before metering and mail so cleanup can credit storage and
    *    failures can enqueue alerts. Close shared queues only after all producers drain.
    * 4. `eventHub.close()` — terminates remaining SSE streams and quits Redis Pub/Sub
@@ -167,6 +170,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     scanUploads: !!deps.fileScanner,
     enableDemoModules,
   });
+  let stopImageCleanup: (() => Promise<void>) | undefined;
   let recoveryTimer: NodeJS.Timeout | undefined;
   let recovering: Promise<void> | undefined;
   function sweepExpiredRuns() {
@@ -182,6 +186,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         recovering = undefined;
       });
   }
+  let probeWorker: ReturnType<typeof startAttachmentProbeWorker> | undefined;
   let scanWorker: ReturnType<typeof startFileScanWorker> | undefined;
   const eventHub = createRealtimeEventHub({
     redis: deps.redis,
@@ -283,6 +288,25 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         });
         await scanWorker.waitUntilReady();
       }
+      if (fileStorage.isConfigured) {
+        stopImageCleanup ??= startReconciliation(
+          60_000,
+          (signal) => purgeDerivatives(deps.db, objectStorage, new Date(), signal),
+          () =>
+            logger.error({ scope: "storage:derivatives" }, "Could not reconcile retired images"),
+        );
+      }
+      if (deps.agentEnabled && fileStorage.isConfigured) {
+        probeWorker ??= startAttachmentProbeWorker({
+          db: deps.db,
+          redis: deps.redis,
+          queueRegistry,
+          storage: objectStorage,
+          authzService,
+          enableDemoModules,
+        });
+        await probeWorker.waitUntilReady();
+      }
       const shouldStartExports = options?.enableExports ?? fileStorage.isConfigured;
       let exportJobsWorker: ExportJobsWorkerHandle | null = null;
       if (shouldStartExports) {
@@ -337,6 +361,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       if (!closePromise) {
         closePromise = (async () => {
           clearInterval(recoveryTimer);
+          const imageCleanup = stopImageCleanup?.();
           if (recovering) await recovering;
           await exportsModule.close().catch((error) => {
             logger.error(
@@ -355,6 +380,10 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
               { scope: "[runtime]", err: error },
               "[runtime] error closing WebhooksModule",
             );
+          });
+          await imageCleanup;
+          await probeWorker?.close().catch(() => {
+            logger.error({ scope: "agent:probe" }, "Could not close attachment inspection Worker");
           });
           await scanWorker?.close().catch((err) => {
             logger.error({ scope: "storage:scan", err }, "Could not close File scan Worker");

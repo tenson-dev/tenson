@@ -50,6 +50,8 @@ import type { DatabaseTransaction } from "../authz/service";
 import type { SettingsReader } from "../settings/reader";
 import { agentDraftFilter, type AgentDraftScope } from "./agent-draft";
 import { matchesUploadContent, uploadLimits } from "./content";
+import { hasDerivatives, purgeDerivatives } from "./derivatives";
+import { probeReleasedDraft, needsProbe } from "./probes";
 import { assertStorageHasCapacity } from "./quota";
 import {
   DELETE_OBJECTS_BATCH_SIZE,
@@ -514,6 +516,21 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
     ): Promise<FileItemDto> {
       const existing = await readUpload(fileId, actor, draft);
       if (existing.status !== FILE_STATUSES.PENDING) {
+        if (draft && existing.status === FILE_STATUSES.READY && needsProbe(existing.mimeType)) {
+          // An explicit retry only requeues failed inspections. Never issue a
+          // second upload or resurrect an expired or already bound draft.
+          await db.transaction(async (tx) => {
+            const files = schema.sysFiles;
+            const [current] = await tx
+              .select()
+              .from(files)
+              .where(and(eq(files.id, fileId), agentDraftFilter(tx, actor, draft)))
+              .for("share");
+            if (!current) throw DomainError.forbidden("errors.attachmentUnavailable");
+            assertConfirmable(current);
+            await probeReleasedDraft(tx, current);
+          });
+        }
         return toFileItemDto(existing);
       }
 
@@ -580,6 +597,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         if (!saved) {
           throw DomainError.notFound("errors.fileRecordNotFound");
         }
+        await probeReleasedDraft(tx, saved);
         return { before: uploadAuditMetadata(locked), updated: saved };
       });
 
@@ -791,6 +809,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         return progress;
       }
 
+      await purgeDerivatives(db, storage, input.now, input.signal);
       // Visit each candidate once per run, even if the object store rejects its deletion.
       let lastId = 0;
       while (true) {
@@ -834,9 +853,19 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
                   lockedIds.map(({ id }) => id),
                 ),
                 not(hasAttachmentReference(tx)),
+                not(hasDerivatives(tx)),
               ),
             )
             .returning({ id: files.id, objectKey: files.objectKey, bizType: files.bizType });
+          if (retired.length) {
+            const probes = schema.agentAttachmentProbes;
+            await tx.delete(probes).where(
+              inArray(
+                probes.fileId,
+                retired.map(({ id }) => id),
+              ),
+            );
+          }
           const draftIds = retired
             .filter((file) => file.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT)
             .map(({ id }) => id);

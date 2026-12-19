@@ -132,10 +132,14 @@ export function mountAgentChat(
     agentId,
     loadTools: (auth, signal) => mcpService.loadRuntimeToolsForActor(agentId, auth, signal),
     async loadRun() {
-      const { adapter, memoryModels } = await config.loadRunModels(agentId, meter);
+      const { adapter, memoryModels, attachmentInputs } = await config.loadRunModels(
+        agentId,
+        meter,
+      );
       const audit = departmentAudit(runtime, adapter);
       return {
         adapter,
+        attachmentInputs,
         memory: memory.withModels(memoryModels),
         profile: {
           skills: config.skills ?? "both",

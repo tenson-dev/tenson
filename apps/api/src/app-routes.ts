@@ -71,6 +71,7 @@ interface MountOptions {
   aiEnabled?: boolean;
   meteringEnabled?: boolean;
   skills?: AgentConfig["skills"];
+  loadAttachmentInputs?: AgentConfig["loadAttachmentInputs"];
   phoenixUrl?: string;
   mcpAllowedHosts?: readonly string[];
   ollamaBaseUrl?: string;
@@ -123,7 +124,10 @@ const routeGroups = [
 
 const aiRouteGroups = [
   { contracts: agentRouteContracts, bind: createAgentRoute },
-  { contracts: agentAttachmentRouteContracts, bind: createAgentAttachmentRoute },
+  {
+    contracts: agentAttachmentRouteContracts,
+    bind: (runtime, opts) => createAgentAttachmentRoute(runtime, opts.loadAttachmentInputs!),
+  },
   {
     contracts: agentModelRouteContracts,
     bind: (runtime, options) =>

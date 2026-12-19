@@ -10,6 +10,7 @@ export {
 } from "./observability/score-bridge";
 export { defineFormInterrupt } from "../interrupts";
 export type { AgentAuditEvent } from "./approval";
+export { createOpenaiChat, OPENAI_CHAT_MODELS } from "@tanstack/ai-openai";
 export { openaiCompatibleText, type CompatibleApi } from "@tanstack/ai-openai/compatible";
 export { defineAgent, type AnyTextAdapter } from "@tanstack/ai";
 export {
@@ -49,6 +50,7 @@ export { recoverExpiredRuns } from "./runs";
 export {
   ChatRejected,
   type AttachmentOperations,
+  type AttachmentInputs,
   type AttachmentContext,
   type AttachmentSelection,
 } from "./attachments";

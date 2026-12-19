@@ -38,6 +38,7 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   agent?: Omit<AgentConfig, keyof AgentModelSource> & { adapters?: AgentAdapters };
   ollamaBaseUrl?: string;
   modelAllowedHosts?: readonly string[];
+  modelImageUrlHosts?: readonly string[];
   captcha?: CaptchaConfig | null;
   corsAllowedOrigins?: readonly string[];
   trustedProxies?: string[];
@@ -80,11 +81,16 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const agentConfig = deps.agent && {
     ...deps.agent,
     ...(adapters
-      ? { loadRunModels: async () => adapters, loadEvaluationModel: async () => adapters.adapter }
+      ? {
+          loadAttachmentInputs: async () => adapters.attachmentInputs ?? {},
+          loadRunModels: async () => adapters,
+          loadEvaluationModel: async () => adapters.adapter,
+        }
       : createAgentModelSource(
           { db, fieldCryptoKeyRing },
           deps.modelAllowedHosts,
           deps.ollamaBaseUrl,
+          deps.modelImageUrlHosts,
         )),
   };
   const runtime = createApiRuntime({
@@ -220,6 +226,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     },
     captchaPublicConfig: deps.captchaPublicConfig,
     aiEnabled: !!deps.agent,
+    loadAttachmentInputs: agentConfig?.loadAttachmentInputs,
     meteringEnabled: deps.meteringEnabled !== false,
     skills: deps.agent?.skills,
     phoenixUrl: deps.agent?.observers?.phoenix?.url,

@@ -21,6 +21,7 @@ import { and, eq, exists, inArray, isNull, ne, not, notInArray, or, sql } from "
 
 import { DomainError } from "../../lib/errors";
 import type { DatabaseTransaction } from "../authz/service";
+import { retireUnusedDerivatives } from "../storage/derivatives";
 import { chatAttachmentField, hasAttachmentReference, inChat } from "./references";
 
 const { sysFiles, sysAttachments } = schema;
@@ -251,6 +252,10 @@ export async function syncAttachments(
               expired.map(({ id }) => id),
             ),
           ),
+        );
+        await retireUnusedDerivatives(
+          tx,
+          expired.map(({ id }) => id),
         );
       }
     }

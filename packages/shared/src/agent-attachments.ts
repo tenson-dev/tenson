@@ -8,21 +8,43 @@ export const agentAttachmentIds = z
   .max(AGENT_ATTACHMENT_MAX_FILES)
   .refine((ids) => new Set(ids).size === ids.length);
 
+export const attachmentFactsSchema = z.object({
+  kind: z.literal("image"),
+  width: z.int().positive(),
+  height: z.int().positive(),
+  frames: z.int().positive(),
+  modelBytes: z.int().positive(),
+});
+export type AttachmentFacts = z.output<typeof attachmentFactsSchema>;
+
 export const documentProcessingMode = z.enum(["text", "table", "document"]);
 export const messageAttachmentSchema = z.object({
   fileId: z.int().positive(),
   filename: z.string(),
   mimeType: z.string(),
   sizeBytes: z.int().positive(),
-  kind: documentProcessingMode,
+  kind: z.enum([...documentProcessingMode.options, "image"]),
 });
 export type MessageAttachment = z.output<typeof messageAttachmentSchema>;
+
+// Only the authorized history response can contain short-lived preview data.
+export const messageAttachmentViewSchema = messageAttachmentSchema.extend({
+  previewUrl: z.url().optional(),
+  expiresAt: z.iso.datetime().optional(),
+  previewError: z.enum(["STORAGE_LIMIT", "PREVIEW_FAILED"]).optional(),
+});
+export type MessageAttachmentView = z.output<typeof messageAttachmentViewSchema>;
 
 export const invalidAttachmentSchema = z.object({
   fileId: z.int().positive(),
   code: z.enum([
     "UNAVAILABLE",
     "SCAN_PENDING",
+    "PROBE_PENDING",
+    "PROBE_FAILED",
+    "INVALID_IMAGE",
+    "PIXEL_LIMIT",
+    "MODEL_UNSUPPORTED",
     "UNSUPPORTED_FORMAT",
     "SIZE_LIMIT",
     "ARCHIVE_SIZE_LIMIT",

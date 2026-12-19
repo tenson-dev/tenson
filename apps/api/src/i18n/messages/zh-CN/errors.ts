@@ -228,6 +228,7 @@ export default {
   exportFileNotFound: "导出产物文件不存在",
   uploadDepartmentRequired: "当前用户未绑定所属部门，无法发起文件上传",
   invalidAttachmentSelection: "请检查附件数量，同一字段不能重复选择同一个文件。",
+  attachmentModelUnsupported: "当前模型无法读取此文件。",
   attachmentFormat: "此字段不支持所选文件格式。",
   attachmentSelectionChanged: "此栏附件已被修改。请关闭编辑窗口，重新打开后核对附件再保存。",
   restrictedAttachmentField: "您无法查看此字段的全部附件，请保留该字段并修改其他内容。",
