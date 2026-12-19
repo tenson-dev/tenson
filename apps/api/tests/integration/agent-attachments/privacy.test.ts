@@ -194,7 +194,14 @@ attachmentTest(
       events,
       status,
     }));
-    expect(spans.some((span) => span.attributes["agent.run.id"] === runId)).toBe(true);
+    const traceId = exporter
+      .getFinishedSpans()
+      .find((span) => span.attributes["agent.run.id"] === runId)!
+      .spanContext().traceId;
+    expect(await h.db.select().from(schema.agentRuns)).toMatchObject([{ runId, traceId }]);
+    expect(audit.find((row) => row.action === "agent:attachment:read")?.payload).toMatchObject({
+      meta: { runId, traceId },
+    });
     const secondary = JSON.stringify({ scores, evaluation, log, audit, spans });
     expect(secondary).not.toContain("13812348888");
     const retained = JSON.stringify({ stream, replayEvents, messages, secondary });

@@ -224,13 +224,21 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             const dynamicTools = options.loadTools
               ? await options.loadTools(auth, lease)
               : undefined;
+            const correlation = span.isRecording() ? span.spanContext() : undefined;
+            const agentRun = {
+              agentId,
+              threadId,
+              runId,
+              traceId: correlation?.traceId ?? traceId,
+              spanId: correlation?.spanId,
+            };
             const materials =
               attachments &&
               attachmentProjection(
                 attachments,
                 {
                   inputs,
-                  auth: { ...auth, agentRun: { threadId, runId, agentId, traceId } },
+                  auth: { ...auth, agentRun },
                   threadId,
                   agentId,
                 },
@@ -273,12 +281,11 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   registry: runRegistry,
                   forms,
                 }));
-              const correlation = span.isRecording() ? span.spanContext() : undefined;
               const metering = await meteringMiddleware(
                 options.meter,
                 auth,
                 profile.id,
-                correlation?.traceId ?? traceId,
+                agentRun.traceId,
               );
               if (!metering.middleware) {
                 const result = metering.decision;
@@ -296,13 +303,6 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   ? messages[0].content
                   : undefined;
 
-              const agentRun = {
-                agentId: profile.id,
-                threadId,
-                runId,
-                traceId: correlation?.traceId ?? traceId,
-                spanId: correlation?.spanId,
-              };
               const startedAt = Date.now();
               async function reserve(source: DbClient) {
                 const reserved = await source
