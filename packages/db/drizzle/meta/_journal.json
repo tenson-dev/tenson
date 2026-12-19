@@ -309,6 +309,13 @@
       "when": 1797654979670,
       "tag": "0043_agent-model-assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797673899035,
+      "tag": "0044_attachment-transcription-assignment",
+      "breakpoints": true
     }
   ]
 }

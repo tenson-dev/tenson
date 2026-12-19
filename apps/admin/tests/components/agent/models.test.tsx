@@ -182,6 +182,11 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(screen.getByRole("button", { name: labels.scenes.title }));
     const sheet = await settingsSheet(labels.scenes.title);
     expect(sheet.getAllByText(labels.scenes.select)).toHaveLength(4);
+    expect(sheet.getByRole("combobox", { name: labels.scenes.speechModel })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(sheet.getByText(labels.scenes.missingSpeechModel)).toBeDefined();
     expect(sheet.queryByText(labels.debug.effort)).toBeNull();
     await user.click(sheet.getByRole("button", { name: common.save }));
     await waitFor(() =>
@@ -205,6 +210,7 @@ describe("Agent Models (/agent/models)", () => {
       chat: language,
       memory: { ...language, embeddingModelId: "d" },
       evaluation: language,
+      attachmentTranscriptionModelId: null,
     };
     const saved: unknown[] = [];
     server.use(
@@ -269,6 +275,63 @@ describe("Agent Models (/agent/models)", () => {
     ]);
   });
 
+  it("offers only eligible speech models and saves an explicit null when transcription is cleared", async () => {
+    const language = { modelId: "a", api: "responses", reasoningEffort: null } as const;
+    const scenes: NonNullable<typeof catalog.scenes> = {
+      chat: language,
+      memory: { ...language, embeddingModelId: "b" },
+      evaluation: language,
+      attachmentTranscriptionModelId: "speech",
+    };
+    const saved: unknown[] = [];
+    const speech = {
+      ...catalog.items[0]!,
+      id: "speech",
+      type: "asr",
+      displayName: "Voice",
+    } as const;
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({
+          ...catalog,
+          items: [
+            ...catalog.items.map((item) => ({ ...item, enabled: true })),
+            speech,
+            { ...speech, id: "ineligible", displayName: "Unsupported" },
+            { ...speech, id: "disabled", displayName: "Disabled", enabled: false },
+          ],
+          sceneModelIds: ["a", "b", "c", "speech"],
+          scenes,
+        }),
+      ),
+      api.put("/api/agents/models/scenes", async ({ request, response }) => {
+        const next = await request.json();
+        saved.push(next);
+        return response(200).json(next);
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
+    const sheet = await settingsSheet(labels.scenes.title);
+    const section = within(
+      sheet.getByRole("region", { name: labels.scenes.attachmentTranscription }),
+    );
+    const model = section.getByRole("combobox", { name: labels.scenes.speechModel });
+    expect(section.getAllByRole("combobox")).toHaveLength(1);
+    expect(model.textContent).toContain("Voice");
+    await user.click(model);
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      labels.scenes.off,
+      "Voice · Operations",
+    ]);
+    await user.click(screen.getByRole("option", { name: labels.scenes.off }));
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(saved).toEqual([{ ...scenes, attachmentTranscriptionModelId: null }]),
+    );
+  });
+
   it("requires an explicit compatible effort only for conversation tool calls", async () => {
     const choice = { modelId: "c", api: "responses", reasoningEffort: "high" } as const;
     server.use(
@@ -292,6 +355,7 @@ describe("Agent Models (/agent/models)", () => {
             chat: choice,
             memory: { ...choice, embeddingModelId: "b" },
             evaluation: { ...choice, api: "chat-completions" },
+            attachmentTranscriptionModelId: null,
           },
         }),
       ),
@@ -324,6 +388,7 @@ describe("Agent Models (/agent/models)", () => {
     const scenes = {
       chat: { modelId: "c", api: "responses", reasoningEffort: "none" },
       memory: { modelId: "c", api: "responses", reasoningEffort: "max", embeddingModelId: "b" },
+      attachmentTranscriptionModelId: null,
       // A previously saved effort can disappear when a provider revises its model.
       evaluation: { modelId: "a", api: "chat-completions", reasoningEffort: "low" },
     } as const;

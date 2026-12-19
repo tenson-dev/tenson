@@ -1,0 +1,4 @@
+ALTER TABLE "agent_model_assignments" DROP CONSTRAINT "agent_model_assignments_api_check";--> statement-breakpoint
+ALTER TABLE "agent_model_assignments" ADD CONSTRAINT "agent_model_assignments_api_check" CHECK (("agent_model_assignments"."slot" IN ('memoryEmbedding', 'attachmentTranscription') AND "agent_model_assignments"."api" IS NULL AND "agent_model_assignments"."reasoning_effort" IS NULL)
+        OR ("agent_model_assignments"."slot" IN ('chat', 'memory', 'evaluation') AND "agent_model_assignments"."api" IS NOT NULL
+          AND "agent_model_assignments"."api" IN ('responses', 'chat-completions')));

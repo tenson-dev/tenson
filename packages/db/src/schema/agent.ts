@@ -63,7 +63,9 @@ export const agentReasoningEfforts = [
 export const agentModelAssignments = pgTable(
   "agent_model_assignments",
   {
-    slot: text("slot", { enum: ["chat", "memory", "memoryEmbedding", "evaluation"] }).primaryKey(),
+    slot: text("slot", {
+      enum: ["chat", "memory", "memoryEmbedding", "evaluation", "attachmentTranscription"],
+    }).primaryKey(),
     modelId: text("model_id")
       .notNull()
       .references(() => agentModels.id),
@@ -74,7 +76,7 @@ export const agentModelAssignments = pgTable(
     index("agent_model_assignments_model_idx").on(t.modelId),
     check(
       "agent_model_assignments_api_check",
-      sql`(${t.slot} = 'memoryEmbedding' AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL)
+      sql`(${t.slot} IN ('memoryEmbedding', 'attachmentTranscription') AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL)
         OR (${t.slot} IN ('chat', 'memory', 'evaluation') AND ${t.api} IS NOT NULL
           AND ${t.api} IN ('responses', 'chat-completions'))`,
     ),

@@ -9,6 +9,7 @@ import {
   type RemoteConnection,
 } from "./connection";
 import type { DebugBody, DebugResult, DebugResponse } from "./debug-schema";
+import { transcribeAudio } from "./transcription";
 
 type Target = RemoteConnection & { name: string };
 const tokens = z.int().nonnegative().optional();
@@ -69,6 +70,13 @@ export async function invokeModel(
   signal: AbortSignal | undefined,
   mode: "probe" | "debug",
 ): Promise<DebugResponse> {
+  // Only project fields used by the console. Gateways may echo headers even in a successful reply.
+  const clean = (text: string) =>
+    target.apiKey ? text.replaceAll(target.apiKey, "[redacted]") : text;
+  if (body.type === "asr") {
+    const { text } = await transcribeAudio(target, body.audio, hosts, signal);
+    return { type: "asr", text: clean(text) };
+  }
   const base = connectionBase(target, hosts);
   const send = modelRequest(hosts, signal);
   const headers = modelHeaders(target);
@@ -133,32 +141,6 @@ export async function invokeModel(
     return vectors.length > 1
       ? compareVectors(vectors)
       : { type: "embedding", embedding: vectors[0]! };
-  }
-  // Only project fields used by the console. Gateways may echo headers even in a successful reply.
-  const clean = (text: string) =>
-    target.apiKey ? text.replaceAll(target.apiKey, "[redacted]") : text;
-  if (body.type === "asr") {
-    const { mime, data } = body.audio;
-    const format = {
-      "audio/wav": "wav",
-      "audio/mpeg": "mp3",
-      "audio/mp4": "m4a",
-      "audio/webm": "webm",
-    }[mime];
-    const path = "audio/transcriptions";
-    let response: unknown;
-    if (target.provider === "openrouter") {
-      response = await post(path, { input_audio: { data, format } });
-    } else {
-      const form = new FormData();
-      form.set("model", target.name);
-      form.set("file", new Blob([Buffer.from(data, "base64")], { type: mime }), `audio.${format}`);
-      response = await send(
-        new Request(`${base}/${path}`, { method: "POST", headers, body: form }),
-        1024 * 1024,
-      );
-    }
-    return { type: "asr", text: clean(z.object({ text: z.string() }).parse(response).text) };
   }
   const { type, input } = body;
   const { systemPrompt, temperature, topP, maxTokens, reasoningEffort } =

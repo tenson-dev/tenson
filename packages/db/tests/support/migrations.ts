@@ -2,8 +2,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { type Database, resolveMigrationsFolder } from "@workspace/db";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { type Database, migrateDatabase, resolveMigrationsFolder } from "@workspace/db";
 
 export async function migrateTestDatabaseThrough(db: Database, lastIndex: number) {
   const source = resolveMigrationsFolder();
@@ -18,7 +17,8 @@ export async function migrateTestDatabaseThrough(db: Database, lastIndex: number
       writeFile(join(folder, "meta", "_journal.json"), JSON.stringify({ ...journal, entries })),
       ...entries.map(({ tag }) => copyFile(join(source, `${tag}.sql`), join(folder, `${tag}.sql`))),
     ]);
-    await migrate(db, { migrationsFolder: folder });
+    // Historical migrations include concurrent indexes that cannot share one transaction.
+    await migrateDatabase(db, { migrationsFolder: folder });
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

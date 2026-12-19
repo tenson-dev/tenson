@@ -10884,7 +10884,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Select the models used for conversations, memory and evaluations */
+        /** Select the models used for conversations, memory, evaluations and attachment transcription */
         put: operations["updateAgentModelScenes"];
         post?: never;
         delete?: never;
@@ -14998,6 +14998,8 @@ export interface components {
                 /** @enum {string|null} */
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
             };
+            /** Format: uuid */
+            attachmentTranscriptionModelId: string | null;
         };
         AgentModelBody: {
             name: string;

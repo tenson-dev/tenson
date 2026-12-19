@@ -119,6 +119,7 @@ export const modelScenes = z
     chat: languageModel,
     memory: languageModel.extend({ embeddingModelId: id }),
     evaluation: languageModel,
+    attachmentTranscriptionModelId: id.nullable(),
   })
   .openapi("AgentModelScenes");
 export type AgentModelScenes = z.output<typeof modelScenes>;

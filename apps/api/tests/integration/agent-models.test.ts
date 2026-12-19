@@ -65,6 +65,10 @@ describe("Agent Model management", () => {
       });
       return;
     }
+    if (req.url === "/v1/audio/transcriptions") {
+      res.setHeader("content-type", "application/json");
+      return res.end(JSON.stringify({ text: "" }));
+    }
     if (req.url === "/v1/models") {
       res.setHeader("content-type", "application/json");
       res.end(
@@ -757,6 +761,35 @@ describe("Agent Model management", () => {
     expect(reasoningEfforts[unknown]).toBeUndefined();
   });
 
+  it("leaves Model Assignments unchanged after speech discovery, registration and testing", async () => {
+    const before = await h.db
+      .select()
+      .from(schema.agentModelAssignments)
+      .orderBy(schema.agentModelAssignments.slot);
+    const { provider, baseUrl, accountId, gatewayId } = connection;
+    const draft = { provider, baseUrl, accountId, gatewayId };
+    const found = await admin.json(path + "/discover", "POST", { connection: draft, type: "asr" });
+    expect(found.status).toBe(200);
+    const { items } = (await found.json()) as { items: { name: string }[] };
+    const speech = { ...model, name: items[0]!.name, type: "asr" };
+    const created = await admin.json(path, "POST", {
+      ...speech,
+      connection: { ...draft, name: "Unassigned speech" },
+    });
+    expect(created.status).toBe(201);
+    const { id, connectionId } = (await created.json()) as { id: string; connectionId: string };
+    expect((await admin.json(path + "/test", "POST", { ...speech, connectionId })).status).toBe(
+      200,
+    );
+    expect(
+      await h.db
+        .select()
+        .from(schema.agentModelAssignments)
+        .orderBy(schema.agentModelAssignments.slot),
+    ).toEqual(before);
+    expect((await admin.json(path + "/" + id, "DELETE")).status).toBe(200);
+  });
+
   it("uses the protocol of the test panel even when a scene uses Responses", async () => {
     const created = await admin.json(path, "POST", {
       ...model,
@@ -774,7 +807,12 @@ describe("Agent Model management", () => {
     expect(vectors.status).toBe(201);
     const { id: embeddingModelId } = (await vectors.json()) as { id: string };
     const choice = { modelId: id, api: "responses", reasoningEffort: "medium" };
-    const scenes = { chat: choice, memory: { ...choice, embeddingModelId }, evaluation: choice };
+    const scenes = {
+      chat: choice,
+      memory: { ...choice, embeddingModelId },
+      evaluation: choice,
+      attachmentTranscriptionModelId: null,
+    };
     expect((await admin.json(path + "/scenes", "PUT", scenes)).status).toBe(200);
     const test = (reasoningEffort: string) =>
       admin.json(path + "/" + id + "/debug", "POST", {
@@ -832,6 +870,7 @@ describe("Agent Model management", () => {
         embeddingModelId,
       },
       evaluation: { modelId: evaluationId, api: "responses", reasoningEffort: "none" },
+      attachmentTranscriptionModelId: null,
     };
     const save = (body: unknown) => admin.json(path + "/scenes", "PUT", body);
     const saved = await save(scenes);

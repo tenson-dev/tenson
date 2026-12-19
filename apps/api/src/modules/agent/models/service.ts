@@ -157,7 +157,7 @@ export function createAgentModelService(
             ? body.connection.provider
             : locked.find((row) => row.id === connectionId)!.provider;
         const { name } = items[0]!;
-        if (!enabled || before.type !== type || !supportsScene(provider, type)) {
+        if (!enabled || before.type !== type || !supportsScene(provider, type, name)) {
           await assertModelChangeAllowed(tx, before.id);
         } else if (name !== before.name || connectionId !== before.connectionId) {
           await assertModelChangeAllowed(tx, before.id, { provider, name });
@@ -219,7 +219,8 @@ export function createAgentModelService(
       const reasoningEfforts: Record<string, ModelEfforts> = {};
       for (const model of items) {
         const { provider } = byId.get(model.connectionId)!;
-        if (model.enabled && supportsScene(provider, model.type)) sceneModelIds.push(model.id);
+        if (model.enabled && supportsScene(provider, model.type, model.name))
+          sceneModelIds.push(model.id);
         if (model.type !== "chat") continue;
         const efforts = modelEfforts(provider, model.name);
         if (efforts) reasoningEfforts[model.id] = efforts;
