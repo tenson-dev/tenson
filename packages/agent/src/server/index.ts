@@ -52,3 +52,5 @@ export {
   type AttachmentContext,
   type AttachmentSelection,
 } from "./attachments";
+export { attachmentPage, type AttachmentPage, type AttachmentQuery } from "./attachment-query";
+export { documentTokens, type AttachmentMaterial } from "./attachment-budget";

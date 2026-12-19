@@ -6,6 +6,7 @@ import {
 } from "@workspace/agent/server";
 import { type DatabaseTransaction, schema } from "@workspace/db";
 import {
+  agentDocumentKind,
   type AuthzSnapshot,
   FILE_BIZ_TYPES,
   FILE_STATUSES,
@@ -73,7 +74,7 @@ export function metadata(file: schema.FileRow): MessageAttachment {
     filename: file.originalName,
     mimeType: file.mimeType,
     sizeBytes: file.sizeBytes,
-    kind: "text",
+    kind: agentDocumentKind(file.mimeType),
   };
 }
 

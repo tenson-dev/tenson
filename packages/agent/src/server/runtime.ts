@@ -13,6 +13,7 @@ import { schema, type DbClient } from "@workspace/db";
 import { z } from "zod";
 
 import { approvalMiddleware, type AgentAuditEvent } from "./approval";
+import { availableAttachmentTokens } from "./attachment-budget";
 import {
   attachmentProjection,
   ChatRejected,
@@ -208,21 +209,45 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             if (!resume && pending.length) throw new ResumeError(409);
             // Replays and cancellation remain available even before models are configured.
             const { profile: definition, adapter, memory } = await options.loadRun();
-            const profile = defineAgentProfile({ ...definition, id: agentId });
             const dynamicTools = options.loadTools
               ? await options.loadTools(auth, lease)
               : undefined;
+            const materials =
+              attachments &&
+              attachmentProjection(
+                attachments,
+                {
+                  auth: { ...auth, agentRun: { threadId, runId, agentId, traceId } },
+                  threadId,
+                  agentId,
+                },
+                redactChatText,
+                submission?.messageId,
+                !!resume,
+              );
             try {
-              const runRegistry = dynamicTools?.tools.length
-                ? new ToolRegistry(
-                    defineAgentProfile({
-                      ...profile,
-                      tools: [...profile.tools, ...dynamicTools.tools],
-                    }),
-                  )
-                : new ToolRegistry(profile);
+              const profile = {
+                ...definition,
+                id: agentId,
+                tools: [...definition.tools, ...(materials?.tools ?? [])],
+              };
+              const runRegistry = new ToolRegistry(
+                defineAgentProfile({
+                  ...profile,
+                  tools: [...profile.tools, ...(dynamicTools?.tools ?? [])],
+                }),
+              );
               const forms = profile.forms ?? [];
-              if (submission) await attachments!.validate(submission, lease);
+              if (submission) {
+                const required = await attachments!.validate(submission, lease);
+                const available = availableAttachmentTokens(
+                  messages,
+                  profile.systemPrompts,
+                  runRegistry.tools(auth),
+                );
+                if (required > available)
+                  throw new ChatRejected(400, { reasonCode: "ATTACHMENT_BUDGET_EXCEEDED" });
+              }
               const batch =
                 resume &&
                 (await guardResume({
@@ -358,15 +383,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                     : undefined,
                   middleware: composeMiddleware({
                     locks,
-                    attachments:
-                      attachments &&
-                      attachmentProjection(
-                        attachments,
-                        { auth, threadId, agentId },
-                        output.controller.signal,
-                        redactChatText,
-                        submission?.messageId,
-                      ),
+                    attachments: materials?.middleware,
                     meter: metering.middleware,
                     registry: runRegistry,
                     auth,
@@ -397,6 +414,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 }
               }
             } finally {
+              materials?.clear();
               await dynamicTools?.close().catch(options.onError);
             }
           })

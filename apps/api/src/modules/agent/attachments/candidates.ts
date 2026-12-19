@@ -4,6 +4,8 @@ import {
   AGENT_CANDIDATE_EXTENSIONS,
   AGENT_CANDIDATE_SOURCES,
   type AuthzSnapshot,
+  agentDocumentKind,
+  documentProcessingMode,
   FILE_BIZ_TYPES,
   FILE_STATUSES,
   FILE_STATUS_VALUES,
@@ -38,7 +40,7 @@ export const attachmentStatusSchema = z
     probeStatus: z.literal("not_required"),
     canSend: z.boolean(),
     reasonCode: invalidAttachmentSchema.shape.code.nullable(),
-    processingMode: z.literal("text"),
+    processingMode: documentProcessingMode,
   })
   .openapi("AgentAttachmentStatus");
 
@@ -81,7 +83,7 @@ function candidateStatus(
     fileStatus: FILE_STATUSES.READY,
     probeStatus: "not_required",
     canSend: reasonCode === null,
-    processingMode: "text",
+    processingMode: agentDocumentKind(file.mimeType),
     reasonCode,
   } as const;
 }

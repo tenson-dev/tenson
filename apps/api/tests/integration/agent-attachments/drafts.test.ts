@@ -44,7 +44,11 @@ it("issues create-only PUTs and exposes a confirmed TXT only within its draft sc
     maxFiles: 5,
     maxSizeBytes: 20 * 1024 * 1024,
     formats: expect.arrayContaining([
-      { mimeType: "text/plain", extensions: [".txt"], processingMode: "text" },
+      {
+        mimeType: "text/plain",
+        extensions: expect.arrayContaining([".txt", ".log", ".ts"]),
+        processingMode: "text",
+      },
     ]),
   });
   const draft = await uploadAgentDraft(user, threadId, "test", body.fileName);

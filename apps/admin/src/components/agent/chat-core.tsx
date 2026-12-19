@@ -5,7 +5,7 @@ import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
 import { parsePartialJSON } from "@workspace/agent/client";
 import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
 import type { ApiComponents } from "@workspace/api-client";
-import { exportCardSchema, userListNavigation } from "@workspace/shared";
+import { attachmentLocationSchema, exportCardSchema, userListNavigation } from "@workspace/shared";
 import {
   AgentCopyButton,
   AgentEmptyState,
@@ -33,6 +33,7 @@ import { $api } from "../../lib/api";
 import { useAuthz } from "../../lib/authz";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
 import { AgentAttachmentComposer } from "./attachment-composer";
+import { DocumentLocation, DocumentSources } from "./document-location";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
@@ -89,6 +90,8 @@ function ReasoningPart({ text }: { text: string }) {
 function bindChat(router: RegisteredRouter) {
   const options = copilotClient(router);
   const staticToolComponents = {
+    listAttachments: DocumentLocation,
+    readAttachment: DocumentLocation,
     exportBannedUsers: ({ part }: { part: { resultMetadata?: unknown } }) => {
       const card = exportCardSchema.safeParse(part.resultMetadata);
       return card.success ? <ExportCard {...card.data} /> : null;
@@ -128,6 +131,9 @@ function bindChat(router: RegisteredRouter) {
               return preview.safeParse(part.data ?? part.partial).success;
             }
             if (part.type === "tool-call") {
+              if (part.name === "listAttachments" || part.name === "readAttachment") {
+                return attachmentLocationSchema.safeParse(part.resultMetadata).success;
+              }
               if (part.name === "exportBannedUsers") {
                 return exportCardSchema.safeParse(part.resultMetadata).success;
               }
@@ -304,7 +310,19 @@ function AgentConversationSession({
           <CopilotStreamingContext value={streaming}>
             <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
               <ConversationThreadContext value={threadId}>
-                <chat.AppChat />
+                <DocumentSources
+                  value={
+                    new Map(
+                      chat.messages.flatMap((message) =>
+                        message.role === "user" && message.metadata?.attachments
+                          ? [[message.id, message.metadata.attachments] as const]
+                          : [],
+                      ),
+                    )
+                  }
+                >
+                  <chat.AppChat />
+                </DocumentSources>
               </ConversationThreadContext>
             </FeedbackThread>
           </CopilotStreamingContext>

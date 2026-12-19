@@ -240,7 +240,11 @@ it("rejects untrusted media, forged metadata and mixed unavailable IDs before cr
   expect(JSON.stringify(result)).not.toMatch(/secret-name|pending.txt|eligible.txt|objectKey/);
   const large = await uploadAgentDraft(user, threadId, "文".repeat(12_000));
   expect((await large.confirm()).status).toBe(200);
-  const excessive = await user.json(path, "POST", turn(threadId, [one.fileId, large.fileId]));
+  const excessive = await user.json(
+    path,
+    "POST",
+    turn(threadId, [one.fileId, large.fileId], "question".repeat(10_000)),
+  );
   expect(excessive.status).toBe(400);
   expect(await excessive.json()).toMatchObject({ reasonCode: "ATTACHMENT_BUDGET_EXCEEDED" });
   expect(adapter.state.callCount).toBe(0);

@@ -3,9 +3,11 @@ import { clearToolResults, evictOldest, withCompaction } from "@tanstack/ai-comp
 
 import type { AgentProfile } from "./registry";
 
+export const CONTEXT_TOKENS = 16_000;
+
 // Core 1.15 exposes providerMessages but not optimize(). Project completed,
 // read-only chains only; unknown, mixed and approval calls stay paired verbatim.
-export function optimize(profile: AgentProfile, maxTokens = 16_000): ChatMiddleware[] {
+export function optimize(profile: AgentProfile, maxTokens = CONTEXT_TOKENS): ChatMiddleware[] {
   const safe = new Set(
     profile.tools
       .filter(({ tool, riskLevel }) => riskLevel === "read" && !tool.needsApproval)
@@ -48,7 +50,10 @@ export function optimize(profile: AgentProfile, maxTokens = 16_000): ChatMiddlew
     // No strategyKey: recompute the cheap projection rather than persisting a
     // second, unredacted copy of provider messages in the metadata store.
     async strategy(messages, ctx) {
-      const pinned = new Set<ModelMessage>();
+      // The active question and its reads form one chain. Clearing a result here
+      // also removes the only position where a run-local excerpt can be projected.
+      const current = messages.findLastIndex((message) => message.role === "user");
+      const pinned = new Set<ModelMessage>(current < 0 ? [] : messages.slice(current));
       const ids = new Set<string>();
       for (const message of messages) {
         if (protectedCall(message)) {

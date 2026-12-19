@@ -126,7 +126,7 @@ export function AgentAttachmentComposer({
   const [announcement, setAnnouncement] = useState("");
   const hintId = useId();
   const busy = composer.loading || composer.streaming || submitting;
-  const extensions = limits?.formats.flatMap(({ extensions }) => extensions) ?? [];
+  const extensions = [...new Set(limits?.formats.flatMap(({ extensions }) => extensions))];
   const hint =
     limits &&
     [
@@ -156,7 +156,7 @@ export function AgentAttachmentComposer({
             filename: file.name,
             mimeType: file.type,
             sizeBytes: file.size,
-            kind: "text",
+            kind: draft.status!.processingMode,
           };
         }),
       );

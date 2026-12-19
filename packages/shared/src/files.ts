@@ -102,8 +102,63 @@ export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
 
 // Agent uploads use their own allowlist. Adding a chat format must not unlock it in other forms.
 export const AGENT_ATTACHMENT_MIME_EXTENSIONS = {
-  "text/plain": ALLOWED_UPLOAD_MIME_EXTENSIONS["text/plain"],
+  "text/plain": [
+    ".txt",
+    ".log",
+    ".md",
+    ".json",
+    ".jsonl",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".tsx",
+    ".py",
+    ".go",
+    ".rs",
+    ".java",
+    ".kt",
+    ".swift",
+    ".cpp",
+    ".c",
+    ".h",
+    ".cs",
+    ".rb",
+    ".php",
+    ".sh",
+    ".sql",
+    ".css",
+    ".scss",
+    ".vue",
+    ".yaml",
+    ".yml",
+    ".toml",
+  ],
+  "application/json": [".json"],
+  "text/javascript": [".js", ".mjs", ".cjs"],
+  "application/javascript": [".js", ".mjs", ".cjs"],
+  "text/csv": ALLOWED_UPLOAD_MIME_EXTENSIONS["text/csv"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+    ALLOWED_UPLOAD_MIME_EXTENSIONS[
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    ],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+    ALLOWED_UPLOAD_MIME_EXTENSIONS[
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ],
 } as const;
+
+export function agentDocumentKind(mimeType: string): "text" | "table" | "document" {
+  if (
+    mimeType === "text/csv" ||
+    mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  )
+    return "table";
+  if (mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    return "document";
+  return "text";
+}
 
 const previewKinds = new Map<string, "image" | "pdf" | "text" | "csv">([
   ["image/png", "image"],
@@ -113,6 +168,9 @@ const previewKinds = new Map<string, "image" | "pdf" | "text" | "csv">([
   ["application/pdf", "pdf"],
   ["text/plain", "text"],
   ["text/csv", "csv"],
+  ["application/json", "text"],
+  ["text/javascript", "text"],
+  ["application/javascript", "text"],
 ]);
 
 export function filePreviewKind(mimeType: string) {

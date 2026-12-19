@@ -1,6 +1,7 @@
 import { threadOwner, type AttachmentSelection } from "@workspace/agent/server";
 import { type DatabaseTransaction, type DbSelectable, schema } from "@workspace/db";
 import {
+  agentDocumentKind,
   type AuthzSnapshot,
   FILE_STATUSES,
   DEFAULT_PRESIGNED_URL_TTL_SECONDS,
@@ -42,7 +43,7 @@ export function attachmentUploadStatus(file: FileItemDto) {
     probeStatus: "not_required",
     canSend: file.status === FILE_STATUSES.READY,
     reasonCode: file.status === FILE_STATUSES.PENDING_SCAN ? "SCAN_PENDING" : null,
-    processingMode: "text",
+    processingMode: agentDocumentKind(file.mimeType),
   } as const;
 }
 

@@ -10906,7 +10906,7 @@ export interface paths {
                     page?: number;
                     pageSize?: number;
                     keyword?: string;
-                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip" | ".doc" | ".ppt" | ".pptx";
+                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip" | ".doc" | ".ppt" | ".pptx" | ".log" | ".md" | ".json" | ".jsonl" | ".js" | ".jsx" | ".mjs" | ".cjs" | ".ts" | ".tsx" | ".py" | ".go" | ".rs" | ".java" | ".kt" | ".swift" | ".cpp" | ".c" | ".h" | ".cs" | ".rb" | ".php" | ".sh" | ".sql" | ".css" | ".scss" | ".vue" | ".yaml" | ".yml" | ".toml";
                     source?: "general_attachment" | "standalone" | "agent_attachment";
                 };
                 header?: never;
@@ -15872,7 +15872,7 @@ export interface components {
                 mimeType: string;
                 extensions: string[];
                 /** @enum {string} */
-                processingMode: "text";
+                processingMode: "text" | "table" | "document";
             }[];
         };
         AgentAttachmentCandidates: {
@@ -15889,9 +15889,9 @@ export interface components {
             probeStatus: "not_required";
             canSend: boolean;
             /** @enum {string|null} */
-            reasonCode: "UNAVAILABLE" | "SCAN_PENDING" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | null;
+            reasonCode: "UNAVAILABLE" | "SCAN_PENDING" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "ARCHIVE_SIZE_LIMIT" | "ARCHIVE_ENTRY_LIMIT" | "CELL_LIMIT" | "CHARACTER_LIMIT" | "INVALID_DOCUMENT" | null;
             /** @enum {string} */
-            processingMode: "text";
+            processingMode: "text" | "table" | "document";
             /** @enum {string} */
             source: "general_attachment" | "standalone" | "agent_attachment";
             restriction: string | null;
@@ -15915,9 +15915,9 @@ export interface components {
             probeStatus: "not_required";
             canSend: boolean;
             /** @enum {string|null} */
-            reasonCode: "UNAVAILABLE" | "SCAN_PENDING" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | null;
+            reasonCode: "UNAVAILABLE" | "SCAN_PENDING" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "ARCHIVE_SIZE_LIMIT" | "ARCHIVE_ENTRY_LIMIT" | "CELL_LIMIT" | "CHARACTER_LIMIT" | "INVALID_DOCUMENT" | null;
             /** @enum {string} */
-            processingMode: "text";
+            processingMode: "text" | "table" | "document";
         };
         AgentAttachmentUpload: {
             fileName: string;
