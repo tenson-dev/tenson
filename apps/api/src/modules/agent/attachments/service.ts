@@ -93,7 +93,7 @@ export async function signPreviews(
       selections,
     ),
   );
-  if (initial.get(selection.messageId)?.size !== selection.attachmentIds.length)
+  if (!initial.has(selection.messageId))
     throw DomainError.forbidden("errors.attachmentUnavailable");
   const views = await imageViews(
     runtime,
@@ -102,12 +102,13 @@ export async function signPreviews(
     signal,
     (file) => signOriginal(runtime, file),
   );
-  return selection.attachmentIds.map((fileId) => {
+  const signed = selection.attachmentIds.flatMap((fileId) => {
     const item = views.get(selection.messageId)?.get(fileId);
-    if (!item?.previewUrl || !item.expiresAt)
-      throw DomainError.forbidden("errors.attachmentUnavailable");
-    return { fileId, previewUrl: item.previewUrl, expiresAt: item.expiresAt };
+    if (!item?.previewUrl || !item.expiresAt) return [];
+    return [{ fileId, previewUrl: item.previewUrl, expiresAt: item.expiresAt }];
   });
+  if (!signed.length) throw DomainError.forbidden("errors.attachmentUnavailable");
+  return signed;
 }
 
 export function previewCandidate(

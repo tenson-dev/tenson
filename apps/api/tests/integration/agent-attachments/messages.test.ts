@@ -253,6 +253,61 @@ it("rejects untrusted media, forged metadata and mixed unavailable IDs before cr
   expect(await db.$count(schema.sysAttachments)).toBe(0);
 });
 
+it("reserves protected tool results before binding an attachment and lets plain text continue", async ({
+  chat: {
+    harness: { db, seeded },
+    user,
+    adapter,
+  },
+}) => {
+  const threadId = randomUUID();
+  await db.insert(schema.agentThreads).values({
+    id: threadId,
+    agentId: "copilot",
+    userId: seeded!.superAdminUserId,
+  });
+  const toolCallId = randomUUID();
+  const history = [
+    { id: randomUUID(), role: "user", content: "Previous action" },
+    {
+      id: randomUUID(),
+      role: "assistant",
+      content: null,
+      toolCalls: [
+        {
+          id: toolCallId,
+          type: "function",
+          function: { name: "updateUserStatus", arguments: "{}" },
+        },
+      ],
+    },
+    { id: randomUUID(), role: "tool", toolCallId, content: "approved ".repeat(5900) },
+  ];
+  await db.insert(schema.agentMessages).values({
+    threadId,
+    namespace: "transcript",
+    key: threadId,
+    revision: randomUUID(),
+    value: history,
+  });
+  const draft = await uploadAgentDraft(user, threadId, "x".repeat(11_500));
+  expect((await draft.confirm()).status).toBe(200);
+  const failed = await user.json(path, "POST", turn(threadId, [draft.fileId]));
+  expect(failed.status).toBe(400);
+  expect(await failed.json()).toMatchObject({ reasonCode: "ATTACHMENT_BUDGET_EXCEEDED" });
+  expect(adapter.state.callCount).toBe(0);
+  expect(await db.$count(schema.agentRuns)).toBe(0);
+  expect(await db.$count(schema.agentAttachmentDrafts)).toBe(1);
+  expect(await db.$count(schema.sysAttachments)).toBe(0);
+  expect(await db.select({ value: schema.agentMessages.value }).from(schema.agentMessages)).toEqual(
+    [{ value: history }],
+  );
+  adapter.setResponses([{ text: "Next" }]);
+  expect(await (await user.json(path, "POST", agentTurn(threadId, randomUUID()))).text()).toContain(
+    "RUN_FINISHED",
+  );
+});
+
 it("rolls back every write if reserving the run, binding references or saving the snapshot fails", async ({
   chat: {
     harness: { db },

@@ -6,6 +6,7 @@ import {
   RefreshIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useQuery } from "@tanstack/react-query";
 import type { AttachmentReceipt } from "@workspace/agent/client";
 import {
   AGENT_ATTACHMENT_READ_PERMISSIONS,
@@ -30,9 +31,27 @@ import { useHasPermission } from "../../lib/authz";
 import { useAdminFormat } from "../../lib/format";
 import { FilePicker } from "../file-picker";
 import { type FileAccess, localPreview, storedPreview, useFilePreview } from "../file-preview";
+import { QueryErrorAlert } from "../query-error-alert";
 import { type AgentDraft, draftFile, useAgentAttachmentQueue } from "./attachment-queue";
 import { AttachmentThumbnail } from "./attachment-thumbnail";
 import { PdfReadability } from "./pdf-readability";
+
+function CandidateThumbnail({ source }: { source: NonNullable<ReturnType<typeof storedPreview>> }) {
+  const t = useTranslations("shell.copilot");
+  const image = useQuery({
+    ...useAttachmentQueryOptions(),
+    queryKey: ["attachment-thumbnail", source.id],
+    queryFn: ({ signal }) => source.load(signal),
+    staleTime: Infinity,
+  });
+  if (image.isError)
+    return <QueryErrorAlert message={t("thumbnailFailed")} onRetry={() => void image.refetch()} />;
+  return image.data ? (
+    <AttachmentThumbnail image={image.data} />
+  ) : (
+    <FileTypeIcon fileName={source.name} size={28} />
+  );
+}
 
 function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
   const t = useTranslations();
@@ -119,15 +138,14 @@ export function AgentAttachmentComposer({
         { params: { path: { ...target, fileId } }, signal },
       ),
   };
-  const preview = useFilePreview(
-    drafts.map((draft) =>
-      draft.error
-        ? undefined
-        : draft.candidate
-          ? storedPreview(draft.candidate, access, draft.key)
-          : localPreview(draft.key, draft.file),
-    ),
+  const previews = drafts.map((draft) =>
+    draft.error
+      ? undefined
+      : draft.candidate
+        ? storedPreview(draft.candidate, access, draft.key)
+        : localPreview(draft.key, draft.file),
   );
+  const preview = useFilePreview(previews);
   const [submitError, setSubmitError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -160,6 +178,8 @@ export function AgentAttachmentComposer({
     setSubmitError(undefined);
     setSubmitting(true);
     try {
+      const pdfs = drafts.filter(({ status }) => status?.facts?.kind === "pdf");
+      if (pdfs.length && !(await queue.recheckPdfs(pdfs))) return false;
       const result = await onSendAttachments(
         text,
         drafts.map((draft) => {
@@ -251,6 +271,13 @@ export function AgentAttachmentComposer({
         }
         attachments={
           <>
+            {allowed && capabilities.isError && (
+              <QueryErrorAlert
+                className="m-2 grow"
+                message={t("attachmentCapabilitiesFailed")}
+                onRetry={() => void capabilities.refetch()}
+              />
+            )}
             {drafts.length > 0 && (
               <div className="w-full px-3 pt-2">
                 <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -278,6 +305,8 @@ export function AgentAttachmentComposer({
                     {drafts.map((draft, index) => {
                       const { key } = draft;
                       const file = draftFile(draft);
+                      const image =
+                        allowed && previews[index]?.kind === "image" ? previews[index] : undefined;
                       const name = drafts.some(
                         (other) => other.key !== key && draftFile(other).name === file.name,
                       )
@@ -288,11 +317,10 @@ export function AgentAttachmentComposer({
                           key={key}
                           className="flex min-w-0 items-center gap-2 rounded-lg border bg-background px-2 py-1.5"
                         >
-                          {draft.file &&
-                          allowed &&
-                          !draft.error &&
-                          draft.file.type.startsWith("image/") ? (
+                          {image && draft.file ? (
                             <AttachmentThumbnail image={draft.file} />
+                          ) : image && draft.status?.canSend ? (
+                            <CandidateThumbnail source={image} />
                           ) : (
                             <FileTypeIcon fileName={file.name} size={28} />
                           )}

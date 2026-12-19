@@ -1,12 +1,16 @@
 import { z } from "zod";
 
 import { AGENT_ATTACHMENT_MAX_FILES } from "./files";
+import { validationMessage } from "./validation";
 
 export const agentAttachmentIds = z
   .array(z.int().positive())
   .min(1)
   .max(AGENT_ATTACHMENT_MAX_FILES)
-  .refine((ids) => new Set(ids).size === ids.length);
+  .refine(
+    (ids) => new Set(ids).size === ids.length,
+    validationMessage("validation.attachmentDuplicate"),
+  );
 
 const imageFacts = z.object({
   kind: z.literal("image"),

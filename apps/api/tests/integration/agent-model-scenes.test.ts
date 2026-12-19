@@ -174,7 +174,7 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
     .update(schema.agentModelAssignments)
     .set({ reasoningEffort: "high" })
     .where(eq(schema.agentModelAssignments.slot, "evaluation"));
-  expect((await source.loadRunModels("copilot")).attachmentTranscription).toBeUndefined();
+  expect((await source.loadRunModels("copilot")).attachmentInputs?.transcription).toBeUndefined();
   await expect(source.loadEvaluationModel()).rejects.toThrow("reasoning effort");
   await save();
   await h.db
@@ -326,7 +326,8 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   const assigned = { ...required, attachmentTranscriptionModelId: speech };
   const reassigned = { ...required, attachmentTranscriptionModelId: replacement };
   const source = createAgentModelSource(h, [host]);
-  const snapshot = async () => (await source.loadRunModels("copilot")).attachmentTranscription;
+  const snapshot = async () =>
+    (await source.loadRunModels("copilot")).attachmentInputs?.transcription;
   expect(await list()).toMatchObject({
     scenes: null,
     sceneModelIds: expect.arrayContaining([speech, replacement]),

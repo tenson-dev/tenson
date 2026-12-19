@@ -30,7 +30,7 @@ import { lockAttachmentFiles, writeAttachmentReferences } from "../../attachment
 import { hasActiveUserSession } from "../../sessions/store";
 import { agentDraftFilter } from "../../storage/agent-draft";
 import { retireUnusedDerivatives } from "../../storage/derivatives";
-import { fileProbes } from "../../storage/probes";
+import { fileProbes, needsProbe } from "../../storage/probes";
 import { retireUnusedHandles } from "../../storage/provider-handles";
 import { candidateStatus, attachmentKind } from "./candidates";
 
@@ -149,7 +149,7 @@ export async function submissionFiles(
     );
   const probes = await fileProbes(
     tx,
-    candidates.map((file) => file.id),
+    candidates.filter((file) => needsProbe(file.mimeType)).map((file) => file.id),
   );
   const byId = new Map(candidates.map((file) => [file.id, file]));
   const invalid: InvalidAttachment[] = [];
@@ -173,7 +173,7 @@ export async function submissionFiles(
     }
   }
   rejectInvalid(invalid);
-  return attachmentIds.map((id) => byId.get(id)!);
+  return { rows: attachmentIds.map((id) => byId.get(id)!), probes };
 }
 
 export async function bindMessageFiles(
@@ -182,7 +182,7 @@ export async function bindMessageFiles(
   input: Submission,
 ) {
   const { threadId, messageId, attachmentIds, auth } = input;
-  const rows = await submissionFiles(tx, runtime, input, true);
+  const { rows } = await submissionFiles(tx, runtime, input, true);
   const selection = attachmentIds.map((fileId, sortOrder) => ({
     ...chatAttachmentField,
     entityId: messageRecordId(threadId, messageId),

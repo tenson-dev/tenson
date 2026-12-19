@@ -530,8 +530,11 @@ it("counts discarded archive entries and actual expansion before reading DOCX pa
 });
 
 it("folds whole turns from the oldest material first under the 12,000 character limit", async ({
-  chat: { adapter, upload, send },
+  chat: { adapter, upload, send, harness },
+  onTestFinished,
 }) => {
+  const queries = vi.spyOn(harness.pool, "query");
+  onTestFinished(() => queries.mockRestore());
   const inputs: string[] = [];
   const capture: FakeResponseStep = ({ request }) => {
     inputs.push(JSON.stringify(request.messages));
@@ -559,6 +562,11 @@ it("folds whole turns from the oldest material first under the 12,000 character 
   expect(await (await send()).text()).toContain("RUN_FINISHED");
   expect(inputs[4]).toContain("LATEST-EXCERPT");
   expect(inputs[4]).not.toContain("THIRD-EXCERPT");
+  expect(
+    queries.mock.calls.some(([statement]) =>
+      JSON.stringify(statement).includes("agent_attachment_probes"),
+    ),
+  ).toBe(false);
 });
 
 it("masks a model's cross-chunk quotation before streaming and saving it", async ({

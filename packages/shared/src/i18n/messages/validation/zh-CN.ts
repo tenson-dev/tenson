@@ -149,6 +149,7 @@ export default {
   attachmentExampleBodyMax: "正文最多可添加 1 个附件。",
   attachmentExampleSupplementsMax: "补充材料最多可添加 5 个附件。",
   attachmentUploadFailed: "请重试或移除上传失败的附件。",
+  attachmentDuplicate: "同一文件只能添加一次。",
   fileNameRequired: "文件名不能为空",
   mimeRequired: "MIME 类型不能为空",
   fileNonempty: "文件大小必须大于 0",

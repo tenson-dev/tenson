@@ -29,7 +29,6 @@ export type AgentAdapters = {
   adapter: AnyTextAdapter;
   attachmentInputs?: AttachmentInputs;
   memoryModels: MemoryModels;
-  attachmentTranscription?: AttachmentInputs["transcription"];
 };
 export interface AgentModelSource {
   loadAttachmentInputs: () => Promise<AttachmentInputs>;
@@ -183,19 +182,17 @@ export function createAgentModelSource(
     // Only the Worker needs the transcription credential. A missing assignment
     // must never make conversation or memory depend on a speech service.
     const speech = bySlot.get("attachmentTranscription");
-    const attachmentTranscription =
-      speech?.type === "asr" && transcriptionProtocol(speech.connection.provider, speech.name)
-        ? {
-            modelId: speech.assignment.modelId,
-            name: speech.name,
-            connectionId: speech.connection.id,
-            connectionVersion: speech.connection.accessVersion,
-          }
-        : undefined;
-    const chat = bySlot.get("chat");
     const attachmentInputs: AttachmentInputs = {};
+    if (speech?.type === "asr" && transcriptionProtocol(speech.connection.provider, speech.name)) {
+      attachmentInputs.transcription = {
+        modelId: speech.assignment.modelId,
+        name: speech.name,
+        connectionId: speech.connection.id,
+        connectionVersion: speech.connection.accessVersion,
+      };
+    }
+    const chat = bySlot.get("chat");
     let native: OpenAiModel | undefined;
-    if (attachmentTranscription) attachmentInputs.transcription = attachmentTranscription;
     if (
       chat?.type === "chat" &&
       chat.assignment.api &&
@@ -222,14 +219,14 @@ export function createAgentModelSource(
         }
       }
     }
-    return { selected, attachmentTranscription, attachmentInputs, native };
+    return { selected, attachmentInputs, native };
   }
   return {
     async loadAttachmentInputs() {
       return (await load(["chat", "attachmentTranscription"])).attachmentInputs;
     },
     async loadRunModels(agentId, meter) {
-      const { selected, attachmentTranscription, attachmentInputs, native } = await load([
+      const { selected, attachmentInputs, native } = await load([
         "chat",
         "memory",
         "memoryEmbedding",
@@ -240,7 +237,6 @@ export function createAgentModelSource(
       return {
         adapter: native ? nativeResponses(native, chat) : agentAdapter(chat),
         attachmentInputs,
-        attachmentTranscription,
         memoryModels: createMemoryModels(
           agentAdapter(selected("memory")),
           { model, baseURL, apiKey, fetch },

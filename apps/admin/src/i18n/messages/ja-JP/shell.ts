@@ -73,6 +73,7 @@ export default {
     attachmentThrottled: "送信が多すぎます。しばらくしてから再試行してください。",
     attachmentSendFailed: "添付ファイルの送信を確認できませんでした。再試行してください。",
     attachmentReady: "送信可能 · {mode}",
+    attachmentCapabilitiesFailed: "添付ファイルの対応形式とサイズ制限を読み込めませんでした。",
     supportedFormats: "対応ファイル形式",
     firstFrame: "処理済みの画像を選択したモデルに送信します。最初のフレームのみを分析します",
     thumbnailStorageLimit: "ストレージの空き容量が不足しているため、サムネイルを作成できません。",
@@ -93,6 +94,10 @@ export default {
       TRANSCRIPTION_FAILED: "文字起こしに失敗しました。もう一度質問してください。",
     },
     pdfReadability: "全 {total} ページのうち文字があるのは {readable} ページ",
+    pdfModeChanged:
+      "PDF の処理方法が変更されました。添付ファイルの説明を確認してから再送信してください。",
+    pdfFollowUp:
+      "追加の質問では、その時点のモデルの機能に応じて PDF を処理し、マスキングなしで原本をモデルに送信する場合があります。",
     pdfMissingPages: "{pages} ページには抽出できる文字がないため読み取れません。",
     processingMode: {
       pdf: "PDF のページ数と文字を確認",

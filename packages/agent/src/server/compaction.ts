@@ -5,16 +5,38 @@ import type { AgentProfile } from "./registry";
 
 export const CONTEXT_TOKENS = 16_000;
 
-// Core 1.15 exposes providerMessages but not optimize(). Project completed,
-// read-only chains only; unknown, mixed and approval calls stay paired verbatim.
-export function optimize(profile: AgentProfile, maxTokens = CONTEXT_TOKENS): ChatMiddleware[] {
+function protectedCalls(profile: AgentProfile) {
   const safe = new Set(
     profile.tools
       .filter(({ tool, riskLevel }) => riskLevel === "read" && !tool.needsApproval)
       .map(({ tool }) => tool.name),
   );
-  const protectedCall = (message: ModelMessage) =>
+  return (message: ModelMessage) =>
     message.toolCalls?.some((call) => !safe.has(call.function.name));
+}
+
+// Attachment admission and compaction must agree on the minimum transcript.
+// The active question owns all its reads. Older approval and mixed calls keep every result.
+export function pinnedMessages(profile: AgentProfile, messages: readonly ModelMessage[]) {
+  const protectedCall = protectedCalls(profile);
+  const current = messages.findLastIndex((message) => message.role === "user");
+  const pinned = new Set<ModelMessage>();
+  const ids = new Set<string>();
+  for (const [index, message] of messages.entries()) {
+    if (current >= 0 && index >= current) pinned.add(message);
+    if (protectedCall(message)) {
+      pinned.add(message);
+      for (const call of message.toolCalls!) ids.add(call.id);
+    }
+    if (message.toolCallId && ids.has(message.toolCallId)) pinned.add(message);
+  }
+  return pinned;
+}
+
+// Core 1.15 exposes providerMessages but not optimize(). Project completed,
+// read-only chains only; unknown, mixed and approval calls stay paired verbatim.
+export function optimize(profile: AgentProfile, maxTokens = CONTEXT_TOKENS): ChatMiddleware[] {
+  const protectedCall = protectedCalls(profile);
   const project: ChatMiddleware = {
     name: "optimize",
     onConfig(ctx, config) {
@@ -50,18 +72,7 @@ export function optimize(profile: AgentProfile, maxTokens = CONTEXT_TOKENS): Cha
     // No strategyKey: recompute the cheap projection rather than persisting a
     // second, unredacted copy of provider messages in the metadata store.
     async strategy(messages, ctx) {
-      // The active question and its reads form one chain. Clearing a result here
-      // also removes the only position where a run-local excerpt can be projected.
-      const current = messages.findLastIndex((message) => message.role === "user");
-      const pinned = new Set<ModelMessage>(current < 0 ? [] : messages.slice(current));
-      const ids = new Set<string>();
-      for (const message of messages) {
-        if (protectedCall(message)) {
-          pinned.add(message);
-          for (const call of message.toolCalls!) ids.add(call.id);
-        }
-        if (message.toolCallId && ids.has(message.toolCallId)) pinned.add(message);
-      }
+      const pinned = pinnedMessages(profile, messages);
       const eligible = messages.filter((row) => !pinned.has(row));
       const cleared = await clear(eligible, ctx);
       let index = 0;

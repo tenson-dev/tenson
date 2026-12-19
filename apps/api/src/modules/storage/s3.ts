@@ -81,7 +81,7 @@ export interface ObjectStorageClient {
     key: string,
     options?: { maxBytes?: number; signal?: AbortSignal },
   ) => Promise<Readable>;
-  headObject: (key: string) => Promise<HeadObjectResult>;
+  headObject: (key: string, signal?: AbortSignal) => Promise<HeadObjectResult>;
   putObject: (request: {
     readonly signal?: AbortSignal;
     readonly key: string;
@@ -250,9 +250,11 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
       return Body;
     },
 
-    async headObject(key: string): Promise<HeadObjectResult> {
+    async headObject(key, signal): Promise<HeadObjectResult> {
       try {
-        const output = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+        const output = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }), {
+          abortSignal: signal,
+        });
         return {
           exists: true,
           sizeBytes: typeof output.ContentLength === "number" ? output.ContentLength : 0,

@@ -114,6 +114,9 @@ export function MessageAttachments({
                   </span>
                 )}
                 <div className="text-xs text-muted-foreground">{formatBytes(sizeBytes)}</div>
+                {file.kind === "pdf" && (
+                  <p className="text-xs text-muted-foreground">{t("pdfFollowUp")}</p>
+                )}
                 {typeof thumbnail === "string" && (
                   <output className="block text-xs text-destructive">
                     {t(thumbnail === "STORAGE_LIMIT" ? "thumbnailStorageLimit" : "thumbnailFailed")}
