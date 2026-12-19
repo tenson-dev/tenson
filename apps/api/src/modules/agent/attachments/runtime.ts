@@ -14,7 +14,7 @@ import type { InvalidAttachment, AttachmentFacts } from "@workspace/shared";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { hashToken } from "../../sessions/store";
 import { readMedia } from "../../storage/content";
-import { fileProbes } from "../../storage/probes";
+import { fileProbes, needsProbe, type Probe } from "../../storage/probes";
 import { audioRanges, type AudioRange } from "./audio";
 import { imageViews, modelImageUrl } from "./derivatives";
 import {
@@ -181,15 +181,12 @@ export function createAttachmentOperations(
   }
   async function materialize(
     files: schema.FileRow[],
+    probes: ReadonlyMap<number, Probe>,
     input: AttachmentContext & { messageId: string },
     signal: AbortSignal,
     current = true,
   ) {
     const audio = files.filter((file) => metadata(file).kind === "audio");
-    const probes = await fileProbes(
-      db,
-      files.map((file) => file.id),
-    );
     const media = new Map<number, AttachmentMaterial>();
     const documents = [];
     const invalid: InvalidAttachment[] = [];
@@ -278,8 +275,10 @@ export function createAttachmentOperations(
   return {
     fingerprint: (value) => hashToken(authSecret, "agent-message", value),
     async validate(input, signal) {
-      const rows = await db.transaction((tx) => submissionFiles(tx, runtime, input, false));
-      return documentTokens(await materialize(rows, input, signal), redactChatText);
+      const { rows, probes } = await db.transaction((tx) =>
+        submissionFiles(tx, runtime, input, false),
+      );
+      return documentTokens(await materialize(rows, probes, input, signal), redactChatText);
     },
     bind: (tx, input) => bindMessageFiles(tx, runtime, input),
     release: releaseMessageFiles,
@@ -387,6 +386,11 @@ export function createAttachmentOperations(
     },
     async read(input, signal) {
       const rows = await allowed(input);
+      const probeIds = new Set<number>();
+      for (const files of rows.values()) {
+        for (const file of files.values()) if (needsProbe(file.mimeType)) probeIds.add(file.id);
+      }
+      const probes = await fileProbes(db, [...probeIds]);
       const materials = new Map<string, AttachmentMaterial[]>();
       let remaining = INLINE_CHARACTERS;
       for (const { messageId, attachmentIds } of input.selections.toReversed()) {
@@ -395,6 +399,7 @@ export function createAttachmentOperations(
         const files = attachmentIds.flatMap((id) => entries.get(id) ?? []);
         const documents = await materialize(
           files,
+          probes,
           { ...input, messageId },
           signal,
           messageId === input.submittedId,
