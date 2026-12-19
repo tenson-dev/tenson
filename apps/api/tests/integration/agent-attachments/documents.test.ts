@@ -48,7 +48,11 @@ it("keeps quoted CSV cells and line coordinates while sending text, code and JSO
   chat: { adapter, upload, send, harness, threadId },
 }) => {
   const ids = [
-    await upload('sku,note\n0008,"two\nlines"\n0009,"""quoted"""', "data.csv", "text/csv"),
+    await upload(
+      'sku,note\n0008,"two\nlines CSV-NOTE-ONLY"\n0009,"""quoted"""',
+      "data.csv",
+      "text/csv",
+    ),
     await upload('{"key":"JSON-DATA"}', "values.json", "application/json"),
     await upload("console.log('JS-DATA')", "demo.js", "text/javascript"),
     await upload("TRACE-1\nTRACE-2", "system.log", "text/plain"),
@@ -67,7 +71,7 @@ it("keeps quoted CSV cells and line coordinates while sending text, code and JSO
   for (const expected of [
     "0008",
     "two",
-    "lines",
+    "lines CSV-NOTE-ONLY",
     "quoted",
     "JSON-DATA",
     "JS-DATA",
@@ -80,7 +84,10 @@ it("keeps quoted CSV cells and line coordinates while sending text, code and JSO
     .select()
     .from(schema.agentMessages)
     .where(eq(schema.agentMessages.threadId, threadId));
-  expect(JSON.stringify([snapshot?.value, stream])).not.toMatch(/0008|JSON-DATA|JS-DATA|TRACE-2/);
+  // A numeric SKU can occur in an SSE timestamp. Track the unique note in that same row.
+  expect(JSON.stringify([snapshot?.value, stream])).not.toMatch(
+    /CSV-NOTE-ONLY|JSON-DATA|JS-DATA|TRACE-2/,
+  );
 });
 
 const wordMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
