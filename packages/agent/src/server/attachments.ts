@@ -1,6 +1,11 @@
 import type { ChatMiddleware, ChatMiddlewareConfig, ModelMessage, UIMessage } from "@tanstack/ai";
 import type { DatabaseTransaction } from "@workspace/db";
-import { agentAttachmentIds, type ChatRejection, type MessageAttachment } from "@workspace/shared";
+import {
+  agentAttachmentIds,
+  type ChatRejection,
+  type MessageAttachment,
+  type MessageAttachmentView,
+} from "@workspace/shared";
 import { z } from "zod";
 
 import {
@@ -12,7 +17,11 @@ import type { AttachmentPage, AttachmentQuery } from "./attachment-query";
 import { attachmentTools } from "./attachment-tools";
 import type { AgentAuthContext } from "./registry";
 
+export interface AttachmentInputs {
+  image?: "data" | "url";
+}
 export interface AttachmentContext {
+  inputs?: AttachmentInputs;
   auth: AgentAuthContext;
   threadId: string;
   agentId: string;
@@ -28,7 +37,10 @@ export interface AttachmentOperations {
   validate: (input: Submission, signal: AbortSignal) => Promise<number>;
   bind: (tx: DatabaseTransaction, input: Submission) => Promise<MessageAttachment[]>;
   release: (tx: DatabaseTransaction, threadId: string, messageIds?: string[]) => Promise<void>;
-  visible: (input: Batch) => Promise<Map<string, Map<number, MessageAttachment>>>;
+  visible: (
+    input: Batch,
+    previewSignal?: AbortSignal,
+  ) => Promise<Map<string, Map<number, MessageAttachmentView>>>;
   query: (
     input: AttachmentContext & {
       messageId?: string;
@@ -108,12 +120,13 @@ export async function reconstructAttachments(
   response: Response,
   operations: AttachmentOperations,
   context: AttachmentContext,
+  signal: AbortSignal,
 ) {
   if (!response.ok) return response;
   const view = (await response.json()) as { messages: UIMessage[] };
   const targets = selections(view.messages);
   if (targets.length) {
-    const allowed = await operations.visible({ ...context, selections: targets });
+    const allowed = await operations.visible({ ...context, selections: targets }, signal);
     const byId = new Map(targets.map((row) => [row.messageId, row.attachmentIds]));
     for (const message of view.messages) {
       const ids = byId.get(message.id);
@@ -187,7 +200,7 @@ export function attachmentProjection(
       // the canonical questions and locations for persistence and interruptions.
       const projected = reads.project(allowed, source);
       const remaining = availableAttachmentTokens(projected, config.systemPrompts, tools);
-      const { messages: providerMessages, available } = projectDocuments(
+      const { messages: providerMessages, available } = await projectDocuments(
         projected,
         submittedId,
         allowed,
@@ -195,6 +208,19 @@ export function attachmentProjection(
         remaining,
         redact,
       );
+      if (
+        providerMessages.some(
+          (message) => message.role === "user" && Array.isArray(message.content),
+        )
+      ) {
+        // A later image may have taken time to prepare. Recheck every
+        // reference together immediately before disclosing the mixed request.
+        const latest = await operations.visible({ ...context, selections: targets });
+        for (const [id, files] of allowed) {
+          if ([...files.keys()].some((fileId) => !latest.get(id)?.has(fileId)))
+            throw new Error("Conversation attachment access changed");
+        }
+      }
       // The SDK estimator prices text in units of four characters. The next
       // read must also leave room for its location and function arguments.
       reads.budget(Math.max(0, available * 4 - 1_024));

@@ -167,6 +167,17 @@ export function AgentComposer({
               )}
               value={draft}
               onChange={(event) => setDraft(event.currentTarget.value)}
+              onPaste={(event) => {
+                if (!onFiles) return;
+                const images = Array.from(event.clipboardData.files).filter((file) =>
+                  file.type.startsWith("image/"),
+                );
+                if (!images.length) return;
+                // Screenshots can also have a text representation. A single
+                // paste adds only the image and leaves the question intact.
+                event.preventDefault();
+                onFiles(images);
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();

@@ -16,6 +16,7 @@ const agent = enabled ? (await import("./e2e-agent")).createE2EAgent() : undefin
 const { server } = await startApiProcess({
   agentAdapter: agent && {
     adapter: agent.adapter,
+    attachmentInputs: { image: "data" },
     memoryModels: (await import("@workspace/agent/testing")).fakeMemoryModels,
   },
   rateLimit: {

@@ -92,6 +92,7 @@ export async function startApiProcess(
     meteringEnabled: env.METERING_ENABLED,
     ollamaBaseUrl: env.OLLAMA_BASE_URL,
     modelAllowedHosts: env.AI_MODEL_ALLOWED_HOSTS,
+    modelImageUrlHosts: env.storage.publicEndpoint ? env.AI_MODEL_IMAGE_URL_HOSTS : [],
     agent: env.AI_ENABLED
       ? {
           adapters: options.agentAdapter,

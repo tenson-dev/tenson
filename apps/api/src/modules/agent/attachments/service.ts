@@ -1,12 +1,11 @@
-import { threadOwner, type AttachmentSelection } from "@workspace/agent/server";
-import { type DatabaseTransaction, type DbSelectable, schema } from "@workspace/db";
 import {
-  agentDocumentKind,
-  type AuthzSnapshot,
-  FILE_STATUSES,
-  DEFAULT_PRESIGNED_URL_TTL_SECONDS,
-} from "@workspace/shared";
-import { and, eq, inArray } from "drizzle-orm";
+  threadOwner,
+  type AttachmentInputs,
+  type AttachmentSelection,
+} from "@workspace/agent/server";
+import { type DbSelectable, schema } from "@workspace/db";
+import { type AuthzSnapshot, DEFAULT_PRESIGNED_URL_TTL_SECONDS } from "@workspace/shared";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
@@ -14,7 +13,10 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { readableChatFiles } from "../../attachments/chat";
 import type { FileItemDto } from "../../storage";
 import type { AgentDraftScope } from "../../storage/agent-draft";
-import { type AttachmentIdentity, currentAttachmentActor, visibleMessageFiles } from "./references";
+import { fileProbes, needsProbe } from "../../storage/probes";
+import { candidateStatus } from "./candidates";
+import { imageViews } from "./derivatives";
+import { type AttachmentIdentity, withSigningAccess, visibleMessageFiles } from "./references";
 
 const newThreadId = z.uuidv4();
 
@@ -36,37 +38,15 @@ export async function requireAttachmentThread(
   }
 }
 
-export function attachmentUploadStatus(file: FileItemDto) {
-  return {
-    fileId: file.id,
-    fileStatus: file.status,
-    probeStatus: "not_required",
-    canSend: file.status === FILE_STATUSES.READY,
-    reasonCode: file.status === FILE_STATUSES.PENDING_SCAN ? "SCAN_PENDING" : null,
-    processingMode: agentDocumentKind(file.mimeType),
-  } as const;
-}
-
-// A writer locks the originals before changing references or retention. Wait for that
-// transaction, read the committed sources in a fresh statement and sign under the same lock.
-async function withSigningAccess<T>(
+export async function attachmentUploadStatus(
   runtime: ApiRuntime,
-  identity: AttachmentIdentity,
-  ids: number[],
-  issue: (tx: DatabaseTransaction, actor: AuthzSnapshot) => Promise<T>,
+  file: FileItemDto,
+  inputs: AttachmentInputs,
 ) {
-  return runtime.db.transaction(async (tx) => {
-    const actor = await currentAttachmentActor(tx, runtime, identity);
-    if (!actor) throw DomainError.forbidden("errors.attachmentUnavailable");
-    const files = schema.sysFiles;
-    await tx
-      .select({ id: files.id })
-      .from(files)
-      .where(inArray(files.id, ids))
-      .orderBy(files.id)
-      .for("share");
-    return issue(tx, actor);
-  });
+  const probe = needsProbe(file.mimeType)
+    ? (await fileProbes(runtime.db, [file.id])).get(file.id)
+    : undefined;
+  return candidateStatus(file, runtime.fileStorage.maxUploadSizeBytes, inputs, probe, file.status);
 }
 
 export function signMessageFiles(
@@ -86,6 +66,47 @@ export function signMessageFiles(
     if (rows?.size !== selection.attachmentIds.length)
       throw DomainError.forbidden("errors.attachmentUnavailable");
     return Promise.all(selection.attachmentIds.map((id) => signOriginal(runtime, rows.get(id)!)));
+  });
+}
+
+export async function signPreviews(
+  runtime: ApiRuntime,
+  identity: AttachmentIdentity,
+  scope: AgentDraftScope,
+  selection: AttachmentSelection & { original?: boolean },
+  signal: AbortSignal,
+) {
+  if (selection.original) {
+    const signed = await signMessageFiles(runtime, identity, scope, selection);
+    return signed.map(({ fileId, downloadUrl: previewUrl, expiresAt }) => ({
+      fileId,
+      previewUrl,
+      expiresAt,
+    }));
+  }
+  const selections = [selection];
+  const initial = await withSigningAccess(runtime, identity, selection.attachmentIds, (tx, actor) =>
+    visibleMessageFiles(
+      tx,
+      actor,
+      { ...scope, enableDemoModules: runtime.enableDemoModules },
+      selections,
+    ),
+  );
+  if (initial.get(selection.messageId)?.size !== selection.attachmentIds.length)
+    throw DomainError.forbidden("errors.attachmentUnavailable");
+  const views = await imageViews(
+    runtime,
+    { ...scope, auth: identity, selections },
+    initial,
+    signal,
+    (file) => signOriginal(runtime, file),
+  );
+  return selection.attachmentIds.map((fileId) => {
+    const item = views.get(selection.messageId)?.get(fileId);
+    if (!item?.previewUrl || !item.expiresAt)
+      throw DomainError.forbidden("errors.attachmentUnavailable");
+    return { fileId, previewUrl: item.previewUrl, expiresAt: item.expiresAt };
   });
 }
 

@@ -23,11 +23,11 @@ const material = (entry: MessageAttachment) => ({
   text: "EXCERPT-" + entry.fileId + "x".repeat(2000),
 });
 
-it("keeps the User's order and resolves all names from the authorized directory, even with a different database order", () => {
+it("keeps the User's order and resolves all names from the authorized directory, even with a different database order", async () => {
   const files = [file(3), file(1), file(2)];
   const source = [turn("message", files)];
   const allowed = new Map([["message", new Map([1, 3].map((id) => [id, file(id)]))]]);
-  const result = projectDocuments(
+  const result = await projectDocuments(
     source,
     undefined,
     allowed,
@@ -42,7 +42,7 @@ it("keeps the User's order and resolves all names from the authorized directory,
   expect(source[0]?.metadata?.attachments).toEqual(files);
 });
 
-it("uses an exact fit for the current material and drops history placeholders before the current question or a protected pair", () => {
+it("uses an exact fit for the current material and drops history placeholders before the current question or a protected pair", async () => {
   const previous = turn("previous", [file(1)]);
   const current = turn("current", [file(2)]);
   const toolCall: ModelMessage = {
@@ -61,12 +61,63 @@ it("uses an exact fit for the current material and drops history placeholders be
     ["current", new Map([[2, file(2)]])],
   ]);
   const exact = documentTokens([material(file(2))], redact);
-  const output = projectDocuments(messages, "current", visible, docs, exact, redact);
+  const output = await projectDocuments(messages, "current", visible, docs, exact, redact);
   expect(output.available).toBe(0);
   expect(output.messages[0]?.content).toBe("Question");
   expect(output.messages.slice(1, 3)).toEqual([toolCall, result]);
   expect(output.messages[3]?.content).toContain("EXCERPT-2");
-  const smaller = projectDocuments(messages, "current", visible, docs, exact - 1, redact);
+  const smaller = await projectDocuments(messages, "current", visible, docs, exact - 1, redact);
   expect(smaller.messages.slice(0, 2)).toEqual([toolCall, result]);
   expect(smaller.messages[2]?.content).toContain("EXCERPT-2");
+});
+
+it("folds the two earlier image turns in sequence and never loads media omitted from the request", async () => {
+  const turns = ["older", "previous", "current"];
+  const loaded: number[] = [];
+  const images = turns.map((_, index) => ({
+    ...file(index + 1),
+    kind: "image" as const,
+    filename: "frame.png",
+    mimeType: "image/png",
+    text: "Processed.",
+    media: {
+      tokens: 1800,
+      encodedBytes: 500_000,
+      load: async () => {
+        loaded.push(index);
+        return {
+          type: "image" as const,
+          source: { type: "data" as const, mimeType: "image/webp", value: "UklGRg==" },
+        };
+      },
+    },
+  }));
+  const visible = new Map(turns.map((id, i) => [id, new Map([[i + 1, images[i]!]])]));
+  const materials = new Map(turns.map((id, i) => [id, [images[i]!]]));
+  const source = turns.map((id, i) => turn(id, [images[i]!]));
+  const exact = documentTokens([images[2]!], redact);
+  for (const count of [3, 2, 1]) {
+    loaded.length = 0;
+    await projectDocuments(source, "current", visible, materials, count * exact, redact);
+    expect(loaded).toEqual([0, 1, 2].slice(-count));
+  }
+  loaded.length = 0;
+  await expect(
+    projectDocuments(source, "current", visible, materials, 100, redact),
+  ).rejects.toThrow("Insufficient attachment context");
+  const followup = { id: "followup", role: "user", content: "Again" } as const;
+  const result = await projectDocuments(
+    [...source, followup],
+    "followup",
+    visible,
+    materials,
+    0,
+    redact,
+  );
+  expect(result.messages.at(-1)).toEqual(followup);
+  expect(loaded).toHaveLength(0);
+  for (const image of images) image.media.encodedBytes = 11 * 1024 * 1024;
+  expect(documentTokens(images, redact)).toBe(Infinity);
+  await projectDocuments(source, "current", visible, materials, 100000, redact);
+  expect(loaded).toEqual([2]);
 });

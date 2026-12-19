@@ -102,6 +102,10 @@ export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
 
 // Agent uploads use their own allowlist. Adding a chat format must not unlock it in other forms.
 export const AGENT_ATTACHMENT_MIME_EXTENSIONS = {
+  "image/png": ALLOWED_UPLOAD_MIME_EXTENSIONS["image/png"],
+  "image/jpeg": ALLOWED_UPLOAD_MIME_EXTENSIONS["image/jpeg"],
+  "image/webp": ALLOWED_UPLOAD_MIME_EXTENSIONS["image/webp"],
+  "image/gif": ALLOWED_UPLOAD_MIME_EXTENSIONS["image/gif"],
   "text/plain": [
     ".txt",
     ".log",
@@ -248,6 +252,10 @@ export type UploadFileMetaValidationResult =
     }
   | ({ readonly ok: false } & MessageReference<ValidationKey>);
 
+export function normalizeUploadMimeType(mimeType: string) {
+  return mimeType.trim().toLowerCase().split(";")[0]!.trim();
+}
+
 /**
  * Validates file name, MIME allowlist, extension-to-MIME consistency, and byte size bounds.
  * Shared between API presign boundary and Admin upload controls.
@@ -269,7 +277,7 @@ export function validateUploadFileMeta(input: {
     return { ok: false, messageKey: "validation.uploadExtensionRequired" };
   }
 
-  const normalizedMimeType = input.mimeType.trim().toLowerCase().split(";")[0]?.trim() ?? "";
+  const normalizedMimeType = normalizeUploadMimeType(input.mimeType);
   const allowedExts = Object.hasOwn(allowlist, normalizedMimeType)
     ? allowlist[normalizedMimeType]
     : undefined;

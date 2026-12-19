@@ -1,5 +1,11 @@
 export default {
   chatFileRestriction: {
+    PROBE_PENDING: "確認後に選択できます",
+    PROBE_FAILED: "確認できませんでした。もう一度お試しください",
+    PIXEL_LIMIT: "画像が 4,000 万画素を超えています",
+    INVALID_IMAGE: "画像が壊れているか形式が正しくありません",
+    MODEL_UNSUPPORTED: "現在のモデルはこのファイルを読み取れません",
+    SCAN_PENDING: "ファイルをスキャン中です",
     UNSUPPORTED_FORMAT: "このチャットではこのファイル形式は使えません",
     SIZE_LIMIT: "このチャットのファイルサイズの上限を超えています",
   },

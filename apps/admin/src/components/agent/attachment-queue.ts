@@ -4,7 +4,7 @@ import {
   type InvalidAttachment,
   validateUploadFileMeta,
 } from "@workspace/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useTranslations } from "use-intl";
 
 import { apiFetchClient } from "../../lib/api";
@@ -41,6 +41,41 @@ export function draftFile({ candidate, file }: AgentDraft) {
 }
 
 type Target = { agentId: "copilot"; threadId: string };
+
+function inspecting(result: Availability) {
+  return (
+    result.reasonCode === "PROBE_PENDING" &&
+    (result.probeStatus === "pending" || result.probeStatus === "running")
+  );
+}
+
+async function checkSelection(target: Target, attachmentIds: number[], signal: AbortSignal) {
+  const options = {
+    params: { path: target },
+    body: { attachmentIds },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+  };
+  const result = await apiFetchClient.POST(
+    "/api/agents/{agentId}/threads/{threadId}/attachments/candidates/check",
+    options,
+  );
+  if (!result.data) throw ApiHttpError.fromPayload(result.response, result.error);
+  const statuses = new Map(result.data.map((item) => [item.fileId, item]));
+  while (true) {
+    const pending = Array.from(statuses.values()).flatMap((item) =>
+      "canSend" in item && inspecting(item) ? [item.fileId] : [],
+    );
+    if (!pending.length) return statuses;
+    await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+    options.signal.throwIfAborted();
+    const page = await apiFetchClient.POST(
+      "/api/agents/{agentId}/threads/{threadId}/attachments/status",
+      { ...options, body: { attachmentIds: pending } },
+    );
+    if (!page.data) throw ApiHttpError.fromPayload(page.response, page.error);
+    for (const item of page.data) statuses.set(item.fileId, item);
+  }
+}
 
 export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
   const t = useTranslations();
@@ -101,8 +136,11 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
           "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/confirm",
           options,
         );
-        while (result.data?.fileStatus === "pending_scan") {
-          update({ progress: "scanning" });
+        while (
+          result.data &&
+          (result.data.fileStatus === "pending_scan" || inspecting(result.data))
+        ) {
+          update({ progress: result.data.fileStatus === "pending_scan" ? "scanning" : "checking" });
           await new Promise<void>((resolve) => setTimeout(resolve, 1000));
           check.throwIfAborted();
           result = await apiFetchClient.GET(
@@ -112,12 +150,11 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
         }
         if (!result.data) throw ApiHttpError.fromPayload(result.response, result.error);
         const status = result.data;
-        if (
-          status.fileStatus !== "ready" ||
-          status.probeStatus !== "not_required" ||
-          !status.canSend
-        ) {
-          update({ error: t("shell.copilot.attachmentUnavailable") });
+        if (!status.canSend) {
+          update({
+            error: reason(status.reasonCode ?? "UNAVAILABLE"),
+            retryable: status.reasonCode === "PROBE_FAILED",
+          });
           return;
         }
         update({ status });
@@ -187,43 +224,58 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
     for (const item of added) if (!item.error) schedule(item);
   }
 
-  function reason(code: InvalidAttachment["code"]) {
-    switch (code) {
-      case "SCAN_PENDING":
-        return t("transfer.scanning");
-      case "UNSUPPORTED_FORMAT":
-        return t("transfer.unsupportedFormat");
-      case "SIZE_LIMIT":
-        return t("transfer.sizeLimit", { size: formatBytes(limits!.maxSizeBytes) });
-      case "UNAVAILABLE":
-        return t("shell.copilot.attachmentUnavailable");
-      default:
-        return t(`shell.copilot.documentErrors.${code}`);
-    }
-  }
+  const reason = useCallback(
+    (code: InvalidAttachment["code"]) => {
+      switch (code) {
+        case "SCAN_PENDING":
+          return t("transfer.scanning");
+        case "UNSUPPORTED_FORMAT":
+          return t("transfer.unsupportedFormat");
+        case "SIZE_LIMIT":
+          return t("transfer.sizeLimit", { size: formatBytes(limits!.maxSizeBytes) });
+        case "UNAVAILABLE":
+          return t("shell.copilot.attachmentUnavailable");
+        default:
+          return t(`shell.copilot.documentErrors.${code}`);
+      }
+    },
+    [t, formatBytes, limits],
+  );
+
+  const { agentId, threadId } = target;
+  const checkBeforeSelection = useCallback(
+    async (attachmentIds: number[], signal: AbortSignal) => {
+      const result = await checkSelection({ agentId, threadId }, attachmentIds, signal);
+      return Array.from(result.values(), (item) => ({
+        fileId: item.fileId,
+        canSend: "canSend" in item && item.canSend,
+        restriction: item.reasonCode ? reason(item.reasonCode) : null,
+      }));
+    },
+    [agentId, threadId, reason],
+  );
 
   async function check(items: PickedDraft[]) {
     const controller = new AbortController();
     for (const item of items) pending.current.set(item.key, controller);
     const keys = new Set(items.map((item) => item.key));
     try {
-      const result = await apiFetchClient.POST(
-        "/api/agents/{agentId}/threads/{threadId}/attachments/candidates/check",
-        {
-          params: { path: target },
-          body: { attachmentIds: items.map(({ candidate }) => candidate.id) },
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
-        },
+      const checked = await checkSelection(
+        target,
+        items.map(({ candidate }) => candidate.id),
+        controller.signal,
       );
-      if (!result.data) throw ApiHttpError.fromPayload(result.response, result.error);
       if (controller.signal.aborted) return;
-      const checked = new Map(result.data.map((status) => [status.fileId, status]));
       setDrafts((current) =>
         current.map((item) => {
           if (!item.candidate || !keys.has(item.key)) return item;
           const status = checked.get(item.candidate.id);
           if (!status || !("canSend" in status && status.canSend)) {
-            return { ...item, error: reason(status?.reasonCode ?? "UNAVAILABLE") };
+            return {
+              ...item,
+              error: reason(status?.reasonCode ?? "UNAVAILABLE"),
+              retryable: status?.reasonCode === "PROBE_FAILED",
+            };
           }
           return { ...item, status };
         }),
@@ -298,7 +350,12 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
         const code = item.status && reasons.get(item.status.fileId);
         if (!code) return item;
         const error = reason(code);
-        return { ...item, status: undefined, error, retryable: code === "SCAN_PENDING" };
+        return {
+          ...item,
+          status: undefined,
+          error,
+          retryable: code === "SCAN_PENDING" || code === "PROBE_FAILED" || code === "PROBE_PENDING",
+        };
       }),
     );
   }
@@ -327,6 +384,7 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
   const ids = drafts.flatMap(({ status }) => (status?.canSend ? [status.fileId] : []));
   return {
     drafts,
+    checkBeforeSelection,
     pick,
     move,
     retainedIds,

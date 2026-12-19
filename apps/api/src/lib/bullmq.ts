@@ -16,6 +16,7 @@ export const QUEUE_NAMES = {
   EXPORT_JOBS: "export-jobs",
   IMPORT_JOBS: "import-jobs",
   FILE_SCANS: "file-scans",
+  ATTACHMENT_PROBES: "attachment-probes",
   MAIL: "mail",
   METERING_INGEST: "metering-ingest",
   AGENT_AUDIT: "agent-audit",

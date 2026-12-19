@@ -30,6 +30,7 @@ import { useAdminFormat } from "../../lib/format";
 import { FilePicker } from "../file-picker";
 import { type FileAccess, localPreview, storedPreview, useFilePreview } from "../file-preview";
 import { type AgentDraft, draftFile, useAgentAttachmentQueue } from "./attachment-queue";
+import { AttachmentThumbnail } from "./attachment-thumbnail";
 
 function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
   const t = useTranslations();
@@ -39,7 +40,10 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
     error ??
     (status?.canSend
       ? t("shell.copilot.attachmentReady", {
-          mode: t(`shell.copilot.processingMode.${status.processingMode}`),
+          mode:
+            status.facts?.kind === "image" && status.facts.frames > 1
+              ? t("shell.copilot.firstFrame")
+              : t(`shell.copilot.processingMode.${status.processingMode}`),
         })
       : progress === "checking"
         ? t("shell.copilot.checking")
@@ -229,6 +233,7 @@ export function AgentAttachmentComposer({
                 retainedIds={queue.retainedIds}
                 remaining={limits.maxFiles - drafts.length}
                 onSelect={queue.pick}
+                checkSelection={queue.checkBeforeSelection}
               />
             </>
           )
@@ -269,7 +274,14 @@ export function AgentAttachmentComposer({
                           key={key}
                           className="flex min-w-0 items-center gap-2 rounded-lg border bg-background px-2 py-1.5"
                         >
-                          <FileTypeIcon fileName={file.name} size={28} />
+                          {draft.file &&
+                          allowed &&
+                          !draft.error &&
+                          draft.file.type.startsWith("image/") ? (
+                            <AttachmentThumbnail image={draft.file} />
+                          ) : (
+                            <FileTypeIcon fileName={file.name} size={28} />
+                          )}
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                               {preview.canPreview(key) ? (
@@ -336,7 +348,7 @@ export function AgentAttachmentComposer({
                               variant="ghost"
                               disabled={busy || !limits}
                               aria-label={
-                                draft.candidate
+                                draft.candidate || draft.progress === "checking"
                                   ? t("retryCheck", { name })
                                   : transfer(
                                       draft.confirmationId ? "retryConfirmation" : "retryFile",

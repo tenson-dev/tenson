@@ -1,8 +1,9 @@
 import { Download04Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { messageAttachmentSchema, PERMISSIONS } from "@workspace/shared";
+import { messageAttachmentViewSchema, PERMISSIONS } from "@workspace/shared";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Button } from "@workspace/ui/components/button";
+import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
@@ -11,9 +12,10 @@ import { useHasPermission } from "../../lib/authz";
 import { useControlledDownload } from "../../lib/file-transfer";
 import { useAdminFormat } from "../../lib/format";
 import { type FileAccess, PreviewName, storedPreview, useFilePreview } from "../file-preview";
+import { AttachmentThumbnail, useThumbnails } from "./attachment-thumbnail";
 
 const view = z.array(
-  z.union([messageAttachmentSchema, z.object({ unavailable: z.literal(true) })]),
+  z.union([messageAttachmentViewSchema, z.object({ unavailable: z.literal(true) })]),
 );
 
 function messageAccess(threadId: string, messageId: string): FileAccess {
@@ -24,7 +26,7 @@ function messageAccess(threadId: string, messageId: string): FileAccess {
         "/api/agents/{agentId}/threads/{threadId}/attachments/previews",
         {
           params: { path: target },
-          body: { messageId, attachmentIds: [fileId] },
+          body: { messageId, attachmentIds: [fileId], original: true },
           signal,
           cache: "no-store",
         },
@@ -57,10 +59,11 @@ export function MessageAttachments({
   const canRead = useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD);
   const { formatBytes } = useAdminFormat();
   const access = messageAccess(threadId, messageId);
-  const files = view.safeParse(attachments).data ?? [];
+  const files = useMemo(() => view.safeParse(attachments).data ?? [], [attachments]);
+  const { list, thumbnails } = useThumbnails(threadId, messageId, files, canRead);
   const preview = useFilePreview(
     files.map((file) =>
-      "fileId" in file
+      "fileId" in file && thumbnails.get(file.fileId) !== "UNAVAILABLE"
         ? storedPreview(
             {
               id: file.fileId,
@@ -77,15 +80,16 @@ export function MessageAttachments({
   if (!files.length) return null;
   return (
     <>
-      <ol className="mt-2 space-y-1.5" aria-label={t("sentAttachments")}>
+      <ol ref={list} className="mt-2 space-y-1.5" aria-label={t("sentAttachments")}>
         {files.map((file, index) => {
-          if (!canRead || !("fileId" in file))
+          if (!canRead || !("fileId" in file) || thumbnails.get(file.fileId) === "UNAVAILABLE")
             return (
               <li key={index} className="text-sm opacity-80">
                 {t("sentAttachmentUnavailable")}
               </li>
             );
           const { fileId, filename, sizeBytes } = file;
+          const thumbnail = thumbnails.get(fileId) ?? file.previewError;
           const name = files.some(
             (other, i) => i !== index && "filename" in other && other.filename === filename,
           )
@@ -96,7 +100,11 @@ export function MessageAttachments({
               key={fileId}
               className="flex min-w-0 items-center gap-2 rounded-lg border bg-background px-2 py-1.5 text-foreground"
             >
-              <FileTypeIcon fileName={filename} size={28} />
+              {thumbnail instanceof Blob ? (
+                <AttachmentThumbnail image={thumbnail} />
+              ) : (
+                <FileTypeIcon fileName={filename} size={28} />
+              )}
               <div className="min-w-0 flex-1">
                 {preview.canPreview(fileId) ? (
                   <PreviewName name={name} onClick={() => preview.open(fileId)} />
@@ -106,6 +114,11 @@ export function MessageAttachments({
                   </span>
                 )}
                 <div className="text-xs text-muted-foreground">{formatBytes(sizeBytes)}</div>
+                {typeof thumbnail === "string" && (
+                  <output className="block text-xs text-destructive">
+                    {t(thumbnail === "STORAGE_LIMIT" ? "thumbnailStorageLimit" : "thumbnailFailed")}
+                  </output>
+                )}
               </div>
               <Button
                 type="button"

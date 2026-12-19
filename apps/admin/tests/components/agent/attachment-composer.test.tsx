@@ -25,6 +25,7 @@ const base = "/api/agents/{agentId}/threads/{threadId}/attachments";
 const ready = {
   fileStatus: "ready",
   probeStatus: "not_required",
+  facts: null,
   processingMode: "text",
   canSend: true,
   reasonCode: null,
@@ -95,8 +96,11 @@ function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD
   async function select(...names: string[]) {
     await screen.findByRole("button", { name: "上传本地文件" });
     const input = view.container.querySelector("input[type=file]")!;
-    fireEvent.change(input, {
-      target: { files: names.map((name) => new File(["text"], name, { type: "text/plain" })) },
+    // The first queue update runs in a microtask after the change event.
+    await act(async () => {
+      fireEvent.change(input, {
+        target: { files: names.map((name) => new File(["text"], name, { type: "text/plain" })) },
+      });
     });
   }
   async function finish(index: number) {
@@ -340,4 +344,89 @@ it("keeps a pending batch alive for its remaining file and retries only that fil
   expect(checks).toEqual([{ attachmentIds: [41, 42] }, { attachmentIds: [42] }]);
   expect(send.mock.lastCall?.[1].map((file) => file.fileId)).toEqual([42]);
   expect(requests).toHaveLength(0);
+});
+
+const animation = {
+  ...ready,
+  fileId: 1,
+  processingMode: "image",
+  probeStatus: "passed",
+  facts: { kind: "image", width: 32, height: 32, frames: 2, modelBytes: 60 },
+} as const;
+const inspection = {
+  ...animation,
+  probeStatus: "pending",
+  canSend: false,
+  facts: null,
+  reasonCode: "PROBE_PENDING",
+} as const;
+
+it("retains the question on paste and retries an interrupted image inspection without another upload", async () => {
+  const { button, box, finish, requests } = setup();
+  server.use(
+    api.post(`${base}/{fileId}/confirm`, ({ response }) => response(200).json(inspection), {
+      once: true,
+    }),
+    api.post(`${base}/{fileId}/confirm`, ({ response }) => response(200).json(animation)),
+    api.get(`${base}/{fileId}/upload-status`, ({ response }) =>
+      response(200).json({ ...inspection, probeStatus: "failed", reasonCode: "PROBE_FAILED" }),
+    ),
+  );
+  await screen.findByRole("button", { name: "上传本地文件" });
+  const data = new DataTransfer();
+  expect(fireEvent.paste(box, { clipboardData: data })).toBe(true);
+  data.items.add(new File(["animation"], "motion.gif", { type: "image/gif" }));
+  await act(async () => {
+    expect(fireEvent.paste(box, { clipboardData: data })).toBe(false);
+  });
+  await finish(0);
+  expect(button.disabled).toBe(true);
+  await screen.findByText("正在检查…");
+  const retry = await screen.findByRole(
+    "button",
+    { name: "重新检查 motion.gif" },
+    { timeout: 3000 },
+  );
+  fireEvent.click(retry);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  expect(screen.getByText(/仅分析首帧/).textContent).toContain("处理后的图片");
+  expect(requests).toHaveLength(1);
+  expect(box.value).toBe("核对报价");
+});
+
+it("checks a selected image and polls only that file before enabling confirmation", async () => {
+  const { button } = setup();
+  const candidate = {
+    ...candidates[0]!,
+    id: 1,
+    mimeType: "image/gif",
+    originalName: "motion.gif",
+    ...inspection,
+    probeStatus: "missing" as const,
+    restriction: "检查后可选择",
+  };
+  const polls: unknown[] = [];
+  server.use(
+    api.get(`${base}/candidates`, ({ response }) =>
+      response(200).json({ items: [candidate], total: 1, page: 1, pageSize: 10 }),
+    ),
+    api.post(`${base}/candidates/check`, ({ response }) => response(202).json([inspection]), {
+      once: true,
+    }),
+    api.post(`${base}/candidates/check`, ({ response }) => response(200).json([animation])),
+    api.post(`${base}/status`, async ({ request, response }) => {
+      polls.push(await request.json());
+      return response(200).json([animation]);
+    }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "从可用文件选择" }));
+  const option = await screen.findByRole("checkbox", { name: /motion.gif/ });
+  fireEvent.click(option);
+  const confirm = screen.getByRole<HTMLButtonElement>("button", { name: "确认选择" });
+  expect(confirm.disabled).toBe(true);
+  await waitFor(() => expect(confirm.disabled).toBe(false), { timeout: 3000 });
+  expect(polls).toEqual([{ attachmentIds: [1] }]);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  expect(await screen.findByText(/仅分析首帧/)).toBeDefined();
 });

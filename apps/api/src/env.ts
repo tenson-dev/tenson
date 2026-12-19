@@ -559,6 +559,7 @@ export const envSchema = z
     AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
     OLLAMA_BASE_URL: httpOriginSchema.default(DEFAULT_OLLAMA_BASE_URL),
     AI_MODEL_ALLOWED_HOSTS: allowedHostsSchema("AI_MODEL_ALLOWED_HOSTS"),
+    AI_MODEL_IMAGE_URL_HOSTS: allowedHostsSchema("AI_MODEL_IMAGE_URL_HOSTS"),
     OIDC_PROVIDERS: z
       .string()
       .default("[]")

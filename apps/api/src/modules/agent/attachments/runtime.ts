@@ -8,10 +8,12 @@ import {
   redactChatText,
 } from "@workspace/agent/server";
 import type { schema } from "@workspace/db";
-import type { InvalidAttachment } from "@workspace/shared";
+import type { InvalidAttachment, AttachmentFacts } from "@workspace/shared";
 
 import type { ApiRuntime } from "../../../lib/runtime";
 import { hashToken } from "../../sessions/store";
+import { fileProbes } from "../../storage/probes";
+import { imageViews, modelImageUrl } from "./derivatives";
 import {
   DocumentError,
   INLINE_CHARACTERS,
@@ -19,6 +21,7 @@ import {
   queryDocument,
   readDocument,
 } from "./documents";
+import { readImage, renderImage } from "./images";
 import {
   bindMessageFiles,
   currentAttachmentActor,
@@ -76,10 +79,69 @@ export function createAttachmentOperations(
       },
     });
   }
-  async function materialize(files: schema.FileRow[], signal: AbortSignal) {
+  function imageMaterial(
+    file: schema.FileRow,
+    facts: AttachmentFacts | undefined,
+    input: AttachmentContext & { messageId: string },
+    signal: AbortSignal,
+  ): AttachmentMaterial {
+    const item = metadata(file);
+    const transport = input.inputs?.image;
+    if (!transport || !facts)
+      return { ...item, text: "This image is unavailable for this model on this turn." };
+    const { width, height, modelBytes, frames } = facts;
+    const scale = Math.min(1, 2048 / Math.max(width, height));
+    const tiles = Math.ceil((width * scale) / 512) * Math.ceil((height * scale) / 512);
+    return {
+      ...item,
+      text:
+        frames > 1
+          ? "Animated image. Analyze only the first frame. 仅分析首帧。"
+          : "Processed image.",
+      media: {
+        // Reserve the image and its enclosing part. Base64 affects the wire
+        // limit, not the model's count of visual tokens.
+        tokens: 85 + 170 * tiles + 24,
+        encodedBytes: transport === "data" ? 4 * Math.ceil(modelBytes / 3) : 0,
+        async load() {
+          const selection = { messageId: input.messageId, attachmentIds: [file.id] };
+          const visible = await allowed({ ...input, selections: [selection] });
+          if (!visible.get(input.messageId)?.has(file.id))
+            throw new Error("Image is no longer available");
+          signal.throwIfAborted();
+          if (transport === "url")
+            return {
+              type: "image",
+              source: {
+                type: "url",
+                value: await modelImageUrl(runtime, { ...input, fileId: file.id }, signal),
+              },
+            };
+          const data = await renderImage(await readImage(objectStorage, file, signal));
+          signal.throwIfAborted();
+          if (data.length !== modelBytes) throw new Error("Image encoding changed");
+          return {
+            type: "image",
+            source: { type: "data", mimeType: "image/webp", value: data.toString("base64") },
+          };
+        },
+      },
+    };
+  }
+  async function materialize(
+    files: schema.FileRow[],
+    input: AttachmentContext & { messageId: string },
+    signal: AbortSignal,
+  ) {
+    const images = files.filter((file) => metadata(file).kind === "image");
+    const probes = await fileProbes(
+      db,
+      images.map((file) => file.id),
+    );
     const documents = [];
     const invalid: InvalidAttachment[] = [];
     for (const file of files) {
+      if (metadata(file).kind === "image") continue;
       try {
         documents.push(await readDocument(objectStorage, file, signal, INLINE_CHARACTERS));
       } catch (error) {
@@ -90,18 +152,30 @@ export function createAttachmentOperations(
     rejectInvalid(invalid);
     const texts = initialTexts(documents);
     if (!texts) throw overBudget();
-    return files.map((file, index) => ({ ...metadata(file), text: texts[index]! }));
+    let index = 0;
+    return files.map((file) =>
+      metadata(file).kind === "image"
+        ? imageMaterial(file, probes.get(file.id)?.facts ?? undefined, input, signal)
+        : { ...metadata(file), text: texts[index++]! },
+    );
   }
   return {
     fingerprint: (value) => hashToken(authSecret, "agent-message", value),
     async validate(input, signal) {
       const rows = await db.transaction((tx) => submissionFiles(tx, runtime, input, false));
-      return documentTokens(await materialize(rows, signal), redactChatText);
+      return documentTokens(await materialize(rows, input, signal), redactChatText);
     },
     bind: (tx, input) => bindMessageFiles(tx, runtime, input),
     release: releaseMessageFiles,
-    async visible(input) {
+    async visible(input, previewSignal) {
       const rows = await allowed(input);
+      if (
+        previewSignal &&
+        Array.from(rows.values()).some((files) =>
+          Array.from(files.values()).some((file) => metadata(file).kind === "image"),
+        )
+      )
+        return imageViews(runtime, input, rows, previewSignal);
       return new Map(
         Array.from(rows, ([messageId, entries]) => [
           messageId,
@@ -120,6 +194,13 @@ export function createAttachmentOperations(
         (await allowed({ ...input, selections: [selection] })).get(messageId)?.get(query.fileId);
       const file = await current();
       if (file) {
+        if (metadata(file).kind === "image") {
+          await audit(input, selection, 400);
+          return {
+            text: "",
+            location: { status: "invalid", unit: "file", positions: [], complete: false },
+          };
+        }
         try {
           const result = await queryDocument(objectStorage, file, signal, query, maxCharacters);
           signal.throwIfAborted();
@@ -148,8 +229,11 @@ export function createAttachmentOperations(
         const entries = rows.get(messageId);
         if (!entries) continue;
         const files = attachmentIds.flatMap((id) => entries.get(id) ?? []);
-        const documents = await materialize(files, signal);
-        const characters = documents.reduce((sum, item) => sum + item.text.length, 0);
+        const documents = await materialize(files, { ...input, messageId }, signal);
+        const characters = documents.reduce(
+          (sum, item) => sum + (item.kind === "image" ? 0 : item.text.length),
+          0,
+        );
         if (characters > remaining) {
           await audit(input, { messageId, attachmentIds }, 200);
           break;

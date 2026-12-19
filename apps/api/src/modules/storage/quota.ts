@@ -14,9 +14,10 @@ export function resolveStorageMaxBytes(settings: SettingsReader): Promise<number
 }
 
 async function queryOccupiedStorageBytes(db: Database | DatabaseTransaction): Promise<bigint> {
+  const derivatives = schema.agentAttachmentDerivatives;
   const [row] = await db
     .select({
-      used: sql<string>`coalesce(sum(${files.sizeBytes}), 0)::text`,
+      used: sql<string>`(coalesce(sum(${files.sizeBytes}), 0) + (select coalesce(sum(${derivatives.sizeBytes}), 0) from ${derivatives}))::text`,
     })
     .from(files)
     .where(notInArray(files.status, [...NON_OCCUPIED_STATUSES]));
