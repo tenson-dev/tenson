@@ -215,7 +215,8 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
   it("places AI Agent immediately after System and omits it completely when AI is disabled", async () => {
     const superAdmin = makeAuthz({ isSuperAdmin: true });
     const withAi = filterMenuTree(buildAdminMenuTree(zh, { includeAiModules: true }), superAdmin);
-    expect(withAi.map((item) => item.id)).toEqual([
+    // Generated business groups can follow the built-in navigation.
+    expect(withAi.slice(0, 5).map((item) => item.id)).toEqual([
       "dashboard",
       "system",
       "agent",
@@ -238,7 +239,8 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       buildAdminMenuTree(zh, { includeAiModules: false }),
       superAdmin,
     );
-    expect(withoutAi.map((item) => item.id)).toEqual(["dashboard", "system", "logs", "monitor"]);
+    expect(withoutAi.map((item) => item.id)).not.toContain("agent");
+    expect(withoutAi).toEqual(withAi.toSpliced(2, 1));
 
     const otherCatalogs = await Promise.all([
       loadAdminMessages("en-US"),
