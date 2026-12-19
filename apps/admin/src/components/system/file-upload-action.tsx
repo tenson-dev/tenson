@@ -43,7 +43,7 @@ export function FileUploadAction() {
           <HugeiconsIcon icon={CloudUploadIcon} className="size-3.5" aria-hidden="true" />
           {t("upload")}
         </DialogTrigger>
-        <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-xl">
+        <DialogContent className="flex max-h-dvh flex-col sm:max-w-xl">
           <DialogHeader className="shrink-0 pr-8">
             <DialogTitle>{t("upload")}</DialogTitle>
             <DialogDescription>{t("uploadHint")}</DialogDescription>

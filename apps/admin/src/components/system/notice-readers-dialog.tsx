@@ -99,7 +99,7 @@ export function NoticeReadersDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[85dvh] flex-col gap-4 sm:max-w-3xl">
+      <DialogContent className="flex max-h-dvh flex-col gap-4 sm:max-w-3xl">
         <DialogHeader className="pr-8">
           <DialogTitle>{t("notices.readerDetails")}</DialogTitle>
           <DialogDescription className="wrap-anywhere">{notice.title}</DialogDescription>

@@ -34,6 +34,7 @@ import {
 } from "@workspace/ui/components/dialog";
 import { FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toast } from "@workspace/ui/components/toast";
 import QRCode from "qrcode";
@@ -645,30 +646,32 @@ export function MfaSecurityPanel({
       />
 
       <Dialog open={renameTarget !== null} onOpenChange={(open) => !open && setRenameTarget(null)}>
-        <DialogContent>
+        <DialogContent className="flex max-h-dvh flex-col">
           <DialogHeader>
             <DialogTitle>{t("mfaPasskeyRename")}</DialogTitle>
           </DialogHeader>
           <form
-            className="space-y-4"
+            className="grid min-h-0 min-w-0 gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               void handleRenameSubmit();
             }}
           >
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="mfa-rename-passkey" required>
-                {t("mfaPasskeyNameLabel")}
-              </FieldLabel>
-              <Input
-                disabled={action.pending}
-                id="mfa-rename-passkey"
-                maxLength={80}
-                onChange={(event) => setRenameValue(event.target.value)}
-                required
-                value={renameValue}
-              />
-            </div>
+            <ScrollArea className="-m-1 min-h-0">
+              <div className="space-y-1.5 p-1">
+                <FieldLabel htmlFor="mfa-rename-passkey" required>
+                  {t("mfaPasskeyNameLabel")}
+                </FieldLabel>
+                <Input
+                  disabled={action.pending}
+                  id="mfa-rename-passkey"
+                  maxLength={80}
+                  onChange={(event) => setRenameValue(event.target.value)}
+                  required
+                  value={renameValue}
+                />
+              </div>
+            </ScrollArea>
             <DialogFooter>
               <Button
                 disabled={action.pending}
@@ -698,20 +701,22 @@ export function MfaSecurityPanel({
           }
         }}
       >
-        <DialogContent>
+        <DialogContent className="flex max-h-dvh flex-col">
           <DialogHeader>
             <DialogTitle>{t("mfaRecoveryOnceTitle")}</DialogTitle>
             <DialogDescription>{t("mfaRecoveryOnceNotice")}</DialogDescription>
           </DialogHeader>
-          {revealedCodes ? (
-            <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/30 p-3.5 font-mono text-sm">
-              {revealedCodes.map((code) => (
-                <div className="rounded bg-background/80 py-1 text-center select-all" key={code}>
-                  {code}
-                </div>
-              ))}
-            </div>
-          ) : null}
+          <ScrollArea className="min-h-0">
+            {revealedCodes ? (
+              <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/30 p-3.5 font-mono text-sm">
+                {revealedCodes.map((code) => (
+                  <div className="rounded bg-background/80 py-1 text-center select-all" key={code}>
+                    {code}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </ScrollArea>
           <DialogFooter>
             {revealedCodes ? (
               <Button

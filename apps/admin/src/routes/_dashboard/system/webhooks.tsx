@@ -841,14 +841,16 @@ function WebhooksPage() {
         }}
         open={Boolean(revealedSecret)}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="flex max-h-dvh flex-col sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("webhooksSecretDialogTitle")}</DialogTitle>
             <DialogDescription>{t("webhooksSecretDialogDescription")}</DialogDescription>
           </DialogHeader>
-          <code className="block rounded-md bg-muted p-3 font-mono text-xs break-all select-all">
-            {revealedSecret}
-          </code>
+          <ScrollArea className="min-h-0">
+            <code className="block rounded-md bg-muted p-3 font-mono text-xs break-all select-all">
+              {revealedSecret}
+            </code>
+          </ScrollArea>
           <DialogFooter>
             <Button onClick={() => void copySecret()} type="button" variant="outline">
               {t("webhooksCopySecret")}

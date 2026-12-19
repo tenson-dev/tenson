@@ -15,7 +15,8 @@ import {
 } from "@workspace/ui/blocks/data-table";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { Button } from "@workspace/ui/components/button";
-import { Dialog, DialogContent, DialogTitle } from "@workspace/ui/components/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { memo, type Ref, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -530,9 +531,13 @@ function UsersPage() {
       />
 
       <Dialog open={keyTarget !== null} onOpenChange={(open) => !open && setKeyTarget(null)}>
-        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
-          <DialogTitle>{keyTarget?.name}</DialogTitle>
-          {keyTarget && <ApiKeysPanel userId={keyTarget.id} />}
+        <DialogContent className="flex max-h-dvh flex-col sm:max-w-2xl">
+          <DialogHeader className="pr-8">
+            <DialogTitle>{keyTarget?.name}</DialogTitle>
+          </DialogHeader>
+          <ScrollArea className="min-h-0">
+            {keyTarget && <ApiKeysPanel userId={keyTarget.id} />}
+          </ScrollArea>
         </DialogContent>
       </Dialog>
 

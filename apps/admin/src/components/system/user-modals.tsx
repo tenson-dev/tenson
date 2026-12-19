@@ -11,9 +11,11 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toast } from "@workspace/ui/components/toast";
 import { useTranslations } from "use-intl";
@@ -548,7 +550,7 @@ export function RevealPhoneDialog({
       }}
       open={Boolean(target)}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="flex max-h-dvh flex-col sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {tSystem("users.revealPhoneTitle", { name: target?.name ?? "" })}
@@ -556,7 +558,7 @@ export function RevealPhoneDialog({
           <DialogDescription>{tSystem("users.revealPhoneAudit")}</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <ScrollArea className="min-h-0">
           {revealQuery.isPending ? (
             <Skeleton className="h-12 w-full rounded-lg" />
           ) : revealQuery.isError ? (
@@ -576,13 +578,12 @@ export function RevealPhoneDialog({
               ) : null}
             </div>
           )}
-
-          <div className="flex justify-end">
-            <Button onClick={onClose} size="sm" type="button" variant="outline">
-              {tSystem("common.close")}
-            </Button>
-          </div>
-        </div>
+        </ScrollArea>
+        <DialogFooter>
+          <Button onClick={onClose} size="sm" type="button" variant="outline">
+            {tSystem("common.close")}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

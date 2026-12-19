@@ -247,21 +247,23 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
         }
       />
       <Dialog open={revealed !== null} onOpenChange={(open) => !open && setRevealed(null)}>
-        <DialogContent>
+        <DialogContent className="flex max-h-dvh flex-col">
           <DialogHeader>
             <DialogTitle>{t("keyCreated")}</DialogTitle>
             <DialogDescription>{t("copyNow")}</DialogDescription>
           </DialogHeader>
-          {revealed ? (
-            <div className="space-y-3">
-              <Alert>
-                <AlertDescription>{t("copyNow")}</AlertDescription>
-              </Alert>
-              <code className="block rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all select-all">
-                {revealed}
-              </code>
-            </div>
-          ) : null}
+          <ScrollArea className="min-h-0">
+            {revealed ? (
+              <div className="space-y-3">
+                <Alert>
+                  <AlertDescription>{t("copyNow")}</AlertDescription>
+                </Alert>
+                <code className="block rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all select-all">
+                  {revealed}
+                </code>
+              </div>
+            ) : null}
+          </ScrollArea>
           <DialogFooter>
             {revealed ? (
               <Button

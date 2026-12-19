@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../components/alert-dialog";
+import { ScrollArea } from "../components/scroll-area";
 import { type UiLabelProps, useUiLabels } from "../lib/labels";
 
 export interface ConfirmDialogProps extends UiLabelProps<"confirm"> {
@@ -52,10 +53,14 @@ export function ConfirmDialog({
       }}
       open={open}
     >
-      <AlertDialogContent>
-        <AlertDialogHeader>
+      <AlertDialogContent className="flex max-h-dvh flex-col">
+        <AlertDialogHeader className="min-h-0">
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
+          {description ? (
+            <ScrollArea className="min-h-0 w-full self-stretch">
+              <AlertDialogDescription>{description}</AlertDialogDescription>
+            </ScrollArea>
+          ) : null}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>{cancelText ?? text.cancel}</AlertDialogCancel>

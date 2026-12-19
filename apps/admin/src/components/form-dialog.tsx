@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { type UiLabelProps, useUiLabels } from "@workspace/ui/lib/labels";
 import { useUiLocale } from "@workspace/ui/lib/locale";
 import { cn } from "@workspace/ui/lib/utils";
@@ -78,18 +79,15 @@ export function FormDialog({
       <Dialog onOpenChange={changeOpen} open={open}>
         <DialogContent
           locale={currentLocale}
-          className={cn(
-            "flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-lg",
-            contentClassName,
-          )}
+          className={cn("flex max-h-dvh flex-col sm:max-w-lg", contentClassName)}
         >
-          <DialogHeader className="shrink-0 pr-8">
+          <DialogHeader className="pr-8">
             <DialogTitle>{title}</DialogTitle>
             {description ? <DialogDescription>{description}</DialogDescription> : null}
           </DialogHeader>
 
           <form
-            className="flex min-h-0 flex-1 flex-col"
+            className="grid min-h-0 min-w-0 gap-4"
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
@@ -97,11 +95,11 @@ export function FormDialog({
               void onSubmit();
             }}
           >
-            <div className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 py-0.5">
+            <ScrollArea className="-m-1 min-h-0" viewportRender={<div className="space-y-4 p-1" />}>
               {children}
-            </div>
+            </ScrollArea>
 
-            <DialogFooter className="shrink-0 pt-4">
+            <DialogFooter>
               <Button
                 disabled={pending}
                 onClick={() => changeOpen(false)}

@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { toast } from "@workspace/ui/components/toast";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -149,12 +150,14 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
       ) : null}
 
       <Dialog open={revoked !== null}>
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
+        <DialogContent className="flex max-h-dvh flex-col" showCloseButton={false}>
+          <DialogHeader className="min-h-0">
             <DialogTitle>{t("realtime.revokedTitle")}</DialogTitle>
-            <DialogDescription>
-              {revoked ? formatSessionRevocationMessage(revoked, t) : null}
-            </DialogDescription>
+            <ScrollArea className="min-h-0">
+              <DialogDescription className="wrap-anywhere">
+                {revoked ? formatSessionRevocationMessage(revoked, t) : null}
+              </DialogDescription>
+            </ScrollArea>
           </DialogHeader>
           <DialogFooter>
             <Button

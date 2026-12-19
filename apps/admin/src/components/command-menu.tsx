@@ -324,7 +324,7 @@ export function CommandMenu({
           </div>
           {/* 方向键由搜索框处理，列表共用滚动视口且不参与 Tab 顺序。 */}
           <ScrollArea
-            className="max-h-[min(24.5rem,100dvh-6rem)] **:data-[slot=scroll-area-scrollbar]:w-2 sm:max-h-[min(25.5rem,100dvh-9rem)]"
+            className="max-h-[min(24.5rem,100dvh-6rem)] sm:max-h-[min(25.5rem,100dvh-9rem)]"
             viewportRender={<CommandList className="overscroll-contain py-1" tabIndex={-1} />}
           >
             {enabled && (

@@ -87,7 +87,7 @@ export function FilePicker<TKey extends QueryKey>(props: FilePickerProps<TKey>) 
         </DialogTrigger>
         <DialogContent
           finalFocus={() => trigger}
-          className="flex max-h-[90dvh] min-w-0 flex-col gap-4 sm:max-w-3xl"
+          className="flex max-h-dvh min-w-0 flex-col gap-4 sm:max-w-3xl"
         >
           <DialogHeader className="shrink-0 pr-8">
             <DialogTitle>{t("pickFile")}</DialogTitle>

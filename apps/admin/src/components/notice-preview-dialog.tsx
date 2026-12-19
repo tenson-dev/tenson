@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { Suspense } from "react";
 import { useTranslations } from "use-intl";
@@ -151,8 +152,8 @@ export function NoticePreviewDialog({
       }}
       open={open}
     >
-      <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-3xl">
-        <DialogHeader className="shrink-0 pr-8">
+      <DialogContent className="flex max-h-dvh flex-col sm:max-w-3xl">
+        <DialogHeader className="pr-8">
           <div className="flex flex-wrap items-center gap-2">
             {notice ? <DictTag code={DICT_CODES.NOTICE_TYPE} value={notice.noticeType} /> : null}
             {notice && "status" in notice ? <NoticeStatusBadge status={notice.status} /> : null}
@@ -174,7 +175,10 @@ export function NoticePreviewDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border bg-muted/10 p-4">
+        <ScrollArea
+          className="min-h-0 rounded-lg border bg-muted/10"
+          viewportRender={<div className="p-4" />}
+        >
           {loading ? (
             <NoticeContentSkeleton />
           ) : error ? (
@@ -184,8 +188,7 @@ export function NoticePreviewDialog({
               <RichTextViewer content={notice.content} />
             </Suspense>
           ) : null}
-        </div>
-
+        </ScrollArea>
         <div className="flex shrink-0 items-center justify-between gap-2 pt-2">
           <div className="text-xs text-muted-foreground">
             {inbox?.readAt ? t("readAt", { date: formatDateTime(inbox.readAt) }) : null}
