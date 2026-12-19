@@ -472,18 +472,28 @@ it("checks a selected image and polls only that file before enabling confirmatio
   expect(revoke).toHaveBeenCalledWith(url);
 });
 
+function pdf(fileId: number, processingMode: "pdfText" | "pdfFile" | "pdfInline") {
+  return {
+    ...ready,
+    fileId,
+    probeStatus: "passed" as const,
+    facts: { kind: "pdf" as const, pages: 7, textPages: [1, 5, 7], textCharacters: 130 },
+    processingMode,
+  };
+}
+
 it("shows the PDF path, missing page numbers and original disclosure before sending a stable attachment kind", async () => {
   const { select, finish, send, button } = setup();
+  const statuses = [pdf(1, "pdfText"), pdf(2, "pdfFile")];
+  const checks: unknown[] = [];
   server.use(
     api.post(`${base}/{fileId}/confirm`, ({ params, response }) =>
-      response(200).json({
-        ...ready,
-        fileId: Number(params.fileId),
-        probeStatus: "passed",
-        facts: { kind: "pdf", pages: 7, textPages: [1, 5, 7], textCharacters: 130 },
-        processingMode: Number(params.fileId) === 1 ? "pdfText" : "pdfFile",
-      }),
+      response(200).json(statuses[Number(params.fileId) - 1]!),
     ),
+    api.post(`${base}/status`, async ({ request, response }) => {
+      checks.push(await request.json());
+      return response(200).json(statuses);
+    }),
   );
   await select("报价.pdf", "扫描件.pdf");
   await finish(0);
@@ -498,4 +508,62 @@ it("shows the PDF path, missing page numbers and original disclosure before send
       expect.objectContaining({ kind: "pdf", fileId: 2 }),
     ]),
   );
+  expect(checks).toEqual([{ attachmentIds: [1, 2] }]);
+});
+
+it("discloses a changed PDF transport before sending and retains both the question and selection", async () => {
+  const { select, finish, send, button, box, requests } = setup();
+  server.use(
+    api.post(`${base}/{fileId}/confirm`, ({ response }) => response(200).json(pdf(1, "pdfText"))),
+    api.post(`${base}/status`, ({ response }) => response(200).json([pdf(1, "pdfInline")])),
+  );
+  await select("报价.pdf");
+  await finish(0);
+  await screen.findByText(/按页读取 PDF 文字/);
+  fireEvent.click(button);
+  await screen.findByText(/PDF 处理方式已变更/);
+  expect(screen.getByText(/模型将收到 PDF 原件/)).toBeDefined();
+  expect(screen.queryByText(/第 2–4、6 页/)).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+  expect(box.value).toBe("核对报价");
+  send.mockResolvedValueOnce({ accepted: true, reconstruct: false });
+  fireEvent.click(button);
+  await waitFor(() => expect(box.value).toBe(""));
+  expect(send).toHaveBeenCalledWith("核对报价", [
+    expect.objectContaining({ fileId: 1, kind: "pdf" }),
+  ]);
+  expect(requests).toHaveLength(1);
+});
+
+it("blocks a failed or revoked PDF recheck without invalidating other attachments", async () => {
+  const { select, finish, send, button, box } = setup();
+  const checks: unknown[] = [];
+  server.use(
+    api.post(`${base}/{fileId}/confirm`, ({ params, response }) =>
+      response(200).json(Number(params.fileId) === 1 ? pdf(1, "pdfText") : { ...ready, fileId: 2 }),
+    ),
+    api.post(`${base}/status`, async ({ response, request }) => {
+      checks.push(await request.json());
+      return checks.length === 1
+        ? response(503).json({ code: "SERVICE_UNAVAILABLE", message: "暂时无法检查" })
+        : response(200).json([{ fileId: 1, reasonCode: "UNAVAILABLE" }]);
+    }),
+  );
+  await select("报价.pdf", "说明.txt");
+  await finish(0);
+  await finish(1);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+  await screen.findByText("暂时无法检查");
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  const failed = await screen.findByText(messages.shell.copilot.attachmentUnavailable);
+  expect(failed.closest("li")?.textContent).toContain("报价.pdf");
+  expect(checks).toEqual([{ attachmentIds: [1] }, { attachmentIds: [1] }]);
+  expect(send).not.toHaveBeenCalled();
+  expect(box.value).toBe("核对报价");
+  expect(button.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "移除 报价.pdf" }));
+  fireEvent.click(button);
+  expect(send).toHaveBeenCalledWith("核对报价", [expect.objectContaining({ fileId: 2 })]);
 });

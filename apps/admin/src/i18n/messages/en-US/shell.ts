@@ -92,6 +92,10 @@ export default {
       TRANSCRIPTION_FAILED: "Transcription failed. Ask again.",
     },
     pdfReadability: "Pages with text: {readable} of {total}",
+    pdfModeChanged:
+      "PDF processing has changed. Review the attachment details before sending again.",
+    pdfFollowUp:
+      "How the PDF is processed depends on the model available when you follow up. The model may receive the unredacted original.",
     pdfMissingPages: "Text extraction skips these pages: {pages}.",
     processingMode: {
       pdf: "Check PDF pages and text",

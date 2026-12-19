@@ -67,6 +67,25 @@ function renderWithProviders(node: ReactNode, client?: QueryClient) {
 }
 
 describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
+  it("discloses possible original PDF delivery on a follow-up only for visible files", () => {
+    const pdf = {
+      fileId: 1,
+      kind: "pdf",
+      filename: "terms.pdf",
+      sizeBytes: 50,
+      mimeType: "application/pdf",
+    };
+    renderWithProviders(
+      <MessageAttachments
+        threadId="t-1"
+        messageId="entry"
+        attachments={[pdf, { unavailable: true }]}
+      />,
+    );
+    const disclosure = screen.getByText(/model may receive the unredacted original/);
+    expect(disclosure.closest("li")?.textContent).toContain("terms.pdf");
+    expect(screen.getByText(copilotLabels.sentAttachmentUnavailable)).toBeDefined();
+  });
   it("hides only revoked attachments and continues renewing visible thumbnails", async () => {
     vi.stubGlobal(
       "IntersectionObserver",

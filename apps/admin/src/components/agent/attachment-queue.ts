@@ -51,6 +51,15 @@ function inspecting(result: Availability) {
   );
 }
 
+async function readStatus(target: Target, attachmentIds: number[], signal: AbortSignal) {
+  const result = await apiFetchClient.POST(
+    "/api/agents/{agentId}/threads/{threadId}/attachments/status",
+    { params: { path: target }, body: { attachmentIds }, signal },
+  );
+  if (!result.data) throw ApiHttpError.fromPayload(result.response, result.error);
+  return result.data;
+}
+
 async function checkSelection(target: Target, attachmentIds: number[], signal: AbortSignal) {
   const options = {
     params: { path: target },
@@ -70,12 +79,8 @@ async function checkSelection(target: Target, attachmentIds: number[], signal: A
     if (!pending.length) return statuses;
     await new Promise<void>((resolve) => setTimeout(resolve, 1000));
     options.signal.throwIfAborted();
-    const page = await apiFetchClient.POST(
-      "/api/agents/{agentId}/threads/{threadId}/attachments/status",
-      { ...options, body: { attachmentIds: pending } },
-    );
-    if (!page.data) throw ApiHttpError.fromPayload(page.response, page.error);
-    for (const item of page.data) statuses.set(item.fileId, item);
+    const page = await readStatus(target, pending, options.signal);
+    for (const item of page) statuses.set(item.fileId, item);
   }
 }
 
@@ -375,6 +380,49 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
     );
   }
 
+  // A Model Assignment can change after selection. The User must see the new
+  // PDF transport before a submission can disclose the original.
+  async function recheckPdfs(pdfs: AgentDraft[]) {
+    const controller = new AbortController();
+    for (const item of pdfs) pending.current.set(item.key, controller);
+    setRejection(undefined);
+    try {
+      const statuses = await readStatus(
+        target,
+        pdfs.map((draft) => draft.status!.fileId),
+        AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
+      );
+      if (controller.signal.aborted) return false;
+      const checked = new Map(statuses.map((item) => [item.fileId, item]));
+      const invalid: InvalidAttachment[] = [];
+      const changes = new Map<string, Availability>();
+      for (const draft of pdfs) {
+        const { fileId, processingMode } = draft.status!;
+        const status = checked.get(fileId);
+        if (!status || !("canSend" in status && status.canSend))
+          invalid.push({ fileId, code: status?.reasonCode ?? "UNAVAILABLE" });
+        else if (status.processingMode !== processingMode) changes.set(draft.key, status);
+      }
+      if (invalid.length) invalidate(invalid);
+      if (changes.size) {
+        setDrafts((items) =>
+          items.map((item) => {
+            const status = changes.get(item.key);
+            return status ? { ...item, status } : item;
+          }),
+        );
+        setRejection(t("shell.copilot.pdfModeChanged"));
+      }
+      return !changes.size && !invalid.length;
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setRejection(formatApiErrorMessage(error, t("shell.copilot.checkFailed")));
+      return false;
+    } finally {
+      for (const item of pdfs) pending.current.delete(item.key);
+    }
+  }
+
   function retry(draft: AgentDraft) {
     if (draft.candidate) {
       const next: PickedDraft = {
@@ -409,6 +457,7 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
     remove,
     retry,
     invalidate,
+    recheckPdfs,
     ids,
     ready: ids.length === drafts.length,
   };

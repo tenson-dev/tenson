@@ -178,6 +178,8 @@ export function AgentAttachmentComposer({
     setSubmitError(undefined);
     setSubmitting(true);
     try {
+      const pdfs = drafts.filter(({ status }) => status?.facts?.kind === "pdf");
+      if (pdfs.length && !(await queue.recheckPdfs(pdfs))) return false;
       const result = await onSendAttachments(
         text,
         drafts.map((draft) => {

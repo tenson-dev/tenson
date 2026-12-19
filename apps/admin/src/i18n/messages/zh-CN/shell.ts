@@ -89,6 +89,8 @@ export default {
       TRANSCRIPTION_FAILED: "转写失败，请重新提问。",
     },
     pdfReadability: "共 {total} 页，{readable} 页有文字",
+    pdfModeChanged: "PDF 处理方式已变更，请查看附件说明后重新发送。",
+    pdfFollowUp: "追问时将根据当时的模型能力处理 PDF，可能向模型发送未经脱敏的原件。",
     pdfMissingPages: "第 {pages} 页没有文字，无法按文本读取。",
     processingMode: {
       pdf: "检查 PDF 页数和文字",
