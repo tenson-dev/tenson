@@ -4,6 +4,7 @@ export default {
   fileType: "ファイル形式",
   source: "ファイルの登録元",
   sources: {
+    agent_attachment: "自分のチャット",
     standalone: "単独アップロード",
     general_attachment: "業務添付ファイル",
   },

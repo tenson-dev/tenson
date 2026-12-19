@@ -48,12 +48,15 @@ interface PreviewSource {
 
 export function storedPreview(
   file: Attachment,
-  access: FileAccess = managedFileAccess,
+  access: Pick<FileAccess, "requestPreview"> &
+    Partial<Pick<FileAccess, "requestDownload">> = managedFileAccess,
+  key: PreviewSource["id"] = file.id,
 ): PreviewSource | undefined {
   const kind = filePreviewKind(file.mimeType);
+  const { requestDownload } = access;
   if (!kind) return;
   return {
-    id: file.id,
+    id: key,
     name: file.originalName,
     sizeBytes: file.sizeBytes,
     kind,
@@ -68,7 +71,7 @@ export function storedPreview(
       if (!response.ok) throw await ApiHttpError.fromResponse(response);
       return response.blob();
     },
-    download: () => access.requestDownload(file.id),
+    download: requestDownload && (() => requestDownload(file.id)),
   };
 }
 

@@ -1,18 +1,19 @@
 import { threadOwner, type AttachmentSelection } from "@workspace/agent/server";
-import { type DbSelectable, schema } from "@workspace/db";
+import { type DatabaseTransaction, type DbSelectable, schema } from "@workspace/db";
 import {
   type AuthzSnapshot,
   FILE_STATUSES,
   DEFAULT_PRESIGNED_URL_TTL_SECONDS,
 } from "@workspace/shared";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
+import { readableChatFiles } from "../../attachments/chat";
 import type { FileItemDto } from "../../storage";
 import type { AgentDraftScope } from "../../storage/agent-draft";
-import { visibleMessageFiles } from "./references";
+import { type AttachmentIdentity, currentAttachmentActor, visibleMessageFiles } from "./references";
 
 const newThreadId = z.uuidv4();
 
@@ -45,32 +46,81 @@ export function attachmentUploadStatus(file: FileItemDto) {
   } as const;
 }
 
-export async function signMessageFiles(
+// A writer locks the originals before changing references or retention. Wait for that
+// transaction, read the committed sources in a fresh statement and sign under the same lock.
+async function withSigningAccess<T>(
   runtime: ApiRuntime,
-  actor: AuthzSnapshot,
+  identity: AttachmentIdentity,
+  ids: number[],
+  issue: (tx: DatabaseTransaction, actor: AuthzSnapshot) => Promise<T>,
+) {
+  return runtime.db.transaction(async (tx) => {
+    const actor = await currentAttachmentActor(tx, runtime, identity);
+    if (!actor) throw DomainError.forbidden("errors.attachmentUnavailable");
+    const files = schema.sysFiles;
+    await tx
+      .select({ id: files.id })
+      .from(files)
+      .where(inArray(files.id, ids))
+      .orderBy(files.id)
+      .for("share");
+    return issue(tx, actor);
+  });
+}
+
+export function signMessageFiles(
+  runtime: ApiRuntime,
+  identity: AttachmentIdentity,
   scope: AgentDraftScope,
   selection: AttachmentSelection,
 ) {
-  const visible = await runtime.db.transaction((tx) =>
-    visibleMessageFiles(tx, actor, { ...scope, apiKeyId: scope.apiKeyId ?? undefined }, [
-      selection,
-    ]),
-  );
-  const rows = visible.get(selection.messageId);
-  if (rows?.size !== selection.attachmentIds.length)
-    throw DomainError.forbidden("errors.attachmentUnavailable");
+  return withSigningAccess(runtime, identity, selection.attachmentIds, async (tx, actor) => {
+    const visible = await visibleMessageFiles(
+      tx,
+      actor,
+      { ...scope, enableDemoModules: runtime.enableDemoModules },
+      [selection],
+    );
+    const rows = visible.get(selection.messageId);
+    if (rows?.size !== selection.attachmentIds.length)
+      throw DomainError.forbidden("errors.attachmentUnavailable");
+    return Promise.all(selection.attachmentIds.map((id) => signOriginal(runtime, rows.get(id)!)));
+  });
+}
+
+export function previewCandidate(
+  runtime: ApiRuntime,
+  identity: AttachmentIdentity,
+  scope: AgentDraftScope,
+  fileId: number,
+) {
+  return withSigningAccess(runtime, identity, [fileId], async (tx, actor) => {
+    const [file] = await tx
+      .select()
+      .from(schema.sysFiles)
+      .where(
+        and(
+          eq(schema.sysFiles.id, fileId),
+          readableChatFiles(tx, actor, { ...scope, enableDemoModules: runtime.enableDemoModules }, [
+            fileId,
+          ]),
+        ),
+      );
+    if (!file) throw DomainError.forbidden("errors.attachmentUnavailable");
+    const { downloadUrl: previewUrl } = await signOriginal(runtime, file);
+    return { previewUrl };
+  });
+}
+
+async function signOriginal(runtime: ApiRuntime, file: schema.FileRow) {
   const expiresInSeconds = DEFAULT_PRESIGNED_URL_TTL_SECONDS;
   const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
-  return Promise.all(
-    selection.attachmentIds.map(async (fileId) => {
-      const { originalName: fileName, objectKey: key, mimeType, sizeBytes } = rows.get(fileId)!;
-      const downloadUrl = await runtime.objectStorage.createPresignedDownloadUrl({
-        key,
-        fileName,
-        contentType: mimeType,
-        expiresInSeconds,
-      });
-      return { fileId, fileName, mimeType, sizeBytes, downloadUrl, expiresInSeconds, expiresAt };
-    }),
-  );
+  const { id: fileId, originalName: fileName, objectKey: key, mimeType, sizeBytes } = file;
+  const downloadUrl = await runtime.objectStorage.createPresignedDownloadUrl({
+    key,
+    fileName,
+    contentType: mimeType,
+    expiresInSeconds,
+  });
+  return { fileId, fileName, mimeType, sizeBytes, downloadUrl, expiresInSeconds, expiresAt };
 }

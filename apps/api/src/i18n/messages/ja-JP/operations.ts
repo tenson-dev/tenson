@@ -1,4 +1,8 @@
 export default {
+  chatFileRestriction: {
+    UNSUPPORTED_FORMAT: "このチャットではこのファイル形式は使えません",
+    SIZE_LIMIT: "このチャットのファイルサイズの上限を超えています",
+  },
   attachmentExample: { name: "添付ファイルのサンプル", body: "本文", supplements: "補足資料" },
   cacheNamespaces: {
     agentMemory: { label: "メモリ", description: "会話で保存した個人の設定。" },

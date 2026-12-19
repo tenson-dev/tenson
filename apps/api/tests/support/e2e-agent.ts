@@ -23,6 +23,15 @@ export function createE2EAgent() {
     const messages = request.messages;
     const start = messages.findLastIndex((m) => m.role === "user");
     const prompt = z.string().parse(messages[start]?.content);
+    if (prompt.startsWith("核对混合原件")) {
+      if (
+        !/STANDALONE-DOC[\s\S]*BUSINESS-DOC[\s\S]*LOCAL-DOC[\s\S]*PRIOR-DOC/.test(prompt) ||
+        prompt.includes("RETIRED-DOC") ||
+        JSON.stringify(messages).includes("历史材料")
+      )
+        throw new Error("The current selection must stay ordered and isolated");
+      return { text: "四份原件顺序正确" };
+    }
     if (prompt.startsWith("核对附件批次")) {
       if (!prompt.includes("BATCH-ASH") || !prompt.includes("BATCH-ELM"))
         throw new Error("Both originals are required");

@@ -70,6 +70,11 @@ export type ClientUploadFileBizType = (typeof CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES
 export const DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 export const DEFAULT_PRESIGNED_URL_TTL_SECONDS = 5 * 60;
 
+export const AGENT_ATTACHMENT_READ_PERMISSIONS = [
+  PERMISSIONS.AGENT_CHAT,
+  PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+] as const;
+
 export const AGENT_ATTACHMENT_UPLOAD_PERMISSIONS = [
   PERMISSIONS.AGENT_CHAT,
   PERMISSIONS.SYSTEM_FILE_UPLOAD,
@@ -117,6 +122,17 @@ export function filePreviewKind(mimeType: string) {
 export const ALLOWED_UPLOAD_EXTENSIONS = Object.freeze([
   ...new Set(Object.values(ALLOWED_UPLOAD_MIME_EXTENSIONS).flat()),
 ]);
+
+export const AGENT_CANDIDATE_EXTENSIONS = Object.freeze([
+  ...new Set([
+    ...ALLOWED_UPLOAD_EXTENSIONS,
+    ...Object.values(AGENT_ATTACHMENT_MIME_EXTENSIONS).flat(),
+  ]),
+]);
+export const AGENT_CANDIDATE_SOURCES = [
+  ...MANAGED_FILE_BIZ_TYPE_VALUES,
+  FILE_BIZ_TYPES.AGENT_ATTACHMENT,
+] as const;
 
 export const FILE_UPLOAD_ACCEPT = [
   ...Object.keys(ALLOWED_UPLOAD_MIME_EXTENSIONS),

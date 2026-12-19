@@ -17,21 +17,32 @@ import {
   hasPermissions,
   validateUploadFileMeta,
 } from "@workspace/shared";
-import { and, eq, inArray, isNull, not, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import type { DatabaseTransaction } from "../authz/service";
-import { hasAttachmentReference } from "./references";
+import { chatAttachmentField, hasAttachmentReference, inChat } from "./references";
 
 const { sysFiles, sysAttachments } = schema;
 
-export function lockAttachmentFiles(tx: DatabaseTransaction, ids: number[], skipLocked = false) {
+export function lockAttachmentFiles(tx: DatabaseTransaction, ids: number[], skipRetiring = false) {
+  // Business saves still reject a File being deleted (FOR UPDATE). KEY SHARE is
+  // compatible with a chat writer, so that case waits for its ordered NO KEY UPDATE
+  // locks and checks the committed references in a fresh statement.
+  const candidates = skipRetiring
+    ? tx
+        .select({ id: sysFiles.id })
+        .from(sysFiles)
+        .where(inArray(sysFiles.id, ids))
+        .orderBy(sysFiles.id)
+        .for("key share", { skipLocked: true })
+    : ids;
   return tx
     .select({ id: sysFiles.id })
     .from(sysFiles)
-    .where(inArray(sysFiles.id, ids))
+    .where(inArray(sysFiles.id, candidates))
     .orderBy(sysFiles.id)
-    .for("no key update", skipLocked ? { skipLocked: true } : {});
+    .for("no key update");
 }
 
 export async function writeAttachmentReferences(
@@ -206,7 +217,18 @@ export async function syncAttachments(
       )
       .returning({ fileId: sysAttachments.fileId });
     if (removed.length) {
-      await tx
+      // Retention counts all business records, including disabled modules and records
+      // outside the editor's Data Scope. Chat references alone cannot retain a Business Attachment.
+      const business = tx
+        .select({ id: sysAttachments.fileId })
+        .from(sysAttachments)
+        .where(
+          and(
+            eq(sysAttachments.fileId, sysFiles.id),
+            ne(sysAttachments.entityType, chatAttachmentField.entityType),
+          ),
+        );
+      const expired = await tx
         .update(sysFiles)
         .set({ expiresAt: now })
         .where(
@@ -216,9 +238,21 @@ export async function syncAttachments(
               sysFiles.id,
               removed.map(({ fileId }) => fileId),
             ),
-            not(hasAttachmentReference(tx)),
+            not(exists(business)),
+          ),
+        )
+        .returning({ id: sysFiles.id });
+      if (expired.length) {
+        await tx.delete(sysAttachments).where(
+          and(
+            inChat,
+            inArray(
+              sysAttachments.fileId,
+              expired.map(({ id }) => id),
+            ),
           ),
         );
+      }
     }
   }
   return before;

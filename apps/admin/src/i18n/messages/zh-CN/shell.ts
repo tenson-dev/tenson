@@ -57,6 +57,10 @@ export default {
   commandDepartments: "部门",
   commandActions: "快捷操作",
   copilot: {
+    availableFiles: "从可用文件选择",
+    checking: "正在检查…",
+    checkFailed: "文件检查失败，请重试。",
+    retryCheck: "重新检查 {name}",
     uploadFiles: "上传本地文件",
     sentAttachments: "已发送的附件",
     sentAttachmentUnavailable: "附件已不可用",

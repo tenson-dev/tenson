@@ -4,12 +4,7 @@ import {
   type AttachmentContext,
   type AttachmentSelection,
 } from "@workspace/agent/server";
-import {
-  type DatabaseTransaction,
-  FILE_DATA_SCOPE_COLS,
-  schema,
-  withDataScope,
-} from "@workspace/db";
+import { type DatabaseTransaction, schema } from "@workspace/db";
 import {
   type AuthzSnapshot,
   FILE_BIZ_TYPES,
@@ -17,18 +12,23 @@ import {
   hasPermissions,
   type InvalidAttachment,
   type MessageAttachment,
-  PERMISSIONS,
-  validateUploadFileMeta,
+  AGENT_ATTACHMENT_READ_PERMISSIONS,
 } from "@workspace/shared";
-import { and, eq, inArray, isNull, not, sql } from "drizzle-orm";
+import { and, eq, inArray, not, or, sql } from "drizzle-orm";
 
 import type { ApiRuntime } from "../../../lib/runtime";
 import { activeApiKeyPermissions } from "../../api-keys/service";
-import { hasAttachmentReference } from "../../attachments/references";
+import { readableChatFiles } from "../../attachments/chat";
+import {
+  chatAttachmentField,
+  hasAttachmentReference,
+  inChat,
+  referenceThread,
+} from "../../attachments/references";
 import { lockAttachmentFiles, writeAttachmentReferences } from "../../attachments/service";
 import { hasActiveUserSession } from "../../sessions/store";
 import { agentDraftFilter } from "../../storage/agent-draft";
-import { uploadLimits } from "../../storage/content";
+import { fileRestriction } from "./candidates";
 
 const {
   sysAttachments: links,
@@ -36,19 +36,11 @@ const {
   agentAttachmentDrafts: drafts,
   agentThreads: threads,
 } = schema;
-export const chatAttachmentField = { entityType: "agent_message", field: "attachments" } as const;
-const inChat = and(
-  eq(links.entityType, chatAttachmentField.entityType),
-  eq(links.field, chatAttachmentField.field),
-);
-
 // Both identifiers exclude ':'. The thread half is also indexed for removal
 // and cross-thread lookup without reading any transcript JSON.
 export function messageRecordId(threadId: string, messageId: string) {
   return `${threadId}:${messageId}`;
 }
-export const referenceThread = sql<string>`split_part(${links.entityId}, ':', 1)`;
-
 export type AttachmentIdentity = Pick<
   AttachmentContext["auth"],
   "userId" | "sessionId" | "apiKeyId"
@@ -71,12 +63,7 @@ export async function currentAttachmentActor(
       permissions: snapshot.permissions.filter((code) => permissions.includes(code)),
     };
   } else if (!sessionId || !(await hasActiveUserSession(tx, userId, sessionId))) return;
-  if (
-    hasPermissions(actor.permissions, actor.isSuperAdmin, [
-      PERMISSIONS.AGENT_CHAT,
-      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
-    ])
-  )
+  if (hasPermissions(actor.permissions, actor.isSuperAdmin, AGENT_ATTACHMENT_READ_PERMISSIONS))
     return actor;
 }
 
@@ -108,7 +95,7 @@ export function rejectInvalid(errors: InvalidAttachment[]) {
 
 export async function submissionFiles(
   tx: DatabaseTransaction,
-  runtime: Pick<ApiRuntime, "authzService" | "fileStorage">,
+  runtime: Pick<ApiRuntime, "authzService" | "fileStorage" | "enableDemoModules">,
   input: Submission,
   lock: boolean,
 ) {
@@ -123,17 +110,23 @@ export async function submissionFiles(
     .where(
       and(
         inArray(files.id, attachmentIds),
-        agentDraftFilter(tx, actor, { threadId, agentId, apiKeyId: auth.apiKeyId ?? null }),
-        sql`${files.expiresAt} > clock_timestamp()`,
-        not(hasAttachmentReference(tx)),
+        or(
+          and(
+            agentDraftFilter(tx, actor, { threadId, agentId, apiKeyId: auth.apiKeyId ?? null }),
+            sql`${files.expiresAt} > clock_timestamp()`,
+            not(hasAttachmentReference(tx)),
+          ),
+          readableChatFiles(
+            tx,
+            actor,
+            { agentId, apiKeyId: auth.apiKeyId, enableDemoModules: runtime.enableDemoModules },
+            attachmentIds,
+          ),
+        ),
       ),
     );
   const byId = new Map(candidates.map((file) => [file.id, file]));
   const invalid: InvalidAttachment[] = [];
-  const limits = uploadLimits(
-    FILE_BIZ_TYPES.AGENT_ATTACHMENT,
-    runtime.fileStorage.maxUploadSizeBytes,
-  );
   for (const fileId of attachmentIds) {
     const file = byId.get(fileId);
     if (
@@ -143,17 +136,9 @@ export async function submissionFiles(
       invalid.push(unavailable(fileId));
     } else if (file.status === FILE_STATUSES.PENDING_SCAN) {
       invalid.push({ fileId, code: "SCAN_PENDING" });
-    } else if (file.sizeBytes > limits.maxSizeBytes) {
-      invalid.push({ fileId, code: "SIZE_LIMIT" });
-    } else if (
-      !validateUploadFileMeta({
-        fileName: file.originalName,
-        mimeType: file.mimeType,
-        sizeBytes: file.sizeBytes,
-        ...limits,
-      }).ok
-    ) {
-      invalid.push({ fileId, code: "UNSUPPORTED_FORMAT" });
+    } else {
+      const code = fileRestriction(file, runtime.fileStorage.maxUploadSizeBytes);
+      if (code) invalid.push({ fileId, code });
     }
   }
   rejectInvalid(invalid);
@@ -174,8 +159,10 @@ export async function bindMessageFiles(
     sortOrder,
     linkedBy: auth.userId,
   }));
-  await writeAttachmentReferences(tx, selection, new Set(attachmentIds));
-  await tx.delete(drafts).where(inArray(drafts.fileId, attachmentIds));
+  // Only a draft has a live deadline. Reuse must never rewrite an original or its retention.
+  const firstUse = rows.filter((file) => file.expiresAt !== null).map((file) => file.id);
+  await writeAttachmentReferences(tx, selection, new Set(firstUse));
+  if (firstUse.length) await tx.delete(drafts).where(inArray(drafts.fileId, firstUse));
   return rows.map(metadata);
 }
 
@@ -215,7 +202,12 @@ export async function releaseMessageFiles(
 export async function visibleMessageFiles(
   tx: DatabaseTransaction,
   actor: AuthzSnapshot,
-  scope: { threadId: string; agentId: string; apiKeyId?: string },
+  scope: {
+    threadId: string;
+    agentId: string;
+    apiKeyId?: string | null;
+    enableDemoModules: boolean;
+  },
   selections: AttachmentSelection[],
 ) {
   const allowed = new Map<string, Map<number, schema.FileRow>>();
@@ -223,6 +215,7 @@ export async function visibleMessageFiles(
   const records = new Map(
     selections.map((row) => [messageRecordId(scope.threadId, row.messageId), row]),
   );
+  const ids = [...new Set(selections.flatMap((row) => row.attachmentIds))];
   const rows = await tx
     .select({ record: links.entityId, file: files })
     .from(links)
@@ -234,15 +227,7 @@ export async function visibleMessageFiles(
         eq(threads.id, scope.threadId),
         threadOwner({ agentId: scope.agentId, userId: actor.userId, apiKeyId: scope.apiKeyId }),
         inArray(links.entityId, [...records.keys()]),
-        inArray(files.id, [...new Set(selections.flatMap((row) => row.attachmentIds))]),
-        eq(files.status, FILE_STATUSES.READY),
-        isNull(files.expiresAt),
-        withDataScope(
-          FILE_DATA_SCOPE_COLS,
-          actor,
-          eq(files.bizType, FILE_BIZ_TYPES.AGENT_ATTACHMENT),
-          eq(files.createdBy, actor.userId),
-        ),
+        readableChatFiles(tx, actor, scope, ids),
       ),
     );
   for (const { record, file } of rows) {

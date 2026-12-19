@@ -6,12 +6,12 @@ import {
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   ERROR_CODES,
   FILE_BIZ_TYPES,
-  FILE_STATUS_VALUES,
-  PERMISSIONS,
+  AGENT_ATTACHMENT_READ_PERMISSIONS,
 } from "@workspace/shared";
 import type { Context } from "hono";
 
 import { DomainError } from "../../../lib/errors";
+import { getRequestPreferences } from "../../../lib/i18n";
 import {
   type AppBindings,
   createOpenAPIApp,
@@ -24,26 +24,70 @@ import { requireAuthzContext } from "../../../middlewares/auth";
 import { uploadLimits } from "../../storage/content";
 import {
   fileDownloadUrlResponseSchema,
+  filePreviewUrlResponseSchema,
   presignUploadBodySchema,
   presignUploadResponseSchema,
 } from "../../storage/schema";
 import { agentId, chatPolicy, threadParams } from "../route";
-import { attachmentUploadStatus, requireAttachmentThread, signMessageFiles } from "./service";
+import {
+  attachmentStatusSchema as statusSchema,
+  chatCandidateQuery,
+  chatCandidates,
+  checkChatCandidates,
+  listChatCandidates,
+} from "./candidates";
+import {
+  attachmentUploadStatus,
+  previewCandidate,
+  requireAttachmentThread,
+  signMessageFiles,
+} from "./service";
 
 const tags = ["Agents"];
 const errors = errorResponses(400, 401, 403, 404, 409, 429, 503);
 const attachmentParams = threadParams.extend({ fileId: z.coerce.number().int().positive() });
 const processingMode = z.literal("text");
-const statusSchema = z
-  .object({
-    fileId: z.number().int().positive(),
-    fileStatus: z.enum(FILE_STATUS_VALUES),
-    probeStatus: z.literal("not_required"),
-    canSend: z.boolean(),
-    reasonCode: z.literal("SCAN_PENDING").nullable(),
-    processingMode,
-  })
-  .openapi("AgentAttachmentStatus");
+const candidates = createRoute({
+  method: "get",
+  path: "/api/agents/{agentId}/threads/{threadId}/attachments/candidates",
+  tags,
+  summary: "Find readable originals available for a conversation",
+  request: { params: threadParams, query: chatCandidateQuery },
+  responses: { 200: jsonResponse("Available files", chatCandidates), ...errors },
+});
+const checkCandidates = createRoute({
+  method: "post",
+  path: "/api/agents/{agentId}/threads/{threadId}/attachments/candidates/check",
+  tags,
+  summary: "Recheck selected originals without creating references",
+  request: {
+    params: threadParams,
+    body: requiredJsonBody(z.strictObject({ attachmentIds: agentAttachmentIds })),
+  },
+  responses: {
+    200: jsonResponse(
+      "Current availability in selection order",
+      z.array(
+        z.union([
+          statusSchema,
+          z.object({ fileId: z.int().positive(), reasonCode: z.literal("UNAVAILABLE") }),
+        ]),
+      ),
+    ),
+    ...errors,
+  },
+});
+const candidatePreview = createRoute({
+  method: "get",
+  path: "/api/agents/{agentId}/threads/{threadId}/attachments/candidates/{fileId}/preview-url",
+  tags,
+  summary: "Preview an available file before sending a message",
+  request: { params: attachmentParams },
+  responses: {
+    200: jsonResponse("Short-lived candidate preview", filePreviewUrlResponseSchema),
+    ...errors,
+  },
+});
 const capabilities = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/capabilities",
@@ -142,6 +186,9 @@ const download = createRoute({
 });
 export const agentAttachmentRouteContracts = [
   capabilities,
+  candidates,
+  candidatePreview,
+  checkCandidates,
   presign,
   confirm,
   status,
@@ -152,6 +199,7 @@ export const agentAttachmentRouteContracts = [
 export function createAgentAttachmentRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
   const storage = runtime.fileStorage;
+  const readPolicy = { ...chatPolicy, permission: AGENT_ATTACHMENT_READ_PERMISSIONS };
   const uploadPolicy = { ...chatPolicy, permission: AGENT_ATTACHMENT_UPLOAD_PERMISSIONS };
   async function access(c: Context<AppBindings>, threadId: string) {
     c.header("Cache-Control", "private, no-store");
@@ -161,15 +209,17 @@ export function createAgentAttachmentRoute(runtime: ApiRuntime) {
     if (!storage.isConfigured) {
       throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.unavailable");
     }
-    return { actor, draft };
+    const identity = {
+      userId: actor.userId,
+      sessionId: c.get("auth")?.sessionId,
+      apiKeyId: c.get("apiKeyId"),
+    };
+    return { actor, draft, identity };
   }
   router.openapi(
     {
       ...capabilities,
-      middleware: runtime.protect({
-        ...chatPolicy,
-        permission: [PERMISSIONS.AGENT_CHAT, PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
-      }),
+      middleware: runtime.protect(readPolicy),
     },
     async (c) => {
       await access(c, c.req.valid("param").threadId);
@@ -239,10 +289,46 @@ export function createAgentAttachmentRoute(runtime: ApiRuntime) {
       );
     },
   );
-  const readPolicy = {
-    ...chatPolicy,
-    permission: [PERMISSIONS.AGENT_CHAT, PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
-  };
+  router.openapi(
+    {
+      ...checkCandidates,
+      middleware: runtime.protect({
+        ...readPolicy,
+        audit: { action: "agent:attachment:check", omitRequestBody: true },
+      }),
+    },
+    async (c) => {
+      const { actor, draft } = await access(c, c.req.valid("param").threadId);
+      return c.json(
+        await checkChatCandidates(runtime, actor, draft, c.req.valid("json").attachmentIds),
+        200,
+      );
+    },
+  );
+  router.openapi({ ...candidates, middleware: runtime.protect(readPolicy) }, async (c) => {
+    const { actor, draft } = await access(c, c.req.valid("param").threadId);
+    return c.json(
+      await listChatCandidates(
+        runtime,
+        actor,
+        draft,
+        c.req.valid("query"),
+        getRequestPreferences(c).locale,
+      ),
+      200,
+    );
+  });
+  router.openapi(
+    {
+      ...candidatePreview,
+      middleware: runtime.protect({ ...readPolicy, audit: "agent:attachment:preview" }),
+    },
+    async (c) => {
+      const { fileId, threadId } = c.req.valid("param");
+      const { identity, draft } = await access(c, threadId);
+      return c.json(await previewCandidate(runtime, identity, draft, fileId), 200);
+    },
+  );
   router.openapi(
     {
       ...previews,
@@ -252,8 +338,8 @@ export function createAgentAttachmentRoute(runtime: ApiRuntime) {
       }),
     },
     async (c) => {
-      const { actor, draft } = await access(c, c.req.valid("param").threadId);
-      const signed = await signMessageFiles(runtime, actor, draft, c.req.valid("json"));
+      const { identity, draft } = await access(c, c.req.valid("param").threadId);
+      const signed = await signMessageFiles(runtime, identity, draft, c.req.valid("json"));
       return c.json(
         signed.map(({ fileId, downloadUrl, expiresAt }) => ({
           fileId,
@@ -271,8 +357,8 @@ export function createAgentAttachmentRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const { fileId, threadId } = c.req.valid("param");
-      const { actor, draft } = await access(c, threadId);
-      const [signed] = await signMessageFiles(runtime, actor, draft, {
+      const { identity, draft } = await access(c, threadId);
+      const [signed] = await signMessageFiles(runtime, identity, draft, {
         messageId: c.req.valid("query").messageId,
         attachmentIds: [fileId],
       });

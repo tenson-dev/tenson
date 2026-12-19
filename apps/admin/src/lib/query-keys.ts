@@ -17,6 +17,7 @@ const files = [
   ["get", "/api/files"],
   ["get", "/api/files/{id}"],
   ["get", "/api/attachment-examples/{field}/candidates"],
+  ["get", "/api/agents/{agentId}/threads/{threadId}/attachments/candidates"],
 ] as const satisfies readonly ApiQueryKey[];
 const noticeLists = [
   ["get", "/api/notices"],

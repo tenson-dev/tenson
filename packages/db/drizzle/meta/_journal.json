@@ -330,6 +330,13 @@
       "when": 1797676280380,
       "tag": "0046_agent-message-submission",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797680336554,
+      "tag": "0047_chat-attachment-candidates",
+      "breakpoints": true
     }
   ]
 }
