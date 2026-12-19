@@ -82,6 +82,11 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       ratio: 0.99,
     });
     await expect(send).toBeInViewport({ ratio: 0.99 });
+    const layout = await list.evaluate((element) => ({
+      rows: new Set(Array.from(element.children, (item) => item.getBoundingClientRect().top)).size,
+      scrollable: element.scrollWidth > element.clientWidth,
+    }));
+    expect(layout).toEqual({ rows: 1, scrollable: true });
     const last = list.getByRole("button", { name: "预览 第 5 项，second.txt" });
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport();

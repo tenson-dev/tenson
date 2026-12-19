@@ -70,7 +70,7 @@ export default {
     attachmentSendFailed: "附件未能确认发送，请重试。",
     attachmentReady: "可发送 · {mode}",
     attachmentCapabilitiesFailed: "无法加载附件支持的格式和大小限制。",
-    supportedFormats: "支持的文件格式",
+    firstFrameBadge: "仅首帧",
     firstFrame: "处理后的图片将交给所选模型，仅分析首帧",
     thumbnailStorageLimit: "存储空间不足，无法生成缩略图。",
     thumbnailFailed: "无法加载缩略图。",

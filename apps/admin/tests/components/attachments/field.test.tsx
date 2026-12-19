@@ -588,10 +588,8 @@ it("applies a narrower field rule to existing files before confirming a selectio
   render(<Example />, [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
   await click("从文件管理选择");
   await waitForStatus(document.body, "valid.txt");
-  const candidateRows = Array.from(document.querySelectorAll("tbody tr"));
-  expect(candidateRows[0]?.textContent).toContain("已归档");
-  expect(candidateRows[1]?.textContent).not.toContain("已归档");
-  const choices = document.querySelectorAll<HTMLButtonElement>('tbody [role="checkbox"]');
+  expect(document.body.textContent).not.toContain("已归档");
+  const choices = document.querySelectorAll<HTMLButtonElement>('li [role="checkbox"]');
   expect(Array.from(choices, (item) => item.disabled)).toEqual([false, true, true]);
   await act(async () => choices[0]!.click());
   const confirm = Array.from(document.querySelectorAll("button")).find(

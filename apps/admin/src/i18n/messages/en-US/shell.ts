@@ -72,7 +72,7 @@ export default {
     attachmentSendFailed: "Attachment submission could not be confirmed. Try again.",
     attachmentReady: "Ready to send · {mode}",
     attachmentCapabilitiesFailed: "Could not load supported attachment formats and size limits.",
-    supportedFormats: "Supported file formats",
+    firstFrameBadge: "1st frame",
     firstFrame: "The selected model receives only the first frame of the processed image",
     thumbnailStorageLimit: "Not enough storage to create the thumbnail.",
     thumbnailFailed: "Unable to load the thumbnail.",

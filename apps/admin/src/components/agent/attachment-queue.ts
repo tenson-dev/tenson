@@ -338,10 +338,6 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
     void check(added);
   }
 
-  function move(index: number, offset: -1 | 1) {
-    setDrafts((items) => items.toSpliced(index, 1).toSpliced(index + offset, 0, items[index]!));
-  }
-
   function reject(names: string[]) {
     setRejection(
       t("transfer.rejection", {
@@ -449,7 +445,6 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
     drafts,
     checkBeforeSelection,
     pick,
-    move,
     retainedIds,
     rejection,
     add,

@@ -14,6 +14,7 @@ export default {
   maxSize: "单个文件最大 {size, number} MB",
   chooseFiles: "选择文件",
   pickFile: "从文件管理选择",
+  loadingFiles: "正在加载文件…",
   searchFiles: "搜索文件名",
   confirmSelection: "确认选择",
   picked: "已选择",

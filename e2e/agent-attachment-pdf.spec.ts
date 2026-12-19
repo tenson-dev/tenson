@@ -43,7 +43,7 @@ test("Copilot inspects existing PDFs and Agent Workspace verifies the cited page
     const trigger = root.getByRole("button", { name: "从可用文件选择" });
     await trigger.click();
     const picker = page.getByRole("dialog", { name: "从可用文件选择" });
-    const row = (name: string) => picker.getByRole("row").filter({ hasText: name });
+    const row = (name: string) => picker.getByRole("listitem").filter({ hasText: name });
     const confirm = picker.getByRole("button", { name: "确认选择" });
     const box = (name: string) => row(name).getByRole("checkbox");
     await expect(row(scanned)).toContainText("检查后可选择");

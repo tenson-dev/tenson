@@ -1,10 +1,4 @@
-import {
-  ArrowDown02Icon,
-  ArrowUp02Icon,
-  Cancel01Icon,
-  PaperclipIcon,
-  RefreshIcon,
-} from "@hugeicons/core-free-icons";
+import { Cancel01Icon, Delete02Icon, PaperclipIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { AttachmentReceipt } from "@workspace/agent/client";
@@ -20,7 +14,6 @@ import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Button } from "@workspace/ui/components/button";
 import { FileInput, FileInputTrigger } from "@workspace/ui/components/file-input";
 import { Progress } from "@workspace/ui/components/progress";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { cn } from "@workspace/ui/lib/utils";
 import { type ComponentProps, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -44,8 +37,21 @@ function CandidateThumbnail({ source }: { source: NonNullable<ReturnType<typeof 
     queryFn: ({ signal }) => source.load(signal),
     staleTime: Infinity,
   });
+  const shell = useTranslations("shell");
   if (image.isError)
-    return <QueryErrorAlert message={t("thumbnailFailed")} onRetry={() => void image.refetch()} />;
+    return (
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="outline"
+        className="relative z-10"
+        title={t("thumbnailFailed")}
+        aria-label={t("thumbnailFailed") + " " + shell("retry")}
+        onClick={() => void image.refetch()}
+      >
+        <HugeiconsIcon aria-hidden="true" icon={RefreshIcon} />
+      </Button>
+    );
   return image.data ? (
     <AttachmentThumbnail image={image.data} />
   ) : (
@@ -57,14 +63,14 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
   const t = useTranslations();
   const { formatNumber } = useAdminFormat();
   const { progress, error, status } = draft;
+  const animated = status?.facts?.kind === "image" && status.facts.frames > 1;
   const label =
     error ??
     (status?.canSend
       ? t("shell.copilot.attachmentReady", {
-          mode:
-            status.facts?.kind === "image" && status.facts.frames > 1
-              ? t("shell.copilot.firstFrame")
-              : t(`shell.copilot.processingMode.${status.processingMode}`),
+          mode: animated
+            ? t("shell.copilot.firstFrame")
+            : t(`shell.copilot.processingMode.${status.processingMode}`),
         })
       : progress === "checking"
         ? t("shell.copilot.checking")
@@ -76,11 +82,28 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
               ? t("transfer.confirming")
               : t("transfer.uploading"));
   const uploading = typeof progress === "number" && !error;
+  // Keep routine completion announcements available to screen readers without
+  // hiding upload failures, PDF coverage or model delivery warnings.
+  const compact =
+    status?.canSend && !error && status.facts?.kind !== "pdf" && status.processingMode !== "audio";
   return (
     <>
-      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+      {compact && animated && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 rounded-b-lg bg-black/65 py-0.5 text-center text-xs text-white"
+        >
+          {t("shell.copilot.firstFrameBadge")}
+        </span>
+      )}
+      <span
+        className={cn(
+          "mt-1 flex items-center gap-1 text-xs text-muted-foreground",
+          compact && "sr-only",
+        )}
+      >
         <output
-          className={cn("break-words", error && "text-destructive")}
+          className={cn("wrap-anywhere", error && "text-destructive")}
           aria-live="polite"
           aria-atomic="true"
         >
@@ -150,7 +173,6 @@ export function AgentAttachmentComposer({
   const [submitting, setSubmitting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const pickerTrigger = useRef<HTMLButtonElement>(null);
-  const [announcement, setAnnouncement] = useState("");
   const hintId = useId();
   const busy = composer.loading || composer.streaming || submitting;
   const extensions = [...new Set(limits?.formats.flatMap(({ extensions }) => extensions))];
@@ -245,7 +267,6 @@ export function AgentAttachmentComposer({
               <FilePicker
                 permission={AGENT_ATTACHMENT_READ_PERMISSIONS}
                 label={t("availableFiles")}
-                hint={recordingHint}
                 compact
                 triggerRef={pickerTrigger}
                 queryOptions={(query) =>
@@ -279,29 +300,15 @@ export function AgentAttachmentComposer({
               />
             )}
             {drafts.length > 0 && (
-              <div className="w-full px-3 pt-2">
-                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>
-                    {transfer("attachmentFiles")} · {drafts.length}/{limits?.maxFiles}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    disabled={submitting}
-                    onClick={() => remove()}
-                  >
-                    {t("clearAttachments")}
-                  </Button>
-                </div>
+              <div className="w-full min-w-0 px-2 pt-1">
                 {drafts.some((d) => agentAudioContainer(draftFile(d).type)) && (
-                  <p className="pb-1 text-xs text-muted-foreground">{recordingHint}</p>
+                  <p className="px-1 pt-1 text-xs text-muted-foreground">{recordingHint}</p>
                 )}
-                <span className="sr-only" aria-live="polite">
-                  {announcement}
-                </span>
-                <ScrollArea className="max-h-48">
-                  <ol aria-label={transfer("attachmentFiles")} className="space-y-1.5 pb-1">
+                <div className="flex min-w-0 items-start gap-1">
+                  <ol
+                    aria-label={transfer("attachmentFiles")}
+                    className="flex min-w-0 items-start gap-3 overflow-x-auto overscroll-x-contain py-2 pr-2 pl-1"
+                  >
                     {drafts.map((draft, index) => {
                       const { key } = draft;
                       const file = draftFile(draft);
@@ -312,82 +319,58 @@ export function AgentAttachmentComposer({
                       )
                         ? t("attachmentIndex", { index: index + 1, name: file.name })
                         : file.name;
+                      const detailed =
+                        draft.error ||
+                        draft.status?.facts?.kind === "pdf" ||
+                        draft.status?.processingMode === "audio";
                       return (
                         <li
                           key={key}
-                          className="flex min-w-0 items-center gap-2 rounded-lg border bg-background px-2 py-1.5"
-                        >
-                          {image && draft.file ? (
-                            <AttachmentThumbnail image={draft.file} />
-                          ) : image && draft.status?.canSend ? (
-                            <CandidateThumbnail source={image} />
-                          ) : (
-                            <FileTypeIcon fileName={file.name} size={28} />
+                          className={cn(
+                            "relative shrink-0",
+                            detailed ? "w-44" : image ? "w-16" : "w-24",
                           )}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              {preview.canPreview(key) ? (
-                                <Button
-                                  type="button"
-                                  variant="link"
-                                  size="xs"
-                                  className="h-auto min-w-0 shrink justify-start p-0"
-                                  aria-label={transfer("previewFile", { fileName: name })}
-                                  title={file.name}
-                                  onClick={() => preview.open(key)}
+                        >
+                          <div
+                            className={cn(
+                              "flex h-16 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border bg-background [&>img]:size-full [&>img]:object-cover",
+                              draft.error && "border-destructive",
+                            )}
+                          >
+                            {image && draft.file ? (
+                              <AttachmentThumbnail image={draft.file} />
+                            ) : image && draft.status?.canSend ? (
+                              <CandidateThumbnail source={image} />
+                            ) : (
+                              <>
+                                <FileTypeIcon fileName={file.name} size={28} />
+                                <span
+                                  className="w-full truncate px-1.5 text-center text-xs"
+                                  title={name}
                                 >
-                                  <span className="truncate">{name}</span>
-                                </Button>
-                              ) : (
-                                <span className="truncate text-sm" title={file.name}>
-                                  {name}
+                                  {file.name}
                                 </span>
-                              )}
-                              <span className="shrink-0 text-xs text-muted-foreground">
-                                {formatBytes(file.size)}
-                              </span>
-                            </div>
-                            <DraftStatus draft={draft} name={name} />
+                              </>
+                            )}
                           </div>
-                          {drafts.length > 1 &&
-                            ([-1, 1] as const).map((offset) => {
-                              const destination = index + offset;
-                              const blocked = destination < 0 || destination >= drafts.length;
-                              return (
-                                <Button
-                                  key={offset}
-                                  type="button"
-                                  size="icon-xs"
-                                  variant="ghost"
-                                  disabled={busy}
-                                  aria-disabled={blocked}
-                                  className="aria-disabled:opacity-40"
-                                  aria-label={transfer(offset === -1 ? "moveUp" : "moveDown", {
-                                    fileName: name,
-                                  })}
-                                  onClick={() => {
-                                    if (blocked) return;
-                                    queue.move(index, offset);
-                                    setAnnouncement(
-                                      t("attachmentIndex", {
-                                        index: destination + 1,
-                                        name: file.name,
-                                      }),
-                                    );
-                                  }}
-                                >
-                                  <HugeiconsIcon
-                                    aria-hidden="true"
-                                    icon={offset === -1 ? ArrowUp02Icon : ArrowDown02Icon}
-                                  />
-                                </Button>
-                              );
-                            })}
+                          {preview.canPreview(key) && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="absolute inset-x-0 top-0 h-16 w-full hover:bg-foreground/5"
+                              aria-label={transfer("previewFile", { fileName: name })}
+                              title={name + " · " + formatBytes(file.size)}
+                              onClick={() => preview.open(key)}
+                            />
+                          )}
+                          <DraftStatus draft={draft} name={name} />
                           {draft.retryable && (
                             <Button
                               type="button"
                               size="icon-xs"
-                              variant="ghost"
+                              variant="outline"
+                              className="absolute -top-1.5 -left-1 rounded-full shadow-sm"
                               disabled={busy || !limits}
                               aria-label={
                                 draft.candidate || draft.progress === "checking"
@@ -408,7 +391,8 @@ export function AgentAttachmentComposer({
                           <Button
                             type="button"
                             size="icon-xs"
-                            variant="ghost"
+                            variant="outline"
+                            className="absolute -top-1.5 -right-1.5 rounded-full shadow-sm"
                             disabled={submitting}
                             aria-label={transfer("removeFile", { fileName: name })}
                             onClick={() => remove(key)}
@@ -419,7 +403,21 @@ export function AgentAttachmentComposer({
                       );
                     })}
                   </ol>
-                </ScrollArea>
+                  {drafts.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="mt-6 text-muted-foreground"
+                      aria-label={t("clearAttachments")}
+                      title={t("clearAttachments")}
+                      disabled={submitting}
+                      onClick={() => remove()}
+                    >
+                      <HugeiconsIcon aria-hidden="true" icon={Delete02Icon} />
+                    </Button>
+                  )}
+                </div>
               </div>
             )}
             {(submitError || rejection) && (

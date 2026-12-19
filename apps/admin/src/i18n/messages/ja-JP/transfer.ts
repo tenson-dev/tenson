@@ -16,6 +16,7 @@ export default {
   maxSize: "1 ファイルの最大サイズは {size, number} MB です",
   chooseFiles: "ファイルを選択",
   pickFile: "ファイル管理から選択",
+  loadingFiles: "ファイルを読み込んでいます…",
   searchFiles: "ファイル名で検索",
   confirmSelection: "選択を確定",
   picked: "選択済み",

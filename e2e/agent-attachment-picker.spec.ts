@@ -98,7 +98,7 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       const trigger = root.getByRole("button", { name: "从可用文件选择" });
       const picker = page.getByRole("dialog", { name: "从可用文件选择" });
       const checkbox = (name: string) =>
-        picker.getByRole("row").filter({ hasText: name }).getByRole("checkbox");
+        picker.getByRole("listitem").filter({ hasText: name }).getByRole("checkbox");
       await expect(trigger).toBeEnabled();
       await trigger.press("Enter");
       await checkbox(original.fileName).press("Space");
@@ -117,7 +117,7 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       await page.getByRole("menuitemradio", { name: "业务附件" }).click();
       await expect(picker.getByRole("checkbox")).toHaveCount(1);
       const preview = picker
-        .getByRole("row")
+        .getByRole("listitem")
         .filter({ hasText: business.fileName })
         .getByRole("button", { name: /预览/ });
       await preview.press("Enter");
@@ -162,19 +162,14 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       await expect(queue.getByRole("status").filter({ hasText: "可发送" })).toHaveCount(5);
       expect(puts).toHaveLength(1);
       await page.setViewportSize({ width: 360, height: 660 });
-      const move = queue.getByRole("button", { name: "上移 local.txt" });
-      await move.scrollIntoViewIfNeeded();
-      await expect(move).toBeInViewport({ ratio: 0.99 });
-      await move.press("Enter");
-      await expect(move).toBeFocused();
-      await move.press("Enter");
-      const ordered = [original.fileId, business.fileId, localId, old.fileId];
+      await expect(queue.getByRole("button", { name: /^(上移|下移) / })).toHaveCount(0);
+      const ordered = [original.fileId, business.fileId, old.fileId, localId];
       await expect(queue.getByRole("listitem")).toContainText([
         original.fileName,
         business.fileName,
-        local,
         old.fileName,
         removed.fileName,
+        local,
       ]);
       await expect(await request.delete(`/api/files/${removed.fileId}`)).toBeOK();
       fileIds.delete(removed.fileId);
@@ -204,7 +199,7 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
         timeout: 30_000,
       });
       expect(posts.map((post) => post.forwardedProps.attachmentIds)).toEqual([
-        [...ordered, removed.fileId],
+        [original.fileId, business.fileId, old.fileId, removed.fileId, localId],
         ordered,
       ]);
       expect(puts).toHaveLength(1);
@@ -215,8 +210,8 @@ for (const surface of ["Copilot", "Agent Workspace"]) {
       await expect(sent.getByRole("listitem")).toContainText([
         original.fileName,
         business.fileName,
-        local,
         old.fileName,
+        local,
       ]);
       const view = sent.getByRole("button", { name: `预览 ${old.fileName}` });
       await view.press("Enter");
@@ -274,7 +269,7 @@ test("available files explain a disabled selection in each supported language", 
       await trigger.press("Enter");
       const row = page
         .getByRole("dialog", { name: label })
-        .getByRole("row")
+        .getByRole("listitem")
         .filter({ hasText: file.fileName });
       await expect(row.getByRole("checkbox")).toBeDisabled();
       await expect(row.getByText(reason)).toBeVisible();

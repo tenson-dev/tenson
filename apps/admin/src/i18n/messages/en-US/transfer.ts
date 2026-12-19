@@ -16,6 +16,7 @@ export default {
   maxSize: "Maximum file size: {size, number} MB",
   chooseFiles: "Choose files",
   pickFile: "Choose from file management",
+  loadingFiles: "Loading files…",
   searchFiles: "Search files",
   confirmSelection: "Confirm selection",
   picked: "Selected",

@@ -98,15 +98,18 @@ for (const drawer of [true, false]) {
       await expect(trigger).toBeEnabled();
       await trigger.press("Enter");
       const picker = page.getByRole("dialog", { name: "从可用文件选择" });
-      const row = (name: string) => picker.getByRole("row").filter({ hasText: name });
+      const row = (name: string) => picker.getByRole("listitem").filter({ hasText: name });
       const confirm = picker.getByRole("button", { name: "确认选择" });
       await expect(confirm).toBeInViewport();
-      const formats = picker.getByText("支持的文件格式", { exact: true });
-      await formats.press("Enter");
-      await expect(picker.getByText(/\.png/).first()).toBeVisible();
-      await formats.press("Space");
+      await expect(picker.getByText("支持的文件格式")).toHaveCount(0);
       await row(original.fileName).getByRole("checkbox").press("Space");
       const photo = row(business.fileName);
+      await expect(photo.locator("img")).toHaveJSProperty("naturalWidth", 10);
+      await expect(photo.locator("img")).toHaveAttribute("src", /^blob:/);
+      await expect(picker.getByRole("table")).toHaveCount(0);
+      expect(
+        await picker.evaluate((el) => el.getBoundingClientRect().height / window.innerHeight),
+      ).toBeLessThanOrEqual(0.81);
       await expect(photo).toContainText("检查后可选择");
       await photo.getByRole("checkbox").press("Space");
       await expect(confirm).toBeDisabled();
@@ -124,6 +127,10 @@ for (const drawer of [true, false]) {
       await expect(send).toBeEnabled();
       await expect(queue.locator("img")).toHaveCount(3);
       await expect(queue.locator("img").first()).toHaveJSProperty("naturalWidth", 10);
+      await expect(queue.getByText("仅首帧", { exact: true })).toBeVisible();
+      await queue.getByRole("button", { name: "预览 " + business.fileName }).click();
+      await expect(page.getByRole("dialog", { name: business.fileName })).toBeVisible();
+      await page.keyboard.press("Escape");
       await send.press("Enter");
       await expect(root.getByText("报价与三张处理图顺序一致", { exact: true })).toBeVisible({
         timeout: 30000,

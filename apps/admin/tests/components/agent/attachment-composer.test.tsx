@@ -301,7 +301,7 @@ const candidates = [41, 42].map((id) => ({
   ...ready,
 }));
 
-it("chooses previously uploaded files without upload or file list Permission, sharing order and avoiding PUT", async () => {
+it("chooses previously uploaded files in selection order without upload or file list Permission or PUT", async () => {
   const { button, send, requests, box } = setup([
     PERMISSIONS.AGENT_CHAT,
     PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
@@ -317,12 +317,12 @@ it("chooses previously uploaded files without upload or file list Permission, sh
   const pick = await screen.findByRole("button", { name: "从可用文件选择" });
   expect(screen.queryByRole("button", { name: "上传本地文件" })).toBeNull();
   fireEvent.click(pick);
-  for (const id of [41, 42]) {
+  for (const id of [42, 41]) {
     fireEvent.click(await screen.findByRole("checkbox", { name: new RegExp(`item-${id}`) }));
   }
   fireEvent.click(screen.getByRole("button", { name: "确认选择" }));
   await waitFor(() => expect(screen.getAllByText(/可发送/)).toHaveLength(2));
-  fireEvent.click(screen.getByRole("button", { name: "上移 item-42.txt" }));
+  expect(screen.queryByRole("button", { name: /^(上移|下移) / })).toBeNull();
   send.mockResolvedValueOnce({
     accepted: false,
     status: 403,

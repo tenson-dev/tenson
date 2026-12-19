@@ -84,7 +84,7 @@ export function createE2EAgent() {
     }
     if (prompt.startsWith("核对混合原件")) {
       if (
-        !/STANDALONE-DOC[\s\S]*BUSINESS-DOC[\s\S]*LOCAL-DOC[\s\S]*PRIOR-DOC/.test(prompt) ||
+        !/STANDALONE-DOC[\s\S]*BUSINESS-DOC[\s\S]*PRIOR-DOC[\s\S]*LOCAL-DOC/.test(prompt) ||
         prompt.includes("RETIRED-DOC") ||
         JSON.stringify(messages).includes("历史材料")
       )

@@ -1,4 +1,4 @@
-import { FolderOpenIcon } from "@hugeicons/core-free-icons";
+import { FolderOpenIcon, ViewIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { LiteDebouncer } from "@tanstack/pacer-lite";
 import { type QueryKey, useQuery, type UseQueryOptions } from "@tanstack/react-query";
@@ -6,17 +6,16 @@ import type { ApiComponents } from "@workspace/api-client";
 import {
   AGENT_CANDIDATE_EXTENSIONS,
   AGENT_CANDIDATE_SOURCES,
-  extractFileExtension,
   type PermissionCode,
   validateUploadFileMeta,
 } from "@workspace/shared";
 import {
-  createActionsColumn,
+  DataTableEmpty,
+  DataTableSearch,
+  DataTablePagination,
   DataTableFacetedFilter,
   type DataTableColumnDefList,
-  type DataTableRow,
 } from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
@@ -33,6 +32,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { useUiLabels } from "@workspace/ui/lib/labels";
+import { cn } from "@workspace/ui/lib/utils";
 import {
   type ComponentProps,
   type RefObject,
@@ -47,13 +47,14 @@ import { useTranslations } from "use-intl";
 
 import { formatApiErrorMessage } from "../lib/api-error";
 import { useAttachmentQueryOptions } from "../lib/attachment-query";
-import { useAdminDateTime } from "../lib/date";
 import { useAdminFormat } from "../lib/format";
 import { defineTableSearch, enumFilter, stringFilter } from "../lib/table-search";
+import { usePageBounds } from "../lib/use-page-bounds";
+import { AdminDataTable } from "./admin-data-table";
 import { PdfReadability } from "./agent/pdf-readability";
 import { Can } from "./can";
-import { type FileAccess, storedPreview, useFilePreview } from "./file-preview";
-import { ServerDataTable } from "./server-data-table";
+import { type FileAccess, PreviewImage, storedPreview, useFilePreview } from "./file-preview";
+import { QueryErrorAlert } from "./query-error-alert";
 
 const pickerSearch = defineTableSearch({
   defaultPageSize: 10,
@@ -84,7 +85,6 @@ interface FilePickerProps<TKey extends QueryKey> {
   queryOptions: FilePickerQuery<TKey>;
   permission: readonly PermissionCode[];
   label?: string;
-  hint?: string;
   compact?: boolean;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   sources?: { value: NonNullable<Candidate["source"]>; label: string }[];
@@ -149,93 +149,165 @@ export function FilePicker<TKey extends QueryKey>(props: FilePickerProps<TKey>) 
         </DialogTrigger>
         <DialogContent
           finalFocus={() => trigger}
-          className={
-            props.sources
-              ? "flex max-h-dvh min-w-0 flex-col gap-4 sm:max-w-4xl"
-              : "flex max-h-dvh min-w-0 flex-col gap-4 sm:max-w-3xl"
-          }
+          className="flex max-h-[80dvh] min-w-0 flex-col gap-4 p-4 sm:max-w-4xl sm:p-6"
         >
-          <DialogHeader className="shrink-0 pr-8">
+          <DialogHeader className="shrink-0 gap-1 pr-8">
             <DialogTitle>{label}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-xs text-balance">
               {t("countLimit", { count: props.maxFiles })} ·{" "}
-              {props.sources
-                ? t("sizeLimit", { size: formatBytes(props.sizeLimit) })
-                : t("attachmentLimits", {
-                    formats: props.extensions.join(", "),
-                    size: formatBytes(props.sizeLimit),
-                  })}
-              {props.hint && <span className="block">{props.hint}</span>}
+              {t("sizeLimit", { size: formatBytes(props.sizeLimit) })}
             </DialogDescription>
           </DialogHeader>
-          <CandidateTable key={draftId} {...props} />
+          <CandidateGallery key={draftId} {...props} />
         </DialogContent>
       </Dialog>
     </Can>
   );
 }
 
-type CandidateRow = Candidate & {
-  canPreview: boolean;
+type Preview = NonNullable<ReturnType<typeof storedPreview>>;
+
+function CandidateImage({ source }: { source: Preview }) {
+  const instance = useId();
+  const [visible, setVisible] = useState(false);
+  const [broken, setBroken] = useState(false);
+  // Candidate previews are private. Request only visible images and scope bytes to this picker.
+  const observe = useCallback((element: HTMLSpanElement | null) => {
+    if (!element) return;
+    const observer = new IntersectionObserver(([entry], current) => {
+      if (!entry?.isIntersecting) return;
+      setVisible(true);
+      current.disconnect();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const image = useQuery({
+    ...useAttachmentQueryOptions(),
+    queryKey: ["picker-image", instance, source.id],
+    queryFn: ({ signal }) => source.load(signal),
+    staleTime: Infinity,
+    enabled: visible,
+  });
+  return (
+    <span
+      ref={observe}
+      className="flex size-full min-w-0 items-center justify-center overflow-hidden"
+    >
+      {image.data && !broken ? (
+        <PreviewImage
+          content={image.data}
+          name=""
+          className="size-full min-h-0 object-contain"
+          onError={() => setBroken(true)}
+        />
+      ) : image.isError || broken ? (
+        <FileTypeIcon fileName={source.name} size={48} />
+      ) : (
+        <span className="size-full animate-pulse bg-muted motion-reduce:animate-none" />
+      )}
+    </span>
+  );
+}
+
+type Choice = Candidate & {
+  preview?: Preview;
   checked: boolean;
   disabled: boolean;
   onCheckedChange?: ComponentProps<typeof Checkbox>["onCheckedChange"];
 };
 
-// TanStack renders the cell as a React component. Its identity must survive each toggle to retain focus.
-function CandidateName({ row: { original: file } }: { row: DataTableRow<CandidateRow> }) {
+function FileTile({ file, open }: { file: Choice; open: () => void }) {
   const id = useId();
+  const t = useTranslations("transfer");
   const { formatBytes } = useAdminFormat();
+  const control = "absolute top-2 left-2 z-10 border-foreground/25 bg-background shadow-sm";
   return (
-    <label
-      htmlFor={id}
-      className="flex min-w-0 cursor-pointer items-center gap-3 has-disabled:cursor-not-allowed"
-    >
-      {file.onCheckedChange ? (
-        <Checkbox
-          id={id}
-          checked={file.checked}
-          disabled={file.disabled}
-          onCheckedChange={file.onCheckedChange}
-        />
-      ) : (
-        <RadioGroupItem
-          id={id}
-          value={String(file.id)}
-          className="shrink-0"
-          disabled={file.disabled}
-        />
+    <li
+      className={cn(
+        "group relative min-w-0 rounded-lg border transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
+        file.checked
+          ? "border-primary bg-primary/5 ring-1 ring-primary"
+          : !file.disabled && "hover:border-primary/50 hover:bg-accent/50",
       )}
-      <FileTypeIcon fileName={file.originalName} size={32} />
-      <span className="min-w-0">
-        <span className="block truncate font-medium" title={file.originalName}>
-          {file.originalName}
-        </span>
-        <span className="block text-xs text-muted-foreground">
-          {extractFileExtension(file.originalName)?.slice(1).toUpperCase()} ·{" "}
-          {formatBytes(file.sizeBytes)}
-        </span>
-        {file.facts?.kind === "pdf" && (
-          <PdfReadability facts={file.facts} mode={file.processingMode} />
+    >
+      <label
+        htmlFor={id}
+        className={cn("block h-full", file.disabled ? "cursor-not-allowed" : "cursor-pointer")}
+      >
+        {file.onCheckedChange ? (
+          <Checkbox
+            id={id}
+            className={control}
+            checked={file.checked}
+            disabled={file.disabled}
+            onCheckedChange={file.onCheckedChange}
+          />
+        ) : (
+          <RadioGroupItem
+            id={id}
+            value={String(file.id)}
+            className={control}
+            disabled={file.disabled}
+          />
         )}
-        {file.restriction && (
-          <output
-            className={
-              file.disabled || file.reasonCode !== "PROBE_PENDING"
-                ? "block text-xs text-destructive"
-                : "block text-xs text-muted-foreground"
-            }
-            aria-live="polite"
+        <span className="flex aspect-[3/2] w-full items-center justify-center overflow-hidden rounded-t-lg bg-muted/55">
+          {file.preview?.kind === "image" ? (
+            <CandidateImage source={file.preview} />
+          ) : (
+            <FileTypeIcon fileName={file.originalName} size={48} />
+          )}
+        </span>
+        <span className="block space-y-0.5 px-2.5 py-2">
+          <span
+            className="line-clamp-2 text-sm leading-snug font-medium wrap-anywhere"
+            title={file.originalName}
           >
-            {file.restriction}
-          </output>
-        )}
-      </span>
-    </label>
+            {file.originalName}
+          </span>
+          <span className="block text-xs text-muted-foreground">{formatBytes(file.sizeBytes)}</span>
+          {file.facts?.kind === "pdf" && (
+            <PdfReadability facts={file.facts} mode={file.processingMode} />
+          )}
+          {file.restriction && (
+            <output
+              className={cn(
+                "block text-xs wrap-anywhere",
+                file.disabled || file.reasonCode !== "PROBE_PENDING"
+                  ? "text-destructive"
+                  : "text-muted-foreground",
+              )}
+              aria-live="polite"
+            >
+              {file.restriction}
+            </output>
+          )}
+        </span>
+      </label>
+      {file.preview && (
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="secondary"
+          aria-label={t("previewFile", { fileName: file.originalName })}
+          title={t("preview")}
+          onClick={open}
+          className="absolute top-1 right-1 bg-background/95 shadow-sm hover:bg-background pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100"
+        >
+          <HugeiconsIcon icon={ViewIcon} aria-hidden />
+        </Button>
+      )}
+    </li>
   );
 }
 
-function CandidateTable<TKey extends QueryKey>({
+// Only the filter controls need column accessors. Files are rendered as selectable tiles.
+const filters: DataTableColumnDefList<Candidate> = [
+  { id: "fileType", accessorKey: "originalName" },
+  { id: "source", accessorKey: "source" },
+];
+
+function CandidateGallery<TKey extends QueryKey>({
   queryOptions,
   sources,
   access,
@@ -251,9 +323,8 @@ function CandidateTable<TKey extends QueryKey>({
   const files = useTranslations("files");
   const form = useUiLabels("form", {});
   const chat = useTranslations("shell.copilot");
-  const formatDateTime = useAdminDateTime();
   const multiple = maxFiles > 1;
-  // ServerDataTable clears its bulk actions on filter changes. A picker draft spans filters and pages.
+  // A picker draft spans filters and pages.
   const [selected, setSelected] = useState<Candidate[]>([]);
   const selectionDelay = useMemo(
     () => new LiteDebouncer((check: () => void) => check(), { wait: 100 }),
@@ -307,12 +378,22 @@ function CandidateTable<TKey extends QueryKey>({
   // A single-file field replaces the current file. Only multiple selection consumes extra slots.
   const available = (multiple ? remaining : maxFiles) - selected.length;
   const [search, setSearch] = useState(() => pickerSearch.validateSearch({}));
-  const { query, tableState } = pickerSearch.createControls(search, setSearch);
+  const {
+    query,
+    tableState: { filterKey, onPageOverflow, ...tableState },
+  } = pickerSearch.createControls(search, setSearch);
   const result = useQuery({ ...queryOptions(query), ...useAttachmentQueryOptions() });
   const loading = result.isPending || result.fetchStatus !== "idle";
   const page = !loading && result.isSuccess ? result.data : undefined;
-  const preview = useFilePreview(page?.items.map((file) => storedPreview(file, access)) ?? []);
-  const rows: CandidateRow[] | undefined = page?.items.map((file) => {
+  const { correcting, totalPages } = usePageBounds(
+    query.page,
+    query.pageSize,
+    page?.total,
+    onPageOverflow,
+  );
+  const previews = page?.items.map((file) => storedPreview(file, access)) ?? [];
+  const preview = useFilePreview(previews);
+  const choices: Choice[] | undefined = page?.items.map((file, index) => {
     const metadata =
       file.canSend === undefined &&
       validateUploadFileMeta({
@@ -329,7 +410,7 @@ function CandidateTable<TKey extends QueryKey>({
     );
     return {
       ...(choice ?? file),
-      canPreview: preview.canPreview(file.id),
+      preview: preview.canPreview(file.id) ? previews[index] : undefined,
       checked: retained || checked,
       disabled:
         (file.canSend === false && !needsCheck && !checked) ||
@@ -351,80 +432,34 @@ function CandidateTable<TKey extends QueryKey>({
         : undefined,
     };
   });
-  // The viewer restores focus to the inline action. Keep its cell mounted while the viewer is open.
-  const openPreview = preview.open;
-  const previewColumn = useMemo(
-    () =>
-      createActionsColumn<CandidateRow>({
-        size: 72,
-        maxInline: 1,
-        actions: [
-          {
-            id: "preview",
-            label: t("preview"),
-            hidden: ({ original }) => !original.canPreview,
-            onSelect: ({ original }) => openPreview(original.id),
-          },
-        ],
-      }),
-    [openPreview, t],
+  const grid = (
+    <ul className="grid min-w-0 grid-cols-2 gap-3 p-1 sm:grid-cols-4 md:grid-cols-5">
+      {choices?.map((file) => (
+        <FileTile key={file.id} file={file} open={() => preview.open(file.id)} />
+      ))}
+    </ul>
   );
-  const columns: DataTableColumnDefList<CandidateRow> = [
-    {
-      id: "fileType",
-      accessorKey: "originalName",
-      header: files("name"),
-      enableHiding: false,
-      size: 278,
-      cell: CandidateName,
-    },
-    ...(sources
-      ? [
-          {
-            accessorKey: "source",
-            header: files("source"),
-            size: 116,
-            cell: ({ row }) => sources.find(({ value }) => value === row.original.source)?.label,
-          } satisfies DataTableColumnDefList<CandidateRow>[number],
-        ]
-      : []),
-    {
-      accessorKey: "uploaderName",
-      header: files("uploader"),
-      size: 160,
-      cell: ({ row }) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span>{row.original.uploaderName}</span>
-          {row.original.uploaderArchived ? (
-            <DictBadge variant="secondary">{files("archivedUploader")}</DictBadge>
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      accessorKey: "createdAt",
-      header: files("uploadedAt"),
-      size: 178,
-      cell: ({ row }) => formatDateTime(row.original.createdAt, files("detailsDatePattern")),
-    },
-    previewColumn,
-  ];
-  const table = (
-    <ServerDataTable
-      columns={columns}
-      data={rows}
-      total={page?.total}
-      preferenceKey={sources ? "available-files" : "file-picker"}
-      loading={loading}
-      isError={result.isError}
-      errorMessage={formatApiErrorMessage(result.error, files("loadFailed"))}
-      onRetry={() => void result.refetch()}
-      enableSorting={false}
-      tableState={tableState}
-      getRowId={(file) => String(file.id)}
-      searchPlaceholder={t("searchFiles")}
-      filters={
-        <>
+  return (
+    <>
+      <AdminDataTable<Candidate>
+        {...tableState}
+        className="min-h-0"
+        persistPreferences={false}
+        data={page?.items ?? []}
+        columns={filters}
+        manualFiltering
+        manualPagination
+        enablePagination
+        enableSorting={false}
+        rowCount={page?.total ?? 0}
+        getRowId={(file) => String(file.id)}
+      >
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <DataTableSearch
+            className="max-w-none sm:min-w-40 sm:flex-1"
+            aria-label={t("searchFiles")}
+            placeholder={t("searchFiles")}
+          />
           {sources && (
             <DataTableFacetedFilter
               columnId="source"
@@ -444,40 +479,46 @@ function CandidateTable<TKey extends QueryKey>({
             showCounts={false}
             title={files("fileType")}
           />
-        </>
-      }
-    />
-  );
-  return (
-    <>
-      <ScrollArea className="-mr-3 -ml-1 min-h-0 min-w-0 pr-3 pl-1">
-        {sources && (
-          <details className="mb-3 text-sm text-muted-foreground">
-            <summary className="w-fit cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring">
-              {chat("supportedFormats")}
-            </summary>
-            <p className="mt-1 wrap-anywhere">{extensions.join(", ")}</p>
-          </details>
+        </div>
+        <ScrollArea key={filterKey + ":" + query.page} className="-mx-1 min-h-0 min-w-0 pr-1">
+          {result.isError ? (
+            <QueryErrorAlert
+              message={formatApiErrorMessage(result.error, files("loadFailed"))}
+              onRetry={() => void result.refetch()}
+            />
+          ) : loading || correcting ? (
+            <output className="grid min-h-36 place-items-center text-muted-foreground">
+              {t("loadingFiles")}
+            </output>
+          ) : !choices?.length ? (
+            <DataTableEmpty />
+          ) : multiple ? (
+            grid
+          ) : (
+            <RadioGroup
+              aria-label={t("pickFile")}
+              className="min-w-0 grid-cols-1"
+              value={selected[0] ? String(selected[0].id) : null}
+              onValueChange={(value) =>
+                setSelected(page?.items.filter((file) => String(file.id) === value) ?? [])
+              }
+            >
+              {grid}
+            </RadioGroup>
+          )}
+        </ScrollArea>
+        {totalPages > 1 && (
+          <DataTablePagination
+            className="shrink-0 justify-center"
+            showPageSizeSelector={false}
+            showSummary={false}
+          />
         )}
-        {multiple ? (
-          table
-        ) : (
-          <RadioGroup
-            aria-label={t("pickFile")}
-            className="min-w-0 grid-cols-1"
-            value={selected[0] ? String(selected[0].id) : null}
-            onValueChange={(value) =>
-              setSelected(page?.items.filter((file) => String(file.id) === value) ?? [])
-            }
-          >
-            {table}
-          </RadioGroup>
-        )}
-      </ScrollArea>
+      </AdminDataTable>
       {preview.dialog}
-      <DialogFooter className="shrink-0 sm:items-center">
+      <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end border-t pt-3">
         <output
-          className="min-w-0 flex-1 truncate text-muted-foreground"
+          className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
           title={page && selected.map((file) => file.originalName).join(", ")}
         >
           {multiple ? t("remainingFiles", { count: available }) : page && selected[0]?.originalName}

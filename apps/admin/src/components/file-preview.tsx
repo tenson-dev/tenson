@@ -208,7 +208,7 @@ function PreviewSession({
               className="h-auto w-full cursor-zoom-in p-0"
               onClick={onOpen}
             >
-              <Thumbnail content={content} name={file.name} onError={() => setBroken(content)} />
+              <PreviewImage content={content} name={file.name} onError={() => setBroken(content)} />
             </Button>
           ) : (
             <output>{labels.loading}</output>
@@ -233,11 +233,13 @@ function PreviewSession({
   );
 }
 
-function Thumbnail({
+export function PreviewImage({
+  className = "max-h-[min(216px,30dvh)] w-full object-contain",
   content,
   name,
   onError,
 }: {
+  className?: string;
   content: Blob;
   name: string;
   onError: () => void;
@@ -251,12 +253,5 @@ function Thumbnail({
     },
     [content],
   );
-  return (
-    <img
-      className="max-h-[min(216px,30dvh)] w-full object-contain"
-      alt={name}
-      ref={attach}
-      onError={onError}
-    />
-  );
+  return <img className={className} alt={name} ref={attach} onError={onError} />;
 }
