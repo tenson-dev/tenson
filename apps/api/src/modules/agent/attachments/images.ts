@@ -1,24 +1,8 @@
-import { buffer } from "node:stream/consumers";
-
-import type { schema } from "@workspace/db";
 import type { AttachmentFacts } from "@workspace/shared";
 import sharp from "sharp";
 
-import type { ObjectStorageClient } from "../../storage";
-
 const MAX_IMAGE_PIXELS = 40_000_000;
 const MAX_MODEL_EDGE = 2048;
-
-export async function readImage(
-  storage: ObjectStorageClient,
-  file: schema.FileRow,
-  signal: AbortSignal,
-) {
-  const stream = await storage.readObject(file.objectKey, { signal, maxBytes: file.sizeBytes + 1 });
-  const bytes = await buffer(stream);
-  if (bytes.length !== file.sizeBytes) throw new Error("Incomplete image");
-  return bytes;
-}
 
 export function renderImage(bytes: Buffer, edge = MAX_MODEL_EDGE) {
   return sharp(bytes, { limitInputPixels: MAX_IMAGE_PIXELS, pages: 1, page: 0, failOn: "error" })

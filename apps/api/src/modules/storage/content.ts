@@ -63,3 +63,14 @@ export async function matchesUploadContent(
     return false;
   return !text.includes("\0") && !/^\s*<(?:!doctype\s+html|html|svg|script|\?xml)\b/i.test(text);
 }
+
+export async function readMedia(
+  storage: ObjectStorageClient,
+  file: schema.FileRow,
+  signal: AbortSignal,
+) {
+  const stream = await storage.readObject(file.objectKey, { signal, maxBytes: file.sizeBytes + 1 });
+  const bytes = await buffer(stream);
+  if (bytes.length !== file.sizeBytes) throw new Error("Incomplete attachment");
+  return bytes;
+}

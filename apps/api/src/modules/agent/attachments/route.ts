@@ -39,6 +39,7 @@ import {
   checkChatCandidates,
   listChatCandidates,
 } from "./candidates";
+import { pdfMode } from "./pdf";
 import {
   attachmentUploadStatus,
   previewCandidate,
@@ -257,11 +258,15 @@ export function createAgentAttachmentRoute(
           maxSizeBytes,
           formats: Object.entries(AGENT_ATTACHMENT_MIME_EXTENSIONS)
             .filter(([mimeType]) => attachmentKind(mimeType) !== "image" || inputs.image)
-            .map(([mimeType, extensions]) => ({
-              mimeType,
-              extensions: [...extensions],
-              processingMode: attachmentKind(mimeType),
-            })),
+            .map(
+              ([mimeType, extensions]) =>
+                ({
+                  mimeType,
+                  extensions: extensions.slice(),
+                  processingMode:
+                    mimeType === "application/pdf" ? pdfMode(inputs.pdf) : attachmentKind(mimeType),
+                }) as const,
+            ),
         },
         200,
       );

@@ -12,6 +12,7 @@ import type { InvalidAttachment, AttachmentFacts } from "@workspace/shared";
 
 import type { ApiRuntime } from "../../../lib/runtime";
 import { hashToken } from "../../sessions/store";
+import { readMedia } from "../../storage/content";
 import { fileProbes } from "../../storage/probes";
 import { imageViews, modelImageUrl } from "./derivatives";
 import {
@@ -21,7 +22,9 @@ import {
   queryDocument,
   readDocument,
 } from "./documents";
-import { readImage, renderImage } from "./images";
+import { renderImage } from "./images";
+import { pdfTransport, type PdfFacts } from "./pdf";
+import { providerFile } from "./provider-files";
 import {
   bindMessageFiles,
   currentAttachmentActor,
@@ -87,7 +90,7 @@ export function createAttachmentOperations(
   ): AttachmentMaterial {
     const item = metadata(file);
     const transport = input.inputs?.image;
-    if (!transport || !facts)
+    if (!transport || facts?.kind !== "image")
       return { ...item, text: "This image is unavailable for this model on this turn." };
     const { width, height, modelBytes, frames } = facts;
     const scale = Math.min(1, 2048 / Math.max(width, height));
@@ -117,7 +120,7 @@ export function createAttachmentOperations(
                 value: await modelImageUrl(runtime, { ...input, fileId: file.id }, signal),
               },
             };
-          const data = await renderImage(await readImage(objectStorage, file, signal));
+          const data = await renderImage(await readMedia(objectStorage, file, signal));
           signal.throwIfAborted();
           if (data.length !== modelBytes) throw new Error("Image encoding changed");
           return {
@@ -128,20 +131,78 @@ export function createAttachmentOperations(
       },
     };
   }
+  function pdfMaterial(
+    file: schema.FileRow,
+    facts: PdfFacts,
+    transport: NonNullable<ReturnType<typeof pdfTransport>>,
+    input: AttachmentContext & { messageId: string },
+    signal: AbortSignal,
+  ): AttachmentMaterial {
+    const item = metadata(file);
+    const remote = transport.transport === "file";
+    return {
+      ...item,
+      text: `PDF with ${facts.pages} pages. Cite original page numbers.`,
+      media: {
+        // Native PDFs consume a page image and extracted text. A handle
+        // saves wire bytes, not context. Use the chat estimator's 4 chars/token.
+        tokens: 85 * facts.pages + Math.ceil(facts.textCharacters / 4) + 24,
+        encodedBytes: remote ? 0 : 4 * Math.ceil(file.sizeBytes / 3),
+        async load() {
+          if (remote) {
+            const value = await providerFile(runtime, input, file, transport, signal);
+            return { type: "document", source: { type: "file", provider: "openai", value } };
+          }
+          const selection = { messageId: input.messageId, attachmentIds: [file.id] };
+          const visible = await allowed({ ...input, selections: [selection] });
+          if (!visible.get(input.messageId)?.has(file.id))
+            throw new Error("PDF is no longer available");
+          const bytes = await readMedia(objectStorage, file, signal);
+          signal.throwIfAborted();
+          return {
+            type: "document",
+            source: { type: "data", mimeType: "application/pdf", value: bytes.toString("base64") },
+            metadata: { filename: "attachment.pdf" },
+          };
+        },
+      },
+    };
+  }
   async function materialize(
     files: schema.FileRow[],
     input: AttachmentContext & { messageId: string },
     signal: AbortSignal,
   ) {
-    const images = files.filter((file) => metadata(file).kind === "image");
     const probes = await fileProbes(
       db,
-      images.map((file) => file.id),
+      files.map((file) => file.id),
     );
+    const media = new Map<number, AttachmentMaterial>();
     const documents = [];
     const invalid: InvalidAttachment[] = [];
     for (const file of files) {
-      if (metadata(file).kind === "image") continue;
+      const item = metadata(file);
+      const facts = probes.get(file.id)?.facts;
+      if (item.kind === "image") {
+        media.set(file.id, imageMaterial(file, facts ?? undefined, input, signal));
+        continue;
+      }
+      if (item.kind === "pdf") {
+        if (facts?.kind === "pdf") {
+          const transport = pdfTransport(file.sizeBytes, facts, input.inputs?.pdf);
+          if (transport) {
+            media.set(file.id, pdfMaterial(file, facts, transport, input, signal));
+            continue;
+          }
+        }
+        if (facts?.kind !== "pdf" || !facts.textPages.length) {
+          media.set(file.id, {
+            ...item,
+            text: "This PDF is unavailable for this model on this turn.",
+          });
+          continue;
+        }
+      }
       try {
         documents.push(await readDocument(objectStorage, file, signal, INLINE_CHARACTERS));
       } catch (error) {
@@ -153,11 +214,7 @@ export function createAttachmentOperations(
     const texts = initialTexts(documents);
     if (!texts) throw overBudget();
     let index = 0;
-    return files.map((file) =>
-      metadata(file).kind === "image"
-        ? imageMaterial(file, probes.get(file.id)?.facts ?? undefined, input, signal)
-        : { ...metadata(file), text: texts[index++]! },
-    );
+    return files.map((file) => media.get(file.id) ?? { ...metadata(file), text: texts[index++]! });
   }
   return {
     fingerprint: (value) => hashToken(authSecret, "agent-message", value),
@@ -231,7 +288,7 @@ export function createAttachmentOperations(
         const files = attachmentIds.flatMap((id) => entries.get(id) ?? []);
         const documents = await materialize(files, { ...input, messageId }, signal);
         const characters = documents.reduce(
-          (sum, item) => sum + (item.kind === "image" ? 0 : item.text.length),
+          (sum, item) => sum + (item.media ? 0 : item.text.length),
           0,
         );
         if (characters > remaining) {

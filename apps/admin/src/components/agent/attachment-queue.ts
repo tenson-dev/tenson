@@ -152,6 +152,7 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
         const status = result.data;
         if (!status.canSend) {
           update({
+            status,
             error: reason(status.reasonCode ?? "UNAVAILABLE"),
             retryable: status.reasonCode === "PROBE_FAILED",
           });
@@ -249,6 +250,7 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
       return Array.from(result.values(), (item) => ({
         fileId: item.fileId,
         canSend: "canSend" in item && item.canSend,
+        ...("canSend" in item && { facts: item.facts, processingMode: item.processingMode }),
         restriction: item.reasonCode ? reason(item.reasonCode) : null,
       }));
     },
@@ -273,6 +275,7 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
           if (!status || !("canSend" in status && status.canSend)) {
             return {
               ...item,
+              status: status && "canSend" in status ? status : undefined,
               error: reason(status?.reasonCode ?? "UNAVAILABLE"),
               retryable: status?.reasonCode === "PROBE_FAILED",
             };

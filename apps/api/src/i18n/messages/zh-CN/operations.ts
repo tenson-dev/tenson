@@ -2,6 +2,10 @@ export default {
   chatFileRestriction: {
     PROBE_PENDING: "检查后可选择",
     PROBE_FAILED: "检查失败，请重试",
+    NO_TEXT_LAYER: "PDF 没有可提取的文字，当前模型无法读取这些页面",
+    PAGE_LIMIT: "PDF 超过 500 页",
+    CHARACTER_LIMIT: "PDF 文字量超过处理上限",
+    INVALID_DOCUMENT: "PDF 已损坏、受密码保护或格式不符",
     PIXEL_LIMIT: "图片超过 4000 万像素",
     INVALID_IMAGE: "图片损坏或格式不符",
     MODEL_UNSUPPORTED: "当前模型无法读取此文件",

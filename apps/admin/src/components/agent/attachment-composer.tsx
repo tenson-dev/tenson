@@ -31,6 +31,7 @@ import { FilePicker } from "../file-picker";
 import { type FileAccess, localPreview, storedPreview, useFilePreview } from "../file-preview";
 import { type AgentDraft, draftFile, useAgentAttachmentQueue } from "./attachment-queue";
 import { AttachmentThumbnail } from "./attachment-thumbnail";
+import { PdfReadability } from "./pdf-readability";
 
 function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
   const t = useTranslations();
@@ -65,6 +66,9 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
         >
           <span className="sr-only">{name} </span>
           {label}
+          {status?.facts?.kind === "pdf" && (
+            <PdfReadability facts={status.facts} mode={status.processingMode} />
+          )}
         </output>
         {uploading && <span>{formatNumber(progress / 100, { style: "percent" })}</span>}
       </span>
@@ -155,12 +159,13 @@ export function AgentAttachmentComposer({
         text,
         drafts.map((draft) => {
           const file = draftFile(draft);
+          const mode = draft.status!.processingMode;
           return {
             fileId: draft.status!.fileId,
             filename: file.name,
             mimeType: file.type,
             sizeBytes: file.size,
-            kind: draft.status!.processingMode,
+            kind: mode === "pdfText" || mode === "pdfInline" || mode === "pdfFile" ? "pdf" : mode,
           };
         }),
       );

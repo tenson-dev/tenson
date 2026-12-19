@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
+import { buffer } from "node:stream/consumers";
 
 import { attachmentPage, type AttachmentQuery, redactChatText } from "@workspace/agent/server";
 import type { schema } from "@workspace/db";
@@ -13,6 +14,7 @@ import {
 } from "../../excel/import";
 import type { ObjectStorageClient } from "../../storage/s3";
 import { type DocumentSink, streamOffice } from "./office";
+import { readPdfPages } from "./pdf";
 
 export const INLINE_CHARACTERS = 12_000;
 const SAMPLE_ROWS = 5;
@@ -69,6 +71,7 @@ async function streamCsv(input: Readable, row: (position: number, cells: string[
 type DocumentFile = Pick<schema.FileRow, "mimeType" | "objectKey" | "sizeBytes">;
 
 function documentUnit(file: DocumentFile) {
+  if (file.mimeType === "application/pdf") return "page";
   const kind = agentDocumentKind(file.mimeType);
   return kind === "table" ? "row" : kind === "document" ? "paragraph" : "line";
 }
@@ -78,6 +81,7 @@ async function inspectDocument(
   file: DocumentFile,
   signal: AbortSignal,
   visitor: DocumentSink,
+  range?: AttachmentQuery,
 ) {
   const kind = agentDocumentKind(file.mimeType);
   let characters = 0;
@@ -103,7 +107,17 @@ async function inspectDocument(
   signal.throwIfAborted();
   const raw = await storage.readObject(file.objectKey, { signal, maxBytes: file.sizeBytes + 1 });
   try {
-    if (kind !== "text" && file.mimeType !== "text/csv") {
+    if (file.mimeType === "application/pdf") {
+      const bytes = await buffer(raw);
+      if (bytes.length !== file.sizeBytes) throw new DocumentError();
+      const result = await readPdfPages(
+        bytes,
+        signal,
+        (position, value) => visitor.line(position, value),
+        range,
+      );
+      if (typeof result === "string") throw new DocumentError(result);
+    } else if (kind !== "text" && file.mimeType !== "text/csv") {
       await streamOffice(raw, file.sizeBytes, kind, { sheet, row, line }, signal);
     } else {
       // Plain text is charged before readline strips record separators. Tables
@@ -171,6 +185,7 @@ export async function readDocument(
 ) {
   const unit = documentUnit(file);
   let count = 0;
+  const pagesWithoutText: number[] = [];
   let text = "";
   let inline = true;
   const sheets: Sheet[] = [];
@@ -191,6 +206,10 @@ export async function readDocument(
     },
     line(position, value) {
       count++;
+      if (unit === "page" && !value) {
+        pagesWithoutText.push(position);
+        return;
+      }
       if (inline && value.length <= limit)
         append(JSON.stringify({ [unit]: position, text: redactChatText(value) }));
       else inline = false;
@@ -212,7 +231,10 @@ export async function readDocument(
     },
   });
   if (!sheets.length && !count) throw new DocumentError();
+  const missing = pagesWithoutText.length ? { pagesWithoutText } : undefined;
+  if (missing) append(JSON.stringify(missing));
   const directory = JSON.stringify({
+    ...missing,
     unit,
     complete: false,
     ...(sheets.length ? { sheets } : { count }),
@@ -292,37 +314,50 @@ export async function queryDocument(
   ) {
     throw new DocumentError();
   }
-  await inspectDocument(storage, file, signal, {
-    sheet(name) {
-      const sheet = createSheet(name, sheets.length + 1);
-      sheets.push(sheet);
-      if (!directory && ((query.sheet ?? 1) === sheet.sheet || query.sheet === sheet.name))
-        page.location.sheet = sheet.sheet;
+  await inspectDocument(
+    storage,
+    file,
+    signal,
+    {
+      sheet(name) {
+        const sheet = createSheet(name, sheets.length + 1);
+        sheets.push(sheet);
+        if (!directory && ((query.sheet ?? 1) === sheet.sheet || query.sheet === sheet.name))
+          page.location.sheet = sheet.sheet;
+      },
+      line(position, value) {
+        if (!inRange(position)) return;
+        const safe = redactChatText(value);
+        if (query.keyword && !safe.includes(query.keyword)) return;
+        page.add(
+          position,
+          JSON.stringify(
+            unit === "page" && !safe
+              ? { page: position, noTextLayer: true }
+              : { [unit]: position, text: safe },
+          ),
+        );
+      },
+      row(position, cells) {
+        const sheet = sheets.at(-1)!;
+        countRow(sheet, position, cells);
+        if (sheet.sheet !== page.location.sheet || !inRange(position)) return;
+        const values = cells.map(redactChatText);
+        if (query.keyword && !values.some((cell) => cell.includes(query.keyword!))) return;
+        function field(column: number | string) {
+          const index = typeof column === "number" ? column - 1 : sheet.columns.indexOf(column);
+          if (index < 0) throw new DocumentError();
+          return values[index] ?? "";
+        }
+        if (query.filters?.some((filter) => !match(field(filter.column), filter))) return;
+        page.add(
+          position,
+          JSON.stringify({ row: position, cells: query.columns?.map(field) ?? values }),
+        );
+      },
     },
-    line(position, value) {
-      if (!inRange(position)) return;
-      const safe = redactChatText(value);
-      if (query.keyword && !safe.includes(query.keyword)) return;
-      page.add(position, JSON.stringify({ [unit]: position, text: safe }));
-    },
-    row(position, cells) {
-      const sheet = sheets.at(-1)!;
-      countRow(sheet, position, cells);
-      if (sheet.sheet !== page.location.sheet || !inRange(position)) return;
-      const values = cells.map(redactChatText);
-      if (query.keyword && !values.some((cell) => cell.includes(query.keyword!))) return;
-      function field(column: number | string) {
-        const index = typeof column === "number" ? column - 1 : sheet.columns.indexOf(column);
-        if (index < 0) throw new DocumentError();
-        return values[index] ?? "";
-      }
-      if (query.filters?.some((filter) => !match(field(filter.column), filter))) return;
-      page.add(
-        position,
-        JSON.stringify({ row: position, cells: query.columns?.map(field) ?? values }),
-      );
-    },
-  });
+    query,
+  );
   if (directory) {
     for (const sheet of sheets) {
       if (inRange(sheet.sheet)) page.add(sheet.sheet, JSON.stringify(sheet));

@@ -2,6 +2,10 @@ export default {
   chatFileRestriction: {
     PROBE_PENDING: "Check before selecting",
     PROBE_FAILED: "Check failed. Try again.",
+    NO_TEXT_LAYER: "This PDF has no extractable text. The current model cannot read the pages.",
+    PAGE_LIMIT: "This PDF exceeds 500 pages",
+    CHARACTER_LIMIT: "This PDF exceeds the text limit",
+    INVALID_DOCUMENT: "The PDF is damaged, password-protected or invalid",
     PIXEL_LIMIT: "Image exceeds 40 megapixels",
     INVALID_IMAGE: "The image is damaged or has an invalid format",
     MODEL_UNSUPPORTED: "This model cannot read this file",

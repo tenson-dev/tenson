@@ -102,6 +102,7 @@ export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
 
 // Agent uploads use their own allowlist. Adding a chat format must not unlock it in other forms.
 export const AGENT_ATTACHMENT_MIME_EXTENSIONS = {
+  "application/pdf": ALLOWED_UPLOAD_MIME_EXTENSIONS["application/pdf"],
   "image/png": ALLOWED_UPLOAD_MIME_EXTENSIONS["image/png"],
   "image/jpeg": ALLOWED_UPLOAD_MIME_EXTENSIONS["image/jpeg"],
   "image/webp": ALLOWED_UPLOAD_MIME_EXTENSIONS["image/webp"],

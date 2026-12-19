@@ -22,8 +22,10 @@ import { readableChatFiles } from "../../attachments/chat";
 import type { AuthzService } from "../../authz/service";
 import type { ObjectStorageClient } from "../../storage";
 import { agentDraftFilter } from "../../storage/agent-draft";
+import { readMedia } from "../../storage/content";
 import { PROBE_VERSION, type Probe } from "../../storage/probes";
-import { inspectImage, readImage } from "./images";
+import { inspectImage } from "./images";
+import { readPdfPages } from "./pdf";
 import { attachmentPrincipal, currentAttachmentActor } from "./references";
 import { requireAttachmentThread } from "./service";
 
@@ -111,9 +113,12 @@ async function inspect(deps: Dependencies, job: ProbeJob) {
       await db.update(probes).set(failed).where(active);
       return;
     }
-    const result = await withTimeout(30_000, async (signal) =>
-      inspectImage(await readImage(storage, file, signal)),
-    );
+    const result = await withTimeout(30_000, async (signal) => {
+      const bytes = await readMedia(storage, file, signal);
+      return file.mimeType === "application/pdf"
+        ? readPdfPages(bytes, signal)
+        : inspectImage(bytes);
+    });
     await db.transaction(async (tx) => {
       const visible = await authorizedOriginal(tx, deps, claimed);
       await tx

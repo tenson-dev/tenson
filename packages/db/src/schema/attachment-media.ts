@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
   uuid,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 import { sysFiles } from "./files";
@@ -27,7 +28,15 @@ export const agentAttachmentProbes = pgTable(
       .default("pending"),
     reasonCode:
       text("reason_code").$type<
-        Extract<InvalidAttachment["code"], "INVALID_IMAGE" | "PIXEL_LIMIT" | "PROBE_FAILED">
+        Extract<
+          InvalidAttachment["code"],
+          | "INVALID_IMAGE"
+          | "PIXEL_LIMIT"
+          | "PROBE_FAILED"
+          | "INVALID_DOCUMENT"
+          | "PAGE_LIMIT"
+          | "CHARACTER_LIMIT"
+        >
       >(),
     facts: jsonb("facts").$type<AttachmentFacts>(),
     // A pending selection has no reference yet. Retain only the requester's scope
@@ -93,6 +102,45 @@ export const agentAttachmentDerivatives = pgTable(
     check(
       "agent_attachment_derivatives_deadline_chk",
       sql`${t.status} not in ('generating','writing') or ${t.writeUntil} is not null`,
+    ),
+  ],
+);
+
+// These identifiers describe where a remote copy was created. Neither an
+// original File nor a Model Connection must wait for its removal.
+export const agentAttachmentProviderHandles = pgTable(
+  "agent_attachment_provider_handles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fileId: bigint("file_id", { mode: "number" }).notNull(),
+    connectionId: text("connection_id").notNull(),
+    connectionVersion: integer("connection_version").notNull(),
+    provider: text("provider", { enum: ["openai"] }).notNull(),
+    remoteId: text("remote_id"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    status: text("status", {
+      enum: ["uploading", "ready", "pending_cleanup", "unconfirmed"],
+    }).notNull(),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex("agent_provider_handles_active_idx")
+      .on(t.connectionId, t.connectionVersion, t.fileId)
+      .where(sql`${t.status} in ('uploading', 'ready')`),
+    index("agent_provider_handles_cleanup_idx")
+      .on(t.nextAttemptAt)
+      .where(sql`${t.status} <> 'unconfirmed'`),
+    index("agent_provider_handles_file_idx")
+      .on(t.fileId)
+      .where(sql`${t.status} in ('uploading', 'ready')`),
+    check(
+      "agent_provider_handles_status_chk",
+      sql`${t.status} in ('uploading','ready','pending_cleanup','unconfirmed')`,
+    ),
+    check(
+      "agent_provider_handles_ready_chk",
+      sql`${t.status} <> 'ready' or (${t.remoteId} is not null and ${t.expiresAt} is not null)`,
     ),
   ],
 );

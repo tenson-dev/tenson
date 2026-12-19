@@ -8,13 +8,20 @@ export const agentAttachmentIds = z
   .max(AGENT_ATTACHMENT_MAX_FILES)
   .refine((ids) => new Set(ids).size === ids.length);
 
-export const attachmentFactsSchema = z.object({
+const imageFacts = z.object({
   kind: z.literal("image"),
   width: z.int().positive(),
   height: z.int().positive(),
   frames: z.int().positive(),
   modelBytes: z.int().positive(),
 });
+const pdfFacts = z.object({
+  kind: z.literal("pdf"),
+  pages: z.int().positive(),
+  textPages: z.array(z.int().positive()),
+  textCharacters: z.int().nonnegative(),
+});
+export const attachmentFactsSchema = z.discriminatedUnion("kind", [imageFacts, pdfFacts]);
 export type AttachmentFacts = z.output<typeof attachmentFactsSchema>;
 
 export const documentProcessingMode = z.enum(["text", "table", "document"]);
@@ -23,7 +30,7 @@ export const messageAttachmentSchema = z.object({
   filename: z.string(),
   mimeType: z.string(),
   sizeBytes: z.int().positive(),
-  kind: z.enum([...documentProcessingMode.options, "image"]),
+  kind: z.enum([...documentProcessingMode.options, "image", "pdf"]),
 });
 export type MessageAttachment = z.output<typeof messageAttachmentSchema>;
 
@@ -44,6 +51,8 @@ export const invalidAttachmentSchema = z.object({
     "PROBE_FAILED",
     "INVALID_IMAGE",
     "PIXEL_LIMIT",
+    "NO_TEXT_LAYER",
+    "PAGE_LIMIT",
     "MODEL_UNSUPPORTED",
     "UNSUPPORTED_FORMAT",
     "SIZE_LIMIT",

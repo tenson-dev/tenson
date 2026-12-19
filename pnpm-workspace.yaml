@@ -13,6 +13,8 @@ catalog:
   drizzle-orm: ^0.45.4
   content-disposition: ^3.1.0
   exceljs: ^4.4.0
+  openai: 7.76.0
+  pdfjs-dist: 6.5.438
   papaparse: ^5.7.1
   "@types/papaparse": ^5.5.2
   saxes: 5.0.1
