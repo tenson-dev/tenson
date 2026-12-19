@@ -1,12 +1,12 @@
-import { type Database, schema } from "@workspace/db";
-import { REDACTED_VALUE, validationMessage } from "@workspace/shared";
+import { type Database, schema } from "@tenson/db";
+import { REDACTED_VALUE, validationMessage } from "@tenson/shared";
 import {
   isSensitiveConfigKey,
   type SettingDefinition,
   type SettingGroup,
   type SettingValue,
   systemSettings,
-} from "@workspace/shared/settings";
+} from "@tenson/shared/settings";
 import { eq, inArray, sql } from "drizzle-orm";
 import type { $ZodIssue } from "zod/v4/core";
 

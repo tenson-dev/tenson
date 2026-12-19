@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { PERMISSIONS } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
+import { PERMISSIONS } from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
 import {
   createActionsColumn,
   DataTableColumnHeader,
@@ -8,9 +8,9 @@ import {
   {{#if hasFilterableField}}
   DataTableFacetedFilter,
   {{/if}}
-} from "@workspace/ui/blocks/data-table";
+} from "@tenson/ui/blocks/data-table";
 {{#if hasBadgeField}}
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 {{/if}}
 import { useState } from "react";
 import { useTranslations } from "use-intl";

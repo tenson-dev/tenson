@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "@workspace/ui/components/toast";
+import { toast } from "@tenson/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {

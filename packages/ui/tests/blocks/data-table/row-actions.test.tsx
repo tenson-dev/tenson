@@ -1,6 +1,6 @@
+import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
 // @vitest-environment happy-dom
 import { createAgent } from "@ui-sdk/react/agent";
-import { DataTableRowActions } from "@workspace/ui/blocks/data-table";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 

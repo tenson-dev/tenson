@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 
-import { ERROR_CODES, type ErrorCode, errorResponseSchema } from "@workspace/shared";
+import { ERROR_CODES, type ErrorCode, errorResponseSchema } from "@tenson/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";

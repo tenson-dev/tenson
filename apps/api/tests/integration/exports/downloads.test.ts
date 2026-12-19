@@ -1,4 +1,4 @@
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import {
   DATA_SCOPES,
   EXPORT_BIZ_TYPES,
@@ -6,7 +6,7 @@ import {
   FILE_BIZ_TYPES,
   FILE_STATUSES,
   PERMISSIONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

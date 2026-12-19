@@ -5,12 +5,12 @@ We replace the placeholder `apps/web` template with a Fumadocs-powered project w
 ## Considered Options
 
 - **Fumadocs on Next.js**: Mature default Fumadocs host, but introduces Next.js alongside TanStack Start, splits bundler/config/lint conventions (`.next` vs Vite/TanStack), and increases monorepo maintenance cost.
-- **Keep custom TanStack Start + `@workspace/ui` markdown setup**: Requires hand-building MDX compilation, sidebar trees, table of contents, static search indexing, code highlighting, and `llms.txt` generation that Fumadocs already provides out of the box.
-- **Integrate `fumadocs-openapi` directly into `apps/web`**: Would render interactive API reference pages inside `apps/web`, but would couple `web#build` to `api#openapi:export`. Rejected for now in favor of linking directly to `apps/api`'s Scalar `/reference` endpoint while keeping `apps/web` independently buildable.
+- **Keep custom TanStack Start + `@tenson/ui` markdown setup**: Requires hand-building MDX compilation, sidebar trees, table of contents, static search indexing, code highlighting, and `llms.txt` generation that Fumadocs already provides out of the box.
+- **Integrate `fumadocs-openapi` directly into `apps/web`**: Would render interactive API reference pages inside `apps/web`, but would couple `@tenson/web#build` to `@tenson/api#openapi:export`. Rejected for now in favor of linking directly to `apps/api`'s Scalar `/reference` endpoint while keeping `apps/web` independently buildable.
 
 ## Consequences
 
-- `apps/web` (`web`, port `3002`, `pnpm dev:web`) serves the Simplified Chinese project homepage (`/`) and documentation site (`/docs/*`), plus AI-friendly `/llms.txt` and `/llms-full.txt` outputs.
-- `apps/web` uses `fumadocs-ui` + Tailwind CSS v4 independently from `@workspace/ui` so documentation typography and theme variables never clash with the back-office admin UI design system; root `README.md` component-add instructions point to `apps/admin`.
+- `apps/web` (`@tenson/web`, port `3002`, `pnpm dev:web`) serves the Simplified Chinese project homepage (`/`) and documentation site (`/docs/*`), plus AI-friendly `/llms.txt` and `/llms-full.txt` outputs.
+- `apps/web` uses `fumadocs-ui` + Tailwind CSS v4 independently from `@tenson/ui` so documentation typography and theme variables never clash with the back-office admin UI design system; root `README.md` component-add instructions point to `apps/admin`.
 - Generated Fumadocs MDX artifacts (`apps/web/.source/`) are git-ignored and excluded from `oxlint`, `oxfmt`, and `lefthook`, while Turborepo caches `apps/web` builds cleanly without backend service dependencies.
 - Production `docker-compose.prod.yml` and Caddy remain scoped to `api` and `admin`; `apps/web` outputs static/prerendered assets ready for standalone hosting (Cloudflare Pages, Vercel, or Nginx).

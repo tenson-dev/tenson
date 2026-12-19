@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { PERMISSIONS } from "@workspace/shared";
+import { PERMISSIONS } from "@tenson/shared";
 import {
   CascadeSelect,
   CascadeSelectColumns,
@@ -11,18 +11,12 @@ import {
   CascadeSelectTrigger,
   CascadeSelectValue,
   type CascadeSelectNode,
-} from "@workspace/ui/blocks/cascade-select";
-import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
-import { PhoneInput } from "@workspace/ui/blocks/phone-input";
-import { buttonVariants } from "@workspace/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card";
-import { FieldLabel, FieldTitle } from "@workspace/ui/components/field";
+} from "@tenson/ui/blocks/cascade-select";
+import { DateTimePicker } from "@tenson/ui/blocks/datetime-picker";
+import { PhoneInput } from "@tenson/ui/blocks/phone-input";
+import { buttonVariants } from "@tenson/ui/components/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@tenson/ui/components/card";
+import { FieldLabel, FieldTitle } from "@tenson/ui/components/field";
 import {
   FileInput,
   FileInputDropzone,
@@ -31,13 +25,13 @@ import {
   FileInputList,
   FileInputTrigger,
   formatFileSize,
-} from "@workspace/ui/components/file-input";
+} from "@tenson/ui/components/file-input";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
-import { TimeInput } from "@workspace/ui/components/time-input";
+} from "@tenson/ui/components/segmented-control";
+import { TimeInput } from "@tenson/ui/components/time-input";
 import { type ReactNode, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 

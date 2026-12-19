@@ -1,4 +1,4 @@
-const INTERNAL_DUMMY_ORIGIN = "http://tanstack-admin.internal";
+const INTERNAL_DUMMY_ORIGIN = "http://tenson.internal";
 
 function hasControlCharacter(value: string): boolean {
   for (let i = 0; i < value.length; i++) {

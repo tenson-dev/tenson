@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 
-import { createDb, createDbPool, FieldCryptoError } from "@workspace/db";
+import { createDb, createDbPool, FieldCryptoError } from "@tenson/db";
 import { z } from "zod";
 
 import { loadAndParseFieldRotationEnv } from "../env";

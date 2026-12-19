@@ -12,27 +12,26 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { createFileRoute } from "@tanstack/react-router";
-import { usePreference } from "@ui-sdk/react/preferences";
-import { PERMISSIONS } from "@workspace/shared";
-import type { EChartsCoreOption } from "@workspace/ui/blocks/chart";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
-import { Input } from "@workspace/ui/components/input";
-import { Progress } from "@workspace/ui/components/progress";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import { PERMISSIONS } from "@tenson/shared";
+import type { EChartsCoreOption } from "@tenson/ui/blocks/chart";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
+import { Input } from "@tenson/ui/components/input";
+import { Progress } from "@tenson/ui/components/progress";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
+} from "@tenson/ui/components/segmented-control";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@workspace/ui/components/select";
-import { Skeleton } from "@workspace/ui/components/skeleton";
+} from "@tenson/ui/components/select";
+import { Skeleton } from "@tenson/ui/components/skeleton";
 import {
   Table,
   TableBody,
@@ -40,9 +39,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@workspace/ui/components/table";
-import { toast } from "@workspace/ui/components/toast";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/components/table";
+import { toast } from "@tenson/ui/components/toast";
+import { cn } from "@tenson/ui/lib/utils";
+import { usePreference } from "@ui-sdk/react/preferences";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 

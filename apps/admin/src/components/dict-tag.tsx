@@ -1,13 +1,13 @@
-import { DictBadge, type DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
+import { DictBadge, type DictBadgeVariant } from "@tenson/ui/blocks/dict-badge";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@workspace/ui/components/select";
-import { useUiLabels } from "@workspace/ui/lib/labels";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/components/select";
+import { useUiLabels } from "@tenson/ui/lib/labels";
+import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
 import { type DictPublicItem, useDict } from "../lib/dict";

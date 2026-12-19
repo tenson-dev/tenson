@@ -1,13 +1,13 @@
 import { SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@workspace/ui/components/card";
+} from "@tenson/ui/components/card";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 

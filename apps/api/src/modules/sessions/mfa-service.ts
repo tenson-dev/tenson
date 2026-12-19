@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
-import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
-import { ERROR_CODES, SESSION_REVOKE_REASONS } from "@workspace/shared";
+import { type Database, type FieldCryptoKeyRing, schema } from "@tenson/db";
+import { ERROR_CODES, SESSION_REVOKE_REASONS } from "@tenson/shared";
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 

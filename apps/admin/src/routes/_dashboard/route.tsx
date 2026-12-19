@@ -10,7 +10,6 @@ import {
   useMatches,
   useRouter,
 } from "@tanstack/react-router";
-import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -18,27 +17,28 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "@workspace/ui/components/breadcrumb";
-import { Button } from "@workspace/ui/components/button";
-import { Kbd } from "@workspace/ui/components/kbd";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { Separator } from "@workspace/ui/components/separator";
+} from "@tenson/ui/components/breadcrumb";
+import { Button } from "@tenson/ui/components/button";
+import { Kbd } from "@tenson/ui/components/kbd";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { Separator } from "@tenson/ui/components/separator";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "@workspace/ui/components/sheet";
+} from "@tenson/ui/components/sheet";
 import {
   createTooltipController,
   Tooltip,
   TooltipContent,
   type TooltipController,
   TooltipTrigger,
-} from "@workspace/ui/components/tooltip";
-import { useIsMobile } from "@workspace/ui/hooks/use-mobile";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/components/tooltip";
+import { useIsMobile } from "@tenson/ui/hooks/use-mobile";
+import { cn } from "@tenson/ui/lib/utils";
+import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { Fragment, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 

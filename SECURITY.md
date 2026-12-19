@@ -15,8 +15,8 @@ Security fixes are maintained on the latest `0.x` release line and the `main` br
 
 Instead, report vulnerabilities privately through one of the following channels:
 
-1. **GitHub Private Vulnerability Reporting** (preferred): open a private advisory at `https://github.com/huanancaoo/tanstack-admin/security/advisories/new`.
-2. **Email**: send details to `huanan.caoo@gmail.com` with the subject `[Security] TanStack Admin: <short summary>`.
+1. **GitHub Private Vulnerability Reporting** (preferred): open a private advisory at `https://github.com/huanancaoo/tenson/security/advisories/new`.
+2. **Email**: send details to `huanan.caoo@gmail.com` with the subject `[Security] Tenson: <short summary>`.
 
 Please include:
 

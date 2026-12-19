@@ -6,7 +6,7 @@
 
 **Status:** resolved
 
-- [x] 修复 `@workspace/ui` 的 `DataTableContent` 在启用列宽缩放（`enableColumnResizing`）时列宽 CSS 变量未随 `columnSizing` 与拖拽态 `columnSizingInfo` 实时重算的问题，确保拖拽过程中表头与单元格宽度即时同步更新。
+- [x] 修复 `@tenson/ui` 的 `DataTableContent` 在启用列宽缩放（`enableColumnResizing`）时列宽 CSS 变量未随 `columnSizing` 与拖拽态 `columnSizingInfo` 实时重算的问题，确保拖拽过程中表头与单元格宽度即时同步更新。
 - [x] 完善启用列宽缩放时的表格布局策略：当可见列总宽小于容器宽度时表格自然铺满容器（不留尴尬右侧空白），总宽超出容器宽度时正常横向滚动；与 `columnPinning`（如末尾固定操作列）及单列双击缩放句柄复位能力兼容。
 - [x] `ServerDataTable` 默认开启 `enableColumnResizing`（允许按需显式覆盖），全部既有服务端分页列表无需逐页改造即可拖拽调整列宽，且保留不可缩放工具列（如默认 `enableResizing: false` 的操作列）的既有约束。
 - [x] 存在自定义列宽时，「视图设置」触发按钮显示自定义视图状态标识；点击「重置视图」同步重置 `columnSizing` 并清除本地保存的列宽记录。

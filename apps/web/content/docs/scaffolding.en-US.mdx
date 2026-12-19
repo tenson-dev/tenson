@@ -33,7 +33,7 @@ Provide the module name in all three languages. The groups `system`, `log`, `mon
 
 ## Defining fields
 
-1. **Declare fields** interactively or with flags. Provide names, types and translations to generate a Drizzle table and indexes in `@workspace/db`.
+1. **Declare fields** interactively or with flags. Provide names, types and translations to generate a Drizzle table and indexes in `@tenson/db`.
 2. **Use an existing Drizzle table** in `packages/db/src/schema/`. The generator infers DTO schemas, table columns and dialog fields.
 
 ## Generated files
@@ -42,7 +42,7 @@ The generator follows `AGENTS.md`, `GLOSSARY.md` and the [architecture decisions
 
 ### Shared Permission catalog
 
-`@workspace/shared` receives `list`, `create`, `update` and `delete` Permission constants, tree nodes and translations for Permissions and audit modules. Repeated runs avoid duplicate entries.
+`@tenson/shared` receives `list`, `create`, `update` and `delete` Permission constants, tree nodes and translations for Permissions and audit modules. Repeated runs avoid duplicate entries.
 
 ### API
 
@@ -57,7 +57,7 @@ Each module lives in `apps/api/src/modules/<module>/`.
 - `apps/admin` registers page, form, menu and quick search messages in three languages. Components use `useTranslations` and the active Time Zone for time display and input.
 - Route `beforeLoad` calls `requirePermission(...)`. Filters use `defineTableSearch`.
 - List pages use `<AdminPage>`, `<ServerDataTable>`, `<Can>`, `createActionsColumn` and `<ConfirmActionDialog>`.
-- Create and edit dialogs bind `@workspace/ui` fields with `useAdminForm`, `form.Dialog` and Zod. `useDialogFormAction` closes the dialog after the API accepts a save. Generated pages use shared components for all inputs, selects and tables.
+- Create and edit dialogs bind `@tenson/ui` fields with `useAdminForm`, `form.Dialog` and Zod. `useDialogFormAction` closes the dialog after the API accepts a save. Generated pages use shared components for all inputs, selects and tables.
 
 ## After generation
 
@@ -75,4 +75,4 @@ pnpm openapi:sync
 pnpm check
 ```
 
-Use `pnpm --filter @workspace/plop test` for generator rules. Run `pnpm test:scaffold-e2e` in isolation because it temporarily changes the working tree. It generates order and file modules, regenerates routes and syncs OpenAPI. It checks repeated generation, Data Scope, translations, lint and types, then runs Shared, Admin and repository architecture tests. The suite restores the working tree afterward.
+Use `pnpm --filter @tenson/plop test` for generator rules. Run `pnpm test:scaffold-e2e` in isolation because it temporarily changes the working tree. It generates order and file modules, regenerates routes and syncs OpenAPI. It checks repeated generation, Data Scope, translations, lint and types, then runs Shared, Admin and repository architecture tests. The suite restores the working tree afterward.

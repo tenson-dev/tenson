@@ -1,5 +1,5 @@
 import { useSelector } from "@tanstack/react-form";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   createScheduledJobTextFields,
   CRON_PRESETS,
@@ -13,7 +13,7 @@ import {
   SCHEDULED_JOB_STATUS_VALUES,
   SCHEDULED_JOB_STATUSES,
   validationMessage,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 

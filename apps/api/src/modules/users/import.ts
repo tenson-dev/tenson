@@ -1,4 +1,4 @@
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema } from "@tenson/db";
 import {
   type AuthzSnapshot,
   createInitialPasswordSchema,
@@ -9,8 +9,8 @@ import {
   PERMISSIONS,
   USER_PASSWORD_MAX_LENGTH,
   validationMessage,
-} from "@workspace/shared";
-import { passwordMinLengthSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import { passwordMinLengthSetting } from "@tenson/shared/settings";
 import { and, asc, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 

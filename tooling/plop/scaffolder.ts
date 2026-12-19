@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
-import { type Locale, SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+import { type Locale, SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 
 import { type FieldDescriptor, parseFieldsDsl } from "./field-parser";
 import {
@@ -502,7 +502,7 @@ const DEFAULT_POST_HOOKS: Required<ScaffoldPostHooks> = {
     const adminPkgPath = resolve(targetRoot, "apps/admin/package.json");
     const rootNodeModules = resolve(targetRoot, "node_modules");
     if (existsSync(adminPkgPath) && existsSync(rootNodeModules)) {
-      execFileSync("pnpm", ["--filter", "admin", "generate-routes"], {
+      execFileSync("pnpm", ["--filter", "@tenson/admin", "generate-routes"], {
         cwd: targetRoot,
         stdio: "pipe",
       });

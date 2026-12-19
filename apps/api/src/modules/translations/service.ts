@@ -1,10 +1,10 @@
-import { type Database, schema, toContainsLikePattern } from "@workspace/db";
+import { type Database, schema, toContainsLikePattern } from "@tenson/db";
 import {
   DEFAULT_LOCALE,
   ENTITY_TRANSLATION_LOCALES,
   type EntityTranslationLocale,
   type Locale,
-} from "@workspace/shared/i18n";
+} from "@tenson/shared/i18n";
 import { and, eq, exists, ilike, inArray, sql, type SQLWrapper } from "drizzle-orm";
 
 const TRANSLATABLE_FIELDS = {

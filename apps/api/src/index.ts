@@ -1,5 +1,5 @@
 import { bootstrapProcessObservability } from "./lib/observability";
 
-bootstrapProcessObservability("tanstack-admin-api");
+bootstrapProcessObservability("tenson-api");
 
 await import("./server-main");

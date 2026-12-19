@@ -1,8 +1,8 @@
 import { CloudUploadIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { PERMISSIONS } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
+import { PERMISSIONS } from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -11,8 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@workspace/ui/components/dialog";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/components/dialog";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 

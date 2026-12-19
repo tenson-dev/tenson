@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { ApiPaths } from "@workspace/api-client";
+import type { ApiPaths } from "@tenson/api-client";
 
 export type ApiGetPath = {
   [P in keyof ApiPaths]: ApiPaths[P] extends { get: unknown } ? P : never;
@@ -33,7 +33,7 @@ export const DICT_LOOKUP_QUERY_KEY = [
 
 /**
  * Single source of truth for OpenAPI-typed TanStack Query invalidation scopes.
- * Every GET path is checked against `@workspace/api-client`'s generated `ApiPaths`, and
+ * Every GET path is checked against `@tenson/api-client`'s generated `ApiPaths`, and
  * cross-resource dependencies (e.g. User writes affecting Role counts and Online Sessions) are
  * maintained here instead of duplicated across routes and dialogs.
  */

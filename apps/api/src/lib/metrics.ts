@@ -4,7 +4,7 @@ import { PrometheusExporter, PrometheusSerializer } from "@opentelemetry/exporte
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
-import type { DbPool } from "@workspace/db";
+import type { DbPool } from "@tenson/db";
 import { Queue } from "bullmq";
 import type { MiddlewareHandler } from "hono";
 import { routePath } from "hono/route";
@@ -48,12 +48,12 @@ export function createApiMetrics(
   const otlp = createOtlpMetricReader(options.otlpEndpoint, options.otlpHeaders);
   const provider = new MeterProvider({
     resource: resourceFromAttributes({
-      [ATTR_SERVICE_NAME]: options.serviceName ?? "tanstack-admin-api",
+      [ATTR_SERVICE_NAME]: options.serviceName ?? "tenson-api",
       "service.instance.id": randomUUID(),
     }),
     readers: [prometheus, otlp].filter((reader) => reader !== undefined),
   });
-  const meter = provider.getMeter("tanstack-admin.api");
+  const meter = provider.getMeter("tenson.api");
   const requests = meter.createCounter("http.server.requests", {
     description: "HTTP requests by status and route",
   });

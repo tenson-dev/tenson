@@ -27,13 +27,13 @@ Production
 
 ## アプリケーションの境界
 
-1. 管理画面は `@workspace/api-client` を使います。SSR は Cookie を API に転送し、更新後の Cookie をブラウザーに返します。セッションの検証は PostgreSQL で行います。
+1. 管理画面は `@tenson/api-client` を使います。SSR は Cookie を API に転送し、更新後の Cookie をブラウザーに返します。セッションの検証は PostgreSQL で行います。
 2. Hono がログイン、ログアウト、パスワード再設定の経路を登録し、オリジン、レート制限、CAPTCHA を検証します。`modules/sessions` は Node.js 標準の Argon2id を使います。Redis は認可スナップショット、レート制限、冪等性、キュー、イベントを担当します。
 3. 公開サイトは `fumadocs-ui` と Tailwind CSS v4 で単独ビルドします。API リファレンスから `apps/api` の Scalar に移動できます。
 
 ## 言語とタイムゾーン
 
-管理画面は `zh-CN`、`en-US`、`ja-JP` でルートを共有します。SSR と初期表示で同じ[個人設定](/ja-JP/docs/auth-and-sessions#個人設定)を使います。管理画面は `use-intl` で必要な言語を読み込み、API とワーカーは `use-intl/core` で翻訳器を個別に生成します。`@workspace/shared/i18n` は共通の用語と設定解決を担当します。[多言語対応](/ja-JP/docs/i18n-and-timezone)も参照してください。
+管理画面は `zh-CN`、`en-US`、`ja-JP` でルートを共有します。SSR と初期表示で同じ[個人設定](/ja-JP/docs/auth-and-sessions#個人設定)を使います。管理画面は `use-intl` で必要な言語を読み込み、API とワーカーは `use-intl/core` で翻訳器を個別に生成します。`@tenson/shared/i18n` は共通の用語と設定解決を担当します。[多言語対応](/ja-JP/docs/i18n-and-timezone)も参照してください。
 
 ## アーキテクチャ決定記録
 

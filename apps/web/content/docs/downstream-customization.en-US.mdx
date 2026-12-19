@@ -18,7 +18,7 @@ When adopting this repository as the foundation for an internal platform or comm
 
 ## 2. Demo Module Toggle and Removal
 
-The component showcase (`/components`), attachment example page (`/examples/attachments`), example API routes (`/api/attachment-examples*`), example table (`@workspace/db/examples`), and `example:attachment:*` **Permissions** are decoupled from production core code and disabled by default:
+The component showcase (`/components`), attachment example page (`/examples/attachments`), example API routes (`/api/attachment-examples*`), example table (`@tenson/db/examples`), and `example:attachment:*` **Permissions** are decoupled from production core code and disabled by default:
 
 - **Production default**: `ENABLE_DEMO_MODULES=false` and `VITE_ENABLE_DEMO_MODULES=false`. The API does not mount `/api/attachment-examples*`, seeding omits `example:attachment:*`, and Admin hides `/components` from navigation while returning `404` for direct visits.
 - **Opt-in for local exploration**: Set `ENABLE_DEMO_MODULES=true` and `VITE_ENABLE_DEMO_MODULES=true` in the repository root `.env`, run `pnpm db:migrate && pnpm db:seed` to create the example table and permissions, and restart the dev servers.

@@ -1,4 +1,4 @@
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   createDictCodeSchema,
   dictNameFieldSchema,
@@ -9,10 +9,10 @@ import {
   DICT_TAG_VARIANT_VALUES,
   type DictTagVariant,
   remarkFieldSchema,
-} from "@workspace/shared";
-import { ENTITY_TRANSLATION_LOCALES } from "@workspace/shared/i18n";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Checkbox } from "@workspace/ui/components/checkbox";
+} from "@tenson/shared";
+import { ENTITY_TRANSLATION_LOCALES } from "@tenson/shared/i18n";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 

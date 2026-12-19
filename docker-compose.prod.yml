@@ -1,4 +1,4 @@
-name: tanstack-admin-prod
+name: tenson-prod
 
 x-hardening: &hardening
   read_only: true
@@ -15,7 +15,7 @@ x-hardening: &hardening
       max-file: "3"
 
 x-api-image: &api-image
-  image: ${API_IMAGE:-tanstack-admin/api:0.0.1}
+  image: ${API_IMAGE:-tenson/api:0.0.1}
   build:
     context: .
     dockerfile: docker/api.Dockerfile
@@ -31,7 +31,7 @@ x-api-env: &api-env
   APP_URL: ${APP_URL:?Set APP_URL in .env.production}
   TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
-  DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-tanstack_admin}}
+  DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-tenson}}
   DB_POOL_MAX: ${DB_POOL_MAX:-10}
   DB_WORKER_POOL_MAX: ${DB_WORKER_POOL_MAX:-5}
   DB_POOL_MIN: ${DB_POOL_MIN:-0}
@@ -56,7 +56,7 @@ x-api-env: &api-env
   S3_ENDPOINT: ${S3_ENDPOINT:?Set S3_ENDPOINT to the internal S3 endpoint}
   S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
   S3_REGION: ${S3_REGION:-us-east-1}
-  S3_BUCKET: ${S3_BUCKET:-tanstack-admin-uploads}
+  S3_BUCKET: ${S3_BUCKET:-tenson-uploads}
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required in production}
   S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required in production}
   S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
@@ -71,7 +71,7 @@ x-api-env: &api-env
   OPENAPI_PUBLIC: ${OPENAPI_PUBLIC:-false}
   METRICS_TOKEN: ${METRICS_TOKEN:-}
   LOG_LEVEL: ${LOG_LEVEL:-info}
-  OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-tanstack-admin-api}
+  OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-tenson-api}
   OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
   OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
   SLOW_SQL_THRESHOLD_MS: ${SLOW_SQL_THRESHOLD_MS:-500}
@@ -114,7 +114,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
-      POSTGRES_DB: ${POSTGRES_DB:-tanstack_admin}
+      POSTGRES_DB: ${POSTGRES_DB:-tenson}
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
@@ -194,7 +194,7 @@ services:
       APP_URL: ${APP_URL:?Set APP_URL in .env.production}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env.production}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env.production}
-      S3_BUCKET: ${S3_BUCKET:-tanstack-admin-uploads}
+      S3_BUCKET: ${S3_BUCKET:-tenson-uploads}
     entrypoint:
       - /bin/sh
       - -ec
@@ -217,7 +217,7 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-tanstack_admin}}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-tenson}}
       DB_SSL_MODE: ${DB_SSL_MODE:-}
       DB_SSL_CA: ${DB_SSL_CA:-}
       DB_SSL_REJECT_UNAUTHORIZED: ${DB_SSL_REJECT_UNAUTHORIZED:-}
@@ -259,14 +259,14 @@ services:
     depends_on: *api-dependencies
     environment:
       <<: *api-env
-      OTEL_SERVICE_NAME: ${WORKER_OTEL_SERVICE_NAME:-tanstack-admin-worker}
+      OTEL_SERVICE_NAME: ${WORKER_OTEL_SERVICE_NAME:-tenson-worker}
     command: ["node", "--conditions=production", "--enable-source-maps", "apps/api/dist/worker.js"]
     healthcheck:
       disable: true
 
   admin:
     <<: *hardening
-    image: ${ADMIN_IMAGE:-tanstack-admin/admin:0.0.1}
+    image: ${ADMIN_IMAGE:-tenson/admin:0.0.1}
     build:
       context: .
       dockerfile: docker/admin.Dockerfile
@@ -304,7 +304,7 @@ services:
       APP_URL: ${APP_URL:?Set APP_URL in .env.production}
       S3_ENDPOINT: ${S3_ENDPOINT:?Set S3_ENDPOINT to the internal S3 endpoint}
       S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
-      S3_BUCKET: ${S3_BUCKET:-tanstack-admin-uploads}
+      S3_BUCKET: ${S3_BUCKET:-tenson-uploads}
     volumes:
       - ./docker/caddy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
       - ./docker/caddy/Caddyfile.rustfs:/etc/caddy/Caddyfile.rustfs:ro

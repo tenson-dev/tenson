@@ -53,7 +53,7 @@ API は `S3_ENDPOINT` で非公開バケットに接続します。ブラウザ�
 `pnpm db:seed` は何度実行しても同じ状態になります。次の順に処理します。
 
 1. ルート部門を作成します。
-2. `@workspace/shared` の `PERMISSION_CATALOG` を `sys_permissions` に同期し、`super_admin` ロールを作成します。
+2. `@tenson/shared` の `PERMISSION_CATALOG` を `sys_permissions` に同期し、`super_admin` ロールを作成します。
 3. **Super Admin** がまだいなければ作成します。既定のユーザー名は `admin`、メールアドレスは `admin@example.com` です。`SEED_SUPER_ADMIN_USERNAME` と `SEED_SUPER_ADMIN_EMAIL` で変更できます。ローカル開発用のパスワードは `Aa123456!` です。本番では `SEED_SUPER_ADMIN_PASSWORD` を明示してください。
 
 <Callout>

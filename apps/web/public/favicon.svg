@@ -1,16 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="#171717" />
-  <path
-    d="M16 6L8 9.5V15.5C8 20.6 11.4 25.1 16 26.5C20.6 25.1 24 20.6 24 15.5V9.5L16 6Z"
-    stroke="#FAFAFA"
-    stroke-width="2"
-    stroke-linejoin="round"
-  />
-  <path
-    d="M12.5 16L15 18.5L19.8 13.5"
-    stroke="#FAFAFA"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="248 248 528 528" fill="#0c0c0e">
+  <title>Tenson</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      svg { fill: #fff; }
+    }
+  </style>
+  <path d="M256.6 272.7H525.9L469 328.8H312.7V411H430.4L570.4 272.7H767.5V467.2H701.2V411H711.4V328.8H593L453.5 467.2H256.6Z"/>
+  <path d="M420.6 542.4 553.4 411H576V467.2L476.6 565.9V695.2H547.5V540L603.4 484.2V751.4H420.6Z"/>
+  <path fill="#ea462d" d="M616.6 411H672.6V467.2H616.6Z"/>
 </svg>

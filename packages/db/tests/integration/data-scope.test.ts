@@ -1,5 +1,3 @@
-import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { RedisContainer } from "@testcontainers/redis";
 import {
   buildDataScopeFilter,
   buildDeptSubtreeFilter,
@@ -15,8 +13,10 @@ import {
   seedRbacCore,
   setInvalidLtreePathLogger,
   withDataScope,
-} from "@workspace/db";
-import { type AuthzSnapshot, DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
+} from "@tenson/db";
+import { type AuthzSnapshot, DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
+import { PostgreSqlContainer } from "@testcontainers/postgresql";
+import { RedisContainer } from "@testcontainers/redis";
 import { and, eq } from "drizzle-orm";
 import Redis from "ioredis";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

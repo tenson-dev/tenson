@@ -1,10 +1,10 @@
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   DEPARTMENT_SORT_ORDER_MAX,
   validationMessage,
   isLtreeDescendantOrEqual,
-} from "@workspace/shared";
-import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
+} from "@tenson/shared";
+import type { DeptTreeNode } from "@tenson/ui/blocks/dept-tree-select";
 import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";

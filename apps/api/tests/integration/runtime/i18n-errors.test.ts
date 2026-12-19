@@ -1,7 +1,7 @@
-import { schema } from "@workspace/db";
-import { DICT_CODES, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
-import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
-import { defaultLocaleSetting, defaultTimezoneSetting } from "@workspace/shared/settings";
+import { schema } from "@tenson/db";
+import { DICT_CODES, ERROR_CODES, errorResponseSchema } from "@tenson/shared";
+import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
+import { defaultLocaleSetting, defaultTimezoneSetting } from "@tenson/shared/settings";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { getRequestPreferences } from "../../../src/lib/i18n";

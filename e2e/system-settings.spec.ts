@@ -61,7 +61,7 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
   page,
   settingsAdmin,
 }) => {
-  const original = "TanStack Admin";
+  const original = "Tenson";
   const siteName = "E2E 系统设置门户";
   await loginViaUI(page, adminCredentials);
   await openSettings(page);
@@ -128,9 +128,7 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
     await expect(page.locator("aside").getByText(original, { exact: true })).toBeVisible();
     await expect(page).toHaveTitle("系统设置 - " + original);
     await signOut(page);
-    await expect(
-      page.getByText(original, { exact: true }).and(page.getByRole("paragraph")),
-    ).toBeVisible();
+    await expect(page.getByRole("img", { name: original, exact: true })).toBeVisible();
     await expect(page).toHaveTitle("管理后台登录 - " + original);
   } finally {
     await restoreDefaults(settingsAdmin, "general");
@@ -146,14 +144,14 @@ test("品牌外观保存后立即生效，登录首屏直接输出品牌设置",
   await loginViaUI(page, adminCredentials);
   await openSettings(page, "branding");
   try {
-    await page.getByRole("textbox", { name: "站点 Logo", exact: true }).fill("/favicon.png?logo");
+    await page.getByRole("textbox", { name: "站点 Logo", exact: true }).fill("/favicon.svg?logo");
     await page
       .getByRole("textbox", { name: "浏览器标签图标", exact: true })
-      .fill("/favicon.png?brand");
+      .fill("/favicon.svg?brand");
     await page.getByRole("textbox", { name: "登录页副标题", exact: true }).fill("欢迎使用品牌门户");
     await page
       .getByRole("textbox", { name: "登录背景图片", exact: true })
-      .fill("/favicon.png?backdrop");
+      .fill("/favicon.svg?backdrop");
     await page.getByRole("textbox", { name: "页脚版权", exact: true }).fill("© 品牌门户");
     await page.getByRole("combobox", { name: "主题主色" }).click();
     await page.getByRole("option", { name: "蓝色", exact: true }).click();
@@ -162,8 +160,8 @@ test("品牌外观保存后立即生效，登录首屏直接输出品牌设置",
     await page.getByRole("button", { name: "保存", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-brand-primary", "blue");
     await expect(page.locator("html")).toHaveAttribute("data-brand-radius", "rounded");
-    await expect(page.locator("aside img")).toHaveAttribute("src", "/favicon.png?logo");
-    await expect(page.locator("link[rel=icon]")).toHaveAttribute("href", "/favicon.png?brand");
+    await expect(page.locator("aside img")).toHaveAttribute("src", "/favicon.svg?logo");
+    await expect(page.locator("link[rel=icon]")).toHaveAttribute("href", "/favicon.svg?brand");
     await expect(page.locator("footer")).toHaveText("© 品牌门户");
     await expect
       .poll(() =>
@@ -178,10 +176,10 @@ test("品牌外观保存后立即生效，登录首屏直接输出品牌设置",
       const login = await anonymous.newPage();
       await login.goto("/login");
       await expect(login.locator("html")).toHaveAttribute("data-brand-primary", "blue");
-      await expect(login.locator("img[src='/favicon.png?backdrop']")).toBeVisible();
+      await expect(login.locator("img[src='/favicon.svg?backdrop']")).toBeVisible();
       await expect(login.getByText("欢迎使用品牌门户")).toBeVisible();
       await expect(login.locator("footer")).toHaveText("© 品牌门户");
-      await expect(login.locator("link[rel=icon]")).toHaveAttribute("href", "/favicon.png?brand");
+      await expect(login.locator("link[rel=icon]")).toHaveAttribute("href", "/favicon.svg?brand");
       await expect(login.locator("iframe[src*='challenges.cloudflare.com']")).toHaveCount(0);
     } finally {
       await anonymous.close();

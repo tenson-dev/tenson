@@ -8,8 +8,8 @@ import {
   CascadeSelectTrigger,
   CascadeSelectValue,
   type CascadeSelectNode,
-} from "@workspace/ui/blocks/cascade-select";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
+} from "@tenson/ui/blocks/cascade-select";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 

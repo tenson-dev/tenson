@@ -1,5 +1,5 @@
-import { type Database, schema } from "@workspace/db";
-import { getValidationIssueParams, isValidationKey, validationMessage } from "@workspace/shared";
+import { type Database, schema } from "@tenson/db";
+import { getValidationIssueParams, isValidationKey, validationMessage } from "@tenson/shared";
 import {
   MAX_PASSWORD_HISTORY,
   passwordExpiryDaysSetting,
@@ -8,7 +8,7 @@ import {
   passwordRequireLowercaseSetting,
   passwordRequireSymbolSetting,
   passwordRequireUppercaseSetting,
-} from "@workspace/shared/settings";
+} from "@tenson/shared/settings";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 

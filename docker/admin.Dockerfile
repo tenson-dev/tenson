@@ -10,7 +10,7 @@ FROM base AS pruner
 WORKDIR /app
 RUN npm install -g turbo@2.11.13
 COPY . .
-RUN turbo prune admin --docker
+RUN turbo prune @tenson/admin --docker
 
 FROM base AS builder
 WORKDIR /app
@@ -28,8 +28,8 @@ ENV VITE_SENTRY_ENVIRONMENT=$VITE_SENTRY_ENVIRONMENT
 ENV VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE
 ENV VITE_SENTRY_TRACES_SAMPLE_RATE=$VITE_SENTRY_TRACES_SAMPLE_RATE
 
-RUN pnpm --filter @workspace/shared build \
-  && pnpm --filter admin build
+RUN pnpm --filter @tenson/shared build \
+  && pnpm --filter @tenson/admin build
 
 FROM base AS prod-deps
 WORKDIR /app

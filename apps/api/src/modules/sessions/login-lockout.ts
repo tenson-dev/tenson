@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 
-import { ERROR_CODES } from "@workspace/shared";
+import { ERROR_CODES } from "@tenson/shared";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";

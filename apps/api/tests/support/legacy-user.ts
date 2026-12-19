@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { type Database, type DbPool, seedRbacCore } from "@workspace/db";
+import { type Database, type DbPool, seedRbacCore } from "@tenson/db";
 
 import { seedUserRoleBinding } from "../../src/modules/authz/bindings";
 import { hashPassword } from "../../src/modules/sessions/password";

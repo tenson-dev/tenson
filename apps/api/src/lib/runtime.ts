@@ -1,5 +1,5 @@
-import type { Database, FieldCryptoKeyRing } from "@workspace/db";
-import type { PermissionCheckMode, PermissionCode } from "@workspace/shared";
+import type { Database, FieldCryptoKeyRing } from "@tenson/db";
+import type { PermissionCheckMode, PermissionCode } from "@tenson/shared";
 import type { MiddlewareHandler } from "hono";
 import { every } from "hono/combine";
 import { createMiddleware } from "hono/factory";

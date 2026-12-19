@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
-import { hasPermissions, type PermissionCheckMode, type PermissionCode } from "@workspace/shared";
+import { hasPermissions, type PermissionCheckMode, type PermissionCode } from "@tenson/shared";
 import * as React from "react";
 
 import { ApiHttpError } from "./api-error";

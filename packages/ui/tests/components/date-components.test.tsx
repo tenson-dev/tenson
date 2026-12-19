@@ -1,10 +1,10 @@
-import { Calendar } from "@workspace/ui/components/calendar";
-import { DateInput } from "@workspace/ui/components/date-input";
-import { DatePicker } from "@workspace/ui/components/date-picker";
+import { Calendar } from "@tenson/ui/components/calendar";
+import { DateInput } from "@tenson/ui/components/date-input";
+import { DatePicker } from "@tenson/ui/components/date-picker";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-describe("@workspace/ui Calendar, DateInput & DatePicker SSR and markup", () => {
+describe("@tenson/ui Calendar, DateInput & DatePicker SSR and markup", () => {
   it("formats visible calendar dates for Chinese and Japanese under SSR", () => {
     const html = renderToStaticMarkup(
       <Calendar captionLayout="dropdown" defaultMonth="2026-12" defaultValue="2026-12-06" />,

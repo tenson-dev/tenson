@@ -17,7 +17,7 @@
 
 ### 复验入口
 
-只在允许全实例回收的隔离环境中执行。完成迁移和种子后，用 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 启动同源服务，配置 `E2E_BASE_URL` 及测试管理员凭据。
+只在允许全实例回收的隔离环境中执行。完成迁移和种子后，用 `pnpm --filter @tenson/api dev:e2e` 和 `pnpm --filter @tenson/admin dev` 启动同源服务，配置 `E2E_BASE_URL` 及测试管理员凭据。
 
 ```bash
 E2E_FILE_CLEANUP=1 pnpm test:e2e e2e/standalone-file-reuse.spec.ts --workers=1
@@ -47,9 +47,9 @@ E2E_FILE_CLEANUP=1 pnpm test:e2e e2e/standalone-file-reuse.spec.ts --workers=1
 
 ### 检查记录
 
-- 工单 07 合入时，Admin 文件管理、附件字段和业务示例共 69 项通过。Web 单元测试 10 项、构建产物测试 5 项通过。`pnpm --filter web build` 通过，已核对三语预渲染 HTML 和 Markdown 输出。
+- 工单 07 合入时，Admin 文件管理、附件字段和业务示例共 69 项通过。Web 单元测试 10 项、构建产物测试 5 项通过。`pnpm --filter @tenson/web build` 通过，已核对三语预渲染 HTML 和 Markdown 输出。
 - 集成分支 `27f99b1` 已通过 `pnpm check`（含三语检查）、`pnpm openapi:check`、`pnpm build --concurrency=1` 和 `pnpm test:build --concurrency=1`，7 项构建产物测试通过。静态 OpenAPI 客户端无漂移。
-- `pnpm test --concurrency=1 -- --maxWorkers=1` 共 785 项通过。工单 01、03 和 04 中的附件集成用例已按行为拆分，可用 `pnpm --filter api test:integration tests/integration/attachments --maxWorkers=1` 复验。
+- `pnpm test --concurrency=1 -- --maxWorkers=1` 共 785 项通过。工单 01、03 和 04 中的附件集成用例已按行为拆分，可用 `pnpm --filter @tenson/api test:integration tests/integration/attachments --maxWorkers=1` 复验。
 - 新建隔离实例后两次执行迁移和权限种子，删除权限仅一项，普通角色未获自动授权。另在已有 5 个普通角色的隔离实例复跑种子，角色权限集合和数据范围均未变化。
 - 在隔离环境启用 `E2E_RUSTFS_REINIT=1` 与 `E2E_FILE_CLEANUP=1`，`pnpm test:e2e --workers=1` 全部 46 项通过。空列表可打开上传弹窗，按 Escape 关闭后焦点回到上传按钮，未生成文件。
 

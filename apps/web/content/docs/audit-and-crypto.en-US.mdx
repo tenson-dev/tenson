@@ -63,9 +63,9 @@ Use separate random 64-digit hexadecimal values for `FIELD_ENCRYPTION_KEY` and `
 4. After rewriting, run a fresh dry run from the beginning. Verify `complete=true` and `changed=0`. Remove the retired keys and set `FIELD_CRYPTO_ALLOW_LEGACY_FORMATS=false` to end the historical format window.
 
 ```sh
-pnpm --filter api db:reencrypt --dry-run
-pnpm --filter api db:reencrypt --batch-size 200 --max-batches 10
-pnpm --filter api db:reencrypt --batch-size 200 --after-id '<committed afterId>'
+pnpm --filter @tenson/api db:reencrypt --dry-run
+pnpm --filter @tenson/api db:reencrypt --batch-size 200 --max-batches 10
+pnpm --filter @tenson/api db:reencrypt --batch-size 200 --after-id '<committed afterId>'
 ```
 
 In the API image, run `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run` with the service's database and key configuration. The CLI scans all **Users** with ciphertext, including archived records. Each committed batch reports `afterId`, `scanned`, `changed`, `unchanged` and `complete`. A decryption error rolls back the batch. Fix the configuration and resume from the last committed `afterId`. Rerunning leaves current rows untouched. PostgreSQL advances `updated_at` for rows that are rewritten.

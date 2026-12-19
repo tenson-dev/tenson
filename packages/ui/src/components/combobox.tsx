@@ -2,13 +2,9 @@
 
 import { ArrowDown01Icon, Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Button } from "@tenson/ui/components/button";
+import { InputGroup, InputGroupAddon, InputGroupButton } from "@tenson/ui/components/input-group";
 import * as ComboboxPrimitive from "@ui-sdk/react/combobox";
-import { Button } from "@workspace/ui/components/button";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-} from "@workspace/ui/components/input-group";
 import { cn } from "cn";
 import * as React from "react";
 

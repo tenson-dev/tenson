@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
-import { toast } from "@workspace/ui/components/toast";
+import type { ApiComponents } from "@tenson/api-client";
+import { toast } from "@tenson/ui/components/toast";
 
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";
 

@@ -147,8 +147,8 @@ describe("createRedisJsonCache", () => {
       isValid: (v): v is string => typeof v === "string",
     });
 
-    const value = await cache.getOrLoad("site.title", async () => ({ value: "TanStack Admin" }));
-    expect(value).toBe("TanStack Admin");
+    const value = await cache.getOrLoad("site.title", async () => ({ value: "Tenson" }));
+    expect(value).toBe("Tenson");
     expect(errorSpy).toHaveBeenCalledTimes(2);
     errorSpy.mockRestore();
   });

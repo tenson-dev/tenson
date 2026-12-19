@@ -7,6 +7,12 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import type { ApiComponents } from "@tenson/api-client";
+import { PERMISSIONS } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
+import { publicSettingsDefaults } from "@tenson/shared/settings";
+import { Toaster } from "@tenson/ui/components/toast";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import {
   act,
   fireEvent,
@@ -17,12 +23,6 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createAgent } from "@ui-sdk/react/agent";
-import type { ApiComponents } from "@workspace/api-client";
-import { PERMISSIONS } from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
-import { publicSettingsDefaults } from "@workspace/shared/settings";
-import { Toaster } from "@workspace/ui/components/toast";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 

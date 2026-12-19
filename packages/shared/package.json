@@ -1,5 +1,5 @@
 {
-  "name": "@workspace/shared",
+  "name": "@tenson/shared",
   "version": "0.1.0",
   "private": true,
   "description": "Isomorphic Zod v4 contracts, Permission catalog, Data Scope definitions, and shared utilities",
@@ -11,15 +11,15 @@
     "typescript",
     "zod"
   ],
-  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "homepage": "https://github.com/huanancaoo/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+    "url": "https://github.com/huanancaoo/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "url": "https://github.com/huanancaoo/tenson.git",
     "directory": "packages/shared"
   },
   "type": "module",
@@ -74,8 +74,8 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@tenson/tsconfig": "workspace:*",
     "@types/node": "catalog:",
-    "@workspace/tsconfig": "workspace:*",
     "esbuild": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

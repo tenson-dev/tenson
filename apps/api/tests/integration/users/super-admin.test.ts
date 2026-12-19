@@ -1,4 +1,4 @@
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 

@@ -6,7 +6,7 @@ import {
   type SentryLikeErrorEvent,
   type SentrySdkAdapter,
   type SentrySdkInitBaseOptions,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 function createFakeSentrySdkAdapter() {

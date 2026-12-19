@@ -1,7 +1,7 @@
 import { httpInstrumentationMiddleware } from "@hono/otel";
 import { Scalar } from "@scalar/hono-api-reference";
-import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@workspace/db";
-import { ERROR_CODES, getPermissionCodes, MAX_IMPORT_BODY_SIZE_BYTES } from "@workspace/shared";
+import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@tenson/db";
+import { ERROR_CODES, getPermissionCodes, MAX_IMPORT_BODY_SIZE_BYTES } from "@tenson/shared";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { requestId } from "hono/request-id";
@@ -231,7 +231,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     "/reference",
     Scalar({
       url: "/doc",
-      pageTitle: "TanStack Admin API Reference",
+      pageTitle: "Tenson API Reference",
     }),
   );
 

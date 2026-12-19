@@ -1,5 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
-import { ERROR_CODES, PERMISSIONS } from "@workspace/shared";
+import { ERROR_CODES, PERMISSIONS } from "@tenson/shared";
 
 import { jsonLocalizedError } from "../../lib/errors";
 import {

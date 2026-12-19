@@ -1,19 +1,19 @@
 import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
   FILE_ASSOCIATION_STATUS_VALUES,
   MANAGED_FILE_BIZ_TYPE_VALUES,
   PERMISSIONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
   DataTableFacetedFilter,
   type DataTableColumnDefList,
-} from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+} from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 

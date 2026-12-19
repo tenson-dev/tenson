@@ -1,4 +1,4 @@
-import { loadHighlighter } from "@workspace/ui/lib/highlighter";
+import { loadHighlighter } from "@tenson/ui/lib/highlighter";
 import * as React from "react";
 
 export function useHighlightedCode(value: string, language: string) {

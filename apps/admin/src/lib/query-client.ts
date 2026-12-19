@@ -1,5 +1,5 @@
 import { QueryCache, QueryClient } from "@tanstack/react-query";
-import { toast } from "@workspace/ui/components/toast";
+import { toast } from "@tenson/ui/components/toast";
 
 import { getBrowserPresentation } from "../i18n/browser-regional-preferences";
 import { ApiHttpError } from "./api-error";

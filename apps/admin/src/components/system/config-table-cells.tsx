@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Badge } from "@workspace/ui/components/badge";
+import { Badge } from "@tenson/ui/components/badge";
 import { useTranslations } from "use-intl";
 
 import type { SystemConfigItem } from "./config-form-dialog";

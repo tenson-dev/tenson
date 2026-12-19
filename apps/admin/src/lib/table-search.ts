@@ -5,7 +5,7 @@ import type {
   OnChangeFn,
   PaginationState,
   SortingState,
-} from "@workspace/ui/blocks/data-table";
+} from "@tenson/ui/blocks/data-table";
 import { isValid, parseISO } from "date-fns";
 
 const DEFAULT_PAGE = 1;

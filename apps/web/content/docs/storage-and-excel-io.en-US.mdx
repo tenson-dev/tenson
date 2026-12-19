@@ -102,7 +102,7 @@ See `ATTACHMENT_EXAMPLE_FIELDS` in `packages/shared/src/schemas/attachment-examp
 Both example fields enable `allowFileSelection`. To let the main document accept local uploads and existing files while limiting supporting documents to local uploads, share these rules in your own module.
 
 ```ts
-import { ATTACHMENT_EXAMPLE_FIELDS } from "@workspace/shared";
+import { ATTACHMENT_EXAMPLE_FIELDS } from "@tenson/shared";
 
 const fields = {
   body: { ...ATTACHMENT_EXAMPLE_FIELDS.body, allowFileSelection: true },
@@ -204,7 +204,7 @@ Await each field's `prepare()` before submitting. It starts queued uploads and w
 Use `AttachmentList` with `label`, `files`, `requestPreview` and `requestDownload` for read-only details. Request short-lived URLs on click. The form, list and sheet share `FileTypeIcon`. It reads the final extension case-insensitively. The default `variant` is `inset`. Use `stacked` to put the label below the icon. This choice has no effect on validation.
 
 ```tsx
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
 
 <FileTypeIcon fileName="quote.v2.PDF" variant="stacked" size={32} />;
 ```
@@ -236,7 +236,7 @@ E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
 These Testcontainers tests cover revocation, shared references across Departments, transaction rollback, expiration boundaries, cleanup retries and Job Logs without a 24-hour wait.
 
 ```bash
-pnpm --filter api test:integration tests/integration/attachments tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
+pnpm --filter @tenson/api test:integration tests/integration/attachments tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
 ```
 
 ## Add Excel to a business list
@@ -283,7 +283,7 @@ const excel = createExcelModules([users, projects]);
 
 Pass `excel` and the isolated `permissionCodes` into `createAppWithRuntime` before middleware registration. Assemble `createBackgroundRuntime` separately for the Worker from the same modules and permissions. These declarations determine the exact POST paths eligible for import limits, the API documentation and the export registry. The tests cover all three configurations, transactions, the job list and RustFS downloads.
 
-For a production module, register Permissions, shared schemas, column mappings and any export business type in `@workspace/shared`. Run `pnpm db:seed` to sync Permissions. The API owns authorization, Data Scope, transactions and workbooks. Admin consumes the generated `@workspace/api-client` contract. Add the business type as a name key to all three `exports` catalogs. Keep `@workspace/ui` limited to generic controls. The Excel engine, Worker, export center and Plop need no changes.
+For a production module, register Permissions, shared schemas, column mappings and any export business type in `@tenson/shared`. Run `pnpm db:seed` to sync Permissions. The API owns authorization, Data Scope, transactions and workbooks. Admin consumes the generated `@tenson/api-client` contract. Add the business type as a name key to all three `exports` catalogs. Keep `@tenson/ui` limited to generic controls. The Excel engine, Worker, export center and Plop need no changes.
 
 ### 3. Wire up the list
 
@@ -322,8 +322,8 @@ const selectedAction = (
 ```
 
 ```bash
-pnpm --filter api test:integration tests/integration/excel
-pnpm --filter admin test tests/lib/export-center.test.ts
+pnpm --filter @tenson/api test:integration tests/integration/excel
+pnpm --filter @tenson/admin test tests/lib/export-center.test.ts
 pnpm openapi:sync
 pnpm openapi:check
 pnpm check
@@ -353,7 +353,7 @@ My exports supports paging. The empty view shows the limit returned by `GET /api
 
 An **Export Job** runs in the background and saves a workbook called an **Export Artifact**. Under [ADR-0014](/en-US/docs/architecture#adr-0014), only the owner can request a download link. The originating module checks the owner's current export Permission for an Export Artifact and import Permission for an Import Error Report. The general file API cannot issue either link.
 
-Configure S3 and the encryption key ring for `pnpm --filter api worker`. `export-jobs` is visible in `/api/monitor/queues`. The worker rechecks pending submissions after restart, uses stable job IDs and marks unresolved jobs `failed` after retries. Before execution it reloads the User and Authorization Snapshot from PostgreSQL. Deletion, disabling or loss of `system:user:export` stops the job.
+Configure S3 and the encryption key ring for `pnpm --filter @tenson/api worker`. `export-jobs` is visible in `/api/monitor/queues`. The worker rechecks pending submissions after restart, uses stable job IDs and marks unresolved jobs `failed` after retries. Before execution it reloads the User and Authorization Snapshot from PostgreSQL. Deletion, disabling or loss of `system:user:export` stops the job.
 
 After upload, publication and job completion commit together. SSE sends `export.completed`. Each User sees their own history and can request a short-lived link from `GET /api/exports/{id}/download-url`.
 

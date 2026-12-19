@@ -1,23 +1,23 @@
 import { FolderOpenIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type QueryKey, useQuery, type UseQueryOptions } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
   extractFileExtension,
   FILE_SELECTION_PERMISSIONS,
   validateUploadFileMeta,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableFacetedFilter,
   type DataTableColumnDefList,
   type DataTableRow,
-} from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
-import { Button } from "@workspace/ui/components/button";
-import { Checkbox } from "@workspace/ui/components/checkbox";
+} from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
+import { Button } from "@tenson/ui/components/button";
+import { Checkbox } from "@tenson/ui/components/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -27,10 +27,10 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@workspace/ui/components/dialog";
-import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { useUiLabels } from "@workspace/ui/lib/labels";
+} from "@tenson/ui/components/dialog";
+import { RadioGroup, RadioGroupItem } from "@tenson/ui/components/radio-group";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { useUiLabels } from "@tenson/ui/lib/labels";
 import { type ComponentProps, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 

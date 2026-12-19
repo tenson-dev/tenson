@@ -133,23 +133,23 @@ describe("Workspace source boundaries", () => {
     const problems = checkSource(
       "apps/admin/src/probe.ts",
       `
-      import type { Database } from "@workspace/db";
+      import type { Database } from "@tenson/db";
       export * from "../../../packages/shared/src/index";
-      type T = import("@workspace/db/schema").RoleRow;
+      type T = import("@tenson/db/schema").RoleRow;
       const load = () => import("../../api/src/app");
-      const client = require("@workspace/api-client/src/index");
-      // import "@workspace/db"
-      export { createApiClient } from "@workspace/api-client";
+      const client = require("@tenson/api-client/src/index");
+      // import "@tenson/db"
+      export { createApiClient } from "@tenson/api-client";
     `,
     );
     expect(problems).toHaveLength(5);
     expect(
       checkSource(
         "apps/api/src/test.ts",
-        'import "@workspace/db/testing"; import "../tests/support/harness"',
+        'import "@tenson/db/testing"; import "../tests/support/harness"',
       ),
     ).toHaveLength(2);
-    expect(checkSource("apps/api/tests/example.ts", 'import "@workspace/db/testing"')).toEqual([]);
+    expect(checkSource("apps/api/tests/example.ts", 'import "@tenson/db/testing"')).toEqual([]);
     expect(
       checkSource(
         "apps/api/src/task.ts",
@@ -157,16 +157,16 @@ describe("Workspace source boundaries", () => {
       ),
     ).toHaveLength(1);
     expect(
-      checkSource("apps/web/src/page.ts", 'import("@workspace/ui/components/button")'),
+      checkSource("apps/web/src/page.ts", 'import("@tenson/ui/components/button")'),
     ).toHaveLength(1);
     expect(
       checkSource("packages/shared/src/tool.ts", 'import "node:path"; import "zod"'),
     ).toHaveLength(1);
     expect(
-      checkSource("packages/db/src/client.ts", 'import "@workspace/shared/settings"; import "pg"'),
+      checkSource("packages/db/src/client.ts", 'import "@tenson/shared/settings"; import "pg"'),
     ).toEqual([]);
     expect(
-      checkSource("apps/admin/src/probe.ts", 'import "@workspace/ui/blocks/../src/internal"'),
+      checkSource("apps/admin/src/probe.ts", 'import "@tenson/ui/blocks/../src/internal"'),
     ).toHaveLength(1);
   });
 
@@ -174,7 +174,7 @@ describe("Workspace source boundaries", () => {
     expect(
       checkSource(
         "packages/ui/tests/a.ts",
-        'import "../src/lib/locale"; import "@workspace/ui/lib/locale"',
+        'import "../src/lib/locale"; import "@tenson/ui/lib/locale"',
       ),
     ).toHaveLength(1);
     expect(
@@ -186,7 +186,7 @@ describe("Workspace source boundaries", () => {
     expect(
       checkSource(
         "apps/api/src/i18n/messages/en-US/index.ts",
-        'import shared from "@workspace/shared/i18n/messages/zh-CN"',
+        'import shared from "@tenson/shared/i18n/messages/zh-CN"',
       ),
     ).toHaveLength(1);
   });

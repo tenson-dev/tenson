@@ -2,10 +2,10 @@
 
 import { ArrowLeft01Icon, ArrowRight01Icon, Download04Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Button } from "@workspace/ui/components/button";
-import { Dialog, DialogContent, DialogTitle } from "@workspace/ui/components/dialog";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { type UiLabelProps, useUiLabels } from "@workspace/ui/lib/labels";
+import { Button } from "@tenson/ui/components/button";
+import { Dialog, DialogContent, DialogTitle } from "@tenson/ui/components/dialog";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { type UiLabelProps, useUiLabels } from "@tenson/ui/lib/labels";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { PreviewButton } from "./file-preview/controls";

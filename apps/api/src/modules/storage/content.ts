@@ -1,7 +1,7 @@
 import { buffer } from "node:stream/consumers";
 
-import type { schema } from "@workspace/db";
-import { validateUploadFileMeta } from "@workspace/shared";
+import type { schema } from "@tenson/db";
+import { validateUploadFileMeta } from "@tenson/shared";
 import { fileTypeFromBuffer } from "file-type";
 
 import type { ObjectStorageClient } from "./s3";

@@ -1,6 +1,6 @@
-import { schema } from "@workspace/db";
-import { attachmentExamples } from "@workspace/db/examples";
-import { PERMISSIONS, type DataScope, type PermissionCode } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import { attachmentExamples } from "@tenson/db/examples";
+import { PERMISSIONS, type DataScope, type PermissionCode } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect } from "vitest";

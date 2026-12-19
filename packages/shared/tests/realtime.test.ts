@@ -5,7 +5,7 @@ import {
   parseRealtimeEvent,
   REALTIME_EVENT_TYPES,
   SESSION_REVOKE_REASONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contracts", () => {

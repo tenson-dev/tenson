@@ -14,7 +14,7 @@ export const siteNameSetting = defineSetting({
     .trim()
     .min(1, validationMessage("validation.siteNameRequired"))
     .max(60, validationMessage("validation.siteNameMax")),
-  defaultValue: "TanStack Admin",
+  defaultValue: "Tenson",
   labelKey: "settings.fields.siteName.label",
   descriptionKey: "settings.fields.siteName.description",
   visibility: "public",

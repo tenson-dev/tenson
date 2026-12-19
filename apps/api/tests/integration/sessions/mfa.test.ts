@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { createFieldCryptoKeyRing, decryptField, schema } from "@workspace/db";
-import { ERROR_CODES, PERMISSIONS, REALTIME_EVENT_TYPES } from "@workspace/shared";
+import { createFieldCryptoKeyRing, decryptField, schema } from "@tenson/db";
+import { ERROR_CODES, PERMISSIONS, REALTIME_EVENT_TYPES } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

@@ -1,4 +1,4 @@
-import { DICT_TAG_VARIANT_VALUES } from "@workspace/shared";
+import { DICT_TAG_VARIANT_VALUES } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,

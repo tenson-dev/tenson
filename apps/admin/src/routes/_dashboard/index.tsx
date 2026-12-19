@@ -1,14 +1,14 @@
 import { ArrowRight01Icon, ArrowUpRight01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { PERMISSIONS } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar";
-import { Button, buttonVariants } from "@workspace/ui/components/button";
-import { Skeleton } from "@workspace/ui/components/skeleton";
-import { toast } from "@workspace/ui/components/toast";
-import { cn } from "@workspace/ui/lib/utils";
+import type { ApiComponents } from "@tenson/api-client";
+import { PERMISSIONS } from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Avatar, AvatarFallback } from "@tenson/ui/components/avatar";
+import { Button, buttonVariants } from "@tenson/ui/components/button";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { toast } from "@tenson/ui/components/toast";
+import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
 import { Can } from "../../components/can";

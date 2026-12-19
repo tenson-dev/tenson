@@ -7,12 +7,12 @@ import {
 } from "@tanstack/react-form";
 import type { QueryKey } from "@tanstack/react-query";
 import { lazyRouteComponent } from "@tanstack/react-router";
-import { formatFieldValidation } from "@workspace/shared";
+import { formatFieldValidation } from "@tenson/shared";
 import {
   AsyncCombobox as UiAsyncCombobox,
   type AsyncComboboxOption,
   type AsyncComboboxProps,
-} from "@workspace/ui/blocks/async-combobox";
+} from "@tenson/ui/blocks/async-combobox";
 import {
   CascadeSelect as UiCascadeSelect,
   CascadeSelectContent,
@@ -23,16 +23,16 @@ import {
   CascadeSelectTrigger,
   CascadeSelectValue,
   type CascadeSelectNode,
-} from "@workspace/ui/blocks/cascade-select";
+} from "@tenson/ui/blocks/cascade-select";
 import {
   DateTimePicker as UiDateTimePicker,
   type DateTimePickerProps,
-} from "@workspace/ui/blocks/datetime-picker";
-import { DeptTreeSelect, type DeptTreeSelectProps } from "@workspace/ui/blocks/dept-tree-select";
-import { JsonEditor as UiJsonEditor, type JsonEditorProps } from "@workspace/ui/blocks/json-editor";
-import type { PhoneInputProps } from "@workspace/ui/blocks/phone-input";
-import type { JSONContent, RichTextEditorProps } from "@workspace/ui/blocks/rich-text-editor";
-import { Checkbox } from "@workspace/ui/components/checkbox";
+} from "@tenson/ui/blocks/datetime-picker";
+import { DeptTreeSelect, type DeptTreeSelectProps } from "@tenson/ui/blocks/dept-tree-select";
+import { JsonEditor as UiJsonEditor, type JsonEditorProps } from "@tenson/ui/blocks/json-editor";
+import type { PhoneInputProps } from "@tenson/ui/blocks/phone-input";
+import type { JSONContent, RichTextEditorProps } from "@tenson/ui/blocks/rich-text-editor";
+import { Checkbox } from "@tenson/ui/components/checkbox";
 import {
   Combobox as UiCombobox,
   ComboboxContent,
@@ -40,43 +40,43 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@workspace/ui/components/combobox";
+} from "@tenson/ui/components/combobox";
 import {
   DatePicker as UiDatePicker,
   type DatePickerProps,
-} from "@workspace/ui/components/date-picker";
+} from "@tenson/ui/components/date-picker";
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
   FieldTitle,
-} from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
-import { NumberInput, type NumberInputProps } from "@workspace/ui/components/number-input";
+} from "@tenson/ui/components/field";
+import { Input } from "@tenson/ui/components/input";
+import { NumberInput, type NumberInputProps } from "@tenson/ui/components/number-input";
 import {
   PasswordInput,
   PasswordInputControl,
   type PasswordInputProps,
   PasswordInputToggle,
-} from "@workspace/ui/components/password-input";
-import { RadioGroup as UiRadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group";
+} from "@tenson/ui/components/password-input";
+import { RadioGroup as UiRadioGroup, RadioGroupItem } from "@tenson/ui/components/radio-group";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
+} from "@tenson/ui/components/segmented-control";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@workspace/ui/components/select";
-import { Skeleton } from "@workspace/ui/components/skeleton";
-import { Switch } from "@workspace/ui/components/switch";
-import { Textarea } from "@workspace/ui/components/textarea";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/components/select";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { Switch } from "@tenson/ui/components/switch";
+import { Textarea } from "@tenson/ui/components/textarea";
+import { cn } from "@tenson/ui/lib/utils";
 import diff from "microdiff";
 import { type ComponentProps, type ReactNode, Suspense, useEffect, useId, useRef } from "react";
 import { useLocale, useTimeZone, useTranslations } from "use-intl";
@@ -333,10 +333,7 @@ function Password({
 }
 
 // 登录表单也会注册 Phone，区号和号码规则延迟到用户准备填写手机号时加载。
-const PhoneInput = lazyRouteComponent(
-  () => import("@workspace/ui/blocks/phone-input"),
-  "PhoneInput",
-);
+const PhoneInput = lazyRouteComponent(() => import("@tenson/ui/blocks/phone-input"), "PhoneInput");
 
 export function preloadPhoneInput() {
   void PhoneInput.preload?.();
@@ -589,7 +586,7 @@ function CheckboxGroup<T extends string | number>({
 }
 
 const LazyRichTextEditor = lazyRouteComponent(
-  () => import("@workspace/ui/blocks/rich-text-editor"),
+  () => import("@tenson/ui/blocks/rich-text-editor"),
   "RichTextEditor",
 );
 

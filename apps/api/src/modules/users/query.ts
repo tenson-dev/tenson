@@ -7,8 +7,8 @@ import {
   schema,
   matchesKeyword,
   USER_DATA_SCOPE_COLS,
-} from "@workspace/db";
-import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+} from "@tenson/db";
+import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@tenson/shared";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";

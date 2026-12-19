@@ -2,15 +2,15 @@
 
 import { SearchIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import * as CommandPrimitive from "@ui-sdk/react/command";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { InputGroup, InputGroupAddon } from "@workspace/ui/components/input-group";
+} from "@tenson/ui/components/dialog";
+import { InputGroup, InputGroupAddon } from "@tenson/ui/components/input-group";
+import * as CommandPrimitive from "@ui-sdk/react/command";
 import { cn } from "cn";
 import * as React from "react";
 

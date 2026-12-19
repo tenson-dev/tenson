@@ -6,7 +6,7 @@ Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-00
 
 ## Problem Statement
 
-在认证 HTTP 入口与前端客户端统一收口至 Hono OpenAPI 和 `@workspace/api-client` 之后，Better Auth 已退化为仅在 `apps/api` 进程内调用的半透明黑盒引擎，继续保留它反而持续制造架构摩擦、胶水代码与隐性安全负担：
+在认证 HTTP 入口与前端客户端统一收口至 Hono OpenAPI 和 `@tenson/api-client` 之后，Better Auth 已退化为仅在 `apps/api` 进程内调用的半透明黑盒引擎，继续保留它反而持续制造架构摩擦、胶水代码与隐性安全负担：
 
 1. **多 Role RBAC 与 Better Auth 单角色模型正面冲突**：Better Auth 的 `admin()` 插件只识别单字符串列 `role`，为防止它错误拦截拥有自定义多 **Role** 权限的非 **Super Admin** 操作员，代码被迫把普通用户角色也赋予内置管理权限集，同时让 `banUser`、`setUserPassword`、`revokeUserSession`、`impersonateUser` 等所有内部治理方法层层透传 HTTP `headers`，只为让引擎重复解析 Cookie。
 2. **事务边界割裂，被迫依赖内部私有 API 与手动补偿**：自助改密需要依赖 Better Auth 未公开稳定的内部事务上下文补丁与前置 Hook 禁用刷新，才能与 `FOR UPDATE` 行锁及删除其他 **Session** 跑在同一事务中；创建 **User** 无法把加密手机号与 **Role** 绑定纳入同一数据库事务，只能在失败时手动执行补偿删除；批量导入早已绕开引擎直接写表，形成双套创建路径。
@@ -166,5 +166,5 @@ Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-00
 
 ## Further Notes
 
-- 本次重构彻底消除了 ADR-0003 遗留的 Better Auth 黑盒摩擦，使 `apps/api/src/modules/sessions` 成为完全透明、单事务、零外部认证框架依赖的认证与会话治理模块，同时保留与既有 OpenAPI 认证端点和前端 `@workspace/api-client` 的平滑衔接。
+- 本次重构彻底消除了 ADR-0003 遗留的 Better Auth 黑盒摩擦，使 `apps/api/src/modules/sessions` 成为完全透明、单事务、零外部认证框架依赖的认证与会话治理模块，同时保留与既有 OpenAPI 认证端点和前端 `@tenson/api-client` 的平滑衔接。
 - 实施拆单时建议按垂直切片推进：先升级 Node 24 基线与完成 `packages/db` `0017` Schema/迁移；随后落地原生密码/令牌与 PostgreSQL **Session** 引擎并切换 `ApiTestHarness` 与核心认证/治理链路；接着补齐管理员重置密码撤销、定时清理任务、缓存监控与环境收口；最后清理 `better-auth` 依赖、更新文档站与架构守卫并跑通全仓门禁及 E2E。

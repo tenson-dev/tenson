@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { FILE_BIZ_TYPES, FILE_STATUSES, PERMISSIONS } from "@workspace/shared";
+import { FILE_BIZ_TYPES, FILE_STATUSES, PERMISSIONS } from "@tenson/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { createTranslator } from "use-intl/core";

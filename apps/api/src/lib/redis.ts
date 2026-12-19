@@ -1,4 +1,4 @@
-import { type HealthCheckResult, measureHealthCheck } from "@workspace/shared";
+import { type HealthCheckResult, measureHealthCheck } from "@tenson/shared";
 import { Redis, type RedisOptions } from "ioredis";
 
 import { logger } from "./observability";

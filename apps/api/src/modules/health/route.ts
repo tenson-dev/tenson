@@ -1,6 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
-import { checkDatabaseHealth, type DbPool } from "@workspace/db";
-import { ERROR_CODES, measureHealthCheck } from "@workspace/shared";
+import { checkDatabaseHealth, type DbPool } from "@tenson/db";
+import { ERROR_CODES, measureHealthCheck } from "@tenson/shared";
 import type { MiddlewareHandler } from "hono";
 import { RateLimiterMemory, type RateLimiterRes } from "rate-limiter-flexible";
 

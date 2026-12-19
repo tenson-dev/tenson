@@ -1,4 +1,4 @@
-import type { createApiClient } from "@workspace/api-client";
+import type { createApiClient } from "@tenson/api-client";
 
 const SESSION_CHANNEL = "admin.session";
 let sessionRevision = 0;

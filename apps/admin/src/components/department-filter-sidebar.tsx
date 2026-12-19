@@ -1,7 +1,7 @@
-import type { ApiComponents } from "@workspace/api-client";
-import { buildTree } from "@workspace/shared";
-import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
-import { useUiLocale } from "@workspace/ui/lib/locale";
+import type { ApiComponents } from "@tenson/api-client";
+import { buildTree } from "@tenson/shared";
+import { type DeptTreeNode, DeptTreeSelect } from "@tenson/ui/blocks/dept-tree-select";
+import { useUiLocale } from "@tenson/ui/lib/locale";
 import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 

@@ -1,8 +1,8 @@
-import { cleanup, render, fireEvent } from "@testing-library/react";
 // @vitest-environment happy-dom
-import type { Locale } from "@workspace/shared/i18n";
-import { createNewPasswordSchema } from "@workspace/shared/schemas";
-import { Button } from "@workspace/ui/components/button";
+import type { Locale } from "@tenson/shared/i18n";
+import { createNewPasswordSchema } from "@tenson/shared/schemas";
+import { Button } from "@tenson/ui/components/button";
+import { cleanup, render, fireEvent } from "@testing-library/react";
 import { act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

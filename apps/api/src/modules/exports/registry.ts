@@ -3,8 +3,8 @@ import type {
   ExportBizType,
   ExportColumnMapping,
   PermissionCode,
-} from "@workspace/shared";
-import type { RegionalPreferences } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";

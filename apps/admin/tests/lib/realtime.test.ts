@@ -1,5 +1,5 @@
 import type { FetchEventSourceInit } from "@microsoft/fetch-event-source";
-import { REALTIME_EVENT_TYPES, SESSION_REVOKE_REASONS } from "@workspace/shared";
+import { REALTIME_EVENT_TYPES, SESSION_REVOKE_REASONS } from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 import { createRealtimeSubscription } from "@/lib/realtime";

@@ -12,8 +12,8 @@ status: new
 | 機能                             | 実装                                                            |
 | -------------------------------- | --------------------------------------------------------------- |
 | フォームとフォーカス移動時の検証 | `@tanstack/react-form`、Zod v4、`src/components/admin-form.tsx` |
-| 通知                             | `@workspace/ui/components/toast`、`@ui-sdk/react/toast`         |
-| グラフ                           | `@workspace/ui/blocks/chart`、ECharts、`CanvasRenderer`         |
+| 通知                             | `@tenson/ui/components/toast`、`@ui-sdk/react/toast`            |
+| グラフ                           | `@tenson/ui/blocks/chart`、ECharts、`CanvasRenderer`            |
 | 日付と翻訳                       | `date-fns`、`@date-fns/tz`、`use-intl`                          |
 | SSE と CAPTCHA                   | `@microsoft/fetch-event-source`、`@marsidev/react-turnstile`    |
 | ナビゲーション                   | `@ui-sdk/react/shortcuts`、TanStack Router `activeProps`        |
@@ -28,7 +28,7 @@ status: new
 
 ### TanStack Table v9 の DataTable
 
-`@workspace/ui/blocks/data-table` は `@tanstack/react-table` v9 と `@tanstack/react-virtual` を使います。`viewState` が表示列、順序、幅、密度を管理し、`defaultViewState` が初期値とリセット値を定めます。`onViewStateChange` で即時更新し、`onViewStateCommit` で保存します。並べ替え、選択、展開、ページ送りは独立しています。
+`@tenson/ui/blocks/data-table` は `@tanstack/react-table` v9 と `@tanstack/react-virtual` を使います。`viewState` が表示列、順序、幅、密度を管理し、`defaultViewState` が初期値とリセット値を定めます。`onViewStateChange` で即時更新し、`onViewStateCommit` で保存します。並べ替え、選択、展開、ページ送りは独立しています。
 
 `showViewOptions` で密度、表示列、幅、順序を調整できます。データ列は最低 1 列を残し、操作列の位置は維持します。`enableColumnResizing` ではドラッグ中に幅を反映し、離すと保存し、ダブルクリックで初期化します。幅が広い場合は固定列を残して横スクロールできます。リセットは固定も含めて初期化します。ラベルは `blocks/data-table/labels.ts` にあります。
 
@@ -54,4 +54,4 @@ SSR と初期描画は既定値を使います。マウント時に保存値を�
 
 ## 操作とアクセシビリティ
 
-入力、表、ダイアログ、進捗には `@workspace/ui` を使います。Checkbox の ID を `htmlFor` に対応させ、Link は `buttonVariants` で装飾し、操作要素を入れ子にしません。閉じたフォームはアンマウントします。`useApiAction` と `INVALIDATE_SCOPES` では 200、202 の成功後の再取得エラーを分けて処理します。
+入力、表、ダイアログ、進捗には `@tenson/ui` を使います。Checkbox の ID を `htmlFor` に対応させ、Link は `buttonVariants` で装飾し、操作要素を入れ子にしません。閉じたフォームはアンマウントします。`useApiAction` と `INVALIDATE_SCOPES` では 200、202 の成功後の再取得エラーを分けて処理します。

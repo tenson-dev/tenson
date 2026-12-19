@@ -1,4 +1,4 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 

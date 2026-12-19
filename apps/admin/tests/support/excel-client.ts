@@ -1,4 +1,4 @@
-import { createApiClient } from "@workspace/api-client";
+import { createApiClient } from "@tenson/api-client";
 
 import { getBrowserApiHeaders } from "@/i18n/browser-regional-preferences";
 

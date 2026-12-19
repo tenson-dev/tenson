@@ -1,13 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { PERMISSIONS } from "@workspace/shared";
+import type { ApiComponents } from "@tenson/api-client";
+import { PERMISSIONS } from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-} from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Checkbox } from "@workspace/ui/components/checkbox";
+} from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useTranslations } from "use-intl";
 
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";

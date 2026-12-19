@@ -9,9 +9,9 @@ status: updated
 
 `/system/notices` でお知らせを管理します。`sys_notices.content` は ProseMirror JSON を `jsonb` で保存します。空の文書は `{"type":"doc","content":[{"type":"paragraph"}]}` です。既読情報は `sys_notice_reads` の複合主キー `(notice_id, publication_number, user_id)` で管理します。
 
-- `@workspace/shared` の `validateAndSanitizeRichTextDoc` は文書、段落、見出し、リスト、タスク、引用、コード、罫線、改行、表、テキストを検証します。装飾は `bold`、`italic`、`underline`、`strike`、`code`、`link` が対象です。未知の型、深さ・ノード数・文字数の超過、HTTP、HTTPS、mailto 以外のリンクは `400 VALIDATION_ERROR` になります。
+- `@tenson/shared` の `validateAndSanitizeRichTextDoc` は文書、段落、見出し、リスト、タスク、引用、コード、罫線、改行、表、テキストを検証します。装飾は `bold`、`italic`、`underline`、`strike`、`code`、`link` が対象です。未知の型、深さ・ノード数・文字数の超過、HTTP、HTTPS、mailto 以外のリンクは `400 VALIDATION_ERROR` になります。
 - 未知の属性を除去し、`textAlign`、`checked`、`colwidth` を検証します。`colspan` と `rowspan` は 1～20 に制限し、リンクに `rel="noopener noreferrer"` を設定します。
-- `@workspace/ui/blocks/rich-text-editor` は Tiptap 3.35.1 の `RichTextEditor` と `RichTextViewer` を提供します。SSR 用に `immediatelyRender: false`、閲覧用には `editable: false` を設定します。画像・動画は `image` または `video` の指定が必要です。埋め込み動画は MP4、WebM、Ogg に対応します。
+- `@tenson/ui/blocks/rich-text-editor` は Tiptap 3.35.1 の `RichTextEditor` と `RichTextViewer` を提供します。SSR 用に `immediatelyRender: false`、閲覧用には `editable: false` を設定します。画像・動画は `image` または `video` の指定が必要です。埋め込み動画は MP4、WebM、Ogg に対応します。
 
 ## 公開と取り下げ
 

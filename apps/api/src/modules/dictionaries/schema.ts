@@ -7,7 +7,7 @@ import {
   DICT_TAG_VARIANT_VALUES,
   DICT_ITEM_SORT_ORDER_MAX,
   optionalRemarkInputSchema,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 

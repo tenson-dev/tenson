@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
-import { type Database, toContainsLikePattern, withDataScope } from "@workspace/db";
-import type { AuthzSnapshot } from "@workspace/shared";
+import { type Database, toContainsLikePattern, withDataScope } from "@tenson/db";
+import type { AuthzSnapshot } from "@tenson/shared";
 import { and, asc, desc, eq, gt, ilike, inArray, lt, or, type SQL } from "drizzle-orm";
 
 import { buildTimestampedExcelFileName } from "../../../src/modules/excel";

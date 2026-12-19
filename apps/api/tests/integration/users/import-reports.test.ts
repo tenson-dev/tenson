@@ -1,12 +1,12 @@
-import { migrateDatabase, schema } from "@workspace/db";
-import { migrateTestDatabaseThrough } from "@workspace/db/testing";
+import { migrateDatabase, schema } from "@tenson/db";
+import { migrateTestDatabaseThrough } from "@tenson/db/testing";
 import {
   DATA_SCOPES,
   type ImportValidationFailure,
   PERMISSIONS,
   XLSX_MIME_TYPE,
-} from "@workspace/shared";
-import { exportRetentionDaysSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import { exportRetentionDaysSetting } from "@tenson/shared/settings";
 import { eq } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { expect, it } from "vitest";

@@ -33,14 +33,14 @@ pnpm gen:module -- \
 
 ## 两种字段输入模式
 
-1. **交互/参数定义字段**：直接声明业务字段名、类型与三语显示名，脚手架一并生成 `@workspace/db` Drizzle Schema 基础表定义与索引。
+1. **交互/参数定义字段**：直接声明业务字段名、类型与三语显示名，脚手架一并生成 `@tenson/db` Drizzle Schema 基础表定义与索引。
 2. **复用已有 Drizzle 表定义**：指定 `packages/db/src/schema/` 中已有的表文件，解析器自动推导 DTO Schema、表格展示列与弹窗表单字段，无需重复手工录入。
 
 ## 自动生成的垂直切片产物
 
 生成器严格遵守 `AGENTS.md`、`GLOSSARY.md` 与 [架构决策](/docs/architecture#架构决策记录)：
 
-- **共享权限目录（`@workspace/shared`）**：幂等写入标准 `list` / `create` / `update` / `delete` **Permission** 常量、权限树节点与三语权限、审计模块词条。
+- **共享权限目录（`@tenson/shared`）**：幂等写入标准 `list` / `create` / `update` / `delete` **Permission** 常量、权限树节点与三语权限、审计模块词条。
 - **后端垂直切片（`apps/api/src/modules/<module>/`）**：
   - `schema.ts`：基于 `@hono/zod-openapi` 定义查询、创建、更新与分页响应 DTO，复用静态 `validationMessage` 校验键。
   - `service.ts`：模糊搜索统一使用 `toContainsLikePattern`；所有写操作调用 `recordAuditDiff` 写入 **Audit Log**；启用 **Data Scope** 时自动接入 fail-closed 的 `buildDataScopeFilter` 行级隔离。异常使用结构化 `DomainError`。
@@ -49,7 +49,7 @@ pnpm gen:module -- \
   - 生成和注册三语页面、表单、菜单和快捷搜索词条，组件通过 `useTranslations` 读取。时间展示与录入使用当前 **Time Zone**。
   - 路由 `beforeLoad` 自动挂载 `requirePermission(...)`，筛选参数走 `defineTableSearch`。
   - 列表页面统一使用 `<AdminPage>` + `<ServerDataTable>` + `<Can>` + `createActionsColumn` + `<ConfirmActionDialog>`。
-  - 新增和编辑弹窗使用 `useAdminForm`、`form.Dialog`、Zod 与 `@workspace/ui` 绑定字段。写操作通过 `useDialogFormAction` 调用 API，保存成功后关闭弹窗。生成代码零原生 `<input>` / `<select>` / `<table>`。
+  - 新增和编辑弹窗使用 `useAdminForm`、`form.Dialog`、Zod 与 `@tenson/ui` 绑定字段。写操作通过 `useDialogFormAction` 调用 API，保存成功后关闭弹窗。生成代码零原生 `<input>` / `<select>` / `<table>`。
 
 ## 生成后标准校验流程
 
@@ -65,4 +65,4 @@ pnpm openapi:sync
 pnpm check
 ```
 
-只验证生成规则时运行 `pnpm --filter @workspace/plop test`。`pnpm test:scaffold-e2e` 会在当前工作树生成订单和文件两个模块，重新生成路由并同步 OpenAPI，随后检查重复生成、Data Scope、三语词条、Lint 和类型，再运行 Shared、Admin 和仓库架构测试。请单独运行，避免其他任务读到临时变更。测试结束后会恢复工作树。
+只验证生成规则时运行 `pnpm --filter @tenson/plop test`。`pnpm test:scaffold-e2e` 会在当前工作树生成订单和文件两个模块，重新生成路由并同步 OpenAPI，随后检查重复生成、Data Scope、三语词条、Lint 和类型，再运行 Shared、Admin 和仓库架构测试。请单独运行，避免其他任务读到临时变更。测试结束后会恢复工作树。

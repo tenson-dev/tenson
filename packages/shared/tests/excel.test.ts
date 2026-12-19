@@ -2,7 +2,7 @@ import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
   validateXlsxFileMeta,
   XLSX_MIME_TYPE,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 describe("shared Excel I/O metadata validation", () => {

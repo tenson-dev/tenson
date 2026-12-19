@@ -5,7 +5,7 @@ import {
   RichTextEditor,
   RichTextViewer,
   SafeImage,
-} from "@workspace/ui/blocks/rich-text-editor";
+} from "@tenson/ui/blocks/rich-text-editor";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -17,7 +17,7 @@ const SAMPLE_DOC: RichTextDoc = {
   ],
 };
 
-describe("Shared @workspace/ui Tiptap 3 JSON RichTextEditor & RichTextViewer SSR safety", () => {
+describe("Shared @tenson/ui Tiptap 3 JSON RichTextEditor & RichTextViewer SSR safety", () => {
   it("renders RichTextEditor cleanly under SSR without crashing (immediatelyRender: false)", () => {
     const html = renderToStaticMarkup(
       <RichTextEditor onChange={() => {}} placeholder="请输入公告正文..." value={SAMPLE_DOC} />,

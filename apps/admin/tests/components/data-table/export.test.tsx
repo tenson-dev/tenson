@@ -1,8 +1,8 @@
-import { render as renderView, cleanup, screen } from "@testing-library/react";
 // @vitest-environment happy-dom
-import { USER_EXPORT_COLUMNS } from "@workspace/shared";
-import { DataTable } from "@workspace/ui/blocks/data-table";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
+import { USER_EXPORT_COLUMNS } from "@tenson/shared";
+import { DataTable } from "@tenson/ui/blocks/data-table";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
+import { render as renderView, cleanup, screen } from "@testing-library/react";
 import { act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

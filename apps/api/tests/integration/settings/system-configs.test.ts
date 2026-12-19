@@ -1,6 +1,6 @@
-import { schema } from "@workspace/db";
-import { ERROR_CODES, errorResponseSchema, REDACTED_VALUE } from "@workspace/shared";
-import { exportRetentionDaysSetting, logRetentionDaysSettings } from "@workspace/shared/settings";
+import { schema } from "@tenson/db";
+import { ERROR_CODES, errorResponseSchema, REDACTED_VALUE } from "@tenson/shared";
+import { exportRetentionDaysSetting, logRetentionDaysSettings } from "@tenson/shared/settings";
 import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -35,7 +35,7 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
     const createManaged = await admin.json("/api/configs", "POST", {
       configKey: "sys.name",
       name: "站点名称",
-      configValue: "TanStack Admin",
+      configValue: "Tenson",
       isBuiltin: false,
     });
     expect(createManaged.status).toBe(201);
@@ -67,21 +67,21 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
     expect(await harness.redis.get(configCacheKey("sys.name"))).toBeTruthy();
 
     const updateBuiltinRes = await admin.json(`/api/configs/${sysNameConfig.id}`, "PATCH", {
-      configValue: "TanStack Admin Pro",
+      configValue: "Tenson Pro",
     });
     expect(updateBuiltinRes.status).toBe(200);
     const updatedBuiltin = (await updateBuiltinRes.json()) as {
       configValue: string;
       updatedByName: string | null;
     };
-    expect(updatedBuiltin.configValue).toBe("TanStack Admin Pro");
+    expect(updatedBuiltin.configValue).toBe("Tenson Pro");
     expect(updatedBuiltin.updatedByName).toBeTruthy();
     expect(await harness.redis.get(configCacheKey("sys.name"))).toBeNull();
 
     const afterUpdateLookup = await admin.request("/api/configs/by-key/sys.name");
     expect(afterUpdateLookup.status).toBe(200);
     expect(((await afterUpdateLookup.json()) as { configValue: string }).configValue).toBe(
-      "TanStack Admin Pro",
+      "Tenson Pro",
     );
 
     // 4. Create custom System Config, reject duplicate configKey (409), rename with dual cache invalidation, and delete

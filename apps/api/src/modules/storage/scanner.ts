@@ -1,7 +1,7 @@
 import type { Readable } from "node:stream";
 
-import { type Database, schema } from "@workspace/db";
-import { FILE_STATUSES } from "@workspace/shared";
+import { type Database, schema } from "@tenson/db";
+import { FILE_STATUSES } from "@tenson/shared";
 import { Worker } from "bullmq";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";

@@ -1,11 +1,6 @@
-import { schema } from "@workspace/db";
-import {
-  DATA_SCOPES,
-  DICT_CODES,
-  type ImportValidationFailure,
-  PERMISSIONS,
-} from "@workspace/shared";
-import { passwordMinLengthSetting } from "@workspace/shared/settings";
+import { schema } from "@tenson/db";
+import { DATA_SCOPES, DICT_CODES, type ImportValidationFailure, PERMISSIONS } from "@tenson/shared";
+import { passwordMinLengthSetting } from "@tenson/shared/settings";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

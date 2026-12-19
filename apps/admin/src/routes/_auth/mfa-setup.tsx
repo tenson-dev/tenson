@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
 import { MfaSecurityPanel } from "../../components/account/mfa-security-panel";

@@ -1,8 +1,8 @@
 import { useRouter } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { createConfigKeySchema, configInputFields, remarkFieldSchema } from "@workspace/shared";
-import { systemSettings } from "@workspace/shared/settings";
-import { Checkbox } from "@workspace/ui/components/checkbox";
+import type { ApiComponents } from "@tenson/api-client";
+import { createConfigKeySchema, configInputFields, remarkFieldSchema } from "@tenson/shared";
+import { systemSettings } from "@tenson/shared/settings";
+import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 

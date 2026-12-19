@@ -1,5 +1,5 @@
-import { type DbSelectable, filterDeptIdsInDataScope, isSubtreeInDataScope } from "@workspace/db";
-import { type AuthzSnapshot, DATA_SCOPES, type DataScope } from "@workspace/shared";
+import { type DbSelectable, filterDeptIdsInDataScope, isSubtreeInDataScope } from "@tenson/db";
+import { type AuthzSnapshot, DATA_SCOPES, type DataScope } from "@tenson/shared";
 
 import { DomainError } from "../../lib/errors";
 

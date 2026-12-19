@@ -6,7 +6,7 @@ import {
   DataTableContent,
   DataTableSelectionBar,
   type DataTableViewState,
-} from "@workspace/ui/blocks/data-table";
+} from "@tenson/ui/blocks/data-table";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 

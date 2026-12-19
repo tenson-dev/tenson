@@ -1,5 +1,5 @@
-import { type Database, schema } from "@workspace/db";
-import type { StoredRegionalPreferences } from "@workspace/shared/i18n";
+import { type Database, schema } from "@tenson/db";
+import type { StoredRegionalPreferences } from "@tenson/shared/i18n";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

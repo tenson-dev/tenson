@@ -1,17 +1,17 @@
 import { LaptopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
+import type { ApiComponents } from "@tenson/api-client";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@workspace/ui/components/card";
-import { Skeleton } from "@workspace/ui/components/skeleton";
+} from "@tenson/ui/components/card";
+import { Skeleton } from "@tenson/ui/components/skeleton";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";

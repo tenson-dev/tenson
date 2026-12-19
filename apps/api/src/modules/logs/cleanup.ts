@@ -2,18 +2,18 @@ import { createHash } from "node:crypto";
 import { Readable, Transform } from "node:stream";
 import { createGzip } from "node:zlib";
 
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema } from "@tenson/db";
 import {
   JOB_LOG_STATUSES,
   LOG_CLEANUP_BATCH_SIZE,
   LOG_CLEANUP_MAX_DELETE_PER_TABLE,
-} from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import {
   logColdArchiveEnabledSetting,
   logColdArchivePrefixSetting,
   logRetentionDaysSettings,
-} from "@workspace/shared/settings";
+} from "@tenson/shared/settings";
 import { and, asc, inArray, lte } from "drizzle-orm";
 import { z } from "zod";
 

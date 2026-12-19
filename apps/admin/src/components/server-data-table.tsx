@@ -13,8 +13,8 @@ import {
   functionalUpdate,
   type OnChangeFn,
   type RowSelectionState,
-} from "@workspace/ui/blocks/data-table";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/blocks/data-table";
+import { cn } from "@tenson/ui/lib/utils";
 import { type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
 
 import type { TableSearchTableState } from "../lib/table-search";

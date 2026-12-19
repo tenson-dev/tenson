@@ -2,12 +2,12 @@
 
 import { ArrowDown01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Button } from "@tenson/ui/components/button";
+import { Combobox, ComboboxContent } from "@tenson/ui/components/combobox";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import type { ChangeDetails } from "@ui-sdk/core";
 import * as ComboboxPrimitive from "@ui-sdk/react/combobox";
 import { mergeProps, renderElement, type RenderProp } from "@ui-sdk/react/primitive";
-import { Button } from "@workspace/ui/components/button";
-import { Combobox, ComboboxContent } from "@workspace/ui/components/combobox";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { cn } from "cn";
 import * as React from "react";
 

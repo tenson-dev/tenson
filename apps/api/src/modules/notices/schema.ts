@@ -1,12 +1,12 @@
 import { z } from "@hono/zod-openapi";
-import { validationMessage } from "@workspace/shared";
+import { validationMessage } from "@tenson/shared";
 import {
   EMPTY_RICH_TEXT_DOC,
   NOTICE_STATUS_VALUES,
   NOTICE_TYPE_VALUES,
   type RichTextDoc,
   type RichTextNode,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 

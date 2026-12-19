@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import type * as ReactRouter from "@tanstack/react-router";
+import { toast } from "@tenson/ui/components/toast";
 import { cleanup, render as renderView } from "@testing-library/react";
-import { toast } from "@workspace/ui/components/toast";
 import { act, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +14,7 @@ import { createRealtimeSubscription } from "@/lib/realtime";
 
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 
-vi.mock("@workspace/ui/components/toast", () => ({
+vi.mock("@tenson/ui/components/toast", () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
 }));
 vi.mock("@/lib/realtime", () => ({

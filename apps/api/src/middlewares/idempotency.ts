@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { ERROR_CODES, redactSensitiveData, redactSensitiveText } from "@workspace/shared";
-import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+import { ERROR_CODES, redactSensitiveData, redactSensitiveText } from "@tenson/shared";
+import { SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { ContentfulStatusCode } from "hono/utils/http-status";

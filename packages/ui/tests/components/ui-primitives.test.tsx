@@ -3,31 +3,31 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@workspace/ui/components/dropdown-menu";
-import { FieldLabel, FieldTitle } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
-import { NumberInput } from "@workspace/ui/components/number-input";
-import { PasswordInput } from "@workspace/ui/components/password-input";
-import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
+} from "@tenson/ui/components/dropdown-menu";
+import { FieldLabel, FieldTitle } from "@tenson/ui/components/field";
+import { Input } from "@tenson/ui/components/input";
+import { NumberInput } from "@tenson/ui/components/number-input";
+import { PasswordInput } from "@tenson/ui/components/password-input";
+import { Popover, PopoverContent, PopoverTrigger } from "@tenson/ui/components/popover";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@workspace/ui/components/select";
-import { Textarea } from "@workspace/ui/components/textarea";
-import { Toaster } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/select";
+import { Textarea } from "@tenson/ui/components/textarea";
+import { Toaster } from "@tenson/ui/components/toast";
 import {
   createTooltipController,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@workspace/ui/components/tooltip";
+} from "@tenson/ui/components/tooltip";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-describe("@workspace/ui primitive defaults and accessibility contracts", () => {
+describe("@tenson/ui primitive defaults and accessibility contracts", () => {
   it("keeps shared tooltip triggers independently named before the first open", () => {
     const controller = createTooltipController<string>();
     const html = renderToStaticMarkup(
@@ -191,7 +191,7 @@ describe("@workspace/ui primitive defaults and accessibility contracts", () => {
     expect(numberControl).toContain('aria-describedby="sort-hint"');
   });
 
-  it("renders @workspace/ui Toaster safely during SSR", () => {
+  it("renders @tenson/ui Toaster safely during SSR", () => {
     const html = renderToStaticMarkup(<Toaster />);
     expect(typeof html).toBe("string");
   });

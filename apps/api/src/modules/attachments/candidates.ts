@@ -4,7 +4,7 @@ import {
   schema,
   matchesKeyword,
   withDataScope,
-} from "@workspace/db";
+} from "@tenson/db";
 import {
   ALLOWED_UPLOAD_MIME_EXTENSIONS,
   type AttachmentFieldRule,
@@ -12,7 +12,7 @@ import {
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
   FILE_STATUSES,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { and, desc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

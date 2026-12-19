@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { createEncryptedSearchableField, type FieldCryptoKeyRing, schema } from "@workspace/db";
+import { createEncryptedSearchableField, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import {
   initialPasswordInputSchema,
   isValidPhoneNumber,
@@ -10,7 +10,7 @@ import {
   optionalPhoneInputSchema,
   USER_STATUS_VALUES,
   validationMessage,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { getTableName } from "drizzle-orm";
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 

@@ -85,40 +85,40 @@ it("tolerates actual fork default branches, web-editor patch, and single-segment
 it("distinguishes external fork PRs from same-repo PRs even when the repository itself is a fork", () => {
   expect(
     isExternalForkEvent(
-      { pull_request: { head: { repo: { fork: true, full_name: "contributor/tanstack-admin" } } } },
-      "huanancaoo/tanstack-admin",
+      { pull_request: { head: { repo: { fork: true, full_name: "contributor/tenson" } } } },
+      "huanancaoo/tenson",
     ),
   ).toBe(true);
   expect(
     isExternalForkEvent(
       {
         pull_request: {
-          head: { repo: { fork: true, full_name: "contributor/tanstack-admin" } },
-          base: { repo: { fork: true, full_name: "contributor/tanstack-admin" } },
+          head: { repo: { fork: true, full_name: "contributor/tenson" } },
+          base: { repo: { fork: true, full_name: "contributor/tenson" } },
         },
       },
-      "contributor/tanstack-admin",
+      "contributor/tenson",
     ),
   ).toBe(false);
   expect(
     isExternalForkEvent(
-      { pull_request: { head: { repo: { fork: true, full_name: "contributor/tanstack-admin" } } } },
-      "contributor/tanstack-admin",
+      { pull_request: { head: { repo: { fork: true, full_name: "contributor/tenson" } } } },
+      "contributor/tenson",
     ),
   ).toBe(false);
   expect(
     isExternalForkEvent(
-      { pull_request: { head: { repo: { fork: false, full_name: "other-org/tanstack-admin" } } } },
-      "huanancaoo/tanstack-admin",
+      { pull_request: { head: { repo: { fork: false, full_name: "other-org/tenson" } } } },
+      "huanancaoo/tenson",
     ),
   ).toBe(true);
   expect(
     isExternalForkEvent(
-      { pull_request: { head: { repo: { fork: false, full_name: "huanancaoo/tanstack-admin" } } } },
-      "huanancaoo/tanstack-admin",
+      { pull_request: { head: { repo: { fork: false, full_name: "huanancaoo/tenson" } } } },
+      "huanancaoo/tenson",
     ),
   ).toBe(false);
-  expect(isExternalForkEvent(undefined, "huanancaoo/tanstack-admin")).toBe(false);
+  expect(isExternalForkEvent(undefined, "huanancaoo/tenson")).toBe(false);
 });
 
 it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_EVENT_PATH while rejecting same-repo exceptions", () => {
@@ -133,11 +133,11 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
           head: {
             repo: {
               fork: true,
-              full_name: "contributor/tanstack-admin",
+              full_name: "contributor/tenson",
               default_branch: "stable/current",
             },
           },
-          base: { repo: { fork: false, full_name: "huanancaoo/tanstack-admin" } },
+          base: { repo: { fork: false, full_name: "huanancaoo/tenson" } },
         },
       }),
     );
@@ -146,7 +146,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
       currentBranchError({
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: externalEventPath,
-        GITHUB_REPOSITORY: "huanancaoo/tanstack-admin",
+        GITHUB_REPOSITORY: "huanancaoo/tenson",
         GITHUB_HEAD_REF: "patch-1",
       }),
     ).toBeUndefined();
@@ -155,7 +155,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
       currentBranchError({
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: externalEventPath,
-        GITHUB_REPOSITORY: "huanancaoo/tanstack-admin",
+        GITHUB_REPOSITORY: "huanancaoo/tenson",
         GITHUB_HEAD_REF: "stable/current",
       }),
     ).toBeUndefined();
@@ -164,7 +164,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
       currentBranchError({
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: externalEventPath,
-        GITHUB_REPOSITORY: "huanancaoo/tanstack-admin",
+        GITHUB_REPOSITORY: "huanancaoo/tenson",
         GITHUB_HEAD_REF: "main",
       }),
     ).toBeUndefined();
@@ -175,8 +175,8 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
       JSON.stringify({
         pull_request: {
           user: { login: "dependabot[bot]" },
-          head: { repo: { fork: false, full_name: "huanancaoo/tanstack-admin" } },
-          base: { repo: { fork: false, full_name: "huanancaoo/tanstack-admin" } },
+          head: { repo: { fork: false, full_name: "huanancaoo/tenson" } },
+          base: { repo: { fork: false, full_name: "huanancaoo/tenson" } },
         },
       }),
     );
@@ -186,7 +186,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: dependabotEventPath,
         GITHUB_ACTOR: "dependabot[bot]",
-        GITHUB_REPOSITORY: "huanancaoo/tanstack-admin",
+        GITHUB_REPOSITORY: "huanancaoo/tenson",
         GITHUB_HEAD_REF: "dependabot/npm_and_yarn/pnpm-11.25.0",
       }),
     ).toBeUndefined();
@@ -200,11 +200,11 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
           head: {
             repo: {
               fork: true,
-              full_name: "contributor/tanstack-admin",
+              full_name: "contributor/tenson",
               default_branch: "stable/current",
             },
           },
-          base: { repo: { fork: true, full_name: "contributor/tanstack-admin" } },
+          base: { repo: { fork: true, full_name: "contributor/tenson" } },
         },
       }),
     );
@@ -213,7 +213,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
       currentBranchError({
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: sameForkRepoEventPath,
-        GITHUB_REPOSITORY: "contributor/tanstack-admin",
+        GITHUB_REPOSITORY: "contributor/tenson",
         GITHUB_HEAD_REF: "patch-1",
       }),
     ).toContain("<type>/<short-description>");
@@ -222,7 +222,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
       currentBranchError({
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: sameForkRepoEventPath,
-        GITHUB_REPOSITORY: "contributor/tanstack-admin",
+        GITHUB_REPOSITORY: "contributor/tenson",
         GITHUB_HEAD_REF: "dependabot/npm_and_yarn/pnpm",
       }),
     ).toContain("<type>/<short-description>");

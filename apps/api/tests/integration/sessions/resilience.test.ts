@@ -1,11 +1,11 @@
 import { argon2Sync } from "node:crypto";
 
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import {
   passwordExpiryDaysSetting,
   passwordHistorySetting,
   passwordRequireSymbolSetting,
-} from "@workspace/shared/settings";
+} from "@tenson/shared/settings";
 import { solveChallenge, type Challenge } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/sha";
 import { eq } from "drizzle-orm";

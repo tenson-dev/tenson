@@ -4,8 +4,8 @@ import {
   IMPORT_JOB_STATUS_VALUES,
   IMPORT_JOB_STATUSES,
   type ImportRowError,
-} from "@workspace/shared";
-import type { RegionalPreferences } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
 import { sql } from "drizzle-orm";
 import {
   bigint,

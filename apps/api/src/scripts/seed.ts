@@ -1,4 +1,4 @@
-import { createDb, createDbPool } from "@workspace/db";
+import { createDb, createDbPool } from "@tenson/db";
 
 import { loadAndParseSeedEnv } from "../env";
 import { seedSystem } from "../lib/seed";

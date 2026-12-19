@@ -1,4 +1,4 @@
-import { systemSettings } from "@workspace/shared/settings";
+import { systemSettings } from "@tenson/shared/settings";
 import { sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

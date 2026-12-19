@@ -1,7 +1,7 @@
 export const messages = {
   "zh-CN": {
     title: "企业级 RBAC 后台管理平台",
-    description: "TanStack Admin 的开发与部署文档，涵盖组织树、角色权限、五种数据范围和会话管理。",
+    description: "Tenson 的开发与部署文档，涵盖组织树、角色权限、五种数据范围和会话管理。",
     home: "首页",
     docs: "文档",
     architecture: "系统架构",
@@ -84,7 +84,7 @@ export const messages = {
   "en-US": {
     title: "Enterprise RBAC platform",
     description:
-      "Build and deploy TanStack Admin with hierarchical Departments, role-based Permissions, five Data Scopes and Session management.",
+      "Build and deploy Tenson with hierarchical Departments, role-based Permissions, five Data Scopes and Session management.",
     home: "Home",
     docs: "Docs",
     architecture: "Architecture",
@@ -173,7 +173,7 @@ export const messages = {
   "ja-JP": {
     title: "企業向け RBAC 管理基盤",
     description:
-      "TanStack Admin の開発とデプロイのガイド。部門ツリー、ロールと権限、5 種類のデータ範囲、セッション管理を解説します。",
+      "Tenson の開発とデプロイのガイド。部門ツリー、ロールと権限、5 種類のデータ範囲、セッション管理を解説します。",
     home: "ホーム",
     docs: "ドキュメント",
     architecture: "システム構成",

@@ -1,8 +1,8 @@
 {
-  "name": "api",
+  "name": "@tenson/api",
   "version": "0.1.0",
   "private": true,
-  "description": "Standalone Hono OpenAPI backend service and background workers for TanStack Admin",
+  "description": "Standalone Hono OpenAPI backend service and background workers for Tenson",
   "keywords": [
     "api",
     "bullmq",
@@ -12,15 +12,15 @@
     "rbac",
     "redis"
   ],
-  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "homepage": "https://github.com/huanancaoo/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+    "url": "https://github.com/huanancaoo/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "url": "https://github.com/huanancaoo/tenson.git",
     "directory": "apps/api"
   },
   "type": "module",
@@ -66,8 +66,8 @@
     "@scalar/hono-api-reference": "^0.12.30",
     "@sentry/node": "^11.24.0",
     "@simplewebauthn/server": "^14.2.0",
-    "@workspace/db": "workspace:*",
-    "@workspace/shared": "workspace:*",
+    "@tenson/db": "workspace:*",
+    "@tenson/shared": "workspace:*",
     "altcha-lib": "^2.10.0",
     "bowser": "2.15.1",
     "bullmq": "^6.7.12",
@@ -94,13 +94,13 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@tenson/tsconfig": "workspace:*",
     "@testcontainers/postgresql": "catalog:",
     "@testcontainers/redis": "catalog:",
     "@types/clamscan": "^2.4.1",
     "@types/node": "catalog:",
     "@types/nodemailer": "^8.0.2",
     "@types/phc__format": "^1.0.1",
-    "@workspace/tsconfig": "workspace:*",
     "esbuild": "catalog:",
     "eventsource-parser": "^4.1.3",
     "testcontainers": "catalog:",

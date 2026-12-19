@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { promisify } from "node:util";
 
-import { createFieldCryptoKeyRing, type FieldCryptoKeyRing, schema } from "@workspace/db";
+import { createFieldCryptoKeyRing, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import { asc, eq, isNotNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

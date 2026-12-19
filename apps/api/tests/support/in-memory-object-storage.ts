@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { buffer as streamToBuffer } from "node:stream/consumers";
 
-import { DEFAULT_PRESIGNED_URL_TTL_SECONDS } from "@workspace/shared";
+import { DEFAULT_PRESIGNED_URL_TTL_SECONDS } from "@tenson/shared";
 
 import type {
   HeadObjectResult,

@@ -1,4 +1,4 @@
-import { XLSX_MIME_TYPE } from "@workspace/shared";
+import { XLSX_MIME_TYPE } from "@tenson/shared";
 import { unzipSync, zipSync } from "fflate";
 
 // Store an uncompressed ZIP entry so the boundary case is still a readable workbook.

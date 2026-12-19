@@ -65,7 +65,7 @@ function importError(file: string, dir: string, specifier: string) {
     const reason = dependencyError(dir, name, usage);
     if (reason) return reason;
   }
-  if (!test && specifier === "@workspace/db/testing") {
+  if (!test && specifier === "@tenson/db/testing") {
     return "测试工具只能由 tests 引用";
   }
   if (target) {
@@ -110,8 +110,8 @@ function importError(file: string, dir: string, specifier: string) {
   if (!test && location.startsWith(owner + "/tests/")) return "生产代码不能依赖测试实现";
   if (test && location.startsWith(dir + "/src/")) {
     if (dir === "apps/admin" && !specifier.startsWith("@/")) return "Admin 测试通过 @/ 引用源码";
-    if (dir === "packages/ui" && name !== "@workspace/ui")
-      return "UI 测试通过 @workspace/ui 的公开导出验证组件";
+    if (dir === "packages/ui" && name !== "@tenson/ui")
+      return "UI 测试通过 @tenson/ui 的公开导出验证组件";
   }
 }
 

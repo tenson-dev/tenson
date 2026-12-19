@@ -1,5 +1,5 @@
-import type { Database } from "@workspace/db";
-import { getPermissionCodes, type ExportBizType, type PermissionCode } from "@workspace/shared";
+import type { Database } from "@tenson/db";
+import { getPermissionCodes, type ExportBizType, type PermissionCode } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import { bigint, boolean, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 

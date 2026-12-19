@@ -1,4 +1,4 @@
-import type { ImportCompletedPayload, ImportProgressPayload } from "@workspace/shared";
+import type { ImportCompletedPayload, ImportProgressPayload } from "@tenson/shared";
 
 export type ImportRealtimeEvent =
   | { readonly type: "progress"; readonly payload: ImportProgressPayload }

@@ -1,5 +1,5 @@
-import { schema } from "@workspace/db";
-import { REALTIME_EVENT_TYPES, REDACTED_VALUE } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import { REALTIME_EVENT_TYPES, REDACTED_VALUE } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

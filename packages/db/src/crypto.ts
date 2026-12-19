@@ -14,8 +14,9 @@ const AES_GCM_AUTH_TAG_BYTES = 16;
 const HEX_KEY_PATTERN = /^[0-9a-fA-F]{64}$/;
 const KEY_VERSION_PATTERN = /^v[1-9]\d*$/;
 const CONTEXT_FORMAT = "aad1";
-const BLIND_INDEX_HKDF_SALT = Buffer.from("tanstack-admin:blind-index:salt:v1", "utf8");
-const BLIND_INDEX_HKDF_INFO = Buffer.from("tanstack-admin:blind-index:hmac-sha256:v1", "utf8");
+// 这两个标识决定派生密钥。更改它们会使已存储的盲索引与新查询不匹配。
+const BLIND_INDEX_HKDF_SALT = Buffer.from("tenson:blind-index:salt:v1", "utf8");
+const BLIND_INDEX_HKDF_INFO = Buffer.from("tenson:blind-index:hmac-sha256:v1", "utf8");
 export const DEFAULT_BLIND_INDEX_BITS = 16;
 export const MIN_BLIND_INDEX_BITS = 8;
 export const MAX_BLIND_INDEX_BITS = 64;

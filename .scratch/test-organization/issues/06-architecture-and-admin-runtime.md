@@ -29,8 +29,8 @@
 
 ### 验证记录
 
-- Docker 地址不可用、禁止加载 Testcontainers 且 Admin 未构建时，`pnpm exec vitest run tests/architecture` 通过 5 项，原国际化检查器入口通过 2 项。`pnpm --filter admin test` 通过 215 项，含原业务 209 项、源码 2 项及服务器 4 项。
-- 未构建时 `pnpm --filter admin test:build` 失败，分别指出缺少客户端目录和 SSR 入口。`pnpm build --filter=admin` 本次实际构建后，产物扫描与真实服务器测试均通过。此前的 222 个 Admin 用例均只收集一次，无新增跳过。
+- Docker 地址不可用、禁止加载 Testcontainers 且 Admin 未构建时，`pnpm exec vitest run tests/architecture` 通过 5 项，原国际化检查器入口通过 2 项。`pnpm --filter @tenson/admin test` 通过 215 项，含原业务 209 项、源码 2 项及服务器 4 项。
+- 未构建时 `pnpm --filter @tenson/admin test:build` 失败，分别指出缺少客户端目录和 SSR 入口。`pnpm build --filter=@tenson/admin` 本次实际构建后，产物扫描与真实服务器测试均通过。此前的 222 个 Admin 用例均只收集一次，无新增跳过。
 - 分别用空客户端目录、混入服务端代码的客户端脚本和违规源码导入验证失败路径。移除样例后重新运行构建组，两项均通过。
 - 根 Vitest 共 7 项全部通过，包含架构 5 项和国际化检查器 2 项。`pnpm check` 与 `pnpm openapi:check` 通过。CI 的质量检查任务显式运行仓库架构与 Admin 构建验证。
 

@@ -36,7 +36,7 @@ API のエラー応答には `X-Request-Id` ヘッダーと JSON ボディが含
 }
 ```
 
-エラーの種別は `code` で判別します。共通の値は `@workspace/shared` の `ERROR_CODES` で定義しています。
+エラーの種別は `code` で判別します。共通の値は `@tenson/shared` の `ERROR_CODES` で定義しています。
 
 `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`
 
@@ -106,7 +106,7 @@ API のエラー応答には `X-Request-Id` ヘッダーと JSON ボディが含
 
 Vitest のテストは各ワークスペースで `src` と同じ階層の `tests` に機能別に配置します。ワークスペース間の制約はルートの `tests/architecture`、ブラウザー操作は `e2e` で検証します。たとえば、テーブルの描画は `packages/ui/tests/blocks/data-table`、ユーザー別の表示設定の保存は `apps/admin/tests/lib`、再読み込み後の復元は `e2e/table-view-preferences.spec.ts` で確認します。
 
-対象を絞るには `pnpm --filter api test:unit`、`pnpm --filter @workspace/db test:integration`、`pnpm --filter @workspace/ui test tests/blocks/data-table` などを実行します。Admin と Web では `test` で通常テストを実行し、ビルド後に各アプリの `test:build` で成果物を検証します。
+対象を絞るには `pnpm --filter @tenson/api test:unit`、`pnpm --filter @tenson/db test:integration`、`pnpm --filter @tenson/ui test tests/blocks/data-table` などを実行します。Admin と Web では `test` で通常テストを実行し、ビルド後に各アプリの `test:build` で成果物を検証します。
 
 - `apps/api/tests/unit` はパスワードなどの規則を、`packages/db/tests/unit` は暗号化やブラインドインデックスを検証します。`tests/integration` では実際のサービスを使い、マイグレーション、部門ツリー、データ範囲などを確認します。Testcontainers で PostgreSQL 17（`ltree` 有効）と Redis 7 を起動するのは結合テストだけです。API のストレージ検証では必要に応じて RustFS も起動します。5 種類のデータ範囲（`CUSTOM` の一括検証を含む）、権限昇格の防止、代理ログイン、Redis 障害、監査差分、レート制限、冪等性も確認します。
 - **型を考慮した Lint** では `oxlint --type-aware` で `typescript/no-deprecated`、`no-floating-promises`、`no-misused-promises`、`await-thenable` を有効にします。Admin では HTML のフォームやテーブル要素の直接使用、`sonner`、`recharts` も禁止します。

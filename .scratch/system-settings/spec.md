@@ -10,7 +10,7 @@
 
 1. **缺乏面向管理员的分组设置入口**：管理员只能面对平铺的纯文本键值表和通用多行文本框，看不出各项配置属于哪一业务域、合法取值范围是什么、当前值是默认值还是已被修改、是否损坏为非法值，也没有一键恢复默认的能力；普通业务管理员也无法在不开放任意键值增删权限的前提下安全修改常规设置。
 2. **已预置的关键 **System Config** 与真实运行逻辑脱节**：
-   - `sys.name` 虽然可以在后台编辑保存，但登录/找回密码页、桌面侧栏、移动顶栏、浏览器标题以及密码重置邮件主题仍写死为 `TanStack Admin`，修改后无任何可见变化。
+   - `sys.name` 虽然可以在后台编辑保存，但登录/找回密码页、桌面侧栏、移动顶栏、浏览器标题以及密码重置邮件主题仍写死为 `Tenson`，修改后无任何可见变化。
    - `sys.user.initPasswordMinLength` 虽然可以编辑保存，但管理员创建 **User**、管理员重置密码、Excel 批量导入、**User** 自助改密与找回密码重置 5 处均固定校验 `8` 位，修改后实际行为不变。
 3. **缺少可复用的二开扩展契约与一致的配置边界**：
    - 现有校验与读取逻辑仅对导出和日志留存做了局部硬编码特判，且默认行硬编码在初始化播种脚本中；新增业务模块若要接入可热更新配置，必须重复手写表单、前后端校验、缓存失效与默认值回退。
@@ -63,18 +63,18 @@
 - **领域模型与术语边界（ADR-0012）**：
   - 在共享层建立代码拥有的声明式 **System Setting** 注册表，底层继续复用既有 `sys_configs`（**System Config**）表，不新增数据库表、不向 `sys_configs` 添加字段元数据列、无需数据库迁移。
   - **System Setting** 仅表示在代码中显式声明的受管设置；未注册的自由键值对仍归属 **System Config**，由 `/system/configs` 继续管理。
-- **共享层声明式注册表契约（`@workspace/shared`）**：
-  - 保持 `@workspace/shared` 的 `zod`-only 运行时依赖边界，提供 `defineSetting`、`defineSettingGroup` 与注册表装配接口。
+- **共享层声明式注册表契约（`@tenson/shared`）**：
+  - 保持 `@tenson/shared` 的 `zod`-only 运行时依赖边界，提供 `defineSetting`、`defineSettingGroup` 与注册表装配接口。
   - 每个设置定义声明：`key`、`group`、值类型（`string`、`integer`、`boolean`、`enum`，以及可选控件语义提示如 `timezone`）、Zod 校验与文本序列化/反序列化规则、代码默认值、三语 i18n 标签与描述 key、`visibility`（`"public" | "internal"`，默认 `"internal"`）、`sensitive`（默认 `false`）、`readPolicy`（`"cached-fallback" | "strict-db"`，默认 `"cached-fallback"`）。
   - 在 TypeScript 类型层与注册表初始化期双重禁止 `visibility: "public"` 与 `sensitive: true` 同时存在；暴露统一敏感键判定谓词（注册表 `sensitive: true` **或** 共享 `isSensitiveKey` 规则），供全部管理接口、审计脱敏与缓存监控预览共享单一真相。
   - 扩展共享验证消息格式化能力，支持将参数（如 `{min}`）从 Zod 校验问题透传至三语验证文案，消除硬编码 `8` 位提示。
   - 扩展区域偏好解析函数以接收动态 `defaultLocale` 与 `defaultTimezone`（缺省回退代码常量 `zh-CN` / `Asia/Shanghai`）。
-- **Permission 目录与纯注册表默认初始化（`@workspace/shared`、`@workspace/db`）**：
+- **Permission 目录与纯注册表默认初始化（`@tenson/shared`、`@tenson/db`）**：
   - 遵循 ADR-0005，在代码权限目录新增 `system:setting:read`（菜单类型，指向 `/system/settings`）与 `system:setting:update`（动作类型，控制保存与恢复默认），与 `system:config:*` 权限独立解耦；现有内置管理员初始化播种自动覆盖新权限，普通角色按需授权。
   - **纯 Override-on-Write 与移除默认种子行**：默认值单一真相归属代码注册表。随着各设置迁入注册表，从初始化播种脚本彻底移除原有 6 条受管设置的默认行（`sys.name`、`sys.user.initPasswordMinLength` 及 4 项留存策略），确保空库首次初始化后全部呈现 `default` 态、仅在管理员保存覆盖值后落库、恢复默认时删除覆盖行，且重复执行播种脚本后仍保持 `default` 态不变。
 - **首批分组与设置目录**：
   - `general`（基础设置）：
-    - `sys.name`：`string`（trim 后 `1..60` 字符），默认 `"TanStack Admin"`，`visibility: "public"`，`readPolicy: "cached-fallback"`，单语言（延续 ADR-0010）。
+    - `sys.name`：`string`（trim 后 `1..60` 字符），默认 `"Tenson"`，`visibility: "public"`，`readPolicy: "cached-fallback"`，单语言（延续 ADR-0010）。
     - `sys.i18n.defaultLocale`：`enum`（`zh-CN | en-US | ja-JP`），默认 `"zh-CN"`，`visibility: "public"`，`readPolicy: "cached-fallback"`。
     - `sys.i18n.defaultTimezone`：`string`（IANA `isTimeZone` 校验，控件提示 `timezone`），默认 `"Asia/Shanghai"`，`visibility: "public"`，`readPolicy: "cached-fallback"`。
   - `security`（安全策略）：

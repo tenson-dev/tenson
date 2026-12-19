@@ -1,6 +1,6 @@
-import { migrateDatabase, schema } from "@workspace/db";
-import { migrateTestDatabaseThrough } from "@workspace/db/testing";
-import { EXPORT_BIZ_TYPES, XLSX_MIME_TYPE } from "@workspace/shared";
+import { migrateDatabase, schema } from "@tenson/db";
+import { migrateTestDatabaseThrough } from "@tenson/db/testing";
+import { EXPORT_BIZ_TYPES, XLSX_MIME_TYPE } from "@tenson/shared";
 import { asc, eq } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { expect, it } from "vitest";

@@ -1,4 +1,4 @@
-import type { PermissionCheckMode, PermissionCode } from "@workspace/shared";
+import type { PermissionCheckMode, PermissionCode } from "@tenson/shared";
 import type * as React from "react";
 
 import { useHasPermission } from "../lib/authz";

@@ -1,5 +1,5 @@
 {
-  "name": "@workspace/api-client",
+  "name": "@tenson/api-client",
   "version": "0.1.0",
   "private": true,
   "description": "Statically generated OpenAPI 3.1 openapi-fetch and React Query client",
@@ -10,15 +10,15 @@
     "tanstack-query",
     "typescript"
   ],
-  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "homepage": "https://github.com/huanancaoo/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+    "url": "https://github.com/huanancaoo/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "url": "https://github.com/huanancaoo/tenson.git",
     "directory": "packages/api-client"
   },
   "type": "module",
@@ -35,7 +35,7 @@
     "openapi-react-query": "^0.5.4"
   },
   "devDependencies": {
-    "@workspace/tsconfig": "workspace:*",
+    "@tenson/tsconfig": "workspace:*",
     "openapi-typescript": "^7.13.0",
     "typescript": "catalog:"
   }

@@ -1,5 +1,5 @@
-import { JOB_TRIGGER_TYPES, redactSensitiveText } from "@workspace/shared";
-import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspace/shared/i18n";
+import { JOB_TRIGGER_TYPES, redactSensitiveText } from "@tenson/shared";
+import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@tenson/shared/i18n";
 
 import { truncateText } from "../../lib/async-utils";
 import { createApiFormatter, createApiTranslator } from "../../lib/i18n";

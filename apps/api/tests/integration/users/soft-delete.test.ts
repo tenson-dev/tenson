@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { schema } from "@workspace/db";
-import { attachmentExamples } from "@workspace/db/examples";
-import { DATA_SCOPES, FILE_BIZ_TYPES, FILE_STATUSES, PERMISSIONS } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import { attachmentExamples } from "@tenson/db/examples";
+import { DATA_SCOPES, FILE_BIZ_TYPES, FILE_STATUSES, PERMISSIONS } from "@tenson/shared";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

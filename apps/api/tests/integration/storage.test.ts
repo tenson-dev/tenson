@@ -1,14 +1,14 @@
 import { once } from "node:events";
 import { createServer, request } from "node:http";
 
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import {
   DATA_SCOPES,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
   FILE_STATUSES,
   PERMISSIONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

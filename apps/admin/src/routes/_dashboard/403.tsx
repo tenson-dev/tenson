@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { buttonVariants } from "@workspace/ui/components/button";
+import { buttonVariants } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
 import { getAdminDocumentTitle } from "../../i18n/document-title";

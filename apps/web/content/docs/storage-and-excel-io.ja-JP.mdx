@@ -102,7 +102,7 @@ API は `S3_ENDPOINT` で非公開バケットに接続します。ブラウザ�
 サンプルでは両方のフィールドで `allowFileSelection` が有効です。自分のモジュールで本文には直接アップロードと既存ファイルの両方を許可し、補足資料は直接アップロードに限定するには、以下の設定を共有します。
 
 ```ts
-import { ATTACHMENT_EXAMPLE_FIELDS } from "@workspace/shared";
+import { ATTACHMENT_EXAMPLE_FIELDS } from "@tenson/shared";
 
 const fields = {
   body: { ...ATTACHMENT_EXAMPLE_FIELDS.body, allowFileSelection: true },
@@ -204,7 +204,7 @@ return (
 読み取り専用の詳細は `AttachmentList` に `label`、`files`、`requestPreview`、`requestDownload` を渡します。短期 URL はクリック時に取得します。フォーム、一覧、詳細パネルで共用する `FileTypeIcon` は最後の拡張子を大文字小文字の区別なく認識します。`variant` の既定値は内側に表示する `inset` です。`stacked` にすると形式のラベルが下に移ります。表示形式は入力検証に影響しません。
 
 ```tsx
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
 
 <FileTypeIcon fileName="quote.v2.PDF" variant="stacked" size={32} />;
 ```
@@ -236,7 +236,7 @@ E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
 次の Testcontainers による結合テストでは、24 時間待たずに権限の取り消し、部署をまたぐ参照、ロールバック、有効期限の境界、削除の再試行、ジョブログを確認できます。
 
 ```bash
-pnpm --filter api test:integration tests/integration/attachments tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
+pnpm --filter @tenson/api test:integration tests/integration/attachments tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
 ```
 
 ## 業務一覧に Excel を組み込む
@@ -283,7 +283,7 @@ const excel = createExcelModules([users, projects]);
 
 ミドルウェア登録前に `createAppWithRuntime` に `excel` と専用の `permissionCodes` を渡します。独立した Worker は同じモジュールと権限から `createBackgroundRuntime` を別途構築します。専用上限を適用する POST の完全パス、API 仕様、エクスポート登録はこの定義から生成します。テストで 3 通りの構成、トランザクション、ジョブ一覧、RustFS のファイルを確認できます。
 
-本番では `@workspace/shared` に権限、共有スキーマ、列の対応、出力時の業務種別を登録し、`pnpm db:seed` で権限を同期します。API が認可、データ範囲、トランザクション、ブック生成を担当します。Admin は生成済みの `@workspace/api-client` を参照し、3 言語の `exports` に業務種別をキーとして名称を登録します。`@workspace/ui` は汎用部品を提供します。Excel エンジン、Worker、出力履歴、Plop の変更は不要です。
+本番では `@tenson/shared` に権限、共有スキーマ、列の対応、出力時の業務種別を登録し、`pnpm db:seed` で権限を同期します。API が認可、データ範囲、トランザクション、ブック生成を担当します。Admin は生成済みの `@tenson/api-client` を参照し、3 言語の `exports` に業務種別をキーとして名称を登録します。`@tenson/ui` は汎用部品を提供します。Excel エンジン、Worker、出力履歴、Plop の変更は不要です。
 
 ### 3. 一覧に操作を追加する
 
@@ -322,8 +322,8 @@ const selectedAction = (
 ```
 
 ```bash
-pnpm --filter api test:integration tests/integration/excel
-pnpm --filter admin test tests/lib/export-center.test.ts
+pnpm --filter @tenson/api test:integration tests/integration/excel
+pnpm --filter @tenson/admin test tests/lib/export-center.test.ts
 pnpm openapi:sync
 pnpm openapi:check
 pnpm check
@@ -353,7 +353,7 @@ pnpm check
 
 **Export Job** はバックグラウンドで実行する処理で、**Export Artifact** はその処理で生成して保存したブックです。[ADR-0014](/ja-JP/docs/architecture#adr-0014) に従い、作成元のモジュールは URL の発行時に所有者本人であることと現在の権限を確認します。出力ファイルにはエクスポート権限、エラーレポートにはインポート権限が必要です。汎用ファイル API ではどちらの URL も発行しません。
 
-`pnpm --filter api worker` に S3 と鍵を設定します。`export-jobs` は `/api/monitor/queues` で確認できます。ワーカーは再起動後に未投入分を再確認し、固定 ID を使い、再試行後も未完了なら `failed` にします。実行前に PostgreSQL からユーザーと認可スナップショットを再取得し、削除、無効化、`system:user:export` の取り消し時は処理を中止します。
+`pnpm --filter @tenson/api worker` に S3 と鍵を設定します。`export-jobs` は `/api/monitor/queues` で確認できます。ワーカーは再起動後に未投入分を再確認し、固定 ID を使い、再試行後も未完了なら `failed` にします。実行前に PostgreSQL からユーザーと認可スナップショットを再取得し、削除、無効化、`system:user:export` の取り消し時は処理を中止します。
 
 アップロード後、ファイル公開とジョブ完了を一括コミットし、SSE で `export.completed` を送信します。履歴は本人分だけを表示し、`GET /api/exports/{id}/download-url` で有効期限付きのダウンロード先を取得します。
 

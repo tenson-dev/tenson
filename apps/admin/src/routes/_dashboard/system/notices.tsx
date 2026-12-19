@@ -5,15 +5,15 @@ import {
   NOTICE_STATUS_VALUES,
   NOTICE_TYPE_VALUES,
   PERMISSIONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
   DataTableFacetedFilter,
-} from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
+} from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 

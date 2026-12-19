@@ -1,4 +1,4 @@
-import { PERMISSIONS, type PermissionCode } from "@workspace/shared";
+import { PERMISSIONS, type PermissionCode } from "@tenson/shared";
 import { describe, expect } from "vitest";
 
 import type { AuditLogDetailDto, AuditLogItemDto } from "../../../src/modules/logs/schema";

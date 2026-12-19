@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
+import { type Database, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import {
   type AuthzSnapshot,
   FILE_BIZ_TYPES,
@@ -15,8 +15,8 @@ import {
   type ImportConflictPolicy,
   type ImportRowError,
   REALTIME_EVENT_TYPES,
-} from "@workspace/shared";
-import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import { SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 import { UnrecoverableError, Worker } from "bullmq";
 import { and, eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -267,7 +267,7 @@ export function createImportJobsWorker(
 
       let sourceObjectKey: string | null = null;
       let knownTotalRows = job.totalRows;
-      const tempFilePath = join(tmpdir(), `tanstack-import-${importJobId}-${randomUUID()}.xlsx`);
+      const tempFilePath = join(tmpdir(), `tenson-import-${importJobId}-${randomUUID()}.xlsx`);
 
       const failJob = async (errorCode: string, errorMessage: string) => {
         const finishedAt = new Date();

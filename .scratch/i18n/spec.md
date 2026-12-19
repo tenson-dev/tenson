@@ -18,7 +18,7 @@
 面向后台全栈（管理前端、独立 API 后端、设计系统组件库、共享契约包、数据层及代码脚手架）交付一套无 URL 前缀、偏好驱动、全链路一致的国际化与用户级 **Time Zone** 体系，首批完整支持 **简体中文（`zh-CN`，默认）**、**英文（`en-US`）** 与 **日语（`ja-JP`）** 三种 **Locale**：
 
 1. **无闪烁偏好驱动切换**：保持干净无语言前缀的静态路由，通过 Cookie + 数据库可空偏好（`user.locale`、`user.timezone`）实现登录前与登录后 SSR 首帧精准渲染、跨设备同步及原地热切换，并在 **Impersonation** 期间严格隔离操作者自身偏好。
-2. **全栈统一翻译与静态校验闭环**：前后端统一采用无状态 `use-intl` v4 引擎，共享领域词条归口 `@workspace/shared`，管理端按语种懒加载；API 按请求 **Locale** 输出本地化错误、校验、SSE 推送、外发邮件与 Excel 文件，同时保持 OpenAPI 粗粒度 `ErrorCode` 向后兼容与静态 Zod Schema 导出能力。
+2. **全栈统一翻译与静态校验闭环**：前后端统一采用无状态 `use-intl` v4 引擎，共享领域词条归口 `@tenson/shared`，管理端按语种懒加载；API 按请求 **Locale** 输出本地化错误、校验、SSE 推送、外发邮件与 Excel 文件，同时保持 OpenAPI 粗粒度 `ErrorCode` 向后兼容与静态 Zod Schema 导出能力。
 3. **Medusa 风格动态实体翻译底座**：引入统一多态翻译表 `sys_translations` 与集中式翻译服务，主表保留默认语种原文兜底，首期零侵入接入 **Dictionary** 名称与 **Dictionary Item** 标签（内嵌弹窗编辑、公开查询同时下发投影 `label` 与全量 `labels` 映射、Excel 导入兼容全语种表头与字典标签），为未来业务实体预留零迁移扩展能力。
 4. **用户级 Time Zone 全链路协同**：支持「跟随浏览器（`null`）」与显式 IANA **Time Zone** 选择，在时间展示、夏令时安全的日期区间筛选及同步/异步 **Export Job** 中统一生效，同时保持 **Scheduled Job** 的 Cron 调度严格以 `UTC` 为基准不受个人视图偏好干扰。
 
@@ -57,13 +57,13 @@
 
 ### 1. 语种集合、包边界与运行时选型（遵循 ADR-0008）
 
-- **受支持语种与归一化**：在 `@workspace/shared` 新增纯零额外运行时依赖的 `./i18n` 子入口，定义受支持 **Locale** 常量 `SUPPORTED_LOCALES = ["zh-CN", "en-US", "ja-JP"]`、`DEFAULT_LOCALE = "zh-CN"`、`resolveLocale(...)`（含 `Accept-Language` 权重解析与语言前缀归一回退 `zh* -> zh-CN`、`en* -> en-US`、`ja* -> ja-JP`）以及基于 `Intl.supportedValuesOf("timeZone")` 的 IANA **Time Zone** 校验工具。
+- **受支持语种与归一化**：在 `@tenson/shared` 新增纯零额外运行时依赖的 `./i18n` 子入口，定义受支持 **Locale** 常量 `SUPPORTED_LOCALES = ["zh-CN", "en-US", "ja-JP"]`、`DEFAULT_LOCALE = "zh-CN"`、`resolveLocale(...)`（含 `Accept-Language` 权重解析与语言前缀归一回退 `zh* -> zh-CN`、`en* -> en-US`、`ja* -> ja-JP`）以及基于 `Intl.supportedValuesOf("timeZone")` 的 IANA **Time Zone** 校验工具。
 - **单一 i18n 运行时**：将 `use-intl`（v4）与 `@date-fns/tz` 纳入根工作区 `catalog:` 统一管理版本。管理前端通过 React `<IntlProvider>`、`useTranslations` 与 `useFormatter` 消费；独立 API 后端与 BullMQ Worker 通过 `use-intl/core` 的无状态 `createTranslator` 与 `createFormatter` 消费，杜绝全局可变状态与并发请求串语言。
 - **词条归属与按需加载（不新增 `packages/i18n` 包）**：
-  - `@workspace/shared/i18n` 托管真正跨前后端共享的纯数据三语词条与键定义（**Permission** 目录、**Data Scope** 标签、审计模块标签、`CRON_PRESETS`、共享 Zod/文件/富文本/Excel 校验提示）。
+  - `@tenson/shared/i18n` 托管真正跨前后端共享的纯数据三语词条与键定义（**Permission** 目录、**Data Scope** 标签、审计模块标签、`CRON_PRESETS`、共享 Zod/文件/富文本/Excel 校验提示）。
   - 管理前端按业务域拆分子词条文件并在构建期聚合成每个语种一份独立懒加载 chunk（首屏仅加载当前激活语种，热切换时按需加载目标语种）。
   - 独立 API 后端独占服务端专属三语词条（业务/中间件/数据库/Better Auth 错误、邮件模板、Excel 表头与导入说明、内置任务处理器元信息、Redis 命名空间说明、SSE 实时提示），启动期与共享词条合并常驻内存。
-- **设计系统零耦合**：`@workspace/ui` 严格不引入 `use-intl` 或业务词条；移除日期/日历原语中硬编码的 `locale = "zh-CN"` 默认值，使其在未显式传参时自动继承 `<html lang>`（经由 `@ui-sdk/core` 的 `pageLocale`），同时清理全部组件与复合区块中的硬编码/不可覆盖文案，统一为内置 `zh-CN`/`en-US`/`ja-JP` 回退标签表与开放 `labels` 覆写属性。
+- **设计系统零耦合**：`@tenson/ui` 严格不引入 `use-intl` 或业务词条；移除日期/日历原语中硬编码的 `locale = "zh-CN"` 默认值，使其在未显式传参时自动继承 `<html lang>`（经由 `@ui-sdk/core` 的 `pageLocale`），同时清理全部组件与复合区块中的硬编码/不可覆盖文案，统一为内置 `zh-CN`/`en-US`/`ja-JP` 回退标签表与开放 `labels` 覆写属性。
 
 ### 2. 双层偏好持久化、解析优先级与 Impersonation 隔离（遵循 ADR-0008、ADR-0009）
 
@@ -84,7 +84,7 @@
 
 ### 4. Medusa 风格动态 **Entity Translation** 底座与字典闭环（遵循 ADR-0010）
 
-- **统一多态翻译表**：在 `@workspace/db` 新增 `sys_translations` 表，包含 `id`、`entity_type`、`entity_id`（`text`，兼容数值与文本主键）、`locale`、`translations`（`jsonb`）、`created_at`、`updated_at`，并建立唯一索引 `UNIQUE(entity_type, entity_id, locale)`。主表（`sys_dict_types.name`、`sys_dict_data.label`）继续作为默认语种（`zh-CN`）的强制非空兜底列。
+- **统一多态翻译表**：在 `@tenson/db` 新增 `sys_translations` 表，包含 `id`、`entity_type`、`entity_id`（`text`，兼容数值与文本主键）、`locale`、`translations`（`jsonb`）、`created_at`、`updated_at`，并建立唯一索引 `UNIQUE(entity_type, entity_id, locale)`。主表（`sys_dict_types.name`、`sys_dict_data.label`）继续作为默认语种（`zh-CN`）的强制非空兜底列。
 - **集中式翻译服务与守卫不变量**：新增 `translations` 后端模块，维护代码级可翻译实体与字段白名单注册表（首期注册 `dict_type: ["name"]` 与 `dict_item: ["label"]`），集中提供 `applyTranslations`、`listEntityTranslations`、`upsertEntityTranslations` 与事务内 `deleteByEntity`：
   - 写入时严格拒绝或剥离默认语种（`zh-CN`）与空白字符串；某语种下所有字段清空时自动删除对应翻译行；
   - 读取回退使用 `NULLIF(btrim(...), '')` 防止空字符串遮蔽主表默认值；
@@ -122,8 +122,8 @@
   - 覆盖三语密码重置邮件与系统默认语言 **Scheduled Job** 告警邮件；
   - 覆盖同步与异步 **Export Job** 按固化 `(locale, timezone)` 输出三语 Excel、以及导入器跨中/英/日表头与字典标签的完整解析与错误报告输出。
 - **前端与共享契约接缝（复用既有 Vitest 套件 + `pnpm check`）**：
-  - `@workspace/shared/i18n` 语言归一化、权重解析、IANA 时区校验与校验键测试；
-  - 管理端 `@date-fns/tz` 跨时区与夏令时日期边界测试、SSR `renderToStaticMarkup` 验证 `<html lang>` 与 `@workspace/ui` 内置三语默认及 `labels` 覆写契约；
+  - `@tenson/shared/i18n` 语言归一化、权重解析、IANA 时区校验与校验键测试；
+  - 管理端 `@date-fns/tz` 跨时区与夏令时日期边界测试、SSR `renderToStaticMarkup` 验证 `<html lang>` 与 `@tenson/ui` 内置三语默认及 `labels` 覆写契约；
   - `pnpm check` 词条一致性脚本单测与全仓校验门禁。
 - **参考先例（Prior Art）**：
   - 后端集成测试沿用既有字典、账户中心、导出清理、定时任务告警与用户导入导出集成测试套件模式。
@@ -133,7 +133,7 @@
 ## Out of Scope
 
 - **`apps/web` 文档站双语/多语种化**：遵循 ADR-0007，文档站的 Fumadocs MDX 多语言目录与 URL 前缀路由作为独立项目分期推进，仅保持语种标签规范一致。
-- **RTL（从右到左）语种翻译与布局验收**：首期仅覆盖 LTR 语种（`zh-CN` / `en-US` / `ja-JP`），仅保留 `@workspace/ui` 既有逻辑 CSS 属性与 `<html dir>` 扩展位。
+- **RTL（从右到左）语种翻译与布局验收**：首期仅覆盖 LTR 语种（`zh-CN` / `en-US` / `ja-JP`），仅保留 `@tenson/ui` 既有逻辑 CSS 属性与 `<html dir>` 扩展位。
 - **非字典动态实体的数据库多语言化**：首期不为 **Department**、**Role**、**User**、**Notice**、**System Config** 新增多语言翻译接入，也不建设独立的全局「翻译管理中心」一级页面（预留 `sys_translations` 底座待后续接入 3 个以上实体时扩展）。
 - **历史日志内容回溯翻译**：**Audit Log**、**Login Log** 与 **Job Log** 中已持久化的摘要、失败原因与 Diff 载荷保持原始文本不回溯转换。
 - **任务级自定义 Cron 时区**：首期不为 `sys_jobs` 新增单任务级 `timezone` 列，**Scheduled Job** 统一保持 `UTC` 调度基准。
@@ -142,5 +142,5 @@
 ## Further Notes
 
 - 领域术语已同步沉淀至根目录 `GLOSSARY.md`（**Locale**、**Time Zone**、**Entity Translation**），关键不可逆架构决策已沉淀至 `ADR-0008`、`ADR-0009` 与 `ADR-0010`。
-- `@workspace/ui` 的 `DataTable` 与 `RichTextEditor` 既已内建中、英、日三语词典，本次可将 `DateTimePicker` 及其他所有原语与复合区块统一对齐到同等三语覆盖度。
+- `@tenson/ui` 的 `DataTable` 与 `RichTextEditor` 既已内建中、英、日三语词典，本次可将 `DateTimePicker` 及其他所有原语与复合区块统一对齐到同等三语覆盖度。
 - 鉴于管理前端涉及约 60 个页面的大面积文案迁移，拆分为独立工作区基础主干 + 按业务模块分批迁移的 expand-contract 工单，确保每张工单交付后 `pnpm check`、OpenAPI 零漂移校验与受影响测试套件均保持全绿。

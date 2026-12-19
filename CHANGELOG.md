@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **TanStack Admin** will be documented in this file.
+All notable changes to **Tenson** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Renamed the project to **Tenson** and moved all workspace packages to `@tenson/*`. The documentation site defaults to `https://tenson.dev`.
+- New installations use Tenson names for Compose projects, databases, storage buckets and browser preferences. The default blind index key derivation also changed. Existing installations using derived keys require a blind index rebuild before reuse. No stored data is migrated automatically.
+
 - Unified all workspace `package.json` metadata (`version`, `license`, `description`, `repository`, `homepage`, `bugs`, `author`).
 - Updated branch naming checks to tolerate external fork PR branches and provide bilingual Chinese/English guidance.
 - Pinned GitHub Actions workflows to immutable commit SHAs with explicit least-privilege permissions.
@@ -28,6 +31,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Initial open-source baseline of **TanStack Admin** monorepo (`apps/admin`, `apps/api`, `apps/web`, `packages/shared`, `packages/db`, `packages/api-client`, `packages/ui`, `tooling/plop`).
+- Initial open-source baseline of **Tenson** monorepo (`apps/admin`, `apps/api`, `apps/web`, `packages/shared`, `packages/db`, `packages/api-client`, `packages/ui`, `tooling/plop`).
 - Hierarchical PostgreSQL `ltree` **Department** tree, code-owned **Permission** catalog, and five-level **Data Scope** isolation.
 - Native PostgreSQL Cookie **Session** authentication with Argon2id, **Impersonation**, **Audit Log**, **Login Log**, **System Settings**, **Dictionaries**, **Notices**, **Scheduled Jobs**, S3 private **Files** & **Attachment References**, Excel import/export, SSE realtime notifications, and tri-lingual (`zh-CN`, `en-US`, `ja-JP`) full-stack localization.

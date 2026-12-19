@@ -4,8 +4,8 @@ import {
   errorResponseSchema,
   PERMISSIONS,
   REALTIME_EVENT_TYPES,
-} from "@workspace/shared";
-import { passwordExpiryDaysSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import { passwordExpiryDaysSetting } from "@tenson/shared/settings";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { currentSessionResponseSchema } from "../../../src/modules/sessions/schema";

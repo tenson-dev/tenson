@@ -1,6 +1,6 @@
 import { bootstrapProcessObservability } from "../../src/lib/observability";
 
-bootstrapProcessObservability("tanstack-admin-api");
+bootstrapProcessObservability("tenson-api");
 const { startApiProcess } = await import("../../src/lib/process-host");
 
 // Browser contexts share a loopback address and the same admin. Notice pagination

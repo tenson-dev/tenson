@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { type AuthzSnapshot, DATA_SCOPE_VALUES } from "@workspace/shared";
+import { type AuthzSnapshot, DATA_SCOPE_VALUES } from "@tenson/shared";
 
 export const authzDataScopeRuleSchema = z.object({
   roleId: z.number().int(),

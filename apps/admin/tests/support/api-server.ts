@@ -1,4 +1,4 @@
-import type { ApiPaths, ApiComponents } from "@workspace/api-client";
+import type { ApiPaths, ApiComponents } from "@tenson/api-client";
 import { setupServer } from "msw/node";
 import { createOpenApiHttp } from "openapi-msw";
 import { afterAll, afterEach } from "vitest";

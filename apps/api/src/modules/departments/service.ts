@@ -5,9 +5,9 @@ import {
   isSubtreeInDataScope,
   schema,
   matchesKeyword,
-} from "@workspace/db";
-import { attachmentExamples } from "@workspace/db/examples";
-import type { AuthzSnapshot } from "@workspace/shared";
+} from "@tenson/db";
+import { attachmentExamples } from "@tenson/db/examples";
+import type { AuthzSnapshot } from "@tenson/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 

@@ -1,4 +1,4 @@
-import type { Database } from "@workspace/db";
+import type { Database } from "@tenson/db";
 import { UnrecoverableError, Worker } from "bullmq";
 import type { Redis } from "ioredis";
 

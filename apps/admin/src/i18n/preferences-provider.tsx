@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { toast } from "@workspace/ui/components/toast";
+import { toast } from "@tenson/ui/components/toast";
 import {
   createContext,
   type ReactNode,

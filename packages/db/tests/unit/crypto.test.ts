@@ -8,7 +8,7 @@ import {
   FieldCryptoError,
   parseLegacyEncryptionKeys,
   SearchableFieldValidationError,
-} from "@workspace/db";
+} from "@tenson/db";
 import { describe, expect, it } from "vitest";
 
 const KEY_V1 = "11".repeat(32);

@@ -1,5 +1,5 @@
 appUrl: https://admin.example.com
-runtimeSecret: tanstack-admin-runtime
+runtimeSecret: tenson-runtime
 apiTrustedProxies: ""
 shutdownDrainDelayMs: 3000
 shutdownTimeoutMs: 30000
@@ -7,29 +7,29 @@ terminationGracePeriodSeconds: 35
 databaseJob:
   operation: ""
   migrationPhase: all
-  seedSecret: tanstack-admin-seed
+  seedSecret: tenson-seed
 ingress:
   enabled: false
   className: ""
   host: admin.example.com
-  tlsSecret: tanstack-admin-tls
+  tlsSecret: tenson-tls
   namespace: ingress-nginx
 metricsNamespace: monitoring
 
 api:
-  image: tanstack-admin/api:0.0.1
+  image: tenson/api:0.0.1
   replicas: 2
   resources:
     requests: { cpu: 250m, memory: 256Mi }
     limits: { cpu: "1", memory: 512Mi }
 admin:
-  image: tanstack-admin/admin:0.0.1
+  image: tenson/admin:0.0.1
   replicas: 2
   resources:
     requests: { cpu: 250m, memory: 256Mi }
     limits: { cpu: "1", memory: 512Mi }
 worker:
-  image: tanstack-admin/api:0.0.1
+  image: tenson/api:0.0.1
   replicas: 1
   resources:
     requests: { cpu: 250m, memory: 256Mi }

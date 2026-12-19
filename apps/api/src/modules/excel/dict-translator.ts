@@ -1,5 +1,5 @@
-import { type Database, schema } from "@workspace/db";
-import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
+import { type Database, schema } from "@tenson/db";
+import { DEFAULT_LOCALE, type Locale } from "@tenson/shared/i18n";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { applyTranslations, listEntityTranslations } from "../translations/service";

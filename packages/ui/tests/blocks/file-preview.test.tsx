@@ -1,7 +1,7 @@
+import { FilePreview } from "@tenson/ui/blocks/file-preview";
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
-import { FilePreview } from "@workspace/ui/blocks/file-preview";
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(cleanup);

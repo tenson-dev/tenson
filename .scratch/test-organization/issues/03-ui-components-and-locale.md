@@ -23,6 +23,6 @@
 
 ### 验证记录
 
-- `pnpm --filter @workspace/ui test --maxWorkers=2` 通过 13 个文件的 60 项用例。其中 Node 运行 50 项，happy-dom 运行 10 项。
-- `pnpm --filter admin test --maxWorkers=2` 通过 46 个文件的 222 项用例。
+- `pnpm --filter @tenson/ui test --maxWorkers=2` 通过 13 个文件的 60 项用例。其中 Node 运行 50 项，happy-dom 运行 10 项。
+- `pnpm --filter @tenson/admin test --maxWorkers=2` 通过 46 个文件的 222 项用例。
 - `pnpm check` 的格式、静态检查、类型检查及多语目录一致性检查均通过。

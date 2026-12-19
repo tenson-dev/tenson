@@ -1,6 +1,6 @@
 import { Download04Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 
 interface DownloadButtonProps {
   children: string;

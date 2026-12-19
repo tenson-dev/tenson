@@ -1,4 +1,4 @@
-import type { DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
+import type { DictBadgeVariant } from "@tenson/ui/blocks/dict-badge";
 
 export type HitRateTone = "healthy" | "moderate" | "low" | "unknown";
 export type TtlTone = "persistent" | "expired" | "expiring" | "normal";

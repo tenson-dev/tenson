@@ -6,8 +6,8 @@
 
 **Status:** resolved
 
-- [x] `@workspace/ui` 的 `DataTable` 保持向后兼容的前提下支持受控与非受控 `density`（`density` / `defaultDensity` / `onDensityChange`），并将当前密度、更新回调与 `onResetView` 暴露给内部上下文，切换密度时同步更新表格行间距样式与虚拟滚动行高估算。
-- [x] `@workspace/ui` 的 `DataTableViewOptions` 升级为基于 `Popover` 的「视图设置」面板：包含 `SegmentedControl` 三档行密度切换（配对无障碍标题）、`<ScrollArea>` 包裹的列显隐列表（每个 `Checkbox` 带显式 `id` 并与 `<label htmlFor>` 配对）以及底部「重置视图」操作；当仅剩最后一个可见数据列时阻止继续隐藏。
+- [x] `@tenson/ui` 的 `DataTable` 保持向后兼容的前提下支持受控与非受控 `density`（`density` / `defaultDensity` / `onDensityChange`），并将当前密度、更新回调与 `onResetView` 暴露给内部上下文，切换密度时同步更新表格行间距样式与虚拟滚动行高估算。
+- [x] `@tenson/ui` 的 `DataTableViewOptions` 升级为基于 `Popover` 的「视图设置」面板：包含 `SegmentedControl` 三档行密度切换（配对无障碍标题）、`<ScrollArea>` 包裹的列显隐列表（每个 `Checkbox` 带显式 `id` 并与 `<label htmlFor>` 配对）以及底部「重置视图」操作；当仅剩最后一个可见数据列时阻止继续隐藏。
 - [x] 当表格存在非默认自定义视图状态时，工具栏「视图设置」触发按钮展示轻量自定义状态标识；点击「重置视图」立即恢复默认列显隐、列固定与行密度，并触发重置通知。
 - [x] 补齐 `DataTableLabels` 中/英/日三语新增文案（密度、紧凑/默认/宽松及无障碍标签），面向业务操作者的文案不暴露 `localStorage` 等技术术语。
 - [x] `apps/admin` 实现面向 `localStorage` 的视图偏好读写与对账模块（不预留额外可插拔存储抽象层），Key 按命名空间、Schema 版本号、当前 **User** ID 与表格标识隔离；在服务端渲染（SSR）与客户端首帧 Hydration 期间严格使用默认值，挂载后再恢复本地偏好，零水合漂移。

@@ -25,7 +25,7 @@ import {
   PERMISSION_CATALOG,
   PERMISSION_TYPES,
   type PermissionCode,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import type { PageTitleKey } from "../i18n/document-title";
 import type { AdminMessages } from "../i18n/messages";

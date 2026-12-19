@@ -24,7 +24,7 @@
 
 ## Implementation Decisions
 
-- **持久化模型（`@workspace/db`）**：
+- **持久化模型（`@tenson/db`）**：
   - `sys_jobs`（`id BIGINT IDENTITY`、`name`、`job_group`、`handler_key TEXT NOT NULL`、`cron_expression TEXT NOT NULL`、`payload JSONB`、`status` 启用/暂停、`retry_attempts INT DEFAULT 3`、`timeout_ms INT`、`remark`、`created_by TEXT REFERENCES "user"(id)`、`created_at`、`updated_at`）。
   - `sys_job_logs`（`id BIGINT IDENTITY`、`job_id BIGINT REFERENCES sys_jobs(id) ON DELETE CASCADE`、`handler_key`、`trigger_type` 定时/手动、`status` 运行中/成功/失败、`duration_ms INT`、`result_summary TEXT`、`error_stack TEXT`、`started_at TIMESTAMPTZ`、`finished_at TIMESTAMPTZ`），为 `(job_id, started_at)` 建立查询索引。
 - **白名单处理器注册表与 BullMQ 调度同步（`apps/api`）**：

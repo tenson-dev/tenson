@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/react";
 import type { BrowserOptions, ErrorEvent } from "@sentry/react";
-import { REDACTED_VALUE } from "@workspace/shared";
+import { REDACTED_VALUE } from "@tenson/shared";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {

@@ -1,5 +1,5 @@
-import { schema, seedRbacCore } from "@workspace/db";
-import { DICT_CODES, DICT_TAG_VARIANTS, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import { schema, seedRbacCore } from "@tenson/db";
+import { DICT_CODES, DICT_TAG_VARIANTS, ERROR_CODES, errorResponseSchema } from "@tenson/shared";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

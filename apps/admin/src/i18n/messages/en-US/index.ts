@@ -1,4 +1,4 @@
-import shared from "@workspace/shared/i18n/messages/en-US";
+import shared from "@tenson/shared/i18n/messages/en-US";
 
 import account from "./account";
 import auth from "./auth";

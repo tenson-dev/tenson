@@ -6,7 +6,6 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, fireEvent, screen } from "@testing-library/react";
 import {
   defineSetting,
   defineSettingGroup,
@@ -14,7 +13,8 @@ import {
   logRetentionDaysSettings,
   retentionSettings,
   siteNameSetting,
-} from "@workspace/shared/settings";
+} from "@tenson/shared/settings";
+import { cleanup, render, fireEvent, screen } from "@testing-library/react";
 import { type ComponentProps, act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

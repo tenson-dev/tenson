@@ -9,13 +9,13 @@ import {
   ComboboxItem,
   ComboboxList,
   ComboboxTrigger,
-} from "@workspace/ui/components/combobox";
+} from "@tenson/ui/components/combobox";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-} from "@workspace/ui/components/input-group";
+} from "@tenson/ui/components/input-group";
 import { cn } from "cn";
 import {
   type ComponentPropsWithRef,

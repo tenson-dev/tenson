@@ -1,4 +1,4 @@
-import type { Locale } from "@workspace/shared/i18n";
+import type { Locale } from "@tenson/shared/i18n";
 import { createTranslator } from "use-intl/core";
 
 import { projectNames } from "../../../../../tests/support/project-exports";

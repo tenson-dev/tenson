@@ -4,7 +4,7 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from "@hugeicons/core-free-icons";
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 import { useEffect, useRef } from "react";
 import Viewer from "viewerjs";
 

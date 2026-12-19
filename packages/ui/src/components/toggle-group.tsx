@@ -1,8 +1,8 @@
+import { toggleVariants } from "@tenson/ui/components/toggle";
 import {
   ToggleGroup as ToggleGroupPrimitive,
   Toggle as TogglePrimitive,
 } from "@ui-sdk/react/toggle";
-import { toggleVariants } from "@workspace/ui/components/toggle";
 import { type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";

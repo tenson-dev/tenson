@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { createApiClient } from "@workspace/api-client";
-import { toast } from "@workspace/ui/components/toast";
+import type { createApiClient } from "@tenson/api-client";
+import { toast } from "@tenson/ui/components/toast";
 import { useCallback, useRef, useState } from "react";
 
 import { getBrowserPresentation } from "../i18n/browser-regional-preferences";

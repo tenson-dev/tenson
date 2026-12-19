@@ -1,7 +1,7 @@
-import { type Database, schema } from "@workspace/db";
-import { EXPORT_JOB_STATUSES, FILE_STATUSES } from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
-import { exportRetentionDaysSetting } from "@workspace/shared/settings";
+import { type Database, schema } from "@tenson/db";
+import { EXPORT_JOB_STATUSES, FILE_STATUSES } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
+import { exportRetentionDaysSetting } from "@tenson/shared/settings";
 import { and, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/i18n";

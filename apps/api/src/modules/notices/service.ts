@@ -4,7 +4,7 @@ import {
   schema,
   matchesKeyword,
   USER_DATA_SCOPE_COLS,
-} from "@workspace/db";
+} from "@tenson/db";
 import {
   type AuthzSnapshot,
   extractRichTextPlainText,
@@ -14,7 +14,7 @@ import {
   type RichTextDoc,
   RichTextValidationError,
   validateAndSanitizeRichTextDoc,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { and, asc, desc, eq, getTableColumns, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 

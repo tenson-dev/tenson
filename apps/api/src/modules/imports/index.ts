@@ -1,4 +1,4 @@
-import type { Database, FieldCryptoKeyRing } from "@workspace/db";
+import type { Database, FieldCryptoKeyRing } from "@tenson/db";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool, type QueueRegistry } from "../../lib/bullmq";

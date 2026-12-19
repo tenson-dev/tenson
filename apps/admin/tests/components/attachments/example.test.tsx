@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { PERMISSIONS } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
+import { Toaster } from "@tenson/ui/components/toast";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import {
   fireEvent,
   cleanup,
@@ -10,10 +14,6 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createAgent } from "@ui-sdk/react/agent";
-import { PERMISSIONS } from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
-import { Toaster } from "@workspace/ui/components/toast";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { act, type ReactNode, useState } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

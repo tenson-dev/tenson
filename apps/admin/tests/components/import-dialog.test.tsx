@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render as renderView, screen, fireEvent } from "@testing-library/react";
 import {
   IMPORT_CONFLICT_POLICIES,
   type ImportConflictPolicy,
   XLSX_MIME_TYPE,
-} from "@workspace/shared";
+} from "@tenson/shared";
+import { cleanup, render as renderView, screen, fireEvent } from "@testing-library/react";
 import { act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

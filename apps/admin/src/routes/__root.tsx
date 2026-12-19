@@ -8,11 +8,11 @@ import {
 } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
+import { type PublicSettings, publicSettingsDefaults } from "@tenson/shared/settings";
+import { buttonVariants } from "@tenson/ui/components/button";
+import { Toaster } from "@tenson/ui/components/toast";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { Preferences, usePreference } from "@ui-sdk/react/preferences";
-import { type PublicSettings, publicSettingsDefaults } from "@workspace/shared/settings";
-import { buttonVariants } from "@workspace/ui/components/button";
-import { Toaster } from "@workspace/ui/components/toast";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -31,7 +31,7 @@ import { sanitizeRedirectTarget } from "../lib/redirect";
 import { connectBrowserSession } from "../lib/session-sync";
 
 import brandingCss from "../branding.css?url";
-import appCss from "@workspace/ui/globals.css?url";
+import appCss from "@tenson/ui/globals.css?url";
 
 const loadColorScheme = createIsomorphicFn()
   .server(() => readAdminColorScheme(getRequestHeader("cookie")))
@@ -73,7 +73,7 @@ export const Route = createRootRouteWithContext<RootRouteContext>()({
       { rel: "stylesheet", href: brandingCss },
       {
         rel: "icon",
-        href: match.context.publicSettings.faviconUrl || `${import.meta.env.BASE_URL}favicon.png`,
+        href: match.context.publicSettings.faviconUrl || `${import.meta.env.BASE_URL}favicon.svg`,
       },
     ],
   }),

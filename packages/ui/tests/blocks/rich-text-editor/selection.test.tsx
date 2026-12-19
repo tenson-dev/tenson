@@ -1,11 +1,11 @@
-// @vitest-environment happy-dom
-import { fireEvent } from "@testing-library/react";
 import {
   RichTextEditorContent,
   RichTextEditorRoot,
   RichTextEditorToolbar,
   useRichTextEditor,
-} from "@workspace/ui/blocks/rich-text-editor";
+} from "@tenson/ui/blocks/rich-text-editor";
+// @vitest-environment happy-dom
+import { fireEvent } from "@testing-library/react";
 import { act, useEffect } from "react";
 import type { Root } from "react-dom/client";
 import { beforeEach, expect, it } from "vitest";

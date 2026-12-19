@@ -1,5 +1,5 @@
-import type { ApiComponents } from "@workspace/api-client";
-import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
+import type { ApiComponents } from "@tenson/api-client";
+import { DEFAULT_LOCALE, type Locale } from "@tenson/shared/i18n";
 import { useMemo } from "react";
 import { useLocale } from "use-intl";
 

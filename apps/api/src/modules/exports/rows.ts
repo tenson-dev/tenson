@@ -1,4 +1,4 @@
-import type { AuthzSnapshot } from "@workspace/shared";
+import type { AuthzSnapshot } from "@tenson/shared";
 
 import { DomainError } from "../../lib/errors";
 import type { AnyExportDefinition } from "./registry";

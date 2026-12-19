@@ -1,4 +1,4 @@
-import { schema, seedRbacCore } from "@workspace/db";
+import { schema, seedRbacCore } from "@tenson/db";
 import {
   BUILTIN_LOG_CLEANUP_JOB,
   JOB_LOG_STATUSES,
@@ -7,9 +7,9 @@ import {
   LOG_CLEANUP_BUILTIN_KEY,
   PERMISSIONS,
   SCHEDULED_JOB_STATUSES,
-} from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
-import { logRetentionDaysSettings } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
+import { logRetentionDaysSettings } from "@tenson/shared/settings";
 import { desc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 

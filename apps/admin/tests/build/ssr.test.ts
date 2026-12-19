@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { publicSettingsDefaults } from "@workspace/shared/settings";
+import { publicSettingsDefaults } from "@tenson/shared/settings";
 import { describe, expect, it } from "vitest";
 
 async function allocateFreePort(): Promise<number> {
@@ -23,7 +23,7 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
     const serverEntry = resolve(adminDir, "dist/server/server.js");
     expect(
       existsSync(serverEntry),
-      "缺少 dist/server/server.js，请先运行 pnpm --filter admin build",
+      "缺少 dist/server/server.js，请先运行 pnpm --filter @tenson/admin build",
     ).toBe(true);
 
     const port = await allocateFreePort();
@@ -78,9 +78,11 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
 
       const loginRes = await fetch(`${baseUrl}/login`, { headers: { connection: "close" } });
       expect(loginRes.status).toBe(200);
-      expect(await loginRes.text()).toContain('rel="icon" href="/favicon.png"');
-      expect((await fetch(`${baseUrl}/favicon.png`)).headers.get("content-type")).toContain(
-        "image/png",
+      const loginHtml = await loginRes.text();
+      expect(loginHtml).toContain('src="/tenson.svg"');
+      expect(loginHtml).toContain('rel="icon" href="/favicon.svg"');
+      expect((await fetch(`${baseUrl}/favicon.svg`)).headers.get("content-type")).toContain(
+        "image/svg+xml",
       );
 
       await using api = createHttpServer((request, response) => {
@@ -90,9 +92,9 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
             JSON.stringify({
               ...publicSettingsDefaults,
               siteName: "Build Test Brand",
-              logoUrl: "/favicon.png?logo",
-              faviconUrl: "/favicon.png?brand",
-              loginBackgroundUrl: "/favicon.png?backdrop",
+              logoUrl: "/favicon.svg?logo",
+              faviconUrl: "/favicon.svg?brand",
+              loginBackgroundUrl: "/favicon.svg?backdrop",
               loginSubtitle: "Welcome <script>BRAND</script>",
               footerCopyright: "Build Test Copyright",
               primaryColor: "emerald",
@@ -120,9 +122,10 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
       expect(branded.status).toBe(200);
       expect(html).toContain('data-brand-primary="emerald"');
       expect(html).toContain('data-brand-radius="compact"');
-      expect(html).toContain('rel="icon" href="/favicon.png?brand"');
-      expect(html).toContain('src="/favicon.png?logo"');
-      expect(html).toContain('src="/favicon.png?backdrop"');
+      expect(html).toContain('rel="icon" href="/favicon.svg?brand"');
+      expect(html).toContain('src="/favicon.svg?logo"');
+      expect(html).not.toContain('src="/tenson.svg"');
+      expect(html).toContain('src="/favicon.svg?backdrop"');
       expect(html).toContain("Welcome &lt;script&gt;BRAND&lt;/script&gt;");
       expect(html).toContain("Build Test Copyright");
       expect(html).not.toContain("challenges.cloudflare.com");

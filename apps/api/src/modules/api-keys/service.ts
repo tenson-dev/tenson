@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { type Database, schema } from "@workspace/db";
-import { type AuthzSnapshot } from "@workspace/shared";
+import { type Database, schema } from "@tenson/db";
+import { type AuthzSnapshot } from "@tenson/shared";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

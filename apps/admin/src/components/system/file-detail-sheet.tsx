@@ -6,20 +6,20 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { extractFileExtension, FILE_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
-import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import type { ApiComponents } from "@tenson/api-client";
+import { extractFileExtension, FILE_BIZ_TYPES, PERMISSIONS } from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
+import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
   SheetContent,
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
+} from "@tenson/ui/components/sheet";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";

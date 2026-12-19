@@ -1,4 +1,4 @@
-import type { PublicSettings } from "@workspace/shared/settings";
+import type { PublicSettings } from "@tenson/shared/settings";
 
 import { createAdminTranslator } from "./messages";
 

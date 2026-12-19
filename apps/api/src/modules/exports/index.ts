@@ -1,5 +1,5 @@
-import type { Database } from "@workspace/db";
-import type { PermissionCode } from "@workspace/shared";
+import type { Database } from "@tenson/db";
+import type { PermissionCode } from "@tenson/shared";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool, type QueueRegistry } from "../../lib/bullmq";

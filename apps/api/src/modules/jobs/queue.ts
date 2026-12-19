@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { JOB_TRIGGER_TYPES, type JobTriggerType } from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+import { JOB_TRIGGER_TYPES, type JobTriggerType } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import type { Queue } from "bullmq";
 import type { Redis } from "ioredis";
 

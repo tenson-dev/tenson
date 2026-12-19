@@ -1,0 +1,6 @@
+apiVersion: v2
+name: tenson
+description: Tenson reference deployment with dedicated API, Admin and Worker workloads
+type: application
+version: 0.1.0
+appVersion: "0.0.1"

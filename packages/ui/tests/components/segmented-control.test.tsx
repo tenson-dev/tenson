@@ -2,7 +2,7 @@ import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
+} from "@tenson/ui/components/segmented-control";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 

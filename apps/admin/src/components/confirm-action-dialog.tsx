@@ -1,5 +1,5 @@
-import { ConfirmDialog, type ConfirmDialogProps } from "@workspace/ui/blocks/confirm-dialog";
-import { useUiLocale } from "@workspace/ui/lib/locale";
+import { ConfirmDialog, type ConfirmDialogProps } from "@tenson/ui/blocks/confirm-dialog";
+import { useUiLocale } from "@tenson/ui/lib/locale";
 
 import type { ConfirmActionExecutor, UseConfirmActionResult } from "../lib/confirm-action";
 
@@ -28,7 +28,7 @@ export interface ConfirmActionDialogProps<TTarget> {
 }
 
 /**
- * Renders `@workspace/ui`'s `<ConfirmDialog>` bound to `useConfirmAction`, enforcing pending
+ * Renders `@tenson/ui`'s `<ConfirmDialog>` bound to `useConfirmAction`, enforcing pending
  * close-lock and close-on-2xx-only retry safety uniformly across all admin mutation confirmations.
  */
 export function ConfirmActionDialog<TTarget>({

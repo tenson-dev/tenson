@@ -5,7 +5,7 @@ import {
   EXPORT_JOB_STATUS_VALUES,
   MAX_EXPORT_SELECTED_IDS,
   validationMessage,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 export type ExportId = string | number;
 

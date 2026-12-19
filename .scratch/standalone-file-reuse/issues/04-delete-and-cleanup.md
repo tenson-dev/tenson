@@ -17,5 +17,5 @@
 
 - `DELETE /api/files/{id}` 需要 `system:file:list` 和 `system:file:delete`。仅锁定文件数据范围内的已确认独立文件，取得行锁后在下一条语句中检查全部引用。请求获准时返回 202 和 `pending_cleanup`，列表及详情的 `canDelete`、`canDownload` 均变为 false。重复确认无法恢复文件，清理前已签发的有效链接仍可读取原件。
 - 集成环境执行迁移并连续两次运行 `pnpm db:seed`，权限总数依次为 56、57、57。删除权限只有一条，三个普通角色原有的 17 条授权和数据范围未变，均未获得删除权限。
-- `pnpm --filter api test:integration tests/integration/attachments.test.ts tests/integration/exports/cleanup.test.ts tests/integration/storage.test.ts --maxWorkers=1` 通过 38 项。隔离 PostgreSQL、Redis 和 RustFS 实测权限撤回、隐藏引用、超级管理员拒删、模拟登录审计、幂等请求和任务日志。预演列出 7 个候选且未改变对象或元数据。混合回收完成 4 项，包含原对象已不存在的情况，失败的 3 项下次重试成功。再次执行扫描 0 项，未申请删除的原件仍可下载。
+- `pnpm --filter @tenson/api test:integration tests/integration/attachments.test.ts tests/integration/exports/cleanup.test.ts tests/integration/storage.test.ts --maxWorkers=1` 通过 38 项。隔离 PostgreSQL、Redis 和 RustFS 实测权限撤回、隐藏引用、超级管理员拒删、模拟登录审计、幂等请求和任务日志。预演列出 7 个候选且未改变对象或元数据。混合回收完成 4 项，包含原对象已不存在的情况，失败的 3 项下次重试成功。再次执行扫描 0 项，未申请删除的原件仍可下载。
 - Admin 文件管理、附件、受控下载、权限和确认交互测试通过 79 项，共享包测试通过 61 项。验证删除始终位于更多菜单、取消无请求、提交期间禁止重复操作、成功后刷新列表。`pnpm openapi:sync`、`pnpm openapi:check` 和 `pnpm check` 均通过。跨工单的选择、保存与删除竞争和双用户浏览器验收在集成分支执行。

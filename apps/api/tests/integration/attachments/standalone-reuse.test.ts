@@ -1,4 +1,4 @@
-import { PERMISSIONS } from "@workspace/shared";
+import { PERMISSIONS } from "@tenson/shared";
 import { describe, expect, vi } from "vitest";
 
 import { withTimeout } from "../../../src/lib/async-utils";

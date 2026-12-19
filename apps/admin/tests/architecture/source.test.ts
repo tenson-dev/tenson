@@ -373,7 +373,7 @@ describe("Admin UI design system & accessibility architecture guards", () => {
     }
     expect(
       violations,
-      "Use @workspace/ui ConfirmDialog / AlertDialog / toast instead of browser native dialogs (window.confirm / alert / prompt)",
+      "Use @tenson/ui ConfirmDialog / AlertDialog / toast instead of browser native dialogs (window.confirm / alert / prompt)",
     ).toEqual([]);
   });
 });

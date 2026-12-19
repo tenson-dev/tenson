@@ -8,8 +8,8 @@ import {
   type RealtimeEvent,
   REALTIME_EVENT_TYPES,
   type SessionRevokedPayload,
-} from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
+} from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -17,8 +17,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/dialog";
+import { toast } from "@tenson/ui/components/toast";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslations } from "use-intl";
 

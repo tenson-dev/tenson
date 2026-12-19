@@ -1,5 +1,5 @@
-import { buttonVariants } from "@workspace/ui/components/button";
-import { cn } from "@workspace/ui/lib/utils";
+import { buttonVariants } from "@tenson/ui/components/button";
+import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
 import { useAuthz } from "../../lib/authz";

@@ -7,8 +7,8 @@
 **Status:** resolved
 
 - [x] 为管理端补齐独立生产 Node SSR HTTP 运行时与启动命令：正确托管客户端静态资源与 TanStack Start SSR 服务端处理器，保留 SSR 向内部 API 转发请求头与 Cookie 语义，暴露轻量健康检查端点并响应 `SIGTERM` / `SIGINT` 优雅关闭，同时保持零服务端数据库/认证泄漏边界（ADR-0001）
-- [x] 新增 `.dockerignore` 与 `api` 多阶段生产 Dockerfile：基于 `turbo prune --scope=api --docker` 裁剪最小依赖与源码，仅安装生产运行时所需依赖，以非 root 用户运行编译后的 API 产物，内置指向 `/api/health` 的 `HEALTHCHECK`，并支持以覆盖启动命令方式执行 03 提供的独立生产数据库迁移入口（容器默认启动绝不自动跑迁移）
-- [x] 新增 `admin` 多阶段生产 Dockerfile：基于 `turbo prune --scope=admin --docker` 裁剪最小依赖与源码，构建 SSR 与静态产物并以非 root 用户运行生产服务端入口，内置健康检查
+- [x] 新增 `.dockerignore` 与 `api` 多阶段生产 Dockerfile：基于 `turbo prune --scope=@tenson/api --docker` 裁剪最小依赖与源码，仅安装生产运行时所需依赖，以非 root 用户运行编译后的 API 产物，内置指向 `/api/health` 的 `HEALTHCHECK`，并支持以覆盖启动命令方式执行 03 提供的独立生产数据库迁移入口（容器默认启动绝不自动跑迁移）
+- [x] 新增 `admin` 多阶段生产 Dockerfile：基于 `turbo prune --scope=@tenson/admin --docker` 裁剪最小依赖与源码，构建 SSR 与静态产物并以非 root 用户运行生产服务端入口，内置健康检查
 - [x] 完善生产 Docker Compose 与 Caddy 生产配置：为 `api` 与 `admin` 声明 `build` 上下文、资源健康检查与 `service_healthy` 依赖关系，透传可观测性环境变量（`OTEL_*`、`SENTRY_*`、慢 SQL 阈值等），明确独立发版前迁移执行方式（如独立一次性 `migrate` profile/命令）；确保 Caddy 配置支持 `APP_DOMAIN` 自动签发 HTTPS 证书、`/api/events/stream*` 关闭缓冲、`/api/*` / `/doc` / `/reference*` 转发至 `api` 且其余路径转发至 `admin`
 - [x] 验证 `prod:config` 编排校验通过，且双服务多阶段 Docker 镜像均可成功构建；通过容器化冒烟验证确认两容器均以非 root 身份运行、发版前独立迁移可执行、API `/api/health` 与管理端 SSR 探针均返回健康状态，并确认全仓检查与受影响测试全绿
 

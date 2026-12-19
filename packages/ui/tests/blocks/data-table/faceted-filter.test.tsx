@@ -1,5 +1,3 @@
-// @vitest-environment happy-dom
-import { fireEvent } from "@testing-library/react";
 import {
   type ColumnFiltersState,
   DataTable,
@@ -7,7 +5,9 @@ import {
   DataTableFacetedFilter,
   type DataTableFacetedFilterOption,
   DataTableToolbar,
-} from "@workspace/ui/blocks/data-table";
+} from "@tenson/ui/blocks/data-table";
+// @vitest-environment happy-dom
+import { fireEvent } from "@testing-library/react";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { beforeEach, describe, expect, it } from "vitest";

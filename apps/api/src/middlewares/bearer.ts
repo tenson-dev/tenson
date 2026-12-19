@@ -1,4 +1,4 @@
-import { ERROR_CODES } from "@workspace/shared";
+import { ERROR_CODES } from "@tenson/shared";
 import { createMiddleware } from "hono/factory";
 
 import { jsonHttpError } from "../lib/errors";

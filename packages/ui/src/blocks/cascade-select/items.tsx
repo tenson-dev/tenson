@@ -7,9 +7,9 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Spinner } from "@tenson/ui/components/spinner";
 import * as ComboboxPrimitive from "@ui-sdk/react/combobox";
 import { mergeProps, renderElement, type RenderProp } from "@ui-sdk/react/primitive";
-import { Spinner } from "@workspace/ui/components/spinner";
 import { cn } from "cn";
 import * as React from "react";
 

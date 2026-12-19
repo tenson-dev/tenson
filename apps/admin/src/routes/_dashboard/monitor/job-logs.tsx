@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   DICT_CODES,
   JOB_LOG_STATUS_VALUES,
@@ -7,15 +7,15 @@ import {
   JOB_TRIGGER_TYPE_VALUES,
   type JobTriggerType,
   PERMISSIONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import {
   createActionsColumn,
   type DataTableColumnDefList,
   DataTableFacetedFilter,
   type DataTableFacetedFilterOption,
-} from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
+} from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import {
   Sheet,
   SheetBody,
@@ -23,8 +23,8 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/sheet";
+import { toast } from "@tenson/ui/components/toast";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 

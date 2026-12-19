@@ -3,7 +3,7 @@ import {
   MAX_JOB_TIMEOUT_MS,
   MIN_JOB_TIMEOUT_MS,
   SCHEDULED_JOB_STATUSES,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 import {

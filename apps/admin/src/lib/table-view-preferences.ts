@@ -1,4 +1,4 @@
-import type { DataTableViewState } from "@workspace/ui/blocks/data-table";
+import type { DataTableViewState } from "@tenson/ui/blocks/data-table";
 import { z } from "zod";
 
 import type { DashboardSession } from "./auth-bootstrap";
@@ -31,9 +31,7 @@ export function getTableViewPreferenceStorageKey(
 ): string | null {
   if (!persist || session?.impersonatedBy != null) return null;
   const userScope = session ? "user:" + encodeURIComponent(session.userId) : "anonymous";
-  return (
-    "tanstack-admin:table-view:v" + VERSION + ":" + userScope + ":" + encodeURIComponent(tableKey)
-  );
+  return "tenson:table-view:v" + VERSION + ":" + userScope + ":" + encodeURIComponent(tableKey);
 }
 
 export function readTableViewPreferences(

@@ -18,7 +18,7 @@ status: new
 
 ## 2. 示例模块开关与清理
 
-组件展示页（`/components`）、附件示例页面（`/examples/attachments`）、附件示例接口（`/api/attachment-examples*`）、示例数据表（`@workspace/db/examples`）以及 `example:attachment:*` **Permission** 已与生产核心完全解耦，生产环境默认关闭：
+组件展示页（`/components`）、附件示例页面（`/examples/attachments`）、附件示例接口（`/api/attachment-examples*`）、示例数据表（`@tenson/db/examples`）以及 `example:attachment:*` **Permission** 已与生产核心完全解耦，生产环境默认关闭：
 
 - **默认生产状态**：`ENABLE_DEMO_MODULES=false` 且 `VITE_ENABLE_DEMO_MODULES=false`。此时 API 不挂载 `/api/attachment-examples*`、种子脚本不写入 `example:attachment:*` 权限、管理端侧边栏不展示组件展示页且直接访问返回 `404`。
 - **本地联调临时开启**：在根目录 `.env` 中显式设置 `ENABLE_DEMO_MODULES=true` 与 `VITE_ENABLE_DEMO_MODULES=true`，并执行 `pnpm db:migrate && pnpm db:seed` 创建示例表与权限后重启服务即可体验完整示例。

@@ -1,13 +1,13 @@
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema } from "@tenson/db";
 import {
   EXPORT_JOB_ERROR_CODES,
   FILE_BIZ_TYPES,
   hasPermissions,
   type PermissionCode,
   REALTIME_EVENT_TYPES,
-} from "@workspace/shared";
-import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
-import { exportRetentionDaysSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
+import { exportRetentionDaysSetting } from "@tenson/shared/settings";
 import { Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";

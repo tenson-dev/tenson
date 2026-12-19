@@ -1,5 +1,5 @@
 import { TZDate } from "@date-fns/tz";
-import { DEFAULT_TIMEZONE, type RegionalPreferences } from "@workspace/shared/i18n";
+import { DEFAULT_TIMEZONE, type RegionalPreferences } from "@tenson/shared/i18n";
 import { addDays, format, isValid, parse, parseISO, startOfDay } from "date-fns";
 import { enUS, ja, zhCN } from "date-fns/locale";
 import { useLocale, useTimeZone } from "use-intl";

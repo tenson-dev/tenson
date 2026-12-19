@@ -1,5 +1,5 @@
-import type { ApiComponents } from "@workspace/api-client";
-import { validationMessage } from "@workspace/shared";
+import type { ApiComponents } from "@tenson/api-client";
+import { validationMessage } from "@tenson/shared";
 import {
   collectSubtreeValues,
   DATA_SCOPES,
@@ -8,10 +8,10 @@ import {
   dataScopeSchema,
   type PermissionCode,
   type TreeNode,
-} from "@workspace/shared";
-import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
-import { Checkbox } from "@workspace/ui/components/checkbox";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/shared";
+import { type DeptTreeNode, DeptTreeSelect } from "@tenson/ui/blocks/dept-tree-select";
+import { Checkbox } from "@tenson/ui/components/checkbox";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 

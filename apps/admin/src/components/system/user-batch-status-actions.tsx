@@ -1,4 +1,4 @@
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
 import { useConfirmAction } from "../../lib/confirm-action";

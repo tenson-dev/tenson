@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { PERMISSIONS, validationMessage } from "@tenson/shared";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { PERMISSIONS, validationMessage } from "@workspace/shared";
 import { IntlProvider } from "use-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";

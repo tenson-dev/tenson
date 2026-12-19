@@ -138,7 +138,7 @@ Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-00
 
 - 将业务与认证路由的静态 OpenAPI 契约描述（路径、参数、请求/响应 Schema 与安全元数据）与运行期处理函数挂载解耦，使静态 OpenAPI 文档导出仅遍历声明式路由描述并绑定占位处理器，彻底消除 `undefined as unknown as T` 空壳运行时与运行期缓存/加密构造器误触发。
 - 裁剪 `AppDeps` / `ApiRuntime` / `BackgroundRuntime` 三层配置袋中 6 个零调用方覆盖项，统一共享默认实例的构造归属，删除丢弃 `close()` 句柄的浅层 `createApp` 封装，确保所有宿主与测试均显式管理生命周期关闭。
-- 通过 `pnpm openapi:sync` 与 `pnpm openapi:check` 保证生成的 OpenAPI 3.1 文档与 `@workspace/api-client` 类型契约字节级零漂移。
+- 通过 `pnpm openapi:sync` 与 `pnpm openapi:check` 保证生成的 OpenAPI 3.1 文档与 `@tenson/api-client` 类型契约字节级零漂移。
 
 ### 8. Admin 绑定表单原语与 Scheduled Job 草稿深化（`apps/admin`）
 
@@ -180,7 +180,7 @@ Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-00
 - 不新增数据库表结构变更或 SQL 迁移文件。
 - 不破坏现有对外 HTTP 端点路径与核心 DTO 契约（仅对 `sys.export.retentionDays` 的非法写入值收紧为 `400` 校验错误，属于缺陷修复）。
 - 不裁剪 `packages/ui` 中尚未被消费的上游标准组件及富文本媒体能力（遵守设计系统维护约定）。
-- 本次不包含缓存监控已退役不透明句柄（`requireOpaqueHandle`）的裁剪以及 `packages/ui` 与 `@workspace/shared` 依赖边重构（可按需单独立项）。
+- 本次不包含缓存监控已退役不透明句柄（`requireOpaqueHandle`）的裁剪以及 `packages/ui` 与 `@tenson/shared` 依赖边重构（可按需单独立项）。
 
 ## Further Notes
 

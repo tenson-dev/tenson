@@ -8,7 +8,7 @@ import {
   type FieldCryptoKeyRing,
   isCurrentFieldCiphertext,
   schema,
-} from "@workspace/db";
+} from "@tenson/db";
 import { asc, gt, sql } from "drizzle-orm";
 
 function webhookSecretContext(subscriptionId: number) {

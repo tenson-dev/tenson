@@ -27,13 +27,13 @@ Production
 
 ## Application boundaries
 
-1. Admin uses `@workspace/api-client`. SSR forwards cookies to the API and passes renewed cookies back to the browser. PostgreSQL validates Sessions.
+1. Admin uses `@tenson/api-client`. SSR forwards cookies to the API and passes renewed cookies back to the browser. PostgreSQL validates Sessions.
 2. Hono registers sign-in, sign-out and recovery routes, checks origins and enforces rate limits and CAPTCHA. `modules/sessions` uses native Argon2id. Redis handles Authorization Snapshots, rate limits, idempotency, queues and events.
 3. The public site builds independently with `fumadocs-ui` and Tailwind CSS v4. Its API reference links to Scalar in `apps/api`.
 
 ## Localization and time zones
 
-Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use the same [preferences](/en-US/docs/auth-and-sessions#preferences). Admin loads messages on demand with `use-intl`. API and workers create independent translators with `use-intl/core`. Only shared domain labels and preference utilities live in `@workspace/shared/i18n`. See [Localization](/en-US/docs/i18n-and-timezone).
+Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use the same [preferences](/en-US/docs/auth-and-sessions#preferences). Admin loads messages on demand with `use-intl`. API and workers create independent translators with `use-intl/core`. Only shared domain labels and preference utilities live in `@tenson/shared/i18n`. See [Localization](/en-US/docs/i18n-and-timezone).
 
 ## Architecture decisions
 

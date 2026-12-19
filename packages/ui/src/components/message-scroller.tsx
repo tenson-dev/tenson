@@ -8,7 +8,7 @@ import {
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller";
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 

@@ -1,5 +1,5 @@
-import { REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
-import { isSensitiveConfigKey } from "@workspace/shared/settings";
+import { REDACTED_VALUE, redactSensitiveData } from "@tenson/shared";
+import { isSensitiveConfigKey } from "@tenson/shared/settings";
 
 export const CONFIG_PUBLIC_SETTINGS_CACHE_ID = "!public-settings";
 

@@ -11,19 +11,19 @@ API と管理画面では、ログ、トレース、アラートを環境変数�
 `apps/api` は `hono-pino` を使って HTTP リクエストごとに JSON ログを出力します。応答ヘッダー `X-Request-Id` から該当するログを特定できます。
 
 - **関連情報**には `requestId`、`userId`、`method`、`path`、`status`、`durationMs` が含まれます。代理ログイン時は `impersonatedBy`、OpenTelemetry の有効時は `traceId` と `spanId` が追加されます。
-- **マスキング**には `@workspace/shared` の `PINO_REDACT_PATHS`、`redactSensitiveData`、`redactSensitiveText` を使い、パスワード、トークン、`Authorization`、`Cookie`、暗号鍵、電話番号を隠します。
+- **マスキング**には `@tenson/shared` の `PINO_REDACT_PATHS`、`redactSensitiveData`、`redactSensitiveText` を使い、パスワード、トークン、`Authorization`、`Cookie`、暗号鍵、電話番号を隠します。
 - **ログレベル**は API、Worker、終了時の診断で共通です。`LOG_LEVEL` の既定値は `info` です。
 
 ## 2. OpenTelemetry と低速 SQL
 
 API と Worker は `pg`、`ioredis`、`node:http` を読み込む前に ESM フックで `@opentelemetry/sdk-node` を初期化します。
 
-| 環境変数                      | 既定値                                         | 用途                                                                                                              |
-| ----------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `OTEL_SERVICE_NAME`           | `tanstack-admin-api` / `tanstack-admin-worker` | OTel Resource と Pino の `service`。                                                                              |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | 空                                             | OTLP HTTP の送信先（例 `http://otel-collector:4318`）。空の場合は送信しません。                                   |
-| `OTEL_EXPORTER_OTLP_HEADERS`  | 空                                             | `k1=v1,k2=v2` 形式の任意の認証ヘッダー。                                                                          |
-| `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | この時間（ミリ秒）を超える SQL は PostgreSQL スパンに `db.slow=true` を設定し、マスキング済みの警告を記録します。 |
+| 環境変数                      | 既定値                         | 用途                                                                                                              |
+| ----------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `OTEL_SERVICE_NAME`           | `tenson-api` / `tenson-worker` | OTel Resource と Pino の `service`。                                                                              |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | 空                             | OTLP HTTP の送信先（例 `http://otel-collector:4318`）。空の場合は送信しません。                                   |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | 空                             | `k1=v1,k2=v2` 形式の任意の認証ヘッダー。                                                                          |
+| `SLOW_SQL_THRESHOLD_MS`       | `500`                          | この時間（ミリ秒）を超える SQL は PostgreSQL スパンに `db.slow=true` を設定し、マスキング済みの警告を記録します。 |
 
 ## Prometheus と OTLP の指標
 

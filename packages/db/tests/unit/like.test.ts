@@ -1,4 +1,4 @@
-import { escapeLikePattern, toContainsLikePattern } from "@workspace/db";
+import { escapeLikePattern, toContainsLikePattern } from "@tenson/db";
 import { describe, expect, it } from "vitest";
 
 describe("PostgreSQL LIKE / ILIKE pattern escaping", () => {

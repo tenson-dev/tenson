@@ -1,4 +1,4 @@
-import type { ApiPaths } from "@workspace/api-client";
+import type { ApiPaths } from "@tenson/api-client";
 import type {
   ExportBizType,
   ImportSuccess,
@@ -6,7 +6,7 @@ import type {
   PermissionCode,
   USER_EXPORT_COLUMNS,
   XLSX_MIME_TYPE,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { expectTypeOf, it } from "vitest";
 
 it("keeps the generated Excel client specific to the registered production modules", () => {

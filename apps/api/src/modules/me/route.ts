@@ -1,5 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
-import { changePasswordSchema } from "@workspace/shared";
+import { changePasswordSchema } from "@tenson/shared";
 import type { Context } from "hono";
 
 import {

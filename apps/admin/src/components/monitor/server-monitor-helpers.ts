@@ -1,5 +1,5 @@
-import type { ApiComponents } from "@workspace/api-client";
-import type { DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
+import type { ApiComponents } from "@tenson/api-client";
+import type { DictBadgeVariant } from "@tenson/ui/blocks/dict-badge";
 
 export type ServerMonitorData = ApiComponents["schemas"]["ServerMonitorNode"];
 export type ServerDiskItem = ApiComponents["schemas"]["ServerDiskItem"];

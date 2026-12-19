@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   PERMISSIONS,
   REDACTED_VALUE,
@@ -7,16 +7,16 @@ import {
   WEBHOOK_EVENT_TYPES,
   type WebhookDeliveryStatus,
   type WebhookEventType,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import {
   createActionsColumn,
   type DataTableColumnDefList,
   DataTableFacetedFilter,
   type DataTableFacetedFilterOption,
-} from "@workspace/ui/blocks/data-table";
-import { DictBadge, type DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
-import { Checkbox } from "@workspace/ui/components/checkbox";
+} from "@tenson/ui/blocks/data-table";
+import { DictBadge, type DictBadgeVariant } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
+import { Checkbox } from "@tenson/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -24,21 +24,21 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { FieldLabel, FieldTitle } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/components/dialog";
+import { FieldLabel, FieldTitle } from "@tenson/ui/components/field";
+import { Input } from "@tenson/ui/components/input";
+import { Label } from "@tenson/ui/components/label";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
-import { Switch } from "@workspace/ui/components/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/sheet";
+import { Switch } from "@tenson/ui/components/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
+import { toast } from "@tenson/ui/components/toast";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 

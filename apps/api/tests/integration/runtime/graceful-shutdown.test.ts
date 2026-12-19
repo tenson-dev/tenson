@@ -3,8 +3,8 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 
-import { createDb, createDbPool, schema } from "@workspace/db";
-import { REALTIME_EVENT_TYPES } from "@workspace/shared";
+import { createDb, createDbPool, schema } from "@tenson/db";
+import { REALTIME_EVENT_TYPES } from "@tenson/shared";
 import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

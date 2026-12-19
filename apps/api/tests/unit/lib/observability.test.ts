@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { trace } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
-import { REDACTED_VALUE } from "@workspace/shared";
+import { REDACTED_VALUE } from "@tenson/shared";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {

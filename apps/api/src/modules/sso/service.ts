@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { type Database, schema } from "@workspace/db";
-import { SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import { type Database, schema } from "@tenson/db";
+import { SUPER_ADMIN_ROLE_CODE } from "@tenson/shared";
 import { and, eq, ne, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";

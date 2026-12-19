@@ -1,6 +1,6 @@
 import type { Readable } from "node:stream";
 
-import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
+import { type Database, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import {
   type AuthzSnapshot,
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
@@ -18,8 +18,8 @@ import {
   type PermissionCode,
   sanitizeFileName,
   validateXlsxFileMeta,
-} from "@workspace/shared";
-import { type Locale, type RegionalPreferences, SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import { type Locale, type RegionalPreferences, SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

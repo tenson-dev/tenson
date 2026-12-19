@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { validationMessage } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
+import { validationMessage } from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";

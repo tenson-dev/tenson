@@ -1,4 +1,4 @@
-import { DataTableFacetedFilter } from "@workspace/ui/blocks/data-table";
+import { DataTableFacetedFilter } from "@tenson/ui/blocks/data-table";
 
 import { useDict } from "../lib/dict";
 

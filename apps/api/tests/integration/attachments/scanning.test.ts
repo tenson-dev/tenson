@@ -1,7 +1,7 @@
 import { text } from "node:stream/consumers";
 
-import { schema } from "@workspace/db";
-import type { ClientUploadFileBizType } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import type { ClientUploadFileBizType } from "@tenson/shared";
 import { eq, sql } from "drizzle-orm";
 import { expect } from "vitest";
 

@@ -5,8 +5,8 @@ import {
   ERROR_CODES,
   errorResponseSchema,
   formatValidationIssue,
-} from "@workspace/shared";
-import type { Locale, RegionalPreferences } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { Locale, RegionalPreferences } from "@tenson/shared/i18n";
 import type { Context } from "hono";
 import type { $ZodIssue } from "zod/v4/core";
 
@@ -117,9 +117,9 @@ export function appendSetCookies(c: Context<AppBindings>, cookies: readonly stri
 export const OPENAPI_DOCUMENT_CONFIG = {
   openapi: "3.1.0",
   info: {
-    title: "TanStack Admin API",
+    title: "Tenson API",
     version: "0.1.0",
-    description: "Standalone Hono OpenAPI 3.1 contract for the TanStack Admin platform.",
+    description: "Standalone Hono OpenAPI 3.1 contract for the Tenson platform.",
   },
 } as const;
 

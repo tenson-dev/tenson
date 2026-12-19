@@ -13,7 +13,7 @@ Under **ADR-0007**, the website and documentation (`apps/web`) build and deploy 
 TanStack Start and Nitro prerender the site without connecting to the API, PostgreSQL or Redis.
 
 ```bash
-pnpm --filter web build
+pnpm --filter @tenson/web build
 ```
 
 `apps/web/.output/public/` contains the following files.
@@ -25,12 +25,12 @@ pnpm --filter web build
 Preview the production files locally.
 
 ```bash
-pnpm --filter web start
+pnpm --filter @tenson/web start
 ```
 
 ### 2. Cloudflare Pages or Vercel
 
-Set the build command to `pnpm --filter web build` and publish `apps/web/.output/public`. Each page has a directory with an `index.html` file, so clean URLs work directly. See `apps/web/serve.json` for the local preview configuration.
+Set the build command to `pnpm --filter @tenson/web build` and publish `apps/web/.output/public`. Each page has a directory with an `index.html` file, so clean URLs work directly. See `apps/web/serve.json` for the local preview configuration.
 
 ### 3. Self-hosting with Nginx
 
@@ -39,7 +39,7 @@ server {
     listen 80;
     server_name docs.example.com;
 
-    root /var/www/tanstack-admin-web;
+    root /var/www/tenson-web;
     index index.html;
 
     location = /api/search {
@@ -59,15 +59,15 @@ server {
 
 Both builds use `node:24-alpine` and `turbo prune --docker`.
 
-- `docker/api.Dockerfile` builds `@workspace/shared`, `@workspace/db` and `apps/api`. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/readyz`.
-- `docker/admin.Dockerfile` builds `apps/admin` with `@workspace/shared`, `@workspace/api-client` and `@workspace/ui` for SSR and the browser. The image excludes hidden `.map` files. A non-root user runs `apps/admin/server.mjs` with `/healthz` and graceful `SIGTERM` handling.
+- `docker/api.Dockerfile` builds `@tenson/shared`, `@tenson/db` and `apps/api`. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/readyz`.
+- `docker/admin.Dockerfile` builds `apps/admin` with `@tenson/shared`, `@tenson/api-client` and `@tenson/ui` for SSR and the browser. The image excludes hidden `.map` files. A non-root user runs `apps/admin/server.mjs` with `/healthz` and graceful `SIGTERM` handling.
 
 ### Pre-release migrations
 
 <Callout type="warning">
   Run migrations once before a release. API and Worker startup must never run them automatically,
-  because replicas would compete for locks during rolling updates. The `@workspace/db` migrator uses
-  a PostgreSQL advisory lock and works without `drizzle-kit`.
+  because replicas would compete for locks during rolling updates. The `@tenson/db` migrator uses a
+  PostgreSQL advisory lock and works without `drizzle-kit`.
 </Callout>
 
 Use the Compose migration service.
@@ -100,7 +100,7 @@ Set these variables for the local API.
 
 ```dotenv
 MAIL_PROVIDER=smtp
-MAIL_FROM=tanstack-admin@example.com
+MAIL_FROM=tenson@example.com
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
 SMTP_SECURE=false
@@ -135,7 +135,7 @@ Verify these pre-upgrade prerequisites before running `migrate` (the migrator ne
 
 ## Production Compose and HTTPS
 
-Production commands read `.env.production` and `docker-compose.prod.yml`. Copy `.env.production.example` and supply dedicated secrets, a private S3 endpoint, and the Admin HTTPS domain. The default project `tanstack-admin-prod` gives a new production deployment its own PostgreSQL and Redis volumes. When upgrading an existing deployment, set `COMPOSE_PROJECT_NAME` to its current production project name so migrations use the existing volumes.
+Production commands read `.env.production` and `docker-compose.prod.yml`. Copy `.env.production.example` and supply dedicated secrets, a private S3 endpoint, and the Admin HTTPS domain. The default project `tenson-prod` gives a new production deployment its own PostgreSQL and Redis volumes. When upgrading an existing deployment, set `COMPOSE_PROJECT_NAME` to its current production project name so migrations use the existing volumes.
 
 - Point `APP_DOMAIN` at Caddy and set `APP_URL` to the same public HTTPS origin. Only Caddy publishes ports 80 and 443. Caddy replaces client forwarding headers and Admin validates the public origin and single client IP before passing them to SSR. Enable `ADMIN_TRUST_PROXY=true` only on a listener reachable by trusted proxies.
 - Use external S3 by default. To run bundled RustFS, set `COMPOSE_PROFILES=rustfs` and `S3_ENDPOINT=http://rustfs:9000`. Set `S3_PUBLIC_ENDPOINT` to a separate HTTPS hostname and point both hostnames at Caddy. Caddy serves the dedicated object storage site and preserves the signed Host, path and query. The initializer configures bucket CORS for `APP_URL`.
@@ -189,35 +189,35 @@ When multiple API or Worker replicas put pressure on PostgreSQL connections, use
 Install the PostgreSQL client tools, `redis-cli`, `redis-check-rdb`, `rclone`, and `shasum`. The backup captures one PostgreSQL database, one Redis server's RDB snapshot, and current S3 objects with metadata. For a consistent recovery point, quiesce all writers, drain Workers, and record the backup time. Retain the matching field encryption and blind-index keys in the secret manager. Store bucket policies, CORS, versioning and encryption settings with infrastructure configuration. [PostgreSQL pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 
 1. Set libpq connection variables such as `PGHOST`, `PGUSER` and `PGDATABASE`. Connect to Redis with `REDIS_HOST` and `REDISCLI_AUTH`. For TLS supply `REDIS_CA_FILE`. Configure private rclone remotes for the source and separate backup storage, then set `S3_SOURCE` and `S3_BACKUP_ROOT` to their `remote:bucket` paths. [rclone copy](https://rclone.org/commands/rclone_copy/)
-2. Run `ops/backup.sh /srv/private-backups/tanstack-admin/2026-12-15` with a fresh directory. Retain the directory containing `SHA256SUMS` alongside the corresponding S3 backup prefix.
-3. Create an empty PostgreSQL database and a private recovery bucket and select a new Redis data directory. Point the database variables and `S3_RESTORE_TARGET` at those recovery targets, then run `ops/restore.sh /srv/private-backups/tanstack-admin/2026-12-15 /srv/redis-recovery`. The script checks the backup and recovery bucket against the SHA-256 recorded for each object at backup time, and restores PostgreSQL in a single transaction. [rclone check](https://rclone.org/commands/rclone_checksum/)
+2. Run `ops/backup.sh /srv/private-backups/tenson/2026-12-15` with a fresh directory. Retain the directory containing `SHA256SUMS` alongside the corresponding S3 backup prefix.
+3. Create an empty PostgreSQL database and a private recovery bucket and select a new Redis data directory. Point the database variables and `S3_RESTORE_TARGET` at those recovery targets, then run `ops/restore.sh /srv/private-backups/tenson/2026-12-15 /srv/redis-recovery`. The script checks the backup and recovery bucket against the SHA-256 recorded for each object at backup time, and restores PostgreSQL in a single transaction. [rclone check](https://rclone.org/commands/rclone_checksum/)
 4. Start isolated Redis from `dump.rdb` with `appendonly no`. For an AOF deployment run `redis-cli CONFIG SET appendonly yes`, then wait for `INFO persistence` to report `aof_enabled:1`, `aof_rewrite_in_progress:0` and `aof_last_bgrewrite_status:ok`. Restart with `appendonly yes` and verify the data. [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 5. Start API and Worker against the recovered stores. Check `/readyz`, sign-in, existing File downloads, queues, and node heartbeats. Record the recovery point and elapsed time before switching all three stores together.
 
 ## Kubernetes and Helm reference
 
-`ops/helm/tanstack-admin` defines separate API, Admin and Worker Deployments, internal Services, NetworkPolicies and optional HTTPS Ingress. Create the target namespace and provision PostgreSQL, Redis and S3. Create the `tanstack-admin-runtime` Secret with `DATABASE_URL`, `REDIS_URL`, `AUTH_SECRET`, encryption and blind-index keys, and `S3_*` settings. Add `METRICS_TOKEN` to enable scraping. Set image tags, public origin, TLS Secret, and proxy and monitoring namespaces in your values file. Configure Ingress to replace forwarded headers with a single client IP and the canonical origin, disable SSE response buffering, and keep proxy timeouts above the SSE heartbeat interval. Set `apiTrustedProxies` to the actual Ingress and Admin network ranges. [Kubernetes probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+`ops/helm/tenson` defines separate API, Admin and Worker Deployments, internal Services, NetworkPolicies and optional HTTPS Ingress. Create the target namespace and provision PostgreSQL, Redis and S3. Create the `tenson-runtime` Secret with `DATABASE_URL`, `REDIS_URL`, `AUTH_SECRET`, encryption and blind-index keys, and `S3_*` settings. Add `METRICS_TOKEN` to enable scraping. Set image tags, public origin, TLS Secret, and proxy and monitoring namespaces in your values file. Configure Ingress to replace forwarded headers with a single client IP and the canonical origin, disable SSE response buffering, and keep proxy timeouts above the SSE heartbeat interval. Set `apiTrustedProxies` to the actual Ingress and Admin network ranges. [Kubernetes probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
 
 ```bash
-chart=ops/helm/tanstack-admin
+chart=ops/helm/tenson
 helm lint "$chart" -f values.production.yaml
-migration_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+migration_job=$(helm template tenson "$chart" -f values.production.yaml \
   --set databaseJob.operation=migrate --show-only templates/database-job.yaml |
   kubectl -n admin create -f - -o name)
 kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job"
 ```
 
-For a first install, create the `tanstack-admin-seed` Secret in the target namespace with `SEED_SUPER_ADMIN_PASSWORD`. Run the Seed Job after migration to initialize the root Department, the Permission catalog, and the first Super Admin. Deployments with seeded data can proceed to the upgrade command.
+For a first install, create the `tenson-seed` Secret in the target namespace with `SEED_SUPER_ADMIN_PASSWORD`. Run the Seed Job after migration to initialize the root Department, the Permission catalog, and the first Super Admin. Deployments with seeded data can proceed to the upgrade command.
 
 ```bash
-seed_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+seed_job=$(helm template tenson "$chart" -f values.production.yaml \
   --set databaseJob.operation=seed --show-only templates/database-job.yaml |
   kubectl -n admin create -f - -o name)
 kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
 ```
 
 ```bash
-helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yaml
+helm upgrade --install tenson "$chart" -n admin -f values.production.yaml
 ```
 
 Wait for the migration Job to succeed before running the upgrade command. For rolling upgrades select the applicable Expand or Contract phase. API probes use `/livez` and `/readyz`. Admin uses `/livez` and `/healthz`. Monitor Workers through their Redis heartbeats. Set termination grace above the shutdown timeout and the shutdown timeout above the drain delay. [Helm template](https://helm.sh/docs/helm/helm_template/)
@@ -230,7 +230,7 @@ Direct pushes to `develop` run only `quality-gates`. This job runs `pnpm archite
 
 - `quality-gates` checks the branch name, formatting, type-aware lint, OpenAPI drift, types and translation catalogs. It then runs `pnpm test:scaffold-e2e` in isolation to verify the generated modules.
 - `unit-and-integration-tests` runs `pnpm build`, then `pnpm test:build --concurrency=1` against the Admin and Web artifacts. It runs workspace, repository and tooling tests with `pnpm test --concurrency=1`, including Testcontainers, graceful shutdown and migration CLI checks.
-- `e2e` starts PostgreSQL, Redis, RustFS and Mailpit and runs `pnpm db:migrate` and `pnpm db:seed`. It starts the same-origin services with `pnpm --filter api dev:e2e` and `pnpm --filter admin dev`, waits for a successful health check and runs `pnpm test:e2e`. Failures retain traces and reports.
+- `e2e` starts PostgreSQL, Redis, RustFS and Mailpit and runs `pnpm db:migrate` and `pnpm db:seed`. It starts the same-origin services with `pnpm --filter @tenson/api dev:e2e` and `pnpm --filter @tenson/admin dev`, waits for a successful health check and runs `pnpm test:e2e`. Failures retain traces and reports.
 - `docker-images` validates the production configuration with Docker Compose, builds the API and Admin images in sequence, verifies non-root execution and entry points, and runs independent Trivy CRITICAL/HIGH scans on both images.
 
 On pushes to `main`, `sentry-source-maps` rebuilds API and Admin and uploads release source maps only if all four jobs pass and Sentry credentials are configured.
@@ -248,10 +248,10 @@ When building the static documentation site (`.output/public`), set these build-
 VITE_SITE_URL=https://docs.example.com \
 VITE_ADMIN_URL=https://admin.example.com \
 VITE_API_REFERENCE_URL=https://api.example.com/reference \
-pnpm --filter web build
+pnpm --filter @tenson/web build
 ```
 
-- `VITE_SITE_URL`: Canonical base URL for the docs site (defaults to `https://tanstack-admin.dev`). Used for `rel="canonical"`, Open Graph `og:url`, absolute `hrefLang` / `x-default` links, and the prerendered `sitemap.xml`.
+- `VITE_SITE_URL`: Canonical base URL for the docs site (defaults to `https://tenson.dev`). Used for `rel="canonical"`, Open Graph `og:url`, absolute `hrefLang` / `x-default` links, and the prerendered `sitemap.xml`.
 - `VITE_ADMIN_URL`: External link to the deployed Admin console (defaults to `http://localhost:3000`).
 - `VITE_API_REFERENCE_URL`: External link to the Scalar API Reference (defaults to `http://localhost:3001/reference`).
 - The prerendered bundle includes static `/404.html`, `/sitemap.xml`, `/api/search`, and localized `/llms.txt` / `/llms-full.txt` files for direct CDN or object-storage hosting.

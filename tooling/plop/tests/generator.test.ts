@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
-import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+import { SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { planModuleScaffold, scaffoldModule } from "../scaffolder";
@@ -22,7 +22,7 @@ const BIN_PATH = resolve(import.meta.dirname, "../bin.mjs");
 const tempDirs: string[] = [];
 
 function createTempRepoFixture(): string {
-  const root = mkdtempSync(resolve(tmpdir(), "tanstack-admin-plop-"));
+  const root = mkdtempSync(resolve(tmpdir(), "tenson-plop-"));
   tempDirs.push(root);
 
   const filesToCopy = [

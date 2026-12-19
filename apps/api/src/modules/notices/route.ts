@@ -1,5 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
-import { PERMISSIONS } from "@workspace/shared";
+import { PERMISSIONS } from "@tenson/shared";
 
 import {
   errorResponses,

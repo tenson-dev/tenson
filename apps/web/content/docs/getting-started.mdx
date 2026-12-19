@@ -53,7 +53,7 @@ API 从 `S3_ENDPOINT` 访问私有桶。浏览器上传、下载和预览使用 
 `pnpm db:seed` 具有完全幂等性，会按顺序完成三项初始化：
 
 1. 创建根 **Department**（默认总部门）。
-2. 将 `@workspace/shared` 中的 `PERMISSION_CATALOG` 同步至 `sys_permissions`，并确保内置 `super_admin` 角色存在。
+2. 将 `@tenson/shared` 中的 `PERMISSION_CATALOG` 同步至 `sys_permissions`，并确保内置 `super_admin` 角色存在。
 3. 创建默认 **Super Admin** 用户（如已存在则跳过）：
    - **用户名**：`admin`（可通过 `SEED_SUPER_ADMIN_USERNAME` 覆盖）
    - **邮箱**：`admin@example.com`（可通过 `SEED_SUPER_ADMIN_EMAIL` 覆盖）

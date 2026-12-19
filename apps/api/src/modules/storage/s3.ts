@@ -18,7 +18,7 @@ import {
   DEFAULT_PRESIGNED_URL_TTL_SECONDS,
   type FileBizType,
   sanitizeFileName,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { create as createContentDisposition } from "content-disposition";
 
 export interface ObjectStorageConfig {

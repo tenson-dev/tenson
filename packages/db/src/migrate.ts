@@ -725,7 +725,7 @@ export interface RunDatabaseMigrationsResult {
 }
 
 /**
- * Standalone production migration runner using only runtime `@workspace/db` dependencies
+ * Standalone production migration runner using only runtime `@tenson/db` dependencies
  * (no `drizzle-kit` required). Acquires a PostgreSQL session advisory lock on a dedicated
  * single-connection pool via non-blocking `pg_try_advisory_lock` polling guarded by `lock_timeout`
  * and `statement_timeout`, applies pending migrations (including non-transactional `CONCURRENTLY`

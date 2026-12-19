@@ -1,6 +1,6 @@
+import { createDb, createDbPool, migrateDatabase } from "@tenson/db";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { createDb, createDbPool, migrateDatabase } from "@workspace/db";
 import type { TestProject } from "vitest/node";
 
 declare module "vitest" {
@@ -11,7 +11,7 @@ declare module "vitest" {
   }
 }
 
-export const TEST_PG_TEMPLATE_DB = "tanstack_admin_test_template";
+export const TEST_PG_TEMPLATE_DB = "tenson_test_template";
 const TEST_REDIS_DATABASES = 64;
 
 function withPgDatabase(connectionUri: string, databaseName: string): string {

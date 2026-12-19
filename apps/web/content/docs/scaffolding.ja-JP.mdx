@@ -33,7 +33,7 @@ pnpm gen:module -- \
 
 ## フィールドの定義方法
 
-1. **対話形式または引数で指定**します。名前、型、翻訳を入力すると `@workspace/db` に Drizzle のテーブル定義とインデックスが生成されます。
+1. **対話形式または引数で指定**します。名前、型、翻訳を入力すると `@tenson/db` に Drizzle のテーブル定義とインデックスが生成されます。
 2. **既存の Drizzle テーブル**を `packages/db/src/schema/` から指定します。DTO スキーマ、テーブル列、ダイアログの入力項目を自動的に推論します。
 
 ## 生成されるファイル
@@ -42,7 +42,7 @@ pnpm gen:module -- \
 
 ### 共有の権限定義
 
-`@workspace/shared` に `list`、`create`、`update`、`delete` の権限定数、ツリーノード、権限と監査モジュールの翻訳を登録します。再実行しても重複しません。
+`@tenson/shared` に `list`、`create`、`update`、`delete` の権限定数、ツリーノード、権限と監査モジュールの翻訳を登録します。再実行しても重複しません。
 
 ### API
 
@@ -57,7 +57,7 @@ pnpm gen:module -- \
 - `apps/admin` はページ、フォーム、メニュー、クイック検索の 3 言語の翻訳を登録します。コンポーネントは `useTranslations` を使い、時刻の表示と入力には現在のタイムゾーンを適用します。
 - ルートの `beforeLoad` で `requirePermission(...)` を呼び、フィルターを `defineTableSearch` で定義します。
 - 一覧には `<AdminPage>`、`<ServerDataTable>`、`<Can>`、`createActionsColumn`、`<ConfirmActionDialog>` を使います。
-- 作成と編集では `useAdminForm`、`form.Dialog`、Zod で `@workspace/ui` のフィールドを結び付けます。`useDialogFormAction` は API で保存が完了した後にダイアログを閉じます。入力、選択、テーブルには共有コンポーネントを使用します。
+- 作成と編集では `useAdminForm`、`form.Dialog`、Zod で `@tenson/ui` のフィールドを結び付けます。`useDialogFormAction` は API で保存が完了した後にダイアログを閉じます。入力、選択、テーブルには共有コンポーネントを使用します。
 
 ## 生成後の確認
 
@@ -75,4 +75,4 @@ pnpm openapi:sync
 pnpm check
 ```
 
-生成規則を検証するには `pnpm --filter @workspace/plop test` を使います。`pnpm test:scaffold-e2e` は作業ツリーを一時的に変更するため、単独で実行してください。注文とファイルの 2 モジュールを生成し、ルートを再生成して OpenAPI を同期します。再生成時の重複、データ範囲、翻訳、Lint、型を確認し、Shared、Admin、リポジトリのアーキテクチャテストを実行します。終了後に作業ツリーを復元します。
+生成規則を検証するには `pnpm --filter @tenson/plop test` を使います。`pnpm test:scaffold-e2e` は作業ツリーを一時的に変更するため、単独で実行してください。注文とファイルの 2 モジュールを生成し、ルートを再生成して OpenAPI を同期します。再生成時の重複、データ範囲、翻訳、Lint、型を確認し、Shared、Admin、リポジトリのアーキテクチャテストを実行します。終了後に作業ツリーを復元します。

@@ -8,7 +8,7 @@ import {
   type FieldCryptoKeyRing,
   migrateDatabase,
   schema,
-} from "@workspace/db";
+} from "@tenson/db";
 import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 import { inject } from "vitest";

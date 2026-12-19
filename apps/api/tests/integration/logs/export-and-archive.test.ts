@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import {
   DATA_SCOPES,
   EXPORT_JOB_STATUSES,
   JOB_LOG_STATUSES,
   PERMISSIONS,
   SCHEDULED_JOB_STATUSES,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { desc, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 

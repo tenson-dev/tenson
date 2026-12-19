@@ -1,4 +1,4 @@
-import type { Database, FieldCryptoKeyRing } from "@workspace/db";
+import type { Database, FieldCryptoKeyRing } from "@tenson/db";
 
 import {
   type AnyExportDefinition,

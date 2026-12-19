@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isIP } from "node:net";
 
-import { type AuditLogPayload, type Database, schema } from "@workspace/db";
-import { REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
+import { type AuditLogPayload, type Database, schema } from "@tenson/db";
+import { REDACTED_VALUE, redactSensitiveData } from "@tenson/shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 

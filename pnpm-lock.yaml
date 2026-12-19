@@ -240,13 +240,13 @@ importers:
       '@ui-sdk/react':
         specifier: 'catalog:'
         version: 0.1.0-beta.24(@types/react@19.3.3)(@ui-sdk/core@0.1.0-beta.24)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@workspace/api-client':
+      '@tenson/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@workspace/shared':
+      '@tenson/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@workspace/ui':
+      '@tenson/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       altcha:
@@ -310,7 +310,7 @@ importers:
       '@vitejs/plugin-react':
         specifier: 'catalog:'
         version: 6.3.1(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      '@workspace/tsconfig':
+      '@tenson/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
       happy-dom:
@@ -415,10 +415,10 @@ importers:
       '@simplewebauthn/server':
         specifier: ^14.2.0
         version: 14.2.0
-      '@workspace/db':
+      '@tenson/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@workspace/shared':
+      '@tenson/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       altcha-lib:
@@ -512,7 +512,7 @@ importers:
       '@types/phc__format':
         specifier: ^1.0.1
         version: 1.0.1
-      '@workspace/tsconfig':
+      '@tenson/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
       esbuild:
@@ -591,7 +591,7 @@ importers:
       '@vitejs/plugin-react':
         specifier: 'catalog:'
         version: 6.3.1(vite@8.4.1(@types/node@24.10.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      '@workspace/tsconfig':
+      '@tenson/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
       nitro:
@@ -625,7 +625,7 @@ importers:
         specifier: ^0.5.4
         version: 0.5.4(@tanstack/react-query@5.108.4(@types/react@19.3.3)(react@19.3.1))(openapi-fetch@0.17.0)
     devDependencies:
-      '@workspace/tsconfig':
+      '@tenson/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
       openapi-typescript:
@@ -637,7 +637,7 @@ importers:
 
   packages/db:
     dependencies:
-      '@workspace/shared':
+      '@tenson/shared':
         specifier: workspace:*
         version: link:../shared
       drizzle-orm:
@@ -659,7 +659,7 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
-      '@workspace/tsconfig':
+      '@tenson/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
       drizzle-kit:
@@ -687,7 +687,7 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.10.0
-      '@workspace/tsconfig':
+      '@tenson/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
       esbuild:
@@ -829,7 +829,7 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.3)
-      '@workspace/tsconfig':
+      '@tenson/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
       happy-dom:
@@ -859,10 +859,10 @@ importers:
       '@types/pluralize':
         specifier: ^0.0.33
         version: 0.0.33
-      '@workspace/shared':
+      '@tenson/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@workspace/tsconfig':
+      '@tenson/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
       change-case:

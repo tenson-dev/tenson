@@ -69,7 +69,7 @@ function HomePage() {
               <div className="intro">
                 <div className="pwd">
                   <strong>❯</strong>
-                  <code>~/tanstack-admin</code>
+                  <code>~/tenson</code>
                   <span>
                     <GitBranch aria-hidden />
                     develop

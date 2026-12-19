@@ -1,5 +1,5 @@
-import { type DbSelectable, schema } from "@workspace/db";
-import { ERROR_CODES } from "@workspace/shared";
+import { type DbSelectable, schema } from "@tenson/db";
+import { ERROR_CODES } from "@tenson/shared";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

@@ -1,4 +1,4 @@
-import { isTimeZone, resolveLocale, resolveRegionalPreferences } from "@workspace/shared/i18n";
+import { isTimeZone, resolveLocale, resolveRegionalPreferences } from "@tenson/shared/i18n";
 import { describe, expect, it } from "vitest";
 
 describe("Locale and Time Zone resolution", () => {

@@ -1,5 +1,5 @@
-import type { PermissionCode } from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+import type { PermissionCode } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,

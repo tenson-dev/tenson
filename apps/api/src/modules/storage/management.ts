@@ -4,7 +4,7 @@ import {
   schema,
   toContainsLikePattern,
   withDataScope,
-} from "@workspace/db";
+} from "@tenson/db";
 import {
   type AuthzSnapshot,
   type FileAssociationStatus,
@@ -13,8 +13,8 @@ import {
   hasPermissions,
   type MANAGED_FILE_BIZ_TYPE_VALUES,
   PERMISSIONS,
-} from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import {
   and,
   asc,

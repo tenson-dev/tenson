@@ -1,6 +1,6 @@
+import { DataTable, type DataTableViewState } from "@tenson/ui/blocks/data-table";
 // @vitest-environment happy-dom
 import { fireEvent } from "@testing-library/react";
-import { DataTable, type DataTableViewState } from "@workspace/ui/blocks/data-table";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";

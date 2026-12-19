@@ -1,12 +1,12 @@
-import { type DbSelectable, withDataScope } from "@workspace/db";
-import { attachmentExamples } from "@workspace/db/examples";
+import { type DbSelectable, withDataScope } from "@tenson/db";
+import { attachmentExamples } from "@tenson/db/examples";
 import {
   ATTACHMENT_EXAMPLE_FIELDS,
   type AuthzSnapshot,
   hasPermissions,
   PERMISSIONS,
-} from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import { type SQL, sql } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/i18n";

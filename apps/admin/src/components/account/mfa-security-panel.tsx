@@ -13,17 +13,17 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
 } from "@simplewebauthn/browser";
 import { useQuery } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Alert, AlertDescription } from "@workspace/ui/components/alert";
-import { Button } from "@workspace/ui/components/button";
+import type { ApiComponents } from "@tenson/api-client";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
+import { Button } from "@tenson/ui/components/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@workspace/ui/components/card";
+} from "@tenson/ui/components/card";
 import {
   Dialog,
   DialogContent,
@@ -31,11 +31,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { FieldLabel } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
-import { Skeleton } from "@workspace/ui/components/skeleton";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/dialog";
+import { FieldLabel } from "@tenson/ui/components/field";
+import { Input } from "@tenson/ui/components/input";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { toast } from "@tenson/ui/components/toast";
 import QRCode from "qrcode";
 import { useState } from "react";
 import { useTranslations } from "use-intl";

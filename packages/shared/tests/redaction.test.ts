@@ -8,7 +8,7 @@ import {
   redactSensitiveData,
   redactSensitiveText,
   SENSITIVE_LOG_FIELDS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking", () => {
@@ -93,11 +93,11 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
     expect(
       redactSensitiveData({
         configKey: "site.title",
-        configValue: "TanStack Admin",
+        configValue: "Tenson",
       }),
     ).toEqual({
       configKey: "site.title",
-      configValue: "TanStack Admin",
+      configValue: "Tenson",
     });
 
     expect(

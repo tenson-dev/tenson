@@ -6,13 +6,13 @@ import {
   schema,
   USER_DATA_SCOPE_COLS,
   withDataScope,
-} from "@workspace/db";
-import { SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+} from "@tenson/db";
+import { SUPER_ADMIN_ROLE_CODE } from "@tenson/shared";
 import {
   type AuthzSnapshot,
   createInitialPasswordSchema,
   SESSION_REVOKE_REASONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 

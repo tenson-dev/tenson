@@ -1,6 +1,6 @@
-import { type Database, schema, matchesKeyword } from "@workspace/db";
-import { REDACTED_VALUE } from "@workspace/shared";
-import { isSensitiveConfigKey, systemSettings } from "@workspace/shared/settings";
+import { type Database, schema, matchesKeyword } from "@tenson/db";
+import { REDACTED_VALUE } from "@tenson/shared";
+import { isSensitiveConfigKey, systemSettings } from "@tenson/shared/settings";
 import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import type { z } from "zod";
 

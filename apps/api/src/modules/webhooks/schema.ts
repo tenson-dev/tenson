@@ -3,7 +3,7 @@ import {
   WEBHOOK_DELIVERY_STATUSES,
   WEBHOOK_EVENT_TYPES,
   WEBHOOK_SUBSCRIBABLE_EVENT_TYPES,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import { paginationQueryFields } from "../../lib/list-query";
 

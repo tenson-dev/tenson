@@ -5,7 +5,7 @@ import { sysDepartments } from "../departments";
 
 /**
  * Optional demo/example table for the attachment showcase module.
- * Imported via `@workspace/db/examples` so production core schemas remain clean.
+ * Imported via `@tenson/db/examples` so production core schemas remain clean.
  */
 export const attachmentExamples = pgTable(
   "example_attachment_records",

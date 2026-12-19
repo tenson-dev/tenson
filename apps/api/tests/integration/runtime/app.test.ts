@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { createRoute, z } from "@hono/zod-openapi";
-import { createDbPool, schema, withDataScope } from "@workspace/db";
+import { createDbPool, schema, withDataScope } from "@tenson/db";
 import {
   ALL_PERMISSION_CODES,
   EXPORT_BIZ_TYPE_VALUES,
@@ -15,7 +15,7 @@ import {
   hasPermissions,
   PERMISSIONS,
   errorResponseSchema,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -584,16 +584,16 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       const modDir = resolve(apiDir, "src/modules/review-invoices");
       writeFileSync(
         resolve(modDir, "db-shim.ts"),
-        `import * as db from "@workspace/db";
+        `import * as db from "@tenson/db";
 import { reviewInvoices } from "../../../../../packages/db/src/schema/review-invoices";
-export * from "@workspace/db";
+export * from "@tenson/db";
 export const schema = { ...db.schema, reviewInvoices };
 `,
       );
       const servicePath = resolve(modDir, "service.ts");
       writeFileSync(
         servicePath,
-        readFileSync(servicePath, "utf8").replace('from "@workspace/db"', 'from "./db-shim.ts"'),
+        readFileSync(servicePath, "utf8").replace('from "@tenson/db"', 'from "./db-shim.ts"'),
       );
 
       const { createReviewInvoiceService } = (await import(pathToFileURL(servicePath).href)) as {

@@ -8,7 +8,7 @@ import {
   type DbPool,
   setInvalidLtreePathLogger,
   type SlowQueryEvent,
-} from "@workspace/db";
+} from "@tenson/db";
 import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 

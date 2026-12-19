@@ -2,8 +2,6 @@
 
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import * as MenuPrimitive from "@ui-sdk/react/menu";
-import { Menubar as MenubarPrimitive } from "@ui-sdk/react/menubar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,7 +15,9 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@workspace/ui/components/dropdown-menu";
+} from "@tenson/ui/components/dropdown-menu";
+import * as MenuPrimitive from "@ui-sdk/react/menu";
+import { Menubar as MenubarPrimitive } from "@ui-sdk/react/menubar";
 import { cn } from "cn";
 import * as React from "react";
 

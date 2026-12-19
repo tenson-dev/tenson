@@ -1,9 +1,5 @@
-import { type Database, schema } from "@workspace/db";
-import {
-  type PublicSettings,
-  publicSettingsSchema,
-  systemSettings,
-} from "@workspace/shared/settings";
+import { type Database, schema } from "@tenson/db";
+import { type PublicSettings, publicSettingsSchema, systemSettings } from "@tenson/shared/settings";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";

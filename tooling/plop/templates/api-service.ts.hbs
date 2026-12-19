@@ -14,9 +14,9 @@ import {
   {{#if enableDataScope}}
   withDataScope,
   {{/if}}
-} from "@workspace/db";
+} from "@tenson/db";
 {{#if enableDataScope}}
-import type { AuthzSnapshot } from "@workspace/shared";
+import type { AuthzSnapshot } from "@tenson/shared";
 {{/if}}
 import { and, asc, desc, eq{{#if enableDataScope}}, sql{{/if}} } from "drizzle-orm";
 import type { z } from "zod";

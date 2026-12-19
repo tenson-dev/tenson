@@ -33,14 +33,14 @@
 - **命名空间注册与 fail-open 缓存**：新增 Redis 键前缀必须先注册到 `src/lib/redis-namespaces.ts`（`REDIS_KEY_PREFIXES` 与 `REDIS_NAMESPACES`），确保缓存监控脱敏、不透明句柄（`requireOpaqueHandle`）与前缀清理策略统一受控；业务 JSON 缓存（含运行时配置读取）统一经 `createRedisJsonCache.getOrLoad`（`src/lib/redis.ts`）读写，保证 Redis 故障自动 fail-open 降级（与 fail-closed 的 AuthZ/Data Scope 区分）。
 - **提交后失效（post-commit）**：凡影响 **Authorization Snapshot** 的数据库写操作（角色、权限、部门、用户调岗/赋权）必须包裹在 `authzService.withTransaction(async (tx, invalidate) => ...)` 中，通过 `invalidate` 登记受影响的 **User**。按 **Role** 或 **Department** 子树登记时，在事务内等待 `invalidate.role(...)` / `invalidate.deptSubtree(...)` 采集仍存在的绑定与路径。级联删除前采集受影响的 **User**，事务提交后先持久化 **Audit Log** Diff，再失效 Redis。组织树咨询锁由 **Department** 模块在自己的事务内获取。
 
-- **留存 System Setting** 的留存范围、默认值和读取策略由 `@workspace/shared/settings` 的 `retention` 分组定义。日志清理使用 `SettingsReader.resolve` 直查 PostgreSQL 识别非法覆盖值，**Export Job** 复用带代际守卫的 Redis 读取。清理任务显式提供的留存天数优先于系统设置，日志保留天数为 0 时永久保留。
+- **留存 System Setting** 的留存范围、默认值和读取策略由 `@tenson/shared/settings` 的 `retention` 分组定义。日志清理使用 `SettingsReader.resolve` 直查 PostgreSQL 识别非法覆盖值，**Export Job** 复用带代际守卫的 Redis 读取。清理任务显式提供的留存天数优先于系统设置，日志保留天数为 0 时永久保留。
 
 ## 测试归属与运行条件
 
 - 测试按行为放在包内 `tests`。独立规则归 `unit`，生产源码与进程入口约束归 `architecture`，真实应用请求和存储交互归 `integration`。同一业务的多个主题集中在模块目录，文件名只描述行为。
-- `pnpm --filter api test:unit` 同时运行普通测试和架构约束，无需 Docker。`pnpm --filter api test:integration` 单独运行集成测试。只有集成项目初始化 PostgreSQL 和 Redis，使用真实对象存储的场景按需启动 RustFS。
-- 容器、测试数据、内存存储和子进程入口归 `tests/support`。浏览器测试通过 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 启动同源服务。
+- `pnpm --filter @tenson/api test:unit` 同时运行普通测试和架构约束，无需 Docker。`pnpm --filter @tenson/api test:integration` 单独运行集成测试。只有集成项目初始化 PostgreSQL 和 Redis，使用真实对象存储的场景按需启动 RustFS。
+- 容器、测试数据、内存存储和子进程入口归 `tests/support`。浏览器测试通过 `pnpm --filter @tenson/api dev:e2e` 和 `pnpm --filter @tenson/admin dev` 启动同源服务。
 
 ## 完成标准
 
-运行 `pnpm --filter api test` 验证普通、架构和集成测试。事务提交、审计和缓存失效的先后顺序由集成测试验证。
+运行 `pnpm --filter @tenson/api test` 验证普通、架构和集成测试。事务提交、审计和缓存失效的先后顺序由集成测试验证。

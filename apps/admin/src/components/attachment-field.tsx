@@ -7,24 +7,24 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { QueryKey } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
   PERMISSIONS,
   validateUploadFileMeta,
-} from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
-import { Button } from "@workspace/ui/components/button";
+} from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
+import { Button } from "@tenson/ui/components/button";
 import {
   FileInput,
   FileInputDropzone,
   FileInputTrigger,
   type FileRejection,
-} from "@workspace/ui/components/file-input";
-import { Progress, ProgressValue } from "@workspace/ui/components/progress";
+} from "@tenson/ui/components/file-input";
+import { Progress, ProgressValue } from "@tenson/ui/components/progress";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 

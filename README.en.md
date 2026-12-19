@@ -1,11 +1,10 @@
 <div align="center">
-  <img src="./apps/web/public/favicon.svg" alt="TanStack Admin" width="64" height="64" />
-  <h1>TanStack Admin</h1>
+  <h1><img src="./apps/admin/public/tenson.svg" alt="Tenson" width="128" /></h1>
   <p><strong>Enterprise-grade RBAC Admin Platform Monorepo built with TanStack Start, Hono &amp; Drizzle</strong></p>
   <p>
-    <a href="https://github.com/huanancaoo/tanstack-admin/actions/workflows/ci.yml"><img src="https://github.com/huanancaoo/tanstack-admin/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/huanancaoo/tenson/actions/workflows/ci.yml"><img src="https://github.com/huanancaoo/tenson/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
-    <a href="https://github.com/huanancaoo/tanstack-admin/releases"><img src="https://img.shields.io/github/v/release/huanancaoo/tanstack-admin?include_prereleases&amp;label=Release" alt="Release" /></a>
+    <a href="https://github.com/huanancaoo/tenson/releases"><img src="https://img.shields.io/github/v/release/huanancaoo/tenson?include_prereleases&amp;label=Release" alt="Release" /></a>
     <img src="https://img.shields.io/badge/Node.js-%3E%3D24.10-339933?logo=node.js&logoColor=white" alt="Node.js >= 24.10" />
     <img src="https://img.shields.io/badge/pnpm-11.25-F69220?logo=pnpm&logoColor=white" alt="pnpm 11" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
@@ -19,7 +18,7 @@
 
 ---
 
-**TanStack Admin** is an enterprise RBAC admin platform for midsize and large teams. It provides a **hierarchical organization tree**, **dynamic role-based permissions**, **five-level row-level Data Scope isolation**, and **Session governance**, with a static OpenAPI contract between the admin console and the API.
+**Tenson** is an enterprise RBAC admin platform for midsize and large teams. It provides a **hierarchical organization tree**, **dynamic role-based permissions**, **five-level row-level Data Scope isolation**, and **Session governance**, with a static OpenAPI contract between the admin console and the API.
 
 ## Key Features
 
@@ -73,6 +72,8 @@ flowchart LR
 
 ## Workspace Layout
 
+Tenson is an independently maintained open-source project. The root package is `tenson`. Each workspace uses `@tenson/<directory-name>`, such as `@tenson/admin` or `@tenson/ui`.
+
 | Path                  | Port   | Description                                                                                                                |
 | :-------------------- | :----- | :------------------------------------------------------------------------------------------------------------------------- |
 | `apps/admin`          | `3000` | TanStack Start enterprise admin console (proxies backend requests via same-origin `/api`)                                  |
@@ -82,6 +83,8 @@ flowchart LR
 | `packages/db`         | —      | Drizzle ORM schema, migrations, PostgreSQL `ltree`/`jsonb`, AES-256-GCM encryption, and Data Scope helpers                 |
 | `packages/api-client` | —      | Statically generated `openapi-fetch` + React Query SDK from OpenAPI 3.1                                                    |
 | `packages/ui`         | —      | Shared shadcn/ui and Tiptap 3 component library for `apps/admin`                                                           |
+| `tooling/plop`        | —      | Full-stack module generator                                                                                                |
+| `tooling/tsconfig`    | —      | Shared TypeScript configuration                                                                                            |
 | `docker/`             | —      | PostgreSQL init scripts and production Caddyfile                                                                           |
 | `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0017)                                                                        |
 | `GLOSSARY.md`         | —      | Shared domain terminology glossary                                                                                         |
@@ -173,7 +176,7 @@ pnpm openapi:check      # Check the OpenAPI contract and generated SDK for drift
 
 Keep Vitest tests in each workspace’s `tests` directory alongside `src`, grouped by feature. Cross-workspace checks live in `tests/architecture` at the repository root. Browser flows live in `e2e`. For example, table rendering belongs in `packages/ui/tests/blocks/data-table`, view storage for each **User** in `apps/admin/tests/lib`, and persistence across reloads in `e2e/table-view-preferences.spec.ts`.
 
-Before running the browser suite, start the services separately with `pnpm --filter api dev:e2e` and `pnpm --filter admin dev`. See the [CI E2E configuration](./.github/workflows/ci.yml) for environment variables and service setup.
+Before running the browser suite, start the services separately with `pnpm --filter @tenson/api dev:e2e` and `pnpm --filter @tenson/admin dev`. See the [CI E2E configuration](./.github/workflows/ci.yml) for environment variables and service setup.
 
 To verify uploads to a fresh bucket, start the admin in an isolated local Compose environment. This test uploads two files, reruns `rustfs-init` for the current Compose project, uploads a third file and checks the downloaded bytes and anonymous access restrictions. Enable it only when the test target uses this project's private bucket.
 
@@ -183,9 +186,9 @@ E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
 ```
 
 <details>
-<summary>Adding shadcn/ui components to <code>@workspace/ui</code></summary>
+<summary>Adding shadcn/ui components to <code>@tenson/ui</code></summary>
 
-`@workspace/ui` is scoped to `apps/admin` (`apps/web` uses `fumadocs-ui` independently without sharing `@workspace/ui` theme tokens). Add new components using `apps/admin` as the context:
+`@tenson/ui` is scoped to `apps/admin` (`apps/web` uses `fumadocs-ui` independently without sharing `@tenson/ui` theme tokens). Add new components using `apps/admin` as the context:
 
 ```bash
 pnpm dlx shadcn@latest add button -c apps/admin
@@ -194,7 +197,7 @@ pnpm dlx shadcn@latest add button -c apps/admin
 Generated components are placed in `packages/ui/src/components` and imported in `apps/admin` as:
 
 ```tsx
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 ```
 
 </details>

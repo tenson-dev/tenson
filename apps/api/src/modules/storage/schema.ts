@@ -9,7 +9,7 @@ import {
   MANAGED_FILE_BIZ_TYPE_VALUES,
   MAX_FILE_NAME_LENGTH,
   validationMessage,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 

@@ -1,11 +1,11 @@
-import { migrateDatabase, schema } from "@workspace/db";
-import { migrateTestDatabaseThrough } from "@workspace/db/testing";
+import { migrateDatabase, schema } from "@tenson/db";
+import { migrateTestDatabaseThrough } from "@tenson/db/testing";
 import {
   PERMISSIONS,
   REALTIME_EVENT_TYPES,
   REDACTED_VALUE,
   type RichTextDoc,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 

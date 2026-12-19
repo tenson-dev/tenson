@@ -14,4 +14,4 @@
 - [x] 通过静态与行为守卫测试强制验证：API 与独立 Worker 启动入口绝不导入或调用数据库迁移函数
 - [x] 编写基于真实子进程与 Testcontainers（PostgreSQL 17 + Redis 7）的优雅停机集成测试：启动真实后端进程，同时维持一个活跃 SSE 连接与一个执行中的 BullMQ 任务，发送真实 `SIGTERM` 后验证健康检查切为 `draining`、SSE 客户端收到关闭通知并断开、进行中的任务完整执行并持久化执行日志、进程最终以退出码 `0` 退出；全仓格式、Lint、OpenAPI 检查、Typecheck 与测试通过
 
-**Resolution note:** 已完成 `/api/health` `503 draining` 探针与 OpenAPI 契约同步、共享 `server.shutdown` 实时事件协议及管理端静默重连、有序停机编排（`markDraining` → `drainDelayMs` → HTTP 停收 → SSE `server.shutdown` 广播排空 → BullMQ Worker 排空 → OTel/Sentry/Pino 刷新 → Redis/PG 关闭 → 退出码 `0`）与全局超时看门狗、不依赖 `drizzle-kit` 的 `@workspace/db` 咨询锁保护独立生产迁移 CLI（`db:migrate` / `db:migrate:prod`）、启动期零迁移静态守卫，以及真实子进程 + Testcontainers `SIGTERM` 集成测试与独立迁移集成测试（全部通过）。
+**Resolution note:** 已完成 `/api/health` `503 draining` 探针与 OpenAPI 契约同步、共享 `server.shutdown` 实时事件协议及管理端静默重连、有序停机编排（`markDraining` → `drainDelayMs` → HTTP 停收 → SSE `server.shutdown` 广播排空 → BullMQ Worker 排空 → OTel/Sentry/Pino 刷新 → Redis/PG 关闭 → 退出码 `0`）与全局超时看门狗、不依赖 `drizzle-kit` 的 `@tenson/db` 咨询锁保护独立生产迁移 CLI（`db:migrate` / `db:migrate:prod`）、启动期零迁移静态守卫，以及真实子进程 + Testcontainers `SIGTERM` 集成测试与独立迁移集成测试（全部通过）。

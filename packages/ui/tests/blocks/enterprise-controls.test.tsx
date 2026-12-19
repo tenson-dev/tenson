@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AsyncCombobox, type AsyncComboboxOption } from "@workspace/ui/blocks/async-combobox";
+import { AsyncCombobox, type AsyncComboboxOption } from "@tenson/ui/blocks/async-combobox";
 import {
   createTreeColumn,
   DataTable,
   DataTableContent,
   type DataTableColumnDefList,
-} from "@workspace/ui/blocks/data-table";
-import { JsonEditor, validateJsonText } from "@workspace/ui/blocks/json-editor";
-import { Stepper } from "@workspace/ui/blocks/stepper";
-import { Transfer } from "@workspace/ui/blocks/transfer";
+} from "@tenson/ui/blocks/data-table";
+import { JsonEditor, validateJsonText } from "@tenson/ui/blocks/json-editor";
+import { Stepper } from "@tenson/ui/blocks/stepper";
+import { Transfer } from "@tenson/ui/blocks/transfer";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

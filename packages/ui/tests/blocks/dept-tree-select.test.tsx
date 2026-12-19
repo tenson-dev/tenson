@@ -1,9 +1,9 @@
-import { DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
+import { DeptTreeSelect } from "@tenson/ui/blocks/dept-tree-select";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-describe("@workspace/ui DeptTreeSelect SSR contract", () => {
-  it("renders DeptTreeSelect with @workspace/ui Checkbox and Input primitives", () => {
+describe("@tenson/ui DeptTreeSelect SSR contract", () => {
+  it("renders DeptTreeSelect with @tenson/ui Checkbox and Input primitives", () => {
     const html = renderToStaticMarkup(
       <DeptTreeSelect
         mode="multiple"

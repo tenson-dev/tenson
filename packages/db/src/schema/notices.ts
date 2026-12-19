@@ -3,7 +3,7 @@ import {
   NOTICE_STATUS_VALUES,
   NOTICE_TYPE_VALUES,
   type RichTextDoc,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,

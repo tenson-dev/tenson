@@ -4,7 +4,7 @@ import {
   type SettingDefinition,
   type SettingValue,
   systemSettings,
-} from "@workspace/shared/settings";
+} from "@tenson/shared/settings";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
