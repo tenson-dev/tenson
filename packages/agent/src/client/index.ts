@@ -6,6 +6,8 @@ import {
 } from "@workspace/shared";
 import type { z } from "zod";
 
+import { transcription } from "../transcription-activity";
+
 export async function submitFeedback({
   baseUrl = "",
   agentId,
@@ -155,6 +157,7 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
   };
   return {
     connection,
+    activities: [transcription] as const,
     submitAttachments,
     persistence: true as const,
     tools: clientTools,

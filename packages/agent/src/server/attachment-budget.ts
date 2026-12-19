@@ -20,6 +20,7 @@ const instruction =
 const MAX_INLINE_BYTES = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
 export type AttachmentMaterial = MessageAttachment & {
   text: string;
+  transcript?: { characters: number; load: () => Promise<string> };
   media?: {
     tokens: number;
     encodedBytes: number;
@@ -54,14 +55,22 @@ function description(
   const parts = files.map(({ fileId, filename, kind }) => {
     const material = documents?.find((item) => item.fileId === fileId);
     const title = JSON.stringify({ fileId, filename: redact(filename), kind });
-    return { text: material ? title + "\n" + material.text : title, media: material?.media };
+    return {
+      text: material ? title + "\n" + material.text : title,
+      media: material?.media,
+      transcript: material?.transcript,
+    };
   });
   const text = ["", instruction, ...parts.map((part) => part.text)].join("\n");
+  const transcriptTokens = parts.reduce(
+    (sum, item) => sum + Math.ceil((item.transcript?.characters ?? 0) / 4),
+    0,
+  );
   const mediaTokens = parts.reduce((sum, item) => sum + (item.media?.tokens ?? 0), 0);
   const encodedBytes = parts.reduce((sum, item) => sum + (item.media?.encodedBytes ?? 0), 0);
   return {
     parts,
-    tokens: estimateMessageTokens({ role: "user", content: text }) + mediaTokens,
+    tokens: estimateMessageTokens({ role: "user", content: text }) + mediaTokens + transcriptTokens,
     encodedBytes,
   };
 }
@@ -76,6 +85,12 @@ async function contentFor(question: string, { parts }: ReturnType<typeof descrip
   let text = question + "\n" + instruction;
   for (const item of parts) {
     text += "\n" + item.text;
+    if (item.transcript) {
+      const transcript = await item.transcript.load();
+      if (transcript.length > item.transcript.characters)
+        throw new Error("Transcript exceeds reservation");
+      text += transcript;
+    }
     if (!item.media) continue;
     content.push({ type: "text", content: text }, await item.media.load());
     text = "";

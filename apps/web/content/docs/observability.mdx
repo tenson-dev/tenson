@@ -27,7 +27,9 @@ icon: Activity
 
 ## 副驾驶评测与反馈
 
-启用 `AI_ENABLED` 后，API 进程内的专用 BullMQ Worker 评测每轮对话的权限、技能、脱敏和数据范围检查，并记录审批决定与导出任务终态。独立 Worker 只投递导出结果，不需要模型密钥。`AI_EVAL_SAMPLE_RATE` 默认为 `0.1`：抽样评测回复相关性和工具选择，按 `eval.judge` 计入模型报告的词元和费用。设为 `0` 仅关闭模型评测，设为 `1` 评测所有符合条件的回复。
+启用 `AI_ENABLED` 后，API 进程内的专用 BullMQ Worker 评测每轮对话的权限、技能、脱敏和数据范围检查，并记录审批决定与导出任务终态。独立 Worker 投递导出结果，并在启用附件转写时通过已保存的模型连接处理音轨。`AI_EVAL_SAMPLE_RATE` 默认为 `0.1`：抽样评测回复相关性和工具选择，按 `eval.judge` 计入模型报告的词元和费用。设为 `0` 仅关闭模型评测，设为 `1` 评测所有符合条件的回复。
+
+启用追踪后，`agent.transcription.first_activity` 标记首次转写进度，`agent.model.first_text` 标记模型首次返回文字。等待期间每 15 秒没有进度变化会重发当前活动。Worker 只为实际发出的分段请求记录 `ai.requests`，按服务商返回的用量记录 `ai.tokens`。
 
 - 本地执行 `docker compose --profile ai-obs up -d phoenix`，设置 `PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006` 后重启 API 即可免密直连（本地编排仅绑定 `127.0.0.1:6006` 且预设 `PHOENIX_ENABLE_AUTH=false`）。Phoenix 复用现有 PostgreSQL 的 `phoenix` 模式。生产环境启用相同配置组时使用内部地址 `http://phoenix:6006` 且默认开启鉴权，不公开端口。首次以 Phoenix 内置用户 `admin@localhost` 登录后，签发密钥并将其写入环境变量 `PHOENIX_API_KEY`。
 - 接入 Langfuse 时同时配置 `LANGFUSE_BASE_URL`、`LANGFUSE_PUBLIC_KEY` 和 `LANGFUSE_SECRET_KEY`。两个平台都只接收对话跨度、技能归因和评分，不接收完整对话。用户可通过回复下方的赞、踩按钮提交问题标签和简短说明；API 仅接受本人会话中的助手回复。

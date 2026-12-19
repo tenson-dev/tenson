@@ -344,6 +344,13 @@
       "when": 1797682080993,
       "tag": "0048_attachment-media",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797685025531,
+      "tag": "0049_add_attachment_transcription",
+      "breakpoints": true
     }
   ]
 }

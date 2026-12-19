@@ -29,10 +29,7 @@ export type AgentAdapters = {
   adapter: AnyTextAdapter;
   attachmentInputs?: AttachmentInputs;
   memoryModels: MemoryModels;
-  attachmentTranscription?: Pick<typeof models.$inferSelect, "name" | "connectionId"> & {
-    modelId: string;
-    connectionVersion: number;
-  };
+  attachmentTranscription?: AttachmentInputs["transcription"];
 };
 export interface AgentModelSource {
   loadAttachmentInputs: () => Promise<AttachmentInputs>;
@@ -169,6 +166,7 @@ export function createAgentModelSource(
         : undefined;
     const chat = bySlot.get("chat");
     const attachmentInputs: AttachmentInputs = {};
+    if (attachmentTranscription) attachmentInputs.transcription = attachmentTranscription;
     if (
       chat?.type === "chat" &&
       chat.assignment.api &&
@@ -185,7 +183,7 @@ export function createAgentModelSource(
   }
   return {
     async loadAttachmentInputs() {
-      return (await load(["chat"])).attachmentInputs;
+      return (await load(["chat", "attachmentTranscription"])).attachmentInputs;
     },
     async loadRunModels(agentId, meter) {
       const { selected, attachmentTranscription, attachmentInputs } = await load([

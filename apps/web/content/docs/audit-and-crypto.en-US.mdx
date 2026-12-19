@@ -75,3 +75,5 @@ pnpm --filter api db:reencrypt --batch-size 200 --after-id '<committed afterId>'
 ```
 
 In the API image, run `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run` with the service's database and key configuration. The CLI scans all **Users** with ciphertext, including archived records. Each committed batch reports `afterId`, `scanned`, `changed`, `unchanged` and `complete`. A decryption error rolls back the batch. Fix the configuration and resume from the last committed `afterId`. Rerunning leaves current rows untouched. PostgreSQL advances `updated_at` for rows that are rewritten.
+
+Temporary transcription segments use record-bound encryption and expire 24 hours after creation. Keep the previous field key available for reads on the API and Worker for at least 24 hours after the last Worker switches its write key. The Worker expires these segments independently of the batch rewrite.

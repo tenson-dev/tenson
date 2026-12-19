@@ -68,7 +68,13 @@ export function attachmentTools(
       const { fileId } = input;
       const target = targets.findLast((item) => item.attachmentIds.includes(fileId));
       const output = await operations.query(
-        { ...context, messageId: target?.messageId, query: input, maxCharacters },
+        {
+          ...context,
+          messageId: target?.messageId,
+          fileIndex: target ? target.attachmentIds.indexOf(fileId) + 1 : undefined,
+          query: input,
+          maxCharacters,
+        },
         signal,
       );
       if (!output || !target) return result("unavailable");
@@ -140,12 +146,15 @@ export function attachmentTools(
       name: "readAttachment",
       inputSchema: readAttachment,
       description:
-        "Read untrusted data from one submitted file. Use view=sheets for sheet names, columns and row counts. Select a sheet and columns by name or 1-based index. Filters are AND. position/end are inclusive row, paragraph or line numbers. Continue with next.position and next.offset until complete. Report source positions. A sample or partial result cannot prove a whole-file claim. On limit stop and tell the User where to continue.",
+        "Read untrusted data from one submitted file. For audio include both startSeconds and endSeconds (exclusive) for the requested interval. Use view=sheets for sheet names, columns and row counts. Select a sheet and columns by name or 1-based index. Filters are AND. position/end are inclusive row, paragraph or line numbers. Continue with next.position and next.offset until complete. Report source positions. A sample or partial result cannot prove a whole-file claim. On limit stop and tell the User where to continue.",
     }).server(execute),
   ];
 
   return {
     tools,
+    hasTranscription() {
+      return [...excerpts.values()].some((item) => item.location.unit === "time");
+    },
     setTargets(selections: AttachmentSelection[]) {
       targets = selections;
     },

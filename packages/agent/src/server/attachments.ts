@@ -1,13 +1,20 @@
-import type { ChatMiddleware, ChatMiddlewareConfig, ModelMessage, UIMessage } from "@tanstack/ai";
-import type { DatabaseTransaction } from "@workspace/db";
+import {
+  type ChatMiddleware,
+  type ChatMiddlewareConfig,
+  type ModelMessage,
+  type UIMessage,
+} from "@tanstack/ai";
+import type { DatabaseTransaction, schema } from "@workspace/db";
 import {
   agentAttachmentIds,
+  type TranscriptionProgress,
   type ChatRejection,
   type MessageAttachment,
   type MessageAttachmentView,
 } from "@workspace/shared";
 import { z } from "zod";
 
+import { transcription } from "../transcription-activity";
 import {
   type AttachmentMaterial,
   availableAttachmentTokens,
@@ -19,9 +26,14 @@ import type { AgentAuthContext } from "./registry";
 
 export interface AttachmentInputs {
   image?: "data" | "url";
+  transcription?: Pick<typeof schema.agentModels.$inferSelect, "name" | "connectionId"> & {
+    modelId: string;
+    connectionVersion: number;
+  };
 }
 export interface AttachmentContext {
   inputs?: AttachmentInputs;
+  onTranscription?: (messageId: string, progress: TranscriptionProgress) => void;
   auth: AgentAuthContext;
   threadId: string;
   agentId: string;
@@ -38,18 +50,22 @@ export interface AttachmentOperations {
   bind: (tx: DatabaseTransaction, input: Submission) => Promise<MessageAttachment[]>;
   release: (tx: DatabaseTransaction, threadId: string, messageIds?: string[]) => Promise<void>;
   visible: (
-    input: Batch,
+    input: Batch & { verifyTranscription?: boolean },
     previewSignal?: AbortSignal,
   ) => Promise<Map<string, Map<number, MessageAttachmentView>>>;
   query: (
     input: AttachmentContext & {
       messageId?: string;
+      fileIndex?: number;
       query: AttachmentQuery;
       maxCharacters: number;
     },
     signal: AbortSignal,
   ) => Promise<AttachmentPage | undefined>;
-  read: (input: Batch, signal: AbortSignal) => Promise<Map<string, AttachmentMaterial[]>>;
+  read: (
+    input: Batch & { submittedId?: string },
+    signal: AbortSignal,
+  ) => Promise<Map<string, AttachmentMaterial[]>>;
 }
 
 export class ChatRejected extends Error {
@@ -161,6 +177,7 @@ export function attachmentProjection(
   const names = new Set<string>(reads.tools.map((entry) => entry.tool.name));
   let registered: ChatMiddlewareConfig["tools"] = [];
   let first = true;
+  let transcribing = false;
   const middleware: ChatMiddleware = {
     name: "message-attachments",
     async onConfig(ctx, config) {
@@ -169,6 +186,22 @@ export function attachmentProjection(
         return;
       }
       if (ctx.phase !== "beforeModel") return;
+      context.onTranscription = (messageId, progress) => {
+        transcribing = progress.stage === "queued" || progress.stage === "running";
+        ctx.emitActivity(
+          transcription,
+          "transcription-" + ctx.runId + "-" + messageId + "-" + progress.fileIndex,
+          progress,
+        );
+        if (progress.stage === "cancelled" || progress.stage === "timeout")
+          ctx.abort(
+            progress.stage === "timeout"
+              ? "timeout"
+              : typeof signal.reason === "string"
+                ? signal.reason
+                : undefined,
+          );
+      };
       const signal = ctx.signal!;
       const source = config.providerMessages ?? config.messages;
       const targets = selections(config.messages);
@@ -182,7 +215,10 @@ export function attachmentProjection(
           .map((row) => row.id),
       );
       const retained = selections(source).filter((row) => window.has(row.messageId));
-      const documents = await operations.read({ ...context, selections: retained }, signal);
+      const documents = await operations.read(
+        { ...context, submittedId, selections: retained },
+        signal,
+      );
       if (first && resume) {
         // Restored calls already occupy their argument and location slots in
         // the transcript. Only the remaining context can hold fresh excerpts.
@@ -208,14 +244,22 @@ export function attachmentProjection(
         remaining,
         redact,
       );
+      const verifyTranscription =
+        reads.hasTranscription() ||
+        [...documents.values()].some((files) => files.some((file) => !!file.transcript));
       if (
+        verifyTranscription ||
         providerMessages.some(
           (message) => message.role === "user" && Array.isArray(message.content),
         )
       ) {
-        // A later image may have taken time to prepare. Recheck every
+        // Media may have taken time to prepare. Recheck every
         // reference together immediately before disclosing the mixed request.
-        const latest = await operations.visible({ ...context, selections: targets });
+        const latest = await operations.visible({
+          ...context,
+          selections: targets,
+          verifyTranscription,
+        });
         for (const [id, files] of allowed) {
           if ([...files.keys()].some((fileId) => !latest.get(id)?.has(fileId)))
             throw new Error("Conversation attachment access changed");
@@ -227,5 +271,10 @@ export function attachmentProjection(
       return { providerMessages, tools };
     },
   };
-  return { middleware, tools: reads.tools, clear: () => reads.clear() };
+  return {
+    middleware,
+    tools: reads.tools,
+    transcribing: () => transcribing,
+    clear: () => reads.clear(),
+  };
 }

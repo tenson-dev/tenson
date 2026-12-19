@@ -1,6 +1,7 @@
 import { type Database, type DatabaseTransaction, schema } from "@workspace/db";
 import {
   FILE_STATUSES,
+  agentAudioContainer,
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   hasPermissions,
 } from "@workspace/shared";
@@ -23,6 +24,7 @@ import type { AuthzService } from "../../authz/service";
 import type { ObjectStorageClient } from "../../storage";
 import { agentDraftFilter } from "../../storage/agent-draft";
 import { PROBE_VERSION, type Probe } from "../../storage/probes";
+import { inspectRecording, withRecording } from "./audio";
 import { inspectImage, readImage } from "./images";
 import { attachmentPrincipal, currentAttachmentActor } from "./references";
 import { requireAttachmentThread } from "./service";
@@ -112,7 +114,11 @@ async function inspect(deps: Dependencies, job: ProbeJob) {
       return;
     }
     const result = await withTimeout(30_000, async (signal) =>
-      inspectImage(await readImage(storage, file, signal)),
+      agentAudioContainer(file.mimeType)
+        ? withRecording(storage, file, signal, (path) =>
+            inspectRecording(path, file.mimeType, signal),
+          )
+        : inspectImage(await readImage(storage, file, signal)),
     );
     await db.transaction(async (tx) => {
       const visible = await authorizedOriginal(tx, deps, claimed);

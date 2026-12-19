@@ -77,7 +77,24 @@ export default {
     firstFrame: "処理済みの画像を選択したモデルに送信します。最初のフレームのみを分析します",
     thumbnailStorageLimit: "ストレージの空き容量が不足しているため、サムネイルを作成できません。",
     thumbnailFailed: "サムネイルを読み込めません。",
+    audioLimits:
+      "音声と動画は 1 件あたり {size}、10 分までです。MP4 は小容量の画面録画向けで、音声のみを分析します。",
+    transcription: {
+      file: "添付ファイル {fileIndex, number}",
+      queued: "文字起こし待ち",
+      running: "文字起こし中 {completed, number}/{total, number}",
+      completed: "文字起こし完了 {completed, number}/{total, number}",
+      cancelled: "文字起こしを停止しました",
+      timeout: "文字起こしがタイムアウトしました。もう一度質問してください。",
+      failed: "文字起こしに失敗しました。もう一度質問してください。",
+      TARGET_CHANGED: "文字起こしモデルまたは接続が変更されました。もう一度質問してください。",
+      ACCESS_REVOKED: "この添付ファイルは読み取れません。",
+      QUOTA_EXCEEDED: "AI 利用上限に達したため、文字起こしを停止しました。",
+      TRANSCRIPTION_FAILED: "文字起こしに失敗しました。もう一度質問してください。",
+    },
     processingMode: {
+      audio:
+        "選択したモデルに音声を送信し、文字起こしを行います。MP4 は音声トラックのみを分析します。",
       image: "処理済みの画像を選択したモデルに送信します",
       text: "テキストとして処理",
       table: "表として処理",
@@ -85,7 +102,11 @@ export default {
     },
     documentErrors: {
       PROBE_PENDING: "確認中…",
-      PROBE_FAILED: "画像の確認に失敗しました。再試行してください。",
+      PROBE_FAILED: "ファイルの確認に失敗しました。もう一度お試しください。",
+      INVALID_MEDIA: "音声または動画ファイルが破損しているか、形式が異なります。",
+      NO_AUDIO_TRACK: "読み取れる音声トラックがありません。",
+      DURATION_LIMIT: "音声と動画は 10 分以内にしてください。",
+      TRANSCRIPTION_UNAVAILABLE: "文字起こしモデルが未設定のため、音声や動画は送信できません。",
       INVALID_IMAGE: "画像が破損しているか、形式が正しくありません。",
       PIXEL_LIMIT: "画像は 4,000 万画素以下にしてください。",
       MODEL_UNSUPPORTED: "現在のモデルは画像に対応していません。",
@@ -96,6 +117,7 @@ export default {
       INVALID_DOCUMENT: "文書を読み取れません。形式と文字コードを確認してください。",
     },
     documentSource: {
+      time: "音声 {positions}",
       label: "添付ファイルの参照元",
       file: "添付ファイル {positions}",
       sheet: "シート {positions}",

@@ -11,6 +11,7 @@ import {
   attachmentFactsSchema,
   messageAttachmentSchema,
   agentDocumentKind,
+  agentAudioContainer,
   filePreviewKind,
   FILE_STATUSES,
   FILE_STATUS_VALUES,
@@ -62,6 +63,10 @@ export const attachmentStatusSchema = z
         "PROBE_FAILED",
         "PIXEL_LIMIT",
         "INVALID_IMAGE",
+        "NO_AUDIO_TRACK",
+        "DURATION_LIMIT",
+        "INVALID_MEDIA",
+        "TRANSCRIPTION_UNAVAILABLE",
         "UNSUPPORTED_FORMAT",
         "SIZE_LIMIT",
         "MODEL_UNSUPPORTED",
@@ -101,10 +106,13 @@ export function fileRestriction(
   });
   if (!valid.ok) return "UNSUPPORTED_FORMAT";
   if (attachmentKind(file.mimeType) === "image" && !inputs.image) return "MODEL_UNSUPPORTED";
+  if (agentAudioContainer(file.mimeType) && !inputs.transcription)
+    return "TRANSCRIPTION_UNAVAILABLE";
   return null;
 }
 
 export function attachmentKind(mimeType: string): z.output<typeof messageAttachmentSchema>["kind"] {
+  if (agentAudioContainer(mimeType)) return "audio";
   return filePreviewKind(mimeType) === "image" ? "image" : agentDocumentKind(mimeType);
 }
 

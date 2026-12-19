@@ -265,6 +265,7 @@ export default {
   uploadDepartmentRequired: "You must belong to a department to upload files.",
   invalidAttachmentSelection:
     "Check the attachment count and select each file only once per field.",
+  attachmentTranscriptionMissing: "A transcription model is required to send audio and video.",
   attachmentModelUnsupported: "The current model cannot read this file.",
   attachmentFormat: "This field does not support the selected file format.",
   attachmentSelectionChanged:

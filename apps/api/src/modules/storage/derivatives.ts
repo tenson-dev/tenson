@@ -9,12 +9,18 @@ import { DELETE_OBJECTS_BATCH_SIZE, type ObjectStorageClient } from "./s3";
 export const DERIVATIVE_VERSION = 1;
 const { agentAttachmentDerivatives: copies, sysAttachments: links, sysFiles: files } = schema;
 
-function referenced(db: DbSelectable) {
+function referenced(
+  db: DbSelectable,
+  fileId:
+    | typeof copies.fileId
+    | typeof schema.agentAttachmentTranscripts.fileId
+    | typeof schema.agentAttachmentTranscriptionTasks.fileId = copies.fileId,
+) {
   return exists(
     db
       .select({ id: links.fileId })
       .from(links)
-      .where(and(eq(links.fileId, copies.fileId), inChat)),
+      .where(and(eq(links.fileId, fileId), inChat)),
   );
 }
 
@@ -26,6 +32,15 @@ const retire = {
 } as const;
 
 export async function retireUnusedDerivatives(tx: DatabaseTransaction, ids: number[]) {
+  // Standalone Files can outlive the conversation that authorized derived media.
+  for (const table of [
+    schema.agentAttachmentTranscriptionTasks,
+    schema.agentAttachmentTranscripts,
+  ]) {
+    await tx
+      .delete(table)
+      .where(and(inArray(table.fileId, ids), not(referenced(tx, table.fileId))));
+  }
   await tx
     .update(copies)
     .set(retire)

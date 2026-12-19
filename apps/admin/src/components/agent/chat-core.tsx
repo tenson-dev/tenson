@@ -5,7 +5,13 @@ import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
 import { parsePartialJSON } from "@workspace/agent/client";
 import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
 import type { ApiComponents } from "@workspace/api-client";
-import { attachmentLocationSchema, exportCardSchema, userListNavigation } from "@workspace/shared";
+import {
+  transcriptionActivityType,
+  transcriptionProgress,
+  attachmentLocationSchema,
+  exportCardSchema,
+  userListNavigation,
+} from "@workspace/shared";
 import {
   AgentCopyButton,
   AgentEmptyState,
@@ -118,6 +124,7 @@ function bindChat(router: RegisteredRouter) {
         const t = useTranslations("shell.copilot");
         const layout = useContext(ConversationLayoutContext);
         const { threadId, pendingId } = useContext(ConversationThreadContext);
+        if (message.role === "activity") return <Parts />;
         const user = message.role === "user";
         if (!user) {
           const toolResults = new Map(
@@ -184,6 +191,26 @@ function bindChat(router: RegisteredRouter) {
             )}
             <Parts />
           </AgentMessage>
+        );
+      },
+    },
+    activitiesComponents: {
+      [transcriptionActivityType]: function Transcription({ part }) {
+        const t = useTranslations("shell.copilot");
+        const progress = transcriptionProgress.safeParse(part.content).data;
+        if (!progress) return null;
+        const { stage, completed, total, fileIndex, code } = progress;
+        return (
+          <output
+            className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <span>{t("transcription.file", { fileIndex })}</span>
+            <span className={cn(stage === "failed" && "text-destructive")}>
+              {t(`transcription.${code ?? stage}`, { completed, total })}
+            </span>
+          </output>
         );
       },
     },
@@ -255,7 +282,7 @@ interface ConversationProps {
 
 export function AgentConversationView(props: ConversationProps) {
   const [revision, recover] = useReducer((count: number) => count + 1, 0);
-  // Mount a fresh client only when a lost POST was already committed.
+  // A committed POST or a local stop can leave the last activity unseen.
   // The SDK then hydrates the authoritative snapshot and rejoins the active run.
   return (
     <AgentConversationSession
@@ -367,7 +394,21 @@ function AgentConversationSession({
           }
           return receipt;
         }}
-        onStop={chat.stop}
+        onStop={() => {
+          const awaitingTranscript = chat.messages.some(
+            (message) =>
+              message.role === "activity" &&
+              message.parts.some((part) => {
+                if (part.type !== "activity" || part.activityType !== transcriptionActivityType)
+                  return false;
+                const stage = transcriptionProgress.safeParse(part.content).data?.stage;
+                return stage === "queued" || stage === "running";
+              }),
+          );
+          // stop() closes the local reader before the server can publish the final snapshot.
+          chat.stop();
+          if (awaitingTranscript) recover();
+        }}
       />
       {import.meta.env.DEV &&
         AgentDevtools &&

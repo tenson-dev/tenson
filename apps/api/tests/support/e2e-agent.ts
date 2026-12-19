@@ -26,6 +26,32 @@ export function createE2EAgent() {
     const prompt = Array.isArray(content)
       ? content.flatMap((part) => (part.type === "text" ? [part.content] : [])).join("\n")
       : z.string().parse(content);
+    if (prompt.startsWith("核对录音")) {
+      if (prompt.match(/E2E-AUDIO-VERIFIED/g)?.length !== 10 || !prompt.includes("[540s–600s]"))
+        throw new Error("Incomplete recording");
+      return { text: "已核对十段录音" };
+    }
+    if (prompt === "复核第 66 秒") {
+      const result = messages.slice(start + 1).find((item) => item.role === "tool");
+      if (!result) {
+        const source = messages.findLast(
+          (item) =>
+            item.role === "user" &&
+            typeof item.content === "string" &&
+            item.content.includes("review.wav"),
+        );
+        const text = z.string().parse(source?.content);
+        if (text.includes("E2E-AUDIO-VERIFIED")) throw new Error("Unexpected whole recording");
+        const { fileId } = z
+          .object({ fileId: z.int().positive() })
+          .parse(parse(text.split("\n").find((line) => line.includes("review.wav"))));
+        return call("readAttachment", { fileId, startSeconds: 65, endSeconds: 67 });
+      }
+      const text = z.string().parse(result.content);
+      if (text.match(/E2E-AUDIO-VERIFIED/g)?.length !== 1 || !text.includes("[60s–120s]"))
+        throw new Error("Unexpected segment");
+      return { text: "已核实指定的发言" };
+    }
     if (prompt.startsWith("核对图片与报价")) {
       const parts = z
         .array(

@@ -11,6 +11,7 @@ import {
   AGENT_ATTACHMENT_READ_PERMISSIONS,
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   AGENT_CANDIDATE_SOURCES,
+  agentAudioContainer,
   type MessageAttachment,
 } from "@workspace/shared";
 import { AgentComposer } from "@workspace/ui/blocks/agent-copilot";
@@ -131,6 +132,9 @@ export function AgentAttachmentComposer({
   const hintId = useId();
   const busy = composer.loading || composer.streaming || submitting;
   const extensions = [...new Set(limits?.formats.flatMap(({ extensions }) => extensions))];
+  const recordingHint = limits?.formats.some((item) => item.processingMode === "audio")
+    ? t("audioLimits", { size: formatBytes(limits.maxSizeBytes) })
+    : t("documentErrors.TRANSCRIPTION_UNAVAILABLE");
   const hint =
     limits &&
     [
@@ -139,6 +143,7 @@ export function AgentAttachmentComposer({
         size: formatBytes(limits.maxSizeBytes),
       }),
       transfer("countLimit", { count: limits.maxFiles }),
+      recordingHint,
     ].join(" · ");
 
   function remove(key?: string) {
@@ -215,6 +220,7 @@ export function AgentAttachmentComposer({
               <FilePicker
                 permission={AGENT_ATTACHMENT_READ_PERMISSIONS}
                 label={t("availableFiles")}
+                hint={recordingHint}
                 compact
                 triggerRef={pickerTrigger}
                 queryOptions={(query) =>
@@ -256,6 +262,9 @@ export function AgentAttachmentComposer({
                     {t("clearAttachments")}
                   </Button>
                 </div>
+                {drafts.some((d) => agentAudioContainer(draftFile(d).type)) && (
+                  <p className="pb-1 text-xs text-muted-foreground">{recordingHint}</p>
+                )}
                 <span className="sr-only" aria-live="polite">
                   {announcement}
                 </span>

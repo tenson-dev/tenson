@@ -221,9 +221,9 @@ export async function readDocument(
 }
 
 type Overview = Awaited<ReturnType<typeof readDocument>>;
-export function initialTexts(documents: Overview[]) {
+export function initialTexts(documents: Overview[], limit = INLINE_CHARACTERS) {
   const result = documents.map((item) => item.inline ?? item.directory);
-  let remaining = INLINE_CHARACTERS - result.reduce((sum, text) => sum + text.length, 0);
+  let remaining = limit - result.reduce((sum, text) => sum + text.length, 0);
   // Reserve a usable directory for every file before spending the remaining
   // space on examples. A large first file cannot crowd out a smaller source.
   const savings = documents

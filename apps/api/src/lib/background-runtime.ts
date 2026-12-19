@@ -5,6 +5,8 @@ import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
 import { startAttachmentProbeWorker } from "../modules/agent/attachments/probe-worker";
+import { purgeTranscripts } from "../modules/agent/attachments/transcript-store";
+import { createTranscription } from "../modules/agent/attachments/transcription";
 import { createAgentAudit } from "../modules/agent/audit";
 import type { AgentConfig } from "../modules/agent/chat";
 import { createEvaluations } from "../modules/agent/evaluation";
@@ -84,6 +86,7 @@ export interface StartedBackgroundWorkers {
 
 export interface BackgroundRuntime {
   readonly modelAccess: ModelAccess;
+  readonly transcription?: ReturnType<typeof createTranscription>;
   readonly authzService: AuthzService;
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
@@ -175,6 +178,21 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     scanUploads: !!deps.fileScanner,
     enableDemoModules,
   });
+  const transcription =
+    deps.agentEnabled && fileStorage.isConfigured
+      ? createTranscription({
+          db: deps.db,
+          redis: deps.redis,
+          fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+          modelAccess: access,
+          objectStorage,
+          authzService,
+          enableDemoModules,
+          queueRegistry,
+          metering,
+        })
+      : undefined;
+  let stopTranscriptCleanup: (() => Promise<void>) | undefined;
   let stopImageCleanup: (() => Promise<void>) | undefined;
   let recoveryTimer: NodeJS.Timeout | undefined;
   let recovering: Promise<void> | undefined;
@@ -249,6 +267,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
 
   return {
     modelAccess: access,
+    transcription,
     authzService,
     objectStorage,
     fileStorage,
@@ -302,7 +321,18 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
             logger.error({ scope: "storage:derivatives" }, "Could not reconcile retired images"),
         );
       }
+      // Temporary records must still expire after AI or storage is disabled.
+      stopTranscriptCleanup ??= startReconciliation(
+        60_000,
+        () => purgeTranscripts(deps.db),
+        () =>
+          logger.error(
+            { scope: "agent:transcription" },
+            "Could not remove expired transcript segments",
+          ),
+      );
       if (deps.agentEnabled && fileStorage.isConfigured) {
+        await transcription?.startWorker().waitUntilReady();
         probeWorker ??= startAttachmentProbeWorker({
           db: deps.db,
           redis: deps.redis,
@@ -388,6 +418,13 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
             );
           });
           await imageCleanup;
+          await stopTranscriptCleanup?.();
+          await transcription?.close().catch(() => {
+            logger.error(
+              { scope: "agent:transcription" },
+              "Could not close attachment transcription Worker",
+            );
+          });
           await probeWorker?.close().catch(() => {
             logger.error({ scope: "agent:probe" }, "Could not close attachment inspection Worker");
           });

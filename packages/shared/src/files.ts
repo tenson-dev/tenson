@@ -101,7 +101,21 @@ export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
 } as const;
 
 // Agent uploads use their own allowlist. Adding a chat format must not unlock it in other forms.
+export const AGENT_AUDIO_MAX_SECONDS = 600;
+const audioContainers = new Map<string, "mp3" | "wav" | "mp4">([
+  ["audio/mpeg", "mp3"],
+  ["audio/wav", "wav"],
+  ["video/mp4", "mp4"],
+]);
+
+export function agentAudioContainer(mimeType: string) {
+  return audioContainers.get(mimeType);
+}
+
 export const AGENT_ATTACHMENT_MIME_EXTENSIONS = {
+  "audio/mpeg": [".mp3"],
+  "audio/wav": [".wav"],
+  "video/mp4": [".mp4"],
   "image/png": ALLOWED_UPLOAD_MIME_EXTENSIONS["image/png"],
   "image/jpeg": ALLOWED_UPLOAD_MIME_EXTENSIONS["image/jpeg"],
   "image/webp": ALLOWED_UPLOAD_MIME_EXTENSIONS["image/webp"],

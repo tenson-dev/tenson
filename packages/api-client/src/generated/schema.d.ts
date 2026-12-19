@@ -10906,7 +10906,7 @@ export interface paths {
                     page?: number;
                     pageSize?: number;
                     keyword?: string;
-                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip" | ".doc" | ".ppt" | ".pptx" | ".log" | ".md" | ".json" | ".jsonl" | ".js" | ".jsx" | ".mjs" | ".cjs" | ".ts" | ".tsx" | ".py" | ".go" | ".rs" | ".java" | ".kt" | ".swift" | ".cpp" | ".c" | ".h" | ".cs" | ".rb" | ".php" | ".sh" | ".sql" | ".css" | ".scss" | ".vue" | ".yaml" | ".yml" | ".toml";
+                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip" | ".doc" | ".ppt" | ".pptx" | ".mp3" | ".wav" | ".mp4" | ".log" | ".md" | ".json" | ".jsonl" | ".js" | ".jsx" | ".mjs" | ".cjs" | ".ts" | ".tsx" | ".py" | ".go" | ".rs" | ".java" | ".kt" | ".swift" | ".cpp" | ".c" | ".h" | ".cs" | ".rb" | ".php" | ".sh" | ".sql" | ".css" | ".scss" | ".vue" | ".yaml" | ".yml" | ".toml";
                     source?: "general_attachment" | "standalone" | "agent_attachment";
                 };
                 header?: never;
@@ -15998,7 +15998,7 @@ export interface components {
                 mimeType: string;
                 extensions: string[];
                 /** @enum {string} */
-                processingMode: "text" | "table" | "document" | "image";
+                processingMode: "text" | "table" | "document" | "image" | "audio";
             }[];
         };
         AgentAttachmentCandidates: {
@@ -16020,12 +16020,21 @@ export interface components {
                 height: number;
                 frames: number;
                 modelBytes: number;
+            } | {
+                /** @enum {string} */
+                kind: "audio";
+                /** @enum {string} */
+                container: "mp3" | "wav" | "mp4";
+                audioTrack: string;
+                durationMs: number;
+                audioOffsetMs: number;
+                audioDurationMs: number;
             } | null;
             canSend: boolean;
             /** @enum {string|null} */
-            reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "INVALID_IMAGE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
+            reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "INVALID_IMAGE" | "NO_AUDIO_TRACK" | "DURATION_LIMIT" | "INVALID_MEDIA" | "TRANSCRIPTION_UNAVAILABLE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
             /** @enum {string} */
-            processingMode: "text" | "table" | "document" | "image";
+            processingMode: "text" | "table" | "document" | "image" | "audio";
             /** @enum {string} */
             source: "general_attachment" | "standalone" | "agent_attachment";
             restriction: string | null;
@@ -16054,12 +16063,21 @@ export interface components {
                 height: number;
                 frames: number;
                 modelBytes: number;
+            } | {
+                /** @enum {string} */
+                kind: "audio";
+                /** @enum {string} */
+                container: "mp3" | "wav" | "mp4";
+                audioTrack: string;
+                durationMs: number;
+                audioOffsetMs: number;
+                audioDurationMs: number;
             } | null;
             canSend: boolean;
             /** @enum {string|null} */
-            reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "INVALID_IMAGE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
+            reasonCode: "PROBE_PENDING" | "PROBE_FAILED" | "PIXEL_LIMIT" | "INVALID_IMAGE" | "NO_AUDIO_TRACK" | "DURATION_LIMIT" | "INVALID_MEDIA" | "TRANSCRIPTION_UNAVAILABLE" | "UNSUPPORTED_FORMAT" | "SIZE_LIMIT" | "MODEL_UNSUPPORTED" | "SCAN_PENDING" | null;
             /** @enum {string} */
-            processingMode: "text" | "table" | "document" | "image";
+            processingMode: "text" | "table" | "document" | "image" | "audio";
         };
         AgentAttachmentUpload: {
             fileName: string;

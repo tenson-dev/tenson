@@ -83,6 +83,7 @@ interface FilePickerProps<TKey extends QueryKey> {
   queryOptions: FilePickerQuery<TKey>;
   permission: readonly PermissionCode[];
   label?: string;
+  hint?: string;
   compact?: boolean;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   sources?: { value: NonNullable<Candidate["source"]>; label: string }[];
@@ -158,6 +159,7 @@ export function FilePicker<TKey extends QueryKey>(props: FilePickerProps<TKey>) 
                     formats: props.extensions.join(", "),
                     size: formatBytes(props.sizeLimit),
                   })}
+              {props.hint && <span className="block">{props.hint}</span>}
             </DialogDescription>
           </DialogHeader>
           <CandidateTable key={draftId} {...props} />

@@ -101,6 +101,7 @@ flowchart LR
 - **Node.js** 24 LTS (`>= 24.10.0`)
 - **pnpm** `11.25.0`（推荐通过 Corepack 管理）
 - **Docker**（用于启动 PostgreSQL 17、Redis 7 与 RustFS）
+- **FFmpeg** 本地 Worker 处理音视频及相关集成测试和浏览器测试需要 `ffmpeg` 和 `ffprobe`。发行镜像已包含这两个命令。
 
 ### 本地启动
 
