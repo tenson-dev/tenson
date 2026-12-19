@@ -252,12 +252,16 @@ export function AgentMessage({
           variant={user ? "tinted" : "ghost"}
           align={user ? "end" : "start"}
           className={
-            user ? cn(isWorkspace ? "max-w-[78%] rounded-2xl" : "max-w-[88%]") : "w-full max-w-full"
+            user
+              ? isWorkspace
+                ? "max-w-full rounded-2xl sm:max-w-[78%]"
+                : "max-w-[88%]"
+              : "w-full max-w-full"
           }
         >
           <BubbleContent
             className={cn(
-              "grid min-w-0",
+              "grid min-w-0 grid-cols-1",
               isWorkspace ? "gap-2.5 text-[14.5px] leading-relaxed" : "gap-2",
             )}
           >
