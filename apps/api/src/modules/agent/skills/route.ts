@@ -268,7 +268,10 @@ const patch = createRoute({
       definition
         .pick({ status: true, agentIds: true, requiredPermissions: true })
         .partial()
-        .refine((value) => Object.keys(value).length > 0),
+        .refine(
+          (value) => Object.keys(value).length > 0,
+          validationMessage("validation.skillPatchEmpty"),
+        ),
     ),
   },
   responses: { 200: jsonResponse("Updated skill", skill), ...errors },

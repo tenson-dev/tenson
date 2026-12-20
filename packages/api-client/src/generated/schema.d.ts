@@ -21147,6 +21147,10 @@ export interface components {
             models: components["schemas"]["AgentCapabilityModel"][];
             memoryEnabled: boolean;
             transcriptionEnabled: boolean;
+            mcpAuthNeeded?: {
+                slug: string;
+                name: string;
+            }[];
         };
         AgentCapabilityModel: {
             /** Format: uuid */

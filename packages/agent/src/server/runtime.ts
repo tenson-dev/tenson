@@ -80,6 +80,7 @@ export interface AgentRuntime {
   close(): Promise<void>;
 }
 export interface DynamicToolsResult {
+  readonly authNeeded?: readonly string[];
   readonly tools: readonly AgentToolEntry[];
   readonly close: () => Promise<void>;
 }
@@ -355,6 +356,11 @@ export function createAgentRuntime(
                 ...(pageContext ? [formatPageContextSupplement(pageContext, redactChatText)] : []),
                 ...(skillName && explicitSkillBody !== undefined
                   ? [formatExplicitSkillSupplement(skillName, explicitSkillBody)]
+                  : []),
+                ...(dynamicTools?.authNeeded?.length
+                  ? [
+                      `EXTERNAL MCP AUTHORIZATION REQUIRED: The current User has not authorized (or needs to re-authorize) these OAuth 2.1 MCP Tool Sources: ${dynamicTools.authNeeded.join(", ")}. Their tools and resources are unavailable until authorized. If the User's request depends on them, direct the User to /account?tab=mcp to complete personal authorization.`,
+                    ]
                   : []),
               ];
               const systemPrompts = turnSupplements.length

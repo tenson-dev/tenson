@@ -25,7 +25,8 @@ export function SandboxSettingsForm({ canUpdate }: { canUpdate: boolean }) {
   const t = useTranslations("agent.settings");
   if (query.isError)
     return <QueryErrorAlert message={t("loadFailed")} onRetry={() => void query.refetch()} />;
-  if (!query.data) return <output>{t("loading")}</output>;
+  if (!query.data)
+    return <output className="block text-sm text-muted-foreground">{t("loading")}</output>;
   return <SettingsEditor settings={query.data} canUpdate={canUpdate} />;
 }
 
@@ -82,7 +83,8 @@ function SettingsEditor({ settings, canUpdate }: { settings: Settings; canUpdate
         >
           <form.AppField name="mode">
             {(field) => (
-              <field.Select
+              <field.Segmented
+                fullWidth
                 label={t("mode")}
                 items={(["disabled", "remote", "container_gateway"] as const).map((value) => ({
                   value,

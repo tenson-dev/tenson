@@ -207,4 +207,6 @@ export default {
   richNodeUnsupported: "このリッチテキスト要素はサポートされていません。種類: {type}",
   richDocumentInvalid: "リッチテキストにはルート要素が doc の有効な文書を指定してください。",
   richDocumentArray: "リッチテキスト文書の内容には要素の配列を指定してください。",
+  sandboxConfigInvalid: "有効なサンドボックス URL、トークン、リソース上限を指定してください。",
+  skillPatchEmpty: "更新するスキル設定を 1 つ以上指定してください。",
 };

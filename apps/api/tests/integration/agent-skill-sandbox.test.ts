@@ -156,6 +156,25 @@ const runScript = (scriptPath = "scripts/run.py", skillSlug = slug) => ({
   toolCalls: [{ name: "runSkillScript", input: { skillSlug, scriptPath } }],
 });
 
+it("blocks runSkillScript until the target Skill has been activated in the current turn", async () => {
+  const before = requests.length;
+  let result = "";
+  adapter.setResponses([
+    runScript(),
+    ({ request }) => {
+      const content = request.messages.find((m) => m.role === "tool")?.content;
+      if (typeof content === "string") result = content;
+      return { text: "blocked-before-load" };
+    },
+  ]);
+  const stream = await (
+    await admin.json(chat, "POST", agentTurn(randomUUID(), randomUUID()))
+  ).text();
+  expect(stream).toContain("blocked-before-load");
+  expect(requests).toHaveLength(before);
+  expect(result).toContain("FORBIDDEN");
+});
+
 it("dispatches the exact entry from the entire previously archived bundle as read-only input", async () => {
   adapter.setResponses([load, runScript(), { text: "finished" }]);
   const stream = await (

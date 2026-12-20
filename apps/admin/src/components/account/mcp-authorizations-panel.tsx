@@ -34,9 +34,9 @@ export function McpAuthorizationsPanel() {
         {query.isError ? (
           <QueryErrorAlert message={t("oauthFailed")} onRetry={() => void query.refetch()} />
         ) : query.isPending ? (
-          <output>{t("loadingAuth")}</output>
+          <output className="block text-sm text-muted-foreground">{t("loadingAuth")}</output>
         ) : !query.data.length ? (
-          <output>{t("emptyAccount")}</output>
+          <output className="block text-sm text-muted-foreground">{t("emptyAccount")}</output>
         ) : (
           <ul className="divide-y">
             {query.data.map((item) => (

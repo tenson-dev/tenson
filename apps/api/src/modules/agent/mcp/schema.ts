@@ -70,9 +70,10 @@ const headers = (name: typeof mcpHeaderName) =>
     );
 
 const authMode = z.enum(["none", "header", "oauth2"]);
-const endpoint = z.string().trim().min(1).max(2048);
+const oauthInvalid = validationMessage("validation.mcpOAuthConfig");
+const endpoint = z.string().trim().min(1, oauthInvalid).max(2048, oauthInvalid);
 const oauthConfig = z.strictObject({
-  clientId: z.string().trim().min(1).max(512),
+  clientId: z.string().trim().min(1, oauthInvalid).max(512, oauthInvalid),
   authorizationUrl: endpoint,
   tokenUrl: endpoint,
   issuer: endpoint.optional(),
@@ -81,10 +82,10 @@ const oauthConfig = z.strictObject({
     .array(
       z
         .string()
-        .regex(/^[!#-[\]-~]+$/)
-        .max(256),
+        .regex(/^[!#-[\]-~]+$/, oauthInvalid)
+        .max(256, oauthInvalid),
     )
-    .max(64),
+    .max(64, oauthInvalid),
 });
 export const authorization = z
   .object({
@@ -98,7 +99,7 @@ export const authorization = z
 const connectionHeaders = {
   authMode: authMode.optional(),
   oauthConfig: oauthConfig
-    .extend({ clientSecret: z.string().min(1).max(4096).optional() })
+    .extend({ clientSecret: z.string().min(1, oauthInvalid).max(4096, oauthInvalid).optional() })
     .optional(),
   authHeaderName: mcpHeaderName.optional(),
   authHeaderValue: mcpHeaderValue.optional(),

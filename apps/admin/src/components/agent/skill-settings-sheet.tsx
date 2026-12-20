@@ -170,15 +170,25 @@ export function SkillSettingsSheet({
                   className="size-4 transition-transform group-aria-expanded:rotate-180"
                 />
               </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-2">
-                <p className="text-xs text-muted-foreground">{t("permissionsHelp")}</p>
-                <PermissionSelector
-                  permissions={options.permissions}
-                  value={field.state.value}
-                  onChange={(codes) =>
-                    field.handleChange(ALL_PERMISSION_CODES.filter((code) => codes.includes(code)))
-                  }
-                />
+              <CollapsibleContent>
+                <field.Control
+                  group
+                  label={t("requiredPermissions")}
+                  description={t("permissionsHelp")}
+                >
+                  {(attrs) => (
+                    <PermissionSelector
+                      ariaLabelledBy={attrs["aria-labelledby"]}
+                      permissions={options.permissions}
+                      value={field.state.value}
+                      onChange={(codes) =>
+                        field.handleChange(
+                          ALL_PERMISSION_CODES.filter((code) => codes.includes(code)),
+                        )
+                      }
+                    />
+                  )}
+                </field.Control>
               </CollapsibleContent>
             </Collapsible>
           )}

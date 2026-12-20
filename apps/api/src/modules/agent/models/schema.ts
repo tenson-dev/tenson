@@ -208,6 +208,7 @@ export const agentCapabilities = z
     models: z.array(capabilityModel),
     memoryEnabled: z.boolean(),
     transcriptionEnabled: z.boolean(),
+    mcpAuthNeeded: z.array(z.object({ slug: z.string(), name: z.string() })).optional(),
   })
   .openapi("AgentCapabilities");
 export type AgentCapabilities = z.output<typeof agentCapabilities>;

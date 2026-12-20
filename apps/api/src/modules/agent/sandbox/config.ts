@@ -15,6 +15,7 @@ import {
   type FieldCryptoKeyRing,
   type Database,
 } from "@tenson/db";
+import { validationMessage } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 
 import { withTimeout } from "../../../lib/async-utils";
@@ -44,14 +45,15 @@ const defaults: typeof table.$inferSelect = {
   timeoutMs: 10000,
   maxOutputBytes: 16384,
 };
+const sandboxInvalid = validationMessage("validation.sandboxConfigInvalid");
 const settings = z.object({
   mode: z.enum(schema.sandboxModes),
-  endpoint: z.string().trim().max(2048),
-  cpuLimit: z.number().min(0.1).max(8),
-  memoryMb: z.int().min(32).max(4096),
-  diskMb: z.int().min(1).max(1024),
-  timeoutMs: z.int().min(100).max(120000),
-  maxOutputBytes: z.int().min(1).max(262144),
+  endpoint: z.string().trim().max(2048, sandboxInvalid),
+  cpuLimit: z.number().min(0.1, sandboxInvalid).max(8, sandboxInvalid),
+  memoryMb: z.int(sandboxInvalid).min(32, sandboxInvalid).max(4096, sandboxInvalid),
+  diskMb: z.int(sandboxInvalid).min(1, sandboxInvalid).max(1024, sandboxInvalid),
+  timeoutMs: z.int(sandboxInvalid).min(100, sandboxInvalid).max(120000, sandboxInvalid),
+  maxOutputBytes: z.int(sandboxInvalid).min(1, sandboxInvalid).max(262144, sandboxInvalid),
 });
 export const sandboxSettings = settings
   .extend({ hasCredential: z.boolean() })
@@ -61,9 +63,9 @@ export const sandboxUpdate = settings
     credential: z
       .string()
       .trim()
-      .min(1)
-      .max(4096)
-      .regex(/^[!-~]+$/)
+      .min(1, sandboxInvalid)
+      .max(4096, sandboxInvalid)
+      .regex(/^[!-~]+$/, sandboxInvalid)
       .nullable()
       .optional(),
   })

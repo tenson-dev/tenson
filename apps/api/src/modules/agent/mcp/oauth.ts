@@ -248,6 +248,11 @@ function stateKey(state: string, sessionId: string, userId: string) {
       .digest("hex")
   );
 }
+function oauthFingerprint(row: AgentMcpServerRow) {
+  return createHash("sha256")
+    .update(JSON.stringify([row.url, row.oauthConfig, row.oauthClientSecretEncrypted]))
+    .digest("hex");
+}
 export function createPersonalOAuth(runtime: ApiRuntime, allowedHosts?: readonly string[]) {
   const { db, redis, fieldCryptoKeyRing } = runtime;
   const options = { db, fieldCryptoKeyRing, allowedHosts };
@@ -288,7 +293,7 @@ export function createPersonalOAuth(runtime: ApiRuntime, allowedHosts?: readonly
       for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
       await redis.set(
         stateKey(state, sessionId, actor.userId),
-        JSON.stringify({ verifier, slug, id: row.id, version: row.updatedAt }),
+        JSON.stringify({ verifier, slug, id: row.id, version: oauthFingerprint(row) }),
         "EX",
         300,
       );
@@ -311,7 +316,7 @@ export function createPersonalOAuth(runtime: ApiRuntime, allowedHosts?: readonly
         version: string;
       };
       const row = await lookup(actor, pending.slug);
-      if (row.id !== pending.id || row.updatedAt.toISOString() !== pending.version) throw failed();
+      if (row.id !== pending.id || oauthFingerprint(row) !== pending.version) throw failed();
       const callback = new URL(redirectUri);
       callback.search = query.toString();
       const result = await oauth
@@ -330,7 +335,7 @@ export function createPersonalOAuth(runtime: ApiRuntime, allowedHosts?: readonly
           .from(servers)
           .where(eq(servers.id, row.id))
           .for("update");
-        if (!locked || !isDeepStrictEqual(locked, row)) throw failed();
+        if (!locked || oauthFingerprint(locked) !== pending.version) throw failed();
         // 先在事务内取得稳定的记录 ID，再使用该 ID 绑定密文；占位值不会提交。
         const [token] = await tx
           .insert(tokens)

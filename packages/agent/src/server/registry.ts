@@ -147,7 +147,8 @@ export class ToolRegistry {
     violations?: Set<GuardViolation>,
     loaded: ReadonlySet<string> = new Set(),
   ): ChatMiddleware {
-    const skillTool = (name: string) => name === "load_skill" || name === "read_resource";
+    const skillTool = (name: string) =>
+      name === "load_skill" || name === "read_resource" || name === "runSkillScript";
     const denied = new Set<string>();
     const authorizedSkills = new Set<string>();
     const agents = this.subagents(auth);
@@ -155,6 +156,7 @@ export class ToolRegistry {
     const allowed = (name: string) => {
       if (name === DISCOVERY_TOOL_NAME) return lazy;
       if (name === "read_resource") return loaded.size > 0;
+      if (name === "runSkillScript") return loaded.size > 0 && Boolean(this.allowed(auth, name));
       if (name === "load_skill") return skills.size > 0;
       return this.allowed(auth, name) || agents.some((agent) => agent.name === name);
     };
@@ -162,12 +164,23 @@ export class ToolRegistry {
       name: "permission-guard",
       onGuardToolCall: (_, call) => {
         if (skillTool(call.toolName)) {
-          const args = call.args as { name?: unknown; skill?: unknown } | null;
-          const load = call.toolName === "load_skill";
-          const name = load ? args?.name : args?.skill;
-          if (typeof name === "string" && (load ? skills : loaded).has(name)) {
-            authorizedSkills.add(call.toolCallId);
-            return;
+          const args = call.args as { name?: unknown; skill?: unknown; skillSlug?: unknown } | null;
+          if (call.toolName === "runSkillScript") {
+            if (
+              this.allowed(auth, call.toolName) &&
+              typeof args?.skillSlug === "string" &&
+              loaded.has(args.skillSlug)
+            ) {
+              authorizedSkills.add(call.toolCallId);
+              return;
+            }
+          } else {
+            const load = call.toolName === "load_skill";
+            const name = load ? args?.name : args?.skill;
+            if (typeof name === "string" && (load ? skills : loaded).has(name)) {
+              authorizedSkills.add(call.toolCallId);
+              return;
+            }
           }
         } else if (allowed(call.toolName)) return;
         violations?.add(skillTool(call.toolName) ? "skill" : "permission");

@@ -11,6 +11,7 @@ import {
   mcpCustomHeaderName,
   validationMessage,
 } from "@tenson/shared";
+import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import {
   Collapsible,
@@ -547,7 +548,24 @@ export function McpServerSheet({
                         {(["authorizationUrl", "tokenUrl", "clientId", "scopes"] as const).map(
                           (key) => (
                             <form.AppField key={key} name={key}>
-                              {(field) => <field.Text label={t(key)} required={key !== "scopes"} />}
+                              {(field) => (
+                                <field.Text
+                                  label={t(key)}
+                                  required={key !== "scopes"}
+                                  type={
+                                    key === "authorizationUrl" || key === "tokenUrl"
+                                      ? "url"
+                                      : undefined
+                                  }
+                                  maxLength={
+                                    key === "authorizationUrl" || key === "tokenUrl"
+                                      ? 2048
+                                      : key === "clientId"
+                                        ? 512
+                                        : 2048
+                                  }
+                                />
+                              )}
                             </form.AppField>
                           ),
                         )}
@@ -586,7 +604,15 @@ export function McpServerSheet({
                               .href,
                           })}
                         </p>
-                        {authorization && <span>{t(authorization.status)}</span>}
+                        {authorization && (
+                          <Badge
+                            variant={
+                              authorization.status === "authorized" ? "secondary" : "outline"
+                            }
+                          >
+                            {t(authorization.status)}
+                          </Badge>
+                        )}
                       </div>
                     </>
                   )}
@@ -689,7 +715,7 @@ export function McpServerSheet({
                   )}
                 </form.AppField>
               </SheetBody>
-              <SheetFooter>
+              <SheetFooter className="flex-row flex-wrap items-center justify-end gap-2">
                 <Button
                   type="button"
                   size="sm"

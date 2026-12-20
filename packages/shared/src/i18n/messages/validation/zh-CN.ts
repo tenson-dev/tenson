@@ -193,4 +193,6 @@ export default {
   richNodeUnsupported: "不允许的富文本节点类型：{type}",
   richDocumentInvalid: "富文本内容必须是有效的 Tiptap JSON 文档（根节点 type 须为 doc）",
   richDocumentArray: "富文本文档 content 必须是节点数组",
+  sandboxConfigInvalid: "请提供有效的沙箱服务地址、访问令牌和资源配额。",
+  skillPatchEmpty: "请至少提供一个要更新的技能配置项。",
 };

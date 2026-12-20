@@ -207,4 +207,6 @@ export default {
   richNodeUnsupported: "This rich text element is not supported: {type}",
   richDocumentInvalid: "The rich text must be a valid document with a doc root.",
   richDocumentArray: "The rich text document content must be an array of elements.",
+  sandboxConfigInvalid: "Enter a valid sandbox URL, token, and resource limits.",
+  skillPatchEmpty: "Provide at least one skill setting to update.",
 };

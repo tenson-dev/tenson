@@ -10,7 +10,7 @@ import {
 } from "@tenson/agent/server";
 import { matchesKeyword, schema } from "@tenson/db";
 import { agentFeedbackSchema, PERMISSIONS, validationMessage } from "@tenson/shared";
-import { and, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, arrayContains, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
 
 import { DomainError } from "../../lib/errors";
@@ -25,7 +25,7 @@ import {
 } from "../../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
-import { requireAuthzContext } from "../../middlewares/auth";
+import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import {
   currentAttachmentActor,
   releaseMessageFiles,
@@ -33,6 +33,7 @@ import {
 } from "./attachments/references";
 import { agentSlug, resolveAgent } from "./definitions/access";
 import { chatConfig } from "./definitions/service";
+import { scopeWhere } from "./mcp/oauth";
 import { loadAgentCapabilities } from "./models/scenes";
 import { agentCapabilities } from "./models/schema";
 import {
@@ -236,8 +237,40 @@ export function createAgentRoute(runtime: ApiRuntime) {
   }
   router.openapi({ ...capabilities, middleware: runtime.protect(chatPolicy) }, async (c) => {
     c.header("Cache-Control", "private, no-store");
-    const agent = await resolveAgent(db, requireAuthzContext(c), c.req.valid("param").agentId);
-    return c.json(await loadAgentCapabilities(db, runtime.settings, chatConfig(agent)), 200);
+    const actor = requireAuthzContext(c);
+    const agent = await resolveAgent(db, actor, c.req.valid("param").agentId);
+    const base = await loadAgentCapabilities(db, runtime.settings, chatConfig(agent));
+    const auth = requireAuthContext(c);
+    if (auth.impersonatedBy || c.get("apiKeyId")) {
+      return c.json({ ...base, mcpAuthNeeded: [] }, 200);
+    }
+    const mcpServers = schema.agentMcpServers;
+    const userTokens = schema.agentMcpUserTokens;
+    const oauthRows = await db
+      .select({
+        slug: mcpServers.slug,
+        name: mcpServers.name,
+        tokenId: userTokens.id,
+        expiresAt: userTokens.expiresAt,
+      })
+      .from(mcpServers)
+      .leftJoin(
+        userTokens,
+        and(eq(userTokens.serverId, mcpServers.id), eq(userTokens.userId, actor.userId)),
+      )
+      .where(
+        and(
+          eq(mcpServers.status, "active"),
+          eq(mcpServers.authMode, "oauth2"),
+          arrayContains(mcpServers.agentIds, [agent.slug]),
+          scopeWhere(actor),
+        ),
+      );
+    const now = Date.now();
+    const mcpAuthNeeded = oauthRows
+      .filter((row) => !row.tokenId || (row.expiresAt !== null && row.expiresAt.getTime() <= now))
+      .map(({ slug, name }) => ({ slug, name }));
+    return c.json({ ...base, mcpAuthNeeded }, 200);
   });
   router.openapi(
     { ...transcribe, middleware: runtime.protect({ ...chatPolicy, rateTier: "sensitive" }) },

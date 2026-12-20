@@ -125,7 +125,11 @@ export function McpTools({
     // 切换步骤保留未保存的审批选择。同一份连接配置只自动发现一次。
     if (!active || !canTest || entered.current === server) return;
     entered.current = server;
-    if (!server.lastTestedAt || !server.toolPolicy.length) void discover();
+    if (
+      !server.lastTestedAt ||
+      (!server.toolPolicy.length && !server.resourcePolicy.length && !server.promptPolicy.length)
+    )
+      void discover();
   }, [active, server, canTest]);
 
   async function handleSavePolicy(enable = false) {
@@ -352,7 +356,7 @@ export function McpTools({
         </Tabs>
       </SheetBody>
 
-      <SheetFooter>
+      <SheetFooter className="flex-row flex-wrap items-center justify-end gap-2">
         <Button
           onClick={onClose}
           disabled={saveAction.pending}

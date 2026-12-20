@@ -1,7 +1,7 @@
 import { PencilEdit02Icon, RefreshCwIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
+import { Link, useRouter, type RegisteredRouter } from "@tanstack/react-router";
 import { type RetryReceipt, type UIMessage } from "@tenson/agent/client";
 import { AgentDevtools, createChatHook, type InterruptProps } from "@tenson/agent/ui";
 import type { ApiComponents } from "@tenson/api-client";
@@ -425,6 +425,7 @@ function AgentConversationSession({
     onBusyChange(busy);
   }, [busy, onBusyChange]);
   const t = useTranslations("shell.copilot");
+  const tMcp = useTranslations("agent.mcp");
   const isWorkspace = layout === "workspace";
   const authz = useAuthz();
   const userId = authz?.userId;
@@ -590,6 +591,25 @@ function AgentConversationSession({
         </ConversationLayoutContext>
       </AgentStream>
       {composerHeader}
+      {capabilities.data?.mcpAuthNeeded?.length ? (
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-x-3 gap-y-1 border-t bg-muted/30 px-4 py-2 text-xs text-muted-foreground",
+            isWorkspace && "mx-auto w-full max-w-3xl rounded-t-xl border-x",
+          )}
+        >
+          {capabilities.data.mcpAuthNeeded.map(({ slug, name }) => (
+            <Link
+              key={slug}
+              to="/account"
+              search={{ tab: "mcp" }}
+              className="font-medium text-primary underline underline-offset-4"
+            >
+              {tMcp("authorizeName", { name })}
+            </Link>
+          ))}
+        </div>
+      ) : null}
       <AgentAttachmentComposer
         key={JSON.stringify([userId, threadId])}
         agentId={agentId}

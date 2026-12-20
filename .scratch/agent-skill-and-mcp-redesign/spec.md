@@ -1,6 +1,6 @@
 # Agent 工具箱：Skill 技能包目录、MCP 协议完备化与隔离代码沙箱
 
-Status: ready-for-agent
+Status: resolved
 Related ADRs: ADR-0005, ADR-0008, ADR-0009, ADR-0020, ADR-0024
 
 > _与既有决策的衔接说明：本规格延续 ADR-0024 中“宿主机禁止 `stdio` MCP、全部外部网络请求走 SSRF 防护、凭据采用 ADR-0020 记录级 AAD 加密且永不明文回显、操作严格受 **Authorization Snapshot** 与 **Impersonation** 门禁约束”的全部安全红线，同时将 **Agent Skill**、**MCP Tool Source** 与隔离代码沙箱整合为统一演进的 Agent 工具箱（原 P2 规划中的隔离代码沙箱、MCP `Resources` / `Prompts` / Per-User OAuth 2.1 及 Skill/MCP 标准化导入导出已整体迁入本规格，避免重复建设）。_
