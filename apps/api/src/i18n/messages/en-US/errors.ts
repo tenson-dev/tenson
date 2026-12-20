@@ -207,6 +207,7 @@ export default {
     "This model does not support the saved reasoning effort. Update the assignment in Agent Settings first.",
   agentModelInUse:
     "This model is in use. Reassign it, remove it from the fallback list or turn off the relevant assignment in Agent Settings first.",
+  agentModelProtocolUnsupported: "This model does not support the selected protocol.",
   agentModelTypeUnsupported: "This provider does not support the selected model type.",
   agentModelCredentialRequired: "This provider requires an API key.",
   agentModelCredentialReplace:

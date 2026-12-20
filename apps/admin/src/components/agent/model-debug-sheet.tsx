@@ -2,6 +2,7 @@ import { AlertCircleIcon, PlayCircleIcon, RefreshIcon } from "@hugeicons/core-fr
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
 import { Button } from "@tenson/ui/components/button";
+import { FieldTitle } from "@tenson/ui/components/field";
 import {
   FileInput,
   FileInputTrigger,
@@ -10,6 +11,11 @@ import {
   FileInputItem,
   FileInputItemRemove,
 } from "@tenson/ui/components/file-input";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+  SegmentedControlIndicator,
+} from "@tenson/ui/components/segmented-control";
 import {
   Sheet,
   SheetBody,
@@ -28,6 +34,7 @@ import { useAdminForm } from "../admin-form";
 import { type AgentModel, type ModelCatalog, modelTypes, useEffortOptions } from "./model-catalog";
 import { initialInput, testInput } from "./model-debug-input";
 import { ModelDebugResults, type ModelTestRun } from "./model-debug-results";
+import { ModelPlayground } from "./model-playground";
 
 interface Props {
   catalog: ModelCatalog;
@@ -36,7 +43,74 @@ interface Props {
   onClose: () => void;
 }
 
-export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) {
+type Mode = "chat" | "single" | "compare";
+
+export function ModelDebugSheet(props: Props) {
+  const { catalog, modelId, onClose } = props;
+  const t = useTranslations("agent.models.debug");
+  const modeId = useId();
+  const language = catalog.items.find((item) => item.id === modelId)?.type === "llm";
+  const alternative = catalog.items.find((item) => item.type === "llm" && item.id !== modelId);
+  const [mode, setMode] = useState<Mode>(language ? "chat" : "single");
+  return (
+    <Sheet
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <SheetContent
+        side="right"
+        className={
+          mode === "compare"
+            ? "data-[side=right]:w-full data-[side=right]:sm:max-w-6xl"
+            : mode === "chat"
+              ? "data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
+              : "data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+        }
+      >
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2.5">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+              <HugeiconsIcon aria-hidden icon={PlayCircleIcon} className="size-4" />
+            </span>
+            {t("title")}
+          </SheetTitle>
+          <SheetDescription>{t("description")}</SheetDescription>
+        </SheetHeader>
+        {language ? (
+          <div className="px-4 pt-4 sm:px-6">
+            <FieldTitle className="sr-only" id={modeId}>
+              {t("testMode")}
+            </FieldTitle>
+            <SegmentedControl<Mode>
+              size="sm"
+              value={mode}
+              aria-labelledby={modeId}
+              onValueChange={(next) => {
+                if (next) setMode(next);
+              }}
+            >
+              <SegmentedControlIndicator />
+              <SegmentedControlItem value="chat">{t("chat")}</SegmentedControlItem>
+              {alternative ? (
+                <SegmentedControlItem value="compare">{t("compare")}</SegmentedControlItem>
+              ) : null}
+              <SegmentedControlItem value="single">{t("single")}</SegmentedControlItem>
+            </SegmentedControl>
+          </div>
+        ) : null}
+        {language && mode === "chat" ? <ModelPlayground {...props} /> : null}
+        {language && mode === "compare" && alternative ? (
+          <ModelPlayground {...props} otherId={alternative.id} />
+        ) : null}
+        {!language || mode === "single" ? <SingleTest {...props} /> : null}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function SingleTest({ catalog, modelId, onSelect }: Props) {
   const t = useTranslations("agent.models.debug");
   const transfer = useTranslations("transfer");
   const chooseId = useId();
@@ -141,296 +215,270 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
     onSelect(id);
   }
   return (
-    <Sheet
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <SheetContent side="right" className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        <SheetHeader>
-          <SheetTitle className="flex items-center gap-2.5">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-              <HugeiconsIcon aria-hidden icon={PlayCircleIcon} className="size-4" />
-            </span>
-            {t("title")}
-          </SheetTitle>
-          <SheetDescription>{t("description")}</SheetDescription>
-        </SheetHeader>
-        <form.AppForm>
-          <form.Form className="flex min-h-0 flex-1 flex-col" blocked={blocked || pending}>
-            <SheetBody className="space-y-4 px-4 sm:px-6">
-              <section className="space-y-3 rounded-xl border bg-muted/20 p-4">
-                <h3 className="text-sm font-semibold">{t("select")}</h3>
-                <div className="grid items-start gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
-                  <form.AppField name="type">
-                    {(field) => (
-                      <field.Select
-                        label={labels("type")}
-                        value={type}
-                        disabled={pending}
-                        items={modelTypes
-                          .filter((key) => groups.has(key))
-                          .map((value) => ({ value, label: labels(value) }))}
-                        onValueChange={(next) => select(groups.get(next)![0]!.id)}
-                      />
-                    )}
-                  </form.AppField>
-                  <form.AppField name="modelId">
-                    {(field) => (
-                      <field.Select
-                        label={t("model")}
-                        value={modelId}
-                        disabled={pending}
-                        items={groups.get(type)!.map((item) => ({
-                          value: item.id,
-                          label: [
-                            item.displayName || item.name,
-                            connections.get(item.connectionId)!.name,
-                          ].join(" · "),
-                        }))}
-                        onValueChange={select}
-                      />
-                    )}
-                  </form.AppField>
-                </div>
-              </section>
-              <fieldset
-                disabled={pending}
-                className="min-w-0 space-y-3 rounded-xl border bg-muted/20 p-4"
-              >
-                <h3 className="text-sm font-semibold">{t("input")}</h3>
-                {type === "embedding" ? (
-                  <form.AppField name="mode">
-                    {(field) => (
-                      <field.Segmented
-                        label={t("mode")}
-                        items={[
-                          { value: "text", label: t("text") },
-                          ...(ark ? [{ value: "image", label: t("image") }] : []),
-                          { value: "similarity", label: t("similarity") },
-                        ]}
-                      />
-                    )}
-                  </form.AppField>
-                ) : null}
-                {showFile ? (
-                  <form.AppField name="file">
-                    {(field) => (
-                      <field.Control
-                        label={t(
-                          type === "asr" ? "audio" : similarity ? "imageCandidate" : "image",
-                        )}
-                        required={needsFile}
-                        description={t("fileHint", {
-                          formats: type === "asr" ? "WAV, MP3, M4A, WebM" : "PNG, JPEG, WebP",
-                        })}
-                      >
-                        {(attrs) => (
-                          <FileInput
-                            aria-labelledby={attrs["aria-labelledby"]}
-                            disabled={pending}
-                            accept={formats.options.join(",")}
-                            multiple={false}
-                            onReject={() => {
-                              field.handleChange(null);
-                              setError(t("fileError"));
-                            }}
-                            onValueChange={(files) => {
-                              setError("");
-                              field.handleChange(files[0] ?? null);
-                            }}
-                            value={file ? [file] : []}
-                          >
-                            <FileInputDropzone className="flex-row flex-wrap bg-background text-sm">
-                              <span className="text-muted-foreground">{transfer("dropFiles")}</span>
-                              <FileInputTrigger
-                                {...attrs}
-                                aria-labelledby={attrs["aria-labelledby"] + " " + chooseId}
-                                aria-invalid={fileError}
-                              >
-                                <span id={chooseId}>{transfer("chooseFiles")}</span>
-                              </FileInputTrigger>
-                            </FileInputDropzone>
-                            <FileInputList aria-label={transfer("queuedFiles")}>
-                              <FileInputItem>
-                                {({ file: item }) => (
-                                  <>
-                                    {!fileError && type !== "asr" ? (
-                                      <ImagePreview file={item} />
-                                    ) : null}
-                                    <span className="min-w-0 flex-1 truncate" title={item.name}>
-                                      {item.name}
-                                    </span>
-                                    <FileInputItemRemove
-                                      aria-label={transfer("removeQueued", { fileName: item.name })}
-                                    />
-                                  </>
-                                )}
-                              </FileInputItem>
-                            </FileInputList>
-                          </FileInput>
-                        )}
-                      </field.Control>
-                    )}
-                  </form.AppField>
-                ) : null}
-                {fileError ? (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
-                  >
-                    <HugeiconsIcon
-                      aria-hidden
-                      icon={AlertCircleIcon}
-                      className="mt-0.5 size-4 shrink-0"
-                    />
-                    <span>{t("fileError")}</span>
-                  </div>
-                ) : null}
-                {type !== "asr" && !imageOnly ? (
-                  <form.AppField name="input">
-                    {(field) => (
-                      <field.Textarea
-                        label={t(
-                          needsDocuments
-                            ? "query"
-                            : type === "llm"
-                              ? file
-                                ? "vision"
-                                : "prompt"
-                              : "embedding",
-                        )}
-                        placeholder={t(
-                          needsDocuments
-                            ? "queryPlaceholder"
-                            : type === "llm"
-                              ? file
-                                ? "visionPlaceholder"
-                                : "promptPlaceholder"
-                              : "embeddingPlaceholder",
-                        )}
-                        required={needsText}
-                        maxLength={16000}
-                        rows={4}
-                      />
-                    )}
-                  </form.AppField>
-                ) : null}
-                {needsDocuments ? (
-                  <form.AppField name="documents">
-                    {(field) => (
-                      <field.Textarea
-                        label={t(similarity ? "candidates" : "documents")}
-                        placeholder={t(
-                          similarity ? "candidatesPlaceholder" : "documentsPlaceholder",
-                        )}
-                        required={needsCandidates}
-                        description={t("lines")}
-                        rows={4}
-                      />
-                    )}
-                  </form.AppField>
-                ) : null}
-                {tooMany ? (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
-                  >
-                    <HugeiconsIcon
-                      aria-hidden
-                      icon={AlertCircleIcon}
-                      className="mt-0.5 size-4 shrink-0"
-                    />
-                    <span>{t("tooMany")}</span>
-                  </div>
-                ) : null}
-              </fieldset>
-              {type === "llm" ? (
-                <fieldset
-                  disabled={pending}
-                  className="min-w-0 space-y-3 rounded-xl border bg-muted/20 p-4"
-                >
-                  <h3 className="text-sm font-semibold">{t("parameters")}</h3>
-                  <form.AppField name="systemPrompt">
-                    {(field) => (
-                      <field.Textarea
-                        label={t("system")}
-                        placeholder={t("systemPlaceholder")}
-                        rows={2}
-                        maxLength={16000}
-                      />
-                    )}
-                  </form.AppField>
-                  <div className="grid grid-cols-2 items-start gap-3">
-                    <form.AppField name="temperature">
-                      {(field) => (
-                        <field.Number
-                          label={t("temperature")}
-                          placeholder={t("default")}
-                          min={0}
-                          max={2}
-                          step={0.1}
-                        />
-                      )}
-                    </form.AppField>
-                    <form.AppField name="topP">
-                      {(field) => (
-                        <field.Number
-                          label={t("topP")}
-                          placeholder={t("default")}
-                          min={0.01}
-                          max={1}
-                          step={0.1}
-                        />
-                      )}
-                    </form.AppField>
-                  </div>
-                  <div
-                    className={efforts.length ? "grid grid-cols-2 items-start gap-3" : undefined}
-                  >
-                    <form.AppField name="maxTokens">
-                      {(field) => (
-                        <field.Number label={t("tokens")} min={1} max={8192} step={1} required />
-                      )}
-                    </form.AppField>
-                    {efforts.length ? (
-                      <form.AppField name="effort">
-                        {(field) => <field.Select label={t("effort")} items={efforts} />}
-                      </form.AppField>
-                    ) : null}
-                  </div>
-                </fieldset>
-              ) : null}
-              {error ? (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
-                >
-                  <HugeiconsIcon
-                    aria-hidden
-                    icon={AlertCircleIcon}
-                    className="mt-0.5 size-4 shrink-0"
+    <form.AppForm>
+      <form.Form className="flex min-h-0 flex-1 flex-col" blocked={blocked || pending}>
+        <SheetBody className="space-y-4 px-4 sm:px-6">
+          <section className="space-y-3 rounded-xl border bg-muted/20 p-4">
+            <h3 className="text-sm font-semibold">{t("select")}</h3>
+            <div className="grid items-start gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+              <form.AppField name="type">
+                {(field) => (
+                  <field.Select
+                    label={labels("type")}
+                    value={type}
+                    disabled={pending}
+                    items={modelTypes
+                      .filter((key) => groups.has(key))
+                      .map((value) => ({ value, label: labels(value) }))}
+                    onValueChange={(next) => select(groups.get(next)![0]!.id)}
                   />
-                  <span>{error}</span>
-                </div>
-              ) : null}
-              {history.length ? <ModelDebugResults key={history[0]!.id} history={history} /> : null}
-            </SheetBody>
-            <SheetFooter className="flex-row justify-end px-4 sm:px-6">
-              <Button type="submit" size="sm" disabled={blocked || pending}>
+                )}
+              </form.AppField>
+              <form.AppField name="modelId">
+                {(field) => (
+                  <field.Select
+                    label={t("model")}
+                    value={modelId}
+                    disabled={pending}
+                    items={groups.get(type)!.map((item) => ({
+                      value: item.id,
+                      label: [
+                        item.displayName || item.name,
+                        connections.get(item.connectionId)!.name,
+                      ].join(" · "),
+                    }))}
+                    onValueChange={select}
+                  />
+                )}
+              </form.AppField>
+            </div>
+          </section>
+          <fieldset
+            disabled={pending}
+            className="min-w-0 space-y-3 rounded-xl border bg-muted/20 p-4"
+          >
+            <h3 className="text-sm font-semibold">{t("input")}</h3>
+            {type === "embedding" ? (
+              <form.AppField name="mode">
+                {(field) => (
+                  <field.Segmented
+                    label={t("mode")}
+                    items={[
+                      { value: "text", label: t("text") },
+                      ...(ark ? [{ value: "image", label: t("image") }] : []),
+                      { value: "similarity", label: t("similarity") },
+                    ]}
+                  />
+                )}
+              </form.AppField>
+            ) : null}
+            {showFile ? (
+              <form.AppField name="file">
+                {(field) => (
+                  <field.Control
+                    label={t(type === "asr" ? "audio" : similarity ? "imageCandidate" : "image")}
+                    required={needsFile}
+                    description={t("fileHint", {
+                      formats: type === "asr" ? "WAV, MP3, M4A, WebM" : "PNG, JPEG, WebP",
+                    })}
+                  >
+                    {(attrs) => (
+                      <FileInput
+                        aria-labelledby={attrs["aria-labelledby"]}
+                        disabled={pending}
+                        accept={formats.options.join(",")}
+                        multiple={false}
+                        onReject={() => {
+                          field.handleChange(null);
+                          setError(t("fileError"));
+                        }}
+                        onValueChange={(files) => {
+                          setError("");
+                          field.handleChange(files[0] ?? null);
+                        }}
+                        value={file ? [file] : []}
+                      >
+                        <FileInputDropzone className="flex-row flex-wrap bg-background text-sm">
+                          <span className="text-muted-foreground">{transfer("dropFiles")}</span>
+                          <FileInputTrigger
+                            {...attrs}
+                            aria-labelledby={attrs["aria-labelledby"] + " " + chooseId}
+                            aria-invalid={fileError}
+                          >
+                            <span id={chooseId}>{transfer("chooseFiles")}</span>
+                          </FileInputTrigger>
+                        </FileInputDropzone>
+                        <FileInputList aria-label={transfer("queuedFiles")}>
+                          <FileInputItem>
+                            {({ file: item }) => (
+                              <>
+                                {!fileError && type !== "asr" ? <ImagePreview file={item} /> : null}
+                                <span className="min-w-0 flex-1 truncate" title={item.name}>
+                                  {item.name}
+                                </span>
+                                <FileInputItemRemove
+                                  aria-label={transfer("removeQueued", { fileName: item.name })}
+                                />
+                              </>
+                            )}
+                          </FileInputItem>
+                        </FileInputList>
+                      </FileInput>
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+            ) : null}
+            {fileError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+              >
                 <HugeiconsIcon
                   aria-hidden
-                  icon={pending ? RefreshIcon : PlayCircleIcon}
-                  className={pending ? "animate-spin" : undefined}
+                  icon={AlertCircleIcon}
+                  className="mt-0.5 size-4 shrink-0"
                 />
-                {t(pending ? "running" : "run")}
-              </Button>
-            </SheetFooter>
-          </form.Form>
-        </form.AppForm>
-      </SheetContent>
-    </Sheet>
+                <span>{t("fileError")}</span>
+              </div>
+            ) : null}
+            {type !== "asr" && !imageOnly ? (
+              <form.AppField name="input">
+                {(field) => (
+                  <field.Textarea
+                    label={t(
+                      needsDocuments
+                        ? "query"
+                        : type === "llm"
+                          ? file
+                            ? "vision"
+                            : "prompt"
+                          : "embedding",
+                    )}
+                    placeholder={t(
+                      needsDocuments
+                        ? "queryPlaceholder"
+                        : type === "llm"
+                          ? file
+                            ? "visionPlaceholder"
+                            : "promptPlaceholder"
+                          : "embeddingPlaceholder",
+                    )}
+                    required={needsText}
+                    maxLength={16000}
+                    rows={4}
+                  />
+                )}
+              </form.AppField>
+            ) : null}
+            {needsDocuments ? (
+              <form.AppField name="documents">
+                {(field) => (
+                  <field.Textarea
+                    label={t(similarity ? "candidates" : "documents")}
+                    placeholder={t(similarity ? "candidatesPlaceholder" : "documentsPlaceholder")}
+                    required={needsCandidates}
+                    description={t("lines")}
+                    rows={4}
+                  />
+                )}
+              </form.AppField>
+            ) : null}
+            {tooMany ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+              >
+                <HugeiconsIcon
+                  aria-hidden
+                  icon={AlertCircleIcon}
+                  className="mt-0.5 size-4 shrink-0"
+                />
+                <span>{t("tooMany")}</span>
+              </div>
+            ) : null}
+          </fieldset>
+          {type === "llm" ? (
+            <fieldset
+              disabled={pending}
+              className="min-w-0 space-y-3 rounded-xl border bg-muted/20 p-4"
+            >
+              <h3 className="text-sm font-semibold">{t("parameters")}</h3>
+              <form.AppField name="systemPrompt">
+                {(field) => (
+                  <field.Textarea
+                    label={t("system")}
+                    placeholder={t("systemPlaceholder")}
+                    rows={2}
+                    maxLength={16000}
+                  />
+                )}
+              </form.AppField>
+              <div className="grid grid-cols-2 items-start gap-3">
+                <form.AppField name="temperature">
+                  {(field) => (
+                    <field.Number
+                      label={t("temperature")}
+                      placeholder={t("default")}
+                      min={0}
+                      max={2}
+                      step={0.1}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="topP">
+                  {(field) => (
+                    <field.Number
+                      label={t("topP")}
+                      placeholder={t("default")}
+                      min={0.01}
+                      max={1}
+                      step={0.1}
+                    />
+                  )}
+                </form.AppField>
+              </div>
+              <div className={efforts.length ? "grid grid-cols-2 items-start gap-3" : undefined}>
+                <form.AppField name="maxTokens">
+                  {(field) => (
+                    <field.Number label={t("tokens")} min={1} max={8192} step={1} required />
+                  )}
+                </form.AppField>
+                {efforts.length ? (
+                  <form.AppField name="effort">
+                    {(field) => <field.Select label={t("effort")} items={efforts} />}
+                  </form.AppField>
+                ) : null}
+              </div>
+            </fieldset>
+          ) : null}
+          {error ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+            >
+              <HugeiconsIcon
+                aria-hidden
+                icon={AlertCircleIcon}
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <span>{error}</span>
+            </div>
+          ) : null}
+          {history.length ? <ModelDebugResults key={history[0]!.id} history={history} /> : null}
+        </SheetBody>
+        <SheetFooter className="flex-row justify-end px-4 sm:px-6">
+          <Button type="submit" size="sm" disabled={blocked || pending}>
+            <HugeiconsIcon
+              aria-hidden
+              icon={pending ? RefreshIcon : PlayCircleIcon}
+              className={pending ? "animate-spin" : undefined}
+            />
+            {t(pending ? "running" : "run")}
+          </Button>
+        </SheetFooter>
+      </form.Form>
+    </form.AppForm>
   );
 }
 

@@ -25,14 +25,17 @@ type ModelType = (typeof models.$inferSelect)["type"];
 
 // Reassignment only changes future runs. The selected model must still belong
 // to this connection, even when another connection has the same access version.
-function selectedModel(target: Target, type: ModelType) {
+function registeredModel(target: Target, type: ModelType) {
   return and(
     eq(models.id, target.modelId),
     eq(models.type, type),
-    eq(models.enabled, true),
     eq(models.name, target.name),
     eq(models.connectionId, target.connectionId),
   );
+}
+
+function selectedModel(target: Target, type: ModelType) {
+  return and(registeredModel(target, type), eq(models.enabled, true));
 }
 
 function selectedConnection(target: Target) {
@@ -40,6 +43,15 @@ function selectedConnection(target: Target) {
     eq(connections.id, target.connectionId),
     eq(connections.accessVersion, target.connectionVersion),
   );
+}
+
+// Catalog tests can run before the model is enabled for Agent Runs.
+export function registeredDebugTarget(db: DbSelectable, target: ReturnType<typeof modelTarget>) {
+  return db
+    .select({ id: models.id })
+    .from(models)
+    .innerJoin(connections, eq(models.connectionId, connections.id))
+    .where(and(registeredModel(target, "llm"), selectedConnection(target)));
 }
 
 export function activeModelTarget(db: DbSelectable, target: Target, type: ModelType) {

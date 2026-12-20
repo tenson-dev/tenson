@@ -5,7 +5,8 @@ import type { AgentModelScenes, ModelEfforts } from "./schema";
 
 type Effort = NonNullable<AgentModelScenes["chat"]["reasoningEffort"]>;
 
-// The test panel sends Chat Completions except for Anthropic, where it sends Messages.
+// The single-request test uses Chat Completions except for Anthropic Messages.
+// Streaming tests use the levels keyed by their selected protocol.
 // Only list distinct levels. Some providers silently map other values to these levels.
 function completions(levels: Effort[], responses?: Effort[]): ModelEfforts {
   return { "chat-completions": levels, responses, debug: levels };

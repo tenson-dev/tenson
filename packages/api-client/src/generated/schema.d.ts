@@ -12158,6 +12158,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/models/{id}/debug/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stream a multi-turn test of a saved language model */
+        post: operations["streamAgentModelDebug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/models/connections/{id}": {
         parameters: {
             query?: never;
@@ -16743,6 +16760,44 @@ export interface components {
             /** @enum {string} */
             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
         };
+        AgentModelStreamDebugEvent: {
+            /** @enum {string} */
+            type: "text";
+            delta: string;
+        } | {
+            /** @enum {string} */
+            type: "reasoning";
+            delta: string;
+        } | {
+            /** @enum {string} */
+            type: "done";
+            ttftMs: number;
+            elapsedMs: number;
+            tokensPerSecond: number | null;
+            usage: {
+                inputTokens: number | null;
+                outputTokens: number | null;
+                totalTokens: number | null;
+            };
+        } | {
+            /** @enum {string} */
+            type: "error";
+        };
+        AgentModelStreamDebugBody: {
+            messages: {
+                /** @enum {string} */
+                role: "user" | "assistant";
+                content: string;
+            }[];
+            systemPrompt?: string;
+            temperature?: number;
+            topP?: number;
+            maxTokens?: number;
+            /** @enum {string} */
+            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+            /** @enum {string} */
+            api?: "responses" | "chat-completions" | "anthropic" | "gemini";
+        };
         AgentSceneSettings: {
             scenes: components["schemas"]["AgentModelScenes"] | null;
             models: components["schemas"]["AgentSceneModel"][];
@@ -17960,6 +18015,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentModelDebugResult"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    streamAgentModelDebug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelStreamDebugBody"];
+            };
+        };
+        responses: {
+            /** @description SSE events with JSON data. Text and reasoning deltas end with done or error. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AgentModelStreamDebugEvent"];
                 };
             };
             /** @description Validation or domain rule error */
