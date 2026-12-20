@@ -3,7 +3,12 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
 import { parsePartialJSON, type RetryReceipt, type UIMessage } from "@tenson/agent/client";
-import { AgentDevtools, createChatHook } from "@tenson/agent/ui";
+import {
+  AgentDevtools,
+  createChatHook,
+  type InterruptProps,
+  type ToolProps,
+} from "@tenson/agent/ui";
 import type { ApiComponents } from "@tenson/api-client";
 import {
   transcriptionActivityType,
@@ -46,8 +51,15 @@ import { AgentAttachmentComposer } from "./attachment-composer";
 import { DocumentLocation, DocumentSources } from "./document-location";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
+import {
+  NoticeDraftApproval,
+  NoticeDraftResult,
+  ScheduledJobRunApproval,
+  ScheduledJobRunResult,
+} from "./job-notice-tools";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
 import { MessageAttachments } from "./message-attachments";
+import { isSystemReadonlyToolName, SystemToolTrace } from "./system-tool-cards";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
 export type AgentThread = ApiComponents["schemas"]["AgentThread"];
@@ -200,11 +212,27 @@ function bindChat(router: RegisteredRouter) {
       return card.success ? <ExportCard {...card.data} /> : null;
     },
     updateUserStatus: UserStatusResult,
+    triggerScheduledJobRun: ScheduledJobRunResult,
+    createNoticeDraft: (
+      props: ToolProps<ReturnType<typeof copilotClient>, "createNoticeDraft">,
+    ) => <NoticeDraftResult result={props.result} mode="create" />,
+    updateNoticeDraft: (
+      props: ToolProps<ReturnType<typeof copilotClient>, "updateNoticeDraft">,
+    ) => <NoticeDraftResult result={props.result} mode="update" />,
     openUsers: ({ part }: { part: { input?: unknown; arguments: string } }) => (
       <UserPreview value={part.input ?? parsePartialJSON(part.arguments)} />
     ),
   };
-  const staticInterruptTools = { updateUserStatus: UserStatusApproval };
+  const staticInterruptTools = {
+    updateUserStatus: UserStatusApproval,
+    triggerScheduledJobRun: ScheduledJobRunApproval,
+    createNoticeDraft: (
+      props: InterruptProps<ReturnType<typeof copilotClient>, "createNoticeDraft">,
+    ) => <NoticeDraftApproval {...props} mode="create" />,
+    updateNoticeDraft: (
+      props: InterruptProps<ReturnType<typeof copilotClient>, "updateNoticeDraft">,
+    ) => <NoticeDraftApproval {...props} mode="update" />,
+  };
 
   const binding = createChatHook({
     options,
@@ -245,11 +273,19 @@ function bindChat(router: RegisteredRouter) {
               if (part.name === "openUsers") {
                 return preview.safeParse(part.input ?? parsePartialJSON(part.arguments)).success;
               }
-              if (part.name === "updateUserStatus") {
+              if (
+                part.name === "updateUserStatus" ||
+                part.name === "triggerScheduledJobRun" ||
+                part.name === "createNoticeDraft" ||
+                part.name === "updateNoticeDraft"
+              ) {
                 const result = toolResults.get(part.id);
                 return Boolean(result && result.state !== "streaming");
               }
-              return isMcpToolName((part as { name: string }).name);
+              return (
+                isMcpToolName((part as { name: string }).name) ||
+                isSystemReadonlyToolName((part as { name: string }).name)
+              );
             }
             return false;
           });
@@ -376,8 +412,9 @@ function bindChat(router: RegisteredRouter) {
     },
     toolsComponents: new Proxy(staticToolComponents, {
       get(target, prop, receiver) {
-        if (typeof prop === "string" && !Object.hasOwn(target, prop) && isMcpToolName(prop)) {
-          return GenericMcpToolTrace;
+        if (typeof prop === "string" && !Object.hasOwn(target, prop)) {
+          if (isMcpToolName(prop)) return GenericMcpToolTrace;
+          if (isSystemReadonlyToolName(prop)) return SystemToolTrace;
         }
         return Reflect.get(target, prop, receiver);
       },

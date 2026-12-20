@@ -113,7 +113,14 @@ export default {
       selectEffort: "Select reasoning effort",
       toolsEffort: "Select None to use tools with this model and protocol.",
       toolsRequireResponses: "Switch to Responses to use tools with this model.",
-      missing: "Add and enable an OpenAI-compatible language model and embedding model first.",
+      missing: "Add and enable an OpenAI-compatible language model first.",
+      enableMemory: "Enable memory",
+      memoryDisabledHint:
+        "Automatic memory is off. Existing memories remain viewable and deletable in Account Center.",
+      missingEmbedding: "Add and enable an OpenAI-compatible embedding model to enable memory.",
+      enableEvaluation: "Enable quality evaluation",
+      evaluationDisabledHint:
+        "Model judging is off. Rule checks and user feedback continue normally.",
       reembed:
         "The next time a user accesses memory, the new model will embed the original text again. Charges may apply.",
       saved: "Model assignments saved",
