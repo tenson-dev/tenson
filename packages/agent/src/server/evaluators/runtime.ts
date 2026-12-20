@@ -20,7 +20,7 @@ export type Evaluation =
       owner: Pick<AgentAuthContext, "userId" | "deptId" | "apiKeyId">;
       input: JudgeInput;
     }
-  | { kind: "score"; score: AgentScore };
+  | { kind: "score"; score: AgentScore; evaluatorModel?: string };
 
 export interface EvaluationSink {
   sampleRate: number;

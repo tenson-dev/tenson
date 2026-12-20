@@ -12041,6 +12041,850 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/evaluations/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quality overview */
+        get: {
+            parameters: {
+                query?: {
+                    startAt?: string;
+                    endAt?: string;
+                    endBefore?: string;
+                    agentId?: string;
+                    modelId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Quality overview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationOverview"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/evaluations/low-scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Low scores */
+        get: {
+            parameters: {
+                query?: {
+                    startAt?: string;
+                    endAt?: string;
+                    endBefore?: string;
+                    agentId?: string;
+                    modelId?: string;
+                    page?: number;
+                    pageSize?: number;
+                    source?: "feedback" | "rule" | "judge";
+                    maxScore?: number | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Low scores */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            page: number;
+                            pageSize: number;
+                            total: number;
+                            items: components["schemas"]["LowScore"][];
+                        };
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/evaluations/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluation Datasets and available targets */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Evaluation Datasets and available targets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationDatasets"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create Evaluation Dataset */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** @default  */
+                        description?: string;
+                        /** @default null */
+                        agentSlug?: string | null;
+                        cases: {
+                            id: string;
+                            name: string;
+                            prompt: string;
+                            expectedKeywords?: string[];
+                            forbiddenKeywords?: string[];
+                            referenceAnswer?: string;
+                            useJudge?: boolean;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Create Evaluation Dataset */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationDataset"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/evaluations/datasets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Evaluation Dataset */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** @default  */
+                        description?: string;
+                        /** @default null */
+                        agentSlug?: string | null;
+                        cases: {
+                            id: string;
+                            name: string;
+                            prompt: string;
+                            expectedKeywords?: string[];
+                            forbiddenKeywords?: string[];
+                            referenceAnswer?: string;
+                            useJudge?: boolean;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Update Evaluation Dataset */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationDataset"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Archive Evaluation Dataset */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Archive Evaluation Dataset */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            deleted: true;
+                        };
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/evaluations/datasets/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Regression history */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Regression history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationRun"][];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Run regression */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        agentSlug: string;
+                        modelId?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Run regression */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationRun"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/evaluations/runs/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare regression runs */
+        get: {
+            parameters: {
+                query: {
+                    baseRunId: string;
+                    targetRunId: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Compare regression runs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationComparison"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/evaluations/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Regression results */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Regression results */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationRunDetail"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{agentId}/capabilities": {
         parameters: {
             query?: never;
@@ -14422,7 +15266,7 @@ export interface paths {
                         name: string;
                         description: string;
                         contentMd: string;
-                        requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+                        requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
                         agentIds: string[];
                         /** @enum {string} */
                         status: "active" | "disabled";
@@ -14526,7 +15370,7 @@ export interface paths {
                         name: string;
                         description: string;
                         contentMd: string;
-                        requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+                        requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
                         agentIds: string[];
                         /** @enum {string} */
                         status: "active" | "disabled";
@@ -18319,6 +19163,151 @@ export interface components {
                 };
             };
         };
+        EvaluationOverview: {
+            summary: {
+                approvalRate: number | null;
+                rulePassRate: number | null;
+                avgJudgeScore: number | null;
+                feedbackCount: number;
+                ruleCount: number;
+                judgeCount: number;
+            };
+            trend: {
+                approvalRate: number | null;
+                rulePassRate: number | null;
+                avgJudgeScore: number | null;
+                totalCount: number;
+                /** Format: date */
+                date: string;
+            }[];
+            byAgent: {
+                approvalRate: number | null;
+                rulePassRate: number | null;
+                avgJudgeScore: number | null;
+                totalCount: number;
+                agentId: string;
+            }[];
+            byModel: {
+                approvalRate: number | null;
+                rulePassRate: number | null;
+                avgJudgeScore: number | null;
+                totalCount: number;
+                modelId: string | null;
+                modelName: string | null;
+            }[];
+        };
+        LowScore: {
+            /** Format: uuid */
+            id: string;
+            runId: string;
+            agentId: string;
+            modelId: string | null;
+            modelName: string | null;
+            /** @enum {string} */
+            source: "feedback" | "rule" | "judge";
+            name: string;
+            score: number;
+            tags: string[];
+            comment: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            userName: string | null;
+            deptName: string | null;
+        };
+        EvaluationDatasets: {
+            items: components["schemas"]["EvaluationDataset"][];
+            agents: {
+                slug: string;
+                name: string;
+            }[];
+            models: {
+                id: string;
+                displayName: string;
+            }[];
+        };
+        EvaluationDataset: {
+            name: string;
+            /** @default  */
+            description: string;
+            /** @default null */
+            agentSlug: string | null;
+            cases: {
+                id: string;
+                name: string;
+                prompt: string;
+                expectedKeywords?: string[];
+                forbiddenKeywords?: string[];
+                referenceAnswer?: string;
+                useJudge?: boolean;
+            }[];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        EvaluationRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            datasetId: string;
+            agentSlug: string;
+            modelId: string | null;
+            modelName: string | null;
+            /** @enum {string} */
+            status: "queued" | "running" | "completed" | "failed";
+            totalCases: number;
+            completedCases: number;
+            passedCases: number;
+            passRate: number | null;
+            avgRuleScore: number | null;
+            avgJudgeScore: number | null;
+            errorMessage: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+        };
+        EvaluationComparison: {
+            base: components["schemas"]["EvaluationRun"];
+            target: components["schemas"]["EvaluationRun"];
+            deltas: {
+                passRate: number | null;
+                avgRuleScore: number | null;
+                avgJudgeScore: number | null;
+            };
+            items: {
+                caseId: string;
+                base: components["schemas"]["EvaluationRunItem"] | null;
+                target: components["schemas"]["EvaluationRunItem"] | null;
+                ruleDelta: number | null;
+                judgeDelta: number | null;
+            }[];
+        };
+        EvaluationRunItem: {
+            /** Format: uuid */
+            id: string;
+            caseId: string;
+            caseName: string;
+            prompt: string;
+            actualOutput: string | null;
+            rulePassed: boolean | null;
+            ruleScore: number | null;
+            judgeScore: number | null;
+            judgeReason: string | null;
+            latencyMs: number | null;
+            /** @enum {string} */
+            status: "completed" | "failed";
+            errorMessage: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        EvaluationRunDetail: components["schemas"]["EvaluationRun"] & {
+            items: components["schemas"]["EvaluationRunItem"][];
+        };
         AgentCapabilities: {
             chatReady: boolean;
             allowSessionModelOverride: boolean;
@@ -18817,7 +19806,7 @@ export interface components {
             name: string;
             description: string;
             contentMd: string;
-            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
             agentIds: string[];
             /** @enum {string} */
             status: "active" | "disabled";
@@ -18918,7 +19907,7 @@ export interface components {
             transport: "http" | "sse";
             url: string;
             authHeaderNames: string[];
-            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
             agentIds: string[];
             toolPolicy: {
                 name: string;
@@ -18950,7 +19939,7 @@ export interface components {
                 [key: string]: string;
             };
             /** @default [] */
-            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
             /**
              * @default [
              *       "copilot"
@@ -18970,7 +19959,7 @@ export interface components {
                 [key: string]: string;
             };
             clearAuthHeaders?: boolean;
-            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
+            requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
             /**
              * @default [
              *       "copilot"

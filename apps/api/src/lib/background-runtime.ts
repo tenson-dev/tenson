@@ -11,6 +11,7 @@ import { createTranscription } from "../modules/agent/attachments/transcription"
 import { createAgentAudit } from "../modules/agent/audit";
 import type { AgentConfig } from "../modules/agent/chat";
 import { createEvaluations } from "../modules/agent/evaluation";
+import { createDatasetWorker } from "../modules/agent/evaluations/worker";
 import { createKnowledgeIndex } from "../modules/agent/knowledge/worker";
 import { modelAccess, type ModelAccess } from "../modules/agent/models/connection";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
@@ -102,6 +103,7 @@ export interface BackgroundRuntime {
   readonly webhooksModule: WebhooksModule;
   readonly mailQueue: ReturnType<typeof createMailQueue>;
   readonly metering: ReturnType<typeof createMetering> | undefined;
+  readonly datasetRuns?: ReturnType<typeof createDatasetWorker>;
   readonly evaluations?: ReturnType<typeof createEvaluations>;
   readonly agentAudit?: ReturnType<typeof createAgentAudit>;
   readonly enableDemoModules: boolean;
@@ -170,6 +172,17 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   const metering =
     deps.agentEnabled && deps.meteringEnabled !== false
       ? createMetering(deps.db, deps.redis, queueRegistry)
+      : undefined;
+  const datasetRuns =
+    deps.agent && metering
+      ? createDatasetWorker({
+          db: deps.db,
+          redis: deps.redis,
+          queueRegistry,
+          metering,
+          authzService,
+          models: deps.agent,
+        })
       : undefined;
   const evaluations = deps.agentEnabled
     ? createEvaluations(deps.db, deps.redis, queueRegistry, metering, deps.agent)
@@ -295,6 +308,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     importsModule,
     webhooksModule,
     agentAudit,
+    datasetRuns,
     evaluations,
     metering,
     mailQueue,
@@ -310,6 +324,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       await metering?.startWorker().waitUntilReady();
       await agentAudit?.startWorker().waitUntilReady();
       await evaluations?.startWorker()?.waitUntilReady();
+      await datasetRuns?.startWorker().waitUntilReady();
       const scheduledJobsWorker = await reconcileAndStartWorker(
         jobsModule,
         createJobFailureAlertHandler({
@@ -462,6 +477,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           });
           await agentAudit?.close().catch((err) => {
             logger.error({ scope: "agent:audit", err }, "Could not drain agent audit records");
+          });
+          await datasetRuns?.close().catch((err) => {
+            logger.error({ scope: "agent:evaluation", err }, "Could not drain regression runs");
           });
           await evaluations?.close().catch((err) => {
             logger.error({ scope: "agent:evaluation", err }, "Could not drain evaluations");

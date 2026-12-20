@@ -7,6 +7,7 @@ import {
   type AttachmentInputs,
   createLanguageAdapter,
   createFallbackAdapter,
+  type RunAdapter,
   type ModelCandidate,
   type OnModelFallback,
   type LanguageOptions,
@@ -56,7 +57,14 @@ export interface AgentModelSource {
     config?: ChatConfig,
     onFallback?: OnModelFallback,
   ): Promise<AgentAdapters>;
-  loadEvaluationModel(): Promise<AnyTextAdapter>;
+  loadRegressionModels(
+    config: NonNullable<ChatConfig>,
+    useJudge: boolean,
+  ): Promise<{
+    adapter: AnyTextAdapter;
+    evaluator?: AnyTextAdapter;
+  }>;
+  loadEvaluationModel(): Promise<RunAdapter>;
 }
 
 export function clientOptions(
@@ -411,6 +419,18 @@ export function createAgentModelSource(
         attachmentInputs,
         memoryModels,
         resolvedModel,
+      };
+    },
+    async loadRegressionModels(config, useJudge) {
+      // Pin the batch to one model. A fallback would attribute another model's answer to the candidate.
+      const { language, evaluation } = await load(useJudge ? ["evaluation"] : [], undefined, {
+        ...config,
+        fallbackModelIds: [],
+        attemptTimeoutMs: config.attemptTimeoutMs ?? 60000,
+      });
+      return {
+        adapter: language("chat"),
+        evaluator: evaluation ? language("evaluation") : undefined,
       };
     },
     async loadEvaluationModel() {

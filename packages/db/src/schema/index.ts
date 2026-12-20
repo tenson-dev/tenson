@@ -1,5 +1,9 @@
 export {
   agentDefinitions,
+  agentEvaluations,
+  agentEvalDatasets,
+  agentEvalRuns,
+  agentEvalRunItems,
   agentInterrupts,
   agentMcpServers,
   agentMessages,

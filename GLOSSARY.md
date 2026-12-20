@@ -243,6 +243,9 @@ _Avoid_: External plugin, raw tool endpoint
 One server-side execution of an agent loop within a thread (`agent_runs`), linked to any human-in-the-loop approval or form interrupts (`agent_interrupts`) and OpenTelemetry `traceId`. The operational console (`/agent/runs`) exposes run and approval metadata within **Data Scope** without revealing raw conversation transcripts or duplicating the compliance **Audit Log**.
 _Avoid_: AI log, execution trace table
 
+**Evaluation Dataset**:
+A named set of synthetic prompts, keyword rules and optional reference answers for comparing an **Agent Definition** across offline runs. Offline runs use **AI Metering** and have no access to conversation history or business tools.
+
 **AI Metering**:
 Usage accounting and quota enforcement scoped strictly to AI consumption (`ai.requests`, `ai.tokens`, `eval.judge`) under `/agent/metering`. Non-AI controls—such as **API Key** request throttling, **Export Job** row caps, and file storage limits—belong to standard rate limiting and **System Settings** rather than metering ledgers.
 _Avoid_: Global billing, API quota ledger
