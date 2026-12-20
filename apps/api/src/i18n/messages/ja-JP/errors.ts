@@ -2,6 +2,14 @@ export default {
   skillUnsafePath: "スキルに安全でないパス、重複ファイル、またはリンクが含まれています。",
   skillBundleLimit:
     "上限を超えています。アップロードは 10 MiB、展開後は 256 ファイル、各 5 MiB、合計 20 MiB までです。",
+  skillAmbiguous:
+    "取得元を特定できません。ClawHub は @owner/slug、それ以外はリポジトリの完全な URL を入力してください。",
+  skillFetch: "スキルをダウンロードできません。匿名でアクセスできるか確認してください。",
+  skillBlocked: "スキルの取得元にアクセスできないか、許可されていないリダイレクトがあります。",
+  skillListingUnavailable:
+    "ClawHub にこの skills.sh スキルが見つかりません。GitHub のフォルダー URL を使用してください。",
+  skillNoSource: "このスキルには同期できる取得元がありません。",
+  skillSourceMismatch: "取得元のスキル識別子が変わったため同期できません。",
   skillArchive: "有効な ZIP スキルパッケージをアップロードしてください。",
   skillInvalidDocument: "SKILL.md の名前、説明、本文を確認してください。",
   skillMissingDocument: "スキルのルートに SKILL.md がありません。",

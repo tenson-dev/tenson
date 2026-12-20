@@ -1,7 +1,8 @@
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ApiComponents } from "@tenson/api-client";
 import { ALL_PERMISSION_CODES } from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
 import {
   Collapsible,
   CollapsibleTrigger,
@@ -9,6 +10,7 @@ import {
 } from "@tenson/ui/components/collapsible";
 import { useTranslations } from "use-intl";
 
+import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { useAdminForm, useDialogFormAction } from "../admin-form";
 import { PermissionSelector } from "./permission-selector";
@@ -16,19 +18,79 @@ import type { Skill } from "./skill-summary";
 
 export type SkillOptions = ApiComponents["schemas"]["AgentSkillOptions"];
 
+export function useSkillSync(onSuccess?: (item: Skill | undefined) => void) {
+  const t = useTranslations("agent.skills");
+  const action = useApiAction();
+  return {
+    pending: action.pending,
+    run(item: Skill) {
+      void action.run(
+        (api) =>
+          api.POST("/api/agents/skills/{slug}/sync", { params: { path: { slug: item.slug } } }),
+        {
+          fallbackError: t("syncFailed"),
+          successMessage: t("synced", { name: item.name }),
+          invalidateKeys: INVALIDATE_SCOPES.agentSkills,
+          onSuccess,
+        },
+      );
+    },
+  };
+}
+
+export function SkillImportTitle({ step }: { step: 1 | 2 }) {
+  const t = useTranslations("agent.skills");
+  return (
+    <span className="flex flex-col gap-4">
+      {t("create")}
+      <span className="flex items-center gap-3 text-sm font-medium">
+        {(["stepOne", "configure"] as const).map((key, index) => {
+          const current = step === index + 1;
+          return (
+            <span
+              key={key}
+              className="flex items-center gap-2 last:flex-1 last:before:me-1 last:before:h-px last:before:w-12 last:before:bg-border"
+            >
+              <span
+                aria-hidden
+                className={
+                  current
+                    ? "grid size-6 place-items-center rounded-full bg-primary text-xs text-primary-foreground"
+                    : "grid size-6 place-items-center rounded-full bg-muted text-xs text-muted-foreground"
+                }
+              >
+                {index + 1}
+              </span>
+              <span
+                aria-current={current ? "step" : undefined}
+                className={current ? "text-foreground" : "text-muted-foreground"}
+              >
+                {t(key)}
+              </span>
+            </span>
+          );
+        })}
+      </span>
+    </span>
+  );
+}
+
 export function SkillSettingsSheet({
   item,
   options,
   onClose,
   preview,
+  onSynced,
 }: {
   item: Skill;
   options: SkillOptions;
   onClose: () => void;
   preview?: React.ReactNode;
+  onSynced?: (item: Skill | undefined) => void;
 }) {
   const t = useTranslations("agent.skills");
   const common = useTranslations("system.common");
+  const sync = useSkillSync(onSynced);
   const action = useDialogFormAction(onClose);
   const form = useAdminForm({
     defaultValues: {
@@ -58,11 +120,31 @@ export function SkillSettingsSheet({
   return (
     <form.AppForm>
       <form.Sheet
-        title={preview ? t("configure") : t("editTitle", { name: item.name })}
+        title={preview ? <SkillImportTitle step={2} /> : t("editTitle", { name: item.name })}
         onClose={onClose}
         submitLabel={common("save")}
       >
         {preview}
+        {item.sourceRef && !item.isBuiltin && (
+          <section className="space-y-2 rounded-xl border bg-muted/20 p-4">
+            <h3 className="text-sm font-medium">{t("sourceRef")}</h3>
+            <p className="text-xs break-all text-muted-foreground">{item.sourceRef}</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => sync.run(item)}
+              disabled={sync.pending}
+            >
+              <HugeiconsIcon
+                aria-hidden
+                icon={RefreshIcon}
+                className={sync.pending ? "animate-spin" : undefined}
+              />
+              {t(sync.pending ? "syncing" : "sync")}
+            </Button>
+          </section>
+        )}
         <form.AppField name="agentIds">
           {(field) => (
             <field.CheckboxGroup

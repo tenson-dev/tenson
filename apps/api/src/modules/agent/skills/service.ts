@@ -75,6 +75,7 @@ export async function replace(
   slug: string,
   governance: Partial<Governance>,
   replacement?: Bundle,
+  syncedFrom?: Pick<Skill, "id" | "sourceRef" | "bundleSha256">,
 ) {
   if (governance.requiredPermissions) {
     governance.requiredPermissions = [...new Set(governance.requiredPermissions)];
@@ -88,6 +89,14 @@ export async function replace(
       .where(and(eq(table.slug, slug), skillPermissionFilter(actor.permissions)))
       .for("update");
     if (!existing) throw DomainError.notFound("errors.notFound");
+    // 下载在事务外执行。锁定后拒绝覆盖期间被重装或替换的包，治理设置则以当前行为准。
+    if (
+      syncedFrom &&
+      (syncedFrom.id !== existing.id ||
+        syncedFrom.sourceRef !== existing.sourceRef ||
+        syncedFrom.bundleSha256 !== existing.bundleSha256)
+    )
+      throw DomainError.conflict("errors.conflict");
     let changes: Partial<Skill> = governance;
     if (replacement) {
       const { files: entries, ...bundle } = replacement;

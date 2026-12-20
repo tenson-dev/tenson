@@ -42,7 +42,11 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   pool: DbPool;
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
-  agent?: Omit<AgentConfig, keyof AgentModelSource> & { adapters?: AgentAdapters };
+  agent?: Omit<AgentConfig, keyof AgentModelSource> & {
+    adapters?: AgentAdapters;
+    skillAllowedHosts?: readonly string[];
+    skillSourceFetch?: typeof fetch;
+  };
   captcha?: CaptchaConfig | null;
   corsAllowedOrigins?: readonly string[];
   trustedProxies?: string[];
@@ -261,6 +265,10 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     loadAttachmentInputs: agentConfig?.loadAttachmentInputs,
     meteringEnabled: deps.meteringEnabled !== false,
     phoenixUrl: deps.agent?.observers?.phoenix?.url,
+    skillSource: {
+      allowedHosts: deps.agent?.skillAllowedHosts,
+      sourceFetch: deps.agent?.skillSourceFetch,
+    },
     mcpAllowedHosts: deps.agent?.mcpAllowedHosts,
     captcha: deps.captcha,
     sseHeartbeatMs: deps.sseHeartbeatMs,

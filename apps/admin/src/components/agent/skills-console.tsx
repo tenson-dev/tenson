@@ -1,4 +1,10 @@
-import { Add01Icon, Cancel01Icon, GridViewIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import {
+  Add01Icon,
+  RefreshIcon,
+  Cancel01Icon,
+  GridViewIcon,
+  Search01Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PERMISSIONS } from "@tenson/shared";
 import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
@@ -29,7 +35,7 @@ import { QueryErrorAlert } from "../query-error-alert";
 import { rowActionIcons } from "../row-action-icons";
 import { AdminPage } from "../server-data-table";
 import { SkillImportSheet } from "./skill-import-sheet";
-import { SkillSettingsSheet } from "./skill-settings-sheet";
+import { useSkillSync, SkillSettingsSheet } from "./skill-settings-sheet";
 import { SkillSummary, type Skill } from "./skill-summary";
 
 const statuses = ["all", "active", "disabled"] as const;
@@ -48,6 +54,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
     {},
     { enabled: !impersonated && canUpdate },
   );
+  const sync = useSkillSync();
   const toggle = useApiAction();
   const [statusFilter, setStatusFilter] = useState<(typeof statuses)[number]>("all");
   const [search, setSearch] = useState("");
@@ -82,7 +89,8 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
       <article
         key={item.slug}
         aria-label={item.name}
-        className="flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-xs transition-shadow hover:shadow-sm"
+        data-disabled={!active ? "" : undefined}
+        className="group flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-xs transition-shadow hover:shadow-sm"
       >
         <SkillSummary
           item={item}
@@ -115,7 +123,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
           }
         />
         <div className="flex min-h-11 items-center justify-between gap-2 rounded-b-xl border-t border-border/60 bg-muted/25 px-4 py-2">
-          <div className="flex min-w-0 flex-wrap gap-1 text-xs text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap gap-1 text-xs text-muted-foreground transition-opacity group-data-disabled:opacity-65">
             {item.agentIds.length
               ? item.agentIds.map((slug) => (
                   <Badge key={slug} className="max-w-full" variant="outline">
@@ -136,6 +144,15 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
                   hidden: !canUpdate,
                   disabled: !options.data,
                   onSelect: (target) => setEditing(target),
+                },
+                {
+                  id: "sync",
+                  label: t(sync.pending ? "syncing" : "sync"),
+                  hidden: !canUpdate || !item.sourceRef,
+                  inline: false,
+                  menuIcon: <HugeiconsIcon aria-hidden icon={RefreshIcon} />,
+                  disabled: sync.pending,
+                  onSelect: (target) => sync.run(target),
                 },
                 {
                   id: "delete",

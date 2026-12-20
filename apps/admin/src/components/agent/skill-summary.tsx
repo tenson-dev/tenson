@@ -6,23 +6,17 @@ export type Skill = ApiComponents["schemas"]["AgentSkill"];
 
 export function SkillSummary({ item, action }: { item: Skill; action?: React.ReactNode }) {
   const t = useTranslations("agent.skills");
-  const source = item.isBuiltin
-    ? t("builtin")
-    : item.sourceKind === "inline"
-      ? t("inline")
-      : item.sourceKind === "upload"
-        ? t("upload")
-        : item.sourceKind;
+  const source = t(item.sourceKind);
   return (
     <div className="flex flex-1 flex-col gap-3 p-4">
       <div className="flex items-start gap-3">
         <span
           aria-hidden
-          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary"
+          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary transition-opacity group-data-disabled:opacity-65"
         >
           {Array.from(item.name)[0]!.toUpperCase()}
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 transition-opacity group-data-disabled:opacity-65">
           <h3 className="truncate text-sm font-semibold" title={item.name}>
             {item.name}
           </h3>
@@ -33,12 +27,12 @@ export function SkillSummary({ item, action }: { item: Skill; action?: React.Rea
         {action}
       </div>
       <p
-        className="line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground"
+        className="line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground transition-opacity group-data-disabled:opacity-65"
         title={item.description}
       >
         {item.description}
       </p>
-      <div className="mt-auto flex flex-wrap items-center gap-1.5">
+      <div className="mt-auto flex flex-wrap items-center gap-1.5 transition-opacity group-data-disabled:opacity-65">
         <Badge variant="outline">{source}</Badge>
         {item.version && (
           <Badge className="max-w-full" variant="secondary">

@@ -33,6 +33,7 @@ import { resolveAgent, agentSlug, agentIds } from "../definitions/access";
 import { chatPolicy } from "../route";
 import { bundleDigest, parseSkillBundle, maxSkillRequestBytes } from "./bundle";
 import { install, replace, auditSnapshot } from "./service";
+import { fetchSkillBundle, type SkillSourceOptions } from "./source";
 
 const tags = ["Agents"];
 const errors = errorResponses(400, 401, 403, 404, 409, 429);
@@ -131,6 +132,37 @@ const importFile = createRoute({
     ...errors,
   },
 });
+const importSource = createRoute({
+  method: "post",
+  path: "/api/agents/skills/import-source",
+  tags,
+  summary: "Install an Agent Skill from a public source",
+  request: {
+    body: requiredJsonBody(
+      z.strictObject({
+        source: z
+          .string()
+          .trim()
+          .min(1, validationMessage("validation.skillSource"))
+          .max(2048, validationMessage("validation.skillSource")),
+        overwrite: z.boolean().optional(),
+      }),
+    ),
+  },
+  responses: {
+    200: jsonResponse("Replaced skill", skill),
+    201: jsonResponse("Installed skill", skill),
+    ...errors,
+  },
+});
+const sync = createRoute({
+  method: "post",
+  path: "/api/agents/skills/{slug}/sync",
+  tags,
+  summary: "Sync an Agent Skill from its stored source",
+  request: { params },
+  responses: { 200: jsonResponse("Synced skill", skill), ...errors },
+});
 const catalog = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/skills",
@@ -198,6 +230,8 @@ export const skillRouteContracts = [
   options,
   create,
   importFile,
+  importSource,
+  sync,
   update,
   patch,
   remove,
@@ -228,7 +262,7 @@ function inlineBundle({ name, description, contentMd, slug }: z.output<typeof do
   };
 }
 
-export function createSkillRoute(runtime: ApiRuntime) {
+export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSourceOptions = {}) {
   const router = createOpenAPIApp();
   const { db } = runtime;
   const listPolicy = runtime.protect({
@@ -351,6 +385,40 @@ export function createSkillRoute(runtime: ApiRuntime) {
       return c.json(dto(row), 201);
     },
   );
+  router.openapi({ ...importSource, middleware: runtime.protect(createPolicy) }, async (c) => {
+    const { source, overwrite } = c.req.valid("json");
+    const actor = requireAuthzContext(c);
+    if (
+      overwrite &&
+      !hasPermissions(actor.permissions, actor.isSuperAdmin, PERMISSIONS.AGENT_SKILL_UPDATE)
+    )
+      throw DomainError.forbidden("errors.forbidden");
+    const bundle = await fetchSkillBundle(source, c.req.raw.signal, sourceOptions);
+    if (overwrite) return c.json(dto(await replace(db, actor, bundle.slug, {}, bundle)), 200);
+    return c.json(
+      dto(
+        await install(db, actor, bundle, {
+          agentIds: [],
+          status: "disabled",
+          requiredPermissions: [],
+        }),
+      ),
+      201,
+    );
+  });
+  router.openapi({ ...sync, middleware: updatePolicy }, async (c) => {
+    const { slug } = c.req.valid("param");
+    const actor = requireAuthzContext(c);
+    const [current] = await db
+      .select({ id: table.id, sourceRef: table.sourceRef, bundleSha256: table.bundleSha256 })
+      .from(table)
+      .where(and(eq(table.slug, slug), skillPermissionFilter(actor.permissions)));
+    if (!current) throw DomainError.notFound("errors.notFound");
+    if (!current.sourceRef) throw DomainError.badRequest("errors.skillNoSource");
+    const bundle = await fetchSkillBundle(current.sourceRef, c.req.raw.signal, sourceOptions);
+    if (bundle.slug !== slug) throw DomainError.badRequest("errors.skillSourceMismatch");
+    return c.json(dto(await replace(db, actor, slug, {}, bundle, current)), 200);
+  });
   router.openapi({ ...create, middleware: runtime.protect(createPolicy) }, async (c) => {
     const body = c.req.valid("json");
     const { agentIds, status, requiredPermissions } = body;
