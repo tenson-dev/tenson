@@ -17,8 +17,8 @@ import {
   type AttachmentInputs,
   attachmentProjection,
   ChatRejected,
+  parseChatInbound,
   reconstructAttachments,
-  submittedFiles,
   type AttachmentOperations,
 } from "./attachments";
 import { pinnedMessages } from "./compaction";
@@ -32,6 +32,7 @@ import {
   type AgentMeter,
 } from "./middleware";
 import { openInferenceMiddleware } from "./observability/open-inference";
+import { formatPageContextSupplement } from "./page-context";
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
 import {
   defineAgentProfile,
@@ -87,7 +88,7 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
   attachments?: AttachmentOperations;
   loadRun(): Promise<{
     profile: Omit<AgentProfile, "id">;
-    memory: AgentMemory;
+    memory?: AgentMemory;
     adapter: AnyTextAdapter;
     attachmentInputs?: AttachmentInputs;
     evaluation?: EvaluationSink;
@@ -161,7 +162,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       chatParamsFromRequest(request.clone()),
       request.json().catch(() => null),
     ]);
-    const attachmentIds = submittedFiles(body);
+    const { attachmentIds, pageContext } = parseChatInbound(body);
     if (delivery.closed) return error(503);
     const { threadId, runId, resume } = params;
     const message = params.messages.at(-1);
@@ -260,12 +261,18 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 }),
               );
               const forms = profile.forms ?? [];
+              const systemPrompts = pageContext
+                ? [
+                    ...(profile.systemPrompts ?? []),
+                    formatPageContextSupplement(pageContext, redactChatText),
+                  ]
+                : profile.systemPrompts;
               if (submission) {
                 const required = await attachments!.validate({ ...submission, inputs }, lease);
                 const history = await persistence.stores.messages.loadThread(threadId);
                 const available = availableAttachmentTokens(
                   [...pinnedMessages(profile, [...history, ...messages])],
-                  profile.systemPrompts,
+                  systemPrompts,
                   runRegistry.tools(auth),
                 );
                 if (required > available)
@@ -379,7 +386,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   abortController: output.controller,
                   messages,
                   parentRunId: batch?.interruptedRunId,
-                  systemPrompts: profile.systemPrompts,
+                  systemPrompts,
                   tools: runRegistry.tools(auth),
                   lazyToolsConfig: { includeDescription: "first-sentence" },
                   subagents: agents.length

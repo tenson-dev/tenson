@@ -1,5 +1,19 @@
-import { type Database, schema, matchesKeyword } from "@tenson/db";
-import { and, asc, desc, eq, gt, inArray, isNotNull, lt, or, type SQL, sql } from "drizzle-orm";
+import { type Database, escapeLikePattern, schema, matchesKeyword } from "@tenson/db";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
@@ -23,9 +37,14 @@ export type ListAuditLogsInput = Omit<
   "impersonatedOnly"
 > & {
   impersonatedOnly?: boolean;
+  modulePrefix?: string;
+  outcome?: "success" | "failure";
+  actorKeyword?: string;
 };
 export type AuditLogExportFilters = z.output<typeof auditLogExportQuerySchema>;
-export type ListLoginLogsInput = z.infer<typeof listLoginLogsQuerySchema>;
+export type ListLoginLogsInput = z.infer<typeof listLoginLogsQuerySchema> & {
+  actorKeyword?: string;
+};
 export type LoginLogExportFilters = z.output<typeof loginLogExportQuerySchema>;
 
 const { sysAuditLogs: audit, sysLoginLogs: login, sysUsers: users } = schema;
@@ -96,13 +115,34 @@ export function createLogsService(db: Database) {
       canonicalIpKeyword && primaryKeywordFilter
         ? or(primaryKeywordFilter, matchesKeyword(canonicalIpKeyword, canonicalAuditIpSql))
         : primaryKeywordFilter;
+    const trimmedModule = input.modulePrefix?.trim().replace(/:+$/, "");
+    const moduleFilter = trimmedModule
+      ? ilike(audit.action, `${escapeLikePattern(trimmedModule)}:%`)
+      : undefined;
+    const outcomeFilter =
+      input.outcome === "success"
+        ? lt(audit.statusCode, 400)
+        : input.outcome === "failure"
+          ? gte(audit.statusCode, 400)
+          : undefined;
+    const actorFilter = matchesKeyword(
+      input.actorKeyword,
+      audit.userId,
+      actor.username,
+      actor.name,
+      impersonator.username,
+      impersonator.name,
+    );
     return and(
       keywordFilter,
+      moduleFilter,
       matchesKeyword(input.action, audit.action),
       input.actorType ? eq(audit.actorType, input.actorType) : undefined,
+      actorFilter,
       input.interruptId ? eq(audit.interruptId, input.interruptId) : undefined,
       userId ? eq(audit.userId, userId) : undefined,
       input.statusCode !== undefined ? eq(audit.statusCode, input.statusCode) : undefined,
+      outcomeFilter,
       input.impersonatedOnly ? isNotNull(audit.impersonatedBy) : undefined,
       timestampRange(audit.createdAt, input),
     );
@@ -110,6 +150,7 @@ export function createLogsService(db: Database) {
 
   function buildLoginWhere(input: {
     keyword?: string;
+    actorKeyword?: string;
     status?: "success" | "failure";
     startAt?: string;
     endAt?: string;
@@ -117,6 +158,7 @@ export function createLogsService(db: Database) {
   }) {
     return and(
       matchesKeyword(input.keyword, login.username, login.ip, login.failReason, users.name),
+      matchesKeyword(input.actorKeyword, login.userId, login.username, users.name),
       input.status ? eq(login.status, input.status) : undefined,
       timestampRange(login.createdAt, input),
     );
@@ -155,6 +197,36 @@ export function createLogsService(db: Database) {
         total,
         page: input.page,
         pageSize: input.pageSize,
+      };
+    },
+
+    async summarizeAuditLogs(input: ListAuditLogsInput) {
+      const whereClause = buildAuditWhere(input);
+      const order = input.sortOrder === "asc" ? asc : desc;
+      const [counts, rows] = await Promise.all([
+        db
+          .select({
+            total: sql<number>`count(*)::int`,
+            success: sql<number>`count(*) FILTER (WHERE ${audit.statusCode} < 400)::int`,
+            failure: sql<number>`count(*) FILTER (WHERE ${audit.statusCode} >= 400)::int`,
+          })
+          .from(audit)
+          .leftJoin(actor, eq(audit.userId, actor.id))
+          .leftJoin(impersonator, eq(audit.impersonatedBy, impersonator.id))
+          .where(whereClause),
+        selectAuditLogs(auditSummary)
+          .where(whereClause)
+          .orderBy(order(audit[input.sortBy]), desc(audit.id))
+          .limit(input.pageSize)
+          .offset((input.page - 1) * input.pageSize),
+      ]);
+      const summary = counts[0] ?? { total: 0, success: 0, failure: 0 };
+      return {
+        items: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+        total: Number(summary.total),
+        page: input.page,
+        pageSize: input.pageSize,
+        summary: { success: Number(summary.success), failure: Number(summary.failure) },
       };
     },
 
@@ -240,6 +312,39 @@ export function createLogsService(db: Database) {
         total,
         page: input.page,
         pageSize: input.pageSize,
+      };
+    },
+
+    async summarizeLoginLogs(input: ListLoginLogsInput) {
+      const whereClause = buildLoginWhere(input);
+      const order = input.sortOrder === "asc" ? asc : desc;
+      const [counts, rows] = await Promise.all([
+        db
+          .select({
+            total: sql<number>`count(*)::int`,
+            success: sql<number>`count(*) FILTER (WHERE ${login.status} = 'success')::int`,
+            failure: sql<number>`count(*) FILTER (WHERE ${login.status} = 'failure')::int`,
+          })
+          .from(login)
+          .leftJoin(users, eq(login.userId, users.id))
+          .where(whereClause),
+        selectLoginLogs(loginSummary)
+          .where(whereClause)
+          .orderBy(order(login[input.sortBy]), desc(login.id))
+          .limit(input.pageSize)
+          .offset((input.page - 1) * input.pageSize),
+      ]);
+      const summary = counts[0] ?? { total: 0, success: 0, failure: 0 };
+      return {
+        items: rows.map((row) => ({
+          ...row,
+          status: (row.status === "failure" ? "failure" : "success") as "success" | "failure",
+          createdAt: row.createdAt.toISOString(),
+        })),
+        total: Number(summary.total),
+        page: input.page,
+        pageSize: input.pageSize,
+        summary: { success: Number(summary.success), failure: Number(summary.failure) },
       };
     },
 

@@ -13,6 +13,7 @@ import type { ApiComponents } from "@tenson/api-client";
 import {
   transcriptionActivityType,
   transcriptionProgress,
+  type AgentPageContext,
   attachmentLocationSchema,
   exportCardSchema,
   userListNavigation,
@@ -29,6 +30,7 @@ import { Badge } from "@tenson/ui/components/badge";
 import { cn } from "@tenson/ui/lib/utils";
 import {
   createContext,
+  type ReactNode,
   Suspense,
   useContext,
   useEffect,
@@ -55,6 +57,7 @@ import {
 } from "./job-notice-tools";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
 import { MessageAttachments } from "./message-attachments";
+import { isSystemReadonlyToolName, SystemToolTrace } from "./system-tool-cards";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
 export type AgentThread = ApiComponents["schemas"]["AgentThread"];
@@ -185,7 +188,10 @@ function bindChat(router: RegisteredRouter) {
                 const result = toolResults.get(part.id);
                 return Boolean(result && result.state !== "streaming");
               }
-              return isMcpToolName((part as { name: string }).name);
+              return (
+                isMcpToolName((part as { name: string }).name) ||
+                isSystemReadonlyToolName((part as { name: string }).name)
+              );
             }
             return false;
           });
@@ -264,8 +270,9 @@ function bindChat(router: RegisteredRouter) {
     },
     toolsComponents: new Proxy(staticToolComponents, {
       get(target, prop, receiver) {
-        if (typeof prop === "string" && !Object.hasOwn(target, prop) && isMcpToolName(prop)) {
-          return GenericMcpToolTrace;
+        if (typeof prop === "string" && !Object.hasOwn(target, prop)) {
+          if (isMcpToolName(prop)) return GenericMcpToolTrace;
+          if (isSystemReadonlyToolName(prop)) return SystemToolTrace;
         }
         return Reflect.get(target, prop, receiver);
       },
@@ -310,6 +317,8 @@ interface ConversationProps {
   layout?: "drawer" | "workspace";
   className?: string;
   onBusyChange: (busy: boolean) => void;
+  composerHeader?: ReactNode;
+  pageContext?: AgentPageContext;
 }
 
 export function AgentConversationView(props: ConversationProps) {
@@ -331,6 +340,8 @@ function AgentConversationSession({
   recover,
   layout = "drawer",
   className,
+  composerHeader,
+  pageContext,
 }: ConversationProps & { recover: () => void }) {
   const { chat, streaming, busy, submitAttachments } = useAgentConversation({ threadId });
   const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
@@ -390,6 +401,7 @@ function AgentConversationSession({
           </CopilotStreamingContext>
         </ConversationLayoutContext>
       </AgentStream>
+      {composerHeader}
       <AgentAttachmentComposer
         key={JSON.stringify([userId, threadId])}
         agentId={COPILOT_AGENT_ID}
@@ -405,7 +417,9 @@ function AgentConversationSession({
         layout={layout}
         streaming={streaming}
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
-        onSend={(text) => void chat.sendMessage(text)}
+        onSend={(text) =>
+          void chat.sendMessage(text, pageContext ? { body: { pageContext } } : undefined)
+        }
         onSendAttachments={async (content, files) => {
           const attachmentIds = files.map(({ fileId }) => fileId);
           const key = JSON.stringify([content, attachmentIds]);
@@ -414,7 +428,7 @@ function AgentConversationSession({
           const receipt = await submitAttachments(threadId, id, () =>
             chat.sendMessage(
               { id, content, metadata: { attachments: files } },
-              { body: { attachmentIds } },
+              { body: pageContext ? { attachmentIds, pageContext } : { attachmentIds } },
             ),
           );
           if (receipt.accepted) {

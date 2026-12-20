@@ -170,7 +170,8 @@ async function settingsSheet(title: string) {
 }
 
 describe("Agent Models (/agent/models)", () => {
-  it("requires explicit choices on first setup and does not preselect a provider", async () => {
+  it("requires explicit choices on first setup and keeps memory and evaluation optional by default", async () => {
+    const saved: unknown[] = [];
     server.use(
       api.get("/api/agents/models", ({ response }) =>
         response(200).json({
@@ -179,12 +180,23 @@ describe("Agent Models (/agent/models)", () => {
           sceneModelIds: ["a", "b", "c"],
         }),
       ),
+      api.put("/api/agents/models/scenes", async ({ request, response }) => {
+        const next = await request.json();
+        saved.push(next);
+        return response(200).json(next);
+      }),
     );
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
     await screen.findByText("Support");
     await user.click(screen.getByRole("button", { name: labels.scenes.title }));
     const sheet = await settingsSheet(labels.scenes.title);
-    expect(sheet.getAllByText(labels.scenes.select)).toHaveLength(4);
+    const memoryToggle = sheet.getByRole("switch", { name: labels.scenes.enableMemory });
+    const evalToggle = sheet.getByRole("switch", { name: labels.scenes.enableEvaluation });
+    expect(memoryToggle.getAttribute("aria-checked")).toBe("false");
+    expect(evalToggle.getAttribute("aria-checked")).toBe("false");
+    expect(sheet.getByText(labels.scenes.memoryDisabledHint)).toBeDefined();
+    expect(sheet.getByText(labels.scenes.evaluationDisabledHint)).toBeDefined();
+    expect(sheet.getAllByText(labels.scenes.select)).toHaveLength(1);
     expect(sheet.getByRole("combobox", { name: labels.scenes.speechModel })).toHaveProperty(
       "disabled",
       true,
@@ -193,18 +205,94 @@ describe("Agent Models (/agent/models)", () => {
     expect(sheet.queryByText(labels.debug.effort)).toBeNull();
     await user.click(sheet.getByRole("button", { name: common.save }));
     await waitFor(() =>
-      expect(sheet.getAllByText(en.validation.agentModelSelectionRequired)).toHaveLength(4),
+      expect(sheet.getAllByText(en.validation.agentModelSelectionRequired)).toHaveLength(1),
     );
     expect(calls.some((call) => call.method === "PUT")).toBe(false);
+
+    // Turning memory on requires both its language and embedding selections.
+    await user.click(memoryToggle);
+    expect(sheet.getAllByText(labels.scenes.select)).toHaveLength(3);
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(sheet.getAllByText(en.validation.agentModelSelectionRequired)).toHaveLength(3),
+    );
+    expect(saved).toHaveLength(0);
+
+    // Turning memory back off allows saving a minimal chat-only configuration.
+    await user.click(memoryToggle);
+    const chat = within(sheet.getByRole("region", { name: labels.scenes.chat }));
+    await user.click(chat.getByRole("combobox", { name: labels.scenes.language }));
+    await user.click(await screen.findByRole("option", { name: /Support/ }));
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(saved).toEqual([
+        {
+          chat: { modelId: "a", api: "responses", reasoningEffort: null },
+          memory: null,
+          evaluation: null,
+          attachmentTranscriptionModelId: null,
+        },
+      ]),
+    );
   });
 
-  it("explains when no enabled embedding model is available", async () => {
+  it("allows chat-only setup without an embedding model and warns when memory is toggled on", async () => {
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
     await screen.findByText("Support");
     await user.click(screen.getByRole("button", { name: labels.scenes.title }));
     const sheet = await settingsSheet(labels.scenes.title);
-    expect(sheet.getByText(labels.scenes.missing)).toBeDefined();
+    expect(sheet.queryByText(labels.scenes.missing)).toBeNull();
+    expect(sheet.getByRole("button", { name: common.save })).toHaveProperty("disabled", false);
+    await user.click(sheet.getByRole("switch", { name: labels.scenes.enableMemory }));
+    expect(sheet.getByText(labels.scenes.missingEmbedding)).toBeDefined();
     expect(sheet.getByRole("button", { name: common.save })).toHaveProperty("disabled", true);
+  });
+
+  it("independently toggles memory and evaluation off and saves explicit nulls", async () => {
+    const language = { modelId: "a", api: "responses", reasoningEffort: null } as const;
+    const scenes = {
+      chat: language,
+      memory: { ...language, embeddingModelId: "b" },
+      evaluation: { ...language, samplePercent: 25 },
+      attachmentTranscriptionModelId: null,
+    };
+    const saved: unknown[] = [];
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({
+          ...catalog,
+          items: catalog.items.map((item) => ({ ...item, enabled: true })),
+          sceneModelIds: ["a", "b", "c"],
+          scenes,
+        }),
+      ),
+      api.put("/api/agents/models/scenes", async ({ request, response }) => {
+        const next = await request.json();
+        saved.push(next);
+        return response(200).json(next);
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
+    const sheet = await settingsSheet(labels.scenes.title);
+    const memoryToggle = sheet.getByRole("switch", { name: labels.scenes.enableMemory });
+    const evalToggle = sheet.getByRole("switch", { name: labels.scenes.enableEvaluation });
+    expect(memoryToggle.getAttribute("aria-checked")).toBe("true");
+    expect(evalToggle.getAttribute("aria-checked")).toBe("true");
+    await user.click(memoryToggle);
+    await user.click(evalToggle);
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(saved).toEqual([
+        {
+          chat: language,
+          memory: null,
+          evaluation: null,
+          attachmentTranscriptionModelId: null,
+        },
+      ]),
+    );
   });
 
   it("saves independent memory assignments and a zero evaluation percentage", async () => {

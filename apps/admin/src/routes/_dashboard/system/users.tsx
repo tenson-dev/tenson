@@ -22,6 +22,7 @@ import { useTranslations } from "use-intl";
 
 import { ApiKeysPanel } from "../../../components/account/api-keys-panel";
 import { preloadPhoneInput } from "../../../components/admin-form";
+import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
@@ -122,6 +123,19 @@ const UserList = memo(function UserList({
   const canChangeStatus = (user: UserItem) =>
     canUpdateUser && canMutate(user) && authz?.userId !== user.id;
   const { search, query, tableState, updateSearch } = controls;
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  useRegisterAgentPageContext({
+    pageKey: "system.users",
+    title: tSystem("users.title"),
+    filters: {
+      keyword: search.keyword,
+      deptId: search.deptId,
+      status: search.status,
+      startAt: search.startAt,
+      endAt: search.endAt,
+    },
+    selectedIds,
+  });
   const usersQuery = $api.useQuery("get", "/api/users", {
     params: { query },
   });
@@ -395,6 +409,7 @@ const UserList = memo(function UserList({
           canExport || canUpdateUser
             ? {
                 ref: selectionRef,
+                onSelectedRowIdsChange: setSelectedIds,
                 canSelect: (user) => canExport || canChangeStatus(user),
                 selectRowLabel: (user) => tSystem("users.selectRow", { name: user.username }),
                 actions: (selection) => (
