@@ -628,6 +628,10 @@ describe("Agent Model management", () => {
     });
     const tester = await h.signIn("model_tester", "Password123!");
     const input = { type: "llm", input: "Check permissions", maxTokens: 64 };
+    const streamBody = { messages: [{ role: "user", content: input.input }] };
+    expect(
+      (await tester.json(`${path}/${crypto.randomUUID()}/debug/stream`, "POST", streamBody)).status,
+    ).toBe(403);
     expect((await tester.json(`${path}/${crypto.randomUUID()}/debug`, "POST", input)).status).toBe(
       403,
     );
@@ -673,6 +677,9 @@ describe("Agent Model management", () => {
     const impersonated = createTestSession(h.app, impersonation.headers.getSetCookie());
     expect((await impersonated.request(path)).status).toBe(403);
     expect((await impersonated.json(scenesPath, "PUT", {})).status).toBe(403);
+    expect((await impersonated.json(`${path}/${id}/debug/stream`, "POST", streamBody)).status).toBe(
+      403,
+    );
     expect((await impersonated.json(`${path}/${id}/debug`, "POST", input)).status).toBe(403);
     expect(
       (await impersonated.json(path + "/discover", "POST", { connectionId, type: "llm" })).status,
@@ -760,8 +767,12 @@ describe("Agent Model management", () => {
         debug: ["low", "high", "max"],
       },
     });
-    expect(reasoningEfforts[claude]).toEqual({ debug: ["low", "medium", "high", "xhigh", "max"] });
+    expect(reasoningEfforts[claude]).toEqual({
+      anthropic: ["low", "medium", "high", "xhigh", "max"],
+      debug: ["low", "medium", "high", "xhigh", "max"],
+    });
     expect(reasoningEfforts[gemini]).toEqual({
+      gemini: ["low", "medium", "high"],
       "chat-completions": ["low", "medium", "high"],
       debug: ["low", "medium", "high"],
     });

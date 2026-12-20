@@ -181,6 +181,7 @@ export default {
   agentModelEffortInUse: "新模型不支持场景中已设置的思考强度，请先在智能体设置中调整场景分配。",
   agentModelInUse:
     "该模型正在使用，请先在智能体设置的「场景分配」中更换主模型、移除备选模型或关闭相关场景。",
+  agentModelProtocolUnsupported: "该模型不支持所选协议。",
   agentModelTypeUnsupported: "该服务商不支持所选模型类型",
   agentModelCredentialRequired: "该服务商需要填写 API 密钥",
   agentModelCredentialReplace: "更改连接地址或网关信息时，请重新输入 API 密钥",

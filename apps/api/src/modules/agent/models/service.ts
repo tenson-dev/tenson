@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type DatabaseTransaction, schema } from "@tenson/db";
+import { modelProtocols } from "@tenson/shared";
 import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
 
 import { DomainError, extractPgConstraintName } from "../../../lib/errors";
@@ -10,11 +11,12 @@ import { retireConnectionHandles } from "../../storage/provider-handles";
 import { assertModelConnection, type RemoteConnection } from "./connection";
 import { encryptCredential } from "./credentials";
 import { debugModel } from "./debug";
-import type { DebugBody } from "./debug-schema";
+import type { DebugBody, StreamDebugBody } from "./debug-schema";
 import { discoverModels } from "./discovery";
 import { probeModel } from "./probe";
 import { isModelTypeSupported, providers, directorySource } from "./providers";
-import { modelEfforts } from "./reasoning";
+import { assignmentEfforts, modelEfforts } from "./reasoning";
+import { clientOptions } from "./runtime";
 import { assertModelChangeAllowed, supportsScene } from "./scenes";
 import type {
   ModelEfforts,
@@ -23,6 +25,7 @@ import type {
   AgentModelConnectionBody,
   AgentModelDiscoveryBody,
 } from "./schema";
+import { modelTarget, registeredDebugTarget } from "./target";
 
 const { agentModels: models, agentModelConnections: connections } = schema;
 const publicConnection = {
@@ -201,6 +204,16 @@ export function createAgentModelService({
     return connection;
   }
 
+  async function savedModel(id: string) {
+    // One snapshot binds the saved model ID to its destination and credential throughout the call.
+    const [row] = await db
+      .select({ model: models, connection: connections })
+      .from(models)
+      .innerJoin(connections, eq(connections.id, models.connectionId))
+      .where(eq(models.id, id));
+    if (!row) throw DomainError.notFound("errors.agentModelNotFound");
+    return row;
+  }
   return {
     async list() {
       // One snapshot keeps connection usage accurate during concurrent edits without selecting ciphertext.
@@ -215,7 +228,7 @@ export function createAgentModelService({
       for (const model of items) {
         const { provider } = byId.get(model.connectionId)!;
         if (model.type !== "llm") continue;
-        const efforts = modelEfforts(provider, model.name);
+        const efforts = assignmentEfforts(provider, model.name);
         if (efforts) reasoningEfforts[model.id] = efforts;
       }
       return {
@@ -318,14 +331,41 @@ export function createAgentModelService({
       return after;
     },
 
+    async prepareDebugStream(id: string, body: StreamDebugBody) {
+      const { model, connection } = await savedModel(id);
+      const { name, type, connectionId } = model;
+      const { provider } = connection;
+      if (type !== "llm") throw DomainError.badRequest("errors.agentModelTypeUnsupported");
+      const api =
+        body.api ??
+        (provider === "anthropic" || provider === "gemini" ? provider : "chat-completions");
+      if (!modelProtocols(provider).includes(api))
+        throw DomainError.badRequest("errors.agentModelProtocolUnsupported");
+      const reasoningEffort = body.reasoningEffort ?? null;
+      if (reasoningEffort && !assignmentEfforts(provider, name)?.[api]?.includes(reasoningEffort))
+        throw DomainError.badRequest("errors.agentModelEffortUnsupported");
+      const target = remote(connection);
+      const snapshot = modelTarget({ assignment: { modelId: id }, name, connection });
+      const options = {
+        ...clientOptions(
+          target,
+          hostsFor(target),
+          async () => {
+            const [current] = await registeredDebugTarget(db, snapshot);
+            if (!current) throw new Error("Model connection changed");
+          },
+          api,
+        ),
+        model: name,
+        api,
+        reasoningEffort,
+      };
+      recordAuditDiff({ meta: { operation: "debugStream", id, connectionId, type, api } });
+      return { options, provider };
+    },
+
     async debug(id: string, body: DebugBody, signal: AbortSignal) {
-      // One snapshot binds the saved model ID to its destination and credential throughout the call.
-      const [row] = await db
-        .select({ model: models, connection: connections })
-        .from(models)
-        .innerJoin(connections, eq(connections.id, models.connectionId))
-        .where(eq(models.id, id));
-      if (!row) throw DomainError.notFound("errors.agentModelNotFound");
+      const row = await savedModel(id);
       const { name, type, supportsVision, connectionId } = row.model;
       if (
         body.type !== type ||

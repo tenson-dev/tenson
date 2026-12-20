@@ -12,7 +12,7 @@ export { defineFormInterrupt } from "../interrupts";
 export type { AgentAuditEvent } from "./approval";
 export { createOpenaiChat, OPENAI_CHAT_MODELS } from "@tanstack/ai-openai";
 export { openaiCompatibleText, type CompatibleApi } from "@tanstack/ai-openai/compatible";
-export { defineAgent, type AnyTextAdapter } from "@tanstack/ai";
+export { chat, fromSpecTokenUsage, defineAgent, type AnyTextAdapter } from "@tanstack/ai";
 export {
   createSkillSource,
   departmentAuditSkill,

@@ -36,14 +36,16 @@ For Alibaba Cloud Model Studio (Qwen), Volcengine Ark (Doubao), Zhipu AI (GLM), 
 
 ### Test a model
 
-Select **Model test** at the top of the page, then choose a type and a saved model. **Test** on a model card opens the same panel with that model selected. Opening the panel sends no inference request. **Run test** submits your input to the provider and may incur charges. Both tests require `agent:model:test`.
+Open **Model test** in **Model Management**, or select **Test** on a model card. Opening the panel sends no request. Sending a message or running a test may incur charges. A/B comparison sends two requests per turn. Both connection and model tests require `agent:model:test`.
 
-- **Language** sends one independent message per run. You can adjust the system prompt, temperature, Top P and maximum output tokens. Language models with **Vision input** enabled also accept an optional PNG, JPEG or WebP image (up to 1 MB). Tests use Messages for Anthropic and Chat Completions for other providers. Reasoning effort options follow the test protocol independently of model assignments.
+- **Chat** lets you set a system prompt, temperature, Top P, maximum output tokens and protocol. Reasoning effort options depend on the model and protocol. Reasoning and text stream as they arrive. Each reply shows time to first output (including reasoning), total time, estimated tokens per second and reported token usage. Only completed prompts and answers carry over to the next turn.
+- With two or more registered language models, use **A/B comparison** to send the same prompt to both models at once. Each side keeps its own history. Stop or clear either side or both. Switching modes or closing the panel clears the conversation.
+- **Single request** tests one message in isolation. Models with **Vision input** enabled also accept a PNG, JPEG or WebP image up to 1 MB.
 - **Embedding** returns a vector or ranks candidates by cosine similarity to a query. Volcengine Ark also accepts images and sends a separate request for the query and each candidate.
 - **Reranking** shows documents in the order returned by the service with their relevance scores. Enter up to 10 candidates for reranking or similarity, one per non-empty line.
 - **Speech recognition** accepts WAV, MP3, M4A or WebM audio up to 1 MB.
 
-**Results** shows elapsed time, the response and model-specific metrics. **Request preview** shows inputs and parameters, with only the name, format and size for files. Review and copy results from the last six runs. Switching models or closing the panel clears the history.
+For single requests, **Results** shows elapsed time, the response and model-specific metrics. **Request preview** shows inputs and parameters, with only the name, format and size for files. Review and copy results from the last six runs. Switching models or closing the panel clears the history.
 
 ### Use local Ollama
 
