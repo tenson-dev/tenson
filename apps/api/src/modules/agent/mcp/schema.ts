@@ -100,6 +100,42 @@ export const mcpServerItemSchema = z
   })
   .openapi("AgentMcpServer");
 
+// 导出只接受明确列出的配置字段，新增服务字段和远端发现的输入示例不会自动进入清单。
+const exportedServer = mcpServerItemSchema
+  .pick({
+    slug: true,
+    name: true,
+    description: true,
+    transport: true,
+    url: true,
+    authMode: true,
+    authHeaderName: true,
+    authHeaderNames: true,
+    customHeaders: true,
+    timeoutMs: true,
+    requiredPermissions: true,
+    agentIds: true,
+  })
+  .extend({
+    toolPolicy: z.array(
+      mcpToolPolicyEntrySchema
+        .pick({
+          name: true,
+          enabled: true,
+          riskLevel: true,
+          description: true,
+        })
+        .strip(),
+    ),
+  });
+
+export const mcpExportSchema = z
+  .object({
+    exportedAt: z.string(),
+    servers: z.array(exportedServer),
+  })
+  .openapi("AgentMcpExport");
+
 export const createMcpServerBodySchema = z
   .strictObject({
     slug: mcpSlugSchema,

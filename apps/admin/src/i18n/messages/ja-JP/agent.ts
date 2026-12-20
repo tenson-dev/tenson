@@ -780,6 +780,23 @@ export default {
     viewAuditLog: "関連する監査ログを見る",
   },
   mcp: {
+    json: {
+      export: "認証情報を除いて JSON をエクスポート",
+      exportFailed: "MCP サーバー一覧をエクスポートできませんでした。",
+      overwrite:
+        "接続設定とヘッダーが上書きされます。認証ヘッダーがない状態で保存すると、既存の認証情報は削除されます。",
+      title: "JSON からインポート",
+      input: "MCP JSON",
+      fill: "解析して入力",
+      multiple: "最初の「{name}」のみを取り込みました。内容を確認してから保存してください。",
+      invalidJson: "単一のサーバー設定または空でない mcpServers を有効な JSON で入力してください。",
+      invalidUrl: "ユーザー名とパスワードを含まない HTTP または HTTPS の URL を指定してください。",
+      stdio:
+        "このホストではローカルの stdio サーバーを実行できません。リモートの HTTP または SSE の URL を指定してください。",
+      multipleAuth: "認証ヘッダーを 1 つだけ残してからインポートしてください。",
+      invalidHeaders:
+        "ヘッダー名と値を確認し、重複を削除してください。カスタムヘッダーには認証情報を含めないでください。",
+    },
     title: "MCP ツールソース",
     description: "リモート MCP サーバーに接続し、使用するツールと承認方法を設定します。",
     create: "MCP サーバーを追加",

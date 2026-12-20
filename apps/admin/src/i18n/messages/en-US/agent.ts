@@ -781,6 +781,22 @@ export default {
     viewAuditLog: "View Audit Log",
   },
   mcp: {
+    json: {
+      export: "Export redacted JSON",
+      exportFailed: "Could not export the MCP server list.",
+      overwrite:
+        "Importing will overwrite connection and header fields. Saving without a credential header will clear stored credentials.",
+      title: "Import from JSON",
+      input: "MCP JSON",
+      fill: "Parse & Fill",
+      multiple: "Only “{name}” was imported. Review the fields before saving.",
+      invalidJson: "Paste a server object or a non-empty mcpServers object as valid JSON.",
+      invalidUrl: "Enter an HTTP or HTTPS URL without a username or password.",
+      stdio: "Local stdio servers cannot run on this host. Use a remote HTTP or SSE endpoint.",
+      multipleAuth: "Keep only one credential header before importing.",
+      invalidHeaders:
+        "Check header names and values. Remove duplicate headers and keep secrets out of custom headers.",
+    },
     title: "MCP Tool Sources",
     description: "Connect remote MCP servers, choose tools and configure approvals.",
     create: "Add MCP server",

@@ -1,6 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
 import { schema } from "@tenson/db";
-import { PERMISSIONS } from "@tenson/shared";
+import { PERMISSIONS, sanitizeSentryUrl } from "@tenson/shared";
 import { isNull } from "drizzle-orm";
 import { z } from "zod";
 
@@ -17,6 +17,7 @@ import { permissionCatalogItemSchema } from "../../roles/schema";
 import { createRoleService } from "../../roles/service";
 import { agentSlug } from "../definitions/access";
 import {
+  mcpExportSchema,
   mcpStatusSchema,
   createMcpServerBodySchema,
   mcpServerItemSchema,
@@ -36,6 +37,18 @@ const listMcpServers = createRoute({
   responses: {
     200: jsonResponse("Configured MCP tool sources", z.array(mcpServerItemSchema)),
     ...errorResponses(401, 403),
+  },
+});
+
+const exportMcpServers = createRoute({
+  method: "get",
+  path: "/api/agents/mcp-servers/export",
+  tags,
+  summary: "Export MCP tool source configuration without credentials",
+  request: { query: mcpServerSlugParamSchema.partial() },
+  responses: {
+    200: jsonResponse("Redacted MCP manifest", mcpExportSchema),
+    ...errorResponses(400, 401, 403),
   },
 });
 
@@ -132,6 +145,7 @@ const testMcpServer = createRoute({
 
 export const mcpServerRouteContracts = [
   listMcpServers,
+  exportMcpServers,
   mcpOptions,
   changeStatus,
   createMcpServer,
@@ -151,6 +165,24 @@ export function createMcpServerRoute(
   });
 
   const router = createOpenAPIApp();
+  router.openapi(
+    {
+      ...exportMcpServers,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.AGENT_MCP_LIST,
+        blockImpersonation: true,
+        audit: { action: PERMISSIONS.AGENT_MCP_LIST },
+      }),
+    },
+    async (c) => {
+      const servers = await service.list(requireAuthzContext(c), c.req.valid("query").slug);
+      const manifest = mcpExportSchema.parse({ exportedAt: new Date().toISOString(), servers });
+      // URL 查询参数也可能携带凭据，不能只依赖请求头的字段筛选。
+      for (const server of manifest.servers) server.url = sanitizeSentryUrl(server.url);
+      return c.json(manifest, 200);
+    },
+  );
+
   router.openapi(
     {
       ...mcpOptions,

@@ -34,6 +34,7 @@ import { useApiAction } from "../../lib/api-action";
 import { useHasPermission } from "../../lib/authz";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm } from "../admin-form";
+import { McpJsonImportPanel } from "./mcp-json-import-panel";
 import { McpTools } from "./mcp-tools";
 import { PermissionSelector } from "./permission-selector";
 
@@ -299,7 +300,26 @@ export function McpServerSheet({
           <form.AppForm>
             <form.Form className="flex min-h-0 flex-1 flex-col">
               <SheetBody className="space-y-5 px-4 sm:px-6">
-                {/* Ticket 05 的 JSON 导入面板放在此处，解析后回填同一份表单。 */}
+                <McpJsonImportPanel
+                  editing={!!server}
+                  onFill={(config) => {
+                    if (config.name) form.setFieldValue("name", config.name);
+                    form.setFieldValue("url", config.url);
+                    form.setFieldValue("transport", config.transport);
+                    form.setFieldValue("authMode", config.authMode);
+                    form.setFieldValue("secretAction", "replace");
+                    form.setFieldValue("authHeaderName", config.authHeaderName || "Authorization");
+                    form.setFieldValue("authHeaderValue", config.authHeaderValue);
+                    form.setFieldValue(
+                      "headers",
+                      Object.entries(config.customHeaders).map(([name, value]) => ({
+                        id: name,
+                        name,
+                        value,
+                      })),
+                    );
+                  }}
+                />
                 <div className="grid gap-4 sm:grid-cols-2">
                   <form.AppField
                     name="name"

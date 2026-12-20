@@ -259,12 +259,11 @@ export function createMcpServerService(options: McpServerServiceOptions) {
   }
 
   return {
-    async list(actor: AuthzSnapshot): Promise<McpServerItemDto[]> {
-      const scope = scopeWhere(actor);
+    async list(actor: AuthzSnapshot, slug?: string): Promise<McpServerItemDto[]> {
       const rows = await db
         .select()
         .from(table)
-        .where(scope)
+        .where(and(scopeWhere(actor), slug === undefined ? undefined : eq(table.slug, slug)))
         .orderBy(asc(table.createdAt), asc(table.slug));
       return rows.map(toDto);
     },
