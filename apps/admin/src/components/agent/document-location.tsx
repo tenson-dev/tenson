@@ -1,28 +1,38 @@
-import { attachmentLocationSchema, messageAttachmentSchema, PERMISSIONS } from "@tenson/shared";
+import { attachmentLocationSchema, messageAttachmentSchema } from "@tenson/shared";
 import { createContext, useContext } from "react";
 import { useTranslations } from "use-intl";
 
-import { useHasPermission } from "../../lib/authz";
 import { useAdminFormat } from "../../lib/format";
 
-export const DocumentSources = createContext<ReadonlyMap<string, unknown>>(new Map());
+type Sources = { canRead: boolean; filesByMessage: ReadonlyMap<string, unknown> };
+export const DocumentSources = createContext<Sources>({
+  canRead: false,
+  filesByMessage: new Map(),
+});
 
-export function DocumentLocation({ part }: { part: { resultMetadata?: unknown } }) {
-  const t = useTranslations("shell.copilot.documentSource");
-  const { formatNumber } = useAdminFormat();
-  const canRead = useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD);
-  const sources = useContext(DocumentSources);
-  const location = attachmentLocationSchema.safeParse(part.resultMetadata).data;
-  if (!location) return null;
-  const { status, messageId, fileIndex, sheet, positions, unit, next } = location;
-  const files = messageId && sources.get(messageId);
+export function resolveDocumentLocation(metadata: unknown, { canRead, filesByMessage }: Sources) {
+  if (!canRead) return;
+  const location = attachmentLocationSchema.safeParse(metadata).data;
+  if (!location) return;
+  const { messageId, fileIndex } = location;
+  const files = messageId && filesByMessage.get(messageId);
   // Resolve names only from this page's authorized User messages. Tool
   // coordinates outlive a download permission, and may precede this page.
   const file =
     fileIndex && Array.isArray(files)
       ? messageAttachmentSchema.safeParse(files[fileIndex - 1]).data
       : undefined;
-  if (!canRead || (fileIndex && files && !file)) return null;
+  if (fileIndex && files && !file) return;
+  return { location, file };
+}
+
+export function DocumentLocation({ part }: { part: { resultMetadata?: unknown } }) {
+  const t = useTranslations("shell.copilot.documentSource");
+  const { formatNumber } = useAdminFormat();
+  const source = resolveDocumentLocation(part.resultMetadata, useContext(DocumentSources));
+  if (!source) return null;
+  const { location, file } = source;
+  const { status, fileIndex, sheet, positions, unit, next } = location;
   const details = [];
   if (fileIndex) details.push(t("file", { positions: formatNumber(fileIndex) }));
   if (sheet) details.push(t("sheet", { positions: formatNumber(sheet) }));

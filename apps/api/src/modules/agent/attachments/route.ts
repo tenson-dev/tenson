@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { ChatRejected } from "@tenson/agent/server";
 import {
   agentAttachmentIds,
   normalizeUploadMimeType,
@@ -29,7 +30,8 @@ import {
   presignUploadBodySchema,
   presignUploadResponseSchema,
 } from "../../storage/schema";
-import type { AgentModelSource } from "../models/runtime";
+import { assertModelOverrideAllowed, type AgentModelSource } from "../models/runtime";
+import { attachmentModelQuery } from "../models/schema";
 import { agentId, chatPolicy, threadParams } from "../route";
 import {
   attachmentStatusSchema as statusSchema,
@@ -57,10 +59,11 @@ const candidates = createRoute({
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/candidates",
   tags,
   summary: "Find readable originals available for a conversation",
-  request: { params: threadParams, query: chatCandidateQuery },
+  request: { params: threadParams, query: chatCandidateQuery.extend(attachmentModelQuery.shape) },
   responses: { 200: jsonResponse("Available files", chatCandidates), ...errors },
 });
 const selectionRequest = {
+  query: attachmentModelQuery,
   params: threadParams,
   body: requiredJsonBody(z.strictObject({ attachmentIds: agentAttachmentIds })),
 };
@@ -109,7 +112,7 @@ const capabilities = createRoute({
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/capabilities",
   tags,
   summary: "Get attachment limits and formats for a conversation",
-  request: { params: threadParams },
+  request: { params: threadParams, query: attachmentModelQuery },
   responses: {
     200: jsonResponse(
       "Available attachment formats",
@@ -137,6 +140,7 @@ const presign = createRoute({
   summary: "Reserve a private upload for one conversation",
   request: {
     params: threadParams,
+    query: attachmentModelQuery,
     body: requiredJsonBody(
       presignUploadBodySchema.omit({ bizType: true }).strict().openapi("AgentAttachmentUpload"),
     ),
@@ -151,7 +155,7 @@ const confirm = createRoute({
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/confirm",
   tags,
   summary: "Check an uploaded conversation draft and request any required scan",
-  request: { params: attachmentParams },
+  request: { params: attachmentParams, query: attachmentModelQuery },
   responses: { 200: jsonResponse("Confirmed attachment", statusSchema), ...errors },
 });
 const status = createRoute({
@@ -159,7 +163,7 @@ const status = createRoute({
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/upload-status",
   tags,
   summary: "Get the current status of a conversation draft",
-  request: { params: attachmentParams },
+  request: { params: attachmentParams, query: attachmentModelQuery },
   responses: { 200: jsonResponse("Attachment availability", statusSchema), ...errors },
 });
 
@@ -223,6 +227,20 @@ export function createAgentAttachmentRoute(
 ) {
   const router = createOpenAPIApp();
   const storage = runtime.fileStorage;
+  async function inputsFor({ modelId, reasoningEffort }: z.output<typeof attachmentModelQuery>) {
+    const override =
+      modelId !== undefined || reasoningEffort !== undefined
+        ? { modelId, reasoningEffort }
+        : undefined;
+    try {
+      await assertModelOverrideAllowed(runtime.settings, override);
+      return await loadInputs(override);
+    } catch (error) {
+      if (!(error instanceof ChatRejected)) throw error;
+      if (error.status === 403) throw DomainError.forbidden("errors.forbidden");
+      throw DomainError.badRequest("errors.agentModelSceneInvalid");
+    }
+  }
   const readPolicy = { ...chatPolicy, permission: AGENT_ATTACHMENT_READ_PERMISSIONS };
   const uploadPolicy = { ...chatPolicy, permission: AGENT_ATTACHMENT_UPLOAD_PERMISSIONS };
   async function access(c: Context<AppBindings>, threadId: string) {
@@ -247,7 +265,7 @@ export function createAgentAttachmentRoute(
     },
     async (c) => {
       await access(c, c.req.valid("param").threadId);
-      const inputs = await loadInputs();
+      const inputs = await inputsFor(c.req.valid("query"));
       const { maxSizeBytes } = uploadLimits(
         FILE_BIZ_TYPES.AGENT_ATTACHMENT,
         storage.maxUploadSizeBytes,
@@ -292,10 +310,11 @@ export function createAgentAttachmentRoute(
         bizType: FILE_BIZ_TYPES.AGENT_ATTACHMENT,
         draft,
       } as const;
+      const inputs = await inputsFor(c.req.valid("query"));
       const kind = attachmentKind(normalizeUploadMimeType(input.mimeType));
-      if (kind === "audio" && !(await loadInputs()).transcription)
+      if (kind === "audio" && !inputs.transcription)
         throw DomainError.badRequest("errors.attachmentTranscriptionMissing");
-      if (kind === "image" && !(await loadInputs()).image)
+      if (kind === "image" && !inputs.image)
         throw DomainError.badRequest("errors.attachmentModelUnsupported");
       return c.json(await storage.createPresignedUpload(input, actor), 201);
     },
@@ -311,11 +330,12 @@ export function createAgentAttachmentRoute(
     async (c) => {
       const { fileId, threadId } = c.req.valid("param");
       const { actor, draft } = await access(c, threadId);
+      const inputs = await inputsFor(c.req.valid("query"));
       return c.json(
         await attachmentUploadStatus(
           runtime,
           await storage.confirmUpload(fileId, actor, draft),
-          await loadInputs(),
+          inputs,
         ),
         200,
       );
@@ -333,7 +353,7 @@ export function createAgentAttachmentRoute(
         await attachmentUploadStatus(
           runtime,
           await storage.getUploadStatus(fileId, actor, draft),
-          await loadInputs(),
+          await inputsFor(c.req.valid("query")),
         ),
         200,
       );
@@ -354,7 +374,7 @@ export function createAgentAttachmentRoute(
         actor,
         draft,
         c.req.valid("json").attachmentIds,
-        await loadInputs(),
+        await inputsFor(c.req.valid("query")),
         identity,
       );
       return c.json(
@@ -371,7 +391,7 @@ export function createAgentAttachmentRoute(
         actor,
         draft,
         c.req.valid("json").attachmentIds,
-        await loadInputs(),
+        await inputsFor(c.req.valid("query")),
       ),
       200,
     );
@@ -385,7 +405,7 @@ export function createAgentAttachmentRoute(
         draft,
         c.req.valid("query"),
         getRequestPreferences(c).locale,
-        await loadInputs(),
+        await inputsFor(c.req.valid("query")),
       ),
       200,
     );

@@ -85,7 +85,10 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     ...deps.agent,
     ...(adapters
       ? {
-          loadAttachmentInputs: async () => adapters.attachmentInputs ?? {},
+          loadAttachmentInputs: async (override?: AgentModelOverride) => {
+            if (override) throw new ChatRejected(400, { reasonCode: "MODEL_OVERRIDE_INVALID" });
+            return adapters.attachmentInputs ?? {};
+          },
           loadRunModels: async (
             _agentId: string,
             _meter?: AgentMeter,

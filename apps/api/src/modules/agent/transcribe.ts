@@ -16,7 +16,11 @@ import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
 import { createAgentMeter } from "./meter";
 import { assertModelConnection } from "./models/connection";
-import { transcribeAudio, transcriptionProtocol } from "./models/transcription";
+import {
+  transcriptionTokenUsage,
+  transcribeAudio,
+  transcriptionProtocol,
+} from "./models/transcription";
 
 const {
   agentModelAssignments: assignments,
@@ -147,24 +151,9 @@ export async function handleVoiceDictation(
     throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.voiceDictationFailed");
   }
 
-  const reported = result.usage;
-  if (reported && meter) {
-    const input = reported.input_tokens ?? reported.prompt_tokens;
-    const output = reported.output_tokens ?? reported.completion_tokens;
-    const tokens =
-      reported.total_tokens ??
-      (input !== undefined && output !== undefined ? input + output : undefined);
-    if (tokens !== undefined || reported.cost !== undefined) {
-      await meter.record({
-        ...usage,
-        metricCode: "ai.tokens",
-        quantity: BigInt(tokens ?? 0),
-        costMicroUsd: BigInt(Math.ceil((reported.cost ?? 0) * 1_000_000)),
-        idempotencyKey: `dictation-${requestId}-tokens`,
-      });
-    }
-  }
-
+  const tokens = transcriptionTokenUsage(result.usage);
+  if (tokens)
+    await meter?.record({ ...usage, ...tokens, idempotencyKey: `dictation-${requestId}-tokens` });
   const cleaned = target.apiKey ? result.text.replaceAll(target.apiKey, "[redacted]") : result.text;
   return { text: redactChatText(cleaned.trim()) };
 }

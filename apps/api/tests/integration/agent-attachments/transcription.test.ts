@@ -61,9 +61,9 @@ attachmentTest(
     const user = await h.signIn("admin", "Admin123!");
     const thread = randomUUID();
     const path = agentAttachmentPath(thread);
-    const capabilities = async () =>
+    const capabilities = async (query = "") =>
       (
-        (await (await user.request(path + "/capabilities")).json()) as {
+        (await (await user.request(path + "/capabilities" + query)).json()) as {
           formats: { mimeType: string; processingMode: string }[];
         }
       ).formats.filter((item) => item.processingMode === "audio");
@@ -94,11 +94,11 @@ attachmentTest(
     });
     expect(create.status).toBe(201);
     const { id, connectionId } = (await create.json()) as typeof schema.agentModels.$inferSelect;
-    const register = async (type: string) => {
+    const register = async (type: string, name = type) => {
       const response = await user.json(models, "POST", {
         connectionId,
         type,
-        name: type,
+        name,
         enabled: true,
         displayName: "",
       });
@@ -117,7 +117,10 @@ attachmentTest(
       attachmentTranscriptionModelId: id,
     });
     expect(saved.status).toBe(200);
-    expect((await capabilities()).map((item) => item.mimeType).sort()).toEqual([
+    const audio = await capabilities();
+    const otherChat = await register("llm", "other-chat");
+    expect(await capabilities(`?modelId=${otherChat}`)).toEqual(audio);
+    expect(audio.map((item) => item.mimeType).sort()).toEqual([
       "audio/mpeg",
       "audio/wav",
       "video/mp4",

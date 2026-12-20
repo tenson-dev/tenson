@@ -39,6 +39,7 @@ import { type FileAccess, localPreview, storedPreview, useFilePreview } from "..
 import { QueryErrorAlert } from "../query-error-alert";
 import {
   type AgentDraft,
+  type AttachmentModelQuery,
   type ComposerSendOptions,
   type SendAttachments,
   draftFile,
@@ -193,6 +194,7 @@ type ComposerProps = Omit<ComponentProps<typeof AgentComposer>, "onSend"> & {
   threadId: string;
   onSend: (text: string, options?: ComposerSendOptions) => void | Promise<SendTextOutcome>;
   onSendAttachments: SendAttachments;
+  modelOverride?: AttachmentModelQuery;
   onDictationBusyChange?: (busy: boolean) => void;
 };
 
@@ -201,6 +203,7 @@ export function AgentAttachmentComposer({
   threadId,
   onSend,
   onSendAttachments,
+  modelOverride,
   onDictationBusyChange,
   ...composer
 }: ComposerProps) {
@@ -214,11 +217,15 @@ export function AgentAttachmentComposer({
   const capabilities = $api.useQuery(
     "get",
     "/api/agents/{agentId}/threads/{threadId}/attachments/capabilities",
-    { params: { path: target } },
+    { params: { path: target, query: modelOverride } },
     { ...useAttachmentQueryOptions(), enabled: allowed, refetchOnWindowFocus: false },
   );
   const limits = allowed && !capabilities.isError ? capabilities.data : undefined;
-  const queue = useAgentAttachmentQueue(target, onSendAttachments, limits);
+  const queue = useAgentAttachmentQueue(
+    { path: target, query: modelOverride },
+    onSendAttachments,
+    limits,
+  );
   const { drafts, rejection, submitting } = queue;
   const access: Pick<FileAccess, "requestPreview"> = {
     requestPreview: (fileId, signal) =>
@@ -498,7 +505,7 @@ export function AgentAttachmentComposer({
                       $api.queryOptions(
                         "get",
                         "/api/agents/{agentId}/threads/{threadId}/attachments/candidates",
-                        { params: { path: target, query } },
+                        { params: { path: target, query: { ...query, ...modelOverride } } },
                       )
                     }
                     sources={AGENT_CANDIDATE_SOURCES.map((value) => ({

@@ -1,5 +1,4 @@
 import {
-  ChatRejected,
   createAgentRuntime,
   defineAgentTool,
   threadOwner,
@@ -8,7 +7,6 @@ import {
 } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
 import { chatRejectionSchema, ERROR_CODES, PERMISSIONS, userListNavigation } from "@tenson/shared";
-import { allowSessionModelOverrideSetting } from "@tenson/shared/settings";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -24,13 +22,12 @@ import {
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
-import { resolveStrictSetting } from "../settings/reader";
 import { createAttachmentOperations } from "./attachments/runtime";
 import { departmentAudit } from "./department-audit";
 import { jobNoticeTools } from "./job-notice-tools";
 import { createMcpServerService } from "./mcp/service";
 import { createAgentMeter } from "./meter";
-import type { AgentModelSource } from "./models/runtime";
+import { assertModelOverrideAllowed, type AgentModelSource } from "./models/runtime";
 import { agentId, agentMemory, chatPolicy, reportAgentStoreError } from "./route";
 import { systemReadonlyTools } from "./system-tools";
 import { userStatusTools } from "./user-status";
@@ -83,15 +80,7 @@ export function mountAgentChat(
     agentId,
     loadTools: (auth, signal) => mcpService.loadRuntimeToolsForActor(agentId, auth, signal),
     async loadRun(modelOverride) {
-      if (modelOverride) {
-        const allowed = await resolveStrictSetting(
-          runtime.settings,
-          allowSessionModelOverrideSetting,
-        );
-        if (!allowed) {
-          throw new ChatRejected(403, { reasonCode: "MODEL_OVERRIDE_DISABLED" });
-        }
-      }
+      await assertModelOverrideAllowed(runtime.settings, modelOverride);
       const { adapter, memoryModels, attachmentInputs, evaluationSampleRate, resolvedModel } =
         await config.loadRunModels(agentId, meter, modelOverride);
       const audit = departmentAudit(runtime, adapter);

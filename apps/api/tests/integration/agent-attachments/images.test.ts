@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { fakeText } from "@tenson/agent/testing";
 import { schema } from "@tenson/db";
 import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, PERMISSIONS } from "@tenson/shared";
-import { storageMaxBytesSetting } from "@tenson/shared/settings";
+import { allowSessionModelOverrideSetting, storageMaxBytesSetting } from "@tenson/shared/settings";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { expect, vi } from "vitest";
@@ -222,9 +222,9 @@ it("requires an exact visual model and uses signed images when storage has a pub
     mimeType: "image/png",
     bizType: "standalone",
   });
-  const capabilities = async () =>
+  const capabilities = async (query = "") =>
     (
-      (await (await user.request(base + "/capabilities")).json()) as {
+      (await (await user.request(base + "/capabilities" + query)).json()) as {
         formats: { mimeType: string }[];
       }
     ).formats.filter((f) => f.mimeType.startsWith("image/"));
@@ -256,6 +256,70 @@ it("requires an exact visual model and uses signed images when storage has a pub
     await (await user.json(base + "/candidates/check", "POST", { attachmentIds: [fileId] })).json(),
   ).toMatchObject([{ reasonCode: "MODEL_UNSUPPORTED", canSend: false }]);
   expect(await harness.db.$count(schema.agentAttachmentProbes)).toBe(0);
+
+  const visualId = randomUUID();
+  const disabledId = randomUUID();
+  const textId = randomUUID();
+  await harness.db.insert(schema.agentModels).values([
+    {
+      id: visualId,
+      connectionId,
+      name: "gpt-4o",
+      displayName: "Override",
+      type: "llm",
+      supportsVision: true,
+      enabled: true,
+    },
+    {
+      id: disabledId,
+      connectionId,
+      name: "gpt-4o-mini",
+      displayName: "Disabled",
+      type: "llm",
+      supportsVision: true,
+      enabled: false,
+    },
+    {
+      id: textId,
+      connectionId,
+      name: "gpt-4.1-mini",
+      displayName: "Text",
+      type: "llm",
+      supportsVision: false,
+      enabled: true,
+    },
+  ]);
+  const query = `?modelId=${visualId}`;
+  const presign = () =>
+    user.json(base + "/presign-upload" + query, "POST", {
+      fileName: "test.png",
+      mimeType: "image/png",
+      sizeBytes: png.length,
+    });
+  const checkOverride = () =>
+    user.json(base + "/candidates/check" + query, "POST", { attachmentIds: [fileId] });
+  const setPolicy = async (enabled: boolean) => {
+    expect(
+      (
+        await user.json("/api/settings/agent", "PATCH", {
+          [allowSessionModelOverrideSetting.key]: enabled,
+        })
+      ).status,
+    ).toBe(200);
+  };
+  await setPolicy(false);
+  expect((await user.request(base + "/capabilities" + query)).status).toBe(403);
+  expect((await presign()).status).toBe(403);
+  expect((await checkOverride()).status).toBe(403);
+  await setPolicy(true);
+  for (const invalid of [disabledId, randomUUID(), "invalid", visualId + "&reasoningEffort=high"]) {
+    expect((await user.request(base + "/capabilities?modelId=" + invalid)).status).toBe(400);
+  }
+  expect(await harness.db.$count(schema.agentAttachmentProbes)).toBe(0);
+  expect(await capabilities(query)).toHaveLength(4);
+  expect((await presign()).status).toBe(201);
+  expect((await checkOverride()).status).toBe(202);
+  expect(await capabilities()).toEqual([]);
   await harness.db
     .update(schema.agentModels)
     .set({ name: "gpt-4.1", supportsVision: true })
@@ -276,18 +340,26 @@ it("requires an exact visual model and uses signed images when storage has a pub
     parseWorkerEnv({ DATABASE_URL: harness.databaseUrl, REDIS_URL: harness.redisUri }),
     { enableExports: false, enableImports: false },
   );
-  const status = async () =>
+  const status = async (selection = "") =>
     (
-      (await (await user.json(base + "/status", "POST", { attachmentIds: [fileId] })).json()) as {
+      (await (
+        await user.json(base + "/status" + selection, "POST", { attachmentIds: [fileId] })
+      ).json()) as {
         probeStatus: string;
         canSend: boolean;
       }[]
     )[0]!;
   await waitForCondition(async () => (await status()).canSend, 10_000);
+  expect(await capabilities(`?modelId=${textId}`)).toEqual([]);
+  expect(await status(`?modelId=${textId}`)).toMatchObject({
+    canSend: false,
+    reasonCode: "MODEL_UNSUPPORTED",
+  });
   await harness.db
     .update(schema.agentModels)
     .set({ supportsVision: false })
     .where(eq(schema.agentModels.id, id));
+  expect(await status(query)).toMatchObject({ canSend: true });
   expect(await status()).toMatchObject({
     probeStatus: "passed",
     canSend: false,

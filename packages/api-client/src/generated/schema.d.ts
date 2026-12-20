@@ -10932,7 +10932,10 @@ export interface paths {
         /** Get attachment limits and formats for a conversation */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    modelId?: string;
+                    reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                };
                 header?: never;
                 path: {
                     agentId: "copilot";
@@ -11040,6 +11043,8 @@ export interface paths {
                     keyword?: string;
                     fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip" | ".doc" | ".ppt" | ".pptx" | ".mp3" | ".wav" | ".mp4" | ".log" | ".md" | ".json" | ".jsonl" | ".js" | ".jsx" | ".mjs" | ".cjs" | ".ts" | ".tsx" | ".py" | ".go" | ".rs" | ".java" | ".kt" | ".swift" | ".cpp" | ".c" | ".h" | ".cs" | ".rb" | ".php" | ".sh" | ".sql" | ".css" | ".scss" | ".vue" | ".yaml" | ".yml" | ".toml";
                     source?: "general_attachment" | "standalone" | "agent_attachment";
+                    modelId?: string;
+                    reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                 };
                 header?: never;
                 path: {
@@ -11247,7 +11252,10 @@ export interface paths {
         /** Check selected originals without creating references */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    modelId?: string;
+                    reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                };
                 header?: never;
                 path: {
                     agentId: "copilot";
@@ -11372,7 +11380,10 @@ export interface paths {
         /** Read selected files and draft status without starting inspections */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    modelId?: string;
+                    reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                };
                 header?: never;
                 path: {
                     agentId: "copilot";
@@ -11484,7 +11495,10 @@ export interface paths {
         /** Reserve a private upload for one conversation */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    modelId?: string;
+                    reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                };
                 header?: never;
                 path: {
                     agentId: "copilot";
@@ -11590,7 +11604,10 @@ export interface paths {
         /** Check an uploaded conversation draft and request any required scan */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    modelId?: string;
+                    reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                };
                 header?: never;
                 path: {
                     agentId: "copilot";
@@ -11691,7 +11708,10 @@ export interface paths {
         /** Get the current status of a conversation draft */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    modelId?: string;
+                    reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                };
                 header?: never;
                 path: {
                     agentId: "copilot";

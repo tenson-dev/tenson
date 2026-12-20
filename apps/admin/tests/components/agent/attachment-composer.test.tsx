@@ -67,8 +67,9 @@ function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD
       response(200).json({ ...ready, fileId: Number(params.fileId) }),
     ),
   );
-  const view = render(
-    <QueryClientProvider client={new QueryClient()}>
+  const client = new QueryClient();
+  const composer = (modelId?: string) => (
+    <QueryClientProvider client={client}>
       <AuthzProvider
         initialAuthz={{
           userId: "alice",
@@ -85,6 +86,7 @@ function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD
           <AgentAttachmentComposer
             agentId="copilot"
             threadId="existing"
+            modelOverride={modelId ? { modelId, reasoningEffort: "high" } : undefined}
             onSend={plain}
             onSendAttachments={send}
             loading={false}
@@ -94,8 +96,9 @@ function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD
           />
         </IntlProvider>
       </AuthzProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(composer());
   const box = screen.getByRole<HTMLTextAreaElement>("textbox");
   fireEvent.change(box, { target: { value: "核对报价" } });
   async function select(...names: string[]) {
@@ -132,6 +135,7 @@ function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD
     send,
     plain,
     button: screen.getByRole<HTMLButtonElement>("button", { name: "发送" }),
+    selectModel: (modelId?: string) => view.rerender(composer(modelId)),
     unmount: view.unmount,
   };
 }
@@ -485,6 +489,47 @@ function pdf(fileId: number, processingMode: "pdfText" | "pdfFile" | "pdfInline"
     processingMode,
   };
 }
+
+it("rechecks a PDF in place when switching models and sends only after the new mode is visible", async () => {
+  const { select, selectModel, finish, button, box, requests } = setup();
+  const modelId = crypto.randomUUID();
+  server.use(
+    api.post(`${base}/{fileId}/confirm`, ({ response }) => response(200).json(pdf(1, "pdfImages"))),
+    api.post(`${base}/status`, ({ request, response }) =>
+      response(200).json([
+        pdf(
+          1,
+          new URL(request.url).searchParams.get("modelId") === modelId ? "pdfImages" : "pdfText",
+        ),
+      ]),
+    ),
+  );
+  selectModel(modelId);
+  await select("报价.pdf");
+  await finish(0);
+  await screen.findByText(/第 2–4、6 页将按图片读取/);
+  selectModel();
+  expect(button.disabled).toBe(true);
+  await screen.findByText(/按页读取 PDF 文字/);
+  selectModel(modelId);
+  expect(button.disabled).toBe(true);
+  await screen.findByText(/第 2–4、6 页将按图片读取/);
+  expect(button.disabled).toBe(false);
+  expect(requests).toHaveLength(1);
+  expect(box.value).toBe("核对报价");
+  for (const path of ["capabilities", "presign-upload", "confirm", "status"]) {
+    expect(
+      calls.some(({ url }) => {
+        const { pathname, searchParams } = new URL(url);
+        return (
+          pathname.endsWith("/" + path) &&
+          searchParams.get("modelId") === modelId &&
+          searchParams.get("reasoningEffort") === "high"
+        );
+      }),
+    ).toBe(true);
+  }
+});
 
 it("shows the PDF path, missing page numbers and original disclosure before sending a stable attachment kind", async () => {
   const { select, finish, send, button } = setup();

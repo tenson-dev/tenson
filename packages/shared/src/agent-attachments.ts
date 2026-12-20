@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { AgentSkillRef } from "./agent-skills";
 import { AGENT_ATTACHMENT_MAX_FILES } from "./files";
 import { validationMessage } from "./validation";
 
@@ -11,6 +12,20 @@ export const agentAttachmentIds = z
     (ids) => new Set(ids).size === ids.length,
     validationMessage("validation.attachmentDuplicate"),
   );
+
+// Page context can change while a receipt is in flight. Only explicit choices
+// are part of the submission. A null effort clears the model default, unlike omission.
+export function attachmentSubmissionKey(
+  content: string,
+  attachmentIds: readonly number[],
+  {
+    skillName,
+    modelId,
+    reasoningEffort,
+  }: { skillName?: AgentSkillRef; modelId?: string; reasoningEffort?: string | null },
+) {
+  return JSON.stringify([content, attachmentIds, { skillName, modelId, reasoningEffort }]);
+}
 
 const imageFacts = z.object({
   kind: z.literal("image"),

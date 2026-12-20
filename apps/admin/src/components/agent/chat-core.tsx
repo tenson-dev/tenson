@@ -15,7 +15,8 @@ import {
   transcriptionProgress,
   type AgentPageContext,
   type AgentSkillRef,
-  attachmentLocationSchema,
+  attachmentSubmissionKey,
+  PERMISSIONS,
   exportCardSchema,
   userListNavigation,
 } from "@tenson/shared";
@@ -33,6 +34,7 @@ import { Textarea } from "@tenson/ui/components/textarea";
 import { cn } from "@tenson/ui/lib/utils";
 import {
   createContext,
+  type ContextType,
   type ReactNode,
   Suspense,
   useContext,
@@ -46,11 +48,11 @@ import { useTranslations } from "use-intl";
 
 import { copilotClient } from "../../lib/agent-client";
 import { $api } from "../../lib/api";
-import { useAuthz } from "../../lib/authz";
+import { useAuthz, useHasPermission } from "../../lib/authz";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
 import { AgentAttachmentComposer } from "./attachment-composer";
 import { selectAgentSuggestionKeys } from "./chat-suggestions";
-import { DocumentLocation, DocumentSources } from "./document-location";
+import { DocumentLocation, DocumentSources, resolveDocumentLocation } from "./document-location";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
 import {
@@ -172,7 +174,10 @@ function InlineMessageEditor({
 
 const preview = userListNavigation.inputSchema.partial();
 
-function isVisibleAssistantMessage(message: UIMessage): boolean {
+function isVisibleAssistantMessage(
+  message: UIMessage,
+  sources: ContextType<typeof DocumentSources>,
+): boolean {
   if (message.role !== "assistant") return false;
   const toolResults = new Map(
     message.parts
@@ -188,7 +193,7 @@ function isVisibleAssistantMessage(message: UIMessage): boolean {
     }
     if (part.type === "tool-call") {
       if (part.name === "listAttachments" || part.name === "readAttachment") {
-        return attachmentLocationSchema.safeParse(part.resultMetadata).success;
+        return !!resolveDocumentLocation(part.resultMetadata, sources);
       }
       if (part.name === "exportBannedUsers") {
         return exportCardSchema.safeParse(part.resultMetadata).success;
@@ -298,9 +303,10 @@ function bindChat(router: RegisteredRouter) {
         const layout = useContext(ConversationLayoutContext);
         const { threadId, pendingId } = useContext(ConversationThreadContext);
         const retry = useContext(ConversationRetryContext);
+        const sources = useContext(DocumentSources);
         if (message.role === "activity") return <Parts />;
         const user = message.role === "user";
-        if (!user && !isVisibleAssistantMessage(message)) return null;
+        if (!user && !isVisibleAssistantMessage(message, sources)) return null;
         const replyText =
           message.role === "assistant"
             ? message.parts
@@ -602,11 +608,21 @@ function AgentConversationSession({
     if (isApprovalBoundaryMessage(message)) lastApprovalBoundaryIndex = index;
     if (message.role === "user") lastUserIndex = index;
   }
+  const sources = {
+    canRead: useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD),
+    filesByMessage: new Map(
+      chat.messages.flatMap((message) =>
+        message.role === "user" && message.metadata?.attachments
+          ? [[message.id, message.metadata.attachments] as const]
+          : [],
+      ),
+    ),
+  };
   let latestAssistantMessageId: string | null = null;
   if (lastUserIndex >= 0) {
     for (let index = chat.messages.length - 1; index > lastUserIndex; index -= 1) {
       const message = chat.messages[index]!;
-      if (isVisibleAssistantMessage(message)) {
+      if (isVisibleAssistantMessage(message, sources)) {
         latestAssistantMessageId = message.id;
         break;
       }
@@ -705,17 +721,7 @@ function AgentConversationSession({
             <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
               <ConversationThreadContext value={{ threadId, pendingId: pending?.id }}>
                 <ConversationRetryContext value={retryContext}>
-                  <DocumentSources
-                    value={
-                      new Map(
-                        chat.messages.flatMap((message) =>
-                          message.role === "user" && message.metadata?.attachments
-                            ? [[message.id, message.metadata.attachments] as const]
-                            : [],
-                        ),
-                      )
-                    }
-                  >
+                  <DocumentSources value={sources}>
                     <chat.AppChat />
                   </DocumentSources>
                 </ConversationRetryContext>
@@ -735,6 +741,7 @@ function AgentConversationSession({
       <AgentAttachmentComposer
         key={JSON.stringify([userId, threadId])}
         agentId={COPILOT_AGENT_ID}
+        modelOverride={overrideProps}
         threadId={threadId}
         contentClassName={isWorkspace ? "mx-auto w-full max-w-3xl" : undefined}
         labels={{
@@ -752,7 +759,10 @@ function AgentConversationSession({
         onSendAttachments={async (content, files, options) => {
           setRetryError(null);
           const attachmentIds = files.map(({ fileId }) => fileId);
-          const key = JSON.stringify([content, attachmentIds, options?.skillName ?? null]);
+          const key = attachmentSubmissionKey(content, attachmentIds, {
+            ...overrideProps,
+            skillName: options?.skillName,
+          });
           const id = pending?.key === key ? pending.id : crypto.randomUUID();
           setPending({ key, id });
           const receipt = await submitAttachments(threadId, id, () =>

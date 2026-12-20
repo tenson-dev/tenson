@@ -66,3 +66,29 @@ export async function transcribeAudio(
     })
     .parse(response);
 }
+
+// Round the decimal amount before scaling. Multiplying 0.000123 by 1e6 in
+// binary would otherwise bill 124 microdollars for exactly 123.
+const microUsd = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  minimumFractionDigits: 6,
+  maximumFractionDigits: 6,
+  roundingMode: "ceil",
+});
+
+export function transcriptionTokenUsage(
+  reported: Awaited<ReturnType<typeof transcribeAudio>>["usage"],
+) {
+  if (!reported) return;
+  const input = reported.input_tokens ?? reported.prompt_tokens;
+  const output = reported.output_tokens ?? reported.completion_tokens;
+  const tokens =
+    reported.total_tokens ??
+    (input !== undefined && output !== undefined ? input + output : undefined);
+  if (tokens === undefined && reported.cost === undefined) return;
+  return {
+    metricCode: "ai.tokens" as const,
+    quantity: BigInt(tokens ?? 0),
+    costMicroUsd: BigInt(microUsd.format(reported.cost ?? 0).replace(".", "")),
+  };
+}

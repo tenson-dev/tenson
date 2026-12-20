@@ -126,13 +126,31 @@ it("projects a ready TXT only to the model and replays the original submission o
   expect(await db.$count(schema.sysAttachments)).toBe(1);
   expect(await db.$count(schema.agentAttachmentDrafts)).toBe(0);
   expect(await db.select().from(schema.sysFiles)).toMatchObject([{ id: fileId, expiresAt: null }]);
-  const replay = await user.json(path, "POST", { ...body, runId: randomUUID() });
+  const retry = (changes: Record<string, unknown>) =>
+    user.json(path, "POST", {
+      ...body,
+      runId: randomUUID(),
+      forwardedProps: { ...body.forwardedProps, ...changes },
+    });
+  const replay = await retry({
+    pageContext: { pageKey: "users", title: "Users", filters: { page: 2 } },
+  });
   expect(replay.status).toBe(409);
   expect(await replay.json()).toMatchObject({
     reasonCode: "MESSAGE_ALREADY_COMMITTED",
     messageId,
     runId: body.runId,
   });
+  for (const change of [
+    { skillName: "another-skill" },
+    { modelId: randomUUID() },
+    { reasoningEffort: "high" },
+    { reasoningEffort: null },
+  ]) {
+    const changed = await retry(change);
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toMatchObject({ reasonCode: "MESSAGE_ID_CONFLICT" });
+  }
   const conflict = await user.json(path, "POST", {
     ...body,
     runId: randomUUID(),

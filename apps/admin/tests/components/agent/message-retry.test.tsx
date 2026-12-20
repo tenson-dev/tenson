@@ -26,9 +26,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useRouter: () => ({ navigate: vi.fn() }),
 }));
 
+const hasPermission = vi.hoisted(() => vi.fn(() => true));
 vi.mock("@/lib/authz", () => ({
   useAuthz: () => ({ userId: "u-1", isSuperAdmin: true, permissions: [] }),
-  useHasPermission: () => true,
+  useHasPermission: hasPermission,
 }));
 
 const labels = en.shell.copilot;
@@ -37,6 +38,7 @@ const chatPath = location.origin + "/api/agents/copilot/chat";
 let unbind: () => void;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  hasPermission.mockReturnValue(true);
   unbind = bindTestRegionalPreferences();
   server.use(agentAttachmentCapabilities(), agentCapabilities());
 });
@@ -66,6 +68,76 @@ function streamText(runId: string, threadId: string, text: string) {
 }
 
 describe("Message edit & resend and regenerate latest reply", () => {
+  it.each([
+    { canRead: false, available: true, visible: false },
+    { canRead: true, available: false, visible: false },
+    { canRead: true, available: true, visible: true },
+  ])(
+    "targets the last rendered answer when document access is $canRead and availability is $available",
+    async ({ canRead, available, visible }) => {
+      hasPermission.mockReturnValue(canRead);
+      const file = {
+        fileId: 7,
+        filename: "brief.pdf",
+        sizeBytes: 10,
+        kind: "pdf",
+        mimeType: "application/pdf",
+      };
+      server.use(
+        api.untyped.get(chatPath, () =>
+          Response.json({
+            messages: [
+              {
+                role: "user",
+                id: "u1",
+                parts: [{ type: "text", content: "Question" }],
+                metadata: { attachments: [available ? file : { unavailable: true }] },
+              },
+              {
+                role: "assistant",
+                id: "a1",
+                parts: [{ type: "text", content: "Earlier visible answer" }],
+              },
+              {
+                role: "assistant",
+                id: "a2",
+                parts: [
+                  {
+                    type: "tool-call",
+                    name: "readAttachment",
+                    arguments: "{}",
+                    id: "t1",
+                    state: "complete",
+                    resultMetadata: {
+                      messageId: "u1",
+                      fileIndex: 1,
+                      status: "read",
+                      positions: [1],
+                      unit: "page",
+                      complete: true,
+                    },
+                  },
+                  { type: "tool-result", toolCallId: "t1", state: "complete", content: "{}" },
+                ],
+              },
+            ],
+            activeRun: null,
+            interrupts: null,
+          }),
+        ),
+      );
+      renderConversation();
+      const first = await screen.findByText("Earlier visible answer");
+      const button = screen.getByRole("button", { name: labels.regenerate });
+      const location = screen.queryByLabelText(labels.documentSource.label);
+      expect(Boolean(location)).toBe(visible);
+      expect(button.closest('[data-slot="message-content"]')?.contains(location ?? first)).toBe(
+        true,
+      );
+      expect(screen.getAllByText(labels.title)).toHaveLength(visible ? 2 : 1);
+    },
+  );
+
   it("regenerates only the latest assistant reply with explicit action payload", async () => {
     const sent: Array<Record<string, unknown>> = [];
     server.use(

@@ -12,11 +12,15 @@ Use `/agent/chat` to manage multiple conversations. On another page, open Copilo
 - **Built-in read and HITL write tools**: Query Departments, Roles and permission diffs, Audit Logs, Login Logs, System Settings, Scheduled Jobs, and Notices strictly within your Permissions and Data Scope. Write proposals (manual Scheduled Job runs and Notice draft create/update) always pause for human approval with target metadata and diff preview, and never auto-publish Notices.
 - **Slash skill picker and permission-aware suggestions**: Empty conversations show starter prompts tailored to your active Permissions. Type `/` in the composer to search and attach an authorized **Agent Skill**.
 - **Per-turn model switching and voice dictation**: When enabled in System Settings, choose an enabled chat model and supported reasoning effort right above the composer. When an attachment transcription model is configured, click the microphone button to dictate short voice clips directly into the draft (metered under AI quotas, never stored as long-term files).
-- **Edit-and-resend and regenerate**: Edit earlier User messages to resend or regenerate the latest assistant reply. History at or before pending or approved write actions is protected by the approval boundary.
+- **Edit-and-resend and regenerate**: Edit earlier User messages to resend or regenerate the last visible assistant reply in the current turn. History at or before pending or approved write actions is protected by the approval boundary.
 
 ## Ask about files
 
 Select **+** at the bottom left of the composer, then choose **Upload local files** or **Choose from available files**.
+
+Switching chat models rechecks the selected files and updates how PDFs will be read. Recordings still use the transcription model configured for the system.
+
+If you receive no confirmation, retry with the same question, files in the same order, skill, model and reasoning effort. Changing any of these sends a new message. Navigating to another page or changing filters does not affect the retry.
 
 To check a price change, select a colleague’s quotation spreadsheet and paste a screenshot of the order. Once all files pass their checks, ask “Which items went up by more than 10% compared with the screenshot? Include the sheet name and row number.” Attachments appear in the order you add them. Scroll horizontally to see more. Before sending, click a thumbnail to preview the file or remove individual attachments. Each message can include up to five distinct files. The per-file limit is 20 MiB or the deployment limit, whichever is lower.
 

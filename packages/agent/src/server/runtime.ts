@@ -9,6 +9,7 @@ import {
   type AnyTextAdapter,
 } from "@tanstack/ai";
 import { reconstructChat } from "@tanstack/ai-persistence";
+import { attachmentSubmissionKey } from "@tenson/shared";
 import { z } from "zod";
 
 import { approvalMiddleware, type AgentAuditEvent } from "./approval";
@@ -186,7 +187,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     )
       return error(400);
     const messages: ModelMessage[] = [];
-    let editedContent: string | undefined;
+    let firstMessageText: string | undefined;
     if (!resume && action !== "regenerate") {
       if (
         message?.role !== "user" ||
@@ -195,9 +196,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         !message.content.trim()
       )
         return error(400);
-      if (action === "edit") {
-        editedContent = message.content;
-      } else {
+      firstMessageText = message.content;
+      if (action !== "edit") {
         messages.push({ role: "user", content: message.content, id: message.id ?? randomUUID() });
       }
     }
@@ -211,7 +211,12 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       attachmentIds,
     };
     const fingerprint = submission
-      ? attachments!.fingerprint(JSON.stringify([messages[0]!.content, attachmentIds]))
+      ? attachments!.fingerprint(
+          attachmentSubmissionKey(firstMessageText!, attachmentIds, {
+            skillName,
+            ...modelOverride,
+          }),
+        )
       : undefined;
     async function check() {
       if (resume || action) {
@@ -236,7 +241,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               throw new ResumeError(409);
             }
             const retryPlan = action
-              ? await planRetry(threadId, action, targetMessageId, editedContent)
+              ? await planRetry(threadId, action, targetMessageId, firstMessageText)
               : undefined;
             if (retryPlan) {
               messages.length = 0;

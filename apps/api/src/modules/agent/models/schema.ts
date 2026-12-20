@@ -117,6 +117,10 @@ const modelProvider = z
   })
   .openapi("AgentModelProvider");
 const reasoningEffort = z.enum(schema.agentReasoningEfforts);
+export const attachmentModelQuery = z.object({
+  modelId: id.optional(),
+  reasoningEffort: reasoningEffort.optional(),
+});
 const modelEfforts = z.object({
   responses: z.array(reasoningEffort).optional(),
   "chat-completions": z.array(reasoningEffort).optional(),

@@ -1,5 +1,5 @@
 import type { AttachmentReceipt } from "@tenson/agent/client";
-import type { ApiComponents } from "@tenson/api-client";
+import type { ApiComponents, ApiPaths } from "@tenson/api-client";
 import {
   extractFileExtension,
   AGENT_ATTACHMENT_MIME_EXTENSIONS,
@@ -9,7 +9,7 @@ import {
   type MessageAttachment,
   validateUploadFileMeta,
 } from "@tenson/shared";
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useCallback } from "react";
 import { useTranslations } from "use-intl";
 
 import { apiFetchClient } from "../../lib/api";
@@ -30,6 +30,7 @@ interface DraftState {
   key: string;
   progress: DirectUploadProgress | "queued" | "checking";
   status?: Availability;
+  checkedModel?: string;
   error?: string;
   retryable?: boolean;
   confirmationId?: number;
@@ -45,7 +46,9 @@ export function draftFile({ candidate, file }: AgentDraft) {
     : file;
 }
 
-type Target = { agentId: "copilot"; threadId: string };
+type Target =
+  ApiPaths["/api/agents/{agentId}/threads/{threadId}/attachments/capabilities"]["get"]["parameters"];
+export type AttachmentModelQuery = Target["query"];
 
 function inspecting(result: Availability) {
   return (
@@ -57,7 +60,7 @@ function inspecting(result: Availability) {
 async function readStatus(target: Target, attachmentIds: number[], signal: AbortSignal) {
   const result = await apiFetchClient.POST(
     "/api/agents/{agentId}/threads/{threadId}/attachments/status",
-    { params: { path: target }, body: { attachmentIds }, signal },
+    { params: target, body: { attachmentIds }, signal },
   );
   if (!result.data) throw ApiHttpError.fromPayload(result.response, result.error);
   return result.data;
@@ -65,7 +68,7 @@ async function readStatus(target: Target, attachmentIds: number[], signal: Abort
 
 async function checkSelection(target: Target, attachmentIds: number[], signal: AbortSignal) {
   const options = {
-    params: { path: target },
+    params: target,
     body: { attachmentIds },
     signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
   };
@@ -110,6 +113,9 @@ export function useAgentAttachmentQueue(
   const [rejection, setRejection] = useState<string>();
   const pending = useRef(new Map<string, AbortController>());
   const queue = useRef(Promise.resolve());
+  const { agentId, threadId } = target.path;
+  const { modelId, reasoningEffort } = target.query ?? {};
+  const checkedModel = JSON.stringify([modelId, reasoningEffort]);
 
   useEffect(() => {
     const requests = pending.current;
@@ -139,7 +145,7 @@ export function useAgentAttachmentQueue(
           const signed = await apiFetchClient.POST(
             "/api/agents/{agentId}/threads/{threadId}/attachments/presign-upload",
             {
-              params: { path: target },
+              params: target,
               body: { fileName: file.name, mimeType: file.type, sizeBytes: file.size },
               signal,
             },
@@ -157,7 +163,10 @@ export function useAgentAttachmentQueue(
         signal.throwIfAborted();
         update({ progress: "accepted", confirmationId });
         const check = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
-        const options = { params: { path: { ...target, fileId: confirmationId } }, signal: check };
+        const options = {
+          params: { ...target, path: { ...target.path, fileId: confirmationId } },
+          signal: check,
+        };
         let result = await apiFetchClient.POST(
           "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/confirm",
           options,
@@ -175,16 +184,7 @@ export function useAgentAttachmentQueue(
           );
         }
         if (!result.data) throw ApiHttpError.fromPayload(result.response, result.error);
-        const status = result.data;
-        if (!status.canSend) {
-          update({
-            status,
-            error: reason(status.reasonCode ?? "UNAVAILABLE"),
-            retryable: status.reasonCode === "PROBE_FAILED",
-          });
-          return;
-        }
-        update({ status });
+        update(checkedStatus(result.data));
       } catch (error) {
         const timeout = error instanceof DOMException && error.name === "TimeoutError";
         const retryable =
@@ -279,10 +279,23 @@ export function useAgentAttachmentQueue(
     [t, formatBytes, limits],
   );
 
-  const { agentId, threadId } = target;
+  function checkedStatus(result: Awaited<ReturnType<typeof readStatus>>[number] | undefined) {
+    const status = result && "canSend" in result ? result : undefined;
+    return {
+      checkedModel,
+      status,
+      retryable: result?.reasonCode === "PROBE_FAILED",
+      error: status?.canSend ? undefined : reason(result?.reasonCode ?? "UNAVAILABLE"),
+    };
+  }
+
   const checkBeforeSelection = useCallback(
     async (attachmentIds: number[], signal: AbortSignal) => {
-      const result = await checkSelection({ agentId, threadId }, attachmentIds, signal);
+      const result = await checkSelection(
+        { path: { agentId, threadId }, query: { modelId, reasoningEffort } },
+        attachmentIds,
+        signal,
+      );
       return Array.from(result.values(), (item) => ({
         fileId: item.fileId,
         canSend: "canSend" in item && item.canSend,
@@ -290,7 +303,7 @@ export function useAgentAttachmentQueue(
         restriction: item.reasonCode ? reason(item.reasonCode) : null,
       }));
     },
-    [agentId, threadId, reason],
+    [agentId, threadId, modelId, reasoningEffort, reason],
   );
 
   async function check(items: PickedDraft[]) {
@@ -307,16 +320,7 @@ export function useAgentAttachmentQueue(
       setDrafts((current) =>
         current.map((item) => {
           if (!item.candidate || !keys.has(item.key)) return item;
-          const status = checked.get(item.candidate.id);
-          if (!status || !("canSend" in status && status.canSend)) {
-            return {
-              ...item,
-              status: status && "canSend" in status ? status : undefined,
-              error: reason(status?.reasonCode ?? "UNAVAILABLE"),
-              retryable: status?.reasonCode === "PROBE_FAILED",
-            };
-          }
-          return { ...item, status };
+          return { ...item, ...checkedStatus(checked.get(item.candidate.id)) };
         }),
       );
     } catch (error) {
@@ -333,6 +337,45 @@ export function useAgentAttachmentQueue(
       for (const item of items) pending.current.delete(item.key);
     }
   }
+
+  // A switch can overtake an upload or candidate check. Re-evaluate its completed
+  // reservation without repeating the PUT or discarding the question.
+  const refresh = useEffectEvent(async (ids: number[], signal: AbortSignal) => {
+    try {
+      const results = await readStatus(
+        target,
+        ids,
+        AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+      );
+      if (signal.aborted) return;
+      const byId = new Map(results.map((item) => [item.fileId, item]));
+      setDrafts((current) =>
+        current.map((item) => {
+          if (!item.status || !ids.includes(item.status.fileId)) return item;
+          return { ...item, ...checkedStatus(byId.get(item.status.fileId)) };
+        }),
+      );
+    } catch (error) {
+      if (signal.aborted) return;
+      const message = formatApiErrorMessage(error, t("shell.copilot.checkFailed"));
+      setDrafts((current) =>
+        current.map((item) =>
+          item.status && ids.includes(item.status.fileId)
+            ? { ...item, status: undefined, error: message, retryable: retryableRequest(error) }
+            : item,
+        ),
+      );
+    }
+  });
+  useEffect(() => {
+    const ids = drafts.flatMap((item) =>
+      item.status && item.checkedModel !== checkedModel ? [item.status.fileId] : [],
+    );
+    if (!limits || !ids.length) return;
+    const request = new AbortController();
+    void refresh(ids, request.signal);
+    return () => request.abort();
+  }, [drafts, checkedModel, limits]);
 
   const retainedIds = new Set(
     drafts.flatMap((item) => {
@@ -512,9 +555,20 @@ export function useAgentAttachmentQueue(
     }
   }
 
-  const ready = drafts.every(({ status }) => status?.canSend);
+  const visibleDrafts = drafts.map((item) =>
+    item.status && item.checkedModel !== checkedModel
+      ? {
+          ...item,
+          status: undefined,
+          error: undefined,
+          retryable: false,
+          progress: "checking" as const,
+        }
+      : item,
+  );
+  const ready = visibleDrafts.every(({ status }) => status?.canSend);
   return {
-    drafts,
+    drafts: visibleDrafts,
     checkBeforeSelection,
     pick,
     retainedIds,

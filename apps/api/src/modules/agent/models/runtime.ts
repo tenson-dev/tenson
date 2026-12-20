@@ -12,10 +12,12 @@ import {
   type ResolvedAgentModel,
 } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { allowSessionModelOverrideSetting } from "@tenson/shared/settings";
+import { and, eq, inArray, or } from "drizzle-orm";
 
 import type { ApiRuntime } from "../../../lib/runtime";
 import { createSafeNetworkFetch } from "../../../lib/ssrf";
+import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
 import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
 import { resolveOverrideChatApi, supportsAssignmentEffort } from "./reasoning";
 import { supportsScene } from "./scenes";
@@ -37,7 +39,7 @@ export type AgentAdapters = {
   resolvedModel?: ResolvedAgentModel;
 };
 export interface AgentModelSource {
-  loadAttachmentInputs: () => Promise<AttachmentInputs>;
+  loadAttachmentInputs: (override?: AgentModelOverride) => Promise<AttachmentInputs>;
   loadRunModels(
     agentId: string,
     meter?: AgentMeter,
@@ -130,6 +132,15 @@ function nativeResponses(
   });
 }
 
+export async function assertModelOverrideAllowed(
+  settings: SettingsReader,
+  override?: AgentModelOverride,
+) {
+  if (override && !(await resolveStrictSetting(settings, allowSessionModelOverrideSetting))) {
+    throw new ChatRejected(403, { reasonCode: "MODEL_OVERRIDE_DISABLED" });
+  }
+}
+
 export function createAgentModelSource(
   { db, fieldCryptoKeyRing }: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing">,
   allowedHosts?: readonly string[],
@@ -137,22 +148,68 @@ export function createAgentModelSource(
   storagePublicEndpoint?: string,
 ): AgentModelSource {
   const { remote, hostsFor } = modelAccess(fieldCryptoKeyRing, allowedHosts, ollamaBaseUrl);
-  async function load(slots: Slot[]) {
+  async function load(slots: Slot[], override?: AgentModelOverride) {
     // Resolve a complete run from one database snapshot. A switch or key rotation
     // affects the next run without changing the destination mid-conversation.
     const rows = await db
       .select({
         assignment: assignments,
+        modelId: models.id,
         name: models.name,
         type: models.type,
         supportsVision: models.supportsVision,
         connection: connections,
       })
-      .from(assignments)
-      .innerJoin(models, eq(assignments.modelId, models.id))
+      .from(models)
       .innerJoin(connections, eq(models.connectionId, connections.id))
-      .where(and(inArray(assignments.slot, slots), eq(models.enabled, true)));
-    const bySlot = new Map(rows.map((row) => [row.assignment.slot, row]));
+      // An override may have no assignment. Read it alongside the slots so both
+      // preflight and execution derive their media plan from one selection.
+      .leftJoin(assignments, eq(assignments.modelId, models.id))
+      .where(
+        and(
+          eq(models.enabled, true),
+          or(
+            inArray(assignments.slot, slots),
+            override?.modelId ? eq(models.id, override.modelId) : undefined,
+          ),
+        ),
+      );
+    const bySlot = new Map(
+      rows.flatMap(({ assignment, ...row }) =>
+        assignment ? [[assignment.slot, { ...row, assignment }] as const] : [],
+      ),
+    );
+    if (override) {
+      const base = bySlot.get("chat")?.assignment;
+      const target = rows.find((row) => row.modelId === (override.modelId ?? base?.modelId));
+      if (
+        !base?.api ||
+        !target ||
+        target.type !== "llm" ||
+        !supportsScene(target.connection.provider, target.type, target.name)
+      ) {
+        throw new ChatRejected(400, { reasonCode: "MODEL_OVERRIDE_INVALID" });
+      }
+      const isDefault = target.modelId === base.modelId;
+      const assignment = {
+        ...base,
+        modelId: target.modelId,
+        api: isDefault
+          ? base.api
+          : resolveOverrideChatApi(target.connection.provider, target.name, base.api),
+        // Omitting effort inherits only the default model's own setting. Explicit null clears it.
+        reasoningEffort:
+          override.reasoningEffort !== undefined
+            ? override.reasoningEffort
+            : isDefault
+              ? base.reasoningEffort
+              : null,
+      };
+      if (!supportsAssignmentEffort(target.connection.provider, target.name, assignment)) {
+        throw new ChatRejected(400, { reasonCode: "REASONING_EFFORT_UNSUPPORTED" });
+      }
+      bySlot.set("chat", { ...target, assignment });
+    }
     function selected(slot: Exclude<Slot, "attachmentTranscription">) {
       const row = bySlot.get(slot);
       if (!row) throw new Error("Agent models have not been configured");
@@ -215,8 +272,8 @@ export function createAgentModelSource(
     };
   }
   return {
-    async loadAttachmentInputs() {
-      return (await load(["chat", "attachmentTranscription"])).attachmentInputs;
+    async loadAttachmentInputs(override) {
+      return (await load(["chat", "attachmentTranscription"], override)).attachmentInputs;
     },
     async loadRunModels(agentId, meter, modelOverride) {
       const {
@@ -224,133 +281,20 @@ export function createAgentModelSource(
         hasSlot,
         attachmentInputs,
         native,
-        chat: defaultChatRow,
+        chat: chatRow,
         evaluation,
-      } = await load([
-        "evaluation",
-        "chat",
-        "memory",
-        "memoryEmbedding",
-        "attachmentTranscription",
-      ]);
-      if (!defaultChatRow) throw new Error("Agent models have not been configured");
-
-      let chat: LanguageOptions;
-      let effectiveNative = native;
-      let effectiveAttachments = attachmentInputs;
-      let resolvedModel: ResolvedAgentModel = {
-        modelId: defaultChatRow.assignment.modelId,
-        modelName: defaultChatRow.name,
-        reasoningEffort: defaultChatRow.assignment.reasoningEffort,
+      } = await load(
+        ["evaluation", "chat", "memory", "memoryEmbedding", "attachmentTranscription"],
+        modelOverride,
+      );
+      if (!chatRow) throw new Error("Agent models have not been configured");
+      const chat = selected("chat");
+      const resolvedModel: ResolvedAgentModel = {
+        modelId: chatRow.modelId,
+        modelName: chatRow.name,
+        reasoningEffort: chat.reasoningEffort,
+        ...(modelOverride && { overridden: true }),
       };
-
-      if (modelOverride) {
-        const targetModelId = modelOverride.modelId ?? defaultChatRow.assignment.modelId;
-        const isDefaultModel = targetModelId === defaultChatRow.assignment.modelId;
-        let targetRow: {
-          modelId: string;
-          name: string;
-          type: (typeof models.$inferSelect)["type"];
-          supportsVision: boolean;
-          connection: typeof connections.$inferSelect;
-        };
-        if (isDefaultModel) {
-          targetRow = {
-            modelId: defaultChatRow.assignment.modelId,
-            name: defaultChatRow.name,
-            type: defaultChatRow.type,
-            supportsVision: defaultChatRow.supportsVision,
-            connection: defaultChatRow.connection,
-          };
-        } else {
-          const [candidate] = await db
-            .select({
-              modelId: models.id,
-              name: models.name,
-              type: models.type,
-              enabled: models.enabled,
-              supportsVision: models.supportsVision,
-              connection: connections,
-            })
-            .from(models)
-            .innerJoin(connections, eq(models.connectionId, connections.id))
-            .where(eq(models.id, targetModelId));
-          if (!candidate?.enabled) {
-            throw new ChatRejected(400, { reasonCode: "MODEL_OVERRIDE_INVALID" });
-          }
-          targetRow = candidate;
-        }
-        if (
-          targetRow.type !== "llm" ||
-          !supportsScene(targetRow.connection.provider, "llm", targetRow.name)
-        ) {
-          throw new ChatRejected(400, { reasonCode: "MODEL_OVERRIDE_INVALID" });
-        }
-        const effectiveApi = isDefaultModel
-          ? defaultChatRow.assignment.api!
-          : resolveOverrideChatApi(
-              targetRow.connection.provider,
-              targetRow.name,
-              defaultChatRow.assignment.api!,
-            );
-        const effectiveEffort =
-          modelOverride.reasoningEffort !== undefined
-            ? modelOverride.reasoningEffort
-            : isDefaultModel
-              ? defaultChatRow.assignment.reasoningEffort
-              : null;
-        if (
-          !supportsAssignmentEffort(targetRow.connection.provider, targetRow.name, {
-            slot: "chat",
-            api: effectiveApi,
-            reasoningEffort: effectiveEffort,
-          })
-        ) {
-          throw new ChatRejected(400, { reasonCode: "REASONING_EFFORT_UNSUPPORTED" });
-        }
-        const target = remote(targetRow.connection);
-        const selectedTarget = modelTarget({
-          assignment: { modelId: targetRow.modelId },
-          name: targetRow.name,
-          connection: targetRow.connection,
-        });
-        chat = {
-          model: targetRow.name,
-          ...clientOptions(target, hostsFor(target), async () => {
-            const [active] = await activeModelTarget(db, selectedTarget, targetRow.type);
-            if (!active) throw new Error("The assigned model is no longer available");
-          }),
-          api: effectiveApi,
-          reasoningEffort: effectiveEffort,
-        };
-        const media = modelMedia(
-          targetRow.connection.provider,
-          targetRow.name,
-          effectiveApi,
-          targetRow.supportsVision,
-        );
-        effectiveAttachments = attachmentInputs.transcription
-          ? { transcription: attachmentInputs.transcription }
-          : {};
-        effectiveNative = undefined;
-        if (media.image) {
-          const mediaTarget = remote(targetRow.connection, false);
-          connectionBase(mediaTarget, hostsFor(mediaTarget));
-          effectiveAttachments.image = storagePublicEndpoint ? "url" : "data";
-          if (media.native && targetRow.connection.apiKeyEncrypted) {
-            effectiveNative = media.native;
-            effectiveAttachments.pdf = { transport: "file", ...selectedTarget };
-          }
-        }
-        resolvedModel = {
-          modelId: targetRow.modelId,
-          modelName: targetRow.name,
-          reasoningEffort: effectiveEffort,
-          overridden: true,
-        };
-      } else {
-        chat = selected("chat");
-      }
 
       let memoryModels: MemoryModels | undefined;
       if (hasSlot("memory") && hasSlot("memoryEmbedding")) {
@@ -363,10 +307,10 @@ export function createAgentModelSource(
         );
       }
       return {
-        adapter: effectiveNative ? nativeResponses(effectiveNative, chat) : agentAdapter(chat),
+        adapter: native ? nativeResponses(native, chat) : agentAdapter(chat),
         // Pin the sampling decision to this run without requiring a working judge for chat.
         evaluationSampleRate: (evaluation?.assignment.samplePercent ?? 0) / 100,
-        attachmentInputs: effectiveAttachments,
+        attachmentInputs,
         memoryModels,
         resolvedModel,
       };

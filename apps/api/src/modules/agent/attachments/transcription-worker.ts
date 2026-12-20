@@ -14,7 +14,7 @@ import {
 } from "../../../lib/bullmq";
 import { fileProbes } from "../../storage/probes";
 import { assertModelConnection } from "../models/connection";
-import { transcribeAudio } from "../models/transcription";
+import { transcriptionTokenUsage, transcribeAudio } from "../models/transcription";
 import { audioRanges, extractAudio, withRecording, type AudioRange } from "./audio";
 import {
   authorizeSegment,
@@ -74,22 +74,8 @@ async function dispatch(
   signal.throwIfAborted();
   await meter?.record(usage);
   const result = await transcribeAudio(target, { mime: "audio/wav", data }, hosts, signal);
-  const reported = result.usage;
-  if (reported && meter) {
-    const input = reported.input_tokens ?? reported.prompt_tokens,
-      output = reported.output_tokens ?? reported.completion_tokens;
-    const tokens =
-      reported.total_tokens ??
-      (input !== undefined && output !== undefined ? input + output : undefined);
-    if (tokens !== undefined || reported.cost !== undefined)
-      await meter.record({
-        ...usage,
-        metricCode: "ai.tokens",
-        quantity: BigInt(tokens ?? 0),
-        costMicroUsd: BigInt(Math.ceil((reported.cost ?? 0) * 1_000_000)),
-        idempotencyKey: key + "-tokens",
-      });
-  }
+  const tokens = transcriptionTokenUsage(result.usage);
+  if (tokens) await meter?.record({ ...usage, ...tokens, idempotencyKey: key + "-tokens" });
   const text = redactChatText(result.text.trim());
   if (!text) throw new TranscriptionFailure("TRANSCRIPTION_FAILED");
   return text;
