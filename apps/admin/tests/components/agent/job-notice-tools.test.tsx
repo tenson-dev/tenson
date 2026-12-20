@@ -19,7 +19,7 @@ import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-sch
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
-const { agentAttachmentCapabilities, api, server } = await vi.hoisted(
+const { agentAttachmentCapabilities, agentCapabilities, api, server } = await vi.hoisted(
   () => import("../../support/api-server"),
 );
 const navigate = vi.hoisted(() => vi.fn());
@@ -44,7 +44,7 @@ beforeAll(async () => {
 }, 30_000);
 
 beforeEach(() => {
-  server.use(agentAttachmentCapabilities());
+  server.use(agentAttachmentCapabilities(), agentCapabilities());
   server.use(
     api.get("/api/auth-config", ({ response }) =>
       response(200).json({
@@ -228,19 +228,31 @@ it("renders Notice draft approval card for create and approves with edited title
   ]);
 });
 
-it("renders Notice draft update approval card and disables submit when required fields are blank", async () => {
+it("renders Notice draft update approval card with target ID, before/after diff, and disables submit when required fields are blank", async () => {
   const adapter = fakeText();
   const proposal = {
     noticeId: 8,
     expectedUpdatedAt: "2026-01-01T00:00:00.123Z",
-    title: "Draft V1",
+    currentTitle: "Old Draft Title",
+    currentNoticeType: "notice" as const,
+    currentContent: "Old Body Content",
+    title: "Draft V2",
     noticeType: "announcement" as const,
-    content: "Body V1",
+    content: "Body V2",
   };
-  adapter.setResponses([{ toolCalls: [{ name: "updateNoticeDraft", input: proposal }] }]);
+  adapter.setResponses([
+    { toolCalls: [{ name: "updateNoticeDraft", input: proposal }] },
+    { text: "Updated" },
+  ]);
+  const answers: unknown[] = [];
   server.use(
     api.untyped.post(location.origin + "/api/agents/copilot/chat", async ({ request }) => {
-      const { threadId, runId } = (await request.json()) as { threadId: string; runId: string };
+      const { threadId, runId, resume } = (await request.json()) as {
+        threadId: string;
+        runId: string;
+        resume?: unknown[];
+      };
+      if (resume?.length) answers.push(...resume);
       const tool = toolDefinition({
         ...updateNoticeDraftProposal,
         needsApproval: true,
@@ -267,9 +279,39 @@ it("renders Notice draft update approval card and disables submit when required 
   fireEvent.click(screen.getByRole("button", { name: labels.send }));
 
   expect(await screen.findByText(labels.noticeDraft.updateReview)).toBeDefined();
+  expect(screen.getByText(labels.noticeDraft.targetNotice)).toBeDefined();
+  expect(screen.getByText(/Old Draft Title \(#8\)/)).toBeDefined();
+  expect(screen.getByText("Old Draft Title", { selector: "del" })).toBeDefined();
+  expect(screen.getByText("Draft V2", { selector: "ins" })).toBeDefined();
+  expect(screen.getByText("Old Body Content", { selector: "del" })).toBeDefined();
+  expect(screen.getByText("Body V2", { selector: "ins" })).toBeDefined();
+
   const titleInput = screen.getByRole("textbox", { name: labels.noticeDraft.title });
   fireEvent.change(titleInput, { target: { value: "   " } });
   expect(screen.getByRole("button", { name: labels.approve }).hasAttribute("disabled")).toBe(true);
+
+  fireEvent.change(titleInput, { target: { value: "Draft V3" } });
+  fireEvent.click(screen.getByRole("button", { name: labels.approve }));
+  await screen.findByText("Updated");
+  expect(answers).toMatchObject([
+    {
+      status: "resolved",
+      payload: {
+        approved: true,
+        payload: {},
+        editedArgs: {
+          noticeId: 8,
+          expectedUpdatedAt: "2026-01-01T00:00:00.123Z",
+          currentTitle: "Old Draft Title",
+          currentNoticeType: "notice",
+          currentContent: "Old Body Content",
+          title: "Draft V3",
+          noticeType: "announcement",
+          content: "Body V2",
+        },
+      },
+    },
+  ]);
 });
 
 it("renders receipt cards with audit trace ID and hides link when lacking audit permission", () => {

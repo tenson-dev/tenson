@@ -36,19 +36,18 @@ For Alibaba Cloud Model Studio (Qwen), Volcengine Ark (Doubao), Zhipu AI (GLM), 
 
 ### Model assignments
 
-Administrators with `agent:model:update` can open **Model assignments**. First add and enable OpenAI-compatible language and embedding models. Multiple assignments can use the same model.
+Administrators with `agent:model:update` can open **Model assignments**. Only an enabled OpenAI-compatible language model assigned to **Chat** is required to start conversations; all other assignments are optional and default to **Off**. Multiple assignments can use the same model.
 
-- **Chat** uses a language model that supports tool calls in both the workspace and Copilot. Select **None** if the protocol requires reasoning to be off for tool calls. If the model only supports tools through Responses, select that protocol before saving.
-- **Memory** uses a language model with structured output to extract and reconcile facts and a separate embedding model for semantic recall via `/embeddings`. They may use different service configurations.
-- **Evaluation** uses a language model with structured output. Set **Quality evaluation sampling rate** to a whole percentage from 0 to 100. The default is 10%. At 0%, only rule checks run. At 100%, the model evaluates every eligible reply. Model calls may incur charges.
+- **Chat** (required) uses a language model that supports tool calls in both the workspace and Copilot. Select **None** if the protocol requires reasoning to be off for tool calls. If the model only supports tools through Responses, select that protocol before saving.
+- **Memory** (optional, off by default) pairs a language model with structured output to extract and reconcile facts with an embedding model for semantic recall via `/embeddings`. Both slots must be set together or cleared together, and they may use different service configurations. When off, the runtime skips extraction and recall while Account Center still lets Users view and delete previously saved memories.
+- **Evaluation** (optional, off by default) uses a language model with structured output. Set **Quality evaluation sampling rate** to a whole percentage from 0 to 100 (default 10%). At 0% or when no evaluation model is assigned, only rule checks and User feedback run and model judging is skipped. Model calls may incur charges.
+- **Attachment transcription** (optional, off by default) uses an enabled speech recognition model for both audio/video attachments and voice dictation in the composer. Transcription processes only the audio track and may incur charges. Leaving it off preserves text chat, memory and evaluation.
 
-  The migration sets existing evaluation assignments to 10%. If you previously disabled paid evaluations through the environment, save 0% before resuming chat traffic.
-
-- **Attachment transcription** is optional and defaults to **Off**. Select an enabled speech recognition model to use audio and video attachments. Transcription processes only the audio track and may incur charges. Leaving it off preserves text chat, memory and evaluation.
+Administrators can also toggle `ai.chat.allowSessionModelOverride` in **System Settings** (`/system/settings`, enabled by default) to let Users switch among enabled chat models and supported reasoning effort levels per conversation turn.
 
 Choose Responses or Chat Completions for each language model. **Reasoning effort** shows only the levels confirmed for the selected provider, model ID and protocol. The field is hidden when there are no known levels. Changing the model or protocol clears an unsupported selection. With **Default** or a hidden field, requests omit the effort parameter.
 
-Saved settings apply to the next chat turn or evaluation without a restart. Before disabling a model, deleting it or changing its type, reassign it or set attachment transcription to **Off**. If a new model ID or connection does not support the saved effort, update the affected model assignments first.
+Saved settings apply to the next chat turn or evaluation without a restart. Before disabling a model, deleting it or changing its type, reassign it or turn the affected optional assignment **Off**. If a new model ID or connection does not support the saved effort, update the affected model assignments first.
 
 Changing the embedding model preserves the original text. The next time a user accesses memory, the new model receives the text to generate new vectors. Charges may apply. Viewing or deleting memories in Account Center does not trigger embedding requests.
 

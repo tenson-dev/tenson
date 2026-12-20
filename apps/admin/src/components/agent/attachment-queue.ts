@@ -490,10 +490,23 @@ export function useAgentAttachmentQueue(
         setSubmitError(t("shell.copilot.attachmentBudget"));
       else if (result.details && result.details.reasonCode === "SKILL_UNAVAILABLE")
         setSubmitError(t("shell.copilot.skills.unavailable"));
+      else if (result.details && result.details.reasonCode === "MODEL_OVERRIDE_DISABLED")
+        setSubmitError(t("shell.copilot.modelOverride.disabled"));
+      else if (result.details && result.details.reasonCode === "MODEL_OVERRIDE_INVALID")
+        setSubmitError(t("shell.copilot.modelOverride.invalid"));
+      else if (result.details && result.details.reasonCode === "REASONING_EFFORT_UNSUPPORTED")
+        setSubmitError(t("shell.copilot.modelOverride.effortUnsupported"));
       else if (result.status === 402) setSubmitError(t("shell.copilot.attachmentQuota"));
       else if (result.status === 429) setSubmitError(t("shell.copilot.attachmentThrottled"));
       else setSubmitError(t("shell.copilot.attachmentSendFailed"));
-      return result.accepted;
+      const reasonCode =
+        !result.accepted && result.details && "reasonCode" in result.details
+          ? result.details.reasonCode
+          : undefined;
+      return {
+        accepted: result.accepted,
+        clearSkill: result.accepted || reasonCode === "SKILL_UNAVAILABLE",
+      };
     } finally {
       setSubmitting(false);
     }

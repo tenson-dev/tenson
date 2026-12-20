@@ -5,7 +5,14 @@ icon: MessagesSquare
 status: new
 ---
 
-Use `/agent/chat` to manage multiple conversations. On another page, open Copilot from the command palette. Both surfaces share the User's threads and active responses. They require `agent:chat`. Chat and personal memory are unavailable during Impersonation.
+Use `/agent/chat` to manage multiple conversations. On another page, open Copilot from the command palette — the drawer automatically attaches a compact page-context chip (current page, active filters, or selection count) that you can dismiss or restore. Both surfaces share the User's threads, built-in tools, and active responses. They require `agent:chat`. Chat, voice dictation, and personal memory are unavailable during Impersonation.
+
+## Workspace and Copilot capabilities
+
+- **Built-in read and HITL write tools**: Query Departments, Roles and permission diffs, Audit Logs, Login Logs, System Settings, Scheduled Jobs, and Notices strictly within your Permissions and Data Scope. Write proposals (manual Scheduled Job runs and Notice draft create/update) always pause for human approval with target metadata and diff preview, and never auto-publish Notices.
+- **Slash skill picker and permission-aware suggestions**: Empty conversations show starter prompts tailored to your active Permissions. Type `/` in the composer to search and attach an authorized **Agent Skill**.
+- **Per-turn model switching and voice dictation**: When enabled in System Settings, choose an enabled chat model and supported reasoning effort right above the composer. When an attachment transcription model is configured, click the microphone button to dictate short voice clips directly into the draft (metered under AI quotas, never stored as long-term files).
+- **Edit-and-resend and regenerate**: Edit earlier User messages to resend or regenerate the latest assistant reply. History at or before pending or approved write actions is protected by the approval boundary.
 
 ## Ask about files
 
@@ -42,9 +49,9 @@ Copilot and Agent Workspace show progress after you send a recording. Each segme
 
 Each audio request can incur a charge. Redacted segments are encrypted for 24 hours from creation. Reading does not extend that period. Reuse requires the same file, model, connection and processing rules, plus current access. Opening history does not trigger transcription. Stopping the run or reaching its five-minute deadline leaves completed segments available. Ask again to process just the missing segments. Each new chat request is metered separately.
 
-## Continue a thread or start a new one
+## Manage, archive and export threads
 
-Select a title in recent conversations to resume that thread. Its action menu lets you rename it or permanently delete it. Start a new thread to test personal memory without giving the model the original messages.
+Search recent conversations by title, switch between active and archived views, and pin, rename, archive/restore, export redacted Markdown, or permanently delete a thread from its menu. Exported Markdown formats timestamps in your Time Zone, strips system prompts, reasoning traces and raw tool payloads, and rechecks attachment visibility. Start a new thread to test personal memory without giving the model the original messages.
 
 | Data                                    | Storage                | Removal                                                              |
 | --------------------------------------- | ---------------------- | -------------------------------------------------------------------- |

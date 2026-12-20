@@ -52,26 +52,33 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
   } as const;
   const connection = fetchServerSentEvents(url, transport);
   const pending = new Map<string, (receipt: AttachmentReceipt) => void>();
-  const pendingRetries = new Map<string, (receipt: RetryReceipt) => void>();
+  const pendingSubmissions = new Map<string, (receipt: RetryReceipt) => void>();
 
-  async function submitRetry(messageId: string, send: () => Promise<void>): Promise<RetryReceipt> {
+  async function submitMessage(
+    messageId: string,
+    send: () => Promise<void>,
+  ): Promise<RetryReceipt> {
     const receipt = Promise.withResolvers<RetryReceipt>();
     let rejected: Extract<RetryReceipt, { accepted: false }> | undefined;
     function report(result: RetryReceipt) {
-      if (pendingRetries.get(messageId) !== report) return;
-      pendingRetries.delete(messageId);
+      if (pendingSubmissions.get(messageId) !== report) return;
+      pendingSubmissions.delete(messageId);
       if (result.accepted) receipt.resolve(result);
       else rejected = result;
     }
-    pendingRetries.set(messageId, report);
+    pendingSubmissions.set(messageId, report);
     function settle() {
-      if (pendingRetries.get(messageId) === report) {
-        pendingRetries.delete(messageId);
+      if (pendingSubmissions.get(messageId) === report) {
+        pendingSubmissions.delete(messageId);
       }
       receipt.resolve(rejected ?? { accepted: false });
     }
     void send().then(settle, settle);
     return receipt.promise;
+  }
+
+  function submitRetry(messageId: string, send: () => Promise<void>): Promise<RetryReceipt> {
+    return submitMessage(messageId, send);
   }
 
   // sendMessage resolves when the stream closes. The draft belongs to the
@@ -129,8 +136,8 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
     const report =
       message?.id && data?.attachmentIds
         ? pending.get(message.id)
-        : message?.id && data?.action
-          ? pendingRetries.get(message.id)
+        : message?.id
+          ? pendingSubmissions.get(message.id)
           : undefined;
     const adapter = fetchServerSentEvents(url, {
       ...transport,
@@ -190,6 +197,7 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
     connection,
     activities: [transcription] as const,
     submitAttachments,
+    submitMessage,
     submitRetry,
     persistence: true as const,
     tools: clientTools,

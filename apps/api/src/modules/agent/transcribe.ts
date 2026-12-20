@@ -128,6 +128,12 @@ export async function handleVoiceDictation(
   };
   const decision = await meter?.admit(usage);
   if (decision && decision.status !== 200) {
+    if (decision.status === 429) {
+      c.header("Retry-After", String(decision.retryAfter));
+      throw new DomainError(429, ERROR_CODES.RATE_LIMITED, "errors.quotaRetry", {
+        retryAfter: decision.retryAfter,
+      });
+    }
     throw new DomainError(402, ERROR_CODES.RATE_LIMITED, "errors.quotaExceeded");
   }
   await meter?.record(usage);

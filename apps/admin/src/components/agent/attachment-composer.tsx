@@ -186,11 +186,14 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
   );
 }
 
+type SendTextOutcome = boolean | { accepted: boolean; clearSkill?: boolean };
+
 type ComposerProps = Omit<ComponentProps<typeof AgentComposer>, "onSend"> & {
   agentId: "copilot";
   threadId: string;
-  onSend: (text: string, options?: ComposerSendOptions) => void | Promise<boolean>;
+  onSend: (text: string, options?: ComposerSendOptions) => void | Promise<SendTextOutcome>;
   onSendAttachments: SendAttachments;
+  onDictationBusyChange?: (busy: boolean) => void;
 };
 
 export function AgentAttachmentComposer({
@@ -198,6 +201,7 @@ export function AgentAttachmentComposer({
   threadId,
   onSend,
   onSendAttachments,
+  onDictationBusyChange,
   ...composer
 }: ComposerProps) {
   const t = useTranslations("shell.copilot");
@@ -252,6 +256,10 @@ export function AgentAttachmentComposer({
       setFocusTick((tick) => tick + 1);
     },
   });
+  useEffect(() => {
+    onDictationBusyChange?.(dictation.busy);
+    return () => onDictationBusyChange?.(false);
+  }, [dictation.busy, onDictationBusyChange]);
   useEffect(() => {
     if (focusTick === 0) return;
     const el = textareaRef.current;
@@ -341,7 +349,7 @@ export function AgentAttachmentComposer({
     }
   }
 
-  function handleComposerSend(text: string) {
+  function handleComposerSend(text: string): void | Promise<boolean> {
     const skillName = selectedSkill?.name;
     const sendOptions = skillName ? { skillName } : undefined;
     const result = drafts.length
@@ -353,8 +361,10 @@ export function AgentAttachmentComposer({
       setSelectedSkill(null);
       return;
     }
-    return result.then((accepted) => {
-      if (accepted) setSelectedSkill(null);
+    return result.then((outcome) => {
+      const accepted = typeof outcome === "boolean" ? outcome : outcome.accepted;
+      const clearSkill = typeof outcome === "boolean" ? accepted : (outcome.clearSkill ?? accepted);
+      if (clearSkill) setSelectedSkill(null);
       return accepted;
     });
   }
@@ -392,6 +402,7 @@ export function AgentAttachmentComposer({
         textareaAriaProps={
           slashOpen
             ? {
+                role: "combobox",
                 "aria-autocomplete": "list",
                 "aria-expanded": true,
                 "aria-controls": filteredSkills.length > 0 ? skillListboxId : undefined,

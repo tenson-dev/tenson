@@ -172,6 +172,48 @@ function InlineMessageEditor({
 
 const preview = userListNavigation.inputSchema.partial();
 
+function isVisibleAssistantMessage(message: UIMessage): boolean {
+  if (message.role !== "assistant") return false;
+  const toolResults = new Map(
+    message.parts
+      .filter((part) => part.type === "tool-result")
+      .map((part) => [part.toolCallId, part]),
+  );
+  return message.parts.some((part) => {
+    if (part.type === "text" || part.type === "thinking") {
+      return part.content.trim().length > 0;
+    }
+    if (part.type === "structured-output") {
+      return preview.safeParse(part.data ?? part.partial).success;
+    }
+    if (part.type === "tool-call") {
+      if (part.name === "listAttachments" || part.name === "readAttachment") {
+        return attachmentLocationSchema.safeParse(part.resultMetadata).success;
+      }
+      if (part.name === "exportBannedUsers") {
+        return exportCardSchema.safeParse(part.resultMetadata).success;
+      }
+      if (part.name === "openUsers") {
+        return preview.safeParse(part.input ?? parsePartialJSON(part.arguments)).success;
+      }
+      if (
+        part.name === "updateUserStatus" ||
+        part.name === "triggerScheduledJobRun" ||
+        part.name === "createNoticeDraft" ||
+        part.name === "updateNoticeDraft"
+      ) {
+        const result = toolResults.get(part.id);
+        return Boolean(result && result.state !== "streaming");
+      }
+      return (
+        isMcpToolName((part as { name: string }).name) ||
+        isSystemReadonlyToolName((part as { name: string }).name)
+      );
+    }
+    return false;
+  });
+}
+
 function UserPreview({ value }: { value: unknown }) {
   const t = useTranslations("shell.copilot");
   const common = useTranslations("system.common");
@@ -258,47 +300,7 @@ function bindChat(router: RegisteredRouter) {
         const retry = useContext(ConversationRetryContext);
         if (message.role === "activity") return <Parts />;
         const user = message.role === "user";
-        if (!user) {
-          const toolResults = new Map(
-            message.parts
-              .filter((part) => part.type === "tool-result")
-              .map((part) => [part.toolCallId, part]),
-          );
-          const hasVisiblePart = message.parts.some((part) => {
-            if (part.type === "text" || part.type === "thinking") {
-              return part.content.trim().length > 0;
-            }
-            if (part.type === "structured-output") {
-              return preview.safeParse(part.data ?? part.partial).success;
-            }
-            if (part.type === "tool-call") {
-              if (part.name === "listAttachments" || part.name === "readAttachment") {
-                return attachmentLocationSchema.safeParse(part.resultMetadata).success;
-              }
-              if (part.name === "exportBannedUsers") {
-                return exportCardSchema.safeParse(part.resultMetadata).success;
-              }
-              if (part.name === "openUsers") {
-                return preview.safeParse(part.input ?? parsePartialJSON(part.arguments)).success;
-              }
-              if (
-                part.name === "updateUserStatus" ||
-                part.name === "triggerScheduledJobRun" ||
-                part.name === "createNoticeDraft" ||
-                part.name === "updateNoticeDraft"
-              ) {
-                const result = toolResults.get(part.id);
-                return Boolean(result && result.state !== "streaming");
-              }
-              return (
-                isMcpToolName((part as { name: string }).name) ||
-                isSystemReadonlyToolName((part as { name: string }).name)
-              );
-            }
-            return false;
-          });
-          if (!hasVisiblePart) return null;
-        }
+        if (!user && !isVisibleAssistantMessage(message)) return null;
         const replyText =
           message.role === "assistant"
             ? message.parts
@@ -431,6 +433,7 @@ function bindChat(router: RegisteredRouter) {
   return {
     ...binding,
     submitAttachments: options.submitAttachments,
+    submitMessage: options.submitMessage,
     submitRetry: options.submitRetry,
   };
 }
@@ -464,7 +467,9 @@ export function useAgentThreadsQuery(options?: {
 function useAgentConversation({ threadId }: { threadId: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [{ useAppChat, submitAttachments, submitRetry }] = useState(() => bindChat(router));
+  const [{ useAppChat, submitAttachments, submitMessage, submitRetry }] = useState(() =>
+    bindChat(router),
+  );
   const chat = useAppChat({ threadId });
   const streaming = chat.isLoading || chat.sessionGenerating;
   const busy = streaming || chat.isHydrating;
@@ -477,7 +482,7 @@ function useAgentConversation({ threadId }: { threadId: string }) {
     wasStreamingRef.current = streaming;
   }, [queryClient, streaming]);
 
-  return { chat, streaming, busy, submitAttachments, submitRetry };
+  return { chat, streaming, busy, submitAttachments, submitMessage, submitRetry };
 }
 
 interface ConversationProps {
@@ -511,14 +516,17 @@ function AgentConversationSession({
   composerHeader,
   pageContext,
 }: ConversationProps & { recover: () => void }) {
-  const { chat, streaming, busy, submitAttachments, submitRetry } = useAgentConversation({
-    threadId,
-  });
+  const queryClient = useQueryClient();
+  const { chat, streaming, busy, submitAttachments, submitMessage, submitRetry } =
+    useAgentConversation({
+      threadId,
+    });
   const capabilities = useAgentCapabilitiesQuery();
   const [modelOverride, setModelOverride] = useState(DEFAULT_MODEL_OVERRIDE);
   const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
+  const [dictationBusy, setDictationBusy] = useState(false);
   useLayoutEffect(() => {
     onBusyChange(busy);
   }, [busy, onBusyChange]);
@@ -539,10 +547,51 @@ function AgentConversationSession({
     };
     return Object.keys(body).length > 0 ? body : undefined;
   };
-  function sendText(text: string, options?: { skillName?: AgentSkillRef }) {
+  function refreshCapabilitiesOnOverrideRejection(reasonCode: string | undefined) {
+    if (
+      reasonCode === "MODEL_OVERRIDE_DISABLED" ||
+      reasonCode === "MODEL_OVERRIDE_INVALID" ||
+      reasonCode === "REASONING_EFFORT_UNSUPPORTED"
+    ) {
+      void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentCapabilities);
+    }
+  }
+  function resolveChatRejectionError(
+    receipt: Extract<RetryReceipt, { accepted: false }>,
+    fallbackKey: "failed" | "retryFailed",
+  ) {
+    if (receipt.status === 402) return t("attachmentQuota");
+    if (receipt.status === 429) return t("attachmentThrottled");
+    const reasonCode =
+      receipt.details && "reasonCode" in receipt.details ? receipt.details.reasonCode : undefined;
+    if (reasonCode === "APPROVAL_BOUNDARY_CONFLICT") return t("editBlockedByApproval");
+    if (reasonCode === "THREAD_BUSY") return t("retryBusy");
+    if (reasonCode === "NOT_LATEST_TURN") return t("regenerateNotLatest");
+    if (reasonCode === "MESSAGE_NOT_FOUND") return t("retryMessageNotFound");
+    if (reasonCode === "SKILL_UNAVAILABLE") return t("skills.unavailable");
+    if (reasonCode === "MODEL_OVERRIDE_DISABLED") return t("modelOverride.disabled");
+    if (reasonCode === "MODEL_OVERRIDE_INVALID") return t("modelOverride.invalid");
+    if (reasonCode === "REASONING_EFFORT_UNSUPPORTED") return t("modelOverride.effortUnsupported");
+    return t(fallbackKey);
+  }
+  async function sendText(text: string, options?: { skillName?: AgentSkillRef }) {
     setRetryError(null);
+    const id = crypto.randomUUID();
+    const prevMessages = chat.messages;
     const body = composeBody(options);
-    void chat.sendMessage(text, body ? { body } : undefined);
+    const receipt = await submitMessage(id, () =>
+      chat.sendMessage({ id, content: text }, body ? { body } : undefined),
+    );
+    if (!receipt.accepted) {
+      // A pre-commit refusal must remove only the SDK's optimistic message.
+      chat.setMessages(prevMessages);
+      const reasonCode =
+        receipt.details && "reasonCode" in receipt.details ? receipt.details.reasonCode : undefined;
+      refreshCapabilitiesOnOverrideRejection(reasonCode);
+      setRetryError(resolveChatRejectionError(receipt, "failed"));
+      return { accepted: false, clearSkill: reasonCode === "SKILL_UNAVAILABLE" };
+    }
+    return { accepted: true };
   }
   const retryDisabled = streaming || chat.isHydrating || chat.hasPendingInterrupts || chat.resuming;
   const messageIndexById = new Map(chat.messages.map((message, index) => [message.id, index]));
@@ -557,22 +606,11 @@ function AgentConversationSession({
   if (lastUserIndex >= 0) {
     for (let index = chat.messages.length - 1; index > lastUserIndex; index -= 1) {
       const message = chat.messages[index]!;
-      if (message.role === "assistant" && getMessageText(message).trim().length > 0) {
+      if (isVisibleAssistantMessage(message)) {
         latestAssistantMessageId = message.id;
         break;
       }
     }
-  }
-  function resolveRetryError(receipt: Extract<RetryReceipt, { accepted: false }>) {
-    if (receipt.status === 402) return t("attachmentQuota");
-    if (receipt.status === 429) return t("attachmentThrottled");
-    const reasonCode =
-      receipt.details && "reasonCode" in receipt.details ? receipt.details.reasonCode : undefined;
-    if (reasonCode === "APPROVAL_BOUNDARY_CONFLICT") return t("editBlockedByApproval");
-    if (reasonCode === "THREAD_BUSY") return t("retryBusy");
-    if (reasonCode === "NOT_LATEST_TURN") return t("regenerateNotLatest");
-    if (reasonCode === "MESSAGE_NOT_FOUND") return t("retryMessageNotFound");
-    return t("retryFailed");
   }
   async function runRetry(action: "regenerate" | "edit", targetIndex: number, content: string) {
     const prevMessages = chat.messages;
@@ -600,7 +638,10 @@ function AgentConversationSession({
     );
     if (!receipt.accepted) {
       chat.setMessages(prevMessages);
-      setRetryError(resolveRetryError(receipt));
+      const reasonCode =
+        receipt.details && "reasonCode" in receipt.details ? receipt.details.reasonCode : undefined;
+      refreshCapabilitiesOnOverrideRejection(reasonCode);
+      setRetryError(resolveChatRejectionError(receipt, "retryFailed"));
     }
   }
   const retryContext: RetryContextValue = {
@@ -647,9 +688,12 @@ function AgentConversationSession({
               title={t("emptyTitle")}
               description={t("emptyDescription")}
               suggestions={suggestions}
+              suggestionsDisabled={
+                busy || dictationBusy || chat.hasPendingInterrupts || chat.resuming
+              }
               onSelectSuggestion={(prompt) => {
-                if (busy || chat.hasPendingInterrupts || chat.resuming) return;
-                sendText(prompt);
+                if (busy || dictationBusy || chat.hasPendingInterrupts || chat.resuming) return;
+                void sendText(prompt);
               }}
               variant={isWorkspace ? "plain" : "card"}
             />
@@ -703,6 +747,7 @@ function AgentConversationSession({
         layout={layout}
         streaming={streaming}
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
+        onDictationBusyChange={setDictationBusy}
         onSend={sendText}
         onSendAttachments={async (content, files, options) => {
           setRetryError(null);
@@ -722,6 +767,11 @@ function AgentConversationSession({
           } else {
             // A pre-commit refusal must remove only the SDK's optimistic message.
             chat.setMessages(chat.messages);
+            const reasonCode =
+              receipt.details && "reasonCode" in receipt.details
+                ? receipt.details.reasonCode
+                : undefined;
+            refreshCapabilitiesOnOverrideRejection(reasonCode);
           }
           return receipt;
         }}

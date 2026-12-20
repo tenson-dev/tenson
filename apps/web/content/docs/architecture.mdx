@@ -42,7 +42,7 @@ Tenson 将每一项关键架构边界都记录在仓库根目录的 `docs/adr/` 
 
 **AI 智能体**是紧随「系统管理」之后的独立一级模块（`/agent/*`，权限命名空间 `agent:*`），整合六个页面：**对话工作台**（`/agent/chat`，与全局右侧副驾驶抽屉共享线程和状态）、**模型管理**（`/agent/models`）、**智能体技能**（`/agent/skills`）、**MCP 工具源**（`/agent/mcp`）、**运行与审批**（`/agent/runs`）与 **配额与用量**（`/agent/metering`）。个人 **Agent Memory** 管理按 ADR-0023 仅保留在个人中心（`/account?tab=memories`）。
 
-`AI_ENABLED=false` 时，侧边栏和快捷搜索自动隐藏整个 **AI 智能体** 菜单分组，`/agent/*` 路由显示不可用提示，API 不挂载 `/api/agents/*` 与 `/api/metering/*`。启用后，由管理员在 **模型管理 → 场景配置** 分配对话、记忆和评估模型。密钥由 API 加密保存，模型与观测密钥不得写入 `VITE_*`。非 AI 的导出行数和受控文件存储容量硬上限由 **System Setting**（`/system/settings`）独立控制，不受 `AI_ENABLED` 影响。
+`AI_ENABLED=false` 时，侧边栏和快捷搜索自动隐藏整个 **AI 智能体** 菜单分组，`/agent/*` 路由显示不可用提示，API 不挂载 `/api/agents/*` 与 `/api/metering/*`。启用后，由管理员在 **模型管理 → 场景配置** 分配必需的对话模型，并按需启用可选的记忆、评估和附件转写模型（ADR-0027）。密钥由 API 加密保存，模型与观测密钥不得写入 `VITE_*`。非 AI 的导出行数和受控文件存储容量硬上限由 **System Setting**（`/system/settings`）独立控制，不受 `AI_ENABLED` 影响。
 
 Admin 只用 `@tenson/agent/client` 和 `@tenson/agent/ui`，严禁引入 `@tenson/agent/mcp` 或 `@tanstack/ai-mcp`。API 通过 `defineAgentTool` 声明内置工具权限和风险等级，并可通过 `@tenson/agent/mcp` 动态接入受管远程 MCP 服务（仅允许 `http` / `sse`，禁用 `stdio`，默认执行 SSRF 拦截并支持 `AI_MCP_ALLOWED_HOSTS` 白名单、记录绑定字段加密认证头、管理员审批工具白名单与写入工具人工审批）。查询复用当前 **User** 的 **Data Scope**；变更状态或执行写入型 MCP 工具时先经人工审批，可在 `/agent/runs` 按 **Data Scope** 审阅审批决策与参数差异并跳转 **Audit Log**（不含私人对话正文）。
 
@@ -78,6 +78,11 @@ Admin 只用 `@tenson/agent/client` 和 `@tenson/agent/ui`，严禁引入 `@tens
 | **ADR-0017** | <span id="adr-0017">文件和记录分别授权</span>          | 读取记录不会扩大独立文件的数据范围。只展示可读记录的引用，隐藏引用同样阻止删除原件。                                                 |
 | **ADR-0018** | <span id="adr-0018">Cookie 会话来源与可选 CORS</span>  | 后台保持同源。跨域访问和使用 Cookie 的写请求分别校验来源。                                                                           |
 | **ADR-0018** | <span id="adr-0018-upload">直传文件的校验与放行</span> | 启用扫描后，确认上传的文件先隔离。检查通过后才能下载、预览和关联。                                                                   |
+| **ADR-0023** | 个人中心独立管理 Agent Memory                          | 个人 **Agent Memory** 管理仅保留在个人中心（`/account?tab=memories`），模拟登录期间禁用。                                            |
+| **ADR-0024** | AI 智能体独立模块与控制台架构                          | 拆分独立 `agent:*` 模块与 `/agent/*` 控制台、仅支持远程 `http`/`sse` MCP 工具源、并将配额收敛为 AI 专用计量。                        |
+| **ADR-0025** | 受管模型连接与服务配置                                 | 服务商凭证加密存储在数据库并支持多模型共享连接，出站调用执行 SSRF 防护与允许列表校验。                                               |
+| **ADR-0026** | 按场景原子快照分配智能体模型                           | 单次运行从单一数据库快照解析场景模型分配，热切换只作用于新运行。                                                                     |
+| **ADR-0027** | 面向首聊启动的可选场景模型分配                         | 仅 **对话** 场景为必填，记忆（对话+向量成对）、评估与附件转写均可选且优雅降级，并通过 `/capabilities` 向前端暴露运行时能力。         |
 | **ADR-0023** | 个人中心专属 Agent Memory                              | 个人 **Agent Memory** 仅在 `/account?tab=memories` 管理，对话区不重复提供入口，模拟登录期间禁止访问。                                |
 | **ADR-0024** | 独立 AI 智能体模块、动态 MCP 与 AI 专属计量            | 独立 `agent:*` 权限模块与 `/agent/*` 五大控制台，仅支持远程 `http`/`sse` MCP 工具源，计量收窄为纯 AI 指标并退役 `/system/metering`。 |
 

@@ -172,6 +172,8 @@ export default {
     noticeDraft: {
       createReview: "确认创建通知公告草稿",
       updateReview: "确认更新通知公告草稿",
+      targetNotice: "目标通知公告",
+      version: "最后更新时间",
       draftBadge: "仅草稿",
       draftWarning: "仅保存为草稿，不会向用户发布。如需发布，请前往通知公告页面人工确认发布。",
       title: "标题",
@@ -205,7 +207,7 @@ export default {
         getSystemSettings: "系统设置查询",
       },
       summary: {
-        departments: "共 {departments, number} 个可见部门，{members, number} 名成员",
+        departments: "共 {departments, number} 个可见部门，{users, number} 名用户",
         roles: "共 {count, number} 个角色",
         roleDetail: "共 {count, number} 项权限",
         roleDiff:
@@ -300,7 +302,7 @@ export default {
       unavailable: "所选技能当前不可用或缺少权限，请移除后重试。",
     },
     suggestions: {
-      departments: "查看我可见范围的部门架构与成员分布",
+      departments: "查看我可见范围的部门架构与用户分布",
       auditLogs: "汇总最近的操作审计日志与异常记录",
       roles: "列出当前角色并对比关键角色的权限差异",
       scheduledJobs: "查看当前定时任务的运行状态与调度配置",
@@ -321,6 +323,9 @@ export default {
       reasoningEffort: "推理强度",
       defaultModel: "默认（{name}）",
       defaultEffort: "默认",
+      disabled: "管理员已关闭单次对话切换模型功能。",
+      invalid: "所选模型当前不可用，请重新选择模型后重试。",
+      effortUnsupported: "当前模型不支持所选推理强度，请调整后重试。",
     },
   },
   commandTheme: "切换为{theme}主题",

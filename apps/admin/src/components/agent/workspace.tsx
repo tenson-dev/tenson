@@ -13,6 +13,7 @@ import {
   Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { LiteDebouncer } from "@tanstack/pacer-lite";
 import { validationMessage } from "@tenson/shared";
 import { Alert, AlertDescription, AlertTitle } from "@tenson/ui/components/alert";
 import { Button } from "@tenson/ui/components/button";
@@ -42,7 +43,7 @@ import { Skeleton } from "@tenson/ui/components/skeleton";
 import { toast } from "@tenson/ui/components/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@tenson/ui/components/tooltip";
 import { cn } from "@tenson/ui/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
@@ -708,21 +709,25 @@ export function AgentWorkspace({ impersonated = false }: { impersonated?: boolea
   const [view, setView] = useState<ThreadView>("active");
   const isUnfiltered = keyword.length === 0 && view === "active";
 
+  const searchDelay = useMemo(() => new LiteDebouncer(setKeyword, { wait: 150 }), []);
+
   const handleSearchChange = (value: string) => {
     setSearchValue(value);
     if (!value.trim()) {
+      searchDelay.cancel();
       setKeyword("");
     }
   };
 
   useEffect(() => {
     const trimmed = searchValue.trim();
-    if (!trimmed) return;
-    const timer = setTimeout(() => {
-      setKeyword(trimmed);
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [searchValue]);
+    if (!trimmed) {
+      searchDelay.cancel();
+      return;
+    }
+    searchDelay.maybeExecute(trimmed);
+    return () => searchDelay.cancel();
+  }, [searchDelay, searchValue]);
 
   const threads = useAgentThreadsQuery({
     enabled: !impersonated,

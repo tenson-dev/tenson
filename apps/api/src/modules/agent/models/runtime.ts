@@ -210,6 +210,7 @@ export function createAgentModelSource(
       hasSlot: (slot: Slot) => bySlot.has(slot),
       attachmentInputs,
       native,
+      chat,
       evaluation: bySlot.get("evaluation"),
     };
   }
@@ -218,26 +219,20 @@ export function createAgentModelSource(
       return (await load(["chat", "attachmentTranscription"])).attachmentInputs;
     },
     async loadRunModels(agentId, meter, modelOverride) {
-      const { selected, hasSlot, attachmentInputs, native, evaluation } = await load([
+      const {
+        selected,
+        hasSlot,
+        attachmentInputs,
+        native,
+        chat: defaultChatRow,
+        evaluation,
+      } = await load([
         "evaluation",
         "chat",
         "memory",
         "memoryEmbedding",
         "attachmentTranscription",
       ]);
-      const defaultChat = await db
-        .select({
-          assignment: assignments,
-          name: models.name,
-          type: models.type,
-          supportsVision: models.supportsVision,
-          connection: connections,
-        })
-        .from(assignments)
-        .innerJoin(models, eq(assignments.modelId, models.id))
-        .innerJoin(connections, eq(models.connectionId, connections.id))
-        .where(and(eq(assignments.slot, "chat"), eq(models.enabled, true)));
-      const defaultChatRow = defaultChat[0];
       if (!defaultChatRow) throw new Error("Agent models have not been configured");
 
       let chat: LanguageOptions;

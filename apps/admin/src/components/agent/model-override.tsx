@@ -1,6 +1,5 @@
 import { AiBrain01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { ApiComponents } from "@tenson/api-client";
 import {
   Select,
   SelectContent,
@@ -11,10 +10,10 @@ import {
 import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
+import { type AgentCapabilities, useAgentCapabilitiesQuery } from "./capabilities";
 import { useEffortOptions } from "./model-catalog";
 
-export type AgentCapabilities = ApiComponents["schemas"]["AgentCapabilities"];
+export { type AgentCapabilities, useAgentCapabilitiesQuery };
 export type CapabilityModel = AgentCapabilities["models"][number];
 export type ReasoningEffort = NonNullable<
   NonNullable<CapabilityModel["reasoningEfforts"]>["responses"]
@@ -132,15 +131,6 @@ export function buildModelOverrideProps(
     result.reasoningEffort = resolved.selectedEffortValue;
   }
   return result;
-}
-
-export function useAgentCapabilitiesQuery(enabled = true) {
-  return $api.useQuery(
-    "get",
-    "/api/agents/{agentId}/capabilities",
-    { params: { path: { agentId: "copilot" } } },
-    { enabled, refetchOnWindowFocus: false },
-  );
 }
 
 export function ModelOverrideBar({

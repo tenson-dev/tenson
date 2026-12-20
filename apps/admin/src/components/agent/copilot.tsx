@@ -22,8 +22,17 @@ function Conversation({ threads }: { threads: AgentThread[] }) {
   const [threadId, setThreadId] = useState(() => activeThreads[0]?.id ?? crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const pageContext = useAgentPageContext();
-  const [dismissedPageKey, setDismissedPageKey] = useState<string | null>(null);
-  const dismissed = Boolean(pageContext && dismissedPageKey === pageContext.pageKey);
+  const currentPageKey = pageContext?.pageKey ?? null;
+  const [dismissState, setDismissState] = useState<{
+    pageKey: string | null;
+    dismissed: boolean;
+  }>({ pageKey: currentPageKey, dismissed: false });
+  if (dismissState.pageKey !== currentPageKey) {
+    setDismissState({ pageKey: currentPageKey, dismissed: false });
+  }
+  const dismissed = Boolean(
+    pageContext && dismissState.dismissed && dismissState.pageKey === pageContext.pageKey,
+  );
   const attachedPageContext = pageContext && !dismissed ? pageContext : undefined;
   const threadItems = activeThreads.map((item) => ({
     value: item.id,
@@ -73,8 +82,8 @@ function Conversation({ threads }: { threads: AgentThread[] }) {
             <CopilotPageContextChip
               context={pageContext}
               dismissed={dismissed}
-              onDismiss={() => setDismissedPageKey(pageContext.pageKey)}
-              onRestore={() => setDismissedPageKey(null)}
+              onDismiss={() => setDismissState({ pageKey: pageContext.pageKey, dismissed: true })}
+              onRestore={() => setDismissState({ pageKey: pageContext.pageKey, dismissed: false })}
             />
           ) : null
         }

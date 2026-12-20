@@ -132,6 +132,8 @@ describe("Slash Agent Skill picker in shared composer", () => {
     // Typing / at start opens the popover and loads authorized skills.
     fireEvent.change(box, { target: { value: "/" } });
     const listbox = await screen.findByRole("listbox", { name: labels.skills.pickerLabel });
+    expect(box.getAttribute("role")).toBe("combobox");
+    expect(box.getAttribute("aria-expanded")).toBe("true");
     const options = await within(listbox).findAllByRole("option");
     expect(options).toHaveLength(2);
     expect(options[0]!.getAttribute("aria-selected")).toBe("true");
@@ -160,6 +162,7 @@ describe("Slash Agent Skill picker in shared composer", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.queryByRole("listbox", { name: labels.skills.pickerLabel })).toBeNull();
     expect(box.value.trim()).toBe("Please run");
+    expect(screen.getByRole("region", { name: labels.skills.selectedLabel })).toBeDefined();
     expect(
       screen.getByRole("button", {
         name: labels.skills.remove.replace("{name}", "dept-audit-export"),
@@ -242,6 +245,35 @@ describe("Slash Agent Skill picker in shared composer", () => {
     expect(await screen.findByText("Skill reply.")).toBeDefined();
     await waitFor(() => expect(forwarded).toHaveLength(1));
     expect(forwarded[0]).toMatchObject({ skillName: "public-checklist" });
+  });
+
+  it("shows localized error, preserves draft text, and clears skill chip on plain-text 403 SKILL_UNAVAILABLE", async () => {
+    server.use(
+      api.get("/api/agents/{agentId}/skills", ({ response }) =>
+        response(200).json([{ name: "revoked-skill", description: "Revoked skill" }]),
+      ),
+      api.untyped.post(`${location.origin}/api/agents/copilot/chat`, () =>
+        Response.json({ reasonCode: "SKILL_UNAVAILABLE" }, { status: 403 }),
+      ),
+    );
+
+    renderApp(<Copilot onClose={vi.fn()} />, makeAuthz([PERMISSIONS.AGENT_CHAT]));
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: labels.message });
+    fireEvent.change(box, { target: { value: "/revoked" } });
+    const list = await screen.findByRole("listbox", { name: labels.skills.pickerLabel });
+    fireEvent.click(await within(list).findByRole("option"));
+
+    fireEvent.change(box, { target: { value: "Keep my draft please" } });
+    fireEvent.click(screen.getByRole("button", { name: labels.send }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(labels.skills.unavailable);
+    expect(box.value).toBe("Keep my draft please");
+    expect(
+      screen.queryByRole("button", {
+        name: labels.skills.remove.replace("{name}", "revoked-skill"),
+      }),
+    ).toBeNull();
   });
 });
 
@@ -329,5 +361,64 @@ describe("Permission-aware dynamic empty-state suggestions", () => {
       labels.suggestions.roles,
       labels.suggestions.scheduledJobs,
     ]);
+  });
+
+  it("disables empty-state suggestion buttons while voice dictation is recording", async () => {
+    server.use(agentCapabilities({ transcriptionEnabled: true }));
+    const stopTrack = vi.fn();
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn(async () => ({
+          getTracks: () => [{ stop: stopTrack }],
+        })),
+      },
+    });
+    class StubMediaRecorder {
+      state: "inactive" | "recording" = "inactive";
+      mimeType = "audio/webm";
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      static isTypeSupported() {
+        return true;
+      }
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal("MediaRecorder", StubMediaRecorder);
+
+    renderApp(<AgentWorkspace />, makeAuthz([PERMISSIONS.AGENT_CHAT]));
+    const empty = (await screen.findByText(labels.emptyTitle)).closest(
+      "[data-slot='empty']",
+    ) as HTMLElement;
+    const suggestionButtons = within(empty).getAllByRole("button");
+    expect(suggestionButtons.every((button) => !button.hasAttribute("disabled"))).toBe(true);
+
+    const micButton = await screen.findByRole("button", { name: labels.voice.start });
+    fireEvent.click(micButton);
+    await screen.findByRole("button", { name: labels.voice.stopAndTranscribe });
+
+    await waitFor(() => {
+      expect(
+        within(empty)
+          .getAllByRole("button")
+          .every((button) => button.hasAttribute("disabled")),
+      ).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: labels.voice.cancel }));
+    await waitFor(() => {
+      expect(
+        within(empty)
+          .getAllByRole("button")
+          .every((button) => !button.hasAttribute("disabled")),
+      ).toBe(true);
+    });
   });
 });

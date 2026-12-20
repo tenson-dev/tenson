@@ -39,6 +39,7 @@ export const DICT_LOOKUP_QUERY_KEY = [
  * maintained here instead of duplicated across routes and dialogs.
  */
 export const INVALIDATE_SCOPES = {
+  agentCapabilities: [["get", "/api/agents/{agentId}/capabilities"]],
   agentThreads: [["get", "/api/agents/{agentId}/threads"]],
   agentModels: [
     ["get", "/api/agents/models"],

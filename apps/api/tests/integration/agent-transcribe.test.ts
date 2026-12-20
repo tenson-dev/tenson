@@ -348,7 +348,9 @@ it("transcribes audio via configured ASR, meters usage, normalizes codecs MIME, 
   expect(events.filter((e) => e.metricCode === "ai.tokens" && e.quantity === 25n)).toHaveLength(2);
 });
 
-it("enforces AI Metering quota (402) before calling upstream ASR", async ({ onTestFinished }) => {
+it("enforces AI Metering minute rate limit (429 + Retry-After) and monthly quota (402) before calling upstream ASR", async ({
+  onTestFinished,
+}) => {
   let called = 0;
   const asr = await mockAsrServer(async () => {
     called++;
@@ -365,29 +367,73 @@ it("enforces AI Metering quota (402) before calling upstream ASR", async ({ onTe
   const admin = await h.signIn("admin", "Admin123!");
   await configureAsr(admin, asr.host);
 
-  const { user, session } = await createChatUser(h, admin, "quota_dictation");
-  const quotaRes = await admin.json("/api/metering/quotas", "POST", {
+  // Minute window rate limit -> HTTP 429 with numeric Retry-After header.
+  const { user: minuteUser, session: minuteSession } = await createChatUser(
+    h,
+    admin,
+    "rate_dictation",
+  );
+  const minuteQuota = await admin.json("/api/metering/quotas", "POST", {
     scopeType: "user",
-    scopeId: user.id,
+    scopeId: minuteUser.id,
     metricCode: "ai.requests",
     period: "minute",
     limit: 1,
   });
-  expect(quotaRes.status).toBe(201);
+  expect(minuteQuota.status).toBe(201);
 
-  const first = await session.request(TRANSCRIBE_PATH, {
+  const minuteFirst = await minuteSession.request(TRANSCRIBE_PATH, {
     method: "POST",
     body: audioFormData(new Uint8Array([1, 2, 3, 4]), "audio/wav", "v.wav"),
   });
-  expect(first.status).toBe(200);
+  expect(minuteFirst.status).toBe(200);
   expect(called).toBe(1);
 
-  const second = await session.request(TRANSCRIBE_PATH, {
+  const minuteSecond = await minuteSession.request(TRANSCRIBE_PATH, {
     method: "POST",
     body: audioFormData(new Uint8Array([1, 2, 3, 4]), "audio/wav", "v.wav"),
   });
-  expect(second.status).toBe(402);
+  expect(minuteSecond.status).toBe(429);
+  const retryAfter = Number(minuteSecond.headers.get("retry-after"));
+  expect(Number.isFinite(retryAfter) && retryAfter > 0).toBe(true);
+  expect(await minuteSecond.json()).toMatchObject({
+    code: "RATE_LIMITED",
+    messageKey: "errors.quotaRetry",
+  });
   expect(called).toBe(1);
+
+  // Monthly quota -> HTTP 402 with errors.quotaExceeded.
+  const { user: monthUser, session: monthSession } = await createChatUser(
+    h,
+    admin,
+    "quota_dictation",
+  );
+  const monthQuota = await admin.json("/api/metering/quotas", "POST", {
+    scopeType: "user",
+    scopeId: monthUser.id,
+    metricCode: "ai.requests",
+    period: "month",
+    limit: 1,
+  });
+  expect(monthQuota.status).toBe(201);
+
+  const monthFirst = await monthSession.request(TRANSCRIBE_PATH, {
+    method: "POST",
+    body: audioFormData(new Uint8Array([1, 2, 3, 4]), "audio/wav", "v.wav"),
+  });
+  expect(monthFirst.status).toBe(200);
+  expect(called).toBe(2);
+
+  const monthSecond = await monthSession.request(TRANSCRIBE_PATH, {
+    method: "POST",
+    body: audioFormData(new Uint8Array([1, 2, 3, 4]), "audio/wav", "v.wav"),
+  });
+  expect(monthSecond.status).toBe(402);
+  expect(await monthSecond.json()).toMatchObject({
+    code: "RATE_LIMITED",
+    messageKey: "errors.quotaExceeded",
+  });
+  expect(called).toBe(2);
 });
 
 it("redacts upstream ASR errors and never leaks gateway bodies or credentials", async ({

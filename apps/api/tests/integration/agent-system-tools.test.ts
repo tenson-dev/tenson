@@ -115,7 +115,7 @@ async function createDept(name: string, parentId: number) {
   return ((await res.json()) as { id: number }).id;
 }
 
-async function createMember(username: string, deptId: number, roleIds: number[]) {
+async function createDeptUser(username: string, deptId: number, roleIds: number[]) {
   const user = await h.createUser({
     name: username,
     username,
@@ -201,13 +201,13 @@ beforeAll(async () => {
     customDeptIds: [betaDeptId],
   });
 
-  chatOnlyUserId = await createMember("chat_only", rootDeptId, [chatRoleId]);
-  await createMember("role_reader", rootDeptId, [roleReaderId]);
-  await createMember("alpha_dept_user", alphaDeptId, [deptScopeId]);
-  await createMember("alpha_subtree_user", alphaDeptId, [subtreeScopeId]);
-  await createMember("alpha_child_member", alphaChildDeptId, [chatRoleId]);
-  await createMember("beta_custom_user", betaDeptId, [customScopeId]);
-  await createMember("self_dept_user", alphaDeptId, [selfScopeId]);
+  chatOnlyUserId = await createDeptUser("chat_only", rootDeptId, [chatRoleId]);
+  await createDeptUser("role_reader", rootDeptId, [roleReaderId]);
+  await createDeptUser("alpha_dept_user", alphaDeptId, [deptScopeId]);
+  await createDeptUser("alpha_subtree_user", alphaDeptId, [subtreeScopeId]);
+  await createDeptUser("alpha_child_user", alphaChildDeptId, [chatRoleId]);
+  await createDeptUser("beta_custom_user", betaDeptId, [customScopeId]);
+  await createDeptUser("self_dept_user", alphaDeptId, [selfScopeId]);
 
   chatOnly = await h.signIn("chat_only", "Password123!");
   roleReader = await h.signIn("role_reader", "Password123!");
@@ -314,7 +314,7 @@ it("hides all system read-only tools from unauthorized Users and blocks hallucin
   expect(toolMessages.join("")).not.toContain("Tenson Ops");
 });
 
-it("scopes Department tree visibility and member counts strictly by Data Scope without leaking out-of-scope existence", async () => {
+it("scopes Department tree visibility and User counts strictly by Data Scope without leaking out-of-scope existence", async () => {
   // Admin sees full tree with exact subtree counts.
   const adminRes = await runTurn(admin, "dept-admin", [
     discover(["getDepartmentTree"]),
@@ -323,19 +323,20 @@ it("scopes Department tree visibility and member counts strictly by Data Scope w
   const adminTree = parseToolResult<{
     found: boolean;
     totalDepartments: number;
+    totalUsers: number;
     departments: Array<{
       id: number;
       parentId: number | null;
       name: string;
       depth: number;
-      directMemberCount: number;
-      subtreeMemberCount: number;
+      directUserCount: number;
+      subtreeUserCount: number;
     }>;
   }>(adminRes.toolMessages);
   expect(adminTree.found).toBe(true);
   const alphaAdmin = adminTree.departments.find((d) => d.id === alphaDeptId)!;
-  expect(alphaAdmin.directMemberCount).toBe(3); // alpha_dept_user, alpha_subtree_user, self_dept_user
-  expect(alphaAdmin.subtreeMemberCount).toBe(4); // + alpha_child_member
+  expect(alphaAdmin.directUserCount).toBe(3); // alpha_dept_user, alpha_subtree_user, self_dept_user
+  expect(alphaAdmin.subtreeUserCount).toBe(4); // + alpha_child_user
   expect(alphaAdmin).not.toHaveProperty("path");
 
   // DEPT user sees ONLY alpha, parentId masked to null, no sibling or child.
@@ -347,8 +348,8 @@ it("scopes Department tree visibility and member counts strictly by Data Scope w
   expect(deptTree.departments.map((d) => d.id)).toEqual([alphaDeptId]);
   expect(deptTree.departments[0]!.parentId).toBeNull();
   expect(deptTree.departments[0]!.depth).toBe(0);
-  expect(deptTree.departments[0]!.directMemberCount).toBe(3);
-  expect(deptTree.departments[0]!.subtreeMemberCount).toBe(3);
+  expect(deptTree.departments[0]!.directUserCount).toBe(3);
+  expect(deptTree.departments[0]!.subtreeUserCount).toBe(3);
 
   // DEPT_AND_CHILD user sees alpha + alpha-child, NOT beta or root.
   const subtreeRes = await runTurn(deptSubtreeUser, "dept-subtree", [
@@ -361,7 +362,7 @@ it("scopes Department tree visibility and member counts strictly by Data Scope w
   );
   const alphaSub = subtreeTree.departments.find((d) => d.id === alphaDeptId)!;
   expect(alphaSub.parentId).toBeNull();
-  expect(alphaSub.subtreeMemberCount).toBe(4);
+  expect(alphaSub.subtreeUserCount).toBe(4);
 
   // CUSTOM user sees ONLY beta.
   const customRes = await runTurn(customDeptUser, "dept-custom", [
@@ -377,7 +378,7 @@ it("scopes Department tree visibility and member counts strictly by Data Scope w
     call("getDepartmentTree", {}),
   ]);
   const selfTree = parseToolResult<typeof adminTree>(selfRes.toolMessages);
-  expect(selfTree).toEqual({ found: true, totalDepartments: 0, totalMembers: 0, departments: [] });
+  expect(selfTree).toEqual({ found: true, totalDepartments: 0, totalUsers: 0, departments: [] });
 
   // Out-of-scope deptId response matches non-existent deptId identically (no existence leak).
   const outOfScopeRes = await runTurn(deptOnlyUser, "dept-oos", [
@@ -390,7 +391,7 @@ it("scopes Department tree visibility and member counts strictly by Data Scope w
   ]);
   const oos = parseToolResult<typeof adminTree>(outOfScopeRes.toolMessages);
   const missing = parseToolResult<typeof adminTree>(missingRes.toolMessages);
-  expect(oos).toEqual({ found: false, totalDepartments: 0, totalMembers: 0, departments: [] });
+  expect(oos).toEqual({ found: false, totalDepartments: 0, totalUsers: 0, departments: [] });
   expect(oos).toEqual(missing);
 });
 

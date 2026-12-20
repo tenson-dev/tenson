@@ -269,26 +269,43 @@ it("exports redacted Markdown with Time Zone formatting, source summaries, isola
         id: "tc-export",
         type: "function",
         function: { name: "exportBannedUsers", arguments: '{"deptId":1}' },
-        resultMetadata: {
-          jobId: 42,
-          fileName: "banned-users-13812348888.xlsx",
-          totalRows: 5,
-        },
       },
       {
         id: "tc-doc",
         type: "function",
         function: { name: "readAttachment", arguments: '{"query":"top-secret-query"}' },
-        resultMetadata: {
-          status: "read",
-          unit: "page",
-          fileIndex: 1,
-          positions: [2, 3],
-          complete: true,
-        },
       },
     ],
   });
+  // Persist real @tanstack/ai role: "tool" messages where setResultMetadata lives on message.metadata.
+  messages.push(
+    {
+      id: "tool-export",
+      role: "tool",
+      toolCallId: "tc-export",
+      content: JSON.stringify({ secretRawToolPayload: "RAW_TOOL_OUTPUT_MUST_NOT_LEAK" }),
+      metadata: {
+        jobId: 42,
+        fileName: "banned-users-13812348888.xlsx",
+        totalRows: 5,
+        tanstack: { run: { id: "run-export-1" } },
+      },
+    },
+    {
+      id: "tool-doc",
+      role: "tool",
+      toolCallId: "tc-doc",
+      content: "RAW_ATTACHMENT_EXCERPT_MUST_NOT_LEAK",
+      metadata: {
+        status: "read",
+        unit: "page",
+        fileIndex: 1,
+        positions: [2, 3],
+        complete: true,
+        tanstack: { run: { id: "run-export-1" } },
+      },
+    },
+  );
   await h.db
     .update(schema.agentMessages)
     .set({ value: messages })
@@ -340,6 +357,8 @@ it("exports redacted Markdown with Time Zone formatting, source summaries, isola
   expect(utcMd).not.toContain("internal-skill");
   expect(utcMd).not.toContain("top-secret-query");
   expect(utcMd).not.toContain("revoked-secret-file.pdf");
+  expect(utcMd).not.toContain("RAW_TOOL_OUTPUT_MUST_NOT_LEAK");
+  expect(utcMd).not.toContain("RAW_ATTACHMENT_EXCERPT_MUST_NOT_LEAK");
 
   // Export in Asia/Tokyo (+9 -> 2026-12-19 03:30 instead of 2026-12-18 18:30 UTC).
   const tokyoRes = await alice.request(`${threadsPath}/th-export/export`, {
