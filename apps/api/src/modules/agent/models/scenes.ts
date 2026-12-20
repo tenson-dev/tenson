@@ -1,11 +1,11 @@
 import { schema, type Database, type DatabaseTransaction } from "@tenson/db";
 import { allowSessionModelOverrideSetting } from "@tenson/shared/settings";
-import { eq, inArray, sql } from "drizzle-orm";
+import { arrayContains, eq, inArray, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
-import { modelEfforts, supportsAssignmentEffort } from "./reasoning";
+import { assignmentEfforts, supportsAssignmentEffort } from "./reasoning";
 import type { AgentCapabilities, AgentModelScenes, AgentSceneSettings } from "./schema";
 import { transcriptionProtocol } from "./transcription";
 
@@ -23,17 +23,13 @@ const modelTypes = {
   attachmentTranscription: "asr",
 } satisfies Record<Assignment["slot"], (typeof models.$inferSelect)["type"]>;
 
-// The runtime speaks OpenAI-compatible protocols. Native Messages and
-// multimodal Ark embeddings use different wire formats in the test panel.
 export function supportsScene(
   provider: string,
   type: string,
   name: string,
 ): type is AgentSceneSettings["models"][number]["type"] {
   if (type === "asr") return transcriptionProtocol(provider, name) !== undefined;
-  return (
-    (type === "llm" && provider !== "anthropic") || (type === "embedding" && provider !== "ark")
-  );
+  return type === "llm" || (type === "embedding" && provider !== "ark");
 }
 
 export function readScenes(rows: Assignment[]): AgentModelScenes | null {
@@ -42,7 +38,13 @@ export function readScenes(rows: Assignment[]): AgentModelScenes | null {
   const chatRow = slots.get("chat");
   if (!chatRow) return null;
   function toLanguage(row: Assignment) {
-    return { modelId: row.modelId, api: row.api!, reasoningEffort: row.reasoningEffort };
+    return {
+      modelId: row.modelId,
+      api: row.api!,
+      reasoningEffort: row.reasoningEffort,
+      ...(row.fallbackModelIds.length && { fallbackModelIds: row.fallbackModelIds }),
+      ...(row.attemptTimeoutMs && { attemptTimeoutMs: row.attemptTimeoutMs }),
+    };
   }
   const memoryRow = slots.get("memory");
   const embeddingRow = slots.get("memoryEmbedding");
@@ -90,7 +92,7 @@ export async function loadSceneSettings(db: Database): Promise<AgentSceneSetting
     if (candidates.has(id) || !supportsScene(provider, type, name)) continue;
     candidates.set(id, { ...model, type });
     if (type === "llm") {
-      const efforts = modelEfforts(provider, name);
+      const efforts = assignmentEfforts(provider, name);
       if (efforts) reasoningEfforts[id] = efforts;
     }
   }
@@ -164,9 +166,11 @@ export async function loadAgentCapabilities(
   const availableModels: AgentCapabilities["models"] = [];
   for (const row of modelRows) {
     if (row.type !== "llm" || !supportsScene(row.provider, "llm", row.name)) continue;
-    const efforts = modelEfforts(row.provider, row.name);
+    const efforts = assignmentEfforts(row.provider, row.name);
     const chatEfforts = efforts
       ? {
+          ...(efforts.anthropic && { anthropic: efforts.anthropic }),
+          ...(efforts.gemini && { gemini: efforts.gemini }),
           ...(efforts.responses ? { responses: efforts.responses } : {}),
           ...(efforts["chat-completions"]
             ? { "chat-completions": efforts["chat-completions"] }
@@ -209,9 +213,13 @@ export async function assertModelChangeAllowed(
   id: string,
   replacement?: { provider: string; name: string },
 ) {
-  const current = await tx.select().from(assignments).where(eq(assignments.modelId, id));
+  const current = await tx
+    .select()
+    .from(assignments)
+    .where(or(eq(assignments.modelId, id), arrayContains(assignments.fallbackModelIds, [id])));
   for (const assignment of current) {
     if (!replacement) throw DomainError.conflict("errors.agentModelInUse");
+    if (assignment.modelId !== id) continue;
     // Rebinding keeps the model's database ID and every existing assignment.
     if (!supportsAssignmentEffort(replacement.provider, replacement.name, assignment)) {
       throw DomainError.conflict("errors.agentModelEffortInUse");
@@ -220,7 +228,9 @@ export async function assertModelChangeAllowed(
 }
 
 export async function saveScenes(db: Database, scenes: AgentModelScenes) {
-  const selected: Assignment[] = [{ slot: "chat", ...scenes.chat, samplePercent: null }];
+  const selected: (typeof assignments.$inferInsert)[] = [
+    { slot: "chat", ...scenes.chat, samplePercent: null },
+  ];
   const removedSlots: Assignment["slot"][] = [];
 
   if (scenes.memory !== null) {
@@ -267,14 +277,24 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
       .where(
         inArray(
           models.id,
-          selected.map((row) => row.modelId),
+          selected.flatMap((row) => [row.modelId, ...(row.fallbackModelIds ?? [])]),
         ),
       )
       .orderBy(models.id)
       .for("update", { of: models });
+    const byId = new Map(candidates.map((item) => [item.model.id, item]));
     for (const selection of selected) {
       const { slot, modelId } = selection;
-      const item = candidates.find(({ model }) => model.id === modelId);
+      const item = byId.get(modelId);
+      const ids = selection.fallbackModelIds ?? [];
+      if (
+        new Set([modelId, ...ids]).size !== ids.length + 1 ||
+        ids.some((id) => {
+          const fallback = byId.get(id)?.model;
+          return !fallback?.enabled || fallback.type !== "llm";
+        })
+      )
+        throw DomainError.badRequest("errors.agentModelSceneInvalid");
       const type = modelTypes[slot];
       if (
         !item?.model.enabled ||
@@ -283,7 +303,13 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
       ) {
         throw DomainError.badRequest("errors.agentModelSceneInvalid");
       }
-      if (!supportsAssignmentEffort(item.provider, item.model.name, selection)) {
+      if (
+        !supportsAssignmentEffort(item.provider, item.model.name, {
+          slot,
+          api: selection.api ?? null,
+          reasoningEffort: selection.reasoningEffort ?? null,
+        })
+      ) {
         throw DomainError.badRequest("errors.agentModelEffortUnsupported");
       }
     }
@@ -296,6 +322,8 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
         set: {
           modelId: sql`excluded.model_id`,
           api: sql`excluded.api`,
+          fallbackModelIds: sql`excluded.fallback_model_ids`,
+          attemptTimeoutMs: sql`excluded.attempt_timeout_ms`,
           reasoningEffort: sql`excluded.reasoning_effort`,
           samplePercent: sql`excluded.sample_percent`,
         },

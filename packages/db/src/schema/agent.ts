@@ -1,4 +1,4 @@
-import type { PermissionCode } from "@tenson/shared";
+import { agentModelApis, type PermissionCode } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -51,7 +51,7 @@ export const agentModels = pgTable(
   ],
 );
 
-export const agentModelApis = ["responses", "chat-completions"] as const;
+export { agentModelApis };
 export const agentReasoningEfforts = [
   "none",
   "minimal",
@@ -72,6 +72,8 @@ export const agentModelAssignments = pgTable(
       .references(() => agentModels.id),
     api: text("api", { enum: agentModelApis }),
     reasoningEffort: text("reasoning_effort", { enum: agentReasoningEfforts }),
+    fallbackModelIds: text("fallback_model_ids").array().notNull().default([]),
+    attemptTimeoutMs: integer("attempt_timeout_ms"),
     samplePercent: integer("sample_percent"),
   },
   (t) => [
@@ -85,7 +87,13 @@ export const agentModelAssignments = pgTable(
       "agent_model_assignments_api_check",
       sql`(${t.slot} IN ('memoryEmbedding', 'attachmentTranscription') AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL)
         OR (${t.slot} IN ('chat', 'memory', 'evaluation') AND ${t.api} IS NOT NULL
-          AND ${t.api} IN ('responses', 'chat-completions'))`,
+          AND ${t.api} IN ('responses', 'chat-completions', 'anthropic', 'gemini'))`,
+    ),
+    check(
+      "agent_model_assignments_fallback_check",
+      sql`(${t.slot} IN ('chat', 'memory', 'evaluation') OR (cardinality(${t.fallbackModelIds}) = 0 AND ${t.attemptTimeoutMs} IS NULL))
+        AND NOT (${t.modelId} = ANY(${t.fallbackModelIds}))
+        AND (${t.attemptTimeoutMs} IS NULL OR ${t.attemptTimeoutMs} > 0)`,
     ),
     check(
       "agent_model_assignments_reasoning_check",

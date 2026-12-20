@@ -37,6 +37,9 @@ function resolveChatApi(
 ): ChatApi {
   if (isDefaultModel || !model?.reasoningEfforts) return defaultApi;
   const efforts = model.reasoningEfforts;
+  if (efforts.anthropic) return "anthropic";
+  if (efforts.gemini) return "gemini";
+  if (defaultApi === "gemini" || defaultApi === "anthropic") defaultApi = "chat-completions";
   if (defaultApi === "chat-completions") {
     if (
       (efforts.chatCompletionsWithTools?.length === 0 || !efforts["chat-completions"]?.length) &&

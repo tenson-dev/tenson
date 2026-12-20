@@ -58,6 +58,7 @@ describe("agentAdapter", () => {
     const bytes = Buffer.from("%PDF-1.4\n").toString("base64");
     async function document(api: "responses" | "chat-completions", source: "file" | "data") {
       const adapter = agentAdapter({
+        fetch: globalThis.fetch,
         model: "gpt-4.1",
         baseURL: "https://provider.test/v1",
         apiKey: "test-key",
@@ -104,6 +105,7 @@ describe("agentAdapter", () => {
   it("uses the Responses API without injecting reasoning options", async () => {
     const requests = stubProviderFetch(RESPONSES_SSE);
     const adapter = agentAdapter({
+      fetch: globalThis.fetch,
       baseURL: "https://provider.test/v1",
       apiKey: "test-key",
       model: "gpt-6-luna",
@@ -123,6 +125,7 @@ describe("agentAdapter", () => {
   it("sends reasoning.effort on the Responses API when reasoningEffort is configured", async () => {
     const requests = stubProviderFetch(RESPONSES_SSE);
     const adapter = agentAdapter({
+      fetch: globalThis.fetch,
       baseURL: "https://provider.test/v1",
       apiKey: "test-key",
       model: "gpt-6-luna",
@@ -141,6 +144,7 @@ describe("agentAdapter", () => {
   it("targets Chat Completions without reasoning_effort when reasoningEffort is omitted", async () => {
     const requests = stubProviderFetch(CHAT_COMPLETIONS_SSE);
     const adapter = agentAdapter({
+      fetch: globalThis.fetch,
       baseURL: "https://provider.test/v1",
       apiKey: "test-key",
       model: "gpt-6-luna",
@@ -159,6 +163,7 @@ describe("agentAdapter", () => {
   it("sends reasoning_effort on Chat Completions when reasoningEffort is configured", async () => {
     const requests = stubProviderFetch(CHAT_COMPLETIONS_SSE);
     const adapter = agentAdapter({
+      fetch: globalThis.fetch,
       baseURL: "https://provider.test/v1",
       apiKey: "test-key",
       model: "gpt-6-luna",

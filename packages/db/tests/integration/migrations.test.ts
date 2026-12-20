@@ -79,7 +79,7 @@ describe("@tenson/db standalone production migration CLI", () => {
     }
   });
 
-  it("adds optional attachment transcription without changing existing Model Assignments", async () => {
+  it("preserves existing Model Assignments without enabling fallback or transcription", async () => {
     const pool = createDbPool(databaseUrl, { max: 1 });
     try {
       await pool.query("CREATE DATABASE attachment_assignment_upgrade");
@@ -118,7 +118,12 @@ describe("@tenson/db standalone production migration CLI", () => {
         .orderBy(assignments.slot);
       await runDatabaseMigrations(url.href);
       expect(await db.select().from(assignments).orderBy(assignments.slot)).toEqual(
-        before.map((row) => ({ ...row, samplePercent: row.slot === "evaluation" ? 10 : null })),
+        before.map((row) => ({
+          ...row,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+          samplePercent: row.slot === "evaluation" ? 10 : null,
+        })),
       );
       expect(
         await db
@@ -167,8 +172,22 @@ describe("@tenson/db standalone production migration CLI", () => {
           cause: { constraint: "agent_model_assignments_api_check" },
         });
       }
+      for (const invalid of [{ fallbackModelIds: ["llm"] }, { attemptTimeoutMs: 1000 }]) {
+        await expect(
+          db.insert(assignments).values({ ...speech, ...invalid }),
+        ).rejects.toMatchObject({
+          cause: { constraint: "agent_model_assignments_fallback_check" },
+        });
+      }
       expect(await db.insert(assignments).values(speech).returning()).toEqual([
-        { ...speech, api: null, reasoningEffort: null, samplePercent: null },
+        {
+          ...speech,
+          api: null,
+          reasoningEffort: null,
+          samplePercent: null,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+        },
       ]);
     } finally {
       await upgradePool.end();

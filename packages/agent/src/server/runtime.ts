@@ -34,6 +34,7 @@ import {
   redactChatText,
   type AgentMeter,
 } from "./middleware";
+import type { OnModelFallback } from "./model-fallback";
 import { openInferenceMiddleware } from "./observability/open-inference";
 import { formatPageContextSupplement } from "./page-context";
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
@@ -48,6 +49,7 @@ import { guardResume, ResumeError } from "./resume-guard";
 import {
   finishReservation,
   markApprovalDispatched,
+  recordModelFallback,
   recoverExpiredRuns,
   requireIdleThread,
   reserveRun,
@@ -89,7 +91,10 @@ export interface DynamicToolsResult {
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
   agentId: string;
   attachments?: AttachmentOperations;
-  loadRun(modelOverride?: AgentModelOverride): Promise<{
+  loadRun(
+    modelOverride?: AgentModelOverride,
+    onFallback?: OnModelFallback,
+  ): Promise<{
     profile: Omit<AgentProfile, "id">;
     memory?: AgentMemory;
     adapter: AnyTextAdapter;
@@ -269,7 +274,21 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               attachmentInputs: inputs,
               evaluation: evaluationSink,
               resolvedModel,
-            } = await options.loadRun(modelOverride);
+            } = await options.loadRun(modelOverride, async (model, failures) => {
+              await recordModelFallback(db, reservation, model, failures);
+              if (modelMetadata) Object.assign(modelMetadata, model);
+            });
+            const modelMetadata = resolvedModel
+              ? {
+                  modelId: resolvedModel.modelId,
+                  ...(resolvedModel.modelName ? { modelName: resolvedModel.modelName } : {}),
+                  ...(resolvedModel.reasoningEffort !== null
+                    ? { reasoningEffort: resolvedModel.reasoningEffort }
+                    : {}),
+                  ...(resolvedModel.overridden ? { modelOverridden: true } : {}),
+                }
+              : undefined;
+            const reservation = { threadId, runId, startedAt: Date.now() };
             const dynamicTools = options.loadTools
               ? await options.loadTools(auth, lease)
               : undefined;
@@ -340,16 +359,6 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   registry: runRegistry,
                   forms,
                 }));
-              const modelMetadata = resolvedModel
-                ? {
-                    modelId: resolvedModel.modelId,
-                    ...(resolvedModel.modelName ? { modelName: resolvedModel.modelName } : {}),
-                    ...(resolvedModel.reasoningEffort !== null
-                      ? { reasoningEffort: resolvedModel.reasoningEffort }
-                      : {}),
-                    ...(resolvedModel.overridden ? { modelOverridden: true } : {}),
-                  }
-                : undefined;
               const metering = await meteringMiddleware(
                 options.meter,
                 auth,
@@ -373,7 +382,6 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   ? messages[0].content
                   : undefined;
 
-              const reservation = { threadId, runId, startedAt: Date.now() };
               await db.transaction(async (tx) => {
                 await ensure(
                   threadId,

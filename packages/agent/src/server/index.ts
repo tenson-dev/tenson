@@ -59,3 +59,10 @@ export {
 export { attachmentPage, type AttachmentPage, type AttachmentQuery } from "./attachment-query";
 export { documentTokens, type AttachmentMaterial } from "./attachment-budget";
 export { RUN_DEADLINE_MS, isAgentRunCancelled } from "./delivery";
+export { createLanguageAdapter, type LanguageOptions } from "./language-adapter";
+export {
+  createFallbackAdapter,
+  type ModelCandidate,
+  type OnModelFallback,
+  type ModelFailure,
+} from "./model-fallback";

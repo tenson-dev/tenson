@@ -202,7 +202,7 @@ export default {
   agentModelEffortInUse:
     "変更後のモデルでは設定済みの推論の強度を使用できません。先にエージェント設定の「用途別設定」を変更してください。",
   agentModelInUse:
-    "使用中のモデルです。先にエージェント設定の「用途別設定」で別のモデルに変更してください。添付ファイルの文字起こしでは「使用しない」も選択できます。",
+    "このモデルは使用中です。先にエージェント設定でモデルを変更するか、代替モデル一覧から削除するか、該当する割り当てを無効にしてください。",
   agentModelTypeUnsupported: "このプロバイダーは選択したモデルタイプに対応していません。",
   agentModelCredentialRequired: "このプロバイダーには API キーが必要です。",
   agentModelCredentialReplace:

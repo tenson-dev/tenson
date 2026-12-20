@@ -6,6 +6,7 @@ import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 import type { ResolvedAgentModel } from "./attachments";
 import { finishDelivery, THREAD_LEASE_SECONDS, ThreadBusyError, threadLocks } from "./delivery";
+import type { ModelFailure } from "./model-fallback";
 import type { StoreOptions } from "./persistence";
 import type { guardResume } from "./resume-guard";
 
@@ -170,6 +171,9 @@ export async function reserveRun(
         ...(resolvedModel
           ? {
               modelId: resolvedModel.modelId,
+              connectionId: resolvedModel.connectionId,
+              api: resolvedModel.api,
+              fallbacks: [],
               reasoningEffort: resolvedModel.reasoningEffort,
               ...(resolvedModel.modelName ? { modelName: resolvedModel.modelName } : {}),
               ...(resolvedModel.overridden ? { modelOverridden: true } : {}),
@@ -232,6 +236,22 @@ function liveReservation(run: Reservation) {
     eq(runs.startedAt, run.startedAt),
     eq(runs.status, "running"),
   )!;
+}
+
+// Persist the switch before emitting anything from the new provider. The
+// reservation prevents a stale producer from modifying an already finished run.
+export async function recordModelFallback(
+  db: StoreOptions["db"],
+  run: Reservation,
+  model: ResolvedAgentModel,
+  fallbacks: ModelFailure[],
+) {
+  const [updated] = await db
+    .update(runs)
+    .set({ details: sql`${runs.details} || ${JSON.stringify({ ...model, fallbacks })}::jsonb` })
+    .where(liveReservation(run))
+    .returning({ id: runs.runId });
+  if (!updated) throw new ThreadBusyError();
 }
 
 // After the first approval passes its guard, a crash leaves the outcome

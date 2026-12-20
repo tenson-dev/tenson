@@ -1,4 +1,5 @@
 import type { schema } from "@tenson/db";
+import { modelProtocols } from "@tenson/shared";
 
 import type { AgentModelScenes, ModelEfforts } from "./schema";
 
@@ -188,6 +189,13 @@ register("llmgateway", both(["medium", "high"]), "gemini-4-carbon");
 register("llmgateway", both(extended), "gemini-4-neon");
 register("llmgateway", both(["minimal", ...extended]), "gemini-helium");
 
+export function assignmentEfforts(provider: string, name: string) {
+  const levels = modelEfforts(provider, name);
+  if (provider === "anthropic" && levels) return { ...levels, anthropic: levels.debug };
+  if (provider === "gemini" && levels) return { ...levels, gemini: levels["chat-completions"] };
+  return levels;
+}
+
 export function modelEfforts(provider: string, name: string) {
   return supported.get(provider + "/" + name);
 }
@@ -204,6 +212,8 @@ export function resolveOverrideChatApi(
   name: string,
   defaultApi: AgentModelApi,
 ): AgentModelApi {
+  if (provider === "anthropic" || provider === "gemini") return provider;
+  if (!modelProtocols(provider).includes(defaultApi)) defaultApi = "chat-completions";
   const efforts = modelEfforts(provider, name);
   if (!efforts) return defaultApi;
   if (defaultApi === "chat-completions") {
@@ -227,7 +237,8 @@ export function supportsAssignmentEffort(
   { slot, api, reasoningEffort }: Selection,
 ) {
   if (!api) return true;
-  const efforts = modelEfforts(provider, name);
+  if (!modelProtocols(provider).includes(api)) return false;
+  const efforts = assignmentEfforts(provider, name);
   if (slot === "chat" && api === "chat-completions" && efforts?.chatCompletionsWithTools) {
     return reasoningEffort !== null && efforts.chatCompletionsWithTools.includes(reasoningEffort);
   }
