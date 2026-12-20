@@ -22,6 +22,9 @@ const scenesPath = "/api/agents/settings/scenes";
 
 const path = "/api/agents/models";
 const model = {
+  contextWindow: null,
+  inputPricePerMillion: null,
+  outputPricePerMillion: null,
   name: "demo-chat",
   displayName: "Demo Chat",
   type: "llm",
@@ -154,6 +157,45 @@ describe("Agent Model management", () => {
     );
     expect(JSON.stringify(audits)).not.toContain(apiKey);
     expect(JSON.stringify(audits)).not.toContain(stored?.apiKeyEncrypted);
+  });
+
+  it("stores and clears model overrides independently of the preset window", async () => {
+    const prices = { contextWindow: 4096, inputPricePerMillion: 0, outputPricePerMillion: 1750000 };
+    const response = await admin.json(path, "POST", {
+      ...model,
+      ...prices,
+      connection: { ...connection, name: "Pricing" },
+    });
+    expect(response.status).toBe(201);
+    const created = (await response.json()) as { id: string; connectionId: string };
+    expect(created).toMatchObject(prices);
+    const target = `${path}/${created.id}`;
+    const body = { ...model, connectionId: created.connectionId };
+    for (const invalid of [
+      { contextWindow: 0 },
+      { inputPricePerMillion: -1 },
+      { outputPricePerMillion: 0.5 },
+    ]) {
+      expect((await admin.json(target, "PUT", { ...body, ...invalid })).status).toBe(400);
+    }
+    const cleared = {
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
+    };
+    expect(await (await admin.json(target, "PUT", { ...body, ...cleared })).json()).toMatchObject(
+      cleared,
+    );
+    expect(await (await admin.request(path)).json()).toMatchObject({
+      providers: expect.arrayContaining([
+        expect.objectContaining({
+          id: "openai",
+          models: expect.arrayContaining([
+            expect.objectContaining({ name: "gpt-6.3-astra", contextWindow: 128000 }),
+          ]),
+        }),
+      ]),
+    });
   });
 
   it("preserves other references when switching, disabling or deleting a model and releases the last unused connection", async () => {

@@ -320,10 +320,26 @@ it("reserves protected tool results before binding an attachment and lets plain 
   expect(await db.select({ value: schema.agentMessages.value }).from(schema.agentMessages)).toEqual(
     [{ value: history }],
   );
-  adapter.setResponses([{ text: "Next" }]);
+  let summaryInput = "";
+  let modelInput = "";
+  adapter.setResponses([
+    ({ request }) => {
+      summaryInput = JSON.stringify(request.messages);
+      return { error: "summary unavailable" };
+    },
+    ({ request }) => {
+      modelInput = JSON.stringify(request.messages);
+      return { text: "Next" };
+    },
+  ]);
   expect(await (await user.json(path, "POST", agentTurn(threadId, randomUUID()))).text()).toContain(
     "RUN_FINISHED",
   );
+  expect(summaryInput).toContain("Previous action");
+  expect(summaryInput).not.toContain(toolCallId);
+  expect(summaryInput).not.toContain("approved ");
+  expect(modelInput).toContain(toolCallId);
+  expect(modelInput).toContain("approved ".repeat(5900));
 });
 
 it("rolls back every write if reserving the run, binding references or saving the snapshot fails", async ({

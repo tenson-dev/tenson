@@ -350,6 +350,12 @@ export default {
     rerank: "Reranking",
     vision: "Vision",
     supportsVision: "Vision input",
+    contextWindow: "Context window (tokens)",
+    defaultWindow: "Use default window",
+    inputPrice: "Input price",
+    outputPrice: "Output price",
+    priceHint:
+      "Micro-USD per million tokens. 1 USD = 1,000,000 micro-USD. Blank rates count as zero.",
     supportsVisionHint: "Allow image inputs for chat attachments, scanned PDFs and model tests.",
     asr: "Speech recognition",
     connection: "Service configuration",

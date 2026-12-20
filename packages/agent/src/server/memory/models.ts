@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 
-import { chat, embed, type AnyTextAdapter, type TokenUsage } from "@tanstack/ai";
+import { chat, embed, type TokenUsage } from "@tanstack/ai";
 import {
   openaiCompatibleEmbedding,
   type OpenAICompatibleEmbeddingConfig,
 } from "@tanstack/ai-openai/compatible";
 import { z } from "zod";
 
-import { tokenUsage, type AgentMeter } from "../../usage";
+import { tokenUsage, type AgentMeter, type ModelPricing } from "../../usage";
+import type { RunAdapter } from "../model-fallback";
 import type { AgentAuthContext } from "../registry";
 
 const extractionSchema = z.object({
@@ -42,8 +43,12 @@ export type MemoryModels = (auth: Pick<AgentAuthContext, "userId" | "deptId" | "
 };
 
 export function createMemoryModels(
-  adapter: AnyTextAdapter,
-  { model, ...client }: OpenAICompatibleEmbeddingConfig & { model: string },
+  adapter: RunAdapter,
+  {
+    model,
+    pricing,
+    ...client
+  }: OpenAICompatibleEmbeddingConfig & { model: string; pricing?: ModelPricing },
   agentId: string,
   meter?: AgentMeter,
 ): MemoryModels {
@@ -71,7 +76,14 @@ export function createMemoryModels(
       }
       return {
         name: activity,
-        onUsage: (_ctx: unknown, tokens: TokenUsage) => meter?.record(tokenUsage(request, tokens)),
+        onUsage: (_ctx: unknown, tokens: TokenUsage) =>
+          meter?.record(
+            tokenUsage(
+              request,
+              tokens,
+              activity === "memory.embed" ? pricing : adapter.currentModel?.().pricing,
+            ),
+          ),
       };
     }
     async function structured<S extends z.ZodObject>(

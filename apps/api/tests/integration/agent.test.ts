@@ -671,6 +671,7 @@ it.each([
       metricCode: "ai.requests",
       quantity: "1",
       costMicroUsd: "0",
+      estimatedCostMicroUsd: "0",
       occurredAt: new Date().toISOString(),
       idempotencyKey: "invalid-owner",
     },
@@ -1045,10 +1046,19 @@ it("retains more than 50 extracted memories without expiry and recalls related C
 it("compacts the model view but restores the full conversation after refresh", async () => {
   const long = "old analysis ".repeat(5200);
   const first = input("analysis", "large");
-  first.messages[0]!.content = long;
+  // The fake memory extractor copies every User message into the next system prompt.
+  // Use a long answer so the summary still fits after reserving those instructions.
   let sent = "";
   adapter.setResponses([
-    { text: "Understood" },
+    { text: long },
+    {
+      text: JSON.stringify({
+        goals: ["Review results"],
+        constraints: [],
+        decisions: [],
+        openQuestions: [],
+      }),
+    },
     ({ request }) => {
       sent = JSON.stringify(request.messages);
       return { text: "Continued" };
@@ -1058,6 +1068,7 @@ it("compacts the model view but restores the full conversation after refresh", a
   const live = await (await alice.json(path, "POST", input("analysis", "smaller"))).text();
   expect(live).toContain("Continued");
   expect(live).not.toContain("old analysis");
+  expect(sent).toContain("Review results");
   expect(sent).not.toContain("old analysis");
   expect(sent).toContain("Hello");
   const history = await (await alice.request(`${path}?threadId=analysis`)).text();

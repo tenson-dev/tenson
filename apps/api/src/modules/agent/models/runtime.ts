@@ -23,6 +23,7 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { createSafeNetworkFetch } from "../../../lib/ssrf";
 import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
 import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
+import { modelContextWindow } from "./providers";
 import { resolveOverrideChatApi, supportsAssignmentEffort } from "./reasoning";
 import { supportsScene } from "./scenes";
 import type { AgentModelScenes } from "./schema";
@@ -163,6 +164,9 @@ export function createAgentModelSource(
         name: models.name,
         type: models.type,
         supportsVision: models.supportsVision,
+        contextWindow: models.contextWindow,
+        inputPricePerMillion: models.inputPricePerMillion,
+        outputPricePerMillion: models.outputPricePerMillion,
         connection: connections,
       })
       .from(models)
@@ -268,6 +272,11 @@ export function createAgentModelSource(
       const selectedTarget = modelTarget(row);
       return {
         model: name,
+        pricing: {
+          modelId: row.modelId,
+          inputPricePerMillion: row.inputPricePerMillion,
+          outputPricePerMillion: row.outputPricePerMillion,
+        },
         ...clientOptions(
           target,
           hostsFor(target),
@@ -319,6 +328,8 @@ export function createAgentModelSource(
           api: options.api,
           reasoningEffort: options.reasoningEffort,
           supportsVision: row.supportsVision,
+          contextWindow: row.contextWindow ?? modelContextWindow(row.connection.provider, row.name),
+          pricing: options.pricing,
           fetch: options.fetch,
           create: (fetch) =>
             nativeModel
@@ -385,10 +396,10 @@ export function createAgentModelSource(
 
       let memoryModels: MemoryModels | undefined;
       if (hasSlot("memory") && hasSlot("memoryEmbedding")) {
-        const { model, baseURL, apiKey, fetch } = selected("memoryEmbedding");
+        const { model, baseURL, apiKey, fetch, pricing } = selected("memoryEmbedding");
         memoryModels = createMemoryModels(
           language("memory"),
-          { model, baseURL, apiKey, fetch },
+          { model, baseURL, apiKey, fetch, pricing },
           agentId,
           meter,
         );

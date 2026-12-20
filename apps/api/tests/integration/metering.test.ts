@@ -152,6 +152,7 @@ it("deduplicates retried events and adds late arrivals to the original UTC day",
     userId: h.seeded!.superAdminUserId,
     deptId: null,
     quantity: "1",
+    estimatedCostMicroUsd: "9007199254740995",
     costMicroUsd: "9007199254740993",
   };
   await queue.add("usage", event);
@@ -175,7 +176,14 @@ it("deduplicates retried events and adds late arrivals to the original UTC day",
       await rollupUsage(h.db, signal);
       return rows();
     })
-    .toMatchObject([{ day: "2026-01-01", quantity: 2n, costMicroUsd: 18014398509481986n }]);
+    .toMatchObject([
+      {
+        day: "2026-01-01",
+        quantity: 2n,
+        costMicroUsd: 18014398509481986n,
+        estimatedCostMicroUsd: 18014398509481990n,
+      },
+    ]);
 });
 
 it("filters both quotas and totals before grouping and prevents out-of-scope writes", async () => {
@@ -203,6 +211,7 @@ it("filters both quotas and totals before grouping and prevents out-of-scope wri
     idempotencyKey: `tokens-${i}`,
     metricCode: query.metricCode,
     costMicroUsd: row.quantity * 100n,
+    estimatedCostMicroUsd: row.quantity * 11n,
     occurredAt: new Date(),
   }));
   await h.db.insert(schema.usageEvents).values(events);
@@ -253,6 +262,16 @@ it("filters both quotas and totals before grouping and prevents out-of-scope wri
       quantity: String(quantity),
       costMicroUsd: String(quantity * 100),
     });
+    const costs = await service.usage(reader, { days: 30, metricCode: "estimatedCost" });
+    expect(costs.estimatedCostMicroUsd).toBe(String(quantity * 11));
+    if (scope === DATA_SCOPES.CUSTOM)
+      expect(costs.items).toMatchObject([
+        {
+          deptId: child.id,
+          estimatedCostMicroUsd: "44",
+          dailyEstimatedCostMicroUsd: { [costs.throughDay]: "44" },
+        },
+      ]);
     const result = await service.list(reader, {
       page: 1,
       pageSize: 10,

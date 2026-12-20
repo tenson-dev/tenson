@@ -16,12 +16,31 @@ export function directorySource(provider: string): Provider["directorySource"] {
   return "account";
 }
 
+// Catalog budgets are deployment defaults. Gateways share the underlying model family.
+function presetWindow(provider: string, name: string) {
+  if (provider === "ollama") return 32_768;
+  const model = name.split("/").at(-1)!;
+  if (model.startsWith("gemini-")) return 1_048_576;
+  if (model.startsWith("claude-")) return 200_000;
+  return 128_000;
+}
+
+export function modelContextWindow(provider: string, name: string) {
+  return providers
+    .find((entry) => entry.id === provider)
+    ?.models.find((entry) => entry.name === name)?.contextWindow;
+}
+
 function preset(id: string, baseUrl: string, catalog: Record<string, PresetSpec>): Provider {
-  const models = Object.entries(catalog).map(([name, spec]) =>
-    typeof spec === "string"
-      ? { name, type: spec, supportsVision: false }
-      : { name, type: spec.type, supportsVision: spec.supportsVision },
-  );
+  const models = Object.entries(catalog).map(([name, spec]) => {
+    const type = typeof spec === "string" ? spec : spec.type;
+    return {
+      name,
+      type,
+      supportsVision: typeof spec !== "string" && spec.supportsVision,
+      ...(type === "llm" && { contextWindow: presetWindow(id, name) }),
+    };
+  });
   const types = Array.from(new Set(models.map((model) => model.type)));
   return { id, baseUrl, types, models, directorySource: directorySource(id) };
 }

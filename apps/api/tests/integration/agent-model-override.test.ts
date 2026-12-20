@@ -122,6 +122,8 @@ it("supports policy-gated session model and reasoning effort overrides with stri
   const reasoningModel = await createModel({
     name: "gpt-oss:20b",
     displayName: "GPT OSS 20B",
+    inputPricePerMillion: 250000,
+    outputPricePerMillion: 1500000,
     type: "llm",
     enabled: true,
     connection: {
@@ -255,6 +257,8 @@ it("supports policy-gated session model and reasoning effort overrides with stri
           (r) =>
             r.metricCode === "ai.tokens" &&
             r.quantity >= 10n &&
+            r.estimatedCostMicroUsd === 10n &&
+            r.metadata?.inputPricePerMillion === 250000 &&
             r.metadata?.modelId === reasoningModel.id &&
             r.metadata?.reasoningEffort === "high",
         ),

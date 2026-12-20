@@ -14423,7 +14423,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    metricCode?: "ai.requests" | "ai.tokens" | "eval.judge";
+                    metricCode?: "ai.requests" | "ai.tokens" | "eval.judge" | "estimatedCost";
                     days?: number;
                 };
                 header?: never;
@@ -17193,6 +17193,11 @@ export interface components {
             };
         };
         AgentModel: {
+            contextWindow: number | null;
+            /** @description Micro-USD per million tokens */
+            inputPricePerMillion: number | null;
+            /** @description Micro-USD per million tokens */
+            outputPricePerMillion: number | null;
             /** Format: uuid */
             id: string;
             name: string;
@@ -17225,9 +17230,15 @@ export interface components {
                 /** @enum {string} */
                 type: "llm" | "embedding" | "rerank" | "asr";
                 supportsVision: boolean;
+                contextWindow?: number;
             }[];
         };
         AgentModelBody: {
+            contextWindow?: number | null;
+            /** @description Micro-USD per million tokens */
+            inputPricePerMillion?: number | null;
+            /** @description Micro-USD per million tokens */
+            outputPricePerMillion?: number | null;
             name: string;
             displayName: string;
             /** @enum {string} */
@@ -17238,6 +17249,11 @@ export interface components {
             /** Format: uuid */
             connectionId: string;
         } | {
+            contextWindow?: number | null;
+            /** @description Micro-USD per million tokens */
+            inputPricePerMillion?: number | null;
+            /** @description Micro-USD per million tokens */
+            outputPricePerMillion?: number | null;
             name: string;
             displayName: string;
             /** @enum {string} */
@@ -17707,6 +17723,7 @@ export interface components {
         };
         UsageTotals: {
             items: components["schemas"]["DepartmentUsage"][];
+            estimatedCostMicroUsd: string;
             /** Format: date */
             throughDay: string;
             quantity: string;
@@ -17715,6 +17732,10 @@ export interface components {
         DepartmentUsage: {
             deptId: number | null;
             deptName: string | null;
+            dailyEstimatedCostMicroUsd: {
+                [key: string]: string;
+            };
+            estimatedCostMicroUsd: string;
             daily: {
                 [key: string]: string;
             };

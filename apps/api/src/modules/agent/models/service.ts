@@ -96,7 +96,16 @@ export function createAgentModelService({
     const items =
       "items" in body
         ? body.items
-        : [{ name: body.name, displayName: body.displayName, supportsVision: body.supportsVision }];
+        : [
+            {
+              name: body.name,
+              displayName: body.displayName,
+              supportsVision: body.supportsVision,
+              contextWindow: body.contextWindow ?? null,
+              inputPricePerMillion: body.inputPricePerMillion ?? null,
+              outputPricePerMillion: body.outputPricePerMillion ?? null,
+            },
+          ];
     function validateTypes(provider: string) {
       for (const item of items) assertType(provider, type, item.name);
     }

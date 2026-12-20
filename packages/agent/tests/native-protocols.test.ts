@@ -3,8 +3,9 @@ import {
   createLanguageAdapter,
   createFallbackAdapter,
   type ModelCandidate,
+  meteringMiddleware,
 } from "@tenson/agent/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 async function stream(api: "anthropic" | "gemini", model: string, events: object[]) {
   const requests: Request[] = [];
@@ -138,6 +139,7 @@ it("rebuilds the request for the next protocol on network failure without reusin
     requests.push(request);
     if (request.url.includes("/messages")) throw new TypeError("fetch failed");
     const event = {
+      usageMetadata: { promptTokenCount: 6, candidatesTokenCount: 4, totalTokenCount: 10 },
       candidates: [{ content: { role: "model", parts: [{ text: "ok" }] }, finishReason: "STOP" }],
     };
     return new Response("data: " + JSON.stringify(event) + "\n\n", {
@@ -150,6 +152,11 @@ it("rebuilds the request for the next protocol on network failure without reusin
       api,
       modelName,
       modelId: api,
+      pricing: {
+        modelId: api,
+        inputPricePerMillion: api === "gemini" ? 500000 : 1000000,
+        outputPricePerMillion: 2000000,
+      },
       connectionId: api,
       supportsVision: false,
       reasoningEffort,
@@ -170,14 +177,41 @@ it("rebuilds the request for the next protocol on network failure without reusin
     [candidate("gemini", "gemini-2.5-flash")],
     null,
   );
+  const record = vi.fn();
+  const { middleware } = await meteringMiddleware(
+    { admit: async () => ({ status: 200 }), record },
+    {
+      userId: "owner",
+      deptId: null,
+      deptName: null,
+      deptPath: null,
+      isSuperAdmin: false,
+      permissions: [],
+      roleCodes: [],
+      roleIds: [],
+      dataScopes: [],
+    },
+    "copilot",
+    undefined,
+    undefined,
+    adapter,
+  );
   const answer = await chat({
     adapter,
+    middleware: [middleware!],
     threadId: "switch",
     debug: false,
     stream: false,
     messages: [{ role: "user", content: "hi" }],
   });
   expect(answer.text).toBe("ok");
+  expect(record).toHaveBeenCalledWith(
+    expect.objectContaining({
+      metricCode: "ai.tokens",
+      estimatedCostMicroUsd: 11n,
+      metadata: expect.objectContaining({ modelId: "gemini", inputPricePerMillion: 500000 }),
+    }),
+  );
   expect(requests).toHaveLength(2);
   expect(requests[1]!.url).toContain("other.test/v1beta/models/gemini-2.5-flash:");
   expect(await requests[1]!.json()).not.toHaveProperty("output_config");

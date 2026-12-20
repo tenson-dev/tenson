@@ -161,6 +161,7 @@ export function createQuotaService(db: Database) {
           deptName: d.name,
           day: r.day,
           quantity: sum(r.quantity).as("quantity"),
+          estimatedCostMicroUsd: sum(r.estimatedCostMicroUsd).as("estimated_cost_micro_usd"),
           costMicroUsd: sum(r.costMicroUsd).as("cost_micro_usd"),
         })
         .from(r)
@@ -168,7 +169,9 @@ export function createQuotaService(db: Database) {
         .where(
           and(
             scope,
-            eq(r.metricCode, metricCode),
+            metricCode === "estimatedCost"
+              ? inArray(r.metricCode, ["ai.tokens", "eval.judge"])
+              : eq(r.metricCode, metricCode),
             gte(r.day, sql`${throughDay}::date - ${days - 1}::int`),
             sql`${r.day} <= ${throughDay}::date`,
           ),
@@ -182,16 +185,26 @@ export function createQuotaService(db: Database) {
           daily: sql<
             Record<string, string>
           >`json_object_agg(${daily.day}, ${daily.quantity}::text)`,
+          dailyEstimatedCostMicroUsd: sql<
+            Record<string, string>
+          >`json_object_agg(${daily.day}, ${daily.estimatedCostMicroUsd}::text)`,
+          estimatedCostMicroUsd: sum(daily.estimatedCostMicroUsd).mapWith(String),
           quantity: sum(daily.quantity).mapWith(String),
           costMicroUsd: sum(daily.costMicroUsd).mapWith(String),
         })
         .from(daily)
         .groupBy(daily.deptId, daily.deptName)
-        .orderBy(desc(sum(daily.quantity)), daily.deptId);
+        .orderBy(
+          desc(sum(metricCode === "estimatedCost" ? daily.estimatedCostMicroUsd : daily.quantity)),
+          daily.deptId,
+        );
       return {
         throughDay,
         items,
         quantity: String(items.reduce((n, item) => n + BigInt(item.quantity), 0n)),
+        estimatedCostMicroUsd: String(
+          items.reduce((n, item) => n + BigInt(item.estimatedCostMicroUsd), 0n),
+        ),
         costMicroUsd: String(items.reduce((n, item) => n + BigInt(item.costMicroUsd), 0n)),
       };
     },

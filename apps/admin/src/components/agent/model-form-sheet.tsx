@@ -31,6 +31,7 @@ import { z } from "zod";
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 import { Can } from "../can";
 import {
@@ -67,6 +68,9 @@ const modelSchema = z
     selected: z.array(z.string()),
     displayName: z.string().trim().max(128),
     type: z.enum(modelTypes),
+    contextWindow: z.int32().positive().nullable(),
+    inputPricePerMillion: z.int32().nonnegative().nullable(),
+    outputPricePerMillion: z.int32().nonnegative().nullable(),
     supportsVision: z.boolean(),
     enabled: z.boolean(),
     connectionId: z.string(),
@@ -115,6 +119,9 @@ export function ModelFormSheet({
       name: editing?.name ?? "",
       selected: [] as string[],
       displayName: editing?.displayName ?? "",
+      contextWindow: editing?.contextWindow ?? null,
+      inputPricePerMillion: editing?.inputPricePerMillion ?? null,
+      outputPricePerMillion: editing?.outputPricePerMillion ?? null,
       supportsVision: editing?.supportsVision ?? false,
       enabled: editing?.enabled ?? true,
     },
@@ -152,6 +159,9 @@ export function ModelFormSheet({
         selected,
         type,
         supportsVision,
+        contextWindow,
+        inputPricePerMillion,
+        outputPricePerMillion,
         enabled,
         name,
         displayName,
@@ -175,6 +185,13 @@ export function ModelFormSheet({
       }
       const body = {
         ...target,
+        ...(type === "llm" && {
+          contextWindow: contextWindow ?? (editing ? null : undefined),
+          outputPricePerMillion: outputPricePerMillion ?? (editing ? null : undefined),
+        }),
+        ...((type === "llm" || type === "embedding") && {
+          inputPricePerMillion: inputPricePerMillion ?? (editing ? null : undefined),
+        }),
         type,
         enabled,
         ...(items
@@ -240,6 +257,7 @@ export function ModelFormSheet({
     (item) => item.id === "ollama" && item.types.includes(type),
   );
   const { providers, connections } = accessOptions(catalog, type, ollama);
+  const presetWindow = provider.models.find((model) => model.name === name.trim())?.contextWindow;
   const models = provider.models.filter((model) => model.type === type).map((model) => model.name);
   const released =
     editing && (newProvider || editing.connectionId !== connectionId)
@@ -798,6 +816,51 @@ export function ModelFormSheet({
               </form.AppField>
             </div>
           )}
+          {!directory && (type === "llm" || type === "embedding") ? (
+            <div className="space-y-3">
+              {type === "llm" && (
+                <form.AppField name="contextWindow">
+                  {(field) => (
+                    <field.Number
+                      label={t("contextWindow")}
+                      min={1}
+                      max={2147483647}
+                      step={1}
+                      format={INTEGER_NUMBER_FORMAT}
+                      placeholder={presetWindow ? String(presetWindow) : t("defaultWindow")}
+                    />
+                  )}
+                </form.AppField>
+              )}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <form.AppField name="inputPricePerMillion">
+                  {(field) => (
+                    <field.Number
+                      label={t("inputPrice")}
+                      min={0}
+                      max={2147483647}
+                      step={1}
+                      format={INTEGER_NUMBER_FORMAT}
+                    />
+                  )}
+                </form.AppField>
+                {type === "llm" && (
+                  <form.AppField name="outputPricePerMillion">
+                    {(field) => (
+                      <field.Number
+                        label={t("outputPrice")}
+                        min={0}
+                        max={2147483647}
+                        step={1}
+                        format={INTEGER_NUMBER_FORMAT}
+                      />
+                    )}
+                  </form.AppField>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">{t("priceHint")}</p>
+            </div>
+          ) : null}
           {type === "llm" && !directory ? (
             <div className="border-t border-border/60 pt-3">
               <form.AppField name="supportsVision">

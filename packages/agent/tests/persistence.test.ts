@@ -458,3 +458,83 @@ it("streams a conversation turn cleanly when memory is omitted from loadRun", as
   const body = await response.text();
   expect(body).toContain("RUN_FINISHED");
 });
+
+it("reuses a metered summary between Agent Runs without replacing the transcript", async ({
+  onTestFinished,
+}) => {
+  const threadId = "long-conversation";
+  const adapter = fakeText();
+  const sent: string[] = [];
+  const record = vi.fn();
+  const answer = ({ request }: { request: { messages: unknown } }) => {
+    sent.push(JSON.stringify(request.messages));
+    return { text: "ok" };
+  };
+  adapter.setResponses([
+    answer,
+    {
+      text: JSON.stringify({
+        goals: ["plan"],
+        constraints: ["keep blue"],
+        decisions: [],
+        openQuestions: [],
+      }),
+    },
+    answer,
+    answer,
+  ]);
+  const runtime = createAgentRuntime({
+    db: createDb(pool),
+    redis,
+    prefix: "test:",
+    storage: blobStorage,
+    agentId: "assistant",
+    onError: vi.fn(),
+    meter: { admit: async () => ({ status: 200 }), record },
+    loadRun: async () => ({ adapter, profile: { tools: [] } }),
+  });
+  onTestFinished(() => runtime.close());
+  const auth: AgentAuthContext = {
+    userId: "alice",
+    deptId: null,
+    deptPath: null,
+    deptName: null,
+    isSuperAdmin: false,
+    roleIds: [],
+    roleCodes: [],
+    permissions: [],
+    dataScopes: [],
+  };
+  const initial = "initial " + "long".repeat(14000);
+  for (const [i, content] of [initial, "follow up", "last question"].entries()) {
+    const response = await runtime.handle(
+      new Request("http://localhost/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          threadId,
+          runId: "rolling-" + i,
+          tools: [],
+          context: [],
+          messages: [{ id: "q" + i, role: "user", content }],
+        }),
+      }),
+      auth,
+    );
+    expect(await response.text()).not.toContain("RUN_ERROR");
+  }
+  expect(sent).toHaveLength(3);
+  expect(sent[0]).toContain("initial");
+  for (const body of sent.slice(1)) {
+    expect(body).toContain("keep blue");
+    expect(body).not.toContain("initial");
+  }
+  expect(
+    record.mock.calls
+      .filter(([e]) => e.metadata?.activity === "compaction")
+      .map(([e]) => e.metricCode),
+  ).toEqual(["ai.requests", "ai.tokens"]);
+  expect((await store.persistence.stores.messages.loadThread(threadId))[0]?.content).toBe(initial);
+  await store.deleteThread(threadId);
+  expect(await store.summaries(threadId).get(threadId)).toBeNull();
+});

@@ -249,6 +249,7 @@ export function attachmentProjection(
   redact: (text: string) => string,
   submittedId: string | undefined,
   resume: boolean,
+  contextWindow: () => number | undefined,
 ) {
   const reads = attachmentTools(operations, context, redact);
   const names = new Set<string>(reads.tools.map((entry) => entry.tool.name));
@@ -299,7 +300,12 @@ export function attachmentProjection(
       if (first && resume) {
         // Restored calls already occupy their argument and location slots in
         // the transcript. Only the remaining context can hold fresh excerpts.
-        const remaining = availableAttachmentTokens(source, config.systemPrompts, config.tools);
+        const remaining = availableAttachmentTokens(
+          source,
+          config.systemPrompts,
+          config.tools,
+          contextWindow(),
+        );
         reads.budget(Math.max(0, remaining * 4));
         await reads.restore(config.messages, signal);
       }
@@ -312,7 +318,12 @@ export function attachmentProjection(
       // Only a fresh provider view can contain excerpts. The SDK must retain
       // the canonical questions and locations for persistence and interruptions.
       const projected = reads.project(allowed, source);
-      const remaining = availableAttachmentTokens(projected, config.systemPrompts, tools);
+      const remaining = availableAttachmentTokens(
+        projected,
+        config.systemPrompts,
+        tools,
+        contextWindow(),
+      );
       const { messages: providerMessages, available } = await projectDocuments(
         projected,
         submittedId,

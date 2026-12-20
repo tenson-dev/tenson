@@ -150,6 +150,20 @@ describe("@tenson/db standalone production migration CLI", () => {
       ).rejects.toMatchObject({
         cause: { constraint: "agent_models_vision_check" },
       });
+      await db.execute(
+        sql`UPDATE agent_models SET context_window = 4096, input_price_per_million = 0 WHERE id = 'llm'`,
+      );
+      for (const [field, value, constraint] of [
+        ["context_window", 0, "agent_models_window_check"],
+        ["input_price_per_million", -1, "agent_models_input_price_check"],
+        ["output_price_per_million", -1, "agent_models_output_price_check"],
+      ] as const) {
+        await expect(
+          db.execute(
+            sql`UPDATE agent_models SET ${sql.identifier(field)} = ${value} WHERE id = 'llm'`,
+          ),
+        ).rejects.toMatchObject({ cause: { constraint } });
+      }
       for (const [slot, percent] of [
         ["chat", 10],
         ["evaluation", null],

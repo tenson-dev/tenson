@@ -21,6 +21,7 @@ async function persist(db: Database, events: UsageEvent[]) {
         ...event,
         quantity: BigInt(event.quantity),
         costMicroUsd: BigInt(event.costMicroUsd),
+        estimatedCostMicroUsd: BigInt(event.estimatedCostMicroUsd),
         occurredAt: new Date(event.occurredAt),
       })),
     )

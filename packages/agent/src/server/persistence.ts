@@ -23,7 +23,8 @@ import type { z } from "zod";
 
 import { ChatRejected, type AttachmentOperations, type RetryAction } from "./attachments";
 import { blobStore, generationStores, sessionIndex } from "./auxiliary";
-import { metadataStore } from "./checkpoints";
+import { checkpoints, metadataStore } from "./checkpoints";
+import type { SummaryCheckpoint } from "./compaction";
 import { createLogStore } from "./log";
 import { createRunStore } from "./runs";
 
@@ -513,6 +514,7 @@ export function createChatPersistence(options: StoreOptions) {
   }
   return {
     persistence,
+    summaries: (threadId: string) => checkpoints<SummaryCheckpoint>(db, scope, "summary", threadId),
     authorize,
     ensure,
     checkSubmission,
