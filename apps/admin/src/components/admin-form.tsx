@@ -504,6 +504,7 @@ function Segmented<T extends string>({
 
 function Numeric({
   controls,
+  disabled,
   format,
   max,
   min,
@@ -515,7 +516,15 @@ function Numeric({
 }: FieldPresentation &
   Pick<
     NumberInputProps,
-    "controls" | "format" | "max" | "min" | "size" | "smallStep" | "step" | "placeholder"
+    | "controls"
+    | "disabled"
+    | "format"
+    | "max"
+    | "min"
+    | "size"
+    | "smallStep"
+    | "step"
+    | "placeholder"
   >) {
   const field = useFieldContext<number | null>();
   return (
@@ -524,6 +533,7 @@ function Numeric({
         <NumberInput
           {...attrs}
           controls={controls}
+          disabled={disabled}
           format={format}
           inputId={id}
           max={max}

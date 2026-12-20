@@ -6,7 +6,7 @@ import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
 import { modelEfforts, supportsAssignmentEffort } from "./reasoning";
-import type { AgentCapabilities, AgentModelScenes } from "./schema";
+import type { AgentCapabilities, AgentModelScenes, AgentSceneSettings } from "./schema";
 import { transcriptionProtocol } from "./transcription";
 
 const {
@@ -25,7 +25,11 @@ const modelTypes = {
 
 // The runtime speaks OpenAI-compatible protocols. Native Messages and
 // multimodal Ark embeddings use different wire formats in the test panel.
-export function supportsScene(provider: string, type: string, name: string) {
+export function supportsScene(
+  provider: string,
+  type: string,
+  name: string,
+): type is AgentSceneSettings["models"][number]["type"] {
   if (type === "asr") return transcriptionProtocol(provider, name) !== undefined;
   return (
     (type === "llm" && provider !== "anthropic") || (type === "embedding" && provider !== "ark")
@@ -56,6 +60,44 @@ export function readScenes(rows: Assignment[]): AgentModelScenes | null {
         }
       : null,
     attachmentTranscriptionModelId: slots.get("attachmentTranscription")?.modelId ?? null,
+  };
+}
+
+export async function loadSceneSettings(db: Database): Promise<AgentSceneSettings> {
+  // Read the choices and assignments in one snapshot without selecting connection credentials.
+  const rows = await db
+    .select({
+      model: {
+        id: models.id,
+        name: models.name,
+        displayName: models.displayName,
+        type: models.type,
+        connectionName: connections.name,
+        provider: connections.provider,
+      },
+      assignment: assignments,
+    })
+    .from(models)
+    .innerJoin(connections, eq(connections.id, models.connectionId))
+    .leftJoin(assignments, eq(assignments.modelId, models.id))
+    .where(eq(models.enabled, true))
+    .orderBy(models.displayName, models.name, models.id);
+
+  const candidates = new Map<string, AgentSceneSettings["models"][number]>();
+  const reasoningEfforts: AgentSceneSettings["reasoningEfforts"] = {};
+  for (const { model } of rows) {
+    const { id, provider, type, name } = model;
+    if (candidates.has(id) || !supportsScene(provider, type, name)) continue;
+    candidates.set(id, { ...model, type });
+    if (type === "llm") {
+      const efforts = modelEfforts(provider, name);
+      if (efforts) reasoningEfforts[id] = efforts;
+    }
+  }
+  return {
+    scenes: readScenes(rows.flatMap(({ assignment }) => (assignment ? [assignment] : []))),
+    models: Array.from(candidates.values()),
+    reasoningEfforts,
   };
 }
 

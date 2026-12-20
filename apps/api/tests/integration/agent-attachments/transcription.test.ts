@@ -110,7 +110,7 @@ attachmentTest(
       api: "chat-completions",
       reasoningEffort: null,
     };
-    const saved = await user.json(models + "/scenes", "PUT", {
+    const saved = await user.json("/api/agents/settings/scenes", "PUT", {
       chat,
       memory: { ...chat, embeddingModelId: await register("embedding") },
       evaluation: { ...chat, samplePercent: 0 },

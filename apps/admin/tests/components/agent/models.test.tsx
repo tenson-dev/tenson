@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createRootRoute,
+  createRouter,
+  createMemoryHistory,
+  RouterContextProvider,
+} from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
 import { Toaster } from "@tenson/ui/components/toast";
@@ -20,8 +26,6 @@ const { api, calls, server } = await vi.hoisted(() => import("../../support/api-
 const labels = en.agent.models;
 const common = en.system.common;
 const catalog: ApiComponents["schemas"]["AgentModelList"] = {
-  scenes: null,
-  sceneModelIds: ["a", "c"],
   reasoningEfforts: {
     c: {
       responses: ["none", "low", "medium", "high", "xhigh", "max"],
@@ -138,8 +142,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderConsole(permissions: AuthzMe["permissions"] = [], impersonated = false) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderConsole(
+  permissions: AuthzMe["permissions"] = [],
+  impersonated = false,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const authz: AuthzMe = {
     userId: "operator",
     deptId: 1,
@@ -154,7 +161,11 @@ function renderConsole(permissions: AuthzMe["permissions"] = [], impersonated = 
     <QueryClientProvider client={queryClient}>
       <IntlProvider locale="en-US" messages={en} timeZone="UTC">
         <AuthzProvider initialAuthz={authz}>
-          <AgentModelsConsole impersonated={impersonated} />
+          <RouterContextProvider
+            router={createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() })}
+          >
+            <AgentModelsConsole impersonated={impersonated} />
+          </RouterContextProvider>
           <Toaster />
         </AuthzProvider>
       </IntlProvider>
@@ -170,394 +181,30 @@ async function settingsSheet(title: string) {
 }
 
 describe("Agent Models (/agent/models)", () => {
-  it("requires explicit choices on first setup and keeps memory and evaluation optional by default", async () => {
-    const saved: unknown[] = [];
-    server.use(
-      api.get("/api/agents/models", ({ response }) =>
-        response(200).json({
-          ...catalog,
-          items: catalog.items.map((model) => ({ ...model, enabled: true })),
-          sceneModelIds: ["a", "b", "c"],
-        }),
-      ),
-      api.put("/api/agents/models/scenes", async ({ request, response }) => {
-        const next = await request.json();
-        saved.push(next);
-        return response(200).json(next);
-      }),
-    );
-    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+  it("links to Agent Settings for readers without opening an assignment sheet", async () => {
+    renderConsole([PERMISSIONS.AGENT_SETTING_READ]);
     await screen.findByText("Support");
-    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
-    const sheet = await settingsSheet(labels.scenes.title);
-    const memoryToggle = sheet.getByRole("switch", { name: labels.scenes.enableMemory });
-    const evalToggle = sheet.getByRole("switch", { name: labels.scenes.enableEvaluation });
-    expect(memoryToggle.getAttribute("aria-checked")).toBe("false");
-    expect(evalToggle.getAttribute("aria-checked")).toBe("false");
-    expect(sheet.getByText(labels.scenes.memoryDisabledHint)).toBeDefined();
-    expect(sheet.getByText(labels.scenes.evaluationDisabledHint)).toBeDefined();
-    expect(sheet.getAllByText(labels.scenes.select)).toHaveLength(1);
-    expect(sheet.getByRole("combobox", { name: labels.scenes.speechModel })).toHaveProperty(
-      "disabled",
-      true,
-    );
-    expect(sheet.getByText(labels.scenes.missingSpeechModel)).toBeDefined();
-    expect(sheet.queryByText(labels.debug.effort)).toBeNull();
-    await user.click(sheet.getByRole("button", { name: common.save }));
-    await waitFor(() =>
-      expect(sheet.getAllByText(en.validation.agentModelSelectionRequired)).toHaveLength(1),
-    );
-    expect(calls.some((call) => call.method === "PUT")).toBe(false);
-
-    // Turning memory on requires both its language and embedding selections.
-    await user.click(memoryToggle);
-    expect(sheet.getAllByText(labels.scenes.select)).toHaveLength(3);
-    await user.click(sheet.getByRole("button", { name: common.save }));
-    await waitFor(() =>
-      expect(sheet.getAllByText(en.validation.agentModelSelectionRequired)).toHaveLength(3),
-    );
-    expect(saved).toHaveLength(0);
-
-    // Turning memory back off allows saving a minimal chat-only configuration.
-    await user.click(memoryToggle);
-    const chat = within(sheet.getByRole("region", { name: labels.scenes.chat }));
-    await user.click(chat.getByRole("combobox", { name: labels.scenes.language }));
-    await user.click(await screen.findByRole("option", { name: /Support/ }));
-    await user.click(sheet.getByRole("button", { name: common.save }));
-    await waitFor(() =>
-      expect(saved).toEqual([
-        {
-          chat: { modelId: "a", api: "responses", reasoningEffort: null },
-          memory: null,
-          evaluation: null,
-          attachmentTranscriptionModelId: null,
-        },
-      ]),
-    );
+    const link = screen.getByRole("link", { name: labels.openSettings });
+    expect(link.getAttribute("href")).toBe("/agent/settings");
+    expect(screen.queryByRole("button", { name: en.agent.settings.scenes.title })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("allows chat-only setup without an embedding model and warns when memory is toggled on", async () => {
-    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
-    await screen.findByText("Support");
-    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
-    const sheet = await settingsSheet(labels.scenes.title);
-    expect(sheet.queryByText(labels.scenes.missing)).toBeNull();
-    expect(sheet.getByRole("button", { name: common.save })).toHaveProperty("disabled", false);
-    await user.click(sheet.getByRole("switch", { name: labels.scenes.enableMemory }));
-    expect(sheet.getByText(labels.scenes.missingEmbedding)).toBeDefined();
-    expect(sheet.getByRole("button", { name: common.save })).toHaveProperty("disabled", true);
-  });
-
-  it("independently toggles memory and evaluation off and saves explicit nulls", async () => {
-    const language = { modelId: "a", api: "responses", reasoningEffort: null } as const;
-    const scenes = {
-      chat: language,
-      memory: { ...language, embeddingModelId: "b" },
-      evaluation: { ...language, samplePercent: 25 },
-      attachmentTranscriptionModelId: null,
-    };
-    const saved: unknown[] = [];
+  it("invalidates assignment choices when a model is disabled without granting settings access", async () => {
+    const client = new QueryClient();
+    const key = ["get", "/api/agents/settings/scenes"];
+    client.setQueryData(key, {});
     server.use(
-      api.get("/api/agents/models", ({ response }) =>
-        response(200).json({
-          ...catalog,
-          items: catalog.items.map((item) => ({ ...item, enabled: true })),
-          sceneModelIds: ["a", "b", "c"],
-          scenes,
-        }),
-      ),
-      api.put("/api/agents/models/scenes", async ({ request, response }) => {
-        const next = await request.json();
-        saved.push(next);
-        return response(200).json(next);
-      }),
-    );
-    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
-    await screen.findByText("Support");
-    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
-    const sheet = await settingsSheet(labels.scenes.title);
-    const memoryToggle = sheet.getByRole("switch", { name: labels.scenes.enableMemory });
-    const evalToggle = sheet.getByRole("switch", { name: labels.scenes.enableEvaluation });
-    expect(memoryToggle.getAttribute("aria-checked")).toBe("true");
-    expect(evalToggle.getAttribute("aria-checked")).toBe("true");
-    await user.click(memoryToggle);
-    await user.click(evalToggle);
-    await user.click(sheet.getByRole("button", { name: common.save }));
-    await waitFor(() =>
-      expect(saved).toEqual([
-        {
-          chat: language,
-          memory: null,
-          evaluation: null,
-          attachmentTranscriptionModelId: null,
-        },
-      ]),
-    );
-  });
-
-  it("saves independent memory assignments and a zero evaluation percentage", async () => {
-    const language = { modelId: "a", api: "responses", reasoningEffort: null } as const;
-    const scenes = {
-      chat: language,
-      memory: { ...language, embeddingModelId: "d" },
-      evaluation: { ...language, samplePercent: 25 },
-      attachmentTranscriptionModelId: null,
-    };
-    const saved: unknown[] = [];
-    server.use(
-      api.get("/api/agents/models", ({ response }) =>
-        response(200).json({
-          ...catalog,
-          items: [
-            ...catalog.items,
-            {
-              ...catalog.items[1]!,
-              id: "d",
-              enabled: true,
-              name: "current",
-              displayName: "Current vectors",
-            },
-            {
-              ...catalog.items[1]!,
-              id: "e",
-              enabled: true,
-              name: "new",
-              displayName: "New vectors",
-            },
-          ],
-          sceneModelIds: ["a", "c", "d", "e"],
-          scenes,
-        }),
-      ),
-      api.put("/api/agents/models/scenes", async ({ request, response }) => {
-        const next = await request.json();
-        saved.push(next);
-        return response(200).json(next);
-      }),
-    );
-    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
-    await screen.findByText("Support");
-    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
-    const sheet = await settingsSheet(labels.scenes.title);
-    const memory = within(sheet.getByRole("region", { name: labels.scenes.memory }));
-    const select = async (label: string, option: RegExp) => {
-      await user.click(memory.getByRole("combobox", { name: label }));
-      await user.click(await screen.findByRole("option", { name: option }));
-    };
-    await select(labels.scenes.language, /Assistant/);
-    await select(labels.scenes.api, /Chat Completions/);
-    await select(labels.debug.effort, /High/);
-    await user.click(memory.getByRole("combobox", { name: labels.scenes.embedding }));
-    expect(screen.queryByRole("option", { name: /Knowledge|Assistant|Support/ })).toBeNull();
-    await user.click(await screen.findByRole("option", { name: /New vectors/ }));
-    expect(memory.getByText(labels.scenes.reembed)).toBeDefined();
-    const evaluation = within(sheet.getByRole("region", { name: labels.scenes.evaluation }));
-    const percent = evaluation.getByRole("textbox", { name: labels.scenes.samplePercent });
-    expect(percent).toHaveProperty("value", "25");
-    await user.clear(percent);
-    await user.type(percent, "0");
-    await user.tab();
-    await user.click(sheet.getByRole("button", { name: common.save }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(saved).toEqual([
-      {
-        ...scenes,
-        evaluation: { ...scenes.evaluation, samplePercent: 0 },
-        memory: {
-          modelId: "c",
-          api: "chat-completions",
-          reasoningEffort: "high",
-          embeddingModelId: "e",
-        },
-      },
-    ]);
-  });
-
-  it("offers only eligible speech models and saves an explicit null when transcription is cleared", async () => {
-    const language = { modelId: "a", api: "responses", reasoningEffort: null } as const;
-    const scenes: NonNullable<typeof catalog.scenes> = {
-      chat: language,
-      memory: { ...language, embeddingModelId: "b" },
-      evaluation: { ...language, samplePercent: 25 },
-      attachmentTranscriptionModelId: "speech",
-    };
-    const saved: unknown[] = [];
-    const speech = {
-      ...catalog.items[0]!,
-      id: "speech",
-      type: "asr",
-      displayName: "Voice",
-    } as const;
-    server.use(
-      api.get("/api/agents/models", ({ response }) =>
-        response(200).json({
-          ...catalog,
-          items: [
-            ...catalog.items.map((item) => ({ ...item, enabled: true })),
-            speech,
-            { ...speech, id: "ineligible", displayName: "Unsupported" },
-            { ...speech, id: "disabled", displayName: "Disabled", enabled: false },
-          ],
-          sceneModelIds: ["a", "b", "c", "speech"],
-          scenes,
-        }),
-      ),
-      api.put("/api/agents/models/scenes", async ({ request, response }) => {
-        const next = await request.json();
-        saved.push(next);
-        return response(200).json(next);
-      }),
-    );
-    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
-    await screen.findByText("Support");
-    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
-    const sheet = await settingsSheet(labels.scenes.title);
-    const section = within(
-      sheet.getByRole("region", { name: labels.scenes.attachmentTranscription }),
-    );
-    const model = section.getByRole("combobox", { name: labels.scenes.speechModel });
-    expect(section.getAllByRole("combobox")).toHaveLength(1);
-    expect(model.textContent).toContain("Voice");
-    await user.click(model);
-    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
-      labels.scenes.off,
-      "Voice · Operations",
-    ]);
-    await user.click(screen.getByRole("option", { name: labels.scenes.off }));
-    await user.click(sheet.getByRole("button", { name: common.save }));
-    await waitFor(() =>
-      expect(saved).toEqual([{ ...scenes, attachmentTranscriptionModelId: null }]),
-    );
-  });
-
-  it("requires an explicit compatible effort only for conversation tool calls", async () => {
-    const choice = { modelId: "c", api: "responses", reasoningEffort: "high" } as const;
-    server.use(
-      api.get("/api/agents/models", ({ response }) =>
-        response(200).json({
-          ...catalog,
-          items: [
-            ...catalog.items.map((item) => ({ ...item, enabled: true })),
-            { ...catalog.items[2]!, id: "d", name: "gpt-6.3-astra", displayName: "Astra" },
-          ],
-          sceneModelIds: ["a", "b", "c", "d"],
-          reasoningEfforts: {
-            ...catalog.reasoningEfforts,
-            d: {
-              responses: ["low", "medium", "high", "xhigh", "max"],
-              "chat-completions": ["low", "medium", "high", "xhigh", "max"],
-              chatCompletionsWithTools: [],
-            },
-          },
-          scenes: {
-            chat: choice,
-            memory: { ...choice, embeddingModelId: "b" },
-            evaluation: { ...choice, api: "chat-completions", samplePercent: 10 },
-            attachmentTranscriptionModelId: null,
-          },
-        }),
+      api.put("/api/agents/models/{id}", ({ response }) =>
+        response(200).json({ ...catalog.items[0]!, enabled: false }),
       ),
     );
-    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
-    await screen.findByText("Assistant");
-    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
-    const sheet = await settingsSheet(labels.scenes.title);
-    const chat = within(sheet.getByRole("region", { name: labels.scenes.chat }));
-    const save = sheet.getByRole("button", { name: common.save });
-    await user.click(chat.getByRole("combobox", { name: labels.scenes.api }));
-    await user.click(await screen.findByRole("option", { name: "Chat Completions" }));
-    expect(save).toHaveProperty("disabled", true);
-    await user.click(chat.getByRole("combobox", { name: labels.debug.effort }));
-    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["None"]);
-    await user.click(screen.getByRole("option", { name: "None" }));
-    expect(save).toHaveProperty("disabled", false);
-    expect(sheet.getAllByText("High")).toHaveLength(2);
-    await user.click(chat.getByRole("combobox", { name: labels.scenes.language }));
-    await user.click(await screen.findByRole("option", { name: /Astra/ }));
-    expect(chat.queryByText(labels.debug.effort)).toBeNull();
-    expect(save).toHaveProperty("disabled", true);
-    await user.click(chat.getByRole("combobox", { name: labels.scenes.api }));
-    await user.click(await screen.findByRole("option", { name: "Responses" }));
-    expect(save).toHaveProperty("disabled", false);
-    expect(chat.getByText("Default")).toBeDefined();
-  });
-
-  it("filters reasoning per scene and clears stale choices when changing protocol or model", async () => {
-    const scenes = {
-      chat: { modelId: "c", api: "responses", reasoningEffort: "none" },
-      memory: { modelId: "c", api: "responses", reasoningEffort: "max", embeddingModelId: "b" },
-      attachmentTranscriptionModelId: null,
-      // A previously saved effort can disappear when a provider revises its model.
-      evaluation: {
-        modelId: "a",
-        api: "chat-completions",
-        reasoningEffort: "low",
-        samplePercent: 10,
-      },
-    } as const;
-    let saved: unknown;
-    server.use(
-      api.get("/api/agents/models", ({ response }) =>
-        response(200).json({
-          ...catalog,
-          items: catalog.items.map((model) =>
-            model.id === "c" ? { ...model, name: "deepseek-flash" } : { ...model, enabled: true },
-          ),
-          connections: [
-            catalog.connections[0]!,
-            {
-              ...catalog.connections[1]!,
-              provider: "deepseek",
-              baseUrl: "https://api.deepseek.com",
-            },
-          ],
-          scenes,
-          sceneModelIds: ["a", "b", "c"],
-          reasoningEfforts: {
-            c: {
-              responses: ["none", "low", "high", "max"],
-              "chat-completions": ["low", "high", "max"],
-              debug: ["low", "high", "max"],
-            },
-          },
-        }),
-      ),
-      api.put("/api/agents/models/scenes", async ({ request, response }) => {
-        const next = await request.json();
-        saved = next;
-        return response(200).json(next);
-      }),
-    );
-    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE], false, client);
     await screen.findByText("Support");
-    await user.click(screen.getByRole("button", { name: labels.scenes.title }));
-    const sheet = await settingsSheet(labels.scenes.title);
-    const chat = within(sheet.getByRole("region", { name: labels.scenes.chat }));
-    const effort = () => chat.queryByRole("combobox", { name: labels.debug.effort });
-    expect(sheet.getAllByText(labels.debug.effort)).toHaveLength(2);
-    expect(effort()?.textContent).toBe("None");
-    await user.click(chat.getByRole("combobox", { name: labels.scenes.api }));
-    await user.click(await screen.findByRole("option", { name: "Chat Completions" }));
-    expect(effort()?.textContent).toBe("Default");
-    await user.click(effort()!);
-    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
-      "Default",
-      "Low",
-      "High",
-      "Maximum",
-    ]);
-    await user.click(screen.getByRole("option", { name: "Maximum" }));
-    await user.click(chat.getByRole("combobox", { name: labels.scenes.language }));
-    await user.click(await screen.findByRole("option", { name: /Support/ }));
-    expect(effort()).toBeNull();
-    await user.click(sheet.getByRole("button", { name: common.save }));
-    await waitFor(() =>
-      expect(saved).toEqual({
-        ...scenes,
-        chat: { modelId: "a", api: "chat-completions", reasoningEffort: null },
-        evaluation: { ...scenes.evaluation, reasoningEffort: null },
-      }),
-    );
+    expect(screen.queryByRole("link", { name: labels.openSettings })).toBeNull();
+    expect(screen.queryByRole("button", { name: en.agent.settings.scenes.title })).toBeNull();
+    await user.click(within(screen.getByRole("article", { name: "Support" })).getByRole("switch"));
+    await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
   });
 
   it("opens Ollama outside the model type filters and requires download Permission", async () => {
@@ -933,8 +580,6 @@ describe("Agent Models (/agent/models)", () => {
           items: [],
           connections: [],
           providers,
-          scenes: null,
-          sceneModelIds: [],
           reasoningEfforts: {},
         }),
       ),
@@ -1366,7 +1011,8 @@ describe("Agent Models (/agent/models)", () => {
   });
 
   it("blocks access during Impersonation without fetching the model catalog", () => {
-    renderConsole([PERMISSIONS.AGENT_MODEL_CREATE], true);
+    renderConsole([PERMISSIONS.AGENT_MODEL_CREATE, PERMISSIONS.AGENT_SETTING_READ], true);
+    expect(screen.queryByRole("link", { name: labels.openSettings })).toBeNull();
     expect(screen.getByText(labels.impersonationBlocked)).toBeDefined();
     expect(screen.queryByRole("button", { name: labels.create })).toBeNull();
     expect(calls).toHaveLength(0);
@@ -1379,7 +1025,7 @@ describe("Agent Models (/agent/models)", () => {
     expect(screen.queryByRole("button", { name: labels.create })).toBeNull();
     expect(screen.queryByRole("button", { name: /model actions/i })).toBeNull();
     expect(screen.queryByRole("button", { name: labels.debug.title })).toBeNull();
-    expect(screen.queryByRole("button", { name: labels.scenes.title })).toBeNull();
+    expect(screen.queryByRole("link", { name: labels.openSettings })).toBeNull();
     expect(screen.getByRole("tab", { name: /All 3/ })).toBeDefined();
     expect(screen.queryByRole("switch")).toBeNull();
     fireEvent.input(screen.getByLabelText(labels.search), { target: { value: "team-" } });

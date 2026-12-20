@@ -186,13 +186,31 @@ export const agentCapabilities = z
   .openapi("AgentCapabilities");
 export type AgentCapabilities = z.output<typeof agentCapabilities>;
 
+const sceneModel = z
+  .strictObject({
+    id,
+    name: modelFields.name,
+    displayName: modelFields.displayName,
+    type: modelType.exclude(["rerank"]),
+    connectionName: connectionFields.name,
+    provider: connectionFields.provider,
+  })
+  .openapi("AgentSceneModel");
+
+export const sceneSettings = z
+  .strictObject({
+    scenes: z.union([modelScenes, z.null()]),
+    models: z.array(sceneModel),
+    reasoningEfforts: z.record(id, modelEfforts),
+  })
+  .openapi("AgentSceneSettings");
+export type AgentSceneSettings = z.output<typeof sceneSettings>;
+
 export const modelList = z
   .object({
     items: z.array(modelItem),
     connections: z.array(modelConnection),
     providers: z.array(modelProvider),
-    scenes: z.union([modelScenes, z.null()]),
-    sceneModelIds: z.array(id),
     reasoningEfforts: z.record(id, modelEfforts),
   })
   .openapi("AgentModelList");

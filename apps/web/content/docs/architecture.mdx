@@ -40,9 +40,9 @@ Tenson 将每一项关键架构边界都记录在仓库根目录的 `docs/adr/` 
 
 配置与操作步骤见[启用 AI 智能体](/docs/ai-agent)。
 
-**AI 智能体**是紧随「系统管理」之后的独立一级模块（`/agent/*`，权限命名空间 `agent:*`），整合六个页面：**对话工作台**（`/agent/chat`，与全局右侧副驾驶抽屉共享线程和状态）、**模型管理**（`/agent/models`）、**智能体技能**（`/agent/skills`）、**MCP 工具源**（`/agent/mcp`）、**运行与审批**（`/agent/runs`）与 **配额与用量**（`/agent/metering`）。个人 **Agent Memory** 管理按 ADR-0023 仅保留在个人中心（`/account?tab=memories`）。
+**AI 智能体**是紧随「系统管理」之后的独立一级模块（`/agent/*`，权限命名空间 `agent:*`），整合七个页面：**对话工作台**（`/agent/chat`，与全局右侧副驾驶抽屉共享线程和状态）、**模型管理**（`/agent/models`）、**智能体设置**（`/agent/settings`）、**智能体技能**（`/agent/skills`）、**MCP 工具源**（`/agent/mcp`）、**运行与审批**（`/agent/runs`）与 **配额与用量**（`/agent/metering`）。个人 **Agent Memory** 管理按 ADR-0023 仅保留在个人中心（`/account?tab=memories`）。
 
-`AI_ENABLED=false` 时，侧边栏和快捷搜索自动隐藏整个 **AI 智能体** 菜单分组，`/agent/*` 路由显示不可用提示，API 不挂载 `/api/agents/*` 与 `/api/metering/*`。启用后，由管理员在 **模型管理 → 场景配置** 分配必需的对话模型，并按需启用可选的记忆、评估和附件转写模型（ADR-0027）。密钥由 API 加密保存，模型与观测密钥不得写入 `VITE_*`。非 AI 的导出行数和受控文件存储容量硬上限由 **System Setting**（`/system/settings`）独立控制，不受 `AI_ENABLED` 影响。
+`AI_ENABLED=false` 时，侧边栏和快捷搜索自动隐藏整个 **AI 智能体** 菜单分组，`/agent/*` 路由显示不可用提示，API 不挂载 `/api/agents/*` 与 `/api/metering/*`。启用后，由管理员在 **智能体设置 → 场景分配** 分配必需的对话模型，并按需启用可选的记忆、评估和附件转写模型（ADR-0027）。密钥由 API 加密保存，模型与观测密钥不得写入 `VITE_*`。非 AI 的导出行数和受控文件存储容量硬上限由 **System Setting**（`/system/settings`）独立控制，不受 `AI_ENABLED` 影响。
 
 Admin 只用 `@tenson/agent/client` 和 `@tenson/agent/ui`，严禁引入 `@tenson/agent/mcp` 或 `@tanstack/ai-mcp`。API 通过 `defineAgentTool` 声明内置工具权限和风险等级，并可通过 `@tenson/agent/mcp` 动态接入受管远程 MCP 服务（仅允许 `http` / `sse`，禁用 `stdio`，默认执行 SSRF 拦截并支持 `AI_MCP_ALLOWED_HOSTS` 白名单、记录绑定字段加密认证头、管理员审批工具白名单与写入工具人工审批）。查询复用当前 **User** 的 **Data Scope**；变更状态或执行写入型 MCP 工具时先经人工审批，可在 `/agent/runs` 按 **Data Scope** 审阅审批决策与参数差异并跳转 **Audit Log**（不含私人对话正文）。
 

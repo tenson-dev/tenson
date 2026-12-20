@@ -10,6 +10,7 @@ import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
 import { useHasPermission } from "../../lib/authz";
+import { AgentScenesForm } from "../agent/agent-scenes-form";
 import { useRegisterAgentPageContext } from "../agent/page-context";
 import { QueryErrorAlert } from "../query-error-alert";
 import { AdminPage } from "../server-data-table";
@@ -17,9 +18,11 @@ import { SettingsGroupForm } from "./settings-group-form";
 
 export function settingsSearch(registry: SettingsRegistry) {
   return (search: Record<string, unknown>): { group?: string } =>
-    typeof search.group === "string" && registry.getGroup(search.group)
+    typeof search.group === "string" &&
+    (registry.getGroup(search.group) ||
+      (registry === agentSettingsRegistry && search.group === "scenes"))
       ? { group: search.group }
-      : {};
+      : { group: undefined };
 }
 
 type SettingsPageProps = {
@@ -36,6 +39,7 @@ export function SettingsPage({
   const t = useTranslations();
   const messages = useTranslations(`${scope}.settings`);
   const agent = scope === "agent";
+  const scenes = agent && activeGroup === "scenes";
   const registry = agent ? agentSettingsRegistry : systemSettings;
   const canUpdate = useHasPermission(
     agent ? PERMISSIONS.AGENT_SETTING_UPDATE : PERMISSIONS.SYSTEM_SETTING_UPDATE,
@@ -44,7 +48,7 @@ export function SettingsPage({
     "get",
     agent ? "/api/agents/settings" : "/api/settings",
     {},
-    { enabled: !impersonated },
+    { enabled: !impersonated && !scenes },
   );
   useRegisterAgentPageContext({
     pageKey: `${scope}.settings`,
@@ -63,49 +67,55 @@ export function SettingsPage({
     );
   }
 
-  const forms = query.data?.groups.map(({ id, items }) => {
-    const group = registry.getGroup(id);
-    if (!group) return null;
-    const form = (
-      <SettingsGroupForm key={id} scope={scope} canUpdate={canUpdate} group={group} items={items} />
-    );
-    return registry.groups.length === 1 ? (
-      form
-    ) : (
-      <TabsContent key={id} value={id}>
-        {form}
-      </TabsContent>
-    );
-  });
-
+  const group = registry.getGroup(activeGroup);
+  const current = query.data?.groups.find(({ id }) => id === activeGroup);
   return (
     <AdminPage title={messages("title")} description={messages("description")}>
-      {query.isError ? (
-        <QueryErrorAlert message={messages("loadFailed")} onRetry={() => void query.refetch()} />
-      ) : null}
-      {query.isPending ? (
-        <output className="block text-sm text-muted-foreground">{messages("loading")}</output>
-      ) : null}
-      {forms && registry.groups.length > 1 ? (
-        <Tabs
-          className="gap-5"
-          value={activeGroup}
-          onValueChange={(next) => {
-            if (typeof next === "string") onGroupChange(next);
-          }}
-        >
-          <TabsList aria-label={t("system.settings.groups")} className="border-b" variant="line">
-            {registry.groups.map((definition) => (
-              <TabsTrigger key={definition.id} value={definition.id}>
-                {t(definition.labelKey)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {forms}
-        </Tabs>
-      ) : (
-        forms
-      )}
+      <Tabs
+        className="gap-5"
+        value={activeGroup}
+        onValueChange={(next) => {
+          if (typeof next === "string") onGroupChange(next);
+        }}
+      >
+        <TabsList aria-label={t("system.settings.groups")} className="border-b" variant="line">
+          {agent ? (
+            <TabsTrigger value="scenes">{t("agent.settings.scenes.title")}</TabsTrigger>
+          ) : null}
+          {registry.groups.map((definition) => (
+            <TabsTrigger key={definition.id} value={definition.id}>
+              {t(definition.labelKey)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent key={activeGroup} value={activeGroup}>
+          {scenes ? (
+            <AgentScenesForm canUpdate={canUpdate} />
+          ) : (
+            <>
+              {query.isError ? (
+                <QueryErrorAlert
+                  message={messages("loadFailed")}
+                  onRetry={() => void query.refetch()}
+                />
+              ) : null}
+              {query.isPending ? (
+                <output className="block text-sm text-muted-foreground">
+                  {messages("loading")}
+                </output>
+              ) : null}
+              {group && current ? (
+                <SettingsGroupForm
+                  scope={scope}
+                  canUpdate={canUpdate}
+                  group={group}
+                  items={current.items}
+                />
+              ) : null}
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
     </AdminPage>
   );
 }

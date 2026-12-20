@@ -93,7 +93,7 @@ Tenson 是独立维护的开源项目。根包名为 `tenson`，各工作区使�
 
 ## 副驾驶与计量
 
-默认 `AI_ENABLED=false`，对话接口和快捷搜索中的副驾驶入口关闭。设置 `AI_ENABLED=true` 并重启 API，在 **AI 智能体 → 模型管理** 中添加服务配置，启用对话模型和向量模型。打开 **场景配置**，分别为对话、记忆和评估选择语言模型，为记忆选择向量模型。保存后，新请求直接使用这些设置。切换向量模型后，系统在用户下次使用记忆时用原文重新生成向量，可能产生费用。用户可以在对话中明确要求遗忘某条记忆，或在个人中心删除。密钥由 API 加密保存，不要添加到 `VITE_*` 变量。
+默认 `AI_ENABLED=false`，对话接口和快捷搜索中的副驾驶入口关闭。设置 `AI_ENABLED=true` 并重启 API，在 **AI 智能体 → 模型管理** 中添加服务配置，启用语言模型。打开 **智能体设置 → 场景分配**（`/agent/settings`），选择默认对话模型，按需开启记忆、评估和附件转写。查看需要 `agent:setting:read`，保存需要 `agent:setting:update`。保存后，新请求直接使用这些设置。切换向量模型后，系统在用户下次使用记忆时用原文重新生成向量，可能产生费用。用户可以在对话中明确要求遗忘某条记忆，或在个人中心删除。密钥由 API 加密保存，不要添加到 `VITE_*` 变量。
 
 从仓库根目录运行 `pnpm exec intent list`，再用 `pnpm exec intent load @tanstack/ai#ai-core` 读取当前版本的官方指南。新增工具或接入配额时参阅[开发期框架指南](./.agents/skills/agent-tool-metering/SKILL.md)。业务 SOP 位于 `packages/agent/skills/`，随 API 镜像发布。
 

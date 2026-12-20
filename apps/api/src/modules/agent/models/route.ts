@@ -20,7 +20,6 @@ import {
   modelIdParams,
   modelItem,
   modelList,
-  modelScenes,
 } from "./schema";
 import { createAgentModelService } from "./service";
 
@@ -98,19 +97,6 @@ const addBatch = createRoute({
     ...errorResponses(400, 401, 403, 404, 409, 429),
   },
 });
-const updateScenes = createRoute({
-  method: "put",
-  path: "/api/agents/models/scenes",
-  operationId: "updateAgentModelScenes",
-  tags,
-  summary:
-    "Select the models used for conversations, memory, evaluations and attachment transcription",
-  request: { body: requiredJsonBody(modelScenes) },
-  responses: {
-    200: jsonResponse("Selected models", modelScenes),
-    ...errorResponses(400, 401, 403, 429),
-  },
-});
 const update = createRoute({
   method: "put",
   path: "/api/agents/models/{id}",
@@ -179,7 +165,6 @@ export const agentModelRouteContracts = [
   create,
   discover,
   addBatch,
-  updateScenes,
   update,
   remove,
   test,
@@ -241,12 +226,11 @@ export function createAgentModelRoute(runtime: ApiRuntime) {
     async (c) => c.json(await service.addBatch(c.req.valid("json")), 201),
   );
   router.openapi(
-    { ...updateScenes, middleware: protectWrite(PERMISSIONS.AGENT_MODEL_UPDATE) },
-    async (c) => c.json(await service.saveScenes(c.req.valid("json")), 200),
-  );
-  router.openapi(
     { ...update, middleware: protectWrite(PERMISSIONS.AGENT_MODEL_UPDATE) },
     async (c) => c.json(await service.save(c.req.valid("json"), c.req.valid("param").id), 200),
+    // A non-UUID path segment does not identify a model. Keep body errors on the standard 400 path.
+    (result, c) =>
+      !result.success && result.target === "param" ? c.notFound() : router.defaultHook?.(result, c),
   );
   router.openapi(
     { ...remove, middleware: protectWrite(PERMISSIONS.AGENT_MODEL_DELETE) },

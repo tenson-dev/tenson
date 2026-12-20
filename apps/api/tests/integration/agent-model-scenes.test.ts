@@ -13,6 +13,8 @@ import { agentTurn } from "../support/agent-turn";
 import { createApiTestHarness, createTestSession } from "../support/harness";
 import { moveModel } from "../support/model-target";
 
+const scenesPath = "/api/agents/settings/scenes";
+
 it("uses the saved chat, memory, embedding and evaluation connections on the next run", async ({
   onTestFinished,
 }) => {
@@ -164,8 +166,7 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
     evaluation: { ...(await language("judge")), samplePercent: 100 },
     attachmentTranscriptionModelId: null,
   };
-  const save = async () =>
-    expect((await admin.json(path + "/scenes", "PUT", scenes)).status).toBe(200);
+  const save = async () => expect((await admin.json(scenesPath, "PUT", scenes)).status).toBe(200);
   await save();
   // A provider can stop accepting an effort after the assignment was saved.
   // A stale evaluation must affect the judge only, never block a conversation.
@@ -286,8 +287,8 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   onTestFinished(() => h.dispose());
   const admin = await h.signIn("admin", "Admin123!");
   const path = "/api/agents/models";
-  const list = async () => (await admin.request(path)).json();
-  const save = (body: unknown) => admin.json(path + "/scenes", "PUT", body);
+  const list = async () => (await admin.request(scenesPath)).json();
+  const save = (body: unknown) => admin.json(scenesPath, "PUT", body);
   const model = { type: "llm", name: "chat", displayName: "", enabled: true };
   const created = await admin.json(path, "POST", {
     ...model,
@@ -345,10 +346,15 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
     (await source.loadRunModels("copilot")).attachmentInputs?.transcription;
   expect(await list()).toMatchObject({
     scenes: null,
-    sceneModelIds: expect.arrayContaining([speech, replacement]),
+    models: expect.arrayContaining([
+      expect.objectContaining({ id: speech }),
+      expect.objectContaining({ id: replacement }),
+    ]),
   });
   for (const excluded of [stale, disabled]) {
-    expect(await list()).toMatchObject({ sceneModelIds: expect.not.arrayContaining([excluded]) });
+    expect(await list()).toMatchObject({
+      models: expect.not.arrayContaining([expect.objectContaining({ id: excluded })]),
+    });
   }
   expect((await save(required)).status).toBe(400);
   expect((await save(unassigned)).status).toBe(200);
@@ -418,7 +424,9 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   expect((await snapshot())?.connectionVersion).toBe(1);
   expect((await editConnection("updated-secret")).status).toBe(200);
   expect((await snapshot())?.connectionVersion).toBe(2);
-  expect(JSON.stringify(await list())).not.toContain("connectionVersion");
+  expect(JSON.stringify(await (await admin.request(path)).json())).not.toContain(
+    "connectionVersion",
+  );
   expect((await admin.json(path + "/" + speech, "DELETE")).status).toBe(200);
   expect((await save(unassigned)).status).toBe(200);
   expect(await rows()).toEqual([]);
@@ -428,7 +436,7 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   const audits = await h.db
     .select()
     .from(schema.sysAuditLogs)
-    .where(eq(schema.sysAuditLogs.path, path + "/scenes"));
+    .where(eq(schema.sysAuditLogs.path, scenesPath));
   for (const [before, after] of [
     [unassigned, assigned],
     [assigned, reassigned],
@@ -436,6 +444,7 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   ]) {
     expect(audits).toContainEqual(
       expect.objectContaining({
+        action: "agent:setting:update",
         payload: { before, after, meta: { operation: "scenes" } },
       }),
     );
@@ -516,8 +525,8 @@ it("allows chat-only Model Assignments, rejects partial memory configs, and stre
   await h.startWorkers(parseWorkerEnv({ DATABASE_URL: h.databaseUrl, REDIS_URL: h.redisUri }));
   const admin = await h.signIn("admin", "Admin123!");
   const path = "/api/agents/models";
-  const save = (body: unknown) => admin.json(path + "/scenes", "PUT", body);
-  const list = async () => (await admin.request(path)).json();
+  const save = (body: unknown) => admin.json(scenesPath, "PUT", body);
+  const list = async () => (await admin.request(scenesPath)).json();
   const assignmentSlots = async () =>
     (
       await h.db

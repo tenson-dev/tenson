@@ -8,6 +8,7 @@ import { configCacheKey } from "../../../src/modules/configs/values";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../../support/harness";
 
 const path = "/api/agents/settings";
+const scenesPath = path + "/scenes";
 const group = path + "/agent";
 const reset = group + "/reset";
 const { key } = allowSessionModelOverrideSetting;
@@ -15,6 +16,8 @@ const patch = { [key]: false };
 
 async function expectBlocked(session: TestSession, status: 403 | 404) {
   expect((await session.request(path)).status).toBe(status);
+  expect((await session.request(scenesPath)).status).toBe(status);
+  expect((await session.json(scenesPath, "PUT", {})).status).toBe(status);
   expect((await session.json(group, "PATCH", patch)).status).toBe(status);
   expect((await session.json(reset, "POST", {})).status).toBe(status);
 }
@@ -83,6 +86,66 @@ describe("Agent Settings", () => {
       acting.applyResponse(await acting.json(`/api/users/${writer.id}/impersonate`, "POST")).status,
     ).toBe(200);
     await expectBlocked(acting, 403);
+  });
+
+  it("assigns models with only Agent Setting Permissions and exposes only eligible choices", async () => {
+    const model = { name: "o3", displayName: "Chat", type: "llm", enabled: true };
+    const created = await admin.json("/api/agents/models", "POST", {
+      ...model,
+      connection: {
+        name: "Operations",
+        provider: "openai",
+        baseUrl: "https://api.openai.com/v1",
+        apiKey: "scene-secret",
+        accountId: "",
+        gatewayId: "",
+      },
+    });
+    expect(created.status).toBe(201);
+    const { id, connectionId } = (await created.json()) as typeof schema.agentModels.$inferSelect;
+    await harness.db.insert(schema.agentModels).values([
+      { ...model, id: crypto.randomUUID(), connectionId, name: "o1", type: "llm", enabled: false },
+      { ...model, id: crypto.randomUUID(), connectionId, name: "ranking", type: "rerank" },
+    ]);
+
+    const writer = await operator("scene_writer", [
+      PERMISSIONS.AGENT_SETTING_READ,
+      PERMISSIONS.AGENT_SETTING_UPDATE,
+    ]);
+    expect((await writer.session.request("/api/agents/models")).status).toBe(403);
+    const initial = await writer.session.request(scenesPath);
+    expect(initial.status).toBe(200);
+    const levels = ["low", "medium", "high"];
+    const choices = {
+      models: [
+        {
+          id,
+          name: "o3",
+          displayName: "Chat",
+          type: "llm",
+          connectionName: "Operations",
+          provider: "openai",
+        },
+      ],
+      reasoningEfforts: { [id]: { responses: levels, "chat-completions": levels, debug: levels } },
+    };
+    expect(await initial.json()).toEqual({ ...choices, scenes: null });
+    const scenes = {
+      chat: { modelId: id, api: "responses", reasoningEffort: "low" },
+      memory: null,
+      evaluation: null,
+      attachmentTranscriptionModelId: null,
+    };
+    expect((await writer.session.json(scenesPath, "PUT", scenes)).status).toBe(200);
+    const reader = await operator("scene_reader", [PERMISSIONS.AGENT_SETTING_READ]);
+    const read = await reader.session.request(scenesPath);
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual({ ...choices, scenes });
+    expect((await reader.session.json(scenesPath, "PUT", scenes)).status).toBe(403);
+    const modelWriter = await operator("model_writer", [PERMISSIONS.AGENT_MODEL_UPDATE]);
+    expect((await modelWriter.session.request(scenesPath)).status).toBe(403);
+    expect((await modelWriter.session.json(scenesPath, "PUT", scenes)).status).toBe(403);
+    expect((await admin.json("/api/agents/models/scenes", "PUT", scenes)).status).toBe(404);
   });
 
   it("validates the group, audits writes and immediately applies saved and reset policy to Copilot", async () => {

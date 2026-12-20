@@ -12106,23 +12106,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/agents/models/scenes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Select the models used for conversations, memory, evaluations and attachment transcription */
-        put: operations["updateAgentModelScenes"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/agents/models/{id}": {
         parameters: {
             query?: never;
@@ -12241,6 +12224,24 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/settings/scenes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read model assignments and eligible models */
+        get: operations["getAgentSceneSettings"];
+        /** Select the models used for conversations, memory, evaluations and attachment transcription */
+        put: operations["updateAgentModelScenes"];
         post?: never;
         delete?: never;
         options?: never;
@@ -16533,8 +16534,6 @@ export interface components {
             items: components["schemas"]["AgentModel"][];
             connections: components["schemas"]["AgentModelConnection"][];
             providers: components["schemas"]["AgentModelProvider"][];
-            scenes: components["schemas"]["AgentModelScenes"] | null;
-            sceneModelIds: string[];
             reasoningEfforts: {
                 [key: string]: {
                     responses?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
@@ -16579,37 +16578,6 @@ export interface components {
                 type: "llm" | "embedding" | "rerank" | "asr";
                 supportsVision: boolean;
             }[];
-        };
-        AgentModelScenes: {
-            chat: {
-                /** Format: uuid */
-                modelId: string;
-                /** @enum {string} */
-                api: "responses" | "chat-completions";
-                /** @enum {string|null} */
-                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
-            };
-            memory: {
-                /** Format: uuid */
-                modelId: string;
-                /** @enum {string} */
-                api: "responses" | "chat-completions";
-                /** @enum {string|null} */
-                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
-                /** Format: uuid */
-                embeddingModelId: string;
-            } | null;
-            evaluation: {
-                /** Format: uuid */
-                modelId: string;
-                /** @enum {string} */
-                api: "responses" | "chat-completions";
-                /** @enum {string|null} */
-                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
-                samplePercent: number;
-            } | null;
-            /** Format: uuid */
-            attachmentTranscriptionModelId: string | null;
         };
         AgentModelBody: {
             name: string;
@@ -16770,6 +16738,60 @@ export interface components {
             maxTokens: number;
             /** @enum {string} */
             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+        };
+        AgentSceneSettings: {
+            scenes: components["schemas"]["AgentModelScenes"] | null;
+            models: components["schemas"]["AgentSceneModel"][];
+            reasoningEfforts: {
+                [key: string]: {
+                    responses?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                    "chat-completions"?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                    /** @description When present, tool calls require an explicit listed effort. An empty list rules out this protocol for conversation tools. */
+                    chatCompletionsWithTools?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                    debug?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                };
+            };
+        };
+        AgentModelScenes: {
+            chat: {
+                /** Format: uuid */
+                modelId: string;
+                /** @enum {string} */
+                api: "responses" | "chat-completions";
+                /** @enum {string|null} */
+                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+            };
+            memory: {
+                /** Format: uuid */
+                modelId: string;
+                /** @enum {string} */
+                api: "responses" | "chat-completions";
+                /** @enum {string|null} */
+                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+                /** Format: uuid */
+                embeddingModelId: string;
+            } | null;
+            evaluation: {
+                /** Format: uuid */
+                modelId: string;
+                /** @enum {string} */
+                api: "responses" | "chat-completions";
+                /** @enum {string|null} */
+                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+                samplePercent: number;
+            } | null;
+            /** Format: uuid */
+            attachmentTranscriptionModelId: string | null;
+        };
+        AgentSceneModel: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            displayName: string;
+            /** @enum {string} */
+            type: "llm" | "embedding" | "asr";
+            connectionName: string;
+            provider: string;
         };
         AgentSkill: {
             name: string;
@@ -17660,66 +17682,6 @@ export interface operations {
             };
         };
     };
-    updateAgentModelScenes: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentModelScenes"];
-            };
-        };
-        responses: {
-            /** @description Selected models */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentModelScenes"];
-                };
-            };
-            /** @description Validation or domain rule error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     updateAgentModel: {
         parameters: {
             query?: never;
@@ -18093,6 +18055,113 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getAgentSceneSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Model assignments and choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSceneSettings"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateAgentModelScenes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelScenes"];
+            };
+        };
+        responses: {
+            /** @description Selected models */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelScenes"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

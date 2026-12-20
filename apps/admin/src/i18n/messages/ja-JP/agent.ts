@@ -1,7 +1,49 @@
 export default {
   settings: {
     title: "エージェント設定",
-    description: "ワークスペースと AI アシスタントに共通の会話ルールを管理します。",
+    description:
+      "用途ごとにモデルを割り当て、ワークスペースと AI アシスタントに共通の会話ルールを設定します。",
+    scenes: {
+      loading: "用途別設定を読み込み中…",
+      loadFailed: "用途別設定を読み込めませんでした。もう一度お試しください。",
+      readOnly: "用途別設定を閲覧できますが、変更する権限はありません。",
+      title: "用途別設定",
+      description: "保存した設定は次のチャットまたは評価から適用されます。",
+      chat: "チャット",
+      memory: "メモリ",
+      evaluation: "評価",
+      samplePercent: "品質評価のサンプリング率（%）",
+      sampleHint:
+        "抽出した回答をモデルで評価するため、料金が発生する場合があります。0 にするとルールによる評価のみを行います。",
+      attachmentTranscription: "添付ファイルの文字起こし",
+      speechModel: "音声認識モデル",
+      off: "使用しない",
+      transcriptionHint:
+        "モデルを選択すると、添付した音声や動画の音声を文字に変換できます。料金が発生する場合があります。",
+      missingSpeechModel:
+        "音声や動画の文字起こしには、対応する音声認識モデルを追加して有効にしてください。",
+      language: "言語モデル",
+      embedding: "埋め込みモデル",
+      api: "API プロトコル",
+      select: "モデルを選択",
+      selectEffort: "推論の強度を選択",
+      toolsEffort: "このプロトコルでツールを呼び出すには「なし」を選択してください。",
+      toolsRequireResponses:
+        "このモデルでツールを呼び出すには、API プロトコルを Responses に変更してください。",
+      missing: "先に OpenAI 互換の言語モデルを追加して有効にしてください。",
+      enableMemory: "メモリを有効にする",
+      memoryDisabledHint:
+        "自動メモリはオフです。保存済みのメモリは個人設定で引き続き確認・削除できます。",
+      missingEmbedding:
+        "メモリを有効にするには、OpenAI 互換の埋め込みモデルを追加して有効にしてください。",
+      enableEvaluation: "品質評価を有効にする",
+      evaluationDisabledHint:
+        "モデルによる自動評価はオフです。ルール評価とユーザーフィードバックは引き続き動作します。",
+      reembed:
+        "次回のメモリ利用時に新しいモデルで原文からベクトルを再生成します。料金が発生する場合があります。",
+      saved: "用途別設定を保存しました",
+      failed: "用途別設定を保存できませんでした。",
+    },
     loading: "エージェント設定を読み込み中…",
     loadFailed: "エージェント設定を読み込めませんでした。もう一度お試しください。",
     saveFailed: "エージェント設定を保存できませんでした。もう一度お試しください。",
@@ -125,44 +167,7 @@ export default {
     rebindLast:
       "保存すると「{connection}」を使用するモデルがなくなり、設定と認証情報が削除されます。",
     test: "テスト",
-    scenes: {
-      title: "用途別設定",
-      description: "保存した設定は次のチャットまたは評価から適用されます。",
-      chat: "チャット",
-      memory: "メモリ",
-      evaluation: "評価",
-      samplePercent: "品質評価のサンプリング率（%）",
-      sampleHint:
-        "抽出した回答をモデルで評価するため、料金が発生する場合があります。0 にするとルールによる評価のみを行います。",
-      attachmentTranscription: "添付ファイルの文字起こし",
-      speechModel: "音声認識モデル",
-      off: "使用しない",
-      transcriptionHint:
-        "モデルを選択すると、添付した音声や動画の音声を文字に変換できます。料金が発生する場合があります。",
-      missingSpeechModel:
-        "音声や動画の文字起こしには、対応する音声認識モデルを追加して有効にしてください。",
-      language: "言語モデル",
-      embedding: "埋め込みモデル",
-      api: "API プロトコル",
-      select: "モデルを選択",
-      selectEffort: "推論の強度を選択",
-      toolsEffort: "このプロトコルでツールを呼び出すには「なし」を選択してください。",
-      toolsRequireResponses:
-        "このモデルでツールを呼び出すには、API プロトコルを Responses に変更してください。",
-      missing: "先に OpenAI 互換の言語モデルを追加して有効にしてください。",
-      enableMemory: "メモリを有効にする",
-      memoryDisabledHint:
-        "自動メモリはオフです。保存済みのメモリは個人設定で引き続き確認・削除できます。",
-      missingEmbedding:
-        "メモリを有効にするには、OpenAI 互換の埋め込みモデルを追加して有効にしてください。",
-      enableEvaluation: "品質評価を有効にする",
-      evaluationDisabledHint:
-        "モデルによる自動評価はオフです。ルール評価とユーザーフィードバックは引き続き動作します。",
-      reembed:
-        "次回のメモリ利用時に新しいモデルで原文からベクトルを再生成します。料金が発生する場合があります。",
-      saved: "用途別設定を保存しました",
-      failed: "用途別設定を保存できませんでした。",
-    },
+    openSettings: "エージェント設定へ",
     debug: {
       title: "モデルテスト",
       description: "保存済みの設定でリクエストを送信します。料金が発生する場合があります。",
@@ -277,8 +282,7 @@ export default {
     saveFailed: "モデルを保存できませんでした。",
     impersonationBlocked: "代理ログイン中はモデルとサービス設定にアクセスできません。",
     title: "モデル管理",
-    description:
-      "モデルとサービス設定を管理し、チャット・メモリ・評価・添付ファイルの文字起こしで使うモデルを選択します。",
+    description: "モデルとサービス設定を管理し、接続やモデルの応答をテストします。",
     type: "モデルの種類",
     llm: "言語モデル",
     embedding: "埋め込み",

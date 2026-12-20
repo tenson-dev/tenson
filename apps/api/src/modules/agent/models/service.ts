@@ -15,9 +15,8 @@ import { discoverModels } from "./discovery";
 import { probeModel } from "./probe";
 import { isModelTypeSupported, providers, directorySource } from "./providers";
 import { modelEfforts } from "./reasoning";
-import { assertModelChangeAllowed, readScenes, saveScenes, supportsScene } from "./scenes";
+import { assertModelChangeAllowed, supportsScene } from "./scenes";
 import type {
-  AgentModelScenes,
   ModelEfforts,
   AgentModelBody,
   AgentModelBatchBody,
@@ -25,11 +24,7 @@ import type {
   AgentModelDiscoveryBody,
 } from "./schema";
 
-const {
-  agentModelAssignments: assignments,
-  agentModels: models,
-  agentModelConnections: connections,
-} = schema;
+const { agentModels: models, agentModelConnections: connections } = schema;
 const publicConnection = {
   id: connections.id,
   name: connections.name,
@@ -207,23 +202,18 @@ export function createAgentModelService({
   }
 
   return {
-    saveScenes: (body: AgentModelScenes) => saveScenes(db, body),
     async list() {
       // One snapshot keeps connection usage accurate during concurrent edits without selecting ciphertext.
       const rows = await db
-        .select({ model: models, connection: publicConnection, assignment: assignments })
+        .select({ model: models, connection: publicConnection })
         .from(models)
         .innerJoin(connections, eq(connections.id, models.connectionId))
-        .leftJoin(assignments, eq(assignments.modelId, models.id))
         .orderBy(models.displayName, models.name, models.id);
-      const items = Array.from(new Map(rows.map(({ model }) => [model.id, model])).values());
+      const items = rows.map(({ model }) => model);
       const byId = new Map(rows.map(({ connection }) => [connection.id, connection]));
-      const sceneModelIds: string[] = [];
       const reasoningEfforts: Record<string, ModelEfforts> = {};
       for (const model of items) {
         const { provider } = byId.get(model.connectionId)!;
-        if (model.enabled && supportsScene(provider, model.type, model.name))
-          sceneModelIds.push(model.id);
         if (model.type !== "llm") continue;
         const efforts = modelEfforts(provider, model.name);
         if (efforts) reasoningEfforts[model.id] = efforts;
@@ -231,8 +221,6 @@ export function createAgentModelService({
       return {
         items,
         reasoningEfforts,
-        scenes: readScenes(rows.flatMap(({ assignment }) => (assignment ? [assignment] : []))),
-        sceneModelIds,
         connections: Array.from(byId.values(), (item) =>
           item.provider === "ollama" ? { ...item, baseUrl: localEndpoint, hasApiKey: false } : item,
         ),

@@ -24,7 +24,7 @@ function AgentSettingsPage() {
     <SettingsPage
       scope="agent"
       impersonated={session.impersonatedBy !== null}
-      activeGroup={group ?? agentSettingsRegistry.groups[0].id}
+      activeGroup={group ?? "scenes"}
       onGroupChange={(next) => void navigate({ search: { group: next }, replace: true })}
     />
   );

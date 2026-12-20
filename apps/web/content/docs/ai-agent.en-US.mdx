@@ -34,23 +34,6 @@ For Alibaba Cloud Model Studio (Qwen), Volcengine Ark (Doubao), Zhipu AI (GLM), 
 - Editing a service configuration affects every model that shares it. Saved keys are write-only. Removing or moving the last model using a configuration deletes that configuration and its credential.
 - Use HTTPS for connections with credentials. HTTP requires an explicit entry in the deployment allowlist.
 
-### Model assignments
-
-Administrators with `agent:model:update` can open **Model assignments**. Only an enabled OpenAI-compatible language model assigned to **Chat** is required to start conversations; all other assignments are optional and default to **Off**. Multiple assignments can use the same model.
-
-- **Chat** (required) uses a language model that supports tool calls in both the workspace and Copilot. Select **None** if the protocol requires reasoning to be off for tool calls. If the model only supports tools through Responses, select that protocol before saving.
-- **Memory** (optional, off by default) pairs a language model with structured output to extract and reconcile facts with an embedding model for semantic recall via `/embeddings`. Both slots must be set together or cleared together, and they may use different service configurations. When off, the runtime skips extraction and recall while Account Center still lets Users view and delete previously saved memories.
-- **Evaluation** (optional, off by default) uses a language model with structured output. Set **Quality evaluation sampling rate** to a whole percentage from 0 to 100 (default 10%). At 0% or when no evaluation model is assigned, only rule checks and User feedback run and model judging is skipped. Model calls may incur charges.
-- **Attachment transcription** (optional, off by default) uses an enabled speech recognition model for both audio/video attachments and voice dictation in the composer. Transcription processes only the audio track and may incur charges. Leaving it off preserves text chat, memory and evaluation.
-
-Administrators with `agent:setting:update` can change `agent.allowSessionModelOverride` in **Agent Settings** (`/agent/settings`). Enabled by default, it lets Users switch between enabled chat models and supported reasoning effort levels for each turn in Agent Workspace or Copilot.
-
-Choose Responses or Chat Completions for each language model. **Reasoning effort** shows only the levels confirmed for the selected provider, model ID and protocol. The field is hidden when there are no known levels. Changing the model or protocol clears an unsupported selection. With **Default** or a hidden field, requests omit the effort parameter.
-
-Saved settings apply to the next chat turn or evaluation without a restart. Before disabling a model, deleting it or changing its type, reassign it or turn the affected optional assignment **Off**. If a new model ID or connection does not support the saved effort, update the affected model assignments first.
-
-Changing the embedding model preserves the original text. The next time a user accesses memory, the new model receives the text to generate new vectors. Charges may apply. Viewing or deleting memories in Account Center does not trigger embedding requests.
-
 ### Test a model
 
 Select **Model test** at the top of the page, then choose a type and a saved model. **Test** on a model card opens the same panel with that model selected. Opening the panel sends no inference request. **Run test** submits your input to the provider and may incur charges. Both tests require `agent:model:test`.
@@ -69,6 +52,29 @@ Open **Ollama** next to **Add model** to check the service and installed models.
 To register an installed model, select **Add model**, choose a model type and **Ollama**, search for the model and save. No connection name, address or key is required. Downloading alone does not register a model.
 
 Set `OLLAMA_BASE_URL` to the service origin reachable from the API and Worker. It defaults to `http://127.0.0.1:11434`. In containers you can use `http://host.docker.internal:11434` without `/v1`. The Ollama host stores the files. Other internal providers still require `AI_MODEL_ALLOWED_HOSTS` approval.
+
+## Agent Settings
+
+### Model assignments
+
+Open **Agent Settings** (`/agent/settings`) to view the **Model assignments** tab. Viewing assignments and eligible models requires `agent:setting:read`. Saving also requires `agent:setting:update`. Neither action requires `agent:model:list`.
+
+Only an enabled OpenAI-compatible language model assigned to **Chat** is required to start conversations; all other assignments are optional and default to **Off**. Multiple assignments can use the same model.
+
+- **Chat** (required) uses a language model that supports tool calls in both the workspace and Copilot. Select **None** if the protocol requires reasoning to be off for tool calls. If the model only supports tools through Responses, select that protocol before saving.
+- **Memory** (optional, off by default) pairs a language model with structured output to extract and reconcile facts with an embedding model for semantic recall via `/embeddings`. Both slots must be set together or cleared together, and they may use different service configurations. When off, the runtime skips extraction and recall while Account Center still lets Users view and delete previously saved memories.
+- **Evaluation** (optional, off by default) uses a language model with structured output. Set **Quality evaluation sampling rate** to a whole percentage from 0 to 100 (default 10%). At 0% or when no evaluation model is assigned, only rule checks and User feedback run and model judging is skipped. Model calls may incur charges.
+- **Attachment transcription** (optional, off by default) uses an enabled speech recognition model for both audio/video attachments and voice dictation in the composer. Transcription processes only the audio track and may incur charges. Leaving it off preserves text chat, memory and evaluation.
+
+Choose Responses or Chat Completions for each language model. **Reasoning effort** shows only the levels confirmed for the selected provider, model ID and protocol. The field is hidden when there are no known levels. Changing the model or protocol clears an unsupported selection. With **Default** or a hidden field, requests omit the effort parameter.
+
+Saved settings apply to the next chat turn or evaluation without a restart. Before disabling a model, deleting it or changing its type, reassign it or turn the affected optional assignment **Off**. If a new model ID or connection does not support the saved effort, update the affected model assignments first.
+
+Changing the embedding model preserves the original text. The next time a user accesses memory, the new model receives the text to generate new vectors. Charges may apply. Viewing or deleting memories in Account Center does not trigger embedding requests.
+
+### Chat policy
+
+Administrators with `agent:setting:update` can change `agent.allowSessionModelOverride` in **Agent Settings → Chat policy** (`/agent/settings?group=agent`). Enabled by default, it lets Users switch between enabled chat models and supported reasoning effort levels for each turn in Agent Workspace or Copilot.
 
 ## Assign access by responsibility
 

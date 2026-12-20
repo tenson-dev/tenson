@@ -8,12 +8,13 @@ import {
   SlidersHorizontalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Link } from "@tanstack/react-router";
 import { PERMISSIONS } from "@tenson/shared";
 import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
-import { Button } from "@tenson/ui/components/button";
+import { Button, buttonVariants } from "@tenson/ui/components/button";
 import {
   InputGroup,
   InputGroupInput,
@@ -49,7 +50,6 @@ import { ModelConnectionSheet } from "./model-connection-sheet";
 import { ModelDebugSheet } from "./model-debug-sheet";
 import { ModelFormSheet } from "./model-form-sheet";
 import { ProviderMark } from "./model-provider-picker";
-import { ModelScenesSheet } from "./model-scenes-sheet";
 import { OllamaSheet } from "./ollama-sheet";
 
 const EMPTY_MODELS: AgentModel[] = [];
@@ -62,7 +62,6 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
   const query = $api.useQuery("get", "/api/agents/models", {}, { enabled: !impersonated });
   const canUpdate = useHasPermission(PERMISSIONS.AGENT_MODEL_UPDATE);
   const canTest = useHasPermission(PERMISSIONS.AGENT_MODEL_TEST);
-  const [scenesOpen, setScenesOpen] = useState(false);
   const [debugId, setDebugId] = useState<string | null>(null);
   const canDelete = useHasPermission(PERMISSIONS.AGENT_MODEL_DELETE);
   const remove = useConfirmAction<{ model: AgentModel; released?: string }>();
@@ -239,16 +238,14 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
       description={t("description")}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Can permission={PERMISSIONS.AGENT_MODEL_UPDATE}>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!query.data}
-              onClick={() => setScenesOpen(true)}
+          <Can permission={PERMISSIONS.AGENT_SETTING_READ}>
+            <Link
+              to="/agent/settings"
+              className={buttonVariants({ size: "sm", variant: "outline" })}
             >
               <HugeiconsIcon aria-hidden icon={SlidersHorizontalIcon} />
-              {t("scenes.title")}
-            </Button>
+              {t("openSettings")}
+            </Link>
           </Can>
           <OllamaSheet />
           <Can permission={PERMISSIONS.AGENT_MODEL_TEST}>
@@ -352,9 +349,6 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
           </div>
         </TabsContent>
       </Tabs>
-      {canUpdate && scenesOpen && query.data ? (
-        <ModelScenesSheet catalog={query.data} onClose={() => setScenesOpen(false)} />
-      ) : null}
       {canTest && debugId && query.data && models.some((model) => model.id === debugId) ? (
         <ModelDebugSheet
           catalog={query.data}

@@ -93,7 +93,7 @@ Tenson is an independently maintained open-source project. The root package is `
 
 ## Copilot and metering
 
-Copilot is disabled by default. Set `AI_ENABLED=true` and restart the API. In **AI Agent → Model Management**, add a service configuration and enable a chat model and an embedding model. Open **Model assignments** to select the language models for chat, memory and evaluation and the embedding model for memory. New requests use the saved choices immediately. When the embedding model changes, the next use of memory re-embeds the original text and may incur charges. Users can ask Copilot to forget a memory or delete it in Account Center. The API encrypts model credentials. Keep them out of `VITE_*` variables.
+Copilot is disabled by default. Set `AI_ENABLED=true` and restart the API. In **AI Agent → Model Management**, add a service configuration and enable a language model. Open **Agent Settings → Model assignments** (`/agent/settings`) to select the default chat model and optionally enable memory, evaluation and attachment transcription. Viewing requires `agent:setting:read` and saving requires `agent:setting:update`. New requests use the saved choices immediately. When the embedding model changes, the next use of memory re-embeds the original text and may incur charges. Users can ask Copilot to forget a memory or delete it in Account Center. The API encrypts model credentials. Keep them out of `VITE_*` variables.
 
 Run `pnpm exec intent list` at the repository root, then `pnpm exec intent load @tanstack/ai#ai-core` for the installed SDK guide. Follow the [development guide](./.agents/skills/agent-tool-metering/SKILL.md) for tools and quotas. Runtime SOPs live in `packages/agent/skills/` and ship with the API image.
 

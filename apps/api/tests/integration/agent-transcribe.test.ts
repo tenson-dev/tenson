@@ -106,7 +106,7 @@ async function configureAsr(
   });
   expect(chatRes.status).toBe(201);
   const chatId = ((await chatRes.json()) as { id: string }).id;
-  const saved = await user.json(`${models}/scenes`, "PUT", {
+  const saved = await user.json("/api/agents/settings/scenes", "PUT", {
     chat: { modelId: chatId, api: "chat-completions", reasoningEffort: null },
     memory: null,
     evaluation: null,

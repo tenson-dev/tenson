@@ -20,6 +20,33 @@ import {
   settingsGroupParamSchema,
 } from "../../settings/schema";
 import { createSettingsService } from "../../settings/service";
+import { loadSceneSettings, saveScenes } from "../models/scenes";
+import { modelScenes, sceneSettings } from "../models/schema";
+
+const listScenes = createRoute({
+  method: "get",
+  path: "/api/agents/settings/scenes",
+  operationId: "getAgentSceneSettings",
+  tags: ["Agents"],
+  summary: "Read model assignments and eligible models",
+  responses: {
+    200: jsonResponse("Model assignments and choices", sceneSettings),
+    ...errorResponses(401, 403, 429),
+  },
+});
+const updateScenes = createRoute({
+  method: "put",
+  path: "/api/agents/settings/scenes",
+  operationId: "updateAgentModelScenes",
+  tags: ["Agents"],
+  summary:
+    "Select the models used for conversations, memory, evaluations and attachment transcription",
+  request: { body: requiredJsonBody(modelScenes) },
+  responses: {
+    200: jsonResponse("Selected models", modelScenes),
+    ...errorResponses(400, 401, 403, 429),
+  },
+});
 
 const listSettingsRoute = createRoute({
   method: "get",
@@ -65,6 +92,8 @@ const resetSettingsRoute = createRoute({
 
 export const agentSettingsRouteContracts = [
   listSettingsRoute,
+  listScenes,
+  updateScenes,
   patchSettingsRoute,
   resetSettingsRoute,
 ];
@@ -82,6 +111,27 @@ export function createAgentSettingsRoute(runtime: ApiRuntime) {
       }),
     },
     async (c) => c.json(await service.list(), 200),
+  );
+  router.openapi(
+    {
+      ...listScenes,
+      middleware: runtime.protect({
+        blockImpersonation: true,
+        permission: PERMISSIONS.AGENT_SETTING_READ,
+      }),
+    },
+    async (c) => c.json(await loadSceneSettings(runtime.db), 200),
+  );
+  router.openapi(
+    {
+      ...updateScenes,
+      middleware: runtime.protect({
+        blockImpersonation: true,
+        permission: PERMISSIONS.AGENT_SETTING_UPDATE,
+        audit: { action: "agent:setting:update", omitRequestBody: true },
+      }),
+    },
+    async (c) => c.json(await saveScenes(runtime.db, c.req.valid("json")), 200),
   );
   router.openapi(
     {

@@ -18,6 +18,8 @@ import {
   type TestSession,
 } from "../support/harness";
 
+const scenesPath = "/api/agents/settings/scenes";
+
 const path = "/api/agents/models";
 const model = {
   name: "demo-chat",
@@ -129,9 +131,7 @@ describe("Agent Model management", () => {
     expect(list.status).toBe(200);
     expect(await list.json()).toEqual({
       items: expect.arrayContaining([created]),
-      sceneModelIds: [created.id],
       reasoningEfforts: {},
-      scenes: null,
       connections: expect.arrayContaining([
         { ...connection, id: created.connectionId, hasApiKey: true },
       ]),
@@ -648,7 +648,7 @@ describe("Agent Model management", () => {
       200,
     );
     expect((await tester.json(path, "POST", draft)).status).toBe(403);
-    expect((await tester.json(path + "/scenes", "PUT", {})).status).toBe(403);
+    expect((await tester.json(scenesPath, "PUT", {})).status).toBe(403);
     expect(
       (await tester.json(path + "/discover", "POST", { connectionId, type: "llm" })).status,
     ).toBe(403);
@@ -672,7 +672,7 @@ describe("Agent Model management", () => {
     expect(impersonation.status).toBe(200);
     const impersonated = createTestSession(h.app, impersonation.headers.getSetCookie());
     expect((await impersonated.request(path)).status).toBe(403);
-    expect((await impersonated.json(path + "/scenes", "PUT", {})).status).toBe(403);
+    expect((await impersonated.json(scenesPath, "PUT", {})).status).toBe(403);
     expect((await impersonated.json(`${path}/${id}/debug`, "POST", input)).status).toBe(403);
     expect(
       (await impersonated.json(path + "/discover", "POST", { connectionId, type: "llm" })).status,
@@ -825,7 +825,7 @@ describe("Agent Model management", () => {
       evaluation: { ...choice, samplePercent: 10 },
       attachmentTranscriptionModelId: null,
     };
-    expect((await admin.json(path + "/scenes", "PUT", scenes)).status).toBe(200);
+    expect((await admin.json(scenesPath, "PUT", scenes)).status).toBe(200);
     const test = (reasoningEffort: string) =>
       admin.json(path + "/" + id + "/debug", "POST", {
         type: "llm",
@@ -839,8 +839,8 @@ describe("Agent Model management", () => {
     expect((await test("xhigh")).status).toBe(200);
     expect(calls.at(-1)?.url).toBe("/v1/chat/completions");
     const invalid = { ...scenes, evaluation: { ...scenes.evaluation, reasoningEffort: "xhigh" } };
-    expect((await admin.json(path + "/scenes", "PUT", invalid)).status).toBe(400);
-    expect(await (await admin.request(path)).json()).toMatchObject({ scenes });
+    expect((await admin.json(scenesPath, "PUT", invalid)).status).toBe(400);
+    expect(await (await admin.request(scenesPath)).json()).toMatchObject({ scenes });
   });
 
   it("saves independent model choices for conversations, memory and evaluations", async () => {
@@ -889,14 +889,16 @@ describe("Agent Model management", () => {
       },
       attachmentTranscriptionModelId: null,
     };
-    const save = (body: unknown) => admin.json(path + "/scenes", "PUT", body);
+    const save = (body: unknown) => admin.json(scenesPath, "PUT", body);
     const saved = await save(scenes);
     expect(saved.status).toBe(200);
     expect(await saved.json()).toEqual(scenes);
-    const list = async () => (await admin.request(path)).json();
+    const list = async () => (await admin.request(scenesPath)).json();
     expect(await list()).toMatchObject({
       scenes,
-      sceneModelIds: expect.arrayContaining([id, memoryId, embeddingModelId, evaluationId]),
+      models: expect.arrayContaining(
+        [id, memoryId, embeddingModelId, evaluationId].map((id) => expect.objectContaining({ id })),
+      ),
     });
     for (const invalid of [
       ...[undefined, null, -1, 101, 0.5].map((samplePercent) => ({
@@ -968,7 +970,7 @@ describe("Agent Model management", () => {
       `${path}/connections/{id}`,
       `${path}/test`,
       `${path}/{id}/debug`,
-      path + "/scenes",
+      scenesPath,
       path + "/discover",
       path + "/batch",
     ]) {

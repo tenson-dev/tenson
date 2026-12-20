@@ -25,6 +25,6 @@ To let conversation surfaces inspect runtime readiness without exposing Model Ma
 ## Consequences
 
 - Teams can reach their first streaming conversation by adding a single enabled `llm` **Agent Model** and assigning the `chat` slot.
-- Administrators can independently enable or disable **Agent Memory** and LLM-as-a-Judge evaluation in Model Management according to budget and compliance needs.
+- Administrators can independently enable or disable **Agent Memory** and LLM-as-a-Judge evaluation in Agent Settings according to budget and compliance needs.
 - **Users** retain privacy control over existing **Agent Memories** even when automatic memory is turned off.
 - Downstream features (such as session-level model override and browser voice dictation) can build on `GET /api/agents/{agentId}/capabilities` as a single minimal capability contract.

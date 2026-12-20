@@ -3,7 +3,7 @@ import { expect, test as base } from "@playwright/test";
 import { createRunNamespace, E2EAdminFixtures, E2E_CONFIG, signIn } from "./helpers/fixtures";
 
 const models = "/api/agents/models";
-const assignments = models + "/scenes";
+const assignments = "/api/agents/settings/scenes";
 const test = base.extend<{ modelUser: { roleId: number; prefix: string } }>({
   modelUser: async ({ page, request }, use) => {
     const ns = createRunNamespace();
@@ -44,7 +44,7 @@ test("a User with list Permission cannot edit Model Assignments", async ({
 }) => {
   await page.goto("/agent/models");
   await expect(page.getByRole("heading", { name: "模型管理", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "场景配置" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "前往智能体设置" })).toHaveCount(0);
   expect(
     (
       await page.request.put(assignments, { data: { attachmentTranscriptionModelId: null } })
@@ -61,13 +61,13 @@ test("saves attachment transcription, keeps a rejected choice and shows the next
   test.skip(process.env.E2E_ISOLATED_DATABASE !== "true", "Requires a disposable database");
   await expect(
     await request.patch("/api/roles/" + modelUser.roleId, {
-      data: { permissionCodes: ["agent:model:list", "agent:model:update"] },
+      data: { permissionCodes: ["agent:setting:read", "agent:setting:update"] },
     }),
   ).toBeOK();
   const { prefix } = modelUser;
   const created = await request.post(models, {
     data: {
-      type: "chat",
+      type: "llm",
       name: prefix + "-chat",
       displayName: "",
       enabled: true,
@@ -103,25 +103,25 @@ test("saves attachment transcription, keeps a rejected choice and shows the next
   };
   await expect(await request.put(assignments, { data: scenes })).toBeOK();
   const read = async () => {
-    const result = await page.request.get(models);
+    const result = await page.request.get(assignments);
     await expect(result).toBeOK();
     return (await result.json()).scenes;
   };
   async function open(title: string, label: string) {
-    await page.getByRole("button", { name: title, exact: true }).click();
-    return page.getByRole("dialog", { name: title }).getByRole("combobox", { name: label });
+    await expect(page.getByRole("tab", { name: title, selected: true })).toBeVisible();
+    return page.getByRole("tabpanel").getByRole("combobox", { name: label });
   }
   async function save(status: number) {
     const [result] = await Promise.all([
       page.waitForResponse(
         (res) => new URL(res.url()).pathname === assignments && res.request().method() === "PUT",
       ),
-      page.getByRole("dialog").getByRole("button", { name: "保存", exact: true }).click(),
+      page.getByRole("tabpanel").getByRole("button", { name: "保存", exact: true }).click(),
     ]);
     expect(result.status()).toBe(status);
   }
-  await page.goto("/agent/models");
-  const speech = await open("场景配置", "语音识别模型");
+  await page.goto("/agent/settings");
+  const speech = await open("场景分配", "语音识别模型");
   await expect(speech).toHaveText("不启用");
   await speech.click();
   await expect(page.getByRole("option", { name: new RegExp(prefix) })).toHaveCount(2);
@@ -137,7 +137,6 @@ test("saves attachment transcription, keeps a rejected choice and shows the next
   await speech.click();
   await page.getByRole("option", { name: new RegExp(prefix + "-second") }).click();
   await save(200);
-  await expect(page.getByRole("dialog")).toBeHidden();
   expect(await read()).toEqual({ ...scenes, attachmentTranscriptionModelId: second });
   for (const [locale, title, label] of [
     ["en-US", "Model assignments", "Speech recognition model"],
@@ -155,6 +154,5 @@ test("saves attachment transcription, keeps a rejected choice and shows the next
   await page.getByRole("combobox", { name: "音声認識モデル" }).click();
   await page.getByRole("option", { name: "使用しない", exact: true }).click();
   await save(200);
-  await expect(page.getByRole("dialog")).toBeHidden();
   expect(await read()).toEqual(scenes);
 });

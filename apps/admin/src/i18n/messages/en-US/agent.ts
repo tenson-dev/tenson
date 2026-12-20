@@ -1,7 +1,47 @@
 export default {
   settings: {
     title: "Agent Settings",
-    description: "Manage conversation rules shared by Agent Workspace and Copilot.",
+    description:
+      "Assign models and manage conversation rules shared by Agent Workspace and Copilot.",
+    scenes: {
+      loading: "Loading model assignments…",
+      loadFailed: "Unable to load model assignments. Try again.",
+      readOnly: "You can view model assignments but do not have permission to change them.",
+      title: "Model assignments",
+      description: "Changes take effect on the next chat turn or evaluation.",
+      chat: "Chat",
+      memory: "Memory",
+      evaluation: "Evaluation",
+      samplePercent: "Quality evaluation sampling rate (%)",
+      sampleHint:
+        "Sampled replies are evaluated by the model and may incur charges. Set to 0 for rule checks only.",
+      attachmentTranscription: "Attachment transcription",
+      speechModel: "Speech recognition model",
+      off: "Off",
+      transcriptionHint:
+        "Selecting a model enables speech transcription for audio and video attachments. Charges may apply.",
+      missingSpeechModel:
+        "Add and enable a compatible speech recognition model to transcribe audio and video attachments.",
+      language: "Language model",
+      embedding: "Embedding model",
+      api: "API protocol",
+      select: "Select a model",
+      selectEffort: "Select reasoning effort",
+      toolsEffort: "Select None to use tools with this model and protocol.",
+      toolsRequireResponses: "Switch to Responses to use tools with this model.",
+      missing: "Add and enable an OpenAI-compatible language model first.",
+      enableMemory: "Enable memory",
+      memoryDisabledHint:
+        "Automatic memory is off. Existing memories remain viewable and deletable in Account Center.",
+      missingEmbedding: "Add and enable an OpenAI-compatible embedding model to enable memory.",
+      enableEvaluation: "Enable quality evaluation",
+      evaluationDisabledHint:
+        "Model judging is off. Rule checks and user feedback continue normally.",
+      reembed:
+        "The next time a user accesses memory, the new model will embed the original text again. Charges may apply.",
+      saved: "Model assignments saved",
+      failed: "Could not save model assignments.",
+    },
     loading: "Loading agent settings…",
     loadFailed: "Unable to load agent settings. Try again.",
     saveFailed: "Unable to save agent settings. Try again.",
@@ -122,42 +162,7 @@ export default {
     addCard: "Add a model",
     rebindLast: "Saving will delete the unused “{connection}” configuration and its credentials.",
     test: "Test",
-    scenes: {
-      title: "Model assignments",
-      description: "Changes take effect on the next chat turn or evaluation.",
-      chat: "Chat",
-      memory: "Memory",
-      evaluation: "Evaluation",
-      samplePercent: "Quality evaluation sampling rate (%)",
-      sampleHint:
-        "Sampled replies are evaluated by the model and may incur charges. Set to 0 for rule checks only.",
-      attachmentTranscription: "Attachment transcription",
-      speechModel: "Speech recognition model",
-      off: "Off",
-      transcriptionHint:
-        "Selecting a model enables speech transcription for audio and video attachments. Charges may apply.",
-      missingSpeechModel:
-        "Add and enable a compatible speech recognition model to transcribe audio and video attachments.",
-      language: "Language model",
-      embedding: "Embedding model",
-      api: "API protocol",
-      select: "Select a model",
-      selectEffort: "Select reasoning effort",
-      toolsEffort: "Select None to use tools with this model and protocol.",
-      toolsRequireResponses: "Switch to Responses to use tools with this model.",
-      missing: "Add and enable an OpenAI-compatible language model first.",
-      enableMemory: "Enable memory",
-      memoryDisabledHint:
-        "Automatic memory is off. Existing memories remain viewable and deletable in Account Center.",
-      missingEmbedding: "Add and enable an OpenAI-compatible embedding model to enable memory.",
-      enableEvaluation: "Enable quality evaluation",
-      evaluationDisabledHint:
-        "Model judging is off. Rule checks and user feedback continue normally.",
-      reembed:
-        "The next time a user accesses memory, the new model will embed the original text again. Charges may apply.",
-      saved: "Model assignments saved",
-      failed: "Could not save model assignments.",
-    },
+    openSettings: "Go to Agent Settings",
     debug: {
       title: "Model test",
       description: "Each run uses the saved configuration and may incur charges.",
@@ -277,7 +282,7 @@ export default {
       "You cannot access models or service configurations during impersonation.",
     title: "Model Management",
     description:
-      "Manage models and service configurations for chat, memory, evaluations and attachment transcription.",
+      "Manage models and service configurations, test connections and inspect model responses.",
     type: "Model type",
     llm: "Language",
     embedding: "Embedding",

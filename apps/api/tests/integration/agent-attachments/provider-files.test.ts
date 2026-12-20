@@ -244,7 +244,7 @@ const it = attachmentTest.extend("provider", async ({ rustfs }, { onCleanup }) =
     reasoningEffort: "low" | null = null,
   ) {
     const language = { api: "chat-completions", modelId: memory.id, reasoningEffort: null };
-    const saved = await user.json(path + "/scenes", "PUT", {
+    const saved = await user.json("/api/agents/settings/scenes", "PUT", {
       chat: { api, modelId, reasoningEffort },
       memory: { ...language, embeddingModelId: vector.id },
       evaluation: { ...language, samplePercent: 0 },

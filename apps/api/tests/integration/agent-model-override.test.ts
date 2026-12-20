@@ -187,7 +187,7 @@ it("supports policy-gated session model and reasoning effort overrides with stri
   });
 
   const saveScenes = (api: "responses" | "chat-completions") =>
-    admin.json("/api/agents/models/scenes", "PUT", {
+    admin.json("/api/agents/settings/scenes", "PUT", {
       chat: { modelId: defaultModel.id, api, reasoningEffort: null },
       memory: null,
       evaluation: null,

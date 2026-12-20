@@ -204,9 +204,9 @@ export default {
   agentModelEffortUnsupported:
     "The selected reasoning effort is unavailable for this provider, model and API.",
   agentModelEffortInUse:
-    "This model does not support the saved reasoning effort. Update the model assignments first.",
+    "This model does not support the saved reasoning effort. Update the assignment in Agent Settings first.",
   agentModelInUse:
-    "This model is in use. Reassign it first. For attachment transcription, you can also select Off.",
+    "This model is in use. Reassign it in Agent Settings first. For attachment transcription, you can also select Off.",
   agentModelTypeUnsupported: "This provider does not support the selected model type.",
   agentModelCredentialRequired: "This provider requires an API key.",
   agentModelCredentialReplace:
