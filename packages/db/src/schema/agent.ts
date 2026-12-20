@@ -1,20 +1,24 @@
-import type { PermissionCode } from "@tenson/shared";
+import { agentModelApis, type EvaluationCase, type PermissionCode } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
   boolean,
   check,
+  doublePrecision,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
   uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
 
+import { vector } from "../custom-types/vector";
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
 
@@ -41,17 +45,33 @@ export const agentModels = pgTable(
     name: text("name").notNull(),
     displayName: text("display_name").notNull(),
     type: text("type", { enum: agentModelTypes }).notNull(),
+    contextWindow: integer("context_window"),
+    // Rates are micro-USD per million tokens, independent of provider-reported costs.
+    inputPricePerMillion: integer("input_price_per_million"),
+    outputPricePerMillion: integer("output_price_per_million"),
     supportsVision: boolean("supports_vision").notNull().default(false),
     enabled: boolean("enabled").notNull(),
   },
   (t) => [
     index("agent_models_connection_idx").on(t.connectionId),
     check("agent_models_type_check", sql`${t.type} IN ('llm', 'embedding', 'rerank', 'asr')`),
+    check(
+      "agent_models_window_check",
+      sql`${t.contextWindow} IS NULL OR (${t.type} = 'llm' AND ${t.contextWindow} > 0)`,
+    ),
+    check(
+      "agent_models_input_price_check",
+      sql`${t.inputPricePerMillion} IS NULL OR (${t.type} IN ('llm','embedding') AND ${t.inputPricePerMillion} >= 0)`,
+    ),
+    check(
+      "agent_models_output_price_check",
+      sql`${t.outputPricePerMillion} IS NULL OR (${t.type} = 'llm' AND ${t.outputPricePerMillion} >= 0)`,
+    ),
     check("agent_models_vision_check", sql`${t.type} = 'llm' OR ${t.supportsVision} = false`),
   ],
 );
 
-export const agentModelApis = ["responses", "chat-completions"] as const;
+export { agentModelApis };
 export const agentReasoningEfforts = [
   "none",
   "minimal",
@@ -72,6 +92,8 @@ export const agentModelAssignments = pgTable(
       .references(() => agentModels.id),
     api: text("api", { enum: agentModelApis }),
     reasoningEffort: text("reasoning_effort", { enum: agentReasoningEfforts }),
+    fallbackModelIds: text("fallback_model_ids").array().notNull().default([]),
+    attemptTimeoutMs: integer("attempt_timeout_ms"),
     samplePercent: integer("sample_percent"),
   },
   (t) => [
@@ -85,12 +107,68 @@ export const agentModelAssignments = pgTable(
       "agent_model_assignments_api_check",
       sql`(${t.slot} IN ('memoryEmbedding', 'attachmentTranscription') AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL)
         OR (${t.slot} IN ('chat', 'memory', 'evaluation') AND ${t.api} IS NOT NULL
-          AND ${t.api} IN ('responses', 'chat-completions'))`,
+          AND ${t.api} IN ('responses', 'chat-completions', 'anthropic', 'gemini'))`,
+    ),
+    check(
+      "agent_model_assignments_fallback_check",
+      sql`(${t.slot} IN ('chat', 'memory', 'evaluation') OR (cardinality(${t.fallbackModelIds}) = 0 AND ${t.attemptTimeoutMs} IS NULL))
+        AND NOT (${t.modelId} = ANY(${t.fallbackModelIds}))
+        AND (${t.attemptTimeoutMs} IS NULL OR ${t.attemptTimeoutMs} > 0)`,
     ),
     check(
       "agent_model_assignments_reasoning_check",
       sql`${t.reasoningEffort} IN ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')`,
     ),
+  ],
+);
+
+export const agentDefinitions = pgTable(
+  "agent_definitions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    systemPrompt: text("system_prompt").notNull().default(""),
+    status: text("status", { enum: ["active", "disabled"] })
+      .notNull()
+      .default("disabled"),
+    isBuiltin: boolean("is_builtin").notNull().default(false),
+    modelId: text("model_id").references(() => agentModels.id),
+    api: text("api", { enum: agentModelApis }),
+    reasoningEffort: text("reasoning_effort", { enum: agentReasoningEfforts }),
+    fallbackModelIds: text("fallback_model_ids").array().notNull().default([]),
+    attemptTimeoutMs: integer("attempt_timeout_ms"),
+    tools: text("tools").array().notNull(),
+    delegateAgentSlugs: text("delegate_agent_slugs")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    maxDelegationDepth: integer("max_delegation_depth").notNull().default(2),
+    maxDelegationsPerRun: integer("max_delegations_per_run").notNull().default(5),
+    departmentAuditSkill: boolean("department_audit_skill").notNull().default(false),
+    allowedRoleIds: bigint("allowed_role_ids", { mode: "number" })
+      .array()
+      .notNull()
+      .default(sql`'{}'::bigint[]`),
+    createdBy: text("created_by").references(() => sysUsers.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    // Threads retain their slug. Retire it permanently so a new definition cannot inherit history.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "agent_definitions_builtin",
+      sql`${t.isBuiltin} = (${t.slug} = 'copilot') AND (NOT ${t.isBuiltin} OR (${t.deletedAt} IS NULL AND ${t.status} = 'active' AND cardinality(${t.allowedRoleIds}) = 0))`,
+    ),
+    check(
+      "agent_definitions_model",
+      sql`(${t.modelId} IS NULL AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL AND cardinality(${t.fallbackModelIds}) = 0 AND ${t.attemptTimeoutMs} IS NULL) OR (${t.modelId} IS NOT NULL AND ${t.api} IS NOT NULL AND ${t.api} IN ('responses', 'chat-completions', 'anthropic', 'gemini') AND NOT (${t.modelId} = ANY(${t.fallbackModelIds})) AND (${t.attemptTimeoutMs} IS NULL OR ${t.attemptTimeoutMs} > 0))`,
+    ),
+    check("agent_definitions_delegation_depth", sql`${t.maxDelegationDepth} BETWEEN 1 AND 5`),
+    check("agent_definitions_delegations_per_run", sql`${t.maxDelegationsPerRun} BETWEEN 1 AND 20`),
+    index("agent_definitions_model_idx").on(t.modelId),
   ],
 );
 
@@ -107,6 +185,52 @@ export const agentSkills = pgTable("agent_skills", {
     .default("disabled"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+const memoryOwner = () => ({
+  tenantId: text("tenant_id").notNull().default(""),
+  userId: text("user_id")
+    .notNull()
+    .references(() => sysUsers.id, { onDelete: "cascade" }),
+  apiKeyId: text("api_key_id").notNull().default(""),
+});
+
+// The revision and Redis import marker must survive deletion of the last Agent Memory.
+export const agentMemoryOwners = pgTable(
+  "agent_memory_owners",
+  {
+    ...memoryOwner(),
+    revision: bigint("revision", { mode: "bigint" })
+      .notNull()
+      .default(sql`0`),
+    legacyImported: boolean("legacy_imported").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.apiKeyId] })],
+);
+
+export const agentMemories = pgTable(
+  "agent_memories",
+  {
+    id: uuid("id").primaryKey(),
+    ...memoryOwner(),
+    kind: text("kind", { enum: ["fact", "preference"] }).notNull(),
+    text: text("text").notNull(),
+    importance: doublePrecision("importance").notNull().default(0.5),
+    embedding: vector("embedding"),
+    embeddingModel: text("embedding_model").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    check("agent_memories_kind_check", sql`${t.kind} IN ('fact', 'preference')`),
+    index("agent_memories_owner_created_idx").on(
+      t.tenantId,
+      t.userId,
+      t.apiKeyId,
+      t.createdAt.desc(),
+    ),
+    index("agent_memories_owner_model_idx").on(t.tenantId, t.userId, t.apiKeyId, t.embeddingModel),
+  ],
+);
 
 export const agentThreads = pgTable(
   "agent_threads",
@@ -273,3 +397,120 @@ export const agentMcpServers = pgTable(
 
 export type AgentMcpServerRow = typeof agentMcpServers.$inferSelect;
 export type NewAgentMcpServerRow = typeof agentMcpServers.$inferInsert;
+
+export const agentEvaluations = pgTable(
+  "agent_evaluations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    deliveryId: text("delivery_id").notNull().unique(),
+    runId: text("run_id").notNull(),
+    threadId: text("thread_id").notNull(),
+    agentId: text("agent_id").notNull(),
+    userId: text("user_id"),
+    deptId: bigint("dept_id", { mode: "number" }),
+    modelId: text("model_id"),
+    modelName: text("model_name"),
+    source: text("source", { enum: ["feedback", "rule", "judge"] }).notNull(),
+    name: text("name").notNull(),
+    subjectId: text("subject_id"),
+    score: doublePrecision("score").notNull(),
+    passed: boolean("passed"),
+    tags: text("tags").array().notNull().default([]),
+    comment: text("comment"),
+    evaluatorModel: text("evaluator_model"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("agent_evaluations_source_check", sql`${t.source} IN ('feedback','rule','judge')`),
+    check("agent_evaluations_score_check", sql`${t.score} BETWEEN 0 AND 1`),
+    index("agent_evaluations_date_idx").on(t.createdAt.desc()),
+    index("agent_evaluations_agent_idx").on(t.agentId, t.createdAt.desc()),
+    index("agent_evaluations_score_idx").on(t.source, t.score, t.createdAt.desc()),
+    index("agent_evaluations_run_idx").on(t.runId),
+    index("agent_evaluations_scope_idx").on(t.deptId, t.userId),
+  ],
+);
+
+export const agentEvalDatasets = pgTable(
+  "agent_eval_datasets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    agentSlug: text("agent_slug"),
+    cases: jsonb("cases").$type<EvaluationCase[]>().notNull(),
+    createdBy: text("created_by").references(() => sysUsers.id, { onDelete: "set null" }),
+    deptId: bigint("dept_id", { mode: "number" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("agent_eval_datasets_name_idx")
+      .on(t.name)
+      .where(sql`${t.deletedAt} IS NULL`),
+    index("agent_eval_datasets_scope_idx").on(t.deptId, t.createdBy),
+  ],
+);
+
+export const agentEvalRuns = pgTable(
+  "agent_eval_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    datasetId: uuid("dataset_id")
+      .notNull()
+      .references(() => agentEvalDatasets.id, { onDelete: "cascade" }),
+    // Editing an Evaluation Dataset must not change a queued batch or its case identities.
+    cases: jsonb("cases").$type<EvaluationCase[]>().notNull(),
+    agentSlug: text("agent_slug").notNull(),
+    modelId: text("model_id"),
+    modelName: text("model_name"),
+    status: text("status", { enum: ["queued", "running", "completed", "failed"] })
+      .notNull()
+      .default("queued"),
+    totalCases: integer("total_cases").notNull().default(0),
+    completedCases: integer("completed_cases").notNull().default(0),
+    passedCases: integer("passed_cases").notNull().default(0),
+    avgRuleScore: doublePrecision("avg_rule_score"),
+    avgJudgeScore: doublePrecision("avg_judge_score"),
+    errorMessage: text("error_message"),
+    createdBy: text("created_by").references(() => sysUsers.id, { onDelete: "set null" }),
+    deptId: bigint("dept_id", { mode: "number" }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "agent_eval_runs_status_check",
+      sql`${t.status} IN ('queued','running','completed','failed')`,
+    ),
+    index("agent_eval_runs_history_idx").on(t.datasetId, t.createdAt.desc()),
+  ],
+);
+
+export const agentEvalRunItems = pgTable(
+  "agent_eval_run_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    evalRunId: uuid("eval_run_id")
+      .notNull()
+      .references(() => agentEvalRuns.id, { onDelete: "cascade" }),
+    caseId: text("case_id").notNull(),
+    caseName: text("case_name").notNull(),
+    prompt: text("prompt").notNull(),
+    actualOutput: text("actual_output"),
+    rulePassed: boolean("rule_passed"),
+    ruleScore: doublePrecision("rule_score"),
+    judgeScore: doublePrecision("judge_score"),
+    judgeReason: text("judge_reason"),
+    latencyMs: integer("latency_ms"),
+    status: text("status", { enum: ["completed", "failed"] }).notNull(),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("agent_eval_run_items_status_check", sql`${t.status} IN ('completed','failed')`),
+    unique().on(t.evalRunId, t.caseId),
+  ],
+);

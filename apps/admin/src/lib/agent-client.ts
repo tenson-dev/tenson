@@ -7,6 +7,7 @@ import {
 } from "@tenson/agent/client";
 import {
   attachmentLocationSchema,
+  knowledgeSourcesSchema,
   createNoticeDraftProposal,
   exportCardSchema,
   noticeDraftResultMetadataSchema,
@@ -20,7 +21,7 @@ import {
 
 import { usersTableSearch } from "./users-table-search";
 
-export function copilotClient(router: RegisteredRouter) {
+export function copilotClient(router: RegisteredRouter, agentId: string) {
   const openUsers = toolDefinition(userListNavigation).client(async (input) => {
     const filters = userListNavigation.inputSchema.parse(input);
     await router.navigate({ to: "/system/users", search: usersTableSearch.serialize(filters) });
@@ -55,6 +56,11 @@ export function copilotClient(router: RegisteredRouter) {
     description: "Department audit workbook",
     resultMetadataSchema: exportCardSchema,
   });
+  const searchKnowledgeBase = toolDefinition({
+    name: "searchKnowledgeBase",
+    description: "Search authorized knowledge bases",
+    resultMetadataSchema: knowledgeSourcesSchema,
+  });
   const readAttachment = toolDefinition({
     name: "readAttachment",
     description: "Read submitted material",
@@ -66,7 +72,7 @@ export function copilotClient(router: RegisteredRouter) {
     resultMetadataSchema: attachmentLocationSchema,
   });
   return {
-    ...createAgentClient({ agentId: "copilot" }),
+    ...createAgentClient({ agentId }),
     tools: [
       openUsers,
       updateUserStatus,
@@ -76,6 +82,7 @@ export function copilotClient(router: RegisteredRouter) {
       exportBannedUsers,
       listAttachments,
       readAttachment,
+      searchKnowledgeBase,
     ] as const,
     interrupts: [defineFormInterrupt(userStatusForm)] as const,
   };

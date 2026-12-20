@@ -70,6 +70,8 @@ API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --doc
 
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
 
+迁移 `0057` 前，确认 PostgreSQL 17 已安装 pgvector，迁移账户可创建 `vector` 扩展。两个 Compose 配置均使用 `pgvector/pgvector:pg17`。已有数据库请先备份并验证卷权限和排序规则。迁移后同步权限种子，启动使用相同存储、加密密钥和模型网络配置的 API 与 Worker。
+
 <Callout type="warning">
 
 `apps/api` 与独立 Worker 进程**严格禁止在启动代码中自动跑数据库迁移**（由静态守卫测试强制约束），避免多副本滚动发版发生迁移锁竞争。生产发版前必须执行一次独立迁移入口（基于 `@tenson/db` 运行时迁移器 + PostgreSQL 咨询锁，无需安装开发期 `drizzle-kit`）：

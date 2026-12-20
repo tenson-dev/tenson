@@ -185,6 +185,8 @@ export default {
   revokeUserWithCurrentSession:
     "You cannot revoke a user’s sessions when they include the current session.",
   auditLogNotFound: "Audit log entry not found.",
+  agentDelegationCycle: "Delegation would create a cycle.",
+  agentDelegationUnavailable: "Select only active agents for delegation.",
   agentRunNotFound: "Agent run not found.",
   webhookNotFound: "Webhook subscription not found.",
   webhookDeliveryNotFound: "Webhook delivery record not found.",
@@ -205,8 +207,13 @@ export default {
     "The selected reasoning effort is unavailable for this provider, model and API.",
   agentModelEffortInUse:
     "This model does not support the saved reasoning effort. Update the assignment in Agent Settings first.",
+  knowledgeModelInUse: "Reassign this model in Knowledge Bases first.",
+  knowledgeInvalid: "Check the department, roles and model selections.",
+  knowledgeState: "This action is unavailable in the current indexing state.",
+  knowledgeFile: "Check file formats, availability and duplicates before importing.",
   agentModelInUse:
-    "This model is in use. Reassign it in Agent Settings first. For attachment transcription, you can also select Off.",
+    "This model is in use. Reassign it, remove it from the fallback list or turn off the relevant assignment in Agent Settings first.",
+  agentModelProtocolUnsupported: "This model does not support the selected protocol.",
   agentModelTypeUnsupported: "This provider does not support the selected model type.",
   agentModelCredentialRequired: "This provider requires an API key.",
   agentModelCredentialReplace:

@@ -37,6 +37,9 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
   items: [
     {
       id: "a",
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
       connectionId: "team",
       name: "team-chat",
       displayName: "Support",
@@ -46,6 +49,9 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
     },
     {
       id: "b",
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
       connectionId: "team",
       name: "team-index",
       displayName: "Knowledge",
@@ -55,6 +61,9 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
     },
     {
       id: "c",
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
       connectionId: "other",
       name: "gpt-6-luna",
       displayName: "Assistant",
@@ -612,7 +621,12 @@ describe("Agent Models (/agent/models)", () => {
     const types = within(sheet.getByRole("radiogroup", { name: labels.type }));
     expect(types.getAllByRole("radio")).toHaveLength(4);
     expect(types.getByRole("radio", { name: labels.llm, checked: true })).toBeDefined();
+    await user.click(types.getByRole("radio", { name: labels.embedding }));
+    expect(sheet.getByRole("textbox", { name: labels.inputPrice })).toBeDefined();
+    expect(sheet.queryByRole("textbox", { name: labels.outputPrice })).toBeNull();
+    expect(sheet.queryByRole("textbox", { name: labels.contextWindow })).toBeNull();
     await user.click(types.getByRole("radio", { name: labels.asr }));
+    expect(sheet.queryByRole("textbox", { name: labels.inputPrice })).toBeNull();
     expect(sheet.getByLabelText(labels.connection).textContent).toContain("Sales");
     await user.click(sheet.getByLabelText(labels.connection));
     expect(screen.queryByRole("option", { name: "Operations" })).toBeNull();
@@ -724,6 +738,9 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(sheet.getByRole("button", { name: common.save }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(updated).toEqual({
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
       name: "gpt-6-luna",
       displayName: "Assistant",
       type: "llm",
@@ -841,6 +858,41 @@ describe("Agent Models (/agent/models)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("clears the window override and retains a zero rate for a language model", async () => {
+    const item = {
+      ...catalog.items[0]!,
+      contextWindow: 4096,
+      inputPricePerMillion: 5,
+      outputPricePerMillion: 300,
+    };
+    let saved: unknown;
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({ ...catalog, items: [item] }),
+      ),
+      api.put("/api/agents/models/{id}", async ({ request, response }) => {
+        saved = await request.json();
+        return response(200).json(item);
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await user.click(await screen.findByRole("button", { name: "Edit Support" }));
+    const sheet = await settingsSheet(labels.edit);
+    await user.clear(sheet.getByRole("textbox", { name: "Context window (tokens)" }));
+    const input = sheet.getByRole("textbox", { name: "Input price" });
+    await user.clear(input);
+    await user.type(input, "0");
+    await user.clear(sheet.getByRole("textbox", { name: "Output price" }));
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(saved).toMatchObject({
+        contextWindow: null,
+        inputPricePerMillion: 0,
+        outputPricePerMillion: null,
+      }),
+    );
+  });
+
   it("edits only the chosen model and preserves the latest model fields when disabling it", async () => {
     let current = catalog.items[0]!;
     const updates: unknown[] = [];
@@ -866,6 +918,9 @@ describe("Agent Models (/agent/models)", () => {
     });
     await user.click(sheet.getByRole("button", { name: common.save }));
     const renamed = {
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
       connectionId: "team",
       name: "team-chat",
       displayName: "Support assistant",
@@ -894,6 +949,7 @@ describe("Agent Models (/agent/models)", () => {
       api.post("/api/agents/models", async ({ request, response }) => {
         created = await request.json();
         return response(201).json({
+          ...catalog.items[0]!,
           id: "e",
           connectionId: "lab",
           name: "private-model",
@@ -970,6 +1026,9 @@ describe("Agent Models (/agent/models)", () => {
 
   it("tests a draft against an existing connection before saving, without resubmitting credentials", async () => {
     const expected = {
+      contextWindow: 8192,
+      inputPricePerMillion: 15000,
+      outputPricePerMillion: 75000,
       name: "new-chat",
       displayName: "",
       type: "llm",
@@ -986,7 +1045,7 @@ describe("Agent Models (/agent/models)", () => {
       }),
       api.post("/api/agents/models", async ({ request, response }) => {
         created.push(await request.json());
-        return response(201).json({ ...expected, type: "llm", id: "d" });
+        return response(201).json({ ...catalog.items[0]!, ...expected, type: "llm", id: "d" });
       }),
     );
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE, PERMISSIONS.AGENT_MODEL_TEST]);
@@ -997,6 +1056,9 @@ describe("Agent Models (/agent/models)", () => {
     fireEvent.input(sheet.getByLabelText(labels.name, { exact: false }), {
       target: { value: "new-chat" },
     });
+    await user.type(sheet.getByRole("textbox", { name: labels.contextWindow }), "8192");
+    await user.type(sheet.getByRole("textbox", { name: labels.inputPrice }), "15000");
+    await user.type(sheet.getByRole("textbox", { name: labels.outputPrice }), "75000");
     const testButton = sheet.getByRole("button", { name: labels.testModel });
     expect(testButton.closest('[data-slot="sheet-footer"]')).not.toBeNull();
     await user.click(testButton);
@@ -1054,6 +1116,7 @@ describe("Interactive model tests", () => {
     await screen.findByText("Support");
     await user.click(screen.getByRole("button", { name: "Model test" }));
     const sheet = await settingsSheet("Model test");
+    await user.click(sheet.getByText("Single request"));
     const effort = () => sheet.queryByRole("combobox", { name: "Reasoning effort" });
     const switchTo = async (name: RegExp) => {
       await user.click(sheet.getByRole("combobox", { name: "Model" }));
@@ -1106,6 +1169,7 @@ describe("Interactive model tests", () => {
     await screen.findByText("Support");
     await user.click(screen.getByRole("button", { name: "Model test" }));
     const sheet = await settingsSheet("Model test");
+    await user.click(sheet.getByText("Single request"));
     const prompt = sheet.getByRole("textbox", { name: /Prompt/ });
     await user.type(sheet.getByRole("textbox", { name: "System prompt" }), "concise");
     for (let i = 1; i <= 7; i++) {
@@ -1204,6 +1268,7 @@ describe("Interactive model tests", () => {
       await screen.findByText("Support");
       await user.click(screen.getByRole("button", { name: "Model test" }));
       const sheet = await settingsSheet("Model test");
+      if (type === "llm") await user.click(sheet.getByText("Single request"));
       expect(sheet.getByRole("button", { name: new RegExp("^" + label) })).toBeDefined();
       const file = screen.getByRole("dialog").querySelector<HTMLInputElement>("input[type=file]")!;
       const run = sheet.getByRole<HTMLButtonElement>("button", { name: "Run test" });
@@ -1251,9 +1316,201 @@ describe("Interactive model tests", () => {
       }),
     );
     const sheet = await settingsSheet("Model test");
+    await user.click(sheet.getByText("Single request"));
     await user.type(sheet.getByRole("textbox", { name: /Prompt/ }), "query");
     await user.click(sheet.getByRole("button", { name: "Run test" }));
     await sheet.findByText("Call succeeded");
     expect(sent).toEqual([{ type: "llm", input: "query", maxTokens: 1024 }]);
   });
+});
+
+type DebugEvent = ApiComponents["schemas"]["AgentModelStreamDebugEvent"];
+const summary = {
+  type: "done",
+  ttftMs: 15,
+  elapsedMs: 215,
+  tokensPerSecond: 10,
+  usage: { inputTokens: 6, outputTokens: 2, totalTokens: 8 },
+} satisfies DebugEvent;
+function eventBytes(event: DebugEvent) {
+  return new TextEncoder().encode(
+    "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n",
+  );
+}
+
+it("renders live reasoning, Markdown and metrics, replaying only completed text until cleared", async () => {
+  const requests: unknown[] = [];
+  let stream: ReadableStreamDefaultController<Uint8Array>;
+  server.use(
+    api.untyped.post(
+      location.origin + "/api/agents/models/:id/debug/stream",
+      async ({ request }) => {
+        requests.push(await request.json());
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              stream = controller;
+              controller.enqueue(eventBytes({ type: "reasoning", delta: "Working this out" }));
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      },
+    ),
+  );
+  const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
+  await screen.findByText("Support");
+  await user.click(screen.getByRole("button", { name: "Model test" }));
+  const sheet = await settingsSheet("Model test");
+  const send = async (value: string) => {
+    fireEvent.change(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value } });
+    await user.click(sheet.getByRole("button", { name: "Send" }));
+  };
+  await user.type(sheet.getByRole("textbox", { name: "System prompt" }), "Brief");
+  await send("Hello");
+  expect(await sheet.findByText("Working this out")).toBeDefined();
+  stream!.enqueue(eventBytes({ type: "text", delta: "**Hello" }));
+  stream!.enqueue(eventBytes({ type: "text", delta: " there**" }));
+  expect((await sheet.findByText("Hello there")).tagName).toBe("STRONG");
+  stream!.enqueue(eventBytes(summary));
+  stream!.close();
+  expect(await sheet.findByText("TTFT 15 ms")).toBeDefined();
+  expect(sheet.getByText("Total 215 ms")).toBeDefined();
+  expect(sheet.getByText("10 tokens/s")).toBeDefined();
+  expect(sheet.getByText("Input tokens: 6")).toBeDefined();
+  expect(sheet.getByText("Output tokens: 2")).toBeDefined();
+  await send("Again");
+  await waitFor(() =>
+    expect(requests[1]).toMatchObject({
+      api: "chat-completions",
+      systemPrompt: "Brief",
+      messages: [
+        { role: "user", content: "Hello" },
+        { role: "assistant", content: "**Hello there**" },
+        { role: "user", content: "Again" },
+      ],
+    }),
+  );
+  await user.click(sheet.getByRole("button", { name: "Stop" }));
+  expect(await sheet.findByText("Stopped")).toBeDefined();
+  await user.click(sheet.getByRole("button", { name: "Clear" }));
+  expect(sheet.queryByText("Hello there")).toBeNull();
+  await send("Fresh");
+  await waitFor(() =>
+    expect(requests[2]).toMatchObject({ messages: [{ role: "user", content: "Fresh" }] }),
+  );
+});
+
+it("compares two live models with independent histories, cancellation and clear controls", async () => {
+  const calls: {
+    id: string;
+    body: unknown;
+    signal: AbortSignal;
+    stream: ReadableStreamDefaultController<Uint8Array>;
+  }[] = [];
+  server.use(
+    api.untyped.post(
+      location.origin + "/api/agents/models/:id/debug/stream",
+      async ({ request, params }) => {
+        const body = await request.json();
+        const id = String(params.id);
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(stream) {
+              calls.push({ id, body, signal: request.signal, stream });
+              stream.enqueue(eventBytes({ type: "text", delta: "reply-" + id }));
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      },
+    ),
+  );
+  const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
+  await screen.findByText("Support");
+  await user.click(screen.getByRole("button", { name: "Model test" }));
+  const sheet = await settingsSheet("Model test");
+  await user.click(sheet.getByText("A/B comparison"));
+  const send = async (value: string) => {
+    fireEvent.change(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value } });
+    await user.click(sheet.getByRole("button", { name: "Send" }));
+  };
+  await user.click(sheet.getByRole("combobox", { name: "API protocol B" }));
+  await user.click(await screen.findByRole("option", { name: "Responses" }));
+  await user.click(sheet.getByRole("combobox", { name: "Reasoning effort B" }));
+  await user.click(await screen.findByRole("option", { name: "High" }));
+  await send("Same");
+  expect(await sheet.findByText("reply-a")).toBeDefined();
+  expect(await sheet.findByText("reply-c")).toBeDefined();
+  const a = calls.find((call) => call.id === "a")!;
+  const b = calls.find((call) => call.id === "c")!;
+  const messages = [{ role: "user", content: "Same" }];
+  expect(a.body).toMatchObject({ messages, api: "chat-completions" });
+  expect(b.body).toMatchObject({ messages, api: "responses", reasoningEffort: "high" });
+  await user.click(sheet.getByRole("button", { name: "Stop A" }));
+  expect(a.signal.aborted).toBe(true);
+  expect(b.signal.aborted).toBe(false);
+  b.stream.enqueue(eventBytes(summary));
+  b.stream.close();
+  expect(await sheet.findByText("TTFT 15 ms")).toBeDefined();
+  await user.click(sheet.getByRole("button", { name: "Clear A" }));
+  expect(sheet.queryByText("reply-a")).toBeNull();
+  expect(sheet.getByText("reply-c")).toBeDefined();
+  await send("Next");
+  await waitFor(() => expect(calls).toHaveLength(4));
+  const next = { role: "user", content: "Next" };
+  expect(calls.slice(2).find((call) => call.id === "a")!.body).toMatchObject({ messages: [next] });
+  expect(calls.slice(2).find((call) => call.id === "c")!.body).toMatchObject({
+    messages: [...messages, { role: "assistant", content: "reply-c" }, next],
+  });
+  await user.click(sheet.getByRole("button", { name: "Stop all" }));
+  expect(calls.slice(2).every((call) => call.signal.aborted)).toBe(true);
+  await user.click(sheet.getByRole("button", { name: "Clear all" }));
+  expect(sheet.queryByText("TTFT 15 ms")).toBeNull();
+});
+
+it("keeps metrics with their model after swapping sides and isolates a failed comparison", async () => {
+  const requests: string[] = [];
+  server.use(
+    api.untyped.post(location.origin + "/api/agents/models/:id/debug/stream", ({ params }) => {
+      const id = String(params.id);
+      requests.push(id);
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            if (id === "a" && requests.length > 2)
+              controller.enqueue(eventBytes({ type: "error" }));
+            else {
+              controller.enqueue(eventBytes({ type: "text", delta: "From " + id }));
+              controller.enqueue(eventBytes({ ...summary, ttftMs: id === "a" ? 95 : 45 }));
+            }
+            controller.close();
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    }),
+  );
+  const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
+  await screen.findByText("Support");
+  await user.click(screen.getByRole("button", { name: "Model test" }));
+  const sheet = await settingsSheet("Model test");
+  await user.click(sheet.getByText("A/B comparison"));
+  await user.click(sheet.getByRole("combobox", { name: "Model A" }));
+  await user.click(await screen.findByRole("option", { name: /Assistant/ }));
+  const send = async () => {
+    fireEvent.change(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value: "go" } });
+    await user.click(sheet.getByRole("button", { name: "Send" }));
+  };
+  await send();
+  const left = within(sheet.getByRole("log", { name: "Model A" }));
+  const right = within(sheet.getByRole("log", { name: "Model B" }));
+  expect(await left.findByText("TTFT 45 ms")).toBeDefined();
+  expect(left.getByText("From c")).toBeDefined();
+  expect(await right.findByText("TTFT 95 ms")).toBeDefined();
+  expect(right.getByText("From a")).toBeDefined();
+  await send();
+  expect((await right.findByRole("alert")).textContent).toBe("Call failed");
+  await waitFor(() => expect(left.getAllByText("TTFT 45 ms")).toHaveLength(2));
+  expect(requests).toHaveLength(4);
 });

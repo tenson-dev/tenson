@@ -6,7 +6,7 @@ import { PERMISSIONS, type PermissionCode } from "@tenson/shared";
 import { and, arrayContained, arrayContains, eq, ne, sql } from "drizzle-orm";
 
 export const departmentAuditSkill = "dept-audit-export";
-const departmentAuditPermissions = [
+export const departmentAuditPermissions = [
   PERMISSIONS.SYSTEM_USER_LIST,
   PERMISSIONS.SYSTEM_USER_EXPORT,
 ] as const;
@@ -20,9 +20,9 @@ async function readProcedure() {
   return { raw, metadata };
 }
 
-function codeSource(agentId: string, permissions: PermissionCode[]): SkillSource {
+function codeSource(enabled: boolean, permissions: PermissionCode[]): SkillSource {
   const allowed = () =>
-    agentId === "copilot" && departmentAuditPermissions.every((code) => permissions.includes(code));
+    enabled && departmentAuditPermissions.every((code) => permissions.includes(code));
   return {
     async list() {
       return allowed() ? [(await readProcedure()).metadata] : [];
@@ -70,8 +70,9 @@ export function createSkillSource(
   db: Database,
   agentId: string,
   permissions: PermissionCode[],
+  includeDepartmentAudit = false,
 ): SkillSource {
-  const code = codeSource(agentId, permissions);
+  const code = codeSource(includeDepartmentAudit, permissions);
   const stored = dbSource(db, agentId, permissions);
   return {
     async list() {

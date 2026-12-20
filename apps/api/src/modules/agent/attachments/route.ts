@@ -30,9 +30,11 @@ import {
   presignUploadBodySchema,
   presignUploadResponseSchema,
 } from "../../storage/schema";
+import { resolveAgent } from "../definitions/access";
+import { chatConfig } from "../definitions/service";
 import { assertModelOverrideAllowed, type AgentModelSource } from "../models/runtime";
 import { attachmentModelQuery } from "../models/schema";
-import { agentId, chatPolicy, threadParams } from "../route";
+import { chatPolicy, threadParams } from "../route";
 import {
   attachmentStatusSchema as statusSchema,
   attachmentKind,
@@ -227,14 +229,17 @@ export function createAgentAttachmentRoute(
 ) {
   const router = createOpenAPIApp();
   const storage = runtime.fileStorage;
-  async function inputsFor({ modelId, reasoningEffort }: z.output<typeof attachmentModelQuery>) {
+  async function inputsFor(
+    config: ReturnType<typeof chatConfig>,
+    { modelId, reasoningEffort }: z.output<typeof attachmentModelQuery>,
+  ) {
     const override =
       modelId !== undefined || reasoningEffort !== undefined
         ? { modelId, reasoningEffort }
         : undefined;
     try {
       await assertModelOverrideAllowed(runtime.settings, override);
-      return await loadInputs(override);
+      return await loadInputs(override, config);
     } catch (error) {
       if (!(error instanceof ChatRejected)) throw error;
       if (error.status === 403) throw DomainError.forbidden("errors.forbidden");
@@ -246,7 +251,8 @@ export function createAgentAttachmentRoute(
   async function access(c: Context<AppBindings>, threadId: string) {
     c.header("Cache-Control", "private, no-store");
     const actor = requireAuthzContext(c);
-    const draft = { agentId, threadId, apiKeyId: c.get("apiKeyId") ?? null };
+    const agent = await resolveAgent(runtime.db, actor, c.req.param("agentId")!);
+    const draft = { agentId: agent.slug, threadId, apiKeyId: c.get("apiKeyId") ?? null };
     await requireAttachmentThread(runtime.db, actor, draft);
     if (!storage.isConfigured) {
       throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.unavailable");
@@ -256,7 +262,7 @@ export function createAgentAttachmentRoute(
       sessionId: c.get("auth")?.sessionId,
       apiKeyId: c.get("apiKeyId"),
     };
-    return { actor, draft, identity };
+    return { actor, draft, identity, config: chatConfig(agent) };
   }
   router.openapi(
     {
@@ -264,8 +270,8 @@ export function createAgentAttachmentRoute(
       middleware: runtime.protect(readPolicy),
     },
     async (c) => {
-      await access(c, c.req.valid("param").threadId);
-      const inputs = await inputsFor(c.req.valid("query"));
+      const { config } = await access(c, c.req.valid("param").threadId);
+      const inputs = await inputsFor(config, c.req.valid("query"));
       const { maxSizeBytes } = uploadLimits(
         FILE_BIZ_TYPES.AGENT_ATTACHMENT,
         storage.maxUploadSizeBytes,
@@ -304,13 +310,13 @@ export function createAgentAttachmentRoute(
       }),
     },
     async (c) => {
-      const { actor, draft } = await access(c, c.req.valid("param").threadId);
+      const { actor, draft, config } = await access(c, c.req.valid("param").threadId);
       const input = {
         ...c.req.valid("json"),
         bizType: FILE_BIZ_TYPES.AGENT_ATTACHMENT,
         draft,
       } as const;
-      const inputs = await inputsFor(c.req.valid("query"));
+      const inputs = await inputsFor(config, c.req.valid("query"));
       const kind = attachmentKind(normalizeUploadMimeType(input.mimeType));
       if (kind === "audio" && !inputs.transcription)
         throw DomainError.badRequest("errors.attachmentTranscriptionMissing");
@@ -329,8 +335,8 @@ export function createAgentAttachmentRoute(
     },
     async (c) => {
       const { fileId, threadId } = c.req.valid("param");
-      const { actor, draft } = await access(c, threadId);
-      const inputs = await inputsFor(c.req.valid("query"));
+      const { actor, draft, config } = await access(c, threadId);
+      const inputs = await inputsFor(config, c.req.valid("query"));
       return c.json(
         await attachmentUploadStatus(
           runtime,
@@ -348,12 +354,12 @@ export function createAgentAttachmentRoute(
     },
     async (c) => {
       const { fileId, threadId } = c.req.valid("param");
-      const { actor, draft } = await access(c, threadId);
+      const { actor, draft, config } = await access(c, threadId);
       return c.json(
         await attachmentUploadStatus(
           runtime,
           await storage.getUploadStatus(fileId, actor, draft),
-          await inputsFor(c.req.valid("query")),
+          await inputsFor(config, c.req.valid("query")),
         ),
         200,
       );
@@ -368,13 +374,13 @@ export function createAgentAttachmentRoute(
       }),
     },
     async (c) => {
-      const { actor, draft, identity } = await access(c, c.req.valid("param").threadId);
+      const { actor, draft, identity, config } = await access(c, c.req.valid("param").threadId);
       const results = await checkChatCandidates(
         runtime,
         actor,
         draft,
         c.req.valid("json").attachmentIds,
-        await inputsFor(c.req.valid("query")),
+        await inputsFor(config, c.req.valid("query")),
         identity,
       );
       return c.json(
@@ -384,20 +390,20 @@ export function createAgentAttachmentRoute(
     },
   );
   router.openapi({ ...batchStatus, middleware: runtime.protect(readPolicy) }, async (c) => {
-    const { actor, draft } = await access(c, c.req.valid("param").threadId);
+    const { actor, draft, config } = await access(c, c.req.valid("param").threadId);
     return c.json(
       await checkChatCandidates(
         runtime,
         actor,
         draft,
         c.req.valid("json").attachmentIds,
-        await inputsFor(c.req.valid("query")),
+        await inputsFor(config, c.req.valid("query")),
       ),
       200,
     );
   });
   router.openapi({ ...candidates, middleware: runtime.protect(readPolicy) }, async (c) => {
-    const { actor, draft } = await access(c, c.req.valid("param").threadId);
+    const { actor, draft, config } = await access(c, c.req.valid("param").threadId);
     return c.json(
       await listChatCandidates(
         runtime,
@@ -405,7 +411,7 @@ export function createAgentAttachmentRoute(
         draft,
         c.req.valid("query"),
         getRequestPreferences(c).locale,
-        await inputsFor(c.req.valid("query")),
+        await inputsFor(config, c.req.valid("query")),
       ),
       200,
     );

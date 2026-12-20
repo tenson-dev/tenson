@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { PERMISSIONS, type PermissionCode } from "@tenson/shared";
+import { streamSSE } from "hono/streaming";
 
 import {
   createOpenAPIApp,
@@ -8,7 +9,8 @@ import {
   requiredJsonBody,
 } from "../../../lib/openapi";
 import type { ApiRuntime } from "../../../lib/runtime";
-import { debugBody, debugResult } from "./debug-schema";
+import { debugBody, debugResult, streamDebugBody, streamDebugEvent } from "./debug-schema";
+import { streamDebug } from "./debug-stream";
 import { createOllamaService, ollamaStatus, pullBody } from "./ollama";
 import {
   batchBody,
@@ -133,6 +135,21 @@ const debug = createRoute({
     ...errorResponses(400, 401, 403, 404, 413, 429),
   },
 });
+const debugStream = createRoute({
+  method: "post",
+  path: "/api/agents/models/{id}/debug/stream",
+  operationId: "streamAgentModelDebug",
+  tags,
+  summary: "Stream a multi-turn test of a saved language model",
+  request: { params: modelIdParams, body: requiredJsonBody(streamDebugBody) },
+  responses: {
+    200: {
+      description: "SSE events with JSON data. Text and reasoning deltas end with done or error.",
+      content: { "text/event-stream": { schema: streamDebugEvent } },
+    },
+    ...errorResponses(400, 401, 403, 404, 413, 429),
+  },
+});
 const test = createRoute({
   method: "post",
   path: "/api/agents/models/test",
@@ -169,6 +186,7 @@ export const agentModelRouteContracts = [
   remove,
   test,
   debug,
+  debugStream,
   updateConnection,
 ];
 
@@ -256,6 +274,19 @@ export function createAgentModelRoute(runtime: ApiRuntime) {
         await service.debug(c.req.valid("param").id, c.req.valid("json"), c.req.raw.signal),
         200,
       );
+    },
+  );
+  router.openapi(
+    { ...debugStream, middleware: protectWrite(PERMISSIONS.AGENT_MODEL_TEST) },
+    async (c) => {
+      const body = c.req.valid("json");
+      const { options, provider } = await service.prepareDebugStream(c.req.valid("param").id, body);
+      c.header("X-Accel-Buffering", "no");
+      const response = streamSSE(c, (stream) =>
+        streamDebug(stream, c.req.raw.signal, options, provider, body),
+      );
+      response.headers.set("Cache-Control", "no-store");
+      return response;
     },
   );
   return router;

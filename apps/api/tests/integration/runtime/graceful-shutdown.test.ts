@@ -249,6 +249,7 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
       await harness.db.transaction(async (tx) => {
         await tx.execute(sql`LOCK TABLE ${schema.sysAuditLogs} IN SHARE MODE`);
         await audit.record({
+          agentId: "copilot",
           interruptId,
           userId: harness.seeded!.superAdminUserId,
           action: "system:user:status",

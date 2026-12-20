@@ -1,6 +1,6 @@
 # P1：多 Agent 管理、企业级知识库 RAG、模型高可用与站内评估闭环
 
-Status: ready-for-agent
+Status: resolved
 Related ADRs: ADR-0005, ADR-0008, ADR-0009, ADR-0010, ADR-0012, ADR-0020, ADR-0023, ADR-0024, ADR-0025, ADR-0026
 
 > _与 ADR-0024（Standalone AI Agent Module, Console Architecture, and AI-Only Metering）及 ADR-0026 存在演进冲突，但值得重新讨论：ADR-0024 当时将运行时与 **Agent Skill** / **MCP Tool Source** 限定于单一内置 `copilot` 智能体，且将评估结果主要外送至 Phoenix。随着平台向开源生产级演进，解除单智能体硬编码、引入持久化知识库 RAG 落地已有 `rerank` 能力、增强多协议模型容灾并补齐站内质量评估闭环，是区分“演示型模板”与“可用企业平台”的关键跃升。_

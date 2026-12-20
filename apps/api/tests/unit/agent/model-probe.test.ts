@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
 import { setImmediate } from "node:timers/promises";
 
+import { chat } from "@tenson/agent/testing";
 import { parseBody } from "hono/utils/body";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -12,6 +13,7 @@ import { assertModelConnection } from "../../../src/modules/agent/models/connect
 import { debugModel } from "../../../src/modules/agent/models/debug";
 import { probeModel } from "../../../src/modules/agent/models/probe";
 import { isModelTypeSupported, providers } from "../../../src/modules/agent/models/providers";
+import { agentAdapter, clientOptions } from "../../../src/modules/agent/models/runtime";
 
 describe("model provider catalog", () => {
   it("offers only probeable model types and prevents unsupported pairings", () => {
@@ -661,3 +663,43 @@ it("distinguishes invalid successful replies from HTTP errors without exposing g
     expect(JSON.stringify(result)).not.toContain(llm.apiKey);
   }
 });
+
+it.each([
+  ["anthropic", "https://api.anthropic.com/v1", "claude-sonnet-4-6", "/v1/messages", "x-api-key"],
+  [
+    "gemini",
+    "https://generativelanguage.googleapis.com/v1beta/openai",
+    "gemini-2.5-flash",
+    "/v1beta/models/gemini-2.5-flash:streamGenerateContent",
+    "x-goog-api-key",
+  ],
+] as const)(
+  "injects only the managed credential on the validated %s runtime endpoint",
+  async (provider, baseUrl, model, path, key) => {
+    const { host, requests } = await gateway({}, 401);
+    tlsHost = host;
+    const target = { ...llm, provider, baseUrl };
+    const options = clientOptions(target, [], async () => {}, provider);
+    const adapter = agentAdapter({ ...options, model, api: provider, reasoningEffort: null });
+    const events = [];
+    for await (const chunk of chat({
+      adapter,
+      messages: [{ role: "user", content: "Hello" }],
+      threadId: "native",
+      debug: false,
+      stream: true,
+    }))
+      events.push(chunk.type);
+    expect(events).toContain("RUN_ERROR");
+    expect(requests).toHaveLength(1);
+    const request = requests[0]!;
+    expect(request.headers.get("host")).toBe(new URL(baseUrl).host);
+    expect(new URL(request.url).pathname).toBe(path);
+    expect(request.headers.get(key)).toBe("model-probe-key");
+    expect(request.headers.get("authorization")).toBeNull();
+    expect(
+      request.headers.get(provider === "anthropic" ? "x-goog-api-key" : "x-api-key"),
+    ).toBeNull();
+    expect(request.url).not.toContain("model-probe-key");
+  },
+);

@@ -17,6 +17,7 @@ export default {
     UNSUPPORTED_FORMAT: "このチャットではこのファイル形式は使えません",
     SIZE_LIMIT: "このチャットのファイルサイズの上限を超えています",
   },
+  knowledge: { name: "ナレッジベース", document: "ドキュメント" },
   attachmentExample: { name: "添付ファイルのサンプル", body: "本文", supplements: "補足資料" },
   agentThreadExport: {
     untitled: "無題の会話",

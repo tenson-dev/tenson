@@ -9,6 +9,7 @@ import {
   type RemoteConnection,
 } from "./connection";
 import type { DebugBody, DebugResult, DebugResponse } from "./debug-schema";
+import { rerank } from "./rerank";
 import { transcribeAudio } from "./transcription";
 
 type Target = RemoteConnection & { name: string };
@@ -60,9 +61,6 @@ function compareVectors([query, ...candidates]: number[][]): DebugResponse {
   };
 }
 
-const ranked = z.object({
-  results: z.array(z.object({ index: z.int().nonnegative(), relevance_score: z.number() })),
-});
 export async function invokeModel(
   target: Target,
   body: DebugBody,
@@ -76,6 +74,17 @@ export async function invokeModel(
   if (body.type === "asr") {
     const { text } = await transcribeAudio(target, body.audio, hosts, signal);
     return { type: "asr", text: clean(text) };
+  }
+  if (body.type === "rerank") {
+    const { results } = await rerank(
+      target,
+      hosts,
+      signal,
+      body.input,
+      body.documents,
+      mode === "probe" ? 1 : body.documents.length,
+    );
+    return { type: "rerank", results };
   }
   const base = connectionBase(target, hosts);
   const send = modelRequest(hosts, signal);
@@ -91,23 +100,6 @@ export async function invokeModel(
       1024 * 1024,
     );
   };
-  if (body.type === "rerank") {
-    const { input, documents } = body;
-    const limit = mode === "probe" ? 1 : documents.length;
-    const { results } = ranked.parse(
-      await post("rerank", { query: input, documents, top_n: limit }),
-    );
-    if (
-      results.length !== limit ||
-      results.some((row) => row.index >= documents.length) ||
-      new Set(results.map((row) => row.index)).size !== limit
-    )
-      throw new InvalidModelResponse();
-    return {
-      type: "rerank",
-      results: results.map(({ index, relevance_score }) => ({ index, score: relevance_score })),
-    };
-  }
   if (body.type === "embedding") {
     const inputs = body.input ? [body.input, ...(body.documents ?? [])] : [];
     const vectors: number[][] = [];

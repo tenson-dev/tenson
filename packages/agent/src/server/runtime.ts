@@ -1,13 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { trace } from "@opentelemetry/api";
-import {
-  chat,
-  chatParamsFromRequest,
-  type ModelMessage,
-  resolveResumeRunId,
-  type AnyTextAdapter,
-} from "@tanstack/ai";
+import { chat, chatParamsFromRequest, type ModelMessage, resolveResumeRunId } from "@tanstack/ai";
 import { reconstructChat } from "@tanstack/ai-persistence";
 import { attachmentSubmissionKey } from "@tenson/shared";
 import { z } from "zod";
@@ -25,6 +19,7 @@ import {
   type ResolvedAgentModel,
 } from "./attachments";
 import { pinnedMessages } from "./compaction";
+import { createDelegation, type DelegationOptions } from "./delegation";
 import { createStreamDelivery, threadLocks, ThreadBusyError } from "./delivery";
 import { runtimeEvalMiddleware, type EvaluationSink } from "./evaluators/runtime";
 import type { AgentMemory } from "./memory";
@@ -34,6 +29,7 @@ import {
   redactChatText,
   type AgentMeter,
 } from "./middleware";
+import type { OnModelFallback, RunAdapter } from "./model-fallback";
 import { openInferenceMiddleware } from "./observability/open-inference";
 import { formatPageContextSupplement } from "./page-context";
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
@@ -48,6 +44,8 @@ import { guardResume, ResumeError } from "./resume-guard";
 import {
   finishReservation,
   markApprovalDispatched,
+  recordDelegations,
+  recordModelFallback,
   recoverExpiredRuns,
   requireIdleThread,
   reserveRun,
@@ -88,11 +86,17 @@ export interface DynamicToolsResult {
 
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
   agentId: string;
+  delegation?: DelegationOptions;
+  departmentAuditSkill?: boolean;
+  allowedAttachmentTools?: readonly string[];
   attachments?: AttachmentOperations;
-  loadRun(modelOverride?: AgentModelOverride): Promise<{
+  loadRun(
+    modelOverride?: AgentModelOverride,
+    onFallback?: OnModelFallback,
+  ): Promise<{
     profile: Omit<AgentProfile, "id">;
     memory?: AgentMemory;
-    adapter: AnyTextAdapter;
+    adapter: RunAdapter;
     attachmentInputs?: AttachmentInputs;
     evaluation?: EvaluationSink;
     resolvedModel?: ResolvedAgentModel;
@@ -104,9 +108,11 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
   onStoreError?: StoreOptions["onError"];
 }
 
-export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
+export function createAgentRuntime(
+  options: RuntimeOptions,
+  delivery = createStreamDelivery(options.redis, options.prefix),
+): AgentRuntime {
   const { db, redis, prefix, agentId, onStoreError = options.onError } = options;
-  const delivery = createStreamDelivery(redis, prefix);
 
   async function handle(request: Request, auth: AgentAuthContext, traceId?: string) {
     if (delivery.closed) return error(503);
@@ -114,6 +120,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     const owner = { userId, deptId, agentId, apiKeyId };
     const {
       persistence,
+      summaries,
       authorize,
       ensure,
       checkSubmission,
@@ -249,7 +256,12 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             }
             // Re-verify explicit skill references against live status and Authorization Snapshot
             // before loading models, reserving a run, or consuming metering quota.
-            const source = createSkillSource(db, agentId, auth.permissions);
+            const source = createSkillSource(
+              db,
+              agentId,
+              auth.permissions,
+              options.departmentAuditSkill,
+            );
             let explicitSkillBody: string | undefined;
             if (skillName) {
               try {
@@ -261,6 +273,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 throw cause;
               }
             }
+            let fallbackProjection: (() => Promise<ModelMessage[]>) | undefined;
             // Replays and cancellation remain available even before models are configured.
             const {
               profile: definition,
@@ -269,7 +282,22 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               attachmentInputs: inputs,
               evaluation: evaluationSink,
               resolvedModel,
-            } = await options.loadRun(modelOverride);
+            } = await options.loadRun(modelOverride, async (model, failures) => {
+              await recordModelFallback(db, reservation, model, failures);
+              if (modelMetadata) Object.assign(modelMetadata, model);
+              return fallbackProjection?.();
+            });
+            const modelMetadata = resolvedModel
+              ? {
+                  modelId: resolvedModel.modelId,
+                  ...(resolvedModel.modelName ? { modelName: resolvedModel.modelName } : {}),
+                  ...(resolvedModel.reasoningEffort !== null
+                    ? { reasoningEffort: resolvedModel.reasoningEffort }
+                    : {}),
+                  ...(resolvedModel.overridden ? { modelOverridden: true } : {}),
+                }
+              : undefined;
+            const reservation = { threadId, runId, startedAt: Date.now() };
             const dynamicTools = options.loadTools
               ? await options.loadTools(auth, lease)
               : undefined;
@@ -281,6 +309,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               traceId: correlation?.traceId ?? traceId,
               spanId: correlation?.spanId,
             };
+            const contextWindow = () => adapter.currentModel?.().contextWindow;
             const materials =
               attachments &&
               attachmentProjection(
@@ -294,12 +323,24 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 redactChatText,
                 submission?.messageId,
                 !!resume,
+                contextWindow,
               );
             try {
+              const delegation =
+                options.delegation &&
+                (await createDelegation(options.delegation, db, auth, options.meter, (entries) =>
+                  recordDelegations(db, reservation, entries),
+                ));
               const profile = {
                 ...definition,
                 id: agentId,
-                tools: [...definition.tools, ...(materials?.tools ?? [])],
+                tools: [
+                  ...definition.tools,
+                  ...(delegation?.tools ?? []),
+                  ...(materials?.tools.filter((entry) =>
+                    options.allowedAttachmentTools?.includes(entry.tool.name),
+                  ) ?? []),
+                ],
               };
               const runRegistry = new ToolRegistry(
                 defineAgentProfile({
@@ -317,15 +358,17 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               const systemPrompts = turnSupplements.length
                 ? [...(profile.systemPrompts ?? []), ...turnSupplements]
                 : profile.systemPrompts;
+              let attachmentTokens = 0;
               if (submission) {
-                const required = await attachments!.validate({ ...submission, inputs }, lease);
+                attachmentTokens = await attachments!.validate({ ...submission, inputs }, lease);
                 const history = await persistence.stores.messages.loadThread(threadId);
                 const available = availableAttachmentTokens(
                   [...pinnedMessages(profile, [...history, ...messages])],
                   systemPrompts,
                   runRegistry.tools(auth),
+                  contextWindow(),
                 );
-                if (required > available)
+                if (attachmentTokens > available)
                   throw new ChatRejected(400, { reasonCode: "ATTACHMENT_BUDGET_EXCEEDED" });
               }
               const batch =
@@ -340,22 +383,13 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   registry: runRegistry,
                   forms,
                 }));
-              const modelMetadata = resolvedModel
-                ? {
-                    modelId: resolvedModel.modelId,
-                    ...(resolvedModel.modelName ? { modelName: resolvedModel.modelName } : {}),
-                    ...(resolvedModel.reasoningEffort !== null
-                      ? { reasoningEffort: resolvedModel.reasoningEffort }
-                      : {}),
-                    ...(resolvedModel.overridden ? { modelOverridden: true } : {}),
-                  }
-                : undefined;
               const metering = await meteringMiddleware(
                 options.meter,
                 auth,
                 profile.id,
                 agentRun.traceId,
                 modelMetadata,
+                adapter,
               );
               if (!metering.middleware) {
                 const result = metering.decision;
@@ -373,7 +407,6 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   ? messages[0].content
                   : undefined;
 
-              const reservation = { threadId, runId, startedAt: Date.now() };
               await db.transaction(async (tx) => {
                 await ensure(
                   threadId,
@@ -461,7 +494,28 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   middleware: composeMiddleware({
                     locks,
                     attachments: materials?.middleware,
+                    setFallbackProjection: (project) => {
+                      fallbackProjection = project;
+                    },
+                    compaction: {
+                      adapter,
+                      attachmentTokens,
+                      store: summaries(threadId),
+                      redact: redactChatText,
+                      summaryMeter: async () =>
+                        (
+                          await meteringMiddleware(
+                            options.meter,
+                            auth,
+                            profile.id,
+                            agentRun.traceId,
+                            { ...modelMetadata, activity: "compaction" },
+                            adapter,
+                          )
+                        ).middleware,
+                    },
                     meter: metering.middleware,
+                    delegation: delegation?.middleware,
                     registry: runRegistry,
                     auth,
                     persistence,

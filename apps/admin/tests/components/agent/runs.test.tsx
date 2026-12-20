@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Dataset } from "@/components/agent/evaluation-forms";
 import type { AgentRunDetail, AgentRunItem } from "@/components/agent/run-detail-sheet";
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/authz";
@@ -120,7 +121,25 @@ const SAMPLE_RUN_ITEM: AgentRunItem = {
 
 const SAMPLE_RUN_DETAIL: AgentRunDetail = {
   ...SAMPLE_RUN_ITEM,
+  model: {
+    modelId: "hit-id",
+    modelName: "Claude",
+    connectionId: "conn-id",
+    api: "anthropic",
+    fallbacks: [{ modelId: "primary-id", reason: "rateLimit" }],
+  },
   traceUrl: "https://phoenix.example.test/traces/trace-abc-123",
+  delegations: [
+    {
+      slug: "review",
+      name: "Specialist",
+      depth: 2,
+      parentSlug: "research",
+      status: "blocked",
+      durationMs: 120,
+      reason: "DELEGATION_DEPTH_EXCEEDED",
+    },
+  ],
   interrupts: [
     {
       interruptId: "int_01",
@@ -179,6 +198,22 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
+
+    for (const text of [
+      "Specialist",
+      "review",
+      "Blocked",
+      "120 ms",
+      en.agent.delegation.DELEGATION_DEPTH_EXCEEDED,
+      "hit-id",
+      "Claude",
+      "conn-id",
+      "Anthropic Messages",
+      "primary-id",
+      "Rate limited",
+    ]) {
+      expect(within(dialog).getByText(text)).toBeDefined();
+    }
 
     // Copy traceId button works.
     fireEvent.click(within(dialog).getByRole("button", { name: labels.copyTraceId }));
@@ -259,4 +294,224 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
   });
+});
+
+const evaluationLabels = en.agent.evaluations;
+const emptyRuns = api.get("/api/agents/runs", ({ response }) =>
+  response(200).json({ items: [], total: 0, page: 1, pageSize: 20 }),
+);
+it("renders scoped quality trends and opens the Agent Run drawer from negative feedback", async () => {
+  const metrics = { approvalRate: 0.75, rulePassRate: 1, avgJudgeScore: 0.8 };
+  const group = { ...metrics, totalCount: 6 };
+  server.use(
+    emptyRuns,
+    api.get("/api/agents/evaluations/overview", ({ response }) =>
+      response(200).json({
+        summary: { ...metrics, feedbackCount: 4, ruleCount: 1, judgeCount: 1 },
+        trend: [{ ...group, date: "2026-12-18" }],
+        byAgent: [{ ...group, agentId: "copilot" }],
+        byModel: [{ ...group, modelId: "m1", modelName: "Example model" }],
+      }),
+    ),
+    api.get("/api/agents/evaluations/low-scores", ({ response }) =>
+      response(200).json({
+        page: 1,
+        pageSize: 20,
+        total: 1,
+        items: [
+          {
+            id: "low",
+            agentId: "copilot",
+            runId: "run_01",
+            source: "feedback",
+            name: "feedback",
+            modelId: "m1",
+            modelName: "Example model",
+            score: 0,
+            comment: "Wrong date",
+            tags: ["incorrect"],
+            userName: "Alice",
+            deptName: "Operations",
+            createdAt: SAMPLE_RUN_ITEM.startedAt,
+          },
+        ],
+      }),
+    ),
+    api.get("/api/agents/runs/{runId}", ({ params, response }) => {
+      expect(params.runId).toBe("run_01");
+      return response(200).json(SAMPLE_RUN_DETAIL);
+    }),
+  );
+  render(<ConsoleHarness />);
+  expect(screen.queryByRole("tab", { name: evaluationLabels.datasets })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: evaluationLabels.quality }));
+  expect(await screen.findByText("2026-12-18")).toBeDefined();
+  expect(screen.getAllByText("75%")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("tab", { name: evaluationLabels.byModel }));
+  await waitFor(() => expect(screen.getAllByText("Example model").length).toBeGreaterThan(1));
+  fireEvent.click(await screen.findByText(/Wrong date/));
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
+});
+
+it("creates and edits an Evaluation Dataset, runs a candidate, compares results and confirms deletion", async () => {
+  const t = evaluationLabels;
+  const common = en.system.common;
+  const createdAt = SAMPLE_RUN_ITEM.startedAt;
+  let rows: Dataset[] = [];
+  const base = {
+    id: "base",
+    datasetId: "ds",
+    agentSlug: "copilot",
+    modelId: null,
+    modelName: "Original",
+    status: "completed" as const,
+    createdAt,
+    startedAt: createdAt,
+    finishedAt: createdAt,
+    totalCases: 1,
+    completedCases: 1,
+    passedCases: 0,
+    passRate: 0,
+    avgRuleScore: 0,
+    avgJudgeScore: null,
+    errorMessage: null,
+  };
+  const target = {
+    ...base,
+    id: "target",
+    modelId: "new",
+    modelName: "Candidate",
+    createdAt: SAMPLE_RUN_ITEM.finishedAt!,
+    passedCases: 1,
+    passRate: 1,
+    avgRuleScore: 1,
+  };
+  const item = {
+    id: "item",
+    caseId: "capital",
+    caseName: "Capital",
+    prompt: "Capital?",
+    actualOutput: "Berlin",
+    rulePassed: false,
+    ruleScore: 0,
+    judgeScore: null,
+    judgeReason: null,
+    latencyMs: 5,
+    status: "completed" as const,
+    errorMessage: null,
+    createdAt,
+  };
+  let started = false;
+  server.use(
+    emptyRuns,
+    api.get("/api/agents/evaluations/datasets", ({ response }) =>
+      response(200).json({
+        items: rows,
+        agents: [{ slug: "copilot", name: "Copilot" }],
+        models: [{ id: "new", displayName: "Candidate" }],
+      }),
+    ),
+    api.post("/api/agents/evaluations/datasets", async ({ request, response }) => {
+      const row = {
+        description: "",
+        agentSlug: null,
+        ...(await request.json()),
+        id: "ds",
+        createdAt,
+        updatedAt: createdAt,
+      };
+      rows = [row];
+      return response(201).json(row);
+    }),
+    api.put("/api/agents/evaluations/datasets/{id}", async ({ request, response }) => {
+      const row = { ...rows[0]!, ...(await request.json()) };
+      rows = [row];
+      return response(200).json(row);
+    }),
+    api.delete("/api/agents/evaluations/datasets/{id}", ({ response }) => {
+      rows = [];
+      return response(200).json({ deleted: true });
+    }),
+    api.get("/api/agents/evaluations/datasets/{id}/runs", ({ response }) =>
+      response(200).json(started ? [base, target] : [base]),
+    ),
+    api.post("/api/agents/evaluations/datasets/{id}/runs", async ({ request, response }) => {
+      expect(await request.json()).toEqual({ agentSlug: "copilot", modelId: "new" });
+      started = true;
+      return response(202).json(target);
+    }),
+    api.get("/api/agents/evaluations/runs/compare", ({ request, response }) => {
+      const params = new URL(request.url).searchParams;
+      expect(params.get("baseRunId")).toBe("base");
+      expect(params.get("targetRunId")).toBe("target");
+      return response(200).json({
+        base,
+        target,
+        deltas: { passRate: 1, avgRuleScore: 1, avgJudgeScore: null },
+        items: [
+          {
+            caseId: "capital",
+            base: item,
+            target: { ...item, actualOutput: "Paris", ruleScore: 1, rulePassed: true },
+            ruleDelta: 1,
+            judgeDelta: null,
+          },
+        ],
+      });
+    }),
+  );
+  render(<ConsoleHarness authz={makeAuthz({ isSuperAdmin: true })} />);
+  fireEvent.click(screen.getByRole("tab", { name: t.datasets }));
+  const create = await screen.findByRole("button", { name: t.create });
+  await waitFor(() => expect(create.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(create);
+  const sheet = within(await screen.findByRole("dialog"));
+  for (const [name, value] of [
+    [/Dataset name/, "Cities"],
+    [/Case name/, "Capital"],
+    [/Test prompt/, "Capital?"],
+    [/Required keywords/, "Paris\nFrance"],
+  ] as const)
+    fireEvent.change(sheet.getByLabelText(name), { target: { value } });
+  fireEvent.click(sheet.getByRole("combobox", { name: t.defaultAgent }));
+  fireEvent.click(await screen.findByRole("option", { name: "Copilot" }));
+  fireEvent.click(sheet.getByRole("button", { name: common.save }));
+  await screen.findByText("Cities");
+  expect(rows[0]?.cases[0]?.expectedKeywords).toEqual(["Paris", "France"]);
+  const caseId = rows[0]?.cases[0]?.id;
+  fireEvent.click(screen.getByRole("button", { name: /row actions/i }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: common.edit }));
+  const edit = within(await screen.findByRole("dialog"));
+  fireEvent.change(edit.getByLabelText(/Dataset name/), { target: { value: "Cities v2" } });
+  fireEvent.click(edit.getByRole("button", { name: common.save }));
+  await screen.findByText("Cities v2");
+  expect(rows[0]?.cases[0]?.id).toBe(caseId);
+  fireEvent.click(screen.getByRole("button", { name: t.trigger }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("combobox", { name: t.candidate }));
+  fireEvent.click(await screen.findByRole("option", { name: "Candidate" }));
+  fireEvent.click(dialog.getByRole("button", { name: t.start }));
+  await waitFor(() =>
+    expect(screen.getAllByRole("checkbox", { name: /Select run from/ })).toHaveLength(2),
+  );
+  const checks = screen.getAllByRole("checkbox", { name: /Select run from/ });
+  fireEvent.click(checks[0]!);
+  await screen.findByRole("checkbox", { name: t.base });
+  fireEvent.click(screen.getByRole("checkbox", { name: /Select run from/ }));
+  await screen.findByRole("checkbox", { name: t.target });
+  fireEvent.click(screen.getByRole("button", { name: t.compare }));
+  expect(await screen.findByText("Paris")).toBeDefined();
+  expect(screen.getByText("Berlin")).toBeDefined();
+  expect(screen.getByText("+100")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: t.back }));
+  fireEvent.click(screen.getByRole("button", { name: /row actions/i }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: common.delete }));
+  fireEvent.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", {
+      name: common.deleteConfirm,
+    }),
+  );
+  await waitFor(() => expect(screen.queryByText("Cities v2")).toBeNull());
+  expect(rows).toEqual([]);
 });

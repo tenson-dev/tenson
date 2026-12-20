@@ -88,6 +88,21 @@ describe("generalized SSRF guard with allowedHosts", () => {
     ).rejects.toMatchObject({ status: 400, messageKey: "errors.mcpUrlInvalid" });
   });
 
+  it("distinguishes DNS failures from blocked addresses without exposing the hostname", async () => {
+    const fetch = createSafeNetworkFetch({
+      lookup: async () => {
+        throw Object.assign(new Error("temporary DNS failure for vendor.test"), {
+          code: "EAI_AGAIN",
+        });
+      },
+    });
+    await expect(fetch("https://vendor.test/v1")).rejects.toMatchObject({
+      status: 400,
+      messageKey: "errors.forbidden",
+      cause: { code: "EAI_AGAIN" },
+    });
+  });
+
   it("blocks public hostnames that resolve to private IP addresses", async () => {
     await expect(
       assertSafeNetworkUrl("https://rebind.example.test/mcp", {

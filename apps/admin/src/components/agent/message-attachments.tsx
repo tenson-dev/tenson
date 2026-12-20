@@ -13,14 +13,14 @@ import { useHasPermission } from "../../lib/authz";
 import { useControlledDownload } from "../../lib/file-transfer";
 import { useAdminFormat } from "../../lib/format";
 import { type FileAccess, storedPreview, useFilePreview } from "../file-preview";
+import { useAgentId } from "./agent-context";
 import { AttachmentThumbnail, useThumbnails } from "./attachment-thumbnail";
-
 const view = z.array(
   z.union([messageAttachmentViewSchema, z.object({ unavailable: z.literal(true) })]),
 );
 
-function messageAccess(threadId: string, messageId: string): FileAccess {
-  const target = { agentId: "copilot", threadId } as const;
+function messageAccess(agentId: string, threadId: string, messageId: string): FileAccess {
+  const target = { agentId, threadId } as const;
   return {
     async requestPreview(fileId, signal) {
       const result = await apiFetchClient.POST(
@@ -59,7 +59,7 @@ export function MessageAttachments({
   const transfer = useTranslations("transfer");
   const canRead = useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD);
   const { formatBytes } = useAdminFormat();
-  const access = messageAccess(threadId, messageId);
+  const access = messageAccess(useAgentId(), threadId, messageId);
   const files = useMemo(() => view.safeParse(attachments).data ?? [], [attachments]);
   const { list, thumbnails } = useThumbnails(threadId, messageId, files, canRead);
   const preview = useFilePreview(

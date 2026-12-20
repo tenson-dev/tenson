@@ -32,6 +32,13 @@ import {
   SegmentedControlItem,
 } from "@tenson/ui/components/segmented-control";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@tenson/ui/components/select";
+import {
   Sheet,
   SheetBody,
   SheetContent,
@@ -47,7 +54,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { apiFetchClient } from "../../lib/api";
+import { $api, apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { formatApiErrorMessage, formatResponseErrorMessage } from "../../lib/api-error";
 import { useConfirmAction } from "../../lib/confirm-action";
@@ -60,12 +67,8 @@ import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
-import {
-  AgentConversationView,
-  type AgentThread,
-  COPILOT_AGENT_ID,
-  useAgentThreadsQuery,
-} from "./chat-core";
+import { AgentIdContext, useAgentId } from "./agent-context";
+import { AgentConversationView, type AgentThread, useAgentThreadsQuery } from "./chat-core";
 
 type ThreadView = "active" | "archived";
 
@@ -78,6 +81,7 @@ const renameThreadSchema = z.object({
 });
 
 function RenameThreadDialog({ thread, onClose }: { thread: AgentThread; onClose: () => void }) {
+  const agentId = useAgentId();
   const t = useTranslations("agent.workspace");
   const common = useTranslations("system.common");
   const action = useDialogFormAction(onClose);
@@ -89,7 +93,7 @@ function RenameThreadDialog({ thread, onClose }: { thread: AgentThread; onClose:
       await action.run(
         (api) =>
           api.PATCH("/api/agents/{agentId}/threads/{threadId}", {
-            params: { path: { agentId: COPILOT_AGENT_ID, threadId: thread.id } },
+            params: { path: { agentId, threadId: thread.id } },
             body: { title: value.title.trim() },
           }),
         {
@@ -364,6 +368,7 @@ function ThreadSidebarContent({
 }
 
 function WorkspaceBody({
+  switcher,
   threads,
   loading,
   error,
@@ -373,6 +378,7 @@ function WorkspaceBody({
   view,
   onViewChange,
 }: {
+  switcher: React.ReactNode;
   threads: AgentThread[];
   loading: boolean;
   error: boolean;
@@ -382,6 +388,7 @@ function WorkspaceBody({
   view: ThreadView;
   onViewChange: (view: ThreadView) => void;
 }) {
+  const agentId = useAgentId();
   const t = useTranslations("agent.workspace");
   const copilotT = useTranslations("shell.copilot");
   const common = useTranslations("system.common");
@@ -422,7 +429,7 @@ function WorkspaceBody({
     void threadAction.run(
       (api) =>
         api.PATCH("/api/agents/{agentId}/threads/{threadId}", {
-          params: { path: { agentId: COPILOT_AGENT_ID, threadId: item.id } },
+          params: { path: { agentId, threadId: item.id } },
           body: { pinned: nextPinned },
         }),
       {
@@ -438,7 +445,7 @@ function WorkspaceBody({
     void threadAction.run(
       (api) =>
         api.PATCH("/api/agents/{agentId}/threads/{threadId}", {
-          params: { path: { agentId: COPILOT_AGENT_ID, threadId: item.id } },
+          params: { path: { agentId, threadId: item.id } },
           body: { archived: nextArchived },
         }),
       {
@@ -468,7 +475,7 @@ function WorkspaceBody({
         error: responseError,
         response,
       } = await apiFetchClient.GET("/api/agents/{agentId}/threads/{threadId}/export", {
-        params: { path: { agentId: COPILOT_AGENT_ID, threadId: item.id } },
+        params: { path: { agentId, threadId: item.id } },
         parseAs: "blob",
       });
       if (!response.ok || !data) {
@@ -494,7 +501,7 @@ function WorkspaceBody({
     run(
       (api) =>
         api.DELETE("/api/agents/{agentId}/threads/{threadId}", {
-          params: { path: { agentId: COPILOT_AGENT_ID, threadId: target.id } },
+          params: { path: { agentId, threadId: target.id } },
         }),
       {
         fallbackError: t("deleteFailed"),
@@ -604,6 +611,7 @@ function WorkspaceBody({
                 />
               </SheetContent>
             </Sheet>
+            {switcher}
             <span className="truncate text-sm font-medium text-foreground">{activeTitle}</span>
           </div>
 
@@ -714,6 +722,56 @@ function WorkspaceBody({
 
 export function AgentWorkspace({ impersonated = false }: { impersonated?: boolean }) {
   const t = useTranslations("agent.workspace");
+  const [selection, setSelection] = useState("copilot");
+  const available = $api.useQuery("get", "/api/agents/available", {}, { enabled: !impersonated });
+  if (impersonated) {
+    return (
+      <div className="py-6">
+        <Alert>
+          <AlertTitle>{t("impersonationBlockedTitle")}</AlertTitle>
+          <AlertDescription>{t("impersonationBlockedDescription")}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
+
+  if (available.isError)
+    return (
+      <QueryErrorAlert message={t("loadAgentsFailed")} onRetry={() => void available.refetch()} />
+    );
+  if (available.isPending) return <Skeleton className="mt-3 h-12 w-full" />;
+  const items = available.data.map((agent) => ({ value: agent.slug, label: agent.name }));
+  const agentId = items.some((item) => item.value === selection) ? selection : "copilot";
+  const switcher = (
+    <Select
+      items={items}
+      value={agentId}
+      onValueChange={(value) => {
+        if (value) setSelection(value);
+      }}
+    >
+      <SelectTrigger size="sm" aria-label={t("switchAgent")} className="max-w-40 shrink-0">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+  // Reset drafts, searches and pending approvals together when the target changes.
+  return (
+    <AgentIdContext value={agentId}>
+      <WorkspaceThreads key={agentId} switcher={switcher} />
+    </AgentIdContext>
+  );
+}
+
+function WorkspaceThreads({ switcher }: { switcher: React.ReactNode }) {
+  const t = useTranslations("agent.workspace");
   const copilotT = useTranslations("shell.copilot");
   const [searchValue, setSearchValue] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -741,21 +799,9 @@ export function AgentWorkspace({ impersonated = false }: { impersonated?: boolea
   }, [searchDelay, searchValue]);
 
   const threads = useAgentThreadsQuery({
-    enabled: !impersonated,
     keyword,
     archived: view,
   });
-
-  if (impersonated) {
-    return (
-      <div className="py-6">
-        <Alert>
-          <AlertTitle>{t("impersonationBlockedTitle")}</AlertTitle>
-          <AlertDescription>{t("impersonationBlockedDescription")}</AlertDescription>
-        </Alert>
-      </div>
-    );
-  }
 
   return (
     <div className="py-3">
@@ -776,9 +822,16 @@ export function AgentWorkspace({ impersonated = false }: { impersonated?: boolea
           </div>
         </div>
       ) : isUnfiltered && threads.isError ? (
-        <QueryErrorAlert message={t("loadThreadsFailed")} onRetry={() => void threads.refetch()} />
+        <>
+          {switcher}
+          <QueryErrorAlert
+            message={t("loadThreadsFailed")}
+            onRetry={() => void threads.refetch()}
+          />
+        </>
       ) : (
         <WorkspaceBody
+          switcher={switcher}
           error={threads.isError}
           loading={threads.isPending}
           onRetry={() => void threads.refetch()}

@@ -11,6 +11,8 @@ import { createTranscription } from "../modules/agent/attachments/transcription"
 import { createAgentAudit } from "../modules/agent/audit";
 import type { AgentConfig } from "../modules/agent/chat";
 import { createEvaluations } from "../modules/agent/evaluation";
+import { createDatasetWorker } from "../modules/agent/evaluations/worker";
+import { createKnowledgeIndex } from "../modules/agent/knowledge/worker";
 import { modelAccess, type ModelAccess } from "../modules/agent/models/connection";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
@@ -87,6 +89,7 @@ export interface StartedBackgroundWorkers {
 
 export interface BackgroundRuntime {
   readonly modelAccess: ModelAccess;
+  readonly knowledgeIndex?: ReturnType<typeof createKnowledgeIndex>;
   readonly transcription?: ReturnType<typeof createTranscription>;
   readonly authzService: AuthzService;
   readonly objectStorage: ObjectStorageClient;
@@ -100,6 +103,7 @@ export interface BackgroundRuntime {
   readonly webhooksModule: WebhooksModule;
   readonly mailQueue: ReturnType<typeof createMailQueue>;
   readonly metering: ReturnType<typeof createMetering> | undefined;
+  readonly datasetRuns?: ReturnType<typeof createDatasetWorker>;
   readonly evaluations?: ReturnType<typeof createEvaluations>;
   readonly agentAudit?: ReturnType<typeof createAgentAudit>;
   readonly enableDemoModules: boolean;
@@ -169,6 +173,17 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     deps.agentEnabled && deps.meteringEnabled !== false
       ? createMetering(deps.db, deps.redis, queueRegistry)
       : undefined;
+  const datasetRuns =
+    deps.agent && metering
+      ? createDatasetWorker({
+          db: deps.db,
+          redis: deps.redis,
+          queueRegistry,
+          metering,
+          authzService,
+          models: deps.agent,
+        })
+      : undefined;
   const evaluations = deps.agentEnabled
     ? createEvaluations(deps.db, deps.redis, queueRegistry, metering, deps.agent)
     : undefined;
@@ -180,6 +195,17 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     enableDemoModules,
   });
   let stopProviderCleanup: (() => Promise<void>) | undefined;
+  const knowledgeIndex =
+    deps.agentEnabled && fileStorage.isConfigured
+      ? createKnowledgeIndex({
+          db: deps.db,
+          redis: deps.redis,
+          queueRegistry,
+          access,
+          storage: objectStorage,
+          metering,
+        })
+      : undefined;
   const transcription =
     deps.agentEnabled && fileStorage.isConfigured
       ? createTranscription({
@@ -269,6 +295,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
 
   return {
     modelAccess: access,
+    knowledgeIndex,
     transcription,
     authzService,
     objectStorage,
@@ -281,6 +308,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     importsModule,
     webhooksModule,
     agentAudit,
+    datasetRuns,
     evaluations,
     metering,
     mailQueue,
@@ -296,6 +324,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       await metering?.startWorker().waitUntilReady();
       await agentAudit?.startWorker().waitUntilReady();
       await evaluations?.startWorker()?.waitUntilReady();
+      await datasetRuns?.startWorker().waitUntilReady();
       const scheduledJobsWorker = await reconcileAndStartWorker(
         jobsModule,
         createJobFailureAlertHandler({
@@ -340,6 +369,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           ),
       );
       if (deps.agentEnabled && fileStorage.isConfigured) {
+        await knowledgeIndex?.startWorker().waitUntilReady();
         await transcription?.startWorker().waitUntilReady();
         probeWorker ??= startAttachmentProbeWorker({
           db: deps.db,
@@ -428,6 +458,11 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           });
           await Promise.all([imageCleanup, providerCleanup]);
           await stopTranscriptCleanup?.();
+          await knowledgeIndex
+            ?.close()
+            .catch(() =>
+              logger.error({ scope: "agent:knowledge" }, "Could not close Knowledge Base Worker"),
+            );
           await transcription?.close().catch(() => {
             logger.error(
               { scope: "agent:transcription" },
@@ -442,6 +477,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           });
           await agentAudit?.close().catch((err) => {
             logger.error({ scope: "agent:audit", err }, "Could not drain agent audit records");
+          });
+          await datasetRuns?.close().catch((err) => {
+            logger.error({ scope: "agent:evaluation", err }, "Could not drain regression runs");
           });
           await evaluations?.close().catch((err) => {
             logger.error({ scope: "agent:evaluation", err }, "Could not drain evaluations");

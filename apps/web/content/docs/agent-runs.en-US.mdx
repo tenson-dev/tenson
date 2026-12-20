@@ -28,3 +28,11 @@ Open the run detail to compare original and edited arguments, approver, decision
 ## Follow the evidence
 
 With audit access, follow the link to the [Audit Log](/en-US/docs/audit-and-crypto) filtered by `actorType=agent` and `interruptId`. When Phoenix is configured and a `traceId` is present, open the trace. For programmatic inspection, use `GET /api/agents/runs` and `GET /api/agents/runs/{runId}`.
+
+## Quality overview and offline datasets
+
+Quality overview uses `agent:run:list` and Data Scope. Filter by date, agent or model to review positive feedback as a share of all votes, the rule pass rate and the average judge score. Open the corresponding Agent Run from a downvote or a rule or judge score below 0.6. Scores are stored locally. Phoenix is optional. Evaluation features are unavailable during Impersonation.
+
+Viewing an Evaluation Dataset requires `agent:evaluation:list`. The same Permission group has separate `create`, `update`, `delete` and `run` actions. Use synthetic prompts. Enter one keyword per line. Every required keyword must occur and every forbidden keyword must be absent. When judging is enabled and both a reference and an evaluation model are available, the judge must also pass the answer.
+
+Choose an agent and optionally a candidate model. AI Metering attributes usage to the initiating User. Offline runs have no business tools or private conversations. Select a baseline first, then a target. Changes are target minus baseline. Edit a case in place to preserve its ID across runs. Recreating it assigns a new ID.

@@ -12,10 +12,11 @@ export { defineFormInterrupt } from "../interrupts";
 export type { AgentAuditEvent } from "./approval";
 export { createOpenaiChat, OPENAI_CHAT_MODELS } from "@tanstack/ai-openai";
 export { openaiCompatibleText, type CompatibleApi } from "@tanstack/ai-openai/compatible";
-export { defineAgent, type AnyTextAdapter } from "@tanstack/ai";
+export { chat, fromSpecTokenUsage, defineAgent, type AnyTextAdapter } from "@tanstack/ai";
 export {
   createSkillSource,
   departmentAuditSkill,
+  departmentAuditPermissions,
   formatExplicitSkillSupplement,
   skillPermissionFilter,
 } from "./skills";
@@ -42,7 +43,7 @@ export {
   threadOwner,
   type StoreOptions,
 } from "./persistence";
-export { threadLocks, ThreadBusyError } from "./delivery";
+export { createStreamDelivery, threadLocks, ThreadBusyError } from "./delivery";
 export { meteringMiddleware, redactChatText, type AgentMeter } from "./middleware";
 export { createMemoryModels, type MemoryModels } from "./memory/models";
 
@@ -56,6 +57,15 @@ export {
   type AttachmentSelection,
   type ResolvedAgentModel,
 } from "./attachments";
+export { attachmentToolPolicy } from "./attachment-tools";
 export { attachmentPage, type AttachmentPage, type AttachmentQuery } from "./attachment-query";
 export { documentTokens, type AttachmentMaterial } from "./attachment-budget";
 export { RUN_DEADLINE_MS, isAgentRunCancelled } from "./delivery";
+export { createLanguageAdapter, type LanguageOptions } from "./language-adapter";
+export {
+  createFallbackAdapter,
+  type RunAdapter,
+  type ModelCandidate,
+  type OnModelFallback,
+  type ModelFailure,
+} from "./model-fallback";

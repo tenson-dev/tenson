@@ -23,7 +23,8 @@ import type { z } from "zod";
 
 import { ChatRejected, type AttachmentOperations, type RetryAction } from "./attachments";
 import { blobStore, generationStores, sessionIndex } from "./auxiliary";
-import { metadataStore } from "./checkpoints";
+import { checkpoints, metadataStore } from "./checkpoints";
+import type { SummaryCheckpoint } from "./compaction";
 import { createLogStore } from "./log";
 import { createRunStore } from "./runs";
 
@@ -43,6 +44,7 @@ export interface StoreOptions {
   prefix: string;
   storage: BlobStorage;
   attachments?: Pick<AttachmentOperations, "release">;
+  projectHistory?: (messages: ModelMessage[]) => Promise<ModelMessage[]>;
   owner: Pick<typeof threads.$inferInsert, "userId" | "deptId" | "agentId" | "apiKeyId">;
   traceId?: string;
   onError?: (cause: unknown) => void;
@@ -276,7 +278,9 @@ export function createChatPersistence(options: StoreOptions) {
             messages[Number(index)] = (await json(await storage.readObject(key))) as ModelMessage;
           }),
         );
-        return messages;
+        // Project before both SDK reconstruction and follow-up inference. An
+        // authorized thread can contain tool results that are no longer visible.
+        return options.projectHistory ? options.projectHistory(messages) : messages;
       },
       async saveThread(id, messages) {
         await ensure(id);
@@ -513,6 +517,7 @@ export function createChatPersistence(options: StoreOptions) {
   }
   return {
     persistence,
+    summaries: (threadId: string) => checkpoints<SummaryCheckpoint>(db, scope, "summary", threadId),
     authorize,
     ensure,
     checkSubmission,

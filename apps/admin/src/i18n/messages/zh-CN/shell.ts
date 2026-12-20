@@ -349,6 +349,8 @@ export default {
   kwAgentSettings: "智能体设置, 对话策略, 模型切换, 推理强度, AI",
   kwAgentChat: "智能体, 对话, 工作台, 副驾驶, AI, 聊天",
   kwAgentModels: "模型管理, 大模型, 服务配置, 服务商, 密钥, LLM, AI",
+  kwAgentKnowledge: "知识库, 文档, Embedding",
+  kwAgentDefinitions: "智能体定义, Agent, Prompt",
   kwAgentSkills: "智能体技能, 技能, 业务规范, 流程, SOP, Markdown",
   kwAgentMcp: "MCP, 工具源, 外部工具, 网关, 智能体, AI",
   kwAgentRuns: "智能体, 运行记录, 审批, 人工确认, 链路追踪, AI",

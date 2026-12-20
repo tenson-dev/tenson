@@ -9,7 +9,7 @@ const target = [rows.namespace, rows.key];
 
 // All auxiliary stores use owner-scoped JSON checkpoints. A new revision on every
 // write also fences stale readers after delete/re-create (the ABA case).
-export function checkpoints<T>(db: Database, scope: string, collection: string) {
+export function checkpoints<T>(db: Database, scope: string, collection: string, threadId?: string) {
   const namespace = JSON.stringify([scope, collection]);
   const matches = (key: string) => and(eq(rows.namespace, namespace), eq(rows.key, key));
   async function versioned(key: string) {
@@ -46,7 +46,7 @@ export function checkpoints<T>(db: Database, scope: string, collection: string) 
       const set = { value, revision: randomUUID() };
       await db
         .insert(rows)
-        .values({ namespace, key, ...set })
+        .values({ namespace, key, threadId, ...set })
         .onConflictDoUpdate({ target, set });
     },
     async all() {

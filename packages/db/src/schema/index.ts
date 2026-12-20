@@ -1,6 +1,13 @@
 export {
+  agentDefinitions,
+  agentEvaluations,
+  agentEvalDatasets,
+  agentEvalRuns,
+  agentEvalRunItems,
   agentInterrupts,
   agentMcpServers,
+  agentMemories,
+  agentMemoryOwners,
   agentMessages,
   agentModelApis,
   agentModelAssignments,
@@ -98,3 +105,9 @@ export {
   type WebhookDeliveryRow,
   type WebhookSubscriptionRow,
 } from "./webhooks";
+export {
+  agentDefinitionKnowledgeBases,
+  agentKnowledgeBases,
+  agentKnowledgeDocuments,
+  agentKnowledgeChunks,
+} from "./knowledge";

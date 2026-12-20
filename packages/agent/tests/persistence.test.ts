@@ -49,7 +49,7 @@ function makeStore(onError?: StoreOptions["onError"], storage?: Partial<StoreOpt
 let store: ReturnType<typeof createChatPersistence>;
 beforeAll(async () => {
   [postgres, cache] = await Promise.all([
-    new PostgreSqlContainer("postgres:17-alpine").start(),
+    new PostgreSqlContainer("pgvector/pgvector:pg17").start(),
     new RedisContainer("redis:7-alpine").start(),
   ]);
   redis = new Redis(cache.getConnectionUrl());
@@ -86,9 +86,12 @@ it("finishes a reserved Agent Run when the stream cannot start and releases the 
     loadRun: async () => ({
       adapter: fakeText(),
       profile: { tools: [] },
-      memory: createAgentMemory({ client: redis, prefix: "memory:", onError: vi.fn() }).withModels(
-        fakeMemoryModels,
-      ),
+      memory: createAgentMemory({
+        db: createDb(pool),
+        client: redis,
+        prefix: "memory:",
+        onError: vi.fn(),
+      }).withModels(fakeMemoryModels),
     }),
     onError: vi.fn(),
   });
@@ -214,9 +217,12 @@ it("retries an interrupted resume only if the User's write has not passed the gu
     loadRun: async () => ({
       adapter,
       profile,
-      memory: createAgentMemory({ client: redis, prefix: "memory:", onError }).withModels(
-        fakeMemoryModels,
-      ),
+      memory: createAgentMemory({
+        db: createDb(pool),
+        client: redis,
+        prefix: "memory:",
+        onError,
+      }).withModels(fakeMemoryModels),
     }),
     meter: {
       async admit() {
@@ -457,4 +463,84 @@ it("streams a conversation turn cleanly when memory is omitted from loadRun", as
   expect(response.status).toBe(200);
   const body = await response.text();
   expect(body).toContain("RUN_FINISHED");
+});
+
+it("reuses a metered summary between Agent Runs without replacing the transcript", async ({
+  onTestFinished,
+}) => {
+  const threadId = "long-conversation";
+  const adapter = fakeText();
+  const sent: string[] = [];
+  const record = vi.fn();
+  const answer = ({ request }: { request: { messages: unknown } }) => {
+    sent.push(JSON.stringify(request.messages));
+    return { text: "ok" };
+  };
+  adapter.setResponses([
+    answer,
+    {
+      text: JSON.stringify({
+        goals: ["plan"],
+        constraints: ["keep blue"],
+        decisions: [],
+        openQuestions: [],
+      }),
+    },
+    answer,
+    answer,
+  ]);
+  const runtime = createAgentRuntime({
+    db: createDb(pool),
+    redis,
+    prefix: "test:",
+    storage: blobStorage,
+    agentId: "assistant",
+    onError: vi.fn(),
+    meter: { admit: async () => ({ status: 200 }), record },
+    loadRun: async () => ({ adapter, profile: { tools: [] } }),
+  });
+  onTestFinished(() => runtime.close());
+  const auth: AgentAuthContext = {
+    userId: "alice",
+    deptId: null,
+    deptPath: null,
+    deptName: null,
+    isSuperAdmin: false,
+    roleIds: [],
+    roleCodes: [],
+    permissions: [],
+    dataScopes: [],
+  };
+  const initial = "initial " + "long".repeat(14000);
+  for (const [i, content] of [initial, "follow up", "last question"].entries()) {
+    const response = await runtime.handle(
+      new Request("http://localhost/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          threadId,
+          runId: "rolling-" + i,
+          tools: [],
+          context: [],
+          messages: [{ id: "q" + i, role: "user", content }],
+        }),
+      }),
+      auth,
+    );
+    expect(await response.text()).not.toContain("RUN_ERROR");
+  }
+  expect(sent).toHaveLength(3);
+  expect(sent[0]).toContain("initial");
+  for (const body of sent.slice(1)) {
+    expect(body).toContain("keep blue");
+    expect(body).not.toContain("initial");
+  }
+  expect(
+    record.mock.calls
+      .filter(([e]) => e.metadata?.activity === "compaction")
+      .map(([e]) => e.metricCode),
+  ).toEqual(["ai.requests", "ai.tokens"]);
+  expect((await store.persistence.stores.messages.loadThread(threadId))[0]?.content).toBe(initial);
+  await store.deleteThread(threadId);
+  expect(await store.summaries(threadId).get(threadId)).toBeNull();
 });

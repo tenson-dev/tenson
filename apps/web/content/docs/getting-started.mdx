@@ -41,7 +41,7 @@ pnpm install
 
 ## 2. 启动基础设施并初始化数据库
 
-拉起本地 Docker 基础设施（PostgreSQL 17 + `ltree` 扩展、Redis 7、RustFS 对象存储及默认存储桶），再执行 Drizzle 迁移与幂等种子脚本：
+拉起本地 Docker 基础设施（PostgreSQL 17 + `ltree` 和 `vector` 扩展、Redis 7、RustFS 对象存储及默认存储桶），再执行 Drizzle 迁移与幂等种子脚本：
 
 ```bash
 pnpm infra:up

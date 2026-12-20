@@ -11,11 +11,13 @@ import type { Usage } from "@tenson/metering";
 import { z } from "zod";
 
 import { tokenUsage, type AgentMeter } from "../../usage";
+import type { RunAdapter } from "../model-fallback";
 
 export interface JudgeInput {
   prompt: string;
   answer: string;
   tools: string[];
+  referenceAnswer?: string;
 }
 
 const outputSchema = z.object({ relevance: z.boolean(), tool_selection: z.boolean() });
@@ -79,16 +81,17 @@ function decider(adapter: AnyTextAdapter): EvaluateAdapter {
 }
 
 export async function judge(
-  adapter: AnyTextAdapter,
+  adapter: RunAdapter,
   state: JudgeInput,
   owner: Pick<Usage, "userId" | "deptId" | "agentId" | "apiKeyId" | "traceId">,
   meter?: AgentMeter,
+  batch?: { evalRunId: string; caseId: string },
 ) {
   const request: Usage = {
     ...owner,
     metricCode: "eval.judge",
     quantity: 1n,
-    metadata: { skipEval: true },
+    metadata: { skipEval: true, ...batch },
   };
   if (meter && (await meter.admit(request)).status !== 200) return;
   const result = await decide({
@@ -101,12 +104,17 @@ export async function judge(
       {
         name: "judge-metering",
         async onUsage(_, usage) {
-          if (usage.totalTokens || usage.cost) await meter?.record(tokenUsage(request, usage));
+          if (usage.totalTokens || usage.cost)
+            await meter?.record(tokenUsage(request, usage, adapter.currentModel?.().pricing));
         },
       },
     ],
     questions: {
-      relevance: boolean({ instructions: "Does the answer address the User's request?" }),
+      relevance: boolean({
+        instructions: state.referenceAnswer
+          ? "Does the answer satisfy the prompt and agree with the reference answer in substance?"
+          : "Does the answer address the User's request?",
+      }),
       tool_selection: boolean({
         instructions: "Were the tools chosen (or none) appropriate for the request?",
       }),

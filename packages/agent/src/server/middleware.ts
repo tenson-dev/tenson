@@ -7,10 +7,11 @@ import type { Usage } from "@tenson/metering";
 import { maskPhone, REDACTED_VALUE, redactSensitiveText } from "@tenson/shared";
 
 import { tokenUsage, type AgentMeter } from "../usage";
-import { optimize } from "./compaction";
+import { optimize, type CompactionOptions } from "./compaction";
 import type { RuntimeEvaluation } from "./evaluators/runtime";
 import { formMiddleware, type FormAnswer } from "./forms";
 import type { AgentMemory } from "./memory";
+import type { RunAdapter } from "./model-fallback";
 import type { AgentAuthContext, AgentProfile, ToolRegistry } from "./registry";
 
 export type { AgentMeter };
@@ -21,6 +22,7 @@ export async function meteringMiddleware(
   agentId: string,
   traceId?: string,
   metadata?: Record<string, unknown>,
+  adapter?: RunAdapter,
 ) {
   const { userId, deptId, apiKeyId } = auth;
   const dimensions = { userId, deptId, agentId, apiKeyId, traceId };
@@ -34,7 +36,9 @@ export async function meteringMiddleware(
   const decision = await meter?.admit(request);
   if (decision && decision.status !== 200) return { decision };
   const recordTokens: NonNullable<ChatMiddleware["onUsage"]> = (ctx, usage) => {
-    ctx.defer(Promise.resolve(meter?.record(tokenUsage(request, usage))));
+    ctx.defer(
+      Promise.resolve(meter?.record(tokenUsage(request, usage, adapter?.currentModel?.().pricing))),
+    );
   };
   let recorded = false;
   // Authorization or media preparation can fail after SSE has opened.
@@ -81,6 +85,7 @@ function redactMessage(source: ModelMessage): ModelMessage {
 interface MiddlewareOptions {
   locks: LockStore;
   meter: ChatMiddleware;
+  delegation?: ChatMiddleware;
   registry: ToolRegistry;
   auth: AgentAuthContext;
   persistence: ChatPersistence;
@@ -89,6 +94,8 @@ interface MiddlewareOptions {
   memory?: AgentMemory;
   cache: ChatMiddleware;
   attachments?: ChatMiddleware;
+  compaction: CompactionOptions;
+  setFallbackProjection: (project: () => Promise<ModelMessage[]>) => void;
   evaluation: RuntimeEvaluation;
   inference: ChatMiddleware;
   source: SkillSource;
@@ -99,6 +106,7 @@ interface MiddlewareOptions {
 export function composeMiddleware({
   locks,
   meter,
+  delegation,
   registry,
   auth,
   persistence,
@@ -107,6 +115,8 @@ export function composeMiddleware({
   memory,
   cache,
   attachments,
+  compaction,
+  setFallbackProjection,
   evaluation,
   inference,
   source,
@@ -151,16 +161,39 @@ export function composeMiddleware({
       },
     },
   );
+  const [optimizer] = optimize(profile, compaction);
+  const { onConfig: appendAnswers, ...forms } = formMiddleware(
+    profile.forms ?? [],
+    resume?.deferredAnswers,
+  );
+  const projection: ChatMiddleware = {
+    ...optimizer!,
+    async onConfig(ctx, config) {
+      // Fallback happens inside chatStream, after the SDK ran onConfig. Start from
+      // the same canonical messages and recalculate both budgets for the new model.
+      const project = async () => {
+        const view = await optimizer!.onConfig!(ctx, config);
+        // A form answer is a synthetic user message. Appending it before compaction
+        // would detach the active turn from its tool calls on resume.
+        const answers = await appendAnswers?.(ctx, { ...config, ...view });
+        const media = await attachments?.onConfig?.(ctx, { ...config, ...view, ...answers });
+        return { ...view, ...answers, ...media };
+      };
+      if (ctx.phase === "beforeModel")
+        setFallbackProjection(async () => (await project()).providerMessages ?? config.messages);
+      return project();
+    },
+  };
   return [
     withLocks(locks),
     meter,
     skills,
-    ...optimize(profile),
     { name: "restore-history", onConfig: restoreHistory },
     ...(memory ? [memory.middleware(auth, { skipSave: !!resume || !!skipMemorySave })] : []),
+    ...(delegation ? [delegation] : []),
     registry.guard(auth, names, evaluation.violations),
     approval,
-    formMiddleware(profile.forms ?? [], resume?.deferredAnswers),
+    forms,
     {
       name: "private-provider-data",
       onChunk: (_, chunk) => {
@@ -184,7 +217,7 @@ export function composeMiddleware({
         },
       ],
     }),
-    ...(attachments ? [attachments] : []),
+    projection,
     cache,
     persistHistory,
     inference,

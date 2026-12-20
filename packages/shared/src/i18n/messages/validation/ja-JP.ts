@@ -1,4 +1,5 @@
 export default {
+  knowledgeWindow: "32～4,096 文字の範囲で、重複文字数はチャンクの文字数未満にしてください。",
   agentModelConnectionRequired: "サービス設定名を入力してください。",
   agentModelApiKeyRequired: "API キーを入力してください。",
   agentModelUrlInvalid:
@@ -65,6 +66,8 @@ export default {
   mcpAuthHeaderValueRequired: "ヘッダー値を入力してください。",
   mcpAuthHeaderValueMax: "ヘッダー値は 4,096 文字以内で入力してください。",
   agentThreadTitleRequired: "会話タイトルを入力してください",
+  agentDelegationDepth: "1～5 の整数を入力してください。",
+  agentDelegationsPerRun: "1～20 の整数を入力してください。",
   agentThreadTitleMax: "会話タイトルは 128 文字以内で入力してください。",
   agentThreadUpdateEmpty: "更新する会話項目を 1 つ以上指定してください。",
   updateRequired: "更新する項目を 1 つ以上指定してください。",

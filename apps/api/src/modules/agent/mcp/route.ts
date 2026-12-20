@@ -106,7 +106,6 @@ export function createMcpServerRoute(
     db: runtime.db,
     fieldCryptoKeyRing: runtime.fieldCryptoKeyRing,
     allowedHosts: options.allowedHosts,
-    audit: runtime.agentAudit?.record,
   });
 
   const router = createOpenAPIApp();

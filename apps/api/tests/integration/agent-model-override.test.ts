@@ -122,6 +122,8 @@ it("supports policy-gated session model and reasoning effort overrides with stri
   const reasoningModel = await createModel({
     name: "gpt-oss:20b",
     displayName: "GPT OSS 20B",
+    inputPricePerMillion: 250000,
+    outputPricePerMillion: 1500000,
     type: "llm",
     enabled: true,
     connection: {
@@ -255,6 +257,8 @@ it("supports policy-gated session model and reasoning effort overrides with stri
           (r) =>
             r.metricCode === "ai.tokens" &&
             r.quantity >= 10n &&
+            r.estimatedCostMicroUsd === 10n &&
+            r.metadata?.inputPricePerMillion === 250000 &&
             r.metadata?.modelId === reasoningModel.id &&
             r.metadata?.reasoningEffort === "high",
         ),
@@ -269,7 +273,7 @@ it("supports policy-gated session model and reasoning effort overrides with stri
     { modelId: "00000000-0000-4000-8000-000000000000" },
     { modelId: disabledModel.id },
     { modelId: embedModel.id },
-    { modelId: anthropicModel.id },
+    { modelId: anthropicModel.id, reasoningEffort: "none" },
     { modelId: defaultModel.id, reasoningEffort: "high" },
     { modelId: reasoningModel.id, reasoningEffort: "minimal" },
     // qwen3.8:27b does NOT support "xhigh" on responses, only on chat-completions
@@ -351,6 +355,41 @@ it("supports policy-gated session model and reasoning effort overrides with stri
     reasoningEffort: null,
   });
   expect(plainRun?.details).not.toHaveProperty("modelOverridden");
+
+  const modelConfig = { modelId: reasoningModel.id, api: "responses", reasoningEffort: "high" };
+  const definition = {
+    slug: "expert",
+    name: "Expert",
+    description: "",
+    systemPrompt: "",
+    status: "active",
+    modelConfig,
+    tools: [],
+    skillIds: [],
+    mcpServerIds: [],
+    knowledgeBaseIds: [],
+    departmentAuditSkill: false,
+    delegateAgentSlugs: [],
+    maxDelegationDepth: 2,
+    maxDelegationsPerRun: 5,
+    allowedRoleIds: [],
+  };
+  expect((await admin.json("/api/agents/definitions", "POST", definition)).status).toBe(201);
+  expect(await (await admin.request("/api/agents/expert/capabilities")).json()).toMatchObject({
+    defaultChat: modelConfig,
+    allowSessionModelOverride: false,
+  });
+  const expert = await admin.json(
+    "/api/agents/expert/chat",
+    "POST",
+    agentTurn("expert-thread", "expert-run"),
+  );
+  expect(await expert.text()).toContain("Reply from gpt-oss:20b");
+  expect(requests.at(-1)).toMatchObject({ url: "/v1/responses", effort: "high" });
+  expect(
+    (await admin.request(`/api/agents/models/${reasoningModel.id}`, { method: "DELETE" })).status,
+  ).toBe(409);
+  expect(await caps()).toMatchObject({ defaultChat: { modelId: defaultModel.id } });
 
   // 5. Impersonation session is blocked from chat overrides.
   const imp = await admin.json(`/api/users/${user.id}/impersonate`, "POST");

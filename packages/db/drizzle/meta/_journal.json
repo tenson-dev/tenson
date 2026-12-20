@@ -386,6 +386,62 @@
       "when": 1797753399447,
       "tag": "0054_agent-thread-pin-archive",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797782395880,
+      "tag": "0055_agent-model-fallback",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797784622235,
+      "tag": "0056_agent-definitions",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797785115469,
+      "tag": "0057_agent-knowledge",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797788100869,
+      "tag": "0058_agent-context-and-cost",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797789394981,
+      "tag": "0059_agent-knowledge-bindings",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797789772582,
+      "tag": "0060_agent-subagent-delegation",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797790428578,
+      "tag": "0061_agent-persistent-memory",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797791380178,
+      "tag": "0062_agent-evaluations-and-datasets",
+      "breakpoints": true
     }
   ]
 }

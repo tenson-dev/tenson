@@ -50,7 +50,7 @@ describe("@tenson/db standalone production migration CLI", () => {
   let databaseUrl: string;
 
   beforeAll(async () => {
-    pgContainer = await new PostgreSqlContainer("postgres:17-alpine").start();
+    pgContainer = await new PostgreSqlContainer("pgvector/pgvector:pg17").start();
     databaseUrl = pgContainer.getConnectionUri();
   }, 120_000);
 
@@ -79,7 +79,56 @@ describe("@tenson/db standalone production migration CLI", () => {
     }
   });
 
-  it("adds optional attachment transcription without changing existing Model Assignments", async () => {
+  it("defaults Agent Definition delegation to empty and enforces both limits", async () => {
+    await runDatabaseMigrations(databaseUrl);
+    const pool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      const { rows } = await pool.query(
+        "INSERT INTO agent_definitions (slug, name, tools) VALUES ('report', 'Report', '{}') RETURNING delegate_agent_slugs, max_delegation_depth, max_delegations_per_run",
+      );
+      expect(rows).toEqual([
+        { delegate_agent_slugs: [], max_delegation_depth: 2, max_delegations_per_run: 5 },
+      ]);
+      for (const [depth, count] of [
+        [0, 1],
+        [6, 1],
+        [1, 0],
+        [1, 21],
+      ]) {
+        await expect(
+          pool.query(
+            "UPDATE agent_definitions SET max_delegation_depth=$1, max_delegations_per_run=$2 WHERE slug='report'",
+            [depth, count],
+          ),
+        ).rejects.toMatchObject({ code: "23514" });
+      }
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("installs vector and indexes both search representations of Knowledge Chunks", async () => {
+    await runDatabaseMigrations(databaseUrl);
+    const pool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      const { rows } = await pool.query(
+        "SELECT indexdef FROM pg_indexes WHERE tablename = 'agent_knowledge_chunks'",
+      );
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          { indexdef: expect.stringContaining("USING gin") },
+          { indexdef: expect.stringContaining("USING hnsw") },
+        ]),
+      );
+      expect((await pool.query("SELECT vector_dims('[1,2,3]'::vector) AS dims")).rows).toEqual([
+        { dims: 3 },
+      ]);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("preserves existing Model Assignments without enabling fallback or transcription", async () => {
     const pool = createDbPool(databaseUrl, { max: 1 });
     try {
       await pool.query("CREATE DATABASE attachment_assignment_upgrade");
@@ -118,7 +167,12 @@ describe("@tenson/db standalone production migration CLI", () => {
         .orderBy(assignments.slot);
       await runDatabaseMigrations(url.href);
       expect(await db.select().from(assignments).orderBy(assignments.slot)).toEqual(
-        before.map((row) => ({ ...row, samplePercent: row.slot === "evaluation" ? 10 : null })),
+        before.map((row) => ({
+          ...row,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+          samplePercent: row.slot === "evaluation" ? 10 : null,
+        })),
       );
       expect(
         await db
@@ -145,6 +199,20 @@ describe("@tenson/db standalone production migration CLI", () => {
       ).rejects.toMatchObject({
         cause: { constraint: "agent_models_vision_check" },
       });
+      await db.execute(
+        sql`UPDATE agent_models SET context_window = 4096, input_price_per_million = 0 WHERE id = 'llm'`,
+      );
+      for (const [field, value, constraint] of [
+        ["context_window", 0, "agent_models_window_check"],
+        ["input_price_per_million", -1, "agent_models_input_price_check"],
+        ["output_price_per_million", -1, "agent_models_output_price_check"],
+      ] as const) {
+        await expect(
+          db.execute(
+            sql`UPDATE agent_models SET ${sql.identifier(field)} = ${value} WHERE id = 'llm'`,
+          ),
+        ).rejects.toMatchObject({ cause: { constraint } });
+      }
       for (const [slot, percent] of [
         ["chat", 10],
         ["evaluation", null],
@@ -167,8 +235,22 @@ describe("@tenson/db standalone production migration CLI", () => {
           cause: { constraint: "agent_model_assignments_api_check" },
         });
       }
+      for (const invalid of [{ fallbackModelIds: ["llm"] }, { attemptTimeoutMs: 1000 }]) {
+        await expect(
+          db.insert(assignments).values({ ...speech, ...invalid }),
+        ).rejects.toMatchObject({
+          cause: { constraint: "agent_model_assignments_fallback_check" },
+        });
+      }
       expect(await db.insert(assignments).values(speech).returning()).toEqual([
-        { ...speech, api: null, reasoningEffort: null, samplePercent: null },
+        {
+          ...speech,
+          api: null,
+          reasoningEffort: null,
+          samplePercent: null,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+        },
       ]);
     } finally {
       await upgradePool.end();

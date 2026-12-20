@@ -99,6 +99,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
             }
             return adapters;
           },
+          loadRegressionModels: async () => ({ adapter: adapters.adapter }),
           loadEvaluationModel: async () => adapters.adapter,
         }
       : createAgentModelSource(

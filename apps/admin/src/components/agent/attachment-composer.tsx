@@ -190,7 +190,7 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
 type SendTextOutcome = boolean | { accepted: boolean; clearSkill?: boolean };
 
 type ComposerProps = Omit<ComponentProps<typeof AgentComposer>, "onSend"> & {
-  agentId: "copilot";
+  agentId: string;
   threadId: string;
   onSend: (text: string, options?: ComposerSendOptions) => void | Promise<SendTextOutcome>;
   onSendAttachments: SendAttachments;

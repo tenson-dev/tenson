@@ -7,7 +7,7 @@ import { useTranslations } from "use-intl";
 
 import { useApiAction } from "../../lib/api-action";
 import { useAdminForm } from "../admin-form";
-
+import { useAgentId } from "./agent-context";
 type Feedback = ApiComponents["schemas"]["AgentFeedback"];
 export const FeedbackThread = createContext<string | null>(null);
 
@@ -19,6 +19,7 @@ function FeedbackForm({
   onSent: () => void;
 }) {
   const t = useTranslations("shell.copilot.feedback");
+  const agentId = useAgentId();
   const { pending, run } = useApiAction();
   const form = useAdminForm({
     defaultValues: { tags: [] as NonNullable<Feedback["tags"]>, comment: "" },
@@ -26,7 +27,7 @@ function FeedbackForm({
       await run(
         (api) =>
           api.POST("/api/agents/{agentId}/feedback", {
-            params: { path: { agentId: "copilot" } },
+            params: { path: { agentId } },
             body: {
               ...target,
               tags: tags.length ? tags : undefined,

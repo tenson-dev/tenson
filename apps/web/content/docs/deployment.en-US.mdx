@@ -64,6 +64,8 @@ Both builds use `node:24-alpine` and `turbo prune --docker`.
 
 ### Pre-release migrations
 
+Before migration `0057`, install pgvector on PostgreSQL 17 and allow the migration role to create the `vector` extension. Both Compose stacks use `pgvector/pgvector:pg17`. Back up existing databases and check volume permissions and collations. Refresh permission seeds after migrating and run the API and Worker with matching storage, encryption keys and model network settings.
+
 <Callout type="warning">
   Run migrations once before a release. API and Worker startup must never run them automatically,
   because replicas would compete for locks during rolling updates. The `@tenson/db` migrator uses a

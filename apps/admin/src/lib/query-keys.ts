@@ -22,6 +22,7 @@ const agentSettings = [
   ["get", "/api/agents/{agentId}/capabilities"],
 ] as const satisfies readonly ApiQueryKey[];
 const files = [
+  ["get", "/api/agents/knowledge/{id}/candidates"],
   ["get", "/api/files"],
   ["get", "/api/files/{id}"],
   ["get", "/api/attachment-examples/{field}/candidates"],
@@ -49,13 +50,48 @@ export const DICT_LOOKUP_QUERY_KEY = [
 export const INVALIDATE_SCOPES = {
   agentCapabilities: [["get", "/api/agents/{agentId}/capabilities"]],
   agentThreads: [["get", "/api/agents/{agentId}/threads"]],
+  knowledge: [
+    ["get", "/api/agents/definitions"],
+    ["get", "/api/agents/definitions/options"],
+    ["get", "/api/agents/knowledge"],
+    ["get", "/api/agents/knowledge/{id}/documents"],
+    ["get", "/api/agents/knowledge/{id}/documents/{documentId}/chunks"],
+    ...files,
+  ],
+  agentDefinitions: [
+    ["get", "/api/agents/evaluations/datasets"],
+    ["get", "/api/agents/definitions/options"],
+    ["get", "/api/agents/definitions"],
+    ["get", "/api/agents/available"],
+    ["get", "/api/agents/{agentId}/skills"],
+    ["get", "/api/agents/{agentId}/capabilities"],
+    ["get", "/api/agents/skills"],
+    ["get", "/api/agents/mcp-servers"],
+  ],
   agentModels: [
+    ["get", "/api/agents/evaluations/datasets"],
+    ["get", "/api/agents/knowledge"],
+    ["get", "/api/agents/knowledge/options"],
+    ["get", "/api/agents/definitions/options"],
     ["get", "/api/agents/settings/scenes"],
     ["get", "/api/agents/models"],
     ["get", "/api/agents/{agentId}/capabilities"],
   ],
-  agentSkills: [["get", "/api/agents/skills"]],
-  agentMcpServers: [["get", "/api/agents/mcp-servers"]],
+  agentSkills: [
+    ["get", "/api/agents/skills"],
+    ["get", "/api/agents/{agentId}/skills"],
+    ["get", "/api/agents/definitions"],
+    ["get", "/api/agents/definitions/options"],
+  ],
+  agentMcpServers: [
+    ["get", "/api/agents/mcp-servers"],
+    ["get", "/api/agents/definitions"],
+    ["get", "/api/agents/definitions/options"],
+  ],
+  evaluations: [
+    ["get", "/api/agents/evaluations/datasets"],
+    ["get", "/api/agents/evaluations/datasets/{id}/runs"],
+  ],
   agentRuns: [["get", "/api/agents/runs"]],
   memories: [["get", "/api/agents/memories"]],
   apiKeys: [
@@ -70,6 +106,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/monitor/online"],
   ],
   departments: [
+    ["get", "/api/agents/knowledge/options"],
     ["get", "/api/departments"],
     AUTHZ_QUERY_KEY,
     ["get", "/api/users"],
@@ -77,6 +114,8 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/monitor/online"],
   ],
   roles: [
+    ["get", "/api/agents/knowledge/options"],
+    ["get", "/api/agents/definitions/options"],
     ["get", "/api/roles"],
     ["get", "/api/roles/options"],
     AUTHZ_QUERY_KEY,
@@ -107,6 +146,8 @@ export const INVALIDATE_SCOPES = {
   online: [["get", "/api/monitor/online"]],
   // Dictionary lookups keep the labels for all Locales and project them in the consumer.
   locale: [
+    ["get", "/api/agents/evaluations/overview"],
+    ["get", "/api/agents/evaluations/low-scores"],
     ["get", "/api/permissions"],
     ...files,
     ["get", "/api/dictionaries"],

@@ -7,21 +7,24 @@ import {
   DataTableFacetedFilter,
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { EvaluationDatasets } from "../../../components/agent/evaluation-datasets";
+import { QualityOverview } from "../../../components/agent/quality-overview";
 import {
   AgentRunDetailSheet,
   type AgentRunItem,
-  formatAgentRunDuration,
   getAgentRunStatusLabelKey,
   getAgentRunStatusVariant,
 } from "../../../components/agent/run-detail-sheet";
+import { formatAgentRunDuration } from "../../../components/agent/run-duration";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
-import { requirePermission } from "../../../lib/authz";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useAdminDateTime } from "../../../lib/date";
 import { useAdminFormat } from "../../../lib/format";
 import {
@@ -37,8 +40,12 @@ const AGENT_RUN_STATUSES = ["running", "interrupted", "completed", "failed", "ab
 export const agentRunsTableSearch = defineTableSearch({
   sortBy: ["startedAt", "finishedAt", "status"] as const,
   defaultSortBy: "startedAt",
-  columnFilters: ["status", "hasInterrupts"],
+  columnFilters: ["status", "hasInterrupts", "source"],
   filters: {
+    view: enumFilter(["quality", "datasets"] as const),
+    agentId: stringFilter,
+    modelId: stringFilter,
+    source: enumFilter(["feedback", "rule", "judge"] as const),
     keyword: stringFilter,
     status: enumFilter(AGENT_RUN_STATUSES),
     hasInterrupts: booleanStringFilter,
@@ -60,13 +67,51 @@ export const Route = createFileRoute("/_dashboard/agent/runs")({
   component: AgentRunsRoutePage,
 });
 
-export function AgentRunsConsole({
-  rawSearch,
-  onNavigate,
-}: {
+type ConsoleProps = {
+  impersonated?: boolean;
   rawSearch: AgentRunsSearch;
   onNavigate: (update: (prev: AgentRunsSearch) => AgentRunsSearch, replace?: boolean) => void;
-}) {
+};
+export function AgentRunsConsole({ impersonated, rawSearch, onNavigate }: ConsoleProps) {
+  const t = useTranslations("agent.runs");
+  const labels = useTranslations("agent.evaluations");
+  const canList = useHasPermission(PERMISSIONS.AGENT_EVALUATION_LIST);
+  const view =
+    impersonated || (rawSearch.view === "datasets" && !canList)
+      ? "runs"
+      : (rawSearch.view ?? "runs");
+  return (
+    <AdminPage title={t("title")} description={view === "runs" ? t("description") : undefined}>
+      <Tabs
+        value={view}
+        onValueChange={(value) =>
+          onNavigate(() => agentRunsTableSearch.validateSearch({ view: value }))
+        }
+        className="min-w-0 gap-4"
+      >
+        {!impersonated && (
+          <TabsList variant="line" aria-label={t("title")}>
+            <TabsTrigger value="runs">{labels("runs")}</TabsTrigger>
+            <TabsTrigger value="quality">{labels("quality")}</TabsTrigger>
+            {canList && <TabsTrigger value="datasets">{labels("datasets")}</TabsTrigger>}
+          </TabsList>
+        )}
+        <TabsContent value="runs">
+          {view === "runs" && <RunList rawSearch={rawSearch} onNavigate={onNavigate} />}
+        </TabsContent>
+        <TabsContent value="quality">
+          {view === "quality" && (
+            <QualityOverview
+              controls={agentRunsTableSearch.createControls(rawSearch, onNavigate)}
+            />
+          )}
+        </TabsContent>
+        <TabsContent value="datasets">{view === "datasets" && <EvaluationDatasets />}</TabsContent>
+      </Tabs>
+    </AdminPage>
+  );
+}
+function RunList({ rawSearch, onNavigate }: ConsoleProps) {
   const t = useTranslations("agent.runs");
   const formatDateTime = useAdminDateTime();
   const { formatNumber } = useAdminFormat();
@@ -222,7 +267,7 @@ export function AgentRunsConsole({
   ];
 
   return (
-    <AdminPage description={t("description")} title={t("title")}>
+    <>
       <ServerDataTable
         columns={columns}
         data={runsQuery.data?.items}
@@ -270,15 +315,17 @@ export function AgentRunsConsole({
       />
 
       <AgentRunDetailSheet onOpenChange={setSheetOpen} open={sheetOpen} runId={selectedRunId} />
-    </AdminPage>
+    </>
   );
 }
 
 function AgentRunsRoutePage() {
+  const { session } = Route.useRouteContext();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   return (
     <AgentRunsConsole
+      impersonated={session.impersonatedBy !== null}
       onNavigate={(update, replace) => {
         void navigate({ search: update, replace });
       }}

@@ -3,6 +3,7 @@ import type { AuthzSnapshot } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
 import { and, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 
+import { knowledgeReference } from "../agent/knowledge/access";
 import { attachmentExample } from "../attachment-examples/definition";
 
 const { sysAttachments: links } = schema;
@@ -35,7 +36,7 @@ export interface AttachmentEntityRegistration {
 }
 
 // Register each business module once. Both SQL visibility and presentation use this declaration.
-export const entities: AttachmentEntityRegistration[] = [attachmentExample];
+export const entities: AttachmentEntityRegistration[] = [attachmentExample, knowledgeReference];
 
 // Keep recordNo separate so the router can preserve numeric-looking strings in search.
 export const ATTACHMENT_DETAIL_PATHS = entities.map((entity) => entity.detailPath);

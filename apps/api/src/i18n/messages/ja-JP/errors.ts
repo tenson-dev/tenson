@@ -180,6 +180,8 @@ export default {
   revokeUserWithCurrentSession:
     "現在使用しているセッションを含むユーザーのセッションは強制終了できません。",
   auditLogNotFound: "監査ログが見つかりません。",
+  agentDelegationCycle: "委任関係が循環しています。",
+  agentDelegationUnavailable: "委任先には有効なエージェントを選択してください。",
   agentRunNotFound: "エージェント実行記録が見つかりません。",
   webhookNotFound: "Webhook 購読が見つかりません。",
   webhookDeliveryNotFound: "Webhook 配信ログが見つかりません。",
@@ -201,8 +203,13 @@ export default {
     "このプロバイダー、モデル、API の組み合わせでは、選択した推論の強度を使用できません。",
   agentModelEffortInUse:
     "変更後のモデルでは設定済みの推論の強度を使用できません。先にエージェント設定の「用途別設定」を変更してください。",
+  knowledgeModelInUse: "ナレッジベースのモデルを先に変更してください。",
+  knowledgeInvalid: "部署、ロールとモデルの選択を確認してください。",
+  knowledgeState: "現在の索引状態では実行できません。",
+  knowledgeFile: "ファイルの種類、利用状況と重複を確認してください。",
   agentModelInUse:
-    "使用中のモデルです。先にエージェント設定の「用途別設定」で別のモデルに変更してください。添付ファイルの文字起こしでは「使用しない」も選択できます。",
+    "このモデルは使用中です。先にエージェント設定でモデルを変更するか、代替モデル一覧から削除するか、該当する割り当てを無効にしてください。",
+  agentModelProtocolUnsupported: "このモデルは選択したプロトコルに対応していません。",
   agentModelTypeUnsupported: "このプロバイダーは選択したモデルタイプに対応していません。",
   agentModelCredentialRequired: "このプロバイダーには API キーが必要です。",
   agentModelCredentialReplace:

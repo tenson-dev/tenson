@@ -1,0 +1,291 @@
+import { useSelector } from "@tanstack/react-form";
+import type { ApiComponents } from "@tenson/api-client";
+import { delegationDepth, delegationsPerRun, modelProtocols } from "@tenson/shared";
+import { useTranslations } from "use-intl";
+import { z } from "zod";
+
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { useAdminForm, useDialogFormAction } from "../admin-form";
+import { useEffortOptions } from "./model-catalog";
+import { ModelFallbackFields } from "./model-fallback-fields";
+import { protocolLabels } from "./model-protocols";
+
+export type Definition = ApiComponents["schemas"]["AgentDefinition"];
+type Options = ApiComponents["schemas"]["AgentDefinitionOptions"];
+type Input = Omit<Definition, "isBuiltin">;
+const initial: Input = {
+  slug: "",
+  name: "",
+  description: "",
+  systemPrompt: "",
+  status: "active",
+  modelConfig: null,
+  tools: [],
+  departmentAuditSkill: false,
+  delegateAgentSlugs: [],
+  maxDelegationDepth: 2,
+  maxDelegationsPerRun: 5,
+  skillIds: [],
+  mcpServerIds: [],
+  knowledgeBaseIds: [],
+  allowedRoleIds: [],
+};
+const choices = (rows: Options["skills"]) =>
+  rows.map((row) => ({ value: row.id, label: row.name }));
+
+export function DefinitionSheet({
+  editing,
+  options,
+  onClose,
+}: {
+  editing: Definition | null;
+  options: Options;
+  onClose: () => void;
+}) {
+  const t = useTranslations("agent.definitions");
+  const common = useTranslations("system.common");
+  const skills = useTranslations("agent.skills");
+  const scenes = useTranslations("agent.settings.scenes");
+  const debug = useTranslations("agent.models.debug");
+  const action = useDialogFormAction(onClose);
+
+  const { isBuiltin: builtin, ...defaults } = editing ?? { ...initial, isBuiltin: false };
+  const form = useAdminForm({
+    defaultValues: defaults,
+    onSubmit: async ({ value }) => {
+      const { slug, ...body } = value;
+      const messages = {
+        fallbackError: t("saveFailed"),
+        successMessage: t("saved"),
+        invalidateKeys: INVALIDATE_SCOPES.agentDefinitions,
+      };
+      if (editing)
+        await action.run(
+          (api) => api.PUT("/api/agents/definitions/{slug}", { params: { path: { slug } }, body }),
+          messages,
+        );
+      else
+        await action.run((api) => api.POST("/api/agents/definitions", { body: value }), messages);
+    },
+  });
+  const slug = useSelector(form.store, (state) => state.values.slug);
+  const selected = useSelector(form.store, (state) => state.values.delegateAgentSlugs);
+  const agents = options.agents.filter((candidate) => candidate.slug !== slug);
+  // Keep stale selections removable without silently dropping a saved binding.
+  const unavailable = selected.filter((id) => !agents.some((candidate) => candidate.slug === id));
+  const config = useSelector(form.store, (state) => state.values.modelConfig);
+  const languages = options.models.map((m) => ({ value: m.id, label: m.displayName || m.name }));
+  const selectedModel = config ? options.models.find((m) => m.id === config.modelId) : undefined;
+  const protocols = modelProtocols(selectedModel?.provider ?? "").map((value) => ({
+    value,
+    label: protocolLabels[value],
+  }));
+  const efforts = config ? options.reasoningEfforts[config.modelId] : undefined;
+  const constrained =
+    config?.api === "chat-completions" ? efforts?.chatCompletionsWithTools : undefined;
+  const required = constrained !== undefined;
+  const levels = constrained ?? (config ? efforts?.[config.api] : undefined);
+  const makeEfforts = useEffortOptions();
+  const effortOptions = makeEfforts(levels, required);
+  const tools = options.tools.filter((name) => builtin || name !== "reviewDepartmentAudit");
+  return (
+    <form.AppForm>
+      <form.Sheet
+        title={t(editing ? "edit" : "create")}
+        onClose={onClose}
+        submitLabel={common("save")}
+        submitDisabled={unavailable.length > 0 || (required && !config?.reasoningEffort)}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <form.AppField
+            name="name"
+            validators={{ onChange: z.string().trim().min(1, t("invalidName")) }}
+          >
+            {(field) => (
+              <field.Text label={t("name")} required maxLength={128} disabled={builtin} />
+            )}
+          </form.AppField>
+          {!builtin && (
+            <form.AppField name="status">
+              {(field) => (
+                <field.Segmented
+                  label={common("status")}
+                  fullWidth
+                  items={[
+                    { value: "active", label: skills("statusActive") },
+                    { value: "disabled", label: skills("statusDisabled") },
+                  ]}
+                />
+              )}
+            </form.AppField>
+          )}
+        </div>
+        <form.AppField
+          name="slug"
+          validators={{
+            onChange: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, t("invalidSlug")),
+          }}
+        >
+          {(field) => (
+            <field.Text
+              label={t("slug")}
+              required
+              maxLength={64}
+              description={editing ? undefined : t("slugHelp")}
+              disabled={!!editing}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="description">
+          {(field) => <field.Text label={t("description")} maxLength={1024} />}
+        </form.AppField>
+        <form.AppField name="systemPrompt">
+          {(field) => (
+            <field.Textarea label={t(builtin ? "extra" : "prompt")} rows={5} maxLength={32768} />
+          )}
+        </form.AppField>
+        <form.AppField name="modelConfig">
+          {(field) => (
+            <field.Select
+              label={t("model")}
+              value={config?.modelId ?? "global"}
+              items={[{ value: "global", label: t("global") }, ...languages]}
+              onValueChange={(modelId) => {
+                if (modelId === "global") {
+                  field.handleChange(null);
+                  return;
+                }
+                const nextProvider = options.models.find((m) => m.id === modelId)?.provider ?? "";
+                const api = modelProtocols(nextProvider)[0]!;
+                field.handleChange({
+                  modelId,
+                  api,
+                  reasoningEffort: null,
+                  fallbackModelIds: (config?.fallbackModelIds ?? []).filter((id) => id !== modelId),
+                  attemptTimeoutMs: config?.attemptTimeoutMs ?? null,
+                });
+              }}
+            />
+          )}
+        </form.AppField>
+        {config && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <form.AppField name="modelConfig.api">
+                {(field) => (
+                  <field.Select
+                    label={scenes("api")}
+                    disabled={protocols.length === 1}
+                    items={protocols}
+                    onValueChange={(api) =>
+                      form.setFieldValue("modelConfig", { ...config, api, reasoningEffort: null })
+                    }
+                    description={
+                      required && !levels?.length ? scenes("toolsRequireResponses") : undefined
+                    }
+                  />
+                )}
+              </form.AppField>
+              {effortOptions.length > 0 && (
+                <form.AppField name="modelConfig.reasoningEffort">
+                  {(field) => (
+                    <field.Select
+                      label={debug("effort")}
+                      required={required}
+                      value={config.reasoningEffort ?? (required ? null : "default")}
+                      items={effortOptions}
+                      onValueChange={(value) =>
+                        field.handleChange(value === "default" ? null : value)
+                      }
+                      placeholder={scenes("selectEffort")}
+                    />
+                  )}
+                </form.AppField>
+              )}
+            </div>
+            <ModelFallbackFields
+              form={form}
+              fields="modelConfig"
+              languages={languages}
+              canUpdate
+              disabled={action.pending}
+            />
+          </>
+        )}
+        {!builtin && (
+          <form.AppField name="allowedRoleIds">
+            {(field) => (
+              <field.CheckboxGroup
+                label={t("roles")}
+                description={t("roleHint")}
+                items={choices(options.roles)}
+              />
+            )}
+          </form.AppField>
+        )}
+        {(agents.length > 0 || unavailable.length > 0) && (
+          <form.AppField name="delegateAgentSlugs">
+            {(field) => (
+              <field.CheckboxGroup
+                label={t("delegates")}
+                description={t("delegateHint")}
+                items={[
+                  ...agents.map((agent) => ({ value: agent.slug, label: agent.name })),
+                  ...unavailable.map((value) => ({
+                    value,
+                    label: t("unavailable", { slug: value }),
+                  })),
+                ]}
+              />
+            )}
+          </form.AppField>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <form.AppField name="maxDelegationDepth" validators={{ onChange: delegationDepth }}>
+            {(field) => <field.Number label={t("depth")} required min={1} max={5} step={1} />}
+          </form.AppField>
+          <form.AppField name="maxDelegationsPerRun" validators={{ onChange: delegationsPerRun }}>
+            {(field) => <field.Number label={t("limit")} required min={1} max={20} step={1} />}
+          </form.AppField>
+        </div>
+        {tools.length > 0 && (
+          <form.AppField name="tools">
+            {(field) => (
+              <field.CheckboxGroup
+                label={t("tools")}
+                items={tools.map((value) => ({ value, label: value }))}
+              />
+            )}
+          </form.AppField>
+        )}
+        {options.departmentAuditSkill && (
+          <form.AppField name="departmentAuditSkill">
+            {(field) => <field.Switch label={t("departmentAuditSkill")} />}
+          </form.AppField>
+        )}
+        {options.knowledgeBases.length > 0 && (
+          <form.AppField name="knowledgeBaseIds">
+            {(field) => (
+              <field.CheckboxGroup
+                label={t("knowledgeBases")}
+                items={choices(options.knowledgeBases)}
+              />
+            )}
+          </form.AppField>
+        )}
+        {options.skills.length > 0 && (
+          <form.AppField name="skillIds">
+            {(field) => <field.CheckboxGroup label={t("skills")} items={choices(options.skills)} />}
+          </form.AppField>
+        )}
+        {options.mcpServers.length > 0 && (
+          <form.AppField name="mcpServerIds">
+            {(field) => (
+              <field.CheckboxGroup label={t("mcp")} items={choices(options.mcpServers)} />
+            )}
+          </form.AppField>
+        )}
+      </form.Sheet>
+    </form.AppForm>
+  );
+}

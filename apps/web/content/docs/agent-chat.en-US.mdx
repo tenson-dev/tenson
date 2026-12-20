@@ -5,7 +5,7 @@ icon: MessagesSquare
 status: new
 ---
 
-Use `/agent/chat` to manage multiple conversations. On another page, open Copilot from the command palette — the drawer automatically attaches a compact page-context chip (current page, active filters, or selection count) that you can dismiss or restore. Both surfaces share the User's threads, built-in tools, and active responses. They require `agent:chat`. Chat, voice dictation, and personal memory are unavailable during Impersonation.
+Use `/agent/chat` to manage multiple conversations. On another page, open Copilot from the command palette — the drawer automatically attaches a compact page-context chip (current page, active filters, or selection count) that you can dismiss or restore. Select an available agent at the top of the workspace. Each agent has its own conversation history. Only the built-in Copilot shares conversations and active responses with the drawer. They require `agent:chat`. Chat, voice dictation, and personal memory are unavailable during Impersonation.
 
 ## Workspace and Copilot capabilities
 
@@ -80,5 +80,7 @@ Use a new conversation for each row. After processing finishes, inspect **Accoun
 ## How memory works
 
 After the reply, the system extracts up to five facts, preferences or explicit requests to forget from redacted User input. For each item the model can compare up to 12 candidates and choose to add, update, delete or skip it. Ordinary chat recalls up to six relevant memories. Assistant replies and tool results are excluded as sources of personal facts.
+
+PostgreSQL stores each Agent Memory and its vector using pgvector. After an upgrade, the first access for each User’s Session or API Key imports the corresponding Redis records and preserves their IDs. Viewing or deleting memories in Account Center never calls a model.
 
 There is no expiry or count-based eviction. Concurrent edits invalidate stale writes. A conversational acknowledgment alone does not verify a write. Check Account Center. If the list stays empty, verify structured output, embedding access and [quotas](/en-US/docs/agent-metering).

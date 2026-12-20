@@ -8,7 +8,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
 import type { ApiComponents } from "@tenson/api-client";
-import { validationMessage } from "@tenson/shared";
+import { modelProtocols, validationMessage } from "@tenson/shared";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Button } from "@tenson/ui/components/button";
 import { Switch } from "@tenson/ui/components/switch";
@@ -22,6 +22,8 @@ import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { useAdminForm } from "../admin-form";
 import { QueryErrorAlert } from "../query-error-alert";
 import { useEffortOptions } from "./model-catalog";
+import { ModelFallbackFields } from "./model-fallback-fields";
+import { protocolLabels } from "./model-protocols";
 
 type SceneSettings = ApiComponents["schemas"]["AgentSceneSettings"];
 type Scenes = ApiComponents["schemas"]["AgentModelScenes"];
@@ -34,10 +36,6 @@ const sections = [
   { key: "evaluation", icon: CheckmarkCircle01Icon },
 ] as const;
 type LanguageScene = (typeof sections)[number]["key"];
-const protocols = [
-  { value: "responses", label: "Responses" },
-  { value: "chat-completions", label: "Chat Completions" },
-] satisfies { value: Scenes["chat"]["api"]; label: string }[];
 const selection = {
   onChange: z.string().min(1, validationMessage("validation.agentModelSelectionRequired")),
 };
@@ -86,6 +84,10 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
       }));
   }
   const languages = choices("llm");
+  function protocolsFor(id?: string) {
+    const provider = catalog.models.find((item) => item.id === id)?.provider;
+    return modelProtocols(provider ?? "").map((value) => ({ value, label: protocolLabels[value] }));
+  }
   const embeddings = choices("embedding");
   const transcribers = choices("asr");
   const missing = !languages.length;
@@ -175,6 +177,22 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
             const { levels, required } = key === "chat" ? chat : effortSettings(key, sectionValue);
             const efforts = effortOptions(levels, required);
             const syncEffort = () => clearUnsupportedEffort(key);
+            const protocols = protocolsFor(sectionValue?.modelId);
+            function syncModel() {
+              const current = form.state.values[key];
+              if (!current) return;
+              const allowed = protocolsFor(current.modelId);
+              if (!allowed.some((item) => item.value === current.api)) {
+                form.setFieldValue(`${key}.api`, allowed[0]!.value);
+              }
+              if (current.fallbackModelIds?.includes(current.modelId)) {
+                form.setFieldValue(
+                  `${key}.fallbackModelIds`,
+                  current.fallbackModelIds.filter((id) => id !== current.modelId),
+                );
+              }
+              syncEffort();
+            }
             return (
               <section
                 key={key}
@@ -210,7 +228,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
                       validators={selection}
                       listeners={{
                         onMount: canUpdate ? syncEffort : undefined,
-                        onChange: syncEffort,
+                        onChange: syncModel,
                       }}
                     >
                       {(field) => (
@@ -232,7 +250,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
                       <form.AppField name={`${key}.api`} listeners={{ onChange: syncEffort }}>
                         {(field) => (
                           <field.Select
-                            disabled={disabled}
+                            disabled={disabled || protocols.length === 1 || !sectionValue.modelId}
                             label={t("api")}
                             items={protocols}
                             description={
@@ -268,6 +286,13 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
                         </form.AppField>
                       ) : null}
                     </div>
+                    <ModelFallbackFields
+                      form={form}
+                      fields={key}
+                      languages={languages}
+                      canUpdate={canUpdate}
+                      disabled={disabled}
+                    />
                     {key === "evaluation" ? (
                       <form.AppField
                         name="evaluation.samplePercent"

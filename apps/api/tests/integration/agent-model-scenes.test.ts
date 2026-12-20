@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -7,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { REDIS_KEY_PREFIXES } from "../../src/lib/redis-namespaces";
 import { createAgentModelSource } from "../../src/modules/agent/models/runtime";
 import type { AgentModelScenes } from "../../src/modules/agent/models/schema";
 import { agentTurn } from "../support/agent-turn";
@@ -34,6 +36,11 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
         authorization: req.headers.authorization,
         effort: reasoning_effort ?? reasoning?.effort,
       });
+      if (model === "extract-primary" || model === "judge-primary") {
+        res.writeHead(503);
+        res.end();
+        return;
+      }
       if (req.url === "/v1/responses") {
         res.setHeader("content-type", "text/event-stream");
         const events = [
@@ -160,10 +167,15 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   const scenes = {
     chat: await language("chat"),
     memory: {
-      ...(await language("extract")),
+      ...(await language("extract-primary")),
+      fallbackModelIds: [await register("extract")],
       embeddingModelId: await register("vector", "embedding"),
     },
-    evaluation: { ...(await language("judge")), samplePercent: 100 },
+    evaluation: {
+      ...(await language("judge-primary")),
+      fallbackModelIds: [await register("judge")],
+      samplePercent: 100,
+    },
     attachmentTranscriptionModelId: null,
   };
   const save = async () => expect((await admin.json(scenesPath, "PUT", scenes)).status).toBe(200);
@@ -186,13 +198,41 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   expect(stale.status).toBe(503);
   expect(requests).toEqual([]);
   await save();
+  // Account Center is the first access after upgrade, with both models enabled.
+  const userId = h.seeded!.superAdminUserId;
+  const threadId = createHash("sha256")
+    .update(JSON.stringify([null, userId, null]))
+    .digest("hex");
+  const key = REDIS_KEY_PREFIXES.agentMemory + threadId;
+  const id = randomUUID();
+  const memories = "/api/agents/memories";
+  const legacy = JSON.stringify({
+    id,
+    scope: { threadId, userId },
+    kind: "fact",
+    text: "Legacy fact",
+    importance: 0.7,
+    embedding: [0, 0, 1],
+    embeddingModel: "retired",
+    createdAt: Date.now(),
+  });
+  await h.redis.hset(key, id, legacy);
+  expect(await (await admin.request(memories)).json()).toEqual([{ id, text: "Legacy fact" }]);
+  expect(await h.redis.exists(key)).toBe(0);
+  expect(await h.db.$count(schema.agentMemories, eq(schema.agentMemories.id, id))).toBe(1);
+  const target = memories + "?id=" + id;
+  expect((await admin.json(target, "DELETE")).status).toBe(200);
+  expect((await admin.json(target, "DELETE")).status).toBe(404);
+  expect(await (await admin.request(memories)).json()).toEqual([]);
+  expect(requests).toEqual([]);
+
   const first = await chat("first");
   expect(first.status).toBe(200);
   expect(await first.text()).toContain("Hello there!");
   await vi.waitFor(() => expect(scores).toContain("relevance"), { timeout: 10000 });
   expect(requests).toEqual(
     expect.arrayContaining(
-      ["chat", "extract", "vector", "judge"].map((model) =>
+      ["chat", "extract-primary", "extract", "vector", "judge-primary", "judge"].map((model) =>
         expect.objectContaining({
           model,
           authorization: "Bearer key-" + model,
@@ -201,9 +241,11 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
       ),
     ),
   );
-  expect(await (await admin.request("/api/agents/memories")).json()).toMatchObject([
-    { text: "I like coffee" },
-  ]);
+  await expect
+    .poll(async () => (await admin.request(memories)).json())
+    .toMatchObject([{ text: "I like coffee" }]);
+  const [stored] = await h.db.select().from(schema.agentMemories);
+  expect(stored).toMatchObject({ userId, apiKeyId: "", text: "I like coffee", embedding: [1, 0] });
   expect(requests.every((r) => r.effort === undefined)).toBe(true);
   const pinned = await source.loadRunModels("copilot");
   const original = scenes.chat.modelId;
@@ -226,6 +268,9 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   });
   expect(requests.some((r) => r.model === "chat" || r.model === "vector")).toBe(false);
   expect(reembedded[0]).toBe("I like coffee");
+  const [refreshed] = await h.db.select().from(schema.agentMemories);
+  expect(refreshed!.id).toBe(stored!.id);
+  expect(refreshed!.embeddingModel).not.toBe(stored!.embeddingModel);
   await vi.waitFor(
     () =>
       expect(scores.filter((name) => name === "runtime_guard_pass").length).toBeGreaterThanOrEqual(
@@ -373,6 +418,8 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
     {
       slot: "attachmentTranscription",
       modelId: speech,
+      fallbackModelIds: [],
+      attemptTimeoutMs: null,
       api: null,
       reasoningEffort: null,
       samplePercent: null,
@@ -626,7 +673,6 @@ it("allows chat-only Model Assignments, rejects partial memory configs, and stre
     "baseUrl",
     "connectionId",
     "provider",
-    "claude-sonnet-5-5",
     "disabled-llm",
     "embed-only",
     "asr-only",
@@ -647,6 +693,7 @@ it("allows chat-only Model Assignments, rejects partial memory configs, and stre
       displayName: "Chat Only",
       supportsVision: true,
     }),
+    expect.objectContaining({ name: "claude-sonnet-5-5" }),
     expect.objectContaining({
       id: openaiId,
       name: "gpt-6-luna",
@@ -668,6 +715,60 @@ it("allows chat-only Model Assignments, rejects partial memory configs, and stre
     attachmentTranscriptionModelId: null,
   };
 
+  const anthropicId = ((await anthropicCreated.json()) as { id: string }).id;
+  const gemini = await admin.json(path, "POST", {
+    name: "gemini-2.5-flash",
+    type: "llm",
+    enabled: true,
+    displayName: "Gemini",
+    connection: {
+      name: "Gemini",
+      provider: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      accountId: "",
+      gatewayId: "",
+      apiKey: "gemini-secret",
+    },
+  });
+  const geminiId = ((await gemini.json()) as { id: string }).id;
+  const primary = {
+    modelId: anthropicId,
+    api: "anthropic",
+    reasoningEffort: null,
+    fallbackModelIds: [geminiId, evalId],
+    attemptTimeoutMs: 1500,
+  };
+  const native = {
+    ...chatOnly,
+    chat: primary,
+    memory: { ...primary, embeddingModelId: embedId },
+    evaluation: { ...chatChoice, api: "gemini", modelId: geminiId, samplePercent: 10 },
+  };
+  expect((await save(native)).status).toBe(200);
+  expect(await list()).toMatchObject({ scenes: native });
+  expect((await admin.json(path + "/" + evalId, "DELETE")).status).toBe(409);
+  expect(
+    (
+      await admin.json(path + "/" + evalId, "PUT", {
+        type: "llm",
+        name: "judge-only",
+        displayName: "",
+        enabled: false,
+        connectionId,
+      })
+    ).status,
+  ).toBe(409);
+  for (const change of [
+    { api: "responses" },
+    { api: "gemini" },
+    { modelId: chatId },
+    { attemptTimeoutMs: 0 },
+    ...[[anthropicId], [evalId, evalId], [disabledId], [embedId], [crypto.randomUUID()]].map(
+      (fallbackModelIds) => ({ fallbackModelIds }),
+    ),
+  ]) {
+    expect((await save({ ...native, chat: { ...primary, ...change } })).status).toBe(400);
+  }
   // Partial memory configs and missing optional keys must return 400.
   for (const invalid of [
     { ...chatOnly, memory: { ...chatChoice } },

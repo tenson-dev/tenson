@@ -203,8 +203,20 @@ _Avoid_: I18n field, localized column, message catalog
 A durable fact or preference extracted from a **User**'s own messages and retained across threads, updated when the **User** corrects it and removed on explicit request in chat or Account Center. It is strictly isolated per owning **User**, **Session**, and **API Key** boundary. Deleting an **Agent Memory** leaves original conversation threads intact, and **Impersonation** **Sessions** cannot view or delete the target **User**'s **Agent Memories**.
 _Avoid_: Chat history, prompt cache, user profile notes
 
+**Agent Definition**:
+The managed identity of an agent, addressed by an immutable slug. It sets the instructions, optional chat **Model Assignment**, enabled status, visible **Roles**, built-in tools, **Agent Skills**, **MCP Tool Sources** and **Knowledge Bases**. A definition cannot grant **Permissions** to its caller.
+
+**Knowledge Base**:
+A collection of indexed documents owned by a **Department**. Its role policy narrows **Data Scope**. It binds an embedding **Agent Model** and optionally a reranking model.
+
+**Knowledge Document**:
+A **Standalone File** imported into one **Knowledge Base** with an **Attachment Reference**. Each indexing attempt tracks its status, chunk count and embedding space.
+
+**Knowledge Chunk**:
+A numbered text span from a **Knowledge Document**, with a source location, search terms and an embedding. Only completed documents in the current embedding space can publish chunks.
+
 **Agent Workspace**:
-The dedicated full-page multi-thread conversation view (`/agent/chat`) under the **AI Agent** module that shares threads and runtime state with the global right-hand Copilot drawer.
+The dedicated full-page multi-thread conversation view (`/agent/chat`) under the **AI Agent** module that switches between visible agents. Only the `copilot` threads and runtime state are shared with the global right-hand Copilot drawer.
 _Avoid_: Chatbot tab, AI page
 
 **Model Connection**:
@@ -214,7 +226,10 @@ A named provider or gateway endpoint with a write-only credential shared by one 
 A model ID on a **Model Connection** registered for one model type (`llm`, `embedding`, `rerank`, or `asr`). A language model (`llm`) can additionally enable vision input (`supportsVision`) for images and scanned PDFs. Its display name and enabled state belong to the catalog. Registration alone does not select a model for an **Agent Run**.
 
 **Model Assignment**:
-The selection of an enabled **Agent Model** for a specific purpose. Conversation (`chat`) is required. Memory extraction and reconciliation (`memory`) paired with memory embeddings (`memoryEmbedding`), evaluation (`evaluation`), and attachment transcription (`attachmentTranscription`) are optional and degrade cleanly when absent. Only language model assignments specify an API protocol and optional reasoning effort. When enabled, the evaluation assignment also sets the percentage of eligible replies sampled for model evaluation.
+The selection of an enabled **Agent Model** for a specific purpose. Conversation (`chat`) is required. Memory extraction and reconciliation (`memory`) paired with memory embeddings (`memoryEmbedding`), evaluation (`evaluation`), and attachment transcription (`attachmentTranscription`) are optional and degrade cleanly when absent. Only language model assignments specify an API protocol, optional reasoning effort, an optional **Model Fallback Chain** and an optional timeout per attempt. When enabled, the evaluation assignment also sets the percentage of eligible replies sampled for model evaluation.
+
+**Model Fallback Chain**:
+An ordered list of distinct, enabled language models excluding the primary **Agent Model**. A retryable upstream failure can advance the chain only before the first reply content or tool call. The **Agent Run** records the selected model and the reasons for switching.
 
 **Agent Skill**:
 A permission-scoped Markdown procedure (either packaged in code or managed in PostgreSQL via `/agent/skills`) loaded on demand by an agent to guide multi-step operational workflows without granting **Permissions** beyond the acting **User**'s **Authorization Snapshot**.
@@ -227,6 +242,9 @@ _Avoid_: External plugin, raw tool endpoint
 **Agent Run**:
 One server-side execution of an agent loop within a thread (`agent_runs`), linked to any human-in-the-loop approval or form interrupts (`agent_interrupts`) and OpenTelemetry `traceId`. The operational console (`/agent/runs`) exposes run and approval metadata within **Data Scope** without revealing raw conversation transcripts or duplicating the compliance **Audit Log**.
 _Avoid_: AI log, execution trace table
+
+**Evaluation Dataset**:
+A named set of synthetic prompts, keyword rules and optional reference answers for comparing an **Agent Definition** across offline runs. Offline runs use **AI Metering** and have no access to conversation history or business tools.
 
 **AI Metering**:
 Usage accounting and quota enforcement scoped strictly to AI consumption (`ai.requests`, `ai.tokens`, `eval.judge`) under `/agent/metering`. Non-AI controls—such as **API Key** request throttling, **Export Job** row caps, and file storage limits—belong to standard rate limiting and **System Settings** rather than metering ledgers.

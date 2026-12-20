@@ -1,7 +1,10 @@
+export * from "./agent-evaluation";
 export * from "./agent-feedback";
+export * from "./agent-delegation";
 export * from "./agent-dictation";
 export * from "./agent-attachments";
 export * from "./agent-job-notice";
+export * from "./agent-knowledge";
 export * from "./agent-page-context";
 export * from "./agent-skills";
 export * from "./authz";
@@ -24,3 +27,4 @@ export * from "./system";
 export * from "./tree";
 export * from "./validation";
 export * from "./webhooks";
+export * from "./agent-models";

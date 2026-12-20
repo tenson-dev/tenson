@@ -5,6 +5,9 @@ import { afterAll, afterEach } from "vitest";
 
 export const api = createOpenApiHttp<ApiPaths>({ baseUrl: location.origin });
 export const server = setupServer(
+  api.get("/api/agents/available", ({ response }) =>
+    response(200).json([{ slug: "copilot", name: "Copilot", description: "" }]),
+  ),
   api.untyped.options(
     "https://storage.example/:id",
     () =>

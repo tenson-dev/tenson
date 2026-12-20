@@ -1,0 +1,64 @@
+import {
+  defineAgentTool,
+  threadOwner,
+  attachmentToolPolicy,
+  type AgentToolEntry,
+} from "@tenson/agent/server";
+import { schema } from "@tenson/db";
+import { PERMISSIONS, userListNavigation } from "@tenson/shared";
+import { z } from "zod";
+
+import type { ApiRuntime } from "../../lib/runtime";
+import { departmentAudit, reviewPolicy } from "./department-audit";
+import { jobNoticeTools } from "./job-notice-tools";
+import { systemReadonlyTools } from "./system-tools";
+import { userStatusTools } from "./user-status";
+
+export function builtinTools(runtime: ApiRuntime, agentId: string) {
+  const countMyConversations = defineAgentTool({
+    name: "countMyConversations",
+    description: "Count the current User's conversations with this agent, including this one.",
+    permission: PERMISSIONS.AGENT_CHAT,
+    riskLevel: "read",
+    inputSchema: z.strictObject({}),
+    outputSchema: z.object({ count: z.int().nonnegative() }),
+  }).server(async (_, { context }) => ({
+    count: await runtime.db.$count(schema.agentThreads, threadOwner({ ...context, agentId })),
+  }));
+  const status = userStatusTools(runtime);
+  const jobNotice = jobNoticeTools(runtime);
+  const systemTools = systemReadonlyTools(runtime);
+  const openUsers = defineAgentTool({
+    ...userListNavigation,
+    permission: PERMISSIONS.SYSTEM_USER_LIST,
+    riskLevel: "read",
+  }).client();
+
+  const tools: AgentToolEntry[] = [
+    countMyConversations,
+    openUsers,
+    ...status.tools,
+    ...jobNotice.tools,
+    ...departmentAudit(runtime),
+    ...systemTools.tools,
+  ];
+  return { tools, forms: status.forms };
+}
+
+export function builtinPolicies(runtime: ApiRuntime) {
+  const { tools } = builtinTools(runtime, "copilot");
+  return new Map([
+    ...tools.map(
+      (entry) =>
+        [entry.tool.name, [entry.permission, ...(entry.additionalPermissions ?? [])]] as const,
+    ),
+    ...attachmentToolPolicy.names.map(
+      (name) =>
+        [
+          name,
+          [attachmentToolPolicy.permission, ...attachmentToolPolicy.additionalPermissions],
+        ] as const,
+    ),
+    [reviewPolicy.name, [reviewPolicy.permission]] as const,
+  ]);
+}

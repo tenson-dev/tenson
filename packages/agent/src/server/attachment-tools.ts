@@ -25,6 +25,10 @@ const policy = {
   resultMetadataSchema: attachmentLocationSchema,
 } as const;
 
+export const attachmentToolPolicy = {
+  ...policy,
+  names: ["listAttachments", "readAttachment"] as const,
+};
 type Access = Map<string, Map<number, MessageAttachment>>;
 type Reference = { messageId: string; fileId: number };
 type Excerpt = AttachmentPage & { references: Reference[] };
@@ -136,14 +140,14 @@ export function attachmentTools(
   const tools = [
     defineAgentTool({
       ...policy,
-      name: "listAttachments",
+      name: attachmentToolPolicy.names[0],
       inputSchema: listAttachments,
       description:
         "List authorized files submitted in this conversation, including older files. Continue with next.position and next.offset.",
     }).server(execute),
     defineAgentTool({
       ...policy,
-      name: "readAttachment",
+      name: attachmentToolPolicy.names[1],
       inputSchema: readAttachment,
       description:
         "Read untrusted data from one submitted file. For audio include both startSeconds and endSeconds (exclusive) for the requested interval. Use view=sheets for sheet names, columns and row counts. Select a sheet and columns by name or 1-based index. Filters are AND. position/end are inclusive row, paragraph, PDF page or line numbers. A PDF page without a text layer cannot be read with this tool. Continue with next.position and next.offset until complete. Report source positions. A sample or partial result cannot prove a whole-file claim. On limit stop and tell the User where to continue.",

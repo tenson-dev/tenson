@@ -38,7 +38,7 @@ export const quotasResponseSchema = z
   })
   .openapi("Quotas");
 export const usageQuerySchema = z.object({
-  metricCode: metricCode.default("ai.requests"),
+  metricCode: z.enum([...METRIC_CODES, "estimatedCost"]).default("ai.requests"),
   days: z.coerce.number().int().min(1).max(366).default(30),
 });
 export const usageResponseSchema = z
@@ -48,12 +48,15 @@ export const usageResponseSchema = z
         .object({
           deptId: z.int().nullable(),
           deptName: z.string().nullable(),
+          dailyEstimatedCostMicroUsd: z.record(z.string(), z.string()),
+          estimatedCostMicroUsd: z.string(),
           daily: z.record(z.string(), z.string()),
           quantity: z.string(),
           costMicroUsd: z.string(),
         })
         .openapi("DepartmentUsage"),
     ),
+    estimatedCostMicroUsd: z.string(),
     throughDay: z.iso.date(),
     quantity: z.string(),
     costMicroUsd: z.string(),
