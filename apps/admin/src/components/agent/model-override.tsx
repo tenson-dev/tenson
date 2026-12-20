@@ -137,13 +137,11 @@ export function ModelOverrideBar({
   capabilities,
   value,
   disabled,
-  layout,
   onChange,
 }: {
   capabilities: AgentCapabilities | undefined;
   value: ModelOverrideState;
   disabled: boolean;
-  layout: "drawer" | "workspace";
   onChange: (next: ModelOverrideState) => void;
 }) {
   const t = useTranslations("shell.copilot.modelOverride");
@@ -210,22 +208,14 @@ export function ModelOverrideBar({
     });
   }
 
+  const triggerClass =
+    "h-7 gap-1 rounded-full border-transparent bg-transparent px-2 text-xs font-medium text-muted-foreground shadow-none hover:bg-muted/80 hover:text-foreground focus-visible:border-ring/50 focus-visible:ring-2 focus-visible:ring-ring/20 [&_svg]:size-3.5";
+
   return (
     <fieldset
       aria-label={t("label")}
-      className={cn(
-        "m-0 flex flex-wrap items-center gap-2 border-0 p-0",
-        layout === "workspace"
-          ? "mx-auto w-full max-w-3xl px-4 pt-1 sm:px-6"
-          : "border-t border-border/60 bg-background/80 px-6 py-2",
-      )}
+      className="m-0 flex min-w-0 flex-wrap items-center gap-0.5 border-0 p-0"
     >
-      <HugeiconsIcon
-        icon={AiBrain01Icon}
-        strokeWidth={2}
-        className="size-3.5 shrink-0 text-muted-foreground"
-        aria-hidden="true"
-      />
       {hasMultipleModels && (
         <Select
           items={modelItems}
@@ -233,7 +223,12 @@ export function ModelOverrideBar({
           onValueChange={handleModelChange}
           disabled={disabled}
         >
-          <SelectTrigger aria-label={t("model")} size="sm" className="max-w-56 min-w-0">
+          <SelectTrigger
+            aria-label={t("model")}
+            size="sm"
+            className={cn(triggerClass, "max-w-48 min-w-0")}
+            title={t("model")}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -252,7 +247,18 @@ export function ModelOverrideBar({
           onValueChange={handleEffortChange}
           disabled={disabled}
         >
-          <SelectTrigger aria-label={t("reasoningEffort")} size="sm" className="max-w-36 min-w-0">
+          <SelectTrigger
+            aria-label={t("reasoningEffort")}
+            size="sm"
+            className={cn(triggerClass, "max-w-36 min-w-0")}
+            title={t("reasoningEffort")}
+          >
+            <HugeiconsIcon
+              icon={AiBrain01Icon}
+              strokeWidth={2}
+              className="size-3.5 shrink-0 text-muted-foreground/80"
+              aria-hidden="true"
+            />
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

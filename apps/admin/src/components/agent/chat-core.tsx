@@ -731,19 +731,20 @@ function AgentConversationSession({
         </ConversationLayoutContext>
       </AgentStream>
       {composerHeader}
-      <ModelOverrideBar
-        capabilities={capabilities.data}
-        disabled={busy || chat.hasPendingInterrupts || chat.resuming}
-        layout={layout}
-        onChange={setModelOverride}
-        value={modelOverride}
-      />
       <AgentAttachmentComposer
         key={JSON.stringify([userId, threadId])}
         agentId={COPILOT_AGENT_ID}
         modelOverride={overrideProps}
         threadId={threadId}
         contentClassName={isWorkspace ? "mx-auto w-full max-w-3xl" : undefined}
+        toolbar={
+          <ModelOverrideBar
+            capabilities={capabilities.data}
+            disabled={busy || chat.hasPendingInterrupts || chat.resuming}
+            onChange={setModelOverride}
+            value={modelOverride}
+          />
+        }
         labels={{
           message: t("message"),
           send: t("send"),

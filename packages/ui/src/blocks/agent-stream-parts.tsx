@@ -247,7 +247,7 @@ export function AgentMessage({
           className="size-3.5"
         />
       </MessageAvatar>
-      <MessageContent className="gap-1.5">
+      <MessageContent className={cn(isWorkspace ? "gap-1" : "gap-1.5")}>
         <MessageHeader className={user ? "justify-end px-1" : "px-0"}>
           <span>{author}</span>
         </MessageHeader>
@@ -274,9 +274,10 @@ export function AgentMessage({
         {actions && (
           <MessageFooter
             className={cn(
-              user ? "px-1 pt-0.5" : "flex-wrap gap-1.5 px-0 pt-0.5",
-              isWorkspace &&
-                "text-muted-foreground opacity-75 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:opacity-100",
+              "gap-0.5 text-muted-foreground transition-opacity [&_button]:size-7 [&_svg]:size-3.5",
+              user
+                ? "px-1 opacity-0 group-focus-within/message:opacity-100 group-hover/message:opacity-100 [@media(hover:none)]:opacity-100"
+                : "flex-wrap px-0 opacity-60 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:opacity-100 [@media(hover:none)]:opacity-100",
             )}
           >
             {actions}

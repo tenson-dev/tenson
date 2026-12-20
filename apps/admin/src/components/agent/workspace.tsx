@@ -183,7 +183,7 @@ function ThreadSidebarContent({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
+      <div className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border/70 px-3.5">
         <h2 className="truncate text-sm font-semibold">{t("threadsTitle")}</h2>
         <Button disabled={busy} onClick={onNewThread} size="sm" type="button" variant="outline">
           <HugeiconsIcon
@@ -195,7 +195,7 @@ function ThreadSidebarContent({
           {copilotT("newChat")}
         </Button>
       </div>
-      <div className="shrink-0 space-y-2 border-b p-2.5">
+      <div className="shrink-0 space-y-2 border-b border-border/60 px-3 py-2.5">
         <div className="relative">
           <HugeiconsIcon
             aria-hidden="true"
@@ -205,7 +205,7 @@ function ThreadSidebarContent({
           />
           <Input
             aria-label={t("searchAria")}
-            className="h-8 pr-8 pl-8 text-xs"
+            className="h-8 border-border/70 bg-background/80 pr-8 pl-8 text-xs shadow-none"
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder={t("searchPlaceholder")}
             type="search"
@@ -266,8 +266,8 @@ function ThreadSidebarContent({
               return (
                 <div
                   className={cn(
-                    "group flex items-center gap-1 rounded-lg transition-colors",
-                    isActive ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted/70",
+                    "group flex items-center gap-0.5 rounded-lg transition-colors",
+                    isActive ? "bg-muted text-foreground" : "text-foreground/90 hover:bg-muted/60",
                   )}
                   key={item.id}
                 >
@@ -290,9 +290,9 @@ function ThreadSidebarContent({
                           <span className="sr-only">{t("pinned")}</span>
                         </>
                       ) : null}
-                      <span className="truncate text-sm font-medium">{label}</span>
+                      <span className="truncate text-[13px] font-medium">{label}</span>
                     </span>
-                    <span className="w-full truncate text-[11px] text-muted-foreground">
+                    <span className="w-full truncate text-[11px] text-muted-foreground/85">
                       {formatDateTime(item.updatedAt, "Pp")}
                     </span>
                   </button>
@@ -301,7 +301,12 @@ function ThreadSidebarContent({
                       render={
                         <Button
                           aria-label={t("threadActions", { title: label })}
-                          className="me-1 shrink-0 opacity-75 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                          className={cn(
+                            "me-1 size-7 shrink-0 text-muted-foreground transition-opacity hover:text-foreground focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:none)]:opacity-100",
+                            isActive
+                              ? "opacity-70 group-hover:opacity-100"
+                              : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
+                          )}
                           disabled={busy || mutating}
                           size="icon-sm"
                           type="button"
@@ -611,7 +616,10 @@ function WorkspaceBody({
                       <Button
                         aria-disabled={busy || undefined}
                         aria-label={t("rename")}
-                        className={cn(busy && "cursor-not-allowed opacity-50")}
+                        className={cn(
+                          "text-muted-foreground hover:text-foreground",
+                          busy && "cursor-not-allowed opacity-50",
+                        )}
                         onClick={() => {
                           if (!busy) setRenamingThread(activeThread);
                         }}
@@ -623,7 +631,7 @@ function WorkspaceBody({
                   >
                     <HugeiconsIcon
                       aria-hidden="true"
-                      className="size-4 text-muted-foreground"
+                      className="size-4"
                       icon={PencilEdit02Icon}
                       strokeWidth={2}
                     />
@@ -636,7 +644,10 @@ function WorkspaceBody({
                       <Button
                         aria-disabled={busy || undefined}
                         aria-label={common("delete")}
-                        className={cn(busy && "cursor-not-allowed opacity-50")}
+                        className={cn(
+                          "text-muted-foreground hover:text-destructive",
+                          busy && "cursor-not-allowed opacity-50",
+                        )}
                         onClick={() => {
                           if (!busy) deleteConfirm.request(activeThread);
                         }}
@@ -648,7 +659,7 @@ function WorkspaceBody({
                   >
                     <HugeiconsIcon
                       aria-hidden="true"
-                      className="size-4 text-muted-foreground"
+                      className="size-4"
                       icon={Delete02Icon}
                       strokeWidth={2}
                     />

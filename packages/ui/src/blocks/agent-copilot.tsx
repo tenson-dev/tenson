@@ -19,7 +19,6 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
-  InputGroupText,
   InputGroupTextarea,
 } from "../components/input-group";
 import { ScrollArea } from "../components/scroll-area";
@@ -82,6 +81,7 @@ export function AgentComposer({
   contentClassName,
   attachments,
   actions,
+  toolbar,
   overlay,
   value,
   onValueChange,
@@ -102,6 +102,7 @@ export function AgentComposer({
   contentClassName?: string;
   attachments?: ReactNode;
   actions?: ReactNode;
+  toolbar?: ReactNode;
   overlay?: ReactNode;
   value?: string;
   onValueChange?: (value: string) => void;
@@ -163,8 +164,8 @@ export function AgentComposer({
       className={cn(
         "shrink-0",
         isWorkspace
-          ? "bg-linear-to-t from-card via-card/95 to-transparent px-4 pt-2 pb-5 sm:px-6"
-          : "border-t bg-background/80 px-6 py-4 backdrop-blur-xs",
+          ? "bg-linear-to-t from-card via-card/95 to-transparent px-4 pt-2 pb-3 sm:px-6"
+          : "border-t border-border/60 bg-background/85 px-5 pt-3 pb-2.5 backdrop-blur-xs",
       )}
     >
       <form
@@ -196,15 +197,15 @@ export function AgentComposer({
             onFiles?.(Array.from(event.dataTransfer.files));
           }}
           className={cn(
-            "h-auto transition-[border-color,background-color,box-shadow]",
-            dropping && "ring-2 ring-primary",
+            "h-auto transition-[border-color,background-color,box-shadow] has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
+            dropping && "border-primary/60 ring-2 ring-primary/25",
             isWorkspace
-              ? "rounded-2xl border-border/80 bg-muted/30 shadow-xs focus-within:border-primary/40 focus-within:bg-background focus-within:shadow-sm focus-within:ring-3 focus-within:ring-ring/15"
-              : "rounded-xl border-border/80 bg-muted/40 shadow-xs focus-within:border-ring focus-within:bg-background",
+              ? "rounded-2xl border-border/80 bg-background shadow-sm has-[[data-slot=input-group-control]:focus-visible]:border-ring/60"
+              : "rounded-xl border-border/80 bg-muted/25 shadow-xs has-[[data-slot=input-group-control]:focus-visible]:border-ring/60 has-[[data-slot=input-group-control]:focus-visible]:bg-background",
           )}
         >
           {attachments}
-          <ScrollArea className={cn("mt-1.5 w-full", isWorkspace ? "max-h-48" : "max-h-40")}>
+          <ScrollArea className={cn("mt-1 w-full", isWorkspace ? "max-h-48" : "max-h-40")}>
             <InputGroupTextarea
               ref={textareaRef}
               id={id}
@@ -213,7 +214,7 @@ export function AgentComposer({
               placeholder={labels.placeholder}
               className={cn(
                 "field-sizing-content resize-none overflow-hidden text-sm",
-                isWorkspace ? "min-h-10 px-4 pt-2 pb-1.5" : "min-h-10 px-3.5 pt-2 pb-1",
+                isWorkspace ? "min-h-11 px-4 pt-2.5 pb-1.5" : "min-h-10 px-3.5 pt-2 pb-1",
               )}
               {...textareaAriaProps}
               value={draft}
@@ -243,20 +244,20 @@ export function AgentComposer({
           <InputGroupAddon
             align="block-end"
             className={cn(
-              "justify-between",
-              isWorkspace ? "px-3 pt-1 pb-2.5" : "border-t border-border/40 px-2.5 py-2",
+              "justify-between gap-2",
+              isWorkspace ? "px-2.5 pt-1 pb-2" : "border-t border-border/40 px-2 py-1.5",
             )}
           >
-            {actions}
-            <InputGroupText className="min-w-0 flex-1 text-xs text-muted-foreground/75">
-              {labels.hint ?? defaults.composerHint}
-            </InputGroupText>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+              {actions}
+              {toolbar}
+            </div>
             {streaming ? (
               <InputGroupButton
                 type="button"
                 variant="secondary"
                 size="icon-sm"
-                className={isWorkspace ? "rounded-full" : "rounded-lg"}
+                className={cn("shrink-0", isWorkspace ? "rounded-full" : "rounded-lg")}
                 aria-label={labels.stop}
                 title={labels.stop}
                 onClick={onStop}
@@ -268,7 +269,7 @@ export function AgentComposer({
                 type="submit"
                 variant="default"
                 size="icon-sm"
-                className={isWorkspace ? "rounded-full" : "rounded-lg"}
+                className={cn("shrink-0", isWorkspace ? "rounded-full" : "rounded-lg")}
                 aria-label={labels.send}
                 title={labels.send}
                 disabled={!canSend}
@@ -278,6 +279,9 @@ export function AgentComposer({
             )}
           </InputGroupAddon>
         </InputGroup>
+        <p className="mt-1.5 px-1 text-center text-[11px] text-muted-foreground/65">
+          {labels.hint ?? defaults.composerHint}
+        </p>
       </form>
     </div>
   );
