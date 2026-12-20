@@ -365,6 +365,7 @@ export default {
   kwAgentSettings: "エージェント設定, 会話ポリシー, モデル切り替え, 推論強度, AI",
   kwAgentChat: "エージェント, ワークスペース, 会話, チャット, AI, アシスタント",
   kwAgentModels: "モデル管理, サービス設定, プロバイダー, API キー, LLM, AI",
+  kwAgentDefinitions: "エージェント定義, Agent, Prompt",
   kwAgentSkills: "エージェントスキル, スキル, 業務手順, SOP, Markdown",
   kwAgentMcp: "MCP, ツールソース, 外部ツール, ゲートウェイ, エージェント, AI",
   kwAgentRuns: "エージェント, 実行履歴, 承認, 割り込み, トレース, AI",

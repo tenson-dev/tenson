@@ -9,6 +9,7 @@ import {
   createAgentAttachmentRoute,
 } from "./modules/agent/attachments/route";
 import type { AgentConfig } from "./modules/agent/chat";
+import { createDefinitionRoute, definitionRouteContracts } from "./modules/agent/definitions/route";
 import { createMcpServerRoute, mcpServerRouteContracts } from "./modules/agent/mcp/route";
 import { agentModelRouteContracts, createAgentModelRoute } from "./modules/agent/models/route";
 import { agentRouteContracts, createAgentRoute } from "./modules/agent/route";
@@ -124,6 +125,7 @@ const routeGroups = [
 ] satisfies readonly RouteGroup[];
 
 const aiRouteGroups = [
+  { contracts: definitionRouteContracts, bind: createDefinitionRoute },
   { contracts: agentRouteContracts, bind: createAgentRoute },
   {
     contracts: agentAttachmentRouteContracts,

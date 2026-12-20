@@ -2,7 +2,7 @@ import type { MessageAttachmentView } from "@tenson/shared";
 import { useEffect, useRef, useState } from "react";
 
 import { apiFetchClient } from "../../lib/api";
-
+import { useAgentId } from "./agent-context";
 export function AttachmentThumbnail({ image }: { image: Blob }) {
   const thumbnail = useRef<HTMLImageElement>(null);
   useEffect(() => {
@@ -35,6 +35,7 @@ export function useThumbnails(
   files: FileView[],
   canRead: boolean,
 ) {
+  const agentId = useAgentId();
   const list = useRef<HTMLOListElement>(null);
   const [thumbnails, setThumbnails] = useState(new Map<number, Thumbnail>());
   useEffect(() => {
@@ -65,7 +66,7 @@ export function useThumbnails(
       const result = await apiFetchClient.POST(
         "/api/agents/{agentId}/threads/{threadId}/attachments/previews",
         {
-          params: { path: { agentId: "copilot", threadId } },
+          params: { path: { agentId, threadId } },
           body: { messageId, attachmentIds: visibleIds },
           signal,
           cache: "no-store",
@@ -132,6 +133,6 @@ export function useThumbnails(
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [threadId, messageId, files, canRead]);
+  }, [agentId, threadId, messageId, files, canRead]);
   return { list, thumbnails };
 }

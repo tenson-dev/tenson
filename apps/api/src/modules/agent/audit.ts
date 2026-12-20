@@ -1,4 +1,4 @@
-import type { AgentAuditEvent } from "@tenson/agent/server";
+import type { AgentAuditEvent as AuditEvent } from "@tenson/agent/server";
 import { type Database, schema } from "@tenson/db";
 import { Worker } from "bullmq";
 import type { Redis } from "ioredis";
@@ -13,6 +13,7 @@ import {
 } from "../../lib/bullmq";
 import { logger } from "../../lib/observability";
 
+type AgentAuditEvent = AuditEvent & { agentId: string };
 export function createAgentAudit(db: Database, redis: Redis, queueRegistry: QueueRegistry) {
   const queueName = QUEUE_NAMES.AGENT_AUDIT;
   const queue = createManagedQueueHandle<AgentAuditEvent>(redis, queueName, {
@@ -23,14 +24,14 @@ export function createAgentAudit(db: Database, redis: Redis, queueRegistry: Queu
       removeOnComplete: true,
     },
   });
-  async function persist(event: AgentAuditEvent, timestamp: number) {
+  async function persist({ agentId, ...event }: AgentAuditEvent, timestamp: number) {
     await db
       .insert(schema.sysAuditLogs)
       .values({
         ...event,
         actorType: "agent",
         method: "POST",
-        path: "/api/agents/copilot/chat",
+        path: `/api/agents/${agentId}/chat`,
         createdAt: new Date(timestamp),
       })
       .onConflictDoNothing();

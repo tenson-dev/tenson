@@ -147,6 +147,57 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
     expect(screen.getByRole("presentation").getAttribute("src")).toMatch(/^blob:/);
   });
 
+  it("switches the active Agent and hydrates only its own conversation history", async () => {
+    server.use(
+      api.get("/api/agents/available", ({ response }) =>
+        response(200).json([
+          { slug: "copilot", name: "Copilot", description: "" },
+          { slug: "reports", name: "Reports", description: "Daily reports" },
+        ]),
+      ),
+      api.get("/api/agents/{agentId}/threads", ({ params, response }) =>
+        response(200).json([
+          {
+            id: params.agentId + "-thread",
+            title: params.agentId + " history",
+            updatedAt: "2026-12-18T01:00:00.000Z",
+            pinnedAt: null,
+            archivedAt: null,
+          },
+        ]),
+      ),
+      api.untyped.get(location.origin + "/api/agents/:agentId/chat", ({ params, request }) =>
+        Response.json({
+          messages: [
+            {
+              role: "assistant",
+              id: "answer",
+              parts: [
+                {
+                  type: "text",
+                  content:
+                    params.agentId + " / " + new URL(request.url).searchParams.get("threadId"),
+                },
+              ],
+            },
+          ],
+          activeRun: null,
+          interrupts: null,
+        }),
+      ),
+    );
+    renderWithProviders(<AgentWorkspace />);
+    await screen.findByText("copilot / copilot-thread");
+    fireEvent.click(screen.getByRole("combobox", { name: "Switch agent" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Reports" }));
+    await screen.findByText("reports / reports-thread");
+    expect(screen.queryByText("copilot / copilot-thread")).toBeNull();
+    expect(screen.queryAllByText("copilot history")).toHaveLength(0);
+    expect(
+      calls.some((call) => new URL(call.url).pathname === "/api/agents/reports/capabilities"),
+    ).toBe(true);
+  });
+
   it("lists threads, switches conversations, renders reasoning & Markdown, and keeps memories out", async () => {
     const path = location.origin + "/api/agents/copilot/chat";
     const hydratedIds: string[] = [];

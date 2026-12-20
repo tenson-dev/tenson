@@ -125,7 +125,7 @@ export function useVoiceDictation({
   agentId,
   onTranscribed,
 }: {
-  agentId: "copilot";
+  agentId: string;
   onTranscribed: (text: string) => void;
 }) {
   const t = useTranslations("shell.copilot.voice");
@@ -223,6 +223,7 @@ export function useVoiceDictation({
         error: apiError,
         response,
       } = await apiFetchClient.POST("/api/agents/transcribe", {
+        params: { query: { agentId } },
         // The generated binary field is typed as string; bodySerializer writes the real File.
         body: {
           audio: recording.file.name,

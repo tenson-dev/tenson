@@ -22,6 +22,7 @@ import { Route as DashboardAccountRouteImport } from './routes/_dashboard/accoun
 import { Route as DashboardAgentRouteRouteImport } from './routes/_dashboard/agent/route'
 import { Route as DashboardComponentsRouteImport } from './routes/_dashboard/components'
 import { Route as DashboardAgentChatRouteImport } from './routes/_dashboard/agent/chat'
+import { Route as DashboardAgentDefinitionsRouteImport } from './routes/_dashboard/agent/definitions'
 import { Route as DashboardAgentMcpRouteImport } from './routes/_dashboard/agent/mcp'
 import { Route as DashboardAgentMeteringRouteImport } from './routes/_dashboard/agent/metering'
 import { Route as DashboardAgentModelsRouteImport } from './routes/_dashboard/agent/models'
@@ -109,6 +110,12 @@ const DashboardAgentChatRoute = DashboardAgentChatRouteImport.update({
   path: '/chat',
   getParentRoute: () => DashboardAgentRouteRoute,
 } as any)
+const DashboardAgentDefinitionsRoute =
+  DashboardAgentDefinitionsRouteImport.update({
+    id: '/definitions',
+    path: '/definitions',
+    getParentRoute: () => DashboardAgentRouteRoute,
+  } as any)
 const DashboardAgentMcpRoute = DashboardAgentMcpRouteImport.update({
   id: '/mcp',
   path: '/mcp',
@@ -240,6 +247,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
   '/agent/chat': typeof DashboardAgentChatRoute
+  '/agent/definitions': typeof DashboardAgentDefinitionsRoute
   '/agent/mcp': typeof DashboardAgentMcpRoute
   '/agent/metering': typeof DashboardAgentMeteringRoute
   '/agent/models': typeof DashboardAgentModelsRoute
@@ -276,6 +284,7 @@ export interface FileRoutesByTo {
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
   '/agent/chat': typeof DashboardAgentChatRoute
+  '/agent/definitions': typeof DashboardAgentDefinitionsRoute
   '/agent/mcp': typeof DashboardAgentMcpRoute
   '/agent/metering': typeof DashboardAgentMeteringRoute
   '/agent/models': typeof DashboardAgentModelsRoute
@@ -315,6 +324,7 @@ export interface FileRoutesById {
   '/_dashboard/components': typeof DashboardComponentsRoute
   '/_dashboard/': typeof DashboardIndexRoute
   '/_dashboard/agent/chat': typeof DashboardAgentChatRoute
+  '/_dashboard/agent/definitions': typeof DashboardAgentDefinitionsRoute
   '/_dashboard/agent/mcp': typeof DashboardAgentMcpRoute
   '/_dashboard/agent/metering': typeof DashboardAgentMeteringRoute
   '/_dashboard/agent/models': typeof DashboardAgentModelsRoute
@@ -353,6 +363,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/components'
     | '/agent/chat'
+    | '/agent/definitions'
     | '/agent/mcp'
     | '/agent/metering'
     | '/agent/models'
@@ -389,6 +400,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/components'
     | '/agent/chat'
+    | '/agent/definitions'
     | '/agent/mcp'
     | '/agent/metering'
     | '/agent/models'
@@ -427,6 +439,7 @@ export interface FileRouteTypes {
     | '/_dashboard/components'
     | '/_dashboard/'
     | '/_dashboard/agent/chat'
+    | '/_dashboard/agent/definitions'
     | '/_dashboard/agent/mcp'
     | '/_dashboard/agent/metering'
     | '/_dashboard/agent/models'
@@ -548,6 +561,13 @@ declare module '@tanstack/react-router' {
       path: '/chat'
       fullPath: '/agent/chat'
       preLoaderRoute: typeof DashboardAgentChatRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
+    }
+    '/_dashboard/agent/definitions': {
+      id: '/_dashboard/agent/definitions'
+      path: '/definitions'
+      fullPath: '/agent/definitions'
+      preLoaderRoute: typeof DashboardAgentDefinitionsRouteImport
       parentRoute: typeof DashboardAgentRouteRoute
     }
     '/_dashboard/agent/mcp': {
@@ -736,6 +756,7 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
 
 interface DashboardAgentRouteRouteChildren {
   DashboardAgentChatRoute: typeof DashboardAgentChatRoute
+  DashboardAgentDefinitionsRoute: typeof DashboardAgentDefinitionsRoute
   DashboardAgentMcpRoute: typeof DashboardAgentMcpRoute
   DashboardAgentMeteringRoute: typeof DashboardAgentMeteringRoute
   DashboardAgentModelsRoute: typeof DashboardAgentModelsRoute
@@ -746,6 +767,7 @@ interface DashboardAgentRouteRouteChildren {
 
 const DashboardAgentRouteRouteChildren: DashboardAgentRouteRouteChildren = {
   DashboardAgentChatRoute: DashboardAgentChatRoute,
+  DashboardAgentDefinitionsRoute: DashboardAgentDefinitionsRoute,
   DashboardAgentMcpRoute: DashboardAgentMcpRoute,
   DashboardAgentMeteringRoute: DashboardAgentMeteringRoute,
   DashboardAgentModelsRoute: DashboardAgentModelsRoute,
@@ -818,13 +840,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

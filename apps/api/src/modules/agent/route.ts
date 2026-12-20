@@ -31,6 +31,8 @@ import {
   releaseMessageFiles,
   visibleMessageFiles,
 } from "./attachments/references";
+import { agentSlug, resolveAgent } from "./definitions/access";
+import { chatConfig } from "./definitions/service";
 import { loadAgentCapabilities } from "./models/scenes";
 import { agentCapabilities } from "./models/schema";
 import {
@@ -44,10 +46,9 @@ export function reportAgentStoreError(err: unknown) {
   logger.warn({ scope: "agent:store", err }, "Agent cleanup or log polling failed");
 }
 
-export const agentId = "copilot";
 export const chatPolicy = { permission: PERMISSIONS.AGENT_CHAT, blockImpersonation: true };
 const tags = ["Agents"];
-const params = z.object({ agentId: z.literal(agentId) });
+const params = z.object({ agentId: agentSlug });
 export const threadParams = params.extend({ threadId: z.string().min(1).max(128) });
 const title = z.string().trim().min(1).max(128);
 const archivedFilter = z.enum(["active", "archived", "all"]);
@@ -161,6 +162,7 @@ const transcribe = createRoute({
   tags,
   summary: "Transcribe a short voice dictation audio clip into text",
   request: {
+    query: z.object({ agentId: agentSlug.optional() }),
     body: {
       required: true,
       content: {
@@ -201,7 +203,7 @@ export function agentMemory(runtime: ApiRuntime) {
   });
 }
 
-function owner(c: Context<AppBindings>) {
+function owner(c: Context<AppBindings>, agentId: string) {
   const { userId, deptId } = requireAuthzContext(c);
   return { agentId, userId, deptId, apiKeyId: c.get("apiKeyId") };
 }
@@ -227,25 +229,36 @@ export function createAgentRoute(runtime: ApiRuntime) {
   const { db, redis } = runtime;
   const prefix = REDIS_KEY_PREFIXES.agent;
   const memory = agentMemory(runtime);
+  async function threadActor(c: Context<AppBindings>, slug: string) {
+    const agent = await resolveAgent(db, requireAuthzContext(c), slug);
+    return owner(c, agent.slug);
+  }
   router.openapi({ ...capabilities, middleware: runtime.protect(chatPolicy) }, async (c) => {
     c.header("Cache-Control", "private, no-store");
-    return c.json(await loadAgentCapabilities(db, runtime.settings), 200);
+    const agent = await resolveAgent(db, requireAuthzContext(c), c.req.valid("param").agentId);
+    return c.json(await loadAgentCapabilities(db, runtime.settings, chatConfig(agent)), 200);
   });
   router.openapi(
     { ...transcribe, middleware: runtime.protect({ ...chatPolicy, rateTier: "sensitive" }) },
     async (c) => {
       c.header("Cache-Control", "private, no-store");
+      const agentId = c.req.valid("query").agentId ?? "copilot";
+      await resolveAgent(db, requireAuthzContext(c), agentId);
       return c.json(await handleVoiceDictation(c, runtime, agentId), 200);
     },
   );
   router.openapi({ ...feedback, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const { threadId, messageId, runId, rating, tags, comment } = c.req.valid("json");
-    const target = await findFeedbackTarget(db, owner(c), { threadId, messageId, runId });
+    const target = await findFeedbackTarget(
+      db,
+      await threadActor(c, c.req.valid("param").agentId),
+      { threadId, messageId, runId },
+    );
     if (!target) throw DomainError.notFound("errors.notFound");
     await runtime.evaluations?.enqueue({
       kind: "score",
       score: {
-        agentId,
+        agentId: c.req.valid("param").agentId,
         threadId,
         runId: target.runId,
         traceId: target.traceId ?? undefined,
@@ -261,12 +274,12 @@ export function createAgentRoute(runtime: ApiRuntime) {
   });
   router.openapi({ ...memories, middleware: runtime.protect(chatPolicy) }, async (c) => {
     c.header("Cache-Control", "private, no-store");
-    return c.json(await memory.list(owner(c)), 200);
+    return c.json(await memory.list(owner(c, "copilot")), 200);
   });
   router.openapi(
     { ...forget, middleware: runtime.protect({ ...chatPolicy, audit: "me:agent:forget" }) },
     async (c) => {
-      if (!(await memory.delete(owner(c), c.req.valid("query").id)))
+      if (!(await memory.delete(owner(c, "copilot"), c.req.valid("query").id)))
         throw DomainError.notFound("errors.notFound");
       return c.json({ deleted: true as const }, 200);
     },
@@ -282,7 +295,13 @@ export function createAgentRoute(runtime: ApiRuntime) {
     const rows = await db
       .select(fields)
       .from(threads)
-      .where(and(threadOwner(owner(c)), archiveCondition, matchesKeyword(keyword, threads.title)))
+      .where(
+        and(
+          threadOwner(await threadActor(c, c.req.valid("param").agentId)),
+          archiveCondition,
+          matchesKeyword(keyword, threads.title),
+        ),
+      )
       .orderBy(sql`${threads.pinnedAt} DESC NULLS LAST`, desc(threads.updatedAt))
       .limit(100);
     return c.json(rows.map(dto), 200);
@@ -310,7 +329,12 @@ export function createAgentRoute(runtime: ApiRuntime) {
       const [row] = await db
         .update(threads)
         .set(updates)
-        .where(and(threadOwner(owner(c)), eq(threads.id, c.req.valid("param").threadId)))
+        .where(
+          and(
+            threadOwner(await threadActor(c, c.req.valid("param").agentId)),
+            eq(threads.id, c.req.valid("param").threadId),
+          ),
+        )
         .returning(fields);
       if (!row) throw DomainError.notFound("errors.notFound");
       return c.json(dto(row), 200);
@@ -318,7 +342,7 @@ export function createAgentRoute(runtime: ApiRuntime) {
   );
   router.openapi({ ...exportThread, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const id = c.req.valid("param").threadId;
-    const currentOwner = owner(c);
+    const currentOwner = await threadActor(c, c.req.valid("param").agentId);
     const [row] = await db
       .select({ id: threads.id, title: threads.title, updatedAt: threads.updatedAt })
       .from(threads)
@@ -350,7 +374,7 @@ export function createAgentRoute(runtime: ApiRuntime) {
               actor,
               {
                 threadId: id,
-                agentId,
+                agentId: currentOwner.agentId,
                 apiKeyId: currentOwner.apiKeyId,
                 enableDemoModules: runtime.enableDemoModules,
               },
@@ -381,7 +405,7 @@ export function createAgentRoute(runtime: ApiRuntime) {
         db,
         redis,
         prefix,
-        owner: owner(c),
+        owner: await threadActor(c, c.req.valid("param").agentId),
         storage: runtime.objectStorage,
         attachments: { release: releaseMessageFiles },
         onError: reportAgentStoreError,

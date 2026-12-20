@@ -104,6 +104,7 @@ export async function loadSceneSettings(db: Database): Promise<AgentSceneSetting
 export async function loadAgentCapabilities(
   db: Database,
   settings: SettingsReader,
+  config?: AgentModelScenes["chat"] | null,
 ): Promise<AgentCapabilities> {
   const [allowSessionModelOverride, modelRows, assignmentRows] = await Promise.all([
     resolveStrictSetting(settings, allowSessionModelOverrideSetting),
@@ -137,6 +138,11 @@ export async function loadAgentCapabilities(
   ]);
 
   const bySlot = new Map(assignmentRows.map((row) => [row.slot, row]));
+  if (config) {
+    const model = modelRows.find((item) => item.id === config.modelId);
+    if (model) bySlot.set("chat", { ...model, ...config, slot: "chat" });
+    else bySlot.delete("chat");
+  }
   const isValidLanguageSlot = (slot: "chat" | "memory") => {
     const row = bySlot.get(slot);
     return (
@@ -210,7 +216,17 @@ export async function assertModelChangeAllowed(
   replacement?: { provider: string; name: string },
 ) {
   const current = await tx.select().from(assignments).where(eq(assignments.modelId, id));
-  for (const assignment of current) {
+  const overrides = await tx
+    .select({
+      api: schema.agentDefinitions.api,
+      reasoningEffort: schema.agentDefinitions.reasoningEffort,
+    })
+    .from(schema.agentDefinitions)
+    .where(eq(schema.agentDefinitions.modelId, id));
+  for (const assignment of [
+    ...current,
+    ...overrides.map((row) => ({ ...row, slot: "chat" as const })),
+  ]) {
     if (!replacement) throw DomainError.conflict("errors.agentModelInUse");
     // Rebinding keeps the model's database ID and every existing assignment.
     if (!supportsAssignmentEffort(replacement.provider, replacement.name, assignment)) {
@@ -258,35 +274,7 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
   }
 
   const before = await db.transaction(async (tx) => {
-    // Model edits and deletions take the same lock. Hold it until all
-    // choices are committed so a concurrent disable cannot invalidate a selection.
-    const candidates = await tx
-      .select({ model: models, provider: connections.provider })
-      .from(models)
-      .innerJoin(connections, eq(models.connectionId, connections.id))
-      .where(
-        inArray(
-          models.id,
-          selected.map((row) => row.modelId),
-        ),
-      )
-      .orderBy(models.id)
-      .for("update", { of: models });
-    for (const selection of selected) {
-      const { slot, modelId } = selection;
-      const item = candidates.find(({ model }) => model.id === modelId);
-      const type = modelTypes[slot];
-      if (
-        !item?.model.enabled ||
-        item.model.type !== type ||
-        !supportsScene(item.provider, type, item.model.name)
-      ) {
-        throw DomainError.badRequest("errors.agentModelSceneInvalid");
-      }
-      if (!supportsAssignmentEffort(item.provider, item.model.name, selection)) {
-        throw DomainError.badRequest("errors.agentModelEffortUnsupported");
-      }
-    }
+    await validateAssignments(tx, selected);
     const prior = await tx.select().from(assignments).orderBy(assignments.slot).for("update");
     await tx
       .insert(assignments)
@@ -307,4 +295,36 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
   });
   recordAuditDiff({ before, after: scenes, meta: { operation: "scenes" } });
   return scenes;
+}
+
+export async function validateAssignments(tx: DatabaseTransaction, selected: Assignment[]) {
+  // Model edits and deletions take the same lock. Hold it until all
+  // choices are committed so a concurrent disable cannot invalidate a selection.
+  const candidates = await tx
+    .select({ model: models, provider: connections.provider })
+    .from(models)
+    .innerJoin(connections, eq(models.connectionId, connections.id))
+    .where(
+      inArray(
+        models.id,
+        selected.map((row) => row.modelId),
+      ),
+    )
+    .orderBy(models.id)
+    .for("update", { of: models });
+  for (const selection of selected) {
+    const { slot, modelId } = selection;
+    const item = candidates.find(({ model }) => model.id === modelId);
+    const type = modelTypes[slot];
+    if (
+      !item?.model.enabled ||
+      item.model.type !== type ||
+      !supportsScene(item.provider, type, item.model.name)
+    ) {
+      throw DomainError.badRequest("errors.agentModelSceneInvalid");
+    }
+    if (!supportsAssignmentEffort(item.provider, item.model.name, selection)) {
+      throw DomainError.badRequest("errors.agentModelEffortUnsupported");
+    }
+  }
 }

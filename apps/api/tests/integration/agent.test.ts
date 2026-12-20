@@ -710,13 +710,16 @@ it("deduplicates direct Audit Log writes after repeated queue failures", async (
     payload: { after: { banned: true } },
   };
   try {
-    await audit.record(event);
-    await audit.record(event);
+    const delivery = { ...event, agentId: "ops" };
+    await audit.record(delivery);
+    await audit.record(delivery);
     const logs = await h.db
       .select()
       .from(schema.sysAuditLogs)
       .where(eq(schema.sysAuditLogs.interruptId, event.interruptId));
-    expect(logs).toMatchObject([{ ...event, actorType: "agent", method: "POST", path }]);
+    expect(logs).toMatchObject([
+      { ...event, actorType: "agent", method: "POST", path: "/api/agents/ops/chat" },
+    ]);
   } finally {
     await audit.close();
     await registry.closeAll();

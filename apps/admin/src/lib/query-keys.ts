@@ -49,13 +49,31 @@ export const DICT_LOOKUP_QUERY_KEY = [
 export const INVALIDATE_SCOPES = {
   agentCapabilities: [["get", "/api/agents/{agentId}/capabilities"]],
   agentThreads: [["get", "/api/agents/{agentId}/threads"]],
+  agentDefinitions: [
+    ["get", "/api/agents/definitions"],
+    ["get", "/api/agents/available"],
+    ["get", "/api/agents/{agentId}/skills"],
+    ["get", "/api/agents/{agentId}/capabilities"],
+    ["get", "/api/agents/skills"],
+    ["get", "/api/agents/mcp-servers"],
+  ],
   agentModels: [
+    ["get", "/api/agents/definitions/options"],
     ["get", "/api/agents/settings/scenes"],
     ["get", "/api/agents/models"],
     ["get", "/api/agents/{agentId}/capabilities"],
   ],
-  agentSkills: [["get", "/api/agents/skills"]],
-  agentMcpServers: [["get", "/api/agents/mcp-servers"]],
+  agentSkills: [
+    ["get", "/api/agents/skills"],
+    ["get", "/api/agents/{agentId}/skills"],
+    ["get", "/api/agents/definitions"],
+    ["get", "/api/agents/definitions/options"],
+  ],
+  agentMcpServers: [
+    ["get", "/api/agents/mcp-servers"],
+    ["get", "/api/agents/definitions"],
+    ["get", "/api/agents/definitions/options"],
+  ],
   agentRuns: [["get", "/api/agents/runs"]],
   memories: [["get", "/api/agents/memories"]],
   apiKeys: [
@@ -77,6 +95,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/monitor/online"],
   ],
   roles: [
+    ["get", "/api/agents/definitions/options"],
     ["get", "/api/roles"],
     ["get", "/api/roles/options"],
     AUTHZ_QUERY_KEY,

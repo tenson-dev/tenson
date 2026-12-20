@@ -78,15 +78,18 @@ Administrators with `agent:setting:update` can change `agent.allowSessionModelOv
 
 ## Assign access by responsibility
 
-| Page                                                 | Admin path        | Permission            |
-| ---------------------------------------------------- | ----------------- | --------------------- |
-| [Agent Workspace and memory](/en-US/docs/agent-chat) | `/agent/chat`     | `agent:chat`          |
-| Model Management                                     | `/agent/models`   | `agent:model:list`    |
-| [Agent Skills](/en-US/docs/agent-skills)             | `/agent/skills`   | `agent:skill:list`    |
-| [MCP Tool Sources](/en-US/docs/agent-mcp)            | `/agent/mcp`      | `agent:mcp:list`      |
-| [Runs and approvals](/en-US/docs/agent-runs)         | `/agent/runs`     | `agent:run:list`      |
-| [Metering](/en-US/docs/agent-metering)               | `/agent/metering` | `agent:metering:list` |
-| Agent Settings                                       | `/agent/settings` | `agent:setting:read`  |
+| Page                                                 | Admin path           | Permission              |
+| ---------------------------------------------------- | -------------------- | ----------------------- |
+| [Agent Workspace and memory](/en-US/docs/agent-chat) | `/agent/chat`        | `agent:chat`            |
+| Agent Definitions                                    | `/agent/definitions` | `agent:definition:list` |
+| Model Management                                     | `/agent/models`      | `agent:model:list`      |
+| [Agent Skills](/en-US/docs/agent-skills)             | `/agent/skills`      | `agent:skill:list`      |
+| [MCP Tool Sources](/en-US/docs/agent-mcp)            | `/agent/mcp`         | `agent:mcp:list`        |
+| [Runs and approvals](/en-US/docs/agent-runs)         | `/agent/runs`        | `agent:run:list`        |
+| [Metering](/en-US/docs/agent-metering)               | `/agent/metering`    | `agent:metering:list`   |
+| Agent Settings                                       | `/agent/settings`    | `agent:setting:read`    |
+
+Use `/agent/definitions` to configure instructions, a default chat model, tools, skills, MCP sources and visible roles. Creating, editing and deleting require `agent:definition:create`, `agent:definition:update` and `agent:definition:delete`, respectively. With no roles selected, everyone with chat permission can access the enabled agent. Each run filters its resources by the caller’s permissions. An agent without a model uses the chat assignment. Agent Settings still controls session overrides. Deleting an agent reserves its slug and makes its history inaccessible.
 
 These Permissions open the pages. Creating, changing, deleting and testing resources have separate Permissions. Tool execution still respects the current User's [Permissions and Data Scope](/en-US/docs/org-rbac-datascope). Chat users do not need administrative access.
 

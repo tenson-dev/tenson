@@ -78,15 +78,18 @@ Alibaba Cloud Model Studio（Qwen）、Volcengine Ark（Doubao）、Zhipu AI（G
 
 ## 業務に合わせて権限を付与する
 
-| 画面                                                 | 管理画面のパス    | 権限                  |
-| ---------------------------------------------------- | ----------------- | --------------------- |
-| [ワークスペースと個人メモリ](/ja-JP/docs/agent-chat) | `/agent/chat`     | `agent:chat`          |
-| モデル管理                                           | `/agent/models`   | `agent:model:list`    |
-| [エージェントスキル](/ja-JP/docs/agent-skills)       | `/agent/skills`   | `agent:skill:list`    |
-| [MCP ツールソース](/ja-JP/docs/agent-mcp)            | `/agent/mcp`      | `agent:mcp:list`      |
-| [実行と承認](/ja-JP/docs/agent-runs)                 | `/agent/runs`     | `agent:run:list`      |
-| [上限と使用量](/ja-JP/docs/agent-metering)           | `/agent/metering` | `agent:metering:list` |
-| エージェント設定                                     | `/agent/settings` | `agent:setting:read`  |
+| 画面                                                 | 管理画面のパス       | 権限                    |
+| ---------------------------------------------------- | -------------------- | ----------------------- |
+| [ワークスペースと個人メモリ](/ja-JP/docs/agent-chat) | `/agent/chat`        | `agent:chat`            |
+| エージェント定義                                     | `/agent/definitions` | `agent:definition:list` |
+| モデル管理                                           | `/agent/models`      | `agent:model:list`      |
+| [エージェントスキル](/ja-JP/docs/agent-skills)       | `/agent/skills`      | `agent:skill:list`      |
+| [MCP ツールソース](/ja-JP/docs/agent-mcp)            | `/agent/mcp`         | `agent:mcp:list`        |
+| [実行と承認](/ja-JP/docs/agent-runs)                 | `/agent/runs`        | `agent:run:list`        |
+| [上限と使用量](/ja-JP/docs/agent-metering)           | `/agent/metering`    | `agent:metering:list`   |
+| エージェント設定                                     | `/agent/settings`    | `agent:setting:read`    |
+
+`/agent/definitions` で指示、既定のチャットモデル、ツール、スキル、MCP ツールソース、利用可能なロールを設定します。作成、編集、削除にはそれぞれ `agent:definition:create`、`agent:definition:update`、`agent:definition:delete` が必要です。ロールを選択しない場合、チャット権限を持つ全員が有効なエージェントを利用できます。実行ごとにユーザーの権限でリソースを絞り込みます。モデル未指定の場合はチャットのシーン設定を使用します。セッションでの上書きはエージェント設定で制御します。削除後は識別子を再利用できず、履歴にもアクセスできません。
 
 表は画面を開く権限です。作成、変更、削除、接続テストには個別の権限が必要です。ツールの実行にも現在のユーザーの[権限とデータ範囲](/ja-JP/docs/org-rbac-datascope)が適用されます。会話だけを使うユーザーに管理権限は不要です。
 

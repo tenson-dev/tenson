@@ -29,13 +29,49 @@ export interface SeedSystemResult extends SeedRbacCoreResult {
 
 /**
  * Idempotently seeds root Department, code-owned Permissions, built-in `super_admin` Role,
- * and the initial Super Admin User. Safe to execute repeatedly: never creates duplicate rows
- * and preserves custom role/permission bindings.
+ * Copilot and the initial Super Admin User. Repeated runs preserve operator changes
+ * to Copilot and custom role/permission bindings.
  */
 export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystemResult> {
   const core = await seedRbacCore(options.db, {
     includeDemoModules: options.includeDemoModules,
   });
+
+  await options.db
+    .insert(schema.agentDefinitions)
+    .values({
+      slug: "copilot",
+      name: "Copilot",
+      status: "active",
+      isBuiltin: true,
+      departmentAuditSkill: true,
+      tools: [
+        "countMyConversations",
+        "openUsers",
+        "requestUserStatus",
+        "updateUserStatus",
+        "listScheduledJobs",
+        "listFailedJobLogs",
+        "listNotices",
+        "getNoticeDetail",
+        "triggerScheduledJobRun",
+        "createNoticeDraft",
+        "updateNoticeDraft",
+        "countBannedUsers",
+        "exportBannedUsers",
+        "getDepartmentTree",
+        "listRoles",
+        "getRole",
+        "compareRoles",
+        "searchAuditLogs",
+        "searchLoginLogs",
+        "getSystemSettings",
+        "listAttachments",
+        "readAttachment",
+        "reviewDepartmentAudit",
+      ],
+    })
+    .onConflictDoNothing({ target: schema.agentDefinitions.slug });
 
   await options.db
     .insert(schema.sysExportBizTypes)

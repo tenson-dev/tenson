@@ -362,6 +362,7 @@ export default {
   kwAgentSettings: "agent settings, chat policy, model selection, reasoning effort, AI",
   kwAgentChat: "agent, workspace, chat, copilot, AI, assistant",
   kwAgentModels: "models, service configurations, providers, API keys, LLM, AI",
+  kwAgentDefinitions: "Agent Definitions, Agent, Prompt",
   kwAgentSkills: "agent skills, skills, procedures, SOP, Markdown",
   kwAgentMcp: "MCP, tool source, external tools, gateway, agent, AI",
   kwAgentRuns: "agent, runs, approvals, HITL, interrupts, trace, AI",

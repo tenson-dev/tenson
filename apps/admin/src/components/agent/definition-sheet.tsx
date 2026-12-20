@@ -1,0 +1,226 @@
+import { useSelector } from "@tanstack/react-form";
+import type { ApiComponents } from "@tenson/api-client";
+import { useTranslations } from "use-intl";
+import { z } from "zod";
+
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { useAdminForm, useDialogFormAction } from "../admin-form";
+import { useEffortOptions } from "./model-catalog";
+
+export type Definition = ApiComponents["schemas"]["AgentDefinition"];
+type Options = ApiComponents["schemas"]["AgentDefinitionOptions"];
+type Input = Omit<Definition, "isBuiltin">;
+const initial: Input = {
+  slug: "",
+  name: "",
+  description: "",
+  systemPrompt: "",
+  status: "active",
+  modelConfig: null,
+  tools: [],
+  departmentAuditSkill: false,
+  skillIds: [],
+  mcpServerIds: [],
+  allowedRoleIds: [],
+};
+const choices = (rows: Options["skills"]) =>
+  rows.map((row) => ({ value: row.id, label: row.name }));
+
+export function DefinitionSheet({
+  editing,
+  options,
+  onClose,
+}: {
+  editing: Definition | null;
+  options: Options;
+  onClose: () => void;
+}) {
+  const t = useTranslations("agent.definitions");
+  const common = useTranslations("system.common");
+  const skills = useTranslations("agent.skills");
+  const scenes = useTranslations("agent.settings.scenes");
+  const debug = useTranslations("agent.models.debug");
+  const action = useDialogFormAction(onClose);
+
+  const { isBuiltin: builtin, ...defaults } = editing ?? { ...initial, isBuiltin: false };
+  const form = useAdminForm({
+    defaultValues: defaults,
+    onSubmit: async ({ value }) => {
+      const { slug, ...body } = value;
+      const messages = {
+        fallbackError: t("saveFailed"),
+        successMessage: t("saved"),
+        invalidateKeys: INVALIDATE_SCOPES.agentDefinitions,
+      };
+      if (editing)
+        await action.run(
+          (api) => api.PUT("/api/agents/definitions/{slug}", { params: { path: { slug } }, body }),
+          messages,
+        );
+      else
+        await action.run((api) => api.POST("/api/agents/definitions", { body: value }), messages);
+    },
+  });
+  const config = useSelector(form.store, (state) => state.values.modelConfig);
+  const efforts = config ? options.reasoningEfforts[config.modelId] : undefined;
+  const constrained =
+    config?.api === "chat-completions" ? efforts?.chatCompletionsWithTools : undefined;
+  const required = constrained !== undefined;
+  const levels = constrained ?? (config ? efforts?.[config.api] : undefined);
+  const makeEfforts = useEffortOptions();
+  const effortOptions = makeEfforts(levels, required);
+  const tools = options.tools.filter((name) => builtin || name !== "reviewDepartmentAudit");
+  return (
+    <form.AppForm>
+      <form.Sheet
+        title={t(editing ? "edit" : "create")}
+        onClose={onClose}
+        submitLabel={common("save")}
+        submitDisabled={required && !config?.reasoningEffort}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <form.AppField
+            name="name"
+            validators={{ onChange: z.string().trim().min(1, t("invalidName")) }}
+          >
+            {(field) => (
+              <field.Text label={t("name")} required maxLength={128} disabled={builtin} />
+            )}
+          </form.AppField>
+          {!builtin && (
+            <form.AppField name="status">
+              {(field) => (
+                <field.Segmented
+                  label={common("status")}
+                  fullWidth
+                  items={[
+                    { value: "active", label: skills("statusActive") },
+                    { value: "disabled", label: skills("statusDisabled") },
+                  ]}
+                />
+              )}
+            </form.AppField>
+          )}
+        </div>
+        <form.AppField
+          name="slug"
+          validators={{
+            onChange: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, t("invalidSlug")),
+          }}
+        >
+          {(field) => (
+            <field.Text
+              label={t("slug")}
+              required
+              maxLength={64}
+              description={editing ? undefined : t("slugHelp")}
+              disabled={!!editing}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="description">
+          {(field) => <field.Text label={t("description")} maxLength={1024} />}
+        </form.AppField>
+        <form.AppField name="systemPrompt">
+          {(field) => (
+            <field.Textarea label={t(builtin ? "extra" : "prompt")} rows={5} maxLength={32768} />
+          )}
+        </form.AppField>
+        <form.AppField name="modelConfig">
+          {(field) => (
+            <field.Select
+              label={t("model")}
+              value={config?.modelId ?? "global"}
+              items={[
+                { value: "global", label: t("global") },
+                ...options.models.map((m) => ({ value: m.id, label: m.displayName || m.name })),
+              ]}
+              onValueChange={(modelId) =>
+                field.handleChange(
+                  modelId === "global"
+                    ? null
+                    : { modelId, api: "responses", reasoningEffort: null },
+                )
+              }
+            />
+          )}
+        </form.AppField>
+        {config && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField name="modelConfig.api">
+              {(field) => (
+                <field.Select
+                  label={scenes("api")}
+                  items={[
+                    { value: "responses", label: "Responses" },
+                    { value: "chat-completions", label: "Chat Completions" },
+                  ]}
+                  onValueChange={(api) =>
+                    form.setFieldValue("modelConfig", { ...config, api, reasoningEffort: null })
+                  }
+                  description={
+                    required && !levels?.length ? scenes("toolsRequireResponses") : undefined
+                  }
+                />
+              )}
+            </form.AppField>
+            {effortOptions.length > 0 && (
+              <form.AppField name="modelConfig.reasoningEffort">
+                {(field) => (
+                  <field.Select
+                    label={debug("effort")}
+                    required={required}
+                    value={config.reasoningEffort ?? (required ? null : "default")}
+                    items={effortOptions}
+                    onValueChange={(value) =>
+                      field.handleChange(value === "default" ? null : value)
+                    }
+                    placeholder={scenes("selectEffort")}
+                  />
+                )}
+              </form.AppField>
+            )}
+          </div>
+        )}
+        {!builtin && (
+          <form.AppField name="allowedRoleIds">
+            {(field) => (
+              <field.CheckboxGroup
+                label={t("roles")}
+                description={t("roleHint")}
+                items={choices(options.roles)}
+              />
+            )}
+          </form.AppField>
+        )}
+        {tools.length > 0 && (
+          <form.AppField name="tools">
+            {(field) => (
+              <field.CheckboxGroup
+                label={t("tools")}
+                items={tools.map((value) => ({ value, label: value }))}
+              />
+            )}
+          </form.AppField>
+        )}
+        {options.departmentAuditSkill && (
+          <form.AppField name="departmentAuditSkill">
+            {(field) => <field.Switch label="dept-audit-export" />}
+          </form.AppField>
+        )}
+        {options.skills.length > 0 && (
+          <form.AppField name="skillIds">
+            {(field) => <field.CheckboxGroup label={t("skills")} items={choices(options.skills)} />}
+          </form.AppField>
+        )}
+        {options.mcpServers.length > 0 && (
+          <form.AppField name="mcpServerIds">
+            {(field) => (
+              <field.CheckboxGroup label={t("mcp")} items={choices(options.mcpServers)} />
+            )}
+          </form.AppField>
+        )}
+      </form.Sheet>
+    </form.AppForm>
+  );
+}

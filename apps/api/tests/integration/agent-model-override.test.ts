@@ -352,6 +352,37 @@ it("supports policy-gated session model and reasoning effort overrides with stri
   });
   expect(plainRun?.details).not.toHaveProperty("modelOverridden");
 
+  const modelConfig = { modelId: reasoningModel.id, api: "responses", reasoningEffort: "high" };
+  const definition = {
+    slug: "expert",
+    name: "Expert",
+    description: "",
+    systemPrompt: "",
+    status: "active",
+    modelConfig,
+    tools: [],
+    skillIds: [],
+    mcpServerIds: [],
+    departmentAuditSkill: false,
+    allowedRoleIds: [],
+  };
+  expect((await admin.json("/api/agents/definitions", "POST", definition)).status).toBe(201);
+  expect(await (await admin.request("/api/agents/expert/capabilities")).json()).toMatchObject({
+    defaultChat: modelConfig,
+    allowSessionModelOverride: false,
+  });
+  const expert = await admin.json(
+    "/api/agents/expert/chat",
+    "POST",
+    agentTurn("expert-thread", "expert-run"),
+  );
+  expect(await expert.text()).toContain("Reply from gpt-oss:20b");
+  expect(requests.at(-1)).toMatchObject({ url: "/v1/responses", effort: "high" });
+  expect(
+    (await admin.request(`/api/agents/models/${reasoningModel.id}`, { method: "DELETE" })).status,
+  ).toBe(409);
+  expect(await caps()).toMatchObject({ defaultChat: { modelId: defaultModel.id } });
+
   // 5. Impersonation session is blocked from chat overrides.
   const imp = await admin.json(`/api/users/${user.id}/impersonate`, "POST");
   expect(imp.status).toBe(200);

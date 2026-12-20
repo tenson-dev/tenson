@@ -38,12 +38,17 @@ export type AgentAdapters = {
   memoryModels?: MemoryModels;
   resolvedModel?: ResolvedAgentModel;
 };
+type ChatConfig = AgentModelScenes["chat"] | null;
 export interface AgentModelSource {
-  loadAttachmentInputs: (override?: AgentModelOverride) => Promise<AttachmentInputs>;
+  loadAttachmentInputs: (
+    override?: AgentModelOverride,
+    config?: ChatConfig,
+  ) => Promise<AttachmentInputs>;
   loadRunModels(
     agentId: string,
     meter?: AgentMeter,
     modelOverride?: AgentModelOverride,
+    config?: ChatConfig,
   ): Promise<AgentAdapters>;
   loadEvaluationModel(): Promise<AnyTextAdapter>;
 }
@@ -148,7 +153,7 @@ export function createAgentModelSource(
   storagePublicEndpoint?: string,
 ): AgentModelSource {
   const { remote, hostsFor } = modelAccess(fieldCryptoKeyRing, allowedHosts, ollamaBaseUrl);
-  async function load(slots: Slot[], override?: AgentModelOverride) {
+  async function load(slots: Slot[], override?: AgentModelOverride, config?: ChatConfig) {
     // Resolve a complete run from one database snapshot. A switch or key rotation
     // affects the next run without changing the destination mid-conversation.
     const rows = await db
@@ -170,6 +175,7 @@ export function createAgentModelSource(
           eq(models.enabled, true),
           or(
             inArray(assignments.slot, slots),
+            config ? eq(models.id, config.modelId) : undefined,
             override?.modelId ? eq(models.id, override.modelId) : undefined,
           ),
         ),
@@ -179,6 +185,21 @@ export function createAgentModelSource(
         assignment ? [[assignment.slot, { ...row, assignment }] as const] : [],
       ),
     );
+    // A definition selects the chat assignment before the optional User override.
+    // Both attachment preflight and inference must use the same protocol and effort.
+    if (config) {
+      const target = rows.find((row) => row.modelId === config.modelId);
+      if (
+        !target ||
+        target.type !== "llm" ||
+        !supportsScene(target.connection.provider, target.type, target.name)
+      )
+        throw new ChatRejected(400, { reasonCode: "MODEL_OVERRIDE_INVALID" });
+      bySlot.set("chat", {
+        ...target,
+        assignment: { ...config, slot: "chat", samplePercent: null },
+      });
+    }
     if (override) {
       const base = bySlot.get("chat")?.assignment;
       const target = rows.find((row) => row.modelId === (override.modelId ?? base?.modelId));
@@ -275,10 +296,10 @@ export function createAgentModelSource(
     };
   }
   return {
-    async loadAttachmentInputs(override) {
-      return (await load(["chat", "attachmentTranscription"], override)).attachmentInputs;
+    async loadAttachmentInputs(override, config) {
+      return (await load(["chat", "attachmentTranscription"], override, config)).attachmentInputs;
     },
-    async loadRunModels(agentId, meter, modelOverride) {
+    async loadRunModels(agentId, meter, modelOverride, config) {
       const {
         selected,
         hasSlot,
@@ -289,6 +310,7 @@ export function createAgentModelSource(
       } = await load(
         ["evaluation", "chat", "memory", "memoryEmbedding", "attachmentTranscription"],
         modelOverride,
+        config,
       );
       if (!chatRow) throw new Error("Agent models have not been configured");
       const chat = selected("chat");

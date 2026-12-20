@@ -94,6 +94,46 @@ export const agentModelAssignments = pgTable(
   ],
 );
 
+export const agentDefinitions = pgTable(
+  "agent_definitions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    systemPrompt: text("system_prompt").notNull().default(""),
+    status: text("status", { enum: ["active", "disabled"] })
+      .notNull()
+      .default("disabled"),
+    isBuiltin: boolean("is_builtin").notNull().default(false),
+    modelId: text("model_id").references(() => agentModels.id),
+    api: text("api", { enum: agentModelApis }),
+    reasoningEffort: text("reasoning_effort", { enum: agentReasoningEfforts }),
+    tools: text("tools").array().notNull(),
+    departmentAuditSkill: boolean("department_audit_skill").notNull().default(false),
+    allowedRoleIds: bigint("allowed_role_ids", { mode: "number" })
+      .array()
+      .notNull()
+      .default(sql`'{}'::bigint[]`),
+    createdBy: text("created_by").references(() => sysUsers.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    // Threads retain their slug. Retire it permanently so a new definition cannot inherit history.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "agent_definitions_builtin",
+      sql`${t.isBuiltin} = (${t.slug} = 'copilot') AND (NOT ${t.isBuiltin} OR (${t.deletedAt} IS NULL AND ${t.status} = 'active' AND cardinality(${t.allowedRoleIds}) = 0))`,
+    ),
+    check(
+      "agent_definitions_model",
+      sql`(${t.modelId} IS NULL AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL) OR (${t.modelId} IS NOT NULL AND ${t.api} IS NOT NULL AND ${t.api} IN ('responses','chat-completions'))`,
+    ),
+    index("agent_definitions_model_idx").on(t.modelId),
+  ],
+);
+
 export const agentSkills = pgTable("agent_skills", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   slug: text("slug").notNull().unique(),

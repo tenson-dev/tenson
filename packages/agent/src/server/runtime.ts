@@ -88,6 +88,8 @@ export interface DynamicToolsResult {
 
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
   agentId: string;
+  departmentAuditSkill?: boolean;
+  allowedAttachmentTools?: readonly string[];
   attachments?: AttachmentOperations;
   loadRun(modelOverride?: AgentModelOverride): Promise<{
     profile: Omit<AgentProfile, "id">;
@@ -104,9 +106,11 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
   onStoreError?: StoreOptions["onError"];
 }
 
-export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
+export function createAgentRuntime(
+  options: RuntimeOptions,
+  delivery = createStreamDelivery(options.redis, options.prefix),
+): AgentRuntime {
   const { db, redis, prefix, agentId, onStoreError = options.onError } = options;
-  const delivery = createStreamDelivery(redis, prefix);
 
   async function handle(request: Request, auth: AgentAuthContext, traceId?: string) {
     if (delivery.closed) return error(503);
@@ -249,7 +253,12 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             }
             // Re-verify explicit skill references against live status and Authorization Snapshot
             // before loading models, reserving a run, or consuming metering quota.
-            const source = createSkillSource(db, agentId, auth.permissions);
+            const source = createSkillSource(
+              db,
+              agentId,
+              auth.permissions,
+              options.departmentAuditSkill,
+            );
             let explicitSkillBody: string | undefined;
             if (skillName) {
               try {
@@ -299,7 +308,12 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               const profile = {
                 ...definition,
                 id: agentId,
-                tools: [...definition.tools, ...(materials?.tools ?? [])],
+                tools: [
+                  ...definition.tools,
+                  ...(materials?.tools.filter((entry) =>
+                    options.allowedAttachmentTools?.includes(entry.tool.name),
+                  ) ?? []),
+                ],
               };
               const runRegistry = new ToolRegistry(
                 defineAgentProfile({
