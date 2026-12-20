@@ -83,6 +83,7 @@ const builtin: Definition = {
   delegateAgentSlugs: [],
   maxDelegationDepth: 2,
   maxDelegationsPerRun: 5,
+  codeModeEnabled: false,
   departmentAuditSkill: false,
   modelConfig: null,
 };
@@ -99,6 +100,8 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
           { slug: "ops", name: "Operations", status: "active" },
         ],
         tools: ["listRoles"],
+        codeModeEnabled: true,
+        sandboxEnabled: false,
         departmentAuditSkill: false,
         models: [{ id: "model-a", name: "my-model", displayName: "Assistant", provider: "openai" }],
         reasoningEfforts: {
@@ -114,12 +117,17 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
       }),
     ),
     api.post("/api/agents/definitions", async ({ request, response }) => {
-      const created = { ...(await request.json()), isBuiltin: false };
+      const created = { codeModeEnabled: false, ...(await request.json()), isBuiltin: false };
       rows = [...rows, created];
       return response(201).json(created);
     }),
     api.put("/api/agents/definitions/{slug}", async ({ params, request, response }) => {
-      const updated = { ...(await request.json()), slug: params.slug, isBuiltin: false };
+      const updated = {
+        codeModeEnabled: false,
+        ...(await request.json()),
+        slug: params.slug,
+        isBuiltin: false,
+      };
       rows = [builtin, updated];
       return response(200).json(updated);
     }),
@@ -213,6 +221,8 @@ it("preserves the ordered fallback models and timeout when promoting a backup to
         skills: [],
         knowledgeBases: [],
         mcpServers: [],
+        codeModeEnabled: true,
+        sandboxEnabled: false,
         departmentAuditSkill: true,
         models: ["Main", "Alpha", "Beta", "Gamma"].map((name) => ({
           id: name,
@@ -224,7 +234,12 @@ it("preserves the ordered fallback models and timeout when promoting a backup to
       }),
     ),
     api.put("/api/agents/definitions/{slug}", async ({ request, response, params }) => {
-      saved = { ...(await request.json()), slug: params.slug, isBuiltin: true };
+      saved = {
+        codeModeEnabled: false,
+        ...(await request.json()),
+        slug: params.slug,
+        isBuiltin: true,
+      };
       return response(200).json(saved);
     }),
   );
@@ -254,6 +269,8 @@ it("preserves the ordered fallback models and timeout when promoting a backup to
   expect(sheet.queryByRole("button", { name: "Remove Gamma" })).toBeNull();
   await select(labels.fallbacks, "Main");
   await user.click(sheet.getByRole("button", { name: "Remove Main" }));
+  expect(sheet.getByText(en.agent.sandbox.off)).toBeTruthy();
+  await user.click(sheet.getByRole("switch", { name: en.agent.sandbox.codeMode }));
   await user.click(sheet.getByRole("switch", { name: en.agent.definitions.departmentAuditSkill }));
   await user.click(sheet.getByRole("button", { name: common.save }));
   await waitFor(() =>
@@ -263,6 +280,7 @@ it("preserves the ordered fallback models and timeout when promoting a backup to
         fallbackModelIds: ["Beta", "Alpha"],
         attemptTimeoutMs: 1500,
       },
+      codeModeEnabled: true,
       departmentAuditSkill: true,
     }),
   );
@@ -283,6 +301,8 @@ it("keeps a list-only operator in read-only mode", async () => {
         mcpServers: [],
         models: [],
         reasoningEfforts: {},
+        codeModeEnabled: true,
+        sandboxEnabled: false,
         departmentAuditSkill: false,
       }),
     ),
@@ -326,13 +346,15 @@ it("toggles a custom agent status from the card and filters by status tab and se
         mcpServers: [],
         models: [],
         reasoningEfforts: {},
+        codeModeEnabled: true,
+        sandboxEnabled: false,
         departmentAuditSkill: false,
       }),
     ),
     api.put("/api/agents/definitions/{slug}", async ({ params, request, response }) => {
       const body = await request.json();
       updates.push({ slug: params.slug, status: body.status });
-      const updated = { ...body, slug: params.slug, isBuiltin: false };
+      const updated = { codeModeEnabled: false, ...body, slug: params.slug, isBuiltin: false };
       rows = [builtin, updated];
       return response(200).json(updated);
     }),
@@ -376,11 +398,18 @@ it("edits Copilot delegation without selecting itself or silently discarding an 
         mcpServers: [],
         models: [],
         reasoningEfforts: {},
+        codeModeEnabled: true,
+        sandboxEnabled: false,
         departmentAuditSkill: false,
       }),
     ),
     api.put("/api/agents/definitions/{slug}", async ({ request, response, params }) => {
-      saved = { ...(await request.json()), slug: params.slug, isBuiltin: true };
+      saved = {
+        codeModeEnabled: false,
+        ...(await request.json()),
+        slug: params.slug,
+        isBuiltin: true,
+      };
       return response(200).json(saved);
     }),
   );

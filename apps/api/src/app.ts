@@ -269,6 +269,8 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
       allowedHosts: deps.agent?.skillAllowedHosts,
       sourceFetch: deps.agent?.skillSourceFetch,
     },
+    sandboxRunner: deps.agent?.sandboxRunner,
+    sandboxAllowedHosts: deps.agent?.sandboxAllowedHosts,
     mcpAllowedHosts: deps.agent?.mcpAllowedHosts,
     captcha: deps.captcha,
     sseHeartbeatMs: deps.sseHeartbeatMs,

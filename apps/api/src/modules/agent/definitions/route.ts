@@ -33,6 +33,7 @@ const fields = summary
     skillIds: z.array(z.int().positive()),
     knowledgeBaseIds: z.array(z.int().positive()).refine((ids) => new Set(ids).size === ids.length),
     mcpServerIds: z.array(z.int().positive()),
+    codeModeEnabled: z.boolean().default(false),
     departmentAuditSkill: z.boolean(),
     delegateAgentSlugs: agentIds,
     maxDelegationDepth: delegationDepth,
@@ -86,6 +87,8 @@ const options = createRoute({
           knowledgeBases: z.array(choice),
           mcpServers: z.array(choice),
           tools: z.array(z.string()),
+          sandboxEnabled: z.boolean(),
+          codeModeEnabled: z.boolean(),
           departmentAuditSkill: z.boolean(),
           models: z.array(
             z.object({

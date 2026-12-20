@@ -416,7 +416,79 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
     };
   }
 
+  async function reserveUpload(input: CreatePresignedUploadInput, actor: AuthzSnapshot) {
+    requireUploadAccess(input.bizType, actor);
+    const validation = validateUploadFileMeta({
+      fileName: input.fileName,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      ...uploadLimits(input.bizType, maxUploadSizeBytes),
+    });
+
+    if (!validation.ok) {
+      throw DomainError.badRequest(validation.messageKey, validation.messageParams);
+    }
+
+    if (actor.deptId === null) {
+      throw DomainError.forbidden("errors.uploadDepartmentRequired");
+    }
+
+    await assertStorageHasCapacity(db, settings, input.sizeBytes);
+
+    const objectKey = generateObjectKey({
+      bizType: input.bizType,
+      extension: validation.extension,
+    });
+    const pendingExpiresAt = new Date(Date.now() + UPLOAD_TTL_MS);
+
+    const reservation = {
+      objectKey,
+      originalName: validation.normalizedFileName,
+      mimeType: validation.normalizedMimeType,
+      sizeBytes: input.sizeBytes,
+      bizType: input.bizType,
+      status: FILE_STATUSES.PENDING,
+      deptId: actor.deptId,
+      createdBy: actor.userId,
+      expiresAt: pendingExpiresAt,
+    };
+    async function reserve(client: Database | DatabaseTransaction) {
+      const [file] = await client.insert(schema.sysFiles).values(reservation).returning();
+      if (!file) throw new Error("Failed to insert sys_files record");
+      return file;
+    }
+    // Commit the reservation and credential boundary together before issuing a PUT URL.
+    const created =
+      input.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT
+        ? await db.transaction(async (tx) => {
+            const file = await reserve(tx);
+            await tx
+              .insert(schema.agentAttachmentDrafts)
+              .values({ ...input.draft, fileId: file.id });
+            return file;
+          })
+        : await reserve(db);
+
+    return created;
+  }
   return {
+    // Server-produced attachments have no public PUT URL. The reservation keeps
+    // the same cleanup deadline, quota accounting and scan policy as a chat upload.
+    async storeAgentDraft(
+      input: Extract<CreatePresignedUploadInput, { draft: AgentDraftScope }>,
+      actor: AuthzSnapshot,
+      body: Uint8Array,
+      signal: AbortSignal,
+    ) {
+      const created = await reserveUpload(input, actor);
+      await storage.putObject({
+        key: created.objectKey,
+        contentType: created.mimeType,
+        body,
+        signal,
+      });
+      return this.confirmUpload(created.id, actor, input.draft);
+    },
     get isConfigured(): boolean {
       return storage.isConfigured;
     },
@@ -427,58 +499,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       input: CreatePresignedUploadInput,
       actor: AuthzSnapshot,
     ): Promise<PresignUploadResponseDto> {
-      requireUploadAccess(input.bizType, actor);
-      const validation = validateUploadFileMeta({
-        fileName: input.fileName,
-        mimeType: input.mimeType,
-        sizeBytes: input.sizeBytes,
-        ...uploadLimits(input.bizType, maxUploadSizeBytes),
-      });
-
-      if (!validation.ok) {
-        throw DomainError.badRequest(validation.messageKey, validation.messageParams);
-      }
-
-      if (actor.deptId === null) {
-        throw DomainError.forbidden("errors.uploadDepartmentRequired");
-      }
-
-      await assertStorageHasCapacity(db, settings, input.sizeBytes);
-
-      const objectKey = generateObjectKey({
-        bizType: input.bizType,
-        extension: validation.extension,
-      });
-      const pendingExpiresAt = new Date(Date.now() + UPLOAD_TTL_MS);
-
-      const reservation = {
-        objectKey,
-        originalName: validation.normalizedFileName,
-        mimeType: validation.normalizedMimeType,
-        sizeBytes: input.sizeBytes,
-        bizType: input.bizType,
-        status: FILE_STATUSES.PENDING,
-        deptId: actor.deptId,
-        createdBy: actor.userId,
-        expiresAt: pendingExpiresAt,
-      };
-      async function reserve(client: Database | DatabaseTransaction) {
-        const [file] = await client.insert(schema.sysFiles).values(reservation).returning();
-        if (!file) throw new Error("Failed to insert sys_files record");
-        return file;
-      }
-      // Commit the reservation and credential boundary together before issuing a PUT URL.
-      const created =
-        input.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT
-          ? await db.transaction(async (tx) => {
-              const file = await reserve(tx);
-              await tx
-                .insert(schema.agentAttachmentDrafts)
-                .values({ ...input.draft, fileId: file.id });
-              return file;
-            })
-          : await reserve(db);
-
+      const created = await reserveUpload(input, actor);
       const uploadUrl = await storage.createPresignedUploadUrl({
         key: created.objectKey,
         contentType: created.mimeType,

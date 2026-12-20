@@ -732,3 +732,43 @@ describe("Agent Settings (/agent/settings)", () => {
     );
   });
 });
+it("replaces and clears the saved sandbox credential and tests the saved gateway", async () => {
+  const path = "/api/agents/settings/sandbox";
+  const settings: ApiComponents["schemas"]["SandboxSettings"] = {
+    mode: "remote",
+    endpoint: "https://sandbox.example",
+    hasCredential: true,
+    cpuLimit: 1,
+    memoryMb: 256,
+    diskMb: 128,
+    timeoutMs: 10000,
+    maxOutputBytes: 16384,
+  };
+  const updates: unknown[] = [];
+  server.use(
+    api.get(path, ({ response }) => response(200).json(settings)),
+    api.put(path, async ({ request, response }) => {
+      const update = await request.json();
+      updates.push(update);
+      settings.hasCredential = update.credential !== null;
+      return response(200).json(settings);
+    }),
+    api.post("/api/agents/settings/sandbox/test", ({ response }) =>
+      response(200).json({ ok: true, latencyMs: 27 }),
+    ),
+  );
+  renderSettings(writer, "?group=sandbox");
+  const password = (await screen.findByLabelText("Access token")) as HTMLInputElement;
+  expect(password.value).toBe("");
+  await userEvent.setup().type(password, "replacement");
+  fireEvent.click(screen.getByRole("button", { name: common.save }));
+  await waitFor(() =>
+    expect(updates).toMatchObject([{ credential: "replacement", mode: "remote" }]),
+  );
+  await waitFor(() => expect(password.value).toBe(""));
+  fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+  expect(await screen.findByText(/Connected in 27 ms/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("switch", { name: "Clear saved token" }));
+  fireEvent.click(screen.getByRole("button", { name: common.save }));
+  await waitFor(() => expect(updates.at(-1)).toMatchObject({ credential: null }));
+});

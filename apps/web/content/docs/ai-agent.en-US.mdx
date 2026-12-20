@@ -80,6 +80,28 @@ Changing the embedding model preserves the original text. The next time a user a
 
 Administrators with `agent:setting:update` can change `agent.allowSessionModelOverride` in **Agent Settings → Chat policy** (`/agent/settings?group=agent`). Enabled by default, it lets Users switch between enabled chat models and supported reasoning effort levels for each turn in Agent Workspace or Copilot.
 
+### Code sandbox
+
+The sandbox is off by default. In **Agent Settings → Code sandbox**, choose a remote sandbox or container gateway, set the service URL, token and resource limits, save, then test the connection. Replace or clear the token when changing the URL. Enable execution on the target agent and grant `agent:code:execute` to the User. Impersonation blocks execution. If the gateway is unavailable, regular chat remains available.
+
+Use the HTTP contract below over HTTPS. List trusted private hosts or host and port pairs in `AI_SANDBOX_ALLOWED_HOSTS`. Each job requires a fresh network-isolated environment with enforced resource limits. Keep the gateway token outside the job. Accept only regular files with canonical relative paths and reject symlinks.
+
+Only downloadable attachments in the current thread are mounted read-only, up to 32 MiB within the disk limit. Results are limited to five files, 5 MiB per file and 10 MiB total. Downloads require content validation and any configured scan. Runs and audits store summaries and file IDs only.
+
+Encode file contents as Base64. Collect files from `outputs/` and return paths relative to that directory. Container gateway requests also include `"network":"none"` at the top level.
+
+```http
+POST /probe
+→ {"ok":true,"runtimeVersion":"1.0"}
+
+POST /run
+Content-Type: application/json
+Authorization: Bearer <token>
+
+{"language":"python","code":"with open('outputs/result.txt', 'w') as f:\n    f.write('42')\nprint(42, end='')","inputFiles":[{"path":"inputs/1/a.txt","readOnly":true,"content":"YQ=="}],"limits":{"cpuLimit":1,"memoryMb":256,"diskMb":128,"timeoutMs":10000,"maxOutputBytes":16384,"networkEnabled":false}}
+→ {"ok":true,"exitCode":0,"timedOut":false,"stdout":"42","stderr":"","metrics":{"durationMs":50},"outputFiles":[{"path":"result.txt","mimeType":"text/plain","sizeBytes":2,"content":"NDI="}]}
+```
+
 ## Assign access by responsibility
 
 | Page                                                 | Admin path           | Permission              |

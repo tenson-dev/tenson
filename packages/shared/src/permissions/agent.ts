@@ -2,6 +2,7 @@ import { definePermissionModule, PERMISSION_TYPES } from "./registry";
 
 const AGENT_PERMISSIONS = {
   AGENT: "agent",
+  AGENT_CODE_EXECUTE: "agent:code:execute",
   AGENT_CHAT: "agent:chat",
   AGENT_MODEL_LIST: "agent:model:list",
   AGENT_MODEL_CREATE: "agent:model:create",
@@ -60,6 +61,14 @@ export const agentPermissionModule = definePermissionModule({
       icon: "sparkles",
       sortOrder: 10,
       menuKeywordKey: "kwAgentChat",
+    },
+    {
+      code: AGENT_PERMISSIONS.AGENT_CODE_EXECUTE,
+      parentCode: AGENT_PERMISSIONS.AGENT_CHAT,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 10,
     },
     {
       code: AGENT_PERMISSIONS.AGENT_MODEL_LIST,

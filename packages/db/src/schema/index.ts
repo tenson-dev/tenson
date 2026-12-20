@@ -17,6 +17,8 @@ export {
   agentModelTypes,
   agentReasoningEfforts,
   agentRuns,
+  agentSandboxConfig,
+  sandboxModes,
   agentSkillFiles,
   agentSkills,
   skillSourceKinds,

@@ -55,6 +55,7 @@ export default {
     [PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE]: "添付ファイルのサンプルレコードを編集",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE]: "添付ファイルのサンプルレコードを削除",
     [PERMISSIONS.AGENT]: "AI エージェント",
+    [PERMISSIONS.AGENT_CODE_EXECUTE]: "サンドボックスでコードを実行",
     [PERMISSIONS.AGENT_CHAT]: "エージェントワークスペース",
     [PERMISSIONS.AGENT_MODEL_LIST]: "モデル管理",
     [PERMISSIONS.AGENT_MODEL_CREATE]: "モデルを追加",

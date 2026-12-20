@@ -7,7 +7,7 @@ import {
   FILE_STATUSES,
   hasPermissions,
 } from "@tenson/shared";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { inChat, referenceThread, visibleAttachmentReferences } from "./references";
 
@@ -53,7 +53,12 @@ export function readableChatFiles(
       runs,
       and(
         eq(runs.threadId, threads.id),
-        eq(runs.submittedMessageId, sql`split_part(${links.entityId}, ':', 2)`),
+        // Output references belong to the tool result, including on turns
+        // with no uploaded files (and thus no submission receipt).
+        or(
+          eq(runs.submittedMessageId, sql`split_part(${links.entityId}, ':', 2)`),
+          sql`${runs.sandboxExecutions} @> jsonb_build_array(jsonb_build_object('outputFileIds',jsonb_build_array(${files.id})))`,
+        ),
       ),
     )
     .where(

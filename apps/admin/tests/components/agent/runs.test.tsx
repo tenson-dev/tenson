@@ -129,6 +129,22 @@ const SAMPLE_RUN_DETAIL: AgentRunDetail = {
     fallbacks: [{ modelId: "primary-id", reason: "rateLimit" }],
   },
   traceUrl: "https://phoenix.example.test/traces/trace-abc-123",
+  sandboxExecutions: [
+    {
+      language: "python",
+      toolCallId: "call",
+      ok: true,
+      exitCode: 0,
+      timedOut: false,
+      durationMs: 109,
+      outputBytes: 248,
+      peakMemoryMb: 32,
+      cpuTimeMs: 6,
+      truncated: true,
+      outputFileCount: 1,
+      outputFileIds: [27],
+    },
+  ],
   delegations: [
     {
       slug: "review",
@@ -198,6 +214,8 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
+    expect(within(dialog).getByText("Python")).toBeTruthy();
+    expect(within(dialog).getByText(/Exit code 0/)).toBeTruthy();
 
     for (const text of [
       "Specialist",

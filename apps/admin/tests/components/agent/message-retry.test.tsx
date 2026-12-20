@@ -577,3 +577,71 @@ it.each([
     expect(regenerate.closest('[data-slot="message-content"]')?.contains(answer)).toBe(true);
   },
 );
+
+it("shows bounded sandbox output and offers only released files in chat history", async () => {
+  const resultMetadata = {
+    language: "python",
+    ok: true,
+    timedOut: false,
+    exitCode: 0,
+    stdout: "answer 42",
+    stderr: "",
+    truncated: true,
+    threadId: "t-retry",
+    messageId: crypto.randomUUID(),
+    files: [
+      {
+        fileId: 2,
+        filename: "report.txt",
+        mimeType: "text/plain",
+        kind: "text",
+        sizeBytes: 4,
+        status: "ready",
+      },
+    ],
+  };
+  const messages = [
+    { id: "u", role: "user", parts: [{ type: "text", content: "Analyze" }] },
+    {
+      id: "a",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-call",
+          name: "runCode",
+          id: "t1",
+          state: "complete",
+          arguments: "{}",
+          resultMetadata,
+        },
+        { type: "tool-result", toolCallId: "t1", state: "complete", content: "{}" },
+        {
+          type: "tool-call",
+          name: "runCode",
+          id: "t2",
+          state: "complete",
+          arguments: "{}",
+          resultMetadata: {
+            ...resultMetadata,
+            ok: false,
+            timedOut: true,
+            stdout: "",
+            truncated: false,
+            files: [],
+          },
+        },
+        { type: "tool-result", toolCallId: "t2", state: "complete", content: "{}" },
+      ],
+    },
+  ];
+  server.use(
+    api.untyped.get(chatPath, () => Response.json({ messages, activeRun: null, interrupts: null })),
+  );
+  renderConversation();
+  expect(await screen.findByText("Execution completed")).toBeTruthy();
+  expect(screen.getByText("Execution timed out")).toBeTruthy();
+  expect(screen.getByText("Output truncated")).toBeTruthy();
+  fireEvent.click(screen.getByText("Standard output"));
+  expect(screen.getByText("answer 42")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Download.*report.txt/ })).toBeTruthy();
+});

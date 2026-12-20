@@ -62,6 +62,7 @@ const fields = {
   skillIds: [],
   mcpServerIds: [],
   knowledgeBaseIds: [],
+  codeModeEnabled: false,
   departmentAuditSkill: false,
   delegateAgentSlugs: [],
   maxDelegationDepth: 2,
@@ -193,6 +194,7 @@ it("intersects Role visibility, tool and skill permissions on every turn and iso
     { tools: ["listRoles"] },
     { skillIds },
     { mcpServerIds },
+    { codeModeEnabled: true },
     { departmentAuditSkill: true },
   ]) {
     expect(

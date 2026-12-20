@@ -16,6 +16,7 @@ import { builtinPolicies } from "../builtins";
 import { reviewPolicy } from "../department-audit";
 import { knowledgeScope } from "../knowledge/access";
 import { loadSceneSettings, validateAssignments } from "../models/scenes";
+import { readConfig } from "../sandbox/config";
 import { visibleTo } from "./access";
 import type { DefinitionFields } from "./route";
 
@@ -51,6 +52,7 @@ function dto(row: Row, skillIds: number[], mcpServerIds: number[], knowledgeBase
     systemPrompt,
     tools,
     allowedRoleIds,
+    codeModeEnabled,
     departmentAuditSkill,
     delegateAgentSlugs,
     maxDelegationDepth,
@@ -65,6 +67,7 @@ function dto(row: Row, skillIds: number[], mcpServerIds: number[], knowledgeBase
     systemPrompt,
     tools,
     allowedRoleIds,
+    codeModeEnabled,
     departmentAuditSkill,
     delegateAgentSlugs,
     maxDelegationDepth,
@@ -185,13 +188,17 @@ function assertAcyclic(rows: Row[], slug: string, targets: string[]) {
 export function createDefinitionService(runtime: ApiRuntime) {
   const { db } = runtime;
   const policies = builtinPolicies(runtime);
-  function toolPermissions(slug: string, input: Pick<Row, "tools" | "departmentAuditSkill">) {
+  function toolPermissions(
+    slug: string,
+    input: Pick<Row, "tools" | "departmentAuditSkill" | "codeModeEnabled">,
+  ) {
     const codes = input.tools.flatMap((name) => {
       const required = policies.get(name);
       if (!required || (name === reviewPolicy.name && slug !== "copilot"))
         throw DomainError.badRequest("errors.badRequest");
       return [...required];
     });
+    if (input.codeModeEnabled) codes.push(PERMISSIONS.AGENT_CODE_EXECUTE);
     if (input.departmentAuditSkill) codes.push(...departmentAuditPermissions);
     return codes;
   }
@@ -209,7 +216,7 @@ export function createDefinitionService(runtime: ApiRuntime) {
         bindings.set(slug, codes);
       }
     }
-    return (row: Pick<Row, "slug" | "tools" | "departmentAuditSkill">) => [
+    return (row: Pick<Row, "slug" | "tools" | "departmentAuditSkill" | "codeModeEnabled">) => [
       ...toolPermissions(row.slug, row),
       ...(bindings.get(row.slug) ?? []),
     ];
@@ -311,6 +318,7 @@ export function createDefinitionService(runtime: ApiRuntime) {
             slug: table.slug,
             name: table.name,
             tools: table.tools,
+            codeModeEnabled: table.codeModeEnabled,
             departmentAuditSkill: table.departmentAuditSkill,
           })
           .from(table)
@@ -331,6 +339,8 @@ export function createDefinitionService(runtime: ApiRuntime) {
       tools: Array.from(policies)
         .filter(([, codes]) => allowed(codes))
         .map(([name]) => name),
+      sandboxEnabled: (await readConfig(db)).mode !== "disabled",
+      codeModeEnabled: allowed([PERMISSIONS.AGENT_CODE_EXECUTE]),
       departmentAuditSkill: allowed(departmentAuditPermissions),
       models: catalog.models
         .filter((m) => m.type === "llm")
