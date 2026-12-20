@@ -298,6 +298,58 @@ describe("Agent Settings (/agent/settings)", () => {
     expect(calls.map(({ url }) => new URL(url).pathname)).toEqual([scenesPath]);
   });
 
+  it("limits protocols by provider and saves an ordered fallback list without the primary", async () => {
+    const saved: unknown[] = [];
+    server.use(
+      api.get(scenesPath, ({ response }) =>
+        response(200).json({
+          ...catalog,
+          models: [
+            ...catalog.models,
+            { ...catalog.models[0]!, id: "d", provider: "anthropic", displayName: "Claude" },
+            { ...catalog.models[0]!, id: "e", provider: "gemini", displayName: "Gemini" },
+          ],
+        }),
+      ),
+      api.put(scenesPath, async ({ request, response }) => {
+        const body = await request.json();
+        saved.push(body);
+        return response(200).json(body);
+      }),
+    );
+    const { user, panel } = await renderScenes();
+    const chat = within(panel.getByRole("region", { name: labels.chat }));
+    const select = async (name: string, option: RegExp) => {
+      await user.click(chat.getByRole("combobox", { name }));
+      await user.click(await screen.findByRole("option", { name: option }));
+    };
+    await select(labels.language, /Claude/);
+    expect(chat.getByText("Anthropic Messages")).toBeDefined();
+    await select(labels.language, /Gemini/);
+    await user.click(chat.getByRole("combobox", { name: labels.api }));
+    expect(screen.queryByRole("option", { name: "Responses" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "Gemini" }));
+    await select(labels.fallbacks, /Support/);
+    await select(labels.fallbacks, /Claude/);
+    await user.click(chat.getByRole("button", { name: /Move up.*Claude/ }));
+    const timeout = chat.getByRole("textbox", { name: labels.timeout });
+    await user.type(timeout, "1500");
+    await user.tab();
+    await user.click(panel.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(saved).toMatchObject([
+        {
+          chat: {
+            modelId: "e",
+            api: "gemini",
+            fallbackModelIds: ["d", "a"],
+            attemptTimeoutMs: 1500,
+          },
+        },
+      ]),
+    );
+  });
+
   it("blocks saving when no language model is eligible", async () => {
     server.use(
       api.get(scenesPath, ({ response }) =>

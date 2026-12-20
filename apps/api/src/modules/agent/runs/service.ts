@@ -6,6 +6,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { DomainError } from "../../../lib/errors";
 import {
   agentRunStatusSchema,
+  runModelSchema,
   type AgentInterruptItemDto,
   type AgentRunDetailDto,
   type AgentRunItemDto,
@@ -163,9 +164,17 @@ export function createAgentRunsService(
     cancelledInterruptCount: sql<number>`COALESCE(${interruptSummary.cancelledInterruptCount}, 0)::int`,
   };
 
-  function selectRuns() {
+  function selectRuns(detail = false) {
     return db
-      .select(runSelection)
+      .select({
+        ...runSelection,
+        ...(detail && {
+          model: sql<unknown>`jsonb_strip_nulls(jsonb_build_object(
+        'modelId',${runs.details}->'modelId', 'modelName',${runs.details}->'modelName',
+        'connectionId',${runs.details}->'connectionId','api',${runs.details}->'api',
+        'fallbacks',${runs.details}->'fallbacks'))`,
+        }),
+      })
       .from(runs)
       .innerJoin(threads, eq(runs.threadId, threads.id))
       .leftJoin(ownerUser, eq(threads.userId, ownerUser.id))
@@ -269,7 +278,7 @@ export function createAgentRunsService(
     },
 
     async getRunById(runId: string, actor: AuthzSnapshot): Promise<AgentRunDetailDto> {
-      const [row] = await selectRuns()
+      const [row] = await selectRuns(true)
         .where(
           withDataScope(
             { deptId: threads.deptId, createdBy: threads.userId },
@@ -328,8 +337,10 @@ export function createAgentRunsService(
         decidedAt: item.decidedAt !== null ? item.decidedAt.toISOString() : null,
       }));
 
+      const model = runModelSchema.safeParse(row.model);
       return {
         ...toRunItemDto(row),
+        ...(model.success && { model: model.data }),
         traceUrl: buildPhoenixTraceUrl(options.phoenixUrl, row.traceId),
         interrupts: formattedInterrupts,
       };

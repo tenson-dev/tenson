@@ -59,14 +59,16 @@ Set `OLLAMA_BASE_URL` to the service origin reachable from the API and Worker. I
 
 Open **Agent Settings** (`/agent/settings`) to view the **Model assignments** tab. Viewing assignments and eligible models requires `agent:setting:read`. Saving also requires `agent:setting:update`. Neither action requires `agent:model:list`.
 
-Only an enabled OpenAI-compatible language model assigned to **Chat** is required to start conversations; all other assignments are optional and default to **Off**. Multiple assignments can use the same model.
+Assign an enabled language model to **Chat** to start conversations. All other assignments are optional and default to **Off**. Multiple assignments can use the same model.
 
 - **Chat** (required) uses a language model that supports tool calls in both the workspace and Copilot. Select **None** if the protocol requires reasoning to be off for tool calls. If the model only supports tools through Responses, select that protocol before saving.
 - **Memory** (optional, off by default) pairs a language model with structured output to extract and reconcile facts with an embedding model for semantic recall via `/embeddings`. Both slots must be set together or cleared together, and they may use different service configurations. When off, the runtime skips extraction and recall while Account Center still lets Users view and delete previously saved memories.
 - **Evaluation** (optional, off by default) uses a language model with structured output. Set **Quality evaluation sampling rate** to a whole percentage from 0 to 100 (default 10%). At 0% or when no evaluation model is assigned, only rule checks and User feedback run and model judging is skipped. Model calls may incur charges.
 - **Attachment transcription** (optional, off by default) uses an enabled speech recognition model for both audio/video attachments and voice dictation in the composer. Transcription processes only the audio track and may incur charges. Leaving it off preserves text chat, memory and evaluation.
 
-Choose Responses or Chat Completions for each language model. **Reasoning effort** shows only the levels confirmed for the selected provider, model ID and protocol. The field is hidden when there are no known levels. Changing the model or protocol clears an unsupported selection. With **Default** or a hidden field, requests omit the effort parameter.
+For chat, memory and evaluation, add fallback models in priority order and optionally set a timeout in milliseconds per attempt. Each fallback uses its own supported protocol and default reasoning effort. Rate limits, server errors, network failures and timeouts can trigger a switch only before reply content or a tool call begins. Run details show the selected model and reasons for switching. Remove all primary and fallback references before disabling or deleting a model.
+
+Anthropic uses Messages. Gemini supports native streaming and Chat Completions. OpenAI-compatible services offer Responses and Chat Completions. **Reasoning effort** shows only the levels confirmed for the selected provider, model ID and protocol. The field is hidden when there are no known levels. Changing the model or protocol clears an unsupported selection. With **Default** or a hidden field, requests omit the effort parameter.
 
 Saved settings apply to the next chat turn or evaluation without a restart. Before disabling a model, deleting it or changing its type, reassign it or turn the affected optional assignment **Off**. If a new model ID or connection does not support the saved effort, update the affected model assignments first.
 

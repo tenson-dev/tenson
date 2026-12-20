@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { agentModelApis, modelFallbackReasons } from "@tenson/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../../lib/list-query";
 
@@ -78,9 +79,25 @@ export const agentInterruptItemSchema = z
   })
   .openapi("AgentInterruptItem");
 
+export const runModelSchema = z.object({
+  modelId: z.string(),
+  modelName: z.string().optional(),
+  connectionId: z.string().optional(),
+  api: z.enum(agentModelApis).optional(),
+  fallbacks: z
+    .array(
+      z.object({
+        modelId: z.string(),
+        reason: z.enum(modelFallbackReasons),
+      }),
+    )
+    .default([]),
+});
+
 export const agentRunDetailSchema = agentRunItemSchema
   .extend({
     traceUrl: z.string().nullable(),
+    model: runModelSchema.optional(),
     interrupts: z.array(agentInterruptItemSchema),
   })
   .openapi("AgentRunDetail");

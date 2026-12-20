@@ -269,7 +269,7 @@ it("supports policy-gated session model and reasoning effort overrides with stri
     { modelId: "00000000-0000-4000-8000-000000000000" },
     { modelId: disabledModel.id },
     { modelId: embedModel.id },
-    { modelId: anthropicModel.id },
+    { modelId: anthropicModel.id, reasoningEffort: "none" },
     { modelId: defaultModel.id, reasoningEffort: "high" },
     { modelId: reasoningModel.id, reasoningEffort: "minimal" },
     // qwen3.8:27b does NOT support "xhigh" on responses, only on chat-completions

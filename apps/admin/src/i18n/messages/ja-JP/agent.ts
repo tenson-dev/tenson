@@ -4,6 +4,13 @@ export default {
     description:
       "用途ごとにモデルを割り当て、ワークスペースと AI アシスタントに共通の会話ルールを設定します。",
     scenes: {
+      fallbacks: "代替モデル（試行順）",
+      addFallback: "代替モデルを追加",
+      moveUp: "{model} を上へ",
+      moveDown: "{model} を下へ",
+      removeFallback: "{model} を削除",
+      timeout: "試行ごとのタイムアウト（ミリ秒）",
+      noTimeout: "個別設定なし",
       loading: "用途別設定を読み込み中…",
       loadFailed: "用途別設定を読み込めませんでした。もう一度お試しください。",
       readOnly: "用途別設定を閲覧できますが、変更する権限はありません。",
@@ -30,7 +37,7 @@ export default {
       toolsEffort: "このプロトコルでツールを呼び出すには「なし」を選択してください。",
       toolsRequireResponses:
         "このモデルでツールを呼び出すには、API プロトコルを Responses に変更してください。",
-      missing: "先に OpenAI 互換の言語モデルを追加して有効にしてください。",
+      missing: "先に言語モデルを追加して有効にしてください。",
       enableMemory: "メモリを有効にする",
       memoryDisabledHint:
         "自動メモリはオフです。保存済みのメモリは個人設定で引き続き確認・削除できます。",
@@ -389,6 +396,15 @@ export default {
     detailTitle: "実行詳細",
     detailDescription:
       "この実行のメタ情報、承認履歴、引数の差分を表示します。会話本文は含まれません。",
+    fieldModel: "使用モデル",
+    fieldConnection: "プロトコルと接続 ID",
+    fieldFallbacks: "切り替え履歴",
+    reasons: {
+      rateLimit: "レート制限",
+      serverError: "上流サービスのエラー",
+      network: "ネットワーク障害",
+      timeout: "タイムアウト",
+    },
     fieldRunId: "実行 ID",
     fieldParentRunId: "親実行 ID",
     fieldThreadTitle: "会話タイトル",

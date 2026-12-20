@@ -99,6 +99,8 @@ export interface AgentModelOverride {
 }
 
 export interface ResolvedAgentModel {
+  connectionId?: string;
+  api?: (typeof schema.agentModelApis)[number];
   modelId: string;
   modelName?: string;
   reasoningEffort: (typeof schema.agentReasoningEfforts)[number] | null;

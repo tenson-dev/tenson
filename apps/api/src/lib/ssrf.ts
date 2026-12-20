@@ -188,18 +188,26 @@ export async function resolveSafeNetworkTarget(
   const allowPrivate =
     options?.allowPrivateTargets === true || isHostAllowlisted(parsed, options?.allowedHosts);
 
+  async function lookupAddresses() {
+    try {
+      return await (options?.lookup
+        ? options.lookup(bareHost)
+        : dnsLookup(bareHost, { all: true }));
+    } catch (cause) {
+      // Keep the same public rejection as an unsafe address. Model routing only
+      // needs the DNS code, never the original message containing the hostname.
+      const blocked = DomainError.badRequest(blockedKey);
+      if (cause instanceof Error && "code" in cause && typeof cause.code === "string") {
+        blocked.cause = { code: cause.code };
+      }
+      throw blocked;
+    }
+  }
   if (allowPrivate) {
     if (ipVersion === 4 || ipVersion === 6) {
       return { url: parsed, address: bareHost, family: ipVersion };
     }
-    let resolved: ReadonlyArray<{ address: string }>;
-    try {
-      resolved = options?.lookup
-        ? await options.lookup(bareHost)
-        : await dnsLookup(bareHost, { all: true });
-    } catch {
-      throw DomainError.badRequest(blockedKey);
-    }
+    const resolved = await lookupAddresses();
     const first = resolved[0]?.address;
     const firstFamily = first ? isIP(first) : 0;
     if (!first || (firstFamily !== 4 && firstFamily !== 6)) {
@@ -219,15 +227,7 @@ export async function resolveSafeNetworkTarget(
     return { url: parsed, address: bareHost, family: ipVersion };
   }
 
-  let resolved: ReadonlyArray<{ address: string }>;
-  try {
-    resolved = options?.lookup
-      ? await options.lookup(bareHost)
-      : await dnsLookup(bareHost, { all: true });
-  } catch {
-    throw DomainError.badRequest(blockedKey);
-  }
-
+  const resolved = await lookupAddresses();
   if (resolved.length === 0 || resolved.some(({ address }) => isBlockedIpAddress(address))) {
     throw DomainError.badRequest(blockedKey);
   }

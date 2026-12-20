@@ -122,6 +122,8 @@ export const attachmentModelQuery = z.object({
   reasoningEffort: reasoningEffort.optional(),
 });
 const modelEfforts = z.object({
+  anthropic: z.array(reasoningEffort).optional(),
+  gemini: z.array(reasoningEffort).optional(),
   responses: z.array(reasoningEffort).optional(),
   "chat-completions": z.array(reasoningEffort).optional(),
   chatCompletionsWithTools: z
@@ -137,6 +139,8 @@ export type ModelEfforts = z.output<typeof modelEfforts>;
 const sampleError = validationMessage("validation.agentEvaluationSamplePercent");
 const languageModel = z.strictObject({
   modelId: id,
+  fallbackModelIds: z.array(id).optional(),
+  attemptTimeoutMs: z.int().positive().max(2147483647).nullable().optional(),
   api: z.enum(schema.agentModelApis),
   reasoningEffort: reasoningEffort.nullable(),
 });
@@ -155,6 +159,8 @@ export const modelScenes = z
 export type AgentModelScenes = z.output<typeof modelScenes>;
 
 export const capabilityModelEfforts = z.object({
+  anthropic: z.array(reasoningEffort).optional(),
+  gemini: z.array(reasoningEffort).optional(),
   responses: z.array(reasoningEffort).optional(),
   "chat-completions": z.array(reasoningEffort).optional(),
   chatCompletionsWithTools: z.array(reasoningEffort).optional(),

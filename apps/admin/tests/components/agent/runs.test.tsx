@@ -120,6 +120,13 @@ const SAMPLE_RUN_ITEM: AgentRunItem = {
 
 const SAMPLE_RUN_DETAIL: AgentRunDetail = {
   ...SAMPLE_RUN_ITEM,
+  model: {
+    modelId: "hit-id",
+    modelName: "Claude",
+    connectionId: "conn-id",
+    api: "anthropic",
+    fallbacks: [{ modelId: "primary-id", reason: "rateLimit" }],
+  },
   traceUrl: "https://phoenix.example.test/traces/trace-abc-123",
   interrupts: [
     {
@@ -179,6 +186,17 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
+
+    for (const text of [
+      "hit-id",
+      "Claude",
+      "conn-id",
+      "Anthropic Messages",
+      "primary-id",
+      "Rate limited",
+    ]) {
+      expect(within(dialog).getByText(text)).toBeDefined();
+    }
 
     // Copy traceId button works.
     fireEvent.click(within(dialog).getByRole("button", { name: labels.copyTraceId }));

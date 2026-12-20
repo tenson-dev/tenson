@@ -4,6 +4,13 @@ export default {
     description:
       "Assign models and manage conversation rules shared by Agent Workspace and Copilot.",
     scenes: {
+      fallbacks: "Fallback models in order",
+      addFallback: "Add a fallback model",
+      moveUp: "Move up {model}",
+      moveDown: "Move down {model}",
+      removeFallback: "Remove {model}",
+      timeout: "Attempt timeout (ms)",
+      noTimeout: "Use run deadline",
       loading: "Loading model assignments…",
       loadFailed: "Unable to load model assignments. Try again.",
       readOnly: "You can view model assignments but do not have permission to change them.",
@@ -29,7 +36,7 @@ export default {
       selectEffort: "Select reasoning effort",
       toolsEffort: "Select None to use tools with this model and protocol.",
       toolsRequireResponses: "Switch to Responses to use tools with this model.",
-      missing: "Add and enable an OpenAI-compatible language model first.",
+      missing: "Add and enable a language model first.",
       enableMemory: "Enable memory",
       memoryDisabledHint:
         "Automatic memory is off. Existing memories remain viewable and deletable in Account Center.",
@@ -390,6 +397,15 @@ export default {
     detailTitle: "Agent Run details",
     detailDescription:
       "Operational metadata, human-in-the-loop approval records, and argument diffs without conversation text.",
+    fieldModel: "Model used",
+    fieldConnection: "Protocol and connection ID",
+    fieldFallbacks: "Failover history",
+    reasons: {
+      rateLimit: "Rate limited",
+      serverError: "Upstream server error",
+      network: "Network failure",
+      timeout: "Attempt timed out",
+    },
     fieldRunId: "Run ID",
     fieldParentRunId: "Parent run ID",
     fieldThreadTitle: "Conversation title",

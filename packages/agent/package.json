@@ -72,8 +72,10 @@
   "dependencies": {
     "@opentelemetry/api": "catalog:",
     "@tanstack/ai": "catalog:",
+    "@tanstack/ai-anthropic": "catalog:",
     "@tanstack/ai-client": "catalog:",
     "@tanstack/ai-compaction": "catalog:",
+    "@tanstack/ai-gemini": "catalog:",
     "@tanstack/ai-mcp": "catalog:",
     "@tanstack/ai-memory": "catalog:",
     "@tanstack/ai-openai": "catalog:",

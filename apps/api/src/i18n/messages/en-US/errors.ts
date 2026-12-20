@@ -206,7 +206,7 @@ export default {
   agentModelEffortInUse:
     "This model does not support the saved reasoning effort. Update the assignment in Agent Settings first.",
   agentModelInUse:
-    "This model is in use. Reassign it in Agent Settings first. For attachment transcription, you can also select Off.",
+    "This model is in use. Reassign it, remove it from the fallback list or turn off the relevant assignment in Agent Settings first.",
   agentModelTypeUnsupported: "This provider does not support the selected model type.",
   agentModelCredentialRequired: "This provider requires an API key.",
   agentModelCredentialReplace:

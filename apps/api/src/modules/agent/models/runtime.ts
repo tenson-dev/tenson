@@ -5,7 +5,11 @@ import {
   OPENAI_CHAT_MODELS,
   type AgentModelOverride,
   type AttachmentInputs,
-  openaiCompatibleText,
+  createLanguageAdapter,
+  createFallbackAdapter,
+  type ModelCandidate,
+  type OnModelFallback,
+  type LanguageOptions,
   type AgentMeter,
   type AnyTextAdapter,
   type MemoryModels,
@@ -13,7 +17,7 @@ import {
 } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
 import { allowSessionModelOverrideSetting } from "@tenson/shared/settings";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 
 import type { ApiRuntime } from "../../../lib/runtime";
 import { createSafeNetworkFetch } from "../../../lib/ssrf";
@@ -44,6 +48,7 @@ export interface AgentModelSource {
     agentId: string,
     meter?: AgentMeter,
     modelOverride?: AgentModelOverride,
+    onFallback?: OnModelFallback,
   ): Promise<AgentAdapters>;
   loadEvaluationModel(): Promise<AnyTextAdapter>;
 }
@@ -52,15 +57,23 @@ export function clientOptions(
   target: RemoteConnection,
   allowedHosts: readonly string[],
   verifyTarget: () => Promise<void>,
+  api?: LanguageOptions["api"] | null,
 ) {
-  const baseURL = connectionBase(target, allowedHosts);
+  const base = connectionBase(target, allowedHosts);
+  // The saved Gemini endpoint includes the OpenAI shim. Strip it only after
+  // validating the fixed provider endpoint and only for native calls.
+  const baseURL = api === "gemini" ? base.replace(/\/openai$/, "") : base;
   const send = createSafeNetworkFetch({ allowedHosts });
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     if (!request.url.startsWith(baseURL + "/")) throw new Error("Invalid model destination");
     await verifyTarget();
     request.headers.delete("authorization");
-    modelHeaders(target).forEach((value, key) => request.headers.set(key, value));
+    request.headers.delete("x-api-key");
+    request.headers.delete("x-goog-api-key");
+    if (api === "gemini") {
+      if (target.apiKey) request.headers.set("x-goog-api-key", target.apiKey);
+    } else modelHeaders(target).forEach((value, key) => request.headers.set(key, value));
     const response = await send(request);
     if (response.ok) return response;
     // Do not expose a gateway error body to the SDK's stream or logs. It can echo credentials.
@@ -72,20 +85,7 @@ export function clientOptions(
   return { baseURL, apiKey: "managed", fetch };
 }
 
-type LanguageOptions = Omit<AgentModelScenes["chat"], "modelId"> & {
-  model: string;
-  baseURL: string;
-  apiKey: string;
-  fetch?: typeof globalThis.fetch;
-};
-export function agentAdapter({ model, api, reasoningEffort, ...client }: LanguageOptions) {
-  const defaultModelOptions = reasoningEffort
-    ? api === "responses"
-      ? { reasoning: { effort: reasoningEffort } }
-      : { reasoning_effort: reasoningEffort }
-    : undefined;
-  return openaiCompatibleText(model, { ...client, api, defaultModelOptions });
-}
+export { createLanguageAdapter as agentAdapter };
 
 type OpenAiModel = (typeof OPENAI_CHAT_MODELS)[number];
 
@@ -164,7 +164,13 @@ export function createAgentModelSource(
       .innerJoin(connections, eq(models.connectionId, connections.id))
       // An override may have no assignment. Read it alongside the slots so both
       // preflight and execution derive their media plan from one selection.
-      .leftJoin(assignments, eq(assignments.modelId, models.id))
+      .leftJoin(
+        assignments,
+        or(
+          eq(assignments.modelId, models.id),
+          sql`${models.id} = ANY(${assignments.fallbackModelIds})`,
+        ),
+      )
       .where(
         and(
           eq(models.enabled, true),
@@ -176,7 +182,9 @@ export function createAgentModelSource(
       );
     const bySlot = new Map(
       rows.flatMap(({ assignment, ...row }) =>
-        assignment ? [[assignment.slot, { ...row, assignment }] as const] : [],
+        assignment?.modelId === row.modelId
+          ? [[assignment.slot, { ...row, assignment }] as const]
+          : [],
       ),
     );
     if (override) {
@@ -214,14 +222,13 @@ export function createAgentModelSource(
     if (override && !chatSupportsEffort) {
       throw new ChatRejected(400, { reasonCode: "REASONING_EFFORT_UNSUPPORTED" });
     }
-    function selected(slot: Exclude<Slot, "attachmentTranscription">) {
-      const row = bySlot.get(slot);
+    function selected(slot: Exclude<Slot, "attachmentTranscription">, row = bySlot.get(slot)) {
       if (!row) throw new Error("Agent models have not been configured");
       const { name, assignment, connection } = row;
       const { api, reasoningEffort } = assignment;
       // A catalog revision can invalidate an earlier assignment between deployments.
       const supported =
-        slot === "chat"
+        slot === "chat" && row === chat
           ? chatSupportsEffort
           : supportsAssignmentEffort(connection.provider, name, assignment);
       if (!supported) {
@@ -231,10 +238,15 @@ export function createAgentModelSource(
       const selectedTarget = modelTarget(row);
       return {
         model: name,
-        ...clientOptions(target, hostsFor(target), async () => {
-          const [active] = await activeModelTarget(db, selectedTarget, row.type);
-          if (!active) throw new Error("The assigned model is no longer available");
-        }),
+        ...clientOptions(
+          target,
+          hostsFor(target),
+          async () => {
+            const [active] = await activeModelTarget(db, selectedTarget, row.type);
+            if (!active) throw new Error("The assigned model is no longer available");
+          },
+          api,
+        ),
         api: api!,
         reasoningEffort,
       };
@@ -265,11 +277,50 @@ export function createAgentModelSource(
         }
       }
     }
+    function language(slot: "chat" | "memory" | "evaluation", onFallback?: OnModelFallback) {
+      const primary = bySlot.get(slot);
+      if (!primary) throw new Error("Agent models have not been configured");
+      function candidate(row: NonNullable<typeof chat>, nativeModel?: OpenAiModel): ModelCandidate {
+        const options = selected(slot, row);
+        return {
+          modelId: row.modelId,
+          modelName: row.name,
+          connectionId: row.connection.id,
+          api: options.api,
+          reasoningEffort: options.reasoningEffort,
+          supportsVision: row.supportsVision,
+          fetch: options.fetch,
+          create: (fetch) =>
+            nativeModel
+              ? nativeResponses(nativeModel, { ...options, fetch })
+              : createLanguageAdapter({ ...options, fetch }),
+        };
+      }
+      const first = candidate(primary, slot === "chat" ? native : undefined);
+      const backups: ModelCandidate[] = [];
+      for (const id of primary.assignment.fallbackModelIds) {
+        if (id === primary.modelId) continue;
+        const row = rows.find((item) => item.modelId === id);
+        if (!row || row.type !== "llm") continue;
+        const provider = row.connection.provider;
+        // A backup inherits the protocol only where supported, never the primary's effort.
+        let api = resolveOverrideChatApi(provider, row.name, first.api);
+        if (!supportsAssignmentEffort(provider, row.name, { slot, api, reasoningEffort: null }))
+          api = "responses";
+        backups.push(
+          candidate({
+            ...row,
+            assignment: { ...primary.assignment, modelId: id, api, reasoningEffort: null },
+          }),
+        );
+      }
+      return createFallbackAdapter(first, backups, primary.assignment.attemptTimeoutMs, onFallback);
+    }
     return {
+      language,
       selected,
       hasSlot: (slot: Slot) => bySlot.has(slot),
       attachmentInputs,
-      native,
       chat,
       evaluation: bySlot.get("evaluation"),
     };
@@ -278,12 +329,12 @@ export function createAgentModelSource(
     async loadAttachmentInputs(override) {
       return (await load(["chat", "attachmentTranscription"], override)).attachmentInputs;
     },
-    async loadRunModels(agentId, meter, modelOverride) {
+    async loadRunModels(agentId, meter, modelOverride, onFallback) {
       const {
         selected,
         hasSlot,
         attachmentInputs,
-        native,
+        language,
         chat: chatRow,
         evaluation,
       } = await load(
@@ -291,11 +342,13 @@ export function createAgentModelSource(
         modelOverride,
       );
       if (!chatRow) throw new Error("Agent models have not been configured");
-      const chat = selected("chat");
+
       const resolvedModel: ResolvedAgentModel = {
         modelId: chatRow.modelId,
         modelName: chatRow.name,
-        reasoningEffort: chat.reasoningEffort,
+        reasoningEffort: chatRow.assignment.reasoningEffort,
+        connectionId: chatRow.connection.id,
+        api: chatRow.assignment.api!,
         ...(modelOverride && { overridden: true }),
       };
 
@@ -303,14 +356,14 @@ export function createAgentModelSource(
       if (hasSlot("memory") && hasSlot("memoryEmbedding")) {
         const { model, baseURL, apiKey, fetch } = selected("memoryEmbedding");
         memoryModels = createMemoryModels(
-          agentAdapter(selected("memory")),
+          language("memory"),
           { model, baseURL, apiKey, fetch },
           agentId,
           meter,
         );
       }
       return {
-        adapter: native ? nativeResponses(native, chat) : agentAdapter(chat),
+        adapter: language("chat", onFallback),
         // Pin the sampling decision to this run without requiring a working judge for chat.
         evaluationSampleRate: (evaluation?.assignment.samplePercent ?? 0) / 100,
         attachmentInputs,
@@ -319,8 +372,8 @@ export function createAgentModelSource(
       };
     },
     async loadEvaluationModel() {
-      const { selected } = await load(["evaluation"]);
-      return agentAdapter(selected("evaluation"));
+      const { language } = await load(["evaluation"]);
+      return language("evaluation");
     },
   };
 }

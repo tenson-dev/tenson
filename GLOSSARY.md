@@ -214,7 +214,10 @@ A named provider or gateway endpoint with a write-only credential shared by one 
 A model ID on a **Model Connection** registered for one model type (`llm`, `embedding`, `rerank`, or `asr`). A language model (`llm`) can additionally enable vision input (`supportsVision`) for images and scanned PDFs. Its display name and enabled state belong to the catalog. Registration alone does not select a model for an **Agent Run**.
 
 **Model Assignment**:
-The selection of an enabled **Agent Model** for a specific purpose. Conversation (`chat`) is required. Memory extraction and reconciliation (`memory`) paired with memory embeddings (`memoryEmbedding`), evaluation (`evaluation`), and attachment transcription (`attachmentTranscription`) are optional and degrade cleanly when absent. Only language model assignments specify an API protocol and optional reasoning effort. When enabled, the evaluation assignment also sets the percentage of eligible replies sampled for model evaluation.
+The selection of an enabled **Agent Model** for a specific purpose. Conversation (`chat`) is required. Memory extraction and reconciliation (`memory`) paired with memory embeddings (`memoryEmbedding`), evaluation (`evaluation`), and attachment transcription (`attachmentTranscription`) are optional and degrade cleanly when absent. Only language model assignments specify an API protocol, optional reasoning effort, an optional **Model Fallback Chain** and an optional timeout per attempt. When enabled, the evaluation assignment also sets the percentage of eligible replies sampled for model evaluation.
+
+**Model Fallback Chain**:
+An ordered list of distinct, enabled language models excluding the primary **Agent Model**. A retryable upstream failure can advance the chain only before the first reply content or tool call. The **Agent Run** records the selected model and the reasons for switching.
 
 **Agent Skill**:
 A permission-scoped Markdown procedure (either packaged in code or managed in PostgreSQL via `/agent/skills`) loaded on demand by an agent to guide multi-step operational workflows without granting **Permissions** beyond the acting **User**'s **Authorization Snapshot**.

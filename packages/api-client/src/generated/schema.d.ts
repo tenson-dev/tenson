@@ -16361,7 +16361,7 @@ export interface components {
                 /** Format: uuid */
                 modelId: string;
                 /** @enum {string} */
-                api: "responses" | "chat-completions";
+                api: "responses" | "chat-completions" | "anthropic" | "gemini";
                 /** @enum {string|null} */
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
             } | null;
@@ -16376,6 +16376,8 @@ export interface components {
             displayName: string;
             supportsVision: boolean;
             reasoningEfforts?: {
+                anthropic?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                gemini?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
                 responses?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
                 "chat-completions"?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
                 chatCompletionsWithTools?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
@@ -16536,6 +16538,8 @@ export interface components {
             providers: components["schemas"]["AgentModelProvider"][];
             reasoningEfforts: {
                 [key: string]: {
+                    anthropic?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                    gemini?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
                     responses?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
                     "chat-completions"?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
                     /** @description When present, tool calls require an explicit listed effort. An empty list rules out this protocol for conversation tools. */
@@ -16744,6 +16748,8 @@ export interface components {
             models: components["schemas"]["AgentSceneModel"][];
             reasoningEfforts: {
                 [key: string]: {
+                    anthropic?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                    gemini?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
                     responses?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
                     "chat-completions"?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
                     /** @description When present, tool calls require an explicit listed effort. An empty list rules out this protocol for conversation tools. */
@@ -16756,16 +16762,20 @@ export interface components {
             chat: {
                 /** Format: uuid */
                 modelId: string;
+                fallbackModelIds?: string[];
+                attemptTimeoutMs?: number | null;
                 /** @enum {string} */
-                api: "responses" | "chat-completions";
+                api: "responses" | "chat-completions" | "anthropic" | "gemini";
                 /** @enum {string|null} */
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
             };
             memory: {
                 /** Format: uuid */
                 modelId: string;
+                fallbackModelIds?: string[];
+                attemptTimeoutMs?: number | null;
                 /** @enum {string} */
-                api: "responses" | "chat-completions";
+                api: "responses" | "chat-completions" | "anthropic" | "gemini";
                 /** @enum {string|null} */
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
                 /** Format: uuid */
@@ -16774,8 +16784,10 @@ export interface components {
             evaluation: {
                 /** Format: uuid */
                 modelId: string;
+                fallbackModelIds?: string[];
+                attemptTimeoutMs?: number | null;
                 /** @enum {string} */
-                api: "responses" | "chat-completions";
+                api: "responses" | "chat-completions" | "anthropic" | "gemini";
                 /** @enum {string|null} */
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
                 samplePercent: number;
@@ -16840,6 +16852,19 @@ export interface components {
         };
         AgentRunDetail: components["schemas"]["AgentRunItem"] & {
             traceUrl: string | null;
+            model?: {
+                modelId: string;
+                modelName?: string;
+                connectionId?: string;
+                /** @enum {string} */
+                api?: "responses" | "chat-completions" | "anthropic" | "gemini";
+                /** @default [] */
+                fallbacks: {
+                    modelId: string;
+                    /** @enum {string} */
+                    reason: "rateLimit" | "serverError" | "network" | "timeout";
+                }[];
+            };
             interrupts: components["schemas"]["AgentInterruptItem"][];
         };
         AgentInterruptItem: {

@@ -386,6 +386,13 @@
       "when": 1797753399447,
       "tag": "0054_agent-thread-pin-archive",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797782395880,
+      "tag": "0055_agent-model-fallback",
+      "breakpoints": true
     }
   ]
 }

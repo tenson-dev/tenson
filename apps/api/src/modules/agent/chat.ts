@@ -79,10 +79,10 @@ export function mountAgentChat(
     attachments: createAttachmentOperations(runtime, authSecret),
     agentId,
     loadTools: (auth, signal) => mcpService.loadRuntimeToolsForActor(agentId, auth, signal),
-    async loadRun(modelOverride) {
+    async loadRun(modelOverride, onFallback) {
       await assertModelOverrideAllowed(runtime.settings, modelOverride);
       const { adapter, memoryModels, attachmentInputs, evaluationSampleRate, resolvedModel } =
-        await config.loadRunModels(agentId, meter, modelOverride);
+        await config.loadRunModels(agentId, meter, modelOverride, onFallback);
       const audit = departmentAudit(runtime, adapter);
       return {
         adapter,
