@@ -30,6 +30,7 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
+import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { useHasPermission } from "../../lib/authz";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
@@ -83,7 +84,13 @@ const mcpServerFormSchema = z
         (value) => value !== null && value >= 1 && value <= 30,
         validationMessage("validation.mcpTimeoutSeconds"),
       ),
-    authMode: z.enum(["none", "header"]),
+    authMode: z.enum(["none", "header", "oauth2"]),
+    clientId: z.string(),
+    authorizationUrl: z.string(),
+    tokenUrl: z.string(),
+    scopes: z.string(),
+    clientSecret: z.string(),
+    oauthAction: z.enum(["keep", "replace", "clear"]),
     secretAction: z.enum(["keep", "replace", "clear"]),
     authHeaderName: z.string(),
     authHeaderValue: z.string(),
@@ -96,6 +103,22 @@ const mcpServerFormSchema = z
   })
   .superRefine((values, ctx) => {
     const { authMode, secretAction, authHeaderName, authHeaderValue } = values;
+    if (authMode === "oauth2") {
+      for (const key of ["clientId", "authorizationUrl", "tokenUrl"] as const) {
+        if (!values[key].trim() || (key !== "clientId" && !URL.canParse(values[key])))
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: validationMessage("validation.mcpOAuthConfig"),
+          });
+      }
+      if (values.oauthAction === "replace" && !values.clientSecret)
+        ctx.addIssue({
+          code: "custom",
+          path: ["clientSecret"],
+          message: validationMessage("validation.mcpOAuthConfig"),
+        });
+    }
     const names: string[] = [];
     if (authMode === "header" && secretAction !== "clear") {
       names.push(authHeaderName);
@@ -163,6 +186,12 @@ function defaults(server?: AgentMcpServerItem): z.input<typeof mcpServerFormSche
     })),
     authMode: server?.authMode ?? "none",
     authHeaderName: server?.authHeaderName ?? "Authorization",
+    clientId: server?.oauthConfig?.clientId ?? "",
+    authorizationUrl: server?.oauthConfig?.authorizationUrl ?? "",
+    tokenUrl: server?.oauthConfig?.tokenUrl ?? "",
+    scopes: server?.oauthConfig?.scopes.join(" ") ?? "",
+    clientSecret: "",
+    oauthAction: "keep",
     authHeaderValue: "",
     secretAction: server?.authMode === "header" ? "keep" : "replace",
   };
@@ -208,15 +237,31 @@ export function McpServerSheet({
             .filter((row) => row.name.trim())
             .map((row) => [row.name.trim(), row.value.trim()]),
         ),
-        ...(clear
-          ? { authMode: "none" as const }
-          : {
-              authMode: "header" as const,
-              authHeaderName: value.authHeaderName.trim(),
-              ...(value.secretAction === "replace"
-                ? { authHeaderValue: value.authHeaderValue }
-                : {}),
-            }),
+        ...(value.authMode === "oauth2"
+          ? {
+              authMode: "oauth2" as const,
+              oauthConfig: {
+                ...server?.oauthConfig,
+                clientId: value.clientId.trim(),
+                authorizationUrl: value.authorizationUrl.trim(),
+                tokenUrl: value.tokenUrl.trim(),
+                scopes: value.scopes.trim().split(/\s+/).filter(Boolean),
+                ...(value.clientSecret &&
+                value.oauthAction !== "clear" &&
+                (!server?.hasOAuthClientSecret || value.oauthAction === "replace")
+                  ? { clientSecret: value.clientSecret }
+                  : {}),
+              },
+            }
+          : clear
+            ? { authMode: "none" as const }
+            : {
+                authMode: "header" as const,
+                authHeaderName: value.authHeaderName.trim(),
+                ...(value.secretAction === "replace"
+                  ? { authHeaderValue: value.authHeaderValue }
+                  : {}),
+              }),
       };
       await save.run(
         (api) =>
@@ -226,7 +271,12 @@ export function McpServerSheet({
                 body: {
                   ...body,
                   toolPolicy: server.toolPolicy,
-                  ...(clear && server.authMode === "header" ? { clearAuthSecret: true } : {}),
+                  ...(value.authMode === "oauth2" && value.oauthAction === "clear"
+                    ? { clearOAuthClientSecret: true }
+                    : {}),
+                  ...(value.authMode !== "oauth2" && clear && server.authMode === "header"
+                    ? { clearAuthSecret: true }
+                    : {}),
                 },
               })
             : api.POST("/api/agents/mcp-servers", { body: { ...body, slug: value.slug.trim() } }),
@@ -246,6 +296,14 @@ export function McpServerSheet({
     },
   });
   const authMode = useSelector(form.store, (state) => state.values.authMode);
+  const oauthAction = useSelector(form.store, (state) => state.values.oauthAction);
+  const personal = $api.useQuery(
+    "get",
+    "/api/me/mcp-authorizations",
+    {},
+    { enabled: authMode === "oauth2" && server?.authMode === "oauth2" && step === 1, gcTime: 0 },
+  );
+  const authorization = personal.data?.find((item) => item.slug === server?.slug);
   const secretAction = useSelector(form.store, (state) => state.values.secretAction);
 
   return (
@@ -478,10 +536,60 @@ export function McpServerSheet({
                         items={[
                           { value: "none", label: t("authHeadersNone") },
                           { value: "header", label: t("authHeaders") },
+                          { value: "oauth2", label: t("oauth") },
                         ]}
                       />
                     )}
                   </form.AppField>
+                  {authMode === "oauth2" && (
+                    <>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        {(["authorizationUrl", "tokenUrl", "clientId", "scopes"] as const).map(
+                          (key) => (
+                            <form.AppField key={key} name={key}>
+                              {(field) => <field.Text label={t(key)} required={key !== "scopes"} />}
+                            </form.AppField>
+                          ),
+                        )}
+                      </div>
+                      {server?.hasOAuthClientSecret && (
+                        <form.AppField name="oauthAction">
+                          {(field) => (
+                            <field.Segmented
+                              fullWidth
+                              label={t("authHeadersConfigured")}
+                              items={[
+                                { value: "keep", label: t("authHeadersModeKeep") },
+                                { value: "replace", label: t("authHeadersModeReplace") },
+                                { value: "clear", label: t("authHeadersModeClear") },
+                              ]}
+                            />
+                          )}
+                        </form.AppField>
+                      )}
+                      {(!server?.hasOAuthClientSecret || oauthAction === "replace") && (
+                        <form.AppField name="clientSecret">
+                          {(field) => (
+                            <field.Password
+                              label={t("clientSecret")}
+                              required={oauthAction === "replace"}
+                              autoComplete="new-password"
+                              maxLength={4096}
+                            />
+                          )}
+                        </form.AppField>
+                      )}
+                      <div className="space-y-1 text-xs text-muted-foreground">
+                        <p className="break-all">
+                          {t("redirect", {
+                            uri: new URL("/api/agents/mcp-oauth/callback", window.location.origin)
+                              .href,
+                          })}
+                        </p>
+                        {authorization && <span>{t(authorization.status)}</span>}
+                      </div>
+                    </>
+                  )}
                   {authMode === "header" && (
                     <>
                       {server?.authMode === "header" && (

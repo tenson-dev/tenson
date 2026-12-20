@@ -24,6 +24,7 @@ export const REDIS_KEY_PREFIXES = {
   sseReplay: "{sse}:replay:",
   serverNodes: "{monitor}:node:",
   ssoState: "{sso}:state:",
+  mcpOAuthState: "{mcp-oauth}:state:",
 } as const;
 
 // The tag fixes the slot even when an ID contains braces. Generation hashes must survive data scans.
@@ -47,6 +48,7 @@ export const REDIS_NAMESPACE_IDS = [
   "sseReplay",
   "serverNodes",
   "ssoState",
+  "mcpOAuthState",
 ] as const;
 
 export type RedisNamespaceId = (typeof REDIS_NAMESPACE_IDS)[number];
@@ -221,6 +223,15 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   {
     id: "ssoState",
     prefix: REDIS_KEY_PREFIXES.ssoState,
+    sensitive: true,
+    readOnly: true,
+    requireOpaqueHandle: true,
+    formatDisplayKey: () => REDACTED_VALUE,
+    redactPreview: () => ({ preview: REDACTED_VALUE, redacted: true }),
+  },
+  {
+    id: "mcpOAuthState",
+    prefix: REDIS_KEY_PREFIXES.mcpOAuthState,
     sensitive: true,
     readOnly: true,
     requireOpaqueHandle: true,

@@ -236,8 +236,11 @@ export default {
     "選択したモデルはこの設定と種類に追加済みです。一覧を更新して選択し直してください。",
   agentModelProbeFailed:
     "モデルの接続テストに失敗しました。モデル名、サービス設定、API キーを確認してください。",
-  mcpUnsafeMetadata: "ツール情報に認証情報が含まれていたため、検出を中止しました。",
-  mcpAuthModeUnsupported: "この MCP 認証方式はサポートされていません。",
+  mcpPromptArguments: "テンプレートに沿って引数を入力してください",
+  mcpPromptFailed: "接続と認可を確認してください。プロンプトを取得できませんでした。",
+  mcpUnsafeMetadata: "応答に認証情報が含まれていたため、表示を中止しました。",
+  mcpOAuthFailed: "認可が無効または期限切れです。再度認可してください",
+  mcpOAuthRequired: "アカウントセンターでこの MCP 接続を認可してください",
   mcpServerNotFound: "MCP ツールソースが見つかりません。",
   mcpServerSlugExists: "スラッグ「{slug}」の MCP ツールソースは既に存在します。",
   mcpUrlInvalid:

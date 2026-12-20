@@ -66,6 +66,7 @@ export default {
   mcpHeaderIncomplete: "ヘッダー名と値を両方入力するか、行を削除してください。",
   mcpTimeoutSeconds: "タイムアウトは 1〜30 秒で指定してください。",
   mcpAuthHeadersMax: "各グループに最大 20 個のヘッダーを設定できます。",
+  mcpOAuthConfig: "OAuth クライアント、エンドポイントとシークレットを確認してください",
   mcpAuthHeadersConflict: "認証設定が競合しています。認証情報の操作を 1 つ選択してください。",
   mcpAuthHeaderNameRequired: "ヘッダー名を入力してください。",
   mcpAuthHeaderNameMax: "ヘッダー名は 128 文字以内で入力してください。",

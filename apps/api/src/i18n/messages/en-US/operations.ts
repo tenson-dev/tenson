@@ -82,6 +82,10 @@ export default {
       label: "Server node heartbeats",
       description: "Read-only, redacted API and Worker telemetry snapshots",
     },
+    mcpOAuthState: {
+      label: "MCP authorizations",
+      description: "Pending personal MCP authorization requests",
+    },
     ssoState: { label: "SSO requests", description: "Pending single sign-on requests" },
     sseReplay: {
       label: "Realtime event replay buffer",

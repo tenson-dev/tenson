@@ -7841,7 +7841,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -8053,7 +8053,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
                 };
                 cookie?: never;
             };
@@ -16573,6 +16573,428 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/mcp-servers/{slug}/oauth/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start personal MCP authorization */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Authorization URL */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            authorizationUrl: string;
+                        };
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/mcp-oauth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Complete personal MCP authorization */
+        get: {
+            parameters: {
+                query: {
+                    code: string;
+                    state: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Return to Account Center */
+                302: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/mcp-authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List personal MCP authorizations */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Personal MCP authorizations */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["McpAuthorization"][];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/mcp-authorizations/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke personal MCP authorization */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Revoked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            deleted: true;
+                        };
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agentId}/prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List approved MCP prompts and personal authorization requirements */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description MCP prompts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["McpPromptCatalog"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agentId}/prompts/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render an approved MCP prompt for the draft */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        slug: string;
+                        name: string;
+                        arguments: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            text: string;
+                        };
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/mcp-servers": {
         parameters: {
             query?: never;
@@ -19681,7 +20103,7 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             label: string;
             prefix: string;
             description: string;
@@ -19690,7 +20112,7 @@ export interface components {
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -19700,7 +20122,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             type: string;
             ttlSeconds: number;
         };
@@ -19708,7 +20130,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -19720,11 +20142,11 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             prefix: string;
             clearedKeys: number;
         };
@@ -21009,6 +21431,29 @@ export interface components {
             /** Format: date-time */
             decidedAt: string | null;
         };
+        McpAuthorization: {
+            slug: string;
+            name: string;
+            /** @enum {string} */
+            status: "authorized" | "expired" | "unauthorized";
+            expiresAt: string | null;
+        };
+        McpPromptCatalog: {
+            prompts: {
+                name: string;
+                description?: string;
+                arguments?: {
+                    name: string;
+                    description?: string;
+                    required?: boolean;
+                }[];
+                slug: string;
+            }[];
+            authNeeded: {
+                slug: string;
+                name: string;
+            }[];
+        };
         AgentMcpServer: {
             id: number;
             slug: string;
@@ -21018,7 +21463,16 @@ export interface components {
             transport: "http" | "sse";
             url: string;
             /** @enum {string} */
-            authMode: "none" | "header";
+            authMode: "none" | "header" | "oauth2";
+            oauthConfig: {
+                clientId: string;
+                authorizationUrl: string;
+                tokenUrl: string;
+                issuer?: string;
+                authServerMetadataUrl?: string;
+                scopes: string[];
+            } | null;
+            hasOAuthClientSecret: boolean;
             authHeaderName: string | null;
             customHeaders: {
                 [key: string]: string;
@@ -21026,6 +21480,25 @@ export interface components {
             authHeaderNames: string[];
             requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
             agentIds: string[];
+            resourcePolicy: {
+                name: string;
+                description?: string;
+                enabled: boolean;
+                discoveredAt?: string;
+                uri: string;
+                mimeType?: string;
+            }[];
+            promptPolicy: {
+                name: string;
+                description?: string;
+                enabled: boolean;
+                discoveredAt?: string;
+                arguments?: {
+                    name: string;
+                    description?: string;
+                    required?: boolean;
+                }[];
+            }[];
             toolPolicy: {
                 name: string;
                 enabled: boolean;
@@ -21055,7 +21528,7 @@ export interface components {
                 transport: "http" | "sse";
                 url: string;
                 /** @enum {string} */
-                authMode: "none" | "header";
+                authMode: "none" | "header" | "oauth2";
                 authHeaderName: string | null;
                 authHeaderNames: string[];
                 customHeaders: {
@@ -21088,7 +21561,16 @@ export interface components {
             transport: "http" | "sse";
             url: string;
             /** @enum {string} */
-            authMode?: "none" | "header";
+            authMode?: "none" | "header" | "oauth2";
+            oauthConfig?: {
+                clientId: string;
+                authorizationUrl: string;
+                tokenUrl: string;
+                issuer?: string;
+                authServerMetadataUrl?: string;
+                scopes: string[];
+                clientSecret?: string;
+            };
             authHeaderName?: string;
             authHeaderValue?: string;
             authHeaders?: {
@@ -21120,7 +21602,16 @@ export interface components {
             transport: "http" | "sse";
             url: string;
             /** @enum {string} */
-            authMode?: "none" | "header";
+            authMode?: "none" | "header" | "oauth2";
+            oauthConfig?: {
+                clientId: string;
+                authorizationUrl: string;
+                tokenUrl: string;
+                issuer?: string;
+                authServerMetadataUrl?: string;
+                scopes: string[];
+                clientSecret?: string;
+            };
             authHeaderName?: string;
             authHeaderValue?: string;
             authHeaders?: {
@@ -21129,6 +21620,7 @@ export interface components {
             customHeaders?: {
                 [key: string]: string;
             };
+            clearOAuthClientSecret?: boolean;
             clearAuthSecret?: boolean;
             clearAuthHeaders?: boolean;
             requiredPermissions: ("system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "agent" | "agent:chat" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list")[];
@@ -21138,6 +21630,25 @@ export interface components {
              *     ]
              */
             agentIds: string[];
+            resourcePolicy?: {
+                name: string;
+                description?: string;
+                enabled: boolean;
+                discoveredAt?: string;
+                uri: string;
+                mimeType?: string;
+            }[];
+            promptPolicy?: {
+                name: string;
+                description?: string;
+                enabled: boolean;
+                discoveredAt?: string;
+                arguments?: {
+                    name: string;
+                    description?: string;
+                    required?: boolean;
+                }[];
+            }[];
             toolPolicy: {
                 name: string;
                 enabled: boolean;
@@ -21155,8 +21666,30 @@ export interface components {
         };
         TestAgentMcpServerResponse: {
             ok: boolean;
+            authNeeded?: boolean;
             testedAt: string;
             error: string | null;
+            resources: {
+                name: string;
+                description?: string;
+                enabled: boolean;
+                discoveredAt?: string;
+                uri: string;
+                mimeType?: string;
+                previouslyConfigured: boolean;
+            }[];
+            prompts: {
+                name: string;
+                description?: string;
+                enabled: boolean;
+                discoveredAt?: string;
+                arguments?: {
+                    name: string;
+                    description?: string;
+                    required?: boolean;
+                }[];
+                previouslyConfigured: boolean;
+            }[];
             tools: components["schemas"]["DiscoveredMcpTool"][];
         };
         DiscoveredMcpTool: {

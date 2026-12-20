@@ -54,6 +54,7 @@ export interface RouteSecurityPolicy {
 }
 
 export interface ApiRuntime extends BackgroundRuntime {
+  appUrl: string;
   db: Database;
   redis: Redis;
   authzService: AuthzService;
@@ -147,6 +148,7 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
 
   return {
     ...background,
+    appUrl: deps.appUrl,
     db: deps.db,
     redis: deps.redis,
     authzService,

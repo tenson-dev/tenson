@@ -157,7 +157,9 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
             <Badge variant="outline">
               {t(item.transport === "http" ? "transportHttp" : "transportSse")}
             </Badge>
-            {item.authMode === "none" ? (
+            {item.authMode === "oauth2" ? (
+              <Badge variant="secondary">{t("oauth")}</Badge>
+            ) : item.authMode === "none" ? (
               <Badge variant="secondary">{t("authHeadersNone")}</Badge>
             ) : (
               item.authHeaderNames.map((name) => (

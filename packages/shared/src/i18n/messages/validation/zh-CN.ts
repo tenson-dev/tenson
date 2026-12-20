@@ -61,6 +61,7 @@ export default {
   mcpHeaderIncomplete: "请同时填写请求头名称和值，或删除该行",
   mcpTimeoutSeconds: "超时时间须为 1 至 30 秒",
   mcpAuthHeadersMax: "每组最多可配置 20 个请求头",
+  mcpOAuthConfig: "请检查 OAuth 客户端、端点和密钥设置",
   mcpAuthHeadersConflict: "认证设置冲突，请只选择一种凭据操作",
   mcpAuthHeaderNameRequired: "请输入请求头名称",
   mcpAuthHeaderNameMax: "请求头名称不能超过 128 个字符",

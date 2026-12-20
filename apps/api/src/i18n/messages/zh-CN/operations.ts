@@ -71,6 +71,7 @@ export default {
       label: "服务器节点心跳",
       description: "API 与 Worker 节点监控快照（只读，内容自动脱敏）",
     },
+    mcpOAuthState: { label: "MCP 授权", description: "等待确认的个人 MCP 授权请求" },
     ssoState: { label: "单点登录请求", description: "等待完成的单点登录请求" },
     sseReplay: {
       label: "实时事件补发缓冲",

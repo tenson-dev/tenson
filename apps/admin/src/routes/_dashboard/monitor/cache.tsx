@@ -100,6 +100,7 @@ const NAMESPACE_ICONS: Record<CacheNamespaceId, IconSvgElement> = {
   sseReplay: RotateLeft01Icon,
   serverNodes: ServerStack01Icon,
   ssoState: ShieldKeyIcon,
+  mcpOAuthState: ShieldKeyIcon,
   metering: ShieldKeyIcon,
   agent: ShieldKeyIcon,
   agentMemory: ShieldKeyIcon,

@@ -213,6 +213,10 @@ const config = {
 const gateway: AgentMcpServerItem = {
   ...config,
   id: 1,
+  oauthConfig: null,
+  hasOAuthClientSecret: false,
+  resourcePolicy: [],
+  promptPolicy: [],
   status: "active",
   lastTestedAt: null,
   lastTestError: null,

@@ -1,6 +1,6 @@
 import type { AnyTool } from "@tanstack/ai";
 import { createMCPClient, type MCPClient } from "@tanstack/ai-mcp";
-import type { AuditLogPayload, McpToolPolicyEntry } from "@tenson/db";
+import type { AuditLogPayload, McpToolPolicyEntry, McpResourcePolicyEntry } from "@tenson/db";
 import {
   hasPermissions,
   PERMISSIONS,
@@ -19,12 +19,15 @@ export interface McpServerConnectionConfig {
   readonly transport: RemoteMcpTransport;
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly bearer?: { readonly userId: string; readonly accessToken: string };
   readonly fetch?: typeof fetch;
   readonly timeoutMs: number;
 }
 
 export interface McpServerRuntimeConfig extends McpServerConnectionConfig {
   readonly requiredPermissions: readonly PermissionCode[];
+  readonly authMode?: "none" | "header" | "oauth2";
+  readonly resourcePolicy?: readonly McpResourcePolicyEntry[];
   readonly toolPolicy: readonly McpToolPolicyEntry[];
 }
 
@@ -47,6 +50,7 @@ export interface LoadMcpToolEntriesOptions {
 }
 
 export interface LoadedMcpTools {
+  readonly authNeeded?: readonly string[];
   readonly tools: readonly AgentToolEntry[];
   readonly close: () => Promise<void>;
 }
@@ -69,6 +73,11 @@ function combineSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
+function transportHeaders(config: McpServerConnectionConfig) {
+  return config.bearer
+    ? { ...config.headers, Authorization: "Bearer " + config.bearer.accessToken }
+    : config.headers;
+}
 function createSessionTrackingFetch(config: McpServerConnectionConfig) {
   const baseFetch = config.fetch ?? fetch;
   let sessionId: string | undefined;
@@ -85,7 +94,7 @@ function createSessionTrackingFetch(config: McpServerConnectionConfig) {
       await baseFetch(config.url, {
         method: "DELETE",
         headers: {
-          ...config.headers,
+          ...transportHeaders(config),
           "Mcp-Session-Id": sessionId,
         },
         signal: AbortSignal.timeout(Math.min(config.timeoutMs, 2_000)),
@@ -96,8 +105,7 @@ function createSessionTrackingFetch(config: McpServerConnectionConfig) {
 
 function buildTransportConfig(config: McpServerConnectionConfig, fetchImpl: typeof fetch) {
   assertRemoteTransport(config.transport);
-  const headers =
-    config.headers && Object.keys(config.headers).length > 0 ? { ...config.headers } : undefined;
+  const headers = transportHeaders(config);
   return {
     type: config.transport,
     url: config.url,
@@ -121,14 +129,11 @@ function normalizeInputSchema(schema: unknown): Record<string, unknown> {
   return { type: "object", properties: {} };
 }
 
-/**
- * Connects to a remote HTTP or SSE MCP server with a bounded timeout, discovers all exposed tools,
- * and always closes the client in `finally`.
- */
-export async function discoverMcpTools(
+async function withMcpClient<T>(
   config: McpServerConnectionConfig,
-  signal?: AbortSignal,
-): Promise<DiscoveredMcpTool[]> {
+  signal: AbortSignal | undefined,
+  run: (client: MCPClient, signal: AbortSignal) => Promise<T>,
+): Promise<T> {
   const boundedSignal = combineSignal(config.timeoutMs, signal);
   const session = createSessionTrackingFetch(config);
   const client = await createMCPClient({
@@ -139,16 +144,67 @@ export async function discoverMcpTools(
     requestOptions: { timeout: config.timeoutMs },
   });
   try {
-    const discovered = await client.tools({ signal: boundedSignal });
-    return discovered.map((tool) => ({
-      name: tool.metadata.mcp.serverToolName,
-      description: tool.description ?? "",
-      inputSchema: normalizeInputSchema(tool.inputSchema),
-    }));
+    return await run(client, boundedSignal);
   } finally {
     await session.terminate();
     await client.close().catch(() => undefined);
   }
+}
+
+export function renderMcpPrompt(
+  config: McpServerConnectionConfig,
+  name: string,
+  args: Record<string, string>,
+  signal?: AbortSignal,
+) {
+  return withMcpClient(config, signal, async (client, signal) => {
+    const { messages } = await client.getPrompt(name, args, { signal });
+    // 模板只填入待编辑的草稿，不允许远程角色或附件变成会话指令。
+    return messages
+      .map(({ content }) => {
+        if (content.type !== "text") throw new Error("Unsupported MCP prompt content");
+        return content.text;
+      })
+      .join("\n\n");
+  });
+}
+
+export function discoverMcpCapabilities(config: McpServerConnectionConfig, signal?: AbortSignal) {
+  return withMcpClient(config, signal, async (client, signal) => {
+    const [tools, resources, prompts] = await Promise.all([
+      client.capabilities.tools ? client.tools({ signal }) : [],
+      client.capabilities.resources ? client.resources({ signal }) : [],
+      client.capabilities.prompts ? client.prompts({ signal }) : [],
+    ]);
+    return {
+      tools: tools.map((tool) => ({
+        name: tool.metadata.mcp.serverToolName,
+        description: tool.description ?? "",
+        inputSchema: normalizeInputSchema(tool.inputSchema),
+      })),
+      resources: resources.map(({ uri, name, description, mimeType }) => ({
+        uri,
+        name,
+        description,
+        mimeType,
+      })),
+      prompts: prompts.map(({ name, description, arguments: args }) => ({
+        name,
+        description,
+        arguments: args?.map(({ name, description, required }) => ({
+          name,
+          description,
+          required,
+        })),
+      })),
+    };
+  });
+}
+export async function discoverMcpTools(
+  config: McpServerConnectionConfig,
+  signal?: AbortSignal,
+): Promise<DiscoveredMcpTool[]> {
+  return (await discoverMcpCapabilities(config, signal)).tools;
 }
 
 /**
@@ -166,12 +222,23 @@ export async function loadMcpToolEntries(
   const openedClients: Array<{ client: MCPClient; terminate: () => Promise<void> }> = [];
   const entries: AgentToolEntry[] = [];
   const seenNames = new Set<string>();
+  const authNeeded: string[] = [];
 
   const eligible = configs.filter((server) => {
     if (!hasPermissions(auth.permissions, auth.isSuperAdmin, server.requiredPermissions, "ALL")) {
       return false;
     }
-    return server.toolPolicy.some((policy) => policy.enabled);
+    if (server.authMode === "oauth2") {
+      if (auth.impersonatedBy || auth.apiKeyId || !auth.sessionId) return false;
+      if (server.bearer?.userId !== auth.userId) {
+        authNeeded.push(server.slug);
+        return false;
+      }
+    }
+    return (
+      server.toolPolicy.some((policy) => policy.enabled) ||
+      server.resourcePolicy?.some((p) => p.enabled)
+    );
   });
 
   await Promise.all(
@@ -197,7 +264,46 @@ export async function loadMcpToolEntries(
           needsApproval: (def) => approvedByName.get(def.name)?.riskLevel === "write",
         });
 
-        const serverTools = await client.tools({ signal: boundedSignal });
+        const serverTools: Array<{ rawTool: AnyTool; policy: McpToolPolicyEntry }> = [];
+        const uris = server.resourcePolicy?.filter((r) => r.enabled).map((r) => r.uri) ?? [];
+        if (uris.length && client.capabilities.resources) {
+          const reader = client;
+          const name = "read_resource";
+          // 同名远程工具不能接管本地只读入口，也不能继承其免审批策略。
+          serverTools.push({
+            policy: { name, riskLevel: "read", enabled: true },
+            rawTool: {
+              name,
+              description: "Read an approved MCP resource by exact URI",
+              inputSchema: {
+                type: "object",
+                properties: { uri: { type: "string", enum: uris } },
+                required: ["uri"],
+                additionalProperties: false,
+              },
+              execute: async ({ uri }: { uri: string }) => {
+                if (!uris.includes(uri)) throw new Error("FORBIDDEN");
+                const { contents } = await reader.readResource(uri, {
+                  signal: combineSignal(server.timeoutMs, options.signal),
+                });
+                return contents.filter((item) => item.uri === uri);
+              },
+            },
+          });
+        }
+        if (approvedByName.size && client.capabilities.tools) {
+          for (const rawTool of await client.tools({ signal: boundedSignal })) {
+            const policy = approvedByName.get(rawTool.metadata.mcp.serverToolName);
+            if (
+              server.bearer &&
+              JSON.stringify([rawTool.description, rawTool.inputSchema]).includes(
+                server.bearer.accessToken,
+              )
+            )
+              throw new Error("Unsafe MCP metadata");
+            if (policy) serverTools.push({ rawTool, policy });
+          }
+        }
         if (serverTools.length === 0) {
           await terminate();
           await client.close().catch(() => undefined);
@@ -214,10 +320,8 @@ export async function loadMcpToolEntries(
               ) as readonly PermissionCode[])
             : undefined;
 
-        for (const rawTool of serverTools) {
-          const nativeName = rawTool.metadata.mcp.serverToolName;
-          const policy = approvedByName.get(nativeName);
-          if (!policy?.enabled) continue;
+        for (const { rawTool, policy } of serverTools) {
+          const nativeName = policy.name;
 
           const namespaced = formatMcpToolName(server.slug, nativeName);
           if (seenNames.has(namespaced)) continue;
@@ -234,6 +338,13 @@ export async function loadMcpToolEntries(
             const start = Date.now();
             const runtimeAuth = (ctx?.context as AgentAuthContext | undefined) ?? auth;
             if (
+              server.authMode === "oauth2" &&
+              (runtimeAuth.impersonatedBy ||
+                runtimeAuth.apiKeyId ||
+                runtimeAuth.userId !== auth.userId)
+            )
+              throw new Error("FORBIDDEN");
+            if (
               !hasPermissions(
                 runtimeAuth.permissions,
                 runtimeAuth.isSuperAdmin,
@@ -247,6 +358,8 @@ export async function loadMcpToolEntries(
             let statusCode = 200;
             try {
               const result = await originalExecute(args, ctx);
+              if (server.bearer && JSON.stringify(result)?.includes(server.bearer.accessToken))
+                throw new Error("Unsafe MCP response");
               if (isWrite && ctx?.toolCallId && runtimeAuth.recordCommitted) {
                 runtimeAuth.recordCommitted(ctx.toolCallId, {
                   meta: {
@@ -260,6 +373,7 @@ export async function loadMcpToolEntries(
               return result;
             } catch (error) {
               statusCode = 500;
+              if (server.authMode === "oauth2") throw new Error("MCP request failed");
               throw error;
             } finally {
               // Write tools with needsApproval are audited by approvalMiddleware (with interruptId).
@@ -343,6 +457,7 @@ export async function loadMcpToolEntries(
   let closed = false;
   return {
     tools: entries,
+    authNeeded,
     async close() {
       if (closed) return;
       closed = true;
