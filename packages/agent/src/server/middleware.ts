@@ -80,7 +80,7 @@ interface MiddlewareOptions {
   persistence: ChatPersistence;
   approval: ChatMiddleware;
   profile: AgentProfile;
-  memory: AgentMemory;
+  memory?: AgentMemory;
   cache: ChatMiddleware;
   attachments?: ChatMiddleware;
   evaluation: RuntimeEvaluation;
@@ -149,7 +149,7 @@ export function composeMiddleware({
     skills,
     ...optimize(profile),
     { name: "restore-history", onConfig: restoreHistory },
-    memory.middleware(auth, { skipSave: !!resume }),
+    ...(memory ? [memory.middleware(auth, { skipSave: !!resume })] : []),
     registry.guard(auth, names, evaluation.violations),
     approval,
     formMiddleware(profile.forms ?? [], resume?.deferredAnswers),

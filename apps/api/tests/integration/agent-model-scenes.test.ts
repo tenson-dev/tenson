@@ -10,7 +10,7 @@ import { parseWorkerEnv } from "../../src/env";
 import { createAgentModelSource } from "../../src/modules/agent/models/runtime";
 import type { AgentModelScenes } from "../../src/modules/agent/models/schema";
 import { agentTurn } from "../support/agent-turn";
-import { createApiTestHarness } from "../support/harness";
+import { createApiTestHarness, createTestSession } from "../support/harness";
 import { moveModel } from "../support/model-target";
 
 it("uses the saved chat, memory, embedding and evaluation connections on the next run", async ({
@@ -454,4 +454,348 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
     [400, 200],
   ]).toContainEqual([saved.status, deactivated.status]);
   expect(await list()).toMatchObject({ scenes: saved.ok ? update : unassigned });
+});
+
+it("allows chat-only Model Assignments, rejects partial memory configs, and streams with rule evaluations and feedback", async ({
+  onTestFinished,
+}) => {
+  const requests: { model: string; url?: string }[] = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", (part: string) => {
+      body += part;
+    });
+    req.on("end", () => {
+      const { model, stream } = JSON.parse(body);
+      requests.push({ model, url: req.url });
+      const result = {
+        id: "chatcmpl_1",
+        model,
+        created: 1,
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      };
+      const content = "Reply from " + model;
+      if (stream) {
+        res.setHeader("content-type", "text/event-stream");
+        res.end(
+          "data: " +
+            JSON.stringify({
+              ...result,
+              object: "chat.completion.chunk",
+              choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason: "stop" }],
+            }) +
+            "\n\ndata: [DONE]\n\n",
+        );
+        return;
+      }
+      res.setHeader("content-type", "application/json");
+      res.end(
+        JSON.stringify({
+          ...result,
+          object: "chat.completion",
+          choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+        }),
+      );
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  onTestFinished(() => server[Symbol.asyncDispose]());
+  const host = "127.0.0.1:" + (server.address() as AddressInfo).port;
+  const scores: { name: string; value: number }[] = [];
+  const h = await createApiTestHarness({
+    seed: true,
+    agent: {
+      publishScore: async (score) => {
+        scores.push({ name: score.name, value: score.value });
+      },
+    },
+    modelAllowedHosts: [host],
+  });
+  onTestFinished(() => h.dispose());
+  await h.startWorkers(parseWorkerEnv({ DATABASE_URL: h.databaseUrl, REDIS_URL: h.redisUri }));
+  const admin = await h.signIn("admin", "Admin123!");
+  const path = "/api/agents/models";
+  const save = (body: unknown) => admin.json(path + "/scenes", "PUT", body);
+  const list = async () => (await admin.request(path)).json();
+  const assignmentSlots = async () =>
+    (
+      await h.db
+        .select({ slot: schema.agentModelAssignments.slot })
+        .from(schema.agentModelAssignments)
+        .orderBy(schema.agentModelAssignments.slot)
+    ).map((row) => row.slot);
+
+  const created = await admin.json(path, "POST", {
+    name: "chat-only",
+    type: "llm",
+    enabled: true,
+    displayName: "Chat Only",
+    supportsVision: true,
+    connection: {
+      name: "Primary",
+      provider: "custom",
+      baseUrl: "http://" + host + "/v1",
+      accountId: "",
+      gatewayId: "",
+      apiKey: "super-secret-key",
+    },
+  });
+  expect(created.status).toBe(201);
+  const { id: chatId, connectionId } = (await created.json()) as {
+    id: string;
+    connectionId: string;
+  };
+  async function add(name: string, type: string, enabled = true, extra?: Record<string, unknown>) {
+    const res = await admin.json(path, "POST", {
+      name,
+      type,
+      enabled,
+      displayName: "",
+      connectionId,
+      ...extra,
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: string }).id;
+  }
+  const embedId = await add("embed-only", "embedding");
+  const evalId = await add("judge-only", "llm");
+  const speechId = await add("asr-only", "asr");
+  const disabledId = await add("disabled-llm", "llm", false);
+  const anthropicCreated = await admin.json(path, "POST", {
+    name: "claude-sonnet-5-5",
+    type: "llm",
+    enabled: true,
+    displayName: "Claude",
+    connection: {
+      name: "Anthropic",
+      provider: "anthropic",
+      baseUrl: "https://api.anthropic.com/v1",
+      accountId: "",
+      gatewayId: "",
+      apiKey: "anthropic-secret",
+    },
+  });
+  expect(anthropicCreated.status).toBe(201);
+  const openaiCreated = await admin.json(path, "POST", {
+    name: "gpt-6-luna",
+    type: "llm",
+    enabled: true,
+    displayName: "GPT 6 Luna",
+    connection: {
+      name: "OpenAI",
+      provider: "openai",
+      baseUrl: "https://api.openai.com/v1",
+      accountId: "",
+      gatewayId: "",
+      apiKey: "openai-secret",
+    },
+  });
+  expect(openaiCreated.status).toBe(201);
+  const openaiId = ((await openaiCreated.json()) as { id: string }).id;
+
+  const caps = () => admin.request("/api/agents/copilot/capabilities");
+  const initialCaps = await caps();
+  expect(initialCaps.status).toBe(200);
+  const initialCapsJson = (await initialCaps.json()) as Record<string, unknown>;
+  expect(initialCapsJson).toMatchObject({
+    chatReady: false,
+    defaultChat: null,
+    memoryEnabled: false,
+    transcriptionEnabled: false,
+  });
+  const leaked = JSON.stringify(initialCapsJson);
+  for (const secret of [
+    "super-secret-key",
+    "anthropic-secret",
+    "openai-secret",
+    connectionId,
+    host,
+    "api.openai.com",
+    "accountId",
+    "gatewayId",
+    "baseUrl",
+    "connectionId",
+    "provider",
+    "claude-sonnet-5-5",
+    "disabled-llm",
+    "embed-only",
+    "asr-only",
+    '"debug"',
+  ]) {
+    expect(leaked).not.toContain(secret);
+  }
+  expect(initialCapsJson.models).toEqual([
+    expect.objectContaining({
+      id: evalId,
+      name: "judge-only",
+      displayName: "",
+      supportsVision: false,
+    }),
+    expect.objectContaining({
+      id: chatId,
+      name: "chat-only",
+      displayName: "Chat Only",
+      supportsVision: true,
+    }),
+    expect.objectContaining({
+      id: openaiId,
+      name: "gpt-6-luna",
+      displayName: "GPT 6 Luna",
+      supportsVision: false,
+      reasoningEfforts: {
+        responses: ["none", "low", "medium", "high", "xhigh", "max"],
+        "chat-completions": ["none", "low", "medium", "high", "xhigh", "max"],
+        chatCompletionsWithTools: ["none"],
+      },
+    }),
+  ]);
+
+  const chatChoice = { modelId: chatId, api: "chat-completions", reasoningEffort: null } as const;
+  const chatOnly = {
+    chat: chatChoice,
+    memory: null,
+    evaluation: null,
+    attachmentTranscriptionModelId: null,
+  };
+
+  // Partial memory configs and missing optional keys must return 400.
+  for (const invalid of [
+    { ...chatOnly, memory: { ...chatChoice } },
+    { ...chatOnly, memory: { ...chatChoice, embeddingModelId: null } },
+    { ...chatOnly, memory: { embeddingModelId: embedId } },
+    {
+      ...chatOnly,
+      memory: { modelId: null, api: null, reasoningEffort: null, embeddingModelId: embedId },
+    },
+    { chat: chatChoice, evaluation: null, attachmentTranscriptionModelId: null },
+    { chat: chatChoice, memory: null, attachmentTranscriptionModelId: null },
+    { ...chatOnly, evaluation: { ...chatChoice } },
+  ]) {
+    expect((await save(invalid)).status).toBe(400);
+  }
+
+  expect((await save(chatOnly)).status).toBe(200);
+  expect(await assignmentSlots()).toEqual(["chat"]);
+  expect(await list()).toMatchObject({ scenes: chatOnly });
+  expect(await (await caps()).json()).toMatchObject({
+    chatReady: true,
+    defaultChat: { modelId: chatId, reasoningEffort: null },
+    memoryEnabled: false,
+    transcriptionEnabled: false,
+  });
+
+  // Multi-turn streaming chat works with only chat configured.
+  const turn1 = await admin.json(
+    "/api/agents/copilot/chat",
+    "POST",
+    agentTurn("chat-only-thread", "run-1"),
+  );
+  expect(turn1.status).toBe(200);
+  expect(await turn1.text()).toContain("Reply from chat-only");
+  const turn2 = await admin.json(
+    "/api/agents/copilot/chat",
+    "POST",
+    agentTurn("chat-only-thread", "run-2"),
+  );
+  expect(turn2.status).toBe(200);
+  expect(await turn2.text()).toContain("Reply from chat-only");
+  expect(requests.every((r) => r.model === "chat-only")).toBe(true);
+
+  const feedback = await admin.json("/api/agents/copilot/feedback", "POST", {
+    threadId: "chat-only-thread",
+    runId: "run-2",
+    rating: "up",
+  });
+  expect(feedback.status).toBe(202);
+  await vi.waitFor(
+    () => {
+      expect(scores.some((s) => s.name === "runtime_guard_pass")).toBe(true);
+      expect(scores.some((s) => s.name === "feedback" && s.value === 1)).toBe(true);
+    },
+    { timeout: 10000 },
+  );
+  expect(requests.some((r) => r.model === "judge-only" || r.model === "embed-only")).toBe(false);
+
+  const source = createAgentModelSource(h, [host]);
+  const runModels = await source.loadRunModels("copilot");
+  expect(runModels.memoryModels).toBeUndefined();
+  expect(runModels.evaluationSampleRate).toBe(0);
+
+  // Enabling optional slots updates capabilities and keeps 409 deletion/disable protection.
+  const allOn = {
+    chat: chatChoice,
+    memory: { ...chatChoice, embeddingModelId: embedId },
+    evaluation: {
+      modelId: evalId,
+      api: "chat-completions",
+      reasoningEffort: null,
+      samplePercent: 50,
+    },
+    attachmentTranscriptionModelId: speechId,
+  };
+  expect((await save(allOn)).status).toBe(200);
+  expect(await assignmentSlots()).toEqual([
+    "attachmentTranscription",
+    "chat",
+    "evaluation",
+    "memory",
+    "memoryEmbedding",
+  ]);
+  expect(await (await caps()).json()).toMatchObject({
+    chatReady: true,
+    memoryEnabled: true,
+    transcriptionEnabled: true,
+  });
+  for (const inUseId of [embedId, evalId, speechId]) {
+    expect((await admin.json(path + "/" + inUseId, "DELETE")).status).toBe(409);
+  }
+  expect(
+    (
+      await admin.json(path + "/" + embedId, "PUT", {
+        name: "embed-only",
+        type: "embedding",
+        enabled: false,
+        displayName: "",
+        connectionId,
+      })
+    ).status,
+  ).toBe(409);
+  expect((await admin.json(path + "/" + disabledId, "DELETE")).status).toBe(200);
+
+  // Turning memory & evaluation off removes memory, memoryEmbedding, and evaluation atomically.
+  expect((await save(chatOnly)).status).toBe(200);
+  expect(await assignmentSlots()).toEqual(["chat"]);
+  expect(await (await caps()).json()).toMatchObject({
+    chatReady: true,
+    memoryEnabled: false,
+    transcriptionEnabled: false,
+  });
+  for (const clearedId of [embedId, evalId, speechId]) {
+    expect((await admin.json(path + "/" + clearedId, "DELETE")).status).toBe(200);
+  }
+});
+
+it("protects agent capabilities with agent:chat Permission and blocks Impersonation", async ({
+  onTestFinished,
+}) => {
+  const h = await createApiTestHarness({ seed: true, agent: {} });
+  onTestFinished(() => h.dispose());
+  const admin = await h.signIn("admin", "Admin123!");
+  expect((await h.app.request("/api/agents/copilot/capabilities")).status).toBe(401);
+  const user = await h.createUser({
+    username: "cap_viewer",
+    name: "Capability viewer",
+    password: "Password123!",
+    email: "cap_viewer@example.test",
+    deptId: h.seeded!.rootDepartment.id,
+  });
+  const viewer = await h.signIn("cap_viewer", "Password123!");
+  expect((await viewer.request("/api/agents/copilot/capabilities")).status).toBe(403);
+  const imp = await admin.json(`/api/users/${user.id}/impersonate`, "POST");
+  expect(imp.status).toBe(200);
+  const impersonated = createTestSession(h.app, imp.headers.getSetCookie());
+  const res = await impersonated.request("/api/agents/copilot/capabilities");
+  expect(res.status).toBe(403);
+  expect(await res.json()).toMatchObject({ messageKey: "errors.impersonationReadOnly" });
 });

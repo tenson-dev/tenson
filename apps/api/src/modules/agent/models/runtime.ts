@@ -29,7 +29,7 @@ export type AgentAdapters = {
   evaluationSampleRate: number;
   adapter: AnyTextAdapter;
   attachmentInputs?: AttachmentInputs;
-  memoryModels: MemoryModels;
+  memoryModels?: MemoryModels;
 };
 export interface AgentModelSource {
   loadAttachmentInputs: () => Promise<AttachmentInputs>;
@@ -196,33 +196,43 @@ export function createAgentModelSource(
         }
       }
     }
-    return { selected, attachmentInputs, native, evaluation: bySlot.get("evaluation") };
+    return {
+      selected,
+      hasSlot: (slot: Slot) => bySlot.has(slot),
+      attachmentInputs,
+      native,
+      evaluation: bySlot.get("evaluation"),
+    };
   }
   return {
     async loadAttachmentInputs() {
       return (await load(["chat", "attachmentTranscription"])).attachmentInputs;
     },
     async loadRunModels(agentId, meter) {
-      const { selected, attachmentInputs, native, evaluation } = await load([
+      const { selected, hasSlot, attachmentInputs, native, evaluation } = await load([
         "evaluation",
         "chat",
         "memory",
         "memoryEmbedding",
         "attachmentTranscription",
       ]);
-      const { model, baseURL, apiKey, fetch } = selected("memoryEmbedding");
       const chat = selected("chat");
+      let memoryModels: MemoryModels | undefined;
+      if (hasSlot("memory") && hasSlot("memoryEmbedding")) {
+        const { model, baseURL, apiKey, fetch } = selected("memoryEmbedding");
+        memoryModels = createMemoryModels(
+          agentAdapter(selected("memory")),
+          { model, baseURL, apiKey, fetch },
+          agentId,
+          meter,
+        );
+      }
       return {
         adapter: native ? nativeResponses(native, chat) : agentAdapter(chat),
         // Pin the sampling decision to this run without requiring a working judge for chat.
         evaluationSampleRate: (evaluation?.assignment.samplePercent ?? 0) / 100,
         attachmentInputs,
-        memoryModels: createMemoryModels(
-          agentAdapter(selected("memory")),
-          { model, baseURL, apiKey, fetch },
-          agentId,
-          meter,
-        ),
+        memoryModels,
       };
     },
     async loadEvaluationModel() {
