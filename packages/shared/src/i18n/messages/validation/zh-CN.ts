@@ -33,6 +33,7 @@ export default {
   quotaCostMetric: "请选择支持月度费用上限的计量指标",
   quotaScopeId: "全局配额请填写 *，部门配额请填写正整数，用户或智能体配额请填写对应的 ID",
   feedbackTarget: "请选择要评价的回复",
+  skillSource: "请输入有效的公开技能标识或 HTTP(S) 链接。",
   skillFile: "请选择 .zip 技能包或 .md 文件",
   reservedSkillSlug: "此标识已为内置技能保留",
   skillSlugRequired: "请输入技能标识",

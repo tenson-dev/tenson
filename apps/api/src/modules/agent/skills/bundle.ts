@@ -17,7 +17,7 @@ function classify(path: string): (typeof schema.agentSkillFiles.$inferInsert)["k
 }
 
 const mib = 1024 * 1024;
-const maxSkillUploadBytes = 10 * mib;
+export const maxSkillUploadBytes = 10 * mib;
 // HTTP 和幂等指纹使用同一请求上限，给上传文件之外的表单字段和分隔符留出空间。
 export const maxSkillRequestBytes = maxSkillUploadBytes + 64 * 1024;
 const maxFileBytes = 5 * mib;
@@ -25,18 +25,13 @@ function checkLimit(exceeded: boolean) {
   if (exceeded) throw DomainError.badRequest("errors.skillBundleLimit");
 }
 
-function readArchive(bytes: Uint8Array) {
+function readArchive(bytes: Uint8Array, subdir?: string) {
   const sizes = new Map<string, number>();
   let total = 0;
   let count = 0;
   // 中央目录保留 Unix 文件类型，先拒绝链接，再按本地条目流式解压并核对实际字节。
   unzipSync(bytes, {
     filter({ name, attrs, originalSize }) {
-      if (!name.endsWith("/")) count++;
-      total += originalSize;
-      checkLimit(
-        count > 256 || sizes.size >= 512 || originalSize > maxFileBytes || total > 20 * mib,
-      );
       const directory = name.endsWith("/");
       const path = directory ? name.slice(0, -1) : name;
       const type = attrs >>> 28;
@@ -64,10 +59,31 @@ function readArchive(bytes: Uint8Array) {
       if (sizes.has(name.slice(0, i))) throw DomainError.badRequest("errors.skillUnsafePath");
     }
   }
+  // 先验证整包路径，再只解压目标目录。仓库根目录可能有一层归档前缀。
+  const paths = [...sizes.keys()].filter(
+    (path) =>
+      !path.endsWith("/") &&
+      !path.startsWith("__MACOSX/") &&
+      !/(^|\/)(\.DS_Store|Thumbs\.db|\._[^/]+)$/.test(path),
+  );
+  const root = paths[0]?.split("/")[0] + "/";
+  const wrapper = paths.every((path) => path.startsWith(root)) ? root : "";
+  const prefix = subdir ? (sizes.has(subdir + "/SKILL.md") ? "" : wrapper) + subdir + "/" : wrapper;
+  let selected = 0;
+  for (const [path, size] of sizes) {
+    if (subdir && !path.startsWith(prefix)) continue;
+    if (!path.endsWith("/")) count++;
+    total += size;
+    checkLimit(count > 256 || ++selected > 512 || size > maxFileBytes || total > 20 * mib);
+  }
   const entries = new Map<string, Buffer>();
   const unzip = new Unzip((entry) => {
     const size = sizes.get(entry.name);
     if (size === undefined) throw DomainError.badRequest("errors.skillArchive");
+    if (subdir && !entry.name.startsWith(prefix)) {
+      sizes.delete(entry.name);
+      return;
+    }
     const chunks: Uint8Array[] = [];
     let written = 0;
     entry.ondata = (error, chunk, final) => {
@@ -88,15 +104,10 @@ function readArchive(bytes: Uint8Array) {
     unzip.push(bytes.subarray(offset, offset + 4096), offset + 4096 >= bytes.length);
   }
   if (sizes.size) throw DomainError.badRequest("errors.skillArchive");
-  const paths = [...entries.keys()]
-    .filter(
-      (path) =>
-        !path.startsWith("__MACOSX/") && !/(^|\/)(\.DS_Store|Thumbs\.db|\._[^/]+)$/.test(path),
-    )
-    .sort();
-  const root = paths[0]?.split("/")[0] + "/";
-  const prefix = paths.every((path) => path.startsWith(root)) ? root.length : 0;
-  return paths.map((path) => describeFile(path.slice(prefix), entries.get(path)!));
+  return paths
+    .filter((path) => entries.has(path))
+    .sort()
+    .map((path) => describeFile(path.slice(prefix.length), entries.get(path)!));
 }
 
 function describeFile(path: string, content: Buffer) {
@@ -110,9 +121,9 @@ function describeFile(path: string, content: Buffer) {
   };
 }
 
-function extract(bytes: Uint8Array) {
+function extract(bytes: Uint8Array, subdir?: string) {
   try {
-    return readArchive(bytes);
+    return readArchive(bytes, subdir);
   } catch (error) {
     if (error instanceof DomainError) throw error;
     throw DomainError.badRequest("errors.skillArchive");
@@ -124,12 +135,16 @@ export function bundleDigest(files: readonly { path: string; sha256: string }[])
   return hash("sha256", JSON.stringify(files.map(({ path, sha256 }) => [path, sha256])));
 }
 
-export function parseSkillBundle(filename: string, bytes: Uint8Array) {
+export function parseSkillBundle(
+  filename: string,
+  bytes: Uint8Array,
+  { subdir }: { subdir?: string } = {},
+) {
   const zip = filename.toLowerCase().endsWith(".zip");
   if (!zip && !filename.toLowerCase().endsWith(".md"))
     throw DomainError.badRequest("validation.skillFile");
   checkLimit(bytes.length > (zip ? maxSkillUploadBytes : maxFileBytes));
-  const files = zip ? extract(bytes) : [describeFile("SKILL.md", Buffer.from(bytes))];
+  const files = zip ? extract(bytes, subdir) : [describeFile("SKILL.md", Buffer.from(bytes))];
   const document = files.find((file) => file.kind === "skill");
   if (!document) throw DomainError.badRequest("errors.skillMissingDocument");
   if (!document.isText) throw DomainError.badRequest("errors.skillInvalidDocument");

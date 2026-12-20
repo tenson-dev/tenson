@@ -2,6 +2,12 @@ export default {
   skillUnsafePath: "技能包包含不安全的路径、重复文件或链接。",
   skillBundleLimit:
     "技能包超出限制。上传最多 10 MiB，解压后最多 256 个文件，单个文件 5 MiB，合计 20 MiB。",
+  skillAmbiguous: "无法判断来源。ClawHub 请使用 @owner/slug，代码仓库请粘贴完整链接。",
+  skillFetch: "无法下载技能，请检查来源是否允许匿名访问。",
+  skillBlocked: "技能来源不可访问或包含不允许的重定向。",
+  skillListingUnavailable: "ClawHub 暂未收录此 skills.sh 技能，请改用 GitHub 目录链接。",
+  skillNoSource: "此技能没有可同步的远程来源。",
+  skillSourceMismatch: "来源中的技能标识已改变，无法同步。",
   skillArchive: "请上传完整有效的 ZIP 技能包。",
   skillInvalidDocument: "请检查 SKILL.md 的名称、描述和正文。",
   skillMissingDocument: "技能包根目录缺少 SKILL.md。",

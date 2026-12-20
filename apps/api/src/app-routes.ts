@@ -21,6 +21,7 @@ import {
   createAgentSettingsRoute,
 } from "./modules/agent/settings/route";
 import { createSkillRoute, skillRouteContracts } from "./modules/agent/skills/route";
+import type { SkillSourceOptions } from "./modules/agent/skills/source";
 import { apiKeyRouteContracts, createApiKeyRoute } from "./modules/api-keys/route";
 import {
   attachmentExampleRouteContracts,
@@ -79,6 +80,7 @@ interface MountOptions {
   meteringEnabled?: boolean;
   loadAttachmentInputs?: AgentConfig["loadAttachmentInputs"];
   phoenixUrl?: string;
+  skillSource: SkillSourceOptions;
   mcpAllowedHosts?: readonly string[];
 }
 
@@ -137,7 +139,10 @@ const aiRouteGroups = [
   },
   { contracts: agentModelRouteContracts, bind: createAgentModelRoute },
   { contracts: agentSettingsRouteContracts, bind: createAgentSettingsRoute },
-  { contracts: skillRouteContracts, bind: createSkillRoute },
+  {
+    contracts: skillRouteContracts,
+    bind: (runtime, options) => createSkillRoute(runtime, options.skillSource),
+  },
   {
     contracts: agentRunsRouteContracts,
     bind: (runtime, options) => createAgentRunsRoute(runtime, { phoenixUrl: options.phoenixUrl }),

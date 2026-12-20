@@ -2,6 +2,13 @@ export default {
   skillUnsafePath: "The skill contains an unsafe path, duplicate file or link.",
   skillBundleLimit:
     "Skill limits exceeded. Upload up to 10 MiB, with at most 256 files, 5 MiB each and 20 MiB total after extraction.",
+  skillAmbiguous: "Ambiguous source. Use @owner/slug for ClawHub or paste the full repository URL.",
+  skillFetch: "Could not download the skill. Check that the source allows anonymous access.",
+  skillBlocked: "The skill source is unavailable or uses a blocked redirect.",
+  skillListingUnavailable:
+    "ClawHub could not find this skills.sh listing. Use the GitHub folder URL instead.",
+  skillNoSource: "This skill has no remote source to sync from.",
+  skillSourceMismatch: "The source now contains a different skill. Sync canceled.",
   skillArchive: "Upload a valid, complete ZIP skill archive.",
   skillInvalidDocument: "Check the name, description and instructions in SKILL.md.",
   skillMissingDocument: "SKILL.md is missing from the root of the skill.",
