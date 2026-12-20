@@ -204,7 +204,7 @@ A durable fact or preference extracted from a **User**'s own messages and retain
 _Avoid_: Chat history, prompt cache, user profile notes
 
 **Agent Definition**:
-The managed identity of an agent, addressed by an immutable slug. It sets the instructions, optional chat **Model Assignment**, enabled status, visible **Roles**, built-in tools, **Agent Skills** and **MCP Tool Sources**. A definition cannot grant **Permissions** to its caller.
+The managed identity of an agent, addressed by an immutable slug. It sets the instructions, optional chat **Model Assignment**, enabled status, visible **Roles**, built-in tools, **Agent Skills**, **MCP Tool Sources** and **Knowledge Bases**. A definition cannot grant **Permissions** to its caller.
 
 **Knowledge Base**:
 A collection of indexed documents owned by a **Department**. Its role policy narrows **Data Scope**. It binds an embedding **Agent Model** and optionally a reranking model.

@@ -1,8 +1,14 @@
-import { attachmentLocationSchema, messageAttachmentSchema } from "@tenson/shared";
-import { createContext, useContext } from "react";
+import {
+  attachmentLocationSchema,
+  messageAttachmentSchema,
+  knowledgeSourcesSchema,
+} from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
+import { createContext, useContext, useState, useId } from "react";
 import { useTranslations } from "use-intl";
 
 import { useAdminFormat } from "../../lib/format";
+import { KnowledgeLocation } from "./knowledge-location";
 
 type Sources = { canRead: boolean; filesByMessage: ReadonlyMap<string, unknown> };
 export const DocumentSources = createContext<Sources>({
@@ -66,6 +72,50 @@ export function DocumentLocation({ part }: { part: { resultMetadata?: unknown } 
     >
       {file && <span className="font-medium text-foreground">{file.filename}</span>}
       <span>{details.join(" · ")}</span>
+    </fieldset>
+  );
+}
+
+export function KnowledgeSources({ part }: { part: { resultMetadata?: unknown } }) {
+  const t = useTranslations("agent.knowledge");
+  const [expanded, setExpanded] = useState<string>();
+  const prefix = useId();
+  const sources = knowledgeSourcesSchema.safeParse(part.resultMetadata).data?.sources;
+  if (!sources?.length) return null;
+  return (
+    <fieldset
+      aria-label={t("sources")}
+      className="grid min-w-0 gap-1 rounded-lg bg-muted/50 p-2 text-xs text-muted-foreground"
+    >
+      {sources.map(({ documentId, documentName, ordinal, location, excerpt }) => {
+        const id = `${prefix}-${documentId}-${ordinal}`;
+        const open = expanded === id;
+        return (
+          <div key={id} className="min-w-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-auto w-full justify-start py-1 text-left text-xs whitespace-normal"
+              aria-expanded={open}
+              aria-controls={id}
+              onClick={() => setExpanded(open ? undefined : id)}
+            >
+              <span className="wrap-anywhere">
+                <strong className="font-medium text-foreground">{documentName}</strong> ·{" "}
+                <KnowledgeLocation ordinal={ordinal} location={location} />
+              </span>
+            </Button>
+            <p
+              id={id}
+              hidden={!open}
+              className="px-2 py-1 text-sm wrap-anywhere whitespace-pre-wrap text-foreground"
+            >
+              {open && excerpt}
+            </p>
+          </div>
+        );
+      })}
     </fieldset>
   );
 }

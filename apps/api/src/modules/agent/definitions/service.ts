@@ -1,6 +1,11 @@
 import { departmentAuditPermissions } from "@tenson/agent/server";
 import { schema, type DatabaseTransaction } from "@tenson/db";
-import { hasPermissions, type AuthzSnapshot, type PermissionCode } from "@tenson/shared";
+import {
+  hasPermissions,
+  PERMISSIONS,
+  type AuthzSnapshot,
+  type PermissionCode,
+} from "@tenson/shared";
 import { and, arrayContains, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
@@ -9,6 +14,7 @@ import { recordAuditDiff } from "../../../middlewares/audit";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
 import { builtinPolicies } from "../builtins";
 import { reviewPolicy } from "../department-audit";
+import { knowledgeScope } from "../knowledge/access";
 import { loadSceneSettings, validateAssignments } from "../models/scenes";
 import type { DefinitionFields } from "./route";
 
@@ -17,6 +23,8 @@ const {
   agentSkills: skills,
   agentMcpServers: servers,
   sysRoles: roles,
+  agentKnowledgeBases: bases,
+  agentDefinitionKnowledgeBases: links,
 } = schema;
 type Row = typeof table.$inferSelect;
 type Resource = typeof skills | typeof servers;
@@ -32,7 +40,7 @@ export function chatConfig({
     ? { modelId, api, reasoningEffort, fallbackModelIds, attemptTimeoutMs }
     : null;
 }
-function dto(row: Row, skillIds: number[], mcpServerIds: number[]) {
+function dto(row: Row, skillIds: number[], mcpServerIds: number[], knowledgeBaseIds: number[]) {
   const {
     slug,
     name,
@@ -57,6 +65,7 @@ function dto(row: Row, skillIds: number[], mcpServerIds: number[]) {
     modelConfig: chatConfig(row),
     skillIds,
     mcpServerIds,
+    knowledgeBaseIds,
   };
 }
 function snapshot({ systemPrompt, ...rest }: ReturnType<typeof dto>) {
@@ -107,6 +116,49 @@ async function bind(
   return current;
 }
 
+function editableBases(actor: AuthzSnapshot) {
+  return hasPermissions(actor.permissions, actor.isSuperAdmin, PERMISSIONS.AGENT_KNOWLEDGE_LIST)
+    ? knowledgeScope(actor)
+    : sql`false`;
+}
+
+async function bindKnowledge(
+  tx: DatabaseTransaction,
+  actor: AuthzSnapshot,
+  definitionId: number,
+  ids: number[],
+) {
+  const current = await tx
+    .select({ id: links.knowledgeBaseId })
+    .from(links)
+    .where(eq(links.definitionId, definitionId))
+    .orderBy(links.knowledgeBaseId);
+  const previous = current.map((row) => row.id);
+  const all = Array.from(new Set([...previous, ...ids]));
+  if (!all.length) return previous;
+  assertPermissionsWithinActorScope(actor, [PERMISSIONS.AGENT_KNOWLEDGE_LIST]);
+  // Verify removals as well. An editor cannot detach a hidden Knowledge Base
+  // by submitting only the choices visible in their own Data Scope.
+  const allowed = await tx
+    .select({ id: bases.id })
+    .from(bases)
+    .where(and(inArray(bases.id, all), knowledgeScope(actor)))
+    .orderBy(bases.id)
+    .for("share");
+  if (allowed.length !== all.length) throw DomainError.forbidden("errors.knowledgeInvalid");
+  const removed = previous.filter((id) => !ids.includes(id));
+  const added = ids.filter((id) => !previous.includes(id));
+  if (removed.length)
+    await tx
+      .delete(links)
+      .where(and(eq(links.definitionId, definitionId), inArray(links.knowledgeBaseId, removed)));
+  if (added.length)
+    await tx
+      .insert(links)
+      .values(added.map((knowledgeBaseId) => ({ definitionId, knowledgeBaseId })));
+  return previous;
+}
+
 export function createDefinitionService(runtime: ApiRuntime) {
   const { db } = runtime;
   const policies = builtinPolicies(runtime);
@@ -125,10 +177,10 @@ export function createDefinitionService(runtime: ApiRuntime) {
     assertPermissionsWithinActorScope(actor, codes);
   }
 
-  async function list() {
+  async function list(actor: AuthzSnapshot) {
     const bindings = (r: Resource) =>
       db.select({ id: r.id, agentIds: r.agentIds }).from(r).orderBy(r.id);
-    const [rows, skillRows, serverRows] = await Promise.all([
+    const [rows, skillRows, serverRows, knowledgeRows] = await Promise.all([
       db
         .select()
         .from(table)
@@ -136,12 +188,20 @@ export function createDefinitionService(runtime: ApiRuntime) {
         .orderBy(desc(table.isBuiltin), table.name),
       bindings(skills),
       bindings(servers),
+      db
+        .select({ definitionId: links.definitionId, id: bases.id })
+        .from(links)
+        .innerJoin(bases, eq(links.knowledgeBaseId, bases.id))
+        .where(editableBases(actor))
+        .orderBy(bases.id),
     ]);
+    const byDefinition = Map.groupBy(knowledgeRows, (row) => row.definitionId);
     return rows.map((row) =>
       dto(
         row,
         skillRows.filter((r) => r.agentIds.includes(row.slug)).map((r) => r.id),
         serverRows.filter((r) => r.agentIds.includes(row.slug)).map((r) => r.id),
+        byDefinition.get(row.id)?.map((r) => r.id) ?? [],
       ),
     );
   }
@@ -156,16 +216,22 @@ export function createDefinitionService(runtime: ApiRuntime) {
         .orderBy(r.name);
       return rows.filter((r) => allowed(r.permissions)).map(({ id, name }) => ({ id, name }));
     }
-    const [roleOptions, skillOptions, mcpServers, catalog] = await Promise.all([
+    const [roleOptions, skillOptions, mcpServers, catalog, knowledgeBases] = await Promise.all([
       db.select({ id: roles.id, name: roles.name }).from(roles).orderBy(roles.name),
       resources(skills),
       resources(servers),
       loadSceneSettings(db),
+      db
+        .select({ id: bases.id, name: bases.name })
+        .from(bases)
+        .where(editableBases(actor))
+        .orderBy(bases.name),
     ]);
     return {
       roles: roleOptions,
       skills: skillOptions,
       mcpServers,
+      knowledgeBases,
       tools: Array.from(policies)
         .filter(([, codes]) => allowed(codes))
         .map(([name]) => name),
@@ -201,10 +267,11 @@ export function createDefinitionService(runtime: ApiRuntime) {
       )
         throw DomainError.conflict("errors.conflict");
       if (prior) checkTools(actor, slug, prior);
+      let oldBases: number[];
       let after: ReturnType<typeof dto> | null = null;
       if (input) {
         checkTools(actor, slug, input);
-        const { modelConfig, skillIds, mcpServerIds, ...data } = input;
+        const { modelConfig, skillIds, mcpServerIds, knowledgeBaseIds, ...data } = input;
         if (data.allowedRoleIds.length) {
           const found = await tx
             .select({ id: roles.id })
@@ -246,8 +313,10 @@ export function createDefinitionService(runtime: ApiRuntime) {
               .onConflictDoNothing()
               .returning();
         if (!saved) throw DomainError.conflict("errors.conflict");
-        after = dto(saved, skillIds, mcpServerIds);
+        oldBases = await bindKnowledge(tx, actor, saved.id, knowledgeBaseIds);
+        after = dto(saved, skillIds, mcpServerIds, knowledgeBaseIds);
       } else {
+        oldBases = await bindKnowledge(tx, actor, prior!.id, []);
         await tx
           .update(table)
           .set({
@@ -264,7 +333,7 @@ export function createDefinitionService(runtime: ApiRuntime) {
       }
       const oldSkills = await bind(tx, actor, skills, slug, input?.skillIds ?? []);
       const oldServers = await bind(tx, actor, servers, slug, input?.mcpServerIds ?? []);
-      return { before: prior ? dto(prior, oldSkills, oldServers) : null, after };
+      return { before: prior ? dto(prior, oldSkills, oldServers, oldBases) : null, after };
     });
     recordAuditDiff({
       before: result.before && snapshot(result.before),

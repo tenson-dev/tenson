@@ -99,4 +99,9 @@ export {
   type WebhookDeliveryRow,
   type WebhookSubscriptionRow,
 } from "./webhooks";
-export { agentKnowledgeBases, agentKnowledgeDocuments, agentKnowledgeChunks } from "./knowledge";
+export {
+  agentDefinitionKnowledgeBases,
+  agentKnowledgeBases,
+  agentKnowledgeDocuments,
+  agentKnowledgeChunks,
+} from "./knowledge";

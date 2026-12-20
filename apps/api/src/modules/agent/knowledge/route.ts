@@ -2,6 +2,9 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { schema } from "@tenson/db";
 import {
   KNOWLEDGE_FILES,
+  knowledgeLocationSchema,
+  knowledgeSearchSchema,
+  knowledgeResultSchema,
   FILE_SELECTION_PERMISSIONS,
   PERMISSIONS,
   type PermissionCode,
@@ -22,6 +25,7 @@ import { listFileCandidates } from "../../attachments/candidates";
 import { candidateQuerySchema, fileCandidatesSchema } from "../../attachments/schema";
 import { knowledgeScope } from "./access";
 import { documentService } from "./documents";
+import { searchKnowledge } from "./search";
 import { knowledgeService } from "./service";
 
 const tags = ["Agents"];
@@ -114,12 +118,7 @@ const document = z
 const chunk = z
   .object({
     ordinal: z.int(),
-    location: z.object({
-      unit: z.enum(["page", "paragraph", "line", "row", "slide"]),
-      start: z.int(),
-      end: z.int(),
-      sheet: z.string().optional(),
-    }),
+    location: knowledgeLocationSchema,
     content: z.string(),
   })
   .openapi("KnowledgeChunk");
@@ -188,7 +187,22 @@ const candidates = createRoute({
   request: { params, query: candidateQuerySchema },
   responses: { 200: jsonResponse("Files", fileCandidatesSchema), ...errors },
 });
+const search = createRoute({
+  method: "post",
+  path: "/api/agents/knowledge/{id}/search",
+  tags,
+  summary: "Test Knowledge Base retrieval",
+  request: { params, body: requiredJsonBody(knowledgeSearchSchema) },
+  responses: {
+    200: jsonResponse(
+      "Ranked Knowledge Chunks",
+      z.object(knowledgeResultSchema.shape).openapi("KnowledgeSearchResult"),
+    ),
+    ...errors,
+  },
+});
 export const knowledgeRouteContracts = [
+  search,
   candidates,
   list,
   options,
@@ -303,6 +317,21 @@ export function createKnowledgeRoute(runtime: ApiRuntime) {
     c.header("Cache-Control", "private, no-store");
     return c.json(
       await documents.preview(requireAuthzContext(c), id, documentId, page, pageSize),
+      200,
+    );
+  });
+  router.openapi({ ...search, middleware: read }, async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const actor = requireAuthzContext(c);
+    return c.json(
+      await searchKnowledge(
+        runtime,
+        actor,
+        c.req.valid("param").id,
+        c.req.valid("json"),
+        { userId: actor.userId, apiKeyId: c.get("apiKeyId"), sessionId: c.get("auth")?.sessionId },
+        c.req.raw.signal,
+      ),
       200,
     );
   });

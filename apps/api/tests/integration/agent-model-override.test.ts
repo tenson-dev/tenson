@@ -363,6 +363,7 @@ it("supports policy-gated session model and reasoning effort overrides with stri
     tools: [],
     skillIds: [],
     mcpServerIds: [],
+    knowledgeBaseIds: [],
     departmentAuditSkill: false,
     allowedRoleIds: [],
   };

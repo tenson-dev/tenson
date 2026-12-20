@@ -25,6 +25,7 @@ import { builtinTools } from "./builtins";
 import { resolveAgent } from "./definitions/access";
 import { chatConfig } from "./definitions/service";
 import { departmentReview, reviewPolicy } from "./department-audit";
+import { knowledgeTools, knowledgeHistory } from "./knowledge/tool";
 import { createMcpServerService } from "./mcp/service";
 import { createAgentMeter } from "./meter";
 import { assertModelOverrideAllowed, type AgentModelSource } from "./models/runtime";
@@ -75,7 +76,12 @@ export function mountAgentChat(
         allowedAttachmentTools: definition.tools,
         departmentAuditSkill: definition.departmentAuditSkill,
         agentId,
-        loadTools: (auth, signal) => mcpService.loadRuntimeToolsForActor(agentId, auth, signal),
+        projectHistory: knowledgeHistory(runtime, snapshot, definition.id),
+        async loadTools(auth, signal) {
+          const knowledge = await knowledgeTools(runtime, auth, definition.id, signal);
+          const mcp = await mcpService.loadRuntimeToolsForActor(agentId, auth, signal);
+          return { ...mcp, tools: [...mcp.tools, ...knowledge] };
+        },
         async loadRun(modelOverride, onFallback) {
           await assertModelOverrideAllowed(runtime.settings, modelOverride);
           const { adapter, memoryModels, attachmentInputs, evaluationSampleRate, resolvedModel } =

@@ -254,3 +254,51 @@ it("imports confirmed Standalone Files and requests a rebuild only after confirm
   await waitFor(() => expect(rebuilt).toBe(true));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 });
+
+it("tests recall with an optional similarity threshold, scores and a clear degraded state", async () => {
+  let submitted: unknown;
+  server.use(
+    api.get(docs, ({ response }) => response(200).json([])),
+    api.post("/api/agents/knowledge/{id}/search", async ({ request, response }) => {
+      const body = await request.json();
+      submitted = body;
+      const degraded = body.query === "offline";
+      return response(200).json({
+        rerankStatus: degraded ? "degraded" : "applied",
+        hits: [
+          {
+            knowledgeBaseId: 5,
+            documentId: 3,
+            ordinal: 2,
+            documentName: "guide.pdf",
+            location: { unit: "page", start: 4, end: 5 },
+            content: "Vacation allowance",
+            hybridScore: 0.0325,
+            rerankScore: degraded ? null : 0.981,
+          },
+        ],
+      });
+    }),
+  );
+  renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_KNOWLEDGE_LIST] }) });
+  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  fireEvent.click(await screen.findByRole("button", { name: "Test retrieval" }));
+  const panel = within(await screen.findByRole("dialog"));
+  const query = panel.getByLabelText(/Question/);
+  fireEvent.change(query, { target: { value: "Vacation" } });
+  fireEvent.input(panel.getByRole("textbox", { name: /Top-K/ }), { target: { value: "3" } });
+  fireEvent.input(panel.getByRole("textbox", { name: /Minimum similarity/ }), {
+    target: { value: "0.6" },
+  });
+  fireEvent.click(panel.getByRole("button", { name: "Search" }));
+  await panel.findByText("Vacation allowance");
+  expect(submitted).toEqual({ query: "Vacation", topK: 3, minScore: 0.6 });
+  expect(panel.getByText(/guide.pdf/)).toBeDefined();
+  expect(panel.getByText(/Page 4–5/)).toBeDefined();
+  expect(panel.getByText(/0.0325/)).toBeDefined();
+  expect(panel.getByText(/0.981/)).toBeDefined();
+  fireEvent.change(query, { target: { value: "offline" } });
+  fireEvent.click(panel.getByRole("button", { name: "Search" }));
+  await panel.findByText(/Rerank unavailable/);
+  expect(panel.queryByText(/0.981/)).toBeNull();
+});

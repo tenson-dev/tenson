@@ -15,7 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { agentModels } from "./agent";
+import { agentModels, agentDefinitions } from "./agent";
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
 import { sysFiles } from "./files";
@@ -131,5 +131,27 @@ export const agentKnowledgeChunks = pgTable(
         .using("hnsw", sql.raw(`(embedding::${type}(${d})) ${type}_cosine_ops`))
         .where(sql.raw(`vector_dims(embedding) = ${d}`));
     }),
+  ],
+);
+
+export const agentDefinitionKnowledgeBases = pgTable(
+  "agent_definition_knowledge_bases",
+  {
+    definitionId: idColumn("definition_id").notNull(),
+    knowledgeBaseId: idColumn("knowledge_base_id").notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "knowledge_binding_definition_fk",
+      columns: [t.definitionId],
+      foreignColumns: [agentDefinitions.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "knowledge_binding_base_fk",
+      columns: [t.knowledgeBaseId],
+      foreignColumns: [agentKnowledgeBases.id],
+    }).onDelete("cascade"),
+    primaryKey({ name: "knowledge_binding_pk", columns: [t.definitionId, t.knowledgeBaseId] }),
+    index("knowledge_definition_base_idx").on(t.knowledgeBaseId),
   ],
 );

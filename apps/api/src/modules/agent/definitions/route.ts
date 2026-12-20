@@ -31,6 +31,7 @@ const fields = summary
     modelConfig: modelScenes.shape.chat.nullable(),
     tools: z.array(z.string()).refine((names) => new Set(names).size === names.length),
     skillIds: z.array(z.int().positive()),
+    knowledgeBaseIds: z.array(z.int().positive()).refine((ids) => new Set(ids).size === ids.length),
     mcpServerIds: z.array(z.int().positive()),
     departmentAuditSkill: z.boolean(),
     allowedRoleIds: z.array(z.int().positive()),
@@ -76,6 +77,7 @@ const options = createRoute({
         .object({
           roles: z.array(choice),
           skills: z.array(choice),
+          knowledgeBases: z.array(choice),
           mcpServers: z.array(choice),
           tools: z.array(z.string()),
           departmentAuditSkill: z.boolean(),
@@ -138,7 +140,9 @@ export function createDefinitionRoute(runtime: ApiRuntime) {
     permission: PERMISSIONS.AGENT_DEFINITION_LIST,
     blockImpersonation: true,
   });
-  router.openapi({ ...list, middleware: read }, async (c) => c.json(await service.list(), 200));
+  router.openapi({ ...list, middleware: read }, async (c) =>
+    c.json(await service.list(requireAuthzContext(c)), 200),
+  );
   router.openapi({ ...options, middleware: read }, async (c) =>
     c.json(await service.choices(requireAuthzContext(c)), 200),
   );

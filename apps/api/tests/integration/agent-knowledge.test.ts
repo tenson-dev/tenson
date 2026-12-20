@@ -10,6 +10,7 @@ import { zipSync } from "fflate";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { agentTurn } from "../support/agent-turn";
 import { createAttachmentParticipantFactory } from "../support/file-upload";
 import {
   createTestSession,
@@ -20,14 +21,56 @@ import {
 import { createInMemoryObjectStorageClient } from "../support/in-memory-object-storage";
 import { samplePdf } from "../support/pdf";
 
+const adapter = fakeText();
 const path = "/api/agents/knowledge";
 const models = "/api/agents/models";
 let h: ApiTestHarness, admin: TestSession;
 const calls: string[] = [];
 let fail = false;
+let revokeRoleId: number | undefined;
 const server = createServer((req, res) => {
   void json(req)
     .then(async (payload) => {
+      if (req.url === "/v1/rerank") {
+        const { query, documents, model, top_n } = payload as {
+          query: string;
+          documents: string[];
+          model: string;
+          top_n: number;
+        };
+        if (
+          req.headers.authorization !== "Bearer sk-knowledge-secret" ||
+          model !== "rank" ||
+          top_n !== documents.length
+        ) {
+          res.writeHead(401).end();
+          return;
+        }
+        if (query === "revoke" && revokeRoleId) {
+          const updated = await admin.json("/api/roles/" + revokeRoleId, "PATCH", {
+            permissionCodes: [PERMISSIONS.AGENT_CHAT],
+          });
+          if (updated.status !== 200) throw new Error("Role update failed");
+        }
+        if (query === "timeout") return;
+        if (query === "withdraw" && retireFileId) {
+          await h.pool.query("UPDATE sys_files SET status='quarantined' WHERE id=$1", [
+            retireFileId,
+          ]);
+        }
+        if (query === "outage") {
+          res.writeHead(503).end("sk-knowledge-secret");
+          return;
+        }
+        res.end(
+          JSON.stringify({
+            results: documents
+              .map((s, index) => ({ index, relevance_score: s === "Paid holiday" ? 0.98 : 0.12 }))
+              .reverse(),
+          }),
+        );
+        return;
+      }
       const { input } = payload as { input: string[] };
       if (input[0] === "Withdraw during rebuild" && retireFileId) {
         await h.pool.query("UPDATE sys_files SET status='pending_cleanup' WHERE id=$1", [
@@ -49,7 +92,10 @@ const server = createServer((req, res) => {
       res.setHeader("Content-Type", "application/json");
       res.end(
         JSON.stringify({
-          data: input.map((_, index) => ({ embedding: [1, 2, 3], index })),
+          data: input.map((s, index) => ({
+            embedding: s === "Vacation policy" ? [1, 0, 0] : [1, 2, 3],
+            index,
+          })),
           usage: { prompt_tokens: 7, total_tokens: 7 },
         }),
       );
@@ -98,7 +144,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   h = await createApiTestHarness({
     seed: true,
-    agent: { adapter: fakeText() },
+    agent: { adapter, sampleRate: 0 },
     objectStorage: createInMemoryObjectStorageClient(),
     modelAllowedHosts: [`127.0.0.1:${(server.address() as AddressInfo).port}`],
     rateLimit: { mutation: { windowMs: 60000, max: 150 } },
@@ -215,6 +261,9 @@ it("indexes a batch of managed Files, meters the upstream and revokes chunks wit
       expect.objectContaining({ deptId: fields.deptId, metricCode: "ai.tokens", quantity: 7n }),
     );
   await h.pool.query("update sys_files set status='quarantined' where id=$1", [first]);
+  expect(
+    await (await admin.json(base + "/search", "POST", { query: "boundary", topK: 5 })).json(),
+  ).toMatchObject({ hits: [{ content: "# Guide" }] });
   expect((await admin.request(preview)).status).toBe(404);
   expect(await documents(base)).toContainEqual(
     expect.objectContaining({ status: "revoked", chunkCount: 0 }),
@@ -248,6 +297,9 @@ it("redacts failures, retries and requires a fresh space when switching models",
   expect((await admin.json(base, "PUT", next)).status).toBe(200);
   expect(await (await admin.request(path)).json()).toContainEqual(
     expect.objectContaining({ status: "needs_reindex" }),
+  );
+  expect((await admin.json(base + "/search", "POST", { query: "private", topK: 2 })).status).toBe(
+    404,
   );
   expect((await admin.request(url + "/chunks")).status).toBe(404);
   expect((await admin.json(base + "/rebuild", "POST")).status).toBe(202);
@@ -291,6 +343,9 @@ it("selects only released, supported files and refuses out-of-scope or unauthori
     200,
   );
   expect((await reader.session.request(base + "/documents")).status).toBe(404);
+  expect(
+    (await reader.session.json(base + "/search", "POST", { query: "test", topK: 1 })).status,
+  ).toBe(404);
 });
 it("extracts searchable text and positions from PDF, DOCX, XLSX and PPTX originals", async () => {
   const base = await create();
@@ -403,6 +458,9 @@ it("enforces Department boundaries and blocks every knowledge mutation during Im
     "DEPT",
     deptId,
   );
+  expect(
+    (await user.session.json(base + "/search", "POST", { query: "test", topK: 1 })).status,
+  ).toBe(404);
   expect((await user.session.json(path, "POST", fields)).status).toBe(403);
   expect((await user.session.json(base, "PUT", { ...fields, deptId })).status).toBe(404);
   expect((await user.session.request(base + "/documents")).status).toBe(404);
@@ -414,6 +472,7 @@ it("enforces Department boundaries and blocks every knowledge mutation during Im
     await session.json(path, "POST", fields),
     await session.json(base, "PUT", fields),
     await session.json(base, "DELETE"),
+    await session.json(base + "/search", "POST", { query: "test", topK: 1 }),
     await session.json(base + "/rebuild", "POST"),
     await session.json(base + "/documents", "POST", { fileIds: [1] }),
     await session.json(base + "/documents/1/retry", "POST"),
@@ -421,5 +480,247 @@ it("enforces Department boundaries and blocks every knowledge mutation during Im
   ]) {
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ messageKey: "errors.impersonationReadOnly" });
+  }
+});
+
+it("fuses keyword and cosine ranks before Top-K and applies the cosine threshold", async () => {
+  const base = await create();
+  expect((await admin.json(base, "PUT", { ...fields, rerankModelId: null })).status).toBe(200);
+  const fileIds = [
+    await upload("Vacation policy", "leave.txt"),
+    await upload("Paid holiday", "holiday.txt"),
+  ];
+  expect((await admin.json(base + "/documents", "POST", { fileIds })).status).toBe(202);
+  await expect
+    .poll(async () => (await documents(base)).map((d) => d.status), { timeout: 12000 })
+    .toEqual(["ready", "ready"]);
+  const search = (minScore?: number) =>
+    admin.json(base + "/search", "POST", { query: "Vacation", topK: 1, minScore });
+  const result = await search();
+  expect(result.status).toBe(200);
+  expect(await result.json()).toMatchObject({
+    rerankStatus: "disabled",
+    hits: [
+      {
+        documentId: expect.any(Number),
+        documentName: "leave.txt",
+        content: "Vacation policy",
+        location: { unit: "line", start: 1 },
+        hybridScore: expect.closeTo(0.03252, 5),
+        rerankScore: null,
+      },
+    ],
+  });
+  expect(await (await search(0.9)).json()).toMatchObject({ hits: [{ content: "Paid holiday" }] });
+  expect(calls).toContain("Vacation");
+});
+
+it("reranks before truncation and returns the original ranks without upstream details on failure", async () => {
+  const base = await create();
+  const fileIds = [await upload("Vacation policy"), await upload("Paid holiday", "paid.txt")];
+  await admin.json(base + "/documents", "POST", { fileIds });
+  await expect
+    .poll(async () => (await documents(base)).map((d) => d.status), { timeout: 12000 })
+    .toEqual(["ready", "ready"]);
+  const search = async (query: string, topK: number) =>
+    await (await admin.json(base + "/search", "POST", { query, topK })).json();
+  expect(await search("Vacation", 1)).toMatchObject({
+    rerankStatus: "applied",
+    hits: [{ content: "Paid holiday", rerankScore: 0.98 }],
+  });
+  const degraded = await search("outage", 2);
+  expect(degraded).toMatchObject({
+    rerankStatus: "degraded",
+    hits: [
+      { content: "Paid holiday", rerankScore: null },
+      { content: "Vacation policy", rerankScore: null },
+    ],
+  });
+  expect(JSON.stringify(degraded)).not.toContain("sk-knowledge-secret");
+  expect(await search("timeout", 2)).toEqual(degraded);
+  retireFileId = fileIds[1];
+  try {
+    expect(await search("withdraw", 2)).toMatchObject({ hits: [{ content: "Vacation policy" }] });
+  } finally {
+    retireFileId = undefined;
+  }
+});
+
+const definitions = "/api/agents/definitions";
+const definition = {
+  name: "Handbook assistant",
+  description: "",
+  systemPrompt: "",
+  status: "active",
+  modelConfig: null,
+  tools: [],
+  skillIds: [],
+  mcpServerIds: [],
+  departmentAuditSkill: false,
+  allowedRoleIds: [],
+};
+const baseId = (url: string) => Number(url.split("/").at(-1));
+
+it("limits Agent Definition choices and both sides of a binding change to the editor's scope", async () => {
+  const participant = createAttachmentParticipantFactory(h, admin);
+  const editor = await participant(
+    "kbeditor",
+    [
+      PERMISSIONS.AGENT_DEFINITION_LIST,
+      PERMISSIONS.AGENT_DEFINITION_CREATE,
+      PERMISSIONS.AGENT_DEFINITION_UPDATE,
+      PERMISSIONS.AGENT_KNOWLEDGE_LIST,
+    ],
+    "DEPT",
+  );
+  const other = await participant("kbother", [PERMISSIONS.AGENT_DEFINITION_CREATE], "DEPT");
+  const base = await create();
+  const id = baseId(base);
+  const input = { ...definition, slug: "kb-editor", knowledgeBaseIds: [id] };
+  expect((await other.session.json(definitions, "POST", input)).status).toBe(403);
+  expect(
+    (await other.session.json(base + "/search", "POST", { query: "query", topK: 1 })).status,
+  ).toBe(403);
+  expect(
+    (await editor.session.json(definitions, "POST", { ...input, knowledgeBaseIds: [999999] }))
+      .status,
+  ).toBe(403);
+  const options = async () =>
+    (await (await editor.session.request(definitions + "/options")).json()) as {
+      knowledgeBases: { id: number }[];
+    };
+  expect((await options()).knowledgeBases).toContainEqual({ id, name: fields.name });
+  const result = await editor.session.json(definitions, "POST", input);
+  expect(result.status).toBe(201);
+  expect(await result.json()).toMatchObject(input);
+  expect(
+    (await admin.json(base, "PUT", { ...fields, allowedRoleIds: [other.roleId] })).status,
+  ).toBe(200);
+  expect((await options()).knowledgeBases).not.toContainEqual({ id, name: fields.name });
+  expect(
+    (
+      await editor.session.json(definitions + "/kb-editor", "PUT", {
+        ...definition,
+        knowledgeBaseIds: [],
+      })
+    ).status,
+  ).toBe(403);
+  expect((await admin.request(base, { method: "DELETE" })).status).toBe(200);
+  expect(await (await admin.request(definitions)).json()).toContainEqual(
+    expect.objectContaining({ slug: input.slug, knowledgeBaseIds: [] }),
+  );
+});
+
+it("injects a read-only tool for the authorized intersection and delivers located citations to chat", async () => {
+  const participant = createAttachmentParticipantFactory(h, admin);
+  const reader = await participant("kbchat", [PERMISSIONS.AGENT_CHAT], "DEPT");
+  const blocked = await participant("kbblocked", [PERMISSIONS.AGENT_CHAT], "DEPT");
+  const bind = async (text: string, roleId: number) => {
+    const base = await create();
+    await admin.json(base, "PUT", { ...fields, allowedRoleIds: [roleId] });
+    const fileId = await upload(text, text + ".txt");
+    expect((await admin.json(base + "/documents", "POST", { fileIds: [fileId] })).status).toBe(202);
+    await indexed(base);
+    return baseId(base);
+  };
+  const visible = await bind("Leave entitlement", reader.roleId);
+  const restricted = await bind("Confidential", blocked.roleId);
+  await bind("Not selected", reader.roleId);
+  const slug = "kb-chat";
+  expect(
+    (
+      await admin.json(definitions, "POST", {
+        ...definition,
+        slug,
+        knowledgeBaseIds: [visible, restricted],
+      })
+    ).status,
+  ).toBe(201);
+  const url = "/api/agents/" + slug + "/chat";
+  let names: string[] = [],
+    modelInput = "";
+  adapter.setResponses([
+    ({ request }) => {
+      names = request.tools?.map((tool) => tool.name) ?? [];
+      return {
+        toolCalls: [{ id: "kb-lookup", name: "searchKnowledgeBase", input: { query: "Leave" } }],
+      };
+    },
+    ({ request }) => {
+      modelInput = JSON.stringify(request.messages);
+      return { text: "Answer" };
+    },
+  ]);
+  const send = async (run: string) =>
+    await (await reader.session.json(url, "POST", agentTurn("knowledge-thread", run))).text();
+  const stream = await send("knowledge-run");
+  expect(names).toContain("searchKnowledgeBase");
+  expect(stream).toContain("RUN_FINISHED");
+  expect(stream).toContain("sources");
+  expect(stream).toContain("Leave entitlement.txt");
+  expect(modelInput).toContain("Leave entitlement");
+  expect(modelInput).not.toMatch(/Confidential|Not selected/);
+  const history = async () =>
+    await (await reader.session.request(url + "?threadId=knowledge-thread")).text();
+  const previous = await history();
+  expect(previous).toContain("Leave entitlement.txt");
+  expect(previous).toContain("hybridScore");
+  expect(previous).toContain("rerankScore");
+  expect(previous).toContain("location");
+  expect(previous).not.toMatch(/Confidential|Not selected/);
+  await expect
+    .poll(() => h.db.select().from(schema.usageEvents), { timeout: 10000 })
+    .toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          userId: reader.id,
+          deptId: fields.deptId,
+          metricCode: "ai.tokens",
+          quantity: 7n,
+          metadata: expect.objectContaining({ activity: "knowledge.embed" }),
+        }),
+        expect.objectContaining({
+          userId: reader.id,
+          metricCode: "ai.requests",
+          quantity: 1n,
+          metadata: expect.objectContaining({ activity: "knowledge.rerank" }),
+        }),
+      ]),
+    );
+  await admin.json(path + "/" + visible, "PUT", { ...fields, allowedRoleIds: [blocked.roleId] });
+  adapter.setResponses([
+    ({ request }) => {
+      names = request.tools?.map((tool) => tool.name) ?? [];
+      modelInput = JSON.stringify(request.messages);
+      return { text: "No access" };
+    },
+  ]);
+  expect(await send("withdrawn-run")).toContain("No access");
+  expect(names).not.toContain("searchKnowledgeBase");
+  expect(modelInput).not.toContain("Leave entitlement");
+  expect(await history()).not.toContain("Leave entitlement");
+});
+
+it("withholds the in-flight search response when list permission is revoked during Rerank", async () => {
+  const base = await create();
+  const reader = await createAttachmentParticipantFactory(h, admin)(
+    "kbrevoke",
+    [PERMISSIONS.AGENT_KNOWLEDGE_LIST],
+    "DEPT",
+  );
+  const fileId = await upload("Withdraw before delivery");
+  expect((await admin.json(base + "/documents", "POST", { fileIds: [fileId] })).status).toBe(202);
+  await indexed(base);
+  revokeRoleId = reader.roleId;
+  try {
+    const result = await reader.session.json(base + "/search", "POST", {
+      query: "revoke",
+      topK: 1,
+    });
+    expect((await reader.session.request(path)).status).toBe(403);
+    expect(result.status).toBe(403);
+    expect(await result.text()).not.toContain("Withdraw before delivery");
+  } finally {
+    revokeRoleId = undefined;
   }
 });

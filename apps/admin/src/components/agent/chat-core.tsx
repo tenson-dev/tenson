@@ -18,6 +18,7 @@ import {
   attachmentSubmissionKey,
   PERMISSIONS,
   exportCardSchema,
+  knowledgeSourcesSchema,
   userListNavigation,
 } from "@tenson/shared";
 import {
@@ -53,7 +54,12 @@ import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
 import { useAgentId } from "./agent-context";
 import { AgentAttachmentComposer } from "./attachment-composer";
 import { selectAgentSuggestionKeys } from "./chat-suggestions";
-import { DocumentLocation, DocumentSources, resolveDocumentLocation } from "./document-location";
+import {
+  KnowledgeSources,
+  DocumentLocation,
+  DocumentSources,
+  resolveDocumentLocation,
+} from "./document-location";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
 import {
@@ -194,6 +200,9 @@ function isVisibleAssistantMessage(
       if (part.name === "listAttachments" || part.name === "readAttachment") {
         return !!resolveDocumentLocation(part.resultMetadata, sources);
       }
+      if (part.name === "searchKnowledgeBase") {
+        return !!knowledgeSourcesSchema.safeParse(part.resultMetadata).data?.sources.length;
+      }
       if (part.name === "exportBannedUsers") {
         return exportCardSchema.safeParse(part.resultMetadata).success;
       }
@@ -261,6 +270,7 @@ function bindChat(router: RegisteredRouter, agentId: string) {
   const staticToolComponents = {
     listAttachments: DocumentLocation,
     readAttachment: DocumentLocation,
+    searchKnowledgeBase: KnowledgeSources,
     exportBannedUsers: ({ part }: { part: { resultMetadata?: unknown } }) => {
       const card = exportCardSchema.safeParse(part.resultMetadata);
       return card.success ? <ExportCard {...card.data} /> : null;

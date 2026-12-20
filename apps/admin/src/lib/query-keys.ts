@@ -51,6 +51,8 @@ export const INVALIDATE_SCOPES = {
   agentCapabilities: [["get", "/api/agents/{agentId}/capabilities"]],
   agentThreads: [["get", "/api/agents/{agentId}/threads"]],
   knowledge: [
+    ["get", "/api/agents/definitions"],
+    ["get", "/api/agents/definitions/options"],
     ["get", "/api/agents/knowledge"],
     ["get", "/api/agents/knowledge/{id}/documents"],
     ["get", "/api/agents/knowledge/{id}/documents/{documentId}/chunks"],
