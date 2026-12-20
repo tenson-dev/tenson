@@ -9,6 +9,8 @@ import {
   agentAttachmentIds,
   agentPageContextSchema,
   type AgentPageContext,
+  agentSkillRefSchema,
+  type AgentSkillRef,
   type TranscriptionProgress,
   type ChatRejection,
   type MessageAttachment,
@@ -135,6 +137,7 @@ const inbound = z.strictObject({
     .strictObject({
       attachmentIds: agentAttachmentIds.optional(),
       pageContext: agentPageContextSchema.optional(),
+      skillName: agentSkillRefSchema.optional(),
       modelId: z.uuid().optional(),
       reasoningEffort: z.enum(schema.agentReasoningEfforts).nullable().optional(),
       action: retryActionSchema.optional(),
@@ -149,6 +152,7 @@ const inbound = z.strictObject({
 export function parseChatInbound(body: unknown): {
   attachmentIds?: number[];
   pageContext?: AgentPageContext;
+  skillName?: AgentSkillRef;
   modelOverride?: AgentModelOverride;
   action?: RetryAction;
   targetMessageId?: string;
@@ -157,6 +161,7 @@ export function parseChatInbound(body: unknown): {
   if (!parsed.success) throw new Response(null, { status: 400 });
   const ids = parsed.data.forwardedProps?.attachmentIds;
   const pageContext = parsed.data.forwardedProps?.pageContext;
+  const skillName = parsed.data.forwardedProps?.skillName;
   const modelId = parsed.data.forwardedProps?.modelId;
   const reasoningEffort = parsed.data.forwardedProps?.reasoningEffort;
   const hasModelOverride = modelId !== undefined || reasoningEffort !== undefined;
@@ -165,6 +170,8 @@ export function parseChatInbound(body: unknown): {
   if (ids && (parsed.data.resume || !z.uuidv4().safeParse(parsed.data.messages.at(-1)?.id).success))
     throw new Response(null, { status: 400 });
   if (pageContext && parsed.data.resume) throw new Response(null, { status: 400 });
+  if (skillName && (parsed.data.resume || action === "regenerate"))
+    throw new Response(null, { status: 400 });
   if (hasModelOverride && parsed.data.resume) throw new Response(null, { status: 400 });
   if (targetMessageId && !action) throw new Response(null, { status: 400 });
   if (action && (parsed.data.resume || ids)) throw new Response(null, { status: 400 });
@@ -172,6 +179,7 @@ export function parseChatInbound(body: unknown): {
   return {
     attachmentIds: ids,
     pageContext,
+    skillName,
     action,
     targetMessageId,
     ...(hasModelOverride

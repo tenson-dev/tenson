@@ -180,3 +180,38 @@ it("scrolls the message viewport to the bottom when streaming starts", () => {
 
   expect(scrollTo).toHaveBeenCalledWith({ top: 600, behavior: "auto" });
 });
+
+it("supports controlled draft state, overlay slot, and intercepting Enter via onTextareaKeyDown", () => {
+  const onSend = vi.fn();
+  const onChange = vi.fn();
+  const onKeyDown = vi.fn((event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter") event.preventDefault();
+  });
+
+  render(
+    <UiLocaleProvider locale="en-US">
+      <AgentComposer
+        labels={{ message: "Message", send: "Send", stop: "Stop" }}
+        loading={false}
+        streaming={false}
+        value="/dept"
+        onValueChange={onChange}
+        onTextareaKeyDown={onKeyDown}
+        overlay={<section aria-label="Skills" />}
+        onSend={onSend}
+        onStop={vi.fn()}
+      />
+    </UiLocaleProvider>,
+  );
+
+  expect(screen.getByRole("region", { name: "Skills" })).toBeDefined();
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+  expect(box.value).toBe("/dept");
+
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(onKeyDown).toHaveBeenCalledOnce();
+  expect(onSend).not.toHaveBeenCalled();
+
+  fireEvent.change(box, { target: { value: "/audit" } });
+  expect(onChange).toHaveBeenCalledExactlyOnceWith("/audit");
+});

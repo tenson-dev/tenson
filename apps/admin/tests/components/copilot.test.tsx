@@ -645,13 +645,15 @@ it("switches between recent threads and starts a blank conversation without hard
   fireEvent.click(screen.getByRole("button", { name: labels.thought }));
   expect(screen.getByText("Looked up history")).toBeDefined();
 
-  // Start a new thread, verify empty state has only title/description + input without preset prompt chips.
+  // Start a new thread, verify empty state renders title/description + dynamic permission-aware suggestions.
   fireEvent.click(screen.getByRole("button", { name: labels.newChat }));
   expect(await screen.findByText(labels.emptyTitle)).toBeDefined();
   expect(screen.getByText(labels.emptyDescription)).toBeDefined();
   const empty = screen.getByText(labels.emptyTitle).closest("[data-slot='empty']");
   expect(empty).not.toBeNull();
-  expect(within(empty as HTMLElement).queryAllByRole("button")).toHaveLength(0);
+  const suggestionButtons = within(empty as HTMLElement).queryAllByRole("button");
+  expect(suggestionButtons.length).toBeGreaterThanOrEqual(2);
+  expect(suggestionButtons.length).toBeLessThanOrEqual(4);
   fireEvent.change(screen.getByRole("textbox", { name: labels.message }), {
     target: { value: prompt },
   });

@@ -14,6 +14,7 @@ import {
   transcriptionActivityType,
   transcriptionProgress,
   type AgentPageContext,
+  type AgentSkillRef,
   attachmentLocationSchema,
   exportCardSchema,
   userListNavigation,
@@ -48,6 +49,7 @@ import { $api } from "../../lib/api";
 import { useAuthz } from "../../lib/authz";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
 import { AgentAttachmentComposer } from "./attachment-composer";
+import { selectAgentSuggestionKeys } from "./chat-suggestions";
 import { DocumentLocation, DocumentSources } from "./document-location";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
@@ -522,17 +524,26 @@ function AgentConversationSession({
   }, [busy, onBusyChange]);
   const t = useTranslations("shell.copilot");
   const isWorkspace = layout === "workspace";
-  const userId = useAuthz()?.userId;
+  const authz = useAuthz();
+  const userId = authz?.userId;
+  const suggestionKeys = selectAgentSuggestionKeys(authz, pageContext?.pageKey);
+  const suggestions = suggestionKeys.map((key) => t(`suggestions.${key}`));
   const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
   const overrideProps = buildModelOverrideProps(modelOverride, capabilities.data);
-  const composeBody = (attachmentIds?: number[]) => {
+  const composeBody = (options?: { attachmentIds?: number[]; skillName?: AgentSkillRef }) => {
     const body = {
-      ...(attachmentIds ? { attachmentIds } : {}),
+      ...(options?.attachmentIds ? { attachmentIds: options.attachmentIds } : {}),
       ...(pageContext ? { pageContext } : {}),
+      ...(options?.skillName ? { skillName: options.skillName } : {}),
       ...overrideProps,
     };
     return Object.keys(body).length > 0 ? body : undefined;
   };
+  function sendText(text: string, options?: { skillName?: AgentSkillRef }) {
+    setRetryError(null);
+    const body = composeBody(options);
+    void chat.sendMessage(text, body ? { body } : undefined);
+  }
   const retryDisabled = streaming || chat.isHydrating || chat.hasPendingInterrupts || chat.resuming;
   const messageIndexById = new Map(chat.messages.map((message, index) => [message.id, index]));
   let lastApprovalBoundaryIndex = -1;
@@ -635,6 +646,11 @@ function AgentConversationSession({
             <AgentEmptyState
               title={t("emptyTitle")}
               description={t("emptyDescription")}
+              suggestions={suggestions}
+              onSelectSuggestion={(prompt) => {
+                if (busy || chat.hasPendingInterrupts || chat.resuming) return;
+                sendText(prompt);
+              }}
               variant={isWorkspace ? "plain" : "card"}
             />
           ) : undefined
@@ -687,21 +703,17 @@ function AgentConversationSession({
         layout={layout}
         streaming={streaming}
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
-        onSend={(text) => {
-          setRetryError(null);
-          const body = composeBody();
-          void chat.sendMessage(text, body ? { body } : undefined);
-        }}
-        onSendAttachments={async (content, files) => {
+        onSend={sendText}
+        onSendAttachments={async (content, files, options) => {
           setRetryError(null);
           const attachmentIds = files.map(({ fileId }) => fileId);
-          const key = JSON.stringify([content, attachmentIds]);
+          const key = JSON.stringify([content, attachmentIds, options?.skillName ?? null]);
           const id = pending?.key === key ? pending.id : crypto.randomUUID();
           setPending({ key, id });
           const receipt = await submitAttachments(threadId, id, () =>
             chat.sendMessage(
               { id, content, metadata: { attachments: files } },
-              { body: composeBody(attachmentIds) },
+              { body: composeBody({ attachmentIds, skillName: options?.skillName }) },
             ),
           );
           if (receipt.accepted) {

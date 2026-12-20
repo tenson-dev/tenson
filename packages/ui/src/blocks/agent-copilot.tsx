@@ -3,7 +3,17 @@
 import { AiSparklesIcon, ArrowUp02Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "cn";
-import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  type SyntheticEvent,
+  type TextareaHTMLAttributes,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import {
   InputGroup,
@@ -72,10 +82,14 @@ export function AgentComposer({
   contentClassName,
   attachments,
   actions,
-  submitDisabled,
+  overlay,
   value,
   onValueChange,
   textareaRef,
+  onTextareaKeyDown,
+  onTextareaSelect,
+  textareaAriaProps,
+  submitDisabled,
   onFiles,
   locale,
   onSend,
@@ -88,46 +102,59 @@ export function AgentComposer({
   contentClassName?: string;
   attachments?: ReactNode;
   actions?: ReactNode;
-  submitDisabled?: boolean;
+  overlay?: ReactNode;
   value?: string;
   onValueChange?: (value: string) => void;
   textareaRef?: Ref<HTMLTextAreaElement>;
+  onTextareaKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onTextareaSelect?: (event: SyntheticEvent<HTMLTextAreaElement>) => void;
+  textareaAriaProps?: Pick<
+    TextareaHTMLAttributes<HTMLTextAreaElement>,
+    "aria-activedescendant" | "aria-autocomplete" | "aria-controls" | "aria-expanded" | "role"
+  >;
+  submitDisabled?: boolean;
   onFiles?: (files: File[]) => void;
   onSend: (text: string) => void | Promise<boolean>;
   onStop: () => void;
 } & Pick<UiLabelProps<"agent">, "locale">) {
   const id = useId();
-  const [internalDraft, setInternalDraft] = useState("");
-  const draft = value ?? internalDraft;
-  const draftRef = useRef(draft);
+  const [uncontrolledDraft, setUncontrolledDraft] = useState("");
+  const controlled = value !== undefined;
+  const draft = controlled ? value : uncontrolledDraft;
+  const latestDraftRef = useRef(draft);
   useEffect(() => {
-    draftRef.current = draft;
+    latestDraftRef.current = draft;
   }, [draft]);
-  const setDraft = (next: string | ((current: string) => string)) => {
-    const resolved = typeof next === "function" ? next(draftRef.current) : next;
-    draftRef.current = resolved;
-    if (value !== undefined) {
-      onValueChange?.(resolved);
-    } else {
-      setInternalDraft(resolved);
-    }
-  };
   const defaults = useUiLabels("agent", { locale });
   const isWorkspace = layout === "workspace";
   const [dropping, setDropping] = useState(false);
   const canSend = Boolean(draft.trim()) && !loading && !streaming && !submitDisabled;
 
+  function updateDraft(next: string) {
+    latestDraftRef.current = next;
+    if (!controlled) setUncontrolledDraft(next);
+    onValueChange?.(next);
+  }
+
   function submitDraft() {
     if (!canSend) return;
-    const submittedText = draft;
-    const submitted = onSend(submittedText.trim());
+    const submittedDraft = draft;
+    const submitted = onSend(submittedDraft.trim());
     if (!submitted) {
-      setDraft("");
+      updateDraft("");
       return;
     }
     // A rejected submission must preserve the question. A late acceptance must not erase new edits.
     void submitted.then((accepted) => {
-      if (accepted) setDraft((current) => (current === submittedText ? "" : current));
+      if (!accepted) return;
+      if (controlled) {
+        if (latestDraftRef.current === submittedDraft) {
+          latestDraftRef.current = "";
+          onValueChange?.("");
+        }
+      } else {
+        setUncontrolledDraft((current) => (current === submittedDraft ? "" : current));
+      }
     });
   }
 
@@ -141,12 +168,13 @@ export function AgentComposer({
       )}
     >
       <form
-        className={cn(contentClassName)}
+        className={cn("relative", contentClassName)}
         onSubmit={(event) => {
           event.preventDefault();
           submitDraft();
         }}
       >
+        {overlay}
         <label htmlFor={id} className="sr-only">
           {labels.message}
         </label>
@@ -187,8 +215,10 @@ export function AgentComposer({
                 "field-sizing-content resize-none overflow-hidden text-sm",
                 isWorkspace ? "min-h-10 px-4 pt-2 pb-1.5" : "min-h-10 px-3.5 pt-2 pb-1",
               )}
+              {...textareaAriaProps}
               value={draft}
-              onChange={(event) => setDraft(event.currentTarget.value)}
+              onChange={(event) => updateDraft(event.currentTarget.value)}
+              onSelect={onTextareaSelect}
               onPaste={(event) => {
                 if (!onFiles) return;
                 const images = Array.from(event.clipboardData.files).filter((file) =>
@@ -201,6 +231,8 @@ export function AgentComposer({
                 onFiles(images);
               }}
               onKeyDown={(event) => {
+                onTextareaKeyDown?.(event);
+                if (event.defaultPrevented) return;
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   submitDraft();

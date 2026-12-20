@@ -27,7 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@tenson/ui/components/p
 import { Progress } from "@tenson/ui/components/progress";
 import { cn } from "@tenson/ui/lib/utils";
 import { createDialogController } from "@ui-sdk/react/dialog";
-import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
+import { type ComponentProps, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api, apiFetchClient } from "../../lib/api";
@@ -39,12 +39,21 @@ import { type FileAccess, localPreview, storedPreview, useFilePreview } from "..
 import { QueryErrorAlert } from "../query-error-alert";
 import {
   type AgentDraft,
+  type ComposerSendOptions,
   type SendAttachments,
   draftFile,
   useAgentAttachmentQueue,
 } from "./attachment-queue";
 import { AttachmentThumbnail } from "./attachment-thumbnail";
 import { PdfReadability } from "./pdf-readability";
+import {
+  type AvailableAgentSkill,
+  SelectedSkillChip,
+  SlashSkillPopover,
+  filterAvailableSkills,
+  findSlashSkillTrigger,
+  removeSlashTrigger,
+} from "./slash-skill-picker";
 import {
   appendDictationText,
   useVoiceDictation,
@@ -177,15 +186,17 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
   );
 }
 
-type ComposerProps = ComponentProps<typeof AgentComposer> & {
+type ComposerProps = Omit<ComponentProps<typeof AgentComposer>, "onSend"> & {
   agentId: "copilot";
   threadId: string;
+  onSend: (text: string, options?: ComposerSendOptions) => void | Promise<boolean>;
   onSendAttachments: SendAttachments;
 };
 
 export function AgentAttachmentComposer({
   agentId,
   threadId,
+  onSend,
   onSendAttachments,
   ...composer
 }: ComposerProps) {
@@ -228,10 +239,16 @@ export function AgentAttachmentComposer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const draft = composer.value ?? localDraft;
   const setDraft = composer.onValueChange ?? setLocalDraft;
+  const [caret, setCaret] = useState(0);
+  const [dismissedToken, setDismissedToken] = useState<string | null>(null);
+  const [activeSkillIndex, setActiveSkillIndex] = useState(0);
+  const [selectedSkill, setSelectedSkill] = useState<AvailableAgentSkill | null>(null);
   const dictation = useVoiceDictation({
     agentId,
     onTranscribed(text) {
-      setDraft(appendDictationText(draft, text));
+      const next = appendDictationText(draft, text);
+      setDraft(next);
+      setCaret(next.length);
       setFocusTick((tick) => tick + 1);
     },
   });
@@ -244,7 +261,103 @@ export function AgentAttachmentComposer({
     el.setSelectionRange?.(end, end);
   }, [focusTick]);
   const hintId = useId();
+  const skillListboxId = useId();
+  const skillOptionPrefix = useId();
   const busy = composer.loading || composer.streaming || submitting;
+  const slashTrigger = !busy ? findSlashSkillTrigger(draft, caret) : null;
+  const slashTokenKey = slashTrigger ? `${slashTrigger.start}:${slashTrigger.query}` : null;
+  const slashOpen = Boolean(slashTrigger && dismissedToken !== slashTokenKey);
+  const skillsQuery = $api.useQuery(
+    "get",
+    "/api/agents/{agentId}/skills",
+    { params: { path: { agentId } } },
+    {
+      enabled: slashOpen,
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+    },
+  );
+  const availableSkills: AvailableAgentSkill[] = skillsQuery.data ?? [];
+  const filteredSkills = slashOpen
+    ? filterAvailableSkills(availableSkills, slashTrigger?.query ?? "")
+    : [];
+  const boundedSkillIndex =
+    filteredSkills.length > 0 ? Math.min(activeSkillIndex, filteredSkills.length - 1) : 0;
+
+  function handleDraftChange(next: string) {
+    setDraft(next);
+    const nextCaret = textareaRef.current?.selectionStart ?? next.length;
+    setCaret(nextCaret);
+    setActiveSkillIndex(0);
+    setDismissedToken(null);
+  }
+
+  function selectSkill(skill: AvailableAgentSkill) {
+    if (!slashTrigger) return;
+    const updated = removeSlashTrigger(draft, slashTrigger);
+    setSelectedSkill(skill);
+    setDraft(updated.text);
+    setCaret(updated.caret);
+    setDismissedToken(null);
+    setActiveSkillIndex(0);
+    queueMicrotask(() => {
+      const node = textareaRef.current;
+      if (!node) return;
+      node.focus();
+      node.setSelectionRange(updated.caret, updated.caret);
+    });
+  }
+
+  function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!slashOpen) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setDismissedToken(slashTokenKey);
+      return;
+    }
+    if (event.key === "ArrowDown" && filteredSkills.length > 0) {
+      event.preventDefault();
+      setActiveSkillIndex((current) => (current + 1) % filteredSkills.length);
+      return;
+    }
+    if (event.key === "ArrowUp" && filteredSkills.length > 0) {
+      event.preventDefault();
+      setActiveSkillIndex(
+        (current) => (current - 1 + filteredSkills.length) % filteredSkills.length,
+      );
+      return;
+    }
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing &&
+      filteredSkills.length > 0
+    ) {
+      const chosen = filteredSkills[boundedSkillIndex];
+      if (chosen) {
+        event.preventDefault();
+        selectSkill(chosen);
+      }
+    }
+  }
+
+  function handleComposerSend(text: string) {
+    const skillName = selectedSkill?.name;
+    const sendOptions = skillName ? { skillName } : undefined;
+    const result = drafts.length
+      ? queue.submit(text, sendOptions)
+      : sendOptions
+        ? onSend(text, sendOptions)
+        : onSend(text);
+    if (!result) {
+      setSelectedSkill(null);
+      return;
+    }
+    return result.then((accepted) => {
+      if (accepted) setSelectedSkill(null);
+      return accepted;
+    });
+  }
   const extensions = [...new Set(limits?.formats.flatMap(({ extensions }) => extensions))];
   const recordingHint = limits?.formats.some((item) => item.processingMode === "audio")
     ? t("audioLimits", { size: formatBytes(limits.maxSizeBytes) })
@@ -270,10 +383,43 @@ export function AgentAttachmentComposer({
       <AgentComposer
         {...composer}
         value={draft}
-        onValueChange={setDraft}
+        onValueChange={handleDraftChange}
         textareaRef={textareaRef}
+        onTextareaKeyDown={handleTextareaKeyDown}
+        onTextareaSelect={(event) => {
+          setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+        }}
+        textareaAriaProps={
+          slashOpen
+            ? {
+                "aria-autocomplete": "list",
+                "aria-expanded": true,
+                "aria-controls": filteredSkills.length > 0 ? skillListboxId : undefined,
+                "aria-activedescendant":
+                  filteredSkills.length > 0
+                    ? `${skillOptionPrefix}-${boundedSkillIndex}`
+                    : undefined,
+              }
+            : undefined
+        }
+        overlay={
+          slashOpen ? (
+            <SlashSkillPopover
+              listboxId={skillListboxId}
+              optionIdPrefix={skillOptionPrefix}
+              skills={filteredSkills}
+              totalCount={availableSkills.length}
+              activeIndex={boundedSkillIndex}
+              isPending={skillsQuery.isPending}
+              isError={skillsQuery.isError}
+              onHoverIndex={setActiveSkillIndex}
+              onSelect={selectSkill}
+              onRetry={() => void skillsQuery.refetch()}
+            />
+          ) : undefined
+        }
         submitDisabled={queue.submitDisabled || dictation.busy}
-        onSend={drafts.length ? queue.submit : composer.onSend}
+        onSend={handleComposerSend}
         onFiles={limits && canUpload && !busy ? queue.add : undefined}
         actions={
           (limits || dictation.available) && (
@@ -366,6 +512,16 @@ export function AgentAttachmentComposer({
         }
         attachments={
           <>
+            {selectedSkill && (
+              <SelectedSkillChip
+                skill={selectedSkill}
+                disabled={busy}
+                onRemove={() => {
+                  setSelectedSkill(null);
+                  textareaRef.current?.focus();
+                }}
+              />
+            )}
             <VoiceDictationStatus dictation={dictation} />
             {allowed && capabilities.isError && (
               <QueryErrorAlert
