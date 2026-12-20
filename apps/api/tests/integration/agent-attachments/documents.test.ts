@@ -270,6 +270,14 @@ it("folds the third previous turn and finds a submitted document even after ordi
       // fake memory extractor also replaying that text as a preference.
       return { text: "old".repeat(24_000) };
     },
+    {
+      text: JSON.stringify({
+        goals: ["Find the archive"],
+        constraints: [],
+        decisions: [],
+        openQuestions: [],
+      }),
+    },
     ({ request }) => {
       steps.push(JSON.stringify(request.messages));
       return {
@@ -291,6 +299,7 @@ it("folds the third previous turn and finds a submitted document even after ordi
   for (const step of steps.slice(0, 3)) expect(step).toContain("ARCHIVE-SOURCE");
   expect(steps[3]).toContain("original.txt");
   expect(steps[3]).not.toContain("ARCHIVE-SOURCE");
+  expect(steps[5]).toContain("Find the archive");
   expect(steps[5]).not.toContain("original.txt");
   expect(steps[6]).toContain("original.txt");
   expect(steps[7]).toContain("ARCHIVE-SOURCE");

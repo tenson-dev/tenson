@@ -37,6 +37,9 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
   items: [
     {
       id: "a",
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
       connectionId: "team",
       name: "team-chat",
       displayName: "Support",
@@ -46,6 +49,9 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
     },
     {
       id: "b",
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
       connectionId: "team",
       name: "team-index",
       displayName: "Knowledge",
@@ -55,6 +61,9 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
     },
     {
       id: "c",
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
       connectionId: "other",
       name: "gpt-6-luna",
       displayName: "Assistant",
@@ -612,7 +621,12 @@ describe("Agent Models (/agent/models)", () => {
     const types = within(sheet.getByRole("radiogroup", { name: labels.type }));
     expect(types.getAllByRole("radio")).toHaveLength(4);
     expect(types.getByRole("radio", { name: labels.llm, checked: true })).toBeDefined();
+    await user.click(types.getByRole("radio", { name: labels.embedding }));
+    expect(sheet.getByRole("textbox", { name: labels.inputPrice })).toBeDefined();
+    expect(sheet.queryByRole("textbox", { name: labels.outputPrice })).toBeNull();
+    expect(sheet.queryByRole("textbox", { name: labels.contextWindow })).toBeNull();
     await user.click(types.getByRole("radio", { name: labels.asr }));
+    expect(sheet.queryByRole("textbox", { name: labels.inputPrice })).toBeNull();
     expect(sheet.getByLabelText(labels.connection).textContent).toContain("Sales");
     await user.click(sheet.getByLabelText(labels.connection));
     expect(screen.queryByRole("option", { name: "Operations" })).toBeNull();
@@ -724,6 +738,9 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(sheet.getByRole("button", { name: common.save }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(updated).toEqual({
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
       name: "gpt-6-luna",
       displayName: "Assistant",
       type: "llm",
@@ -841,6 +858,41 @@ describe("Agent Models (/agent/models)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("clears the window override and retains a zero rate for a language model", async () => {
+    const item = {
+      ...catalog.items[0]!,
+      contextWindow: 4096,
+      inputPricePerMillion: 5,
+      outputPricePerMillion: 300,
+    };
+    let saved: unknown;
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({ ...catalog, items: [item] }),
+      ),
+      api.put("/api/agents/models/{id}", async ({ request, response }) => {
+        saved = await request.json();
+        return response(200).json(item);
+      }),
+    );
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
+    await user.click(await screen.findByRole("button", { name: "Edit Support" }));
+    const sheet = await settingsSheet(labels.edit);
+    await user.clear(sheet.getByRole("textbox", { name: "Context window (tokens)" }));
+    const input = sheet.getByRole("textbox", { name: "Input price" });
+    await user.clear(input);
+    await user.type(input, "0");
+    await user.clear(sheet.getByRole("textbox", { name: "Output price" }));
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(saved).toMatchObject({
+        contextWindow: null,
+        inputPricePerMillion: 0,
+        outputPricePerMillion: null,
+      }),
+    );
+  });
+
   it("edits only the chosen model and preserves the latest model fields when disabling it", async () => {
     let current = catalog.items[0]!;
     const updates: unknown[] = [];
@@ -866,6 +918,9 @@ describe("Agent Models (/agent/models)", () => {
     });
     await user.click(sheet.getByRole("button", { name: common.save }));
     const renamed = {
+      contextWindow: null,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
       connectionId: "team",
       name: "team-chat",
       displayName: "Support assistant",
@@ -894,6 +949,7 @@ describe("Agent Models (/agent/models)", () => {
       api.post("/api/agents/models", async ({ request, response }) => {
         created = await request.json();
         return response(201).json({
+          ...catalog.items[0]!,
           id: "e",
           connectionId: "lab",
           name: "private-model",
@@ -970,6 +1026,9 @@ describe("Agent Models (/agent/models)", () => {
 
   it("tests a draft against an existing connection before saving, without resubmitting credentials", async () => {
     const expected = {
+      contextWindow: 8192,
+      inputPricePerMillion: 15000,
+      outputPricePerMillion: 75000,
       name: "new-chat",
       displayName: "",
       type: "llm",
@@ -986,7 +1045,7 @@ describe("Agent Models (/agent/models)", () => {
       }),
       api.post("/api/agents/models", async ({ request, response }) => {
         created.push(await request.json());
-        return response(201).json({ ...expected, type: "llm", id: "d" });
+        return response(201).json({ ...catalog.items[0]!, ...expected, type: "llm", id: "d" });
       }),
     );
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE, PERMISSIONS.AGENT_MODEL_TEST]);
@@ -997,6 +1056,9 @@ describe("Agent Models (/agent/models)", () => {
     fireEvent.input(sheet.getByLabelText(labels.name, { exact: false }), {
       target: { value: "new-chat" },
     });
+    await user.type(sheet.getByRole("textbox", { name: labels.contextWindow }), "8192");
+    await user.type(sheet.getByRole("textbox", { name: labels.inputPrice }), "15000");
+    await user.type(sheet.getByRole("textbox", { name: labels.outputPrice }), "75000");
     const testButton = sheet.getByRole("button", { name: labels.testModel });
     expect(testButton.closest('[data-slot="sheet-footer"]')).not.toBeNull();
     await user.click(testButton);

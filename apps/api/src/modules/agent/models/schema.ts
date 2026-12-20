@@ -15,7 +15,15 @@ const connectionFields = {
   accountId: z.string().trim().max(128),
   gatewayId: z.string().trim().max(128),
 };
+const price = z.int32().nonnegative().nullable().describe("Micro-USD per million tokens");
+const overrides = {
+  contextWindow: z.int32().positive().nullable(),
+  inputPricePerMillion: price,
+  outputPricePerMillion: price,
+};
+const optionalOverrides = z.object(overrides).partial().shape;
 const modelFields = {
+  ...optionalOverrides,
   name: z.string().trim().min(1, validationMessage("validation.agentModelNameRequired")).max(256),
   displayName: z.string().trim().max(128),
   type: modelType,
@@ -41,7 +49,14 @@ export const modelBody = z
     z.strictObject({ ...modelFields, connectionId: id }),
     z.strictObject({ ...modelFields, connection: modelConnectionBody }),
   ])
-  .refine((body) => body.type === "llm" || !body.supportsVision)
+  .refine(
+    (body) =>
+      body.type === "llm" ||
+      (!body.supportsVision &&
+        body.contextWindow == null &&
+        body.outputPricePerMillion == null &&
+        (body.type === "embedding" || body.inputPricePerMillion == null)),
+  )
   .openapi("AgentModelBody");
 
 const candidate = z
@@ -95,6 +110,7 @@ export type AgentModelBatchBody = z.output<typeof batchBody>;
 
 export const modelItem = z
   .object({
+    ...overrides,
     id,
     name: modelFields.name,
     displayName: modelFields.displayName,
@@ -113,7 +129,14 @@ const modelProvider = z
     baseUrl: z.string(),
     directorySource,
     types: z.array(modelType),
-    models: z.array(z.object({ name: z.string(), type: modelType, supportsVision: z.boolean() })),
+    models: z.array(
+      z.object({
+        name: z.string(),
+        type: modelType,
+        supportsVision: z.boolean(),
+        contextWindow: z.int32().positive().optional(),
+      }),
+    ),
   })
   .openapi("AgentModelProvider");
 const reasoningEffort = z.enum(schema.agentReasoningEfforts);

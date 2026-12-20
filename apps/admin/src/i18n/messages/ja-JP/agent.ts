@@ -407,6 +407,12 @@ export default {
     rerank: "再ランキング",
     vision: "画像認識",
     supportsVision: "画像入力に対応",
+    contextWindow: "コンテキスト長（トークン）",
+    defaultWindow: "既定値を使用",
+    inputPrice: "入力単価",
+    outputPrice: "出力単価",
+    priceHint:
+      "100 万トークンあたりの単価（マイクロ米ドル）。1 米ドル = 1,000,000 マイクロ米ドル。空欄は 0 として計算します。",
     supportsVisionHint: "チャット添付画像、スキャン PDF、モデルテストで画像入力を利用できます。",
     asr: "音声認識",
     connection: "サービス設定",

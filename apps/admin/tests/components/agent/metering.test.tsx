@@ -150,12 +150,15 @@ it("switches 30-day Department trends exclusively across AI metrics", async () =
       const quantity = metric === "ai.tokens" ? "12500" : metric === "eval.judge" ? "300" : "42";
       return response(200).json({
         throughDay: "2026-03-01",
+        estimatedCostMicroUsd: "1234567",
         quantity,
         costMicroUsd: "0",
         items: [
           {
             deptId: 1,
             deptName: "Sales",
+            estimatedCostMicroUsd: "1234567",
+            dailyEstimatedCostMicroUsd: { "2026-02-28": "1234567" },
             quantity,
             costMicroUsd: "0",
             daily: { "2026-02-28": quantity },
@@ -171,6 +174,7 @@ it("switches 30-day Department trends exclusively across AI metrics", async () =
     </AdminColorSchemeContext>,
   );
   expect(await screen.findByRole("img", { name: "Sales: 42 requests" })).toBeDefined();
+  expect(await screen.findByText("$1.234567")).toBeDefined();
   expect(screen.getByText("Total: 42 requests")).toBeDefined();
   const select = screen.getByRole("combobox", { name: "Metric" });
   expect(
@@ -186,4 +190,11 @@ it("switches 30-day Department trends exclusively across AI metrics", async () =
   await user.click(await screen.findByRole("option", { name: "Evaluation tokens" }));
   expect(await screen.findByRole("img", { name: "Sales: 300 tokens" })).toBeDefined();
   expect(setOption.mock.calls.at(-1)?.[0].series[0].data.slice(-3)).toEqual([0, 300, 0]);
+  await user.click(select);
+  await user.click(await screen.findByRole("option", { name: "Estimated cost" }));
+  expect(await screen.findByRole("img", { name: "Sales: $1.234567" })).toBeDefined();
+  const chart = setOption.mock.calls.at(-1)?.[0];
+  expect(chart.series[0].data).toHaveLength(30);
+  expect(chart.series[0].data.slice(-3)).toEqual([0, 1234567, 0]);
+  expect(chart.tooltip.valueFormatter(1)).toBe("$0.000001");
 });

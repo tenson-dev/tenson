@@ -41,12 +41,28 @@ export const agentModels = pgTable(
     name: text("name").notNull(),
     displayName: text("display_name").notNull(),
     type: text("type", { enum: agentModelTypes }).notNull(),
+    contextWindow: integer("context_window"),
+    // Rates are micro-USD per million tokens, independent of provider-reported costs.
+    inputPricePerMillion: integer("input_price_per_million"),
+    outputPricePerMillion: integer("output_price_per_million"),
     supportsVision: boolean("supports_vision").notNull().default(false),
     enabled: boolean("enabled").notNull(),
   },
   (t) => [
     index("agent_models_connection_idx").on(t.connectionId),
     check("agent_models_type_check", sql`${t.type} IN ('llm', 'embedding', 'rerank', 'asr')`),
+    check(
+      "agent_models_window_check",
+      sql`${t.contextWindow} IS NULL OR (${t.type} = 'llm' AND ${t.contextWindow} > 0)`,
+    ),
+    check(
+      "agent_models_input_price_check",
+      sql`${t.inputPricePerMillion} IS NULL OR (${t.type} IN ('llm','embedding') AND ${t.inputPricePerMillion} >= 0)`,
+    ),
+    check(
+      "agent_models_output_price_check",
+      sql`${t.outputPricePerMillion} IS NULL OR (${t.type} = 'llm' AND ${t.outputPricePerMillion} >= 0)`,
+    ),
     check("agent_models_vision_check", sql`${t.type} = 'llm' OR ${t.supportsVision} = false`),
   ],
 );

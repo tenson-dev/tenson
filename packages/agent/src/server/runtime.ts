@@ -1,13 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { trace } from "@opentelemetry/api";
-import {
-  chat,
-  chatParamsFromRequest,
-  type ModelMessage,
-  resolveResumeRunId,
-  type AnyTextAdapter,
-} from "@tanstack/ai";
+import { chat, chatParamsFromRequest, type ModelMessage, resolveResumeRunId } from "@tanstack/ai";
 import { reconstructChat } from "@tanstack/ai-persistence";
 import { attachmentSubmissionKey } from "@tenson/shared";
 import { z } from "zod";
@@ -34,7 +28,7 @@ import {
   redactChatText,
   type AgentMeter,
 } from "./middleware";
-import type { OnModelFallback } from "./model-fallback";
+import type { OnModelFallback, RunAdapter } from "./model-fallback";
 import { openInferenceMiddleware } from "./observability/open-inference";
 import { formatPageContextSupplement } from "./page-context";
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
@@ -99,7 +93,7 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
   ): Promise<{
     profile: Omit<AgentProfile, "id">;
     memory?: AgentMemory;
-    adapter: AnyTextAdapter;
+    adapter: RunAdapter;
     attachmentInputs?: AttachmentInputs;
     evaluation?: EvaluationSink;
     resolvedModel?: ResolvedAgentModel;
@@ -123,6 +117,7 @@ export function createAgentRuntime(
     const owner = { userId, deptId, agentId, apiKeyId };
     const {
       persistence,
+      summaries,
       authorize,
       ensure,
       checkSubmission,
@@ -275,6 +270,7 @@ export function createAgentRuntime(
                 throw cause;
               }
             }
+            let fallbackProjection: (() => Promise<ModelMessage[]>) | undefined;
             // Replays and cancellation remain available even before models are configured.
             const {
               profile: definition,
@@ -286,6 +282,7 @@ export function createAgentRuntime(
             } = await options.loadRun(modelOverride, async (model, failures) => {
               await recordModelFallback(db, reservation, model, failures);
               if (modelMetadata) Object.assign(modelMetadata, model);
+              return fallbackProjection?.();
             });
             const modelMetadata = resolvedModel
               ? {
@@ -309,6 +306,7 @@ export function createAgentRuntime(
               traceId: correlation?.traceId ?? traceId,
               spanId: correlation?.spanId,
             };
+            const contextWindow = () => adapter.currentModel?.().contextWindow;
             const materials =
               attachments &&
               attachmentProjection(
@@ -322,6 +320,7 @@ export function createAgentRuntime(
                 redactChatText,
                 submission?.messageId,
                 !!resume,
+                contextWindow,
               );
             try {
               const profile = {
@@ -350,15 +349,17 @@ export function createAgentRuntime(
               const systemPrompts = turnSupplements.length
                 ? [...(profile.systemPrompts ?? []), ...turnSupplements]
                 : profile.systemPrompts;
+              let attachmentTokens = 0;
               if (submission) {
-                const required = await attachments!.validate({ ...submission, inputs }, lease);
+                attachmentTokens = await attachments!.validate({ ...submission, inputs }, lease);
                 const history = await persistence.stores.messages.loadThread(threadId);
                 const available = availableAttachmentTokens(
                   [...pinnedMessages(profile, [...history, ...messages])],
                   systemPrompts,
                   runRegistry.tools(auth),
+                  contextWindow(),
                 );
-                if (required > available)
+                if (attachmentTokens > available)
                   throw new ChatRejected(400, { reasonCode: "ATTACHMENT_BUDGET_EXCEEDED" });
               }
               const batch =
@@ -379,6 +380,7 @@ export function createAgentRuntime(
                 profile.id,
                 agentRun.traceId,
                 modelMetadata,
+                adapter,
               );
               if (!metering.middleware) {
                 const result = metering.decision;
@@ -483,6 +485,26 @@ export function createAgentRuntime(
                   middleware: composeMiddleware({
                     locks,
                     attachments: materials?.middleware,
+                    setFallbackProjection: (project) => {
+                      fallbackProjection = project;
+                    },
+                    compaction: {
+                      adapter,
+                      attachmentTokens,
+                      store: summaries(threadId),
+                      redact: redactChatText,
+                      summaryMeter: async () =>
+                        (
+                          await meteringMiddleware(
+                            options.meter,
+                            auth,
+                            profile.id,
+                            agentRun.traceId,
+                            { ...modelMetadata, activity: "compaction" },
+                            adapter,
+                          )
+                        ).middleware,
+                    },
                     meter: metering.middleware,
                     registry: runRegistry,
                     auth,

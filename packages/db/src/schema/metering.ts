@@ -58,6 +58,9 @@ function usageFields() {
     deptId: bigint("dept_id", { mode: "number" }).references(() => sysDepartments.id),
     metricCode: text("metric_code").notNull(),
     quantity: bigint("quantity", { mode: "bigint" }).notNull(),
+    estimatedCostMicroUsd: bigint("estimated_cost_micro_usd", { mode: "bigint" })
+      .notNull()
+      .default(sql`0`),
     costMicroUsd: bigint("cost_micro_usd", { mode: "bigint" }).notNull(),
   };
 }

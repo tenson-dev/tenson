@@ -9,7 +9,7 @@ import {
 import { Skeleton } from "@tenson/ui/components/skeleton";
 import { usePreference } from "@ui-sdk/react/preferences";
 import { useState } from "react";
-import { useFormatter, useTranslations } from "use-intl";
+import { useFormatter, useLocale, useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
 import { useAdminColorScheme } from "../../lib/color-scheme";
@@ -65,8 +65,29 @@ export function DepartmentUsage({ initChart }: { initChart?: EChartsInitFn }) {
   const { formatNumber } = useAdminFormat();
   const { resolved } = usePreference(useAdminColorScheme());
   const palette = getUsageChartPalette(resolved === "dark");
-  const { metricOptions } = useQuotaLabels();
-  const [metricCode, setMetric] = useState<QuotaItem["metricCode"]>("ai.requests");
+  const { metricOptions: usageMetrics } = useQuotaLabels();
+  const metricOptions = [
+    ...usageMetrics,
+    { value: "estimatedCost" as const, label: t("estimatedCost") },
+  ];
+  type Trend = QuotaItem["metricCode"] | "estimatedCost";
+  const [metricCode, setMetric] = useState<Trend>("ai.requests");
+  const costTrend = metricCode === "estimatedCost";
+  const currency = new Intl.NumberFormat(useLocale(), {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 6,
+  });
+  // Intl accepts decimal strings, so the ledger total never goes through a JS double.
+  function money(micros: string | number) {
+    return currency.format(`${micros}e-6` as Intl.StringNumericLiteral);
+  }
+  const costs = $api.useQuery(
+    "get",
+    "/api/metering/usage",
+    { params: { query: { metricCode: "estimatedCost", days } } },
+    { refetchInterval: 300_000 },
+  );
   const query = $api.useQuery(
     "get",
     "/api/metering/usage",
@@ -75,6 +96,7 @@ export function DepartmentUsage({ initChart }: { initChart?: EChartsInitFn }) {
   );
 
   function quantity(value: number) {
+    if (metricCode === "estimatedCost") return money(value);
     return t(countLabels[metricCode], { count: value });
   }
 
@@ -87,24 +109,35 @@ export function DepartmentUsage({ initChart }: { initChart?: EChartsInitFn }) {
       : Array.from({ length: days }, (_, i) => new Date(end - (days - i - 1) * 86_400_000));
   const deptLabels = items.map((item) => item.deptName ?? t("unknown"));
   const names = items.map(
-    (item, index) => `${deptLabels[index]}: ${quantity(Number(item.quantity))}`,
+    (item, index) =>
+      `${deptLabels[index]}: ${costTrend ? money(item.estimatedCostMicroUsd) : quantity(Number(item.quantity))}`,
   );
   const legendBySeriesName = new Map(deptLabels.map((label, index) => [label, names[index]!]));
 
   return (
     <section className="space-y-4 rounded-xl border border-border/80 bg-card p-5">
+      {costs.isError && !costTrend ? (
+        <QueryErrorAlert message={t("costFailed")} onRetry={() => void costs.refetch()} />
+      ) : costs.data ? (
+        <div className="w-fit rounded-xl border bg-muted/30 px-4 py-3">
+          <p className="text-xs text-muted-foreground">{t("costTotal")}</p>
+          <strong className="text-2xl font-semibold tabular-nums">
+            {money(costs.data.estimatedCostMicroUsd)}
+          </strong>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h2 className="text-sm font-medium">{t("usage")}</h2>
           <p className="text-xs text-muted-foreground">{t("range")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {items.length > 0 && (
+          {!costTrend && items.length > 0 && (
             <strong className="rounded-md bg-muted/60 px-2.5 py-1 text-xs font-medium text-foreground tabular-nums">
               {t("total", { count: quantity(Number(query.data?.quantity)) })}
             </strong>
           )}
-          <Select<QuotaItem["metricCode"]>
+          <Select<Trend>
             items={metricOptions}
             onValueChange={(next) => {
               if (next) setMetric(next);
@@ -191,7 +224,7 @@ export function DepartmentUsage({ initChart }: { initChart?: EChartsInitFn }) {
                 color: palette.axisLabel,
                 fontSize: 11,
                 margin: 10,
-                formatter: (value: number) => formatNumber(value),
+                formatter: (value: number) => (costTrend ? money(value) : formatNumber(value)),
               },
               splitLine: {
                 lineStyle: { color: palette.splitLine, type: "dashed" },
@@ -237,7 +270,13 @@ export function DepartmentUsage({ initChart }: { initChart?: EChartsInitFn }) {
                       },
                     }
                   : undefined,
-                data: dates.map((date) => Number(item.daily[date.toISOString().slice(0, 10)] ?? 0)),
+                data: dates.map((date) =>
+                  Number(
+                    (costTrend ? item.dailyEstimatedCostMicroUsd : item.daily)[
+                      date.toISOString().slice(0, 10)
+                    ] ?? 0,
+                  ),
+                ),
               };
             }),
           }}

@@ -9,7 +9,8 @@ import {
 import { estimateMessageTokens } from "@tanstack/ai-compaction";
 import { DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES, type MessageAttachment } from "@tenson/shared";
 
-import { CONTEXT_TOKENS } from "./compaction";
+// Unlisted models have no provider window to consult.
+export const DEFAULT_CONTEXT_WINDOW = 16_384;
 
 const OUTPUT_RESERVE = 2_048;
 const instruction =
@@ -37,6 +38,7 @@ export function availableAttachmentTokens(
   messages: ModelMessage[],
   systemPrompts: unknown,
   tools: readonly Pick<AnyTool, "name" | "description" | "inputSchema">[],
+  contextWindow = DEFAULT_CONTEXT_WINDOW,
 ) {
   const schemas = tools.map(({ name, description, inputSchema }) => ({
     name,
@@ -45,8 +47,8 @@ export function availableAttachmentTokens(
   }));
   const overhead = JSON.stringify([systemPrompts, schemas]);
   return (
-    CONTEXT_TOKENS -
-    OUTPUT_RESERVE -
+    contextWindow -
+    Math.min(OUTPUT_RESERVE, Math.ceil(contextWindow / 4)) -
     Math.ceil(overhead.length / 4) -
     messages.reduce((total, message) => total + estimateMessageTokens(message), 0)
   );

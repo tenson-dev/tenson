@@ -11,6 +11,7 @@ import type { Usage } from "@tenson/metering";
 import { z } from "zod";
 
 import { tokenUsage, type AgentMeter } from "../../usage";
+import type { RunAdapter } from "../model-fallback";
 
 export interface JudgeInput {
   prompt: string;
@@ -79,7 +80,7 @@ function decider(adapter: AnyTextAdapter): EvaluateAdapter {
 }
 
 export async function judge(
-  adapter: AnyTextAdapter,
+  adapter: RunAdapter,
   state: JudgeInput,
   owner: Pick<Usage, "userId" | "deptId" | "agentId" | "apiKeyId" | "traceId">,
   meter?: AgentMeter,
@@ -101,7 +102,8 @@ export async function judge(
       {
         name: "judge-metering",
         async onUsage(_, usage) {
-          if (usage.totalTokens || usage.cost) await meter?.record(tokenUsage(request, usage));
+          if (usage.totalTokens || usage.cost)
+            await meter?.record(tokenUsage(request, usage, adapter.currentModel?.().pricing));
         },
       },
     ],

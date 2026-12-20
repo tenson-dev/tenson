@@ -3,6 +3,7 @@ import { addAbortListener } from "node:events";
 import type { AdapterYieldChunk, AnyTextAdapter, ModelMessage } from "@tanstack/ai";
 import type { modelFallbackReasons } from "@tenson/shared";
 
+import type { ModelPricing } from "../usage";
 import type { ResolvedAgentModel } from "./attachments";
 import type { LanguageOptions } from "./language-adapter";
 
@@ -11,8 +12,15 @@ export type ModelCandidate = ResolvedAgentModel & {
   api: LanguageOptions["api"];
   connectionId: string;
   supportsVision: boolean;
+  contextWindow?: number;
+  pricing?: ModelPricing;
   fetch: typeof globalThis.fetch;
   create(fetch: typeof globalThis.fetch): AnyTextAdapter;
+};
+// Each adapter belongs to one run. Read the winning candidate at usage time,
+// since the SDK still identifies a fallback stream by its primary model.
+export type RunAdapter = AnyTextAdapter & {
+  currentModel?: () => ModelCandidate;
 };
 export type ModelFailure = {
   modelId: string;
@@ -21,7 +29,7 @@ export type ModelFailure = {
 export type OnModelFallback = (
   model: ResolvedAgentModel,
   failures: ModelFailure[],
-) => Promise<void>;
+) => Promise<void | ModelMessage[]>;
 
 const networkCodes = new Set([
   "ECONNRESET",
@@ -123,13 +131,16 @@ export function createFallbackAdapter(
   backups: ModelCandidate[],
   timeoutMs: number | null,
   onFallback?: OnModelFallback,
-): AnyTextAdapter {
+): RunAdapter {
+  let current = primary;
+  const currentModel = () => current;
   const first = primary.create(primary.fetch);
-  if (!backups.length && !timeoutMs) return first;
+  if (!backups.length && !timeoutMs) return Object.assign(first, { currentModel });
   // A chat adapter belongs to one Agent Run. Tool continuations must stay on
   // the same provider once any part of that turn has been committed.
   let pinned: ModelCandidate | undefined;
   return {
+    currentModel,
     kind: "text",
     name: first.name,
     model: first.model,
@@ -144,11 +155,21 @@ export function createFallbackAdapter(
         : [primary, ...backups.filter((item) => canReplay(options.messages, item))];
       const failures: ModelFailure[] = [];
       for (const [index, candidate] of candidates.entries()) {
+        current = candidate;
         const signal = options.request?.signal;
         signal?.throwIfAborted();
+        let messages = options.messages;
         if (index) {
           const { modelId, modelName, connectionId, api, reasoningEffort } = candidate;
-          await onFallback?.({ modelId, modelName, connectionId, api, reasoningEffort }, failures);
+          const projected = await onFallback?.(
+            { modelId, modelName, connectionId, api, reasoningEffort },
+            failures,
+          );
+          if (projected) {
+            if (!canReplay(projected, candidate))
+              throw new Error("Unsupported attachment for fallback model");
+            messages = projected;
+          }
         }
         const attempt = attemptFor(candidate, timeoutMs, signal);
         const { adapter } = attempt;
@@ -157,6 +178,7 @@ export function createFallbackAdapter(
         try {
           for await (const chunk of adapter.chatStream({
             ...options,
+            messages,
             model: candidate.modelName,
             modelOptions: adapter.defaultModelOptions,
           })) {
@@ -204,6 +226,7 @@ export function createFallbackAdapter(
     async structuredOutput(options) {
       const candidates = [primary, ...backups];
       for (const [index, candidate] of candidates.entries()) {
+        current = candidate;
         const signal = options.chatOptions.request?.signal;
         signal?.throwIfAborted();
         const attempt = attemptFor(candidate, timeoutMs, signal);
