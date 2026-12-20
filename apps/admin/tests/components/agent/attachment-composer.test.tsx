@@ -531,6 +531,193 @@ it("rechecks a PDF in place when switching models and sends only after the new m
   }
 });
 
+it("revalidates pasted images when switching from a text model to a visual model", async () => {
+  const { box, button, selectModel, requests, finish } = setup();
+  server.use(
+    api.get(
+      `${base}/capabilities`,
+      ({ response }) =>
+        response(200).json({
+          maxFiles: 5,
+          maxSizeBytes: 1024,
+          formats: [{ mimeType: "text/plain", extensions: [".txt"], processingMode: "text" }],
+        }),
+      { once: true },
+    ),
+    api.post(`${base}/{fileId}/confirm`, ({ response }) => response(200).json(animation)),
+  );
+  await screen.findByRole("button", { name: "添加附件" });
+  const clipboardData = new DataTransfer();
+  clipboardData.items.add(new File(["animation"], "motion.gif", { type: "image/gif" }));
+  fireEvent.paste(box, { clipboardData });
+  expect(screen.getByRole("button", { name: "移除 motion.gif" })).toBeDefined();
+  expect(button.disabled).toBe(true);
+  expect(requests).toHaveLength(0);
+  selectModel(crypto.randomUUID());
+  await finish(0);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  expect(requests).toHaveLength(1);
+});
+
+it("signs queued files and confirms uploads with the model active at request time", async () => {
+  const { select, selectModel, requests, finish, button } = setup();
+  const modelId = crypto.randomUUID();
+  server.use(
+    api.post(`${base}/status`, async ({ request, response }) => {
+      const { attachmentIds } = await request.json();
+      return response(200).json(attachmentIds.map((fileId) => ({ ...ready, fileId })));
+    }),
+  );
+  await select("one.txt", "two.txt");
+  await waitFor(() => expect(requests).toHaveLength(1));
+  selectModel(modelId);
+  await screen.findByRole("button", { name: "添加附件" });
+  await finish(0);
+  await finish(1);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  const uploads = calls
+    .map(({ url }) => new URL(url))
+    .filter(
+      ({ pathname }) => pathname.endsWith("/presign-upload") || pathname.endsWith("/confirm"),
+    );
+  expect(uploads.map(({ searchParams }) => searchParams.get("modelId"))).toEqual([
+    null,
+    modelId,
+    modelId,
+    modelId,
+  ]);
+  expect(requests).toHaveLength(2);
+});
+
+it("waits for an active upload before retrying an earlier confirmation", async () => {
+  const { select, requests, finish, button } = setup();
+  server.use(
+    api.post(
+      `${base}/{fileId}/confirm`,
+      ({ response }) =>
+        response(503).json({
+          code: "SERVICE_UNAVAILABLE",
+          message: "暂时无法确认",
+        }),
+      { once: true },
+    ),
+  );
+  await select("one.txt", "two.txt");
+  await finish(0);
+  await waitFor(() => expect(requests).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: "重试确认 one.txt" }));
+  await finish(1);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  const confirmed = calls
+    .map(({ url }) => new URL(url).pathname)
+    .filter((path) => path.endsWith("/confirm"));
+  expect(confirmed.map((path) => path.split("/").at(-2))).toEqual(["1", "2", "1"]);
+  expect(requests).toHaveLength(2);
+});
+
+it("restores a confirmed file after a model rejects the status check", async () => {
+  const { select, selectModel, requests, finish, button } = setup();
+  server.use(
+    api.post(`${base}/status`, ({ response, request }) =>
+      new URL(request.url).searchParams.has("modelId")
+        ? response(403).json({ code: "FORBIDDEN", message: "不允许切换模型" })
+        : response(200).json([{ ...ready, fileId: 1 }]),
+    ),
+  );
+  await select("one.txt");
+  await finish(0);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  selectModel(crypto.randomUUID());
+  await waitFor(() => expect(calls.some(({ url }) => url.includes("/status?"))).toBe(true));
+  await screen.findByText("不允许切换模型");
+  expect(button.disabled).toBe(true);
+  selectModel();
+  await waitFor(() => expect(button.disabled).toBe(false));
+  expect(requests).toHaveLength(1);
+  expect(calls.filter(({ url }) => new URL(url).pathname.endsWith("/status"))).toHaveLength(2);
+});
+
+it("does not restart model checks on unrelated upload progress", async () => {
+  const { select, selectModel, requests, finish } = setup();
+  const release = Promise.withResolvers<void>();
+  let checks = 0;
+  server.use(
+    api.post(`${base}/status`, async ({ response }) => {
+      checks++;
+      await release.promise;
+      return response(200).json([{ ...ready, fileId: 1 }]);
+    }),
+  );
+  await select("one.txt", "two.txt");
+  await finish(0);
+  await waitFor(() => expect(requests).toHaveLength(2));
+  selectModel(crypto.randomUUID());
+  await waitFor(() => expect(checks).toBe(1));
+  for (const loaded of [1, 2]) {
+    await act(async () => {
+      requests[1]!.upload.dispatchEvent(new ProgressEvent("progress", { loaded }));
+    });
+  }
+  release.resolve();
+  await waitFor(() => expect(screen.queryByText("正在检查…")).toBeNull());
+  expect(checks).toBe(1);
+});
+
+it("cancels an in-flight PDF submission when the selected model changes", async () => {
+  const { select, selectModel, finish, button, box, send } = setup();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  server.use(
+    api.post(`${base}/{fileId}/confirm`, ({ response }) => response(200).json(pdf(1, "pdfText"))),
+    api.post(`${base}/status`, async ({ request, response }) => {
+      if (new URL(request.url).searchParams.has("modelId"))
+        return response(200).json([pdf(1, "pdfImages")]);
+      started.resolve();
+      await release.promise;
+      return response(200).json([pdf(1, "pdfText")]);
+    }),
+  );
+  await select("报价.pdf");
+  await finish(0);
+  await screen.findByText(/按页读取 PDF 文字/);
+  fireEvent.click(button);
+  await started.promise;
+  selectModel(crypto.randomUUID());
+  await screen.findByText(/第 2–4、6 页将按图片读取/);
+  release.resolve();
+  await waitFor(() => expect(button.disabled).toBe(false));
+  expect(send).not.toHaveBeenCalled();
+  expect(box.value).toBe("核对报价");
+  fireEvent.click(button);
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+});
+
+it("recovers a rejected scan when switching to a visual model without uploading again", async () => {
+  const { select, selectModel, finish, button, box, requests, send } = setup();
+  server.use(
+    api.post(`${base}/{fileId}/confirm`, ({ response }) => response(200).json(pdf(1, "pdfImages"))),
+    api.post(`${base}/status`, ({ request, response }) =>
+      response(200).json([
+        new URL(request.url).searchParams.has("modelId")
+          ? pdf(1, "pdfImages")
+          : { ...pdf(1, "pdfText"), canSend: false, reasonCode: "NO_TEXT_LAYER" },
+      ]),
+    ),
+  );
+  await select("扫描件.pdf");
+  await finish(0);
+  await screen.findByText(/第 2–4、6 页将按图片读取/);
+  fireEvent.click(button);
+  await screen.findByText(messages.shell.copilot.documentErrors.NO_TEXT_LAYER);
+  expect(button.disabled).toBe(true);
+  selectModel(crypto.randomUUID());
+  await screen.findByText(/第 2–4、6 页将按图片读取/);
+  expect(button.disabled).toBe(false);
+  expect(requests).toHaveLength(1);
+  expect(send).not.toHaveBeenCalled();
+  expect(box.value).toBe("核对报价");
+});
+
 it("shows the PDF path, missing page numbers and original disclosure before sending a stable attachment kind", async () => {
   const { select, finish, send, button } = setup();
   const statuses = [pdf(1, "pdfText"), pdf(2, "pdfFile"), pdf(3, "pdfImages")];

@@ -9,7 +9,7 @@ import {
   type MessageAttachment,
   validateUploadFileMeta,
 } from "@tenson/shared";
-import { useEffect, useEffectEvent, useRef, useState, useCallback } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { useTranslations } from "use-intl";
 
 import { apiFetchClient } from "../../lib/api";
@@ -26,11 +26,17 @@ function retryableRequest(error: unknown) {
   return !(error instanceof ApiHttpError) || error.statusCode === 429 || error.statusCode >= 500;
 }
 
+function modelRejection(error: unknown, model: string) {
+  if (error instanceof ApiHttpError && (error.statusCode === 400 || error.statusCode === 403))
+    return { model };
+}
+
 interface DraftState {
   key: string;
   progress: DirectUploadProgress | "queued" | "checking";
   status?: Availability;
-  checkedModel?: string;
+  // Only a completed confirmation or selection can be rechecked via /status.
+  checked?: { model: string; fileId?: number };
   error?: string;
   retryable?: boolean;
   confirmationId?: number;
@@ -112,10 +118,17 @@ export function useAgentAttachmentQueue(
   const [drafts, setDrafts] = useState<AgentDraft[]>([]);
   const [rejection, setRejection] = useState<string>();
   const pending = useRef(new Map<string, AbortController>());
-  const queue = useRef(Promise.resolve());
+  const pdfCheck = useRef<AbortController | null>(null);
   const { agentId, threadId } = target.path;
   const { modelId, reasoningEffort } = target.query ?? {};
   const checkedModel = JSON.stringify([modelId, reasoningEffort]);
+  const active = useRef({ target, checkedModel });
+  useLayoutEffect(() => {
+    active.current = { target, checkedModel };
+  }, [target, checkedModel]);
+  // A late result must never submit the question or change the PDF disclosure
+  // after the User has switched models.
+  useLayoutEffect(() => () => pdfCheck.current?.abort(), [checkedModel]);
 
   useEffect(() => {
     const requests = pending.current;
@@ -125,7 +138,7 @@ export function useAgentAttachmentQueue(
     };
   }, []);
 
-  function schedule(draft: LocalDraft) {
+  async function upload(draft: LocalDraft) {
     const controller = new AbortController();
     const { signal } = controller;
     const { key, file } = draft;
@@ -136,75 +149,77 @@ export function useAgentAttachmentQueue(
       setDrafts((items) => items.map((item) => (item.key === key ? { ...item, ...patch } : item)));
     }
 
-    async function upload() {
-      if (signal.aborted) return;
-      let confirmationId = draft.confirmationId;
-      try {
-        if (!confirmationId) {
-          update({ progress: 0 });
-          const signed = await apiFetchClient.POST(
-            "/api/agents/{agentId}/threads/{threadId}/attachments/presign-upload",
-            {
-              params: target,
-              body: { fileName: file.name, mimeType: file.type, sizeBytes: file.size },
-              signal,
-            },
-          );
-          if (!signed.data) throw ApiHttpError.fromPayload(signed.response, signed.error);
-          const { fileId, uploadUrl, headers } = signed.data;
-          await progressUploadTransport((progress) => update({ progress }), signal).putObject({
-            url: uploadUrl,
-            headers,
-            file,
-          });
-          // Once RustFS accepts a create-only PUT, confirmation retries must use this reservation.
-          confirmationId = fileId;
-        }
-        signal.throwIfAborted();
-        update({ progress: "accepted", confirmationId });
-        const check = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
-        const options = {
-          params: { ...target, path: { ...target.path, fileId: confirmationId } },
+    let confirmationId = draft.confirmationId;
+    let request = active.current;
+    try {
+      if (!confirmationId) {
+        update({ progress: 0, checked: undefined });
+        const signed = await apiFetchClient.POST(
+          "/api/agents/{agentId}/threads/{threadId}/attachments/presign-upload",
+          {
+            params: request.target,
+            body: { fileName: file.name, mimeType: file.type, sizeBytes: file.size },
+            signal,
+          },
+        );
+        if (!signed.data) throw ApiHttpError.fromPayload(signed.response, signed.error);
+        const { fileId, uploadUrl, headers } = signed.data;
+        await progressUploadTransport((progress) => update({ progress }), signal).putObject({
+          url: uploadUrl,
+          headers,
+          file,
+        });
+        // Once RustFS accepts a create-only PUT, confirmation retries must use this reservation.
+        confirmationId = fileId;
+      }
+      signal.throwIfAborted();
+      update({ progress: "accepted", confirmationId });
+      const check = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
+      // The PUT belongs to the reservation. Each subsequent API request
+      // belongs to the selection in effect when the request starts.
+      const options = (fileId: number) => {
+        request = active.current;
+        return {
+          params: { ...request.target, path: { ...request.target.path, fileId } },
           signal: check,
         };
-        let result = await apiFetchClient.POST(
-          "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/confirm",
-          options,
+      };
+      let result = await apiFetchClient.POST(
+        "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/confirm",
+        options(confirmationId),
+      );
+      while (
+        result.data &&
+        (result.data.fileStatus === "pending_scan" || inspecting(result.data))
+      ) {
+        update({ progress: result.data.fileStatus === "pending_scan" ? "scanning" : "checking" });
+        await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+        check.throwIfAborted();
+        result = await apiFetchClient.GET(
+          "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/upload-status",
+          options(confirmationId),
         );
-        while (
-          result.data &&
-          (result.data.fileStatus === "pending_scan" || inspecting(result.data))
-        ) {
-          update({ progress: result.data.fileStatus === "pending_scan" ? "scanning" : "checking" });
-          await new Promise<void>((resolve) => setTimeout(resolve, 1000));
-          check.throwIfAborted();
-          result = await apiFetchClient.GET(
-            "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/upload-status",
-            options,
-          );
-        }
-        if (!result.data) throw ApiHttpError.fromPayload(result.response, result.error);
-        update(checkedStatus(result.data));
-      } catch (error) {
-        const timeout = error instanceof DOMException && error.name === "TimeoutError";
-        const retryable =
-          retryableRequest(error) ||
-          (error instanceof ApiHttpError &&
-            "messageKey" in error &&
-            error.messageKey === "errors.storageQuotaExceeded");
-        update({
-          confirmationId,
-          retryable,
-          error: timeout
-            ? t("shell.copilot.attachmentTimeout")
-            : formatApiErrorMessage(error, t("transfer.failed")),
-        });
-      } finally {
-        pending.current.delete(key);
       }
+      if (!result.data) throw ApiHttpError.fromPayload(result.response, result.error);
+      update(checkedStatus(result.data, request.checkedModel));
+    } catch (error) {
+      const timeout = error instanceof DOMException && error.name === "TimeoutError";
+      const retryable =
+        retryableRequest(error) ||
+        (error instanceof ApiHttpError &&
+          "messageKey" in error &&
+          error.messageKey === "errors.storageQuotaExceeded");
+      update({
+        confirmationId,
+        checked: modelRejection(error, request.checkedModel),
+        retryable,
+        error: timeout
+          ? t("shell.copilot.attachmentTimeout")
+          : formatApiErrorMessage(error, t("transfer.failed")),
+      });
+    } finally {
+      pending.current.delete(key);
     }
-    // Keep browser PUTs and content checks bounded while still queuing the entire selection in order.
-    queue.current = queue.current.then(upload);
   }
 
   function add(files: File[]) {
@@ -219,46 +234,49 @@ export function useAgentAttachmentQueue(
           })
         : undefined,
     );
+    const added = files
+      .slice(0, remaining)
+      .map((file) => prepareFile(file, limits, crypto.randomUUID()));
+    setDrafts((items) => [...items, ...added]);
+  }
+
+  function prepareFile(original: File, limits: Capabilities, key: string): LocalDraft {
     const allowedMimeExtensions = Object.fromEntries(
       limits.formats.map(({ mimeType, extensions }) => [mimeType, extensions]),
     );
-    const added = files.slice(0, remaining).map((original): LocalDraft => {
-      // Browsers may omit a code file's MIME type or label .ts as MPEG-2.
-      // Only the advertised text extensions can use the plain-text decoder.
-      const extension = extractFileExtension(original.name);
-      const recording = Object.entries(AGENT_ATTACHMENT_MIME_EXTENSIONS).find(
-        ([type, extensions]) =>
-          agentAudioContainer(type) && extensions.some((item) => item === extension),
-      )?.[0];
-      const type =
-        recording && ["", "audio/x-wav", "audio/wave", "audio/mp3"].includes(original.type)
-          ? recording
-          : extension && allowedMimeExtensions["text/plain"]?.includes(extension)
-            ? "text/plain"
-            : undefined;
-      const file =
-        type && extension && !allowedMimeExtensions[original.type]?.includes(extension)
-          ? new File([original], original.name, {
-              type,
-              lastModified: original.lastModified,
-            })
-          : original;
-      const item = { key: crypto.randomUUID(), file, progress: "queued" as const };
-      if (recording && !allowedMimeExtensions[recording])
-        return { ...item, error: t("shell.copilot.documentErrors.TRANSCRIPTION_UNAVAILABLE") };
-      const validation = validateUploadFileMeta({
-        fileName: file.name,
-        mimeType: file.type,
-        sizeBytes: file.size,
-        maxSizeBytes: limits.maxSizeBytes,
-        allowedMimeExtensions,
-      });
-      if (!validation.ok)
-        return { ...item, error: t(validation.messageKey, validation.messageParams) };
-      return item;
+    // Browsers may omit a code file's MIME type or label .ts as MPEG-2.
+    // Only the advertised text extensions can use the plain-text decoder.
+    const extension = extractFileExtension(original.name);
+    const recording = Object.entries(AGENT_ATTACHMENT_MIME_EXTENSIONS).find(
+      ([type, extensions]) =>
+        agentAudioContainer(type) && extensions.some((item) => item === extension),
+    )?.[0];
+    const type =
+      recording && ["", "audio/x-wav", "audio/wave", "audio/mp3"].includes(original.type)
+        ? recording
+        : extension && allowedMimeExtensions["text/plain"]?.includes(extension)
+          ? "text/plain"
+          : undefined;
+    const file =
+      type && extension && !allowedMimeExtensions[original.type]?.includes(extension)
+        ? new File([original], original.name, {
+            type,
+            lastModified: original.lastModified,
+          })
+        : original;
+    const item = { key, file, progress: "queued" as const, checked: { model: checkedModel } };
+    if (recording && !allowedMimeExtensions[recording])
+      return { ...item, error: t("shell.copilot.documentErrors.TRANSCRIPTION_UNAVAILABLE") };
+    const validation = validateUploadFileMeta({
+      fileName: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      maxSizeBytes: limits.maxSizeBytes,
+      allowedMimeExtensions,
     });
-    setDrafts((items) => [...items, ...added]);
-    for (const item of added) if (!item.error) schedule(item);
+    if (!validation.ok)
+      return { ...item, error: t(validation.messageKey, validation.messageParams) };
+    return item;
   }
 
   const reason = useCallback(
@@ -279,10 +297,13 @@ export function useAgentAttachmentQueue(
     [t, formatBytes, limits],
   );
 
-  function checkedStatus(result: Awaited<ReturnType<typeof readStatus>>[number] | undefined) {
+  function checkedStatus(
+    result: Awaited<ReturnType<typeof readStatus>>[number] | undefined,
+    model = checkedModel,
+  ) {
     const status = result && "canSend" in result ? result : undefined;
     return {
-      checkedModel,
+      checked: result && { model, fileId: result.fileId },
       status,
       retryable: result?.reasonCode === "PROBE_FAILED",
       error: status?.canSend ? undefined : reason(result?.reasonCode ?? "UNAVAILABLE"),
@@ -329,7 +350,12 @@ export function useAgentAttachmentQueue(
       setDrafts((current) =>
         current.map((item) =>
           keys.has(item.key)
-            ? { ...item, error: failed, retryable: retryableRequest(error) }
+            ? {
+                ...item,
+                checked: modelRejection(error, checkedModel),
+                error: failed,
+                retryable: retryableRequest(error),
+              }
             : item,
         ),
       );
@@ -338,9 +364,36 @@ export function useAgentAttachmentQueue(
     }
   }
 
-  // A switch can overtake an upload or candidate check. Re-evaluate its completed
-  // reservation without repeating the PUT or discarding the question.
-  const refresh = useEffectEvent(async (ids: number[], signal: AbortSignal) => {
+  function stale(item: AgentDraft) {
+    return item.checked !== undefined && item.checked.model !== checkedModel;
+  }
+
+  // Start only the head of the local queue. A waiting file may need to be
+  // validated again before a new model can sign it.
+  const uploads = drafts.filter((item) => item.file && !item.error && !item.status);
+  // A retry can precede the active upload in display order.
+  const next = uploads.every((item) => item.progress === "queued") ? uploads[0] : undefined;
+  const start = useEffectEvent(() => {
+    if (next?.file && !pending.current.has(next.key)) void upload(next);
+  });
+  const nextKey = limits && next && !stale(next) ? next.key : undefined;
+  useEffect(() => {
+    if (nextKey) start();
+  }, [nextKey]);
+
+  const outdated = drafts.filter(stale);
+  const unconfirmed = outdated.filter((item) => !item.checked?.fileId);
+  const restart = useEffectEvent(() => {
+    for (const item of unconfirmed) retry(item);
+  });
+  const restartKeys = limits && unconfirmed.map((item) => item.key).join(",");
+  useEffect(() => {
+    if (restartKeys) restart();
+  }, [restartKeys, checkedModel]);
+
+  // Progress on another PUT must not abort a check for the same files.
+  const ids = outdated.flatMap((item) => (item.checked?.fileId ? [item.checked.fileId] : []));
+  const refresh = useEffectEvent(async (signal: AbortSignal) => {
     try {
       const results = await readStatus(
         target,
@@ -351,8 +404,9 @@ export function useAgentAttachmentQueue(
       const byId = new Map(results.map((item) => [item.fileId, item]));
       setDrafts((current) =>
         current.map((item) => {
-          if (!item.status || !ids.includes(item.status.fileId)) return item;
-          return { ...item, ...checkedStatus(byId.get(item.status.fileId)) };
+          const id = item.checked?.fileId;
+          if (!id || !ids.includes(id)) return item;
+          return { ...item, ...checkedStatus(byId.get(id)) };
         }),
       );
     } catch (error) {
@@ -360,22 +414,26 @@ export function useAgentAttachmentQueue(
       const message = formatApiErrorMessage(error, t("shell.copilot.checkFailed"));
       setDrafts((current) =>
         current.map((item) =>
-          item.status && ids.includes(item.status.fileId)
-            ? { ...item, status: undefined, error: message, retryable: retryableRequest(error) }
+          item.checked?.fileId && ids.includes(item.checked.fileId)
+            ? {
+                ...item,
+                checked: { model: checkedModel, fileId: item.checked.fileId },
+                status: undefined,
+                error: message,
+                retryable: retryableRequest(error),
+              }
             : item,
         ),
       );
     }
   });
+  const refreshKey = limits && ids.join(",");
   useEffect(() => {
-    const ids = drafts.flatMap((item) =>
-      item.status && item.checkedModel !== checkedModel ? [item.status.fileId] : [],
-    );
-    if (!limits || !ids.length) return;
+    if (!refreshKey) return;
     const request = new AbortController();
-    void refresh(ids, request.signal);
+    void refresh(request.signal);
     return () => request.abort();
-  }, [drafts, checkedModel, limits]);
+  }, [refreshKey, checkedModel]);
 
   const retainedIds = new Set(
     drafts.flatMap((item) => {
@@ -443,7 +501,7 @@ export function useAgentAttachmentQueue(
   // PDF transport before a submission can disclose the original.
   async function recheckPdfs(pdfs: AgentDraft[]) {
     const controller = new AbortController();
-    for (const item of pdfs) pending.current.set(item.key, controller);
+    pdfCheck.current = controller;
     setRejection(undefined);
     try {
       const statuses = await readStatus(
@@ -478,7 +536,7 @@ export function useAgentAttachmentQueue(
         setRejection(formatApiErrorMessage(error, t("shell.copilot.checkFailed")));
       return false;
     } finally {
-      for (const item of pdfs) pending.current.delete(item.key);
+      pdfCheck.current = null;
     }
   }
 
@@ -493,14 +551,15 @@ export function useAgentAttachmentQueue(
       void check([next]);
       return;
     }
-    const next: LocalDraft = {
-      key: draft.key,
-      file: draft.file,
-      confirmationId: draft.confirmationId,
-      progress: "queued",
-    };
+    const next: LocalDraft = draft.confirmationId
+      ? {
+          key: draft.key,
+          file: draft.file,
+          confirmationId: draft.confirmationId,
+          progress: "queued",
+        }
+      : prepareFile(draft.file, limits!, draft.key);
     setDrafts((items) => items.map((item) => (item.key === draft.key ? next : item)));
-    schedule(next);
   }
 
   async function submit(text: string, options?: ComposerSendOptions) {
@@ -556,7 +615,7 @@ export function useAgentAttachmentQueue(
   }
 
   const visibleDrafts = drafts.map((item) =>
-    item.status && item.checkedModel !== checkedModel
+    stale(item)
       ? {
           ...item,
           status: undefined,

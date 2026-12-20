@@ -205,10 +205,14 @@ export function createAgentModelSource(
               ? base.reasoningEffort
               : null,
       };
-      if (!supportsAssignmentEffort(target.connection.provider, target.name, assignment)) {
-        throw new ChatRejected(400, { reasonCode: "REASONING_EFFORT_UNSUPPORTED" });
-      }
       bySlot.set("chat", { ...target, assignment });
+    }
+    // The adapter and attachment plan must agree on the effective chat assignment.
+    const chat = bySlot.get("chat");
+    const chatSupportsEffort =
+      chat && supportsAssignmentEffort(chat.connection.provider, chat.name, chat.assignment);
+    if (override && !chatSupportsEffort) {
+      throw new ChatRejected(400, { reasonCode: "REASONING_EFFORT_UNSUPPORTED" });
     }
     function selected(slot: Exclude<Slot, "attachmentTranscription">) {
       const row = bySlot.get(slot);
@@ -216,7 +220,11 @@ export function createAgentModelSource(
       const { name, assignment, connection } = row;
       const { api, reasoningEffort } = assignment;
       // A catalog revision can invalidate an earlier assignment between deployments.
-      if (!supportsAssignmentEffort(connection.provider, name, assignment)) {
+      const supported =
+        slot === "chat"
+          ? chatSupportsEffort
+          : supportsAssignmentEffort(connection.provider, name, assignment);
+      if (!supported) {
         throw new Error("The assigned model no longer supports its reasoning effort");
       }
       const target = remote(connection);
@@ -238,13 +246,8 @@ export function createAgentModelSource(
     if (speech?.type === "asr" && transcriptionProtocol(speech.connection.provider, speech.name)) {
       attachmentInputs.transcription = modelTarget(speech);
     }
-    const chat = bySlot.get("chat");
     let native: OpenAiModel | undefined;
-    if (
-      chat?.type === "llm" &&
-      chat.assignment.api &&
-      supportsAssignmentEffort(chat.connection.provider, chat.name, chat.assignment)
-    ) {
+    if (chat?.type === "llm" && chat.assignment.api && chatSupportsEffort) {
       const media = modelMedia(
         chat.connection.provider,
         chat.name,
