@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -7,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { REDIS_KEY_PREFIXES } from "../../src/lib/redis-namespaces";
 import { createAgentModelSource } from "../../src/modules/agent/models/runtime";
 import type { AgentModelScenes } from "../../src/modules/agent/models/schema";
 import { agentTurn } from "../support/agent-turn";
@@ -196,6 +198,34 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   expect(stale.status).toBe(503);
   expect(requests).toEqual([]);
   await save();
+  // Account Center is the first access after upgrade, with both models enabled.
+  const userId = h.seeded!.superAdminUserId;
+  const threadId = createHash("sha256")
+    .update(JSON.stringify([null, userId, null]))
+    .digest("hex");
+  const key = REDIS_KEY_PREFIXES.agentMemory + threadId;
+  const id = randomUUID();
+  const memories = "/api/agents/memories";
+  const legacy = JSON.stringify({
+    id,
+    scope: { threadId, userId },
+    kind: "fact",
+    text: "Legacy fact",
+    importance: 0.7,
+    embedding: [0, 0, 1],
+    embeddingModel: "retired",
+    createdAt: Date.now(),
+  });
+  await h.redis.hset(key, id, legacy);
+  expect(await (await admin.request(memories)).json()).toEqual([{ id, text: "Legacy fact" }]);
+  expect(await h.redis.exists(key)).toBe(0);
+  expect(await h.db.$count(schema.agentMemories, eq(schema.agentMemories.id, id))).toBe(1);
+  const target = memories + "?id=" + id;
+  expect((await admin.json(target, "DELETE")).status).toBe(200);
+  expect((await admin.json(target, "DELETE")).status).toBe(404);
+  expect(await (await admin.request(memories)).json()).toEqual([]);
+  expect(requests).toEqual([]);
+
   const first = await chat("first");
   expect(first.status).toBe(200);
   expect(await first.text()).toContain("Hello there!");
@@ -211,9 +241,11 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
       ),
     ),
   );
-  expect(await (await admin.request("/api/agents/memories")).json()).toMatchObject([
-    { text: "I like coffee" },
-  ]);
+  await expect
+    .poll(async () => (await admin.request(memories)).json())
+    .toMatchObject([{ text: "I like coffee" }]);
+  const [stored] = await h.db.select().from(schema.agentMemories);
+  expect(stored).toMatchObject({ userId, apiKeyId: "", text: "I like coffee", embedding: [1, 0] });
   expect(requests.every((r) => r.effort === undefined)).toBe(true);
   const pinned = await source.loadRunModels("copilot");
   const original = scenes.chat.modelId;
@@ -236,6 +268,9 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   });
   expect(requests.some((r) => r.model === "chat" || r.model === "vector")).toBe(false);
   expect(reembedded[0]).toBe("I like coffee");
+  const [refreshed] = await h.db.select().from(schema.agentMemories);
+  expect(refreshed!.id).toBe(stored!.id);
+  expect(refreshed!.embeddingModel).not.toBe(stored!.embeddingModel);
   await vi.waitFor(
     () =>
       expect(scores.filter((name) => name === "runtime_guard_pass").length).toBeGreaterThanOrEqual(

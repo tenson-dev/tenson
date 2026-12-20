@@ -5,16 +5,20 @@ import {
   bigserial,
   boolean,
   check,
+  doublePrecision,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
   uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
 
+import { vector } from "../custom-types/vector";
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
 
@@ -181,6 +185,52 @@ export const agentSkills = pgTable("agent_skills", {
     .default("disabled"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+const memoryOwner = () => ({
+  tenantId: text("tenant_id").notNull().default(""),
+  userId: text("user_id")
+    .notNull()
+    .references(() => sysUsers.id, { onDelete: "cascade" }),
+  apiKeyId: text("api_key_id").notNull().default(""),
+});
+
+// The revision and Redis import marker must survive deletion of the last Agent Memory.
+export const agentMemoryOwners = pgTable(
+  "agent_memory_owners",
+  {
+    ...memoryOwner(),
+    revision: bigint("revision", { mode: "bigint" })
+      .notNull()
+      .default(sql`0`),
+    legacyImported: boolean("legacy_imported").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.apiKeyId] })],
+);
+
+export const agentMemories = pgTable(
+  "agent_memories",
+  {
+    id: uuid("id").primaryKey(),
+    ...memoryOwner(),
+    kind: text("kind", { enum: ["fact", "preference"] }).notNull(),
+    text: text("text").notNull(),
+    importance: doublePrecision("importance").notNull().default(0.5),
+    embedding: vector("embedding"),
+    embeddingModel: text("embedding_model").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    check("agent_memories_kind_check", sql`${t.kind} IN ('fact', 'preference')`),
+    index("agent_memories_owner_created_idx").on(
+      t.tenantId,
+      t.userId,
+      t.apiKeyId,
+      t.createdAt.desc(),
+    ),
+    index("agent_memories_owner_model_idx").on(t.tenantId, t.userId, t.apiKeyId, t.embeddingModel),
+  ],
+);
 
 export const agentThreads = pgTable(
   "agent_threads",

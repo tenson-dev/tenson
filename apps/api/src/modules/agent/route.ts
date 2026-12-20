@@ -197,6 +197,7 @@ export const agentRouteContracts = [
 
 export function agentMemory(runtime: ApiRuntime) {
   return createAgentMemory({
+    db: runtime.db,
     client: runtime.redis,
     prefix: REDIS_KEY_PREFIXES.agentMemory,
     onError: reportAgentStoreError,

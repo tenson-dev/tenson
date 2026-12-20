@@ -81,4 +81,6 @@ Use a new conversation for each row. After processing finishes, inspect **Accoun
 
 After the reply, the system extracts up to five facts, preferences or explicit requests to forget from redacted User input. For each item the model can compare up to 12 candidates and choose to add, update, delete or skip it. Ordinary chat recalls up to six relevant memories. Assistant replies and tool results are excluded as sources of personal facts.
 
+PostgreSQL stores each Agent Memory and its vector using pgvector. After an upgrade, the first access for each User’s Session or API Key imports the corresponding Redis records and preserves their IDs. Viewing or deleting memories in Account Center never calls a model.
+
 There is no expiry or count-based eviction. Concurrent edits invalidate stale writes. A conversational acknowledgment alone does not verify a write. Check Account Center. If the list stays empty, verify structured output, embedding access and [quotas](/en-US/docs/agent-metering).
