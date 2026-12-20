@@ -20,10 +20,16 @@ export async function meteringMiddleware(
   auth: AgentAuthContext,
   agentId: string,
   traceId?: string,
+  metadata?: Record<string, unknown>,
 ) {
   const { userId, deptId, apiKeyId } = auth;
   const dimensions = { userId, deptId, agentId, apiKeyId, traceId };
-  const request: Usage = { ...dimensions, metricCode: "ai.requests", quantity: 1n };
+  const request: Usage = {
+    ...dimensions,
+    metricCode: "ai.requests",
+    quantity: 1n,
+    ...(metadata ? { metadata } : {}),
+  };
   // Admission must run before the first SSE byte, while HTTP can still return 402/429.
   const decision = await meter?.admit(request);
   if (decision && decision.status !== 200) return { decision };
@@ -87,6 +93,7 @@ interface MiddlewareOptions {
   inference: ChatMiddleware;
   source: SkillSource;
   resume?: { deferredAnswers: FormAnswer[] };
+  skipMemorySave?: boolean;
 }
 
 export function composeMiddleware({
@@ -104,6 +111,7 @@ export function composeMiddleware({
   inference,
   source,
   resume,
+  skipMemorySave,
 }: MiddlewareOptions) {
   const { messages } = persistence.stores;
   // Restore the transcript before memory looks up the last User message on resume.
@@ -149,7 +157,7 @@ export function composeMiddleware({
     skills,
     ...optimize(profile),
     { name: "restore-history", onConfig: restoreHistory },
-    ...(memory ? [memory.middleware(auth, { skipSave: !!resume })] : []),
+    ...(memory ? [memory.middleware(auth, { skipSave: !!resume || !!skipMemorySave })] : []),
     registry.guard(auth, names, evaluation.violations),
     approval,
     formMiddleware(profile.forms ?? [], resume?.deferredAnswers),

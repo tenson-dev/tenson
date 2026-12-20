@@ -1,9 +1,14 @@
-import { UserIcon } from "@hugeicons/core-free-icons";
+import { PencilEdit02Icon, RefreshCwIcon, UserIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
-import { parsePartialJSON } from "@tenson/agent/client";
-import { AgentDevtools, createChatHook } from "@tenson/agent/ui";
+import { parsePartialJSON, type RetryReceipt, type UIMessage } from "@tenson/agent/client";
+import {
+  AgentDevtools,
+  createChatHook,
+  type InterruptProps,
+  type ToolProps,
+} from "@tenson/agent/ui";
 import type { ApiComponents } from "@tenson/api-client";
 import {
   transcriptionActivityType,
@@ -22,6 +27,8 @@ import {
   AgentStreamText,
 } from "@tenson/ui/blocks/agent-stream-parts";
 import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
+import { Textarea } from "@tenson/ui/components/textarea";
 import { cn } from "@tenson/ui/lib/utils";
 import {
   createContext,
@@ -44,8 +51,20 @@ import { AgentAttachmentComposer } from "./attachment-composer";
 import { DocumentLocation, DocumentSources } from "./document-location";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
+import {
+  NoticeDraftApproval,
+  NoticeDraftResult,
+  ScheduledJobRunApproval,
+  ScheduledJobRunResult,
+} from "./job-notice-tools";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
 import { MessageAttachments } from "./message-attachments";
+import {
+  buildModelOverrideProps,
+  DEFAULT_MODEL_OVERRIDE,
+  ModelOverrideBar,
+  useAgentCapabilitiesQuery,
+} from "./model-override";
 import { isSystemReadonlyToolName, SystemToolTrace } from "./system-tool-cards";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
@@ -58,6 +77,97 @@ const ConversationThreadContext = createContext<{ threadId: string; pendingId?: 
 });
 const CopilotStreamingContext = createContext(false);
 const ConversationLayoutContext = createContext<"drawer" | "workspace">("drawer");
+
+interface RetryContextValue {
+  messageIndexById: ReadonlyMap<string, number>;
+  disabled: boolean;
+  editingMessageId: string | null;
+  setEditingMessageId: (id: string | null) => void;
+  lastApprovalBoundaryIndex: number;
+  lastUserIndex: number;
+  latestAssistantMessageId: string | null;
+  onRegenerate: () => void;
+  onEditSubmit: (messageId: string, content: string) => void;
+}
+
+const ConversationRetryContext = createContext<RetryContextValue>({
+  messageIndexById: new Map(),
+  disabled: true,
+  editingMessageId: null,
+  setEditingMessageId: () => {},
+  lastApprovalBoundaryIndex: -1,
+  lastUserIndex: -1,
+  latestAssistantMessageId: null,
+  onRegenerate: () => {},
+  onEditSubmit: () => {},
+});
+
+function getMessageText(message: Pick<UIMessage, "parts">): string {
+  return message.parts
+    .filter((part) => part.type === "text")
+    .map((part) => part.content)
+    .join("");
+}
+
+function isApprovalBoundaryMessage(message: UIMessage): boolean {
+  if (message.metadata?.approvalBoundary === true) return true;
+  if (message.role !== "assistant") return false;
+  return message.parts.some(
+    (part) =>
+      part.type === "tool-call" &&
+      (part.state === "approval-requested" ||
+        (part.approval?.needsApproval === true && part.approval.approved !== false)),
+  );
+}
+
+function InlineMessageEditor({
+  initialText,
+  disabled,
+  onCancel,
+  onSubmit,
+}: {
+  initialText: string;
+  disabled: boolean;
+  onCancel: () => void;
+  onSubmit: (nextText: string) => void;
+}) {
+  const t = useTranslations("shell.copilot");
+  const [draft, setDraft] = useState(initialText);
+  const trimmed = draft.trim();
+  const submit = () => {
+    if (!disabled && trimmed) onSubmit(trimmed);
+  };
+  return (
+    <div className="flex min-w-[min(22rem,70vw)] flex-col gap-2">
+      <Textarea
+        aria-label={t("editMessage")}
+        placeholder={t("editPlaceholder")}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            onCancel();
+          } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            submit();
+          }
+        }}
+        rows={3}
+        className="min-h-18 resize-y bg-background text-sm"
+      />
+      <div className="flex items-center justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+          {t("cancel")}
+        </Button>
+        <Button type="button" size="sm" disabled={disabled || !trimmed} onClick={submit}>
+          {t("saveAndResend")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 const preview = userListNavigation.inputSchema.partial();
 
 function UserPreview({ value }: { value: unknown }) {
@@ -108,11 +218,27 @@ function bindChat(router: RegisteredRouter) {
       return card.success ? <ExportCard {...card.data} /> : null;
     },
     updateUserStatus: UserStatusResult,
+    triggerScheduledJobRun: ScheduledJobRunResult,
+    createNoticeDraft: (
+      props: ToolProps<ReturnType<typeof copilotClient>, "createNoticeDraft">,
+    ) => <NoticeDraftResult result={props.result} mode="create" />,
+    updateNoticeDraft: (
+      props: ToolProps<ReturnType<typeof copilotClient>, "updateNoticeDraft">,
+    ) => <NoticeDraftResult result={props.result} mode="update" />,
     openUsers: ({ part }: { part: { input?: unknown; arguments: string } }) => (
       <UserPreview value={part.input ?? parsePartialJSON(part.arguments)} />
     ),
   };
-  const staticInterruptTools = { updateUserStatus: UserStatusApproval };
+  const staticInterruptTools = {
+    updateUserStatus: UserStatusApproval,
+    triggerScheduledJobRun: ScheduledJobRunApproval,
+    createNoticeDraft: (
+      props: InterruptProps<ReturnType<typeof copilotClient>, "createNoticeDraft">,
+    ) => <NoticeDraftApproval {...props} mode="create" />,
+    updateNoticeDraft: (
+      props: InterruptProps<ReturnType<typeof copilotClient>, "updateNoticeDraft">,
+    ) => <NoticeDraftApproval {...props} mode="update" />,
+  };
 
   const binding = createChatHook({
     options,
@@ -127,6 +253,7 @@ function bindChat(router: RegisteredRouter) {
         const t = useTranslations("shell.copilot");
         const layout = useContext(ConversationLayoutContext);
         const { threadId, pendingId } = useContext(ConversationThreadContext);
+        const retry = useContext(ConversationRetryContext);
         if (message.role === "activity") return <Parts />;
         const user = message.role === "user";
         if (!user) {
@@ -152,7 +279,12 @@ function bindChat(router: RegisteredRouter) {
               if (part.name === "openUsers") {
                 return preview.safeParse(part.input ?? parsePartialJSON(part.arguments)).success;
               }
-              if (part.name === "updateUserStatus") {
+              if (
+                part.name === "updateUserStatus" ||
+                part.name === "triggerScheduledJobRun" ||
+                part.name === "createNoticeDraft" ||
+                part.name === "updateNoticeDraft"
+              ) {
                 const result = toolResults.get(part.id);
                 return Boolean(result && result.state !== "streaming");
               }
@@ -173,19 +305,58 @@ function bindChat(router: RegisteredRouter) {
                 .join("\n")
                 .trim()
             : "";
+        const messageIndex = retry.messageIndexById.get(message.id) ?? -1;
+        const isEditing = user && retry.editingMessageId === message.id;
+        const editBlocked =
+          retry.lastApprovalBoundaryIndex !== -1 && messageIndex <= retry.lastApprovalBoundaryIndex;
+        const canShowEdit = user && message.id !== pendingId && messageIndex >= 0 && !isEditing;
+        const isLatestAssistant = !user && retry.latestAssistantMessageId === message.id;
+        const regenerateBlocked =
+          retry.lastApprovalBoundaryIndex !== -1 &&
+          retry.lastUserIndex <= retry.lastApprovalBoundaryIndex;
+        const actions =
+          replyText || isLatestAssistant || canShowEdit ? (
+            <>
+              {canShowEdit && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={retry.disabled || editBlocked}
+                  aria-label={t("editMessage")}
+                  title={editBlocked ? t("editBlockedByApproval") : t("editMessage")}
+                  onClick={() => retry.setEditingMessageId(message.id)}
+                >
+                  <HugeiconsIcon aria-hidden="true" icon={PencilEdit02Icon} strokeWidth={2} />
+                </Button>
+              )}
+              {replyText && (
+                <>
+                  <AgentCopyButton text={replyText} />
+                  <ReplyFeedback messageId={message.id} />
+                </>
+              )}
+              {isLatestAssistant && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={retry.disabled || regenerateBlocked}
+                  aria-label={t("regenerate")}
+                  title={regenerateBlocked ? t("editBlockedByApproval") : t("regenerate")}
+                  onClick={retry.onRegenerate}
+                >
+                  <HugeiconsIcon aria-hidden="true" icon={RefreshCwIcon} strokeWidth={2} />
+                </Button>
+              )}
+            </>
+          ) : undefined;
         return (
           <AgentMessage
             user={user}
             author={t(user ? "you" : "title")}
             variant={layout === "workspace" ? "workspace" : "compact"}
-            actions={
-              replyText ? (
-                <>
-                  <AgentCopyButton text={replyText} />
-                  <ReplyFeedback messageId={message.id} />
-                </>
-              ) : undefined
-            }
+            actions={actions}
           >
             {/* The SDK inserts an optimistic message before the server binds its files. */}
             {user && message.id !== pendingId && message.metadata?.attachments != null && (
@@ -195,7 +366,16 @@ function bindChat(router: RegisteredRouter) {
                 attachments={message.metadata.attachments}
               />
             )}
-            <Parts />
+            {isEditing ? (
+              <InlineMessageEditor
+                initialText={getMessageText(message)}
+                disabled={retry.disabled}
+                onCancel={() => retry.setEditingMessageId(null)}
+                onSubmit={(content) => retry.onEditSubmit(message.id, content)}
+              />
+            ) : (
+              <Parts />
+            )}
           </AgentMessage>
         );
       },
@@ -246,14 +426,32 @@ function bindChat(router: RegisteredRouter) {
       },
     }),
   });
-  return { ...binding, submitAttachments: options.submitAttachments };
+  return {
+    ...binding,
+    submitAttachments: options.submitAttachments,
+    submitRetry: options.submitRetry,
+  };
 }
 
-export function useAgentThreadsQuery(options?: { enabled?: boolean }) {
+export function useAgentThreadsQuery(options?: {
+  enabled?: boolean;
+  keyword?: string;
+  archived?: "active" | "archived" | "all";
+}) {
+  const trimmedKeyword = options?.keyword?.trim();
+  const archived = options?.archived ?? "active";
   return $api.useQuery(
     "get",
     "/api/agents/{agentId}/threads",
-    { params: { path: { agentId: COPILOT_AGENT_ID } } },
+    {
+      params: {
+        path: { agentId: COPILOT_AGENT_ID },
+        query: {
+          archived,
+          ...(trimmedKeyword ? { keyword: trimmedKeyword } : {}),
+        },
+      },
+    },
     {
       enabled: options?.enabled ?? true,
       refetchOnWindowFocus: false,
@@ -264,7 +462,7 @@ export function useAgentThreadsQuery(options?: { enabled?: boolean }) {
 function useAgentConversation({ threadId }: { threadId: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [{ useAppChat, submitAttachments }] = useState(() => bindChat(router));
+  const [{ useAppChat, submitAttachments, submitRetry }] = useState(() => bindChat(router));
   const chat = useAppChat({ threadId });
   const streaming = chat.isLoading || chat.sessionGenerating;
   const busy = streaming || chat.isHydrating;
@@ -277,7 +475,7 @@ function useAgentConversation({ threadId }: { threadId: string }) {
     wasStreamingRef.current = streaming;
   }, [queryClient, streaming]);
 
-  return { chat, streaming, busy, submitAttachments };
+  return { chat, streaming, busy, submitAttachments, submitRetry };
 }
 
 interface ConversationProps {
@@ -311,8 +509,14 @@ function AgentConversationSession({
   composerHeader,
   pageContext,
 }: ConversationProps & { recover: () => void }) {
-  const { chat, streaming, busy, submitAttachments } = useAgentConversation({ threadId });
+  const { chat, streaming, busy, submitAttachments, submitRetry } = useAgentConversation({
+    threadId,
+  });
+  const capabilities = useAgentCapabilitiesQuery();
+  const [modelOverride, setModelOverride] = useState(DEFAULT_MODEL_OVERRIDE);
   const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [retryError, setRetryError] = useState<string | null>(null);
   useLayoutEffect(() => {
     onBusyChange(busy);
   }, [busy, onBusyChange]);
@@ -320,6 +524,94 @@ function AgentConversationSession({
   const isWorkspace = layout === "workspace";
   const userId = useAuthz()?.userId;
   const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
+  const overrideProps = buildModelOverrideProps(modelOverride, capabilities.data);
+  const composeBody = (attachmentIds?: number[]) => {
+    const body = {
+      ...(attachmentIds ? { attachmentIds } : {}),
+      ...(pageContext ? { pageContext } : {}),
+      ...overrideProps,
+    };
+    return Object.keys(body).length > 0 ? body : undefined;
+  };
+  const retryDisabled = streaming || chat.isHydrating || chat.hasPendingInterrupts || chat.resuming;
+  const messageIndexById = new Map(chat.messages.map((message, index) => [message.id, index]));
+  let lastApprovalBoundaryIndex = -1;
+  let lastUserIndex = -1;
+  for (let index = 0; index < chat.messages.length; index += 1) {
+    const message = chat.messages[index]!;
+    if (isApprovalBoundaryMessage(message)) lastApprovalBoundaryIndex = index;
+    if (message.role === "user") lastUserIndex = index;
+  }
+  let latestAssistantMessageId: string | null = null;
+  if (lastUserIndex >= 0) {
+    for (let index = chat.messages.length - 1; index > lastUserIndex; index -= 1) {
+      const message = chat.messages[index]!;
+      if (message.role === "assistant" && getMessageText(message).trim().length > 0) {
+        latestAssistantMessageId = message.id;
+        break;
+      }
+    }
+  }
+  function resolveRetryError(receipt: Extract<RetryReceipt, { accepted: false }>) {
+    if (receipt.status === 402) return t("attachmentQuota");
+    if (receipt.status === 429) return t("attachmentThrottled");
+    const reasonCode =
+      receipt.details && "reasonCode" in receipt.details ? receipt.details.reasonCode : undefined;
+    if (reasonCode === "APPROVAL_BOUNDARY_CONFLICT") return t("editBlockedByApproval");
+    if (reasonCode === "THREAD_BUSY") return t("retryBusy");
+    if (reasonCode === "NOT_LATEST_TURN") return t("regenerateNotLatest");
+    if (reasonCode === "MESSAGE_NOT_FOUND") return t("retryMessageNotFound");
+    return t("retryFailed");
+  }
+  async function runRetry(action: "regenerate" | "edit", targetIndex: number, content: string) {
+    const prevMessages = chat.messages;
+    const targetUserMessage = prevMessages[targetIndex];
+    if (!targetUserMessage || targetUserMessage.role !== "user") return;
+    setRetryError(null);
+    setEditingMessageId(null);
+    chat.setMessages(prevMessages.slice(0, targetIndex));
+    const receipt = await submitRetry(targetUserMessage.id, () =>
+      chat.sendMessage(
+        {
+          id: targetUserMessage.id,
+          content,
+          ...(targetUserMessage.metadata ? { metadata: targetUserMessage.metadata } : {}),
+        },
+        {
+          body: {
+            action,
+            targetMessageId: targetUserMessage.id,
+            ...(pageContext ? { pageContext } : {}),
+            ...overrideProps,
+          },
+        },
+      ),
+    );
+    if (!receipt.accepted) {
+      chat.setMessages(prevMessages);
+      setRetryError(resolveRetryError(receipt));
+    }
+  }
+  const retryContext: RetryContextValue = {
+    messageIndexById,
+    disabled: retryDisabled,
+    editingMessageId,
+    setEditingMessageId,
+    lastApprovalBoundaryIndex,
+    lastUserIndex,
+    latestAssistantMessageId,
+    onRegenerate: () => {
+      if (retryDisabled || lastUserIndex < 0) return;
+      const target = chat.messages[lastUserIndex]!;
+      void runRetry("regenerate", lastUserIndex, getMessageText(target));
+    },
+    onEditSubmit: (messageId, content) => {
+      if (retryDisabled) return;
+      const targetIndex = messageIndexById.get(messageId) ?? -1;
+      if (targetIndex < 0) return;
+      void runRetry("edit", targetIndex, content);
+    },
+  };
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
@@ -331,11 +623,12 @@ function AgentConversationSession({
         streaming={streaming}
         status={chat.isHydrating ? t("loading") : streaming ? t("generating") : undefined}
         error={
-          chat.error ||
+          retryError ??
+          (chat.error ||
           chat.interruptErrors.length ||
           chat.interrupts.some((item) => item.errors.length)
             ? t("failed")
-            : undefined
+            : undefined)
         }
         emptyState={
           showEmpty ? (
@@ -351,25 +644,34 @@ function AgentConversationSession({
           <CopilotStreamingContext value={streaming}>
             <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
               <ConversationThreadContext value={{ threadId, pendingId: pending?.id }}>
-                <DocumentSources
-                  value={
-                    new Map(
-                      chat.messages.flatMap((message) =>
-                        message.role === "user" && message.metadata?.attachments
-                          ? [[message.id, message.metadata.attachments] as const]
-                          : [],
-                      ),
-                    )
-                  }
-                >
-                  <chat.AppChat />
-                </DocumentSources>
+                <ConversationRetryContext value={retryContext}>
+                  <DocumentSources
+                    value={
+                      new Map(
+                        chat.messages.flatMap((message) =>
+                          message.role === "user" && message.metadata?.attachments
+                            ? [[message.id, message.metadata.attachments] as const]
+                            : [],
+                        ),
+                      )
+                    }
+                  >
+                    <chat.AppChat />
+                  </DocumentSources>
+                </ConversationRetryContext>
               </ConversationThreadContext>
             </FeedbackThread>
           </CopilotStreamingContext>
         </ConversationLayoutContext>
       </AgentStream>
       {composerHeader}
+      <ModelOverrideBar
+        capabilities={capabilities.data}
+        disabled={busy || chat.hasPendingInterrupts || chat.resuming}
+        layout={layout}
+        onChange={setModelOverride}
+        value={modelOverride}
+      />
       <AgentAttachmentComposer
         key={JSON.stringify([userId, threadId])}
         agentId={COPILOT_AGENT_ID}
@@ -385,10 +687,13 @@ function AgentConversationSession({
         layout={layout}
         streaming={streaming}
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
-        onSend={(text) =>
-          void chat.sendMessage(text, pageContext ? { body: { pageContext } } : undefined)
-        }
+        onSend={(text) => {
+          setRetryError(null);
+          const body = composeBody();
+          void chat.sendMessage(text, body ? { body } : undefined);
+        }}
         onSendAttachments={async (content, files) => {
+          setRetryError(null);
           const attachmentIds = files.map(({ fileId }) => fileId);
           const key = JSON.stringify([content, attachmentIds]);
           const id = pending?.key === key ? pending.id : crypto.randomUUID();
@@ -396,7 +701,7 @@ function AgentConversationSession({
           const receipt = await submitAttachments(threadId, id, () =>
             chat.sendMessage(
               { id, content, metadata: { attachments: files } },
-              { body: pageContext ? { attachmentIds, pageContext } : { attachmentIds } },
+              { body: composeBody(attachmentIds) },
             ),
           );
           if (receipt.accepted) {

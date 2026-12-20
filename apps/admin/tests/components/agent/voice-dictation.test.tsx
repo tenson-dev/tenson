@@ -77,6 +77,7 @@ function mockAgentCapabilities(transcriptionEnabled: boolean) {
     api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
       response(200).json({
         chatReady: true,
+        allowSessionModelOverride: false,
         defaultChat: null,
         models: [],
         memoryEnabled: false,

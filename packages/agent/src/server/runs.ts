@@ -4,6 +4,7 @@ import { type DatabaseTransaction, type DbClient, schema } from "@tenson/db";
 import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
+import type { ResolvedAgentModel } from "./attachments";
 import { finishDelivery, THREAD_LEASE_SECONDS, ThreadBusyError, threadLocks } from "./delivery";
 import type { StoreOptions } from "./persistence";
 import type { guardResume } from "./resume-guard";
@@ -140,10 +141,18 @@ export async function reserveRun(
   tx: DatabaseTransaction,
   {
     spanId,
+    resolvedModel,
+    retryAction,
+    parentRunId,
     ...run
   }: Reservation &
-    Pick<typeof runs.$inferInsert, "traceId" | "submittedMessageId" | "requestFingerprint"> & {
+    Pick<
+      typeof runs.$inferInsert,
+      "traceId" | "parentRunId" | "submittedMessageId" | "requestFingerprint"
+    > & {
       spanId?: string;
+      resolvedModel?: ResolvedAgentModel;
+      retryAction?: "regenerate" | "edit";
     },
   batch?: Batch,
 ) {
@@ -152,8 +161,21 @@ export async function reserveRun(
     .values({
       ...run,
       status: "running",
-      parentRunId: batch?.interruptedRunId,
-      details: { spanId, reserved: true, claimAt: batch?.decidedAt },
+      parentRunId: batch?.interruptedRunId ?? parentRunId,
+      details: {
+        spanId,
+        reserved: true,
+        claimAt: batch?.decidedAt,
+        ...(retryAction ? { retryAction } : {}),
+        ...(resolvedModel
+          ? {
+              modelId: resolvedModel.modelId,
+              reasoningEffort: resolvedModel.reasoningEffort,
+              ...(resolvedModel.modelName ? { modelName: resolvedModel.modelName } : {}),
+              ...(resolvedModel.overridden ? { modelOverridden: true } : {}),
+            }
+          : {}),
+      },
     })
     .onConflictDoNothing()
     .returning({ id: runs.runId });

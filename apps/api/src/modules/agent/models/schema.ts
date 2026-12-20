@@ -167,9 +167,11 @@ export const capabilityModel = z
 export const agentCapabilities = z
   .object({
     chatReady: z.boolean(),
+    allowSessionModelOverride: z.boolean(),
     defaultChat: z
       .object({
         modelId: id,
+        api: z.enum(schema.agentModelApis),
         reasoningEffort: reasoningEffort.nullable(),
       })
       .nullable(),

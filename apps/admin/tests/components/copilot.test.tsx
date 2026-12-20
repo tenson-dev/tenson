@@ -18,10 +18,10 @@ import * as realtime from "@/lib/realtime";
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 
 beforeEach(() => {
-  server.use(agentAttachmentCapabilities());
+  server.use(agentAttachmentCapabilities(), agentCapabilities());
   return bindTestRegionalPreferences();
 });
-const { agentAttachmentCapabilities, api, server, calls } = await vi.hoisted(
+const { agentAttachmentCapabilities, agentCapabilities, api, server, calls } = await vi.hoisted(
   () => import("../support/api-server"),
 );
 const navigate = vi.hoisted(() => vi.fn());
@@ -128,7 +128,15 @@ it("opens the command, hydrates the latest thread and renders streamed text as t
   let body: unknown;
   server.use(
     api.get("/api/agents/{agentId}/threads", ({ response }) =>
-      response(200).json([{ id: "existing", title: "", updatedAt: new Date().toISOString() }]),
+      response(200).json([
+        {
+          id: "existing",
+          title: "",
+          updatedAt: new Date().toISOString(),
+          pinnedAt: null,
+          archivedAt: null,
+        },
+      ]),
     ),
     api.untyped.get(path, ({ request }) =>
       Response.json({
@@ -170,7 +178,15 @@ it.each(["up", "down"] as const)(
     const received: unknown[] = [];
     server.use(
       api.get("/api/agents/{agentId}/threads", ({ response }) =>
-        response(200).json([{ id: "mine", title: "", updatedAt: new Date().toISOString() }]),
+        response(200).json([
+          {
+            id: "mine",
+            title: "",
+            updatedAt: new Date().toISOString(),
+            pinnedAt: null,
+            archivedAt: null,
+          },
+        ]),
       ),
       api.untyped.get(location.origin + "/api/agents/copilot/chat", () =>
         Response.json({
@@ -509,7 +525,15 @@ it("restores Copilot after hydration and joins an active run without resending t
   let active = false;
   server.use(
     api.get("/api/agents/{agentId}/threads", ({ response }) =>
-      response(200).json([{ id: "existing", title: "", updatedAt: new Date().toISOString() }]),
+      response(200).json([
+        {
+          id: "existing",
+          title: "",
+          updatedAt: new Date().toISOString(),
+          pinnedAt: null,
+          archivedAt: null,
+        },
+      ]),
     ),
     api.untyped.get(path, ({ request }) => {
       const params = new URL(request.url).searchParams;
@@ -558,8 +582,20 @@ it("switches between recent threads and starts a blank conversation without hard
   server.use(
     api.get("/api/agents/{agentId}/threads", ({ response }) =>
       response(200).json([
-        { id: "t1", title: "Latest thread", updatedAt: new Date().toISOString() },
-        { id: "t2", title: "Older thread", updatedAt: new Date(Date.now() - 10_000).toISOString() },
+        {
+          id: "t1",
+          title: "Latest thread",
+          updatedAt: new Date().toISOString(),
+          pinnedAt: null,
+          archivedAt: null,
+        },
+        {
+          id: "t2",
+          title: "Older thread",
+          updatedAt: new Date(Date.now() - 10_000).toISOString(),
+          pinnedAt: null,
+          archivedAt: null,
+        },
       ]),
     ),
     api.untyped.get(path, ({ request }) => {
@@ -631,7 +667,13 @@ it("omits empty or internal tool-only assistant turns and renders Markdown bold 
   server.use(
     api.get("/api/agents/{agentId}/threads", ({ response }) =>
       response(200).json([
-        { id: "t-tools", title: "Audit run", updatedAt: new Date().toISOString() },
+        {
+          id: "t-tools",
+          title: "Audit run",
+          updatedAt: new Date().toISOString(),
+          pinnedAt: null,
+          archivedAt: null,
+        },
       ]),
     ),
     api.untyped.get(path, () =>
@@ -678,4 +720,51 @@ it("omits empty or internal tool-only assistant turns and renders Markdown bold 
   expect(within(log).getByText("0 users").tagName).toBe("STRONG");
   // Only the final visible assistant turn should render the assistant header.
   expect(within(log).getAllByText(labels.title)).toHaveLength(1);
+});
+
+it("hides archived threads and preserves pinned-first order in the Copilot drawer selector", async () => {
+  const path = location.origin + "/api/agents/copilot/chat";
+  let requestedArchived: string | null = null;
+  server.use(
+    api.get("/api/agents/{agentId}/threads", ({ request, response }) => {
+      requestedArchived = new URL(request.url).searchParams.get("archived");
+      return response(200).json([
+        {
+          id: "t-pinned",
+          title: "Pinned review",
+          updatedAt: "2026-12-17T00:00:00.000Z",
+          pinnedAt: "2026-12-18T00:00:00.000Z",
+          archivedAt: null,
+        },
+        {
+          id: "t-archived",
+          title: "Old archived thread",
+          updatedAt: "2026-12-19T00:00:00.000Z",
+          pinnedAt: null,
+          archivedAt: "2026-12-19T01:00:00.000Z",
+        },
+        {
+          id: "t-normal",
+          title: "Recent thread",
+          updatedAt: "2026-12-18T00:00:00.000Z",
+          pinnedAt: null,
+          archivedAt: null,
+        },
+      ]);
+    }),
+    api.untyped.get(path, () => Response.json({ messages: [], activeRun: null, interrupts: null })),
+  );
+
+  show(true);
+  fireEvent.click(screen.getByRole("button"));
+  fireEvent.click(await screen.findByText(labels.open));
+
+  const selector = await screen.findByRole("combobox", { name: labels.threads });
+  expect(requestedArchived).toBe("active");
+  fireEvent.click(selector);
+  const options = await screen.findAllByRole("option");
+  expect(options.map((opt) => opt.textContent?.trim())).toEqual([
+    expect.stringContaining("Pinned review"),
+    expect.stringContaining("Recent thread"),
+  ]);
 });

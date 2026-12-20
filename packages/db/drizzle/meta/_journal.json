@@ -379,6 +379,13 @@
       "when": 1797749626484,
       "tag": "0053_agent-model-types",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797753399447,
+      "tag": "0054_agent-thread-pin-archive",
+      "breakpoints": true
     }
   ]
 }
