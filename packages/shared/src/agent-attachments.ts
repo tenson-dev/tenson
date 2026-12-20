@@ -101,6 +101,7 @@ export const chatRejectionSchema = z.union([
       "APPROVAL_BOUNDARY_CONFLICT",
       "MESSAGE_NOT_FOUND",
       "NOT_LATEST_TURN",
+      "SKILL_UNAVAILABLE",
     ]),
   }),
   z.object({

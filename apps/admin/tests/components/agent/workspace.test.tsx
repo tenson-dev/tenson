@@ -274,7 +274,9 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
     expect(await screen.findByText(copilotLabels.emptyTitle)).toBeDefined();
     const empty = screen.getByText(copilotLabels.emptyTitle).closest("[data-slot='empty']");
     expect(empty).not.toBeNull();
-    expect(within(empty as HTMLElement).queryAllByRole("button")).toHaveLength(0);
+    const suggestionButtons = within(empty as HTMLElement).queryAllByRole("button");
+    expect(suggestionButtons.length).toBeGreaterThanOrEqual(2);
+    expect(suggestionButtons.length).toBeLessThanOrEqual(4);
 
     fireEvent.change(screen.getByRole("textbox", { name: copilotLabels.message }), {
       target: { value: "Analyze access" },

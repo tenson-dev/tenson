@@ -9,6 +9,8 @@ import {
   agentAttachmentIds,
   agentPageContextSchema,
   type AgentPageContext,
+  agentSkillRefSchema,
+  type AgentSkillRef,
   type TranscriptionProgress,
   type ChatRejection,
   type MessageAttachment,
@@ -123,6 +125,7 @@ const inbound = z.strictObject({
     .strictObject({
       attachmentIds: agentAttachmentIds.optional(),
       pageContext: agentPageContextSchema.optional(),
+      skillName: agentSkillRefSchema.optional(),
       action: retryActionSchema.optional(),
       targetMessageId: retryMessageIdSchema.optional(),
       // Never take ownership or the target thread from forwarded application state.
@@ -135,6 +138,7 @@ const inbound = z.strictObject({
 export function parseChatInbound(body: unknown): {
   attachmentIds?: number[];
   pageContext?: AgentPageContext;
+  skillName?: AgentSkillRef;
   action?: RetryAction;
   targetMessageId?: string;
 } {
@@ -142,15 +146,18 @@ export function parseChatInbound(body: unknown): {
   if (!parsed.success) throw new Response(null, { status: 400 });
   const ids = parsed.data.forwardedProps?.attachmentIds;
   const pageContext = parsed.data.forwardedProps?.pageContext;
+  const skillName = parsed.data.forwardedProps?.skillName;
   const action = parsed.data.forwardedProps?.action;
   const targetMessageId = parsed.data.forwardedProps?.targetMessageId;
   if (ids && (parsed.data.resume || !z.uuidv4().safeParse(parsed.data.messages.at(-1)?.id).success))
     throw new Response(null, { status: 400 });
   if (pageContext && parsed.data.resume) throw new Response(null, { status: 400 });
+  if (skillName && (parsed.data.resume || action === "regenerate"))
+    throw new Response(null, { status: 400 });
   if (targetMessageId && !action) throw new Response(null, { status: 400 });
   if (action && (parsed.data.resume || ids)) throw new Response(null, { status: 400 });
   if (action === "edit" && !targetMessageId) throw new Response(null, { status: 400 });
-  return { attachmentIds: ids, pageContext, action, targetMessageId };
+  return { attachmentIds: ids, pageContext, skillName, action, targetMessageId };
 }
 
 export function submittedFiles(body: unknown) {

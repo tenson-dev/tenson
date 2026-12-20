@@ -49,7 +49,7 @@ import {
   requireIdleThread,
   reserveRun,
 } from "./runs";
-import { createSkillSource } from "./skills";
+import { createSkillSource, formatExplicitSkillSupplement } from "./skills";
 import { scopedToolCache } from "./tool-cache";
 
 const MAX_AUTO_THREAD_TITLE_LENGTH = 40;
@@ -170,7 +170,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       chatParamsFromRequest(request.clone()),
       request.json().catch(() => null),
     ]);
-    const { attachmentIds, pageContext, action, targetMessageId } = parseChatInbound(body);
+    const { attachmentIds, pageContext, skillName, action, targetMessageId } =
+      parseChatInbound(body);
     if (delivery.closed) return error(503);
     const { threadId, runId, resume } = params;
     const message = params.messages.at(-1);
@@ -238,6 +239,20 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               messages.length = 0;
               messages.push(retryPlan.targetMessage);
             }
+            // Re-verify explicit skill references against live status and Authorization Snapshot
+            // before loading models, reserving a run, or consuming metering quota.
+            const source = createSkillSource(db, agentId, auth.permissions);
+            let explicitSkillBody: string | undefined;
+            if (skillName) {
+              try {
+                explicitSkillBody = await source.load(skillName);
+              } catch (cause) {
+                if (cause instanceof Error && cause.message === "FORBIDDEN") {
+                  throw new ChatRejected(403, { reasonCode: "SKILL_UNAVAILABLE" });
+                }
+                throw cause;
+              }
+            }
             // Replays and cancellation remain available even before models are configured.
             const {
               profile: definition,
@@ -284,11 +299,14 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 }),
               );
               const forms = profile.forms ?? [];
-              const systemPrompts = pageContext
-                ? [
-                    ...(profile.systemPrompts ?? []),
-                    formatPageContextSupplement(pageContext, redactChatText),
-                  ]
+              const turnSupplements = [
+                ...(pageContext ? [formatPageContextSupplement(pageContext, redactChatText)] : []),
+                ...(skillName && explicitSkillBody !== undefined
+                  ? [formatExplicitSkillSupplement(skillName, explicitSkillBody)]
+                  : []),
+              ];
+              const systemPrompts = turnSupplements.length
+                ? [...(profile.systemPrompts ?? []), ...turnSupplements]
                 : profile.systemPrompts;
               if (submission) {
                 const required = await attachments!.validate({ ...submission, inputs }, lease);
@@ -376,6 +394,9 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   batch?.outcomes ?? [],
                   redactChatText,
                 );
+                if (skillName && explicitSkillBody !== undefined) {
+                  evaluation.skills.loaded.add(skillName);
+                }
                 const approval = approvalMiddleware(auth, batch?.consume, {
                   audit: options.audit,
                   beforeDispatch: () => markApprovalDispatched(db, reservation),
@@ -386,7 +407,6 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 output = delivery.open(owner, reservation, lease);
                 lease.throwIfAborted();
                 const agents = runRegistry.subagents(auth);
-                const source = createSkillSource(db, profile.id, auth.permissions);
                 const cache = scopedToolCache(
                   redis,
                   prefix,

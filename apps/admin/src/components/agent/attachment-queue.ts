@@ -4,6 +4,7 @@ import {
   extractFileExtension,
   AGENT_ATTACHMENT_MIME_EXTENSIONS,
   agentAudioContainer,
+  type AgentSkillRef,
   type InvalidAttachment,
   type MessageAttachment,
   validateUploadFileMeta,
@@ -86,9 +87,14 @@ async function checkSelection(target: Target, attachmentIds: number[], signal: A
   }
 }
 
+export interface ComposerSendOptions {
+  skillName?: AgentSkillRef;
+}
+
 export type SendAttachments = (
   text: string,
   files: MessageAttachment[],
+  options?: ComposerSendOptions,
 ) => Promise<AttachmentReceipt>;
 
 export function useAgentAttachmentQueue(
@@ -454,37 +460,36 @@ export function useAgentAttachmentQueue(
     schedule(next);
   }
 
-  async function submit(text: string) {
+  async function submit(text: string, options?: ComposerSendOptions) {
     setSubmitError(undefined);
     setSubmitting(true);
     try {
       const pdfs = drafts.filter(({ status }) => status?.facts?.kind === "pdf");
       if (pdfs.length && !(await recheckPdfs(pdfs))) return false;
-      const result = await onSendAttachments(
-        text,
-        drafts.map((draft) => {
-          const file = draftFile(draft);
-          const mode = draft.status!.processingMode;
-          return {
-            fileId: draft.status!.fileId,
-            filename: file.name,
-            mimeType: file.type,
-            sizeBytes: file.size,
-            kind:
-              mode === "pdfText" ||
-              mode === "pdfImages" ||
-              mode === "pdfInline" ||
-              mode === "pdfFile"
-                ? "pdf"
-                : mode,
-          };
-        }),
-      );
+      const files = drafts.map((draft) => {
+        const file = draftFile(draft);
+        const mode = draft.status!.processingMode;
+        return {
+          fileId: draft.status!.fileId,
+          filename: file.name,
+          mimeType: file.type,
+          sizeBytes: file.size,
+          kind:
+            mode === "pdfText" || mode === "pdfImages" || mode === "pdfInline" || mode === "pdfFile"
+              ? "pdf"
+              : mode,
+        } satisfies MessageAttachment;
+      });
+      const result = options?.skillName
+        ? await onSendAttachments(text, files, options)
+        : await onSendAttachments(text, files);
       if (result.accepted) remove();
       else if (result.details && "invalidAttachments" in result.details)
         invalidate(result.details.invalidAttachments);
       else if (result.details && result.details.reasonCode === "ATTACHMENT_BUDGET_EXCEEDED")
         setSubmitError(t("shell.copilot.attachmentBudget"));
+      else if (result.details && result.details.reasonCode === "SKILL_UNAVAILABLE")
+        setSubmitError(t("shell.copilot.skills.unavailable"));
       else if (result.status === 402) setSubmitError(t("shell.copilot.attachmentQuota"));
       else if (result.status === 429) setSubmitError(t("shell.copilot.attachmentThrottled"));
       else setSubmitError(t("shell.copilot.attachmentSendFailed"));
