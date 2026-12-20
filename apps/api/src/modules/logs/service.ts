@@ -1,4 +1,4 @@
-import { type Database, escapeLikePattern, schema, matchesKeyword } from "@tenson/db";
+import { type Database, schema, matchesKeyword } from "@tenson/db";
 import {
   and,
   asc,
@@ -6,7 +6,6 @@ import {
   eq,
   gt,
   gte,
-  ilike,
   inArray,
   isNotNull,
   lt,
@@ -117,7 +116,7 @@ export function createLogsService(db: Database) {
         : primaryKeywordFilter;
     const trimmedModule = input.modulePrefix?.trim().replace(/:+$/, "");
     const moduleFilter = trimmedModule
-      ? ilike(audit.action, `${escapeLikePattern(trimmedModule)}:%`)
+      ? sql<boolean>`starts_with(lower(${audit.action}), ${`${trimmedModule.toLowerCase()}:`})`
       : undefined;
     const outcomeFilter =
       input.outcome === "success"
