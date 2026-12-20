@@ -1,9 +1,9 @@
-# P2：开放网关、外部渠道集成、自主后台 Agent 与隔离代码沙箱
+# P2：开放网关、外部渠道集成、自主后台 Agent 与安全护栏
 
 Status: ready-for-agent
 Related ADRs: ADR-0005, ADR-0008, ADR-0009, ADR-0010, ADR-0012, ADR-0020, ADR-0024, ADR-0025
 
-> _与 ADR-0024 边界说明：本阶段严格延续 ADR-0024 中“禁止主机侧 `stdio` MCP 以杜绝宿主机命令执行风险”的安全红线；新增的代码沙箱执行必须运行于独立隔离容器或受控远端沙箱，且默认无内网访问权限。_
+> _范围收敛说明：原 P2 规划中的隔离代码沙箱（原 07）、MCP `Resources` / `Prompts` 与 Per-User OAuth 2.1（原 08）及 Skill/MCP 标准化导入导出（原 09）已整体迁移并整合至 `.scratch/agent-skill-and-mcp-redesign/`（Agent 工具箱规格与工单 `01`–`08`）；本规格聚焦开放网关、嵌入式 Widget、IM 渠道、自主后台 Agent、离线异步 HITL 审批与可配置安全护栏（工单 `01`–`06`）。_
 
 ## Problem Statement
 
