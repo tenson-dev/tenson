@@ -176,7 +176,7 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     const readOnly = within(await screen.findByRole("article", { name: builtin.name }));
     expect(readOnly.getByText("Built-in · Read only")).toBeDefined();
     expect(readOnly.queryByRole("switch")).toBeNull();
-    expect(readOnly.queryByRole("button")).toBeNull();
+    expect(readOnly.queryByRole("button", { name: commonLabels.edit })).toBeNull();
     const card = within(screen.getByRole("article", { name: item.name }));
     expect(card.getByText("1.2")).toBeDefined();
     expect(card.getByText("Includes scripts")).toBeDefined();
@@ -300,7 +300,7 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     server.use(api.get("/api/agents/skills", ({ response }) => response(200).json([installed])));
     renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_SKILL_LIST] }) });
     const card = within(await screen.findByRole("article"));
-    expect(card.queryByRole("button")).toBeNull();
+    expect(card.queryByRole("button", { name: commonLabels.edit })).toBeNull();
     expect(card.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("button", { name: labels.create })).toBeNull();
     cleanup();

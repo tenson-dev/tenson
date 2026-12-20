@@ -593,6 +593,14 @@ export default {
     create: "モデルを追加",
   },
   skills: {
+    exportZip: ".zip をエクスポート",
+    exportFailed: "スキルをエクスポートできませんでした。",
+    viewFiles: "ファイルを表示",
+    otherFiles: "その他",
+    binaryFile: "バイナリファイルはプレビューできません（{size}）。",
+    archivedScripts:
+      "スクリプトは保管されています。隔離されたサンドボックスを有効にすると実行できます。",
+    filesFailed: "スキルのファイルを読み込めませんでした。",
     optionsUnavailable: "ファイルを保存しました。設定項目の読み込み後にカードから編集できます。",
     replace: "スキルを上書き",
     replaceTitle: "同じ識別子のスキルがあります",

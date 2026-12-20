@@ -105,6 +105,7 @@ export function defineAgentProfile<const Profile extends AgentProfile>(profile: 
   const names = [
     DISCOVERY_TOOL_NAME,
     "load_skill",
+    "read_resource",
     ...profile.tools.map((entry) => entry.tool.name),
     ...(profile.subagents ?? []).map(({ agent }) => agent.name),
   ];
@@ -144,35 +145,38 @@ export class ToolRegistry {
     auth: AgentAuthContext,
     skills: ReadonlySet<string> = new Set(),
     violations?: Set<GuardViolation>,
+    loaded: ReadonlySet<string> = new Set(),
   ): ChatMiddleware {
+    const skillTool = (name: string) => name === "load_skill" || name === "read_resource";
     const denied = new Set<string>();
     const authorizedSkills = new Set<string>();
     const agents = this.subagents(auth);
     const lazy = this.tools(auth).some((tool) => tool.lazy);
     const allowed = (name: string) => {
       if (name === DISCOVERY_TOOL_NAME) return lazy;
+      if (name === "read_resource") return loaded.size > 0;
       if (name === "load_skill") return skills.size > 0;
       return this.allowed(auth, name) || agents.some((agent) => agent.name === name);
     };
     return {
       name: "permission-guard",
       onGuardToolCall: (_, call) => {
-        if (call.toolName === "load_skill") {
-          const name = (call.args as { name?: unknown } | null)?.name;
-          if (typeof name === "string" && skills.has(name)) {
+        if (skillTool(call.toolName)) {
+          const args = call.args as { name?: unknown; skill?: unknown } | null;
+          const load = call.toolName === "load_skill";
+          const name = load ? args?.name : args?.skill;
+          if (typeof name === "string" && (load ? skills : loaded).has(name)) {
             authorizedSkills.add(call.toolCallId);
             return;
           }
         } else if (allowed(call.toolName)) return;
-        violations?.add(call.toolName === "load_skill" ? "skill" : "permission");
+        violations?.add(skillTool(call.toolName) ? "skill" : "permission");
         return { type: "skip", result: { error: "FORBIDDEN" } };
       },
       // The SDK rejects unknown Skill names during enum validation, before onGuardToolCall.
       onToolPhaseComplete(_, { results }) {
         if (
-          results.some(
-            (call) => call.toolName === "load_skill" && !authorizedSkills.has(call.toolCallId),
-          )
+          results.some((call) => skillTool(call.toolName) && !authorizedSkills.has(call.toolCallId))
         )
           violations?.add("skill");
       },
@@ -180,7 +184,7 @@ export class ToolRegistry {
       // SDK execution hooks; don't send their preliminary events to the browser.
       onChunk: (_, chunk) => {
         if (chunk.type === "TOOL_CALL_START" && !allowed(chunk.toolCallName)) {
-          violations?.add(chunk.toolCallName === "load_skill" ? "skill" : "permission");
+          violations?.add(skillTool(chunk.toolCallName) ? "skill" : "permission");
           denied.add(chunk.toolCallId);
         }
         if ("toolCallId" in chunk && chunk.toolCallId && denied.has(chunk.toolCallId)) return null;

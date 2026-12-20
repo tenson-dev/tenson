@@ -1,4 +1,10 @@
-import { Add01Icon, Cancel01Icon, GridViewIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import {
+  Add01Icon,
+  Cancel01Icon,
+  Download04Icon,
+  GridViewIcon,
+  Search01Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PERMISSIONS } from "@tenson/shared";
 import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
@@ -22,12 +28,14 @@ import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { useHasPermission } from "../../lib/authz";
 import { useConfirmAction } from "../../lib/confirm-action";
+import { triggerBrowserBlobDownload } from "../../lib/file-transfer";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { Can } from "../can";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 import { rowActionIcons } from "../row-action-icons";
 import { AdminPage } from "../server-data-table";
+import { SkillFilesSheet } from "./skill-files-sheet";
 import { SkillImportSheet } from "./skill-import-sheet";
 import { SkillSettingsSheet } from "./skill-settings-sheet";
 import { SkillSummary, type Skill } from "./skill-summary";
@@ -49,9 +57,26 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
     { enabled: !impersonated && canUpdate },
   );
   const toggle = useApiAction();
+  const download = useApiAction();
+  function exportFiles({ slug }: Skill) {
+    void download.run(
+      (api) =>
+        api.GET("/api/agents/skills/{slug}/export", {
+          params: { path: { slug } },
+          parseAs: "blob",
+        }),
+      {
+        fallbackError: t("exportFailed"),
+        onSuccess: (blob) => {
+          if (blob) triggerBrowserBlobDownload(blob, slug + ".zip");
+        },
+      },
+    );
+  }
   const [statusFilter, setStatusFilter] = useState<(typeof statuses)[number]>("all");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Skill | "create" | null>(null);
+  const [viewing, setViewing] = useState<Skill | null>(null);
   const confirm = useConfirmAction<Skill>();
   if (impersonated) {
     return (
@@ -124,31 +149,38 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
                 ))
               : t("noAgents")}
           </div>
-          {!item.isBuiltin && (canUpdate || canDelete) && (
-            <DataTableRowActions<Skill, Skill>
-              row={item}
-              triggerLabel={controls("actions", { name: item.name })}
-              maxInline={1}
-              actions={[
-                {
-                  id: "edit",
-                  label: common("edit"),
-                  hidden: !canUpdate,
-                  disabled: !options.data,
-                  onSelect: (target) => setEditing(target),
-                },
-                {
-                  id: "delete",
-                  label: common("delete"),
-                  hidden: !canDelete,
-                  inline: false,
-                  destructive: true,
-                  menuIcon: rowActionIcons.delete,
-                  onSelect: (target) => confirm.request(target),
-                },
-              ]}
-            />
-          )}
+          <DataTableRowActions<Skill, Skill>
+            row={item}
+            triggerLabel={controls("actions", { name: item.name })}
+            maxInline={2}
+            actions={[
+              { id: "files", label: t("viewFiles"), onSelect: setViewing },
+              {
+                id: "edit",
+                label: common("edit"),
+                hidden: item.isBuiltin || !canUpdate,
+                disabled: !options.data,
+                onSelect: (target) => setEditing(target),
+              },
+              {
+                id: "export",
+                label: t("exportZip"),
+                inline: false,
+                disabled: download.pending,
+                menuIcon: <HugeiconsIcon aria-hidden icon={Download04Icon} />,
+                onSelect: exportFiles,
+              },
+              {
+                id: "delete",
+                label: common("delete"),
+                hidden: item.isBuiltin || !canDelete,
+                inline: false,
+                destructive: true,
+                menuIcon: rowActionIcons.delete,
+                onSelect: (target) => confirm.request(target),
+              },
+            ]}
+          />
         </div>
       </article>
     );
@@ -274,6 +306,14 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
           </div>
         </TabsContent>
       </Tabs>
+      {viewing && (
+        <SkillFilesSheet
+          item={viewing}
+          exporting={download.pending}
+          onExport={() => exportFiles(viewing)}
+          onClose={() => setViewing(null)}
+        />
+      )}
       {editing === "create" && (
         <SkillImportSheet
           options={options.data}
