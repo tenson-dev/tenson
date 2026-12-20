@@ -129,8 +129,10 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
     }),
   );
   renderConsole();
-  await screen.findByText("Copilot");
-  expect(screen.queryByRole("button", { name: /row actions/i })).toBeNull();
+  const copilotCard = await screen.findByRole("article", { name: "Copilot" });
+  expect(within(copilotCard).getByText(en.agent.definitions.noResources)).toBeTruthy();
+  expect(within(copilotCard).queryByRole("switch")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Actions for Copilot" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
   const sheet = within(await screen.findByRole("dialog"));
   fireEvent.change(sheet.getByLabelText(/Slug/), { target: { value: "ops" } });
@@ -170,16 +172,24 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
     maxDelegationDepth: 3,
     maxDelegationsPerRun: 8,
   });
-  const row = screen.getByText("Operations").closest("tr")!;
-  expect(row.textContent).toContain("Subagents 1");
-  fireEvent.click(within(row).getByRole("button", { name: common.edit }));
+  const opsCard = screen.getByRole("article", { name: "Operations" });
+  expect(opsCard.textContent).toContain("Tools 1");
+  expect(opsCard.textContent).toContain("Knowledge bases 2");
+  expect(opsCard.textContent).toContain("Skills 1");
+  expect(opsCard.textContent).toContain("MCP 1");
+  expect(opsCard.textContent).toContain("Subagents 1");
+  fireEvent.click(within(opsCard).getByRole("button", { name: "Edit Operations" }));
   const edit = within(await screen.findByRole("dialog"));
   expect((edit.getByLabelText(/Slug/) as HTMLInputElement).disabled).toBe(true);
   fireEvent.click(edit.getByRole("radio", { name: en.agent.skills.statusDisabled }));
   fireEvent.click(edit.getByRole("button", { name: common.save }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await screen.findByText(en.agent.skills.statusDisabled);
-  fireEvent.click(screen.getByRole("button", { name: /row actions/i }));
+  await waitFor(() =>
+    expect(screen.getByRole("article", { name: "Operations" }).hasAttribute("data-disabled")).toBe(
+      true,
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Operations" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: common.delete }));
   const confirmation = await screen.findByRole("alertdialog");
   expect(rows).toHaveLength(2);
@@ -219,7 +229,7 @@ it("preserves the ordered fallback models and timeout when promoting a backup to
     }),
   );
   renderConsole();
-  await user.click(await screen.findByRole("button", { name: common.edit }));
+  await user.click(await screen.findByRole("button", { name: "Edit Copilot" }));
   const sheet = within(await screen.findByRole("dialog"));
   const select = async (name: string, option: string) => {
     await user.click(sheet.getByRole("combobox", { name }));
@@ -279,9 +289,72 @@ it("keeps a list-only operator in read-only mode", async () => {
     api.get("/api/agents/definitions", ({ response }) => response(200).json([builtin])),
   );
   renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_DEFINITION_LIST] }) });
-  await screen.findByText("Copilot");
+  await screen.findByRole("article", { name: "Copilot" });
   expect(screen.queryByRole("button", { name: "Create agent" })).toBeNull();
-  expect(screen.queryByRole("button", { name: common.edit })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New agent" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Actions for Copilot" })).toBeNull();
+});
+
+it("toggles a custom agent status from the card and filters by status tab and search", async () => {
+  const user = userEvent.setup();
+  let rows: Definition[] = [
+    builtin,
+    {
+      ...builtin,
+      slug: "ops",
+      name: "Operations",
+      isBuiltin: false,
+      description: "Inspects service health",
+      status: "active",
+    },
+  ];
+  const updates: Array<{ slug: string; status: string }> = [];
+  server.use(
+    api.get("/api/agents/definitions", ({ response }) => response(200).json(rows)),
+    api.get("/api/agents/definitions/options", ({ response }) =>
+      response(200).json({
+        agents: [
+          { slug: "copilot", name: "Copilot", status: "active" },
+          { slug: "ops", name: "Operations", status: "active" },
+        ],
+        tools: [],
+        roles: [],
+        skills: [],
+        knowledgeBases: [],
+        mcpServers: [],
+        models: [],
+        reasoningEfforts: {},
+        departmentAuditSkill: false,
+      }),
+    ),
+    api.put("/api/agents/definitions/{slug}", async ({ params, request, response }) => {
+      const body = await request.json();
+      updates.push({ slug: params.slug, status: body.status });
+      const updated = { ...body, slug: params.slug, isBuiltin: false };
+      rows = [builtin, updated];
+      return response(200).json(updated);
+    }),
+  );
+  renderConsole();
+  const opsCard = await screen.findByRole("article", { name: "Operations" });
+  expect(opsCard.hasAttribute("data-disabled")).toBe(false);
+  await user.click(within(opsCard).getByRole("switch", { name: "Disable Operations" }));
+  await waitFor(() => expect(updates).toEqual([{ slug: "ops", status: "disabled" }]));
+  await waitFor(() =>
+    expect(screen.getByRole("article", { name: "Operations" }).hasAttribute("data-disabled")).toBe(
+      true,
+    ),
+  );
+  await user.click(screen.getByRole("tab", { name: /Disabled/ }));
+  expect(screen.getByRole("article", { name: "Operations" })).toBeTruthy();
+  expect(screen.queryByRole("article", { name: "Copilot" })).toBeNull();
+  await user.type(screen.getByRole("textbox", { name: en.agent.definitions.search }), "missing");
+  expect(screen.getByText(en.agent.definitions.noResults)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: en.agent.definitions.resetFilters }));
+  expect(await screen.findByRole("article", { name: "Copilot" })).toBeTruthy();
+  expect(screen.getByRole("article", { name: "Operations" })).toBeTruthy();
 });
 
 it("edits Copilot delegation without selecting itself or silently discarding an unavailable agent", async () => {
@@ -312,7 +385,7 @@ it("edits Copilot delegation without selecting itself or silently discarding an 
     }),
   );
   renderConsole();
-  fireEvent.click(await screen.findByRole("button", { name: common.edit }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Copilot" }));
   const sheet = within(await screen.findByRole("dialog"));
   expect(sheet.queryByRole("checkbox", { name: "Copilot" })).toBeNull();
   const submit = sheet.getByRole<HTMLButtonElement>("button", { name: common.save });

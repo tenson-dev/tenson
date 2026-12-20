@@ -1,3 +1,5 @@
+import { useSelector } from "@tanstack/react-form";
+import { Link } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS, validationMessage } from "@tenson/shared";
 import {
@@ -62,11 +64,13 @@ export function KnowledgeConsole({
       accessorFn: (row) => row.name + " " + row.description,
       header: t("name"),
       cell: ({ row: { original: item } }) => (
-        <div className="grid gap-1">
+        <div className="grid gap-0.5">
           <span className="font-medium">{item.name}</span>
-          <span className="max-w-64 truncate text-xs text-muted-foreground">
-            {item.description}
-          </span>
+          {item.description && (
+            <span className="max-w-64 truncate text-xs text-muted-foreground">
+              {item.description}
+            </span>
+          )}
         </div>
       ),
     },
@@ -189,6 +193,7 @@ function KnowledgeSheet({
   const t = useTranslations("agent.knowledge");
   const labels = useTranslations("agent.definitions");
   const common = useTranslations("system.common");
+  const canListModels = useHasPermission(PERMISSIONS.AGENT_MODEL_LIST);
   const action = useDialogFormAction(close);
   const {
     id,
@@ -211,6 +216,7 @@ function KnowledgeSheet({
     onSubmit: async ({ value: body }) => {
       const config = {
         fallbackError: t("failedAction"),
+        successMessage: t("saved"),
         invalidateKeys: INVALIDATE_SCOPES.knowledge,
       };
       if (editing)
@@ -221,104 +227,182 @@ function KnowledgeSheet({
       else await action.run((api) => api.POST("/api/agents/knowledge", { body }), config);
     },
   });
+  const chunkSize = useSelector(form.store, (state) => state.values.chunkSize);
   const models = (type: string) =>
     options.models.filter((m) => m.type === type).map((m) => ({ value: m.id, label: m.name }));
+  const embeddingModels = models("embedding");
+  const rerankModels = models("rerank");
+  const maxOverlap = Math.max(0, (Number.isFinite(chunkSize) ? chunkSize : 512) - 1);
   return (
     <form.AppForm>
       <form.Sheet
         title={t(editing ? "edit" : "create")}
         onClose={close}
         submitLabel={common("save")}
+        submitDisabled={embeddingModels.length === 0}
       >
-        <form.AppField
-          name="name"
-          validators={{
-            onChange: z.string().trim().min(1, validationMessage("validation.nameRequired")),
-          }}
-        >
-          {(f) => <f.Text label={t("name")} required maxLength={128} />}
-        </form.AppField>
-        <form.AppField name="description">
-          {(f) => <f.Textarea label={labels("description")} rows={2} maxLength={1024} />}
-        </form.AppField>
-        <form.AppField
-          name="deptId"
-          validators={{
-            onChange: z.int().positive(validationMessage("validation.departmentRequired")),
-          }}
-        >
-          {(f) => (
-            <f.Select
-              label={t("dept")}
-              required
-              value={f.state.value ? String(f.state.value) : null}
-              items={options.departments.map((d) => ({ value: String(d.id), label: d.name }))}
-              onValueChange={(v) => f.handleChange(Number(v))}
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="allowedRoleIds">
-          {(f) => (
-            <f.CheckboxGroup
-              label={labels("roles")}
-              description={t("roleHint")}
-              items={options.roles.map((r) => ({ value: r.id, label: r.name }))}
-            />
-          )}
-        </form.AppField>
-        <form.AppField
-          name="embeddingModelId"
-          validators={{
-            onChange: z
-              .string()
-              .min(1, validationMessage("validation.agentModelSelectionRequired")),
-          }}
-        >
-          {(f) => (
-            <f.Select
-              label={t("embedding")}
-              required
-              items={models("embedding")}
-              description={editing ? t("switchHint") : undefined}
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="rerankModelId">
-          {(f) => (
-            <f.Select
-              label={t("rerank")}
-              items={[{ value: "none", label: t("none") }, ...models("rerank")]}
-              value={f.state.value ?? "none"}
-              onValueChange={(v) => f.handleChange(v === "none" ? null : v)}
-            />
-          )}
-        </form.AppField>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-4">
+          <h3 className="text-sm font-medium">{t("sectionBasic")}</h3>
           <form.AppField
-            name="chunkSize"
+            name="name"
             validators={{
-              onChange: z
-                .int()
-                .min(32, validationMessage("validation.knowledgeWindow"))
-                .max(4096, validationMessage("validation.knowledgeWindow")),
+              onChange: z.string().trim().min(1, validationMessage("validation.nameRequired")),
             }}
           >
-            {(f) => <f.Number label={t("size")} required min={32} max={4096} />}
+            {(f) => (
+              <f.Text
+                label={t("name")}
+                placeholder={t("namePlaceholder")}
+                required
+                maxLength={128}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="description">
+            {(f) => (
+              <f.Textarea
+                label={labels("description")}
+                placeholder={t("descriptionPlaceholder")}
+                rows={2}
+                maxLength={1024}
+              />
+            )}
           </form.AppField>
           <form.AppField
-            name="chunkOverlap"
+            name="deptId"
             validators={{
-              onChangeListenTo: ["chunkSize"],
-              onChange: ({ value, fieldApi }) =>
-                Number.isInteger(value) &&
-                value >= 0 &&
-                value < fieldApi.form.getFieldValue("chunkSize")
-                  ? undefined
-                  : validationMessage("validation.knowledgeWindow"),
+              onChange: z.int().positive(validationMessage("validation.departmentRequired")),
             }}
           >
-            {(f) => <f.Number label={t("overlap")} required min={0} />}
+            {(f) => (
+              <f.Select
+                label={t("dept")}
+                placeholder={t("deptPlaceholder")}
+                required
+                disabled={options.departments.length === 0}
+                value={f.state.value ? String(f.state.value) : null}
+                items={options.departments.map((d) => ({ value: String(d.id), label: d.name }))}
+                onValueChange={(v) => f.handleChange(Number(v))}
+              />
+            )}
           </form.AppField>
+          {options.roles.length > 0 ? (
+            <form.AppField name="allowedRoleIds">
+              {(f) => (
+                <f.CheckboxGroup
+                  label={labels("roles")}
+                  description={t("roleHint")}
+                  items={options.roles.map((r) => ({ value: r.id, label: r.name }))}
+                />
+              )}
+            </form.AppField>
+          ) : (
+            <div className="space-y-1">
+              <span className="text-sm font-medium">{labels("roles")}</span>
+              <p className="text-xs text-muted-foreground">{t("roleHint")}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-4 border-t border-border/60 pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">{t("sectionModels")}</h3>
+            {canListModels && embeddingModels.length === 0 && (
+              <Link to="/agent/models" className="text-xs font-medium text-primary hover:underline">
+                {t("configureModels")}
+              </Link>
+            )}
+          </div>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <form.AppField
+              name="embeddingModelId"
+              validators={{
+                onChange: z
+                  .string()
+                  .min(1, validationMessage("validation.agentModelSelectionRequired")),
+              }}
+            >
+              {(f) => (
+                <f.Select
+                  label={t("embedding")}
+                  placeholder={t("embeddingPlaceholder")}
+                  required
+                  disabled={embeddingModels.length === 0}
+                  value={f.state.value || null}
+                  items={embeddingModels}
+                  description={
+                    embeddingModels.length === 0
+                      ? t("noEmbeddingModel")
+                      : editing
+                        ? t("switchHint")
+                        : undefined
+                  }
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="rerankModelId">
+              {(f) => (
+                <f.Select
+                  label={t("rerank")}
+                  items={[{ value: "none", label: t("none") }, ...rerankModels]}
+                  value={f.state.value ?? "none"}
+                  onValueChange={(v) => f.handleChange(v === "none" ? null : v)}
+                  description={rerankModels.length === 0 ? t("noRerankModel") : t("rerankHint")}
+                />
+              )}
+            </form.AppField>
+          </div>
+        </div>
+
+        <div className="space-y-4 border-t border-border/60 pt-5">
+          <h3 className="text-sm font-medium">{t("sectionChunking")}</h3>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <form.AppField
+              name="chunkSize"
+              validators={{
+                onChange: z
+                  .int()
+                  .min(32, validationMessage("validation.knowledgeWindow"))
+                  .max(4096, validationMessage("validation.knowledgeWindow")),
+              }}
+            >
+              {(f) => (
+                <f.Number
+                  label={t("size")}
+                  placeholder="512"
+                  description={t("sizeHint")}
+                  required
+                  min={32}
+                  max={4096}
+                  step={1}
+                />
+              )}
+            </form.AppField>
+            <form.AppField
+              name="chunkOverlap"
+              validators={{
+                onChangeListenTo: ["chunkSize"],
+                onChange: ({ value, fieldApi }) =>
+                  Number.isInteger(value) &&
+                  value >= 0 &&
+                  value < fieldApi.form.getFieldValue("chunkSize")
+                    ? undefined
+                    : validationMessage("validation.knowledgeWindow"),
+              }}
+            >
+              {(f) => (
+                <f.Number
+                  label={t("overlap")}
+                  placeholder="64"
+                  description={t("overlapHint")}
+                  required
+                  min={0}
+                  max={maxOverlap}
+                  step={1}
+                />
+              )}
+            </form.AppField>
+          </div>
         </div>
       </form.Sheet>
     </form.AppForm>
