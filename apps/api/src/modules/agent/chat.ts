@@ -32,12 +32,15 @@ import { createMcpServerService } from "./mcp/service";
 import { createAgentMeter } from "./meter";
 import { assertModelOverrideAllowed, type AgentModelSource } from "./models/runtime";
 import { agentMemory, chatPolicy, reportAgentStoreError } from "./route";
+import type { SandboxOptions } from "./sandbox/config";
+import { sandboxTools } from "./sandbox/tool";
 
-export type AgentConfig = AgentModelSource & {
-  observers?: Observers;
-  mcpAllowedHosts?: readonly string[];
-  publishScore?: (score: AgentScore, id?: string) => Promise<void>;
-};
+export type AgentConfig = AgentModelSource &
+  SandboxOptions & {
+    observers?: Observers;
+    mcpAllowedHosts?: readonly string[];
+    publishScore?: (score: AgentScore, id?: string) => Promise<void>;
+  };
 
 export function mountAgentChat(
   app: ReturnType<typeof createOpenAPIApp>,
@@ -114,7 +117,8 @@ export function mountAgentChat(
         async loadTools(auth, signal) {
           const knowledge = await knowledgeTools(runtime, auth, definition.id, signal);
           const mcp = await mcpService.loadRuntimeToolsForActor(agentId, auth, signal);
-          return { ...mcp, tools: [...mcp.tools, ...knowledge] };
+          const code = await sandboxTools(runtime, config, definition, auth, signal);
+          return { ...mcp, tools: [...mcp.tools, ...knowledge, ...code] };
         },
         async loadRun(modelOverride, onFallback) {
           await assertModelOverrideAllowed(runtime.settings, modelOverride);

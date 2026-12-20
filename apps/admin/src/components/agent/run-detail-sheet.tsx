@@ -35,6 +35,7 @@ import { QueryErrorAlert } from "../query-error-alert";
 import { DelegationList } from "./delegation-trace";
 import { protocolLabels } from "./model-protocols";
 import { formatAgentRunDuration } from "./run-duration";
+import { SandboxSummaries } from "./sandbox-card";
 
 export type AgentRunItem = ApiComponents["schemas"]["AgentRunItem"];
 export type AgentRunDetail = ApiComponents["schemas"]["AgentRunDetail"];
@@ -350,6 +351,7 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                 </div>
               </dl>
 
+              <SandboxSummaries items={detail.sandboxExecutions} />
               {detail.delegations?.length ? <DelegationList entries={detail.delegations} /> : null}
               <section className="space-y-3">
                 <h3 className="text-sm font-medium">

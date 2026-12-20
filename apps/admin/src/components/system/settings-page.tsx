@@ -12,6 +12,7 @@ import { $api } from "../../lib/api";
 import { useHasPermission } from "../../lib/authz";
 import { AgentScenesForm } from "../agent/agent-scenes-form";
 import { useRegisterAgentPageContext } from "../agent/page-context";
+import { SandboxSettingsForm } from "../agent/sandbox-settings";
 import { QueryErrorAlert } from "../query-error-alert";
 import { AdminPage } from "../server-data-table";
 import { SettingsGroupForm } from "./settings-group-form";
@@ -20,7 +21,7 @@ export function settingsSearch(registry: SettingsRegistry) {
   return (search: Record<string, unknown>): { group?: string } =>
     typeof search.group === "string" &&
     (registry.getGroup(search.group) ||
-      (registry === agentSettingsRegistry && search.group === "scenes"))
+      (registry === agentSettingsRegistry && ["scenes", "sandbox"].includes(search.group)))
       ? { group: search.group }
       : { group: undefined };
 }
@@ -39,6 +40,7 @@ export function SettingsPage({
   const t = useTranslations();
   const messages = useTranslations(`${scope}.settings`);
   const agent = scope === "agent";
+  const sandbox = agent && activeGroup === "sandbox";
   const scenes = agent && activeGroup === "scenes";
   const registry = agent ? agentSettingsRegistry : systemSettings;
   const canUpdate = useHasPermission(
@@ -48,7 +50,7 @@ export function SettingsPage({
     "get",
     agent ? "/api/agents/settings" : "/api/settings",
     {},
-    { enabled: !impersonated && !scenes },
+    { enabled: !impersonated && !scenes && !sandbox },
   );
   useRegisterAgentPageContext({
     pageKey: `${scope}.settings`,
@@ -82,6 +84,7 @@ export function SettingsPage({
           {agent ? (
             <TabsTrigger value="scenes">{t("agent.settings.scenes.title")}</TabsTrigger>
           ) : null}
+          {agent && <TabsTrigger value="sandbox">{t("agent.sandbox.title")}</TabsTrigger>}
           {registry.groups.map((definition) => (
             <TabsTrigger key={definition.id} value={definition.id}>
               {t(definition.labelKey)}
@@ -89,7 +92,9 @@ export function SettingsPage({
           ))}
         </TabsList>
         <TabsContent key={activeGroup} value={activeGroup}>
-          {scenes ? (
+          {sandbox ? (
+            <SandboxSettingsForm canUpdate={canUpdate} />
+          ) : scenes ? (
             <AgentScenesForm canUpdate={canUpdate} />
           ) : (
             <>

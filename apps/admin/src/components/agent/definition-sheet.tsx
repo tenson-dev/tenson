@@ -21,6 +21,7 @@ const initial: Input = {
   status: "active",
   modelConfig: null,
   tools: [],
+  codeModeEnabled: false,
   departmentAuditSkill: false,
   delegateAgentSlugs: [],
   maxDelegationDepth: 2,
@@ -45,6 +46,7 @@ export function DefinitionSheet({
   const t = useTranslations("agent.definitions");
   const common = useTranslations("system.common");
   const skills = useTranslations("agent.skills");
+  const sandbox = useTranslations("agent.sandbox");
   const scenes = useTranslations("agent.settings.scenes");
   const debug = useTranslations("agent.models.debug");
   const action = useDialogFormAction(onClose);
@@ -92,6 +94,7 @@ export function DefinitionSheet({
   const hasAccessSection = !builtin || hasDelegation;
   const hasResourcesSection =
     tools.length > 0 ||
+    options.codeModeEnabled ||
     options.departmentAuditSkill ||
     options.knowledgeBases.length > 0 ||
     options.skills.length > 0 ||
@@ -331,6 +334,16 @@ export function DefinitionSheet({
                   <field.CheckboxGroup
                     label={t("tools")}
                     items={tools.map((value) => ({ value, label: value }))}
+                  />
+                )}
+              </form.AppField>
+            )}
+            {options.codeModeEnabled && (
+              <form.AppField name="codeModeEnabled">
+                {(field) => (
+                  <field.Switch
+                    label={sandbox("codeMode")}
+                    description={sandbox(options.sandboxEnabled ? "hint" : "off")}
                   />
                 )}
               </form.AppField>

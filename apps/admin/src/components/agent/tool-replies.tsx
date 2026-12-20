@@ -22,6 +22,7 @@ import {
 import { ExportCard } from "./export-card";
 import { NoticeDraftResult, ScheduledJobRunResult } from "./job-notice-tools";
 import { GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
+import { SandboxCard } from "./sandbox-card";
 import { isSystemReadonlyToolName, SystemToolTrace } from "./system-tool-cards";
 import { UserStatusResult } from "./user-status";
 
@@ -80,6 +81,12 @@ const documentReply = toolReply(({ part }, sources) => {
 });
 
 const staticReplies = {
+  runCode: toolReply(({ part, result }) => (
+    <SandboxCard
+      metadata={part.resultMetadata}
+      finished={!!result && result.state !== "streaming"}
+    />
+  )),
   listAttachments: documentReply,
   readAttachment: documentReply,
   searchKnowledgeBase: toolReply(({ part }) => {

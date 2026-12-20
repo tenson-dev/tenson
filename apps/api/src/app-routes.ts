@@ -16,6 +16,7 @@ import { createMcpServerRoute, mcpServerRouteContracts } from "./modules/agent/m
 import { agentModelRouteContracts, createAgentModelRoute } from "./modules/agent/models/route";
 import { agentRouteContracts, createAgentRoute } from "./modules/agent/route";
 import { agentRunsRouteContracts, createAgentRunsRoute } from "./modules/agent/runs/route";
+import { sandboxRouteContracts, createSandboxRoute } from "./modules/agent/sandbox/route";
 import {
   agentSettingsRouteContracts,
   createAgentSettingsRoute,
@@ -81,6 +82,8 @@ interface MountOptions {
   loadAttachmentInputs?: AgentConfig["loadAttachmentInputs"];
   phoenixUrl?: string;
   skillSource: SkillSourceOptions;
+  sandboxRunner?: AgentConfig["sandboxRunner"];
+  sandboxAllowedHosts?: readonly string[];
   mcpAllowedHosts?: readonly string[];
 }
 
@@ -138,6 +141,7 @@ const aiRouteGroups = [
     bind: (runtime, opts) => createAgentAttachmentRoute(runtime, opts.loadAttachmentInputs!),
   },
   { contracts: agentModelRouteContracts, bind: createAgentModelRoute },
+  { contracts: sandboxRouteContracts, bind: createSandboxRoute },
   { contracts: agentSettingsRouteContracts, bind: createAgentSettingsRoute },
   {
     contracts: skillRouteContracts,

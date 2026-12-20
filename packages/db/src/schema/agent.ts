@@ -23,6 +23,26 @@ import { vector } from "../custom-types/vector";
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
 
+export const sandboxModes = ["disabled", "remote", "container_gateway"] as const;
+export const agentSandboxConfig = pgTable(
+  "agent_sandbox_config",
+  {
+    id: integer("id").primaryKey().default(1),
+    mode: text("mode", { enum: sandboxModes }).notNull(),
+    endpoint: text("endpoint").notNull(),
+    credentialEncrypted: text("credential_encrypted"),
+    timeoutMs: integer("timeout_ms").notNull(),
+    cpuLimit: doublePrecision("cpu_limit").notNull(),
+    diskMb: integer("disk_mb").notNull(),
+    memoryMb: integer("memory_mb").notNull(),
+    maxOutputBytes: integer("max_output_bytes").notNull(),
+  },
+  (t) => [
+    check("agent_sandbox_singleton", sql`${t.id}=1`),
+    check("agent_sandbox_mode", sql`${t.mode} IN ('disabled','remote','container_gateway')`),
+  ],
+);
+
 export const agentModelConnections = pgTable("agent_model_connections", {
   id: text("id").primaryKey(),
   name: text("name").notNull().unique(),
@@ -147,6 +167,7 @@ export const agentDefinitions = pgTable(
       .default(sql`'{}'::text[]`),
     maxDelegationDepth: integer("max_delegation_depth").notNull().default(2),
     maxDelegationsPerRun: integer("max_delegations_per_run").notNull().default(5),
+    codeModeEnabled: boolean("code_mode_enabled").notNull().default(false),
     departmentAuditSkill: boolean("department_audit_skill").notNull().default(false),
     allowedRoleIds: bigint("allowed_role_ids", { mode: "number" })
       .array()
@@ -320,6 +341,7 @@ export const agentRuns = pgTable(
     traceId: text("trace_id"),
     startedAt: bigint("started_at", { mode: "number" }).notNull(),
     finishedAt: bigint("finished_at", { mode: "number" }),
+    sandboxExecutions: jsonb("sandbox_executions").notNull().default([]),
     details: jsonb("details").notNull().default({}),
   },
   (t) => [

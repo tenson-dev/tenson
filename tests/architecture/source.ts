@@ -73,9 +73,14 @@ function importError(file: string, dir: string, specifier: string) {
       return "Admin 只能使用 Agent 的 client 和 ui 入口";
     if (
       dir === "apps/api" &&
-      !["@tenson/agent/server", "@tenson/agent/activities", "@tenson/agent/mcp"].includes(specifier)
+      ![
+        "@tenson/agent/server",
+        "@tenson/agent/activities",
+        "@tenson/agent/mcp",
+        "@tenson/agent/code-mode",
+      ].includes(specifier)
     )
-      return "API 只能使用 Agent 的 server、activities 和 mcp 入口";
+      return "API 只能使用 Agent 的 server、activities、mcp 和 code-mode 入口";
   }
   if (target) {
     const subpath = "." + specifier.slice(name.length);

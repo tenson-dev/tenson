@@ -58,6 +58,10 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/knowledge/{id}/documents/{documentId}/chunks"],
     ...files,
   ],
+  agentSandbox: [
+    ["get", "/api/agents/settings/sandbox"],
+    ["get", "/api/agents/definitions/options"],
+  ],
   agentDefinitions: [
     ["get", "/api/agents/evaluations/datasets"],
     ["get", "/api/agents/definitions/options"],

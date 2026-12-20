@@ -80,6 +80,28 @@ Cloudflare、Vercel 和 Lovable 返回公开目录。其他目录由当前凭证
 
 拥有 `agent:setting:update` 权限的管理员可在 **智能体设置 → 对话策略**（`/agent/settings?group=agent`）中修改 `agent.allowSessionModelOverride`。该选项默认开启，允许用户在对话工作台或副驾驶中按次切换已启用的对话模型与推理强度。
 
+### 代码沙箱
+
+沙箱默认关闭。管理员在 **智能体设置 → 代码沙箱** 中选择远程沙箱或容器网关，填写服务地址、访问令牌和资源上限，保存后测试连接。更换地址时需要替换或清除已保存的令牌。再为目标智能体开启代码执行，并给使用者授予 `agent:code:execute`。代入会话无法使用此功能。网关不可用时，对话仍可继续。
+
+网关需支持下方的 HTTP 契约。使用 HTTPS，内网服务通过 `AI_SANDBOX_ALLOWED_HOSTS` 指定主机或主机和端口。每次调用需提供独立的断网环境并强制执行所有资源限制。令牌仅用于网关认证，不得传入执行环境。网关只可写入规范相对路径的普通文件，必须拒绝符号链接。
+
+沙箱只读挂载当前用户有权下载的本会话附件，输入合计不超过 32 MiB 且受磁盘上限约束。最多接收 5 个文件，单个最多 5 MiB，合计最多 10 MiB。文件通过内容检查和已启用的扫描后才能下载。审计和运行详情仅保留执行摘要与文件编号。
+
+文件内容按 Base64 编码。网关从 `outputs/` 收集文件并返回相对于该目录的路径。容器网关请求还会在顶层指定 `"network":"none"`。
+
+```http
+POST /probe
+→ {"ok":true,"runtimeVersion":"1.0"}
+
+POST /run
+Content-Type: application/json
+Authorization: Bearer <token>
+
+{"language":"python","code":"with open('outputs/result.txt', 'w') as f:\n    f.write('42')\nprint(42, end='')","inputFiles":[{"path":"inputs/1/a.txt","readOnly":true,"content":"YQ=="}],"limits":{"cpuLimit":1,"memoryMb":256,"diskMb":128,"timeoutMs":10000,"maxOutputBytes":16384,"networkEnabled":false}}
+→ {"ok":true,"exitCode":0,"timedOut":false,"stdout":"42","stderr":"","metrics":{"durationMs":50},"outputFiles":[{"path":"result.txt","mimeType":"text/plain","sizeBytes":2,"content":"NDI="}]}
+```
+
 ## 按职责授权
 
 | 页面                                     | Admin 路径           | 访问权限                |

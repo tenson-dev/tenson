@@ -80,6 +80,28 @@ Anthropic は Messages、Gemini はネイティブ API または Chat Completion
 
 `agent:setting:update` 権限を持つ管理者は、**エージェント設定 → 会話ポリシー**（`/agent/settings?group=agent`）で `agent.allowSessionModelOverride` を変更できます。既定では有効で、ユーザーはワークスペースや AI アシスタントで、送信ごとに有効な対話モデルと対応する推論強度を選択できます。
 
+### コードサンドボックス
+
+初期設定はオフです。「エージェント設定」でリモートサンドボックスまたはコンテナゲートウェイを選び、URL、トークン、リソース上限を保存して接続をテストします。URL を変更するときはトークンを変更または削除します。対象エージェントでコード実行を許可し、ユーザーに `agent:code:execute` を付与します。代理操作中は実行できません。接続できなくても通常の会話は続行できます。
+
+以下の HTTP 仕様に従い、HTTPS を使用します。信頼する内部ホストまたはホストとポートの組を `AI_SANDBOX_ALLOWED_HOSTS` に指定します。毎回ネットワークから隔離した環境で上限を適用し、認証トークンは実行環境に渡しません。正規化された相対パスの通常ファイルだけを扱い、シンボリックリンクを拒否します。
+
+この会話でダウンロードできる添付ファイルだけを読み取り専用で利用します。入力はディスク上限内で合計 32 MiB までです。出力は最大 5 ファイル、各 5 MiB、合計 10 MiB までです。内容検証と設定済みのスキャンを通過したファイルだけをダウンロードできます。監査と実行履歴には概要とファイル番号だけを記録します。
+
+ファイル内容は Base64 でエンコードします。`outputs/` からファイルを収集し、このディレクトリからの相対パスを返します。コンテナゲートウェイへのリクエストは最上位に `"network":"none"` も含みます。
+
+```http
+POST /probe
+→ {"ok":true,"runtimeVersion":"1.0"}
+
+POST /run
+Content-Type: application/json
+Authorization: Bearer <token>
+
+{"language":"python","code":"with open('outputs/result.txt', 'w') as f:\n    f.write('42')\nprint(42, end='')","inputFiles":[{"path":"inputs/1/a.txt","readOnly":true,"content":"YQ=="}],"limits":{"cpuLimit":1,"memoryMb":256,"diskMb":128,"timeoutMs":10000,"maxOutputBytes":16384,"networkEnabled":false}}
+→ {"ok":true,"exitCode":0,"timedOut":false,"stdout":"42","stderr":"","metrics":{"durationMs":50},"outputFiles":[{"path":"result.txt","mimeType":"text/plain","sizeBytes":2,"content":"NDI="}]}
+```
+
 ## 業務に合わせて権限を付与する
 
 | 画面                                                 | 管理画面のパス       | 権限                    |

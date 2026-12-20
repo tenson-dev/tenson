@@ -55,6 +55,7 @@ export default {
     [PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE]: "Edit attachment example records",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE]: "Delete attachment example records",
     [PERMISSIONS.AGENT]: "AI Agent",
+    [PERMISSIONS.AGENT_CODE_EXECUTE]: "Run code in a sandbox",
     [PERMISSIONS.AGENT_CHAT]: "Agent Workspace",
     [PERMISSIONS.AGENT_MODEL_LIST]: "Model Management",
     [PERMISSIONS.AGENT_MODEL_CREATE]: "Add Model",

@@ -1,0 +1,221 @@
+import { setTimeout as delay } from "node:timers/promises";
+
+import type { SandboxOutputFile } from "@tenson/agent/code-mode";
+import { threadOwner, type AgentAuthContext } from "@tenson/agent/server";
+import { schema, type DatabaseTransaction } from "@tenson/db";
+import {
+  AGENT_ATTACHMENT_MAX_FILES,
+  AGENT_ATTACHMENT_READ_PERMISSIONS,
+  AGENT_ATTACHMENT_MIME_EXTENSIONS as formats,
+  FILE_BIZ_TYPES,
+  FILE_STATUSES,
+  PERMISSIONS,
+  hasPermissions,
+  validateUploadFileMeta,
+  type AuthzSnapshot,
+} from "@tenson/shared";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
+
+import { DomainError } from "../../../lib/errors";
+import type { ApiRuntime } from "../../../lib/runtime";
+import { readableChatFiles } from "../../attachments/chat";
+import { inChat, referenceThread, chatAttachmentField } from "../../attachments/references";
+import { writeAttachmentReferences } from "../../attachments/service";
+import { hasActiveUserSession } from "../../sessions/store";
+import { agentDraftFilter } from "../../storage/agent-draft";
+import { readMedia } from "../../storage/content";
+import { messageRecordId, metadata, currentAttachmentActor } from "../attachments/references";
+import { visibleTo } from "../definitions/access";
+import { agentPrincipal } from "../principal";
+
+const {
+  sysFiles: files,
+  sysAttachments: links,
+  agentThreads: threads,
+  agentDefinitions: definitions,
+} = schema;
+function scope(context: AgentAuthContext) {
+  const { threadId, agentId } = context.agentRun!;
+  return { threadId, agentId, apiKeyId: context.apiKeyId ?? null };
+}
+export async function executionInputs(
+  runtime: ApiRuntime,
+  context: AgentAuthContext,
+  signal: AbortSignal,
+  diskMb: number,
+) {
+  const draft = scope(context);
+  const { actor, rows } = await runtime.db.transaction(async (tx) => {
+    const actor = await agentPrincipal(tx, runtime, context);
+    if (
+      !actor ||
+      !actor.permissions.includes(PERMISSIONS.AGENT_CODE_EXECUTE) ||
+      !actor.permissions.includes(PERMISSIONS.AGENT_CHAT) ||
+      (!context.apiKeyId &&
+        (!context.sessionId || !(await hasActiveUserSession(tx, actor.userId, context.sessionId))))
+    )
+      throw DomainError.forbidden("errors.forbidden");
+    const [owned] = await tx
+      .select({ id: threads.id })
+      .from(threads)
+      .innerJoin(definitions, eq(definitions.slug, threads.agentId))
+      .where(
+        and(
+          eq(threads.id, draft.threadId),
+          threadOwner({ ...draft, userId: actor.userId }),
+          visibleTo(actor),
+          eq(definitions.codeModeEnabled, true),
+        ),
+      );
+    if (!owned) throw DomainError.forbidden("errors.forbidden");
+    if (
+      !runtime.fileStorage.isConfigured ||
+      !hasPermissions(actor.permissions, actor.isSuperAdmin, AGENT_ATTACHMENT_READ_PERMISSIONS)
+    )
+      return { actor, rows: [] };
+    const rows = await tx
+      .selectDistinct({ file: files })
+      .from(links)
+      .innerJoin(files, eq(files.id, links.fileId))
+      .where(
+        and(
+          inChat,
+          eq(referenceThread, draft.threadId),
+          readableChatFiles(tx, actor, { ...draft, enableDemoModules: runtime.enableDemoModules }),
+        ),
+      )
+      .orderBy(files.id);
+    return { actor, rows };
+  });
+  // Keep the API's in-memory transfer bounded even for a long-lived thread.
+  if (rows.reduce((sum, { file }) => sum + file.sizeBytes, 0) > Math.min(diskMb, 32) * 1024 * 1024)
+    throw DomainError.badRequest("errors.invalidInput");
+  const inputFiles = await Promise.all(
+    rows.map(async ({ file }) => ({
+      path: "inputs/" + file.id + "/" + file.originalName,
+      mimeType: file.mimeType,
+      content: await readMedia(runtime.objectStorage, file, signal),
+      readOnly: true as const,
+    })),
+  );
+  return { actor, inputFiles };
+}
+const allowed = {
+  "image/png": formats["image/png"],
+  "image/jpeg": formats["image/jpeg"],
+  "image/webp": formats["image/webp"],
+  "text/csv": [".csv"],
+  "text/plain": [".txt", ".md"],
+  "application/json": [".json"],
+  "application/pdf": [".pdf"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+};
+export async function storeOutputs(
+  runtime: ApiRuntime,
+  context: AgentAuthContext,
+  actor: AuthzSnapshot,
+  outputs: SandboxOutputFile[],
+  signal: AbortSignal,
+) {
+  const storage = runtime.fileStorage;
+  if (
+    !storage.isConfigured ||
+    !hasPermissions(actor.permissions, actor.isSuperAdmin, AGENT_ATTACHMENT_READ_PERMISSIONS) ||
+    outputs.length > AGENT_ATTACHMENT_MAX_FILES ||
+    outputs.reduce((sum, f) => sum + f.content.byteLength, 0) > 10 * 1024 * 1024
+  )
+    return [];
+  const ids: number[] = [];
+  for (const { path, mimeType: declaredType, sizeBytes, content } of outputs) {
+    // The Agent Attachment pipeline stores Markdown as plain text.
+    const mimeType =
+      declaredType === "text/markdown" && path.toLowerCase().endsWith(".md")
+        ? "text/plain"
+        : declaredType;
+    const fileName = path.split("/").at(-1)!;
+    if (
+      sizeBytes !== content.byteLength ||
+      !validateUploadFileMeta({
+        fileName,
+        mimeType,
+        sizeBytes,
+        maxSizeBytes: Math.min(storage.maxUploadSizeBytes, 5 * 1024 * 1024),
+        allowedMimeExtensions: allowed,
+      }).ok
+    )
+      continue;
+    try {
+      const file = await storage.storeAgentDraft(
+        {
+          fileName,
+          mimeType,
+          sizeBytes,
+          bizType: FILE_BIZ_TYPES.AGENT_ATTACHMENT,
+          draft: scope(context),
+        },
+        actor,
+        content,
+        signal,
+      );
+      ids.push(file.id);
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error;
+    }
+  }
+  if (!ids.length) return [];
+  // The Worker only sees committed drafts. Never hold a transaction while waiting for a verdict.
+  const until = Date.now() + 30000;
+  while (Date.now() < until) {
+    const [pending] = await runtime.db
+      .select({ id: files.id })
+      .from(files)
+      .where(and(inArray(files.id, ids), eq(files.status, FILE_STATUSES.PENDING_SCAN)))
+      .limit(1);
+    if (!pending) break;
+    await delay(250, undefined, { signal });
+  }
+  return ids;
+}
+export async function bindOutputs(
+  tx: DatabaseTransaction,
+  runtime: ApiRuntime,
+  context: AgentAuthContext,
+  ids: number[],
+  messageId: string,
+) {
+  if (!ids.length) return [];
+  const actor = await currentAttachmentActor(tx, runtime, context);
+  if (!actor || !actor.permissions.includes(PERMISSIONS.AGENT_CODE_EXECUTE)) return [];
+  const draft = scope(context);
+  const released = await tx
+    .select()
+    .from(files)
+    .where(
+      and(
+        inArray(files.id, ids),
+        agentDraftFilter(tx, actor, draft),
+        eq(files.status, FILE_STATUSES.READY),
+        gt(files.expiresAt, sql`clock_timestamp()`),
+      ),
+    )
+    .orderBy(files.id)
+    .for("update");
+  const firstUse = released.map((f) => f.id);
+  if (!firstUse.length) return [];
+  await writeAttachmentReferences(
+    tx,
+    firstUse.map((fileId, sortOrder) => ({
+      ...chatAttachmentField,
+      entityId: messageRecordId(draft.threadId, messageId),
+      fileId,
+      sortOrder,
+      linkedBy: actor.userId,
+    })),
+    new Set(firstUse),
+  );
+  await tx
+    .delete(schema.agentAttachmentDrafts)
+    .where(inArray(schema.agentAttachmentDrafts.fileId, firstUse));
+  return released.map((file) => ({ ...metadata(file), status: FILE_STATUSES.READY }));
+}

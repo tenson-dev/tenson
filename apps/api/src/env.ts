@@ -557,6 +557,7 @@ export const envSchema = z
     ...scanEnvFields,
     ...mailEnvFields,
     ...agentEnvFields,
+    AI_SANDBOX_ALLOWED_HOSTS: allowedHostsSchema("AI_SANDBOX_ALLOWED_HOSTS"),
     AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
     OIDC_PROVIDERS: z
       .string()

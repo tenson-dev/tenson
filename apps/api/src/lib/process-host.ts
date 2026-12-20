@@ -100,6 +100,7 @@ export async function startApiProcess(
       ? {
           adapters: options.agentAdapter,
           observers: agentObservers(env),
+          sandboxAllowedHosts: env.AI_SANDBOX_ALLOWED_HOSTS,
           mcpAllowedHosts: env.AI_MCP_ALLOWED_HOSTS,
         }
       : undefined,
