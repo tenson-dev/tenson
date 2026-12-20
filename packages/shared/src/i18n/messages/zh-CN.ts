@@ -144,6 +144,7 @@ export default {
       security: "安全策略",
       retention: "数据留存",
       limits: "容量与导出限制",
+      agent: "AI 智能体",
     },
     fields: {
       logoUrl: {
@@ -187,6 +188,11 @@ export default {
       storageMaxBytes: {
         label: "受控文件存储容量上限（字节）",
         description: "限制系统受控文件的总占用空间。设为 0 表示不限制。",
+      },
+      allowSessionModelOverride: {
+        label: "允许会话内切换模型与推理强度",
+        description:
+          "启用后，用户可在对话工作台和 AI 副驾驶中临时选择已启用的对话模型与支持的推理强度。",
       },
       auditRetentionDays: {
         label: "操作审计日志保留天数",

@@ -80,3 +80,16 @@ export function createSkillSource(
     load: (name) => (name === departmentAuditSkill ? code : stored).load(name),
   };
 }
+
+/**
+ * Formats an explicitly selected, server-authorized Agent Skill for the current turn only.
+ */
+export function formatExplicitSkillSupplement(name: string, content: string): string {
+  const escaped = content.replaceAll("</explicit_skill>", "\\u003c/explicit_skill\\u003e");
+  return [
+    `EXPLICITLY SELECTED SKILL (current turn only — follow "${name}" instructions within your authorized Permissions and Data Scope):`,
+    `<explicit_skill name="${name}">`,
+    escaped,
+    "</explicit_skill>",
+  ].join("\n");
+}

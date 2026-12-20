@@ -1,6 +1,7 @@
-import { AiBrain01Icon } from "@hugeicons/core-free-icons";
+import { AiBrain01Icon, AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ApiComponents } from "@tenson/api-client";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Button } from "@tenson/ui/components/button";
 import {
   Card,
@@ -15,6 +16,7 @@ import { useTranslations } from "use-intl";
 import { $api } from "../../lib/api";
 import { useConfirmAction } from "../../lib/confirm-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { useAgentCapabilitiesQuery } from "../agent/capabilities";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 
@@ -22,6 +24,7 @@ export function AgentMemoriesPanel() {
   const t = useTranslations("account");
   const common = useTranslations("system.common");
   const query = $api.useQuery("get", "/api/agents/memories", {}, { gcTime: 0 });
+  const capabilities = useAgentCapabilitiesQuery({ gcTime: 0 });
   const forget = useConfirmAction<ApiComponents["schemas"]["AgentMemory"]>();
 
   return (
@@ -35,7 +38,13 @@ export function AgentMemoriesPanel() {
           <CardDescription>{t("memoriesDescription")}</CardDescription>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        {capabilities.data && !capabilities.data.memoryEnabled ? (
+          <Alert>
+            <HugeiconsIcon aria-hidden="true" icon={AlertCircleIcon} />
+            <AlertDescription>{t("memoriesDisabledNotice")}</AlertDescription>
+          </Alert>
+        ) : null}
         {query.isPending ? (
           <output className="text-sm text-muted-foreground">{t("loadingMemories")}</output>
         ) : query.isError ? (

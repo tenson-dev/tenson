@@ -23,6 +23,7 @@ const formats = {
   "audio/mpeg": "mp3",
   "audio/mp4": "m4a",
   "audio/webm": "webm",
+  "audio/ogg": "ogg",
 };
 
 export async function transcribeAudio(

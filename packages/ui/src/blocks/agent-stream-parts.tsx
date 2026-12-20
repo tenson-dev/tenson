@@ -147,12 +147,14 @@ export function AgentEmptyState({
   title,
   description,
   suggestions = [],
+  suggestionsDisabled = false,
   onSelectSuggestion,
   variant = "card",
 }: {
   title: string;
   description: string;
   suggestions?: readonly string[];
+  suggestionsDisabled?: boolean;
   onSelectSuggestion?: (prompt: string) => void;
   variant?: "card" | "plain";
 }) {
@@ -199,6 +201,7 @@ export function AgentEmptyState({
               type="button"
               variant="outline"
               size="sm"
+              disabled={suggestionsDisabled}
               className="h-auto max-w-full rounded-full px-3 py-1.5 text-left text-xs font-normal whitespace-normal"
               onClick={() => onSelectSuggestion(prompt)}
             >

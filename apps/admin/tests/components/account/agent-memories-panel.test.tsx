@@ -94,6 +94,16 @@ describe("Agent memories in Account Center", () => {
         () => new Response(null, { status: 503 }),
         { once: true },
       ),
+      api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
+        response(200).json({
+          chatReady: true,
+          allowSessionModelOverride: true,
+          defaultChat: null,
+          models: [],
+          memoryEnabled: true,
+          transcriptionEnabled: false,
+        }),
+      ),
       api.get("/api/agents/memories", ({ response }) =>
         response(200).json(deleted ? [] : [memory]),
       ),
@@ -123,6 +133,16 @@ describe("Agent memories in Account Center", () => {
         response(200).json({
           captcha: { provider: "none", siteKey: null },
           aiEnabled: true as const,
+        }),
+      ),
+      api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
+        response(200).json({
+          chatReady: true,
+          allowSessionModelOverride: true,
+          defaultChat: null,
+          models: [],
+          memoryEnabled: true,
+          transcriptionEnabled: false,
         }),
       ),
       api.get("/api/agents/memories", ({ response }) => response(200).json([])),
@@ -170,5 +190,39 @@ describe("Agent memories in Account Center", () => {
       expect(calls.some((call) => call.url.endsWith("/api/auth-config"))).toBe(true),
     );
     expect(screen.queryByRole("button", { name: en.account.memories })).toBeNull();
+  });
+
+  it("shows a disabled notice when automatic memory is off while still allowing viewing and deleting saved memories", async () => {
+    const memory = { id: crypto.randomUUID(), text: "Previously saved preference" };
+    let deleted = "";
+    server.use(
+      api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
+        response(200).json({
+          chatReady: true,
+          allowSessionModelOverride: true,
+          defaultChat: null,
+          models: [],
+          memoryEnabled: false,
+          transcriptionEnabled: false,
+        }),
+      ),
+      api.get("/api/agents/memories", ({ response }) =>
+        response(200).json(deleted ? [] : [memory]),
+      ),
+      api.delete("/api/agents/memories", ({ query, response }) => {
+        deleted = query.get("id") ?? "";
+        return response(200).json({ deleted: true });
+      }),
+    );
+
+    renderWithClient(<AgentMemoriesPanel />);
+    expect(await screen.findByText(en.account.memoriesDisabledNotice)).toBeDefined();
+    expect(await screen.findByText(memory.text)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: `Delete memory: ${memory.text}` }));
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(within(confirm).getByRole("button", { name: en.system.common.delete }));
+    expect(await screen.findByText(en.account.noMemories)).toBeDefined();
+    expect(deleted).toBe(memory.id);
+    expect(screen.getByText(en.account.memoriesDisabledNotice)).toBeDefined();
   });
 });

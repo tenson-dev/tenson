@@ -14,12 +14,14 @@ import { z } from "zod";
 import { approvalMiddleware, type AgentAuditEvent } from "./approval";
 import { availableAttachmentTokens } from "./attachment-budget";
 import {
+  type AgentModelOverride,
   type AttachmentInputs,
   attachmentProjection,
   ChatRejected,
+  parseChatInbound,
   reconstructAttachments,
-  submittedFiles,
   type AttachmentOperations,
+  type ResolvedAgentModel,
 } from "./attachments";
 import { pinnedMessages } from "./compaction";
 import { createStreamDelivery, threadLocks, ThreadBusyError } from "./delivery";
@@ -32,6 +34,7 @@ import {
   type AgentMeter,
 } from "./middleware";
 import { openInferenceMiddleware } from "./observability/open-inference";
+import { formatPageContextSupplement } from "./page-context";
 import { createChatPersistence, type StoreOptions, ThreadAccessError } from "./persistence";
 import {
   defineAgentProfile,
@@ -48,7 +51,7 @@ import {
   requireIdleThread,
   reserveRun,
 } from "./runs";
-import { createSkillSource } from "./skills";
+import { createSkillSource, formatExplicitSkillSupplement } from "./skills";
 import { scopedToolCache } from "./tool-cache";
 
 const MAX_AUTO_THREAD_TITLE_LENGTH = 40;
@@ -85,12 +88,13 @@ export interface DynamicToolsResult {
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
   agentId: string;
   attachments?: AttachmentOperations;
-  loadRun(): Promise<{
+  loadRun(modelOverride?: AgentModelOverride): Promise<{
     profile: Omit<AgentProfile, "id">;
-    memory: AgentMemory;
+    memory?: AgentMemory;
     adapter: AnyTextAdapter;
     attachmentInputs?: AttachmentInputs;
     evaluation?: EvaluationSink;
+    resolvedModel?: ResolvedAgentModel;
   }>;
   meter?: AgentMeter;
   audit?: (event: AgentAuditEvent) => Promise<void>;
@@ -107,13 +111,20 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     if (delivery.closed) return error(503);
     const { userId, deptId, apiKeyId } = auth;
     const owner = { userId, deptId, agentId, apiKeyId };
-    const { persistence, authorize, ensure, checkSubmission, appendSubmission } =
-      createChatPersistence({
-        ...options,
-        onError: onStoreError,
-        owner,
-        traceId,
-      });
+    const {
+      persistence,
+      authorize,
+      ensure,
+      checkSubmission,
+      appendSubmission,
+      planRetry,
+      annotateApprovalBoundaries,
+    } = createChatPersistence({
+      ...options,
+      onError: onStoreError,
+      owner,
+      traceId,
+    });
     const search = new URL(request.url).searchParams;
     const ownedRun = (id: string) => persistence.stores.runs.get(id);
     const offset = request.headers.get("Last-Event-ID") ?? search.get("offset");
@@ -139,14 +150,15 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
           return true;
         },
       });
-      return options.attachments
-        ? reconstructAttachments(
+      const withAttachments = options.attachments
+        ? await reconstructAttachments(
             snapshot,
             options.attachments,
             { auth, threadId, agentId },
             request.signal,
           )
         : snapshot;
+      return annotateApprovalBoundaries(withAttachments, threadId);
     }
     if (search.has("cancel")) {
       const result = cancelInput.safeParse(await request.json().catch(() => null));
@@ -161,7 +173,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       chatParamsFromRequest(request.clone()),
       request.json().catch(() => null),
     ]);
-    const attachmentIds = submittedFiles(body);
+    const { attachmentIds, pageContext, skillName, modelOverride, action, targetMessageId } =
+      parseChatInbound(body);
     if (delivery.closed) return error(503);
     const { threadId, runId, resume } = params;
     const message = params.messages.at(-1);
@@ -173,7 +186,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     )
       return error(400);
     const messages: ModelMessage[] = [];
-    if (!resume) {
+    let editedContent: string | undefined;
+    if (!resume && action !== "regenerate") {
       if (
         message?.role !== "user" ||
         !("content" in message) ||
@@ -181,7 +195,11 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         !message.content.trim()
       )
         return error(400);
-      messages.push({ role: "user", content: message.content, id: message.id ?? randomUUID() });
+      if (action === "edit") {
+        editedContent = message.content;
+      } else {
+        messages.push({ role: "user", content: message.content, id: message.id ?? randomUUID() });
+      }
     }
     const attachments = options.attachments;
     if (attachmentIds && !attachments) return error(503);
@@ -196,7 +214,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       ? attachments!.fingerprint(JSON.stringify([messages[0]!.content, attachmentIds]))
       : undefined;
     async function check() {
-      if (resume) {
+      if (resume || action) {
         if (!(await authorize(threadId))) throw new ThreadAccessError();
         return;
       }
@@ -213,7 +231,31 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             await check();
             await requireIdleThread(options, threadId);
             const pending = await persistence.stores.interrupts.listPending(threadId);
-            if (!resume && pending.length) throw new ResumeError(409);
+            if (!resume && pending.length) {
+              if (action) throw new ChatRejected(409, { reasonCode: "APPROVAL_BOUNDARY_CONFLICT" });
+              throw new ResumeError(409);
+            }
+            const retryPlan = action
+              ? await planRetry(threadId, action, targetMessageId, editedContent)
+              : undefined;
+            if (retryPlan) {
+              messages.length = 0;
+              messages.push(retryPlan.targetMessage);
+            }
+            // Re-verify explicit skill references against live status and Authorization Snapshot
+            // before loading models, reserving a run, or consuming metering quota.
+            const source = createSkillSource(db, agentId, auth.permissions);
+            let explicitSkillBody: string | undefined;
+            if (skillName) {
+              try {
+                explicitSkillBody = await source.load(skillName);
+              } catch (cause) {
+                if (cause instanceof Error && cause.message === "FORBIDDEN") {
+                  throw new ChatRejected(403, { reasonCode: "SKILL_UNAVAILABLE" });
+                }
+                throw cause;
+              }
+            }
             // Replays and cancellation remain available even before models are configured.
             const {
               profile: definition,
@@ -221,7 +263,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               memory,
               attachmentInputs: inputs,
               evaluation: evaluationSink,
-            } = await options.loadRun();
+              resolvedModel,
+            } = await options.loadRun(modelOverride);
             const dynamicTools = options.loadTools
               ? await options.loadTools(auth, lease)
               : undefined;
@@ -260,12 +303,21 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 }),
               );
               const forms = profile.forms ?? [];
+              const turnSupplements = [
+                ...(pageContext ? [formatPageContextSupplement(pageContext, redactChatText)] : []),
+                ...(skillName && explicitSkillBody !== undefined
+                  ? [formatExplicitSkillSupplement(skillName, explicitSkillBody)]
+                  : []),
+              ];
+              const systemPrompts = turnSupplements.length
+                ? [...(profile.systemPrompts ?? []), ...turnSupplements]
+                : profile.systemPrompts;
               if (submission) {
                 const required = await attachments!.validate({ ...submission, inputs }, lease);
                 const history = await persistence.stores.messages.loadThread(threadId);
                 const available = availableAttachmentTokens(
                   [...pinnedMessages(profile, [...history, ...messages])],
-                  profile.systemPrompts,
+                  systemPrompts,
                   runRegistry.tools(auth),
                 );
                 if (required > available)
@@ -283,11 +335,22 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   registry: runRegistry,
                   forms,
                 }));
+              const modelMetadata = resolvedModel
+                ? {
+                    modelId: resolvedModel.modelId,
+                    ...(resolvedModel.modelName ? { modelName: resolvedModel.modelName } : {}),
+                    ...(resolvedModel.reasoningEffort !== null
+                      ? { reasoningEffort: resolvedModel.reasoningEffort }
+                      : {}),
+                    ...(resolvedModel.overridden ? { modelOverridden: true } : {}),
+                  }
+                : undefined;
               const metering = await meteringMiddleware(
                 options.meter,
                 auth,
                 profile.id,
                 agentRun.traceId,
+                modelMetadata,
               );
               if (!metering.middleware) {
                 const result = metering.decision;
@@ -318,8 +381,11 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                     ...reservation,
                     traceId: agentRun.traceId,
                     spanId: agentRun.spanId,
+                    parentRunId: retryPlan?.parentRunId,
+                    retryAction: action,
                     submittedMessageId: submission?.messageId,
                     requestFingerprint: fingerprint,
+                    resolvedModel,
                   },
                   batch,
                 );
@@ -344,6 +410,9 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   batch?.outcomes ?? [],
                   redactChatText,
                 );
+                if (skillName && explicitSkillBody !== undefined) {
+                  evaluation.skills.loaded.add(skillName);
+                }
                 const approval = approvalMiddleware(auth, batch?.consume, {
                   audit: options.audit,
                   beforeDispatch: () => markApprovalDispatched(db, reservation),
@@ -354,7 +423,6 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 output = delivery.open(owner, reservation, lease);
                 lease.throwIfAborted();
                 const agents = runRegistry.subagents(auth);
-                const source = createSkillSource(db, profile.id, auth.permissions);
                 const cache = scopedToolCache(
                   redis,
                   prefix,
@@ -378,8 +446,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   interrupts: forms.map(({ definition }) => definition),
                   abortController: output.controller,
                   messages,
-                  parentRunId: batch?.interruptedRunId,
-                  systemPrompts: profile.systemPrompts,
+                  parentRunId: batch?.interruptedRunId ?? retryPlan?.parentRunId,
+                  systemPrompts,
                   tools: runRegistry.tools(auth),
                   lazyToolsConfig: { includeDescription: "first-sentence" },
                   subagents: agents.length
@@ -400,6 +468,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                     inference: openInferenceMiddleware(span, profile.id, evaluation.skills),
                     source,
                     resume: batch,
+                    skipMemorySave: action === "regenerate",
                   }),
                   stream: true,
                 });

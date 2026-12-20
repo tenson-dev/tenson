@@ -154,6 +154,7 @@ export default {
       security: "Security",
       retention: "Data retention",
       limits: "Export & storage limits",
+      agent: "AI agent",
     },
     fields: {
       logoUrl: {
@@ -202,6 +203,11 @@ export default {
       storageMaxBytes: {
         label: "Managed file storage limit (bytes)",
         description: "Maximum total occupied capacity for managed files. Set to 0 for unlimited.",
+      },
+      allowSessionModelOverride: {
+        label: "Allow session model and reasoning effort override",
+        description:
+          "When enabled, users can temporarily pick another enabled chat model and supported reasoning effort in Agent Workspace and the AI copilot.",
       },
       auditRetentionDays: {
         label: "Audit Log retention days",

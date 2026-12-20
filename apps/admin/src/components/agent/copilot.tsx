@@ -14,12 +14,27 @@ import { useTranslations } from "use-intl";
 
 import { QueryErrorAlert } from "../query-error-alert";
 import { AgentConversationView, type AgentThread, useAgentThreadsQuery } from "./chat-core";
+import { CopilotPageContextChip, useAgentPageContext } from "./page-context";
 
 function Conversation({ threads }: { threads: AgentThread[] }) {
   const t = useTranslations("shell.copilot");
-  const [threadId, setThreadId] = useState(() => threads[0]?.id ?? crypto.randomUUID());
+  const activeThreads = threads.filter((item) => !item.archivedAt);
+  const [threadId, setThreadId] = useState(() => activeThreads[0]?.id ?? crypto.randomUUID());
   const [busy, setBusy] = useState(false);
-  const threadItems = threads.map((item) => ({
+  const pageContext = useAgentPageContext();
+  const currentPageKey = pageContext?.pageKey ?? null;
+  const [dismissState, setDismissState] = useState<{
+    pageKey: string | null;
+    dismissed: boolean;
+  }>({ pageKey: currentPageKey, dismissed: false });
+  if (dismissState.pageKey !== currentPageKey) {
+    setDismissState({ pageKey: currentPageKey, dismissed: false });
+  }
+  const dismissed = Boolean(
+    pageContext && dismissState.dismissed && dismissState.pageKey === pageContext.pageKey,
+  );
+  const attachedPageContext = pageContext && !dismissed ? pageContext : undefined;
+  const threadItems = activeThreads.map((item) => ({
     value: item.id,
     label: item.title || t("untitled"),
   }));
@@ -61,14 +76,28 @@ function Conversation({ threads }: { threads: AgentThread[] }) {
           {t("newChat")}
         </Button>
       </div>
-      <AgentConversationView onBusyChange={setBusy} threadId={threadId} />
+      <AgentConversationView
+        composerHeader={
+          pageContext ? (
+            <CopilotPageContextChip
+              context={pageContext}
+              dismissed={dismissed}
+              onDismiss={() => setDismissState({ pageKey: pageContext.pageKey, dismissed: true })}
+              onRestore={() => setDismissState({ pageKey: pageContext.pageKey, dismissed: false })}
+            />
+          ) : null
+        }
+        onBusyChange={setBusy}
+        pageContext={attachedPageContext}
+        threadId={threadId}
+      />
     </>
   );
 }
 
 export default function Copilot({ onClose }: { onClose: () => void }) {
   const t = useTranslations("shell.copilot");
-  const threads = useAgentThreadsQuery();
+  const threads = useAgentThreadsQuery({ archived: "active" });
   return (
     <AgentCopilot title={t("title")} description={t("description")} onClose={onClose}>
       {threads.isPending ? (

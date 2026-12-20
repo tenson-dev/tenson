@@ -1,10 +1,12 @@
 import { schema, type Database, type DatabaseTransaction } from "@tenson/db";
+import { allowSessionModelOverrideSetting } from "@tenson/shared/settings";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
-import { supportsAssignmentEffort } from "./reasoning";
-import type { AgentModelScenes } from "./schema";
+import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
+import { modelEfforts, supportsAssignmentEffort } from "./reasoning";
+import type { AgentCapabilities, AgentModelScenes } from "./schema";
 import { transcriptionProtocol } from "./transcription";
 
 const {
@@ -33,18 +35,130 @@ export function supportsScene(provider: string, type: string, name: string) {
 export function readScenes(rows: Assignment[]): AgentModelScenes | null {
   if (!rows.length) return null;
   const slots = new Map(rows.map((row) => [row.slot, row]));
-  function language(slot: "chat" | "memory" | "evaluation") {
-    const { modelId, api, reasoningEffort } = slots.get(slot)!;
-    return { modelId, api: api!, reasoningEffort };
+  const chatRow = slots.get("chat");
+  if (!chatRow) return null;
+  function toLanguage(row: Assignment) {
+    return { modelId: row.modelId, api: row.api!, reasoningEffort: row.reasoningEffort };
   }
+  const memoryRow = slots.get("memory");
+  const embeddingRow = slots.get("memoryEmbedding");
+  const evaluationRow = slots.get("evaluation");
   return {
-    chat: language("chat"),
-    memory: { ...language("memory"), embeddingModelId: slots.get("memoryEmbedding")!.modelId },
-    evaluation: {
-      ...language("evaluation"),
-      samplePercent: slots.get("evaluation")!.samplePercent!,
-    },
+    chat: toLanguage(chatRow),
+    memory:
+      memoryRow && embeddingRow
+        ? { ...toLanguage(memoryRow), embeddingModelId: embeddingRow.modelId }
+        : null,
+    evaluation: evaluationRow
+      ? {
+          ...toLanguage(evaluationRow),
+          samplePercent: evaluationRow.samplePercent!,
+        }
+      : null,
     attachmentTranscriptionModelId: slots.get("attachmentTranscription")?.modelId ?? null,
+  };
+}
+
+export async function loadAgentCapabilities(
+  db: Database,
+  settings: SettingsReader,
+): Promise<AgentCapabilities> {
+  const [allowSessionModelOverride, modelRows, assignmentRows] = await Promise.all([
+    resolveStrictSetting(settings, allowSessionModelOverrideSetting),
+    db
+      .select({
+        id: models.id,
+        name: models.name,
+        displayName: models.displayName,
+        type: models.type,
+        supportsVision: models.supportsVision,
+        provider: connections.provider,
+      })
+      .from(models)
+      .innerJoin(connections, eq(connections.id, models.connectionId))
+      .where(eq(models.enabled, true))
+      .orderBy(models.displayName, models.name, models.id),
+    db
+      .select({
+        slot: assignments.slot,
+        modelId: assignments.modelId,
+        api: assignments.api,
+        reasoningEffort: assignments.reasoningEffort,
+        name: models.name,
+        type: models.type,
+        provider: connections.provider,
+      })
+      .from(assignments)
+      .innerJoin(models, eq(assignments.modelId, models.id))
+      .innerJoin(connections, eq(connections.id, models.connectionId))
+      .where(eq(models.enabled, true)),
+  ]);
+
+  const bySlot = new Map(assignmentRows.map((row) => [row.slot, row]));
+  const isValidLanguageSlot = (slot: "chat" | "memory") => {
+    const row = bySlot.get(slot);
+    return (
+      !!row &&
+      row.type === "llm" &&
+      !!row.api &&
+      supportsScene(row.provider, "llm", row.name) &&
+      supportsAssignmentEffort(row.provider, row.name, row)
+    );
+  };
+  const chatRow = bySlot.get("chat");
+  const chatReady = isValidLanguageSlot("chat");
+  const embeddingRow = bySlot.get("memoryEmbedding");
+  const memoryEnabled =
+    isValidLanguageSlot("memory") &&
+    !!embeddingRow &&
+    embeddingRow.type === "embedding" &&
+    supportsScene(embeddingRow.provider, "embedding", embeddingRow.name);
+  const speechRow = bySlot.get("attachmentTranscription");
+  const transcriptionEnabled =
+    !!speechRow &&
+    speechRow.type === "asr" &&
+    supportsScene(speechRow.provider, "asr", speechRow.name);
+
+  const availableModels: AgentCapabilities["models"] = [];
+  for (const row of modelRows) {
+    if (row.type !== "llm" || !supportsScene(row.provider, "llm", row.name)) continue;
+    const efforts = modelEfforts(row.provider, row.name);
+    const chatEfforts = efforts
+      ? {
+          ...(efforts.responses ? { responses: efforts.responses } : {}),
+          ...(efforts["chat-completions"]
+            ? { "chat-completions": efforts["chat-completions"] }
+            : {}),
+          ...(efforts.chatCompletionsWithTools
+            ? { chatCompletionsWithTools: efforts.chatCompletionsWithTools }
+            : {}),
+        }
+      : undefined;
+    availableModels.push({
+      id: row.id,
+      name: row.name,
+      displayName: row.displayName,
+      supportsVision: row.supportsVision,
+      ...(chatEfforts && Object.keys(chatEfforts).length > 0
+        ? { reasoningEfforts: chatEfforts }
+        : {}),
+    });
+  }
+
+  return {
+    chatReady,
+    allowSessionModelOverride,
+    defaultChat:
+      chatReady && chatRow
+        ? {
+            modelId: chatRow.modelId,
+            api: chatRow.api!,
+            reasoningEffort: chatRow.reasoningEffort,
+          }
+        : null,
+    models: availableModels,
+    memoryEnabled,
+    transcriptionEnabled,
   };
 }
 
@@ -64,19 +178,31 @@ export async function assertModelChangeAllowed(
 }
 
 export async function saveScenes(db: Database, scenes: AgentModelScenes) {
-  const { embeddingModelId, ...memory } = scenes.memory;
-  const selected: Assignment[] = [
-    { slot: "chat", ...scenes.chat, samplePercent: null },
-    { slot: "memory", ...memory, samplePercent: null },
-    {
-      slot: "memoryEmbedding",
-      modelId: embeddingModelId,
-      api: null,
-      reasoningEffort: null,
-      samplePercent: null,
-    },
-    { slot: "evaluation", ...scenes.evaluation },
-  ];
+  const selected: Assignment[] = [{ slot: "chat", ...scenes.chat, samplePercent: null }];
+  const removedSlots: Assignment["slot"][] = [];
+
+  if (scenes.memory !== null) {
+    const { embeddingModelId, ...memory } = scenes.memory;
+    selected.push(
+      { slot: "memory", ...memory, samplePercent: null },
+      {
+        slot: "memoryEmbedding",
+        modelId: embeddingModelId,
+        api: null,
+        reasoningEffort: null,
+        samplePercent: null,
+      },
+    );
+  } else {
+    removedSlots.push("memory", "memoryEmbedding");
+  }
+
+  if (scenes.evaluation !== null) {
+    selected.push({ slot: "evaluation", ...scenes.evaluation });
+  } else {
+    removedSlots.push("evaluation");
+  }
+
   if (scenes.attachmentTranscriptionModelId !== null) {
     selected.push({
       slot: "attachmentTranscription",
@@ -85,7 +211,10 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
       reasoningEffort: null,
       samplePercent: null,
     });
+  } else {
+    removedSlots.push("attachmentTranscription");
   }
+
   const before = await db.transaction(async (tx) => {
     // Model edits and deletions take the same lock. Hold it until all
     // choices are committed so a concurrent disable cannot invalidate a selection.
@@ -129,8 +258,8 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
           samplePercent: sql`excluded.sample_percent`,
         },
       });
-    if (scenes.attachmentTranscriptionModelId === null) {
-      await tx.delete(assignments).where(eq(assignments.slot, "attachmentTranscription"));
+    if (removedSlots.length > 0) {
+      await tx.delete(assignments).where(inArray(assignments.slot, removedSlots));
     }
     return readScenes(prior);
   });

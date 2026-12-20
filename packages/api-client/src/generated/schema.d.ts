@@ -10251,6 +10251,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{agentId}/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get conversation readiness, available chat models and optional capability flags */
+        get: operations["getAgentCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transcribe a short voice dictation audio clip into text */
+        post: operations["transcribeAgentAudio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{agentId}/threads": {
         parameters: {
             query?: never;
@@ -10261,7 +10295,10 @@ export interface paths {
         /** List my recent conversations */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    keyword?: string;
+                    archived?: "active" | "archived" | "all";
+                };
                 header?: never;
                 path: {
                     agentId: "copilot";
@@ -10436,7 +10473,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename my conversation */
+        /** Update my conversation */
         patch: {
             parameters: {
                 query?: never;
@@ -10450,7 +10487,9 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        title: string;
+                        title?: string;
+                        pinned?: boolean;
+                        archived?: boolean;
                     };
                 };
             };
@@ -10520,6 +10559,99 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/agents/{agentId}/threads/{threadId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export my conversation as redacted Markdown */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: "copilot";
+                    threadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Redacted Markdown transcript */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/markdown": string;
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/agents/memories": {
@@ -15971,11 +16103,45 @@ export interface components {
             secretPrefix: string;
             signingSecret: string;
         };
+        AgentCapabilities: {
+            chatReady: boolean;
+            allowSessionModelOverride: boolean;
+            defaultChat: {
+                /** Format: uuid */
+                modelId: string;
+                /** @enum {string} */
+                api: "responses" | "chat-completions";
+                /** @enum {string|null} */
+                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+            } | null;
+            models: components["schemas"]["AgentCapabilityModel"][];
+            memoryEnabled: boolean;
+            transcriptionEnabled: boolean;
+        };
+        AgentCapabilityModel: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            displayName: string;
+            supportsVision: boolean;
+            reasoningEfforts?: {
+                responses?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                "chat-completions"?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                chatCompletionsWithTools?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+            };
+        };
+        AgentTranscriptionResult: {
+            text: string;
+        };
         AgentThread: {
             id: string;
             title: string;
             /** Format: date-time */
             updatedAt: string;
+            /** Format: date-time */
+            pinnedAt: string | null;
+            /** Format: date-time */
+            archivedAt: string | null;
         };
         AgentMemory: {
             /** Format: uuid */
@@ -16182,7 +16348,7 @@ export interface components {
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
                 /** Format: uuid */
                 embeddingModelId: string;
-            };
+            } | null;
             evaluation: {
                 /** Format: uuid */
                 modelId: string;
@@ -16191,7 +16357,7 @@ export interface components {
                 /** @enum {string|null} */
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
                 samplePercent: number;
-            };
+            } | null;
             /** Format: uuid */
             attachmentTranscriptionModelId: string | null;
         };
@@ -16696,6 +16862,173 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getAgentCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: "copilot";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent capabilities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCapabilities"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    transcribeAgentAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    audio: string;
+                    durationSeconds?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Transcribed text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTranscriptionResult"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Quota exhausted */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getOllamaStatus: {
         parameters: {
             query?: never;

@@ -39,8 +39,12 @@ export const DICT_LOOKUP_QUERY_KEY = [
  * maintained here instead of duplicated across routes and dialogs.
  */
 export const INVALIDATE_SCOPES = {
+  agentCapabilities: [["get", "/api/agents/{agentId}/capabilities"]],
   agentThreads: [["get", "/api/agents/{agentId}/threads"]],
-  agentModels: [["get", "/api/agents/models"]],
+  agentModels: [
+    ["get", "/api/agents/models"],
+    ["get", "/api/agents/{agentId}/capabilities"],
+  ],
   agentSkills: [["get", "/api/agents/skills"]],
   agentMcpServers: [["get", "/api/agents/mcp-servers"]],
   agentRuns: [["get", "/api/agents/runs"]],
@@ -81,6 +85,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/settings"],
     ["get", "/api/configs"],
     ["get", "/api/configs/by-key/{key}"],
+    ["get", "/api/agents/{agentId}/capabilities"],
   ],
   noticeLists,
   notices: [...noticeLists, NOTICE_INBOX_DETAIL_QUERY_KEY],

@@ -27,7 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@tenson/ui/components/p
 import { Progress } from "@tenson/ui/components/progress";
 import { cn } from "@tenson/ui/lib/utils";
 import { createDialogController } from "@ui-sdk/react/dialog";
-import { type ComponentProps, useId, useState } from "react";
+import { type ComponentProps, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api, apiFetchClient } from "../../lib/api";
@@ -39,12 +39,27 @@ import { type FileAccess, localPreview, storedPreview, useFilePreview } from "..
 import { QueryErrorAlert } from "../query-error-alert";
 import {
   type AgentDraft,
+  type ComposerSendOptions,
   type SendAttachments,
   draftFile,
   useAgentAttachmentQueue,
 } from "./attachment-queue";
 import { AttachmentThumbnail } from "./attachment-thumbnail";
 import { PdfReadability } from "./pdf-readability";
+import {
+  type AvailableAgentSkill,
+  SelectedSkillChip,
+  SlashSkillPopover,
+  filterAvailableSkills,
+  findSlashSkillTrigger,
+  removeSlashTrigger,
+} from "./slash-skill-picker";
+import {
+  appendDictationText,
+  useVoiceDictation,
+  VoiceDictationButton,
+  VoiceDictationStatus,
+} from "./voice-dictation";
 
 function CandidateThumbnail({ source }: { source: NonNullable<ReturnType<typeof storedPreview>> }) {
   const t = useTranslations("shell.copilot");
@@ -171,16 +186,22 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
   );
 }
 
-type ComposerProps = ComponentProps<typeof AgentComposer> & {
+type SendTextOutcome = boolean | { accepted: boolean; clearSkill?: boolean };
+
+type ComposerProps = Omit<ComponentProps<typeof AgentComposer>, "onSend"> & {
   agentId: "copilot";
   threadId: string;
+  onSend: (text: string, options?: ComposerSendOptions) => void | Promise<SendTextOutcome>;
   onSendAttachments: SendAttachments;
+  onDictationBusyChange?: (busy: boolean) => void;
 };
 
 export function AgentAttachmentComposer({
   agentId,
   threadId,
+  onSend,
   onSendAttachments,
+  onDictationBusyChange,
   ...composer
 }: ComposerProps) {
   const t = useTranslations("shell.copilot");
@@ -217,8 +238,136 @@ export function AgentAttachmentComposer({
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const [upload] = useState(createFileInputController);
   const [picker] = useState(() => createDialogController());
+  const [localDraft, setLocalDraft] = useState("");
+  const [focusTick, setFocusTick] = useState(0);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const draft = composer.value ?? localDraft;
+  const setDraft = composer.onValueChange ?? setLocalDraft;
+  const [caret, setCaret] = useState(0);
+  const [dismissedToken, setDismissedToken] = useState<string | null>(null);
+  const [activeSkillIndex, setActiveSkillIndex] = useState(0);
+  const [selectedSkill, setSelectedSkill] = useState<AvailableAgentSkill | null>(null);
+  const dictation = useVoiceDictation({
+    agentId,
+    onTranscribed(text) {
+      const next = appendDictationText(draft, text);
+      setDraft(next);
+      setCaret(next.length);
+      setFocusTick((tick) => tick + 1);
+    },
+  });
+  useEffect(() => {
+    onDictationBusyChange?.(dictation.busy);
+    return () => onDictationBusyChange?.(false);
+  }, [dictation.busy, onDictationBusyChange]);
+  useEffect(() => {
+    if (focusTick === 0) return;
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    const end = el.value.length;
+    el.setSelectionRange?.(end, end);
+  }, [focusTick]);
   const hintId = useId();
+  const skillListboxId = useId();
+  const skillOptionPrefix = useId();
   const busy = composer.loading || composer.streaming || submitting;
+  const slashTrigger = !busy ? findSlashSkillTrigger(draft, caret) : null;
+  const slashTokenKey = slashTrigger ? `${slashTrigger.start}:${slashTrigger.query}` : null;
+  const slashOpen = Boolean(slashTrigger && dismissedToken !== slashTokenKey);
+  const skillsQuery = $api.useQuery(
+    "get",
+    "/api/agents/{agentId}/skills",
+    { params: { path: { agentId } } },
+    {
+      enabled: slashOpen,
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+    },
+  );
+  const availableSkills: AvailableAgentSkill[] = skillsQuery.data ?? [];
+  const filteredSkills = slashOpen
+    ? filterAvailableSkills(availableSkills, slashTrigger?.query ?? "")
+    : [];
+  const boundedSkillIndex =
+    filteredSkills.length > 0 ? Math.min(activeSkillIndex, filteredSkills.length - 1) : 0;
+
+  function handleDraftChange(next: string) {
+    setDraft(next);
+    const nextCaret = textareaRef.current?.selectionStart ?? next.length;
+    setCaret(nextCaret);
+    setActiveSkillIndex(0);
+    setDismissedToken(null);
+  }
+
+  function selectSkill(skill: AvailableAgentSkill) {
+    if (!slashTrigger) return;
+    const updated = removeSlashTrigger(draft, slashTrigger);
+    setSelectedSkill(skill);
+    setDraft(updated.text);
+    setCaret(updated.caret);
+    setDismissedToken(null);
+    setActiveSkillIndex(0);
+    queueMicrotask(() => {
+      const node = textareaRef.current;
+      if (!node) return;
+      node.focus();
+      node.setSelectionRange(updated.caret, updated.caret);
+    });
+  }
+
+  function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!slashOpen) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setDismissedToken(slashTokenKey);
+      return;
+    }
+    if (event.key === "ArrowDown" && filteredSkills.length > 0) {
+      event.preventDefault();
+      setActiveSkillIndex((current) => (current + 1) % filteredSkills.length);
+      return;
+    }
+    if (event.key === "ArrowUp" && filteredSkills.length > 0) {
+      event.preventDefault();
+      setActiveSkillIndex(
+        (current) => (current - 1 + filteredSkills.length) % filteredSkills.length,
+      );
+      return;
+    }
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing &&
+      filteredSkills.length > 0
+    ) {
+      const chosen = filteredSkills[boundedSkillIndex];
+      if (chosen) {
+        event.preventDefault();
+        selectSkill(chosen);
+      }
+    }
+  }
+
+  function handleComposerSend(text: string): void | Promise<boolean> {
+    const skillName = selectedSkill?.name;
+    const sendOptions = skillName ? { skillName } : undefined;
+    const result = drafts.length
+      ? queue.submit(text, sendOptions)
+      : sendOptions
+        ? onSend(text, sendOptions)
+        : onSend(text);
+    if (!result) {
+      setSelectedSkill(null);
+      return;
+    }
+    return result.then((outcome) => {
+      const accepted = typeof outcome === "boolean" ? outcome : outcome.accepted;
+      const clearSkill = typeof outcome === "boolean" ? accepted : (outcome.clearSkill ?? accepted);
+      if (clearSkill) setSelectedSkill(null);
+      return accepted;
+    });
+  }
   const extensions = [...new Set(limits?.formats.flatMap(({ extensions }) => extensions))];
   const recordingHint = limits?.formats.some((item) => item.processingMode === "audio")
     ? t("audioLimits", { size: formatBytes(limits.maxSizeBytes) })
@@ -243,92 +392,148 @@ export function AgentAttachmentComposer({
     <>
       <AgentComposer
         {...composer}
-        submitDisabled={queue.submitDisabled}
-        onSend={drafts.length ? queue.submit : composer.onSend}
+        value={draft}
+        onValueChange={handleDraftChange}
+        textareaRef={textareaRef}
+        onTextareaKeyDown={handleTextareaKeyDown}
+        onTextareaSelect={(event) => {
+          setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+        }}
+        textareaAriaProps={
+          slashOpen
+            ? {
+                role: "combobox",
+                "aria-autocomplete": "list",
+                "aria-expanded": true,
+                "aria-controls": filteredSkills.length > 0 ? skillListboxId : undefined,
+                "aria-activedescendant":
+                  filteredSkills.length > 0
+                    ? `${skillOptionPrefix}-${boundedSkillIndex}`
+                    : undefined,
+              }
+            : undefined
+        }
+        overlay={
+          slashOpen ? (
+            <SlashSkillPopover
+              listboxId={skillListboxId}
+              optionIdPrefix={skillOptionPrefix}
+              skills={filteredSkills}
+              totalCount={availableSkills.length}
+              activeIndex={boundedSkillIndex}
+              isPending={skillsQuery.isPending}
+              isError={skillsQuery.isError}
+              onHoverIndex={setActiveSkillIndex}
+              onSelect={selectSkill}
+              onRetry={() => void skillsQuery.refetch()}
+            />
+          ) : undefined
+        }
+        submitDisabled={queue.submitDisabled || dictation.busy}
+        onSend={handleComposerSend}
         onFiles={limits && canUpload && !busy ? queue.add : undefined}
         actions={
-          limits && (
-            <>
-              <span className="sr-only" id={hintId}>
-                {hint}
-              </span>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  ref={setTrigger}
-                  disabled={busy}
-                  render={
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      className="rounded-full"
-                      aria-label={t("addAttachment")}
-                      aria-describedby={hintId}
-                      title={t("addAttachment")}
-                    />
-                  }
-                >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    className="size-5"
-                    icon={PlusSignIcon}
-                    strokeWidth={2}
-                  />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" align="start" className="w-max">
+          (limits || dictation.available) && (
+            <div className="flex shrink-0 items-center gap-1">
+              {limits && (
+                <>
+                  <span className="sr-only" id={hintId}>
+                    {hint}
+                  </span>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      ref={setTrigger}
+                      disabled={busy}
+                      render={
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          className="rounded-full"
+                          aria-label={t("addAttachment")}
+                          aria-describedby={hintId}
+                          title={t("addAttachment")}
+                        />
+                      }
+                    >
+                      <HugeiconsIcon
+                        aria-hidden="true"
+                        className="size-5"
+                        icon={PlusSignIcon}
+                        strokeWidth={2}
+                      />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent side="top" align="start" className="w-max">
+                      {canUpload && (
+                        <DropdownMenuItem disabled={busy} onSelect={() => upload.open()}>
+                          <HugeiconsIcon aria-hidden="true" icon={Upload01Icon} />
+                          {t("uploadFiles")}
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem disabled={busy} onSelect={() => void picker.open()}>
+                        <HugeiconsIcon aria-hidden="true" icon={FolderOpenIcon} />
+                        {t("availableFiles")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  {/* Both targets must outlive the menu items that launch them. */}
                   {canUpload && (
-                    <DropdownMenuItem disabled={busy} onSelect={() => upload.open()}>
-                      <HugeiconsIcon aria-hidden="true" icon={Upload01Icon} />
-                      {t("uploadFiles")}
-                    </DropdownMenuItem>
+                    <FileInput
+                      controller={upload}
+                      className="hidden"
+                      multiple
+                      accept={extensions.join(",")}
+                      value={[]}
+                      onValueChange={queue.add}
+                      onReject={(items) => queue.reject(items.map(({ file }) => file.name))}
+                      disabled={busy}
+                      announcement={() => null}
+                    />
                   )}
-                  <DropdownMenuItem disabled={busy} onSelect={() => void picker.open()}>
-                    <HugeiconsIcon aria-hidden="true" icon={FolderOpenIcon} />
-                    {t("availableFiles")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {/* Both targets must outlive the menu items that launch them. */}
-              {canUpload && (
-                <FileInput
-                  controller={upload}
-                  className="hidden"
-                  multiple
-                  accept={extensions.join(",")}
-                  value={[]}
-                  onValueChange={queue.add}
-                  onReject={(items) => queue.reject(items.map(({ file }) => file.name))}
-                  disabled={busy}
-                  announcement={() => null}
-                />
+                  <FilePicker
+                    permission={AGENT_ATTACHMENT_READ_PERMISSIONS}
+                    label={t("availableFiles")}
+                    menu={{ controller: picker, trigger }}
+                    queryOptions={(query) =>
+                      $api.queryOptions(
+                        "get",
+                        "/api/agents/{agentId}/threads/{threadId}/attachments/candidates",
+                        { params: { path: target, query } },
+                      )
+                    }
+                    sources={AGENT_CANDIDATE_SOURCES.map((value) => ({
+                      value,
+                      label: sources(value),
+                    }))}
+                    access={access}
+                    disabled={busy}
+                    extensions={extensions}
+                    sizeLimit={limits.maxSizeBytes}
+                    maxFiles={limits.maxFiles}
+                    retainedIds={queue.retainedIds}
+                    remaining={limits.maxFiles - drafts.length}
+                    onSelect={queue.pick}
+                    checkSelection={queue.checkBeforeSelection}
+                  />
+                </>
               )}
-              <FilePicker
-                permission={AGENT_ATTACHMENT_READ_PERMISSIONS}
-                label={t("availableFiles")}
-                menu={{ controller: picker, trigger }}
-                queryOptions={(query) =>
-                  $api.queryOptions(
-                    "get",
-                    "/api/agents/{agentId}/threads/{threadId}/attachments/candidates",
-                    { params: { path: target, query } },
-                  )
-                }
-                sources={AGENT_CANDIDATE_SOURCES.map((value) => ({ value, label: sources(value) }))}
-                access={access}
-                disabled={busy}
-                extensions={extensions}
-                sizeLimit={limits.maxSizeBytes}
-                maxFiles={limits.maxFiles}
-                retainedIds={queue.retainedIds}
-                remaining={limits.maxFiles - drafts.length}
-                onSelect={queue.pick}
-                checkSelection={queue.checkBeforeSelection}
-              />
-            </>
+              <VoiceDictationButton dictation={dictation} disabled={busy} />
+            </div>
           )
         }
         attachments={
           <>
+            {selectedSkill && (
+              <SelectedSkillChip
+                skill={selectedSkill}
+                disabled={busy}
+                onRemove={() => {
+                  setSelectedSkill(null);
+                  textareaRef.current?.focus();
+                }}
+              />
+            )}
+            <VoiceDictationStatus dictation={dictation} />
             {allowed && capabilities.isError && (
               <QueryErrorAlert
                 className="m-2 grow"

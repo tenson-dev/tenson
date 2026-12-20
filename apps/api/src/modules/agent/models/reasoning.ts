@@ -197,6 +197,30 @@ type Selection = Pick<
   "slot" | "api" | "reasoningEffort"
 >;
 
+export type AgentModelApi = (typeof schema.agentModelApis)[number];
+
+export function resolveOverrideChatApi(
+  provider: string,
+  name: string,
+  defaultApi: AgentModelApi,
+): AgentModelApi {
+  const efforts = modelEfforts(provider, name);
+  if (!efforts) return defaultApi;
+  if (defaultApi === "chat-completions") {
+    if (
+      (efforts.chatCompletionsWithTools?.length === 0 || !efforts["chat-completions"]?.length) &&
+      efforts.responses?.length
+    ) {
+      return "responses";
+    }
+    return "chat-completions";
+  }
+  if (!efforts.responses?.length && efforts["chat-completions"]?.length) {
+    return "chat-completions";
+  }
+  return "responses";
+}
+
 export function supportsAssignmentEffort(
   provider: string,
   name: string,

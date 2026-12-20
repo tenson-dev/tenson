@@ -130,6 +130,8 @@ export default {
   memories: "我的记忆",
   memoriesDescription:
     "助手会跨对话记住你的事实和偏好，自动去重并更新。你可以在对话中明确要求助手忘记某条记忆，也可以在这里删除。删除记忆不会删除原对话。",
+  memoriesDisabledNotice:
+    "自动记忆当前未开启。新对话不会自动保存记忆，你仍可在下方查看或删除此前已保存的历史记忆。",
   loadingMemories: "正在加载记忆…",
   noMemories: "暂无记忆。",
   memoriesFailed: "无法加载记忆。",

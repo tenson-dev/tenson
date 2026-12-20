@@ -22,6 +22,22 @@ export default {
     body: "Main document",
     supplements: "Supporting materials",
   },
+  agentThreadExport: {
+    untitled: "Untitled conversation",
+    exportedAt: "Exported at",
+    updatedAt: "Last updated",
+    timeZone: "Time Zone",
+    empty: "_No exportable conversation content._",
+    roleUser: "User",
+    roleAssistant: "Assistant",
+    attachmentsHeading: "Attachments:",
+    attachmentUnavailable: "Attachment unavailable or no longer accessible",
+    sourcesHeading: "Sources & artifacts:",
+    exportSummary: "Export file: {fileName} ({totalRows} rows)",
+    sourceDocument: "Document source: File #{fileIndex} ({positions})",
+    sourceDocumentStatus: "Document source: File #{fileIndex} ({status})",
+    sourceSheet: "Sheet #{sheet}",
+  },
   cacheNamespaces: {
     agentMemory: { label: "Memories", description: "Private conversation preferences." },
     agent: {

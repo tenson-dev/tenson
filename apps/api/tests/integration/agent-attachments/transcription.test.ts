@@ -106,7 +106,7 @@ attachmentTest(
       return ((await response.json()) as { id: string }).id;
     };
     const chat = {
-      modelId: await register("chat"),
+      modelId: await register("llm"),
       api: "chat-completions",
       reasoningEffort: null,
     };

@@ -10,6 +10,7 @@ import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
 import { Can } from "../../../components/can";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
@@ -68,6 +69,18 @@ function LoginLogsPage() {
       void navigate({ search: update, replace });
     },
   );
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  useRegisterAgentPageContext({
+    pageKey: "logs.login",
+    title: t("loginLogs"),
+    filters: {
+      keyword: search.keyword,
+      status: search.status,
+      startAt: search.startAt,
+      endAt: search.endAt,
+    },
+    selectedIds,
+  });
 
   const loginLogsQuery = $api.useQuery("get", "/api/logs/login", {
     params: { query },
@@ -216,6 +229,7 @@ function LoginLogsPage() {
         selection={
           canExport
             ? {
+                onSelectedRowIdsChange: setSelectedIds,
                 selectRowLabel: (item) => t("loginSelectRow", { id: item.id }),
                 actions: (selection) => (
                   <TableExportButton

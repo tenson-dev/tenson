@@ -13,7 +13,12 @@ export type { AgentAuditEvent } from "./approval";
 export { createOpenaiChat, OPENAI_CHAT_MODELS } from "@tanstack/ai-openai";
 export { openaiCompatibleText, type CompatibleApi } from "@tanstack/ai-openai/compatible";
 export { defineAgent, type AnyTextAdapter } from "@tanstack/ai";
-export { createSkillSource, departmentAuditSkill, skillPermissionFilter } from "./skills";
+export {
+  createSkillSource,
+  departmentAuditSkill,
+  formatExplicitSkillSupplement,
+  skillPermissionFilter,
+} from "./skills";
 export {
   createAgentRuntime,
   type AgentRuntime,
@@ -44,10 +49,12 @@ export { createMemoryModels, type MemoryModels } from "./memory/models";
 export { recoverExpiredRuns } from "./runs";
 export {
   ChatRejected,
+  type AgentModelOverride,
   type AttachmentOperations,
   type AttachmentInputs,
   type AttachmentContext,
   type AttachmentSelection,
+  type ResolvedAgentModel,
 } from "./attachments";
 export { attachmentPage, type AttachmentPage, type AttachmentQuery } from "./attachment-query";
 export { documentTokens, type AttachmentMaterial } from "./attachment-budget";
