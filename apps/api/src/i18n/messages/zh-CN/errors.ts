@@ -179,6 +179,10 @@ export default {
   agentModelSceneInvalid: "请选择已启用且支持该场景的模型。",
   agentModelEffortUnsupported: "当前服务商、模型和接口协议不支持所选思考强度。",
   agentModelEffortInUse: "新模型不支持场景中已设置的思考强度，请先在智能体设置中调整场景分配。",
+  knowledgeModelInUse: "该模型已绑定知识库，请先更换模型。",
+  knowledgeInvalid: "知识库配置无效，请检查部门、角色和模型。",
+  knowledgeState: "当前索引状态不允许此操作。",
+  knowledgeFile: "无法导入文件，请检查文件类型、可用状态和重复项。",
   agentModelInUse:
     "该模型正在使用，请先在智能体设置的「场景分配」中更换主模型、移除备选模型或关闭相关场景。",
   agentModelTypeUnsupported: "该服务商不支持所选模型类型",

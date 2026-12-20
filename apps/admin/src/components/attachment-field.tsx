@@ -55,6 +55,7 @@ import {
 export type AttachmentValue = (number | File)[] | null;
 
 interface AttachmentOptions {
+  readonly uploadSource?: "standalone" | "general_attachment";
   readonly onValueChange?: (value: AttachmentValue) => void;
   readonly saved?: FileAccess & {
     readonly files: readonly ApiComponents["schemas"]["AttachmentItem"][];
@@ -125,6 +126,7 @@ export function useStandaloneUploadQueue(onUploaded: () => void) {
 function useFileQueue(
   {
     saved: initial,
+    uploadSource = FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
     onValueChange,
     maxFiles,
     allowedExtensions,
@@ -295,7 +297,7 @@ function useFileQueue(
     const pending = uploadQueuedFile({
       file,
       confirmationId,
-      bizType: standalone ? FILE_BIZ_TYPES.STANDALONE : FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+      bizType: standalone ? FILE_BIZ_TYPES.STANDALONE : uploadSource,
       transport: standalone && progressUploadTransport(onProgress),
       onScanning: () => onProgress("scanning"),
       translateValidation,

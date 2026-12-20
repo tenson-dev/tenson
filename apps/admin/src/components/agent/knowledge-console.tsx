@@ -1,0 +1,326 @@
+import type { ApiComponents } from "@tenson/api-client";
+import { PERMISSIONS, validationMessage } from "@tenson/shared";
+import {
+  createActionsColumn,
+  DataTableContent,
+  DataTableSearch,
+  DataTableToolbar,
+  type DataTableColumnDefList,
+} from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
+import { useState } from "react";
+import { useTranslations } from "use-intl";
+import { z } from "zod";
+
+import { $api } from "../../lib/api";
+import { useHasPermission } from "../../lib/authz";
+import { useConfirmAction } from "../../lib/confirm-action";
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { AdminDataTable } from "../admin-data-table";
+import { useAdminForm, useDialogFormAction } from "../admin-form";
+import { Can } from "../can";
+import { ConfirmActionDialog } from "../confirm-action-dialog";
+import { QueryErrorAlert } from "../query-error-alert";
+import { rowActionIcons } from "../row-action-icons";
+import { AdminPage } from "../server-data-table";
+import { KnowledgeDocuments } from "./knowledge-documents";
+
+type Base = ApiComponents["schemas"]["KnowledgeBase"];
+type Options = ApiComponents["schemas"]["KnowledgeOptions"];
+const empty: Base[] = [];
+
+export function KnowledgeConsole({
+  impersonated,
+  recordNo,
+  onOpen,
+}: {
+  impersonated: boolean;
+  recordNo?: string;
+  onOpen: (next?: string) => void;
+}) {
+  const t = useTranslations("agent.knowledge");
+  const labels = useTranslations("agent.definitions");
+  const common = useTranslations("system.common");
+  const update = useHasPermission(PERMISSIONS.AGENT_KNOWLEDGE_UPDATE);
+  const remove = useHasPermission(PERMISSIONS.AGENT_KNOWLEDGE_DELETE);
+  const [editing, setEditing] = useState<Base | "create" | null>(null);
+  const list = $api.useQuery("get", "/api/agents/knowledge", {}, { enabled: !impersonated });
+  const options = $api.useQuery(
+    "get",
+    "/api/agents/knowledge/options",
+    {},
+    { enabled: !impersonated },
+  );
+  const confirm = useConfirmAction<Base>();
+  if (impersonated) return <AdminPage title={t("title")}>{labels("blocked")}</AdminPage>;
+  const active = list.data?.find((row) => String(row.id) === recordNo);
+  if (active) return <KnowledgeDocuments base={active} back={() => onOpen()} />;
+  const columns: DataTableColumnDefList<Base> = [
+    {
+      id: "name",
+      accessorFn: (row) => row.name + " " + row.description,
+      header: t("name"),
+      cell: ({ row: { original: item } }) => (
+        <div className="grid gap-1">
+          <span className="font-medium">{item.name}</span>
+          <span className="max-w-64 truncate text-xs text-muted-foreground">
+            {item.description}
+          </span>
+        </div>
+      ),
+    },
+    {
+      id: "department",
+      header: t("dept"),
+      accessorFn: (row) => options.data?.departments.find((d) => d.id === row.deptId)?.name,
+    },
+    {
+      id: "embedding",
+      header: t("embedding"),
+      accessorFn: (row) => options.data?.models.find((m) => m.id === row.embeddingModelId)?.name,
+    },
+    {
+      id: "roles",
+      header: labels("roles"),
+      accessorFn: (row) =>
+        row.allowedRoleIds.length
+          ? labels("roleCount", { count: row.allowedRoleIds.length })
+          : labels("all"),
+    },
+    {
+      accessorKey: "status",
+      header: common("status"),
+      cell: ({ row }) => (
+        <DictBadge variant={row.original.status === "ready" ? "success" : "warning"}>
+          {t(row.original.status)}
+        </DictBadge>
+      ),
+    },
+    createActionsColumn<Base>({
+      header: common("actions"),
+      maxInline: 2,
+      actions: () => [
+        {
+          id: "documents",
+          label: t("documents"),
+          onSelect: (row) => onOpen(String(row.original.id)),
+        },
+        {
+          id: "edit",
+          label: common("edit"),
+          hidden: !update || !options.data,
+          onSelect: (row) => setEditing(row.original),
+        },
+        {
+          id: "delete",
+          menuIcon: rowActionIcons.delete,
+          label: common("delete"),
+          destructive: true,
+          hidden: !remove,
+          onSelect: (row) => confirm.request(row.original),
+        },
+      ],
+    }),
+  ];
+  return (
+    <AdminPage
+      title={t("title")}
+      actions={
+        <Can permission={PERMISSIONS.AGENT_KNOWLEDGE_CREATE}>
+          <Button size="sm" disabled={!options.data} onClick={() => setEditing("create")}>
+            {t("create")}
+          </Button>
+        </Can>
+      }
+    >
+      {(list.isError || options.isError) && (
+        <QueryErrorAlert
+          message={t("loadFailed")}
+          onRetry={() => void Promise.all([list.refetch(), options.refetch()])}
+        />
+      )}
+      <AdminDataTable
+        data={list.data ?? empty}
+        columns={columns}
+        loading={list.isPending}
+        getRowId={(row) => String(row.id)}
+        preferenceKey="knowledge-bases"
+        enablePagination={false}
+      >
+        <DataTableToolbar>
+          <DataTableSearch aria-label={t("search")} placeholder={t("search")} />
+        </DataTableToolbar>
+        <DataTableContent />
+      </AdminDataTable>
+      {editing && options.data && (
+        <KnowledgeSheet
+          editing={editing === "create" ? null : editing}
+          options={options.data}
+          close={() => setEditing(null)}
+        />
+      )}
+      <ConfirmActionDialog
+        controller={confirm}
+        title={t("deleteTitle")}
+        description={(item) => t("deleteBase", { name: item.name })}
+        confirmText={common("deleteConfirm")}
+        onConfirm={(item, run) =>
+          run(
+            (api) =>
+              api.DELETE("/api/agents/knowledge/{id}", { params: { path: { id: item.id } } }),
+            { fallbackError: t("failedAction"), invalidateKeys: INVALIDATE_SCOPES.knowledge },
+          )
+        }
+      />
+    </AdminPage>
+  );
+}
+
+function KnowledgeSheet({
+  editing,
+  options,
+  close,
+}: {
+  editing: Base | null;
+  options: Options;
+  close: () => void;
+}) {
+  const t = useTranslations("agent.knowledge");
+  const labels = useTranslations("agent.definitions");
+  const common = useTranslations("system.common");
+  const action = useDialogFormAction(close);
+  const {
+    id,
+    status: _,
+    ...defaults
+  } = editing ?? {
+    id: 0,
+    status: "ready",
+    name: "",
+    description: "",
+    deptId: 0,
+    allowedRoleIds: [],
+    embeddingModelId: "",
+    rerankModelId: null,
+    chunkSize: 512,
+    chunkOverlap: 64,
+  };
+  const form = useAdminForm({
+    defaultValues: defaults,
+    onSubmit: async ({ value: body }) => {
+      const config = {
+        fallbackError: t("failedAction"),
+        invalidateKeys: INVALIDATE_SCOPES.knowledge,
+      };
+      if (editing)
+        await action.run(
+          (api) => api.PUT("/api/agents/knowledge/{id}", { params: { path: { id } }, body }),
+          config,
+        );
+      else await action.run((api) => api.POST("/api/agents/knowledge", { body }), config);
+    },
+  });
+  const models = (type: string) =>
+    options.models.filter((m) => m.type === type).map((m) => ({ value: m.id, label: m.name }));
+  return (
+    <form.AppForm>
+      <form.Sheet
+        title={t(editing ? "edit" : "create")}
+        onClose={close}
+        submitLabel={common("save")}
+      >
+        <form.AppField
+          name="name"
+          validators={{
+            onChange: z.string().trim().min(1, validationMessage("validation.nameRequired")),
+          }}
+        >
+          {(f) => <f.Text label={t("name")} required maxLength={128} />}
+        </form.AppField>
+        <form.AppField name="description">
+          {(f) => <f.Textarea label={labels("description")} rows={2} maxLength={1024} />}
+        </form.AppField>
+        <form.AppField
+          name="deptId"
+          validators={{
+            onChange: z.int().positive(validationMessage("validation.departmentRequired")),
+          }}
+        >
+          {(f) => (
+            <f.Select
+              label={t("dept")}
+              required
+              value={f.state.value ? String(f.state.value) : null}
+              items={options.departments.map((d) => ({ value: String(d.id), label: d.name }))}
+              onValueChange={(v) => f.handleChange(Number(v))}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="allowedRoleIds">
+          {(f) => (
+            <f.CheckboxGroup
+              label={labels("roles")}
+              description={t("roleHint")}
+              items={options.roles.map((r) => ({ value: r.id, label: r.name }))}
+            />
+          )}
+        </form.AppField>
+        <form.AppField
+          name="embeddingModelId"
+          validators={{
+            onChange: z
+              .string()
+              .min(1, validationMessage("validation.agentModelSelectionRequired")),
+          }}
+        >
+          {(f) => (
+            <f.Select
+              label={t("embedding")}
+              required
+              items={models("embedding")}
+              description={editing ? t("switchHint") : undefined}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="rerankModelId">
+          {(f) => (
+            <f.Select
+              label={t("rerank")}
+              items={[{ value: "none", label: t("none") }, ...models("rerank")]}
+              value={f.state.value ?? "none"}
+              onValueChange={(v) => f.handleChange(v === "none" ? null : v)}
+            />
+          )}
+        </form.AppField>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <form.AppField
+            name="chunkSize"
+            validators={{
+              onChange: z
+                .int()
+                .min(32, validationMessage("validation.knowledgeWindow"))
+                .max(4096, validationMessage("validation.knowledgeWindow")),
+            }}
+          >
+            {(f) => <f.Number label={t("size")} required min={32} max={4096} />}
+          </form.AppField>
+          <form.AppField
+            name="chunkOverlap"
+            validators={{
+              onChangeListenTo: ["chunkSize"],
+              onChange: ({ value, fieldApi }) =>
+                Number.isInteger(value) &&
+                value >= 0 &&
+                value < fieldApi.form.getFieldValue("chunkSize")
+                  ? undefined
+                  : validationMessage("validation.knowledgeWindow"),
+            }}
+          >
+            {(f) => <f.Number label={t("overlap")} required min={0} />}
+          </form.AppField>
+        </div>
+      </form.Sheet>
+    </form.AppForm>
+  );
+}

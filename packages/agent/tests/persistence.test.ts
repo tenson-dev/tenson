@@ -49,7 +49,7 @@ function makeStore(onError?: StoreOptions["onError"], storage?: Partial<StoreOpt
 let store: ReturnType<typeof createChatPersistence>;
 beforeAll(async () => {
   [postgres, cache] = await Promise.all([
-    new PostgreSqlContainer("postgres:17-alpine").start(),
+    new PostgreSqlContainer("pgvector/pgvector:pg17").start(),
     new RedisContainer("redis:7-alpine").start(),
   ]);
   redis = new Redis(cache.getConnectionUrl());

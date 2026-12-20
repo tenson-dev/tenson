@@ -17,6 +17,7 @@ export default {
     UNSUPPORTED_FORMAT: "当前对话不支持此文件格式",
     SIZE_LIMIT: "文件超过当前对话的大小限制",
   },
+  knowledge: { name: "知识库", document: "文档" },
   attachmentExample: { name: "附件示例", body: "正文", supplements: "补充材料" },
   agentThreadExport: {
     untitled: "未命名对话",

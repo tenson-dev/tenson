@@ -10,7 +10,7 @@ describe("@tenson/db seed idempotency and Permission sync", () => {
   let db: ReturnType<typeof createDb>;
 
   beforeAll(async () => {
-    pgContainer = await new PostgreSqlContainer("postgres:17-alpine").start();
+    pgContainer = await new PostgreSqlContainer("pgvector/pgvector:pg17").start();
     pool = createDbPool(pgContainer.getConnectionUri(), { max: 4 });
     db = createDb(pool);
     await migrateDatabase(db);

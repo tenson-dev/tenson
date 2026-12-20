@@ -97,7 +97,7 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
 
   beforeAll(async () => {
     [pgContainer, redisContainer] = await Promise.all([
-      new PostgreSqlContainer("postgres:17-alpine").start(),
+      new PostgreSqlContainer("pgvector/pgvector:pg17").start(),
       new RedisContainer("redis:7-alpine").start(),
     ]);
 

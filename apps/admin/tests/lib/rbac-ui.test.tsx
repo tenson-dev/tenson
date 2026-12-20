@@ -226,6 +226,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     expect(withAi.find((item) => item.id === "agent")?.children?.map((child) => child.to)).toEqual([
       "/agent/chat",
       "/agent/definitions",
+      "/agent/knowledge",
       "/agent/models",
       "/agent/skills",
       "/agent/mcp",
@@ -256,6 +257,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       ),
     );
     expect(collectMenuSearchTerms(disabledCommands).has("agent-chat")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-knowledge")).toBe(false);
     expect(collectMenuSearchTerms(disabledCommands).has("agent-models")).toBe(false);
     expect(collectMenuSearchTerms(disabledCommands).has("agent-runs")).toBe(false);
     expect(collectMenuSearchTerms(disabledCommands).has("agent-metering")).toBe(false);
@@ -352,11 +354,13 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       guard({ context: { authz: makeAuthz({ permissions: [PERMISSIONS.SYSTEM_ROLE_LIST] }) } }),
     ).not.toThrow();
   });
-  it("shows Agent Settings only with its own menu Permission", () => {
+  it("shows Knowledge Bases and Agent Settings only with their own menu Permissions", () => {
     const menus = (permissions: AuthzMe["permissions"]) =>
       flattenAuthorizedMenus(adminMenu, makeAuthz({ permissions }), zh.shell.quickNavigation).map(
         ({ to }) => to,
       );
+    expect(menus([PERMISSIONS.AGENT_KNOWLEDGE_LIST])).toContain("/agent/knowledge");
+    expect(menus([PERMISSIONS.AGENT_KNOWLEDGE_UPDATE])).not.toContain("/agent/knowledge");
     expect(menus([PERMISSIONS.AGENT_SETTING_READ])).toContain("/agent/settings");
     expect(menus([PERMISSIONS.AGENT_SETTING_READ])).not.toContain("/system/settings");
     expect(

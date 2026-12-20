@@ -1,4 +1,5 @@
 export default {
+  knowledgeWindow: "32～4,096 文字の範囲で、重複文字数はチャンクの文字数未満にしてください。",
   agentModelConnectionRequired: "サービス設定名を入力してください。",
   agentModelApiKeyRequired: "API キーを入力してください。",
   agentModelUrlInvalid:

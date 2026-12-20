@@ -205,6 +205,10 @@ export default {
     "The selected reasoning effort is unavailable for this provider, model and API.",
   agentModelEffortInUse:
     "This model does not support the saved reasoning effort. Update the assignment in Agent Settings first.",
+  knowledgeModelInUse: "Reassign this model in Knowledge Bases first.",
+  knowledgeInvalid: "Check the department, roles and model selections.",
+  knowledgeState: "This action is unavailable in the current indexing state.",
+  knowledgeFile: "Check file formats, availability and duplicates before importing.",
   agentModelInUse:
     "This model is in use. Reassign it, remove it from the fallback list or turn off the relevant assignment in Agent Settings first.",
   agentModelTypeUnsupported: "This provider does not support the selected model type.",

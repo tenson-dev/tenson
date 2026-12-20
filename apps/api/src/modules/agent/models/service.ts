@@ -155,10 +155,19 @@ export function createAgentModelService({
             ? body.connection.provider
             : locked.find((row) => row.id === connectionId)!.provider;
         const { name } = items[0]!;
-        if (!enabled || before.type !== type || !supportsScene(provider, type, name)) {
+        if (
+          !enabled ||
+          before.type !== type ||
+          (type !== "rerank" && !supportsScene(provider, type, name))
+        ) {
           await assertModelChangeAllowed(tx, before.id);
         } else if (name !== before.name || connectionId !== before.connectionId) {
           await assertModelChangeAllowed(tx, before.id, { provider, name });
+          if (type === "embedding")
+            await tx
+              .update(schema.agentKnowledgeBases)
+              .set({ status: "needs_reindex", updatedAt: new Date() })
+              .where(eq(schema.agentKnowledgeBases.embeddingModelId, before.id));
         }
       }
       const values = items.map((item) => ({ ...item, enabled, type, connectionId }));
@@ -311,6 +320,16 @@ export function createAgentModelService({
           .where(eq(connections.id, id))
           .returning(publicConnection)
           .catch(connectionWriteError);
+        if (targetChanged)
+          await tx
+            .update(schema.agentKnowledgeBases)
+            .set({ status: "needs_reindex", updatedAt: new Date() })
+            .where(
+              inArray(
+                schema.agentKnowledgeBases.embeddingModelId,
+                tx.select({ id: models.id }).from(models).where(eq(models.connectionId, id)),
+              ),
+            );
         if (targetChanged || apiKey) await retireConnectionHandles(tx, id);
         return { before, after };
       });

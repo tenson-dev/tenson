@@ -84,6 +84,7 @@ Administrators with `agent:setting:update` can change `agent.allowSessionModelOv
 | ---------------------------------------------------- | -------------------- | ----------------------- |
 | [Agent Workspace and memory](/en-US/docs/agent-chat) | `/agent/chat`        | `agent:chat`            |
 | Agent Definitions                                    | `/agent/definitions` | `agent:definition:list` |
+| Knowledge Bases                                      | `/agent/knowledge`   | `agent:knowledge:list`  |
 | Model Management                                     | `/agent/models`      | `agent:model:list`      |
 | [Agent Skills](/en-US/docs/agent-skills)             | `/agent/skills`      | `agent:skill:list`      |
 | [MCP Tool Sources](/en-US/docs/agent-mcp)            | `/agent/mcp`         | `agent:mcp:list`        |
@@ -94,6 +95,10 @@ Administrators with `agent:setting:update` can change `agent.allowSessionModelOv
 Use `/agent/definitions` to configure instructions, a default chat model, tools, skills, MCP sources and visible roles. Creating, editing and deleting require `agent:definition:create`, `agent:definition:update` and `agent:definition:delete`, respectively. With no roles selected, everyone with chat permission can access the enabled agent. Each run filters its resources by the caller’s permissions. An agent without a model uses the chat assignment. Agent Settings still controls session overrides. Deleting an agent reserves its slug and makes its history inaccessible.
 
 These Permissions open the pages. Creating, changing, deleting and testing resources have separate Permissions. Tool execution still respects the current User's [Permissions and Data Scope](/en-US/docs/org-rbac-datascope). Chat users do not need administrative access.
+
+### Knowledge Bases
+
+Choose an owning department and restrict roles within data scope. Creation, maintenance and deletion require `agent:knowledge:create`, `agent:knowledge:update` and `agent:knowledge:delete` respectively. Import checked PDF, DOCX, XLSX, PPTX, Markdown or plain text files with file list and download permissions. Uploading also requires upload permission. Linked originals cannot be deleted and remain in Files after removal from a base. Changing the embedding model blocks old previews. Rebuild the index from Documents.
 
 ## Verify the first conversation
 
