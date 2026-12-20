@@ -2,6 +2,7 @@ import {
   Add01Icon,
   Cancel01Icon,
   ComponentIcon,
+  Download04Icon,
   GridViewIcon,
   Search01Icon,
 } from "@hugeicons/core-free-icons";
@@ -33,6 +34,7 @@ import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { useHasPermission } from "../../lib/authz";
 import { useConfirmAction } from "../../lib/confirm-action";
+import { triggerBrowserBlobDownload } from "../../lib/file-transfer";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { Can } from "../can";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
@@ -60,6 +62,16 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
     { enabled: !impersonated && (canCreate || canUpdate) },
   );
   const toggle = useApiAction();
+  const download = useApiAction();
+
+  function exportManifest() {
+    void download.run((api) => api.GET("/api/agents/mcp-servers/export", { parseAs: "blob" }), {
+      fallbackError: t("json.exportFailed"),
+      onSuccess: (blob) => {
+        if (blob) triggerBrowserBlobDownload(blob, "mcp-servers.json");
+      },
+    });
+  }
   const [transport, setTransport] = useState<"all" | AgentMcpServerItem["transport"]>("all");
   const [statusFilter, setStatusFilter] = useState<(typeof statuses)[number]>("all");
   const [search, setSearch] = useState("");
@@ -223,12 +235,28 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
       title={t("title")}
       description={t("description")}
       actions={
-        <Can permission={PERMISSIONS.AGENT_MCP_CREATE}>
-          <Button disabled={!options.data} size="sm" onClick={() => setSheet({ step: 1 })}>
-            <HugeiconsIcon aria-hidden icon={Add01Icon} />
-            {t("create")}
-          </Button>
-        </Can>
+        <>
+          {items.length > 0 && (
+            <Can permission={PERMISSIONS.AGENT_MCP_LIST}>
+              <Button
+                type="button"
+                disabled={download.pending}
+                variant="outline"
+                size="sm"
+                onClick={exportManifest}
+              >
+                <HugeiconsIcon aria-hidden icon={Download04Icon} />
+                {t("json.export")}
+              </Button>
+            </Can>
+          )}
+          <Can permission={PERMISSIONS.AGENT_MCP_CREATE}>
+            <Button disabled={!options.data} size="sm" onClick={() => setSheet({ step: 1 })}>
+              <HugeiconsIcon aria-hidden icon={Add01Icon} />
+              {t("create")}
+            </Button>
+          </Can>
+        </>
       }
     >
       {(list.isError || options.isError) && (
