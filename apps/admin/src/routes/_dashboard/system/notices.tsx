@@ -17,6 +17,7 @@ import { Button } from "@tenson/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
@@ -75,6 +76,15 @@ function NoticesPage() {
   const canDeleteNotice = useHasPermission(PERMISSIONS.SYSTEM_NOTICE_DELETE);
   const { query, tableState } = noticesTableSearch.createControls(rawSearch, (update, replace) => {
     void navigate({ search: update, replace });
+  });
+  useRegisterAgentPageContext({
+    pageKey: "system.notices",
+    title: tSystem("notices.title"),
+    filters: {
+      keyword: rawSearch.keyword,
+      noticeType: rawSearch.noticeType,
+      status: rawSearch.status,
+    },
   });
 
   const noticesQuery = $api.useQuery("get", "/api/notices", {

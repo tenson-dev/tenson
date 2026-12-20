@@ -16,6 +16,7 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { AdminDataTable } from "../../../components/admin-data-table";
+import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { useDepartmentTree } from "../../../components/department-filter-sidebar";
@@ -54,6 +55,11 @@ function DepartmentsPage() {
   const formatDateTime = useAdminDateTime();
   const search = Route.useSearch();
   const keyword = search.keyword ?? "";
+  useRegisterAgentPageContext({
+    pageKey: "system.departments",
+    title: tSystem("departments.title"),
+    filters: { keyword },
+  });
   const navigate = useNavigate({ from: Route.fullPath });
   const canCreateDept = useHasPermission(PERMISSIONS.SYSTEM_DEPT_CREATE);
   const canUpdateDept = useHasPermission(PERMISSIONS.SYSTEM_DEPT_UPDATE);

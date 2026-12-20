@@ -13,6 +13,7 @@ import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
 import { Can } from "../../../components/can";
 import {
   AuditDiffSheet,
@@ -83,6 +84,21 @@ function AuditLogsPage() {
       void navigate({ search: update, replace });
     },
   );
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  useRegisterAgentPageContext({
+    pageKey: "logs.audit",
+    title: t("auditLogs"),
+    filters: {
+      keyword: search.keyword,
+      actorType: search.actorType,
+      action: search.action,
+      statusCode: search.statusCode,
+      impersonatedOnly: search.impersonatedOnly,
+      startAt: search.startAt,
+      endAt: search.endAt,
+    },
+    selectedIds,
+  });
 
   const auditQuery = $api.useQuery("get", "/api/logs/audit", {
     params: { query },
@@ -325,6 +341,7 @@ function AuditLogsPage() {
         selection={
           canExport
             ? {
+                onSelectedRowIdsChange: setSelectedIds,
                 selectRowLabel: (item) => t("auditSelectRow", { id: item.id }),
                 actions: (selection) => (
                   <TableExportButton

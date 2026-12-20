@@ -11,6 +11,7 @@ import { Button } from "@tenson/ui/components/button";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import {
@@ -71,6 +72,16 @@ function ScheduledJobsPage() {
 
   const { query, tableState } = jobsTableSearch.createControls(rawSearch, (update, replace) => {
     void navigate({ search: update, replace });
+  });
+  useRegisterAgentPageContext({
+    pageKey: "monitor.jobs",
+    title: t("scheduledJobs"),
+    filters: {
+      keyword: rawSearch.keyword,
+      jobGroup: rawSearch.jobGroup,
+      status: rawSearch.status,
+      handlerKey: rawSearch.handlerKey,
+    },
   });
 
   const optionsQuery = $api.useQuery("get", "/api/monitor/jobs/options");
