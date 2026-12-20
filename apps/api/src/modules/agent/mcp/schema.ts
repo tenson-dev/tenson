@@ -1,6 +1,7 @@
 import { ALL_PERMISSION_CODES, type PermissionCode, validationMessage } from "@tenson/shared";
 import { z } from "zod";
 
+import { agentIds } from "../definitions/access";
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const HEADER_NAME_REGEX = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const permissionCodeSchema = z.enum(ALL_PERMISSION_CODES as [PermissionCode, ...PermissionCode[]]);
@@ -80,7 +81,7 @@ export const mcpServerItemSchema = z
     url: z.string(),
     authHeaderNames: z.array(z.string()),
     requiredPermissions: z.array(permissionCodeSchema),
-    agentIds: z.array(z.enum(["copilot"])),
+    agentIds,
     toolPolicy: z.array(mcpToolPolicyEntrySchema),
     timeoutMs: z.number().int(),
     status: mcpStatusSchema,
@@ -100,11 +101,7 @@ export const createMcpServerBodySchema = z
     url: mcpUrlSchema,
     authHeaders: mcpAuthHeadersInputSchema.optional(),
     requiredPermissions: z.array(permissionCodeSchema).max(64).default([]),
-    agentIds: z
-      .array(z.enum(["copilot"]))
-      .min(1)
-      .max(1)
-      .default(["copilot"]),
+    agentIds: agentIds.default(["copilot"]),
     timeoutMs: mcpTimeoutMsSchema.default(10_000),
   })
   .openapi("CreateAgentMcpServerBody");
@@ -118,11 +115,7 @@ export const updateMcpServerBodySchema = z
     authHeaders: mcpAuthHeadersInputSchema.optional(),
     clearAuthHeaders: z.boolean().optional(),
     requiredPermissions: z.array(permissionCodeSchema).max(64),
-    agentIds: z
-      .array(z.enum(["copilot"]))
-      .min(1)
-      .max(1)
-      .default(["copilot"]),
+    agentIds: agentIds.default(["copilot"]),
     toolPolicy: z.array(mcpToolPolicyEntrySchema).max(200),
     timeoutMs: mcpTimeoutMsSchema,
     status: mcpStatusSchema,

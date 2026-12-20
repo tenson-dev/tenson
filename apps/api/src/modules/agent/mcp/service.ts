@@ -31,13 +31,13 @@ import { logger } from "../../../lib/observability";
 import { createSafeNetworkFetch, resolveSafeNetworkTarget } from "../../../lib/ssrf";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
+import { assertRegisteredAgents } from "../definitions/access";
 import type {
   CreateMcpServerBody,
   McpServerItemDto,
   TestMcpServerResponseDto,
   UpdateMcpServerBody,
 } from "./schema";
-
 const table = schema.agentMcpServers;
 
 function mcpHeadersAad(recordId: number) {
@@ -99,7 +99,7 @@ function toDto(row: AgentMcpServerRow): McpServerItemDto {
     url: row.url,
     authHeaderNames: [...row.authHeaderNames],
     requiredPermissions: [...row.requiredPermissions],
-    agentIds: row.agentIds.filter((id): id is "copilot" => id === "copilot"),
+    agentIds: row.agentIds,
     toolPolicy: row.toolPolicy.map((item) => ({
       name: item.name,
       enabled: item.enabled,
@@ -238,6 +238,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
 
       try {
         const created = await db.transaction(async (tx) => {
+          await assertRegisteredAgents(tx, body.agentIds);
           const [inserted] = await tx
             .insert(table)
             .values({
@@ -310,24 +311,27 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         nextHeaderNames = names;
       }
 
-      const [updated] = await db
-        .update(table)
-        .set({
-          name: body.name,
-          description: body.description ?? null,
-          transport: body.transport,
-          url: body.url,
-          authHeadersEncrypted: nextEncrypted,
-          authHeaderNames: nextHeaderNames,
-          requiredPermissions,
-          agentIds: body.agentIds,
-          toolPolicy: dedupeToolPolicy(body.toolPolicy),
-          timeoutMs: body.timeoutMs,
-          status: body.status,
-          updatedAt: new Date(),
-        })
-        .where(eq(table.id, existing.id))
-        .returning();
+      const [updated] = await db.transaction(async (tx) => {
+        await assertRegisteredAgents(tx, body.agentIds);
+        return tx
+          .update(table)
+          .set({
+            name: body.name,
+            description: body.description ?? null,
+            transport: body.transport,
+            url: body.url,
+            authHeadersEncrypted: nextEncrypted,
+            authHeaderNames: nextHeaderNames,
+            requiredPermissions,
+            agentIds: body.agentIds,
+            toolPolicy: dedupeToolPolicy(body.toolPolicy),
+            timeoutMs: body.timeoutMs,
+            status: body.status,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(table.id, existing.id), scopeWhere(actor)))
+          .returning();
+      });
 
       if (!updated) throw DomainError.notFound("errors.mcpServerNotFound");
       recordAuditDiff({ before: toAuditSnapshot(existing), after: toAuditSnapshot(updated) });

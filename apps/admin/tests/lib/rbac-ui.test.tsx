@@ -225,6 +225,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     ]);
     expect(withAi.find((item) => item.id === "agent")?.children?.map((child) => child.to)).toEqual([
       "/agent/chat",
+      "/agent/definitions",
       "/agent/models",
       "/agent/skills",
       "/agent/mcp",

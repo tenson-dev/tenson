@@ -19,7 +19,8 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
-import { agentId, chatPolicy } from "../route";
+import { resolveAgent, agentSlug, agentIds, assertRegisteredAgents } from "../definitions/access";
+import { chatPolicy } from "../route";
 
 const tags = ["Agents"];
 const errors = errorResponses(400, 401, 403, 404, 409, 429);
@@ -50,7 +51,7 @@ const definition = z.strictObject({
     .min(1, validationMessage("validation.skillContentRequired"))
     .max(32_768, validationMessage("validation.skillContentMax")),
   requiredPermissions: z.array(z.enum(ALL_PERMISSION_CODES)).max(ALL_PERMISSION_CODES.length),
-  agentIds: z.array(z.literal(agentId)).length(1),
+  agentIds,
   status: z.enum(["active", "disabled"]),
 });
 const document = definition.extend({ slug });
@@ -62,7 +63,7 @@ const catalog = createRoute({
   path: "/api/agents/{agentId}/skills",
   tags,
   summary: "List procedures available to this User and assistant",
-  request: { params: z.object({ agentId: z.literal(agentId) }) },
+  request: { params: z.object({ agentId: agentSlug }) },
   responses: {
     200: jsonResponse(
       "Available procedures",
@@ -143,7 +144,9 @@ export function createSkillRoute(runtime: ApiRuntime) {
     audit: { action: PERMISSIONS.AGENT_SKILL_DELETE, omitRequestBody: true },
   });
   router.openapi({ ...catalog, middleware: runtime.protect(chatPolicy) }, async (c) => {
-    const source = createSkillSource(db, agentId, requireAuthzContext(c).permissions);
+    const actor = requireAuthzContext(c);
+    const agent = await resolveAgent(db, actor, c.req.valid("param").agentId);
+    const source = createSkillSource(db, agent.slug, actor.permissions, agent.departmentAuditSkill);
     return c.json(await source.list(), 200);
   });
   router.openapi({ ...list, middleware: listPolicy }, async (c) => {
@@ -158,11 +161,14 @@ export function createSkillRoute(runtime: ApiRuntime) {
     const body = c.req.valid("json");
     const requiredPermissions = [...new Set(body.requiredPermissions)];
     assertPermissionsWithinActorScope(requireAuthzContext(c), requiredPermissions);
-    const [row] = await db
-      .insert(table)
-      .values({ ...body, requiredPermissions })
-      .onConflictDoNothing()
-      .returning();
+    const [row] = await db.transaction(async (tx) => {
+      await assertRegisteredAgents(tx, body.agentIds);
+      return tx
+        .insert(table)
+        .values({ ...body, requiredPermissions })
+        .onConflictDoNothing()
+        .returning();
+    });
     if (!row) throw DomainError.conflict("errors.conflict");
     recordAuditDiff({ before: null, after: toSkillAuditSnapshot(row) });
     return c.json(dto(row), 201);
@@ -173,18 +179,23 @@ export function createSkillRoute(runtime: ApiRuntime) {
     const targetSlug = c.req.valid("param").slug;
     const requiredPermissions = [...new Set(body.requiredPermissions)];
     assertPermissionsWithinActorScope(actor, requiredPermissions);
-    const [existing] = await db
-      .select()
-      .from(table)
-      .where(and(eq(table.slug, targetSlug), skillPermissionFilter(actor.permissions)))
-      .limit(1);
-    if (!existing) throw DomainError.notFound("errors.notFound");
-    const [row] = await db
-      .update(table)
-      .set({ ...body, requiredPermissions, updatedAt: new Date() })
-      .where(and(eq(table.id, existing.id), skillPermissionFilter(actor.permissions)))
-      .returning();
-    if (!row) throw DomainError.notFound("errors.notFound");
+    const { existing, row } = await db.transaction(async (tx) => {
+      await assertRegisteredAgents(tx, body.agentIds);
+      const [existing] = await tx
+        .select()
+        .from(table)
+        .where(and(eq(table.slug, targetSlug), skillPermissionFilter(actor.permissions)))
+        .limit(1)
+        .for("update");
+      if (!existing) throw DomainError.notFound("errors.notFound");
+      const [row] = await tx
+        .update(table)
+        .set({ ...body, requiredPermissions, updatedAt: new Date() })
+        .where(and(eq(table.id, existing.id), skillPermissionFilter(actor.permissions)))
+        .returning();
+      if (!row) throw DomainError.notFound("errors.notFound");
+      return { existing, row };
+    });
     recordAuditDiff({
       before: toSkillAuditSnapshot(existing),
       after: toSkillAuditSnapshot(row),

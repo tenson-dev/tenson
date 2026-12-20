@@ -86,7 +86,7 @@ function SkillFormDialogBody({
         description: value.description.trim(),
         contentMd: value.contentMd.trim(),
         requiredPermissions: normalizedPermissions,
-        agentIds: ["copilot"] as ["copilot"],
+        agentIds: editingSkill?.agentIds ?? ["copilot"],
         status: value.status,
       };
 

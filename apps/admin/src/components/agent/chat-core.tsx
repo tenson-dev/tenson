@@ -50,6 +50,7 @@ import { copilotClient } from "../../lib/agent-client";
 import { $api } from "../../lib/api";
 import { useAuthz, useHasPermission } from "../../lib/authz";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
+import { useAgentId } from "./agent-context";
 import { AgentAttachmentComposer } from "./attachment-composer";
 import { selectAgentSuggestionKeys } from "./chat-suggestions";
 import { DocumentLocation, DocumentSources, resolveDocumentLocation } from "./document-location";
@@ -73,8 +74,6 @@ import { isSystemReadonlyToolName, SystemToolTrace } from "./system-tool-cards";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
 export type AgentThread = ApiComponents["schemas"]["AgentThread"];
-
-export const COPILOT_AGENT_ID = "copilot" as const;
 
 const ConversationThreadContext = createContext<{ threadId: string; pendingId?: string }>({
   threadId: "",
@@ -257,8 +256,8 @@ function ReasoningPart({ text }: { text: string }) {
   );
 }
 
-function bindChat(router: RegisteredRouter) {
-  const options = copilotClient(router);
+function bindChat(router: RegisteredRouter, agentId: string) {
+  const options = copilotClient(router, agentId);
   const staticToolComponents = {
     listAttachments: DocumentLocation,
     readAttachment: DocumentLocation,
@@ -449,6 +448,7 @@ export function useAgentThreadsQuery(options?: {
   keyword?: string;
   archived?: "active" | "archived" | "all";
 }) {
+  const agentId = useAgentId();
   const trimmedKeyword = options?.keyword?.trim();
   const archived = options?.archived ?? "active";
   return $api.useQuery(
@@ -456,7 +456,7 @@ export function useAgentThreadsQuery(options?: {
     "/api/agents/{agentId}/threads",
     {
       params: {
-        path: { agentId: COPILOT_AGENT_ID },
+        path: { agentId },
         query: {
           archived,
           ...(trimmedKeyword ? { keyword: trimmedKeyword } : {}),
@@ -472,9 +472,10 @@ export function useAgentThreadsQuery(options?: {
 
 function useAgentConversation({ threadId }: { threadId: string }) {
   const router = useRouter();
+  const agentId = useAgentId();
   const queryClient = useQueryClient();
   const [{ useAppChat, submitAttachments, submitMessage, submitRetry }] = useState(() =>
-    bindChat(router),
+    bindChat(router, agentId),
   );
   const chat = useAppChat({ threadId });
   const streaming = chat.isLoading || chat.sessionGenerating;
@@ -527,7 +528,8 @@ function AgentConversationSession({
     useAgentConversation({
       threadId,
     });
-  const capabilities = useAgentCapabilitiesQuery();
+  const agentId = useAgentId();
+  const capabilities = useAgentCapabilitiesQuery({ agentId });
   const [modelOverride, setModelOverride] = useState(DEFAULT_MODEL_OVERRIDE);
   const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -540,7 +542,10 @@ function AgentConversationSession({
   const isWorkspace = layout === "workspace";
   const authz = useAuthz();
   const userId = authz?.userId;
-  const suggestionKeys = selectAgentSuggestionKeys(authz, pageContext?.pageKey);
+  const suggestionKeys = selectAgentSuggestionKeys(
+    agentId === "copilot" ? authz : null,
+    pageContext?.pageKey,
+  );
   const suggestions = suggestionKeys.map((key) => t(`suggestions.${key}`));
   const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
   const overrideProps = buildModelOverrideProps(modelOverride, capabilities.data);
@@ -733,7 +738,7 @@ function AgentConversationSession({
       {composerHeader}
       <AgentAttachmentComposer
         key={JSON.stringify([userId, threadId])}
-        agentId={COPILOT_AGENT_ID}
+        agentId={agentId}
         modelOverride={overrideProps}
         threadId={threadId}
         contentClassName={isWorkspace ? "mx-auto w-full max-w-3xl" : undefined}

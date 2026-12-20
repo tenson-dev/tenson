@@ -150,7 +150,7 @@ function McpDiscoverySheetBody({
             transport: server.transport,
             url: server.url,
             requiredPermissions: server.requiredPermissions,
-            agentIds: server.agentIds.length > 0 ? server.agentIds : ["copilot"],
+            agentIds: server.agentIds,
             timeoutMs: server.timeoutMs,
             status: server.status,
             toolPolicy: drafts.map((item) => ({

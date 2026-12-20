@@ -144,7 +144,7 @@ function McpServerFormDialogBody({
                 ...(headerMode === "clear" ? { clearAuthHeaders: true } : {}),
                 ...(headerMode === "replace" && authHeaders ? { authHeaders } : {}),
                 requiredPermissions: normalizedPermissions,
-                agentIds: ["copilot"],
+                agentIds: editingServer.agentIds,
                 toolPolicy: editingServer.toolPolicy,
                 timeoutMs,
                 status: value.status,

@@ -20,7 +20,7 @@ import {
 
 import { usersTableSearch } from "./users-table-search";
 
-export function copilotClient(router: RegisteredRouter) {
+export function copilotClient(router: RegisteredRouter, agentId: string) {
   const openUsers = toolDefinition(userListNavigation).client(async (input) => {
     const filters = userListNavigation.inputSchema.parse(input);
     await router.navigate({ to: "/system/users", search: usersTableSearch.serialize(filters) });
@@ -66,7 +66,7 @@ export function copilotClient(router: RegisteredRouter) {
     resultMetadataSchema: attachmentLocationSchema,
   });
   return {
-    ...createAgentClient({ agentId: "copilot" }),
+    ...createAgentClient({ agentId }),
     tools: [
       openUsers,
       updateUserStatus,

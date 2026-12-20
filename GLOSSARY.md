@@ -203,8 +203,11 @@ _Avoid_: I18n field, localized column, message catalog
 A durable fact or preference extracted from a **User**'s own messages and retained across threads, updated when the **User** corrects it and removed on explicit request in chat or Account Center. It is strictly isolated per owning **User**, **Session**, and **API Key** boundary. Deleting an **Agent Memory** leaves original conversation threads intact, and **Impersonation** **Sessions** cannot view or delete the target **User**'s **Agent Memories**.
 _Avoid_: Chat history, prompt cache, user profile notes
 
+**Agent Definition**:
+The managed identity of an agent, addressed by an immutable slug. It sets the instructions, optional chat **Model Assignment**, enabled status, visible **Roles**, built-in tools, **Agent Skills** and **MCP Tool Sources**. A definition cannot grant **Permissions** to its caller.
+
 **Agent Workspace**:
-The dedicated full-page multi-thread conversation view (`/agent/chat`) under the **AI Agent** module that shares threads and runtime state with the global right-hand Copilot drawer.
+The dedicated full-page multi-thread conversation view (`/agent/chat`) under the **AI Agent** module that switches between visible agents. Only the `copilot` threads and runtime state are shared with the global right-hand Copilot drawer.
 _Avoid_: Chatbot tab, AI page
 
 **Model Connection**:

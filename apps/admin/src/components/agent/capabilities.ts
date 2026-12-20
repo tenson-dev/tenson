@@ -5,7 +5,7 @@ import { $api } from "../../lib/api";
 export type AgentCapabilities = ApiComponents["schemas"]["AgentCapabilities"];
 
 export function useAgentCapabilitiesQuery(options?: {
-  agentId?: "copilot";
+  agentId?: string;
   enabled?: boolean;
   staleTime?: number;
   gcTime?: number;

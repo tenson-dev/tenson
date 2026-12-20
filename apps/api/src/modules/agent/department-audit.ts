@@ -34,7 +34,7 @@ function auditRequest({ deptId }: z.output<typeof inputSchema>, context: AgentAu
   });
 }
 
-export function departmentAudit(runtime: ApiRuntime, adapter: AnyTextAdapter) {
+export function departmentAudit(runtime: ApiRuntime) {
   const users = createUserQueryRepo(runtime.db, runtime.fieldCryptoKeyRing);
   const count = defineAgentTool({
     name: "countBannedUsers",
@@ -89,8 +89,12 @@ export function departmentAudit(runtime: ApiRuntime, adapter: AnyTextAdapter) {
     }
   });
 
+  return [count, workbook];
+}
+export const reviewPolicy = { name: "reviewDepartmentAudit", permission };
+export function departmentReview(adapter: AnyTextAdapter) {
   const review = defineAgent({
-    name: "reviewDepartmentAudit",
+    name: reviewPolicy.name,
     description:
       "Explain a seven-day Department ban count when an independent review is requested. Pass only the aggregate.",
     inputSchema: z.strictObject({ count: z.int().nonnegative() }),
@@ -105,5 +109,5 @@ export function departmentAudit(runtime: ApiRuntime, adapter: AnyTextAdapter) {
         ],
       }),
   });
-  return { tools: [count, workbook], subagents: [{ permission, agent: review }] };
+  return [{ permission, agent: review }];
 }

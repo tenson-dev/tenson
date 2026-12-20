@@ -1,4 +1,5 @@
 export {
+  agentDefinitions,
   agentInterrupts,
   agentMcpServers,
   agentMessages,

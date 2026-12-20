@@ -393,6 +393,13 @@
       "when": 1797782395880,
       "tag": "0055_agent-model-fallback",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797784622235,
+      "tag": "0056_agent-definitions",
+      "breakpoints": true
     }
   ]
 }

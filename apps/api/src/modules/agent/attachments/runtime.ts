@@ -77,6 +77,7 @@ export function createAttachmentOperations(
   ) {
     const { userId, sessionId, apiKeyId, ip, agentRun } = input.auth;
     await runtime.agentAudit?.record({
+      agentId: input.agentId,
       userId,
       sessionId,
       apiKeyId,
