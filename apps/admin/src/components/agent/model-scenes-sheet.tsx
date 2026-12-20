@@ -10,7 +10,8 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
 import { validationMessage } from "@tenson/shared";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
-import { useId } from "react";
+import { Switch } from "@tenson/ui/components/switch";
+import { useId, useRef } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
@@ -19,6 +20,8 @@ import { useAdminForm, useDialogFormAction } from "../admin-form";
 import { type ModelCatalog, useEffortOptions } from "./model-catalog";
 
 type Scenes = NonNullable<ModelCatalog["scenes"]>;
+type MemoryScene = NonNullable<Scenes["memory"]>;
+type EvaluationScene = NonNullable<Scenes["evaluation"]>;
 
 const sections = [
   { key: "chat", icon: Message01Icon },
@@ -35,10 +38,12 @@ const selection = {
 };
 const sampleError = validationMessage("validation.agentEvaluationSamplePercent");
 const initialLanguage: Scenes["chat"] = { modelId: "", api: "responses", reasoningEffort: null };
+const initialMemory: MemoryScene = { ...initialLanguage, embeddingModelId: "" };
+const initialEvaluation: EvaluationScene = { ...initialLanguage, samplePercent: 10 };
 const initialScenes: Scenes = {
   chat: initialLanguage,
-  memory: { ...initialLanguage, embeddingModelId: "" },
-  evaluation: { ...initialLanguage, samplePercent: 10 },
+  memory: null,
+  evaluation: null,
   attachmentTranscriptionModelId: null,
 };
 
@@ -54,6 +59,8 @@ export function ModelScenesSheet({
   const common = useTranslations("system.common");
   const save = useDialogFormAction(onClose);
   const heading = useId();
+  const memoryDraft = useRef<MemoryScene>(catalog.scenes?.memory ?? initialMemory);
+  const evaluationDraft = useRef<EvaluationScene>(catalog.scenes?.evaluation ?? initialEvaluation);
   const eligible = new Set(catalog.sceneModelIds);
   const services = new Map(catalog.connections.map((c) => [c.id, c.name]));
   function choices(type: "llm" | "embedding" | "asr") {
@@ -67,9 +74,11 @@ export function ModelScenesSheet({
   const languages = choices("llm");
   const embeddings = choices("embedding");
   const transcribers = choices("asr");
-  const missing = !languages.length || !embeddings.length;
+  const missing = !languages.length;
   const effortOptions = useEffortOptions();
-  function effortSettings(key: LanguageScene, { modelId, api }: Scenes["chat"]) {
+  function effortSettings(key: LanguageScene, config: Scenes["chat"] | null) {
+    if (!config) return { levels: undefined, required: false };
+    const { modelId, api } = config;
     const supported = catalog.reasoningEfforts[modelId];
     const toolLevels =
       key === "chat" && api === "chat-completions"
@@ -90,8 +99,10 @@ export function ModelScenesSheet({
   const values = useSelector(form.store, (state) => state.values);
   const chat = effortSettings("chat", values.chat);
   const needsEffort = chat.required && !values.chat.reasoningEffort;
+  const missingEmbedding = values.memory !== null && !embeddings.length;
   function clearUnsupportedEffort(key: LanguageScene) {
     const current = form.state.values[key];
+    if (!current) return;
     const { levels } = effortSettings(key, current);
     if (current.reasoningEffort && !levels?.includes(current.reasoningEffort)) {
       form.setFieldValue(`${key}.reasoningEffort`, null);
@@ -110,6 +121,23 @@ export function ModelScenesSheet({
       </h3>
     );
   }
+  function toggleOptional(key: "memory" | "evaluation", enabled: boolean) {
+    if (key === "memory") {
+      if (!enabled) {
+        if (form.state.values.memory) memoryDraft.current = form.state.values.memory;
+        form.setFieldValue("memory", null);
+      } else {
+        form.setFieldValue("memory", memoryDraft.current);
+      }
+      return;
+    }
+    if (!enabled) {
+      if (form.state.values.evaluation) evaluationDraft.current = form.state.values.evaluation;
+      form.setFieldValue("evaluation", null);
+    } else {
+      form.setFieldValue("evaluation", evaluationDraft.current);
+    }
+  }
   return (
     <form.AppForm>
       <form.Sheet
@@ -123,7 +151,7 @@ export function ModelScenesSheet({
         }
         onClose={onClose}
         submitLabel={common("save")}
-        submitDisabled={missing || needsEffort}
+        submitDisabled={missing || missingEmbedding || needsEffort}
       >
         {missing ? (
           <Alert>
@@ -134,7 +162,10 @@ export function ModelScenesSheet({
           <p className="text-xs leading-relaxed text-muted-foreground">{t("description")}</p>
         )}
         {sections.map(({ key, icon }) => {
-          const { levels, required } = key === "chat" ? chat : effortSettings(key, values[key]);
+          const sectionValue = values[key];
+          const isOptional = key === "memory" || key === "evaluation";
+          const isEnabled = sectionValue !== null;
+          const { levels, required } = key === "chat" ? chat : effortSettings(key, sectionValue);
           const efforts = effortOptions(levels, required);
           const syncEffort = () => clearUnsupportedEffort(key);
           return (
@@ -143,95 +174,129 @@ export function ModelScenesSheet({
               aria-labelledby={heading + key}
               className="space-y-3 rounded-xl border bg-muted/20 p-4"
             >
-              {sectionHeading(key, icon)}
-              <form.AppField
-                name={`${key}.modelId`}
-                validators={selection}
-                listeners={{ onMount: syncEffort, onChange: syncEffort }}
-              >
-                {(field) => (
-                  <field.Select
-                    required
-                    label={t("language")}
-                    items={languages}
-                    disabled={!languages.length}
-                    placeholder={t("select")}
-                    value={field.state.value || null}
+              <div className="flex items-center justify-between gap-3">
+                {sectionHeading(key, icon)}
+                {isOptional ? (
+                  <Switch
+                    id={`${heading}-${key}-toggle`}
+                    checked={isEnabled}
+                    aria-label={key === "memory" ? t("enableMemory") : t("enableEvaluation")}
+                    onCheckedChange={(checked) => toggleOptional(key, checked)}
                   />
-                )}
-              </form.AppField>
-              <div className={efforts.length ? "grid items-start gap-3 sm:grid-cols-2" : undefined}>
-                <form.AppField name={`${key}.api`} listeners={{ onChange: syncEffort }}>
-                  {(field) => (
-                    <field.Select
-                      label={t("api")}
-                      items={protocols}
-                      description={
-                        required && !efforts.length ? t("toolsRequireResponses") : undefined
-                      }
-                    />
-                  )}
-                </form.AppField>
-                {efforts.length ? (
-                  <form.AppField name={`${key}.reasoningEffort`}>
-                    {(field) => (
-                      <field.Select
-                        label={debug("effort")}
-                        items={efforts}
-                        required={required}
-                        placeholder={required ? t("selectEffort") : undefined}
-                        description={required ? t("toolsEffort") : undefined}
-                        value={required ? field.state.value : (field.state.value ?? "default")}
-                        onValueChange={(value) =>
-                          field.handleChange(value === "default" ? null : value)
-                        }
-                      />
-                    )}
-                  </form.AppField>
                 ) : null}
               </div>
-              {key === "evaluation" ? (
-                <form.AppField
-                  name="evaluation.samplePercent"
-                  validators={{
-                    onChange: z.int(sampleError).min(0, sampleError).max(100, sampleError),
-                  }}
-                >
-                  {(field) => (
-                    <field.Number
-                      label={t("samplePercent")}
-                      description={t("sampleHint")}
-                      required
-                      min={0}
-                      max={100}
-                      step={1}
-                    />
-                  )}
-                </form.AppField>
-              ) : null}
-              {key === "memory" ? (
-                <div className="border-t border-border/60 pt-3">
-                  <form.AppField name="memory.embeddingModelId" validators={selection}>
+              {!isEnabled ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {key === "memory" ? t("memoryDisabledHint") : t("evaluationDisabledHint")}
+                </p>
+              ) : (
+                <>
+                  {key === "memory" && !embeddings.length ? (
+                    <Alert>
+                      <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
+                      <AlertDescription>{t("missingEmbedding")}</AlertDescription>
+                    </Alert>
+                  ) : null}
+                  <form.AppField
+                    name={`${key}.modelId`}
+                    validators={selection}
+                    listeners={{ onMount: syncEffort, onChange: syncEffort }}
+                  >
                     {(field) => (
                       <field.Select
                         required
-                        label={t("embedding")}
-                        items={embeddings}
-                        disabled={!embeddings.length}
-                        value={field.state.value || null}
+                        label={t("language")}
+                        items={languages}
+                        disabled={!languages.length}
                         placeholder={t("select")}
-                        descriptionClassName="text-xs"
-                        description={
-                          catalog.scenes &&
-                          field.state.value !== catalog.scenes.memory.embeddingModelId
-                            ? t("reembed")
-                            : undefined
-                        }
+                        value={(field.state.value as string | undefined) || null}
                       />
                     )}
                   </form.AppField>
-                </div>
-              ) : null}
+                  <div
+                    className={efforts.length ? "grid items-start gap-3 sm:grid-cols-2" : undefined}
+                  >
+                    <form.AppField name={`${key}.api`} listeners={{ onChange: syncEffort }}>
+                      {(field) => (
+                        <field.Select
+                          label={t("api")}
+                          items={protocols}
+                          description={
+                            required && !efforts.length ? t("toolsRequireResponses") : undefined
+                          }
+                        />
+                      )}
+                    </form.AppField>
+                    {efforts.length ? (
+                      <form.AppField name={`${key}.reasoningEffort`}>
+                        {(field) => (
+                          <field.Select
+                            label={debug("effort")}
+                            items={efforts}
+                            required={required}
+                            placeholder={required ? t("selectEffort") : undefined}
+                            description={required ? t("toolsEffort") : undefined}
+                            value={
+                              required
+                                ? (field.state.value as string | null)
+                                : ((field.state.value as string | null) ?? "default")
+                            }
+                            onValueChange={(value) => {
+                              const next =
+                                value === "default"
+                                  ? null
+                                  : (levels?.find((level) => level === value) ?? null);
+                              field.handleChange(next);
+                            }}
+                          />
+                        )}
+                      </form.AppField>
+                    ) : null}
+                  </div>
+                  {key === "evaluation" ? (
+                    <form.AppField
+                      name="evaluation.samplePercent"
+                      validators={{
+                        onChange: z.int(sampleError).min(0, sampleError).max(100, sampleError),
+                      }}
+                    >
+                      {(field) => (
+                        <field.Number
+                          label={t("samplePercent")}
+                          description={t("sampleHint")}
+                          required
+                          min={0}
+                          max={100}
+                          step={1}
+                        />
+                      )}
+                    </form.AppField>
+                  ) : null}
+                  {key === "memory" ? (
+                    <div className="border-t border-border/60 pt-3">
+                      <form.AppField name="memory.embeddingModelId" validators={selection}>
+                        {(field) => (
+                          <field.Select
+                            required
+                            label={t("embedding")}
+                            items={embeddings}
+                            disabled={!embeddings.length}
+                            value={(field.state.value as string | undefined) || null}
+                            placeholder={t("select")}
+                            descriptionClassName="text-xs"
+                            description={
+                              catalog.scenes?.memory &&
+                              field.state.value !== catalog.scenes.memory.embeddingModelId
+                                ? t("reembed")
+                                : undefined
+                            }
+                          />
+                        )}
+                      </form.AppField>
+                    </div>
+                  ) : null}
+                </>
+              )}
             </section>
           );
         })}

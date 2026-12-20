@@ -116,7 +116,15 @@ export default {
       toolsEffort: "このプロトコルでツールを呼び出すには「なし」を選択してください。",
       toolsRequireResponses:
         "このモデルでツールを呼び出すには、API プロトコルを Responses に変更してください。",
-      missing: "OpenAI 互換の言語モデルと埋め込みモデルを追加して有効にしてください。",
+      missing: "先に OpenAI 互換の言語モデルを追加して有効にしてください。",
+      enableMemory: "メモリを有効にする",
+      memoryDisabledHint:
+        "自動メモリはオフです。保存済みのメモリは個人設定で引き続き確認・削除できます。",
+      missingEmbedding:
+        "メモリを有効にするには、OpenAI 互換の埋め込みモデルを追加して有効にしてください。",
+      enableEvaluation: "品質評価を有効にする",
+      evaluationDisabledHint:
+        "モデルによる自動評価はオフです。ルール評価とユーザーフィードバックは引き続き動作します。",
       reembed:
         "次回のメモリ利用時に新しいモデルで原文からベクトルを再生成します。料金が発生する場合があります。",
       saved: "用途別設定を保存しました",

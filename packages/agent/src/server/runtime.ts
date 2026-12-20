@@ -87,7 +87,7 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
   attachments?: AttachmentOperations;
   loadRun(): Promise<{
     profile: Omit<AgentProfile, "id">;
-    memory: AgentMemory;
+    memory?: AgentMemory;
     adapter: AnyTextAdapter;
     attachmentInputs?: AttachmentInputs;
     evaluation?: EvaluationSink;

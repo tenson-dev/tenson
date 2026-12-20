@@ -139,14 +139,46 @@ const languageModel = z.strictObject({
 export const modelScenes = z
   .strictObject({
     chat: languageModel,
-    memory: languageModel.extend({ embeddingModelId: id }),
-    evaluation: languageModel.extend({
-      samplePercent: z.int(sampleError).min(0, sampleError).max(100, sampleError),
-    }),
+    memory: languageModel.extend({ embeddingModelId: id }).nullable(),
+    evaluation: languageModel
+      .extend({
+        samplePercent: z.int(sampleError).min(0, sampleError).max(100, sampleError),
+      })
+      .nullable(),
     attachmentTranscriptionModelId: id.nullable(),
   })
   .openapi("AgentModelScenes");
 export type AgentModelScenes = z.output<typeof modelScenes>;
+
+export const capabilityModelEfforts = z.object({
+  responses: z.array(reasoningEffort).optional(),
+  "chat-completions": z.array(reasoningEffort).optional(),
+  chatCompletionsWithTools: z.array(reasoningEffort).optional(),
+});
+export const capabilityModel = z
+  .object({
+    id,
+    name: modelFields.name,
+    displayName: modelFields.displayName,
+    supportsVision: z.boolean(),
+    reasoningEfforts: capabilityModelEfforts.optional(),
+  })
+  .openapi("AgentCapabilityModel");
+export const agentCapabilities = z
+  .object({
+    chatReady: z.boolean(),
+    defaultChat: z
+      .object({
+        modelId: id,
+        reasoningEffort: reasoningEffort.nullable(),
+      })
+      .nullable(),
+    models: z.array(capabilityModel),
+    memoryEnabled: z.boolean(),
+    transcriptionEnabled: z.boolean(),
+  })
+  .openapi("AgentCapabilities");
+export type AgentCapabilities = z.output<typeof agentCapabilities>;
 
 export const modelList = z
   .object({
