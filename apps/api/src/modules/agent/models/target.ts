@@ -71,7 +71,7 @@ export async function lockPdfTarget(
   const [model] = await tx
     .select({ id: models.id })
     .from(models)
-    .where(selectedModel(target, "chat"))
+    .where(and(selectedModel(target, "llm"), eq(models.supportsVision, true)))
     .for("share");
   if (!model) return;
   const [connection] = await tx

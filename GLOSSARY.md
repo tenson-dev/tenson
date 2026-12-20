@@ -211,7 +211,7 @@ _Avoid_: Chatbot tab, AI page
 A named provider or gateway endpoint with a write-only credential shared by one or more **Agent Models**. Changing its credential affects every model using the connection. Removing its last reference retires the connection.
 
 **Agent Model**:
-A model ID on a **Model Connection** registered for one capability (chat, embedding, reranking, vision or speech recognition). Its display name and enabled state belong to the catalog. Registration alone does not select a model for an **Agent Run**.
+A model ID on a **Model Connection** registered for one model type (`llm`, `embedding`, `rerank`, or `asr`). A language model (`llm`) can additionally enable vision input (`supportsVision`) for images and scanned PDFs. Its display name and enabled state belong to the catalog. Registration alone does not select a model for an **Agent Run**.
 
 **Model Assignment**:
 The selection of an enabled **Agent Model** for a specific purpose. Conversation (`chat`), memory extraction and reconciliation (`memory`), memory embeddings (`memoryEmbedding`), and evaluation (`evaluation`) are required. Attachment transcription (`attachmentTranscription`) is optional and uses a speech recognition model. Only language model assignments specify an API protocol and optional reasoning effort. The evaluation assignment also sets the percentage of eligible replies sampled for model evaluation.

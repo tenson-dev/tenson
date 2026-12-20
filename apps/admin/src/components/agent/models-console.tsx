@@ -1,5 +1,6 @@
 import {
   Add01Icon,
+  AiVisionRecognitionIcon,
   Cancel01Icon,
   GridViewIcon,
   PlayCircleIcon,
@@ -11,6 +12,7 @@ import { PERMISSIONS } from "@tenson/shared";
 import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
+import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import {
   InputGroup,
@@ -125,6 +127,15 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
             </h3>
             <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               <span className="shrink-0">{t(model.type)}</span>
+              {model.supportsVision ? (
+                <Badge
+                  variant="secondary"
+                  className="h-4.5 shrink-0 gap-1 rounded-sm px-1.5 text-[11px] font-normal"
+                >
+                  <HugeiconsIcon aria-hidden icon={AiVisionRecognitionIcon} className="size-3" />
+                  {t("vision")}
+                </Badge>
+              ) : null}
               {model.displayName && model.name !== title ? (
                 <>
                   <span aria-hidden>·</span>

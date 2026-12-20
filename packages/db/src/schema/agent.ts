@@ -29,7 +29,7 @@ export const agentModelConnections = pgTable("agent_model_connections", {
   accessVersion: integer("access_version").notNull().default(1),
 });
 
-export const agentModelTypes = ["chat", "embedding", "rerank", "vision", "asr"] as const;
+export const agentModelTypes = ["llm", "embedding", "rerank", "asr"] as const;
 
 export const agentModels = pgTable(
   "agent_models",
@@ -41,14 +41,13 @@ export const agentModels = pgTable(
     name: text("name").notNull(),
     displayName: text("display_name").notNull(),
     type: text("type", { enum: agentModelTypes }).notNull(),
+    supportsVision: boolean("supports_vision").notNull().default(false),
     enabled: boolean("enabled").notNull(),
   },
   (t) => [
     index("agent_models_connection_idx").on(t.connectionId),
-    check(
-      "agent_models_type_check",
-      sql`${t.type} IN ('chat', 'embedding', 'rerank', 'vision', 'asr')`,
-    ),
+    check("agent_models_type_check", sql`${t.type} IN ('llm', 'embedding', 'rerank', 'asr')`),
+    check("agent_models_vision_check", sql`${t.type} = 'llm' OR ${t.supportsVision} = false`),
   ],
 );
 

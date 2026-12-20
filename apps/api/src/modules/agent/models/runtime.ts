@@ -14,7 +14,6 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { createSafeNetworkFetch } from "../../../lib/ssrf";
 import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
-import { providers } from "./providers";
 import { supportsAssignmentEffort } from "./reasoning";
 import type { AgentModelScenes } from "./schema";
 import { activeModelTarget, modelTarget } from "./target";
@@ -83,27 +82,25 @@ function modelMedia(
   provider: string,
   name: string,
   api: AgentModelScenes["chat"]["api"],
+  supportsVision: boolean,
 ): {
   image?: boolean;
   native?: OpenAiModel;
 } {
+  if (!supportsVision) return {};
   if (provider === "openai") {
-    // The compatible adapter does not declare modalities. Require exact
-    // SDK metadata and a Responses adapter that can consume Files IDs.
+    // Native PDF upload requires exact SDK metadata and a Responses adapter that can consume Files IDs.
     const model = OPENAI_CHAT_MODELS.find((id) => id === name);
-    if (!model) return {};
-    const adapter = createOpenaiChat(model, "managed");
-    const inputs: readonly string[] | undefined = adapter.inputModalities;
-    if (!inputs?.includes("image")) return {};
+    const adapter = model ? createOpenaiChat(model, "managed") : undefined;
+    const inputs: readonly string[] | undefined = adapter?.inputModalities;
     const native =
-      api === "responses" && inputs.includes("document") && adapter.supportsFileSources;
+      api === "responses" &&
+      inputs?.includes("image") &&
+      inputs.includes("document") &&
+      adapter?.supportsFileSources;
     return { image: true, native: native ? model : undefined };
   }
-  if (api !== "chat-completions") return {};
-  const preset = providers
-    .find((item) => item.id === provider)
-    ?.models.find((item) => item.name === name);
-  return { image: preset?.types.includes("chat") && preset.types.includes("vision") };
+  return { image: true };
 }
 
 function nativeResponses(
@@ -139,6 +136,7 @@ export function createAgentModelSource(
         assignment: assignments,
         name: models.name,
         type: models.type,
+        supportsVision: models.supportsVision,
         connection: connections,
       })
       .from(assignments)
@@ -177,11 +175,16 @@ export function createAgentModelSource(
     const chat = bySlot.get("chat");
     let native: OpenAiModel | undefined;
     if (
-      chat?.type === "chat" &&
+      chat?.type === "llm" &&
       chat.assignment.api &&
       supportsAssignmentEffort(chat.connection.provider, chat.name, chat.assignment)
     ) {
-      const media = modelMedia(chat.connection.provider, chat.name, chat.assignment.api);
+      const media = modelMedia(
+        chat.connection.provider,
+        chat.name,
+        chat.assignment.api,
+        chat.supportsVision,
+      );
       if (media.image) {
         const target = remote(chat.connection, false);
         connectionBase(target, hostsFor(target));

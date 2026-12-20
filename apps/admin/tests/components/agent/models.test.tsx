@@ -36,7 +36,8 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
       connectionId: "team",
       name: "team-chat",
       displayName: "Support",
-      type: "chat",
+      type: "llm",
+      supportsVision: false,
       enabled: true,
     },
     {
@@ -45,6 +46,7 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
       name: "team-index",
       displayName: "Knowledge",
       type: "embedding",
+      supportsVision: false,
       enabled: false,
     },
     {
@@ -52,7 +54,8 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
       connectionId: "other",
       name: "gpt-6-luna",
       displayName: "Assistant",
-      type: "chat",
+      type: "llm",
+      supportsVision: true,
       enabled: true,
     },
   ],
@@ -81,14 +84,14 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
       id: "openai",
       directorySource: "account",
       baseUrl: "https://api.openai.com/v1",
-      types: ["chat", "embedding", "vision"],
-      models: [{ name: "gpt-6.3-astra", types: ["chat", "vision"] }],
+      types: ["llm", "embedding", "asr"],
+      models: [{ name: "gpt-6.3-astra", type: "llm", supportsVision: true }],
     },
     {
       id: "custom",
       directorySource: "server",
       baseUrl: "",
-      types: ["chat", "embedding", "asr"],
+      types: ["llm", "embedding"],
       models: [],
     },
     {
@@ -96,16 +99,16 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
       directorySource: "public",
       baseUrl: "https://ai-gateway.vercel.sh/v1",
       types: ["rerank"],
-      models: [{ name: "cohere/rerank-v3.5", types: ["rerank"] }],
+      models: [{ name: "cohere/rerank-v3.5", type: "rerank", supportsVision: false }],
     },
     {
       id: "ollama",
       directorySource: "server",
       baseUrl: "http://localhost:11434/v1",
-      types: ["chat", "embedding"],
+      types: ["llm", "embedding"],
       models: [
-        { name: "llama3.2", types: ["chat"] },
-        { name: "embeddinggemma", types: ["embedding"] },
+        { name: "llama3.2", type: "llm", supportsVision: false },
+        { name: "embeddinggemma", type: "embedding", supportsVision: false },
       ],
     },
   ],
@@ -616,8 +619,9 @@ describe("Agent Models (/agent/models)", () => {
         connectionId: "local",
         name: "qwen3:4b",
         displayName: "",
+        supportsVision: false,
         enabled: true,
-        type: "chat",
+        type: "llm",
       }),
     );
   });
@@ -626,9 +630,9 @@ describe("Agent Models (/agent/models)", () => {
     const discovered: unknown[] = [];
     const saved: unknown[] = [];
     const items = [
-      { name: "team-chat", displayName: "" },
-      { name: "first", displayName: "Alpha" },
-      { name: "second", displayName: "Beta" },
+      { name: "team-chat", displayName: "", supportsVision: false },
+      { name: "first", displayName: "Alpha", supportsVision: true },
+      { name: "second", displayName: "Beta", supportsVision: false },
     ];
     server.use(
       api.post("/api/agents/models/discover", async ({ request, response }) => {
@@ -650,7 +654,7 @@ describe("Agent Models (/agent/models)", () => {
     expect(
       existing.hasAttribute("disabled") || existing.getAttribute("aria-disabled") === "true",
     ).toBe(true);
-    expect(discovered).toEqual([{ connectionId: "team", type: "chat" }]);
+    expect(discovered).toEqual([{ connectionId: "team", type: "llm" }]);
     expect(saved).toHaveLength(0);
     await user.click(sheet.getByRole("checkbox", { name: /Alpha/ }));
     fireEvent.input(sheet.getByLabelText(labels.searchDiscovered), { target: { value: "second" } });
@@ -662,7 +666,7 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(sheet.getByRole("button", { name: "Add 2 models" }));
     await waitFor(() =>
       expect(saved).toEqual([
-        { connectionId: "team", type: "chat", enabled: true, items: items.slice(1) },
+        { connectionId: "team", type: "llm", enabled: true, items: items.slice(1) },
       ]),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -678,7 +682,7 @@ describe("Agent Models (/agent/models)", () => {
         requests.push(await request.json());
         return response(200).json({
           source: "account",
-          items: [{ name: "alpha", displayName: "" }],
+          items: [{ name: "alpha", displayName: "", supportsVision: false }],
         });
       }),
     );
@@ -693,7 +697,7 @@ describe("Agent Models (/agent/models)", () => {
     expect(sheet.getByText(labels.accountCatalog)).toBeDefined();
     expect(requests).toEqual([
       {
-        type: "chat",
+        type: "llm",
         connection: {
           provider: "openai",
           baseUrl: "https://api.openai.com/v1",
@@ -711,7 +715,7 @@ describe("Agent Models (/agent/models)", () => {
     expect(sheet.queryByRole("checkbox")).toBeNull();
     await user.click(sheet.getByRole("button", { name: labels.discover }));
     await user.click(await sheet.findByRole("checkbox", { name: /alpha/ }));
-    await user.click(sheet.getByRole("radio", { name: labels.vision }));
+    await user.click(sheet.getByRole("radio", { name: labels.embedding }));
     expect(sheet.queryByRole("checkbox")).toBeNull();
     expect(sheet.getByRole("button", { name: common.save })).toBeDefined();
   });
@@ -723,7 +727,7 @@ describe("Agent Models (/agent/models)", () => {
         lookups.push(await request.json());
         return response(200).json({
           source: "public",
-          items: [{ name: "reranker", displayName: "Rank" }],
+          items: [{ name: "reranker", displayName: "Rank", supportsVision: false }],
         });
       }),
     );
@@ -775,7 +779,7 @@ describe("Agent Models (/agent/models)", () => {
         await finish.promise;
         return response(200).json({
           source: "server",
-          items: [{ name: "stale-model", displayName: "" }],
+          items: [{ name: "stale-model", displayName: "", supportsVision: false }],
         });
       }),
     );
@@ -808,7 +812,7 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(await sheet.findByLabelText(labels.ollama.name, { exact: false }));
     expect(screen.queryByRole("option", { name: "llama3.2" })).toBeNull();
     await user.click(await screen.findByRole("option", { name: "embeddinggemma" }));
-    await user.click(sheet.getByRole("radio", { name: labels.chat }));
+    await user.click(sheet.getByRole("radio", { name: labels.llm }));
     expect(sheet.getByRole("radio", { name: "Ollama", checked: true })).toBeDefined();
     expect(sheet.queryByLabelText(labels.apiKey)).toBeNull();
     expect(sheet.getByLabelText<HTMLInputElement>(labels.ollama.name, { exact: false }).value).toBe(
@@ -832,7 +836,7 @@ describe("Agent Models (/agent/models)", () => {
       id,
       baseUrl,
       directorySource: "account" as const,
-      types: ["chat" as const],
+      types: ["llm" as const],
       models: [],
     }));
     server.use(
@@ -873,9 +877,9 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(screen.getByRole("button", { name: labels.create }));
     const sheet = await settingsSheet(labels.create);
     const types = within(sheet.getByRole("radiogroup", { name: labels.type }));
-    expect(types.getAllByRole("radio")).toHaveLength(5);
-    expect(types.getByRole("radio", { name: labels.chat, checked: true })).toBeDefined();
-    await user.click(types.getByRole("radio", { name: labels.vision }));
+    expect(types.getAllByRole("radio")).toHaveLength(4);
+    expect(types.getByRole("radio", { name: labels.llm, checked: true })).toBeDefined();
+    await user.click(types.getByRole("radio", { name: labels.asr }));
     expect(sheet.getByLabelText(labels.connection).textContent).toContain("Sales");
     await user.click(sheet.getByLabelText(labels.connection));
     expect(screen.queryByRole("option", { name: "Operations" })).toBeNull();
@@ -989,7 +993,8 @@ describe("Agent Models (/agent/models)", () => {
     expect(updated).toEqual({
       name: "gpt-6-luna",
       displayName: "Assistant",
-      type: "chat",
+      type: "llm",
+      supportsVision: true,
       enabled: true,
       connectionId: "team",
     });
@@ -1131,7 +1136,8 @@ describe("Agent Models (/agent/models)", () => {
       connectionId: "team",
       name: "team-chat",
       displayName: "Support assistant",
-      type: "chat",
+      type: "llm",
+      supportsVision: false,
       enabled: true,
     };
     expect(await screen.findByText("Support assistant")).toBeDefined();
@@ -1159,7 +1165,8 @@ describe("Agent Models (/agent/models)", () => {
           connectionId: "lab",
           name: "private-model",
           displayName: "",
-          type: "chat",
+          type: "llm",
+          supportsVision: false,
           enabled: true,
         });
       }),
@@ -1196,7 +1203,8 @@ describe("Agent Models (/agent/models)", () => {
       expect(created).toEqual({
         name: "private-model",
         displayName: "",
-        type: "chat",
+        type: "llm",
+        supportsVision: false,
         enabled: true,
         connection: {
           name: "Ollama",
@@ -1231,7 +1239,8 @@ describe("Agent Models (/agent/models)", () => {
     const expected = {
       name: "new-chat",
       displayName: "",
-      type: "chat",
+      type: "llm",
+      supportsVision: false,
       enabled: true,
       connectionId: "team",
     };
@@ -1244,7 +1253,7 @@ describe("Agent Models (/agent/models)", () => {
       }),
       api.post("/api/agents/models", async ({ request, response }) => {
         created.push(await request.json());
-        return response(201).json({ ...expected, type: "chat", id: "d" });
+        return response(201).json({ ...expected, type: "llm", id: "d" });
       }),
     );
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_CREATE, PERMISSIONS.AGENT_MODEL_TEST]);
@@ -1303,7 +1312,7 @@ describe("Interactive model tests", () => {
         return response(200).json({
           ok: true,
           elapsedMs: 1,
-          response: { type: "chat", text: "ok" },
+          response: { type: "llm", text: "ok" },
         });
       }),
     );
@@ -1351,7 +1360,7 @@ describe("Interactive model tests", () => {
           ok: true,
           elapsedMs: 24,
           response: {
-            type: "chat",
+            type: "llm",
             text: "answer-" + sent.length,
             inputTokens: 4,
             outputTokens: 2,
@@ -1371,7 +1380,7 @@ describe("Interactive model tests", () => {
       expect(await sheet.findByText(new RegExp("answer-" + i))).toBeDefined();
     }
     expect(sent[6]).toEqual({
-      type: "chat",
+      type: "llm",
       input: "question-7",
       systemPrompt: "concise",
       maxTokens: 1024,
@@ -1427,13 +1436,27 @@ describe("Interactive model tests", () => {
   });
 
   it.each([
-    { type: "vision", label: "Image", mime: "image/png", name: "cat.png", key: "image" },
-    { type: "asr", label: "Audio", mime: "audio/wav", name: "sample.wav", key: "audio" },
+    {
+      type: "llm",
+      supportsVision: true,
+      label: "Image",
+      mime: "image/png",
+      name: "cat.png",
+      key: "image",
+    },
+    {
+      type: "asr",
+      supportsVision: false,
+      label: "Audio",
+      mime: "audio/wav",
+      name: "sample.wav",
+      key: "audio",
+    },
   ] as const)(
     "sends $type media only after selection and omits bytes from previews",
-    async ({ type, label, mime, name, key }) => {
+    async ({ type, supportsVision, label, mime, name, key }) => {
       const sent: unknown[] = [];
-      const item = { ...catalog.items[0]!, type };
+      const item = { ...catalog.items[0]!, type, supportsVision };
       server.use(
         api.get("/api/agents/models", ({ response }) =>
           response(200).json({ ...catalog, items: [item] }),
@@ -1461,7 +1484,11 @@ describe("Interactive model tests", () => {
       await user.click(run);
       expect(await sheet.findByText(/HTTP 401/)).toBeDefined();
       expect(sent).toEqual([
-        { type, [key]: { data: "dGVzdA==", mime }, ...(type === "vision" ? { input: "" } : {}) },
+        {
+          type,
+          [key]: { data: "dGVzdA==", mime },
+          ...(type === "llm" ? { maxTokens: 1024, temperature: 0.7, topP: 1 } : {}),
+        },
       ]);
       await user.click(sheet.getByRole("tab", { name: "Request preview" }));
       expect(sheet.getByText(new RegExp(name), { selector: "pre" })).toBeDefined();
@@ -1479,7 +1506,7 @@ describe("Interactive model tests", () => {
         return response(200).json({
           ok: true,
           elapsedMs: 25,
-          response: { type: "chat", text: "ok" },
+          response: { type: "llm", text: "ok" },
         });
       }),
     );
@@ -1493,6 +1520,6 @@ describe("Interactive model tests", () => {
     await user.type(sheet.getByRole("textbox", { name: /Prompt/ }), "query");
     await user.click(sheet.getByRole("button", { name: "Run test" }));
     await sheet.findByText("Call succeeded");
-    expect(sent).toEqual([{ type: "chat", input: "query", maxTokens: 1024 }]);
+    expect(sent).toEqual([{ type: "llm", input: "query", maxTokens: 1024 }]);
   });
 });

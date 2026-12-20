@@ -20,7 +20,6 @@ export const debugBody = z
         data,
       }),
     }),
-    z.strictObject({ type: z.literal("vision"), image, input: z.string().trim().max(16000) }),
     z.strictObject({ type: z.literal("rerank"), input, documents }),
     z
       .strictObject({
@@ -30,15 +29,18 @@ export const debugBody = z
         documents: documents.optional(),
       })
       .refine((body) => !!body.input || (!!body.image && !body.documents)),
-    z.strictObject({
-      type: z.literal("chat"),
-      input,
-      systemPrompt: input.optional(),
-      temperature: z.number().min(0).max(2).optional(),
-      topP: z.number().min(0.01).max(1).optional(),
-      maxTokens: z.int().min(1).max(8192),
-      reasoningEffort: z.enum(schema.agentReasoningEfforts).optional(),
-    }),
+    z
+      .strictObject({
+        type: z.literal("llm"),
+        input: z.string().trim().max(16000).optional(),
+        image: image.optional(),
+        systemPrompt: input.optional(),
+        temperature: z.number().min(0).max(2).optional(),
+        topP: z.number().min(0.01).max(1).optional(),
+        maxTokens: z.int().min(1).max(8192),
+        reasoningEffort: z.enum(schema.agentReasoningEfforts).optional(),
+      })
+      .refine((body) => !!body.input || !!body.image),
   ])
   .openapi("AgentModelDebugBody");
 
@@ -49,7 +51,7 @@ const response = z.discriminatedUnion("type", [
   z.object({ type: z.literal("rerank"), results: ranking }),
   z.object({ type: z.literal("similarity"), dimension: z.int(), results: ranking }),
   z.object({
-    type: z.enum(["chat", "vision"]),
+    type: z.literal("llm"),
     text: z.string(),
     reasoning: z.string().optional(),
     inputTokens: z.int().optional(),

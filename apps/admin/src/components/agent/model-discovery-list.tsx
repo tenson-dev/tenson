@@ -65,7 +65,7 @@ export function ModelDiscoveryList({
       {visible.length ? (
         <ScrollArea className="max-h-64 rounded-lg border bg-background">
           <div className="divide-y px-2 pe-3">
-            {visible.map(({ name, displayName }, index) => {
+            {visible.map(({ name, displayName, supportsVision }, index) => {
               const id = `${prefix}-${index}`;
               const exists = added.has(name);
               return (
@@ -90,6 +90,11 @@ export function ModelDiscoveryList({
                     ) : null}
                     <code className="block text-xs break-all">{name}</code>
                   </span>
+                  {supportsVision ? (
+                    <Badge variant="outline" className="shrink-0 rounded-sm">
+                      {t("vision")}
+                    </Badge>
+                  ) : null}
                   {exists ? <Badge variant="secondary">{t("alreadyAdded")}</Badge> : null}
                 </label>
               );

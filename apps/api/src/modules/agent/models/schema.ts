@@ -19,6 +19,7 @@ const modelFields = {
   name: z.string().trim().min(1, validationMessage("validation.agentModelNameRequired")).max(256),
   displayName: z.string().trim().max(128),
   type: modelType,
+  supportsVision: z.boolean().default(false),
   enabled: z.boolean(),
 };
 
@@ -40,15 +41,24 @@ export const modelBody = z
     z.strictObject({ ...modelFields, connectionId: id }),
     z.strictObject({ ...modelFields, connection: modelConnectionBody }),
   ])
+  .refine((body) => body.type === "llm" || !body.supportsVision)
   .openapi("AgentModelBody");
 
 const candidate = z
   .object({
     name: modelFields.name,
     displayName: modelFields.displayName,
+    supportsVision: z.boolean(),
   })
   .strict()
   .openapi("AgentModelCandidate");
+const batchCandidate = z
+  .object({
+    name: modelFields.name,
+    displayName: modelFields.displayName,
+    supportsVision: z.boolean().default(false),
+  })
+  .strict();
 
 export const discoveryBody = z
   .union([
@@ -68,7 +78,7 @@ const batchFields = {
   type: modelType,
   enabled: modelFields.enabled,
   items: z
-    .array(candidate)
+    .array(batchCandidate)
     .min(1)
     .refine((items) => new Set(items.map((item) => item.name)).size === items.length),
 };
@@ -77,12 +87,23 @@ export const batchBody = z
     z.strictObject({ ...batchFields, connectionId: id }),
     z.strictObject({ ...batchFields, connection: modelConnectionBody }),
   ])
+  .refine((body) => body.type === "llm" || body.items.every((item) => !item.supportsVision))
   .openapi("AgentModelBatchBody");
 export type AgentModelDiscoveryBody = z.output<typeof discoveryBody>;
 export type AgentModelDiscovery = z.output<typeof discoveryResult>;
 export type AgentModelBatchBody = z.output<typeof batchBody>;
 
-export const modelItem = z.object({ id, ...modelFields, connectionId: id }).openapi("AgentModel");
+export const modelItem = z
+  .object({
+    id,
+    name: modelFields.name,
+    displayName: modelFields.displayName,
+    type: modelType,
+    supportsVision: z.boolean(),
+    enabled: z.boolean(),
+    connectionId: id,
+  })
+  .openapi("AgentModel");
 export const modelConnection = z
   .object({ id, ...connectionFields, hasApiKey: z.boolean() })
   .openapi("AgentModelConnection");
@@ -92,7 +113,7 @@ const modelProvider = z
     baseUrl: z.string(),
     directorySource,
     types: z.array(modelType),
-    models: z.array(z.object({ name: z.string(), types: z.array(modelType) })),
+    models: z.array(z.object({ name: z.string(), type: modelType, supportsVision: z.boolean() })),
   })
   .openapi("AgentModelProvider");
 const reasoningEffort = z.enum(schema.agentReasoningEfforts);

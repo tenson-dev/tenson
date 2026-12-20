@@ -2,7 +2,7 @@
 
 ## Decision
 
-This supersedes the runtime selection rules in ADR-0023 and ADR-0025. Administrators with `agent:model:update` save four required **Model Assignments** and one optional assignment together in Model Management. The required `chat`, `memory` and `evaluation` slots each use an enabled chat **Agent Model** with an explicit protocol and optional reasoning effort. The fourth slot, `memoryEmbedding`, uses an enabled text embedding **Agent Model**. Multiple assignments can reference the same model.
+This supersedes the runtime selection rules in ADR-0023 and ADR-0025. Administrators with `agent:model:update` save four required **Model Assignments** and one optional assignment together in Model Management. The required `chat`, `memory` and `evaluation` slots each use an enabled language (`llm`) **Agent Model** with an explicit protocol and optional reasoning effort. The fourth slot, `memoryEmbedding`, uses an enabled text embedding **Agent Model**. Multiple assignments can reference the same model.
 
 The `attachmentTranscription` slot is optional. Administrators can select an enabled speech recognition model with a supported transcription transport, reassign it or clear the selection. Discovery, registration and model tests leave the assignment unchanged. The catalog returns `scenes: null` until the first group is saved. Once configured, the group always includes `attachmentTranscriptionModelId`, even when its value is null. The API requires this field on every save. A null value removes the assignment row. Both transcription and embedding rows have a null protocol and reasoning effort. Existing installations keep their four assignments without selecting a speech service.
 

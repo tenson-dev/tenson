@@ -78,7 +78,7 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
       },
     },
     onSubmit: async ({ value }) => {
-      const submission = testInput(type, value, ark);
+      const submission = testInput(type, value, ark, model.supportsVision);
       if (submission.blocked) return;
       const { file, documents } = submission;
       const candidates = file ? [...documents, file.name] : documents;
@@ -132,7 +132,7 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
     file,
     fileError,
     blocked,
-  } = testInput(type, values, ark);
+  } = testInput(type, values, ark, model.supportsVision);
   function select(id: string) {
     if (modelId === id) return;
     form.reset(defaults(catalog.items.find((item) => item.id === id)!));
@@ -295,20 +295,20 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                         label={t(
                           needsDocuments
                             ? "query"
-                            : type === "chat"
-                              ? "prompt"
-                              : type === "vision"
+                            : type === "llm"
+                              ? file
                                 ? "vision"
-                                : "embedding",
+                                : "prompt"
+                              : "embedding",
                         )}
                         placeholder={t(
                           needsDocuments
                             ? "queryPlaceholder"
-                            : type === "chat"
-                              ? "promptPlaceholder"
-                              : type === "vision"
+                            : type === "llm"
+                              ? file
                                 ? "visionPlaceholder"
-                                : "embeddingPlaceholder",
+                                : "promptPlaceholder"
+                              : "embeddingPlaceholder",
                         )}
                         required={needsText}
                         maxLength={16000}
@@ -346,7 +346,7 @@ export function ModelDebugSheet({ catalog, modelId, onSelect, onClose }: Props) 
                   </div>
                 ) : null}
               </fieldset>
-              {type === "chat" ? (
+              {type === "llm" ? (
                 <fieldset
                   disabled={pending}
                   className="min-w-0 space-y-3 rounded-xl border bg-muted/20 p-4"

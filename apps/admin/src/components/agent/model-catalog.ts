@@ -1,8 +1,7 @@
 import {
   AiAudioIcon,
-  AiVisionRecognitionIcon,
+  AiBrain01Icon,
   Layers01Icon,
-  Message01Icon,
   Sorting01Icon,
 } from "@hugeicons/core-free-icons";
 import type { ApiComponents } from "@tenson/api-client";
@@ -24,29 +23,25 @@ export function useEffortOptions() {
 }
 
 export const typeIcons = {
-  chat: Message01Icon,
+  llm: AiBrain01Icon,
   embedding: Layers01Icon,
   rerank: Sorting01Icon,
-  vision: AiVisionRecognitionIcon,
   asr: AiAudioIcon,
 };
 
 export const typeStyles = {
-  chat: "bg-blue-500/10 text-blue-600 ring-1 ring-blue-500/15 ring-inset dark:text-blue-400 dark:ring-blue-400/20",
+  llm: "bg-blue-500/10 text-blue-600 ring-1 ring-blue-500/15 ring-inset dark:text-blue-400 dark:ring-blue-400/20",
   embedding:
     "bg-violet-500/10 text-violet-600 ring-1 ring-violet-500/15 ring-inset dark:text-violet-400 dark:ring-violet-400/20",
   rerank:
     "bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/15 ring-inset dark:text-amber-400 dark:ring-amber-400/20",
-  vision:
-    "bg-rose-500/10 text-rose-600 ring-1 ring-rose-500/15 ring-inset dark:text-rose-400 dark:ring-rose-400/20",
   asr: "bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500/15 ring-inset dark:text-emerald-400 dark:ring-emerald-400/20",
 };
 
 export const modelTypes = [
-  "chat",
+  "llm",
   "embedding",
   "rerank",
-  "vision",
   "asr",
 ] as const satisfies readonly AgentModel["type"][];
 

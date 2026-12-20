@@ -244,7 +244,8 @@ it("requires an exact visual model and uses signed images when storage has a pub
     connectionId,
     name: "unknown-model",
     displayName: "Visual",
-    type: "chat",
+    type: "llm",
+    supportsVision: false,
     enabled: true,
   });
   await harness.db
@@ -257,7 +258,7 @@ it("requires an exact visual model and uses signed images when storage has a pub
   expect(await harness.db.$count(schema.agentAttachmentProbes)).toBe(0);
   await harness.db
     .update(schema.agentModels)
-    .set({ name: "gpt-4.1" })
+    .set({ name: "gpt-4.1", supportsVision: true })
     .where(eq(schema.agentModels.id, id));
   expect(await capabilities()).toHaveLength(4);
   const input = (storage: typeof harness.objectStorage) =>
@@ -285,7 +286,7 @@ it("requires an exact visual model and uses signed images when storage has a pub
   await waitForCondition(async () => (await status()).canSend, 10_000);
   await harness.db
     .update(schema.agentModels)
-    .set({ name: "unknown-model" })
+    .set({ supportsVision: false })
     .where(eq(schema.agentModels.id, id));
   expect(await status()).toMatchObject({
     probeStatus: "passed",
@@ -294,7 +295,7 @@ it("requires an exact visual model and uses signed images when storage has a pub
   });
   await harness.db
     .update(schema.agentModels)
-    .set({ name: "gpt-4.1" })
+    .set({ supportsVision: true })
     .where(eq(schema.agentModels.id, id));
   expect(await status()).toMatchObject({ probeStatus: "passed", canSend: true });
 });

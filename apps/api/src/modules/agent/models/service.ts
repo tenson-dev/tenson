@@ -96,7 +96,9 @@ export function createAgentModelService({
   async function write(body: AgentModelBody | AgentModelBatchBody, id?: string) {
     const { type, enabled } = body;
     const items =
-      "items" in body ? body.items : [{ name: body.name, displayName: body.displayName }];
+      "items" in body
+        ? body.items
+        : [{ name: body.name, displayName: body.displayName, supportsVision: body.supportsVision }];
     function validateTypes(provider: string) {
       for (const item of items) assertType(provider, type, item.name);
     }
@@ -222,7 +224,7 @@ export function createAgentModelService({
         const { provider } = byId.get(model.connectionId)!;
         if (model.enabled && supportsScene(provider, model.type, model.name))
           sceneModelIds.push(model.id);
-        if (model.type !== "chat") continue;
+        if (model.type !== "llm") continue;
         const efforts = modelEfforts(provider, model.name);
         if (efforts) reasoningEfforts[model.id] = efforts;
       }
@@ -336,14 +338,15 @@ export function createAgentModelService({
         .innerJoin(connections, eq(connections.id, models.connectionId))
         .where(eq(models.id, id));
       if (!row) throw DomainError.notFound("errors.agentModelNotFound");
-      const { name, type, connectionId } = row.model;
+      const { name, type, supportsVision, connectionId } = row.model;
       if (
         body.type !== type ||
+        (body.type === "llm" && body.image && !supportsVision) ||
         (body.type === "embedding" && body.image && row.connection.provider !== "ark")
       )
         throw DomainError.badRequest("errors.agentModelTypeUnsupported");
       if (
-        body.type === "chat" &&
+        body.type === "llm" &&
         body.reasoningEffort &&
         !modelEfforts(row.connection.provider, name)?.debug?.includes(body.reasoningEffort)
       ) {
@@ -359,7 +362,7 @@ export function createAgentModelService({
     async test(body: AgentModelBody, signal: AbortSignal) {
       const connection = await resolveConnection(body);
       const { provider } = connection;
-      const { name, type } = body;
+      const { name, type, supportsVision } = body;
       assertType(provider, type, name);
       if ("connection" in body) assertCredential(body.connection);
       const meta = {
@@ -370,7 +373,7 @@ export function createAgentModelService({
       };
       try {
         const target = remote(connection);
-        await probeModel({ ...target, name, type }, hostsFor(target), signal);
+        await probeModel({ ...target, name, type, supportsVision }, hostsFor(target), signal);
       } catch {
         // A provider may echo the authorization header in its response or exception.
         recordAuditDiff({ meta: { ...meta, ok: false } });

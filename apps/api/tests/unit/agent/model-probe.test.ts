@@ -37,7 +37,7 @@ describe("model provider catalog", () => {
     expect(isModelTypeSupported("openai", "asr")).toBe(true);
     expect(isModelTypeSupported("anthropic", "embedding")).toBe(false);
     expect(isModelTypeSupported("custom", "rerank")).toBe(true);
-    expect(isModelTypeSupported("unknown", "chat")).toBe(false);
+    expect(isModelTypeSupported("unknown", "llm")).toBe(false);
   });
 });
 
@@ -57,7 +57,7 @@ describe("model connection addresses", () => {
   });
 });
 
-const chat = { ...connection, name: "text-test", type: "chat", apiKey: "model-probe-key" };
+const llm = { ...connection, name: "text-test", type: "llm", apiKey: "model-probe-key" };
 const completion = { choices: [{ message: { role: "assistant", content: "OK" } }] };
 
 async function gateway(reply: unknown, status = 200, location?: string) {
@@ -88,9 +88,9 @@ async function gateway(reply: unknown, status = 200, location?: string) {
 }
 
 describe("model probes", () => {
-  it("tests the chosen chat model on an approved gateway using its exact base path and key", async () => {
+  it("tests the chosen language model on an approved gateway using its exact base path and key", async () => {
     const { requests, host, baseUrl } = await gateway(completion);
-    await probeModel({ ...chat, baseUrl }, [host]);
+    await probeModel({ ...llm, baseUrl }, [host]);
     expect(requests).toHaveLength(1);
     const [request] = requests;
     expect(request!.url).toBe(`${baseUrl}/chat/completions`);
@@ -105,7 +105,7 @@ describe("model probes", () => {
 
 it("never sends a preset key to an allowlisted replacement host", async () => {
   const { requests, host, baseUrl } = await gateway(completion);
-  const input = { ...chat, provider: "openai", baseUrl };
+  const input = { ...llm, provider: "openai", baseUrl };
   await expect(probeModel(input, [host])).rejects.toThrow();
   expect(requests).toHaveLength(0);
   await expect(assertModelConnection(input, [host])).rejects.toThrow();
@@ -132,13 +132,13 @@ it.each([
   "rejects unsuccessful or invalid chat responses without echoing upstream data",
   async ({ reply, status }) => {
     const { host, baseUrl } = await gateway(reply, status);
-    await expect(probeModel({ ...chat, baseUrl }, [host])).rejects.toThrow(/^Model probe failed$/);
+    await expect(probeModel({ ...llm, baseUrl }, [host])).rejects.toThrow(/^Model probe failed$/);
   },
 );
 
 it("validates the embedding vector for the selected model", async () => {
   const valid = await gateway({ data: [{ index: 0, embedding: [0.25, -0.1] }] });
-  await probeModel({ ...chat, baseUrl: valid.baseUrl, type: "embedding" }, [valid.host]);
+  await probeModel({ ...llm, baseUrl: valid.baseUrl, type: "embedding" }, [valid.host]);
   expect(valid.requests[0]!.url).toBe(`${valid.baseUrl}/embeddings`);
   expect(await valid.requests[0]!.json()).toMatchObject({
     model: "text-test",
@@ -146,7 +146,7 @@ it("validates the embedding vector for the selected model", async () => {
   });
   const invalid = await gateway({ data: [{ embedding: ["not a number"] }] });
   await expect(
-    probeModel({ ...chat, baseUrl: invalid.baseUrl, type: "embedding" }, [invalid.host]),
+    probeModel({ ...llm, baseUrl: invalid.baseUrl, type: "embedding" }, [invalid.host]),
   ).rejects.toThrow();
 });
 
@@ -154,7 +154,7 @@ it("reranks documents with the Cohere protocol offered by Vercel and OpenRouter"
   const { host, baseUrl, requests } = await gateway({
     results: [{ index: 0, relevance_score: 0.94 }],
   });
-  await probeModel({ ...chat, baseUrl, type: "rerank", name: "cohere/rerank-v3.5" }, [host]);
+  await probeModel({ ...llm, baseUrl, type: "rerank", name: "cohere/rerank-v3.5" }, [host]);
   expect(requests[0]!.url).toBe(`${baseUrl}/rerank`);
   expect(await requests[0]!.json()).toMatchObject({
     model: "cohere/rerank-v3.5",
@@ -166,13 +166,13 @@ it("reranks documents with the Cohere protocol offered by Vercel and OpenRouter"
   expect(isModelTypeSupported("openrouter", "rerank")).toBe(true);
   const invalid = await gateway({ results: [{ index: 5, relevance_score: 0.9 }] });
   await expect(
-    probeModel({ ...chat, baseUrl: invalid.baseUrl, type: "rerank" }, [invalid.host]),
+    probeModel({ ...llm, baseUrl: invalid.baseUrl, type: "rerank" }, [invalid.host]),
   ).rejects.toThrow();
 });
 
-it("includes a self-contained image for a vision probe", async () => {
+it("includes a self-contained image for a vision-enabled language model probe", async () => {
   const { host, baseUrl, requests } = await gateway(completion);
-  await probeModel({ ...chat, baseUrl, type: "vision" }, [host]);
+  await probeModel({ ...llm, baseUrl, supportsVision: true }, [host]);
   expect(await requests[0]!.json()).toMatchObject({
     messages: [
       {
@@ -190,7 +190,7 @@ it("includes a self-contained image for a vision probe", async () => {
 
 it("uploads a real WAV file and accepts a silent transcription only when text is present", async () => {
   const { host, baseUrl, requests } = await gateway({ text: "" });
-  await probeModel({ ...chat, baseUrl, type: "asr", name: "whisper-1" }, [host]);
+  await probeModel({ ...llm, baseUrl, type: "asr", name: "whisper-1" }, [host]);
   expect(requests[0]!.url).toBe(`${baseUrl}/audio/transcriptions`);
   const form = await parseBody(requests[0]!);
   expect(form.model).toBe("whisper-1");
@@ -202,29 +202,35 @@ it("uploads a real WAV file and accepts a silent transcription only when text is
   expect(wav.readUInt32LE(40)).toBe(wav.length - 44);
   const missing = await gateway({ response: "OK" });
   await expect(
-    probeModel({ ...chat, baseUrl: missing.baseUrl, type: "asr" }, [missing.host]),
+    probeModel({ ...llm, baseUrl: missing.baseUrl, type: "asr" }, [missing.host]),
   ).rejects.toThrow();
 });
 
 it("distinguishes type-specific suggestions from free-form model names", () => {
   const openai = providers.find(({ id }) => id === "openai")!;
-  expect(
-    openai.models.filter(({ types }) => types.includes("asr")).map(({ name }) => name),
-  ).toEqual(["gpt-transcribe"]);
-  expect(
-    openai.models.filter(({ types }) => types.includes("chat")).map(({ name }) => name),
-  ).toEqual(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]);
-  expect(isModelTypeSupported("openai", "chat", "gpt-transcribe")).toBe(false);
-  expect(isModelTypeSupported("openai", "chat", "gpt-6.3-astra")).toBe(true);
-  expect(isModelTypeSupported("openai", "chat", "my-new-model")).toBe(true);
+  expect(openai.models.filter(({ type }) => type === "asr").map(({ name }) => name)).toEqual([
+    "gpt-transcribe",
+  ]);
+  expect(openai.models.filter(({ type }) => type === "llm").map(({ name }) => name)).toEqual([
+    "gpt-6.3-astra",
+    "gpt-6.2-sol",
+    "gpt-6.1-terra",
+    "gpt-6-luna",
+  ]);
+  expect(isModelTypeSupported("openai", "llm", "gpt-transcribe")).toBe(false);
+  expect(isModelTypeSupported("openai", "llm", "gpt-6.3-astra")).toBe(true);
+  expect(isModelTypeSupported("openai", "llm", "my-new-model")).toBe(true);
 });
 
-it("does not turn an unsupported model type into a chat request", async () => {
+it("does not turn an unsupported model type into a language request", async () => {
   const { host, baseUrl, requests } = await gateway(completion);
   await expect(
-    probeModel({ ...chat, provider: "ollama", baseUrl, type: "rerank" }, [host]),
+    probeModel({ ...llm, provider: "ollama", baseUrl, type: "rerank" }, [host]),
   ).rejects.toThrow();
-  await expect(probeModel({ ...chat, baseUrl, type: "unknown" }, [host])).rejects.toThrow();
+  await expect(
+    probeModel({ ...llm, baseUrl, type: "embedding", supportsVision: true }, [host]),
+  ).rejects.toThrow();
+  await expect(probeModel({ ...llm, baseUrl, type: "unknown" }, [host])).rejects.toThrow();
   expect(requests).toHaveLength(0);
 });
 
@@ -255,7 +261,7 @@ vi.mock("node:https", async (importOriginal) => {
 
 it("probes Ark's multimodal embedding endpoint with a text item and validates its single vector", async () => {
   const input = {
-    ...chat,
+    ...llm,
     provider: "ark",
     baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
     type: "embedding",
@@ -277,7 +283,7 @@ it("uses the Neon branch gateway and restricts it to the documented HTTPS host p
   const { host, requests } = await gateway(completion);
   tlsHost = host;
   const branch = "br-winter-pond-aptw82ef-api.ai.c-2.us-east-2.aws.neon.tech";
-  const input = { ...chat, provider: "neon", baseUrl: `https://${branch}` };
+  const input = { ...llm, provider: "neon", baseUrl: `https://${branch}` };
   await assertModelConnection(input, []);
   await probeModel(input, []);
   expect(requests[0]!.headers.get("host")).toBe(branch);
@@ -297,7 +303,7 @@ it("uses the selected Cloudflare account and AI Gateway with the account-scoped 
   const { host, requests } = await gateway(completion);
   tlsHost = host;
   const input = {
-    ...chat,
+    ...llm,
     provider: "cloudflare",
     name: "openai/gpt-6.3-astra",
     baseUrl: "https://api.cloudflare.com/client/v4/accounts",
@@ -329,11 +335,11 @@ it("uses Anthropic Messages authentication, image blocks and text results", asyn
   });
   tlsHost = host;
   const input = {
-    ...chat,
+    ...llm,
     provider: "anthropic",
     baseUrl: "https://api.anthropic.com/v1",
     name: "claude-sonnet-5-5",
-    type: "vision",
+    supportsVision: true,
   };
   await probeModel(input, []);
   const request = requests[0]!;
@@ -372,7 +378,7 @@ it("saves a fixed vendor endpoint offline but checks its resolved address before
   onTestFinished(() => {
     dnsAddress = "93.184.216.34";
   });
-  const input = { ...chat, provider: "openai", baseUrl: "https://api.openai.com/v1" };
+  const input = { ...llm, provider: "openai", baseUrl: "https://api.openai.com/v1" };
   await expect(assertModelConnection(input, [])).resolves.toBeUndefined();
   await expect(probeModel(input, [])).rejects.toThrow();
   expect(requests).toHaveLength(0);
@@ -391,7 +397,7 @@ it("bounds response bytes even when a server sends successful JSON with no decla
     server.close();
   });
   const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-  await expect(probeModel({ ...chat, baseUrl: `http://${host}/v1` }, [host])).rejects.toThrow();
+  await expect(probeModel({ ...llm, baseUrl: `http://${host}/v1` }, [host])).rejects.toThrow();
 });
 
 it("does not send credentials when the server deadline expires, even if the caller is still connected", async () => {
@@ -401,7 +407,7 @@ it("does not send credentials when the server deadline expires, even if the call
     deadline.mockRestore();
   });
   await expect(
-    probeModel({ ...chat, baseUrl }, [host], new AbortController().signal),
+    probeModel({ ...llm, baseUrl }, [host], new AbortController().signal),
   ).rejects.toThrow();
   expect(requests).toHaveLength(0);
 });
@@ -411,7 +417,7 @@ it("sends OpenRouter transcription as base64 input_audio to the dedicated speech
   tlsHost = host;
   await probeModel(
     {
-      ...chat,
+      ...llm,
       provider: "openrouter",
       baseUrl: "https://openrouter.ai/api/v1",
       type: "asr",
@@ -433,7 +439,7 @@ it("sends Lovable gateway headers only to the official Lovable endpoint", async 
   tlsHost = host;
   await probeModel(
     {
-      ...chat,
+      ...llm,
       provider: "lovable",
       baseUrl: "https://ai.gateway.lovable.dev/v1",
       name: "google/gemini-4-carbon",
@@ -443,12 +449,12 @@ it("sends Lovable gateway headers only to the official Lovable endpoint", async 
   expect(requests[0]!.headers.get("authorization")).toBe("Bearer model-probe-key");
   expect(requests[0]!.headers.get("lovable-api-key")).toBe("model-probe-key");
   expect(requests[0]!.headers.get("x-lovable-aig-sdk")).toBe("tanstack-ai");
-  await probeModel({ ...chat, baseUrl }, [host]);
+  await probeModel({ ...llm, baseUrl }, [host]);
   expect(requests[1]!.headers.has("lovable-api-key")).toBe(false);
 });
 
 it("requires an explicit deployment allowance for credentials over HTTP", async () => {
-  const input = { ...chat, baseUrl: "http://public.example.test/v1" };
+  const input = { ...llm, baseUrl: "http://public.example.test/v1" };
   await expect(assertModelConnection(input, [])).rejects.toThrow();
   await expect(assertModelConnection({ ...input, apiKey: undefined }, [])).resolves.toBeUndefined();
   await expect(assertModelConnection(input, ["public.example.test:80"])).resolves.toBeUndefined();
@@ -467,7 +473,7 @@ it("cancels a probe while the external DNS lookup is pending", async () => {
     lookup.resolve(dnsAddress);
   });
   const caller = new AbortController();
-  const input = { ...chat, provider: "openai", baseUrl: "https://api.openai.com/v1" };
+  const input = { ...llm, provider: "openai", baseUrl: "https://api.openai.com/v1" };
   const probe = probeModel(input, [], caller.signal).then(
     () => "succeeded",
     () => "cancelled",
@@ -482,7 +488,7 @@ it("rejects redirects without forwarding the probe key even to another trusted g
   const target = await gateway(completion);
   const source = await gateway(completion, 307, target.baseUrl);
   await expect(
-    probeModel({ ...chat, baseUrl: source.baseUrl }, [source.host, target.host]),
+    probeModel({ ...llm, baseUrl: source.baseUrl }, [source.host, target.host]),
   ).rejects.toThrow();
   expect(source.requests).toHaveLength(1);
   expect(target.requests).toHaveLength(0);
@@ -497,12 +503,12 @@ it("compares query and candidate vectors by index and reports cosine scores in r
     ],
   });
   const result = await debugModel(
-    { ...chat, baseUrl },
+    { ...llm, baseUrl },
     { type: "embedding", input: "fruit", documents: ["chair", "apple"] },
     [host],
   );
   expect(await requests[0]!.json()).toEqual({
-    model: chat.name,
+    model: llm.name,
     input: ["fruit", "chair", "apple"],
   });
   expect(result).toMatchObject({
@@ -529,12 +535,12 @@ it("reranks all user documents and rejects indices outside the actual input", as
       ],
     });
     const result = await debugModel(
-      { ...chat, baseUrl: server.baseUrl },
+      { ...llm, baseUrl: server.baseUrl },
       { ...body, documents: [...body.documents] },
       [server.host],
     );
     expect(await server.requests[0]!.json()).toEqual({
-      model: chat.name,
+      model: llm.name,
       query: "news",
       documents: body.documents,
       top_n: 3,
@@ -559,8 +565,8 @@ it("forwards uploaded image bytes and the user's vision question", async () => {
   const server = await gateway(completion);
   const image = { mime: "image/jpeg", data: "/9j/2Q==" } as const;
   const result = await debugModel(
-    { ...chat, baseUrl: server.baseUrl },
-    { type: "vision", input: "What?", image },
+    { ...llm, baseUrl: server.baseUrl },
+    { type: "llm", input: "What?", image, maxTokens: 1024 },
     [server.host],
   );
   expect(await server.requests[0]!.json()).toMatchObject({
@@ -574,20 +580,20 @@ it("forwards uploaded image bytes and the user's vision question", async () => {
       },
     ],
   });
-  expect(result).toMatchObject({ ok: true, response: { type: "vision", text: "OK" } });
+  expect(result).toMatchObject({ ok: true, response: { type: "llm", text: "OK" } });
 });
 
 it("transcribes the uploaded audio and hides reflected credentials", async () => {
   const server = await gateway({
-    text: "hello " + chat.apiKey,
-    headers: { authorization: chat.apiKey },
+    text: "hello " + llm.apiKey,
+    headers: { authorization: llm.apiKey },
   });
   const audio = { mime: "audio/mpeg", data: "SUQzBA==" } as const;
-  const result = await debugModel({ ...chat, baseUrl: server.baseUrl }, { type: "asr", audio }, [
+  const result = await debugModel({ ...llm, baseUrl: server.baseUrl }, { type: "asr", audio }, [
     server.host,
   ]);
   expect(result).toMatchObject({ ok: true, response: { type: "asr", text: "hello [redacted]" } });
-  expect(JSON.stringify(result)).not.toContain(chat.apiKey);
+  expect(JSON.stringify(result)).not.toContain(llm.apiKey);
   const file = (await parseBody(server.requests[0]!)).file as File;
   expect(file.type).toBe(audio.mime);
   expect(Buffer.from(await file.arrayBuffer()).toString("base64")).toBe(audio.data);
@@ -597,7 +603,7 @@ it("compares a query with an image candidate using separate Ark embeddings", asy
   const server = await gateway({ data: { embedding: [1, 0] } });
   tlsHost = server.host;
   const result = await debugModel(
-    { ...chat, provider: "ark", baseUrl: "https://ark.cn-beijing.volces.com/api/v3" },
+    { ...llm, provider: "ark", baseUrl: "https://ark.cn-beijing.volces.com/api/v3" },
     { type: "embedding", input: "a cat", image: { mime: "image/png", data: "iVBORw==" } },
     [],
   );
@@ -610,16 +616,16 @@ it("compares a query with an image candidate using separate Ark embeddings", asy
   });
 });
 
-it("sends chat parameters and the token budget using the OpenAI completion contract", async () => {
+it("sends language parameters and the token budget using the OpenAI completion contract", async () => {
   const server = await gateway({
     ...completion,
     usage: { prompt_tokens: 5, completion_tokens: 2 },
   });
   tlsHost = server.host;
   const result = await debugModel(
-    { ...chat, name: "gpt-6-luna", provider: "openai", baseUrl: "https://api.openai.com/v1" },
+    { ...llm, name: "gpt-6-luna", provider: "openai", baseUrl: "https://api.openai.com/v1" },
     {
-      type: "chat",
+      type: "llm",
       input: "ping",
       systemPrompt: "answer briefly",
       maxTokens: 256,
@@ -643,15 +649,15 @@ it("sends chat parameters and the token budget using the OpenAI completion contr
 });
 
 it("distinguishes invalid successful replies from HTTP errors without exposing gateway text", async () => {
-  const body = { type: "chat", input: "ping", maxTokens: 64 } as const;
+  const body = { type: "llm", input: "ping", maxTokens: 64 } as const;
   for (const status of [204, 401, 429]) {
-    const server = await gateway({ error: { message: chat.apiKey } }, status);
-    const result = await debugModel({ ...chat, baseUrl: server.baseUrl }, body, [server.host]);
+    const server = await gateway({ error: { message: llm.apiKey } }, status);
+    const result = await debugModel({ ...llm, baseUrl: server.baseUrl }, body, [server.host]);
     expect(result).toMatchObject(
       status === 204
         ? { ok: false, error: "invalidResponse" }
         : { ok: false, error: "upstream", status },
     );
-    expect(JSON.stringify(result)).not.toContain(chat.apiKey);
+    expect(JSON.stringify(result)).not.toContain(llm.apiKey);
   }
 });

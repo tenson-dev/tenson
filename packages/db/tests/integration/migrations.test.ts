@@ -98,6 +98,7 @@ describe("@tenson/db standalone production migration CLI", () => {
           VALUES ('gateway', 'Gateway', 'custom', 'https://example.test/v1', '', '');
         INSERT INTO agent_models (id, connection_id, name, display_name, type, enabled)
           VALUES ('llm', 'gateway', 'llm', '', 'chat', true),
+                 ('vlm', 'gateway', 'vlm', '', 'vision', true),
                  ('vectors', 'gateway', 'vectors', '', 'embedding', true),
                  ('speech', 'gateway', 'speech', '', 'asr', true);
         INSERT INTO agent_model_assignments (slot, model_id, api, reasoning_effort)
@@ -119,6 +120,31 @@ describe("@tenson/db standalone production migration CLI", () => {
       expect(await db.select().from(assignments).orderBy(assignments.slot)).toEqual(
         before.map((row) => ({ ...row, samplePercent: row.slot === "evaluation" ? 10 : null })),
       );
+      expect(
+        await db
+          .select({
+            id: schema.agentModels.id,
+            type: schema.agentModels.type,
+            supportsVision: schema.agentModels.supportsVision,
+          })
+          .from(schema.agentModels)
+          .orderBy(schema.agentModels.id),
+      ).toEqual([
+        { id: "llm", type: "llm", supportsVision: false },
+        { id: "speech", type: "asr", supportsVision: false },
+        { id: "vectors", type: "embedding", supportsVision: false },
+        { id: "vlm", type: "llm", supportsVision: true },
+      ]);
+      await expect(
+        db.execute(sql`UPDATE agent_models SET type = 'vision' WHERE id = 'llm'`),
+      ).rejects.toMatchObject({
+        cause: { constraint: "agent_models_type_check" },
+      });
+      await expect(
+        db.execute(sql`UPDATE agent_models SET supports_vision = true WHERE id = 'vectors'`),
+      ).rejects.toMatchObject({
+        cause: { constraint: "agent_models_vision_check" },
+      });
       for (const [slot, percent] of [
         ["chat", 10],
         ["evaluation", null],

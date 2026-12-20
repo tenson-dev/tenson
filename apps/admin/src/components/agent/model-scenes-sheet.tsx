@@ -56,7 +56,7 @@ export function ModelScenesSheet({
   const heading = useId();
   const eligible = new Set(catalog.sceneModelIds);
   const services = new Map(catalog.connections.map((c) => [c.id, c.name]));
-  function choices(type: "chat" | "embedding" | "asr") {
+  function choices(type: "llm" | "embedding" | "asr") {
     return catalog.items
       .filter((model) => model.type === type && eligible.has(model.id))
       .map((model) => ({
@@ -64,7 +64,7 @@ export function ModelScenesSheet({
         label: (model.displayName || model.name) + " · " + services.get(model.connectionId),
       }));
   }
-  const languages = choices("chat");
+  const languages = choices("llm");
   const embeddings = choices("embedding");
   const transcribers = choices("asr");
   const missing = !languages.length || !embeddings.length;

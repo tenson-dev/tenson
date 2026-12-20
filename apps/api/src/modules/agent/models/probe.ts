@@ -3,7 +3,7 @@ import type { DebugBody } from "./debug-schema";
 import { isModelTypeSupported } from "./providers";
 import type { AgentModelConnectionBody } from "./schema";
 
-type ProbeInput = AgentModelConnectionBody & { type: string };
+type ProbeInput = AgentModelConnectionBody & { type: string; supportsVision?: boolean };
 
 // A solid red 128×128 PNG keeps vision checks independent of external image hosts.
 const image =
@@ -15,16 +15,17 @@ const silence = Buffer.concat([
   Buffer.alloc(32_000),
 ]);
 
-function sample(type: string): DebugBody {
+function sample(type: string, supportsVision?: boolean): DebugBody {
   switch (type) {
-    case "chat":
-      return { type, input: "Reply OK.", maxTokens: 64 };
-    case "vision":
-      return {
-        type,
-        input: "Name the color in one word.",
-        image: { mime: "image/png", data: image },
-      };
+    case "llm":
+      return supportsVision
+        ? {
+            type,
+            input: "Name the color in one word.",
+            image: { mime: "image/png", data: image },
+            maxTokens: 64,
+          }
+        : { type, input: "Reply OK.", maxTokens: 64 };
     case "embedding":
       return { type, input: "test" };
     case "rerank":
@@ -44,8 +45,17 @@ export async function probeModel(
   if (!isModelTypeSupported(input.provider, input.type, input.name)) {
     throw new Error("Unsupported model type");
   }
+  if (input.type !== "llm" && input.supportsVision) {
+    throw new Error("Unsupported model type");
+  }
   try {
-    await invokeModel(input, sample(input.type), allowedHosts, signal, "probe");
+    await invokeModel(
+      input,
+      sample(input.type, input.supportsVision),
+      allowedHosts,
+      signal,
+      "probe",
+    );
   } catch {
     // Provider exceptions may contain credentials or upstream response text.
     throw new Error("Model probe failed");

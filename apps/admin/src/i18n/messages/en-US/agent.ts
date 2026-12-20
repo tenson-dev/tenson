@@ -113,7 +113,7 @@ export default {
       selectEffort: "Select reasoning effort",
       toolsEffort: "Select None to use tools with this model and protocol.",
       toolsRequireResponses: "Switch to Responses to use tools with this model.",
-      missing: "Add and enable an OpenAI-compatible chat model and embedding model first.",
+      missing: "Add and enable an OpenAI-compatible language model and embedding model first.",
       reembed:
         "The next time a user accesses memory, the new model will embed the original text again. Charges may apply.",
       saved: "Model assignments saved",
@@ -240,10 +240,12 @@ export default {
     description:
       "Manage models and service configurations for chat, memory, evaluations and attachment transcription.",
     type: "Model type",
-    chat: "Chat",
+    llm: "Language",
     embedding: "Embedding",
     rerank: "Reranking",
     vision: "Vision",
+    supportsVision: "Vision input",
+    supportsVisionHint: "Allow image inputs for chat attachments, scanned PDFs and model tests.",
     asr: "Speech recognition",
     connection: "Service configuration",
     custom: "Custom (OpenAI-compatible)",

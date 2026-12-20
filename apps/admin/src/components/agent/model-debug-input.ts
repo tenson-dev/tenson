@@ -4,8 +4,8 @@ import { z } from "zod";
 import type { AgentModel } from "./model-catalog";
 
 type Body = ApiComponents["schemas"]["AgentModelDebugBody"];
-type Chat = Extract<Body, { type: "chat" }>;
-type Image = Extract<Body, { type: "vision" }>["image"];
+type Llm = Extract<Body, { type: "llm" }>;
+type Image = NonNullable<Llm["image"]>;
 type Audio = Extract<Body, { type: "asr" }>["audio"];
 
 const audioTypes = z.enum([
@@ -24,15 +24,20 @@ export const initialInput = {
   temperature: 0.7 as number | null,
   topP: 1 as number | null,
   maxTokens: 1024 as number | null,
-  effort: "default" as NonNullable<Chat["reasoningEffort"]> | "default",
+  effort: "default" as NonNullable<Llm["reasoningEffort"]> | "default",
   file: null as File | null,
 };
 
-export function testInput(type: AgentModel["type"], value: typeof initialInput, ark: boolean) {
+export function testInput(
+  type: AgentModel["type"],
+  value: typeof initialInput,
+  ark: boolean,
+  supportsVision: boolean,
+) {
   const similarity = type === "embedding" && value.mode === "similarity";
   const imageOnly = type === "embedding" && value.mode === "image";
-  const needsFile = type === "vision" || type === "asr" || imageOnly;
-  const showFile = needsFile || (ark && similarity);
+  const needsFile = type === "asr" || imageOnly;
+  const showFile = needsFile || (ark && similarity) || (type === "llm" && supportsVision);
   const needsDocuments = similarity || type === "rerank";
   const documents = needsDocuments
     ? value.documents
@@ -45,7 +50,7 @@ export function testInput(type: AgentModel["type"], value: typeof initialInput, 
   const formats = type === "asr" ? audioTypes : imageTypes;
   const fileError =
     !!file && (!file.size || file.size > 1024 * 1024 || !formats.safeParse(file.type).success);
-  const needsText = type !== "asr" && !imageOnly && type !== "vision";
+  const needsText = type !== "asr" && !imageOnly && !(type === "llm" && !!file);
   const input = value.input.trim();
   const needsCandidates = needsDocuments && !file;
   const blocked =
@@ -54,13 +59,14 @@ export function testInput(type: AgentModel["type"], value: typeof initialInput, 
     (needsFile && !file) ||
     (needsText && !input) ||
     (needsCandidates && !documents.length) ||
-    (type === "chat" && (!value.maxTokens || !Number.isInteger(value.maxTokens)));
+    (type === "llm" && (!value.maxTokens || !Number.isInteger(value.maxTokens)));
   async function build(): Promise<Body> {
     switch (type) {
-      case "chat":
+      case "llm":
         return {
           type,
-          input,
+          input: input || undefined,
+          image: file ? { mime: imageTypes.parse(file.type), data: await encode(file) } : undefined,
           systemPrompt: value.systemPrompt.trim() || undefined,
           maxTokens: value.maxTokens!,
           temperature: value.temperature ?? undefined,
@@ -71,12 +77,6 @@ export function testInput(type: AgentModel["type"], value: typeof initialInput, 
         return { type, input, documents };
       case "asr":
         return { type, audio: { mime: audioTypes.parse(file!.type), data: await encode(file!) } };
-      case "vision":
-        return {
-          type,
-          input,
-          image: { mime: imageTypes.parse(file!.type), data: await encode(file!) },
-        };
       case "embedding":
         return {
           type,

@@ -132,7 +132,7 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   expect((await chat("missing")).status).toBe(503);
   expect(requests).toEqual([]);
   const path = "/api/agents/models";
-  async function register(name: string, type = "chat", provider = "custom") {
+  async function register(name: string, type = "llm", provider = "custom") {
     const created = await admin.json(path, "POST", {
       name,
       type,
@@ -207,7 +207,7 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   const pinned = await source.loadRunModels("copilot");
   const original = scenes.chat.modelId;
   scenes.chat = {
-    modelId: await register("gpt-oss:20b", "chat", "ollama"),
+    modelId: await register("gpt-oss:20b", "llm", "ollama"),
     api: "responses",
     reasoningEffort: "medium",
   };
@@ -288,7 +288,7 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   const path = "/api/agents/models";
   const list = async () => (await admin.request(path)).json();
   const save = (body: unknown) => admin.json(path + "/scenes", "PUT", body);
-  const model = { type: "chat", name: "chat", displayName: "", enabled: true };
+  const model = { type: "llm", name: "chat", displayName: "", enabled: true };
   const created = await admin.json(path, "POST", {
     ...model,
     connection: {
@@ -394,7 +394,7 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
       type,
     });
   expect((await edit(speech, false)).status).toBe(409);
-  expect((await edit(speech, true, "chat")).status).toBe(409);
+  expect((await edit(speech, true, "llm")).status).toBe(409);
   expect((await admin.json(path + "/" + speech, "DELETE")).status).toBe(409);
   expect((await save(reassigned)).status).toBe(200);
   expect(await rows()).toMatchObject([{ modelId: replacement }]);

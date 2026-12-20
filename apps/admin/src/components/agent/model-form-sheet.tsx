@@ -67,6 +67,7 @@ const modelSchema = z
     selected: z.array(z.string()),
     displayName: z.string().trim().max(128),
     type: z.enum(modelTypes),
+    supportsVision: z.boolean(),
     enabled: z.boolean(),
     connectionId: z.string(),
     connection: connectionSchema().nullable(),
@@ -79,7 +80,7 @@ const modelSchema = z
 export function ModelFormSheet({
   catalog,
   editing,
-  initialType = "chat",
+  initialType = "llm",
   onClose,
 }: {
   catalog: ModelCatalog;
@@ -114,6 +115,7 @@ export function ModelFormSheet({
       name: editing?.name ?? "",
       selected: [] as string[],
       displayName: editing?.displayName ?? "",
+      supportsVision: editing?.supportsVision ?? false,
       enabled: editing?.enabled ?? true,
     },
     ...formValidation(modelSchema),
@@ -144,8 +146,16 @@ export function ModelFormSheet({
     onSubmitMeta: { test: false },
     onSubmit: async ({ value, meta, formApi }) => {
       if (discovery.pending) return;
-      const { connection, connectionId, selected, type, enabled, name, displayName } =
-        modelSchema.parse(value);
+      const {
+        connection,
+        connectionId,
+        selected,
+        type,
+        supportsVision,
+        enabled,
+        name,
+        displayName,
+      } = modelSchema.parse(value);
       if (localBlocked) return;
       const target = connection ? { connection: connectionBody(connection) } : { connectionId };
       const picked = new Set(selected);
@@ -163,7 +173,14 @@ export function ModelFormSheet({
         );
         return;
       }
-      const body = { ...target, type, enabled, ...(items ? items[0]! : { name, displayName }) };
+      const body = {
+        ...target,
+        type,
+        enabled,
+        ...(items
+          ? items[0]!
+          : { name, displayName, supportsVision: type === "llm" ? supportsVision : false }),
+      };
       if (meta.test) {
         setResult(null);
         const ok = await test.run((api) => api.POST("/api/agents/models/test", { body }), {
@@ -207,7 +224,7 @@ export function ModelFormSheet({
       .filter((id) => {
         const preset = provider.models.find((item) => item.name === id);
         return (
-          (!preset || preset.types.includes(type)) &&
+          (!preset || preset.type === type) &&
           !catalog.items.some(
             (item) =>
               item.id !== editing?.id &&
@@ -223,9 +240,7 @@ export function ModelFormSheet({
     (item) => item.id === "ollama" && item.types.includes(type),
   );
   const { providers, connections } = accessOptions(catalog, type, ollama);
-  const models = provider.models
-    .filter((model) => model.types.includes(type))
-    .map((model) => model.name);
+  const models = provider.models.filter((model) => model.type === type).map((model) => model.name);
   const released =
     editing && (newProvider || editing.connectionId !== connectionId)
       ? lastConnectionName(catalog, editing)
@@ -292,11 +307,27 @@ export function ModelFormSheet({
     }));
   }
 
+  function syncPresetVision(
+    nextProvider: ModelCatalog["providers"][number],
+    nextType: AgentModel["type"],
+    modelName: string,
+  ) {
+    if (nextType !== "llm") {
+      form.setFieldValue("supportsVision", false);
+      return;
+    }
+    const preset = nextProvider.models.find(
+      (item) => item.name === modelName && item.type === "llm",
+    );
+    if (preset) form.setFieldValue("supportsVision", preset.supportsVision);
+  }
+
   function changeAccess(nextType: AgentModel["type"], local: boolean) {
     const choices = accessOptions(catalog, nextType, local);
     if (local !== ollama) {
       form.setFieldValue("name", "");
       form.setFieldValue("displayName", "");
+      form.setFieldValue("supportsVision", false);
     }
     if ((local || ollama || !newProvider) && choices.connections.length) {
       form.setFieldValue("connection", null);
@@ -411,7 +442,8 @@ export function ModelFormSheet({
                     const preset = provider.models.find(
                       (item) => item.name === form.state.values.name,
                     );
-                    if (preset && !preset.types.includes(next)) form.setFieldValue("name", "");
+                    if (preset && preset.type !== next) form.setFieldValue("name", "");
+                    syncPresetVision(provider, next, form.state.values.name);
                   }}
                 >
                   {modelTypes.map((value) => {
@@ -520,7 +552,11 @@ export function ModelFormSheet({
                             <Combobox<string>
                               items={selectable}
                               value={field.state.value || null}
-                              onValueChange={(next) => field.handleChange(next ?? "")}
+                              onValueChange={(next) => {
+                                const value = next ?? "";
+                                field.handleChange(value);
+                                syncPresetVision(provider, type, value);
+                              }}
                               disabled={!selectable.length || installed.isError}
                             >
                               <div className="min-w-0 flex-1" id={attrs.id + "-anchor"}>
@@ -719,7 +755,10 @@ export function ModelFormSheet({
                           allowCustomValue
                           items={models}
                           query={field.state.value}
-                          onQueryChange={field.handleChange}
+                          onQueryChange={(next) => {
+                            field.handleChange(next);
+                            syncPresetVision(provider, type, next);
+                          }}
                         >
                           <div id={`${attrs.id}-anchor`}>
                             <ComboboxInput
@@ -759,6 +798,20 @@ export function ModelFormSheet({
               </form.AppField>
             </div>
           )}
+          {type === "llm" && !directory ? (
+            <div className="border-t border-border/60 pt-3">
+              <form.AppField name="supportsVision">
+                {(field) => (
+                  <field.Switch
+                    fieldClassName="w-full"
+                    label={t("supportsVision")}
+                    description={t("supportsVisionHint")}
+                    descriptionClassName="text-xs"
+                  />
+                )}
+              </form.AppField>
+            </div>
+          ) : null}
           <div className="border-t border-border/60 pt-3">
             <form.AppField name="enabled">
               {(field) => <field.Switch fieldClassName="w-full" label={t("enabled")} />}

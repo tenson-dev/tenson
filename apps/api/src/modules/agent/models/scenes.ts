@@ -14,10 +14,10 @@ const {
 } = schema;
 type Assignment = typeof assignments.$inferSelect;
 const modelTypes = {
-  chat: "chat",
-  memory: "chat",
+  chat: "llm",
+  memory: "llm",
   memoryEmbedding: "embedding",
-  evaluation: "chat",
+  evaluation: "llm",
   attachmentTranscription: "asr",
 } satisfies Record<Assignment["slot"], (typeof models.$inferSelect)["type"]>;
 
@@ -26,7 +26,7 @@ const modelTypes = {
 export function supportsScene(provider: string, type: string, name: string) {
   if (type === "asr") return transcriptionProtocol(provider, name) !== undefined;
   return (
-    (type === "chat" && provider !== "anthropic") || (type === "embedding" && provider !== "ark")
+    (type === "llm" && provider !== "anthropic") || (type === "embedding" && provider !== "ark")
   );
 }
 

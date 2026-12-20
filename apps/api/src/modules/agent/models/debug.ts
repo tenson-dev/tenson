@@ -142,12 +142,10 @@ export async function invokeModel(
       ? compareVectors(vectors)
       : { type: "embedding", embedding: vectors[0]! };
   }
-  const { type, input } = body;
-  const { systemPrompt, temperature, topP, maxTokens, reasoningEffort } =
-    body.type === "chat" ? body : { maxTokens: 1024 };
+  const { type, input, image, systemPrompt, temperature, topP, maxTokens, reasoningEffort } = body;
   const parts = [];
-  if (body.type === "vision") {
-    const { mime, data } = body.image;
+  if (image) {
+    const { mime, data } = image;
     parts.push(
       target.provider === "anthropic"
         ? { type: "image", source: { type: "base64", media_type: mime, data } }
@@ -155,7 +153,7 @@ export async function invokeModel(
     );
     if (input) parts.push({ type: "text", text: input });
   }
-  const user = { role: "user", content: type === "vision" ? parts : input };
+  const user = { role: "user", content: image ? parts : input! };
   const options = {
     temperature,
     top_p: topP,

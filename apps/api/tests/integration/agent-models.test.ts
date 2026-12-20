@@ -19,7 +19,13 @@ import {
 } from "../support/harness";
 
 const path = "/api/agents/models";
-const model = { name: "demo-chat", displayName: "Demo Chat", type: "chat", enabled: true };
+const model = {
+  name: "demo-chat",
+  displayName: "Demo Chat",
+  type: "llm",
+  supportsVision: false,
+  enabled: true,
+};
 const connection = {
   name: "Gateway",
   provider: "custom",
@@ -130,7 +136,7 @@ describe("Agent Model management", () => {
         { ...connection, id: created.connectionId, hasApiKey: true },
       ]),
       providers: expect.arrayContaining([
-        expect.objectContaining({ id: "custom", types: expect.arrayContaining(["chat"]) }),
+        expect.objectContaining({ id: "custom", types: expect.arrayContaining(["llm"]) }),
       ]),
     });
     const [stored] = await h.db
@@ -221,7 +227,7 @@ describe("Agent Model management", () => {
   });
 
   it("validates shared destinations, provider support and required credentials before writing", async () => {
-    const create = (fields: Partial<typeof connection> & { apiKey?: string }, type = "chat") =>
+    const create = (fields: Partial<typeof connection> & { apiKey?: string }, type = "llm") =>
       admin.json(path, "POST", {
         ...model,
         type,
@@ -375,18 +381,18 @@ describe("Agent Model management", () => {
     const expected = {
       source: "server",
       items: [
-        { name: "one", displayName: "First" },
-        { name: "two", displayName: "" },
+        { name: "one", displayName: "First", supportsVision: false },
+        { name: "two", displayName: "", supportsVision: false },
       ],
     };
-    const found = await admin.json(path + "/discover", "POST", { connection: draft, type: "chat" });
+    const found = await admin.json(path + "/discover", "POST", { connection: draft, type: "llm" });
     expect(found.status).toBe(200);
     expect(await found.json()).toEqual(expected);
     expect(await (await admin.request(path)).json()).toEqual(before);
 
     const create = await admin.json(path + "/batch", "POST", {
       connection: { ...draft, name: "From directory" },
-      type: "chat",
+      type: "llm",
       enabled: false,
       items: expected.items,
     });
@@ -395,8 +401,13 @@ describe("Agent Model management", () => {
     const connectionId = items[0]!.connectionId;
     expect(items).toHaveLength(2);
     for (const item of items)
-      expect(item).toMatchObject({ connectionId, type: "chat", enabled: false });
-    const saved = await admin.json(path + "/discover", "POST", { connectionId, type: "chat" });
+      expect(item).toMatchObject({
+        connectionId,
+        type: "llm",
+        supportsVision: false,
+        enabled: false,
+      });
+    const saved = await admin.json(path + "/discover", "POST", { connectionId, type: "llm" });
     expect(await saved.json()).toEqual(expected);
     expect(calls).toEqual(
       Array(2).fill({ url: "/v1/models", authorization: "Bearer discovery-secret" }),
@@ -404,12 +415,12 @@ describe("Agent Model management", () => {
     const mixed = await admin.json(path + "/discover", "POST", {
       connection: draft,
       connectionId,
-      type: "chat",
+      type: "llm",
     });
     expect(mixed.status).toBe(400);
     const failed = await admin.json(path + "/discover", "POST", {
       connection: { ...draft, baseUrl: baseUrl.replace("/v1", "/failed") },
-      type: "chat",
+      type: "llm",
     });
     expect(failed.status).toBe(400);
     expect(await failed.json()).toMatchObject({ messageKey: "errors.agentModelDiscoveryFailed" });
@@ -439,7 +450,7 @@ describe("Agent Model management", () => {
     const one = { name: "one", displayName: "First" };
     const two = { name: "two", displayName: "Second" };
     const submit = (items: (typeof one)[]) =>
-      admin.json(path + "/batch", "POST", { connectionId, type: "chat", enabled: true, items });
+      admin.json(path + "/batch", "POST", { connectionId, type: "llm", enabled: true, items });
     expect((await submit([one, one])).status).toBe(400);
     expect((await submit([])).status).toBe(400);
     const both = await Promise.all([submit([one]), submit([one])]);
@@ -454,7 +465,7 @@ describe("Agent Model management", () => {
       (
         await admin.json(path + "/batch", "POST", {
           connectionId,
-          type: "vision",
+          type: "embedding",
           enabled: true,
           items: [one],
         })
@@ -468,7 +479,7 @@ describe("Agent Model management", () => {
         baseUrl: "https://api.openai.com/v1",
         apiKey: "batch-key",
       },
-      type: "chat",
+      type: "llm",
       enabled: true,
       items: [one, { name: "text-embedding-3-small", displayName: "" }],
     });
@@ -567,13 +578,13 @@ describe("Agent Model management", () => {
     });
     const { id } = (await saved.json()) as { id: string };
     const url = `${path}/${id}/debug`;
-    const body = { type: "chat", input: "private test prompt", maxTokens: 128 };
+    const body = { type: "llm", input: "private test prompt", maxTokens: 128 };
     const result = await admin.json(url, "POST", body);
     expect(result.status).toBe(200);
     expect(await result.json()).toEqual({
       ok: true,
       elapsedMs: expect.any(Number),
-      response: { type: "chat", text: "OK" },
+      response: { type: "llm", text: "OK" },
     });
     expect(calls.at(-1)).toEqual({
       url: "/v1/chat/completions",
@@ -590,6 +601,7 @@ describe("Agent Model management", () => {
     for (const bad of [
       { ...body, connection },
       { ...body, input: " " },
+      { ...body, image: { mime: "image/png", data: "iVBORw==" } },
       { ...body, reasoningEffort: "high" },
       { type: "embedding", input: "test" },
     ]) {
@@ -615,7 +627,7 @@ describe("Agent Model management", () => {
       deptId: h.seeded!.rootDepartment.id,
     });
     const tester = await h.signIn("model_tester", "Password123!");
-    const input = { type: "chat", input: "Check permissions", maxTokens: 64 };
+    const input = { type: "llm", input: "Check permissions", maxTokens: 64 };
     expect((await tester.json(`${path}/${crypto.randomUUID()}/debug`, "POST", input)).status).toBe(
       403,
     );
@@ -638,13 +650,13 @@ describe("Agent Model management", () => {
     expect((await tester.json(path, "POST", draft)).status).toBe(403);
     expect((await tester.json(path + "/scenes", "PUT", {})).status).toBe(403);
     expect(
-      (await tester.json(path + "/discover", "POST", { connectionId, type: "chat" })).status,
+      (await tester.json(path + "/discover", "POST", { connectionId, type: "llm" })).status,
     ).toBe(403);
     expect(
       (
         await tester.json(path + "/batch", "POST", {
           connectionId,
-          type: "chat",
+          type: "llm",
           enabled: true,
           items: [{ name: "n", displayName: "" }],
         })
@@ -663,13 +675,13 @@ describe("Agent Model management", () => {
     expect((await impersonated.json(path + "/scenes", "PUT", {})).status).toBe(403);
     expect((await impersonated.json(`${path}/${id}/debug`, "POST", input)).status).toBe(403);
     expect(
-      (await impersonated.json(path + "/discover", "POST", { connectionId, type: "chat" })).status,
+      (await impersonated.json(path + "/discover", "POST", { connectionId, type: "llm" })).status,
     ).toBe(403);
     expect(
       (
         await impersonated.json(path + "/batch", "POST", {
           connectionId,
-          type: "chat",
+          type: "llm",
           enabled: true,
           items: [{ name: "n", displayName: "" }],
         })
@@ -816,7 +828,7 @@ describe("Agent Model management", () => {
     expect((await admin.json(path + "/scenes", "PUT", scenes)).status).toBe(200);
     const test = (reasoningEffort: string) =>
       admin.json(path + "/" + id + "/debug", "POST", {
-        type: "chat",
+        type: "llm",
         input: "hello",
         maxTokens: 128,
         reasoningEffort,
@@ -856,11 +868,11 @@ describe("Agent Model management", () => {
       expect(response.status).toBe(201);
       return ((await response.json()) as { id: string }).id;
     }
-    const memoryId = await add("extract", "chat");
+    const memoryId = await add("extract", "llm");
     const embeddingModelId = await add("embed", "embedding");
-    const evaluationId = await add("gpt-5.4", "chat");
-    const astra = await add("gpt-6.3-astra", "chat");
-    const disabled = await add("disabled", "chat", false);
+    const evaluationId = await add("gpt-5.4", "llm");
+    const astra = await add("gpt-6.3-astra", "llm");
+    const disabled = await add("disabled", "llm", false);
     const scenes = {
       chat: { modelId: id, api: "responses", reasoningEffort: "low" },
       memory: {

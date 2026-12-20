@@ -16135,7 +16135,8 @@ export interface components {
             name: string;
             displayName: string;
             /** @enum {string} */
-            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            type: "llm" | "embedding" | "rerank" | "asr";
+            supportsVision: boolean;
             enabled: boolean;
             /** Format: uuid */
             connectionId: string;
@@ -16155,10 +16156,12 @@ export interface components {
             baseUrl: string;
             /** @enum {string} */
             directorySource: "public" | "account" | "server";
-            types: ("chat" | "embedding" | "rerank" | "vision" | "asr")[];
+            types: ("llm" | "embedding" | "rerank" | "asr")[];
             models: {
                 name: string;
-                types: ("chat" | "embedding" | "rerank" | "vision" | "asr")[];
+                /** @enum {string} */
+                type: "llm" | "embedding" | "rerank" | "asr";
+                supportsVision: boolean;
             }[];
         };
         AgentModelScenes: {
@@ -16196,7 +16199,9 @@ export interface components {
             name: string;
             displayName: string;
             /** @enum {string} */
-            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            type: "llm" | "embedding" | "rerank" | "asr";
+            /** @default false */
+            supportsVision: boolean;
             enabled: boolean;
             /** Format: uuid */
             connectionId: string;
@@ -16204,7 +16209,9 @@ export interface components {
             name: string;
             displayName: string;
             /** @enum {string} */
-            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            type: "llm" | "embedding" | "rerank" | "asr";
+            /** @default false */
+            supportsVision: boolean;
             enabled: boolean;
             connection: components["schemas"]["AgentModelConnectionBody"];
         };
@@ -16224,15 +16231,16 @@ export interface components {
         AgentModelCandidate: {
             name: string;
             displayName: string;
+            supportsVision: boolean;
         };
         AgentModelDiscoveryBody: {
             /** @enum {string} */
-            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            type: "llm" | "embedding" | "rerank" | "asr";
             /** Format: uuid */
             connectionId: string;
         } | {
             /** @enum {string} */
-            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            type: "llm" | "embedding" | "rerank" | "asr";
             connection: {
                 provider: string;
                 baseUrl: string;
@@ -16243,16 +16251,26 @@ export interface components {
         };
         AgentModelBatchBody: {
             /** @enum {string} */
-            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            type: "llm" | "embedding" | "rerank" | "asr";
             enabled: boolean;
-            items: components["schemas"]["AgentModelCandidate"][];
+            items: {
+                name: string;
+                displayName: string;
+                /** @default false */
+                supportsVision: boolean;
+            }[];
             /** Format: uuid */
             connectionId: string;
         } | {
             /** @enum {string} */
-            type: "chat" | "embedding" | "rerank" | "vision" | "asr";
+            type: "llm" | "embedding" | "rerank" | "asr";
             enabled: boolean;
-            items: components["schemas"]["AgentModelCandidate"][];
+            items: {
+                name: string;
+                displayName: string;
+                /** @default false */
+                supportsVision: boolean;
+            }[];
             connection: components["schemas"]["AgentModelConnectionBody"];
         };
         AgentModelDebugResult: {
@@ -16284,7 +16302,7 @@ export interface components {
                 }[];
             } | {
                 /** @enum {string} */
-                type: "chat" | "vision";
+                type: "llm";
                 text: string;
                 reasoning?: string;
                 inputTokens?: number;
@@ -16308,15 +16326,6 @@ export interface components {
             };
         } | {
             /** @enum {string} */
-            type: "vision";
-            image: {
-                /** @enum {string} */
-                mime: "image/png" | "image/jpeg" | "image/webp";
-                data: string;
-            };
-            input: string;
-        } | {
-            /** @enum {string} */
             type: "rerank";
             input: string;
             documents: string[];
@@ -16332,8 +16341,13 @@ export interface components {
             documents?: string[];
         } | {
             /** @enum {string} */
-            type: "chat";
-            input: string;
+            type: "llm";
+            input?: string;
+            image?: {
+                /** @enum {string} */
+                mime: "image/png" | "image/jpeg" | "image/webp";
+                data: string;
+            };
             systemPrompt?: string;
             temperature?: number;
             topP?: number;

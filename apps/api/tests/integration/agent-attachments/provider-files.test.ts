@@ -223,10 +223,11 @@ const it = attachmentTest.extend("provider", async ({ rustfs }, { onCleanup }) =
     server.closeAllConnections();
   });
   const user = await harness.signIn("admin", "Admin123!");
-  async function register(name: string, type = "chat") {
+  async function register(name: string, type = "llm", supportsVision = type === "llm") {
     const request = await user.json(path, "POST", {
       name,
       type,
+      supportsVision,
       displayName: "",
       enabled: true,
       connection: { ...connection, name, apiKey: "test-" + name },
@@ -603,7 +604,8 @@ it("retires only the last model's connection and restores all three rows if migr
     name: "gpt-4o",
     displayName: "",
     enabled: true,
-    type: "chat",
+    type: "llm",
+    supportsVision: true,
   });
   expect(extra.status).toBe(201);
   const { id: extraId } = (await extra.json()) as { id: string };
@@ -618,7 +620,8 @@ it("retires only the last model's connection and restores all three rows if migr
   const move = () =>
     user.json(path + "/" + model.id, "PUT", {
       name: "gpt-4.1",
-      type: "chat",
+      type: "llm",
+      supportsVision: true,
       displayName: "",
       enabled: true,
       connectionId: memory.connectionId,
@@ -704,7 +707,8 @@ it("never sends Files IDs through a compatible gateway, even for an identical en
   const scan = await prepare(samplePdf(1, []));
   const gateway = await user.json(path, "POST", {
     name: "gpt-4.1",
-    type: "chat",
+    type: "llm",
+    supportsVision: false,
     displayName: "",
     enabled: true,
     connection: { ...connection, provider: "custom", name: "Compatible API", apiKey: "custom-key" },

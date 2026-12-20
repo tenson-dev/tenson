@@ -116,7 +116,7 @@ export default {
       toolsEffort: "このプロトコルでツールを呼び出すには「なし」を選択してください。",
       toolsRequireResponses:
         "このモデルでツールを呼び出すには、API プロトコルを Responses に変更してください。",
-      missing: "OpenAI 互換のチャットモデルと埋め込みモデルを追加して有効にしてください。",
+      missing: "OpenAI 互換の言語モデルと埋め込みモデルを追加して有効にしてください。",
       reembed:
         "次回のメモリ利用時に新しいモデルで原文からベクトルを再生成します。料金が発生する場合があります。",
       saved: "用途別設定を保存しました",
@@ -239,10 +239,12 @@ export default {
     description:
       "モデルとサービス設定を管理し、チャット・メモリ・評価・添付ファイルの文字起こしで使うモデルを選択します。",
     type: "モデルの種類",
-    chat: "チャット",
+    llm: "言語モデル",
     embedding: "埋め込み",
     rerank: "再ランキング",
     vision: "画像認識",
+    supportsVision: "画像入力に対応",
+    supportsVisionHint: "チャット添付画像、スキャン PDF、モデルテストで画像入力を利用できます。",
     asr: "音声認識",
     connection: "サービス設定",
     custom: "カスタム（OpenAI 互換）",

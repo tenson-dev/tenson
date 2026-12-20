@@ -31,13 +31,13 @@ describe("model discovery", () => {
     });
     const host = "127.0.0.1:" + (server.address() as AddressInfo).port;
     const connection = { ...draft, baseUrl: "http://" + host + "/team/v1" };
-    await expect(discoverModels(connection, "chat", [])).rejects.toThrow();
-    const result = await discoverModels(connection, "chat", [host]);
+    await expect(discoverModels(connection, "llm", [])).rejects.toThrow();
+    const result = await discoverModels(connection, "llm", [host]);
     expect(result).toEqual({
       source: "server",
       items: [
-        { name: "new-model", displayName: "New model" },
-        { name: "another", displayName: "" },
+        { name: "new-model", displayName: "New model", supportsVision: false },
+        { name: "another", displayName: "", supportsVision: false },
       ],
     });
     expect(calls).toEqual([["GET", "/team/v1/models", "Bearer only-for-tests"]]);
@@ -64,13 +64,13 @@ function vendor(id: string) {
 }
 
 it.each([
-  ["openai", "chat", "https://api.openai.com/v1/models"],
-  ["deepseek", "vision", "https://api.deepseek.com/models"],
-  ["ark", "chat", "https://ark.cn-beijing.volces.com/api/v3/models"],
-  ["zhipu", "chat", "https://open.bigmodel.cn/api/paas/v4/models"],
-  ["moonshot", "chat", "https://api.moonshot.cn/v1/models"],
+  ["openai", "llm", "https://api.openai.com/v1/models"],
+  ["deepseek", "llm", "https://api.deepseek.com/models"],
+  ["ark", "llm", "https://ark.cn-beijing.volces.com/api/v3/models"],
+  ["zhipu", "llm", "https://open.bigmodel.cn/api/paas/v4/models"],
+  ["moonshot", "llm", "https://api.moonshot.cn/v1/models"],
   ["ollama", "embedding", "http://127.0.0.1:11434/v1/models"],
-  ["llmgateway", "chat", "https://api.llmgateway.io/v1/models"],
+  ["llmgateway", "llm", "https://api.llmgateway.io/v1/models"],
   ["neon", "embedding", "https://br-snow-api.ai.c-2.us-east-2.aws.neon.tech/v1/models"],
 ] as const)(
   "uses the selected %s connection for its model directory",
@@ -88,14 +88,16 @@ it.each([
 );
 
 it.each([
-  ["chat", "text"],
-  ["vision", "text"],
+  ["llm", "text"],
   ["embedding", "embeddings"],
   ["rerank", "rerank"],
   ["asr", "transcription"],
 ] as const)("uses the account-filtered OpenRouter catalog for %s", async (type, modality) => {
   const calls = directory({
-    data: [{ id: "one" }, { id: "two", architecture: { input_modalities: ["text"] } }],
+    data: [
+      { id: "one", architecture: { input_modalities: ["text", "image"] } },
+      { id: "two", architecture: { input_modalities: ["text"] } },
+    ],
   });
   const result = await discoverModels(vendor("openrouter"), type, []);
   expect(result.source).toBe("account");
@@ -103,12 +105,14 @@ it.each([
     "https://openrouter.ai/api/v1/models/user?output_modalities=" + modality,
   );
   expect(calls[0]!.headers.get("authorization")).toBe("Bearer only-for-tests");
-  expect(result.items.map((i) => i.name)).toEqual(type === "vision" ? ["one"] : ["one", "two"]);
+  expect(result.items).toEqual([
+    { name: "one", displayName: "", supportsVision: type === "llm" },
+    { name: "two", displayName: "", supportsVision: false },
+  ]);
 });
 
 it.each([
-  ["chat", "TG"],
-  ["vision", "VU"],
+  ["llm", "TG"],
   ["embedding", "TR"],
 ] as const)(
   "reads every page of the Bailian %s directory from the DashScope API",
@@ -120,7 +124,13 @@ it.each([
           page_no: index + 1,
           page_size: 1,
           total: 2,
-          models: [{ model, name: model.toUpperCase(), capabilities: [capability] }],
+          models: [
+            {
+              model,
+              name: model.toUpperCase(),
+              capabilities: index === 0 ? [capability, "VU"] : [capability],
+            },
+          ],
         },
       })),
     );
@@ -128,8 +138,8 @@ it.each([
     expect(result).toEqual({
       source: "account",
       items: [
-        { name: "a", displayName: "A" },
-        { name: "b", displayName: "B" },
+        { name: "a", displayName: "A", supportsVision: type === "llm" },
+        { name: "b", displayName: "B", supportsVision: false },
       ],
     });
     expect(calls.map((req) => new URL(req.url).searchParams.get("page_no"))).toEqual(["1", "2"]);
@@ -143,48 +153,55 @@ it.each([
 );
 
 it.each([
-  ["chat", ["text", "vision"]],
-  ["vision", ["vision"]],
-  ["embedding", ["vector"]],
-] as const)("filters the Ark directory by both input and output for %s", async (type, expected) => {
-  directory({
-    data: [
-      { id: "text", modalities: { input_modalities: ["text"], output_modalities: ["text"] } },
-      {
-        id: "vision",
-        modalities: { input_modalities: ["text", "image"], output_modalities: ["text"] },
-      },
-      {
-        id: "image",
-        modalities: { input_modalities: ["text", "image"], output_modalities: ["image"] },
-      },
-      {
-        id: "vector",
-        modalities: { input_modalities: ["text", "image"], output_modalities: ["embedding"] },
-      },
+  [
+    "llm",
+    [
+      { name: "text", displayName: "", supportsVision: false },
+      { name: "vision", displayName: "", supportsVision: true },
     ],
-  });
-  const result = await discoverModels(vendor("ark"), type, []);
-  expect(result.items.map((item) => item.name)).toEqual(expected);
-});
+  ],
+  ["embedding", [{ name: "vector", displayName: "", supportsVision: false }]],
+] as const)(
+  "filters the Ark directory by output modality and detects vision for %s",
+  async (type, expected) => {
+    directory({
+      data: [
+        { id: "text", modalities: { input_modalities: ["text"], output_modalities: ["text"] } },
+        {
+          id: "vision",
+          modalities: { input_modalities: ["text", "image"], output_modalities: ["text"] },
+        },
+        {
+          id: "image",
+          modalities: { input_modalities: ["text", "image"], output_modalities: ["image"] },
+        },
+        {
+          id: "vector",
+          modalities: { input_modalities: ["text", "image"], output_modalities: ["embedding"] },
+        },
+      ],
+    });
+    const result = await discoverModels(vendor("ark"), type, []);
+    expect(result.items).toEqual(expected);
+  },
+);
 
-it("excludes Kimi models that explicitly disallow image input from vision discovery", async () => {
-  const page = {
+it("records vision capability from Kimi model metadata during language discovery", async () => {
+  directory({
     data: [
       { id: "kimi-k3.1-pro", supports_image_in: true },
       { id: "code", supports_image_in: false, supports_video_in: true },
     ],
-  };
-  directory(page, page);
-  const vision = await discoverModels(vendor("moonshot"), "vision", []);
-  expect(vision.items.map((model) => model.name)).toEqual(["kimi-k3.1-pro"]);
-  const chat = await discoverModels(vendor("moonshot"), "chat", []);
-  expect(chat.items.map((model) => model.name)).toEqual(["kimi-k3.1-pro", "code"]);
+  });
+  const llm = await discoverModels(vendor("moonshot"), "llm", []);
+  expect(llm.items).toEqual([
+    { name: "kimi-k3.1-pro", displayName: "", supportsVision: true },
+    { name: "code", displayName: "", supportsVision: false },
+  ]);
 });
 
 it.each([
-  ["chat", "chat"],
-  ["vision", "chat"],
+  ["llm", "chat"],
   ["embedding", "embedding"],
   ["rerank", "reranker"],
   ["asr", "speech-to-text"],
@@ -197,7 +214,7 @@ it.each([
     expect(calls[0]!.headers.get("authorization")).toBe("Bearer only-for-tests");
     expect(result).toEqual({
       source: "account",
-      items: [{ name: "studio/new-model", displayName: "" }],
+      items: [{ name: "studio/new-model", displayName: "", supportsVision: false }],
     });
   },
 );
@@ -217,7 +234,7 @@ it("reads paginated Gemini generation methods with a header credential and remov
       ],
     },
   );
-  const result = await discoverModels(vendor("gemini"), "chat", []);
+  const result = await discoverModels(vendor("gemini"), "llm", []);
   expect(calls).toHaveLength(2);
   expect(calls[0]!.url).toBe(
     "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
@@ -225,8 +242,8 @@ it("reads paginated Gemini generation methods with a header credential and remov
   expect(calls[0]!.headers.get("x-goog-api-key")).toBe(draft.apiKey);
   expect(new URL(calls[1]!.url).searchParams.get("pageToken")).toBe("more/a");
   expect(result.items).toEqual([
-    { name: "x", displayName: "X" },
-    { name: "y", displayName: "" },
+    { name: "x", displayName: "X", supportsVision: false },
+    { name: "y", displayName: "", supportsVision: false },
   ]);
 });
 
@@ -235,14 +252,14 @@ it("uses the Anthropic cursor and version without mixing provider credentials", 
     { data: [{ id: "alpha", display_name: "Alpha" }], has_more: true, last_id: "alpha" },
     { data: [{ id: "beta" }], has_more: false, last_id: "beta" },
   );
-  const result = await discoverModels(vendor("anthropic"), "chat", []);
+  const result = await discoverModels(vendor("anthropic"), "llm", []);
   expect(calls).toHaveLength(2);
   expect(calls[0]!.headers.get("x-api-key")).toBe(draft.apiKey);
   expect(calls[0]!.headers.has("anthropic-version")).toBe(true);
   expect(new URL(calls[1]!.url).searchParams.get("after_id")).toBe("alpha");
   expect(result.items).toEqual([
-    { name: "alpha", displayName: "Alpha" },
-    { name: "beta", displayName: "" },
+    { name: "alpha", displayName: "Alpha", supportsVision: false },
+    { name: "beta", displayName: "", supportsVision: false },
   ]);
 });
 
@@ -259,7 +276,7 @@ it("does not send account credentials to the public Cloudflare catalog and walks
       result_info: { page: 2, per_page: 1, total_count: 2 },
     },
   );
-  const result = await discoverModels(vendor("cloudflare"), "chat", []);
+  const result = await discoverModels(vendor("cloudflare"), "llm", []);
   expect(calls).toHaveLength(2);
   expect(new URL(calls[0]!.url).pathname).toBe("/client/v4/ai/catalog/models");
   expect(new URL(calls[1]!.url).searchParams.get("page")).toBe("2");
@@ -268,8 +285,8 @@ it("does not send account credentials to the public Cloudflare catalog and walks
   expect(result).toEqual({
     source: "public",
     items: [
-      { name: "studio/one", displayName: "One" },
-      { name: "studio/two", displayName: "" },
+      { name: "studio/one", displayName: "One", supportsVision: false },
+      { name: "studio/two", displayName: "", supportsVision: false },
     ],
   });
 });
@@ -281,6 +298,10 @@ it.each([
       { id: "x", type: "language", modalities: { input: ["text", "image"] } },
       { id: "speech", type: "transcription" },
       { id: "text", type: "language", modalities: { input: ["text"] } },
+    ],
+    [
+      { name: "x", displayName: "", supportsVision: true },
+      { name: "text", displayName: "", supportsVision: false },
     ],
   ],
   [
@@ -294,15 +315,16 @@ it.each([
       { id: "emb", supported_surfaces: ["embeddings"] },
       { id: "native", supported_surfaces: ["messages"] },
     ],
+    [{ name: "x", displayName: "", supportsVision: true }],
   ],
 ] as const)(
   "uses the public %s catalog only for matching inference endpoints",
-  async (provider, data) => {
+  async (provider, data, expected) => {
     const calls = directory({ data });
-    const result = await discoverModels(vendor(provider), "vision", []);
+    const result = await discoverModels(vendor(provider), "llm", []);
     expect(calls[0]!.url).toBe(vendor(provider).baseUrl + "/models");
     expect([...calls[0]!.headers]).toEqual([]);
-    expect(result).toEqual({ source: "public", items: [{ name: "x", displayName: "" }] });
+    expect(result).toEqual({ source: "public", items: expected });
   },
 );
 
@@ -315,7 +337,7 @@ it("excludes known incompatible models, respecting provider metadata when availa
     ],
   });
   expect((await discoverModels(vendor("llmgateway"), "embedding", [])).items).toEqual([
-    { name: "new", displayName: "" },
+    { name: "new", displayName: "", supportsVision: false },
   ]);
 });
 
@@ -327,13 +349,13 @@ it.each([
   new Response("", { status: 302, headers: { location: "https://elsewhere.test" } }),
 ])("rejects malformed, redirected or credential-echoing responses", async (page) => {
   const calls = directory(page);
-  await expect(discoverModels(vendor("openai"), "chat", [])).rejects.toThrow();
+  await expect(discoverModels(vendor("openai"), "llm", [])).rejects.toThrow();
   expect(calls).toHaveLength(1);
 });
 
 it("rejects a repeated pagination cursor instead of publishing a partial result", async () => {
   const page = { data: [{ id: "a" }], has_more: true, last_id: "a" };
   const calls = directory(page, page);
-  await expect(discoverModels(vendor("anthropic"), "chat", [])).rejects.toThrow();
+  await expect(discoverModels(vendor("anthropic"), "llm", [])).rejects.toThrow();
   expect(calls).toHaveLength(2);
 });

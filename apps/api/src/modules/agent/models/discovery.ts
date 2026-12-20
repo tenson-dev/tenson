@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { connectionBase, modelHeaders, modelRequest, type RemoteConnection } from "./connection";
-import { isModelTypeSupported, directorySource } from "./providers";
+import { directorySource, isModelTypeSupported, presetSupportsVision } from "./providers";
 import type { AgentModelDiscovery, AgentModelDiscoveryBody } from "./schema";
 
 type ModelType = AgentModelDiscoveryBody["type"];
@@ -57,28 +57,24 @@ const bailianPage = z.object({
 });
 
 const bailianCapabilities: Partial<Record<ModelType, string>> = {
-  chat: "TG",
-  vision: "VU",
+  llm: "TG",
   embedding: "TR",
 };
-const routerOutputs = {
-  chat: "text",
-  vision: "text",
+const routerOutputs: Record<ModelType, string> = {
+  llm: "text",
   embedding: "embeddings",
   asr: "transcription",
   rerank: "rerank",
 };
 // 硅基流动的视觉理解也通过对话接口调用，image 分类只包含图片生成。
-const siliconFlowSubtypes = {
-  chat: "chat",
-  vision: "chat",
+const siliconFlowSubtypes: Record<ModelType, string> = {
+  llm: "chat",
   embedding: "embedding",
   asr: "speech-to-text",
   rerank: "reranker",
 };
-const vercelTypes = {
-  chat: "language",
-  vision: "language",
+const vercelTypes: Record<ModelType, string> = {
+  llm: "language",
   embedding: "embedding",
   asr: "transcription",
   rerank: "reranking",
@@ -88,17 +84,12 @@ const vercelTypes = {
 // servers return just an ID, which still needs a separate functional test.
 function matches(provider: string, type: ModelType, model: z.output<typeof entry>) {
   if (provider === "ark") {
-    const input = type === "vision" ? "image" : "text";
     const output = type === "embedding" ? "embedding" : "text";
     return (
-      model.modalities?.input_modalities?.includes(input) !== false &&
+      model.modalities?.input_modalities?.includes("text") !== false &&
       model.modalities?.output_modalities?.includes(output) !== false
     );
   }
-  const inputs =
-    model.modalities?.input ?? model.architecture?.input_modalities ?? model.input_modalities;
-  if (type === "vision" && inputs && !inputs.includes("image")) return false;
-  if (provider === "moonshot" && type === "vision") return model.supports_image_in !== false;
   if (provider === "vercel") return model.type === vercelTypes[type];
   if (provider === "lovable") {
     return model.supported_surfaces?.includes(
@@ -113,6 +104,19 @@ function matches(provider: string, type: ModelType, model: z.output<typeof entry
         : outputs.includes("text");
   }
   return true;
+}
+
+function entrySupportsVision(provider: string, model: z.output<typeof entry>): boolean {
+  if (provider === "moonshot" && typeof model.supports_image_in === "boolean") {
+    return model.supports_image_in;
+  }
+  const inputs =
+    model.modalities?.input ??
+    model.modalities?.input_modalities ??
+    model.architecture?.input_modalities ??
+    model.input_modalities;
+  if (inputs) return inputs.includes("image");
+  return presetSupportsVision(provider, model.id);
 }
 
 export async function discoverModels(
@@ -133,14 +137,19 @@ export async function discoverModels(
   const read = (url: URL, headers?: Headers | Record<string, string>) =>
     send(new Request(url, { headers }), 8 * 1024 * 1024);
 
-  function add(name: string, label?: string | null) {
+  function add(name: string, label?: string | null, supportsVision?: boolean) {
     const displayName = label?.trim() ?? "";
     // Never let an upstream return a stored credential to the browser under a different field.
     if (source !== "public" && apiKey && (name.includes(apiKey) || displayName.includes(apiKey))) {
       throw new Error("Invalid model directory");
     }
     if (!items.has(name) && isModelTypeSupported(provider, type, name)) {
-      items.set(name, { name, displayName: displayName.length <= 128 ? displayName : "" });
+      items.set(name, {
+        name,
+        displayName: displayName.length <= 128 ? displayName : "",
+        supportsVision:
+          type === "llm" ? (supportsVision ?? presetSupportsVision(provider, name)) : false,
+      });
     }
   }
 
@@ -173,7 +182,9 @@ export async function discoverModels(
     for (;;) {
       const { output } = bailianPage.parse(await read(url, modelHeaders(connection)));
       for (const model of output.models) {
-        if (model.capabilities.includes(capability)) add(model.model, model.name);
+        if (model.capabilities.includes(capability)) {
+          add(model.model, model.name, model.capabilities.includes("VU"));
+        }
       }
       if (output.page_no * output.page_size >= output.total) break;
       advance(url, "page_no", String(output.page_no + 1));
@@ -206,7 +217,13 @@ export async function discoverModels(
       await read(url, source === "public" ? undefined : modelHeaders(connection)),
     );
     for (const model of page.data) {
-      if (matches(provider, type, model)) add(model.id, model.display_name ?? model.name);
+      if (matches(provider, type, model)) {
+        add(
+          model.id,
+          model.display_name ?? model.name,
+          type === "llm" ? entrySupportsVision(provider, model) : false,
+        );
+      }
     }
   }
   return { source, items: Array.from(items.values()) };

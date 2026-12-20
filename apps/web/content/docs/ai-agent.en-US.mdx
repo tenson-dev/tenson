@@ -36,7 +36,7 @@ For Alibaba Cloud Model Studio (Qwen), Volcengine Ark (Doubao), Zhipu AI (GLM), 
 
 ### Model assignments
 
-Administrators with `agent:model:update` can open **Model assignments**. First add and enable OpenAI-compatible chat and embedding models. Multiple assignments can use the same model.
+Administrators with `agent:model:update` can open **Model assignments**. First add and enable OpenAI-compatible language and embedding models. Multiple assignments can use the same model.
 
 - **Chat** uses a language model that supports tool calls in both the workspace and Copilot. Select **None** if the protocol requires reasoning to be off for tool calls. If the model only supports tools through Responses, select that protocol before saving.
 - **Memory** uses a language model with structured output to extract and reconcile facts and a separate embedding model for semantic recall via `/embeddings`. They may use different service configurations.
@@ -56,10 +56,10 @@ Changing the embedding model preserves the original text. The next time a user a
 
 Select **Model test** at the top of the page, then choose a type and a saved model. **Test** on a model card opens the same panel with that model selected. Opening the panel sends no inference request. **Run test** submits your input to the provider and may incur charges. Both tests require `agent:model:test`.
 
-- **Chat** sends one independent message per run. You can adjust the system prompt, temperature, Top P and maximum output tokens. Tests use Messages for Anthropic and Chat Completions for other providers. Reasoning effort options follow the test protocol independently of model assignments.
+- **Language** sends one independent message per run. You can adjust the system prompt, temperature, Top P and maximum output tokens. Language models with **Vision input** enabled also accept an optional PNG, JPEG or WebP image (up to 1 MB). Tests use Messages for Anthropic and Chat Completions for other providers. Reasoning effort options follow the test protocol independently of model assignments.
 - **Embedding** returns a vector or ranks candidates by cosine similarity to a query. Volcengine Ark also accepts images and sends a separate request for the query and each candidate.
-- **Rerank** shows documents in the order returned by the service with their relevance scores. Enter up to 10 candidates for reranking or similarity, one per non-empty line.
-- **Vision** accepts a PNG, JPEG or WebP image with an optional prompt. **Speech recognition** accepts WAV, MP3, M4A or WebM audio. Each file can be up to 1 MB.
+- **Reranking** shows documents in the order returned by the service with their relevance scores. Enter up to 10 candidates for reranking or similarity, one per non-empty line.
+- **Speech recognition** accepts WAV, MP3, M4A or WebM audio up to 1 MB.
 
 **Results** shows elapsed time, the response and model-specific metrics. **Request preview** shows inputs and parameters, with only the name, format and size for files. Review and copy results from the last six runs. Switching models or closing the panel clears the history.
 
