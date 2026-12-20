@@ -242,6 +242,13 @@ export default {
       restore: "「{title}」のコンテキストを再添付",
       dismissed: "コンテキストを除外しました：{title}",
     },
+    modelOverride: {
+      label: "このメッセージのモデル設定",
+      model: "モデル",
+      reasoningEffort: "推論強度",
+      defaultModel: "既定（{name}）",
+      defaultEffort: "既定",
+    },
   },
   commandTheme: "{theme}テーマに切り替え",
   commandLocale: "言語を{language}に切り替え",

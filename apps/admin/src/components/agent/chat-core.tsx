@@ -46,6 +46,12 @@ import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
 import { MessageAttachments } from "./message-attachments";
+import {
+  buildModelOverrideProps,
+  DEFAULT_MODEL_OVERRIDE,
+  ModelOverrideBar,
+  useAgentCapabilitiesQuery,
+} from "./model-override";
 import { isSystemReadonlyToolName, SystemToolTrace } from "./system-tool-cards";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
@@ -312,6 +318,8 @@ function AgentConversationSession({
   pageContext,
 }: ConversationProps & { recover: () => void }) {
   const { chat, streaming, busy, submitAttachments } = useAgentConversation({ threadId });
+  const capabilities = useAgentCapabilitiesQuery();
+  const [modelOverride, setModelOverride] = useState(DEFAULT_MODEL_OVERRIDE);
   const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
   useLayoutEffect(() => {
     onBusyChange(busy);
@@ -320,6 +328,15 @@ function AgentConversationSession({
   const isWorkspace = layout === "workspace";
   const userId = useAuthz()?.userId;
   const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
+  const overrideProps = buildModelOverrideProps(modelOverride, capabilities.data);
+  const composeBody = (attachmentIds?: number[]) => {
+    const body = {
+      ...(attachmentIds ? { attachmentIds } : {}),
+      ...(pageContext ? { pageContext } : {}),
+      ...overrideProps,
+    };
+    return Object.keys(body).length > 0 ? body : undefined;
+  };
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
@@ -370,6 +387,13 @@ function AgentConversationSession({
         </ConversationLayoutContext>
       </AgentStream>
       {composerHeader}
+      <ModelOverrideBar
+        capabilities={capabilities.data}
+        disabled={busy || chat.hasPendingInterrupts || chat.resuming}
+        layout={layout}
+        onChange={setModelOverride}
+        value={modelOverride}
+      />
       <AgentAttachmentComposer
         key={JSON.stringify([userId, threadId])}
         agentId={COPILOT_AGENT_ID}
@@ -385,9 +409,10 @@ function AgentConversationSession({
         layout={layout}
         streaming={streaming}
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
-        onSend={(text) =>
-          void chat.sendMessage(text, pageContext ? { body: { pageContext } } : undefined)
-        }
+        onSend={(text) => {
+          const body = composeBody();
+          void chat.sendMessage(text, body ? { body } : undefined);
+        }}
         onSendAttachments={async (content, files) => {
           const attachmentIds = files.map(({ fileId }) => fileId);
           const key = JSON.stringify([content, attachmentIds]);
@@ -396,7 +421,7 @@ function AgentConversationSession({
           const receipt = await submitAttachments(threadId, id, () =>
             chat.sendMessage(
               { id, content, metadata: { attachments: files } },
-              { body: pageContext ? { attachmentIds, pageContext } : { attachmentIds } },
+              { body: composeBody(attachmentIds) },
             ),
           );
           if (receipt.accepted) {

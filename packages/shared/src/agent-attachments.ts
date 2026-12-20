@@ -94,7 +94,14 @@ export const chatRejectionSchema = z.union([
     runId: z.string().min(1).max(128),
   }),
   z.object({
-    reasonCode: z.enum(["MESSAGE_ID_CONFLICT", "THREAD_BUSY", "ATTACHMENT_BUDGET_EXCEEDED"]),
+    reasonCode: z.enum([
+      "MESSAGE_ID_CONFLICT",
+      "THREAD_BUSY",
+      "ATTACHMENT_BUDGET_EXCEEDED",
+      "MODEL_OVERRIDE_DISABLED",
+      "MODEL_OVERRIDE_INVALID",
+      "REASONING_EFFORT_UNSUPPORTED",
+    ]),
   }),
   z.object({
     invalidAttachments: z.array(invalidAttachmentSchema).min(1).max(AGENT_ATTACHMENT_MAX_FILES),

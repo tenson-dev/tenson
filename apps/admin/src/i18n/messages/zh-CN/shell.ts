@@ -232,6 +232,13 @@ export default {
       restore: "重新附带「{title}」上下文",
       dismissed: "已移除上下文：{title}",
     },
+    modelOverride: {
+      label: "本次对话模型设置",
+      model: "模型",
+      reasoningEffort: "推理强度",
+      defaultModel: "默认（{name}）",
+      defaultEffort: "默认",
+    },
   },
   commandTheme: "切换为{theme}主题",
   commandLocale: "切换语言为{language}",
