@@ -132,6 +132,8 @@ const SAMPLE_RUN_DETAIL: AgentRunDetail = {
   sandboxExecutions: [
     {
       language: "python",
+      skillSlug: "weekly-report",
+      scriptPath: "scripts/weekly.py",
       toolCallId: "call",
       ok: true,
       exitCode: 0,
@@ -215,6 +217,8 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
     expect(within(dialog).getByText("Python")).toBeTruthy();
+    expect(within(dialog).getByText("weekly-report")).toBeTruthy();
+    expect(within(dialog).getByText("scripts/weekly.py")).toBeTruthy();
     expect(within(dialog).getByText(/Exit code 0/)).toBeTruthy();
 
     for (const text of [

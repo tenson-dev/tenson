@@ -38,6 +38,11 @@ function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
 
 let unbind: () => void;
 beforeEach(() => {
+  server.use(
+    api.get("/api/agents/skills/runtime", ({ response }) =>
+      response(200).json({ sandboxEnabled: false }),
+    ),
+  );
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   unbind = bindTestRegionalPreferences();
 });

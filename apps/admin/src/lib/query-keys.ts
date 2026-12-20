@@ -59,6 +59,7 @@ export const INVALIDATE_SCOPES = {
     ...files,
   ],
   agentSandbox: [
+    ["get", "/api/agents/skills/runtime"],
     ["get", "/api/agents/settings/sandbox"],
     ["get", "/api/agents/definitions/options"],
   ],

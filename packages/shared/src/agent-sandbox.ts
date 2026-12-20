@@ -2,6 +2,11 @@ import { z } from "zod";
 
 import { messageAttachmentSchema } from "./agent-attachments";
 export const sandboxLanguage = z.enum(["python", "javascript"]);
+export function skillScriptLanguage(path: string): z.output<typeof sandboxLanguage> | undefined {
+  if (path.endsWith(".py")) return "python";
+  if (/\.(?:js|mjs|cjs)$/.test(path)) return "javascript";
+}
+
 export const sandboxExecution = z.object({
   toolCallId: z.string(),
   language: sandboxLanguage,
@@ -18,12 +23,10 @@ export const sandboxExecution = z.object({
   skillSlug: z.string().optional(),
   scriptPath: z.string().optional(),
 });
-export const sandboxCard = sandboxExecution
-  .pick({ language: true, ok: true, exitCode: true, timedOut: true, truncated: true })
-  .extend({
-    stdout: z.string(),
-    stderr: z.string(),
-    threadId: z.string(),
-    messageId: z.uuidv4(),
-    files: z.array(messageAttachmentSchema.extend({ status: z.literal("ready") })),
-  });
+export const sandboxCard = sandboxExecution.extend({
+  stdout: z.string(),
+  stderr: z.string(),
+  threadId: z.string(),
+  messageId: z.uuidv4(),
+  files: z.array(messageAttachmentSchema.extend({ status: z.literal("ready") })),
+});

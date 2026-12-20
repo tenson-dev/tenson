@@ -105,26 +105,33 @@ const responseSchema = z.object({
     truncatedStderr: z.boolean().default(false),
   }),
 });
-const pathSchema = z
+const safePath = z
   .string()
   .min(1)
-  .max(512)
   .refine(
     (path) =>
       !/[\\:\p{Cc}]/u.test(path) &&
       path.split("/").every((part) => part !== "" && part !== ".." && part !== "."),
   );
-function checkPaths(files: { path: string }[]) {
+// Skill archives accept paths up to 1024 bytes before the read-only mount prefix.
+export const sandboxInputPath = safePath.refine((path) =>
+  path.startsWith("skill/")
+    ? Buffer.byteLength(path) <= 1024 + "skill/".length
+    : path.length <= 512,
+);
+const pathSchema = safePath.max(512);
+
+function checkPaths(files: { path: string }[], schema = pathSchema) {
   const seen = new Set<string>();
   for (const file of files) {
-    if (!pathSchema.safeParse(file.path).success || seen.has(file.path))
+    if (!schema.safeParse(file.path).success || seen.has(file.path))
       throw new Error("Invalid sandbox path");
     seen.add(file.path);
   }
   return seen;
 }
 const inputSchema = z.strictObject({
-  path: pathSchema,
+  path: sandboxInputPath,
   content: z.instanceof(Uint8Array),
   mimeType: z.string().optional(),
   readOnly: z.literal(true).optional(),
@@ -134,7 +141,7 @@ export function isolatedRunner(runner: SandboxRunner): SandboxRunner {
     probe: runner.probe?.bind(runner),
     async run(request) {
       const { limits, inputFiles, entryPath } = request;
-      const paths = checkPaths(inputFiles);
+      const paths = checkPaths(inputFiles, sandboxInputPath);
       if (
         !z.array(inputSchema).safeParse(inputFiles).success ||
         (entryPath !== undefined && !paths.has(entryPath))

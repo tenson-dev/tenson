@@ -51,6 +51,13 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
   const canUpdate = useHasPermission(PERMISSIONS.AGENT_SKILL_UPDATE);
   const canDelete = useHasPermission(PERMISSIONS.AGENT_SKILL_DELETE);
   const list = $api.useQuery("get", "/api/agents/skills", {}, { enabled: !impersonated });
+  const runtime = $api.useQuery(
+    "get",
+    "/api/agents/skills/runtime",
+    {},
+    { enabled: !impersonated },
+  );
+  const sandboxEnabled = runtime.data?.sandboxEnabled;
   const options = $api.useQuery(
     "get",
     "/api/agents/skills/options",
@@ -113,6 +120,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
         className="group flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-xs transition-shadow hover:shadow-sm"
       >
         <SkillSummary
+          sandboxEnabled={sandboxEnabled}
           item={item}
           action={
             canUpdate && !item.isBuiltin ? (
@@ -210,10 +218,12 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
         </Can>
       }
     >
-      {(list.isError || options.isError) && (
+      {(list.isError || runtime.isError || options.isError) && (
         <QueryErrorAlert
           message={t("loadFailed")}
-          onRetry={() => void Promise.all([list.refetch(), canUpdate && options.refetch()])}
+          onRetry={() =>
+            void Promise.all([list.refetch(), runtime.refetch(), canUpdate && options.refetch()])
+          }
         />
       )}
       <Tabs
@@ -320,6 +330,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
       </Tabs>
       {viewing && (
         <SkillFilesSheet
+          sandboxEnabled={sandboxEnabled}
           item={viewing}
           exporting={download.pending}
           onExport={() => exportFiles(viewing)}
@@ -328,6 +339,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
       )}
       {editing === "create" && (
         <SkillImportSheet
+          sandboxEnabled={sandboxEnabled}
           options={options.data}
           canUpdate={canUpdate}
           onClose={() => setEditing(null)}

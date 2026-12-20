@@ -608,11 +608,20 @@ it("shows bounded sandbox output and offers only released files in chat history"
       parts: [
         {
           type: "tool-call",
-          name: "runCode",
+          name: "runSkillScript",
           id: "t1",
           state: "complete",
           arguments: "{}",
-          resultMetadata,
+          resultMetadata: {
+            ...resultMetadata,
+            toolCallId: "t1",
+            durationMs: 109,
+            outputBytes: 9,
+            outputFileCount: 1,
+            outputFileIds: [2],
+            skillSlug: "weekly-report",
+            scriptPath: "scripts/weekly.py",
+          },
         },
         { type: "tool-result", toolCallId: "t1", state: "complete", content: "{}" },
         {
@@ -639,6 +648,8 @@ it("shows bounded sandbox output and offers only released files in chat history"
   );
   renderConversation();
   expect(await screen.findByText("Execution completed")).toBeTruthy();
+  expect(screen.getByText("weekly-report")).toBeTruthy();
+  expect(screen.getByText("scripts/weekly.py")).toBeTruthy();
   expect(screen.getByText("Execution timed out")).toBeTruthy();
   expect(screen.getByText("Output truncated")).toBeTruthy();
   fireEvent.click(screen.getByText("Standard output"));

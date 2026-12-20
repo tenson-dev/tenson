@@ -2,13 +2,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { AgentSkillsConsole } from "@/components/agent/skills-console";
 import en from "@/i18n/messages/en-US";
 import { AuthzProvider } from "@/lib/authz";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "@/lib/query-keys";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
@@ -71,8 +72,10 @@ const files = [
   { path: "assets/logo.bin", kind: "asset", content: null },
   { path: "LICENSE", kind: "other", content: "MIT" },
 ] as const;
-function renderConsole() {
+function renderConsole(runtime = { sandboxEnabled: false }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   server.use(
+    api.get("/api/agents/skills/runtime", ({ response }) => response(200).json(runtime)),
     api.get("/api/agents/skills", ({ response }) => response(200).json([builtin, installed])),
     api.get("/api/agents/skills/{slug}/files", ({ params, response }) =>
       response(200).json({
@@ -99,10 +102,8 @@ function renderConsole() {
       });
     }),
   );
-  return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+  render(
+    <QueryClientProvider client={client}>
       <IntlProvider locale="en-US" messages={en} timeZone="UTC">
         <AuthzProvider
           initialAuthz={{
@@ -121,6 +122,7 @@ function renderConsole() {
       </IntlProvider>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 async function openFiles(name: string) {
@@ -143,10 +145,10 @@ it("opens SKILL.md and switches between grouped references, archived scripts, bi
   expect(await sheet.findByText("Reference guide")).toBeDefined();
   fireEvent.click(sheet.getByRole("button", { name: "scripts/run.py" }));
   expect(await sheet.findByText("print(42)")).toBeDefined();
-  expect(sheet.getByText(/isolated sandbox/)).toBeDefined();
+  expect(sheet.getByText("Pending sandbox · Scripts archived")).toBeDefined();
   fireEvent.click(sheet.getByRole("button", { name: "assets/logo.bin" }));
   expect(await sheet.findByText(/Binary file cannot be previewed.*42/)).toBeDefined();
-  expect(sheet.queryByText(/isolated sandbox/)).toBeNull();
+  expect(sheet.queryByText("Pending sandbox · Scripts archived")).toBeNull();
   fireEvent.click(sheet.getByRole("button", { name: "LICENSE" }));
   expect(await sheet.findByText("MIT")).toBeDefined();
 });
@@ -187,4 +189,22 @@ it("lets a reader preview the built-in Skill and download either Skill from the 
     "/api/agents/skills/dept-audit-export/export",
     "/api/agents/skills/dept-audit-export/export",
   ]);
+});
+
+it("refreshes a reader's Skill card and open script preview when sandbox settings change", async () => {
+  const runtime = { sandboxEnabled: true };
+  const client = renderConsole(runtime);
+  const card = within(await screen.findByRole("article", { name: installed.name }));
+  const ready = "Sandbox ready · Scripts executable";
+  const pending = "Pending sandbox · Scripts archived";
+  expect(await card.findByText(ready)).toBeDefined();
+  const sheet = await openFiles(installed.name);
+  fireEvent.click(await sheet.findByRole("button", { name: "scripts/run.py" }));
+  expect(await sheet.findByText(ready)).toBeDefined();
+  runtime.sandboxEnabled = false;
+  await act(async () => {
+    await invalidateQueryScope(client, INVALIDATE_SCOPES.agentSandbox);
+  });
+  expect(await sheet.findByText(pending)).toBeDefined();
+  expect(card.getByText(pending)).toBeDefined();
 });

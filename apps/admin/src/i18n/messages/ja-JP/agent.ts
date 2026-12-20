@@ -657,8 +657,9 @@ export default {
     viewFiles: "ファイルを表示",
     otherFiles: "その他",
     binaryFile: "バイナリファイルはプレビューできません（{size}）。",
-    archivedScripts:
-      "スクリプトは保管されています。隔離されたサンドボックスを有効にすると実行できます。",
+    archivedScripts: "サンドボックス無効 · スクリプト保管済み",
+    scriptsReady: "サンドボックス有効 · スクリプト実行可能",
+    unsupportedScript: "サンドボックスでは Python と JavaScript のみ実行できます。",
     filesFailed: "スキルのファイルを読み込めませんでした。",
     optionsUnavailable: "ファイルを保存しました。設定項目の読み込み後にカードから編集できます。",
     replace: "スキルを上書き",
@@ -673,7 +674,6 @@ export default {
     uploadHint: "新しいスキルは次のステップで有効にするまで無効のままです。",
     importFailed: "取得元またはファイルを確認し、もう一度お試しください。",
     fileCount: "{count} ファイル",
-    scriptsNotice: "スクリプトは保存されますが、実行されません。",
     readOnlyImport:
       "スキルは無効な状態で保存されました。編集権限のある管理者に設定を依頼してください。",
     agents: "連携するエージェント",
@@ -682,7 +682,6 @@ export default {
     builtin: "組み込み・読み取り専用",
     upload: "アップロード",
     inline: "API から作成",
-    scripts: "スクリプトあり",
     noAgents: "未連携",
     noResults: "一致するスキルはありません",
     addCard: "スキルをインポート",

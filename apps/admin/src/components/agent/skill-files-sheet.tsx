@@ -1,5 +1,6 @@
 import { Download04Icon, Folder01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { skillScriptLanguage } from "@tenson/shared";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Button } from "@tenson/ui/components/button";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
@@ -29,11 +30,13 @@ const directories = {
 
 export function SkillFilesSheet({
   item,
+  sandboxEnabled,
   onClose,
   onExport,
   exporting,
 }: {
   item: Skill;
+  sandboxEnabled: boolean | undefined;
   onClose: () => void;
   onExport: () => void;
   exporting: boolean;
@@ -135,9 +138,17 @@ export function SkillFilesSheet({
                     />
                   )}
                   {preview.isPending && <Skeleton className="h-24" />}
-                  {file?.kind === "script" && (
+                  {file?.kind === "script" && sandboxEnabled !== undefined && (
                     <Alert>
-                      <AlertDescription>{t("archivedScripts")}</AlertDescription>
+                      <AlertDescription>
+                        {t(
+                          !sandboxEnabled
+                            ? "archivedScripts"
+                            : skillScriptLanguage(file.path)
+                              ? "scriptsReady"
+                              : "unsupportedScript",
+                        )}
+                      </AlertDescription>
                     </Alert>
                   )}
                   {file &&
