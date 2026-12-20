@@ -239,6 +239,9 @@ export default {
     "A selected model already exists for this configuration and type. Refresh the list and select again.",
   agentModelProbeFailed:
     "Model connection test failed. Check the model name, service configuration and API key.",
+  mcpUnsafeMetadata:
+    "Discovery stopped because the server returned credentials in its tool metadata.",
+  mcpAuthModeUnsupported: "This MCP authentication method is not supported.",
   mcpServerNotFound: "MCP tool source not found.",
   mcpServerSlugExists: "An MCP tool source with slug {slug} already exists.",
   mcpUrlInvalid:

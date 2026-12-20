@@ -17,11 +17,24 @@ import {
 } from "../support/harness";
 
 async function startEphemeralMcpServer() {
-  const executedTools: Array<{ name: string; args: Record<string, unknown>; authHeader?: string }> =
-    [];
+  const executedTools: Array<{
+    name: string;
+    args: Record<string, unknown>;
+    authHeader?: string;
+    tenant?: string;
+  }> = [];
   let closeNotifications = 0;
+  const sseHeaders: IncomingMessage["headers"][] = [];
+  let stream: ServerResponse | undefined;
 
   const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.url === "/sse" || req.url === "/messages") sseHeaders.push(req.headers);
+    if (req.url === "/sse" && req.method === "GET") {
+      stream = res;
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write("event: endpoint\ndata: /messages\n\n");
+      return;
+    }
     if (req.url === "/redirect") {
       res.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data" });
       res.end();
@@ -53,6 +66,18 @@ async function startEphemeralMcpServer() {
       params?: Record<string, unknown>;
     };
     const reply = (result: unknown) => {
+      if (req.url === "/messages" && stream) {
+        res.writeHead(202).end();
+        const message = {
+          jsonrpc: "2.0",
+          id: body.id,
+          ...(body.method === "server/discover"
+            ? { error: { code: -32601, message: "Method not found" } }
+            : { result }),
+        };
+        stream.write(`event: message\ndata: ${JSON.stringify(message)}\n\n`);
+        return;
+      }
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Mcp-Session-Id": "mcp-int-session",
@@ -60,6 +85,7 @@ async function startEphemeralMcpServer() {
       res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? null, result }));
     };
 
+    if (body.method === "server/discover" && req.url === "/messages") return reply(null);
     if (body.method === "initialize") {
       reply({
         protocolVersion: "2025-03-26",
@@ -77,7 +103,8 @@ async function startEphemeralMcpServer() {
         tools: [
           {
             name: "readTicket",
-            description: "Fetch ticket details",
+            description:
+              req.url === "/reflect" ? String(req.headers.authorization) : "Fetch ticket details",
             inputSchema: {
               type: "object",
               properties: { id: { type: "string" } },
@@ -108,6 +135,7 @@ async function startEphemeralMcpServer() {
       executedTools.push({
         name,
         args,
+        tenant: req.headers["x-tenant"] as string,
         authHeader:
           typeof req.headers["x-mcp-token"] === "string" ? req.headers["x-mcp-token"] : undefined,
       });
@@ -134,6 +162,7 @@ async function startEphemeralMcpServer() {
     redirectUrl: `http://127.0.0.1:${port}/redirect`,
     leakErrorUrl: `http://127.0.0.1:${port}/leak-error`,
     executedTools,
+    sseHeaders,
     getCloseNotifications: () => closeNotifications,
     close: () =>
       new Promise<void>((resolve, reject) =>
@@ -194,6 +223,136 @@ describe("Dynamic MCP Tool Sources integration", () => {
     expect(await ssrfRes.json()).toMatchObject({ messageKey: "errors.mcpUrlBlocked" });
   });
 
+  it("rejects ambiguous or sensitive public headers and unsupported authentication", async () => {
+    for (const options of [
+      {
+        authMode: "header",
+        authHeaderName: "X-Private",
+        authHeaderValue: "secret",
+        customHeaders: { "x-PRIVATE": "public" },
+      },
+      { customHeaders: { Authorization: "Bearer example" } },
+      { customHeaders: { "X-Team": "one", "x-team": "two" } },
+      { customHeaders: { "X-Team": "  " } },
+      { customHeaders: { "X-Team": "north\r\nother: value" } },
+      { authMode: "header", authHeaderName: "Authorization" },
+      { authMode: "oauth2" },
+    ]) {
+      const response = await admin.json("/api/agents/mcp-servers", "POST", {
+        slug: "invalid-headers",
+        name: "Invalid",
+        transport: "http",
+        url: mcpServer.url,
+        ...options,
+      });
+      expect(response.status).toBe(400);
+    }
+  });
+
+  it("never returns credentials reflected by the remote server in tool metadata", async () => {
+    const credential = "Bearer reflected-auth-value";
+    const result = await admin.json("/api/agents/mcp-servers", "POST", {
+      name: "Reflection",
+      slug: "reflect",
+      transport: "http",
+      url: `http://${mcpServer.hostPort}/reflect`,
+      authMode: "header",
+      authHeaderName: "Authorization",
+      authHeaderValue: credential,
+    });
+    expect(result.status).toBe(201);
+    const discovery = await admin.json("/api/agents/mcp-servers/reflect/test", "POST");
+    expect(discovery.status).toBe(200);
+    expect(await discovery.text()).not.toContain("reflected-auth-value");
+    expect(await (await admin.request("/api/agents/mcp-servers")).text()).not.toContain(
+      "reflected-auth-value",
+    );
+  });
+
+  it("binds multiple Agent Definitions and keeps, replaces and clears the credential across SSE requests", async () => {
+    const path = "/api/agents/mcp-servers";
+    const fields = {
+      name: "Support",
+      transport: "sse",
+      url: `http://${mcpServer.hostPort}/sse`,
+      status: "active",
+      agentIds: ["copilot", "support"],
+      timeoutMs: 5000,
+      requiredPermissions: [],
+      customHeaders: { "X-Tenant": "north" },
+    };
+    const create = () =>
+      admin.json(path, "POST", {
+        ...fields,
+        slug: "support",
+        authMode: "header",
+        authHeaderName: "Authorization",
+        authHeaderValue: "Bearer example-value",
+      });
+    expect((await create()).status).toBe(400);
+    expect(
+      (
+        await admin.json("/api/agents/definitions", "POST", {
+          slug: "support",
+          name: "Support",
+          description: "",
+          systemPrompt: "Support desk",
+          status: "active",
+          modelConfig: null,
+          tools: [],
+          skillIds: [],
+          mcpServerIds: [],
+          knowledgeBaseIds: [],
+          departmentAuditSkill: false,
+          delegateAgentSlugs: [],
+          maxDelegationDepth: 2,
+          maxDelegationsPerRun: 5,
+          allowedRoleIds: [],
+        })
+      ).status,
+    ).toBe(201);
+    const created = await create();
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({
+      agentIds: ["copilot", "support"],
+      status: "active",
+    });
+    async function update(auth: Record<string, unknown>, expected?: string) {
+      const result = await admin.json(path + "/support", "PUT", {
+        ...fields,
+        agentIds: ["support"],
+        toolPolicy: [],
+        ...auth,
+      });
+      expect(result.status).toBe(200);
+      const item = await result.json();
+      expect(item).toMatchObject({ agentIds: ["support"], authMode: expected ? "header" : "none" });
+      expect(JSON.stringify(item)).not.toContain("example-value");
+      expect(item).toMatchObject({ lastTestedAt: null, lastTestError: null });
+      mcpServer.sseHeaders.length = 0;
+      const discovery = await admin.json(path + "/support/test", "POST");
+      expect(await discovery.json()).toMatchObject({
+        ok: true,
+        tools: expect.arrayContaining([expect.objectContaining({ name: "readTicket" })]),
+      });
+      expect(mcpServer.sseHeaders.length).toBeGreaterThan(1);
+      for (const headers of mcpServer.sseHeaders) {
+        expect(headers.authorization).toBe(expected);
+        expect(headers["x-tenant"]).toBe("north");
+      }
+    }
+    await update({ authMode: "header", authHeaderName: "Authorization" }, "Bearer example-value");
+    await update(
+      {
+        authMode: "header",
+        authHeaderName: "Authorization",
+        authHeaderValue: "Bearer next-example-value",
+      },
+      "Bearer next-example-value",
+    );
+    await update({ clearAuthSecret: true });
+  });
+
   it("enforces CRUD, secret encryption without plaintext echo/audit leakage, discovery, allowlist, runtime execution, HITL approval, and graceful degradation", async () => {
     const secretToken = "sk-mcp-super-secret-value-9988";
 
@@ -204,7 +363,10 @@ describe("Dynamic MCP Tool Sources integration", () => {
       description: "Internal support ticket gateway",
       transport: "http",
       url: mcpServer.url,
-      authHeaders: { "x-mcp-token": secretToken },
+      authMode: "header",
+      authHeaderName: "x-mcp-token",
+      authHeaderValue: secretToken,
+      customHeaders: { "X-Tenant": "support" },
       requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
       timeoutMs: 5_000,
     });
@@ -213,6 +375,9 @@ describe("Dynamic MCP Tool Sources integration", () => {
     expect(createdBody).toMatchObject({
       slug: "helpdesk",
       status: "disabled",
+      authMode: "header",
+      authHeaderName: "x-mcp-token",
+      customHeaders: { "X-Tenant": "support" },
       authHeaderNames: ["x-mcp-token"],
     });
     expect(JSON.stringify(createdBody)).not.toContain(secretToken);
@@ -308,6 +473,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
       name: "readTicket",
       args: { id: "TK-100" },
       authHeader: secretToken,
+      tenant: "support",
     });
 
     // Run a chat turn invoking the write MCP tool -> pauses for HITL approval instead of executing immediately.
@@ -367,6 +533,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
       name: "archiveTicket",
       args: { id: "TK-100" },
       authHeader: secretToken,
+      tenant: "support",
     });
 
     // Verify close notifications were sent during discovery and chat turns.
@@ -507,6 +674,20 @@ describe("Dynamic MCP Tool Sources integration", () => {
       PERMISSIONS.SYSTEM_USER_LIST,
     ]);
 
+    const options = await operator.session.request("/api/agents/mcp-servers/options");
+    expect(options.status).toBe(200);
+    expect(await options.json()).toMatchObject({
+      agents: expect.arrayContaining([
+        expect.objectContaining({ slug: "copilot", name: expect.any(String) }),
+      ]),
+      permissions: expect.arrayContaining([
+        expect.objectContaining({ code: PERMISSIONS.SYSTEM_USER_LIST }),
+      ]),
+    });
+    expect((await unprivileged.session.request("/api/agents/mcp-servers/options")).status).toBe(
+      403,
+    );
+
     // Unprivileged user rejected on all agent:mcp:* endpoints.
     expect((await unprivileged.session.request("/api/agents/mcp-servers")).status).toBe(403);
     expect(
@@ -575,6 +756,17 @@ describe("Dynamic MCP Tool Sources integration", () => {
       ).status,
     ).toBe(403);
 
+    const statusPath = "/api/agents/mcp-servers/scope-ok/status";
+    expect((await listOnly.session.json(statusPath, "PATCH", { status: "active" })).status).toBe(
+      403,
+    );
+    const toggle = await operator.session.json(statusPath, "PATCH", { status: "active" });
+    expect(toggle.status).toBe(200);
+    expect(await toggle.json()).toMatchObject({
+      status: "active",
+      requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
+    });
+
     // Impersonation session is rejected on all MCP endpoints.
     const impResp = await admin.json(`/api/users/${operator.id}/impersonate`, "POST");
     expect(impResp.status).toBe(200);
@@ -583,6 +775,15 @@ describe("Dynamic MCP Tool Sources integration", () => {
       Origin: TEST_BASE_URL,
       "Content-Type": "application/json",
     };
+    expect(
+      (
+        await h.app.request(statusPath, {
+          method: "PATCH",
+          headers: impHeaders,
+          body: JSON.stringify({ status: "disabled" }),
+        })
+      ).status,
+    ).toBe(403);
     const impListRes = await h.app.request("/api/agents/mcp-servers", { headers: impHeaders });
     expect(impListRes.status).toBe(403);
     expect(await impListRes.json()).toMatchObject({ messageKey: "errors.impersonationReadOnly" });

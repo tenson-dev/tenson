@@ -6,7 +6,7 @@ import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgentMcpConsole } from "@/components/agent/mcp-console";
-import type { AgentMcpServerItem } from "@/components/agent/mcp-server-form-dialog";
+import type { AgentMcpServerItem } from "@/components/agent/mcp-server-sheet";
 import { GenericMcpApproval, GenericMcpToolTrace } from "@/components/agent/mcp-tool-cards";
 import type { PermissionCatalogItem } from "@/components/agent/permission-selector";
 import en from "@/i18n/messages/en-US";
@@ -95,36 +95,51 @@ function renderConsole({
   );
 }
 
+const gateway: AgentMcpServerItem = {
+  id: 1,
+  slug: "helpdesk",
+  name: "Helpdesk Gateway",
+  description: "Support ticket bridge",
+  transport: "http",
+  url: "https://mcp.example.test/helpdesk",
+  authMode: "header",
+  authHeaderName: "Authorization",
+  customHeaders: {},
+  authHeaderNames: ["Authorization", "x-tenant-key"],
+  requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
+  agentIds: ["copilot"],
+  toolPolicy: [
+    { name: "readTicket", enabled: true, riskLevel: "read" },
+    { name: "closeTicket", enabled: false, riskLevel: "write" },
+  ],
+  timeoutMs: 10_000,
+  status: "active",
+  lastTestedAt: "2026-12-18T08:00:00.000Z",
+  lastTestError: null,
+  createdAt: "2026-12-17T08:00:00.000Z",
+  updatedAt: "2026-12-18T08:00:00.000Z",
+};
+
 describe("MCP Tool Sources Console (/agent/mcp)", () => {
   it("lists MCP tool sources with transport, status, approved count, auth header names (no plaintext secrets), and test status", async () => {
-    const items: AgentMcpServerItem[] = [
-      {
-        id: 1,
-        slug: "helpdesk",
-        name: "Helpdesk Gateway",
-        description: "Support ticket bridge",
-        transport: "http",
-        url: "https://mcp.example.test/helpdesk",
-        authHeaderNames: ["Authorization", "x-tenant-key"],
-        requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
-        agentIds: ["copilot"],
-        toolPolicy: [
-          { name: "readTicket", enabled: true, riskLevel: "read" },
-          { name: "closeTicket", enabled: false, riskLevel: "write" },
-        ],
-        timeoutMs: 10_000,
-        status: "active",
-        lastTestedAt: "2026-12-18T08:00:00.000Z",
-        lastTestError: null,
-        createdAt: "2026-12-17T08:00:00.000Z",
-        updatedAt: "2026-12-18T08:00:00.000Z",
-      },
-    ];
-
+    const items = [gateway];
+    const toggle = vi.fn();
     server.use(
+      api.patch("/api/agents/mcp-servers/{slug}/status", async ({ request, response }) => {
+        const body = await request.json();
+        toggle(body);
+        items[0] = { ...items[0]!, status: "disabled" };
+        return response(200).json(items[0]);
+      }),
       api.get("/api/agents/mcp-servers", ({ response }) => response(200).json(items)),
-      api.get("/api/permissions", ({ response }) =>
-        response(200).json({ items: PERMISSION_CATALOG_FIXTURE }),
+      api.get("/api/agents/mcp-servers/options", ({ response }) =>
+        response(200).json({
+          agents: [
+            { slug: "copilot", name: "Copilot" },
+            { slug: "support", name: "Support Agent" },
+          ],
+          permissions: PERMISSION_CATALOG_FIXTURE,
+        }),
       ),
     );
 
@@ -132,11 +147,66 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
 
     expect(await screen.findByText("Helpdesk Gateway")).toBeDefined();
     expect(screen.getByText("helpdesk")).toBeDefined();
-    expect(screen.getByText("http")).toBeDefined();
-    expect(screen.getByText("1 / 2 enabled")).toBeDefined();
-    expect(screen.getByText("Authorization")).toBeDefined();
-    expect(screen.getByText("x-tenant-key")).toBeDefined();
-    expect(screen.getByText(labels.testPassed)).toBeDefined();
+    const card = within(screen.getByRole("article", { name: "Helpdesk Gateway" }));
+    expect(card.getByText(labels.transportHttp)).toBeDefined();
+    expect(await card.findByText("Copilot")).toBeDefined();
+    expect(card.getByText("Authorization")).toBeDefined();
+    expect(card.getByText("x-tenant-key")).toBeDefined();
+    expect(card.getByText(labels.testPassed)).toBeDefined();
+    fireEvent.click(card.getByRole("switch"));
+    await waitFor(() => expect(toggle).toHaveBeenCalledWith({ status: "disabled" }));
+    await waitFor(() =>
+      expect(screen.getByRole("article").hasAttribute("data-disabled")).toBe(true),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /^Active/ }));
+    expect(screen.queryByRole("article")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /^Disabled/ }));
+    fireEvent.click(screen.getByRole("radio", { name: labels.transportSse }));
+    expect(screen.queryByRole("article")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: labels.transportHttp }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "absent" } });
+    expect(screen.queryByRole("article")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "helpdesk" } });
+    expect(
+      within(screen.getByRole("article")).getByRole("button", { name: /1 \/ 2/ }),
+    ).toBeDefined();
+  });
+
+  it("keeps the policy on a failed refresh and can revoke all tools after an empty discovery", async () => {
+    const saved = vi.fn();
+    let online = false;
+    server.use(
+      api.get("/api/agents/mcp-servers", ({ response }) => response(200).json([gateway])),
+      api.get("/api/agents/mcp-servers/options", ({ response }) =>
+        response(200).json({ agents: [], permissions: [] }),
+      ),
+      api.post("/api/agents/mcp-servers/{slug}/test", ({ response }) =>
+        response(200).json({
+          ok: online,
+          error: online ? null : "Gateway unavailable",
+          testedAt: "2026-12-18T10:05:00.000Z",
+          tools: [],
+        }),
+      ),
+      api.put("/api/agents/mcp-servers/{slug}", async ({ request, response }) => {
+        saved(await request.json());
+        return response(200).json({ ...gateway, toolPolicy: [] });
+      }),
+    );
+    renderConsole();
+    fireEvent.click(await screen.findByRole("button", { name: /1 \/ 2/ }));
+    const ui = within(await screen.findByRole("dialog"));
+    fireEvent.click(ui.getByRole("button", { name: labels.runTest }));
+    expect(await ui.findByText("Gateway unavailable")).toBeDefined();
+    expect(ui.getByText("readTicket")).toBeDefined();
+    online = true;
+    fireEvent.click(ui.getByRole("button", { name: labels.runTest }));
+    expect(await ui.findByText(labels.noDiscoveredTools)).toBeDefined();
+    expect(ui.queryByText("Gateway unavailable")).toBeNull();
+    fireEvent.click(ui.getByRole("button", { name: labels.savePolicy }));
+    await waitFor(() =>
+      expect(saved).toHaveBeenCalledWith(expect.objectContaining({ toolPolicy: [] })),
+    );
   });
 
   it("creates an MCP tool source (HTTP/SSE only, never stdio), rotates/clears auth headers on edit, discovers & saves tool allowlist, and deletes after confirmation", async () => {
@@ -147,13 +217,19 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
 
     server.use(
       api.get("/api/agents/mcp-servers", ({ response }) => response(200).json(servers)),
-      api.get("/api/permissions", ({ response }) =>
-        response(200).json({ items: PERMISSION_CATALOG_FIXTURE }),
+      api.get("/api/agents/mcp-servers/options", ({ response }) =>
+        response(200).json({
+          agents: [
+            { slug: "copilot", name: "Copilot" },
+            { slug: "support", name: "Support Agent" },
+          ],
+          permissions: PERMISSION_CATALOG_FIXTURE,
+        }),
       ),
       api.post("/api/agents/mcp-servers", async ({ request, response }) => {
         const body = (await request.json()) as Record<string, unknown>;
         createdPayload = body;
-        const headers = body.authHeaders as Record<string, string> | undefined;
+
         const created: AgentMcpServerItem = {
           id: 10,
           slug: body.slug as string,
@@ -161,10 +237,13 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
           description: (body.description as string | null) ?? null,
           transport: body.transport as "http" | "sse",
           url: body.url as string,
-          authHeaderNames: headers ? Object.keys(headers).sort() : [],
+          authMode: "header",
+          authHeaderName: "Authorization",
+          authHeaderNames: ["Authorization"],
+          customHeaders: { "X-Team": "Support" },
           requiredPermissions:
             body.requiredPermissions as AgentMcpServerItem["requiredPermissions"],
-          agentIds: ["copilot"],
+          agentIds: ["support"],
           toolPolicy: [],
           timeoutMs: body.timeoutMs as number,
           status: "disabled",
@@ -207,18 +286,15 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
         const body = (await request.json()) as Record<string, unknown>;
         updatedPayloads.push(body);
         const current = servers.find((item) => item.slug === params.slug)!;
-        const nextHeaderNames = body.clearAuthHeaders
-          ? []
-          : body.authHeaders
-            ? Object.keys(body.authHeaders as Record<string, string>).sort()
-            : current.authHeaderNames;
         const updated: AgentMcpServerItem = {
           ...current,
           name: body.name as string,
           description: (body.description as string | null) ?? null,
           transport: body.transport as "http" | "sse",
           url: body.url as string,
-          authHeaderNames: nextHeaderNames,
+          ...(body.clearAuthSecret
+            ? { authMode: "none" as const, authHeaderNames: [], authHeaderName: null }
+            : {}),
           requiredPermissions:
             body.requiredPermissions as AgentMcpServerItem["requiredPermissions"],
           toolPolicy: body.toolPolicy as AgentMcpServerItem["toolPolicy"],
@@ -238,52 +314,83 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
 
     renderConsole();
 
-    // 1. Open create dialog and verify only HTTP / SSE transports exist (never stdio).
-    const [addBtn] = await screen.findAllByRole("button", { name: labels.create });
-    fireEvent.click(addBtn!);
-
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("radio", { name: labels.transportHttp })).toBeDefined();
-    expect(within(dialog).getByRole("radio", { name: labels.transportSse })).toBeDefined();
-    expect(within(dialog).queryByRole("radio", { name: /stdio/i })).toBeNull();
-
-    // Fill fields + custom auth header + grantable permission.
-    fireEvent.change(within(dialog).getByLabelText(labels.slug, { exact: false }), {
-      target: { value: "helpdesk" },
-    });
-    fireEvent.change(within(dialog).getByLabelText(labels.name, { exact: false }), {
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: labels.create })).toHaveLength(2),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: labels.create })[1]!);
+    const sheet = await screen.findByRole("dialog");
+    const ui = within(sheet);
+    expect(ui.getByRole("radio", { name: labels.transportHttp })).toBeDefined();
+    expect(ui.getByRole("radio", { name: labels.transportSse })).toBeDefined();
+    expect(ui.queryByRole("radio", { name: /stdio/i })).toBeNull();
+    fireEvent.change(ui.getByLabelText(labels.name, { exact: false }), {
       target: { value: "Helpdesk Gateway" },
     });
-    fireEvent.change(within(dialog).getByLabelText(labels.url, { exact: false }), {
+    const slug = ui.getByLabelText(labels.slug, { exact: false }) as HTMLInputElement;
+    expect(slug.value).toBe("helpdesk-gateway");
+    fireEvent.change(slug, { target: { value: "helpdesk" } });
+    fireEvent.change(ui.getByLabelText(labels.name, { exact: false }), {
+      target: { value: "Helpdesk API" },
+    });
+    fireEvent.change(ui.getByLabelText(labels.url, { exact: false }), {
       target: { value: "https://mcp.example.test/mcp" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: labels.addHeader }));
-    fireEvent.change(within(dialog).getByPlaceholderText(labels.authHeaderNamePlaceholder), {
-      target: { value: "Authorization" },
-    });
-    fireEvent.change(within(dialog).getByPlaceholderText(labels.authHeaderValuePlaceholder), {
-      target: { value: "Bearer top-secret" },
-    });
-
-    fireEvent.click(within(dialog).getByRole("button", { name: labels.create }));
-    await waitFor(() => {
+    fireEvent.click(ui.getByRole("checkbox", { name: "Support Agent" }));
+    fireEvent.click(ui.getByRole("radio", { name: labels.authHeaders }));
+    const secret = ui.getByPlaceholderText(labels.authHeaderValuePlaceholder) as HTMLInputElement;
+    expect(secret.type).toBe("password");
+    fireEvent.input(secret, { target: { value: "Bearer top-secret" } });
+    fireEvent.click(ui.getByRole("button", { name: labels.addHeader }));
+    fireEvent.change(ui.getByPlaceholderText("X-Team"), { target: { value: "X-Team" } });
+    fireEvent.click(ui.getByRole("button", { name: labels.saveNext }));
+    expect(await ui.findByText(/Enter both a header name and a value/)).toBeDefined();
+    expect(createdPayload).toBeUndefined();
+    fireEvent.change(ui.getByPlaceholderText("Header value"), { target: { value: "Support" } });
+    fireEvent.change(ui.getByPlaceholderText("X-Team"), { target: { value: "" } });
+    fireEvent.click(ui.getByRole("button", { name: labels.saveNext }));
+    expect(await ui.findByText(/Enter both a header name and a value/)).toBeDefined();
+    expect(createdPayload).toBeUndefined();
+    fireEvent.change(ui.getByPlaceholderText("X-Team"), { target: { value: "X-Team" } });
+    fireEvent.click(ui.getByRole("button", { name: /Advanced/ }));
+    const timeout = (await ui.findByLabelText(labels.timeoutSeconds, {
+      exact: false,
+      selector: "input",
+    })) as HTMLInputElement;
+    expect(timeout.value).toBe("10");
+    fireEvent.input(timeout, { target: { value: "7.5" } });
+    fireEvent.blur(timeout);
+    fireEvent.click(await ui.findByRole("checkbox", { name: /system:user:list/ }));
+    fireEvent.click(ui.getByRole("button", { name: labels.saveNext }));
+    await waitFor(() =>
       expect(createdPayload).toMatchObject({
         slug: "helpdesk",
-        name: "Helpdesk Gateway",
+        name: "Helpdesk API",
         transport: "http",
         url: "https://mcp.example.test/mcp",
-        authHeaders: { Authorization: "Bearer top-secret" },
-      });
-    });
-
-    expect(await screen.findByText("Helpdesk Gateway")).toBeDefined();
-
-    // 2. Open "Test & approve tools" sheet, run discovery, approve readTicket as read-only, save.
-    fireEvent.click(screen.getByRole("button", { name: labels.discoverAction }));
-    const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: labels.runTest }));
-
-    expect(await within(sheet).findByText("readTicket")).toBeDefined();
+        authMode: "header",
+        authHeaderName: "Authorization",
+        authHeaderValue: "Bearer top-secret",
+        requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
+        agentIds: ["support"],
+        status: "disabled",
+        customHeaders: { "X-Team": "Support" },
+        timeoutMs: 7500,
+      }),
+    );
+    expect(await ui.findByText("readTicket")).toBeDefined();
+    expect(screen.getByRole("dialog")).toBe(sheet);
+    fireEvent.click(ui.getByRole("button", { name: labels.connection }));
+    expect((ui.getByDisplayValue("helpdesk") as HTMLInputElement).disabled).toBe(true);
+    expect(ui.queryByDisplayValue("Bearer top-secret")).toBeNull();
+    expect(
+      (
+        ui.getByLabelText(labels.timeoutSeconds, {
+          exact: false,
+          selector: "input",
+        }) as HTMLInputElement
+      ).value,
+    ).toBe("7.5");
+    fireEvent.click(ui.getByRole("button", { name: labels.approval }));
     expect(within(sheet).getByText("closeTicket")).toBeDefined();
 
     const readCheckbox = within(sheet).getByRole("checkbox", { name: /readTicket/i });
@@ -293,27 +400,43 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     });
     fireEvent.click(within(readRiskGroup).getByRole("radio", { name: labels.riskRead }));
 
-    fireEvent.click(within(sheet).getByRole("button", { name: labels.savePolicy }));
+    fireEvent.change(ui.getByRole("searchbox", { name: labels.toolSearchAria }), {
+      target: { value: "read" },
+    });
+    expect(ui.queryByText("closeTicket")).toBeNull();
+    fireEvent.click(ui.getByRole("button", { name: labels.saveEnable }));
     await waitFor(() => {
+      expect(updatedPayloads.at(-1)?.status).toBe("active");
+      expect(updatedPayloads.at(-1)).not.toHaveProperty("authHeaderValue");
       expect(updatedPayloads.at(-1)?.toolPolicy).toEqual([
         expect.objectContaining({ name: "readTicket", enabled: true, riskLevel: "read" }),
         expect.objectContaining({ name: "closeTicket", enabled: false, riskLevel: "write" }),
       ]);
     });
 
-    // 3. Edit server to clear auth headers without seeing old secret value.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /1 \/ 2/ }));
+    const tools = within(await screen.findByRole("dialog"));
+    expect(tools.getByRole("checkbox", { name: /readTicket/ }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    fireEvent.click(tools.getByRole("button", { name: copilotLabels.cancel }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
     fireEvent.click(screen.getByRole("button", { name: commonLabels.edit }));
     const editDialog = await screen.findByRole("dialog");
     expect(within(editDialog).queryByDisplayValue("Bearer top-secret")).toBeNull();
     fireEvent.click(within(editDialog).getByRole("radio", { name: labels.authHeadersModeClear }));
-    fireEvent.click(within(editDialog).getByRole("button", { name: commonLabels.save }));
+    fireEvent.click(within(editDialog).getByRole("button", { name: labels.saveNext }));
 
     await waitFor(() => {
-      expect(updatedPayloads.at(-1)).toMatchObject({ clearAuthHeaders: true });
+      expect(updatedPayloads.at(-1)).toMatchObject({ clearAuthSecret: true });
     });
 
-    // 4. Delete server with confirmation.
-    fireEvent.click(screen.getByRole("button", { name: /row actions/i }));
+    fireEvent.click(await within(editDialog).findByRole("button", { name: copilotLabels.cancel }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: /Actions for Helpdesk API/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: commonLabels.delete }));
     const confirmDialog = await screen.findByRole("alertdialog");
     fireEvent.click(

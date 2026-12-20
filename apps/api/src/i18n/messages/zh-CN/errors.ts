@@ -208,6 +208,8 @@ export default {
   agentModelDiscoveryFailed: "无法获取模型列表，请检查服务地址、密钥和目录访问权限。",
   agentModelAlreadyAdded: "所选模型已在此服务配置和类型下添加，请刷新列表后重选。",
   agentModelProbeFailed: "模型连接测试失败，请检查模型名称、服务配置和密钥",
+  mcpUnsafeMetadata: "远程服务返回的工具信息包含认证凭据，已停止发现工具。",
+  mcpAuthModeUnsupported: "暂不支持该 MCP 认证方式",
   mcpServerNotFound: "MCP 工具源不存在",
   mcpServerSlugExists: "标识符 {slug} 对应的 MCP 工具源已存在",
   mcpUrlInvalid: "MCP 工具源地址必须为不包含内嵌凭据的有效 HTTP 或 HTTPS URL",
