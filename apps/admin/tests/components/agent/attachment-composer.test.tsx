@@ -843,3 +843,77 @@ it("retains order when a PDF changes transport and a second PDF loses access in 
     expect.objectContaining({ fileId: 2, kind: "text" }),
   ]);
 });
+
+it("keeps the attachment trigger mounted and disabled while refetching capabilities for a new reasoning effort, without leaking across threads", async () => {
+  const modelId = crypto.randomUUID();
+  const nextCapabilities = Promise.withResolvers<void>();
+  const otherThreadCapabilities = Promise.withResolvers<void>();
+  server.use(
+    api.get(`${base}/capabilities`, async ({ params, request, response }) => {
+      const url = new URL(request.url);
+      if (params.threadId === "other") {
+        await otherThreadCapabilities.promise;
+      } else if (url.searchParams.get("reasoningEffort") === "high") {
+        await nextCapabilities.promise;
+      }
+      return response(200).json({
+        maxFiles: 5,
+        maxSizeBytes: 1024,
+        formats: [{ mimeType: "text/plain", extensions: [".txt"], processingMode: "text" }],
+      });
+    }),
+  );
+  const client = new QueryClient();
+  const renderComposer = (threadId: string, reasoningEffort: "low" | "high") => (
+    <QueryClientProvider client={client}>
+      <AuthzProvider
+        initialAuthz={{
+          userId: "alice",
+          deptId: 1,
+          deptPath: "1",
+          deptName: "研发",
+          isSuperAdmin: false,
+          permissions: [...AGENT_ATTACHMENT_UPLOAD_PERMISSIONS],
+          dataScopes: [],
+          roleCodes: ["staff"],
+        }}
+      >
+        <IntlProvider locale="zh-CN" messages={messages} timeZone="Asia/Shanghai">
+          <AgentAttachmentComposer
+            agentId="copilot"
+            threadId={threadId}
+            modelOverride={{ modelId, reasoningEffort }}
+            onSend={vi.fn()}
+            onSendAttachments={vi.fn()}
+            loading={false}
+            streaming={false}
+            onStop={vi.fn()}
+            labels={{ message: "消息", send: "发送", stop: "停止" }}
+          />
+        </IntlProvider>
+      </AuthzProvider>
+    </QueryClientProvider>
+  );
+  const view = render(renderComposer("existing", "low"));
+  const initialTrigger = await screen.findByRole<HTMLButtonElement>("button", { name: "添加附件" });
+  expect(initialTrigger.disabled).toBe(false);
+
+  view.rerender(renderComposer("existing", "high"));
+  const pendingTrigger = screen.getByRole<HTMLButtonElement>("button", { name: "添加附件" });
+  expect(pendingTrigger).toBe(initialTrigger);
+  expect(pendingTrigger.disabled).toBe(true);
+
+  await act(async () => {
+    nextCapabilities.resolve();
+  });
+  await waitFor(() => expect(pendingTrigger.disabled).toBe(false));
+
+  view.rerender(renderComposer("other", "low"));
+  expect(screen.queryByRole("button", { name: "添加附件" })).toBeNull();
+
+  await act(async () => {
+    otherThreadCapabilities.resolve();
+  });
+  const otherTrigger = await screen.findByRole<HTMLButtonElement>("button", { name: "添加附件" });
+  expect(otherTrigger.disabled).toBe(false);
+});

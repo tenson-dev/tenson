@@ -7,7 +7,7 @@ import {
   RefreshIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useQuery } from "@tanstack/react-query";
+import { hashKey, useQuery } from "@tanstack/react-query";
 import {
   AGENT_ATTACHMENT_READ_PERMISSIONS,
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
@@ -32,7 +32,7 @@ import { useTranslations } from "use-intl";
 
 import { $api, apiFetchClient } from "../../lib/api";
 import { useAttachmentQueryOptions } from "../../lib/attachment-query";
-import { useHasPermission } from "../../lib/authz";
+import { useAuthz, useHasPermission } from "../../lib/authz";
 import { useAdminFormat } from "../../lib/format";
 import { FilePicker } from "../file-picker";
 import { type FileAccess, localPreview, storedPreview, useFilePreview } from "../file-preview";
@@ -211,6 +211,7 @@ export function AgentAttachmentComposer({
   const transfer = useTranslations("transfer");
   const { formatBytes } = useAdminFormat();
   const sources = useTranslations("files.sources");
+  const authz = useAuthz();
   const allowed = useHasPermission(AGENT_ATTACHMENT_READ_PERMISSIONS);
   const canUpload = useHasPermission(AGENT_ATTACHMENT_UPLOAD_PERMISSIONS);
   const target = { agentId, threadId };
@@ -218,9 +219,31 @@ export function AgentAttachmentComposer({
     "get",
     "/api/agents/{agentId}/threads/{threadId}/attachments/capabilities",
     { params: { path: target, query: modelOverride } },
-    { ...useAttachmentQueryOptions(), enabled: allowed, refetchOnWindowFocus: false },
+    {
+      ...useAttachmentQueryOptions(),
+      enabled: allowed,
+      refetchOnWindowFocus: false,
+      placeholderData: (previousData, previousQuery) => {
+        if (
+          !previousQuery ||
+          hashKey([previousQuery.queryKey, authz]) !== previousQuery.queryHash
+        ) {
+          return undefined;
+        }
+        const prevInit = previousQuery.queryKey[2] as
+          | { params?: { path?: { agentId?: string; threadId?: string } } }
+          | undefined;
+        const prevPath = prevInit?.params?.path;
+        return prevPath?.agentId === agentId && prevPath?.threadId === threadId
+          ? previousData
+          : undefined;
+      },
+    },
   );
-  const limits = allowed && !capabilities.isError ? capabilities.data : undefined;
+  // Keep previous limits only to avoid unmounting the toolbar trigger while
+  // refetching for a different model or reasoning effort in the same thread.
+  const displayedLimits = allowed && !capabilities.isError ? capabilities.data : undefined;
+  const limits = capabilities.isPlaceholderData ? undefined : displayedLimits;
   const queue = useAgentAttachmentQueue(
     { path: target, query: modelOverride },
     onSendAttachments,
@@ -279,6 +302,7 @@ export function AgentAttachmentComposer({
   const skillListboxId = useId();
   const skillOptionPrefix = useId();
   const busy = composer.loading || composer.streaming || submitting;
+  const attachmentDisabled = busy || !limits;
   const slashTrigger = !busy ? findSlashSkillTrigger(draft, caret) : null;
   const slashTokenKey = slashTrigger ? `${slashTrigger.start}:${slashTrigger.query}` : null;
   const slashOpen = Boolean(slashTrigger && dismissedToken !== slashTokenKey);
@@ -375,18 +399,18 @@ export function AgentAttachmentComposer({
       return accepted;
     });
   }
-  const extensions = [...new Set(limits?.formats.flatMap(({ extensions }) => extensions))];
-  const recordingHint = limits?.formats.some((item) => item.processingMode === "audio")
-    ? t("audioLimits", { size: formatBytes(limits.maxSizeBytes) })
+  const extensions = [...new Set(displayedLimits?.formats.flatMap(({ extensions }) => extensions))];
+  const recordingHint = displayedLimits?.formats.some((item) => item.processingMode === "audio")
+    ? t("audioLimits", { size: formatBytes(displayedLimits.maxSizeBytes) })
     : t("documentErrors.TRANSCRIPTION_UNAVAILABLE");
   const hint =
-    limits &&
+    displayedLimits &&
     [
       transfer("attachmentLimits", {
         formats: extensions.join(", "),
-        size: formatBytes(limits.maxSizeBytes),
+        size: formatBytes(displayedLimits.maxSizeBytes),
       }),
-      transfer("countLimit", { count: limits.maxFiles }),
+      transfer("countLimit", { count: displayedLimits.maxFiles }),
       recordingHint,
     ].join(" · ");
 
@@ -440,9 +464,9 @@ export function AgentAttachmentComposer({
         onSend={handleComposerSend}
         onFiles={limits && canUpload && !busy ? queue.add : undefined}
         actions={
-          (limits || dictation.available) && (
+          (displayedLimits || dictation.available) && (
             <div className="flex shrink-0 items-center gap-1">
-              {limits && (
+              {displayedLimits && (
                 <>
                   <span className="sr-only" id={hintId}>
                     {hint}
@@ -450,7 +474,7 @@ export function AgentAttachmentComposer({
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       ref={setTrigger}
-                      disabled={busy}
+                      disabled={attachmentDisabled}
                       render={
                         <Button
                           type="button"
@@ -472,12 +496,18 @@ export function AgentAttachmentComposer({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="top" align="start" className="w-max">
                       {canUpload && (
-                        <DropdownMenuItem disabled={busy} onSelect={() => upload.open()}>
+                        <DropdownMenuItem
+                          disabled={attachmentDisabled}
+                          onSelect={() => upload.open()}
+                        >
                           <HugeiconsIcon aria-hidden="true" icon={Upload01Icon} />
                           {t("uploadFiles")}
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem disabled={busy} onSelect={() => void picker.open()}>
+                      <DropdownMenuItem
+                        disabled={attachmentDisabled}
+                        onSelect={() => void picker.open()}
+                      >
                         <HugeiconsIcon aria-hidden="true" icon={FolderOpenIcon} />
                         {t("availableFiles")}
                       </DropdownMenuItem>
@@ -493,7 +523,7 @@ export function AgentAttachmentComposer({
                       value={[]}
                       onValueChange={queue.add}
                       onReject={(items) => queue.reject(items.map(({ file }) => file.name))}
-                      disabled={busy}
+                      disabled={attachmentDisabled}
                       announcement={() => null}
                     />
                   )}
@@ -513,12 +543,12 @@ export function AgentAttachmentComposer({
                       label: sources(value),
                     }))}
                     access={access}
-                    disabled={busy}
+                    disabled={attachmentDisabled}
                     extensions={extensions}
-                    sizeLimit={limits.maxSizeBytes}
-                    maxFiles={limits.maxFiles}
+                    sizeLimit={displayedLimits.maxSizeBytes}
+                    maxFiles={displayedLimits.maxFiles}
                     retainedIds={queue.retainedIds}
-                    remaining={limits.maxFiles - drafts.length}
+                    remaining={displayedLimits.maxFiles - drafts.length}
                     onSelect={queue.pick}
                     checkSelection={queue.checkBeforeSelection}
                   />
