@@ -1,4 +1,4 @@
-import { agentModelApis, type PermissionCode } from "@tenson/shared";
+import { agentModelApis, type EvaluationCase, type PermissionCode } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -397,3 +397,120 @@ export const agentMcpServers = pgTable(
 
 export type AgentMcpServerRow = typeof agentMcpServers.$inferSelect;
 export type NewAgentMcpServerRow = typeof agentMcpServers.$inferInsert;
+
+export const agentEvaluations = pgTable(
+  "agent_evaluations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    deliveryId: text("delivery_id").notNull().unique(),
+    runId: text("run_id").notNull(),
+    threadId: text("thread_id").notNull(),
+    agentId: text("agent_id").notNull(),
+    userId: text("user_id"),
+    deptId: bigint("dept_id", { mode: "number" }),
+    modelId: text("model_id"),
+    modelName: text("model_name"),
+    source: text("source", { enum: ["feedback", "rule", "judge"] }).notNull(),
+    name: text("name").notNull(),
+    subjectId: text("subject_id"),
+    score: doublePrecision("score").notNull(),
+    passed: boolean("passed"),
+    tags: text("tags").array().notNull().default([]),
+    comment: text("comment"),
+    evaluatorModel: text("evaluator_model"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("agent_evaluations_source_check", sql`${t.source} IN ('feedback','rule','judge')`),
+    check("agent_evaluations_score_check", sql`${t.score} BETWEEN 0 AND 1`),
+    index("agent_evaluations_date_idx").on(t.createdAt.desc()),
+    index("agent_evaluations_agent_idx").on(t.agentId, t.createdAt.desc()),
+    index("agent_evaluations_score_idx").on(t.source, t.score, t.createdAt.desc()),
+    index("agent_evaluations_run_idx").on(t.runId),
+    index("agent_evaluations_scope_idx").on(t.deptId, t.userId),
+  ],
+);
+
+export const agentEvalDatasets = pgTable(
+  "agent_eval_datasets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    agentSlug: text("agent_slug"),
+    cases: jsonb("cases").$type<EvaluationCase[]>().notNull(),
+    createdBy: text("created_by").references(() => sysUsers.id, { onDelete: "set null" }),
+    deptId: bigint("dept_id", { mode: "number" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("agent_eval_datasets_name_idx")
+      .on(t.name)
+      .where(sql`${t.deletedAt} IS NULL`),
+    index("agent_eval_datasets_scope_idx").on(t.deptId, t.createdBy),
+  ],
+);
+
+export const agentEvalRuns = pgTable(
+  "agent_eval_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    datasetId: uuid("dataset_id")
+      .notNull()
+      .references(() => agentEvalDatasets.id, { onDelete: "cascade" }),
+    // Editing an Evaluation Dataset must not change a queued batch or its case identities.
+    cases: jsonb("cases").$type<EvaluationCase[]>().notNull(),
+    agentSlug: text("agent_slug").notNull(),
+    modelId: text("model_id"),
+    modelName: text("model_name"),
+    status: text("status", { enum: ["queued", "running", "completed", "failed"] })
+      .notNull()
+      .default("queued"),
+    totalCases: integer("total_cases").notNull().default(0),
+    completedCases: integer("completed_cases").notNull().default(0),
+    passedCases: integer("passed_cases").notNull().default(0),
+    avgRuleScore: doublePrecision("avg_rule_score"),
+    avgJudgeScore: doublePrecision("avg_judge_score"),
+    errorMessage: text("error_message"),
+    createdBy: text("created_by").references(() => sysUsers.id, { onDelete: "set null" }),
+    deptId: bigint("dept_id", { mode: "number" }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "agent_eval_runs_status_check",
+      sql`${t.status} IN ('queued','running','completed','failed')`,
+    ),
+    index("agent_eval_runs_history_idx").on(t.datasetId, t.createdAt.desc()),
+  ],
+);
+
+export const agentEvalRunItems = pgTable(
+  "agent_eval_run_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    evalRunId: uuid("eval_run_id")
+      .notNull()
+      .references(() => agentEvalRuns.id, { onDelete: "cascade" }),
+    caseId: text("case_id").notNull(),
+    caseName: text("case_name").notNull(),
+    prompt: text("prompt").notNull(),
+    actualOutput: text("actual_output"),
+    rulePassed: boolean("rule_passed"),
+    ruleScore: doublePrecision("rule_score"),
+    judgeScore: doublePrecision("judge_score"),
+    judgeReason: text("judge_reason"),
+    latencyMs: integer("latency_ms"),
+    status: text("status", { enum: ["completed", "failed"] }).notNull(),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("agent_eval_run_items_status_check", sql`${t.status} IN ('completed','failed')`),
+    unique().on(t.evalRunId, t.caseId),
+  ],
+);

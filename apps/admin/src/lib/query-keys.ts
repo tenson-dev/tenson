@@ -86,6 +86,10 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/definitions"],
     ["get", "/api/agents/definitions/options"],
   ],
+  evaluations: [
+    ["get", "/api/agents/evaluations/datasets"],
+    ["get", "/api/agents/evaluations/datasets/{id}/runs"],
+  ],
   agentRuns: [["get", "/api/agents/runs"]],
   memories: [["get", "/api/agents/memories"]],
   apiKeys: [
@@ -140,6 +144,8 @@ export const INVALIDATE_SCOPES = {
   online: [["get", "/api/monitor/online"]],
   // Dictionary lookups keep the labels for all Locales and project them in the consumer.
   locale: [
+    ["get", "/api/agents/evaluations/overview"],
+    ["get", "/api/agents/evaluations/low-scores"],
     ["get", "/api/permissions"],
     ...files,
     ["get", "/api/dictionaries"],

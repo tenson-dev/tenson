@@ -2,6 +2,7 @@ import {
   createScoreBridge,
   evaluateRule,
   judge,
+  redactChatText,
   type AgentRun,
   type AgentScore,
   type Evaluation,
@@ -14,7 +15,7 @@ import {
   type Database,
 } from "@tenson/db";
 import { Worker } from "bullmq";
-import { inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import {
@@ -48,14 +49,14 @@ export function createEvaluations(
   const meter = createAgentMeter({ db, metering });
   let handle: ManagedWorkerHandle<Evaluation> | undefined;
   let draining = false;
-  async function enqueue(event: Evaluation, jobId = crypto.randomUUID()) {
+  async function enqueue(event: Evaluation, jobId: string = crypto.randomUUID()) {
     try {
       // Retry delivery, not model generation: a collector outage must not spend more tokens.
       await queue.getQueue().add(
         event.kind,
         event,
         event.kind === "judge"
-          ? {}
+          ? { jobId }
           : {
               jobId,
               attempts: 5,
@@ -76,9 +77,49 @@ export function createEvaluations(
         });
     }
   }
-  async function processEvent(event: Evaluation, id: string | undefined, lastAttempt: boolean) {
+  async function persist(score: AgentScore, deliveryId: string, evaluatorModel?: string) {
+    const { agentRuns: runs, agentThreads: threads, agentEvaluations: evaluations } = schema;
+    const [context] = await db
+      .select({
+        userId: threads.userId,
+        deptId: threads.deptId,
+        modelId: sql<string | null>`${runs.details}->>'modelId'`,
+        modelName: sql<string | null>`${runs.details}->>'modelName'`,
+      })
+      .from(runs)
+      .innerJoin(threads, eq(threads.id, runs.threadId))
+      .where(eq(runs.runId, score.runId));
+    const { name, value, subjectId, agentId, threadId, runId, tags, comment } = score;
+    const source =
+      name === "feedback"
+        ? "feedback"
+        : name === "relevance" || name === "tool_selection"
+          ? "judge"
+          : "rule";
+    // A delivery retry must not change either the original score or its Data Scope.
+    await db
+      .insert(evaluations)
+      .values({
+        ...context,
+        deliveryId,
+        runId,
+        threadId,
+        agentId,
+        source,
+        name,
+        subjectId,
+        score: value,
+        passed: value >= 0.5,
+        tags,
+        comment: comment && redactChatText(comment),
+        evaluatorModel,
+      })
+      .onConflictDoNothing({ target: evaluations.deliveryId });
+  }
+  async function processEvent(event: Evaluation, id: string, lastAttempt: boolean) {
     async function deliver(score: AgentScore) {
       try {
+        await persist(score, id, event.kind === "score" ? event.evaluatorModel : undefined);
         await publish(score, id);
       } catch (error) {
         if (lastAttempt) log(score);
@@ -115,8 +156,9 @@ export function createEvaluations(
       });
     }
     if (!config) return;
+    const adapter = await config.loadEvaluationModel();
     const result = await judge(
-      await config.loadEvaluationModel(),
+      adapter,
       event.input,
       { ...event.owner, traceId: run.traceId, agentId: run.agentId },
       meter,
@@ -125,18 +167,20 @@ export function createEvaluations(
       await Promise.all(
         (["relevance", "tool_selection"] as const).map(async (name) => {
           const score = { ...run, name, value: result[name] };
-          const jobId = crypto.randomUUID();
+          const jobId = `${id}-${name}`;
+          const evaluatorModel = adapter.currentModel?.().modelName ?? adapter.model;
           // A closing Worker no longer picks up follow-ups. Deliver before it exits;
           // on collector failure queue only the score, with the same delivery ID.
           if (draining) {
             try {
+              await persist(score, jobId, evaluatorModel);
               await publish(score, jobId);
               return;
             } catch (err) {
               logger.warn({ scope, jobId, err }, "Deferring score delivery during shutdown");
             }
           }
-          await enqueue({ kind: "score", score }, jobId);
+          await enqueue({ kind: "score", score, evaluatorModel }, jobId);
         }),
       );
   }
@@ -156,7 +200,7 @@ export function createEvaluations(
       if (handle) return handle;
       const worker = new Worker<Evaluation>(
         queueName,
-        (job) => processEvent(job.data, job.id, job.attemptsMade + 1 >= (job.opts.attempts ?? 1)),
+        (job) => processEvent(job.data, job.id!, job.attemptsMade + 1 >= (job.opts.attempts ?? 1)),
         {
           prefix: queue.prefix,
           connection: createBullMQConnectionOptions(redis),

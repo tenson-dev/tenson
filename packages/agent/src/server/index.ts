@@ -64,6 +64,7 @@ export { RUN_DEADLINE_MS, isAgentRunCancelled } from "./delivery";
 export { createLanguageAdapter, type LanguageOptions } from "./language-adapter";
 export {
   createFallbackAdapter,
+  type RunAdapter,
   type ModelCandidate,
   type OnModelFallback,
   type ModelFailure,
