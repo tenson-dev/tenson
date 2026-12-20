@@ -19,6 +19,7 @@ import {
   type ResolvedAgentModel,
 } from "./attachments";
 import { pinnedMessages } from "./compaction";
+import { createDelegation, type DelegationOptions } from "./delegation";
 import { createStreamDelivery, threadLocks, ThreadBusyError } from "./delivery";
 import { runtimeEvalMiddleware, type EvaluationSink } from "./evaluators/runtime";
 import type { AgentMemory } from "./memory";
@@ -43,6 +44,7 @@ import { guardResume, ResumeError } from "./resume-guard";
 import {
   finishReservation,
   markApprovalDispatched,
+  recordDelegations,
   recordModelFallback,
   recoverExpiredRuns,
   requireIdleThread,
@@ -84,6 +86,7 @@ export interface DynamicToolsResult {
 
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
   agentId: string;
+  delegation?: DelegationOptions;
   departmentAuditSkill?: boolean;
   allowedAttachmentTools?: readonly string[];
   attachments?: AttachmentOperations;
@@ -323,11 +326,17 @@ export function createAgentRuntime(
                 contextWindow,
               );
             try {
+              const delegation =
+                options.delegation &&
+                (await createDelegation(options.delegation, db, auth, options.meter, (entries) =>
+                  recordDelegations(db, reservation, entries),
+                ));
               const profile = {
                 ...definition,
                 id: agentId,
                 tools: [
                   ...definition.tools,
+                  ...(delegation?.tools ?? []),
                   ...(materials?.tools.filter((entry) =>
                     options.allowedAttachmentTools?.includes(entry.tool.name),
                   ) ?? []),
@@ -506,6 +515,7 @@ export function createAgentRuntime(
                         ).middleware,
                     },
                     meter: metering.middleware,
+                    delegation: delegation?.middleware,
                     registry: runRegistry,
                     auth,
                     persistence,

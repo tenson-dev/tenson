@@ -11570,6 +11570,9 @@ export interface paths {
                         skillIds: number[];
                         mcpServerIds: number[];
                         departmentAuditSkill: boolean;
+                        delegateAgentSlugs: string[];
+                        maxDelegationDepth: number;
+                        maxDelegationsPerRun: number;
                         allowedRoleIds: number[];
                         slug: string;
                     };
@@ -11777,6 +11780,9 @@ export interface paths {
                         skillIds: number[];
                         mcpServerIds: number[];
                         departmentAuditSkill: boolean;
+                        delegateAgentSlugs: string[];
+                        maxDelegationDepth: number;
+                        maxDelegationsPerRun: number;
                         allowedRoleIds: number[];
                     };
                 };
@@ -18140,11 +18146,20 @@ export interface components {
             skillIds: number[];
             mcpServerIds: number[];
             departmentAuditSkill: boolean;
+            delegateAgentSlugs: string[];
+            maxDelegationDepth: number;
+            maxDelegationsPerRun: number;
             allowedRoleIds: number[];
             slug: string;
             isBuiltin: boolean;
         };
         AgentDefinitionOptions: {
+            agents: {
+                slug: string;
+                name: string;
+                /** @enum {string} */
+                status: "active";
+            }[];
             roles: {
                 id: number;
                 name: string;
@@ -18731,6 +18746,17 @@ export interface components {
                     reason: "rateLimit" | "serverError" | "network" | "timeout";
                 }[];
             };
+            delegations?: {
+                slug: string | null;
+                name: string | null;
+                parentSlug: string;
+                depth: number;
+                /** @enum {string} */
+                status: "completed" | "blocked" | "failed";
+                durationMs: number;
+                /** @enum {string} */
+                reason?: "DELEGATION_FORBIDDEN" | "DELEGATION_CYCLE_DETECTED" | "DELEGATION_DEPTH_EXCEEDED" | "DELEGATION_LIMIT_EXCEEDED" | "DELEGATION_QUOTA_EXCEEDED" | "DELEGATION_FAILED" | "DELEGATION_INVALID_INPUT";
+            }[];
             interrupts: components["schemas"]["AgentInterruptItem"][];
         };
         AgentInterruptItem: {

@@ -78,6 +78,9 @@ const builtin: Definition = {
   skillIds: [],
   mcpServerIds: [],
   allowedRoleIds: [],
+  delegateAgentSlugs: [],
+  maxDelegationDepth: 2,
+  maxDelegationsPerRun: 5,
   departmentAuditSkill: false,
   modelConfig: null,
 };
@@ -89,6 +92,10 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
     api.get("/api/agents/definitions", ({ response }) => response(200).json(rows)),
     api.get("/api/agents/definitions/options", ({ response }) =>
       response(200).json({
+        agents: [
+          { slug: "copilot", name: "Copilot", status: "active" },
+          { slug: "ops", name: "Operations", status: "active" },
+        ],
         tools: ["listRoles"],
         departmentAuditSkill: false,
         models: [{ id: "model-a", name: "my-model", displayName: "Assistant", provider: "openai" }],
@@ -126,7 +133,14 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   fireEvent.click(await screen.findByRole("option", { name: "Assistant" }));
   fireEvent.click(sheet.getByRole("combobox", { name: en.agent.models.debug.effort }));
   fireEvent.click(await screen.findByRole("option", { name: "High" }));
-  for (const name of ["listRoles", "Checklist", "Gateway", "Analyst"])
+  expect(sheet.queryByRole("checkbox", { name: "Operations" })).toBeNull();
+  fireEvent.change(sheet.getByLabelText(/Maximum depth/, { selector: "input" }), {
+    target: { value: "3" },
+  });
+  fireEvent.change(sheet.getByLabelText(/Delegations per run/, { selector: "input" }), {
+    target: { value: "8" },
+  });
+  for (const name of ["listRoles", "Checklist", "Gateway", "Analyst", "Copilot"])
     fireEvent.click(sheet.getByRole("checkbox", { name }));
   fireEvent.click(sheet.getByRole("button", { name: common.save }));
   await screen.findByText("Operations");
@@ -137,8 +151,12 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
     skillIds: [2],
     mcpServerIds: [3],
     allowedRoleIds: [4],
+    delegateAgentSlugs: ["copilot"],
+    maxDelegationDepth: 3,
+    maxDelegationsPerRun: 8,
   });
   const row = screen.getByText("Operations").closest("tr")!;
+  expect(row.textContent).toContain("Subagents 1");
   fireEvent.click(within(row).getByRole("button", { name: common.edit }));
   const edit = within(await screen.findByRole("dialog"));
   expect((edit.getByLabelText(/Slug/) as HTMLInputElement).disabled).toBe(true);
@@ -160,6 +178,7 @@ it("keeps a list-only operator in read-only mode", async () => {
     api.get("/api/agents/definitions/options", ({ response }) =>
       response(200).json({
         tools: [],
+        agents: [],
         roles: [],
         skills: [],
         mcpServers: [],
@@ -174,4 +193,42 @@ it("keeps a list-only operator in read-only mode", async () => {
   await screen.findByText("Copilot");
   expect(screen.queryByRole("button", { name: "Create agent" })).toBeNull();
   expect(screen.queryByRole("button", { name: common.edit })).toBeNull();
+});
+
+it("edits Copilot delegation without selecting itself or silently discarding an unavailable agent", async () => {
+  let saved: Definition | undefined;
+  server.use(
+    api.get("/api/agents/definitions", ({ response }) =>
+      response(200).json([saved ?? { ...builtin, delegateAgentSlugs: ["old"] }]),
+    ),
+    api.get("/api/agents/definitions/options", ({ response }) =>
+      response(200).json({
+        agents: [
+          { slug: "copilot", name: "Copilot", status: "active" },
+          { slug: "report", name: "Reports", status: "active" },
+        ],
+        tools: [],
+        roles: [],
+        skills: [],
+        mcpServers: [],
+        models: [],
+        reasoningEfforts: {},
+        departmentAuditSkill: false,
+      }),
+    ),
+    api.put("/api/agents/definitions/{slug}", async ({ request, response, params }) => {
+      saved = { ...(await request.json()), slug: params.slug, isBuiltin: true };
+      return response(200).json(saved);
+    }),
+  );
+  renderConsole();
+  fireEvent.click(await screen.findByRole("button", { name: common.edit }));
+  const sheet = within(await screen.findByRole("dialog"));
+  expect(sheet.queryByRole("checkbox", { name: "Copilot" })).toBeNull();
+  const submit = sheet.getByRole<HTMLButtonElement>("button", { name: common.save });
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(sheet.getByRole("checkbox", { name: /old is unavailable/ }));
+  fireEvent.click(sheet.getByRole("checkbox", { name: "Reports" }));
+  fireEvent.click(submit);
+  await waitFor(() => expect(saved).toEqual({ ...builtin, delegateAgentSlugs: ["report"] }));
 });

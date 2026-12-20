@@ -180,6 +180,8 @@ export default {
   revokeUserWithCurrentSession:
     "現在使用しているセッションを含むユーザーのセッションは強制終了できません。",
   auditLogNotFound: "監査ログが見つかりません。",
+  agentDelegationCycle: "委任関係が循環しています。",
+  agentDelegationUnavailable: "委任先には有効なエージェントを選択してください。",
   agentRunNotFound: "エージェント実行記録が見つかりません。",
   webhookNotFound: "Webhook 購読が見つかりません。",
   webhookDeliveryNotFound: "Webhook 配信ログが見つかりません。",

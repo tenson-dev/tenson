@@ -90,6 +90,7 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
           tools: item.tools.length,
           skills: item.skillIds.length + Number(item.departmentAuditSkill),
           servers: item.mcpServerIds.length,
+          delegates: item.delegateAgentSlugs.length,
         }),
     },
     {

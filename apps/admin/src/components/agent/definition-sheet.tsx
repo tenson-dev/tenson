@@ -1,6 +1,6 @@
 import { useSelector } from "@tanstack/react-form";
 import type { ApiComponents } from "@tenson/api-client";
-import { modelProtocols } from "@tenson/shared";
+import { delegationDepth, delegationsPerRun, modelProtocols } from "@tenson/shared";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
@@ -21,6 +21,9 @@ const initial: Input = {
   modelConfig: null,
   tools: [],
   departmentAuditSkill: false,
+  delegateAgentSlugs: [],
+  maxDelegationDepth: 2,
+  maxDelegationsPerRun: 5,
   skillIds: [],
   mcpServerIds: [],
   allowedRoleIds: [],
@@ -63,6 +66,11 @@ export function DefinitionSheet({
         await action.run((api) => api.POST("/api/agents/definitions", { body: value }), messages);
     },
   });
+  const slug = useSelector(form.store, (state) => state.values.slug);
+  const selected = useSelector(form.store, (state) => state.values.delegateAgentSlugs);
+  const agents = options.agents.filter((candidate) => candidate.slug !== slug);
+  // Keep stale selections removable without silently dropping a saved binding.
+  const unavailable = selected.filter((id) => !agents.some((candidate) => candidate.slug === id));
   const config = useSelector(form.store, (state) => state.values.modelConfig);
   const selectedModel = config ? options.models.find((m) => m.id === config.modelId) : undefined;
   const protocols = modelProtocols(selectedModel?.provider ?? "").map((value) => ({
@@ -83,7 +91,7 @@ export function DefinitionSheet({
         title={t(editing ? "edit" : "create")}
         onClose={onClose}
         submitLabel={common("save")}
-        submitDisabled={required && !config?.reasoningEffort}
+        submitDisabled={unavailable.length > 0 || (required && !config?.reasoningEffort)}
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <form.AppField
@@ -206,6 +214,31 @@ export function DefinitionSheet({
             )}
           </form.AppField>
         )}
+        {(agents.length > 0 || unavailable.length > 0) && (
+          <form.AppField name="delegateAgentSlugs">
+            {(field) => (
+              <field.CheckboxGroup
+                label={t("delegates")}
+                description={t("delegateHint")}
+                items={[
+                  ...agents.map((agent) => ({ value: agent.slug, label: agent.name })),
+                  ...unavailable.map((value) => ({
+                    value,
+                    label: t("unavailable", { slug: value }),
+                  })),
+                ]}
+              />
+            )}
+          </form.AppField>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <form.AppField name="maxDelegationDepth" validators={{ onChange: delegationDepth }}>
+            {(field) => <field.Number label={t("depth")} required min={1} max={5} step={1} />}
+          </form.AppField>
+          <form.AppField name="maxDelegationsPerRun" validators={{ onChange: delegationsPerRun }}>
+            {(field) => <field.Number label={t("limit")} required min={1} max={20} step={1} />}
+          </form.AppField>
+        </div>
         {tools.length > 0 && (
           <form.AppField name="tools">
             {(field) => (

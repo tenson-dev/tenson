@@ -57,6 +57,7 @@ export const INVALIDATE_SCOPES = {
     ...files,
   ],
   agentDefinitions: [
+    ["get", "/api/agents/definitions/options"],
     ["get", "/api/agents/definitions"],
     ["get", "/api/agents/available"],
     ["get", "/api/agents/{agentId}/skills"],

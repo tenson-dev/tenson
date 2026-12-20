@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { schema } from "@tenson/db";
-import { PERMISSIONS } from "@tenson/shared";
+import { delegationDepth, delegationsPerRun, PERMISSIONS } from "@tenson/shared";
 import { desc } from "drizzle-orm";
 
 import {
@@ -12,7 +12,7 @@ import {
 import type { ApiRuntime } from "../../../lib/runtime";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { modelScenes, sceneSettings } from "../models/schema";
-import { agentSlug, visibleTo } from "./access";
+import { agentIds, agentSlug, visibleTo } from "./access";
 import { createDefinitionService } from "./service";
 
 const tags = ["Agents"];
@@ -33,6 +33,9 @@ const fields = summary
     skillIds: z.array(z.int().positive()),
     mcpServerIds: z.array(z.int().positive()),
     departmentAuditSkill: z.boolean(),
+    delegateAgentSlugs: agentIds,
+    maxDelegationDepth: delegationDepth,
+    maxDelegationsPerRun: delegationsPerRun,
     allowedRoleIds: z.array(z.int().positive()),
   })
   .strict();
@@ -74,6 +77,9 @@ const options = createRoute({
       "Options",
       z
         .object({
+          agents: z.array(
+            summary.pick({ slug: true, name: true }).extend({ status: z.literal("active") }),
+          ),
           roles: z.array(choice),
           skills: z.array(choice),
           mcpServers: z.array(choice),

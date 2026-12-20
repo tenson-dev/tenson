@@ -79,6 +79,34 @@ describe("@tenson/db standalone production migration CLI", () => {
     }
   });
 
+  it("defaults Agent Definition delegation to empty and enforces both limits", async () => {
+    await runDatabaseMigrations(databaseUrl);
+    const pool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      const { rows } = await pool.query(
+        "INSERT INTO agent_definitions (slug, name, tools) VALUES ('report', 'Report', '{}') RETURNING delegate_agent_slugs, max_delegation_depth, max_delegations_per_run",
+      );
+      expect(rows).toEqual([
+        { delegate_agent_slugs: [], max_delegation_depth: 2, max_delegations_per_run: 5 },
+      ]);
+      for (const [depth, count] of [
+        [0, 1],
+        [6, 1],
+        [1, 0],
+        [1, 21],
+      ]) {
+        await expect(
+          pool.query(
+            "UPDATE agent_definitions SET max_delegation_depth=$1, max_delegations_per_run=$2 WHERE slug='report'",
+            [depth, count],
+          ),
+        ).rejects.toMatchObject({ code: "23514" });
+      }
+    } finally {
+      await pool.end();
+    }
+  });
+
   it("installs vector and indexes both search representations of Knowledge Chunks", async () => {
     await runDatabaseMigrations(databaseUrl);
     const pool = createDbPool(databaseUrl, { max: 1 });

@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { agentModelApis, modelFallbackReasons } from "@tenson/shared";
+import { delegationTrace, agentModelApis, modelFallbackReasons } from "@tenson/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../../lib/list-query";
 
@@ -98,6 +98,7 @@ export const agentRunDetailSchema = agentRunItemSchema
   .extend({
     traceUrl: z.string().nullable(),
     model: runModelSchema.optional(),
+    delegations: z.array(delegationTrace).optional(),
     interrupts: z.array(agentInterruptItemSchema),
   })
   .openapi("AgentRunDetail");

@@ -164,6 +164,8 @@ export default {
   revokeSelf: "不能强退当前登录的自己",
   revokeUserWithCurrentSession: "不能强退包含当前正在使用会话的用户",
   auditLogNotFound: "审计日志不存在",
+  agentDelegationCycle: "委派关系不能形成循环。",
+  agentDelegationUnavailable: "只能委派给已启用的智能体。",
   agentRunNotFound: "运行记录不存在",
   webhookNotFound: "Webhook 订阅不存在",
   webhookDeliveryNotFound: "Webhook 投递记录不存在",

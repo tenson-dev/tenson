@@ -11,6 +11,7 @@ import {
 } from "@tenson/agent/ui";
 import type { ApiComponents } from "@tenson/api-client";
 import {
+  delegationToolPrefix,
   transcriptionActivityType,
   transcriptionProgress,
   type AgentPageContext,
@@ -53,6 +54,7 @@ import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
 import { useAgentId } from "./agent-context";
 import { AgentAttachmentComposer } from "./attachment-composer";
 import { selectAgentSuggestionKeys } from "./chat-suggestions";
+import { DelegationToolTrace, readDelegations } from "./delegation-trace";
 import { DocumentLocation, DocumentSources, resolveDocumentLocation } from "./document-location";
 import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
@@ -191,6 +193,8 @@ function isVisibleAssistantMessage(
       return preview.safeParse(part.data ?? part.partial).success;
     }
     if (part.type === "tool-call") {
+      if (part.name.startsWith(delegationToolPrefix))
+        return !!readDelegations(part.resultMetadata)?.length;
       if (part.name === "listAttachments" || part.name === "readAttachment") {
         return !!resolveDocumentLocation(part.resultMetadata, sources);
       }
@@ -428,6 +432,7 @@ function bindChat(router: RegisteredRouter, agentId: string) {
     toolsComponents: new Proxy(staticToolComponents, {
       get(target, prop, receiver) {
         if (typeof prop === "string" && !Object.hasOwn(target, prop)) {
+          if (prop.startsWith(delegationToolPrefix)) return DelegationToolTrace;
           if (isMcpToolName(prop)) return GenericMcpToolTrace;
           if (isSystemReadonlyToolName(prop)) return SystemToolTrace;
         }

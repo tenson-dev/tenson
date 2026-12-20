@@ -62,6 +62,9 @@ const fields = {
   skillIds: [],
   mcpServerIds: [],
   departmentAuditSkill: false,
+  delegateAgentSlugs: [],
+  maxDelegationDepth: 2,
+  maxDelegationsPerRun: 5,
   allowedRoleIds: [],
 };
 it("creates a unique definition, replaces bindings and retires its historical slug", async () => {

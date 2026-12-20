@@ -414,6 +414,13 @@
       "when": 1797788100869,
       "tag": "0058_agent-context-and-cost",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797788681249,
+      "tag": "0059_agent-subagent-delegation",
+      "breakpoints": true
     }
   ]
 }
