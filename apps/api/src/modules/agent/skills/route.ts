@@ -1,12 +1,21 @@
+import { hash } from "node:crypto";
+
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   createSkillSource,
+  departmentAuditPermissions,
+  readDepartmentAuditSkill,
   departmentAuditSkill,
   skillPermissionFilter,
 } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
-import { ALL_PERMISSION_CODES, PERMISSIONS, validationMessage } from "@tenson/shared";
-import { and, eq } from "drizzle-orm";
+import {
+  hasPermissions,
+  ALL_PERMISSION_CODES,
+  PERMISSIONS,
+  validationMessage,
+} from "@tenson/shared";
+import { and, eq, getTableColumns, isNull } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import {
@@ -18,9 +27,12 @@ import {
 import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { requireAuthzContext } from "../../../middlewares/auth";
-import { assertPermissionsWithinActorScope } from "../../authz/governance";
-import { resolveAgent, agentSlug, agentIds, assertRegisteredAgents } from "../definitions/access";
+import { permissionCatalogItemSchema } from "../../roles/schema";
+import { createRoleService } from "../../roles/service";
+import { resolveAgent, agentSlug, agentIds } from "../definitions/access";
 import { chatPolicy } from "../route";
+import { bundleDigest, parseSkillBundle, maxSkillRequestBytes } from "./bundle";
+import { install, replace, auditSnapshot } from "./service";
 
 const tags = ["Agents"];
 const errors = errorResponses(400, 401, 403, 404, 409, 429);
@@ -56,8 +68,69 @@ const definition = z.strictObject({
 });
 const document = definition.extend({ slug });
 const skill = document
-  .extend({ id: z.int().positive(), updatedAt: z.iso.datetime() })
+  .omit({ contentMd: true })
+  .extend({
+    id: z.int().positive().nullable(),
+    slug: z.string(),
+    isBuiltin: z.boolean(),
+    version: z.string().nullable(),
+    license: z.string().nullable(),
+    compatibility: z.string().nullable(),
+    sourceKind: z.enum([...schema.skillSourceKinds, "builtin"]),
+    sourceRef: z.string().nullable(),
+    bundleSha256: z.string(),
+    hasScripts: z.boolean(),
+    fileCount: z.int(),
+    createdAt: z.iso.datetime().nullable(),
+    updatedAt: z.iso.datetime().nullable(),
+  })
   .openapi("AgentSkill");
+const inlineResponse = skill.extend({ contentMd: definition.shape.contentMd });
+const options = createRoute({
+  method: "get",
+  path: "/api/agents/skills/options",
+  tags,
+  summary: "List binding and Permission choices for Skill editors",
+  responses: {
+    200: jsonResponse(
+      "Skill options",
+      z
+        .object({
+          agents: z.array(z.object({ slug: agentSlug, name: z.string() })),
+          permissions: z.array(permissionCatalogItemSchema),
+        })
+        .openapi("AgentSkillOptions"),
+    ),
+    ...errors,
+  },
+});
+const importFile = createRoute({
+  method: "post",
+  path: "/api/agents/skills/import-file",
+  tags,
+  summary: "Install a local Agent Skill bundle",
+  request: {
+    body: {
+      required: true,
+      content: {
+        "multipart/form-data": {
+          schema: z.strictObject({
+            file: z
+              .instanceof(File, { error: validationMessage("validation.skillFile") })
+              .openapi({ type: "string", format: "binary" }),
+            overwrite: z.literal("true").optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: jsonResponse("Replaced skill", skill),
+    201: jsonResponse("Installed skill", skill),
+    ...errorResponses(413),
+    ...errors,
+  },
+});
 const catalog = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/skills",
@@ -76,7 +149,7 @@ const list = createRoute({
   method: "get",
   path: "/api/agents/skills",
   tags,
-  summary: "List editable procedures, including disabled ones",
+  summary: "List visible built-in and installed Agent Skills",
   responses: { 200: jsonResponse("Procedures", z.array(skill)), ...errors },
 });
 const create = createRoute({
@@ -85,7 +158,7 @@ const create = createRoute({
   tags,
   summary: "Create a procedure",
   request: { body: requiredJsonBody(document) },
-  responses: { 201: jsonResponse("Created procedure", skill), ...errors },
+  responses: { 201: jsonResponse("Created procedure", inlineResponse), ...errors },
 });
 const update = createRoute({
   method: "put",
@@ -93,7 +166,23 @@ const update = createRoute({
   tags,
   summary: "Replace a procedure",
   request: { params, body: requiredJsonBody(definition) },
-  responses: { 200: jsonResponse("Updated procedure", skill), ...errors },
+  responses: { 200: jsonResponse("Updated procedure", inlineResponse), ...errors },
+});
+const patch = createRoute({
+  method: "patch",
+  path: "/api/agents/skills/{slug}",
+  tags,
+  summary: "Update Agent Skill governance",
+  request: {
+    params,
+    body: requiredJsonBody(
+      definition
+        .pick({ status: true, agentIds: true, requiredPermissions: true })
+        .partial()
+        .refine((value) => Object.keys(value).length > 0),
+    ),
+  },
+  responses: { 200: jsonResponse("Updated skill", skill), ...errors },
 });
 const remove = createRoute({
   method: "delete",
@@ -103,21 +192,39 @@ const remove = createRoute({
   request: { params },
   responses: { 200: jsonResponse("Deleted", z.object({ deleted: z.literal(true) })), ...errors },
 });
-export const skillRouteContracts = [catalog, list, create, update, remove];
+export const skillRouteContracts = [
+  catalog,
+  list,
+  options,
+  create,
+  importFile,
+  update,
+  patch,
+  remove,
+];
 const table = schema.agentSkills;
-function dto(row: typeof table.$inferSelect) {
-  return skill.parse({ ...row, updatedAt: row.updatedAt.toISOString() });
+const { contentMd: _content, ...columns } = getTableColumns(table);
+function dto({
+  contentMd: _body,
+  ...row
+}: Omit<typeof table.$inferSelect, "contentMd"> & { contentMd?: string }) {
+  return skill.parse({
+    ...row,
+    isBuiltin: false,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  });
 }
-function toSkillAuditSnapshot(row: typeof table.$inferSelect) {
+
+function inlineBundle({ name, description, contentMd, slug }: z.output<typeof document>) {
+  const raw = `---\nname: ${slug}\ndescription: |-\n  ${description.replaceAll(/\r?\n/g, "\n  ")}\n---\n\n${contentMd}\n`;
   return {
-    id: row.id,
-    slug: row.slug,
-    name: row.name,
-    description: row.description,
-    contentLength: row.contentMd.length,
-    requiredPermissions: [...row.requiredPermissions],
-    agentIds: [...row.agentIds],
-    status: row.status,
+    ...parseSkillBundle("SKILL.md", Buffer.from(raw)),
+    name,
+    description,
+    contentMd,
+    sourceKind: "inline" as const,
+    sourceRef: null,
   };
 }
 
@@ -128,11 +235,11 @@ export function createSkillRoute(runtime: ApiRuntime) {
     permission: PERMISSIONS.AGENT_SKILL_LIST,
     blockImpersonation: true,
   });
-  const createPolicy = runtime.protect({
+  const createPolicy = {
     permission: PERMISSIONS.AGENT_SKILL_CREATE,
     blockImpersonation: true,
     audit: { action: PERMISSIONS.AGENT_SKILL_CREATE, omitRequestBody: true },
-  });
+  } as const;
   const updatePolicy = runtime.protect({
     permission: PERMISSIONS.AGENT_SKILL_UPDATE,
     blockImpersonation: true,
@@ -150,56 +257,130 @@ export function createSkillRoute(runtime: ApiRuntime) {
     return c.json(await source.list(), 200);
   });
   router.openapi({ ...list, middleware: listPolicy }, async (c) => {
+    const actor = requireAuthzContext(c);
     const rows = await db
-      .select()
+      .select(columns)
       .from(table)
-      .where(skillPermissionFilter(requireAuthzContext(c).permissions))
+      .where(skillPermissionFilter(actor.permissions))
       .orderBy(table.slug);
-    return c.json(rows.map(dto), 200);
+    const items = rows.map(dto);
+    if (departmentAuditPermissions.every((code) => actor.permissions.includes(code))) {
+      const agents = schema.agentDefinitions;
+      const [{ raw, metadata }, bindings] = await Promise.all([
+        readDepartmentAuditSkill(),
+        db
+          .select({ slug: agents.slug })
+          .from(agents)
+          .where(and(isNull(agents.deletedAt), eq(agents.departmentAuditSkill, true)))
+          .orderBy(agents.slug),
+      ]);
+      items.unshift(
+        skill.parse({
+          id: null,
+          isBuiltin: true,
+          slug: departmentAuditSkill,
+          name: metadata.name,
+          description: metadata.description,
+          requiredPermissions: departmentAuditPermissions,
+          agentIds: bindings.map((item) => item.slug),
+          status: "active",
+          version: metadata.metadata?.version ?? null,
+          license: metadata.license ?? null,
+          compatibility: metadata.compatibility ?? null,
+          sourceKind: "builtin",
+          sourceRef: null,
+          bundleSha256: bundleDigest([{ path: "SKILL.md", sha256: hash("sha256", raw) }]),
+          fileCount: 1,
+          hasScripts: false,
+          createdAt: null,
+          updatedAt: null,
+        }),
+      );
+    }
+    return c.json(items, 200);
   });
-  router.openapi({ ...create, middleware: createPolicy }, async (c) => {
+  // Editors need binding choices without access to prompts or Role management.
+  router.openapi(
+    {
+      ...options,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.AGENT_SKILL_UPDATE,
+        blockImpersonation: true,
+      }),
+    },
+    async (c) => {
+      const definitions = schema.agentDefinitions;
+      const [agents, permissions] = await Promise.all([
+        db
+          .select({ slug: definitions.slug, name: definitions.name })
+          .from(definitions)
+          .where(isNull(definitions.deletedAt))
+          .orderBy(definitions.name),
+        createRoleService(db, runtime.authzService).listPermissions(),
+      ]);
+      return c.json({ agents, permissions }, 200);
+    },
+  );
+  router.openapi(
+    {
+      ...importFile,
+      middleware: runtime.protect({
+        ...createPolicy,
+        idempotencyMaxRequestBytes: maxSkillRequestBytes,
+      }),
+    },
+    async (c) => {
+      const { file, overwrite } = c.req.valid("form");
+      const actor = requireAuthzContext(c);
+      if (
+        overwrite &&
+        !hasPermissions(actor.permissions, actor.isSuperAdmin, PERMISSIONS.AGENT_SKILL_UPDATE)
+      )
+        throw DomainError.forbidden("errors.forbidden");
+      const bundle = {
+        ...parseSkillBundle(file.name, await file.bytes()),
+        sourceKind: "upload" as const,
+        sourceRef: null,
+      };
+      if (overwrite) return c.json(dto(await replace(db, actor, bundle.slug, {}, bundle)), 200);
+      const row = await install(db, actor, bundle, {
+        agentIds: [],
+        status: "disabled",
+        requiredPermissions: [],
+      });
+      return c.json(dto(row), 201);
+    },
+  );
+  router.openapi({ ...create, middleware: runtime.protect(createPolicy) }, async (c) => {
     const body = c.req.valid("json");
-    const requiredPermissions = [...new Set(body.requiredPermissions)];
-    assertPermissionsWithinActorScope(requireAuthzContext(c), requiredPermissions);
-    const [row] = await db.transaction(async (tx) => {
-      await assertRegisteredAgents(tx, body.agentIds);
-      return tx
-        .insert(table)
-        .values({ ...body, requiredPermissions })
-        .onConflictDoNothing()
-        .returning();
+    const { agentIds, status, requiredPermissions } = body;
+    const row = await install(db, requireAuthzContext(c), inlineBundle(body), {
+      agentIds,
+      status,
+      requiredPermissions,
     });
-    if (!row) throw DomainError.conflict("errors.conflict");
-    recordAuditDiff({ before: null, after: toSkillAuditSnapshot(row) });
-    return c.json(dto(row), 201);
+    return c.json({ ...dto(row), contentMd: row.contentMd }, 201);
   });
   router.openapi({ ...update, middleware: updatePolicy }, async (c) => {
-    const actor = requireAuthzContext(c);
     const body = c.req.valid("json");
-    const targetSlug = c.req.valid("param").slug;
-    const requiredPermissions = [...new Set(body.requiredPermissions)];
-    assertPermissionsWithinActorScope(actor, requiredPermissions);
-    const { existing, row } = await db.transaction(async (tx) => {
-      await assertRegisteredAgents(tx, body.agentIds);
-      const [existing] = await tx
-        .select()
-        .from(table)
-        .where(and(eq(table.slug, targetSlug), skillPermissionFilter(actor.permissions)))
-        .limit(1)
-        .for("update");
-      if (!existing) throw DomainError.notFound("errors.notFound");
-      const [row] = await tx
-        .update(table)
-        .set({ ...body, requiredPermissions, updatedAt: new Date() })
-        .where(and(eq(table.id, existing.id), skillPermissionFilter(actor.permissions)))
-        .returning();
-      if (!row) throw DomainError.notFound("errors.notFound");
-      return { existing, row };
-    });
-    recordAuditDiff({
-      before: toSkillAuditSnapshot(existing),
-      after: toSkillAuditSnapshot(row),
-    });
+    const { agentIds, status, requiredPermissions } = body;
+    const bundle = inlineBundle({ ...body, slug: c.req.valid("param").slug });
+    const row = await replace(
+      db,
+      requireAuthzContext(c),
+      bundle.slug,
+      { agentIds, status, requiredPermissions },
+      bundle,
+    );
+    return c.json({ ...dto(row), contentMd: row.contentMd }, 200);
+  });
+  router.openapi({ ...patch, middleware: updatePolicy }, async (c) => {
+    const row = await replace(
+      db,
+      requireAuthzContext(c),
+      c.req.valid("param").slug,
+      c.req.valid("json"),
+    );
     return c.json(dto(row), 200);
   });
   router.openapi({ ...remove, middleware: deletePolicy }, async (c) => {
@@ -213,7 +394,7 @@ export function createSkillRoute(runtime: ApiRuntime) {
       )
       .returning();
     if (!row) throw DomainError.notFound("errors.notFound");
-    recordAuditDiff({ before: toSkillAuditSnapshot(row), after: null });
+    recordAuditDiff({ before: auditSnapshot(row), after: null });
     return c.json({ deleted: true as const }, 200);
   });
   return router;

@@ -9,11 +9,17 @@ import { fakeText, type FakeResponseStep } from "@tenson/agent/testing";
 import { schema } from "@tenson/db";
 import { DATA_SCOPES, PERMISSIONS, REALTIME_EVENT_TYPES } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
+import { strToU8, zipSync } from "fflate";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
 import { reportedTokenCounts } from "../support/agent-usage";
-import { createApiTestHarness, type ApiTestHarness, type TestSession } from "../support/harness";
+import {
+  TEST_BASE_URL,
+  createApiTestHarness,
+  type ApiTestHarness,
+  type TestSession,
+} from "../support/harness";
 import { createInMemoryObjectStorageClient } from "../support/in-memory-object-storage";
 
 const adapter = fakeText();
@@ -393,6 +399,11 @@ it("enforces granular agent:skill:* permissions, actor scope, impersonation bloc
     403,
   );
 
+  expect(await (await reader.session.request(management)).json()).not.toContainEqual(
+    expect.objectContaining({ isBuiltin: true }),
+  );
+  expect((await upload(reader.session, "denied")).status).toBe(403);
+
   // 2. Author cannot escalate permissions beyond their Authorization Snapshot.
   expect(
     (
@@ -418,6 +429,15 @@ it("enforces granular agent:skill:* permissions, actor scope, impersonation bloc
   expect((await author.session.json(`${management}/${slug}`, "PUT", basePayload)).status).toBe(403);
   expect((await author.session.json(`${management}/${slug}`, "DELETE")).status).toBe(403);
 
+  expect((await upload(author.session, slug, true)).status).toBe(403);
+  expect(
+    (
+      await editor.session.json(management + "/" + slug, "PATCH", {
+        requiredPermissions: [PERMISSIONS.SYSTEM_USER_DELETE],
+      })
+    ).status,
+  ).toBe(403);
+  expect((await editor.session.request(management + "/options")).status).toBe(200);
   // 4. Reader sees the created skill in GET /api/agents/skills, and analyst immediately sees it in /api/agents/copilot/skills.
   const listed = (await (await reader.session.request(management)).json()) as Array<{
     slug: string;
@@ -453,7 +473,7 @@ it("enforces granular agent:skill:* permissions, actor scope, impersonation bloc
   expect(impersonatedCookie).toBeTruthy();
   const impersonatedHeaders = {
     Cookie: impersonatedCookie!.split(";")[0]!,
-    Origin: "http://localhost:3001",
+    Origin: TEST_BASE_URL,
     "Content-Type": "application/json",
   };
   expect((await h.app.request(management, { headers: impersonatedHeaders })).status).toBe(403);
@@ -462,6 +482,24 @@ it("enforces granular agent:skill:* permissions, actor scope, impersonation bloc
       await h.app.request(`${management}/${slug}`, {
         method: "DELETE",
         headers: impersonatedHeaders,
+      })
+    ).status,
+  ).toBe(403);
+
+  expect(
+    (
+      await h.app.request(management + "/import-file", {
+        method: "POST",
+        headers: impersonatedHeaders,
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await h.app.request(management + "/" + slug, {
+        method: "PATCH",
+        headers: impersonatedHeaders,
+        body: JSON.stringify({ status: "active" }),
       })
     ).status,
   ).toBe(403);
@@ -528,4 +566,117 @@ it("rejects an over-limit report before creating another Export Job", async () =
   const { results } = await run(analyst, "budget", [load, discover, call("exportBannedUsers", {})]);
   expect(results.at(-1)).toContain('"accepted":false');
   expect(await h.db.$count(schema.sysExportJobs)).toBe(before);
+});
+
+function upload(session: TestSession, slug: string, overwrite = false) {
+  const body = new FormData();
+  const raw = `---\nname: ${slug}\ndescription: Check reports\nmetadata:\n  version: "2"\n---\nPRIVATE_GUIDE`;
+  if (overwrite) {
+    body.set("overwrite", "true");
+    body.set("file", new File([raw], "SKILL.md"));
+  } else {
+    const zip = zipSync({ "SKILL.md": strToU8(raw), "scripts/tool.py": strToU8("PRIVATE_SCRIPT") });
+    body.set("file", new File([zip], "guide.zip"));
+  }
+  return session.request(`${management}/import-file`, {
+    method: "POST",
+    body,
+    headers: { Origin: TEST_BASE_URL },
+  });
+}
+
+it("installs a disabled bundle and exposes only metadata in the managed catalog and Audit Log", async () => {
+  const slug = "uploaded-reports";
+  const response = await upload(owner, slug);
+  expect(response.status).toBe(201);
+  const preview = await response.json();
+  expect(preview).toMatchObject({
+    slug,
+    sourceKind: "upload",
+    version: "2",
+    status: "disabled",
+    agentIds: [],
+    requiredPermissions: [],
+    fileCount: 2,
+    hasScripts: true,
+    isBuiltin: false,
+  });
+  expect(await (await owner.request(management)).json()).toContainEqual(preview);
+  expect(await (await owner.request(catalog)).json()).not.toContainEqual(
+    expect.objectContaining({ name: slug }),
+  );
+  const { items } = (await (
+    await owner.request("/api/logs/audit?action=agent:skill:create")
+  ).json()) as { items: { id: number; path: string }[] };
+  const log = items.find((item) => item.path === management + "/import-file")!;
+  const logs = await (await owner.request("/api/logs/audit/" + log.id)).json();
+  expect(logs).toMatchObject({ payload: { after: { slug, fileCount: 2, hasScripts: true } } });
+  expect(JSON.stringify([preview, logs])).not.toMatch(/PRIVATE_GUIDE|PRIVATE_SCRIPT/);
+});
+
+it("lists the built-in Skill with its actual bindings and rejects changes to its reserved slug", async () => {
+  const slug = "dept-audit-export";
+  expect(await (await owner.request(management)).json()).toContainEqual(
+    expect.objectContaining({
+      slug,
+      isBuiltin: true,
+      agentIds: expect.arrayContaining(["copilot"]),
+    }),
+  );
+  expect((await upload(owner, slug)).status).toBe(400);
+  expect((await owner.json(management + "/" + slug, "DELETE")).status).toBe(400);
+  expect((await owner.json(management + "/" + slug, "PATCH", { status: "disabled" })).status).toBe(
+    400,
+  );
+});
+
+it("only overwrites on confirmation, preserving bindings, status and Permission requirements", async () => {
+  const slug = "review-package";
+  const resource = management + "/" + slug;
+  const governance = {
+    agentIds: ["copilot"],
+    requiredPermissions: [PERMISSIONS.SYSTEM_USER_DELETE],
+    status: "active",
+  };
+  const created = await upload(owner, slug);
+  expect(created.status).toBe(201);
+  const { id } = (await created.json()) as { id: number };
+  expect((await owner.json(resource, "PATCH", { contentMd: "changed" })).status).toBe(400);
+  expect((await owner.json(resource, "PATCH", { agentIds: ["not-registered"] })).status).toBe(400);
+  expect((await owner.json(resource, "PATCH", governance)).status).toBe(200);
+  expect((await upload(owner, slug)).status).toBe(409);
+  const replaced = await upload(owner, slug, true);
+  expect(replaced.status).toBe(200);
+  expect(await replaced.json()).toMatchObject({
+    ...governance,
+    id,
+    fileCount: 1,
+    hasScripts: false,
+  });
+  expect(await (await owner.json(resource, "PATCH", { status: "disabled" })).json()).toMatchObject({
+    ...governance,
+    status: "disabled",
+  });
+  expect((await owner.json(resource, "DELETE")).status).toBe(200);
+  expect(await (await owner.request(management)).json()).not.toContainEqual(
+    expect.objectContaining({ slug }),
+  );
+});
+
+it("accepts an Admin upload above the standard idempotency request limit", async () => {
+  const body = new FormData();
+  const source = "---\nname: large-guide\ndescription: Large guide\n---\n" + "a".repeat(300 * 1024);
+  body.set("file", new File([source], "SKILL.md"));
+  const request = new Request(TEST_BASE_URL + management + "/import-file", {
+    method: "POST",
+    body,
+    headers: { "Idempotency-Key": "skill-upload-1", Origin: TEST_BASE_URL },
+  });
+  const headers = new Headers(request.headers);
+  const bytes = await request.arrayBuffer();
+  const send = () =>
+    owner.request(management + "/import-file", { method: "POST", headers, body: bytes });
+  const installed = await send();
+  expect(installed.status).toBe(201);
+  expect(await (await send()).json()).toEqual(await installed.json());
 });

@@ -1,6 +1,6 @@
 ---
 title: 智能体技能
-description: 编写 Markdown 流程，管理技能的启用状态和使用权限。
+description: 在目录中导入技能包，关联智能体并设置使用权限。
 icon: BookOpen
 status: new
 ---
@@ -9,14 +9,18 @@ status: new
 
 ## 可用技能
 
-智能体同时提供内置技能和后台已启用的技能。用户只能看到当前智能体支持且自己有权使用的技能。管理页 `/agent/skills` 只列出后台维护的技能，包括已停用的技能。
+管理页 `/agent/skills` 按权限展示内置只读技能和已安装技能，包括停用项。
 
 ## 发布一条部门周报流程
 
-1. 使用 `agent:skill:list` 和 `agent:skill:create` 进入 **智能体技能 → 新增技能**。填写标识 `dept-weekly-review`、名称和简介。标识使用小写字母、数字和连字符，保存后不能更改。
-2. 将以下内容填入流程说明，并选择业务所需权限。管理员只能选择自己持有的权限。
+将以下示例保存为 `SKILL.md`。
 
 ```md
+---
+name: dept-weekly-review
+description: 按部门和周期汇总周报。
+---
+
 # 部门周报
 
 1. 先确认目标部门和统计周期。
@@ -24,7 +28,8 @@ status: new
 3. 明确说明统计范围。没有匹配记录时停止，不扩大查询范围。
 ```
 
-3. 启用并保存。用同时具备全部所需权限的用户打开新对话验证。修改和删除分别要求 `agent:skill:update`、`agent:skill:delete`。
+1. 使用 `agent:skill:list` 和 `agent:skill:create` 打开 **智能体技能 → 新增技能**。拖入文件或根目录含有该文件的 `.zip` 技能包。脚本只保存，不执行。
+2. 核对预览，使用 `agent:skill:update` 勾选智能体、设置所需权限并启用。关闭预览会保留停用的新技能。确认覆盖时会保留原有配置，已启用的技能会立即更新。删除需要 `agent:skill:delete`。
 
 ## 排查技能不可见
 

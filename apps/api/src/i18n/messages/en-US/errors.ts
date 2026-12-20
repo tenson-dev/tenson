@@ -1,4 +1,10 @@
 export default {
+  skillUnsafePath: "The skill contains an unsafe path, duplicate file or link.",
+  skillBundleLimit:
+    "Skill limits exceeded. Upload up to 10 MiB, with at most 256 files, 5 MiB each and 20 MiB total after extraction.",
+  skillArchive: "Upload a valid, complete ZIP skill archive.",
+  skillInvalidDocument: "Check the name, description and instructions in SKILL.md.",
+  skillMissingDocument: "SKILL.md is missing from the root of the skill.",
   apiKeyExpiry: "Choose a future expiry date.",
   apiKeyNotFound: "API key not found.",
   serviceAccountRequired: "Select a Service Account.",

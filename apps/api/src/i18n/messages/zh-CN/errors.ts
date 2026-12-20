@@ -1,4 +1,10 @@
 export default {
+  skillUnsafePath: "技能包包含不安全的路径、重复文件或链接。",
+  skillBundleLimit:
+    "技能包超出限制。上传最多 10 MiB，解压后最多 256 个文件，单个文件 5 MiB，合计 20 MiB。",
+  skillArchive: "请上传完整有效的 ZIP 技能包。",
+  skillInvalidDocument: "请检查 SKILL.md 的名称、描述和正文。",
+  skillMissingDocument: "技能包根目录缺少 SKILL.md。",
   apiKeyExpiry: "请选择未来的过期时间。",
   apiKeyNotFound: "未找到 API Key。",
   serviceAccountRequired: "请选择服务用户。",

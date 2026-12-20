@@ -1,4 +1,10 @@
 export default {
+  skillUnsafePath: "スキルに安全でないパス、重複ファイル、またはリンクが含まれています。",
+  skillBundleLimit:
+    "上限を超えています。アップロードは 10 MiB、展開後は 256 ファイル、各 5 MiB、合計 20 MiB までです。",
+  skillArchive: "有効な ZIP スキルパッケージをアップロードしてください。",
+  skillInvalidDocument: "SKILL.md の名前、説明、本文を確認してください。",
+  skillMissingDocument: "スキルのルートに SKILL.md がありません。",
   apiKeyExpiry: "将来の有効期限を指定してください。",
   apiKeyNotFound: "API キーが見つかりません。",
   serviceAccountRequired: "サービスアカウントを選択してください。",

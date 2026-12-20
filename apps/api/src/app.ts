@@ -34,6 +34,7 @@ import {
   type AgentAdapters,
   type AgentModelSource,
 } from "./modules/agent/models/runtime";
+import { maxSkillRequestBytes } from "./modules/agent/skills/bundle";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 
@@ -213,11 +214,17 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     maxSize: 2 * 1024 * 1024,
     onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.bodyTooLarge"),
   });
+  const limitSkill = bodyLimit({
+    maxSize: maxSkillRequestBytes,
+    onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.skillBundleLimit"),
+  });
   const limitDictation = bodyLimit({
     maxSize: VOICE_DICTATION_MAX_REQUEST_BYTES,
     onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.bodyTooLarge"),
   });
   app.use("/api/*", async (c, next) => {
+    if (c.req.method === "POST" && c.req.path === "/api/agents/skills/import-file")
+      return limitSkill(c, next);
     if (c.req.method === "POST" && c.req.path === "/api/agents/transcribe") {
       return limitDictation(c, next);
     }

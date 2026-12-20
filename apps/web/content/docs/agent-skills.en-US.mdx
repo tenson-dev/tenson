@@ -1,6 +1,6 @@
 ---
 title: Agent Skills
-description: Publish Markdown procedures and check who can use each skill.
+description: Import skill bundles, link agents and set access requirements.
 icon: BookOpen
 status: new
 ---
@@ -9,14 +9,18 @@ An Agent Skill describes a business procedure in Markdown. A team might count af
 
 ## Available skills
 
-Agents offer both packaged skills and enabled skills from the database. Users see only skills assigned to the current agent that their Permissions allow. The management page at `/agent/skills` lists database skills, including disabled ones.
+The catalog at `/agent/skills` shows permitted read-only built-ins and installed skills, including disabled ones.
 
 ## Publish a weekly review
 
-1. With `agent:skill:list` and `agent:skill:create`, open **Agent Skills** and create a skill. Enter the slug `dept-weekly-review`, a name and a description. Slugs use lowercase letters, digits and hyphens and cannot change after creation.
-2. Enter the following procedure and select the required Permissions. You can only select Permissions you hold.
+Save this example as `SKILL.md`.
 
 ```md
+---
+name: dept-weekly-review
+description: Summarize weekly activity for a Department.
+---
+
 # Weekly Department review
 
 1. Confirm the Department and reporting period.
@@ -24,7 +28,8 @@ Agents offer both packaged skills and enabled skills from the database. Users se
 3. State the scope. If no records match, stop without expanding the search.
 ```
 
-3. Enable and save. Open a new thread as a User with every required Permission. Editing requires `agent:skill:update` and deletion requires `agent:skill:delete`.
+1. With `agent:skill:list` and `agent:skill:create`, open **Agent Skills → Add skill**. Drop the file or a `.zip` bundle containing it at the root. Scripts are stored without execution.
+2. Review the preview. With `agent:skill:update`, select agents and required permissions, then enable and save. Closing the preview leaves a new skill disabled. Confirming replacement preserves the existing settings and updates an active skill immediately. Deletion requires `agent:skill:delete`.
 
 ## Diagnose a missing skill
 

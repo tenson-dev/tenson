@@ -13,7 +13,7 @@ export const departmentAuditPermissions = [
 const skills = schema.agentSkills;
 
 // Only the packaged document is addressable. No model-supplied paths, resources or scripts.
-async function readProcedure() {
+export async function readDepartmentAuditSkill() {
   const url = new URL(import.meta.resolve("#skills/dept-audit-export/SKILL.md"));
   const raw = await readFile(url, "utf8");
   const { metadata } = parseSkill(raw, { dirName: departmentAuditSkill, strict: true });
@@ -25,11 +25,11 @@ function codeSource(enabled: boolean, permissions: PermissionCode[]): SkillSourc
     enabled && departmentAuditPermissions.every((code) => permissions.includes(code));
   return {
     async list() {
-      return allowed() ? [(await readProcedure()).metadata] : [];
+      return allowed() ? [(await readDepartmentAuditSkill()).metadata] : [];
     },
     async load(name) {
       if (name !== departmentAuditSkill || !allowed()) throw new Error("FORBIDDEN");
-      return (await readProcedure()).raw;
+      return (await readDepartmentAuditSkill()).raw;
     },
   };
 }
