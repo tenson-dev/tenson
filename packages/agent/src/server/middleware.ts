@@ -1,6 +1,11 @@
 import type { ChatMiddleware, ChatMiddlewareContext, ModelMessage } from "@tanstack/ai";
 import { withPersistence, type ChatPersistence } from "@tanstack/ai-persistence";
-import { createResourceTool, withSkills, type SkillSource } from "@tanstack/ai-skills";
+import {
+  ALREADY_LOADED,
+  createResourceTool,
+  withSkills,
+  type LoadSkillResult,
+} from "@tanstack/ai-skills";
 import { withLocks, type LockStore } from "@tanstack/ai/locks";
 import { contentGuardMiddleware } from "@tanstack/ai/middlewares";
 import type { Usage } from "@tenson/metering";
@@ -13,6 +18,7 @@ import { formMiddleware, type FormAnswer } from "./forms";
 import type { AgentMemory } from "./memory";
 import type { RunAdapter } from "./model-fallback";
 import type { AgentAuthContext, AgentProfile, ToolRegistry } from "./registry";
+import type { RuntimeSkillSource } from "./skills";
 
 export type { AgentMeter };
 
@@ -98,19 +104,22 @@ interface MiddlewareOptions {
   setFallbackProjection: (project: () => Promise<ModelMessage[]>) => void;
   evaluation: RuntimeEvaluation;
   inference: ChatMiddleware;
-  source: SkillSource;
+  source: RuntimeSkillSource;
   resume?: { deferredAnswers: FormAnswer[] };
   skipMemorySave?: boolean;
 }
 
 export function skillMiddleware(
-  source: SkillSource,
+  source: RuntimeSkillSource,
   { available: names, loaded }: RuntimeEvaluation["skills"],
   violations?: RuntimeEvaluation["violations"],
 ): ChatMiddleware[] {
+  // The SDK validates executable as literal false. Attach our inventory after
+  // load_skill validation so the model and the stream share the same result.
+  const { listScripts, ...documents } = source;
   const skills = withSkills(
     {
-      ...source,
+      ...documents,
       async list() {
         const available = await source.list();
         for (const entry of available) names.add(entry.name);
@@ -137,11 +146,20 @@ export function skillMiddleware(
     },
   );
   // withSkills only installs load_skill. Register the SDK reader under the same name used in the prompt and guard.
-  const reader = { ...createResourceTool(source), name: "read_resource" };
+  const reader = { ...createResourceTool(documents), name: "read_resource" };
   return [
     skills,
     {
       name: "skill-resources",
+      async onAfterToolCall(_, info) {
+        if (info.toolName !== "load_skill" || !info.ok) return;
+        const result = info.result as LoadSkillResult;
+        if (!loaded.has(result.skill) || result.content === ALREADY_LOADED) return;
+        return {
+          type: "replaceResult",
+          result: { ...result, scripts: await listScripts(result.skill) },
+        };
+      },
       onConfig(_, config) {
         if (loaded.size && !config.tools.some((tool) => tool.name === reader.name))
           return { tools: [...config.tools, reader] };

@@ -29,6 +29,7 @@ import { permissionCatalogItemSchema } from "../../roles/schema";
 import { createRoleService } from "../../roles/service";
 import { resolveAgent, agentSlug, agentIds } from "../definitions/access";
 import { chatPolicy } from "../route";
+import { readConfig } from "../sandbox/config";
 import { bundleDigest, parseSkillBundle, maxSkillRequestBytes } from "./bundle";
 import { exportSkill } from "./export";
 import { listSkillFiles, readSkillFiles } from "./files";
@@ -185,6 +186,16 @@ const list = createRoute({
   summary: "List visible built-in and installed Agent Skills",
   responses: { 200: jsonResponse("Procedures", z.array(skill)), ...errors },
 });
+const skillRuntime = createRoute({
+  method: "get",
+  path: "/api/agents/skills/runtime",
+  tags,
+  summary: "Read platform sandbox status for Agent Skills",
+  responses: {
+    200: jsonResponse("Skill runtime", z.object({ sandboxEnabled: z.boolean() })),
+    ...errors,
+  },
+});
 const fileInfo = z.object({
   path: z.string(),
   kind: z.enum(schema.agentSkillFiles.kind.enumValues),
@@ -273,6 +284,7 @@ const remove = createRoute({
 export const skillRouteContracts = [
   catalog,
   list,
+  skillRuntime,
   listFiles,
   fileContent,
   download,
@@ -385,6 +397,9 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
     }
     return c.json(items, 200);
   });
+  router.openapi({ ...skillRuntime, middleware: listPolicy }, async (c) =>
+    c.json({ sandboxEnabled: (await readConfig(db)).mode !== "disabled" }, 200),
+  );
   router.openapi({ ...listFiles, middleware: listPolicy }, async (c) => {
     const files = await listSkillFiles(
       db,

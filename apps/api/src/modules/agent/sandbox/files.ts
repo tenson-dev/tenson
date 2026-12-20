@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { SandboxOutputFile } from "@tenson/agent/code-mode";
-import { threadOwner, type AgentAuthContext } from "@tenson/agent/server";
+import { sandboxInputPath, type SandboxOutputFile } from "@tenson/agent/code-mode";
+import { runtimeSkillFilter, threadOwner, type AgentAuthContext } from "@tenson/agent/server";
 import { schema, type DatabaseTransaction } from "@tenson/db";
 import {
   AGENT_ATTACHMENT_MAX_FILES,
@@ -13,8 +13,10 @@ import {
   hasPermissions,
   validateUploadFileMeta,
   type AuthzSnapshot,
+  sandboxExecution,
 } from "@tenson/shared";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
@@ -38,16 +40,51 @@ function scope(context: AgentAuthContext) {
   const { threadId, agentId } = context.agentRun!;
   return { threadId, agentId, apiKeyId: context.apiKeyId ?? null };
 }
+export const scriptInput = sandboxExecution
+  .pick({ skillSlug: true, scriptPath: true })
+  .required()
+  .strict();
+
+async function skillInputs(
+  tx: DatabaseTransaction,
+  actor: AuthzSnapshot,
+  agentId: string,
+  { skillSlug, scriptPath }: z.output<typeof scriptInput>,
+) {
+  if (
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skillSlug) ||
+    !scriptPath.startsWith("scripts/") ||
+    !sandboxInputPath.safeParse("skill/" + scriptPath).success
+  )
+    throw new Error("FORBIDDEN");
+  const { agentSkills: skills, agentSkillFiles: files } = schema;
+  // One statement sees the entry and all siblings from the same archive, even during a sync.
+  const bundle = await tx
+    .select({ path: files.path, kind: files.kind, content: files.content })
+    .from(files)
+    .innerJoin(skills, eq(files.skillId, skills.id))
+    .where(and(runtimeSkillFilter(agentId, actor.permissions), eq(skills.slug, skillSlug)));
+  if (!bundle.some((file) => file.kind === "script" && file.path === scriptPath))
+    throw new Error("FORBIDDEN");
+  return bundle.map(({ path, content }) => ({
+    path: "skill/" + path,
+    content,
+    readOnly: true as const,
+  }));
+}
+
 export async function executionInputs(
   runtime: ApiRuntime,
   context: AgentAuthContext,
   signal: AbortSignal,
   diskMb: number,
+  script?: z.output<typeof scriptInput>,
 ) {
   const draft = scope(context);
-  const { actor, rows } = await runtime.db.transaction(async (tx) => {
+  const { actor, rows, bundle } = await runtime.db.transaction(async (tx) => {
     const actor = await agentPrincipal(tx, runtime, context);
     if (
+      context.impersonatedBy ||
       !actor ||
       !hasPermissions(
         actor.permissions,
@@ -58,7 +95,7 @@ export async function executionInputs(
       (!context.apiKeyId &&
         (!context.sessionId || !(await hasActiveUserSession(tx, actor.userId, context.sessionId))))
     )
-      throw DomainError.forbidden("errors.forbidden");
+      throw new Error("FORBIDDEN");
     const [owned] = await tx
       .select({ id: threads.id })
       .from(threads)
@@ -71,12 +108,13 @@ export async function executionInputs(
           eq(definitions.codeModeEnabled, true),
         ),
       );
-    if (!owned) throw DomainError.forbidden("errors.forbidden");
+    if (!owned) throw new Error("FORBIDDEN");
+    const bundle = script ? await skillInputs(tx, actor, draft.agentId, script) : [];
     if (
       !runtime.fileStorage.isConfigured ||
       !hasPermissions(actor.permissions, actor.isSuperAdmin, AGENT_ATTACHMENT_READ_PERMISSIONS)
     )
-      return { actor, rows: [] };
+      return { actor, rows: [], bundle };
     const rows = await tx
       .selectDistinct({ file: files })
       .from(links)
@@ -89,10 +127,14 @@ export async function executionInputs(
         ),
       )
       .orderBy(files.id);
-    return { actor, rows };
+    return { actor, rows, bundle };
   });
   // Keep the API's in-memory transfer bounded even for a long-lived thread.
-  if (rows.reduce((sum, { file }) => sum + file.sizeBytes, 0) > Math.min(diskMb, 32) * 1024 * 1024)
+  const bundleBytes = bundle.reduce((sum, file) => sum + file.content.byteLength, 0);
+  if (
+    rows.reduce((sum, { file }) => sum + file.sizeBytes, bundleBytes) >
+    Math.min(diskMb, 32) * 1024 * 1024
+  )
     throw DomainError.badRequest("errors.invalidInput");
   const inputFiles = await Promise.all(
     rows.map(async ({ file }) => ({
@@ -102,7 +144,7 @@ export async function executionInputs(
       readOnly: true as const,
     })),
   );
-  return { actor, inputFiles };
+  return { actor, inputFiles: [...bundle, ...inputFiles] };
 }
 const allowed = {
   "image/png": formats["image/png"],

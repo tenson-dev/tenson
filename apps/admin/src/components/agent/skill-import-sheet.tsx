@@ -24,10 +24,12 @@ import { SkillSummary, type Skill } from "./skill-summary";
 
 export function SkillImportSheet({
   options,
+  sandboxEnabled,
   canUpdate,
   onClose,
 }: {
   options?: SkillOptions;
+  sandboxEnabled: boolean | undefined;
   canUpdate: boolean;
   onClose: () => void;
 }) {
@@ -83,10 +85,9 @@ export function SkillImportSheet({
   }
   const preview = installed && (
     <div className="rounded-xl border bg-card">
-      <SkillSummary item={installed} />
+      <SkillSummary item={installed} sandboxEnabled={sandboxEnabled} />
       <div className="space-y-1 border-t bg-muted/25 px-4 py-3 text-xs text-muted-foreground">
         <p>{t("fileCount", { count: installed.fileCount })}</p>
-        {installed.hasScripts && <p>{t("scriptsNotice")}</p>}
       </div>
     </div>
   );

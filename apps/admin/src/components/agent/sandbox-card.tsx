@@ -3,12 +3,19 @@ import { sandboxCard } from "@tenson/shared";
 import { Badge } from "@tenson/ui/components/badge";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
+import type { z } from "zod";
 
 import { useAdminFormat } from "../../lib/format";
 import { MessageAttachments } from "./message-attachments";
 import { formatAgentRunDuration } from "./run-duration";
 
 type Executions = ApiComponents["schemas"]["AgentRunDetail"]["sandboxExecutions"];
+// Chat renders released files directly. Resource measurements are shown when
+// present, while Agent Run and Audit Log always require the complete summary.
+const chatCard = sandboxCard
+  .omit({ toolCallId: true, outputFileCount: true, outputFileIds: true })
+  .partial({ durationMs: true, outputBytes: true });
+
 const languages = { python: "Python", javascript: "JavaScript" };
 function Status({
   item,
@@ -32,9 +39,46 @@ function Status({
   );
 }
 
+function ScriptLabel({ item }: { item: Pick<Executions[number], "skillSlug" | "scriptPath"> }) {
+  if (!item.skillSlug || !item.scriptPath) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs wrap-anywhere">
+      <Badge variant="outline">{item.skillSlug}</Badge>
+      <code>{item.scriptPath}</code>
+    </div>
+  );
+}
+
+function Metrics({
+  item,
+}: {
+  item: Pick<
+    z.output<typeof chatCard>,
+    "exitCode" | "cpuTimeMs" | "peakMemoryMb" | "outputBytes" | "truncated"
+  >;
+}) {
+  const t = useTranslations("agent.sandbox");
+  const { formatNumber, formatBytes } = useAdminFormat();
+  const duration = (ms: number) => formatAgentRunDuration(ms, formatNumber, "");
+  return (
+    <>
+      {item.exitCode !== null && <span>{t("exit", { code: item.exitCode })}</span>}
+      {item.cpuTimeMs !== undefined && <span>{t("cpu", { time: duration(item.cpuTimeMs) })}</span>}
+      {item.peakMemoryMb !== undefined && (
+        <span>{t("memory", { size: formatBytes(item.peakMemoryMb * 1024 * 1024) })}</span>
+      )}
+      {item.outputBytes !== undefined && (
+        <span>{t("output", { size: formatBytes(item.outputBytes) })}</span>
+      )}
+      {item.truncated && <span>{t("truncated")}</span>}
+    </>
+  );
+}
+
 export function SandboxCard({ metadata, finished }: { metadata: unknown; finished: boolean }) {
   const t = useTranslations("agent.sandbox");
-  const item = sandboxCard.safeParse(metadata).data;
+  const { formatNumber } = useAdminFormat();
+  const item = chatCard.safeParse(metadata).data;
   return (
     <section
       aria-label={t("title")}
@@ -43,8 +87,20 @@ export function SandboxCard({ metadata, finished }: { metadata: unknown; finishe
       <header className="flex flex-wrap items-center gap-2" aria-live="polite">
         <strong className="font-medium">{item ? languages[item.language] : t("title")}</strong>
         <Status item={item} finished={finished} />
-        {item?.truncated && <span className="text-xs text-muted-foreground">{t("truncated")}</span>}
+        {item?.durationMs !== undefined && (
+          <span className="ms-auto tabular-nums">
+            {formatAgentRunDuration(item.durationMs, formatNumber, "")}
+          </span>
+        )}
       </header>
+      {item && (
+        <>
+          <ScriptLabel item={item} />
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <Metrics item={item} />
+          </div>
+        </>
+      )}
       {item &&
         (["stdout", "stderr"] as const).map(
           (key) =>
@@ -72,7 +128,7 @@ export function SandboxCard({ metadata, finished }: { metadata: unknown; finishe
 
 export function SandboxSummaries({ items }: { items: Executions }) {
   const t = useTranslations("agent.sandbox");
-  const { formatNumber, formatBytes } = useAdminFormat();
+  const { formatNumber } = useAdminFormat();
   if (!items.length) return null;
   const duration = (ms: number) => formatAgentRunDuration(ms, formatNumber, "");
   return (
@@ -86,16 +142,9 @@ export function SandboxSummaries({ items }: { items: Executions }) {
               <Status item={item} finished />
               <span className="ms-auto tabular-nums">{duration(item.durationMs)}</span>
             </div>
+            <ScriptLabel item={item} />
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
-              {item.exitCode !== null && <span>{t("exit", { code: item.exitCode })}</span>}
-              {item.cpuTimeMs !== undefined && (
-                <span>{t("cpu", { time: duration(item.cpuTimeMs) })}</span>
-              )}
-              {item.peakMemoryMb !== undefined && (
-                <span>{t("memory", { size: formatBytes(item.peakMemoryMb * 1024 * 1024) })}</span>
-              )}
-              <span>{t("output", { size: formatBytes(item.outputBytes) })}</span>
-              {item.truncated && <span>{t("truncated")}</span>}
+              <Metrics item={item} />
               <span>
                 {t("files", { count: item.outputFileCount })}{" "}
                 {item.outputFileIds.map((id) => "#" + id).join(", ")}

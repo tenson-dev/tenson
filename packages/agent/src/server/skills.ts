@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 
 import { assertSafeResourcePath, parseSkill, type SkillSource } from "@tanstack/ai-skills";
 import { type Database, schema } from "@tenson/db";
-import { PERMISSIONS, type PermissionCode } from "@tenson/shared";
+import { skillScriptLanguage, PERMISSIONS, type PermissionCode } from "@tenson/shared";
 import { and, arrayContained, arrayContains, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 
 export const departmentAuditSkill = "dept-audit-export";
@@ -53,17 +53,36 @@ export function skillPermissionFilter(permissions: PermissionCode[]) {
   return permissions.length ? arrayContained(skills.requiredPermissions, permissions) : sql`false`;
 }
 
-function dbSource(db: Database, agentId: string, permissions: PermissionCode[]): SkillSource {
-  const visible = () =>
-    and(
-      eq(skills.status, "active"),
-      ne(skills.slug, departmentAuditSkill),
-      arrayContains(skills.agentIds, [agentId]),
-      skillPermissionFilter(permissions),
-    );
+export type RuntimeSkillSource = Omit<SkillSource, "listScripts"> & {
+  listScripts: (
+    name: string,
+  ) => Promise<
+    Array<
+      | { path: string; executable: true }
+      | { path: string; executable: false; reason: "no-runtime" | "unsupported-language" }
+    >
+  >;
+};
+
+export function runtimeSkillFilter(agentId: string, permissions: PermissionCode[]) {
+  return and(
+    eq(skills.status, "active"),
+    ne(skills.slug, departmentAuditSkill),
+    arrayContains(skills.agentIds, [agentId]),
+    skillPermissionFilter(permissions),
+  );
+}
+
+function dbSource(
+  db: Database,
+  agentId: string,
+  permissions: PermissionCode[],
+  scriptsEnabled: boolean,
+): RuntimeSkillSource {
+  const visible = runtimeSkillFilter(agentId, permissions);
   const resources = inArray(files.kind, ["reference", "asset"]);
   const scripts = eq(files.kind, "script");
-  const accessible = (name: string, kind: SQL) => and(visible(), eq(skills.slug, name), kind);
+  const accessible = (name: string, kind: SQL) => and(visible, eq(skills.slug, name), kind);
   async function paths(name: string, kind: SQL) {
     const rows = await db
       .select({ path: files.path })
@@ -90,11 +109,12 @@ function dbSource(db: Database, agentId: string, permissions: PermissionCode[]):
       return isText ? content.toString("utf8") : new Uint8Array(content);
     },
     async listScripts(name) {
-      return (await paths(name, scripts)).map((path) => ({
-        path,
-        executable: false,
-        reason: "no-runtime",
-      }));
+      return (await paths(name, scripts)).map((path) => {
+        if (!scriptsEnabled) return { path, executable: false, reason: "no-runtime" };
+        if (!skillScriptLanguage(path))
+          return { path, executable: false, reason: "unsupported-language" };
+        return { path, executable: true };
+      });
     },
     async readScript(name, path) {
       return new Uint8Array((await read(name, path, scripts)).content);
@@ -108,7 +128,7 @@ function dbSource(db: Database, agentId: string, permissions: PermissionCode[]):
           compatibility: skills.compatibility,
         })
         .from(skills)
-        .where(visible())
+        .where(visible)
         .orderBy(skills.slug);
       return rows.map(({ license, compatibility, ...item }) => ({
         ...item,
@@ -122,7 +142,7 @@ function dbSource(db: Database, agentId: string, permissions: PermissionCode[]):
         .select({ body: skills.contentMd, raw: files.content })
         .from(skills)
         .leftJoin(files, and(eq(files.skillId, skills.id), eq(files.path, "SKILL.md")))
-        .where(and(visible(), eq(skills.slug, name)));
+        .where(and(visible, eq(skills.slug, name)));
       if (!row) throw new Error("FORBIDDEN");
       return row.raw?.toString("utf8") ?? row.body;
     },
@@ -134,9 +154,10 @@ export function createSkillSource(
   agentId: string,
   permissions: PermissionCode[],
   includeDepartmentAudit = false,
-): SkillSource {
+  scriptsEnabled = false,
+): RuntimeSkillSource {
   const code = codeSource(includeDepartmentAudit, permissions);
-  const stored = dbSource(db, agentId, permissions);
+  const stored = dbSource(db, agentId, permissions, scriptsEnabled);
   return {
     ...stored,
     async list() {

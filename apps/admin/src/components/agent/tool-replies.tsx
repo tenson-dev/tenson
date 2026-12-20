@@ -80,13 +80,13 @@ const documentReply = toolReply(({ part }, sources) => {
   return source ? <DocumentLocation source={source} /> : null;
 });
 
+const sandboxReply = toolReply(({ part, result }) => (
+  <SandboxCard metadata={part.resultMetadata} finished={!!result && result.state !== "streaming"} />
+));
+
 const staticReplies = {
-  runCode: toolReply(({ part, result }) => (
-    <SandboxCard
-      metadata={part.resultMetadata}
-      finished={!!result && result.state !== "streaming"}
-    />
-  )),
+  runCode: sandboxReply,
+  runSkillScript: sandboxReply,
   listAttachments: documentReply,
   readAttachment: documentReply,
   searchKnowledgeBase: toolReply(({ part }) => {

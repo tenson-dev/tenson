@@ -658,8 +658,9 @@ export default {
     viewFiles: "View files",
     otherFiles: "Other",
     binaryFile: "Binary file cannot be previewed ({size}).",
-    archivedScripts:
-      "Scripts are archived. They can run only after the isolated sandbox is enabled.",
+    archivedScripts: "Pending sandbox · Scripts archived",
+    scriptsReady: "Sandbox ready · Scripts executable",
+    unsupportedScript: "This sandbox supports Python and JavaScript only.",
     filesFailed: "Could not load skill files.",
     optionsUnavailable:
       "Files saved. Settings are not yet available. You can edit the skill from its card later.",
@@ -675,7 +676,6 @@ export default {
     uploadHint: "New skills stay disabled until you enable them.",
     importFailed: "Check the source or file and try again.",
     fileCount: "{count, plural, one {# file} other {# files}}",
-    scriptsNotice: "Scripts are stored and will not run.",
     readOnlyImport: "The skill is saved and disabled. Ask a skill editor to configure it.",
     agents: "Linked agents",
     enable: "Enable skill",
@@ -683,7 +683,6 @@ export default {
     builtin: "Built-in · Read only",
     upload: "Uploaded",
     inline: "Created via API",
-    scripts: "Includes scripts",
     noAgents: "No agents linked",
     noResults: "No matching skills",
     addCard: "Import a skill bundle",

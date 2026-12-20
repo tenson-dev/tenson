@@ -256,16 +256,18 @@ export function createAgentRuntime(
             }
             // Re-verify explicit skill references against live status and Authorization Snapshot
             // before loading models, reserving a run, or consuming metering quota.
-            const source = createSkillSource(
-              db,
-              agentId,
-              auth.permissions,
-              options.departmentAuditSkill,
-            );
+            const skillSource = (scriptsEnabled = false) =>
+              createSkillSource(
+                db,
+                agentId,
+                auth.permissions,
+                options.departmentAuditSkill,
+                scriptsEnabled,
+              );
             let explicitSkillBody: string | undefined;
             if (skillName) {
               try {
-                explicitSkillBody = await source.load(skillName);
+                explicitSkillBody = await skillSource().load(skillName);
               } catch (cause) {
                 if (cause instanceof Error && cause.message === "FORBIDDEN") {
                   throw new ChatRejected(403, { reasonCode: "SKILL_UNAVAILABLE" });
@@ -525,7 +527,7 @@ export function createAgentRuntime(
                     cache,
                     evaluation,
                     inference: openInferenceMiddleware(span, profile.id, evaluation.skills),
-                    source,
+                    source: skillSource(!!runRegistry.allowed(auth, "runSkillScript")),
                     resume: batch,
                     skipMemorySave: action === "regenerate",
                   }),

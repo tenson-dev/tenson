@@ -84,6 +84,11 @@ function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
 
 let unbind: () => void;
 beforeEach(() => {
+  server.use(
+    api.get("/api/agents/skills/runtime", ({ response }) =>
+      response(200).json({ sandboxEnabled: false }),
+    ),
+  );
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   unbind = bindTestRegionalPreferences();
 });
@@ -179,7 +184,7 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     expect(readOnly.queryByRole("button", { name: commonLabels.edit })).toBeNull();
     const card = within(screen.getByRole("article", { name: item.name }));
     expect(card.getByText("1.2")).toBeDefined();
-    expect(card.getByText("Includes scripts")).toBeDefined();
+    expect(await card.findByText(labels.archivedScripts)).toBeDefined();
     fireEvent.click(screen.getByRole("tab", { name: /Disabled/ }));
     expect(screen.queryByText(builtin.name)).toBeNull();
     const search = screen.getByRole("searchbox", { name: labels.searchAria });
@@ -252,7 +257,7 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     expect(uploaded?.get("file")).toMatchObject({ name: "review.zip" });
     expect(uploaded?.has("overwrite")).toBe(false);
     const preview = within(screen.getByRole("dialog"));
-    expect(preview.getByText(/Scripts are stored/)).toBeDefined();
+    expect(await preview.findByText(labels.archivedScripts)).toBeDefined();
     expect(preview.getByRole("checkbox", { name: "Finance" }).getAttribute("aria-checked")).toBe(
       "false",
     );

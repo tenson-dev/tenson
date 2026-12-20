@@ -19,7 +19,15 @@ export function SkillBadges({ item }: { item: Skill }) {
   );
 }
 
-export function SkillSummary({ item, action }: { item: Skill; action?: React.ReactNode }) {
+export function SkillSummary({
+  item,
+  sandboxEnabled,
+  action,
+}: {
+  item: Skill;
+  sandboxEnabled: boolean | undefined;
+  action?: React.ReactNode;
+}) {
   const t = useTranslations("agent.skills");
   return (
     <div className="flex flex-1 flex-col gap-3 p-4">
@@ -48,7 +56,11 @@ export function SkillSummary({ item, action }: { item: Skill; action?: React.Rea
       </p>
       <div className="mt-auto flex flex-wrap items-center gap-1.5 transition-opacity group-data-disabled:opacity-65">
         <SkillBadges item={item} />
-        {item.hasScripts && <Badge variant="secondary">{t("scripts")}</Badge>}
+        {item.hasScripts && sandboxEnabled !== undefined && (
+          <Badge variant="secondary" className="max-w-full whitespace-normal">
+            {t(sandboxEnabled ? "scriptsReady" : "archivedScripts")}
+          </Badge>
+        )}
       </div>
     </div>
   );
