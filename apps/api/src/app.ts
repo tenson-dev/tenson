@@ -2,7 +2,12 @@ import { httpInstrumentationMiddleware } from "@hono/otel";
 import { Scalar } from "@scalar/hono-api-reference";
 import { ChatRejected, type AgentMeter, type AgentModelOverride } from "@tenson/agent/server";
 import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@tenson/db";
-import { ERROR_CODES, getPermissionCodes, MAX_IMPORT_BODY_SIZE_BYTES } from "@tenson/shared";
+import {
+  ERROR_CODES,
+  getPermissionCodes,
+  MAX_IMPORT_BODY_SIZE_BYTES,
+  VOICE_DICTATION_MAX_REQUEST_BYTES,
+} from "@tenson/shared";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { requestId } from "hono/request-id";
@@ -204,7 +209,14 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     maxSize: 2 * 1024 * 1024,
     onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.bodyTooLarge"),
   });
+  const limitDictation = bodyLimit({
+    maxSize: VOICE_DICTATION_MAX_REQUEST_BYTES,
+    onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.bodyTooLarge"),
+  });
   app.use("/api/*", async (c, next) => {
+    if (c.req.method === "POST" && c.req.path === "/api/agents/transcribe") {
+      return limitDictation(c, next);
+    }
     if (excel.isImport(c.req.method, c.req.path)) {
       // Do not run Hono's `bodyLimit()` on import uploads because it buffers chunked requests
       // into a single `Uint8Array` before `next()`. Reject oversized Content-Length upfront here

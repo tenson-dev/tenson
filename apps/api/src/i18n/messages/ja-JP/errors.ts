@@ -264,6 +264,14 @@ export default {
   invalidAttachmentSelection:
     "添付ファイル数を確認してください。同じ項目で同じファイルを複数回選択できません。",
   attachmentTranscriptionMissing: "文字起こしモデルが未設定のため、音声や動画は送信できません。",
+  voiceDictationAudioRequired: "文字起こしする音声ファイルを指定してください。",
+  voiceDictationUnsupportedFormat:
+    "非対応の音声形式です。WebM、MP4、MP3、WAV、または OGG を使用してください。",
+  voiceDictationFileTooLarge:
+    "音声ファイルが上限の {maxMb} MiB を超えています。短く録音し直してください。",
+  voiceDictationInvalidDuration: "録音時間のパラメーターが無効です。",
+  voiceDictationDurationLimit: "1 回の音声録音は {maxSeconds} 秒以内にしてください。",
+  voiceDictationFailed: "音声の文字起こしに失敗しました。しばらくしてから再試行してください。",
   attachmentModelUnsupported: "現在のモデルはこのファイルを読み取れません。",
   attachmentFormat: "この項目では選択したファイル形式を使用できません。",
   attachmentSelectionChanged:
