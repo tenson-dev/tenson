@@ -1,9 +1,11 @@
+import type { AttachmentReceipt } from "@workspace/agent/client";
 import type { ApiComponents } from "@workspace/api-client";
 import {
   extractFileExtension,
   AGENT_ATTACHMENT_MIME_EXTENSIONS,
   agentAudioContainer,
   type InvalidAttachment,
+  type MessageAttachment,
   validateUploadFileMeta,
 } from "@workspace/shared";
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -84,9 +86,20 @@ async function checkSelection(target: Target, attachmentIds: number[], signal: A
   }
 }
 
-export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
+export type SendAttachments = (
+  text: string,
+  files: MessageAttachment[],
+) => Promise<AttachmentReceipt>;
+
+export function useAgentAttachmentQueue(
+  target: Target,
+  onSendAttachments: SendAttachments,
+  limits?: Capabilities,
+) {
   const t = useTranslations();
   const { formatBytes } = useAdminFormat();
+  const [submitError, setSubmitError] = useState<string>();
+  const [submitting, setSubmitting] = useState(false);
   const [drafts, setDrafts] = useState<AgentDraft[]>([]);
   const [rejection, setRejection] = useState<string>();
   const pending = useRef(new Map<string, AbortController>());
@@ -348,6 +361,7 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
   }
 
   function remove(key?: string) {
+    setSubmitError(undefined);
     setRejection(undefined);
     for (const [id, controller] of pending.current) {
       if (!key || key === id) {
@@ -440,20 +454,59 @@ export function useAgentAttachmentQueue(target: Target, limits?: Capabilities) {
     schedule(next);
   }
 
-  const ids = drafts.flatMap(({ status }) => (status?.canSend ? [status.fileId] : []));
+  async function submit(text: string) {
+    setSubmitError(undefined);
+    setSubmitting(true);
+    try {
+      const pdfs = drafts.filter(({ status }) => status?.facts?.kind === "pdf");
+      if (pdfs.length && !(await recheckPdfs(pdfs))) return false;
+      const result = await onSendAttachments(
+        text,
+        drafts.map((draft) => {
+          const file = draftFile(draft);
+          const mode = draft.status!.processingMode;
+          return {
+            fileId: draft.status!.fileId,
+            filename: file.name,
+            mimeType: file.type,
+            sizeBytes: file.size,
+            kind:
+              mode === "pdfText" ||
+              mode === "pdfImages" ||
+              mode === "pdfInline" ||
+              mode === "pdfFile"
+                ? "pdf"
+                : mode,
+          };
+        }),
+      );
+      if (result.accepted) remove();
+      else if (result.details && "invalidAttachments" in result.details)
+        invalidate(result.details.invalidAttachments);
+      else if (result.details && result.details.reasonCode === "ATTACHMENT_BUDGET_EXCEEDED")
+        setSubmitError(t("shell.copilot.attachmentBudget"));
+      else if (result.status === 402) setSubmitError(t("shell.copilot.attachmentQuota"));
+      else if (result.status === 429) setSubmitError(t("shell.copilot.attachmentThrottled"));
+      else setSubmitError(t("shell.copilot.attachmentSendFailed"));
+      return result.accepted;
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const ready = drafts.every(({ status }) => status?.canSend);
   return {
     drafts,
     checkBeforeSelection,
     pick,
     retainedIds,
-    rejection,
+    rejection: submitError ?? rejection,
     add,
     reject,
     remove,
     retry,
-    invalidate,
-    recheckPdfs,
-    ids,
-    ready: ids.length === drafts.length,
+    submit,
+    submitting,
+    submitDisabled: submitting || (drafts.length > 0 && (!limits || !ready)),
   };
 }

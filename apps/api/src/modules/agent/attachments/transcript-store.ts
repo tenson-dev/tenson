@@ -19,14 +19,13 @@ import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { inChat } from "../../attachments/references";
 import { lockAttachmentFiles } from "../../attachments/service";
+import { activeModelTarget, lockTranscriptionTarget } from "../models/target";
 import { transcriptionProtocol } from "../models/transcription";
 import type { AudioRange } from "./audio";
 import { currentAttachmentActor, visibleMessageFiles } from "./references";
 
 const {
   agentRuns: runs,
-  agentModels: models,
-  agentModelConnections: connections,
   agentAttachmentTranscripts: cache,
   agentAttachmentTranscriptionTasks: tasks,
   sysFiles: files,
@@ -66,27 +65,11 @@ export function sameSource(table: typeof tasks | typeof cache, source: Source) {
   );
 }
 
-function targetCondition(source: TranscriptionModel | typeof cache) {
-  return and(
-    eq(models.id, source.modelId),
-    eq(models.type, "asr"),
-    eq(models.enabled, true),
-    eq(models.name, source.name),
-    eq(connections.id, source.connectionId),
-    eq(connections.accessVersion, source.connectionVersion),
-  );
-}
-
 export async function currentTarget(tx: DatabaseTransaction, source: TranscriptionModel) {
-  const [match] = await tx
-    .select({ connection: connections })
-    .from(models)
-    .innerJoin(connections, eq(models.connectionId, connections.id))
-    .where(targetCondition(source))
-    .for("share");
-  if (!match || !transcriptionProtocol(match.connection.provider, source.name))
+  const connection = await lockTranscriptionTarget(tx, source);
+  if (!connection || !transcriptionProtocol(connection.provider, source.name))
     throw new TranscriptionFailure("TARGET_CHANGED");
-  return match.connection;
+  return connection;
 }
 
 // Rebuild the Authorization Snapshot using just the credential references.
@@ -233,13 +216,7 @@ export async function cachedRanges(db: DbSelectable, source: Source, range: Audi
 }
 
 export async function purgeTranscripts(db: Database) {
-  const valid = exists(
-    db
-      .select({ id: models.id })
-      .from(models)
-      .innerJoin(connections, eq(models.connectionId, connections.id))
-      .where(targetCondition(cache)),
-  );
+  const valid = exists(activeModelTarget(db, cache, "asr"));
   const retained = exists(
     db
       .select({ id: files.id })

@@ -17,6 +17,7 @@ import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from
 import { providers } from "./providers";
 import { supportsAssignmentEffort } from "./reasoning";
 import type { AgentModelScenes } from "./schema";
+import { activeModelTarget, modelTarget } from "./target";
 import { transcriptionProtocol } from "./transcription";
 
 const {
@@ -155,25 +156,11 @@ export function createAgentModelSource(
         throw new Error("The assigned model no longer supports its reasoning effort");
       }
       const target = remote(connection);
+      const selectedTarget = modelTarget(row);
       return {
         model: name,
         ...clientOptions(target, hostsFor(target), async () => {
-          // Reassignment affects future runs. A changed or retired destination
-          // must never receive this run's remaining requests or credential.
-          const [active] = await db
-            .select({ id: models.id })
-            .from(models)
-            .innerJoin(connections, eq(models.connectionId, connections.id))
-            .where(
-              and(
-                eq(models.id, assignment.modelId),
-                eq(models.enabled, true),
-                eq(models.name, name),
-                eq(models.type, row.type),
-                eq(connections.id, connection.id),
-                eq(connections.accessVersion, connection.accessVersion),
-              ),
-            );
+          const [active] = await activeModelTarget(db, selectedTarget, row.type);
           if (!active) throw new Error("The assigned model is no longer available");
         }),
         api: api!,
@@ -185,12 +172,7 @@ export function createAgentModelSource(
     const speech = bySlot.get("attachmentTranscription");
     const attachmentInputs: AttachmentInputs = {};
     if (speech?.type === "asr" && transcriptionProtocol(speech.connection.provider, speech.name)) {
-      attachmentInputs.transcription = {
-        modelId: speech.assignment.modelId,
-        name: speech.name,
-        connectionId: speech.connection.id,
-        connectionVersion: speech.connection.accessVersion,
-      };
+      attachmentInputs.transcription = modelTarget(speech);
     }
     const chat = bySlot.get("chat");
     let native: OpenAiModel | undefined;
@@ -207,13 +189,7 @@ export function createAgentModelSource(
         attachmentInputs.image = storagePublicEndpoint ? "url" : "data";
         if (media.native && chat.connection.apiKeyEncrypted) {
           native = media.native;
-          attachmentInputs.pdf = {
-            transport: "file",
-            modelId: chat.assignment.modelId,
-            name: chat.name,
-            connectionId: chat.connection.id,
-            connectionVersion: chat.connection.accessVersion,
-          };
+          attachmentInputs.pdf = { transport: "file", ...modelTarget(chat) };
         }
       }
     }

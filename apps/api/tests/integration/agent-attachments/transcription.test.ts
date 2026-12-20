@@ -32,6 +32,7 @@ import {
   TEST_BASE_URL,
   TEST_SECRET,
 } from "../../support/harness";
+import { moveModel } from "../../support/model-target";
 import { samplePdf } from "../../support/pdf";
 import { transcriptionEndpoint, type Segment } from "../../support/transcription-endpoint";
 
@@ -522,7 +523,7 @@ it("rejects a segment over the original User's request quota without charging a 
   expect(await h.db.$count(schema.agentAttachmentTranscripts)).toBe(0);
 });
 
-for (const reason of ["cancel", "revoke", "rotate", "timeout", "delete"] as const) {
+for (const reason of ["cancel", "revoke", "rotate", "timeout", "delete", "move"] as const) {
   it(
     "drops late responses and stops before the next paid segment on " + reason,
     async ({
@@ -557,6 +558,8 @@ for (const reason of ["cancel", "revoke", "rotate", "timeout", "delete"] as cons
         ).toBe(204);
       } else if (reason === "timeout") {
         deadline.abort(new DOMException("Run deadline reached", "TimeoutError"));
+      } else if (reason === "move") {
+        await moveModel(h, transcription.modelId);
       } else if (reason === "delete") {
         await h.db
           .delete(schema.agentModels)
@@ -584,6 +587,7 @@ for (const reason of ["cancel", "revoke", "rotate", "timeout", "delete"] as cons
       gate.resolve();
       const stream = await response.text();
       const expected = {
+        move: "TARGET_CHANGED",
         rotate: "TARGET_CHANGED",
         delete: "TARGET_CHANGED",
         revoke: "ACCESS_REVOKED",
@@ -600,7 +604,7 @@ for (const reason of ["cancel", "revoke", "rotate", "timeout", "delete"] as cons
       );
       await purgeTranscripts(h.db);
       expect(await h.db.$count(schema.agentAttachmentTranscripts)).toBe(
-        reason === "rotate" || reason === "delete" ? 0 : 1,
+        reason === "rotate" || reason === "delete" || reason === "move" ? 0 : 1,
       );
       if (reason === "cancel" || reason === "timeout") {
         adapter.setResponses([{ text: "Recovered" }]);

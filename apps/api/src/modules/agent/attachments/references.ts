@@ -26,12 +26,14 @@ import {
   inChat,
   referenceThread,
 } from "../../attachments/references";
-import { lockAttachmentFiles, writeAttachmentReferences } from "../../attachments/service";
+import {
+  lockAttachmentFiles,
+  removeChatReferences,
+  writeAttachmentReferences,
+} from "../../attachments/service";
 import { hasActiveUserSession } from "../../sessions/store";
 import { agentDraftFilter } from "../../storage/agent-draft";
-import { retireUnusedDerivatives } from "../../storage/derivatives";
 import { fileProbes, needsProbe } from "../../storage/probes";
-import { retireUnusedHandles } from "../../storage/provider-handles";
 import { candidateStatus, attachmentKind } from "./candidates";
 
 const {
@@ -202,22 +204,20 @@ export async function releaseMessageFiles(
   threadId: string,
   messageIds?: string[],
 ) {
-  const selected = and(
-    inChat,
-    messageIds
-      ? inArray(
-          links.entityId,
-          messageIds.map((id) => messageRecordId(threadId, id)),
-        )
-      : eq(referenceThread, threadId),
-  );
-  const bound = await tx.selectDistinct({ id: links.fileId }).from(links).where(selected);
+  const selected = messageIds
+    ? inArray(
+        links.entityId,
+        messageIds.map((id) => messageRecordId(threadId, id)),
+      )
+    : eq(referenceThread, threadId);
+  const bound = await tx
+    .selectDistinct({ id: links.fileId })
+    .from(links)
+    .where(and(inChat, selected));
   if (!bound.length) return;
   const ids = bound.map((row) => row.id);
   await lockAttachmentFiles(tx, ids);
-  await tx.delete(links).where(selected);
-  await retireUnusedDerivatives(tx, ids);
-  await retireUnusedHandles(tx, ids);
+  await removeChatReferences(tx, ids, selected);
   await tx
     .update(files)
     .set({ expiresAt: new Date() })

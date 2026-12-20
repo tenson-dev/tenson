@@ -11,6 +11,7 @@ import { createAgentModelSource } from "../../src/modules/agent/models/runtime";
 import type { AgentModelScenes } from "../../src/modules/agent/models/schema";
 import { agentTurn } from "../support/agent-turn";
 import { createApiTestHarness } from "../support/harness";
+import { moveModel } from "../support/model-target";
 
 it("uses the saved chat, memory, embedding and evaluation connections on the next run", async ({
   onTestFinished,
@@ -249,13 +250,17 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   expect(requests.filter((row) => row.model === "chat")).toMatchObject([
     { authorization: "Bearer key-chat" },
   ]);
-  const [model] = await h.db
-    .select()
-    .from(schema.agentModels)
+  const previous = await moveModel(h, original);
+  expect(await deliver()).toContain("RUN_ERROR");
+  expect(requests.filter((row) => row.model === "chat")).toHaveLength(1);
+  await h.db
+    .update(schema.agentModels)
+    .set({ connectionId: previous })
     .where(eq(schema.agentModels.id, original));
+  expect(await deliver()).toContain("RUN_FINISHED");
   expect(
     (
-      await admin.json(path + "/connections/" + model!.connectionId, "PUT", {
+      await admin.json(path + "/connections/" + previous, "PUT", {
         name: "Rotated",
         provider: "custom",
         baseUrl: "http://" + host + "/v1",
@@ -266,7 +271,7 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
     ).status,
   ).toBe(200);
   expect(await deliver()).toContain("RUN_ERROR");
-  expect(requests.filter((row) => row.model === "chat")).toHaveLength(1);
+  expect(requests.filter((row) => row.model === "chat")).toHaveLength(2);
 });
 
 it("saves, reassigns and clears attachment transcription atomically with the other Model Assignments", async ({

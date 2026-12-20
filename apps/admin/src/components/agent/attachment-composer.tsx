@@ -9,12 +9,10 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import { createDialogController } from "@ui-sdk/react/dialog";
-import type { AttachmentReceipt } from "@workspace/agent/client";
 import {
   AGENT_ATTACHMENT_READ_PERMISSIONS,
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   AGENT_CANDIDATE_SOURCES,
-  type MessageAttachment,
 } from "@workspace/shared";
 import { AgentComposer } from "@workspace/ui/blocks/agent-copilot";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
@@ -39,7 +37,12 @@ import { useAdminFormat } from "../../lib/format";
 import { FilePicker } from "../file-picker";
 import { type FileAccess, localPreview, storedPreview, useFilePreview } from "../file-preview";
 import { QueryErrorAlert } from "../query-error-alert";
-import { type AgentDraft, draftFile, useAgentAttachmentQueue } from "./attachment-queue";
+import {
+  type AgentDraft,
+  type SendAttachments,
+  draftFile,
+  useAgentAttachmentQueue,
+} from "./attachment-queue";
 import { AttachmentThumbnail } from "./attachment-thumbnail";
 import { PdfReadability } from "./pdf-readability";
 
@@ -171,7 +174,7 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
 type ComposerProps = ComponentProps<typeof AgentComposer> & {
   agentId: "copilot";
   threadId: string;
-  onSendAttachments: (text: string, files: MessageAttachment[]) => Promise<AttachmentReceipt>;
+  onSendAttachments: SendAttachments;
 };
 
 export function AgentAttachmentComposer({
@@ -194,8 +197,8 @@ export function AgentAttachmentComposer({
     { ...useAttachmentQueryOptions(), enabled: allowed, refetchOnWindowFocus: false },
   );
   const limits = allowed && !capabilities.isError ? capabilities.data : undefined;
-  const queue = useAgentAttachmentQueue(target, limits);
-  const { drafts, rejection } = queue;
+  const queue = useAgentAttachmentQueue(target, onSendAttachments, limits);
+  const { drafts, rejection, submitting } = queue;
   const access: Pick<FileAccess, "requestPreview"> = {
     requestPreview: (fileId, signal) =>
       apiFetchClient.GET(
@@ -211,8 +214,6 @@ export function AgentAttachmentComposer({
         : localPreview(draft.key, draft.file),
   );
   const preview = useFilePreview(previews);
-  const [submitError, setSubmitError] = useState<string>();
-  const [submitting, setSubmitting] = useState(false);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const [upload] = useState(createFileInputController);
   const [picker] = useState(() => createDialogController());
@@ -234,57 +235,16 @@ export function AgentAttachmentComposer({
     ].join(" · ");
 
   function remove(key: string) {
-    setSubmitError(undefined);
     queue.remove(key);
     trigger?.focus();
-  }
-
-  async function submit(text: string) {
-    setSubmitError(undefined);
-    setSubmitting(true);
-    try {
-      const pdfs = drafts.filter(({ status }) => status?.facts?.kind === "pdf");
-      if (pdfs.length && !(await queue.recheckPdfs(pdfs))) return false;
-      const result = await onSendAttachments(
-        text,
-        drafts.map((draft) => {
-          const file = draftFile(draft);
-          const mode = draft.status!.processingMode;
-          return {
-            fileId: draft.status!.fileId,
-            filename: file.name,
-            mimeType: file.type,
-            sizeBytes: file.size,
-            kind:
-              mode === "pdfText" ||
-              mode === "pdfImages" ||
-              mode === "pdfInline" ||
-              mode === "pdfFile"
-                ? "pdf"
-                : mode,
-          };
-        }),
-      );
-      if (result.accepted) queue.remove();
-      else if (result.details && "invalidAttachments" in result.details)
-        queue.invalidate(result.details.invalidAttachments);
-      else if (result.details && result.details.reasonCode === "ATTACHMENT_BUDGET_EXCEEDED")
-        setSubmitError(t("attachmentBudget"));
-      else if (result.status === 402) setSubmitError(t("attachmentQuota"));
-      else if (result.status === 429) setSubmitError(t("attachmentThrottled"));
-      else setSubmitError(t("attachmentSendFailed"));
-      return result.accepted;
-    } finally {
-      setSubmitting(false);
-    }
   }
 
   return (
     <>
       <AgentComposer
         {...composer}
-        submitDisabled={submitting || (drafts.length > 0 && (!limits || !queue.ready))}
-        onSend={drafts.length ? submit : composer.onSend}
+        submitDisabled={queue.submitDisabled}
+        onSend={drafts.length ? queue.submit : composer.onSend}
         onFiles={limits && canUpload && !busy ? queue.add : undefined}
         actions={
           limits && (
@@ -468,9 +428,9 @@ export function AgentAttachmentComposer({
                 </ol>
               </div>
             )}
-            {(submitError || rejection) && (
+            {rejection && (
               <p className="w-full px-3 pt-2 text-xs wrap-anywhere text-destructive" role="alert">
-                {submitError || rejection}
+                {rejection}
               </p>
             )}
           </>

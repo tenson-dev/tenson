@@ -9,7 +9,6 @@ import {
   type AnyTextAdapter,
 } from "@tanstack/ai";
 import { reconstructChat } from "@tanstack/ai-persistence";
-import { schema, type DbClient } from "@workspace/db";
 import { z } from "zod";
 
 import { approvalMiddleware, type AgentAuditEvent } from "./approval";
@@ -47,6 +46,7 @@ import {
   markApprovalDispatched,
   recoverExpiredRuns,
   requireIdleThread,
+  reserveRun,
 } from "./runs";
 import { createSkillSource } from "./skills";
 import { scopedToolCache } from "./tool-cache";
@@ -71,7 +71,6 @@ const cancelInput = z.object({
   runId: identifier,
   forwardedProps: z.strictObject({}).optional(),
 });
-const { agentRuns: runs } = schema;
 const error = (status: number) => new Response(null, { status });
 
 export interface AgentRuntime {
@@ -306,33 +305,24 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   ? messages[0].content
                   : undefined;
 
-              const startedAt = Date.now();
-              async function reserve(source: DbClient) {
-                const reserved = await source
-                  .insert(runs)
-                  .values({
-                    runId,
-                    threadId,
-                    traceId: agentRun.traceId,
-                    details: { spanId: agentRun.spanId, reserved: true, claimAt: batch?.decidedAt },
-                    status: "running",
-                    startedAt,
-                    parentRunId: batch?.interruptedRunId,
-                    submittedMessageId: submission?.messageId,
-                    requestFingerprint: fingerprint,
-                  })
-                  .onConflictDoNothing()
-                  .returning({ id: runs.runId });
-                if (!reserved.length) throw new ThreadBusyError();
-              }
+              const reservation = { threadId, runId, startedAt: Date.now() };
               await db.transaction(async (tx) => {
                 await ensure(
                   threadId,
                   firstContent ? deriveThreadTitle(firstContent) : undefined,
                   tx,
                 );
-                await reserve(tx);
-                if (batch) await batch.claim(tx);
+                await reserveRun(
+                  tx,
+                  {
+                    ...reservation,
+                    traceId: agentRun.traceId,
+                    spanId: agentRun.spanId,
+                    submittedMessageId: submission?.messageId,
+                    requestFingerprint: fingerprint,
+                  },
+                  batch,
+                );
                 if (submission) {
                   const files = await attachments!.bind(tx, { ...submission, inputs });
                   const committed: ModelMessage = {
@@ -356,12 +346,12 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 );
                 const approval = approvalMiddleware(auth, batch?.consume, {
                   audit: options.audit,
-                  beforeDispatch: () => markApprovalDispatched(db, { threadId, runId, startedAt }),
+                  beforeDispatch: () => markApprovalDispatched(db, reservation),
                   onDenied: () => evaluation.violations.add("permission"),
                   onError: options.onError,
                   stopAfterWrite: profile.stopAfterWrite,
                 });
-                output = delivery.open(owner, { runId, startedAt }, lease);
+                output = delivery.open(owner, reservation, lease);
                 lease.throwIfAborted();
                 const agents = runRegistry.subagents(auth);
                 const source = createSkillSource(db, profile.id, auth.permissions);
@@ -418,14 +408,9 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                 output?.close();
                 await finishReservation(
                   { db, redis, prefix, owner },
-                  { threadId, runId, startedAt },
+                  reservation,
                   lease.aborted || output?.controller.signal.aborted ? "aborted" : "failed",
                 );
-                if (batch) {
-                  const run = await persistence.stores.runs.get(runId);
-                  if (run?.status !== "completed" && run?.status !== "interrupted")
-                    await batch.releaseUnexecuted(db).catch(onStoreError);
-                }
               }
             } finally {
               materials?.clear();

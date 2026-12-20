@@ -3,26 +3,11 @@ import { FILE_STATUSES } from "@workspace/shared";
 import { and, eq, exists, gt, inArray, isNull, lt, lte, ne, not, or, sql } from "drizzle-orm";
 
 import { logger } from "../../lib/observability";
-import { inChat } from "../attachments/references";
+import { hasChatReference } from "../attachments/references";
 import { DELETE_OBJECTS_BATCH_SIZE, type ObjectStorageClient } from "./s3";
 
 export const DERIVATIVE_VERSION = 1;
-const { agentAttachmentDerivatives: copies, sysAttachments: links, sysFiles: files } = schema;
-
-function referenced(
-  db: DbSelectable,
-  fileId:
-    | typeof copies.fileId
-    | typeof schema.agentAttachmentTranscripts.fileId
-    | typeof schema.agentAttachmentTranscriptionTasks.fileId = copies.fileId,
-) {
-  return exists(
-    db
-      .select({ id: links.fileId })
-      .from(links)
-      .where(and(eq(links.fileId, fileId), inChat)),
-  );
-}
+const { agentAttachmentDerivatives: copies, sysFiles: files } = schema;
 
 // A cancelled PUT can still be in flight. Keep its reservation and deadline
 // until the writer confirms completion or the storage request times out.
@@ -31,22 +16,18 @@ const retire = {
   writeUntil: sql`case when ${copies.status}='writing' then ${copies.writeUntil} end`,
 } as const;
 
-export async function retireUnusedDerivatives(tx: DatabaseTransaction, ids: number[]) {
+export async function retireDerivatives(tx: DatabaseTransaction, ids: number[]) {
   // Standalone Files can outlive the conversation that authorized derived media.
   for (const table of [
     schema.agentAttachmentTranscriptionTasks,
     schema.agentAttachmentTranscripts,
   ]) {
-    await tx
-      .delete(table)
-      .where(and(inArray(table.fileId, ids), not(referenced(tx, table.fileId))));
+    await tx.delete(table).where(inArray(table.fileId, ids));
   }
   await tx
     .update(copies)
     .set(retire)
-    .where(
-      and(inArray(copies.fileId, ids), ne(copies.status, "pending_cleanup"), not(referenced(tx))),
-    );
+    .where(and(inArray(copies.fileId, ids), ne(copies.status, "pending_cleanup")));
 }
 
 export function hasDerivatives(db: DbSelectable) {
@@ -83,7 +64,7 @@ export async function purgeDerivatives(
           lt(copies.version, DERIVATIVE_VERSION),
           lte(copies.writeUntil, now),
           not(original),
-          not(referenced(db)),
+          not(hasChatReference(db, copies.fileId)),
         ),
       ),
     );

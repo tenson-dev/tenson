@@ -16,6 +16,7 @@ import { createAgentMemory } from "../src/server/memory";
 import { createChatPersistence, type StoreOptions } from "../src/server/persistence";
 import { type AgentAuthContext, defineAgentTool, ToolRegistry } from "../src/server/registry";
 import { guardResume } from "../src/server/resume-guard";
+import { markApprovalDispatched, recoverExpiredRuns, reserveRun } from "../src/server/runs";
 import { createAgentRuntime } from "../src/server/runtime";
 import { fakeText, fakeMemoryModels } from "../src/testing";
 
@@ -249,38 +250,56 @@ it("retries an interrupted resume only if the User's write has not passed the gu
   expect(write).toHaveBeenCalledExactlyOnceWith("Bob");
 });
 
-it("keeps the entire batch claimed when a proxy dispatches only its first approved write", async () => {
-  const db = createDb(pool);
-  const threadId = "approval-batch";
-  const { auth, pending, registry, resume } = await proposeRenames(threadId, "Bob", "Dan");
-  const call = { toolCallId: `${threadId}-Bob`, toolName: "renameUser", args: { name: "Bob" } };
-  async function claim() {
-    const batch = await guardResume({
-      pending,
-      threadId,
-      registry,
-      auth,
-      forms: [],
-      key: "batch-once",
-      listByRun: store.persistence.stores.interrupts.listByRun,
-      resume,
-    });
-    await db.transaction((tx) => batch.claim(tx));
-    return batch;
-  }
+it.each(["failed", "aborted", "expired"] as const)(
+  "retries an undispatched batch after %s but never repeats a partially dispatched batch",
+  async (outcome) => {
+    const db = createDb(pool);
+    const threadId = "approval-batch-" + outcome;
+    const { auth, pending, registry, resume, write } = await proposeRenames(threadId, "Bob", "Dan");
+    const call = { toolCallId: threadId + "-Bob", toolName: "renameUser", args: { name: "Bob" } };
+    const { runs } = store.persistence.stores;
+    async function claim(id: string) {
+      const batch = await guardResume({
+        pending,
+        threadId,
+        registry,
+        auth,
+        forms: [],
+        key: threadId,
+        listByRun: store.persistence.stores.interrupts.listByRun,
+        resume,
+      });
+      const run = { threadId, runId: threadId + id, startedAt: 1 };
+      await db.transaction((tx) => reserveRun(tx, run, batch));
+      return { run, batch };
+    }
+    async function interrupt(runId: string) {
+      if (outcome === "expired") {
+        await recoverExpiredRuns({ db, redis, prefix: "test:" }, threadId);
+      } else {
+        await runs.update(runId, { status: outcome, finishedAt: Date.now() });
+      }
+      expect((await runs.get(runId))?.status).toBe(outcome === "expired" ? "failed" : outcome);
+    }
 
-  const first = await claim();
-  expect(first.consume({ ...call, args: { name: "Carol" } })).toBeUndefined();
-  await first.releaseUnexecuted(db);
+    const first = await claim("-first");
+    expect(first.batch.consume({ ...call, args: { name: "Carol" } })).toBeUndefined();
+    // Matching the arguments alone cannot authorize a write if marking dispatch fails.
+    expect(first.batch.consume(call)).toBeDefined();
+    await interrupt(first.run.runId);
+    await expect(markApprovalDispatched(db, first.run)).rejects.toThrow();
 
-  const retry = await claim();
-  const consume = new Proxy(retry.consume, {});
-  expect(consume(call)).toMatchObject({ toolName: call.toolName, args: call.args });
-  expect(retry.consume(call)).toBeUndefined();
-  // A failed continuation can leave the SDK interrupt pending even after dispatch.
-  await retry.releaseUnexecuted(db);
-  await expect(claim()).rejects.toMatchObject({ status: 409 });
-});
+    const retry = await claim("-retry");
+    const consume = new Proxy(retry.batch.consume, {});
+    expect(consume(call)).toMatchObject({ toolName: call.toolName, args: call.args });
+    expect(retry.batch.consume(call)).toBeUndefined();
+    await markApprovalDispatched(db, retry.run);
+    write(call.args.name);
+    await interrupt(retry.run.runId);
+    await expect(claim("-duplicate")).rejects.toMatchObject({ status: 409 });
+    expect(write).toHaveBeenCalledExactlyOnceWith("Bob");
+  },
+);
 
 it("stores large tool results privately and removes them when the thread is deleted", async () => {
   const before = objects.size;

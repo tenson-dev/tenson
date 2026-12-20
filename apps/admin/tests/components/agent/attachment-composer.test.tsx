@@ -574,3 +574,40 @@ it("blocks a failed or revoked PDF recheck without invalidating other attachment
   fireEvent.click(button);
   expect(send).toHaveBeenCalledWith("核对报价", [expect.objectContaining({ fileId: 2 })]);
 });
+
+it("retains order when a PDF changes transport and a second PDF loses access in the same check", async () => {
+  const { select, finish, send, button, box } = setup();
+  server.use(
+    api.post(`${base}/{fileId}/confirm`, ({ params, response }) => {
+      const id = Number(params.fileId);
+      return response(200).json(id === 2 ? { ...ready, fileId: id } : pdf(id, "pdfText"));
+    }),
+    api.post(`${base}/status`, async ({ request, response }) => {
+      const { attachmentIds } = await request.json();
+      return response(200).json(
+        attachmentIds.map((fileId) =>
+          fileId === 3 ? { fileId, reasonCode: "UNAVAILABLE" as const } : pdf(fileId, "pdfInline"),
+        ),
+      );
+    }),
+  );
+  await select("第一份.pdf", "说明.txt", "第二份.pdf");
+  for (const index of [0, 1, 2]) await finish(index);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+  await screen.findByText(/PDF 处理方式已变更/);
+  expect(screen.getByText(/模型将收到 PDF 原件/)).toBeDefined();
+  expect(
+    screen.getByText(messages.shell.copilot.attachmentUnavailable).closest("li")?.textContent,
+  ).toContain("第二份.pdf");
+  expect(send).not.toHaveBeenCalled();
+  expect(box.value).toBe("核对报价");
+  fireEvent.click(screen.getByRole("button", { name: "移除 第二份.pdf" }));
+  send.mockResolvedValueOnce({ accepted: true, reconstruct: false });
+  fireEvent.click(button);
+  await waitFor(() => expect(box.value).toBe(""));
+  expect(send).toHaveBeenCalledExactlyOnceWith("核对报价", [
+    expect.objectContaining({ fileId: 1, kind: "pdf" }),
+    expect.objectContaining({ fileId: 2, kind: "text" }),
+  ]);
+});

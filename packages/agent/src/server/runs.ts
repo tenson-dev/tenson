@@ -1,10 +1,12 @@
 import { isRunStatus } from "@tanstack/ai";
 import type { RunRecord, RunStore } from "@tanstack/ai-persistence";
-import { schema } from "@workspace/db";
+import { type DatabaseTransaction, type DbClient, schema } from "@workspace/db";
 import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 import { finishDelivery, THREAD_LEASE_SECONDS, ThreadBusyError, threadLocks } from "./delivery";
 import type { StoreOptions } from "./persistence";
+import type { guardResume } from "./resume-guard";
 
 const runs = schema.agentRuns;
 function record({
@@ -87,23 +89,21 @@ export function createRunStore(
       const cleared = Object.keys(details).filter(
         (key) => details[key as keyof typeof details] === undefined,
       );
-      const [row] = await db
-        .update(runs)
-        .set({
+      const row = await updateRun(
+        db,
+        {
           status,
           finishedAt: Object.hasOwn(patch, "finishedAt") ? (finishedAt ?? null) : undefined,
           details: sql`(${runs.details} || ${JSON.stringify(details)}::jsonb) - ${sql.param(cleared)}::text[]`,
-        })
-        .where(
-          and(
-            owned,
-            eq(runs.runId, runId),
-            // SDK stores may update generic runs. A chat producer cannot revise
-            // a terminal reservation, even if its old process wakes up later.
-            sql`(NOT (${runs.details} ? 'reserved') OR ${runs.status} = 'running')`,
-          ),
-        )
-        .returning();
+        },
+        and(
+          owned,
+          eq(runs.runId, runId),
+          // SDK stores may update generic runs. A chat producer cannot revise
+          // a terminal reservation, even if its old process wakes up later.
+          sql`(NOT (${runs.details} ? 'reserved') OR ${runs.status} = 'running')`,
+        )!,
+      );
       if (row) await index(record(row));
     },
     listByThread: (id) => list(eq(runs.threadId, id)),
@@ -135,13 +135,81 @@ export function createRunStore(
 type RecoveryOptions = Pick<StoreOptions, "db" | "redis" | "prefix" | "onError">;
 type Reservation = Pick<RunRecord, "runId" | "threadId" | "startedAt">;
 
+type Batch = Awaited<ReturnType<typeof guardResume>>;
+export async function reserveRun(
+  tx: DatabaseTransaction,
+  {
+    spanId,
+    ...run
+  }: Reservation &
+    Pick<typeof runs.$inferInsert, "traceId" | "submittedMessageId" | "requestFingerprint"> & {
+      spanId?: string;
+    },
+  batch?: Batch,
+) {
+  const reserved = await tx
+    .insert(runs)
+    .values({
+      ...run,
+      status: "running",
+      parentRunId: batch?.interruptedRunId,
+      details: { spanId, reserved: true, claimAt: batch?.decidedAt },
+    })
+    .onConflictDoNothing()
+    .returning({ id: runs.runId });
+  if (!reserved.length) throw new ThreadBusyError();
+  if (batch) await batch.claim(tx);
+}
+
+async function updateRun(
+  db: StoreOptions["db"],
+  patch: PgUpdateSetSource<typeof runs>,
+  where: SQL,
+) {
+  const write = async (source: DbClient) => {
+    const [row] = await source.update(runs).set(patch).where(where).returning();
+    return row;
+  };
+  if (patch.status !== "failed" && patch.status !== "aborted") return write(db);
+  // The SDK may finish first. Commit failure and release together, since a
+  // crashed producer leaves only running reservations visible to the Worker.
+  return db.transaction(async (tx) => {
+    const row = await write(tx);
+    if (!row?.parentRunId) return row;
+    const { claimAt } = row.details as { claimAt?: string };
+    // The first authorized dispatch consumes retry eligibility for the whole batch.
+    if (!claimAt) return row;
+    const interrupts = schema.agentInterrupts;
+    await tx
+      .update(interrupts)
+      .set({
+        decidedAt: null,
+        approverId: null,
+        idempotencyKey: null,
+        decision: null,
+        decisionReason: null,
+        editedArgs: null,
+      })
+      .where(
+        and(
+          eq(interrupts.threadId, row.threadId),
+          eq(interrupts.runId, row.parentRunId),
+          eq(interrupts.status, "pending"),
+          eq(interrupts.decidedAt, new Date(claimAt)),
+        ),
+      );
+
+    return row;
+  });
+}
+
 function liveReservation(run: Reservation) {
   return and(
     eq(runs.threadId, run.threadId),
     eq(runs.runId, run.runId),
     eq(runs.startedAt, run.startedAt),
     eq(runs.status, "running"),
-  );
+  )!;
 }
 
 // After the first approval passes its guard, a crash leaves the outcome
@@ -162,38 +230,7 @@ export async function finishReservation(
   run: Reservation,
   status: "failed" | "aborted",
 ) {
-  const retired = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .update(runs)
-      .set({ status, finishedAt: Date.now() })
-      .where(liveReservation(run))
-      .returning({
-        parent: runs.parentRunId,
-        claimAt: sql<string | null>`${runs.details}->>'claimAt'`,
-      });
-    if (row?.parent && row.claimAt) {
-      const interrupts = schema.agentInterrupts;
-      await tx
-        .update(interrupts)
-        .set({
-          decidedAt: null,
-          approverId: null,
-          idempotencyKey: null,
-          decision: null,
-          decisionReason: null,
-          editedArgs: null,
-        })
-        .where(
-          and(
-            eq(interrupts.threadId, run.threadId),
-            eq(interrupts.runId, row.parent),
-            eq(interrupts.status, "pending"),
-            eq(interrupts.decidedAt, new Date(row.claimAt)),
-          ),
-        );
-    }
-    return row;
-  });
+  const retired = await updateRun(db, { status, finishedAt: Date.now() }, liveReservation(run));
   if (retired) {
     await Promise.all([
       redis.zrem(`${prefix}active:${run.threadId}`, run.runId),

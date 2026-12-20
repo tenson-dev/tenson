@@ -10,8 +10,8 @@ import {
   type ToolCallHookContext,
 } from "@tanstack/ai";
 import type { InterruptRecord, InterruptStore } from "@tanstack/ai-persistence";
-import { type Database, type DatabaseTransaction, schema } from "@workspace/db";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { type DatabaseTransaction, schema } from "@workspace/db";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { approvalSchema } from "../interrupts";
@@ -199,14 +199,11 @@ export async function guardResume({
       deferredAnswers.push({ form: form.definition.id, key: binding.key, response: row.response });
     }
   }
-  let dispatched = false;
   const consume: ConsumeApproval = ({ toolCallId, toolName, args }) => {
     const approval = approvals.get(toolCallId);
     if (!approval || approval.toolName !== toolName || !isDeepStrictEqual(approval.args, args))
       return;
     approvals.delete(toolCallId);
-    // Once the guard lets a write through, a failed continuation cannot prove it had no effect.
-    dispatched = true;
     return approval;
   };
   const decidedAt = new Date();
@@ -225,27 +222,6 @@ export async function guardResume({
     ),
     deferredAnswers,
     interruptedRunId,
-    async releaseUnexecuted(db: Database) {
-      if (dispatched) return;
-      await db
-        .update(interrupts)
-        .set({
-          decidedAt: null,
-          approverId: null,
-          idempotencyKey: null,
-          decision: null,
-          decisionReason: null,
-          editedArgs: null,
-        })
-        .where(
-          and(
-            eq(interrupts.threadId, threadId),
-            eq(interrupts.status, "pending"),
-            eq(interrupts.decidedAt, decidedAt),
-            inArray(interrupts.interruptId, [...byId.keys()]),
-          ),
-        );
-    },
     async claim(tx: DatabaseTransaction) {
       // The SDK commits terminal responses *after* tool execution. Claim the whole
       // submitted batch first. The first row owns the optional request key.

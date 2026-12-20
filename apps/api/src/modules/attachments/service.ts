@@ -17,13 +17,30 @@ import {
   hasPermissions,
   validateUploadFileMeta,
 } from "@workspace/shared";
-import { and, eq, exists, inArray, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  ne,
+  not,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import type { DatabaseTransaction } from "../authz/service";
-import { retireUnusedDerivatives } from "../storage/derivatives";
-import { retireUnusedHandles } from "../storage/provider-handles";
-import { chatAttachmentField, hasAttachmentReference, inChat } from "./references";
+import { retireDerivatives } from "../storage/derivatives";
+import { retireFileHandles } from "../storage/provider-handles";
+import {
+  chatAttachmentField,
+  hasAttachmentReference,
+  hasChatReference,
+  inChat,
+} from "./references";
 
 const { sysFiles, sysAttachments } = schema;
 
@@ -45,6 +62,26 @@ export function lockAttachmentFiles(tx: DatabaseTransaction, ids: number[], skip
     .where(inArray(sysFiles.id, candidates))
     .orderBy(sysFiles.id)
     .for("no key update");
+}
+
+// Both removal paths hold the File locks. Count all remaining chat references,
+// including those outside the current User's Data Scope, before retiring media.
+export async function removeChatReferences(
+  tx: DatabaseTransaction,
+  ids: number[],
+  selection?: SQL,
+) {
+  await tx
+    .delete(sysAttachments)
+    .where(and(inChat, inArray(sysAttachments.fileId, ids), selection));
+  const unlinked = await tx
+    .select({ id: sysFiles.id })
+    .from(sysFiles)
+    .where(and(inArray(sysFiles.id, ids), not(hasChatReference(tx, sysFiles.id))));
+  if (!unlinked.length) return;
+  const retired = unlinked.map((row) => row.id);
+  await retireDerivatives(tx, retired);
+  await retireFileHandles(tx, retired);
 }
 
 export async function writeAttachmentReferences(
@@ -244,20 +281,11 @@ export async function syncAttachments(
           ),
         )
         .returning({ id: sysFiles.id });
-      if (expired.length) {
-        await tx.delete(sysAttachments).where(
-          and(
-            inChat,
-            inArray(
-              sysAttachments.fileId,
-              expired.map(({ id }) => id),
-            ),
-          ),
+      if (expired.length)
+        await removeChatReferences(
+          tx,
+          expired.map(({ id }) => id),
         );
-        const expiredIds = expired.map(({ id }) => id);
-        await retireUnusedDerivatives(tx, expiredIds);
-        await retireUnusedHandles(tx, expiredIds);
-      }
     }
   }
   return before;

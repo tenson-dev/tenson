@@ -47,6 +47,18 @@ export function hasAttachmentReference(db: DbSelectable) {
   );
 }
 
+export function hasChatReference(
+  db: DbSelectable,
+  fileId: typeof schema.sysFiles.id | typeof schema.agentAttachmentDerivatives.fileId,
+) {
+  return exists(
+    db
+      .select({ id: links.fileId })
+      .from(links)
+      .where(and(inChat, eq(links.fileId, fileId))),
+  );
+}
+
 export interface AttachmentTarget {
   readonly entityType: string;
   readonly recordNo: string;

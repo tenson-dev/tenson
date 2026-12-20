@@ -1,9 +1,7 @@
 import { type DatabaseTransaction, schema } from "@workspace/db";
-import { and, eq, inArray, notExists, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 
-import { inChat } from "../attachments/references";
-
-const { agentAttachmentProviderHandles: handles, sysAttachments: links } = schema;
+const { agentAttachmentProviderHandles: handles } = schema;
 
 // Runtime claims take shared locks on both resources. The writer holds the
 // corresponding exclusive lock until revocation and the source edit commit.
@@ -22,10 +20,6 @@ export function retireConnectionHandles(tx: DatabaseTransaction, id: string) {
   return retire(tx, eq(handles.connectionId, id));
 }
 
-export function retireUnusedHandles(tx: DatabaseTransaction, fileIds: number[]) {
-  const referenced = tx
-    .select({ id: links.fileId })
-    .from(links)
-    .where(and(eq(links.fileId, handles.fileId), inChat));
-  return retire(tx, and(inArray(handles.fileId, fileIds), notExists(referenced))!);
+export function retireFileHandles(tx: DatabaseTransaction, fileIds: number[]) {
+  return retire(tx, inArray(handles.fileId, fileIds));
 }

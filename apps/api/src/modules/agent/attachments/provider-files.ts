@@ -7,6 +7,7 @@ import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { readMedia } from "../../storage/content";
 import { EXPIRES_AFTER_SECONDS, missingFile, openAiFiles, rejectedUpload } from "../models/files";
+import { lockPdfTarget } from "../models/target";
 import {
   cleanupProviderFiles,
   settleProviderFile,
@@ -14,12 +15,7 @@ import {
 } from "./provider-cleanup";
 import { visibleMessageFiles, withSigningAccess } from "./references";
 
-const {
-  agentAttachmentProviderHandles: handles,
-  agentModelConnections: connections,
-  agentModels: models,
-  agentRuns: runs,
-} = schema;
+const { agentAttachmentProviderHandles: handles, agentRuns: runs } = schema;
 
 type FileTarget = Extract<AttachmentInputs["pdf"], { transport: "file" }>;
 type Input = AttachmentContext & { messageId: string };
@@ -91,31 +87,7 @@ export async function providerFile(
         .where(and(eq(runs.runId, runId!), eq(runs.threadId, threadId), eq(runs.status, "running")))
         .for("share");
       if (!active) throw unavailable();
-      const [model] = await tx
-        .select({ id: models.id })
-        .from(models)
-        .where(
-          and(
-            eq(models.id, target.modelId),
-            eq(models.name, target.name),
-            eq(models.type, "chat"),
-            eq(models.enabled, true),
-            eq(models.connectionId, target.connectionId),
-          ),
-        )
-        .for("share");
-      if (!model) throw unavailable();
-      const [connection] = await tx
-        .select()
-        .from(connections)
-        .where(
-          and(
-            eq(connections.id, target.connectionId),
-            eq(connections.provider, "openai"),
-            eq(connections.accessVersion, target.connectionVersion),
-          ),
-        )
-        .for("share");
+      const connection = await lockPdfTarget(tx, target);
       if (!connection) throw unavailable();
       signal.throwIfAborted();
       return { connection, result: await apply(tx) };

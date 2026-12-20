@@ -10,7 +10,7 @@ import type * as https from "node:https";
 import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
 
-import { schema } from "@workspace/db";
+import { type DbPool, schema } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { parseBody } from "hono/utils/body";
 import { expect, vi } from "vitest";
@@ -30,6 +30,7 @@ import {
   createApiTestHarness,
   waitForCondition,
 } from "../../support/harness";
+import { moveModel } from "../../support/model-target";
 import { samplePdf } from "../../support/pdf";
 
 const path = "/api/agents/models";
@@ -491,6 +492,23 @@ it("keeps a renamed connection, retires its copies on rotation and never deletes
   expect(deletes()).toEqual([]);
 });
 
+it("stops PDF delivery when the selected model changes connections during upload at the same access version", async ({
+  provider: { prepare, send, model, harness, uploads, remote, deliveries },
+}) => {
+  const id = await prepare(samplePdf(1, [], 5_000_000));
+  const gate = Promise.withResolvers<void>();
+  remote.uploadGate = gate.promise;
+  const response = send(id);
+  try {
+    await waitForCondition(async () => uploads().length > 0, 5_000);
+    await moveModel(harness, model.id);
+  } finally {
+    gate.resolve();
+  }
+  expect((await response).stream).not.toContain("Read page 1.");
+  expect(deliveries()).toEqual([]);
+});
+
 it("keeps the late receipt after the last model is deleted without delivering it to any model", async ({
   provider: {
     prepare,
@@ -539,6 +557,42 @@ it("keeps the late receipt after the last model is deleted without delivering it
   expect(deliveries()).toEqual([]);
 });
 
+async function rejectRetirement(pool: DbPool) {
+  await pool.query(`
+    create function reject_retirement() returns trigger language plpgsql as $$
+      begin raise exception 'Test retirement rollback'; end;
+    $$;
+    create trigger reject_retirement after update on agent_attachment_provider_handles
+      for each row when (new.status='pending_cleanup') execute function reject_retirement();
+  `);
+}
+
+it("rolls back final business detachment together with chat references and page derivatives when retirement fails", async ({
+  provider: { prepare, send, harness, user },
+}) => {
+  const id = await prepare(samplePdf(1, [], 5_000_000), "passed", "PDF-ROLLBACK");
+  expect((await send(id)).stream).toContain("Read page 1.");
+  const { db, pool } = harness;
+  const copies = schema.agentAttachmentDerivatives;
+  await db.insert(copies).values({
+    fileId: id,
+    purpose: "model",
+    pageNumber: 1,
+    version: 1,
+    status: "ready",
+    objectKey: randomUUID(),
+    sizeBytes: 100,
+  });
+  await rejectRetirement(pool);
+  expect((await user.json(records + "/PDF-ROLLBACK", "DELETE")).status).toBe(500);
+  expect(await db.$count(schema.sysAttachments, eq(schema.sysAttachments.fileId, id))).toBe(2);
+  expect(await db.select().from(schema.sysFiles).where(eq(schema.sysFiles.id, id))).toMatchObject([
+    { expiresAt: null },
+  ]);
+  expect(await db.select().from(copies)).toMatchObject([{ status: "ready" }]);
+  expect(await db.select().from(handles)).toMatchObject([{ status: "ready" }]);
+});
+
 it("retires only the last model's connection and restores all three rows if migration fails", async ({
   provider: { prepare, send, memory, model, harness, user },
 }) => {
@@ -569,13 +623,7 @@ it("retires only the last model's connection and restores all three rows if migr
       enabled: true,
       connectionId: memory.connectionId,
     });
-  await harness.pool.query(`
-    create function reject_retirement() returns trigger language plpgsql as $$
-      begin raise exception 'Test retirement rollback'; end;
-    $$;
-    create trigger reject_retirement after update on agent_attachment_provider_handles
-      for each row when (new.status='pending_cleanup') execute function reject_retirement();
-  `);
+  await rejectRetirement(harness.pool);
   expect((await move()).status).toBe(500);
   expect(await count()).toBe(1);
   expect(
