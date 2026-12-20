@@ -164,6 +164,31 @@ export default {
     mcpToolCompleted: "调用完成",
     mcpToolDeclined: "已拒绝执行",
     mcpToolFailed: "调用失败",
+    systemTools: {
+      running: "正在查询…",
+      completed: "查询完成",
+      declined: "已拒绝查询",
+      failed: "查询失败",
+      notFound: "未找到匹配记录",
+      titles: {
+        getDepartmentTree: "部门组织树",
+        listRoles: "角色列表",
+        getRole: "角色权限详情",
+        compareRoles: "角色权限对比",
+        searchAuditLogs: "审计日志检索",
+        searchLoginLogs: "登录日志检索",
+        getSystemSettings: "系统设置查询",
+      },
+      summary: {
+        departments: "共 {departments, number} 个可见部门，{members, number} 名成员",
+        roles: "共 {count, number} 个角色",
+        roleDetail: "共 {count, number} 项权限",
+        roleDiff:
+          "左侧独有 {onlyInLeft, number} 项，右侧独有 {onlyInRight, number} 项，共有 {common, number} 项",
+        logs: "共 {total, number} 条（成功 {success, number}，失败 {failure, number}）",
+        settings: "共 {count, number} 项配置",
+      },
+    },
     memories: "我的记忆",
     feedback: {
       up: "回复有帮助",

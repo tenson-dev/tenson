@@ -28,6 +28,7 @@ import { createMcpServerService } from "./mcp/service";
 import { createAgentMeter } from "./meter";
 import type { AgentModelSource } from "./models/runtime";
 import { agentId, agentMemory, chatPolicy, reportAgentStoreError } from "./route";
+import { systemReadonlyTools } from "./system-tools";
 import { userStatusTools } from "./user-status";
 
 export type AgentConfig = AgentModelSource & {
@@ -53,6 +54,7 @@ export function mountAgentChat(
     count: await runtime.db.$count(schema.agentThreads, threadOwner({ ...context, agentId })),
   }));
   const status = userStatusTools(runtime);
+  const systemTools = systemReadonlyTools(runtime);
   const openUsers = defineAgentTool({
     ...userListNavigation,
     permission: PERMISSIONS.SYSTEM_USER_LIST,
@@ -88,7 +90,13 @@ export function mountAgentChat(
           sampleRate: evaluationSampleRate,
         },
         profile: {
-          tools: [countMyConversations, openUsers, ...status.tools, ...audit.tools],
+          tools: [
+            countMyConversations,
+            openUsers,
+            ...status.tools,
+            ...audit.tools,
+            ...systemTools.tools,
+          ],
           subagents: audit.subagents,
           forms: status.forms,
           stopAfterWrite: true,

@@ -173,6 +173,31 @@ export default {
     mcpToolCompleted: "完了",
     mcpToolDeclined: "却下されました",
     mcpToolFailed: "失敗しました",
+    systemTools: {
+      running: "照会中…",
+      completed: "完了",
+      declined: "却下されました",
+      failed: "失敗しました",
+      notFound: "該当する記録が見つかりません",
+      titles: {
+        getDepartmentTree: "部署ツリー",
+        listRoles: "ロール一覧",
+        getRole: "ロール権限詳細",
+        compareRoles: "ロール権限比較",
+        searchAuditLogs: "監査ログ検索",
+        searchLoginLogs: "ログインログ検索",
+        getSystemSettings: "システム設定照会",
+      },
+      summary: {
+        departments: "表示可能な部署 {departments, number} 件、メンバー {members, number} 名",
+        roles: "ロール {count, number} 件",
+        roleDetail: "権限 {count, number} 件",
+        roleDiff:
+          "左のみ {onlyInLeft, number} 件、右のみ {onlyInRight, number} 件、共通 {common, number} 件",
+        logs: "合計 {total, number} 件（成功 {success, number}、失敗 {failure, number}）",
+        settings: "設定 {count, number} 件",
+      },
+    },
     memories: "自分のメモリ",
     feedback: {
       up: "役に立った回答",
