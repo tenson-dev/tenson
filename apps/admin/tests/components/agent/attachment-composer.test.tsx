@@ -17,20 +17,10 @@ import messages from "@/i18n/messages/zh-CN";
 import { AuthzProvider, type AuthzMe } from "@/lib/authz";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
-
+import { base, ready, candidates } from "./attachment-fixtures";
 const { agentAttachmentCapabilities, api, server, calls, presignedUpload } = await vi.hoisted(
   () => import("../../support/api-server"),
 );
-const base = "/api/agents/{agentId}/threads/{threadId}/attachments";
-const ready = {
-  fileStatus: "ready",
-  probeStatus: "not_required",
-  facts: null,
-  processingMode: "text",
-  canSend: true,
-  reasonCode: null,
-} as const;
-
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   server.use(agentAttachmentCapabilities());
@@ -53,7 +43,7 @@ function setup(permissions: AuthzMe["permissions"] = [...AGENT_ATTACHMENT_UPLOAD
       accepted: false,
     }),
   );
-  const plain = vi.fn();
+  const plain = vi.fn(async () => ({ accepted: true, clearSkill: true }));
   const requests: XMLHttpRequest[] = [];
   vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
     requests.push(this);
@@ -294,20 +284,6 @@ it("preserves the question and all four eligible files when one of five is denie
   expect(send.mock.lastCall?.[1].map((file) => file.fileId)).toEqual([1, 2, 4, 5]);
   expect(requests).toHaveLength(5);
 });
-
-const candidates = [41, 42].map((id) => ({
-  id,
-  fileId: id,
-  originalName: `item-${id}.txt`,
-  mimeType: "text/plain",
-  sizeBytes: 4,
-  uploaderName: "Editor",
-  uploaderArchived: false,
-  createdAt: "2026-12-01T12:00:00.000Z",
-  source: "general_attachment" as const,
-  restriction: null,
-  ...ready,
-}));
 
 it("chooses previously uploaded files in selection order without upload or file list Permission or PUT", async () => {
   const { button, send, requests, box } = setup([

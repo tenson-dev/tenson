@@ -8,6 +8,7 @@ import { DomainError, extractPgConstraintName } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { retireConnectionHandles } from "../../storage/provider-handles";
+import { invalidateEmbeddingIndexes } from "../knowledge/index-state";
 import { assertModelConnection, type RemoteConnection } from "./connection";
 import { encryptCredential } from "./credentials";
 import { debugModel } from "./debug";
@@ -175,12 +176,8 @@ export function createAgentModelService({
           await assertModelChangeAllowed(tx, before.id);
         } else if (name !== before.name || connectionId !== before.connectionId) {
           await assertModelChangeAllowed(tx, before.id, { provider, name });
-          if (type === "embedding")
-            await tx
-              .update(schema.agentKnowledgeBases)
-              .set({ status: "needs_reindex", updatedAt: new Date() })
-              .where(eq(schema.agentKnowledgeBases.embeddingModelId, before.id));
         }
+        await invalidateEmbeddingIndexes(tx, { kind: "model", before, name, connectionId });
       }
       const values = items.map((item) => ({ ...item, enabled, type, connectionId }));
       const after = before
@@ -342,16 +339,11 @@ export function createAgentModelService({
           .where(eq(connections.id, id))
           .returning(publicConnection)
           .catch(connectionWriteError);
-        if (targetChanged)
-          await tx
-            .update(schema.agentKnowledgeBases)
-            .set({ status: "needs_reindex", updatedAt: new Date() })
-            .where(
-              inArray(
-                schema.agentKnowledgeBases.embeddingModelId,
-                tx.select({ id: models.id }).from(models).where(eq(models.connectionId, id)),
-              ),
-            );
+        await invalidateEmbeddingIndexes(tx, {
+          kind: "connection",
+          connectionId: id,
+          targetChanged,
+        });
         if (targetChanged || apiKey) await retireConnectionHandles(tx, id);
         return { before, after };
       });

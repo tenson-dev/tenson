@@ -213,6 +213,22 @@ it("supports policy-gated session model and reasoning effort overrides with stri
     },
   });
 
+  expect((await caps()).models).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: openaiToolConstrainedModel.id,
+        reasoningEfforts: {
+          levels: ["none", "low", "medium", "high", "xhigh", "max"],
+          required: false,
+        },
+      }),
+      expect.objectContaining({
+        id: qwenModel.id,
+        reasoningEfforts: { levels: ["none", "low", "medium"], required: false },
+      }),
+    ]),
+  );
+
   // 1. Valid override to reasoningModel with explicit reasoningEffort.
   const validRes = await admin.json("/api/agents/copilot/chat", "POST", {
     ...agentTurn("override-thread-1", "override-run-1"),
@@ -294,6 +310,19 @@ it("supports policy-gated session model and reasoning effort overrides with stri
   //    - qwen3.8:27b accepts "xhigh" via chat-completions.
   //    - gpt-6-luna requires explicit "none" with tools (missing or "high" rejected with 400).
   expect((await saveScenes("chat-completions")).status).toBe(200);
+  expect((await caps()).models).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: openaiToolConstrainedModel.id,
+        reasoningEfforts: { levels: ["none"], required: true },
+      }),
+      expect.objectContaining({
+        id: qwenModel.id,
+        reasoningEfforts: { levels: ["none", "low", "medium", "xhigh"], required: false },
+      }),
+    ]),
+  );
+
   const qwenRes = await admin.json("/api/agents/copilot/chat", "POST", {
     ...agentTurn("override-thread-qwen", "override-run-qwen"),
     forwardedProps: { modelId: qwenModel.id, reasoningEffort: "xhigh" },

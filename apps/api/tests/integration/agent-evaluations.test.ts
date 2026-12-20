@@ -401,7 +401,7 @@ it("runs isolated, metered Evaluation Dataset batches, compares stable case IDs 
   expect((await create()).status).toBe(201);
 });
 
-it("runs an offline candidate via Responses when Chat Completions requires an explicit effort", async ({
+it("uses Responses for offline and fallback candidates when Chat Completions requires an explicit effort", async ({
   onTestFinished,
 }) => {
   const name = "gpt-6-luna";
@@ -438,7 +438,9 @@ it("runs an offline candidate via Responses when Chat Completions requires an ex
   );
   const requests: string[] = [];
   const transport = vi.spyOn(network, "createSafeNetworkFetch").mockReturnValue(async (input) => {
-    requests.push(new Request(input).url);
+    const url = new Request(input).url;
+    requests.push(url);
+    if (url.endsWith("/chat/completions")) return new Response(null, { status: 503 });
     const events = [
       {
         type: "response.output_text.delta",
@@ -482,6 +484,37 @@ it("runs an offline candidate via Responses when Chat Completions requires an ex
     passedCases: 1,
   });
   expect(requests).toEqual(["https://api.openai.com/v1/responses"]);
+
+  const scenes = "/api/agents/settings/scenes";
+  const original = (
+    (await (await admin.request(scenes)).json()) as { scenes: Record<string, unknown> }
+  ).scenes;
+  onTestFinished(async () => {
+    expect((await admin.json(scenes, "PUT", original)).status).toBe(200);
+  });
+  const saved = await admin.json(scenes, "PUT", {
+    chat: {
+      modelId: primary,
+      api: "chat-completions",
+      reasoningEffort: null,
+      fallbackModelIds: [modelId],
+    },
+    memory: null,
+    evaluation: null,
+    attachmentTranscriptionModelId: null,
+  });
+  expect(saved.status).toBe(200);
+  requests.length = 0;
+  const turn = agentTurn("candidate-protocol", "candidate-protocol-run");
+  const reply = await admin.json("/api/agents/copilot/chat", "POST", turn);
+  expect(await reply.text()).toContain("Paris");
+  expect(requests.map((url) => new URL(url).pathname)).toEqual([
+    "/v1/chat/completions",
+    "/v1/responses",
+  ]);
+  expect(await (await admin.request("/api/agents/runs/" + turn.runId)).json()).toMatchObject({
+    model: { modelId, api: "responses", fallbacks: [{ modelId: primary, reason: "serverError" }] },
+  });
 });
 
 it("keeps failed cases out of the pass count and scopes dataset history, detail and comparisons", async () => {

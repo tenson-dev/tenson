@@ -208,11 +208,7 @@ type Selection = Pick<
 
 export type AgentModelApi = (typeof schema.agentModelApis)[number];
 
-export function resolveOverrideChatApi(
-  provider: string,
-  name: string,
-  defaultApi: AgentModelApi,
-): AgentModelApi {
+function preferredApi(provider: string, name: string, defaultApi: AgentModelApi): AgentModelApi {
   if (provider === "anthropic" || provider === "gemini") return provider;
   if (!modelProtocols(provider).includes(defaultApi)) defaultApi = "chat-completions";
   const efforts = modelEfforts(provider, name);
@@ -232,6 +228,28 @@ export function resolveOverrideChatApi(
   return "responses";
 }
 
+export function sessionModelApi(
+  provider: string,
+  name: string,
+  modelId: string,
+  base: { modelId: string; api: AgentModelApi },
+) {
+  return modelId === base.modelId ? base.api : preferredApi(provider, name, base.api);
+}
+
+export function effortOptions(
+  provider: string,
+  name: string,
+  slot: Selection["slot"],
+  api: AgentModelApi,
+) {
+  const efforts = assignmentEfforts(provider, name);
+  const toolLevels =
+    slot === "chat" && api === "chat-completions" ? efforts?.chatCompletionsWithTools : undefined;
+  const levels = toolLevels ?? efforts?.[api];
+  return levels && { levels, required: toolLevels !== undefined };
+}
+
 export function supportsAssignmentEffort(
   provider: string,
   name: string,
@@ -239,9 +257,21 @@ export function supportsAssignmentEffort(
 ) {
   if (!api) return true;
   if (!modelProtocols(provider).includes(api)) return false;
-  const efforts = assignmentEfforts(provider, name);
-  if (slot === "chat" && api === "chat-completions" && efforts?.chatCompletionsWithTools) {
-    return reasoningEffort !== null && efforts.chatCompletionsWithTools.includes(reasoningEffort);
-  }
-  return reasoningEffort === null || efforts?.[api]?.includes(reasoningEffort) === true;
+  const options = effortOptions(provider, name, slot, api);
+  return reasoningEffort === null
+    ? !options?.required
+    : options?.levels.includes(reasoningEffort) === true;
+}
+
+// Automatic candidates never inherit the primary's effort. Unlike a session override,
+// they cannot ask the user for a required Chat Completions effort.
+export function automaticCandidate(
+  provider: string,
+  name: string,
+  slot: Selection["slot"],
+  defaultApi: AgentModelApi,
+) {
+  const api = preferredApi(provider, name, defaultApi);
+  const required = effortOptions(provider, name, slot, api)?.required;
+  return { api: required ? ("responses" as const) : api, reasoningEffort: null };
 }

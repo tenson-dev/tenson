@@ -11,7 +11,7 @@ import { AgentConversationView } from "@/components/agent/chat-core";
 import en from "@/i18n/messages/en-US";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
-
+import { base, ready, candidates } from "./attachment-fixtures";
 const { agentAttachmentCapabilities, agentCapabilities, api, server } = await vi.hoisted(
   () => import("../../support/api-server"),
 );
@@ -23,7 +23,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
       {children}
     </a>
   ),
-  useRouter: () => ({ navigate: vi.fn() }),
+  useRouter: (options?: { warn?: boolean }) =>
+    options?.warn === false ? undefined : { navigate: vi.fn() },
 }));
 
 const hasPermission = vi.hoisted(() => vi.fn(() => true));
@@ -424,6 +425,12 @@ it.each(["workspace", "drawer"] as const)(
       api.untyped.get(chatPath, () =>
         Response.json({
           messages: [
+            { role: "user", id: "question", parts: [{ type: "text", content: "Question" }] },
+            {
+              role: "assistant",
+              id: "answer",
+              parts: [{ type: "text", content: "Earlier answer" }],
+            },
             {
               role: "assistant",
               id: "reply",
@@ -461,10 +468,112 @@ it.each(["workspace", "drawer"] as const)(
     );
     renderConversation("kb-citation", layout);
     const source = await screen.findByRole("button", { name: /Policy.pdf.*Page 5–6/ });
+    const regenerate = screen.getByRole("button", { name: labels.regenerate });
+    expect(regenerate.closest('[data-slot="message-content"]')?.contains(source)).toBe(true);
     expect(screen.queryByText("Staff entitlement")).toBeNull();
     fireEvent.click(source);
     expect(await screen.findByText("Staff entitlement")).toBeDefined();
     fireEvent.click(source);
     expect(screen.queryByText("Staff entitlement")).toBeNull();
+  },
+);
+
+it.each(["plain", "with-files", "regenerate", "edit"])(
+  "restores the turn and reports THREAD_BUSY for %s",
+  async (kind) => {
+    const sent: unknown[] = [];
+    server.use(
+      api.untyped.get(chatPath, () =>
+        Response.json({
+          messages: [
+            { role: "user", id: "u1", parts: [{ type: "text", content: "Previous Q" }] },
+            { role: "assistant", id: "a1", parts: [{ type: "text", content: "Previous A" }] },
+          ],
+          activeRun: null,
+          interrupts: null,
+        }),
+      ),
+      api.untyped.post(chatPath, async ({ request }) => {
+        sent.push(await request.json());
+        return Response.json({ reasonCode: "THREAD_BUSY" }, { status: 409 });
+      }),
+      api.get(`${base}/candidates`, ({ response }) =>
+        response(200).json({ items: candidates, total: 2, page: 1, pageSize: 10 }),
+      ),
+      api.post(`${base}/candidates/check`, ({ response }) =>
+        response(200).json(candidates.map(({ fileId }) => ({ fileId, ...ready }))),
+      ),
+    );
+    renderConversation("test-busy-" + kind);
+    await screen.findByText("Previous A");
+    const textbox = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: labels.message,
+    });
+    if (kind === "regenerate") {
+      fireEvent.click(screen.getByRole("button", { name: labels.regenerate }));
+    } else if (kind === "edit") {
+      fireEvent.click(screen.getByRole("button", { name: labels.editMessage }));
+      const editor = screen.getByRole("textbox", { name: labels.editMessage });
+      fireEvent.change(editor, { target: { value: "Edited Q" } });
+      fireEvent.click(screen.getByRole("button", { name: labels.saveAndResend }));
+    } else {
+      fireEvent.change(textbox, { target: { value: "Keep my question" } });
+      if (kind === "with-files") {
+        fireEvent.click(await screen.findByRole("button", { name: labels.addAttachment }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: labels.availableFiles }));
+        for (const id of [42, 41])
+          fireEvent.click(await screen.findByRole("checkbox", { name: new RegExp("item-" + id) }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm selection" }));
+        await waitFor(() => expect(screen.getAllByText(/Ready to send/)).toHaveLength(2));
+      }
+      fireEvent.click(screen.getByRole("button", { name: labels.send }));
+    }
+
+    await screen.findByText(labels.retryBusy);
+    if (kind === "edit") {
+      expect(screen.getByText("Previous Q")).toBeDefined();
+      expect(screen.queryByRole("textbox", { name: labels.editMessage })).toBeNull();
+      expect(screen.queryByText("Edited Q")).toBeNull();
+      expect(sent[0]).toMatchObject({ forwardedProps: { action: "edit" } });
+    }
+    expect(sent).toHaveLength(1);
+    expect(screen.getByText("Previous A")).toBeDefined();
+    if (kind !== "regenerate" && kind !== "edit") expect(textbox.value).toBe("Keep my question");
+    if (kind === "with-files") {
+      expect(sent[0]).toMatchObject({ forwardedProps: { attachmentIds: [42, 41] } });
+      expect(
+        screen.getAllByText(/Ready to send/).map((el) => el.closest("li")?.textContent),
+      ).toEqual([expect.stringContaining("item-42"), expect.stringContaining("item-41")]);
+    }
+  },
+);
+
+it.each([
+  { name: "delegate_research", resultMetadata: { delegations: [] } },
+  { name: "searchKnowledgeBase", resultMetadata: { sources: [] } },
+])(
+  "leaves regenerate on the earlier answer when $name has no visible result",
+  async ({ name, resultMetadata }) => {
+    const messages = [
+      { role: "user", id: "u1", parts: [{ type: "text", content: "Question" }] },
+      { role: "assistant", id: "a1", parts: [{ type: "text", content: "Earlier answer" }] },
+      {
+        role: "assistant",
+        id: "a2",
+        parts: [
+          { type: "tool-call", name, id: "t1", state: "complete", arguments: "{}", resultMetadata },
+          { type: "tool-result", toolCallId: "t1", state: "complete", content: "{}" },
+        ],
+      },
+    ];
+    server.use(
+      api.untyped.get(chatPath, () =>
+        Response.json({ messages, activeRun: null, interrupts: null }),
+      ),
+    );
+    renderConversation();
+    const answer = await screen.findByText("Earlier answer");
+    const regenerate = screen.getByRole("button", { name: labels.regenerate });
+    expect(regenerate.closest('[data-slot="message-content"]')?.contains(answer)).toBe(true);
   },
 );

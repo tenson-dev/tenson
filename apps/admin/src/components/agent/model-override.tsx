@@ -15,10 +15,9 @@ import { useEffortOptions } from "./model-catalog";
 
 export { type AgentCapabilities, useAgentCapabilitiesQuery };
 export type CapabilityModel = AgentCapabilities["models"][number];
-export type ReasoningEffort = NonNullable<
-  NonNullable<CapabilityModel["reasoningEfforts"]>["responses"]
->[number];
-type ChatApi = NonNullable<AgentCapabilities["defaultChat"]>["api"];
+type EffortOptions = NonNullable<CapabilityModel["reasoningEfforts"]>;
+export type ReasoningEffort = EffortOptions["levels"][number];
+const noEfforts: EffortOptions = { levels: [], required: false };
 
 export interface ModelOverrideState {
   modelId: string;
@@ -30,44 +29,12 @@ export const DEFAULT_MODEL_OVERRIDE: ModelOverrideState = {
   reasoningEffort: "default",
 };
 
-function resolveChatApi(
-  model: CapabilityModel | undefined,
-  defaultApi: ChatApi,
-  isDefaultModel: boolean,
-): ChatApi {
-  if (isDefaultModel || !model?.reasoningEfforts) return defaultApi;
-  const efforts = model.reasoningEfforts;
-  if (efforts.anthropic) return "anthropic";
-  if (efforts.gemini) return "gemini";
-  if (defaultApi === "gemini" || defaultApi === "anthropic") defaultApi = "chat-completions";
-  if (defaultApi === "chat-completions") {
-    if (
-      (efforts.chatCompletionsWithTools?.length === 0 || !efforts["chat-completions"]?.length) &&
-      efforts.responses?.length
-    ) {
-      return "responses";
-    }
-    return "chat-completions";
-  }
-  if (!efforts.responses?.length && efforts["chat-completions"]?.length) {
-    return "chat-completions";
-  }
-  return "responses";
-}
-
-export function resolveModelEfforts(
-  model: CapabilityModel | undefined,
-  defaultApi: ChatApi,
-  isDefaultModel: boolean,
-): { levels: ReasoningEffort[]; required: boolean } {
-  if (!model?.reasoningEfforts) return { levels: [], required: false };
-  const api = resolveChatApi(model, defaultApi, isDefaultModel);
-  const toolLevels =
-    api === "chat-completions" ? model.reasoningEfforts.chatCompletionsWithTools : undefined;
-  return {
-    levels: toolLevels ?? model.reasoningEfforts[api] ?? [],
-    required: toolLevels !== undefined,
-  };
+function selectEffort(
+  value: ModelOverrideState["reasoningEffort"],
+  options: EffortOptions,
+): ModelOverrideState["reasoningEffort"] {
+  if (value !== "default" && options.levels.includes(value)) return value;
+  return options.required ? (options.levels[0] ?? "default") : "default";
 }
 
 export function resolveEffectiveModelOverride(
@@ -83,11 +50,9 @@ export function resolveEffectiveModelOverride(
   }
   const { defaultChat } = capabilities;
   const defaultModel = capabilities.models.find((m) => m.id === defaultChat.modelId);
-  const selectableModels = capabilities.models.filter((model) => {
-    const isDefault = model.id === defaultChat.modelId;
-    const { levels, required } = resolveModelEfforts(model, defaultChat.api, isDefault);
-    return !required || levels.length > 0;
-  });
+  const selectableModels = capabilities.models.filter(
+    ({ reasoningEfforts }) => !reasoningEfforts?.required || reasoningEfforts.levels.length > 0,
+  );
   const selectedModelValue =
     state.modelId !== "default" &&
     selectableModels.some((m) => m.id === state.modelId && m.id !== defaultChat.modelId)
@@ -97,13 +62,8 @@ export function resolveEffectiveModelOverride(
   const activeModel = activeIsDefault
     ? defaultModel
     : selectableModels.find((m) => m.id === selectedModelValue);
-  const activeEfforts = resolveModelEfforts(activeModel, defaultChat.api, activeIsDefault);
-  const selectedEffortValue: ReasoningEffort | "default" =
-    state.reasoningEffort !== "default" && activeEfforts.levels.includes(state.reasoningEffort)
-      ? state.reasoningEffort
-      : activeEfforts.required && activeEfforts.levels[0]
-        ? activeEfforts.levels[0]
-        : "default";
+  const activeEfforts = activeModel?.reasoningEfforts ?? noEfforts;
+  const selectedEffortValue = selectEffort(state.reasoningEffort, activeEfforts);
 
   return {
     defaultChat,
@@ -187,19 +147,10 @@ export function ModelOverrideBar({
     const nextModel = nextIsDefault
       ? defaultModel
       : selectableModels.find((m) => m.id === nextModelId);
-    const nextEfforts = resolveModelEfforts(nextModel, defaultChat.api, nextIsDefault);
-    let nextEffort: ReasoningEffort | "default" = "default";
-    if (nextEfforts.required) {
-      nextEffort =
-        value.reasoningEffort !== "default" && nextEfforts.levels.includes(value.reasoningEffort)
-          ? value.reasoningEffort
-          : (nextEfforts.levels[0] ?? "default");
-    } else if (
-      value.reasoningEffort !== "default" &&
-      nextEfforts.levels.includes(value.reasoningEffort)
-    ) {
-      nextEffort = value.reasoningEffort;
-    }
+    const nextEffort = selectEffort(
+      value.reasoningEffort,
+      nextModel?.reasoningEfforts ?? noEfforts,
+    );
     onChange({ modelId: nextModelId, reasoningEffort: nextEffort });
   }
 

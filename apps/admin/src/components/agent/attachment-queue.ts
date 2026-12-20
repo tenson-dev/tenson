@@ -16,6 +16,7 @@ import { apiFetchClient } from "../../lib/api";
 import { ApiHttpError, formatApiErrorMessage } from "../../lib/api-error";
 import { type DirectUploadProgress, progressUploadTransport } from "../../lib/file-transfer";
 import { useAdminFormat } from "../../lib/format";
+import { useSubmissionResult } from "./submission";
 
 type Capabilities = ApiComponents["schemas"]["AgentAttachmentCapabilities"];
 type Availability = ApiComponents["schemas"]["AgentAttachmentStatus"];
@@ -113,6 +114,7 @@ export function useAgentAttachmentQueue(
 ) {
   const t = useTranslations();
   const { formatBytes } = useAdminFormat();
+  const submissionResult = useSubmissionResult();
   const [submitError, setSubmitError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [drafts, setDrafts] = useState<AgentDraft[]>([]);
@@ -567,7 +569,7 @@ export function useAgentAttachmentQueue(
     setSubmitting(true);
     try {
       const pdfs = drafts.filter(({ status }) => status?.facts?.kind === "pdf");
-      if (pdfs.length && !(await recheckPdfs(pdfs))) return false;
+      if (pdfs.length && !(await recheckPdfs(pdfs))) return { accepted: false, clearSkill: false };
       const files = drafts.map((draft) => {
         const file = draftFile(draft);
         const mode = draft.status!.processingMode;
@@ -582,33 +584,14 @@ export function useAgentAttachmentQueue(
               : mode,
         } satisfies MessageAttachment;
       });
-      const result = options?.skillName
+      const receipt = options?.skillName
         ? await onSendAttachments(text, files, options)
         : await onSendAttachments(text, files);
+      const result = submissionResult(receipt, "attachments");
       if (result.accepted) remove();
-      else if (result.details && "invalidAttachments" in result.details)
-        invalidate(result.details.invalidAttachments);
-      else if (result.details && result.details.reasonCode === "ATTACHMENT_BUDGET_EXCEEDED")
-        setSubmitError(t("shell.copilot.attachmentBudget"));
-      else if (result.details && result.details.reasonCode === "SKILL_UNAVAILABLE")
-        setSubmitError(t("shell.copilot.skills.unavailable"));
-      else if (result.details && result.details.reasonCode === "MODEL_OVERRIDE_DISABLED")
-        setSubmitError(t("shell.copilot.modelOverride.disabled"));
-      else if (result.details && result.details.reasonCode === "MODEL_OVERRIDE_INVALID")
-        setSubmitError(t("shell.copilot.modelOverride.invalid"));
-      else if (result.details && result.details.reasonCode === "REASONING_EFFORT_UNSUPPORTED")
-        setSubmitError(t("shell.copilot.modelOverride.effortUnsupported"));
-      else if (result.status === 402) setSubmitError(t("shell.copilot.attachmentQuota"));
-      else if (result.status === 429) setSubmitError(t("shell.copilot.attachmentThrottled"));
-      else setSubmitError(t("shell.copilot.attachmentSendFailed"));
-      const reasonCode =
-        !result.accepted && result.details && "reasonCode" in result.details
-          ? result.details.reasonCode
-          : undefined;
-      return {
-        accepted: result.accepted,
-        clearSkill: result.accepted || reasonCode === "SKILL_UNAVAILABLE",
-      };
+      else if (result.invalidAttachments) invalidate(result.invalidAttachments);
+      else setSubmitError(result.error);
+      return result;
     } finally {
       setSubmitting(false);
     }

@@ -107,7 +107,7 @@ describe("Slash Agent Skill picker in shared composer", () => {
         ]),
       ),
     );
-    const onSend = vi.fn();
+    const onSend = vi.fn(async () => ({ accepted: true, clearSkill: true }));
     renderApp(
       <AgentAttachmentComposer
         agentId="copilot"
@@ -174,11 +174,9 @@ describe("Slash Agent Skill picker in shared composer", () => {
     expect(onSend).toHaveBeenCalledExactlyOnceWith("Please run", {
       skillName: "dept-audit-export",
     });
-    expect(
-      screen.queryByRole("button", {
-        name: labels.skills.remove.replace("{name}", "dept-audit-export"),
-      }),
-    ).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: labels.skills.selectedLabel })).toBeNull(),
+    );
 
     // Selecting and then removing chip sends without skillName.
     fireEvent.change(box, { target: { value: "/release" } });

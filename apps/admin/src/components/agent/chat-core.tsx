@@ -1,26 +1,17 @@
-import { PencilEdit02Icon, RefreshCwIcon, UserIcon } from "@hugeicons/core-free-icons";
+import { PencilEdit02Icon, RefreshCwIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
-import { parsePartialJSON, type RetryReceipt, type UIMessage } from "@tenson/agent/client";
-import {
-  AgentDevtools,
-  createChatHook,
-  type InterruptProps,
-  type ToolProps,
-} from "@tenson/agent/ui";
+import { type RetryReceipt, type UIMessage } from "@tenson/agent/client";
+import { AgentDevtools, createChatHook, type InterruptProps } from "@tenson/agent/ui";
 import type { ApiComponents } from "@tenson/api-client";
 import {
-  delegationToolPrefix,
   transcriptionActivityType,
   transcriptionProgress,
   type AgentPageContext,
   type AgentSkillRef,
   attachmentSubmissionKey,
   PERMISSIONS,
-  exportCardSchema,
-  knowledgeSourcesSchema,
-  userListNavigation,
 } from "@tenson/shared";
 import {
   AgentCopyButton,
@@ -30,13 +21,11 @@ import {
   AgentStream,
   AgentStreamText,
 } from "@tenson/ui/blocks/agent-stream-parts";
-import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import { Textarea } from "@tenson/ui/components/textarea";
 import { cn } from "@tenson/ui/lib/utils";
 import {
   createContext,
-  type ContextType,
   type ReactNode,
   Suspense,
   useContext,
@@ -55,22 +44,10 @@ import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
 import { useAgentId } from "./agent-context";
 import { AgentAttachmentComposer } from "./attachment-composer";
 import { selectAgentSuggestionKeys } from "./chat-suggestions";
-import { DelegationToolTrace, readDelegations } from "./delegation-trace";
-import {
-  KnowledgeSources,
-  DocumentLocation,
-  DocumentSources,
-  resolveDocumentLocation,
-} from "./document-location";
-import { ExportCard } from "./export-card";
+import { DocumentSources } from "./document-location";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
-import {
-  NoticeDraftApproval,
-  NoticeDraftResult,
-  ScheduledJobRunApproval,
-  ScheduledJobRunResult,
-} from "./job-notice-tools";
-import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
+import { NoticeDraftApproval, ScheduledJobRunApproval } from "./job-notice-tools";
+import { GenericMcpApproval, isMcpToolName } from "./mcp-tool-cards";
 import { MessageAttachments } from "./message-attachments";
 import {
   buildModelOverrideProps,
@@ -78,8 +55,9 @@ import {
   ModelOverrideBar,
   useAgentCapabilitiesQuery,
 } from "./model-override";
-import { isSystemReadonlyToolName, SystemToolTrace } from "./system-tool-cards";
-import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
+import { useSubmissionResult } from "./submission";
+import { isVisibleAssistantMessage, toolsComponents, userPreview } from "./tool-replies";
+import { UserStatusApproval, UserStatusScope } from "./user-status";
 
 export type AgentThread = ApiComponents["schemas"]["AgentThread"];
 
@@ -179,84 +157,6 @@ function InlineMessageEditor({
   );
 }
 
-const preview = userListNavigation.inputSchema.partial();
-
-function isVisibleAssistantMessage(
-  message: UIMessage,
-  sources: ContextType<typeof DocumentSources>,
-): boolean {
-  if (message.role !== "assistant") return false;
-  const toolResults = new Map(
-    message.parts
-      .filter((part) => part.type === "tool-result")
-      .map((part) => [part.toolCallId, part]),
-  );
-  return message.parts.some((part) => {
-    if (part.type === "text" || part.type === "thinking") {
-      return part.content.trim().length > 0;
-    }
-    if (part.type === "structured-output") {
-      return preview.safeParse(part.data ?? part.partial).success;
-    }
-    if (part.type === "tool-call") {
-      if (part.name.startsWith(delegationToolPrefix))
-        return !!readDelegations(part.resultMetadata)?.length;
-      if (part.name === "listAttachments" || part.name === "readAttachment") {
-        return !!resolveDocumentLocation(part.resultMetadata, sources);
-      }
-      if (part.name === "searchKnowledgeBase") {
-        return !!knowledgeSourcesSchema.safeParse(part.resultMetadata).data?.sources.length;
-      }
-      if (part.name === "exportBannedUsers") {
-        return exportCardSchema.safeParse(part.resultMetadata).success;
-      }
-      if (part.name === "openUsers") {
-        return preview.safeParse(part.input ?? parsePartialJSON(part.arguments)).success;
-      }
-      if (
-        part.name === "updateUserStatus" ||
-        part.name === "triggerScheduledJobRun" ||
-        part.name === "createNoticeDraft" ||
-        part.name === "updateNoticeDraft"
-      ) {
-        const result = toolResults.get(part.id);
-        return Boolean(result && result.state !== "streaming");
-      }
-      return (
-        isMcpToolName((part as { name: string }).name) ||
-        isSystemReadonlyToolName((part as { name: string }).name)
-      );
-    }
-    return false;
-  });
-}
-
-function UserPreview({ value }: { value: unknown }) {
-  const t = useTranslations("shell.copilot");
-  const common = useTranslations("system.common");
-  const data = preview.safeParse(value).data;
-  if (!data) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/80 bg-muted/30 px-3 py-2.5 text-sm">
-      <HugeiconsIcon
-        icon={UserIcon}
-        strokeWidth={2}
-        className="size-4 text-muted-foreground"
-        aria-hidden="true"
-      />
-      <strong className="font-medium">{t("preview")}</strong>
-      {data.deptId && (
-        <Badge variant="secondary">{t("department", { id: String(data.deptId) })}</Badge>
-      )}
-      {data.status && (
-        <Badge variant="outline">
-          {common(data.status === "disabled" ? "disabled" : "enabled")}
-        </Badge>
-      )}
-    </div>
-  );
-}
-
 function ReasoningPart({ text }: { text: string }) {
   const t = useTranslations("shell.copilot");
   const streaming = useContext(CopilotStreamingContext);
@@ -271,26 +171,6 @@ function ReasoningPart({ text }: { text: string }) {
 
 function bindChat(router: RegisteredRouter, agentId: string) {
   const options = copilotClient(router, agentId);
-  const staticToolComponents = {
-    listAttachments: DocumentLocation,
-    readAttachment: DocumentLocation,
-    searchKnowledgeBase: KnowledgeSources,
-    exportBannedUsers: ({ part }: { part: { resultMetadata?: unknown } }) => {
-      const card = exportCardSchema.safeParse(part.resultMetadata);
-      return card.success ? <ExportCard {...card.data} /> : null;
-    },
-    updateUserStatus: UserStatusResult,
-    triggerScheduledJobRun: ScheduledJobRunResult,
-    createNoticeDraft: (
-      props: ToolProps<ReturnType<typeof copilotClient>, "createNoticeDraft">,
-    ) => <NoticeDraftResult result={props.result} mode="create" />,
-    updateNoticeDraft: (
-      props: ToolProps<ReturnType<typeof copilotClient>, "updateNoticeDraft">,
-    ) => <NoticeDraftResult result={props.result} mode="update" />,
-    openUsers: ({ part }: { part: { input?: unknown; arguments: string } }) => (
-      <UserPreview value={part.input ?? parsePartialJSON(part.arguments)} />
-    ),
-  };
   const staticInterruptTools = {
     updateUserStatus: UserStatusApproval,
     triggerScheduledJobRun: ScheduledJobRunApproval,
@@ -426,7 +306,7 @@ function bindChat(router: RegisteredRouter, agentId: string) {
     partsComponents: {
       thinking: ({ part }) => <ReasoningPart text={part.content} />,
       text: ({ part }) => <AgentStreamText text={part.content} />,
-      structuredOutput: ({ part }) => <UserPreview value={part.data ?? part.partial} />,
+      structuredOutput: ({ part }) => userPreview(part.data ?? part.partial),
     },
     interruptsComponents: {
       generic: { userStatusScope: UserStatusScope },
@@ -439,16 +319,7 @@ function bindChat(router: RegisteredRouter, agentId: string) {
         },
       }),
     },
-    toolsComponents: new Proxy(staticToolComponents, {
-      get(target, prop, receiver) {
-        if (typeof prop === "string" && !Object.hasOwn(target, prop)) {
-          if (prop.startsWith(delegationToolPrefix)) return DelegationToolTrace;
-          if (isMcpToolName(prop)) return GenericMcpToolTrace;
-          if (isSystemReadonlyToolName(prop)) return SystemToolTrace;
-        }
-        return Reflect.get(target, prop, receiver);
-      },
-    }),
+    toolsComponents,
   });
   return {
     ...binding,
@@ -538,7 +409,7 @@ function AgentConversationSession({
   composerHeader,
   pageContext,
 }: ConversationProps & { recover: () => void }) {
-  const queryClient = useQueryClient();
+  const submissionResult = useSubmissionResult();
   const { chat, streaming, busy, submitAttachments, submitMessage, submitRetry } =
     useAgentConversation({
       threadId,
@@ -548,7 +419,7 @@ function AgentConversationSession({
   const [modelOverride, setModelOverride] = useState(DEFAULT_MODEL_OVERRIDE);
   const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
-  const [retryError, setRetryError] = useState<string | null>(null);
+  const [submissionError, setSubmissionError] = useState<string>();
   const [dictationBusy, setDictationBusy] = useState(false);
   useLayoutEffect(() => {
     onBusyChange(busy);
@@ -573,51 +444,24 @@ function AgentConversationSession({
     };
     return Object.keys(body).length > 0 ? body : undefined;
   };
-  function refreshCapabilitiesOnOverrideRejection(reasonCode: string | undefined) {
-    if (
-      reasonCode === "MODEL_OVERRIDE_DISABLED" ||
-      reasonCode === "MODEL_OVERRIDE_INVALID" ||
-      reasonCode === "REASONING_EFFORT_UNSUPPORTED"
-    ) {
-      void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentCapabilities);
-    }
+  async function submitTurn(send: () => Promise<RetryReceipt>) {
+    setSubmissionError(undefined);
+    // Capture the turn before the SDK appends a message or a retry truncates history.
+    const previous = chat.messages;
+    const receipt = await send();
+    if (!receipt.accepted) chat.setMessages(previous);
+    return receipt;
   }
-  function resolveChatRejectionError(
-    receipt: Extract<RetryReceipt, { accepted: false }>,
-    fallbackKey: "failed" | "retryFailed",
-  ) {
-    if (receipt.status === 402) return t("attachmentQuota");
-    if (receipt.status === 429) return t("attachmentThrottled");
-    const reasonCode =
-      receipt.details && "reasonCode" in receipt.details ? receipt.details.reasonCode : undefined;
-    if (reasonCode === "APPROVAL_BOUNDARY_CONFLICT") return t("editBlockedByApproval");
-    if (reasonCode === "THREAD_BUSY") return t("retryBusy");
-    if (reasonCode === "NOT_LATEST_TURN") return t("regenerateNotLatest");
-    if (reasonCode === "MESSAGE_NOT_FOUND") return t("retryMessageNotFound");
-    if (reasonCode === "SKILL_UNAVAILABLE") return t("skills.unavailable");
-    if (reasonCode === "MODEL_OVERRIDE_DISABLED") return t("modelOverride.disabled");
-    if (reasonCode === "MODEL_OVERRIDE_INVALID") return t("modelOverride.invalid");
-    if (reasonCode === "REASONING_EFFORT_UNSUPPORTED") return t("modelOverride.effortUnsupported");
-    return t(fallbackKey);
-  }
+
   async function sendText(text: string, options?: { skillName?: AgentSkillRef }) {
-    setRetryError(null);
     const id = crypto.randomUUID();
-    const prevMessages = chat.messages;
     const body = composeBody(options);
-    const receipt = await submitMessage(id, () =>
-      chat.sendMessage({ id, content: text }, body ? { body } : undefined),
+    const receipt = await submitTurn(() =>
+      submitMessage(id, () => chat.sendMessage({ id, content: text }, body ? { body } : undefined)),
     );
-    if (!receipt.accepted) {
-      // A pre-commit refusal must remove only the SDK's optimistic message.
-      chat.setMessages(prevMessages);
-      const reasonCode =
-        receipt.details && "reasonCode" in receipt.details ? receipt.details.reasonCode : undefined;
-      refreshCapabilitiesOnOverrideRejection(reasonCode);
-      setRetryError(resolveChatRejectionError(receipt, "failed"));
-      return { accepted: false, clearSkill: reasonCode === "SKILL_UNAVAILABLE" };
-    }
-    return { accepted: true };
+    const result = submissionResult(receipt, "message");
+    setSubmissionError(result.error);
+    return result;
   }
   const retryDisabled = streaming || chat.isHydrating || chat.hasPendingInterrupts || chat.resuming;
   const messageIndexById = new Map(chat.messages.map((message, index) => [message.id, index]));
@@ -652,33 +496,28 @@ function AgentConversationSession({
     const prevMessages = chat.messages;
     const targetUserMessage = prevMessages[targetIndex];
     if (!targetUserMessage || targetUserMessage.role !== "user") return;
-    setRetryError(null);
     setEditingMessageId(null);
-    chat.setMessages(prevMessages.slice(0, targetIndex));
-    const receipt = await submitRetry(targetUserMessage.id, () =>
-      chat.sendMessage(
-        {
-          id: targetUserMessage.id,
-          content,
-          ...(targetUserMessage.metadata ? { metadata: targetUserMessage.metadata } : {}),
-        },
-        {
-          body: {
-            action,
-            targetMessageId: targetUserMessage.id,
-            ...(pageContext ? { pageContext } : {}),
-            ...overrideProps,
+    const receipt = await submitTurn(() => {
+      chat.setMessages(prevMessages.slice(0, targetIndex));
+      return submitRetry(targetUserMessage.id, () =>
+        chat.sendMessage(
+          {
+            id: targetUserMessage.id,
+            content,
+            ...(targetUserMessage.metadata ? { metadata: targetUserMessage.metadata } : {}),
           },
-        },
-      ),
-    );
-    if (!receipt.accepted) {
-      chat.setMessages(prevMessages);
-      const reasonCode =
-        receipt.details && "reasonCode" in receipt.details ? receipt.details.reasonCode : undefined;
-      refreshCapabilitiesOnOverrideRejection(reasonCode);
-      setRetryError(resolveChatRejectionError(receipt, "retryFailed"));
-    }
+          {
+            body: {
+              action,
+              targetMessageId: targetUserMessage.id,
+              ...(pageContext ? { pageContext } : {}),
+              ...overrideProps,
+            },
+          },
+        ),
+      );
+    });
+    setSubmissionError(submissionResult(receipt, "retry").error);
   }
   const retryContext: RetryContextValue = {
     messageIndexById,
@@ -711,7 +550,7 @@ function AgentConversationSession({
         streaming={streaming}
         status={chat.isHydrating ? t("loading") : streaming ? t("generating") : undefined}
         error={
-          retryError ??
+          submissionError ??
           (chat.error ||
           chat.interruptErrors.length ||
           chat.interrupts.some((item) => item.errors.length)
@@ -778,7 +617,6 @@ function AgentConversationSession({
         onDictationBusyChange={setDictationBusy}
         onSend={sendText}
         onSendAttachments={async (content, files, options) => {
-          setRetryError(null);
           const attachmentIds = files.map(({ fileId }) => fileId);
           const key = attachmentSubmissionKey(content, attachmentIds, {
             ...overrideProps,
@@ -786,23 +624,17 @@ function AgentConversationSession({
           });
           const id = pending?.key === key ? pending.id : crypto.randomUUID();
           setPending({ key, id });
-          const receipt = await submitAttachments(threadId, id, () =>
-            chat.sendMessage(
-              { id, content, metadata: { attachments: files } },
-              { body: composeBody({ attachmentIds, skillName: options?.skillName }) },
+          const receipt = await submitTurn(() =>
+            submitAttachments(threadId, id, () =>
+              chat.sendMessage(
+                { id, content, metadata: { attachments: files } },
+                { body: composeBody({ attachmentIds, skillName: options?.skillName }) },
+              ),
             ),
           );
           if (receipt.accepted) {
             setPending(null);
             if (receipt.reconstruct) recover();
-          } else {
-            // A pre-commit refusal must remove only the SDK's optimistic message.
-            chat.setMessages(chat.messages);
-            const reasonCode =
-              receipt.details && "reasonCode" in receipt.details
-                ? receipt.details.reasonCode
-                : undefined;
-            refreshCapabilitiesOnOverrideRejection(reasonCode);
           }
           return receipt;
         }}

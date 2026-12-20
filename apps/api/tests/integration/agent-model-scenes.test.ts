@@ -699,11 +699,6 @@ it("allows chat-only Model Assignments, rejects partial memory configs, and stre
       name: "gpt-6-luna",
       displayName: "GPT 6 Luna",
       supportsVision: false,
-      reasoningEfforts: {
-        responses: ["none", "low", "medium", "high", "xhigh", "max"],
-        "chat-completions": ["none", "low", "medium", "high", "xhigh", "max"],
-        chatCompletionsWithTools: ["none"],
-      },
     }),
   ]);
 

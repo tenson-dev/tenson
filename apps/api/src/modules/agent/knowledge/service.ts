@@ -11,6 +11,7 @@ import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { supportsScene } from "../models/scenes";
 import { knowledgeScope, knowledgeReference } from "./access";
+import { indexStatusAfterEdit } from "./index-state";
 import type { KnowledgeFields } from "./route";
 
 const {
@@ -163,8 +164,7 @@ export function knowledgeService(db: Database) {
               .set({
                 ...data,
                 updatedAt: new Date(),
-                status:
-                  before.embeddingModelId !== embeddingModelId ? "needs_reindex" : before.status,
+                status: indexStatusAfterEdit(before, embeddingModelId),
               })
               .where(eq(bases.id, before.id))
               .returning()

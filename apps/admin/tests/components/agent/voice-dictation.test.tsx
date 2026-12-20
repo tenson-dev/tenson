@@ -104,7 +104,7 @@ function renderComposer(
   permissions: AuthzMe["permissions"] = [PERMISSIONS.AGENT_CHAT],
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
-  const onSend = vi.fn();
+  const onSend = vi.fn(async () => ({ accepted: true, clearSkill: true }));
   const onSendAttachments = vi.fn(async () => ({ accepted: true as const, reconstruct: false }));
   const tree = (
     <QueryClientProvider client={queryClient}>

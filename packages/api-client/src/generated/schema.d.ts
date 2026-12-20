@@ -19438,11 +19438,8 @@ export interface components {
             displayName: string;
             supportsVision: boolean;
             reasoningEfforts?: {
-                anthropic?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
-                gemini?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
-                responses?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
-                "chat-completions"?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
-                chatCompletionsWithTools?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                levels: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                required: boolean;
             };
         };
         AgentTranscriptionResult: {

@@ -127,9 +127,10 @@ export function ScheduledJobRunApproval({
 
 export function ScheduledJobRunResult({
   result,
-}: ToolProps<CopilotOptions, "triggerScheduledJobRun">) {
+}: {
+  result: NonNullable<ToolProps<CopilotOptions, "triggerScheduledJobRun">["result"]>;
+}) {
   const t = useTranslations("shell.copilot");
-  if (!result || result.state === "streaming") return null;
   if (result.outcome === "denied") return <p>{t("jobRun.declined")}</p>;
   const meta = scheduledJobRunResultMetadataSchema.safeParse(result.metadata).data;
   const interruptId = meta?.interruptId;
@@ -331,11 +332,10 @@ export function NoticeDraftResult({
   result,
   mode,
 }: {
-  result: ToolProps<CopilotOptions, "createNoticeDraft">["result"];
+  result: NonNullable<ToolProps<CopilotOptions, "createNoticeDraft">["result"]>;
   mode: "create" | "update";
 }) {
   const t = useTranslations("shell.copilot");
-  if (!result || result.state === "streaming") return null;
   if (result.outcome === "denied") return <p>{t("noticeDraft.declined")}</p>;
   const meta = noticeDraftResultMetadataSchema.safeParse(result.metadata).data;
   const interruptId = meta?.interruptId;

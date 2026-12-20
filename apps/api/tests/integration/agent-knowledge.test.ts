@@ -787,3 +787,60 @@ it("withholds the in-flight search response when list permission is revoked duri
     revokeRoleId = undefined;
   }
 });
+
+it("invalidates only the embedding spaces affected by model and connection changes", async () => {
+  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+  const connection = {
+    name: "Shared embeddings",
+    provider: "custom",
+    baseUrl,
+    apiKey: "sk-knowledge-secret",
+    accountId: "",
+    gatewayId: "",
+  };
+  const embedding = {
+    type: "embedding",
+    enabled: true,
+    displayName: "First",
+    name: "first",
+    supportsVision: false,
+  };
+  const register = async (body: object) => {
+    const response = await admin.json(models, "POST", body);
+    expect(response.status).toBe(201);
+    return (await response.json()) as { id: string; connectionId: string };
+  };
+  const first = await register({ ...embedding, connection });
+  const second = await register({ ...embedding, name: "second", connectionId: first.connectionId });
+  const createBase = async (embeddingModelId: string) => {
+    const response = await admin.json(path, "POST", { ...fields, embeddingModelId });
+    expect(response.status).toBe(201);
+    return ((await response.json()) as { id: number }).id;
+  };
+  const ids = [await createBase(first.id), await createBase(second.id)];
+  const states = async () => {
+    const rows = (await (await admin.request(path)).json()) as { id: number; status: string }[];
+    return ids.map((id) => rows.find((row) => row.id === id)?.status);
+  };
+  const rename = (name: string) =>
+    admin.json(models + "/" + first.id, "PUT", {
+      ...embedding,
+      name,
+      displayName: "Label",
+      connectionId: first.connectionId,
+    });
+  const update = (url: string) =>
+    admin.json(models + "/connections/" + first.connectionId, "PUT", {
+      ...connection,
+      baseUrl: url,
+      apiKey: "rotated-key",
+    });
+  expect((await rename("first")).status).toBe(200);
+  expect(await states()).toEqual(["ready", "ready"]);
+  expect((await update(baseUrl)).status).toBe(200);
+  expect(await states()).toEqual(["ready", "ready"]);
+  expect((await rename("first-v2")).status).toBe(200);
+  expect(await states()).toEqual(["needs_reindex", "ready"]);
+  expect((await update(baseUrl + "/other")).status).toBe(200);
+  expect(await states()).toEqual(["needs_reindex", "needs_reindex"]);
+});

@@ -319,13 +319,6 @@ it("renders receipt cards with audit trace ID and hides link when lacking audit 
   const { rerender } = render(
     <IntlProvider locale="en-US" messages={messages} timeZone="UTC">
       <ScheduledJobRunResult
-        part={{
-          type: "tool-call",
-          id: "c1",
-          name: "triggerScheduledJobRun",
-          arguments: "{}",
-          state: "complete",
-        }}
         result={{
           type: "tool-result",
           toolCallId: "c1",

@@ -65,31 +65,21 @@ const richCapabilities: AgentCapabilities = {
       name: "gpt-oss:20b",
       displayName: "Default Fast",
       supportsVision: false,
-      reasoningEfforts: {
-        responses: ["low", "medium", "high"],
-        "chat-completions": ["low", "medium", "high"],
-      },
+      reasoningEfforts: { levels: ["low", "medium", "high"], required: false },
     },
     {
       id: REASONING_MODEL_ID,
       name: "qwen3.8:27b",
       displayName: "Qwen Reasoning",
       supportsVision: false,
-      reasoningEfforts: {
-        responses: ["none", "low", "medium"],
-        "chat-completions": ["none", "low", "medium", "xhigh"],
-      },
+      reasoningEfforts: { levels: ["none", "low", "medium", "xhigh"], required: false },
     },
     {
       id: TOOL_REQUIRED_MODEL_ID,
       name: "gpt-6-luna",
       displayName: "Tool Required",
       supportsVision: true,
-      reasoningEfforts: {
-        responses: ["none", "low", "medium", "high"],
-        "chat-completions": ["none", "low", "medium", "high"],
-        chatCompletionsWithTools: ["none"],
-      },
+      reasoningEfforts: { levels: ["none"], required: true },
     },
     {
       id: PLAIN_MODEL_ID,
@@ -257,7 +247,7 @@ describe("Session model and reasoning effort override", () => {
       expect(screen.getByRole("button", { name: copilotLabels.send })).toBeDefined(),
     );
 
-    // 3. Switch to Tool Required (chatCompletionsWithTools: ["none"]) -> resets incompatible
+    // 3. Switch to Tool Required -> resets incompatible
     //    "xhigh" to required "none" and exposes only "none" in the effort selector.
     await user.click(modelTrigger);
     await user.click(await screen.findByRole("option", { name: "Tool Required" }));

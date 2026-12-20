@@ -1,18 +1,10 @@
 import type { ApiComponents } from "@tenson/api-client";
-import { delegationMetadata } from "@tenson/shared";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { useTranslations } from "use-intl";
 
 import { useAdminFormat } from "../../lib/format";
 import { formatAgentRunDuration } from "./run-duration";
 
-export function readDelegations(value: unknown) {
-  return delegationMetadata.safeParse(value).data?.delegations;
-}
-export function DelegationToolTrace({ part }: { part: { resultMetadata?: unknown } }) {
-  const entries = readDelegations(part.resultMetadata);
-  return entries?.length ? <DelegationList entries={entries} /> : null;
-}
 type Entries = NonNullable<ApiComponents["schemas"]["AgentRunDetail"]["delegations"]>;
 export function DelegationList({ entries }: { entries: Entries }) {
   const t = useTranslations("agent.delegation");

@@ -1,10 +1,10 @@
 import {
   attachmentLocationSchema,
   messageAttachmentSchema,
-  knowledgeSourcesSchema,
+  type knowledgeSourcesSchema,
 } from "@tenson/shared";
 import { Button } from "@tenson/ui/components/button";
-import { createContext, useContext, useState, useId } from "react";
+import { createContext, useState, useId } from "react";
 import { useTranslations } from "use-intl";
 
 import { useAdminFormat } from "../../lib/format";
@@ -32,11 +32,13 @@ export function resolveDocumentLocation(metadata: unknown, { canRead, filesByMes
   return { location, file };
 }
 
-export function DocumentLocation({ part }: { part: { resultMetadata?: unknown } }) {
+export function DocumentLocation({
+  source,
+}: {
+  source: NonNullable<ReturnType<typeof resolveDocumentLocation>>;
+}) {
   const t = useTranslations("shell.copilot.documentSource");
   const { formatNumber } = useAdminFormat();
-  const source = resolveDocumentLocation(part.resultMetadata, useContext(DocumentSources));
-  if (!source) return null;
   const { location, file } = source;
   const { status, fileIndex, sheet, positions, unit, next } = location;
   const details = [];
@@ -76,12 +78,14 @@ export function DocumentLocation({ part }: { part: { resultMetadata?: unknown } 
   );
 }
 
-export function KnowledgeSources({ part }: { part: { resultMetadata?: unknown } }) {
+export function KnowledgeSources({
+  sources,
+}: {
+  sources: ReturnType<typeof knowledgeSourcesSchema.parse>["sources"];
+}) {
   const t = useTranslations("agent.knowledge");
   const [expanded, setExpanded] = useState<string>();
   const prefix = useId();
-  const sources = knowledgeSourcesSchema.safeParse(part.resultMetadata).data?.sources;
-  if (!sources?.length) return null;
   return (
     <fieldset
       aria-label={t("sources")}

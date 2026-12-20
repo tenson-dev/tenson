@@ -55,6 +55,7 @@ import {
   findSlashSkillTrigger,
   removeSlashTrigger,
 } from "./slash-skill-picker";
+import type { SubmissionResult } from "./submission";
 import {
   appendDictationText,
   useVoiceDictation,
@@ -187,12 +188,10 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
   );
 }
 
-type SendTextOutcome = boolean | { accepted: boolean; clearSkill?: boolean };
-
 type ComposerProps = Omit<ComponentProps<typeof AgentComposer>, "onSend"> & {
   agentId: string;
   threadId: string;
-  onSend: (text: string, options?: ComposerSendOptions) => void | Promise<SendTextOutcome>;
+  onSend: (text: string, options?: ComposerSendOptions) => Promise<SubmissionResult>;
   onSendAttachments: SendAttachments;
   modelOverride?: AttachmentModelQuery;
   onDictationBusyChange?: (busy: boolean) => void;
@@ -380,24 +379,16 @@ export function AgentAttachmentComposer({
     }
   }
 
-  function handleComposerSend(text: string): void | Promise<boolean> {
+  async function handleComposerSend(text: string) {
     const skillName = selectedSkill?.name;
     const sendOptions = skillName ? { skillName } : undefined;
-    const result = drafts.length
+    const { accepted, clearSkill } = await (drafts.length
       ? queue.submit(text, sendOptions)
       : sendOptions
         ? onSend(text, sendOptions)
-        : onSend(text);
-    if (!result) {
-      setSelectedSkill(null);
-      return;
-    }
-    return result.then((outcome) => {
-      const accepted = typeof outcome === "boolean" ? outcome : outcome.accepted;
-      const clearSkill = typeof outcome === "boolean" ? accepted : (outcome.clearSkill ?? accepted);
-      if (clearSkill) setSelectedSkill(null);
-      return accepted;
-    });
+        : onSend(text));
+    if (clearSkill) setSelectedSkill(null);
+    return accepted;
   }
   const extensions = [...new Set(displayedLimits?.formats.flatMap(({ extensions }) => extensions))];
   const recordingHint = displayedLimits?.formats.some((item) => item.processingMode === "audio")

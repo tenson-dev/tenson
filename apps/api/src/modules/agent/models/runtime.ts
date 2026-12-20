@@ -25,7 +25,7 @@ import { createSafeNetworkFetch } from "../../../lib/ssrf";
 import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
 import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
 import { modelContextWindow } from "./providers";
-import { resolveOverrideChatApi, supportsAssignmentEffort } from "./reasoning";
+import { automaticCandidate, sessionModelApi, supportsAssignmentEffort } from "./reasoning";
 import { supportsScene } from "./scenes";
 import type { AgentModelScenes } from "./schema";
 import { activeModelTarget, modelTarget } from "./target";
@@ -244,9 +244,10 @@ export function createAgentModelSource(
       const assignment = {
         ...base,
         modelId: target.modelId,
-        api: isDefault
-          ? base.api
-          : resolveOverrideChatApi(target.connection.provider, target.name, base.api),
+        api: sessionModelApi(target.connection.provider, target.name, target.modelId, {
+          modelId: base.modelId,
+          api: base.api,
+        }),
         // Omitting effort inherits only the default model's own setting. Explicit null clears it.
         reasoningEffort:
           override.reasoningEffort !== undefined
@@ -351,15 +352,11 @@ export function createAgentModelSource(
         if (id === primary.modelId) continue;
         const row = rows.find((item) => item.modelId === id);
         if (!row || row.type !== "llm") continue;
-        const provider = row.connection.provider;
-        // A backup inherits the protocol only where supported, never the primary's effort.
-        let api = resolveOverrideChatApi(provider, row.name, first.api);
-        if (!supportsAssignmentEffort(provider, row.name, { slot, api, reasoningEffort: null }))
-          api = "responses";
+        const selection = automaticCandidate(row.connection.provider, row.name, slot, first.api);
         backups.push(
           candidate({
             ...row,
-            assignment: { ...primary.assignment, modelId: id, api, reasoningEffort: null },
+            assignment: { ...primary.assignment, modelId: id, ...selection },
           }),
         );
       }

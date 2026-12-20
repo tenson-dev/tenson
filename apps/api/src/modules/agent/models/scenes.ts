@@ -5,7 +5,13 @@ import { arrayContains, eq, inArray, or, sql } from "drizzle-orm";
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
-import { assignmentEfforts, supportsAssignmentEffort } from "./reasoning";
+import { assertKnowledgeModelUnused } from "../knowledge/index-state";
+import {
+  assignmentEfforts,
+  effortOptions,
+  sessionModelApi,
+  supportsAssignmentEffort,
+} from "./reasoning";
 import type { AgentCapabilities, AgentModelScenes, AgentSceneSettings } from "./schema";
 import { transcriptionProtocol } from "./transcription";
 
@@ -172,28 +178,19 @@ export async function loadAgentCapabilities(
   const availableModels: AgentCapabilities["models"] = [];
   for (const row of modelRows) {
     if (row.type !== "llm" || !supportsScene(row.provider, "llm", row.name)) continue;
-    const efforts = assignmentEfforts(row.provider, row.name);
-    const chatEfforts = efforts
-      ? {
-          ...(efforts.anthropic && { anthropic: efforts.anthropic }),
-          ...(efforts.gemini && { gemini: efforts.gemini }),
-          ...(efforts.responses ? { responses: efforts.responses } : {}),
-          ...(efforts["chat-completions"]
-            ? { "chat-completions": efforts["chat-completions"] }
-            : {}),
-          ...(efforts.chatCompletionsWithTools
-            ? { chatCompletionsWithTools: efforts.chatCompletionsWithTools }
-            : {}),
-        }
-      : undefined;
+    const api =
+      chatReady && chatRow?.api
+        ? sessionModelApi(row.provider, row.name, row.id, {
+            modelId: chatRow.modelId,
+            api: chatRow.api,
+          })
+        : undefined;
     availableModels.push({
       id: row.id,
       name: row.name,
       displayName: row.displayName,
       supportsVision: row.supportsVision,
-      ...(chatEfforts && Object.keys(chatEfforts).length > 0
-        ? { reasoningEfforts: chatEfforts }
-        : {}),
+      reasoningEfforts: api ? effortOptions(row.provider, row.name, "chat", api) : undefined,
     });
   }
 
@@ -219,15 +216,7 @@ export async function assertModelChangeAllowed(
   id: string,
   replacement?: { provider: string; name: string },
 ) {
-  const bases = schema.agentKnowledgeBases;
-  if (!replacement) {
-    const [bound] = await tx
-      .select({ id: bases.id })
-      .from(bases)
-      .where(or(eq(bases.embeddingModelId, id), eq(bases.rerankModelId, id)))
-      .limit(1);
-    if (bound) throw DomainError.conflict("errors.knowledgeModelInUse");
-  }
+  if (!replacement) await assertKnowledgeModelUnused(tx, id);
   const current = await tx
     .select()
     .from(assignments)

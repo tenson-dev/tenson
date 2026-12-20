@@ -127,10 +127,13 @@ export function UserStatusApproval({
   );
 }
 
-export function UserStatusResult({ result }: ToolProps<CopilotOptions, "updateUserStatus">) {
+export function UserStatusResult({
+  result,
+}: {
+  result: NonNullable<ToolProps<CopilotOptions, "updateUserStatus">["result"]>;
+}) {
   const t = useTranslations("shell.copilot");
   const canTrace = useHasPermission(PERMISSIONS.LOG_AUDIT_LIST);
-  if (!result || result.state === "streaming") return null;
   const id = result.metadata?.interruptId;
   if (result.outcome === "denied") return <p>{t("declined")}</p>;
   if (typeof id !== "string") return <p>{t("failed")}</p>;

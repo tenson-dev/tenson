@@ -181,12 +181,9 @@ export const modelScenes = z
   .openapi("AgentModelScenes");
 export type AgentModelScenes = z.output<typeof modelScenes>;
 
-export const capabilityModelEfforts = z.object({
-  anthropic: z.array(reasoningEffort).optional(),
-  gemini: z.array(reasoningEffort).optional(),
-  responses: z.array(reasoningEffort).optional(),
-  "chat-completions": z.array(reasoningEffort).optional(),
-  chatCompletionsWithTools: z.array(reasoningEffort).optional(),
+const capabilityModelEfforts = z.object({
+  levels: z.array(reasoningEffort),
+  required: z.boolean(),
 });
 export const capabilityModel = z
   .object({
