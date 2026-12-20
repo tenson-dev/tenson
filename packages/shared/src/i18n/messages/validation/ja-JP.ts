@@ -36,6 +36,7 @@ export default {
   quotaScopeId:
     "全体には *、部門には正の整数、ユーザーまたはエージェントには該当する ID を指定してください。",
   feedbackTarget: "評価する回答を選択してください。",
+  skillFile: "スキルの .zip または .md ファイルを選択してください。",
   reservedSkillSlug: "この識別子は組み込みスキル用に予約されています。",
   skillSlugRequired: "スキル識別子を入力してください。",
   skillSlugMax: "スキル識別子は 64 文字以内で入力してください。",

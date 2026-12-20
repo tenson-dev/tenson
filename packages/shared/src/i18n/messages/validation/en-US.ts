@@ -36,6 +36,7 @@ export default {
   quotaScopeId:
     "Use * for global quotas, a positive integer for a Department, or the specific User or Agent ID.",
   feedbackTarget: "Choose a reply to rate.",
+  skillFile: "Choose a .zip skill archive or a .md file.",
   reservedSkillSlug: "This identifier is reserved for a built-in skill.",
   skillSlugRequired: "Enter a skill identifier.",
   skillSlugMax: "The skill identifier must contain at most 64 characters.",

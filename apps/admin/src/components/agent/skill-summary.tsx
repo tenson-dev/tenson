@@ -1,0 +1,52 @@
+import type { ApiComponents } from "@tenson/api-client";
+import { Badge } from "@tenson/ui/components/badge";
+import { useTranslations } from "use-intl";
+
+export type Skill = ApiComponents["schemas"]["AgentSkill"];
+
+export function SkillSummary({ item, action }: { item: Skill; action?: React.ReactNode }) {
+  const t = useTranslations("agent.skills");
+  const source = item.isBuiltin
+    ? t("builtin")
+    : item.sourceKind === "inline"
+      ? t("inline")
+      : item.sourceKind === "upload"
+        ? t("upload")
+        : item.sourceKind;
+  return (
+    <div className="flex flex-1 flex-col gap-3 p-4">
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden
+          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary"
+        >
+          {Array.from(item.name)[0]!.toUpperCase()}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-sm font-semibold" title={item.name}>
+            {item.name}
+          </h3>
+          {item.name !== item.slug && (
+            <code className="block truncate text-[11px] text-muted-foreground">{item.slug}</code>
+          )}
+        </div>
+        {action}
+      </div>
+      <p
+        className="line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground"
+        title={item.description}
+      >
+        {item.description}
+      </p>
+      <div className="mt-auto flex flex-wrap items-center gap-1.5">
+        <Badge variant="outline">{source}</Badge>
+        {item.version && (
+          <Badge className="max-w-full" variant="secondary">
+            <span className="truncate">{item.version}</span>
+          </Badge>
+        )}
+        {item.hasScripts && <Badge variant="secondary">{t("scripts")}</Badge>}
+      </div>
+    </div>
+  );
+}

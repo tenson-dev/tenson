@@ -16,6 +16,7 @@ export { chat, fromSpecTokenUsage, defineAgent, type AnyTextAdapter } from "@tan
 export {
   createSkillSource,
   departmentAuditSkill,
+  readDepartmentAuditSkill,
   departmentAuditPermissions,
   formatExplicitSkillSupplement,
   skillPermissionFilter,

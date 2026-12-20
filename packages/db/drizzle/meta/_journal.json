@@ -442,6 +442,13 @@
       "when": 1797791380178,
       "tag": "0062_agent-evaluations-and-datasets",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797799055435,
+      "tag": "0063_agent-skill-bundles",
+      "breakpoints": true
     }
   ]
 }

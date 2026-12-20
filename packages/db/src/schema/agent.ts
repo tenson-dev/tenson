@@ -5,6 +5,7 @@ import {
   bigserial,
   boolean,
   check,
+  customType,
   doublePrecision,
   index,
   integer,
@@ -172,12 +173,31 @@ export const agentDefinitions = pgTable(
   ],
 );
 
+export const skillSourceKinds = [
+  "upload",
+  "github",
+  "gitlab",
+  "clawhub",
+  "skillhub",
+  "skills-sh",
+  "url",
+  "inline",
+] as const;
 export const agentSkills = pgTable("agent_skills", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
   description: text("description").notNull(),
   contentMd: text("content_md").notNull(),
+  version: text("version"),
+  license: text("license"),
+  compatibility: text("compatibility"),
+  sourceKind: text("source_kind", { enum: skillSourceKinds }).notNull(),
+  sourceRef: text("source_ref"),
+  bundleSha256: text("bundle_sha256").notNull(),
+  hasScripts: boolean("has_scripts").notNull(),
+  fileCount: integer("file_count").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   requiredPermissions: text("required_permissions").array().$type<PermissionCode[]>().notNull(),
   agentIds: text("agent_ids").array().notNull(),
   status: text("status", { enum: ["active", "disabled"] })
@@ -185,6 +205,24 @@ export const agentSkills = pgTable("agent_skills", {
     .default("disabled"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+export const agentSkillFiles = pgTable(
+  "agent_skill_files",
+  {
+    skillId: bigint("skill_id", { mode: "number" })
+      .notNull()
+      .references(() => agentSkills.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    kind: text("kind", { enum: ["skill", "reference", "asset", "script", "other"] }).notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    isText: boolean("is_text").notNull(),
+    sha256: text("sha256").notNull(),
+    content: bytea("content").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.skillId, t.path] })],
+);
 
 const memoryOwner = () => ({
   tenantId: text("tenant_id").notNull().default(""),

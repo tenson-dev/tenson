@@ -46,6 +46,8 @@ export interface RouteSecurityPolicy {
   rateTier?: RateLimitTier;
   /** Disallow changing the target User's personal or security settings during Impersonation. */
   blockImpersonation?: boolean;
+  /** Multipart routes may need to hash the full upload up to their HTTP body limit. */
+  idempotencyMaxRequestBytes?: number;
   cookieOnly?: boolean;
   allowPasswordChange?: boolean;
   allowMfaSetup?: boolean;
@@ -184,7 +186,14 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
         middlewares.push(requirePermission(policy.permission, policy.mode ?? "ALL"));
       }
 
-      middlewares.push(idempotencyMiddleware);
+      middlewares.push(
+        policy.idempotencyMaxRequestBytes === undefined
+          ? idempotencyMiddleware
+          : createIdempotencyMiddleware({
+              redis: deps.redis,
+              maxRequestBytes: policy.idempotencyMaxRequestBytes,
+            }),
+      );
 
       if (policy.audit) {
         if (typeof policy.audit === "string") {
