@@ -97,6 +97,10 @@ function renderConsole({
 
 const gateway: AgentMcpServerItem = {
   id: 1,
+  oauthConfig: null,
+  hasOAuthClientSecret: false,
+  resourcePolicy: [],
+  promptPolicy: [],
   slug: "helpdesk",
   name: "Helpdesk Gateway",
   description: "Support ticket bridge",
@@ -186,6 +190,8 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
           error: online ? null : "Gateway unavailable",
           testedAt: "2026-12-18T10:05:00.000Z",
           tools: [],
+          resources: [],
+          prompts: [],
         }),
       ),
       api.put("/api/agents/mcp-servers/{slug}", async ({ request, response }) => {
@@ -232,6 +238,10 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
 
         const created: AgentMcpServerItem = {
           id: 10,
+          oauthConfig: null,
+          hasOAuthClientSecret: false,
+          resourcePolicy: [],
+          promptPolicy: [],
           slug: body.slug as string,
           name: body.name as string,
           description: (body.description as string | null) ?? null,
@@ -262,6 +272,8 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
           ok: true,
           testedAt,
           error: null,
+          resources: [],
+          prompts: [],
           tools: [
             {
               name: "readTicket",

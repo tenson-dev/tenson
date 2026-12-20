@@ -8,7 +8,7 @@ import {
 } from "@tenson/shared";
 import { z } from "zod";
 
-import { agentIds } from "../definitions/access";
+import { agentIds, agentSlug } from "../definitions/access";
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const permissionCodeSchema = z.enum(ALL_PERMISSION_CODES as [PermissionCode, ...PermissionCode[]]);
 
@@ -25,6 +25,42 @@ export const mcpToolPolicyEntrySchema = z.strictObject({
   discoveredAt: z.string().max(64).optional(),
 });
 
+const capability = z.strictObject({
+  name: z.string().min(1).max(256),
+  description: z.string().max(4096).optional(),
+  enabled: z.boolean(),
+  discoveredAt: z.string().max(64).optional(),
+});
+const resource = capability.extend({
+  uri: z.string().min(1).max(4096),
+  mimeType: z.string().max(256).optional(),
+});
+export const prompt = capability.extend({
+  arguments: z
+    .array(
+      z.strictObject({
+        name: z.string().min(1).max(128),
+        description: z.string().max(1024).optional(),
+        required: z.boolean().optional(),
+      }),
+    )
+    .max(64)
+    .optional(),
+});
+export const resolvePromptBody = z.strictObject({
+  slug: agentIds.element,
+  name: prompt.shape.name,
+  arguments: z.record(z.string(), z.string().max(8192)),
+});
+export type ResolvePromptBody = z.output<typeof resolvePromptBody>;
+export const promptCatalog = z
+  .object({
+    prompts: z.array(
+      prompt.omit({ enabled: true, discoveredAt: true }).extend({ slug: agentIds.element }),
+    ),
+    authNeeded: z.array(z.object({ slug: z.string(), name: z.string() })),
+  })
+  .openapi("McpPromptCatalog");
 const headers = (name: typeof mcpHeaderName) =>
   z
     .record(name, mcpHeaderValue)
@@ -33,9 +69,37 @@ const headers = (name: typeof mcpHeaderName) =>
       validationMessage("validation.mcpAuthHeadersMax"),
     );
 
-const authMode = z.enum(["none", "header"]);
+const authMode = z.enum(["none", "header", "oauth2"]);
+const endpoint = z.string().trim().min(1).max(2048);
+const oauthConfig = z.strictObject({
+  clientId: z.string().trim().min(1).max(512),
+  authorizationUrl: endpoint,
+  tokenUrl: endpoint,
+  issuer: endpoint.optional(),
+  authServerMetadataUrl: endpoint.optional(),
+  scopes: z
+    .array(
+      z
+        .string()
+        .regex(/^[!#-[\]-~]+$/)
+        .max(256),
+    )
+    .max(64),
+});
+export const authorization = z
+  .object({
+    slug: agentSlug,
+    name: z.string(),
+    status: z.enum(["authorized", "expired", "unauthorized"]),
+    expiresAt: z.string().nullable(),
+  })
+  .openapi("McpAuthorization");
+
 const connectionHeaders = {
   authMode: authMode.optional(),
+  oauthConfig: oauthConfig
+    .extend({ clientSecret: z.string().min(1).max(4096).optional() })
+    .optional(),
   authHeaderName: mcpHeaderName.optional(),
   authHeaderValue: mcpHeaderValue.optional(),
   authHeaders: headers(mcpHeaderName).optional(),
@@ -85,11 +149,15 @@ export const mcpServerItemSchema = z
     transport: mcpTransportSchema,
     url: z.string(),
     authMode,
+    oauthConfig: oauthConfig.nullable(),
+    hasOAuthClientSecret: z.boolean(),
     authHeaderName: z.string().nullable(),
     customHeaders: z.record(z.string(), z.string()),
     authHeaderNames: z.array(z.string()),
     requiredPermissions: z.array(permissionCodeSchema),
     agentIds,
+    resourcePolicy: z.array(resource),
+    promptPolicy: z.array(prompt),
     toolPolicy: z.array(mcpToolPolicyEntrySchema),
     timeoutMs: z.number().int(),
     status: mcpStatusSchema,
@@ -122,10 +190,13 @@ export const updateMcpServerBodySchema = z
     transport: mcpTransportSchema,
     url: mcpUrlSchema,
     ...connectionHeaders,
+    clearOAuthClientSecret: z.boolean().optional(),
     clearAuthSecret: z.boolean().optional(),
     clearAuthHeaders: z.boolean().optional(),
     requiredPermissions: z.array(permissionCodeSchema).max(64),
     agentIds: agentIds.default(["copilot"]),
+    resourcePolicy: z.array(resource).max(200).optional(),
+    promptPolicy: z.array(prompt).max(200).optional(),
     toolPolicy: z.array(mcpToolPolicyEntrySchema).max(200),
     timeoutMs: mcpTimeoutMsSchema,
     status: mcpStatusSchema,
@@ -146,8 +217,11 @@ export const discoveredMcpToolSchema = z
 export const testMcpServerResponseSchema = z
   .object({
     ok: z.boolean(),
+    authNeeded: z.boolean().optional(),
     testedAt: z.string(),
     error: z.string().nullable(),
+    resources: z.array(resource.extend({ previouslyConfigured: z.boolean() })),
+    prompts: z.array(prompt.extend({ previouslyConfigured: z.boolean() })),
     tools: z.array(discoveredMcpToolSchema),
   })
   .openapi("TestAgentMcpServerResponse");

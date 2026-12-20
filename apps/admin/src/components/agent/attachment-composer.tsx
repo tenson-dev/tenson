@@ -49,6 +49,9 @@ import { AttachmentThumbnail } from "./attachment-thumbnail";
 import { PdfReadability } from "./pdf-readability";
 import {
   type AvailableAgentSkill,
+  type SlashItem,
+  type McpPrompt,
+  PromptDialog,
   SelectedSkillChip,
   SlashSkillPopover,
   filterAvailableSkills,
@@ -315,7 +318,21 @@ export function AgentAttachmentComposer({
       refetchOnWindowFocus: false,
     },
   );
-  const availableSkills: AvailableAgentSkill[] = skillsQuery.data ?? [];
+  const [prompt, setPrompt] = useState<McpPrompt | null>(null);
+  const prompts = $api.useQuery(
+    "get",
+    "/api/agents/{agentId}/prompts",
+    { params: { path: { agentId } } },
+    { enabled: slashOpen, gcTime: 0 },
+  );
+  const availableSkills: SlashItem[] = [
+    ...(skillsQuery.data ?? []),
+    ...(prompts.data?.prompts ?? []).map((prompt) => ({
+      name: prompt.slug + "/" + prompt.name,
+      description: prompt.description ?? "",
+      prompt,
+    })),
+  ];
   const filteredSkills = slashOpen
     ? filterAvailableSkills(availableSkills, slashTrigger?.query ?? "")
     : [];
@@ -330,8 +347,13 @@ export function AgentAttachmentComposer({
     setDismissedToken(null);
   }
 
-  function selectSkill(skill: AvailableAgentSkill) {
+  function selectSkill(skill: SlashItem) {
     if (!slashTrigger) return;
+    if ("prompt" in skill) {
+      setPrompt(skill.prompt);
+      setDismissedToken(slashTokenKey);
+      return;
+    }
     const updated = removeSlashTrigger(draft, slashTrigger);
     setSelectedSkill(skill);
     setDraft(updated.text);
@@ -412,6 +434,23 @@ export function AgentAttachmentComposer({
 
   return (
     <>
+      {prompt && (
+        <PromptDialog
+          prompt={prompt}
+          agentId={agentId}
+          onClose={() => setPrompt(null)}
+          onInsert={(text) => {
+            if (slashTrigger) {
+              const next =
+                draft.slice(0, slashTrigger.start) + text + draft.slice(slashTrigger.end);
+              setDraft(next);
+              setCaret(slashTrigger.start + text.length);
+              setFocusTick((tick) => tick + 1);
+            }
+            setPrompt(null);
+          }}
+        />
+      )}
       <AgentComposer
         {...composer}
         value={draft}
@@ -440,6 +479,8 @@ export function AgentAttachmentComposer({
             <SlashSkillPopover
               listboxId={skillListboxId}
               optionIdPrefix={skillOptionPrefix}
+              authNeeded={prompts.data?.authNeeded ?? []}
+              promptError={prompts.isError}
               skills={filteredSkills}
               totalCount={availableSkills.length}
               activeIndex={boundedSkillIndex}
@@ -447,7 +488,10 @@ export function AgentAttachmentComposer({
               isError={skillsQuery.isError}
               onHoverIndex={setActiveSkillIndex}
               onSelect={selectSkill}
-              onRetry={() => void skillsQuery.refetch()}
+              onRetry={() => {
+                void skillsQuery.refetch();
+                void prompts.refetch();
+              }}
             />
           ) : undefined
         }

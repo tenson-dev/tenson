@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 
 import {
-  discoverMcpTools,
+  discoverMcpCapabilities,
+  renderMcpPrompt,
   loadMcpToolEntries,
   type LoadedMcpTools,
   type McpServerRuntimeConfig,
@@ -26,7 +27,7 @@ import {
   redactSensitiveText,
 } from "@tenson/shared";
 import { DEFAULT_LOCALE, type Locale } from "@tenson/shared/i18n";
-import { and, arrayContained, asc, eq, gt, isNotNull } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, or } from "drizzle-orm";
 
 import { truncateText } from "../../../lib/async-utils";
 import { DomainError, extractPgErrorCode, localizeError } from "../../../lib/errors";
@@ -34,9 +35,18 @@ import { logger } from "../../../lib/observability";
 import { createSafeNetworkFetch, resolveSafeNetworkTarget } from "../../../lib/ssrf";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
-import { assertRegisteredAgents } from "../definitions/access";
+import { assertRegisteredAgents, resolveAgent } from "../definitions/access";
+import {
+  accessToken,
+  scopeWhere,
+  oauthSettings,
+  encryptSecret,
+  secretAad,
+  tokenAad,
+} from "./oauth";
 import type {
   CreateMcpServerBody,
+  ResolvePromptBody,
   McpServerItemDto,
   TestMcpServerResponseDto,
   UpdateMcpServerBody,
@@ -62,12 +72,12 @@ function resolveHeaders(
   if (
     (authHeaders && (authMode || (clear && Object.keys(authHeaders).length))) ||
     ((authHeaderValue || authHeaderName) && authMode !== "header") ||
-    (clear && authMode === "header")
+    (clear && (authMode === "header" || authMode === "oauth2"))
   ) {
     throw DomainError.badRequest("validation.mcpAuthHeadersConflict");
   }
   let entries = authHeaders;
-  if (clear || authMode === "none") entries = {};
+  if (clear || authMode === "none" || authMode === "oauth2") entries = {};
   if (authMode === "header") {
     if (!authHeaderName) throw DomainError.badRequest("validation.mcpAuthHeaderNameRequired");
     if (authHeaderValue) entries = { [authHeaderName]: authHeaderValue };
@@ -124,7 +134,6 @@ function requestHeaders(row: AgentMcpServerRow, keyRing: FieldCryptoKeyRing) {
 }
 
 function toDto(row: AgentMcpServerRow): McpServerItemDto {
-  if (row.authMode === "oauth2") throw DomainError.badRequest("errors.mcpAuthModeUnsupported");
   return {
     id: row.id,
     slug: row.slug,
@@ -133,11 +142,15 @@ function toDto(row: AgentMcpServerRow): McpServerItemDto {
     transport: row.transport,
     url: row.url,
     authMode: row.authMode,
+    oauthConfig: row.oauthConfig,
+    hasOAuthClientSecret: !!row.oauthClientSecretEncrypted,
     authHeaderName: row.authHeaderName,
     customHeaders: row.customHeaders,
     authHeaderNames: [...row.authHeaderNames],
     requiredPermissions: [...row.requiredPermissions],
     agentIds: row.agentIds,
+    resourcePolicy: row.resourcePolicy,
+    promptPolicy: row.promptPolicy,
     toolPolicy: row.toolPolicy.map((item) => ({
       name: item.name,
       enabled: item.enabled,
@@ -170,11 +183,9 @@ function dedupeToolPolicy(entries: readonly McpToolPolicyEntry[]): McpToolPolicy
   return [...byName.values()];
 }
 
-function scopeWhere(actor: AuthzSnapshot) {
-  if (actor.isSuperAdmin) return undefined;
-  return arrayContained(table.requiredPermissions, actor.permissions);
+function approval(entry?: { enabled: boolean }) {
+  return { enabled: entry?.enabled ?? false, previouslyConfigured: entry !== undefined };
 }
-
 function toAuditSnapshot(row: AgentMcpServerRow) {
   return {
     id: row.id,
@@ -189,6 +200,8 @@ function toAuditSnapshot(row: AgentMcpServerRow) {
     authHeaderNames: [...row.authHeaderNames],
     requiredPermissions: [...row.requiredPermissions],
     agentIds: [...row.agentIds],
+    resourcePolicy: row.resourcePolicy.map(({ uri, enabled }) => ({ uri, enabled })),
+    promptPolicy: row.promptPolicy.map(({ name, enabled }) => ({ name, enabled })),
     toolPolicy: row.toolPolicy.map((entry) => ({
       name: entry.name,
       enabled: entry.enabled,
@@ -258,7 +271,132 @@ export function createMcpServerService(options: McpServerServiceOptions) {
     return row ?? null;
   }
 
+  async function connection(row: AgentMcpServerRow, userId: string, signal?: AbortSignal) {
+    const grant =
+      row.authMode === "oauth2" ? await accessToken(row, userId, options, signal) : undefined;
+    if (row.authMode === "oauth2" && !grant) return;
+    const target = await validateMcpUrl(row.url);
+    const safeFetch = createSafeNetworkFetch({
+      initialTarget: target,
+      allowedHosts,
+      invalidUrlErrorKey: "errors.mcpUrlInvalid",
+      blockedUrlErrorKey: "errors.mcpUrlBlocked",
+    });
+    const { headers, credentials } = grant
+      ? { headers: row.customHeaders, credentials: { token: grant.value } }
+      : requestHeaders(row, fieldCryptoKeyRing);
+    let rejected = false;
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      // SSE 可另行指定消息地址，但不能把个人凭据转发给其他来源。
+      if (
+        grant &&
+        new URL(input instanceof Request ? input.url : input).origin !== target.url.origin
+      )
+        throw DomainError.badRequest("errors.mcpUrlBlocked");
+      const response = await safeFetch(input, init);
+      if (grant && response.status === 401) {
+        rejected = true;
+        await grant.expire();
+      }
+      return response;
+    };
+    return {
+      credentials,
+      rejected: () => rejected,
+      remote: {
+        slug: row.slug,
+        transport: row.transport,
+        url: row.url,
+        timeoutMs: row.timeoutMs,
+        headers,
+        fetch,
+        bearer: grant ? { userId, accessToken: grant.value } : undefined,
+      },
+    };
+  }
+  async function promptServers(actor: AuthzSnapshot, agentId: string, slug?: string) {
+    await resolveAgent(db, actor, agentId);
+    const rows = await db
+      .select()
+      .from(table)
+      .where(
+        and(eq(table.status, "active"), scopeWhere(actor), slug ? eq(table.slug, slug) : undefined),
+      );
+    return rows.filter((row) => row.agentIds.includes(agentId));
+  }
   return {
+    async prompts(actor: AuthzSnapshot, agentId: string, signal: AbortSignal) {
+      const rows = await promptServers(actor, agentId);
+      const authNeeded: Array<{ slug: string; name: string }> = [];
+      const tokens = schema.agentMcpUserTokens;
+      const authorizations = await db
+        .select({ id: tokens.serverId, expiresAt: tokens.expiresAt })
+        .from(tokens)
+        .where(eq(tokens.userId, actor.userId));
+      const expiryByServer = new Map(authorizations.map((a) => [a.id, a.expiresAt]));
+      const available = await Promise.all(
+        rows.map(async (row) => {
+          const expiry = expiryByServer.get(row.id);
+          if (
+            row.authMode === "oauth2" &&
+            (expiry === undefined ||
+              (expiry &&
+                expiry.getTime() <= Date.now() &&
+                !(await accessToken(row, actor.userId, options, signal))))
+          ) {
+            authNeeded.push({ slug: row.slug, name: row.name });
+            return [];
+          }
+          return [row];
+        }),
+      );
+      return {
+        prompts: available.flat().flatMap((row) =>
+          row.promptPolicy
+            .filter((p) => p.enabled)
+            .map(({ name, description, arguments: args }) => ({
+              slug: row.slug,
+              name,
+              description,
+              arguments: args,
+            })),
+        ),
+        authNeeded,
+      };
+    },
+    async resolvePrompt(
+      actor: AuthzSnapshot,
+      agentId: string,
+      body: ResolvePromptBody,
+      signal: AbortSignal,
+    ) {
+      const [row] = await promptServers(actor, agentId, body.slug);
+      const policy = row?.promptPolicy.find((p) => p.enabled && p.name === body.name);
+      if (!row || !policy) throw DomainError.notFound("errors.notFound");
+      const fields = policy.arguments ?? [];
+      if (
+        fields.some(
+          (f) =>
+            f.required &&
+            (!Object.hasOwn(body.arguments, f.name) || !body.arguments[f.name]?.trim()),
+        ) ||
+        Object.keys(body.arguments).some((key) => !fields.some((f) => f.name === key))
+      )
+        throw DomainError.badRequest("errors.mcpPromptArguments");
+      const config = await connection(row, actor.userId, signal);
+      if (!config) throw DomainError.forbidden("errors.mcpOAuthRequired");
+      const { credentials } = config;
+      const text = await renderMcpPrompt(config.remote, body.name, body.arguments, signal).catch(
+        () => {
+          if (config.rejected()) throw DomainError.forbidden("errors.mcpOAuthRequired");
+          throw DomainError.badRequest("errors.mcpPromptFailed");
+        },
+      );
+      if (Object.values(credentials ?? {}).some((value) => text.includes(value)))
+        throw DomainError.badRequest("errors.mcpUnsafeMetadata");
+      recordAuditDiff({ meta: { slug: row.slug, prompt: policy.name } });
+      return { text };
+    },
     async list(actor: AuthzSnapshot): Promise<McpServerItemDto[]> {
       const scope = scopeWhere(actor);
       const rows = await db
@@ -274,6 +412,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       assertPermissionsWithinActorScope(actor, requiredPermissions);
       await validateMcpUrl(body.url);
       const { entries: headerEntries, metadata } = resolveHeaders(body);
+      const oauth = await oauthSettings(body, allowedHosts);
 
       try {
         const created = await db.transaction(async (tx) => {
@@ -288,6 +427,8 @@ export function createMcpServerService(options: McpServerServiceOptions) {
               url: body.url,
               authHeadersEncrypted: null,
               ...metadata,
+              authMode: oauth.config ? "oauth2" : metadata.authMode,
+              oauthConfig: oauth.config,
               requiredPermissions,
               agentIds: body.agentIds,
               toolPolicy: [],
@@ -300,12 +441,23 @@ export function createMcpServerService(options: McpServerServiceOptions) {
             throw DomainError.conflict("errors.mcpServerSlugExists", { slug: body.slug });
           }
 
-          if (!headerEntries || !metadata.authHeaderNames.length) return inserted;
+          if (!oauth.secret && (!headerEntries || !metadata.authHeaderNames.length))
+            return inserted;
 
-          const encrypted = encryptAuthHeaders(headerEntries, fieldCryptoKeyRing, inserted.id);
+          const encrypted =
+            headerEntries && metadata.authHeaderNames.length
+              ? encryptAuthHeaders(headerEntries, fieldCryptoKeyRing, inserted.id)
+              : null;
           const [updated] = await tx
             .update(table)
-            .set({ authHeadersEncrypted: encrypted })
+            .set({
+              authHeadersEncrypted: encrypted,
+              oauthClientSecretEncrypted: encryptSecret(
+                oauth.secret,
+                inserted.id,
+                fieldCryptoKeyRing,
+              ),
+            })
             .where(eq(table.id, inserted.id))
             .returning();
           return updated ?? inserted;
@@ -334,9 +486,15 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       await validateMcpUrl(body.url);
 
       const { entries, metadata } = resolveHeaders(body, existing);
+      const oauth = await oauthSettings(body, allowedHosts, existing);
+      const resetOAuth =
+        existing.url !== body.url ||
+        !isDeepStrictEqual(existing.oauthConfig, oauth.config) ||
+        !!oauth.secret ||
+        (oauth.secret === null && !!existing.oauthClientSecretEncrypted);
       // 测试结果只对应当时的连接配置。仅修改工具策略时保留测试时间。
       const connectionChanged =
-        body.url !== existing.url ||
+        resetOAuth ||
         body.transport !== existing.transport ||
         body.timeoutMs !== existing.timeoutMs ||
         !isDeepStrictEqual(metadata.customHeaders, existing.customHeaders) ||
@@ -351,7 +509,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
 
       const [updated] = await db.transaction(async (tx) => {
         await assertRegisteredAgents(tx, body.agentIds);
-        return tx
+        const rows = await tx
           .update(table)
           .set({
             name: body.name,
@@ -362,8 +520,21 @@ export function createMcpServerService(options: McpServerServiceOptions) {
             ...(entries === undefined
               ? { customHeaders: body.customHeaders }
               : { ...metadata, authHeadersEncrypted: nextEncrypted }),
+            authMode: oauth.config ? "oauth2" : metadata.authMode,
+            oauthConfig: oauth.config,
+            oauthClientSecretEncrypted: encryptSecret(
+              oauth.secret,
+              existing.id,
+              fieldCryptoKeyRing,
+            ),
             requiredPermissions,
             agentIds: body.agentIds,
+            resourcePolicy: body.resourcePolicy && [
+              ...new Map(body.resourcePolicy.map((r) => [r.uri, r])).values(),
+            ],
+            promptPolicy: body.promptPolicy && [
+              ...new Map(body.promptPolicy.map((p) => [p.name, p])).values(),
+            ],
             toolPolicy: dedupeToolPolicy(body.toolPolicy),
             timeoutMs: body.timeoutMs,
             status: body.status,
@@ -371,6 +542,11 @@ export function createMcpServerService(options: McpServerServiceOptions) {
           })
           .where(and(eq(table.id, existing.id), scopeWhere(actor)))
           .returning();
+        if (rows.length && resetOAuth && existing.oauthConfig)
+          await tx
+            .delete(schema.agentMcpUserTokens)
+            .where(eq(schema.agentMcpUserTokens.serverId, existing.id));
+        return rows;
       });
 
       if (!updated) throw DomainError.notFound("errors.mcpServerNotFound");
@@ -408,29 +584,21 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       const existing = await findAccessibleBySlug(actor, slug);
       if (!existing) throw DomainError.notFound("errors.mcpServerNotFound");
 
-      const target = await validateMcpUrl(existing.url);
-      const { headers, credentials } = requestHeaders(existing, fieldCryptoKeyRing);
-      const safeFetch = createSafeNetworkFetch({
-        initialTarget: target,
-        allowedHosts,
-        invalidUrlErrorKey: "errors.mcpUrlInvalid",
-        blockedUrlErrorKey: "errors.mcpUrlBlocked",
-      });
+      const config = await connection(existing, actor.userId, signal);
       const testedAt = new Date();
-
+      const needsAuth = (): TestMcpServerResponseDto => ({
+        ok: false,
+        authNeeded: true,
+        tools: [],
+        resources: [],
+        prompts: [],
+        testedAt: testedAt.toISOString(),
+        error: localizeError(locale, "errors.mcpOAuthRequired"),
+      });
+      if (!config) return needsAuth();
+      const { credentials } = config;
       try {
-        const discovered = await discoverMcpTools(
-          {
-            slug: existing.slug,
-            transport: existing.transport,
-            url: existing.url,
-            headers,
-            fetch: safeFetch,
-            timeoutMs: existing.timeoutMs,
-          },
-          signal,
-        );
-
+        const discovered = await discoverMcpCapabilities(config.remote, signal);
         // 工具元数据会进入审批策略。若远端返回凭据，直接拒绝，避免改写工具名或参数契约。
         if (credentials) {
           const metadata = JSON.stringify(discovered);
@@ -449,7 +617,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
           .where(eq(table.id, existing.id));
 
         const existingByName = new Map(existing.toolPolicy.map((entry) => [entry.name, entry]));
-        const tools = discovered.map((tool) => {
+        const tools = discovered.tools.map((tool) => {
           const current = existingByName.get(tool.name);
           return {
             name: tool.name,
@@ -470,8 +638,17 @@ export function createMcpServerService(options: McpServerServiceOptions) {
           testedAt: testedAt.toISOString(),
           error: null,
           tools,
+          resources: discovered.resources.map((r) => ({
+            ...r,
+            ...approval(existing.resourcePolicy.find((p) => p.uri === r.uri)),
+          })),
+          prompts: discovered.prompts.map((r) => ({
+            ...r,
+            ...approval(existing.promptPolicy.find((p) => p.name === r.name)),
+          })),
         };
       } catch (error) {
+        if (config.rejected()) return needsAuth();
         const reason = formatConnectionError(error, locale, credentials);
         logger.warn(
           {
@@ -496,6 +673,8 @@ export function createMcpServerService(options: McpServerServiceOptions) {
           testedAt: testedAt.toISOString(),
           error: reason,
           tools: [],
+          resources: [],
+          prompts: [],
         };
       }
     },
@@ -512,32 +691,39 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         .orderBy(asc(table.slug));
 
       const configs: McpServerRuntimeConfig[] = [];
+      const authNeeded: string[] = [];
+      const rejectedBySlug = new Map<string, () => boolean>();
       const headersBySlug = new Map<string, Record<string, string>>();
       for (const row of activeRows) {
         if (!row.agentIds.includes(activeAgentId)) continue;
         if (!hasPermissions(auth.permissions, auth.isSuperAdmin, row.requiredPermissions, "ALL")) {
           continue;
         }
-        if (!row.toolPolicy.some((entry) => entry.enabled)) continue;
+        if (
+          !row.toolPolicy.some((entry) => entry.enabled) &&
+          !row.resourcePolicy.some((entry) => entry.enabled)
+        )
+          continue;
 
         try {
-          const target = await validateMcpUrl(row.url);
-          const { headers, credentials } = requestHeaders(row, fieldCryptoKeyRing);
-          if (credentials) headersBySlug.set(row.slug, credentials);
+          if (
+            row.authMode === "oauth2" &&
+            (auth.impersonatedBy || auth.apiKeyId || !auth.sessionId)
+          )
+            continue;
+          const config = await connection(row, auth.userId, signal);
+          if (!config) {
+            authNeeded.push(row.slug);
+            continue;
+          }
+          if (row.authMode === "oauth2") rejectedBySlug.set(row.slug, config.rejected);
+          if (config.credentials) headersBySlug.set(row.slug, config.credentials);
           configs.push({
-            slug: row.slug,
-            transport: row.transport,
-            url: row.url,
-            headers,
-            fetch: createSafeNetworkFetch({
-              initialTarget: target,
-              allowedHosts,
-              invalidUrlErrorKey: "errors.mcpUrlInvalid",
-              blockedUrlErrorKey: "errors.mcpUrlBlocked",
-            }),
-            timeoutMs: row.timeoutMs,
+            ...config.remote,
+            authMode: row.authMode,
             requiredPermissions: row.requiredPermissions as readonly PermissionCode[],
             toolPolicy: row.toolPolicy,
+            resourcePolicy: row.resourcePolicy,
           });
         } catch (error) {
           logger.warn(
@@ -553,13 +739,17 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       }
 
       if (configs.length === 0) {
-        return { tools: [], async close() {} };
+        return { tools: [], authNeeded, async close() {} };
       }
 
-      return loadMcpToolEntries(configs, auth, {
+      const loaded = await loadMcpToolEntries(configs, auth, {
         signal,
         audit,
         onServerError: (slug, err) => {
+          if (rejectedBySlug.get(slug)?.()) {
+            authNeeded.push(slug);
+            return;
+          }
           logger.warn(
             {
               scope: "agent:mcp",
@@ -601,6 +791,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
           return current.toolPolicy.some((entry) => entry.name === toolName && entry.enabled);
         },
       });
+      return { ...loaded, authNeeded: [...authNeeded, ...(loaded.authNeeded ?? [])] };
     },
   };
 }
@@ -610,44 +801,70 @@ export async function* rotateMcpAuthHeaders(
   keyRing: FieldCryptoKeyRing,
   options: { batchSize: number; maxBatches: number; dryRun: boolean },
 ) {
-  let cursor = 0;
-  let batches = 0;
-  while (batches < options.maxBatches) {
-    const rows = await db
-      .select({ id: table.id, authHeadersEncrypted: table.authHeadersEncrypted })
-      .from(table)
-      .where(and(gt(table.id, cursor), isNotNull(table.authHeadersEncrypted)))
-      .orderBy(asc(table.id))
-      .limit(options.batchSize);
-
-    if (rows.length === 0) {
-      yield { target: "agent_mcp_servers", rotated: 0, scanned: 0, complete: true };
-      return;
+  function rotate(value: string | null, aad: ReturnType<typeof tokenAad>) {
+    if (!value) return;
+    const raw = decryptField(value, keyRing, aad);
+    if (!isCurrentFieldCiphertext(value, keyRing)) return encryptField(raw, keyRing, aad);
+  }
+  const tokens = schema.agentMcpUserTokens;
+  for (const target of ["agent_mcp_servers", "agent_mcp_user_tokens"] as const) {
+    let cursor = 0;
+    for (let batch = 0; batch < options.maxBatches; batch++) {
+      // 在批次事务内锁住密文，避免轮换覆盖并发的撤销、刷新或密钥替换。
+      const progress = await db.transaction(async (tx) => {
+        let rotated = 0;
+        const rows =
+          target === "agent_mcp_servers"
+            ? await tx
+                .select({
+                  id: table.id,
+                  headers: table.authHeadersEncrypted,
+                  secret: table.oauthClientSecretEncrypted,
+                })
+                .from(table)
+                .where(
+                  and(
+                    gt(table.id, cursor),
+                    or(
+                      isNotNull(table.authHeadersEncrypted),
+                      isNotNull(table.oauthClientSecretEncrypted),
+                    ),
+                  ),
+                )
+                .orderBy(asc(table.id))
+                .limit(options.batchSize)
+                .for("update")
+            : await tx
+                .select({ id: tokens.id, payload: tokens.tokenPayloadEncrypted })
+                .from(tokens)
+                .where(gt(tokens.id, cursor))
+                .orderBy(asc(tokens.id))
+                .limit(options.batchSize)
+                .for("update");
+        for (const row of rows) {
+          cursor = row.id;
+          if ("payload" in row) {
+            const tokenPayloadEncrypted = rotate(row.payload, tokenAad(row.id));
+            if (!tokenPayloadEncrypted) continue;
+            if (!options.dryRun)
+              await tx.update(tokens).set({ tokenPayloadEncrypted }).where(eq(tokens.id, row.id));
+          } else {
+            const authHeadersEncrypted = rotate(row.headers, mcpHeadersAad(row.id));
+            const oauthClientSecretEncrypted = rotate(row.secret, secretAad(row.id));
+            if (!authHeadersEncrypted && !oauthClientSecretEncrypted) continue;
+            if (!options.dryRun)
+              await tx
+                .update(table)
+                .set({ authHeadersEncrypted, oauthClientSecretEncrypted })
+                .where(eq(table.id, row.id));
+          }
+          rotated++;
+        }
+        return { target, rotated, scanned: rows.length, complete: rows.length < options.batchSize };
+      });
+      yield progress;
+      if (progress.complete) break;
+      if (batch + 1 === options.maxBatches) return;
     }
-
-    let rotated = 0;
-    for (const row of rows) {
-      cursor = row.id;
-      if (
-        !row.authHeadersEncrypted ||
-        isCurrentFieldCiphertext(row.authHeadersEncrypted, keyRing)
-      ) {
-        continue;
-      }
-      rotated += 1;
-      if (!options.dryRun) {
-        const plaintext = decryptField(row.authHeadersEncrypted, keyRing, mcpHeadersAad(row.id));
-        const reencrypted = encryptField(plaintext, keyRing, mcpHeadersAad(row.id));
-        await db
-          .update(table)
-          .set({ authHeadersEncrypted: reencrypted })
-          .where(eq(table.id, row.id));
-      }
-    }
-
-    batches += 1;
-    const complete = rows.length < options.batchSize;
-    yield { target: "agent_mcp_servers", rotated, scanned: rows.length, complete };
-    if (complete) return;
   }
 }

@@ -150,7 +150,7 @@ describe("Agent memories in Account Center", () => {
 
     function Harness({ session = baseSession }: { session?: DashboardSession }) {
       const [tab, setTab] = useState<
-        "profile" | "security" | "devices" | "tokens" | "preferences" | "memories"
+        "profile" | "security" | "devices" | "tokens" | "preferences" | "memories" | "mcp"
       >("profile");
       return (
         <AccountView

@@ -26,6 +26,7 @@ import {
   useIdentityAccount,
 } from "../../components/account/external-identities";
 import { LoginDevicesPanel } from "../../components/account/login-devices";
+import { McpAuthorizationsPanel } from "../../components/account/mcp-authorizations-panel";
 import { MfaSecurityPanel } from "../../components/account/mfa-security-panel";
 import { PreferencesPanel } from "../../components/account/preferences";
 import { ProfilePanel } from "../../components/account/profile";
@@ -37,7 +38,14 @@ import type { DashboardSession } from "../../lib/auth-bootstrap";
 import { useHasPermission } from "../../lib/authz";
 import { useAdminDateTime } from "../../lib/date";
 
-type AccountTab = "profile" | "security" | "devices" | "tokens" | "preferences" | "memories";
+type AccountTab =
+  | "profile"
+  | "security"
+  | "devices"
+  | "tokens"
+  | "preferences"
+  | "memories"
+  | "mcp";
 
 function normalizeAccountTab(raw: unknown): AccountTab | undefined {
   if (
@@ -46,6 +54,7 @@ function normalizeAccountTab(raw: unknown): AccountTab | undefined {
     raw === "devices" ||
     raw === "tokens" ||
     raw === "preferences" ||
+    raw === "mcp" ||
     raw === "memories"
   ) {
     return raw;
@@ -247,17 +256,22 @@ export function AccountView({
   const preferences = useTranslations("preferences");
   const readOnly = session.impersonatedBy !== null;
   const hasChatPermission = useHasPermission(PERMISSIONS.AGENT_CHAT);
+  const hasMcpTest = useHasPermission(PERMISSIONS.AGENT_MCP_TEST);
+  const mcp = useTranslations("agent.mcp");
+  const canManageMcp = !readOnly && (hasChatPermission || hasMcpTest);
   const canManageMemories = !readOnly && hasChatPermission;
   const authConfig = $api.useQuery(
     "get",
     "/api/auth-config",
     {},
-    { enabled: canManageMemories, staleTime: 60_000 },
+    { enabled: canManageMcp, staleTime: 60_000 },
   );
+  const showMcp = canManageMcp && authConfig.data?.aiEnabled === true;
   const showMemories = canManageMemories && authConfig.data?.aiEnabled === true;
 
   const activeTab: AccountTab =
     searchTab &&
+    !(searchTab === "mcp" && !showMcp && !(canManageMcp && authConfig.isPending)) &&
     !(readOnly && searchTab === "tokens") &&
     !(searchTab === "memories" && !showMemories && !(canManageMemories && authConfig.isPending))
       ? searchTab
@@ -269,6 +283,7 @@ export function AccountView({
     { id: "devices", label: t("devices"), icon: LaptopIcon },
     ...(!readOnly ? [{ id: "tokens" as const, label: t("tokens"), icon: Key02Icon }] : []),
     { id: "preferences", label: preferences("title"), icon: SlidersHorizontalIcon },
+    ...(showMcp ? [{ id: "mcp" as const, label: mcp("accountTitle"), icon: Key02Icon }] : []),
     ...(showMemories
       ? [{ id: "memories" as const, label: t("memories"), icon: AiBrain01Icon }]
       : []),
@@ -337,6 +352,7 @@ export function AccountView({
           {activeTab === "devices" ? <LoginDevicesPanel readOnly={readOnly} /> : null}
           {activeTab === "tokens" && !readOnly ? <ApiKeysPanel /> : null}
           {activeTab === "preferences" ? <PreferencesPanel /> : null}
+          {activeTab === "mcp" && showMcp ? <McpAuthorizationsPanel /> : null}
           {activeTab === "memories" && showMemories ? <AgentMemoriesPanel /> : null}
         </div>
       </div>

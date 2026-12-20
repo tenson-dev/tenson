@@ -1,10 +1,23 @@
 import { AiSparklesIcon, Cancel01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import type { ApiComponents } from "@tenson/api-client";
 import type { AgentSkillRef } from "@tenson/shared";
 import { Button } from "@tenson/ui/components/button";
+import { FieldLabel } from "@tenson/ui/components/field";
+import { Input } from "@tenson/ui/components/input";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { cn } from "@tenson/ui/lib/utils";
+import { useState, useId } from "react";
 import { useTranslations } from "use-intl";
+
+import { useApiAction } from "../../lib/api-action";
+import { FormDialog } from "../form-dialog";
+
+type Catalog = ApiComponents["schemas"]["McpPromptCatalog"];
+export type McpPrompt = Catalog["prompts"][number];
+export type SlashItem =
+  | AvailableAgentSkill
+  | { name: string; description: string; prompt: McpPrompt };
 
 export interface AvailableAgentSkill {
   name: AgentSkillRef;
@@ -52,10 +65,10 @@ export function removeSlashTrigger(
   return { text: before + after, caret: before.length };
 }
 
-export function filterAvailableSkills(
-  skills: readonly AvailableAgentSkill[],
+export function filterAvailableSkills<T extends SlashItem>(
+  skills: readonly T[],
   query: string,
-): AvailableAgentSkill[] {
+): T[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [...skills];
   return skills.filter(
@@ -65,6 +78,8 @@ export function filterAvailableSkills(
 }
 
 export function SlashSkillPopover({
+  authNeeded,
+  promptError,
   listboxId,
   optionIdPrefix,
   skills,
@@ -76,18 +91,21 @@ export function SlashSkillPopover({
   onSelect,
   onRetry,
 }: {
+  authNeeded: Catalog["authNeeded"];
+  promptError: boolean;
   listboxId: string;
   optionIdPrefix: string;
-  skills: readonly AvailableAgentSkill[];
+  skills: readonly SlashItem[];
   totalCount: number;
   activeIndex: number;
   isPending: boolean;
   isError: boolean;
   onHoverIndex: (index: number) => void;
-  onSelect: (skill: AvailableAgentSkill) => void;
+  onSelect: (skill: SlashItem) => void;
   onRetry: () => void;
 }) {
   const t = useTranslations("shell.copilot.skills");
+  const mcp = useTranslations("agent.mcp");
   const shell = useTranslations("shell");
 
   return (
@@ -106,6 +124,20 @@ export function SlashSkillPopover({
           {t("pickerHint")}
         </span>
       </div>
+      {authNeeded.map(({ slug, name }) => (
+        <a
+          className="block px-3 py-2 text-xs font-medium text-primary underline"
+          key={slug}
+          href="/account?tab=mcp"
+        >
+          {mcp("authorizeName", { name })}
+        </a>
+      ))}
+      {promptError && (
+        <Button type="button" size="xs" variant="ghost" onClick={onRetry}>
+          {mcp("promptError")} · {shell("retry")}
+        </Button>
+      )}
       {isPending ? (
         <output className="block px-3 py-4 text-center text-xs text-muted-foreground">
           {t("loading")}
@@ -138,7 +170,7 @@ export function SlashSkillPopover({
               const selected = index === activeIndex;
               return (
                 <button
-                  key={skill.name}
+                  key={"prompt" in skill ? "mcp:" + skill.name : skill.name}
                   id={`${optionIdPrefix}-${index}`}
                   type="button"
                   // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Rich multi-line skill items cannot render inside native <option>.
@@ -157,7 +189,12 @@ export function SlashSkillPopover({
                   }}
                   onClick={() => onSelect(skill)}
                 >
-                  <span className="font-mono text-xs font-medium">/{skill.name}</span>
+                  <span className="font-mono text-xs font-medium">
+                    /{skill.name}{" "}
+                    {"prompt" in skill && (
+                      <span className="text-primary">MCP · {mcp("promptsTab")}</span>
+                    )}
+                  </span>
                   <span className="line-clamp-2 text-xs text-muted-foreground">
                     {skill.description}
                   </span>
@@ -215,5 +252,66 @@ export function SelectedSkillChip({
         </Button>
       </div>
     </section>
+  );
+}
+
+export function PromptDialog({
+  agentId,
+  prompt,
+  onInsert,
+  onClose,
+}: {
+  agentId: string;
+  prompt: McpPrompt;
+  onInsert: (text: string) => void;
+  onClose: () => void;
+}) {
+  const t = useTranslations("agent.mcp");
+  const action = useApiAction();
+  const prefix = useId();
+  const [args, setArgs] = useState<Record<string, string>>({});
+  return (
+    <FormDialog
+      open
+      title={prompt.name}
+      description={prompt.description ?? prompt.slug}
+      submitLabel={t("insertPrompt")}
+      pending={action.pending}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      submitDisabled={prompt.arguments?.some(
+        (arg) => arg.required && (!Object.hasOwn(args, arg.name) || !args[arg.name]?.trim()),
+      )}
+      onSubmit={async () => {
+        await action.run(
+          (api) =>
+            api.POST("/api/agents/{agentId}/prompts/resolve", {
+              params: { path: { agentId } },
+              body: { slug: prompt.slug, name: prompt.name, arguments: args },
+            }),
+          {
+            fallbackError: t("promptError"),
+            onSuccess: (data) => {
+              if (data) onInsert(data.text);
+            },
+          },
+        );
+      }}
+    >
+      {prompt.arguments?.map((arg, index) => (
+        <div className="space-y-2" key={arg.name}>
+          <FieldLabel required={arg.required} htmlFor={prefix + index}>
+            {arg.name}
+          </FieldLabel>
+          <Input
+            id={prefix + index}
+            value={Object.hasOwn(args, arg.name) ? args[arg.name] : ""}
+            onChange={(event) => setArgs({ ...args, [arg.name]: event.currentTarget.value })}
+          />
+          {arg.description && <p className="text-xs text-muted-foreground">{arg.description}</p>}
+        </div>
+      ))}
+    </FormDialog>
   );
 }

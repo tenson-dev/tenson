@@ -6,6 +6,7 @@ export {
   agentEvalRunItems,
   agentInterrupts,
   agentMcpServers,
+  agentMcpUserTokens,
   agentMemories,
   agentMemoryOwners,
   agentMessages,
@@ -22,6 +23,8 @@ export {
   agentThreads,
   type AgentMcpServerRow,
   type McpToolPolicyEntry,
+  type McpResourcePolicyEntry,
+  type McpPromptPolicyEntry,
   type NewAgentMcpServerRow,
 } from "./agent";
 export { sysAttachments } from "./attachments";

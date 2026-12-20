@@ -392,6 +392,22 @@ export interface McpToolPolicyEntry {
   discoveredAt?: string;
 }
 
+export interface McpResourcePolicyEntry {
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+  enabled: boolean;
+  discoveredAt?: string;
+}
+export interface McpPromptPolicyEntry {
+  name: string;
+  description?: string;
+  arguments?: Array<{ name: string; description?: string; required?: boolean }>;
+  enabled: boolean;
+  discoveredAt?: string;
+}
+
 export const agentMcpServers = pgTable(
   "agent_mcp_servers",
   {
@@ -406,6 +422,20 @@ export const agentMcpServers = pgTable(
       .default("none"),
     authHeaderName: text("auth_header_name"),
     customHeaders: jsonb("custom_headers").$type<Record<string, string>>().notNull().default({}),
+    oauthConfig: jsonb("oauth_config").$type<{
+      clientId: string;
+      authorizationUrl: string;
+      tokenUrl: string;
+      issuer?: string;
+      authServerMetadataUrl?: string;
+      scopes: string[];
+    }>(),
+    oauthClientSecretEncrypted: text("oauth_client_secret_encrypted"),
+    resourcePolicy: jsonb("resource_policy")
+      .$type<McpResourcePolicyEntry[]>()
+      .notNull()
+      .default([]),
+    promptPolicy: jsonb("prompt_policy").$type<McpPromptPolicyEntry[]>().notNull().default([]),
     authHeadersEncrypted: text("auth_headers_encrypted"),
     authHeaderNames: text("auth_header_names")
       .array()
@@ -437,6 +467,25 @@ export const agentMcpServers = pgTable(
     check("agent_mcp_servers_status_check", sql`${t.status} IN ('active', 'disabled')`),
     check("agent_mcp_servers_timeout_ms_check", sql`${t.timeoutMs} BETWEEN 1000 AND 30000`),
   ],
+);
+
+export const agentMcpUserTokens = pgTable(
+  "agent_mcp_user_tokens",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "cascade" }),
+    serverId: bigint("server_id", { mode: "number" })
+      .notNull()
+      .references(() => agentMcpServers.id, { onDelete: "cascade" }),
+    tokenPayloadEncrypted: text("token_payload_encrypted").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [unique().on(t.userId, t.serverId)],
 );
 
 export type AgentMcpServerRow = typeof agentMcpServers.$inferSelect;

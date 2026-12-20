@@ -12,12 +12,16 @@ import {
   requiredJsonBody,
 } from "../../../lib/openapi";
 import type { ApiRuntime } from "../../../lib/runtime";
-import { requireAuthzContext } from "../../../middlewares/auth";
+import { requireAuthContext, requireAuthzContext } from "../../../middlewares/auth";
 import { permissionCatalogItemSchema } from "../../roles/schema";
 import { createRoleService } from "../../roles/service";
 import { agentSlug } from "../definitions/access";
+import { callbackPath, createPersonalOAuth } from "./oauth";
 import {
+  authorization,
   mcpStatusSchema,
+  promptCatalog,
+  resolvePromptBody,
   createMcpServerBodySchema,
   mcpServerItemSchema,
   mcpServerSlugParamSchema,
@@ -25,7 +29,6 @@ import {
   updateMcpServerBodySchema,
 } from "./schema";
 import { createMcpServerService } from "./service";
-
 const tags = ["Agents"];
 
 const listMcpServers = createRoute({
@@ -130,7 +133,75 @@ const testMcpServer = createRoute({
   },
 });
 
+const listPrompts = createRoute({
+  method: "get",
+  path: "/api/agents/{agentId}/prompts",
+  tags,
+  summary: "List approved MCP prompts and personal authorization requirements",
+  request: { params: z.object({ agentId: agentSlug }) },
+  responses: { 200: jsonResponse("MCP prompts", promptCatalog), ...errorResponses(401, 403, 404) },
+});
+const resolvePrompt = createRoute({
+  method: "post",
+  path: "/api/agents/{agentId}/prompts/resolve",
+  tags,
+  summary: "Render an approved MCP prompt for the draft",
+  request: { params: z.object({ agentId: agentSlug }), body: requiredJsonBody(resolvePromptBody) },
+  responses: {
+    200: jsonResponse("Draft", z.object({ text: z.string() })),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+const authorize = createRoute({
+  method: "post",
+  path: "/api/agents/mcp-servers/{slug}/oauth/authorize",
+  tags,
+  summary: "Start personal MCP authorization",
+  request: { params: mcpServerSlugParamSchema },
+  responses: {
+    200: jsonResponse("Authorization URL", z.object({ authorizationUrl: z.string() })),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+const callback = createRoute({
+  method: "get",
+  path: callbackPath,
+  tags,
+  summary: "Complete personal MCP authorization",
+  request: { query: z.object({ code: z.string().min(1), state: z.string().min(1) }) },
+  responses: {
+    302: { description: "Return to Account Center" },
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+const listAuthorizations = createRoute({
+  method: "get",
+  path: "/api/me/mcp-authorizations",
+  tags,
+  summary: "List personal MCP authorizations",
+  responses: {
+    200: jsonResponse("Personal MCP authorizations", z.array(authorization)),
+    ...errorResponses(401, 403),
+  },
+});
+const revoke = createRoute({
+  method: "delete",
+  path: "/api/me/mcp-authorizations/{slug}",
+  tags,
+  summary: "Revoke personal MCP authorization",
+  request: { params: mcpServerSlugParamSchema },
+  responses: {
+    200: jsonResponse("Revoked", z.object({ deleted: z.literal(true) })),
+    ...errorResponses(401, 403, 404),
+  },
+});
 export const mcpServerRouteContracts = [
+  authorize,
+  callback,
+  listAuthorizations,
+  revoke,
+  listPrompts,
+  resolvePrompt,
   listMcpServers,
   mcpOptions,
   changeStatus,
@@ -151,6 +222,56 @@ export function createMcpServerRoute(
   });
 
   const router = createOpenAPIApp();
+  const personal = createPersonalOAuth(runtime, options.allowedHosts);
+  const security = {
+    cookieOnly: true,
+    blockImpersonation: true,
+    permission: [PERMISSIONS.AGENT_CHAT, PERMISSIONS.AGENT_MCP_TEST],
+    mode: "ANY" as const,
+  };
+  router.openapi(
+    { ...authorize, middleware: runtime.protect({ ...security, rateTier: "sensitive" }) },
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json(
+        await personal.authorize(
+          requireAuthzContext(c),
+          requireAuthContext(c).sessionId,
+          c.req.valid("param").slug,
+        ),
+        200,
+      );
+    },
+  );
+  router.openapi(
+    {
+      ...callback,
+      middleware: runtime.protect({
+        ...security,
+        audit: { action: "me:mcp:authorize", omitRequestBody: true },
+      }),
+    },
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      c.header("Referrer-Policy", "no-referrer");
+      await personal.finish(
+        requireAuthzContext(c),
+        requireAuthContext(c).sessionId,
+        new URL(c.req.url).searchParams,
+        c.req.raw.signal,
+      );
+      return c.redirect(new URL("/account?tab=mcp", runtime.appUrl).href, 302);
+    },
+  );
+  router.openapi({ ...listAuthorizations, middleware: runtime.protect(security) }, async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await personal.list(requireAuthzContext(c)), 200);
+  });
+  router.openapi(
+    { ...revoke, middleware: runtime.protect({ ...security, audit: "me:mcp:revoke" }) },
+    async (c) =>
+      c.json(await personal.revoke(requireAuthzContext(c), c.req.valid("param").slug), 200),
+  );
   router.openapi(
     {
       ...mcpOptions,
@@ -264,6 +385,7 @@ export function createMcpServerRoute(
       ...testMcpServer,
       middleware: runtime.protect({
         permission: PERMISSIONS.AGENT_MCP_TEST,
+        cookieOnly: true,
         blockImpersonation: true,
         audit: { action: PERMISSIONS.AGENT_MCP_TEST },
       }),
@@ -281,5 +403,32 @@ export function createMcpServerRoute(
     },
   );
 
+  const chat = { permission: PERMISSIONS.AGENT_CHAT, cookieOnly: true, blockImpersonation: true };
+  router.openapi({ ...listPrompts, middleware: runtime.protect(chat) }, async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    return c.json(
+      await service.prompts(requireAuthzContext(c), c.req.valid("param").agentId, c.req.raw.signal),
+      200,
+    );
+  });
+  router.openapi(
+    {
+      ...resolvePrompt,
+      middleware: runtime.protect({
+        ...chat,
+        audit: { action: "agent:mcp:prompt", omitRequestBody: true },
+      }),
+    },
+    async (c) =>
+      c.json(
+        await service.resolvePrompt(
+          requireAuthzContext(c),
+          c.req.valid("param").agentId,
+          c.req.valid("json"),
+          c.req.raw.signal,
+        ),
+        200,
+      ),
+  );
   return router;
 }

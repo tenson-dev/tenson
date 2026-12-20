@@ -76,6 +76,7 @@ export default {
       label: "サーバーノードのハートビート",
       description: "API と Worker の監視情報（読み取り専用、内容はマスク）",
     },
+    mcpOAuthState: { label: "MCP 認可", description: "確認待ちの個人用 MCP 認可リクエスト" },
     ssoState: { label: "SSO リクエスト", description: "処理待ちのシングルサインオン要求" },
     sseReplay: {
       label: "リアルタイムイベント再送バッファ",

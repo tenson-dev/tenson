@@ -66,6 +66,7 @@ export default {
   mcpHeaderIncomplete: "Enter both a header name and a value, or remove the row.",
   mcpTimeoutSeconds: "Enter a timeout from 1 to 30 seconds.",
   mcpAuthHeadersMax: "Each group can have up to 20 headers.",
+  mcpOAuthConfig: "Check OAuth client, endpoint and secret settings.",
   mcpAuthHeadersConflict: "Conflicting authentication settings. Choose one credential action.",
   mcpAuthHeaderNameRequired: "Enter a header name.",
   mcpAuthHeaderNameMax: "The header name must contain at most 128 characters.",

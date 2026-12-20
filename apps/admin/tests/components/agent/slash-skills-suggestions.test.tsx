@@ -74,6 +74,9 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   unbind = bindTestRegionalPreferences();
   server.use(
+    api.get("/api/agents/{agentId}/prompts", ({ response }) =>
+      response(200).json({ prompts: [], authNeeded: [] }),
+    ),
     agentCapabilities(),
     agentAttachmentCapabilities(),
     api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json([])),
