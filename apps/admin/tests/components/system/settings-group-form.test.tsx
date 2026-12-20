@@ -103,7 +103,12 @@ async function renderGroup(
     <QueryClientProvider client={queryClient}>
       <RouterContextProvider router={router}>
         <IntlProvider locale="en-US" messages={messages}>
-          <SettingsGroupForm canUpdate={canUpdate} group={definition} items={currentItems} />
+          <SettingsGroupForm
+            scope="system"
+            canUpdate={canUpdate}
+            group={definition}
+            items={currentItems}
+          />
         </IntlProvider>
       </RouterContextProvider>
     </QueryClientProvider>
@@ -350,7 +355,12 @@ describe("System Settings group form", () => {
         <QueryClientProvider client={queryClient}>
           <IntlProvider locale={locale} messages={messages} timeZone="UTC">
             <RouterContextProvider router={router}>
-              <SettingsGroupForm canUpdate={false} group={group} items={settingItems} />
+              <SettingsGroupForm
+                scope="system"
+                canUpdate={false}
+                group={group}
+                items={settingItems}
+              />
             </RouterContextProvider>
           </IntlProvider>
         </QueryClientProvider>,

@@ -6,6 +6,9 @@ import {
   defineSettingsRegistry,
   allowSessionModelOverrideSetting,
   agentSettings,
+  agentSettingsRegistry,
+  managedSettings,
+  systemSettings,
   exportMaxRowsSetting,
   passwordMinLengthSetting,
   publicSettingsDefaults,
@@ -184,6 +187,14 @@ describe("System Setting registry", () => {
   });
 
   it("declares strict-db boolean setting for session-level Agent Model override", () => {
+    const { key } = allowSessionModelOverrideSetting;
+    expect(systemSettings.getGroup("agent")).toBeUndefined();
+    expect(systemSettings.get(key)).toBeUndefined();
+    expect(agentSettingsRegistry.getGroup("agent")).toBe(agentSettings);
+    expect(agentSettingsRegistry.get(key)).toBe(allowSessionModelOverrideSetting);
+    expect(agentSettingsRegistry.get(siteNameSetting.key)).toBeUndefined();
+    expect(managedSettings.get(key)).toBe(allowSessionModelOverrideSetting);
+    expect(managedSettings.get(siteNameSetting.key)).toBe(siteNameSetting);
     expect(agentSettings.id).toBe("agent");
     expect(allowSessionModelOverrideSetting.key).toBe("agent.allowSessionModelOverride");
     expect(allowSessionModelOverrideSetting.readPolicy).toBe("strict-db");

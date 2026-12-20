@@ -1,17 +1,16 @@
 import { createRoute } from "@hono/zod-openapi";
-import { ERROR_CODES, PERMISSIONS } from "@tenson/shared";
+import { PERMISSIONS } from "@tenson/shared";
 
-import { jsonLocalizedError } from "../../lib/errors";
 import {
   apiErrorResponseSchema,
   createOpenAPIApp,
   errorResponses,
-  formatValidationIssues,
   jsonResponse,
   requiredJsonBody,
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
+import { jsonSettingsResult } from "./response";
 import {
   listSettingsResponseSchema,
   patchSettingsBodySchema,
@@ -108,15 +107,7 @@ export function createSettingsRoute(runtime: ApiRuntime) {
       const { group } = c.req.valid("param");
       const patch = c.req.valid("json");
       const result = await service.update(group, patch, requireAuthzContext(c).userId);
-      if (!result.valid) {
-        return jsonLocalizedError(c, 400, (locale) => ({
-          code: ERROR_CODES.VALIDATION_ERROR,
-          ...formatValidationIssues(result.issues, locale, patch),
-          messageKey: "errors.invalidInput",
-          requestId: c.get("requestId"),
-        }));
-      }
-      return c.json(result.group, 200);
+      return jsonSettingsResult(c, result, patch);
     },
   );
   router.openapi(
@@ -131,15 +122,7 @@ export function createSettingsRoute(runtime: ApiRuntime) {
       const { group } = c.req.valid("param");
       const body = c.req.valid("json");
       const result = await service.reset(group, body.keys);
-      if (!result.valid) {
-        return jsonLocalizedError(c, 400, (locale) => ({
-          code: ERROR_CODES.VALIDATION_ERROR,
-          ...formatValidationIssues(result.issues, locale, body),
-          messageKey: "errors.invalidInput",
-          requestId: c.get("requestId"),
-        }));
-      }
-      return c.json(result.group, 200);
+      return jsonSettingsResult(c, result, body);
     },
   );
   return router;

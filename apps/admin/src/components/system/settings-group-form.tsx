@@ -167,16 +167,23 @@ function SettingControl({
 }
 
 export function SettingsGroupForm({
+  scope,
   canUpdate,
   group,
   items,
 }: {
+  scope: "system" | "agent";
   canUpdate: boolean;
   group: SettingGroup;
   items: readonly SettingItem[];
 }) {
   const t = useTranslations();
   const router = useRouter();
+  const messages = useTranslations(`${scope}.settings`);
+  const savePath = scope === "agent" ? "/api/agents/settings/{group}" : "/api/settings/{group}";
+  const resetPath =
+    scope === "agent" ? "/api/agents/settings/{group}/reset" : "/api/settings/{group}/reset";
+  const invalidateKeys = INVALIDATE_SCOPES[`${scope}Settings`];
   const action = useApiAction();
   const resetConfirm = useConfirmAction<SettingGroup>();
   const pending = action.pending || resetConfirm.pending;
@@ -203,17 +210,17 @@ export function SettingsGroupForm({
 
       await action.run(
         (api) =>
-          api.PATCH("/api/settings/{group}", {
+          api.PATCH(savePath, {
             params: { path: { group: group.id } },
             body: patch,
           }),
         {
-          fallbackError: t("system.settings.saveFailed"),
-          successMessage: t("system.settings.saved"),
-          invalidateKeys: INVALIDATE_SCOPES.configs,
+          fallbackError: messages("saveFailed"),
+          successMessage: messages("saved"),
+          invalidateKeys,
           onSuccess: async () => {
             formApi.reset();
-            await router.invalidate();
+            if (scope === "system") await router.invalidate();
           },
         },
       );
@@ -224,10 +231,10 @@ export function SettingsGroupForm({
     return {
       fallbackError: t("system.settings.resetFailed"),
       successMessage: t("system.settings.resetDone"),
-      invalidateKeys: INVALIDATE_SCOPES.configs,
+      invalidateKeys,
       onSuccess: async () => {
         clearDraft();
-        await router.invalidate();
+        if (scope === "system") await router.invalidate();
       },
     };
   }
@@ -257,7 +264,7 @@ export function SettingsGroupForm({
                         >
                           {t(`system.settings.source.${item.source}`)}
                         </Badge>
-                        {canUpdate && item.source !== "default" ? (
+                        {canUpdate && fields.length > 1 && item.source !== "default" ? (
                           <Button
                             aria-label={t("system.settings.resetItemLabel", {
                               name: t(definition.labelKey as Parameters<typeof t>[0]),
@@ -266,7 +273,7 @@ export function SettingsGroupForm({
                             onClick={() =>
                               void action.run(
                                 (api) =>
-                                  api.POST("/api/settings/{group}/reset", {
+                                  api.POST(resetPath, {
                                     params: { path: { group: group.id } },
                                     body: { keys: [item.key] },
                                   }),
@@ -365,7 +372,7 @@ export function SettingsGroupForm({
         onConfirm={(target, run) =>
           run(
             (api) =>
-              api.POST("/api/settings/{group}/reset", {
+              api.POST(resetPath, {
                 params: { path: { group: target.id } },
               }),
             resetOptions(() => form.reset()),

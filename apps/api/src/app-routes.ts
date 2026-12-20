@@ -13,6 +13,10 @@ import { createMcpServerRoute, mcpServerRouteContracts } from "./modules/agent/m
 import { agentModelRouteContracts, createAgentModelRoute } from "./modules/agent/models/route";
 import { agentRouteContracts, createAgentRoute } from "./modules/agent/route";
 import { agentRunsRouteContracts, createAgentRunsRoute } from "./modules/agent/runs/route";
+import {
+  agentSettingsRouteContracts,
+  createAgentSettingsRoute,
+} from "./modules/agent/settings/route";
 import { createSkillRoute, skillRouteContracts } from "./modules/agent/skills/route";
 import { apiKeyRouteContracts, createApiKeyRoute } from "./modules/api-keys/route";
 import {
@@ -126,6 +130,7 @@ const aiRouteGroups = [
     bind: (runtime, opts) => createAgentAttachmentRoute(runtime, opts.loadAttachmentInputs!),
   },
   { contracts: agentModelRouteContracts, bind: createAgentModelRoute },
+  { contracts: agentSettingsRouteContracts, bind: createAgentSettingsRoute },
   { contracts: skillRouteContracts, bind: createSkillRoute },
   {
     contracts: agentRunsRouteContracts,

@@ -378,6 +378,7 @@ export default {
     itemListTitle: "Dictionary items",
   },
   configs: {
+    managedByAgent: "Managed by Agent Settings",
     managed: "Managed by System Settings",
     openSettings: "Open settings",
     sensitiveValue: "Sensitive value hidden",

@@ -13,6 +13,14 @@ export const NOTICE_INBOX_DETAIL_QUERY_KEY = [
   "get",
   "/api/notices/inbox/{id}",
 ] as const satisfies ApiQueryKey;
+const configValues = [
+  ["get", "/api/configs"],
+  ["get", "/api/configs/by-key/{key}"],
+] as const satisfies readonly ApiQueryKey[];
+const agentSettings = [
+  ["get", "/api/agents/settings"],
+  ["get", "/api/agents/{agentId}/capabilities"],
+] as const satisfies readonly ApiQueryKey[];
 const files = [
   ["get", "/api/files"],
   ["get", "/api/files/{id}"],
@@ -80,13 +88,10 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/dictionaries/{typeId}/items"],
     DICT_LOOKUP_QUERY_KEY,
   ],
-  // System Settings and System Configs write the same overrides.
-  configs: [
-    ["get", "/api/settings"],
-    ["get", "/api/configs"],
-    ["get", "/api/configs/by-key/{key}"],
-    ["get", "/api/agents/{agentId}/capabilities"],
-  ],
+  // Raw System Config writes can change overrides in either registry.
+  configs: [...configValues, ["get", "/api/settings"], ...agentSettings],
+  systemSettings: [...configValues, ["get", "/api/settings"]],
+  agentSettings: [...configValues, ...agentSettings],
   noticeLists,
   notices: [...noticeLists, NOTICE_INBOX_DETAIL_QUERY_KEY],
   files,

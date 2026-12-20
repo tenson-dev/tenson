@@ -1,4 +1,14 @@
 export default {
+  settings: {
+    title: "智能体设置",
+    description: "设置对话工作台和 AI 副驾驶共用的对话规则。",
+    loading: "正在加载智能体设置…",
+    loadFailed: "加载智能体设置失败，请重试。",
+    saveFailed: "保存智能体设置失败，请重试。",
+    saved: "智能体设置已保存",
+    impersonationBlockedTitle: "模拟登录模式下不可管理智能体设置",
+    impersonationBlockedDescription: "请退出模拟登录后再查看或修改智能体设置。",
+  },
   moduleTitle: "AI 智能体",
   unavailable: {
     badge: "功能未启用",

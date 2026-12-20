@@ -125,7 +125,7 @@ export default {
   dictionaryValueExists: "字典值「{value}」在当前字典下已存在",
   dictionaryItemNotFound: "字典项不存在",
   configKeyNotFound: "系统参数「{key}」不存在",
-  settingsGroupNotFound: "系统设置分组不存在",
+  settingsGroupNotFound: "设置分组不存在",
   configSensitiveRenameRequiresValue: "将敏感参数更名为非敏感键时，请提供新的参数值",
   managedConfigInvalidValue: "设置值不符合键 {key} 的要求",
   configKeyExists: "系统参数键「{key}」已存在",

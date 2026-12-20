@@ -16,7 +16,7 @@ import {
   seedRbacCore,
   withDatabaseRetry,
 } from "@tenson/db";
-import { systemSettings } from "@tenson/shared/settings";
+import { managedSettings } from "@tenson/shared/settings";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -213,7 +213,7 @@ describe("@tenson/db integration (PostgreSQL 17 + Redis 7)", () => {
 
     const firstSeed = await seedRbacCore(db);
     expect(firstSeed.seededDictionaryCount).toBe(5);
-    const managedKeys = systemSettings.groups.flatMap(({ settings }) =>
+    const managedKeys = managedSettings.groups.flatMap(({ settings }) =>
       settings.map(({ key }) => key),
     );
     const registeredOverrides = () =>

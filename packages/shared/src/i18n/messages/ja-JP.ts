@@ -72,6 +72,8 @@ export default {
     [PERMISSIONS.AGENT_MCP_DELETE]: "MCP ツールソースを削除",
     [PERMISSIONS.AGENT_MCP_TEST]: "MCP ツールソースをテスト",
     [PERMISSIONS.AGENT_RUN_LIST]: "実行と承認",
+    [PERMISSIONS.AGENT_SETTING_READ]: "エージェント設定",
+    [PERMISSIONS.AGENT_SETTING_UPDATE]: "エージェント設定を更新",
     [PERMISSIONS.AGENT_METERING_LIST]: "上限と使用量",
     [PERMISSIONS.AGENT_METERING_CREATE]: "AI 上限を追加",
     [PERMISSIONS.AGENT_METERING_UPDATE]: "AI 上限を編集",
@@ -154,7 +156,7 @@ export default {
       security: "セキュリティ",
       retention: "データ保持",
       limits: "エクスポート・容量上限",
-      agent: "AI エージェント",
+      agent: "会話ポリシー",
     },
     fields: {
       logoUrl: {

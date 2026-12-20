@@ -49,10 +49,21 @@ export const systemSettings = defineSettingsRegistry([
   securitySettings,
   retentionSettings,
   limitsSettings,
-  agentSettings,
 ]);
+export const agentSettingsRegistry = defineSettingsRegistry([agentSettings]);
+
+// Configs share one key space and group locks across both administration surfaces.
+export const managedSettings = defineSettingsRegistry([
+  ...systemSettings.groups,
+  ...agentSettingsRegistry.groups,
+]);
+export type SettingsRegistry = Pick<
+  ReturnType<typeof defineSettingsRegistry>,
+  "groups" | "getGroup" | "get"
+>;
+
 export const publicSettingsSchema = systemSettings.publicSchema;
 export const publicSettingsDefaults = systemSettings.publicDefaults;
-export const isSensitiveConfigKey = systemSettings.isSensitiveKey;
+export const isSensitiveConfigKey = managedSettings.isSensitiveKey;
 
 export type PublicSettings = z.output<typeof publicSettingsSchema>;

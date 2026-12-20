@@ -301,7 +301,7 @@ it("requires an exact visual model and uses signed images when storage has a pub
   const setPolicy = async (enabled: boolean) => {
     expect(
       (
-        await user.json("/api/settings/agent", "PATCH", {
+        await user.json("/api/agents/settings/agent", "PATCH", {
           [allowSessionModelOverrideSetting.key]: enabled,
         })
       ).status,

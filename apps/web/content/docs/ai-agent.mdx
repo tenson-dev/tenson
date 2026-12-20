@@ -43,7 +43,7 @@ Cloudflare、Vercel 和 Lovable 返回公开目录。其他目录由当前凭证
 - **评估**（可选，默认不启用）选择支持结构化输出的语言模型。将**质量评估采样率**设为 0 至 100 的整数，默认 10%。设为 0% 或关闭评估模型时，只运行规则评估并继续接收用户反馈，不调用评估模型。模型调用可能产生费用。
 - **附件转写**（可选，默认不启用）选择已启用的语音识别模型后，用户可使用音视频附件，同时在输入框启用实时语音听写。转写只处理音轨，可能产生费用。关闭时不影响文字对话、记忆或评估。
 
-管理员还可在 **系统设置**（`/system/settings`）中控制 `ai.chat.allowSessionModelOverride`（默认开启），允许用户在对话工作台或副驾驶中按次切换已启用的对话模型与思考强度。
+拥有 `agent:setting:update` 权限的管理员可在 **智能体设置**（`/agent/settings`）中修改 `agent.allowSessionModelOverride`。该选项默认开启，允许用户在对话工作台或副驾驶中按次切换已启用的对话模型与推理强度。
 
 每个语言模型可分别选择 **接口协议**（Responses 或 Chat Completions）。**思考强度** 只显示当前服务商、模型 ID 和协议已确认支持的档位。没有可选档位时，系统会隐藏该字段。切换后原档位不再可用时，系统会清除该选择。选择「模型默认」或字段隐藏时，请求不携带思考强度参数。
 
@@ -80,6 +80,7 @@ Cloudflare、Vercel 和 Lovable 返回公开目录。其他目录由当前凭证
 | [MCP 工具源](/docs/agent-mcp)            | `/agent/mcp`      | `agent:mcp:list`      |
 | [运行与审批](/docs/agent-runs)           | `/agent/runs`     | `agent:run:list`      |
 | [配额与用量](/docs/agent-metering)       | `/agent/metering` | `agent:metering:list` |
+| 智能体设置                               | `/agent/settings` | `agent:setting:read`  |
 
 页面权限控制入口。新增、修改、删除、测试连接等操作各有独立权限。用户执行工具时仍受[角色权限与数据范围](/docs/org-rbac-datascope)约束。只需要聊天的用户无需获得管理权限。
 

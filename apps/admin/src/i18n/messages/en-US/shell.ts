@@ -359,6 +359,7 @@ export default {
   kwFiles: "files, attachments, record number",
   kwMetering: "AI quota, usage, budget, tokens, limits",
   kwWebhooks: "webhooks, outbound, events, callbacks, delivery",
+  kwAgentSettings: "agent settings, chat policy, model selection, reasoning effort, AI",
   kwAgentChat: "agent, workspace, chat, copilot, AI, assistant",
   kwAgentModels: "models, service configurations, providers, API keys, LLM, AI",
   kwAgentSkills: "agent skills, skills, procedures, SOP, Markdown",

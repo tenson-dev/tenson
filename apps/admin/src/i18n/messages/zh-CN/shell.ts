@@ -346,6 +346,7 @@ export default {
   kwFiles: "文件, 附件, 业务单号",
   kwMetering: "AI 配额, 用量, 预算, 词元, 限流",
   kwWebhooks: "Webhook, 事件订阅, 回调, 重放",
+  kwAgentSettings: "智能体设置, 对话策略, 模型切换, 推理强度, AI",
   kwAgentChat: "智能体, 对话, 工作台, 副驾驶, AI, 聊天",
   kwAgentModels: "模型管理, 大模型, 服务配置, 服务商, 密钥, LLM, AI",
   kwAgentSkills: "智能体技能, 技能, 业务规范, 流程, SOP, Markdown",

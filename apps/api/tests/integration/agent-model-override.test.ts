@@ -316,7 +316,7 @@ it("supports policy-gated session model and reasoning effort overrides with stri
   expect(requests.length).toBe(callsBeforeToolGuard);
 
   // 4. Turn policy OFF via System Setting: capabilities flips, override returns 403, default still runs.
-  const disablePolicy = await admin.json("/api/settings/agent", "PATCH", {
+  const disablePolicy = await admin.json("/api/agents/settings/agent", "PATCH", {
     [allowSessionModelOverrideSetting.key]: false,
   });
   expect(disablePolicy.status).toBe(200);

@@ -362,6 +362,7 @@ export default {
   kwFiles: "ファイル, 添付ファイル, 伝票番号",
   kwMetering: "AI 上限, 使用量, 予算, トークン, 制限",
   kwWebhooks: "Webhook, イベント配信, コールバック, 購読",
+  kwAgentSettings: "エージェント設定, 会話ポリシー, モデル切り替え, 推論強度, AI",
   kwAgentChat: "エージェント, ワークスペース, 会話, チャット, AI, アシスタント",
   kwAgentModels: "モデル管理, サービス設定, プロバイダー, API キー, LLM, AI",
   kwAgentSkills: "エージェントスキル, スキル, 業務手順, SOP, Markdown",

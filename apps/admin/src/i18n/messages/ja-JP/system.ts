@@ -370,6 +370,7 @@ export default {
     itemListTitle: "辞書項目",
   },
   configs: {
+    managedByAgent: "エージェント設定で管理",
     managed: "システム設定で管理",
     openSettings: "設定を開く",
     sensitiveValue: "機密値は非表示",

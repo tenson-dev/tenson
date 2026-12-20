@@ -72,6 +72,8 @@ export default {
     [PERMISSIONS.AGENT_MCP_DELETE]: "Delete MCP Tool Source",
     [PERMISSIONS.AGENT_MCP_TEST]: "Test MCP Tool Source",
     [PERMISSIONS.AGENT_RUN_LIST]: "Runs & approvals",
+    [PERMISSIONS.AGENT_SETTING_READ]: "Agent Settings",
+    [PERMISSIONS.AGENT_SETTING_UPDATE]: "Update agent settings",
     [PERMISSIONS.AGENT_METERING_LIST]: "Metering",
     [PERMISSIONS.AGENT_METERING_CREATE]: "Add AI quota",
     [PERMISSIONS.AGENT_METERING_UPDATE]: "Edit AI quota",
@@ -154,7 +156,7 @@ export default {
       security: "Security",
       retention: "Data retention",
       limits: "Export & storage limits",
-      agent: "AI agent",
+      agent: "Chat policy",
     },
     fields: {
       logoUrl: {

@@ -542,7 +542,7 @@ it("reads only registered System Settings and never exposes secrets or invalid r
   const res = await runTurn(admin, "settings-read", [
     discover(["getSystemSettings"]),
     call("getSystemSettings", {
-      keys: ["sys.name", "sys.export.maxRows", "smtp.password"],
+      keys: ["sys.name", "sys.export.maxRows", "smtp.password", "agent.allowSessionModelOverride"],
     }),
   ]);
   const raw = res.toolMessages.at(-1)!;

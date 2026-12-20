@@ -56,7 +56,16 @@ vi.mock("@tenson/shared/settings", async (importOriginal) => {
       group.id === "general" ? { ...group, settings: [...group.settings, connection] } : group,
     ),
   );
-  return { ...actual, systemSettings, isSensitiveConfigKey: systemSettings.isSensitiveKey };
+  const managedSettings = actual.defineSettingsRegistry([
+    ...systemSettings.groups,
+    ...actual.agentSettingsRegistry.groups,
+  ]);
+  return {
+    ...actual,
+    systemSettings,
+    managedSettings,
+    isSensitiveConfigKey: managedSettings.isSensitiveKey,
+  };
 });
 
 function isSettingRead(command: unknown, parameters: unknown, key: string) {
@@ -166,6 +175,7 @@ describe("System Setting management and runtime delivery", () => {
     const initial = await admin.request("/api/settings");
     expect(initial.status).toBe(200);
     const allSettings = listSettingsResponseSchema.parse(await initial.json());
+    expect(allSettings.groups.map(({ id }) => id)).not.toContain("agent");
     expect(allSettings.groups.flatMap(({ items }) => items)).toEqual(
       systemSettings.groups.flatMap(({ settings }) =>
         settings.map(({ key }) =>

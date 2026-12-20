@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { agentSettingsRegistry } from "@tenson/shared/settings";
 import { Badge } from "@tenson/ui/components/badge";
 import { useTranslations } from "use-intl";
 
@@ -7,11 +8,16 @@ import type { SystemConfigItem } from "./config-form-dialog";
 export function ConfigKeyCell({
   config,
   canReadSettings,
+  canReadAgentSettings,
 }: {
   config: Pick<SystemConfigItem, "configKey" | "managedGroup">;
   canReadSettings: boolean;
+  canReadAgentSettings: boolean;
 }) {
   const t = useTranslations("system.configs");
+
+  const agent = agentSettingsRegistry.get(config.configKey);
+  const canOpen = agent ? canReadAgentSettings : canReadSettings;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -20,12 +26,12 @@ export function ConfigKeyCell({
       </code>
       {config.managedGroup ? (
         <>
-          <Badge variant="secondary">{t("managed")}</Badge>
-          {canReadSettings ? (
+          <Badge variant="secondary">{t(agent ? "managedByAgent" : "managed")}</Badge>
+          {canOpen ? (
             <Link
               className="text-xs text-primary underline underline-offset-4"
+              to={agent ? "/agent/settings" : "/system/settings"}
               search={{ group: config.managedGroup }}
-              to="/system/settings"
             >
               {t("openSettings")}
             </Link>

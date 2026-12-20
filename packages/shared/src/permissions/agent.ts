@@ -23,6 +23,8 @@ const AGENT_PERMISSIONS = {
   AGENT_METERING_CREATE: "agent:metering:create",
   AGENT_METERING_UPDATE: "agent:metering:update",
   AGENT_METERING_DELETE: "agent:metering:delete",
+  AGENT_SETTING_READ: "agent:setting:read",
+  AGENT_SETTING_UPDATE: "agent:setting:update",
 } as const;
 
 export const agentPermissionModule = definePermissionModule({
@@ -210,6 +212,23 @@ export const agentPermissionModule = definePermissionModule({
       routeKey: null,
       icon: null,
       sortOrder: 30,
+    },
+    {
+      code: AGENT_PERMISSIONS.AGENT_SETTING_READ,
+      parentCode: AGENT_PERMISSIONS.AGENT,
+      type: PERMISSION_TYPES.MENU,
+      routeKey: "/agent/settings",
+      icon: "settings",
+      sortOrder: 60,
+      menuKeywordKey: "kwAgentSettings",
+    },
+    {
+      code: AGENT_PERMISSIONS.AGENT_SETTING_UPDATE,
+      parentCode: AGENT_PERMISSIONS.AGENT_SETTING_READ,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 10,
     },
   ],
   auditModules: [{ value: "agent:" }],

@@ -230,6 +230,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "/agent/mcp",
       "/agent/runs",
       "/agent/metering",
+      "/agent/settings",
     ]);
     expect(
       withAi.find((item) => item.id === "system")?.children?.map((child) => child.to),
@@ -257,6 +258,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     expect(collectMenuSearchTerms(disabledCommands).has("agent-models")).toBe(false);
     expect(collectMenuSearchTerms(disabledCommands).has("agent-runs")).toBe(false);
     expect(collectMenuSearchTerms(disabledCommands).has("agent-metering")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-settings")).toBe(false);
 
     const translate = createAdminTranslator({
       locale: "zh-CN",
@@ -349,6 +351,18 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       guard({ context: { authz: makeAuthz({ permissions: [PERMISSIONS.SYSTEM_ROLE_LIST] }) } }),
     ).not.toThrow();
   });
+  it("shows Agent Settings only with its own menu Permission", () => {
+    const menus = (permissions: AuthzMe["permissions"]) =>
+      flattenAuthorizedMenus(adminMenu, makeAuthz({ permissions }), zh.shell.quickNavigation).map(
+        ({ to }) => to,
+      );
+    expect(menus([PERMISSIONS.AGENT_SETTING_READ])).toContain("/agent/settings");
+    expect(menus([PERMISSIONS.AGENT_SETTING_READ])).not.toContain("/system/settings");
+    expect(
+      menus([PERMISSIONS.SYSTEM_SETTING_READ, PERMISSIONS.AGENT_SETTING_UPDATE]),
+    ).not.toContain("/agent/settings");
+  });
+
   it("authorizes System Settings independently from System Config permissions", () => {
     const settingsReader = makeAuthz({ permissions: [PERMISSIONS.SYSTEM_SETTING_READ] });
     const systemMenu = filterMenuTree(adminMenu, settingsReader).find(({ id }) => id === "system");

@@ -73,6 +73,8 @@ export default {
     [PERMISSIONS.AGENT_MCP_DELETE]: "删除 MCP 工具源",
     [PERMISSIONS.AGENT_MCP_TEST]: "测试 MCP 工具源",
     [PERMISSIONS.AGENT_RUN_LIST]: "运行与审批",
+    [PERMISSIONS.AGENT_SETTING_READ]: "智能体设置",
+    [PERMISSIONS.AGENT_SETTING_UPDATE]: "修改智能体设置",
     [PERMISSIONS.AGENT_METERING_LIST]: "配额与用量",
     [PERMISSIONS.AGENT_METERING_CREATE]: "新增 AI 配额",
     [PERMISSIONS.AGENT_METERING_UPDATE]: "编辑 AI 配额",
@@ -144,7 +146,7 @@ export default {
       security: "安全策略",
       retention: "数据留存",
       limits: "容量与导出限制",
-      agent: "AI 智能体",
+      agent: "对话策略",
     },
     fields: {
       logoUrl: {

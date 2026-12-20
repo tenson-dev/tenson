@@ -1,4 +1,15 @@
 export default {
+  settings: {
+    title: "エージェント設定",
+    description: "ワークスペースと AI アシスタントに共通の会話ルールを管理します。",
+    loading: "エージェント設定を読み込み中…",
+    loadFailed: "エージェント設定を読み込めませんでした。もう一度お試しください。",
+    saveFailed: "エージェント設定を保存できませんでした。もう一度お試しください。",
+    saved: "エージェント設定を保存しました",
+    impersonationBlockedTitle: "代理ログイン中はエージェント設定を管理できません",
+    impersonationBlockedDescription:
+      "代理ログインを終了してから、エージェント設定を確認または変更してください。",
+  },
   moduleTitle: "AI エージェント",
   unavailable: {
     badge: "機能無効",

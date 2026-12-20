@@ -1,6 +1,6 @@
 import { type Database, schema, matchesKeyword } from "@tenson/db";
 import { REDACTED_VALUE } from "@tenson/shared";
-import { isSensitiveConfigKey, systemSettings } from "@tenson/shared/settings";
+import { isSensitiveConfigKey, managedSettings } from "@tenson/shared/settings";
 import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -33,7 +33,7 @@ function toConfigManagementFields(row: Pick<schema.SystemConfigRow, "configKey" 
   return {
     configValue: isSensitive ? REDACTED_VALUE : row.configValue,
     isSensitive,
-    managedGroup: systemSettings.get(row.configKey)?.group ?? null,
+    managedGroup: managedSettings.get(row.configKey)?.group ?? null,
   };
 }
 
@@ -58,6 +58,16 @@ function toConfigItem(
 }
 
 async function lockConfig(tx: DatabaseTransaction, id: number) {
+  // Match the group-before-row lock order of settings writes. Managed keys cannot be renamed,
+  // and custom keys cannot become managed through a rename.
+  const [target] = await tx
+    .select({ key: schema.sysConfigs.configKey })
+    .from(schema.sysConfigs)
+    .where(eq(schema.sysConfigs.id, id));
+  if (!target) throw DomainError.notFound("errors.configNotFound");
+  const managed = managedSettings.get(target.key);
+  if (managed) await lockSettingsGroup(tx, managed.group);
+
   const [locked] = await tx
     .select()
     .from(schema.sysConfigs)
@@ -154,7 +164,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
       const normalizedKey = input.configKey.trim();
       recordConfigRequestFields(isSensitiveConfigKey(normalizedKey));
       const configValue = validateConfigValue(normalizedKey, input.configValue);
-      const managed = systemSettings.get(normalizedKey);
+      const managed = managedSettings.get(normalizedKey);
 
       const insert = async (source: Database | DatabaseTransaction) => {
         const [row] = await source
@@ -198,8 +208,8 @@ export function createConfigService(db: Database, values: ConfigValues) {
           const locked = await lockConfig(tx, id);
           const nextKey = input.configKey?.trim();
           const keyChanged = nextKey !== undefined && nextKey !== locked.configKey;
-          const managed = systemSettings.get(locked.configKey);
-          const nextManaged = nextKey === undefined ? undefined : systemSettings.get(nextKey);
+          const managed = managedSettings.get(locked.configKey);
+          const nextManaged = nextKey === undefined ? undefined : managedSettings.get(nextKey);
           const sensitive = isSensitiveConfigKey(locked.configKey);
           const nextSensitive = nextKey === undefined ? sensitive : isSensitiveConfigKey(nextKey);
           // Resolve both keys before allowing the request body into the Audit Log.
@@ -268,7 +278,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
       return write(
         db.transaction(async (tx) => {
           const locked = await lockConfig(tx, id);
-          if (locked.isBuiltin || systemSettings.get(locked.configKey)) {
+          if (locked.isBuiltin || managedSettings.get(locked.configKey)) {
             throw DomainError.conflict("errors.builtinConfigProtected");
           }
 

@@ -43,7 +43,7 @@ Administrators with `agent:model:update` can open **Model assignments**. Only an
 - **Evaluation** (optional, off by default) uses a language model with structured output. Set **Quality evaluation sampling rate** to a whole percentage from 0 to 100 (default 10%). At 0% or when no evaluation model is assigned, only rule checks and User feedback run and model judging is skipped. Model calls may incur charges.
 - **Attachment transcription** (optional, off by default) uses an enabled speech recognition model for both audio/video attachments and voice dictation in the composer. Transcription processes only the audio track and may incur charges. Leaving it off preserves text chat, memory and evaluation.
 
-Administrators can also toggle `ai.chat.allowSessionModelOverride` in **System Settings** (`/system/settings`, enabled by default) to let Users switch among enabled chat models and supported reasoning effort levels per conversation turn.
+Administrators with `agent:setting:update` can change `agent.allowSessionModelOverride` in **Agent Settings** (`/agent/settings`). Enabled by default, it lets Users switch between enabled chat models and supported reasoning effort levels for each turn in Agent Workspace or Copilot.
 
 Choose Responses or Chat Completions for each language model. **Reasoning effort** shows only the levels confirmed for the selected provider, model ID and protocol. The field is hidden when there are no known levels. Changing the model or protocol clears an unsupported selection. With **Default** or a hidden field, requests omit the effort parameter.
 
@@ -80,6 +80,7 @@ Set `OLLAMA_BASE_URL` to the service origin reachable from the API and Worker. I
 | [MCP Tool Sources](/en-US/docs/agent-mcp)            | `/agent/mcp`      | `agent:mcp:list`      |
 | [Runs and approvals](/en-US/docs/agent-runs)         | `/agent/runs`     | `agent:run:list`      |
 | [Metering](/en-US/docs/agent-metering)               | `/agent/metering` | `agent:metering:list` |
+| Agent Settings                                       | `/agent/settings` | `agent:setting:read`  |
 
 These Permissions open the pages. Creating, changing, deleting and testing resources have separate Permissions. Tool execution still respects the current User's [Permissions and Data Scope](/en-US/docs/org-rbac-datascope). Chat users do not need administrative access.
 

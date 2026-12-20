@@ -136,7 +136,7 @@ export default {
   dictionaryValueExists: "値「{value}」はこの辞書に既に存在します。",
   dictionaryItemNotFound: "辞書項目が見つかりません。",
   configKeyNotFound: "システム設定「{key}」が見つかりません。",
-  settingsGroupNotFound: "システム設定グループが見つかりません",
+  settingsGroupNotFound: "設定グループが見つかりません",
   configSensitiveRenameRequiresValue:
     "機密パラメーターを非機密キーに変更する場合は、新しい値を入力してください",
   managedConfigInvalidValue: "設定 {key} の値が無効です",

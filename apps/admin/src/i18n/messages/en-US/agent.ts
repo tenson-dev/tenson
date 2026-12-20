@@ -1,4 +1,14 @@
 export default {
+  settings: {
+    title: "Agent Settings",
+    description: "Manage conversation rules shared by Agent Workspace and Copilot.",
+    loading: "Loading agent settings…",
+    loadFailed: "Unable to load agent settings. Try again.",
+    saveFailed: "Unable to save agent settings. Try again.",
+    saved: "Agent Settings saved",
+    impersonationBlockedTitle: "Agent Settings are unavailable during impersonation",
+    impersonationBlockedDescription: "End impersonation to view or change Agent Settings.",
+  },
   moduleTitle: "AI Agent",
   unavailable: {
     badge: "Feature disabled",

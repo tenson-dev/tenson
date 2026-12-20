@@ -353,6 +353,7 @@ export default {
     itemListTitle: "字典项",
   },
   configs: {
+    managedByAgent: "受智能体设置托管",
     managed: "受系统设置托管",
     openSettings: "前往设置",
     sensitiveValue: "敏感值已隐藏",

@@ -43,7 +43,7 @@ Alibaba Cloud Model Studio（Qwen）、Volcengine Ark（Doubao）、Zhipu AI（G
 - **評価**（任意・初期設定オフ）には構造化出力対応の言語モデルを選びます。**品質評価のサンプリング率**は 0 から 100 の整数で指定します（既定値 10%）。0% または評価モデル未設定時はルール評価とユーザーフィードバックのみ実行し、モデル評価は行いません。モデルの呼び出しには料金が発生する場合があります。
 - **添付ファイルの文字起こし**（任意・初期設定オフ）に有効な音声認識モデルを選択すると、音声・動画の添付に加えて入力欄の音声入力（ディクテーション）も有効になります。文字起こしは音声のみを処理し、料金が発生する場合があります。無効のままでもテキストチャット、メモリ、評価は利用できます。
 
-管理者は **システム設定**（`/system/settings`）の `ai.chat.allowSessionModelOverride`（既定で有効）で、ユーザーが会話ごとに有効なチャットモデルや推論強度を切り替えられるかを制御できます。
+`agent:setting:update` 権限を持つ管理者は、**エージェント設定**（`/agent/settings`）で `agent.allowSessionModelOverride` を変更できます。既定では有効で、ユーザーはワークスペースや AI アシスタントで、送信ごとに有効な対話モデルと対応する推論強度を選択できます。
 
 言語モデルごとに API プロトコル（Responses または Chat Completions）を選びます。**推論の強度** には、選択したプロバイダー、モデル ID、プロトコルの組み合わせで利用できると確認された値だけが表示されます。選択肢がない場合は項目が非表示になります。モデルやプロトコルの変更で利用できなくなった値はクリアされます。「既定」を選択した場合や項目が非表示の場合、強度は送信されません。
 
@@ -80,6 +80,7 @@ Alibaba Cloud Model Studio（Qwen）、Volcengine Ark（Doubao）、Zhipu AI（G
 | [MCP ツールソース](/ja-JP/docs/agent-mcp)            | `/agent/mcp`      | `agent:mcp:list`      |
 | [実行と承認](/ja-JP/docs/agent-runs)                 | `/agent/runs`     | `agent:run:list`      |
 | [上限と使用量](/ja-JP/docs/agent-metering)           | `/agent/metering` | `agent:metering:list` |
+| エージェント設定                                     | `/agent/settings` | `agent:setting:read`  |
 
 表は画面を開く権限です。作成、変更、削除、接続テストには個別の権限が必要です。ツールの実行にも現在のユーザーの[権限とデータ範囲](/ja-JP/docs/org-rbac-datascope)が適用されます。会話だけを使うユーザーに管理権限は不要です。
 

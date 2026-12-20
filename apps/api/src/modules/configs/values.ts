@@ -1,5 +1,9 @@
 import { type Database, schema } from "@tenson/db";
-import { type PublicSettings, publicSettingsSchema, systemSettings } from "@tenson/shared/settings";
+import {
+  type PublicSettings,
+  publicSettingsSchema,
+  managedSettings,
+} from "@tenson/shared/settings";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
@@ -28,7 +32,7 @@ export function createConfigValues(db: Database, redis: Redis) {
     defaultTtlSeconds: CONFIG_CACHE_TTL_SECONDS,
     normalizeId: (key) => key.trim(),
     isValid(value, expectedKey): value is ConfigValue | typeof MISSING_MANAGED_CONFIG {
-      if (value === MISSING_MANAGED_CONFIG) return systemSettings.get(expectedKey) !== undefined;
+      if (value === MISSING_MANAGED_CONFIG) return managedSettings.get(expectedKey) !== undefined;
       const parsed = configValueSchema.safeParse(value);
       return parsed.success && parsed.data.configKey === expectedKey;
     },
@@ -62,7 +66,7 @@ export function createConfigValues(db: Database, redis: Redis) {
       if (value) return { value };
       // Unconfigured System Settings are routinely read on API requests. The registry bounds
       // these cache entries, and creating an override invalidates the cached absence.
-      return systemSettings.get(normalizedKey)
+      return managedSettings.get(normalizedKey)
         ? { value: MISSING_MANAGED_CONFIG }
         : { value: null, cache: false };
     });
@@ -75,7 +79,7 @@ export function createConfigValues(db: Database, redis: Redis) {
     getPublic: (load: () => Promise<PublicSettings>) =>
       publicCache.getOrLoad(CONFIG_PUBLIC_SETTINGS_CACHE_ID, async () => ({ value: await load() })),
     invalidate(...keys: string[]) {
-      const publicChanged = keys.some((key) => systemSettings.get(key)?.visibility === "public");
+      const publicChanged = keys.some((key) => managedSettings.get(key)?.visibility === "public");
       return cache.invalidate(...keys, ...(publicChanged ? [CONFIG_PUBLIC_SETTINGS_CACHE_ID] : []));
     },
     flush: cache.flushPrefix,
