@@ -182,7 +182,7 @@ export function SelectedSkillChip({
 }) {
   const t = useTranslations("shell.copilot.skills");
   return (
-    <div aria-label={t("selectedLabel")} className="flex w-full items-center px-3 pt-2">
+    <section aria-label={t("selectedLabel")} className="flex w-full items-center px-3 pt-2">
       <div
         title={skill.description}
         className="flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/8 py-0.5 ps-2.5 pe-1 text-xs text-foreground"
@@ -214,6 +214,6 @@ export function SelectedSkillChip({
           />
         </Button>
       </div>
-    </div>
+    </section>
   );
 }

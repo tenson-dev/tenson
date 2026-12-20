@@ -305,4 +305,42 @@ describe("Message edit & resend and regenerate latest reply", () => {
     expect(screen.getByText("Keep me Q1")).toBeDefined();
     expect(screen.getByText("Keep me A2")).toBeDefined();
   });
+
+  it("shows Regenerate on the latest visible assistant message even when it contains only a tool card", async () => {
+    server.use(
+      api.untyped.get(chatPath, () =>
+        Response.json({
+          messages: [
+            { role: "user", id: "u-tool", parts: [{ type: "text", content: "Show departments" }] },
+            {
+              role: "assistant",
+              id: "a-tool-only",
+              parts: [
+                {
+                  type: "tool-call",
+                  id: "tc-dept",
+                  name: "getDepartmentTree",
+                  arguments: "{}",
+                  state: "complete",
+                },
+                {
+                  type: "tool-result",
+                  toolCallId: "tc-dept",
+                  content: JSON.stringify({ found: true, totalDepartments: 2, totalUsers: 5 }),
+                  state: "complete",
+                },
+              ],
+            },
+          ],
+          activeRun: null,
+          interrupts: null,
+        }),
+      ),
+    );
+
+    renderConversation("t-tool-only");
+    expect(await screen.findByText("2 visible Departments, 5 Users")).toBeDefined();
+    const regenButton = screen.getByRole("button", { name: labels.regenerate });
+    expect(regenButton.hasAttribute("disabled")).toBe(false);
+  });
 });

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type * as ReactRouter from "@tanstack/react-router";
 import { chat, fakeText, toServerSentEventsResponse } from "@tenson/agent/testing";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -267,5 +268,42 @@ describe("Copilot page context chip and forwarding", () => {
       </QueryClientProvider>,
     );
     expect((await screen.findByLabelText(labels.pageContext.label)).textContent).toContain("Roles");
+  });
+
+  it("restores a dismissed page context chip after navigating away and returning to that page", async () => {
+    const wrap = (page: ReactNode) => (
+      <QueryClientProvider client={client}>
+        <IntlProvider locale="en-US" messages={messages} timeZone="UTC">
+          <AdminColorSchemeContext value={createAdminColorScheme("light")}>
+            <AgentPageContextProvider>
+              {page}
+              <Copilot onClose={vi.fn()} />
+            </AgentPageContextProvider>
+          </AdminColorSchemeContext>
+        </IntlProvider>
+      </QueryClientProvider>
+    );
+
+    const view = render(wrap(<MockPage key="users-1" pageKey="system.users" title="Users" />));
+    const chip = await screen.findByLabelText(labels.pageContext.label);
+    expect(chip.textContent).toContain("Users");
+
+    // Dismiss on Users page.
+    fireEvent.click(screen.getByRole("button", { name: labels.pageContext.remove }));
+    expect(
+      screen.getByRole("button", {
+        name: labels.pageContext.restore.replace("{title}", "Users"),
+      }),
+    ).toBeDefined();
+
+    // Navigate to Roles page -> Roles chip is active (not dismissed).
+    view.rerender(wrap(<MockPage key="roles" pageKey="system.roles" title="Roles" />));
+    expect((await screen.findByLabelText(labels.pageContext.label)).textContent).toContain("Roles");
+    expect(screen.getByRole("button", { name: labels.pageContext.remove })).toBeDefined();
+
+    // Navigate back to Users page -> Users chip is restored automatically.
+    view.rerender(wrap(<MockPage key="users-2" pageKey="system.users" title="Users" />));
+    expect((await screen.findByLabelText(labels.pageContext.label)).textContent).toContain("Users");
+    expect(screen.getByRole("button", { name: labels.pageContext.remove })).toBeDefined();
   });
 });

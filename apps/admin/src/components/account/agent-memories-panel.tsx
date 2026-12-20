@@ -16,6 +16,7 @@ import { useTranslations } from "use-intl";
 import { $api } from "../../lib/api";
 import { useConfirmAction } from "../../lib/confirm-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { useAgentCapabilitiesQuery } from "../agent/capabilities";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 
@@ -23,12 +24,7 @@ export function AgentMemoriesPanel() {
   const t = useTranslations("account");
   const common = useTranslations("system.common");
   const query = $api.useQuery("get", "/api/agents/memories", {}, { gcTime: 0 });
-  const capabilities = $api.useQuery(
-    "get",
-    "/api/agents/{agentId}/capabilities",
-    { params: { path: { agentId: "copilot" } } },
-    { gcTime: 0 },
-  );
+  const capabilities = useAgentCapabilitiesQuery({ gcTime: 0 });
   const forget = useConfirmAction<ApiComponents["schemas"]["AgentMemory"]>();
 
   return (

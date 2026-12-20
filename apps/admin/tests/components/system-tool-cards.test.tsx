@@ -38,11 +38,11 @@ describe("SystemToolTrace", () => {
       part: { name: "getDepartmentTree", arguments: "{}" },
       result: {
         state: "complete",
-        content: JSON.stringify({ found: true, totalDepartments: 3, totalMembers: 12 }),
+        content: JSON.stringify({ found: true, totalDepartments: 3, totalUsers: 12 }),
       },
     });
     expect(screen.getByText("Department tree")).toBeTruthy();
-    expect(screen.getByText("3 visible Departments, 12 members")).toBeTruthy();
+    expect(screen.getByText("3 visible Departments, 12 Users")).toBeTruthy();
     cleanup();
 
     renderTrace(

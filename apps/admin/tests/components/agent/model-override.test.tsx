@@ -379,4 +379,43 @@ describe("Session model and reasoning effort override", () => {
       ),
     ).toEqual({});
   });
+
+  it("shows localized error and preserves draft text and skill chip on plain-text 403 MODEL_OVERRIDE_DISABLED", async () => {
+    const user = userEvent.setup();
+    server.use(
+      agentCapabilities(richCapabilities),
+      api.get("/api/agents/{agentId}/skills", ({ response }) =>
+        response(200).json([{ name: "ops-checklist", description: "Ops checklist" }]),
+      ),
+      api.untyped.post(`${location.origin}/api/agents/copilot/chat`, () =>
+        Response.json({ reasonCode: "MODEL_OVERRIDE_DISABLED" }, { status: 403 }),
+      ),
+    );
+
+    renderWithProviders(<Copilot onClose={vi.fn()} />);
+    const group = await screen.findByRole("group", { name: overrideLabels.label });
+    const modelTrigger = within(group).getByRole("combobox", { name: overrideLabels.model });
+    await user.click(modelTrigger);
+    await user.click(await screen.findByRole("option", { name: "Plain Chat" }));
+
+    const textbox = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: copilotLabels.message,
+    });
+    fireEvent.change(textbox, { target: { value: "/ops" } });
+    const list = await screen.findByRole("listbox", { name: copilotLabels.skills.pickerLabel });
+    fireEvent.click(await within(list).findByRole("option"));
+
+    fireEvent.change(textbox, { target: { value: "Keep this question" } });
+    fireEvent.click(screen.getByRole("button", { name: copilotLabels.send }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(overrideLabels.disabled);
+    expect(textbox.value).toBe("Keep this question");
+    // Skill chip is preserved when rejection is MODEL_OVERRIDE_DISABLED (not SKILL_UNAVAILABLE).
+    expect(
+      screen.getByRole("button", {
+        name: copilotLabels.skills.remove.replace("{name}", "ops-checklist"),
+      }),
+    ).toBeDefined();
+  });
 });

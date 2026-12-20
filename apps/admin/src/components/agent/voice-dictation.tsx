@@ -19,10 +19,12 @@ import { Button } from "@tenson/ui/components/button";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api, apiFetchClient } from "../../lib/api";
+import { apiFetchClient } from "../../lib/api";
 import { formatResponseErrorMessage } from "../../lib/api-error";
 import { useHasPermission } from "../../lib/authz";
 import { useAdminFormat } from "../../lib/format";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
+import { useAgentCapabilitiesQuery } from "./capabilities";
 
 const PREFERRED_MIME_TYPES = [
   "audio/webm;codecs=opus",
@@ -131,12 +133,11 @@ export function useVoiceDictation({
   const queryClient = useQueryClient();
   const canChat = useHasPermission([PERMISSIONS.AGENT_CHAT]);
   const browserSupported = useVoiceDictationSupported();
-  const capabilities = $api.useQuery(
-    "get",
-    "/api/agents/{agentId}/capabilities",
-    { params: { path: { agentId } } },
-    { enabled: browserSupported && canChat, refetchOnWindowFocus: false, staleTime: 60_000 },
-  );
+  const capabilities = useAgentCapabilitiesQuery({
+    agentId,
+    enabled: browserSupported && canChat,
+    staleTime: 60_000,
+  });
   const available = browserSupported && canChat && capabilities.data?.transcriptionEnabled === true;
 
   const [phase, setPhase] = useState<DictationPhase>("idle");
@@ -243,9 +244,7 @@ export function useVoiceDictation({
         if (response.status === 503 && messageKey === "errors.attachmentTranscriptionMissing") {
           lastRecordingRef.current = null;
           setError({ message: t("unavailable"), canRetry: false });
-          void queryClient.invalidateQueries({
-            queryKey: ["get", "/api/agents/{agentId}/capabilities"],
-          });
+          void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentCapabilities);
         } else if (response.status === 402) {
           setError({
             message: formatResponseErrorMessage(response.status, apiError, t("quotaExceeded")),

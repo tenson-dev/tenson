@@ -18,7 +18,7 @@ import {
 } from "@tenson/ui/components/segmented-control";
 import { Textarea } from "@tenson/ui/components/textarea";
 import { useId, useState } from "react";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 
 import type { copilotClient } from "../../lib/agent-client";
 import { useHasPermission } from "../../lib/authz";
@@ -149,6 +149,7 @@ export type NoticeDraftApprovalProps =
 export function NoticeDraftApproval(props: NoticeDraftApprovalProps) {
   const { interrupt, mode } = props;
   const t = useTranslations("shell.copilot");
+  const { dateTime } = useFormatter();
   const titleId = useId();
   const typeLabelId = useId();
   const contentId = useId();
@@ -170,6 +171,19 @@ export function NoticeDraftApproval(props: NoticeDraftApprovalProps) {
     noticeType !== initialNoticeType ||
     trimmedContent !== original.content;
 
+  const beforeTitle =
+    props.mode === "update"
+      ? (props.interrupt.originalArgs.currentTitle ?? original.title)
+      : original.title;
+  const beforeNoticeType: NoticeType =
+    props.mode === "update"
+      ? (props.interrupt.originalArgs.currentNoticeType ?? initialNoticeType)
+      : initialNoticeType;
+  const beforeContent =
+    props.mode === "update"
+      ? (props.interrupt.originalArgs.currentContent ?? original.content)
+      : original.content;
+
   const typeLabel = (value: NoticeType) =>
     t(
       value === NOTICE_TYPES.ANNOUNCEMENT
@@ -186,13 +200,13 @@ export function NoticeDraftApproval(props: NoticeDraftApprovalProps) {
       disabled={disabled}
       invalid={invalid}
       changes={[
-        { label: t("noticeDraft.title"), before: original.title, after: trimmedTitle },
+        { label: t("noticeDraft.title"), before: beforeTitle, after: trimmedTitle },
         {
           label: t("noticeDraft.type"),
-          before: typeLabel(initialNoticeType),
+          before: typeLabel(beforeNoticeType),
           after: typeLabel(noticeType),
         },
-        { label: t("noticeDraft.content"), before: original.content, after: trimmedContent },
+        { label: t("noticeDraft.content"), before: beforeContent, after: trimmedContent },
       ]}
       onCancel={() =>
         interrupt.resolveInterrupt(false, {
@@ -208,12 +222,20 @@ export function NoticeDraftApproval(props: NoticeDraftApprovalProps) {
             ...(changed && { editedArgs: fields }),
           });
         } else {
+          const orig = props.interrupt.originalArgs;
           props.interrupt.resolveInterrupt(true, {
             payload: {},
             ...(changed && {
               editedArgs: {
-                noticeId: props.interrupt.originalArgs.noticeId,
-                expectedUpdatedAt: props.interrupt.originalArgs.expectedUpdatedAt,
+                noticeId: orig.noticeId,
+                expectedUpdatedAt: orig.expectedUpdatedAt,
+                ...(orig.currentTitle !== undefined ? { currentTitle: orig.currentTitle } : {}),
+                ...(orig.currentNoticeType !== undefined
+                  ? { currentNoticeType: orig.currentNoticeType }
+                  : {}),
+                ...(orig.currentContent !== undefined
+                  ? { currentContent: orig.currentContent }
+                  : {}),
                 ...fields,
               },
             }),
@@ -221,6 +243,25 @@ export function NoticeDraftApproval(props: NoticeDraftApprovalProps) {
         }
       }}
     >
+      {props.mode === "update" && (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+          <dt className="text-muted-foreground">{t("noticeDraft.targetNotice")}</dt>
+          <dd className="font-medium wrap-anywhere">
+            {props.interrupt.originalArgs.currentTitle
+              ? `${props.interrupt.originalArgs.currentTitle} (#${props.interrupt.originalArgs.noticeId})`
+              : `#${props.interrupt.originalArgs.noticeId}`}
+          </dd>
+          <dt className="text-muted-foreground">{t("noticeDraft.version")}</dt>
+          <dd className="tabular-nums">
+            <time dateTime={props.interrupt.originalArgs.expectedUpdatedAt}>
+              {dateTime(new Date(props.interrupt.originalArgs.expectedUpdatedAt), {
+                dateStyle: "medium",
+                timeStyle: "medium",
+              })}
+            </time>
+          </dd>
+        </dl>
+      )}
       <p className="text-xs text-muted-foreground">{t("noticeDraft.draftWarning")}</p>
       <Field>
         <FieldLabel htmlFor={titleId} required>

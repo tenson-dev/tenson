@@ -67,7 +67,7 @@ function summarizeResult(
       if (output.found === false) return t("systemTools.notFound");
       return t("systemTools.summary.departments", {
         departments: Number(output.totalDepartments ?? 0),
-        members: Number(output.totalMembers ?? 0),
+        users: Number(output.totalUsers ?? 0),
       });
     case "listRoles":
       return t("systemTools.summary.roles", { count: Number(output.total ?? 0) });

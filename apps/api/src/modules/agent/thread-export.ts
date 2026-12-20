@@ -17,21 +17,26 @@ interface RawAttachmentRef {
 }
 
 interface RawToolCall {
+  id?: unknown;
   function?: { name?: unknown };
   name?: unknown;
   resultMetadata?: unknown;
 }
 
 interface RawPart {
+  id?: unknown;
+  toolCallId?: unknown;
   type?: unknown;
   content?: unknown;
   name?: unknown;
+  metadata?: unknown;
   resultMetadata?: unknown;
 }
 
 interface RawTranscriptMessage {
   id?: unknown;
   role?: unknown;
+  toolCallId?: unknown;
   content?: unknown;
   parts?: unknown;
   toolCalls?: unknown;
@@ -157,8 +162,48 @@ function formatSourceSummary(
   return null;
 }
 
+function extractAppMetadata(metadata: unknown): Record<string, unknown> | undefined {
+  if (!isRecord(metadata)) return undefined;
+  const { tanstack: _tanstack, ...appMeta } = metadata;
+  return Object.keys(appMeta).length > 0 ? appMeta : undefined;
+}
+
+function collectToolResultMetadata(rawMessages: readonly unknown[]) {
+  const byCallId = new Map<string, Record<string, unknown>>();
+  for (const item of rawMessages) {
+    if (!isRecord(item)) continue;
+    if (item.role === "tool" && typeof item.toolCallId === "string") {
+      const appMeta = extractAppMetadata(item.metadata);
+      if (appMeta) byCallId.set(item.toolCallId, appMeta);
+    }
+    if (Array.isArray(item.parts)) {
+      for (const part of item.parts as RawPart[]) {
+        if (!isRecord(part) || part.type !== "tool-result" || typeof part.toolCallId !== "string") {
+          continue;
+        }
+        const appMeta = extractAppMetadata(part.metadata);
+        if (appMeta) byCallId.set(part.toolCallId, appMeta);
+      }
+    }
+  }
+  return byCallId;
+}
+
+function mergeResultMetadata(
+  callId: unknown,
+  inlineMetadata: unknown,
+  toolMetadataByCallId: ReadonlyMap<string, Record<string, unknown>>,
+): unknown {
+  const toolMeta = typeof callId === "string" ? toolMetadataByCallId.get(callId) : undefined;
+  if (toolMeta && isRecord(inlineMetadata)) {
+    return { ...toolMeta, ...inlineMetadata };
+  }
+  return inlineMetadata ?? toolMeta;
+}
+
 function extractAssistantSources(
   message: RawTranscriptMessage,
+  toolMetadataByCallId: ReadonlyMap<string, Record<string, unknown>>,
   t: ReturnType<typeof createApiTranslator>,
 ): string[] {
   const summaries: string[] = [];
@@ -171,14 +216,22 @@ function extractAssistantSources(
           : typeof call.name === "string"
             ? call.name
             : "";
-      const summary = formatSourceSummary(name, call.resultMetadata, t);
+      const summary = formatSourceSummary(
+        name,
+        mergeResultMetadata(call.id, call.resultMetadata, toolMetadataByCallId),
+        t,
+      );
       if (summary) summaries.push(summary);
     }
   }
   if (Array.isArray(message.parts)) {
     for (const part of message.parts as RawPart[]) {
       if (!isRecord(part) || part.type !== "tool-call" || typeof part.name !== "string") continue;
-      const summary = formatSourceSummary(part.name, part.resultMetadata, t);
+      const summary = formatSourceSummary(
+        part.name,
+        mergeResultMetadata(part.id, part.resultMetadata, toolMetadataByCallId),
+        t,
+      );
       if (summary) summaries.push(summary);
     }
   }
@@ -240,6 +293,7 @@ export function renderThreadMarkdown(options: {
 
   const blocks: string[] = [];
   if (Array.isArray(rawMessages)) {
+    const toolMetadataByCallId = collectToolResultMetadata(rawMessages);
     for (const item of rawMessages) {
       if (!isRecord(item)) continue;
       const role = item.role;
@@ -248,7 +302,8 @@ export function renderThreadMarkdown(options: {
       const message = item as RawTranscriptMessage;
       const text = extractText(message);
       const attachments = role === "user" ? extractUserAttachments(message, visibleFiles, t) : [];
-      const sources = role === "assistant" ? extractAssistantSources(message, t) : [];
+      const sources =
+        role === "assistant" ? extractAssistantSources(message, toolMetadataByCallId, t) : [];
 
       if (!text && attachments.length === 0 && sources.length === 0) continue;
 

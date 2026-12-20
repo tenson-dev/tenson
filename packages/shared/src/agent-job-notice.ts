@@ -43,10 +43,13 @@ export const createNoticeDraftProposal = {
 export const updateNoticeDraftProposal = {
   name: "updateNoticeDraft",
   description:
-    "Propose updating an existing draft or revoked Notice for human review. Copy noticeId and exact expectedUpdatedAt from getNoticeDetail. Published Notices cannot be edited.",
+    "Propose updating an existing draft or revoked Notice for human review. Copy noticeId, exact expectedUpdatedAt, and optional currentTitle, currentNoticeType, and currentContent from getNoticeDetail so the reviewer can inspect before/after changes. Published Notices cannot be edited.",
   inputSchema: z.strictObject({
     noticeId: z.int().positive(),
     expectedUpdatedAt: z.iso.datetime({ precision: 3 }),
+    currentTitle: noticeDraftFields.title.optional(),
+    currentNoticeType: noticeDraftFields.noticeType.optional(),
+    currentContent: noticeDraftFields.content.optional(),
     ...noticeDraftFields,
   }),
 } as const;

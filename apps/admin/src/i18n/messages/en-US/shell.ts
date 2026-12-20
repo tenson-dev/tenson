@@ -179,6 +179,8 @@ export default {
     noticeDraft: {
       createReview: "Approve new Notice draft",
       updateReview: "Approve Notice draft update",
+      targetNotice: "Target Notice",
+      version: "Last updated",
       draftBadge: "Draft only",
       draftWarning:
         "Saves as a draft and will not publish to Users. Publish it manually in Notices when ready.",
@@ -213,7 +215,7 @@ export default {
         getSystemSettings: "System settings",
       },
       summary: {
-        departments: "{departments, number} visible Departments, {members, number} members",
+        departments: "{departments, number} visible Departments, {users, number} Users",
         roles: "{count, number} Roles",
         roleDetail: "{count, number} Permissions",
         roleDiff:
@@ -312,7 +314,7 @@ export default {
       unavailable: "The selected skill is unavailable or not authorized. Remove it and try again.",
     },
     suggestions: {
-      departments: "Show visible department structure and member counts",
+      departments: "Show visible department structure and user counts",
       auditLogs: "Summarize recent audit logs and failed operations",
       roles: "List roles and compare permission differences",
       scheduledJobs: "Check scheduled jobs and their current status",
@@ -333,6 +335,10 @@ export default {
       reasoningEffort: "Reasoning effort",
       defaultModel: "Default ({name})",
       defaultEffort: "Default",
+      disabled: "Per-conversation model switching is disabled by your administrator.",
+      invalid: "The selected model is no longer available. Choose another model and try again.",
+      effortUnsupported:
+        "The selected reasoning effort is not supported by this model. Adjust it and try again.",
     },
   },
   commandTheme: "Switch theme to {theme}",

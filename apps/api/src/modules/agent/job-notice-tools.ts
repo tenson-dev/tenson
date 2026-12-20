@@ -342,7 +342,10 @@ export function jobNoticeTools(runtime: ApiRuntime) {
       const proposed = updateNoticeDraftProposal.inputSchema.parse(original);
       if (
         target.noticeId !== proposed.noticeId ||
-        target.expectedUpdatedAt !== proposed.expectedUpdatedAt
+        target.expectedUpdatedAt !== proposed.expectedUpdatedAt ||
+        target.currentTitle !== proposed.currentTitle ||
+        target.currentNoticeType !== proposed.currentNoticeType ||
+        target.currentContent !== proposed.currentContent
       ) {
         return false;
       }

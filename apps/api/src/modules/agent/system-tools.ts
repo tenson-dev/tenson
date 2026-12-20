@@ -199,7 +199,7 @@ export function systemReadonlyTools(runtime: ApiRuntime) {
   const getDepartmentTree = defineAgentTool({
     name: "getDepartmentTree",
     description:
-      "Summarize the Department organization tree and active member counts within the requester's Data Scope.",
+      "Summarize the Department organization tree and active User counts within the requester's Data Scope.",
     permission: PERMISSIONS.SYSTEM_DEPT_LIST,
     riskLevel: "read",
     lazy: true,
@@ -212,7 +212,7 @@ export function systemReadonlyTools(runtime: ApiRuntime) {
     outputSchema: z.object({
       found: z.boolean(),
       totalDepartments: z.int().nonnegative(),
-      totalMembers: z.int().nonnegative(),
+      totalUsers: z.int().nonnegative(),
       departments: z.array(
         z.object({
           id: z.int(),
@@ -221,8 +221,8 @@ export function systemReadonlyTools(runtime: ApiRuntime) {
           status: entityStatusSchema,
           sortOrder: z.int(),
           depth: z.int().nonnegative(),
-          directMemberCount: z.int().nonnegative(),
-          subtreeMemberCount: z.int().nonnegative(),
+          directUserCount: z.int().nonnegative(),
+          subtreeUserCount: z.int().nonnegative(),
         }),
       ),
     }),
@@ -240,7 +240,7 @@ export function systemReadonlyTools(runtime: ApiRuntime) {
     if (input.deptId !== undefined) {
       const target = visibleDepartments.find((dept) => dept.id === input.deptId);
       if (!target) {
-        return { found: false, totalDepartments: 0, totalMembers: 0, departments: [] };
+        return { found: false, totalDepartments: 0, totalUsers: 0, departments: [] };
       }
       scopedDepartments = visibleDepartments.filter((dept) =>
         isLtreeDescendantOrEqual(dept.path, target.path),
@@ -251,13 +251,13 @@ export function systemReadonlyTools(runtime: ApiRuntime) {
       return {
         found: input.deptId === undefined,
         totalDepartments: 0,
-        totalMembers: 0,
+        totalUsers: 0,
         departments: [],
       };
     }
 
     const scopedIds = scopedDepartments.map((dept) => dept.id);
-    const memberCountRows = await db
+    const userCountRows = await db
       .select({
         deptId: schema.sysUsers.deptId,
         count: sql<number>`count(*)::int`,
@@ -274,7 +274,7 @@ export function systemReadonlyTools(runtime: ApiRuntime) {
       .groupBy(schema.sysUsers.deptId);
 
     const directCounts = new Map<number, number>();
-    for (const row of memberCountRows) {
+    for (const row of userCountRows) {
       if (row.deptId !== null) {
         directCounts.set(row.deptId, Number(row.count));
       }
@@ -327,11 +327,11 @@ export function systemReadonlyTools(runtime: ApiRuntime) {
       context.observeDepartment?.(dept.id);
     }
 
-    const totalMembers = filtered.reduce((sum, dept) => sum + (directCounts.get(dept.id) ?? 0), 0);
+    const totalUsers = filtered.reduce((sum, dept) => sum + (directCounts.get(dept.id) ?? 0), 0);
     return {
       found: true,
       totalDepartments: filtered.length,
-      totalMembers,
+      totalUsers,
       departments: filtered.map((dept) => ({
         id: dept.id,
         // Mask out-of-scope or filtered-out ancestor IDs so callers cannot infer hidden nodes.
@@ -340,8 +340,8 @@ export function systemReadonlyTools(runtime: ApiRuntime) {
         status: dept.status,
         sortOrder: dept.sortOrder,
         depth: relativeDepth(dept.id),
-        directMemberCount: directCounts.get(dept.id) ?? 0,
-        subtreeMemberCount: subtreeCount(dept.id),
+        directUserCount: directCounts.get(dept.id) ?? 0,
+        subtreeUserCount: subtreeCount(dept.id),
       })),
     };
   });

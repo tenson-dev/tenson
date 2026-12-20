@@ -181,6 +181,8 @@ export default {
     noticeDraft: {
       createReview: "お知らせ下書きの作成を確認",
       updateReview: "お知らせ下書きの更新を確認",
+      targetNotice: "対象のお知らせ",
+      version: "最終更新日時",
       draftBadge: "下書きのみ",
       draftWarning:
         "下書きとして保存され、ユーザーには公開されません。公開する場合はお知らせ画面から手動で行ってください。",
@@ -215,7 +217,7 @@ export default {
         getSystemSettings: "システム設定照会",
       },
       summary: {
-        departments: "表示可能な部署 {departments, number} 件、メンバー {members, number} 名",
+        departments: "表示可能な部署 {departments, number} 件、ユーザー {users, number} 名",
         roles: "ロール {count, number} 件",
         roleDetail: "権限 {count, number} 件",
         roleDiff:
@@ -315,7 +317,7 @@ export default {
       unavailable: "選択したスキルは現在利用できないか権限がありません。外して再試行してください。",
     },
     suggestions: {
-      departments: "閲覧可能な部署構成とメンバー数を表示",
+      departments: "閲覧可能な部署構成とユーザー数を表示",
       auditLogs: "最近の監査ログと失敗した操作を要約",
       roles: "ロール一覧を表示して権限の違いを比較",
       scheduledJobs: "定期ジョブの一覧と稼働状況を確認",
@@ -336,6 +338,10 @@ export default {
       reasoningEffort: "推論強度",
       defaultModel: "既定（{name}）",
       defaultEffort: "既定",
+      disabled: "会話ごとのモデル切り替えは管理者により無効化されています。",
+      invalid: "選択したモデルは現在利用できません。別のモデルを選んで再試行してください。",
+      effortUnsupported:
+        "選択した推論強度はこのモデルでサポートされていません。調整して再試行してください。",
     },
   },
   commandTheme: "{theme}テーマに切り替え",

@@ -83,7 +83,7 @@ const list = createRoute({
   request: { params, query: listThreadsQuery },
   responses: { 200: jsonResponse("Conversations", z.array(thread)), ...errors },
 });
-const rename = createRoute({
+const updateThread = createRoute({
   method: "patch",
   path: "/api/agents/{agentId}/threads/{threadId}",
   tags,
@@ -185,7 +185,7 @@ export const agentRouteContracts = [
   capabilities,
   transcribe,
   list,
-  rename,
+  updateThread,
   exportThread,
   remove,
   memories,
@@ -288,7 +288,7 @@ export function createAgentRoute(runtime: ApiRuntime) {
     return c.json(rows.map(dto), 200);
   });
   router.openapi(
-    { ...rename, middleware: runtime.protect({ ...chatPolicy, audit: "me:agent:update" }) },
+    { ...updateThread, middleware: runtime.protect({ ...chatPolicy, audit: "me:agent:update" }) },
     async (c) => {
       const body = c.req.valid("json");
       const updates: {
@@ -326,17 +326,15 @@ export function createAgentRoute(runtime: ApiRuntime) {
       .limit(1);
     if (!row) throw DomainError.notFound("errors.notFound");
 
-    const [snapshot] = await db
-      .select({ value: schema.agentMessages.value })
-      .from(schema.agentMessages)
-      .where(
-        and(
-          eq(schema.agentMessages.threadId, id),
-          eq(schema.agentMessages.namespace, "transcript"),
-        ),
-      )
-      .limit(1);
-    const rawMessages = snapshot?.value ?? [];
+    const store = createChatPersistence({
+      db,
+      redis,
+      prefix,
+      owner: currentOwner,
+      storage: runtime.objectStorage,
+      onError: reportAgentStoreError,
+    });
+    const rawMessages = await store.persistence.stores.messages.loadThread(id);
     const selections = collectTranscriptAttachmentSelections(rawMessages);
     const visibleFiles =
       selections.length > 0 && runtime.fileStorage.isConfigured
