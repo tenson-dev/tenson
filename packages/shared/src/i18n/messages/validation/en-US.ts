@@ -66,6 +66,7 @@ export default {
   mcpAuthHeaderValueMax: "The header value must contain at most 4,096 characters.",
   agentThreadTitleRequired: "Enter a conversation title",
   agentThreadTitleMax: "The conversation title must contain at most 128 characters.",
+  agentThreadUpdateEmpty: "Provide at least one conversation field to update.",
   updateRequired: "Provide at least one field to update.",
   noticeUpdateRequired: "Provide at least one field to update.",
   passwordRequired: "Enter a password.",

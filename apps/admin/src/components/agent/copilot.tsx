@@ -18,13 +18,14 @@ import { CopilotPageContextChip, useAgentPageContext } from "./page-context";
 
 function Conversation({ threads }: { threads: AgentThread[] }) {
   const t = useTranslations("shell.copilot");
-  const [threadId, setThreadId] = useState(() => threads[0]?.id ?? crypto.randomUUID());
+  const activeThreads = threads.filter((item) => !item.archivedAt);
+  const [threadId, setThreadId] = useState(() => activeThreads[0]?.id ?? crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const pageContext = useAgentPageContext();
   const [dismissedPageKey, setDismissedPageKey] = useState<string | null>(null);
   const dismissed = Boolean(pageContext && dismissedPageKey === pageContext.pageKey);
   const attachedPageContext = pageContext && !dismissed ? pageContext : undefined;
-  const threadItems = threads.map((item) => ({
+  const threadItems = activeThreads.map((item) => ({
     value: item.id,
     label: item.title || t("untitled"),
   }));
@@ -87,7 +88,7 @@ function Conversation({ threads }: { threads: AgentThread[] }) {
 
 export default function Copilot({ onClose }: { onClose: () => void }) {
   const t = useTranslations("shell.copilot");
-  const threads = useAgentThreadsQuery();
+  const threads = useAgentThreadsQuery({ archived: "active" });
   return (
     <AgentCopilot title={t("title")} description={t("description")} onClose={onClose}>
       {threads.isPending ? (

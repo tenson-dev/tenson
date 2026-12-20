@@ -1,9 +1,16 @@
 import {
+  Archive02Icon,
+  ArchiveRestoreIcon,
+  Cancel01Icon,
   Delete02Icon,
+  Download04Icon,
   Menu01Icon,
   MoreHorizontalIcon,
   PencilEdit02Icon,
+  PinIcon,
+  PinOffIcon,
   PlusSignIcon,
+  Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { validationMessage } from "@tenson/shared";
@@ -13,9 +20,16 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@tenson/ui/components/dropdown-menu";
+import { Input } from "@tenson/ui/components/input";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@tenson/ui/components/segmented-control";
 import {
   Sheet,
   SheetBody,
@@ -25,14 +39,22 @@ import {
   SheetTrigger,
 } from "@tenson/ui/components/sheet";
 import { Skeleton } from "@tenson/ui/components/skeleton";
+import { toast } from "@tenson/ui/components/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@tenson/ui/components/tooltip";
 import { cn } from "@tenson/ui/lib/utils";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
+import { apiFetchClient } from "../../lib/api";
+import { useApiAction } from "../../lib/api-action";
+import { formatApiErrorMessage, formatResponseErrorMessage } from "../../lib/api-error";
 import { useConfirmAction } from "../../lib/confirm-action";
 import { useAdminDateTime } from "../../lib/date";
+import {
+  parseContentDispositionFileName,
+  triggerBrowserBlobDownload,
+} from "../../lib/file-transfer";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
@@ -43,6 +65,8 @@ import {
   COPILOT_AGENT_ID,
   useAgentThreadsQuery,
 } from "./chat-core";
+
+type ThreadView = "active" | "archived";
 
 const renameThreadSchema = z.object({
   title: z
@@ -106,20 +130,42 @@ function RenameThreadDialog({ thread, onClose }: { thread: AgentThread; onClose:
 function ThreadSidebarContent({
   inSheet = false,
   threads,
+  loading,
+  error,
+  onRetry,
   activeThreadId,
   busy,
+  mutating,
+  searchValue,
+  onSearchChange,
+  view,
+  onViewChange,
   onSelectThread,
   onNewThread,
+  onTogglePin,
   onRenameThread,
+  onExportThread,
+  onToggleArchive,
   onDeleteThread,
 }: {
   inSheet?: boolean;
   threads: readonly AgentThread[];
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
   activeThreadId: string;
   busy: boolean;
+  mutating: boolean;
+  searchValue: string;
+  onSearchChange: (value: string) => void;
+  view: ThreadView;
+  onViewChange: (view: ThreadView) => void;
   onSelectThread: (threadId: string) => void;
   onNewThread: () => void;
+  onTogglePin: (thread: AgentThread) => void;
   onRenameThread: (thread: AgentThread) => void;
+  onExportThread: (thread: AgentThread) => void;
+  onToggleArchive: (thread: AgentThread) => void;
   onDeleteThread: (thread: AgentThread) => void;
 }) {
   const t = useTranslations("agent.workspace");
@@ -127,6 +173,12 @@ function ThreadSidebarContent({
   const common = useTranslations("system.common");
   const formatDateTime = useAdminDateTime();
   const Body = inSheet ? SheetBody : ScrollArea;
+  const hasSearch = searchValue.trim().length > 0;
+  const emptyMessage = hasSearch
+    ? t("noMatchingThreads")
+    : view === "archived"
+      ? t("noArchivedThreads")
+      : t("noThreads");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -142,16 +194,74 @@ function ThreadSidebarContent({
           {copilotT("newChat")}
         </Button>
       </div>
+      <div className="shrink-0 space-y-2 border-b p-2.5">
+        <div className="relative">
+          <HugeiconsIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+            icon={Search01Icon}
+            strokeWidth={2}
+          />
+          <Input
+            aria-label={t("searchAria")}
+            className="h-8 pr-8 pl-8 text-xs"
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder={t("searchPlaceholder")}
+            type="search"
+            value={searchValue}
+          />
+          {searchValue ? (
+            <Button
+              aria-label={t("clearSearch")}
+              className="absolute top-1/2 right-1 size-6 -translate-y-1/2"
+              onClick={() => onSearchChange("")}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                className="size-3.5"
+                icon={Cancel01Icon}
+                strokeWidth={2}
+              />
+            </Button>
+          ) : null}
+        </div>
+        <SegmentedControl<ThreadView>
+          aria-label={t("viewFilter")}
+          fullWidth
+          onValueChange={(next) => {
+            if (next === "active" || next === "archived") onViewChange(next);
+          }}
+          size="sm"
+          value={view}
+        >
+          <SegmentedControlIndicator />
+          <SegmentedControlItem value="active">{t("viewActive")}</SegmentedControlItem>
+          <SegmentedControlItem value="archived">{t("viewArchived")}</SegmentedControlItem>
+        </SegmentedControl>
+      </div>
       <Body className={inSheet ? "p-0" : "min-h-0 flex-1"}>
         <nav aria-label={t("threadsTitle")} className="space-y-1 p-2">
-          {threads.length === 0 ? (
-            <p className="px-2.5 py-6 text-center text-xs text-muted-foreground">
-              {t("noThreads")}
-            </p>
+          {loading ? (
+            <div className="space-y-1.5 p-1">
+              <Skeleton className="h-12 w-full rounded-lg" />
+              <Skeleton className="h-12 w-full rounded-lg" />
+              <Skeleton className="h-12 w-3/4 rounded-lg" />
+            </div>
+          ) : error ? (
+            <div className="p-1">
+              <QueryErrorAlert message={t("loadThreadsFailed")} onRetry={onRetry} />
+            </div>
+          ) : threads.length === 0 ? (
+            <p className="px-2.5 py-6 text-center text-xs text-muted-foreground">{emptyMessage}</p>
           ) : (
             threads.map((item) => {
               const label = item.title || copilotT("untitled");
               const isActive = item.id === activeThreadId;
+              const isPinned = Boolean(item.pinnedAt);
+              const isArchived = Boolean(item.archivedAt);
               return (
                 <div
                   className={cn(
@@ -167,7 +277,20 @@ function ThreadSidebarContent({
                     onClick={() => onSelectThread(item.id)}
                     type="button"
                   >
-                    <span className="w-full truncate text-sm font-medium">{label}</span>
+                    <span className="flex w-full min-w-0 items-center gap-1.5">
+                      {isPinned ? (
+                        <>
+                          <HugeiconsIcon
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0 text-primary"
+                            icon={PinIcon}
+                            strokeWidth={2}
+                          />
+                          <span className="sr-only">{t("pinned")}</span>
+                        </>
+                      ) : null}
+                      <span className="truncate text-sm font-medium">{label}</span>
+                    </span>
                     <span className="w-full truncate text-[11px] text-muted-foreground">
                       {formatDateTime(item.updatedAt, "Pp")}
                     </span>
@@ -178,7 +301,7 @@ function ThreadSidebarContent({
                         <Button
                           aria-label={t("threadActions", { title: label })}
                           className="me-1 shrink-0 opacity-75 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                          disabled={busy}
+                          disabled={busy || mutating}
                           size="icon-sm"
                           type="button"
                           variant="ghost"
@@ -193,10 +316,31 @@ function ThreadSidebarContent({
                       />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => onTogglePin(item)}>
+                        <HugeiconsIcon
+                          aria-hidden="true"
+                          icon={isPinned ? PinOffIcon : PinIcon}
+                          strokeWidth={2}
+                        />
+                        {isPinned ? t("unpin") : t("pin")}
+                      </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => onRenameThread(item)}>
                         <HugeiconsIcon aria-hidden="true" icon={PencilEdit02Icon} strokeWidth={2} />
                         {t("rename")}
                       </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => onExportThread(item)}>
+                        <HugeiconsIcon aria-hidden="true" icon={Download04Icon} strokeWidth={2} />
+                        {t("exportMarkdown")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => onToggleArchive(item)}>
+                        <HugeiconsIcon
+                          aria-hidden="true"
+                          icon={isArchived ? ArchiveRestoreIcon : Archive02Icon}
+                          strokeWidth={2}
+                        />
+                        {isArchived ? t("restore") : t("archive")}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
                       <DropdownMenuItem onSelect={() => onDeleteThread(item)} variant="destructive">
                         <HugeiconsIcon aria-hidden="true" icon={Delete02Icon} strokeWidth={2} />
                         {common("delete")}
@@ -213,10 +357,29 @@ function ThreadSidebarContent({
   );
 }
 
-function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
+function WorkspaceBody({
+  threads,
+  loading,
+  error,
+  onRetry,
+  searchValue,
+  onSearchChange,
+  view,
+  onViewChange,
+}: {
+  threads: AgentThread[];
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
+  searchValue: string;
+  onSearchChange: (value: string) => void;
+  view: ThreadView;
+  onViewChange: (view: ThreadView) => void;
+}) {
   const t = useTranslations("agent.workspace");
   const copilotT = useTranslations("shell.copilot");
   const common = useTranslations("system.common");
+  const threadAction = useApiAction();
   const [draftThreadId, setDraftThreadId] = useState(() => crypto.randomUUID());
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [mobileThreadsOpen, setMobileThreadsOpen] = useState(false);
@@ -246,6 +409,76 @@ function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
   const selectThread = (id: string) => {
     setSelectedThreadId(id);
     setMobileThreadsOpen(false);
+  };
+
+  const handleTogglePin = (item: AgentThread) => {
+    const nextPinned = !item.pinnedAt;
+    void threadAction.run(
+      (api) =>
+        api.PATCH("/api/agents/{agentId}/threads/{threadId}", {
+          params: { path: { agentId: COPILOT_AGENT_ID, threadId: item.id } },
+          body: { pinned: nextPinned },
+        }),
+      {
+        fallbackError: t("pinFailed"),
+        successMessage: nextPinned ? t("pinUpdated") : t("unpinUpdated"),
+        invalidateKeys: INVALIDATE_SCOPES.agentThreads,
+      },
+    );
+  };
+
+  const handleToggleArchive = (item: AgentThread) => {
+    const nextArchived = !item.archivedAt;
+    void threadAction.run(
+      (api) =>
+        api.PATCH("/api/agents/{agentId}/threads/{threadId}", {
+          params: { path: { agentId: COPILOT_AGENT_ID, threadId: item.id } },
+          body: { archived: nextArchived },
+        }),
+      {
+        fallbackError: t("archiveFailed"),
+        successMessage: nextArchived ? t("archived") : t("restored"),
+        invalidateKeys: INVALIDATE_SCOPES.agentThreads,
+        onSuccess: () => {
+          if (activeThreadId === item.id) {
+            const nextThread = threads.find((entry) => entry.id !== item.id);
+            if (nextThread) {
+              setSelectedThreadId(nextThread.id);
+            } else {
+              const next = crypto.randomUUID();
+              setDraftThreadId(next);
+              setSelectedThreadId(next);
+            }
+          }
+        },
+      },
+    );
+  };
+
+  const handleExportThread = async (item: AgentThread) => {
+    try {
+      const {
+        data,
+        error: responseError,
+        response,
+      } = await apiFetchClient.GET("/api/agents/{agentId}/threads/{threadId}/export", {
+        params: { path: { agentId: COPILOT_AGENT_ID, threadId: item.id } },
+        parseAs: "blob",
+      });
+      if (!response.ok || !data) {
+        toast.error(formatResponseErrorMessage(response.status, responseError, t("exportFailed")));
+        return;
+      }
+      const fallbackFileName = `conversation-${item.id}.md`;
+      const fileName = parseContentDispositionFileName(
+        response.headers.get("content-disposition"),
+        fallbackFileName,
+      );
+      triggerBrowserBlobDownload(data, fileName);
+      toast.success(t("exported", { fileName }));
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err, t("exportFailed")));
+    }
   };
 
   const handleConfirmDelete = async (
@@ -282,11 +515,22 @@ function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
         <ThreadSidebarContent
           activeThreadId={activeThreadId}
           busy={busy}
+          error={error}
+          loading={loading}
+          mutating={threadAction.pending}
           onDeleteThread={deleteConfirm.request}
+          onExportThread={(item) => void handleExportThread(item)}
           onNewThread={startNewThread}
           onRenameThread={setRenamingThread}
+          onRetry={onRetry}
+          onSearchChange={onSearchChange}
           onSelectThread={selectThread}
+          onToggleArchive={handleToggleArchive}
+          onTogglePin={handleTogglePin}
+          onViewChange={onViewChange}
+          searchValue={searchValue}
           threads={threads}
+          view={view}
         />
       </aside>
 
@@ -320,17 +564,37 @@ function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
                   inSheet
                   activeThreadId={activeThreadId}
                   busy={busy}
+                  error={error}
+                  loading={loading}
+                  mutating={threadAction.pending}
                   onDeleteThread={(item) => {
                     setMobileThreadsOpen(false);
                     deleteConfirm.request(item);
+                  }}
+                  onExportThread={(item) => {
+                    setMobileThreadsOpen(false);
+                    void handleExportThread(item);
                   }}
                   onNewThread={startNewThread}
                   onRenameThread={(item) => {
                     setMobileThreadsOpen(false);
                     setRenamingThread(item);
                   }}
+                  onRetry={onRetry}
+                  onSearchChange={onSearchChange}
                   onSelectThread={selectThread}
+                  onToggleArchive={(item) => {
+                    setMobileThreadsOpen(false);
+                    handleToggleArchive(item);
+                  }}
+                  onTogglePin={(item) => {
+                    setMobileThreadsOpen(false);
+                    handleTogglePin(item);
+                  }}
+                  onViewChange={onViewChange}
+                  searchValue={searchValue}
                   threads={threads}
+                  view={view}
                 />
               </SheetContent>
             </Sheet>
@@ -439,7 +703,32 @@ function WorkspaceBody({ threads }: { threads: AgentThread[] }) {
 export function AgentWorkspace({ impersonated = false }: { impersonated?: boolean }) {
   const t = useTranslations("agent.workspace");
   const copilotT = useTranslations("shell.copilot");
-  const threads = useAgentThreadsQuery({ enabled: !impersonated });
+  const [searchValue, setSearchValue] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [view, setView] = useState<ThreadView>("active");
+  const isUnfiltered = keyword.length === 0 && view === "active";
+
+  const handleSearchChange = (value: string) => {
+    setSearchValue(value);
+    if (!value.trim()) {
+      setKeyword("");
+    }
+  };
+
+  useEffect(() => {
+    const trimmed = searchValue.trim();
+    if (!trimmed) return;
+    const timer = setTimeout(() => {
+      setKeyword(trimmed);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [searchValue]);
+
+  const threads = useAgentThreadsQuery({
+    enabled: !impersonated,
+    keyword,
+    archived: view,
+  });
 
   if (impersonated) {
     return (
@@ -455,7 +744,7 @@ export function AgentWorkspace({ impersonated = false }: { impersonated?: boolea
   return (
     <div className="py-3">
       <h1 className="sr-only">{t("title")}</h1>
-      {threads.isPending ? (
+      {isUnfiltered && threads.isPending ? (
         <div className="flex h-[calc(100dvh-5rem)] min-h-[32rem] overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
           <div className="hidden w-72 shrink-0 space-y-2 border-r bg-muted/20 p-3 md:block">
             <Skeleton className="h-8 w-full rounded-lg" />
@@ -470,10 +759,19 @@ export function AgentWorkspace({ impersonated = false }: { impersonated?: boolea
             <output className="sr-only">{copilotT("loading")}</output>
           </div>
         </div>
-      ) : threads.isError ? (
+      ) : isUnfiltered && threads.isError ? (
         <QueryErrorAlert message={t("loadThreadsFailed")} onRetry={() => void threads.refetch()} />
       ) : (
-        <WorkspaceBody threads={threads.data} />
+        <WorkspaceBody
+          error={threads.isError}
+          loading={threads.isPending}
+          onRetry={() => void threads.refetch()}
+          onSearchChange={handleSearchChange}
+          onViewChange={setView}
+          searchValue={searchValue}
+          threads={threads.data ?? []}
+          view={view}
+        />
       )}
     </div>
   );

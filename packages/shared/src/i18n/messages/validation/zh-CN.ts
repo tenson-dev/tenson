@@ -61,6 +61,7 @@ export default {
   mcpAuthHeaderValueMax: "请求头值不能超过 4096 个字符",
   agentThreadTitleRequired: "请输入对话标题",
   agentThreadTitleMax: "对话标题不能超过 128 个字符",
+  agentThreadUpdateEmpty: "请至少提供一项待更新的对话字段",
   updateRequired: "至少提供一项待修改字段",
   noticeUpdateRequired: "至少需要提供一个要更新的字段",
   passwordRequired: "请输入密码",

@@ -78,7 +78,13 @@ export interface FileTransferPorts {
 }
 
 export type ExcelTemplatePath = Extract<keyof ApiPaths, `${string}/import/template`>;
-type ExcelExportPath = Extract<keyof ApiPaths, `${string}/export`>;
+type ExcelExportPath = {
+  [P in keyof ApiPaths]: P extends `${string}/export`
+    ? ApiPaths[P] extends { post: unknown }
+      ? P
+      : never
+    : never;
+}[keyof ApiPaths];
 type ExcelExport = {
   [Path in ExcelExportPath]: {
     readonly url: Path;

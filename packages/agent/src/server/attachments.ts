@@ -103,6 +103,11 @@ export interface ResolvedAgentModel {
   overridden?: boolean;
 }
 
+const retryActionSchema = z.enum(["regenerate", "edit"]);
+const retryMessageIdSchema = z.string().regex(/^[\w.-]{1,128}$/);
+
+export type RetryAction = z.output<typeof retryActionSchema>;
+
 // Validate the original envelope too. The SDK drops unknown fields, including
 // legacy parts, before returning chat params, which could hide client media.
 const inbound = z.strictObject({
@@ -132,6 +137,8 @@ const inbound = z.strictObject({
       pageContext: agentPageContextSchema.optional(),
       modelId: z.uuid().optional(),
       reasoningEffort: z.enum(schema.agentReasoningEfforts).nullable().optional(),
+      action: retryActionSchema.optional(),
+      targetMessageId: retryMessageIdSchema.optional(),
       // Never take ownership or the target thread from forwarded application state.
       userId: z.string().optional(),
       threadId: z.string().optional(),
@@ -143,6 +150,8 @@ export function parseChatInbound(body: unknown): {
   attachmentIds?: number[];
   pageContext?: AgentPageContext;
   modelOverride?: AgentModelOverride;
+  action?: RetryAction;
+  targetMessageId?: string;
 } {
   const parsed = inbound.safeParse(body);
   if (!parsed.success) throw new Response(null, { status: 400 });
@@ -151,13 +160,20 @@ export function parseChatInbound(body: unknown): {
   const modelId = parsed.data.forwardedProps?.modelId;
   const reasoningEffort = parsed.data.forwardedProps?.reasoningEffort;
   const hasModelOverride = modelId !== undefined || reasoningEffort !== undefined;
+  const action = parsed.data.forwardedProps?.action;
+  const targetMessageId = parsed.data.forwardedProps?.targetMessageId;
   if (ids && (parsed.data.resume || !z.uuidv4().safeParse(parsed.data.messages.at(-1)?.id).success))
     throw new Response(null, { status: 400 });
   if (pageContext && parsed.data.resume) throw new Response(null, { status: 400 });
   if (hasModelOverride && parsed.data.resume) throw new Response(null, { status: 400 });
+  if (targetMessageId && !action) throw new Response(null, { status: 400 });
+  if (action && (parsed.data.resume || ids)) throw new Response(null, { status: 400 });
+  if (action === "edit" && !targetMessageId) throw new Response(null, { status: 400 });
   return {
     attachmentIds: ids,
     pageContext,
+    action,
+    targetMessageId,
     ...(hasModelOverride
       ? {
           modelOverride: {

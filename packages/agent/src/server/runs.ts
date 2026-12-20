@@ -142,11 +142,17 @@ export async function reserveRun(
   {
     spanId,
     resolvedModel,
+    retryAction,
+    parentRunId,
     ...run
   }: Reservation &
-    Pick<typeof runs.$inferInsert, "traceId" | "submittedMessageId" | "requestFingerprint"> & {
+    Pick<
+      typeof runs.$inferInsert,
+      "traceId" | "parentRunId" | "submittedMessageId" | "requestFingerprint"
+    > & {
       spanId?: string;
       resolvedModel?: ResolvedAgentModel;
+      retryAction?: "regenerate" | "edit";
     },
   batch?: Batch,
 ) {
@@ -155,11 +161,12 @@ export async function reserveRun(
     .values({
       ...run,
       status: "running",
-      parentRunId: batch?.interruptedRunId,
+      parentRunId: batch?.interruptedRunId ?? parentRunId,
       details: {
         spanId,
         reserved: true,
         claimAt: batch?.decidedAt,
+        ...(retryAction ? { retryAction } : {}),
         ...(resolvedModel
           ? {
               modelId: resolvedModel.modelId,

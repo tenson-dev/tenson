@@ -10278,7 +10278,10 @@ export interface paths {
         /** List my recent conversations */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    keyword?: string;
+                    archived?: "active" | "archived" | "all";
+                };
                 header?: never;
                 path: {
                     agentId: "copilot";
@@ -10453,7 +10456,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename my conversation */
+        /** Update my conversation */
         patch: {
             parameters: {
                 query?: never;
@@ -10467,7 +10470,9 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        title: string;
+                        title?: string;
+                        pinned?: boolean;
+                        archived?: boolean;
                     };
                 };
             };
@@ -10537,6 +10542,99 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/agents/{agentId}/threads/{threadId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export my conversation as redacted Markdown */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: "copilot";
+                    threadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Redacted Markdown transcript */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/markdown": string;
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/agents/memories": {
@@ -16020,6 +16118,10 @@ export interface components {
             title: string;
             /** Format: date-time */
             updatedAt: string;
+            /** Format: date-time */
+            pinnedAt: string | null;
+            /** Format: date-time */
+            archivedAt: string | null;
         };
         AgentMemory: {
             /** Format: uuid */

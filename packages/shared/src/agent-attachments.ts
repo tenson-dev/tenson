@@ -101,6 +101,9 @@ export const chatRejectionSchema = z.union([
       "MODEL_OVERRIDE_DISABLED",
       "MODEL_OVERRIDE_INVALID",
       "REASONING_EFFORT_UNSUPPORTED",
+      "APPROVAL_BOUNDARY_CONFLICT",
+      "MESSAGE_NOT_FOUND",
+      "NOT_LATEST_TURN",
     ]),
   }),
   z.object({
