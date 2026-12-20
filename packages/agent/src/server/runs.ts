@@ -140,10 +140,16 @@ export async function reserveRun(
   tx: DatabaseTransaction,
   {
     spanId,
+    retryAction,
+    parentRunId,
     ...run
   }: Reservation &
-    Pick<typeof runs.$inferInsert, "traceId" | "submittedMessageId" | "requestFingerprint"> & {
+    Pick<
+      typeof runs.$inferInsert,
+      "traceId" | "parentRunId" | "submittedMessageId" | "requestFingerprint"
+    > & {
       spanId?: string;
+      retryAction?: "regenerate" | "edit";
     },
   batch?: Batch,
 ) {
@@ -152,8 +158,13 @@ export async function reserveRun(
     .values({
       ...run,
       status: "running",
-      parentRunId: batch?.interruptedRunId,
-      details: { spanId, reserved: true, claimAt: batch?.decidedAt },
+      parentRunId: batch?.interruptedRunId ?? parentRunId,
+      details: {
+        spanId,
+        reserved: true,
+        claimAt: batch?.decidedAt,
+        ...(retryAction ? { retryAction } : {}),
+      },
     })
     .onConflictDoNothing()
     .returning({ id: runs.runId });
