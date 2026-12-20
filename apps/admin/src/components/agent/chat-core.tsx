@@ -427,11 +427,25 @@ function bindChat(router: RegisteredRouter) {
   };
 }
 
-export function useAgentThreadsQuery(options?: { enabled?: boolean }) {
+export function useAgentThreadsQuery(options?: {
+  enabled?: boolean;
+  keyword?: string;
+  archived?: "active" | "archived" | "all";
+}) {
+  const trimmedKeyword = options?.keyword?.trim();
+  const archived = options?.archived ?? "active";
   return $api.useQuery(
     "get",
     "/api/agents/{agentId}/threads",
-    { params: { path: { agentId: COPILOT_AGENT_ID } } },
+    {
+      params: {
+        path: { agentId: COPILOT_AGENT_ID },
+        query: {
+          archived,
+          ...(trimmedKeyword ? { keyword: trimmedKeyword } : {}),
+        },
+      },
+    },
     {
       enabled: options?.enabled ?? true,
       refetchOnWindowFocus: false,

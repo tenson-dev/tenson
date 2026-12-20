@@ -153,8 +153,20 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
     server.use(
       api.get("/api/agents/{agentId}/threads", ({ response }) =>
         response(200).json([
-          { id: "t-1", title: "Weekly audit", updatedAt: "2026-12-18T01:00:00.000Z" },
-          { id: "t-2", title: "Department review", updatedAt: "2026-12-17T22:00:00.000Z" },
+          {
+            id: "t-1",
+            title: "Weekly audit",
+            updatedAt: "2026-12-18T01:00:00.000Z",
+            pinnedAt: null,
+            archivedAt: null,
+          },
+          {
+            id: "t-2",
+            title: "Department review",
+            updatedAt: "2026-12-17T22:00:00.000Z",
+            pinnedAt: null,
+            archivedAt: null,
+          },
         ]),
       ),
       api.untyped.get(path, ({ request }) => {
@@ -212,7 +224,15 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
     const adapter = fakeText();
     adapter.setResponses([{ text: "Workspace reply" }]);
     const path = location.origin + "/api/agents/copilot/chat";
-    let threads = [{ id: "t-1", title: "Existing thread", updatedAt: "2026-12-18T01:00:00.000Z" }];
+    let threads = [
+      {
+        id: "t-1",
+        title: "Existing thread",
+        updatedAt: "2026-12-18T01:00:00.000Z",
+        pinnedAt: null,
+        archivedAt: null,
+      },
+    ];
     let postedThreadId = "";
 
     server.use(
@@ -228,6 +248,8 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
             id: body.threadId,
             title: "Brand new analysis",
             updatedAt: "2026-12-18T02:00:00.000Z",
+            pinnedAt: null,
+            archivedAt: null,
           },
           ...threads,
         ];
@@ -267,8 +289,20 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
   it("renames a thread via FormDialog and deletes a thread only after ConfirmActionDialog", async () => {
     const path = location.origin + "/api/agents/copilot/chat";
     let threads = [
-      { id: "t-1", title: "Old title", updatedAt: "2026-12-18T01:00:00.000Z" },
-      { id: "t-2", title: "Backup thread", updatedAt: "2026-12-17T22:00:00.000Z" },
+      {
+        id: "t-1",
+        title: "Old title",
+        updatedAt: "2026-12-18T01:00:00.000Z",
+        pinnedAt: null,
+        archivedAt: null,
+      },
+      {
+        id: "t-2",
+        title: "Backup thread",
+        updatedAt: "2026-12-17T22:00:00.000Z",
+        pinnedAt: null,
+        archivedAt: null,
+      },
     ];
     let patchBody: unknown = null;
     let deletedId = "";
@@ -372,6 +406,169 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
     expect(screen.getByText(workspaceLabels.impersonationBlockedTitle)).toBeDefined();
     expect(screen.getByText(workspaceLabels.impersonationBlockedDescription)).toBeDefined();
     expect(calls.some((call) => call.url.includes("/api/agents"))).toBe(false);
+  });
+
+  it("searches, pins/unpins, archives/restores, and exports threads as Markdown", async () => {
+    const path = location.origin + "/api/agents/copilot/chat";
+    let threads: Array<{
+      id: string;
+      title: string;
+      updatedAt: string;
+      pinnedAt: string | null;
+      archivedAt: string | null;
+    }> = [
+      {
+        id: "t-1",
+        title: "Weekly audit",
+        updatedAt: "2026-12-18T01:00:00.000Z",
+        pinnedAt: null,
+        archivedAt: null,
+      },
+      {
+        id: "t-2",
+        title: "Department review",
+        updatedAt: "2026-12-17T22:00:00.000Z",
+        pinnedAt: null,
+        archivedAt: null,
+      },
+    ];
+    const queries: Array<{ keyword: string | null; archived: string | null }> = [];
+    const patches: Array<{ id: string; body: Record<string, unknown> }> = [];
+    const createObjectUrl = vi.fn(() => "blob:export-md");
+    const revokeObjectUrl = vi.fn();
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: createObjectUrl, revokeObjectURL: revokeObjectUrl }),
+    );
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    server.use(
+      api.get("/api/agents/{agentId}/threads", ({ request, response }) => {
+        const url = new URL(request.url);
+        const keyword = url.searchParams.get("keyword");
+        const archived = url.searchParams.get("archived") ?? "active";
+        queries.push({ keyword, archived });
+        const filtered = threads
+          .filter((item) =>
+            archived === "archived" ? item.archivedAt !== null : item.archivedAt === null,
+          )
+          .filter((item) =>
+            keyword ? item.title.toLowerCase().includes(keyword.toLowerCase()) : true,
+          )
+          .toSorted((a, b) => {
+            if (a.pinnedAt && !b.pinnedAt) return -1;
+            if (!a.pinnedAt && b.pinnedAt) return 1;
+            if (a.pinnedAt && b.pinnedAt) return b.pinnedAt.localeCompare(a.pinnedAt);
+            return b.updatedAt.localeCompare(a.updatedAt);
+          });
+        return response(200).json(filtered);
+      }),
+      api.patch(
+        "/api/agents/{agentId}/threads/{threadId}",
+        async ({ params, request, response }) => {
+          const body = (await request.json()) as {
+            title?: string;
+            pinned?: boolean;
+            archived?: boolean;
+          };
+          patches.push({ id: params.threadId, body });
+          threads = threads.map((item) => {
+            if (item.id !== params.threadId) return item;
+            return {
+              ...item,
+              ...(body.title !== undefined ? { title: body.title } : {}),
+              ...(body.pinned !== undefined
+                ? { pinnedAt: body.pinned ? "2026-12-19T00:00:00.000Z" : null }
+                : {}),
+              ...(body.archived !== undefined
+                ? { archivedAt: body.archived ? "2026-12-19T01:00:00.000Z" : null }
+                : {}),
+            };
+          });
+          return response(200).json(threads.find((item) => item.id === params.threadId)!);
+        },
+      ),
+      api.untyped.get(
+        location.origin + "/api/agents/copilot/threads/t-2/export",
+        () =>
+          new Response("# Department review\n\nSummary\n", {
+            status: 200,
+            headers: {
+              "Content-Type": "text/markdown; charset=utf-8",
+              "Content-Disposition": 'attachment; filename="department-review.md"',
+            },
+          }),
+      ),
+      api.untyped.get(path, () =>
+        Response.json({ messages: [], activeRun: null, interrupts: null }),
+      ),
+    );
+
+    renderWithProviders(<AgentWorkspace />);
+
+    const nav = await screen.findByRole("navigation", { name: workspaceLabels.threadsTitle });
+    expect(within(nav).getByText("Weekly audit")).toBeDefined();
+    expect(within(nav).getByText("Department review")).toBeDefined();
+
+    // Search filters via server keyword query and shows empty state for no matches.
+    const search = screen.getByRole("searchbox", { name: workspaceLabels.searchAria });
+    fireEvent.change(search, { target: { value: "department" } });
+    await waitFor(() => {
+      expect(queries.some((q) => q.keyword === "department")).toBe(true);
+      expect(within(nav).queryByText("Weekly audit")).toBeNull();
+      expect(within(nav).getByText("Department review")).toBeDefined();
+    });
+
+    fireEvent.change(search, { target: { value: "nonexistent" } });
+    expect(await within(nav).findByText(workspaceLabels.noMatchingThreads)).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: workspaceLabels.clearSearch }));
+    expect(await within(nav).findByText("Weekly audit")).toBeDefined();
+
+    // Wait for conversation hydration to finish so thread action buttons are enabled.
+    const actionBtn = screen.getByRole("button", { name: "Actions for Department review" });
+    await waitFor(() => expect(actionBtn.hasAttribute("disabled")).toBe(false));
+
+    // Pin t-2 so it moves to the top with a pin indicator.
+    fireEvent.click(actionBtn);
+    fireEvent.click(await screen.findByRole("menuitem", { name: workspaceLabels.pin }));
+    await waitFor(() => expect(patches).toContainEqual({ id: "t-2", body: { pinned: true } }));
+    await waitFor(() => {
+      const buttons = within(nav).getAllByRole("button", {
+        name: /Weekly audit|Department review/,
+      });
+      expect(buttons[0]?.textContent).toContain("Department review");
+    });
+    expect(within(nav).getByText(workspaceLabels.pinned)).toBeDefined();
+
+    // Export t-2 as Markdown.
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Department review" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: workspaceLabels.exportMarkdown }));
+    await waitFor(() => expect(clicked).toHaveBeenCalledOnce());
+    expect(createObjectUrl).toHaveBeenCalledOnce();
+
+    // Unpin t-2.
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Department review" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: workspaceLabels.unpin }));
+    await waitFor(() => expect(patches).toContainEqual({ id: "t-2", body: { pinned: false } }));
+
+    // Archive t-1, switch to Archived view, and restore it.
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Weekly audit" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: workspaceLabels.archive }));
+    await waitFor(() => expect(patches).toContainEqual({ id: "t-1", body: { archived: true } }));
+    await waitFor(() => expect(within(nav).queryByText("Weekly audit")).toBeNull());
+
+    fireEvent.click(screen.getByRole("radio", { name: workspaceLabels.viewArchived }));
+    expect(await within(nav).findByText("Weekly audit")).toBeDefined();
+    expect(within(nav).queryByText("Department review")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Weekly audit" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: workspaceLabels.restore }));
+    await waitFor(() => expect(patches).toContainEqual({ id: "t-1", body: { archived: false } }));
+    expect(await within(nav).findByText(workspaceLabels.noArchivedThreads)).toBeDefined();
+
+    fireEvent.click(screen.getByRole("radio", { name: workspaceLabels.viewActive }));
+    expect(await within(nav).findByText("Weekly audit")).toBeDefined();
   });
 
   it("renders the localized unavailable state and prevents agent requests when AI_ENABLED=false", () => {

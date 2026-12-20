@@ -66,6 +66,7 @@ export default {
   mcpAuthHeaderValueMax: "ヘッダー値は 4,096 文字以内で入力してください。",
   agentThreadTitleRequired: "会話タイトルを入力してください",
   agentThreadTitleMax: "会話タイトルは 128 文字以内で入力してください。",
+  agentThreadUpdateEmpty: "更新する会話項目を 1 つ以上指定してください。",
   updateRequired: "更新する項目を 1 つ以上指定してください。",
   noticeUpdateRequired: "更新する項目を 1 つ以上指定してください。",
   passwordRequired: "パスワードを入力してください。",

@@ -124,10 +124,22 @@ export const agentThreads = pgTable(
     runtimeMode: text("runtime_mode").notNull().default("chat"),
     status: text("status").notNull().default("active"),
     activities: jsonb("activities").notNull().default([]),
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [index("agent_threads_owner_idx").on(t.userId, t.agentId, t.apiKeyId, t.updatedAt)],
+  (t) => [
+    index("agent_threads_owner_idx").on(t.userId, t.agentId, t.apiKeyId, t.updatedAt),
+    index("agent_threads_owner_pin_idx").on(
+      t.userId,
+      t.agentId,
+      t.apiKeyId,
+      t.archivedAt,
+      t.pinnedAt.desc().nullsLast(),
+      t.updatedAt.desc(),
+    ),
+  ],
 );
 
 function threadReference() {
