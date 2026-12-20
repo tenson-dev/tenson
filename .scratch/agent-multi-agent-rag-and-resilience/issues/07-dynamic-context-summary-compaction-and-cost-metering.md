@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 为 `agent_models` 增加可选字段 `contextWindow`、`inputPricePerMillion`、`outputPricePerMillion` 及数据库校验约束，预置模型目录补齐合理默认上下文窗口，Admin 模型新建/编辑表单支持维护与清空覆盖值
-- [ ] 重构 `@tenson/agent` 上下文压缩中间件：按当次运行所选模型的实际 `contextWindow` 动态计算压缩阈值；当历史消息逼近阈值时，优先对未固定（unpinned）的早期轮次生成结构化滚动摘要并持久化为压缩检查点
-- [ ] 摘要压缩严格维持既有安全与一致性不变量：绝不破坏当前活跃提问轮次，绝不拆散或丢弃任何涉及写操作人工审批中断的完整工具调用对；当摘要生成失败或压缩后仍超限时优雅回退至既有 `evictOldest` 兜底策略
-- [ ] 扩展 **AI Metering** 用量事件与每日 **Department** 汇总结构，基于当次运行模型单价快照以整数最小货币单位（如微美分）记录估算费用（未配置单价时计为 0 且不阻断调用），避免浮点误差
-- [ ] 在 `/agent/metering` 控制台增加估算费用总览指标卡与 30 天按 **Department** 估算费用趋势展示（遵循既有 **Data Scope** 与本地化数字/货币格式）
-- [ ] 补齐 `zh-CN` / `en-US` / `ja-JP` 三语词条，同步 OpenAPI 生成客户端，并通过传输边界压缩测试、API 集成测试与 Admin 计量/模型组件测试验证
+- [x] 为 `agent_models` 增加可选字段 `contextWindow`、`inputPricePerMillion`、`outputPricePerMillion` 及数据库校验约束，预置模型目录补齐合理默认上下文窗口，Admin 模型新建/编辑表单支持维护与清空覆盖值
+- [x] 重构 `@tenson/agent` 上下文压缩中间件：按当次运行所选模型的实际 `contextWindow` 动态计算压缩阈值；当历史消息逼近阈值时，优先对未固定（unpinned）的早期轮次生成结构化滚动摘要并持久化为压缩检查点
+- [x] 摘要压缩严格维持既有安全与一致性不变量：绝不破坏当前活跃提问轮次，绝不拆散或丢弃任何涉及写操作人工审批中断的完整工具调用对；当摘要生成失败或压缩后仍超限时优雅回退至既有 `evictOldest` 兜底策略
+- [x] 扩展 **AI Metering** 用量事件与每日 **Department** 汇总结构，基于当次运行模型单价快照以整数最小货币单位（如微美分）记录估算费用（未配置单价时计为 0 且不阻断调用），避免浮点误差
+- [x] 在 `/agent/metering` 控制台增加估算费用总览指标卡与 30 天按 **Department** 估算费用趋势展示（遵循既有 **Data Scope** 与本地化数字/货币格式）
+- [x] 补齐 `zh-CN` / `en-US` / `ja-JP` 三语词条，同步 OpenAPI 生成客户端，并通过传输边界压缩测试、API 集成测试与 Admin 计量/模型组件测试验证

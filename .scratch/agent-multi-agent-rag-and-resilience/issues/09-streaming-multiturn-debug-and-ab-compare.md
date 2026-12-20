@@ -4,10 +4,10 @@
 
 **Blocked by:** 06 (原生 Anthropic / Gemini 协议适配与主备 Fallback 容灾)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 新增受既有模型测试 **Permission** 保护且 `blockImpersonation: true` 的 SSE 流式多轮模型调试端点，支持传入 `messages` 历史、系统提示词、采样参数与推理强度，并复用原生 OpenAI / Anthropic / Gemini 协议适配器、SSRF 防护与凭据注入
-- [ ] 流式调试响应逐块输出文本与思考内容，在流结束时返回准确的首字延迟（`ttftMs`）、总耗时（`elapsedMs`）、估算吞吐速率与输入/输出 Token 用量，并继续屏蔽上游网关原始错误正文防止凭据泄露；支持客户端中途取消释放上游连接
-- [ ] 保留既有单轮探测接口与请求契约不变，确保模型保存前连通性测试、Embedding / Rerank / ASR 调试继续无缝工作
-- [ ] 升级 Admin 模型调试视图支持多轮流式对话交互（清空重置对话、停止生成、实时性能指标展示）以及双模型并排 A/B 对比模式（同步发送同一提示并并列展示流式输出与延迟/Token 对比）
-- [ ] 补齐 `zh-CN` / `en-US` / `ja-JP` 三语词条，同步 OpenAPI 生成客户端，并通过基于本地模拟上游流式服务的 API 集成测试（覆盖多轮流式、TTFT 指标、跨协议调用、取消中断、错误脱敏与权限校验）及 Admin 组件测试验证
+- [x] 新增受既有模型测试 **Permission** 保护且 `blockImpersonation: true` 的 SSE 流式多轮模型调试端点，支持传入 `messages` 历史、系统提示词、采样参数与推理强度，并复用原生 OpenAI / Anthropic / Gemini 协议适配器、SSRF 防护与凭据注入
+- [x] 流式调试响应逐块输出文本与思考内容，在流结束时返回准确的首字延迟（`ttftMs`）、总耗时（`elapsedMs`）、估算吞吐速率与输入/输出 Token 用量，并继续屏蔽上游网关原始错误正文防止凭据泄露；支持客户端中途取消释放上游连接
+- [x] 保留既有单轮探测接口与请求契约不变，确保模型保存前连通性测试、Embedding / Rerank / ASR 调试继续无缝工作
+- [x] 升级 Admin 模型调试视图支持多轮流式对话交互（清空重置对话、停止生成、实时性能指标展示）以及双模型并排 A/B 对比模式（同步发送同一提示并并列展示流式输出与延迟/Token 对比）
+- [x] 补齐 `zh-CN` / `en-US` / `ja-JP` 三语词条，同步 OpenAPI 生成客户端，并通过基于本地模拟上游流式服务的 API 集成测试（覆盖多轮流式、TTFT 指标、跨协议调用、取消中断、错误脱敏与权限校验）及 Admin 组件测试验证
