@@ -1,5 +1,6 @@
 export * from "./agent-feedback";
 export * from "./agent-attachments";
+export * from "./agent-page-context";
 export * from "./authz";
 export * from "./user-status";
 export * from "./data-scope";

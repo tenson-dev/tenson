@@ -14,11 +14,16 @@ import { useTranslations } from "use-intl";
 
 import { QueryErrorAlert } from "../query-error-alert";
 import { AgentConversationView, type AgentThread, useAgentThreadsQuery } from "./chat-core";
+import { CopilotPageContextChip, useAgentPageContext } from "./page-context";
 
 function Conversation({ threads }: { threads: AgentThread[] }) {
   const t = useTranslations("shell.copilot");
   const [threadId, setThreadId] = useState(() => threads[0]?.id ?? crypto.randomUUID());
   const [busy, setBusy] = useState(false);
+  const pageContext = useAgentPageContext();
+  const [dismissedPageKey, setDismissedPageKey] = useState<string | null>(null);
+  const dismissed = Boolean(pageContext && dismissedPageKey === pageContext.pageKey);
+  const attachedPageContext = pageContext && !dismissed ? pageContext : undefined;
   const threadItems = threads.map((item) => ({
     value: item.id,
     label: item.title || t("untitled"),
@@ -61,7 +66,21 @@ function Conversation({ threads }: { threads: AgentThread[] }) {
           {t("newChat")}
         </Button>
       </div>
-      <AgentConversationView onBusyChange={setBusy} threadId={threadId} />
+      <AgentConversationView
+        composerHeader={
+          pageContext ? (
+            <CopilotPageContextChip
+              context={pageContext}
+              dismissed={dismissed}
+              onDismiss={() => setDismissedPageKey(pageContext.pageKey)}
+              onRestore={() => setDismissedPageKey(null)}
+            />
+          ) : null
+        }
+        onBusyChange={setBusy}
+        pageContext={attachedPageContext}
+        threadId={threadId}
+      />
     </>
   );
 }

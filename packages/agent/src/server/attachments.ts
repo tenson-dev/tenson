@@ -7,6 +7,8 @@ import {
 import type { DatabaseTransaction, schema } from "@tenson/db";
 import {
   agentAttachmentIds,
+  agentPageContextSchema,
+  type AgentPageContext,
   type TranscriptionProgress,
   type ChatRejection,
   type MessageAttachment,
@@ -115,6 +117,7 @@ const inbound = z.strictObject({
   forwardedProps: z
     .strictObject({
       attachmentIds: agentAttachmentIds.optional(),
+      pageContext: agentPageContextSchema.optional(),
       // Never take ownership or the target thread from forwarded application state.
       userId: z.string().optional(),
       threadId: z.string().optional(),
@@ -122,13 +125,22 @@ const inbound = z.strictObject({
     .optional(),
 });
 
-export function submittedFiles(body: unknown) {
+export function parseChatInbound(body: unknown): {
+  attachmentIds?: number[];
+  pageContext?: AgentPageContext;
+} {
   const parsed = inbound.safeParse(body);
   if (!parsed.success) throw new Response(null, { status: 400 });
   const ids = parsed.data.forwardedProps?.attachmentIds;
+  const pageContext = parsed.data.forwardedProps?.pageContext;
   if (ids && (parsed.data.resume || !z.uuidv4().safeParse(parsed.data.messages.at(-1)?.id).success))
     throw new Response(null, { status: 400 });
-  return ids;
+  if (pageContext && parsed.data.resume) throw new Response(null, { status: 400 });
+  return { attachmentIds: ids, pageContext };
+}
+
+export function submittedFiles(body: unknown) {
+  return parseChatInbound(body).attachmentIds;
 }
 
 type ChatMessage = ModelMessage | UIMessage;
