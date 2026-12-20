@@ -44,6 +44,7 @@ import { ExportCard } from "./export-card";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
 import { MessageAttachments } from "./message-attachments";
+import { isSystemReadonlyToolName, SystemToolTrace } from "./system-tool-cards";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
 export type AgentThread = ApiComponents["schemas"]["AgentThread"];
@@ -153,7 +154,10 @@ function bindChat(router: RegisteredRouter) {
                 const result = toolResults.get(part.id);
                 return Boolean(result && result.state !== "streaming");
               }
-              return isMcpToolName((part as { name: string }).name);
+              return (
+                isMcpToolName((part as { name: string }).name) ||
+                isSystemReadonlyToolName((part as { name: string }).name)
+              );
             }
             return false;
           });
@@ -232,8 +236,9 @@ function bindChat(router: RegisteredRouter) {
     },
     toolsComponents: new Proxy(staticToolComponents, {
       get(target, prop, receiver) {
-        if (typeof prop === "string" && !Object.hasOwn(target, prop) && isMcpToolName(prop)) {
-          return GenericMcpToolTrace;
+        if (typeof prop === "string" && !Object.hasOwn(target, prop)) {
+          if (isMcpToolName(prop)) return GenericMcpToolTrace;
+          if (isSystemReadonlyToolName(prop)) return SystemToolTrace;
         }
         return Reflect.get(target, prop, receiver);
       },

@@ -171,6 +171,31 @@ export default {
     mcpToolCompleted: "Completed",
     mcpToolDeclined: "Declined",
     mcpToolFailed: "Failed",
+    systemTools: {
+      running: "Querying…",
+      completed: "Completed",
+      declined: "Declined",
+      failed: "Failed",
+      notFound: "No matching record",
+      titles: {
+        getDepartmentTree: "Department tree",
+        listRoles: "Roles",
+        getRole: "Role permissions",
+        compareRoles: "Role comparison",
+        searchAuditLogs: "Audit logs",
+        searchLoginLogs: "Login logs",
+        getSystemSettings: "System settings",
+      },
+      summary: {
+        departments: "{departments, number} visible Departments, {members, number} members",
+        roles: "{count, number} Roles",
+        roleDetail: "{count, number} Permissions",
+        roleDiff:
+          "{onlyInLeft, number} only in left, {onlyInRight, number} only in right, {common, number} shared",
+        logs: "{total, number} entries ({success, number} succeeded, {failure, number} failed)",
+        settings: "{count, number} settings",
+      },
+    },
     memories: "My memories",
     feedback: {
       up: "Helpful reply",
