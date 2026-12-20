@@ -234,6 +234,30 @@ export default {
     hint: "Enter で送信 · Shift+Enter で改行",
     send: "送信",
     stop: "生成を停止",
+    voice: {
+      start: "音声入力",
+      stopAndTranscribe: "停止して文字起こし",
+      cancel: "録音をキャンセル",
+      dismiss: "通知を閉じる",
+      retry: "文字起こしを再試行",
+      recording: "録音中",
+      transcribing: "音声を文字起こししています…",
+      maxDurationReached:
+        "最大録音時間（{duration}）に達したため、自動で停止して文字起こしを開始しました。",
+      permissionDenied:
+        "マイクへのアクセスが拒否されました。ブラウザーのマイク権限を許可して再試行してください。",
+      deviceUnavailable:
+        "利用可能なマイクが見つかりません。機器の接続を確認して再試行してください。",
+      recordFailed: "録音を開始できませんでした。再試行してください。",
+      empty: "音声が録音されませんでした。もう一度お試しください。",
+      emptyResult: "はっきりした音声を認識できませんでした。もう一度お試しください。",
+      tooLarge: "録音サイズが上限（{size}）を超えています。短く録音して再試行してください。",
+      networkError: "通信が中断されたため文字起こしできませんでした。再試行してください。",
+      quotaExceeded: "音声文字起こしの上限に達しました。管理者に連絡してください。",
+      rateLimited: "操作が集中しています。しばらくしてから再試行してください。",
+      unavailable: "音声文字起こしは現在有効になっていません。",
+      transcribeFailed: "音声の文字起こしに失敗しました。再試行してください。",
+    },
     pageContext: {
       label: "ページコンテキスト",
       selected: "{count, number} 件選択",

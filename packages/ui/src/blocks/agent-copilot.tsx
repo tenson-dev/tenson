@@ -3,7 +3,7 @@
 import { AiSparklesIcon, ArrowUp02Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "cn";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
 
 import {
   InputGroup,
@@ -73,6 +73,9 @@ export function AgentComposer({
   attachments,
   actions,
   submitDisabled,
+  value,
+  onValueChange,
+  textareaRef,
   onFiles,
   locale,
   onSend,
@@ -86,12 +89,29 @@ export function AgentComposer({
   attachments?: ReactNode;
   actions?: ReactNode;
   submitDisabled?: boolean;
+  value?: string;
+  onValueChange?: (value: string) => void;
+  textareaRef?: Ref<HTMLTextAreaElement>;
   onFiles?: (files: File[]) => void;
   onSend: (text: string) => void | Promise<boolean>;
   onStop: () => void;
 } & Pick<UiLabelProps<"agent">, "locale">) {
   const id = useId();
-  const [draft, setDraft] = useState("");
+  const [internalDraft, setInternalDraft] = useState("");
+  const draft = value ?? internalDraft;
+  const draftRef = useRef(draft);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+  const setDraft = (next: string | ((current: string) => string)) => {
+    const resolved = typeof next === "function" ? next(draftRef.current) : next;
+    draftRef.current = resolved;
+    if (value !== undefined) {
+      onValueChange?.(resolved);
+    } else {
+      setInternalDraft(resolved);
+    }
+  };
   const defaults = useUiLabels("agent", { locale });
   const isWorkspace = layout === "workspace";
   const [dropping, setDropping] = useState(false);
@@ -99,14 +119,15 @@ export function AgentComposer({
 
   function submitDraft() {
     if (!canSend) return;
-    const submitted = onSend(draft.trim());
+    const submittedText = draft;
+    const submitted = onSend(submittedText.trim());
     if (!submitted) {
       setDraft("");
       return;
     }
     // A rejected submission must preserve the question. A late acceptance must not erase new edits.
     void submitted.then((accepted) => {
-      if (accepted) setDraft((current) => (current === draft ? "" : current));
+      if (accepted) setDraft((current) => (current === submittedText ? "" : current));
     });
   }
 
@@ -157,6 +178,7 @@ export function AgentComposer({
           {attachments}
           <ScrollArea className={cn("mt-1.5 w-full", isWorkspace ? "max-h-48" : "max-h-40")}>
             <InputGroupTextarea
+              ref={textareaRef}
               id={id}
               required
               rows={isWorkspace ? 1 : 2}
