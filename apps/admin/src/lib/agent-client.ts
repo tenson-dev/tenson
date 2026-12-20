@@ -7,7 +7,12 @@ import {
 } from "@tenson/agent/client";
 import {
   attachmentLocationSchema,
+  createNoticeDraftProposal,
   exportCardSchema,
+  noticeDraftResultMetadataSchema,
+  scheduledJobRunProposal,
+  scheduledJobRunResultMetadataSchema,
+  updateNoticeDraftProposal,
   userListNavigation,
   userStatusForm,
   userStatusProposal,
@@ -26,6 +31,24 @@ export function copilotClient(router: RegisteredRouter) {
     ...userStatusProposal,
     needsApproval: true,
     approvalSchema,
+  }).client();
+  const triggerScheduledJobRun = toolDefinition({
+    ...scheduledJobRunProposal,
+    needsApproval: true,
+    approvalSchema,
+    resultMetadataSchema: scheduledJobRunResultMetadataSchema,
+  }).client();
+  const createNoticeDraft = toolDefinition({
+    ...createNoticeDraftProposal,
+    needsApproval: true,
+    approvalSchema,
+    resultMetadataSchema: noticeDraftResultMetadataSchema,
+  }).client();
+  const updateNoticeDraft = toolDefinition({
+    ...updateNoticeDraftProposal,
+    needsApproval: true,
+    approvalSchema,
+    resultMetadataSchema: noticeDraftResultMetadataSchema,
   }).client();
   const exportBannedUsers = toolDefinition({
     name: "exportBannedUsers",
@@ -47,6 +70,9 @@ export function copilotClient(router: RegisteredRouter) {
     tools: [
       openUsers,
       updateUserStatus,
+      triggerScheduledJobRun,
+      createNoticeDraft,
+      updateNoticeDraft,
       exportBannedUsers,
       listAttachments,
       readAttachment,

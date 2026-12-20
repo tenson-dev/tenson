@@ -410,3 +410,51 @@ it("reports failed lock release without masking the operation error", async () =
     client.disconnect();
   }
 });
+
+it("streams a conversation turn cleanly when memory is omitted from loadRun", async ({
+  onTestFinished,
+}) => {
+  const adapter = fakeText();
+  adapter.setResponses([{ text: "Hello without memory!" }]);
+  const runtime = createAgentRuntime({
+    db: createDb(pool),
+    redis,
+    prefix: "test:",
+    storage: blobStorage,
+    agentId: "assistant",
+    loadRun: async () => ({
+      adapter,
+      profile: { tools: [] },
+    }),
+    onError: vi.fn(),
+  });
+  onTestFinished(() => runtime.close());
+  const auth: AgentAuthContext = {
+    userId: "alice",
+    deptId: null,
+    deptPath: null,
+    deptName: null,
+    isSuperAdmin: false,
+    roleIds: [],
+    roleCodes: [],
+    permissions: [],
+    dataScopes: [],
+  };
+  const response = await runtime.handle(
+    new Request("http://localhost/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        threadId: "no-memory-thread",
+        runId: "no-memory-run",
+        tools: [],
+        context: [],
+        messages: [{ role: "user", content: "Hello without memory", id: "m1" }],
+      }),
+    }),
+    auth,
+  );
+  expect(response.status).toBe(200);
+  const body = await response.text();
+  expect(body).toContain("RUN_FINISHED");
+});

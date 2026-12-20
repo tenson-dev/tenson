@@ -80,13 +80,14 @@ interface MiddlewareOptions {
   persistence: ChatPersistence;
   approval: ChatMiddleware;
   profile: AgentProfile;
-  memory: AgentMemory;
+  memory?: AgentMemory;
   cache: ChatMiddleware;
   attachments?: ChatMiddleware;
   evaluation: RuntimeEvaluation;
   inference: ChatMiddleware;
   source: SkillSource;
   resume?: { deferredAnswers: FormAnswer[] };
+  skipMemorySave?: boolean;
 }
 
 export function composeMiddleware({
@@ -104,6 +105,7 @@ export function composeMiddleware({
   inference,
   source,
   resume,
+  skipMemorySave,
 }: MiddlewareOptions) {
   const { messages } = persistence.stores;
   // Restore the transcript before memory looks up the last User message on resume.
@@ -149,7 +151,7 @@ export function composeMiddleware({
     skills,
     ...optimize(profile),
     { name: "restore-history", onConfig: restoreHistory },
-    memory.middleware(auth, { skipSave: !!resume }),
+    ...(memory ? [memory.middleware(auth, { skipSave: !!resume || !!skipMemorySave })] : []),
     registry.guard(auth, names, evaluation.violations),
     approval,
     formMiddleware(profile.forms ?? [], resume?.deferredAnswers),

@@ -33,6 +33,8 @@ export type AttachmentReceipt =
   | { accepted: true; reconstruct: boolean }
   | { accepted: false; status?: number; retryAfter?: string; details?: ChatRejection };
 
+export type RetryReceipt = AttachmentReceipt;
+
 export function createAgentClient<const Tools extends readonly AnyClientTool[] = readonly []>({
   baseUrl = "",
   agentId,
@@ -50,6 +52,27 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
   } as const;
   const connection = fetchServerSentEvents(url, transport);
   const pending = new Map<string, (receipt: AttachmentReceipt) => void>();
+  const pendingRetries = new Map<string, (receipt: RetryReceipt) => void>();
+
+  async function submitRetry(messageId: string, send: () => Promise<void>): Promise<RetryReceipt> {
+    const receipt = Promise.withResolvers<RetryReceipt>();
+    let rejected: Extract<RetryReceipt, { accepted: false }> | undefined;
+    function report(result: RetryReceipt) {
+      if (pendingRetries.get(messageId) !== report) return;
+      pendingRetries.delete(messageId);
+      if (result.accepted) receipt.resolve(result);
+      else rejected = result;
+    }
+    pendingRetries.set(messageId, report);
+    function settle() {
+      if (pendingRetries.get(messageId) === report) {
+        pendingRetries.delete(messageId);
+      }
+      receipt.resolve(rejected ?? { accepted: false });
+    }
+    void send().then(settle, settle);
+    return receipt.promise;
+  }
 
   // sendMessage resolves when the stream closes. The draft belongs to the
   // server as soon as its POST succeeds, which may be minutes earlier.
@@ -103,7 +126,12 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
       message?.role === "user" && typeof content === "string"
         ? [{ role: "user" as const, id: message.id, content }]
         : [];
-    const report = message?.id && data?.attachmentIds ? pending.get(message.id) : undefined;
+    const report =
+      message?.id && data?.attachmentIds
+        ? pending.get(message.id)
+        : message?.id && data?.action
+          ? pendingRetries.get(message.id)
+          : undefined;
     const adapter = fetchServerSentEvents(url, {
       ...transport,
       async fetchClient(path, init) {
@@ -117,12 +145,14 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
         if (report) {
           if (response.ok) report({ accepted: true, reconstruct: false });
           else {
-            const details = chatRejectionSchema.safeParse(
-              await response
-                .clone()
-                .json()
-                .catch(() => null),
-            ).data;
+            const text = await response.text().catch(() => "");
+            let parsedBody: unknown = null;
+            try {
+              parsedBody = text ? JSON.parse(text) : null;
+            } catch {
+              parsedBody = null;
+            }
+            const details = chatRejectionSchema.safeParse(parsedBody).data;
             if (
               details &&
               "reasonCode" in details &&
@@ -137,6 +167,11 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
                 retryAfter: response.headers.get("Retry-After") ?? undefined,
                 details,
               });
+            return new Response(text, {
+              status: response.status,
+              statusText: response.statusText,
+              headers: response.headers,
+            });
           }
         }
         return response;
@@ -155,6 +190,7 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
     connection,
     activities: [transcription] as const,
     submitAttachments,
+    submitRetry,
     persistence: true as const,
     tools: clientTools,
     submitFeedback: (feedback: z.input<typeof agentFeedbackSchema>, signal?: AbortSignal) =>

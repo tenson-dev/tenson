@@ -10251,6 +10251,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{agentId}/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get conversation readiness, available chat models and optional capability flags */
+        get: operations["getAgentCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{agentId}/threads": {
         parameters: {
             query?: never;
@@ -16069,6 +16086,30 @@ export interface components {
             secretPrefix: string;
             signingSecret: string;
         };
+        AgentCapabilities: {
+            chatReady: boolean;
+            defaultChat: {
+                /** Format: uuid */
+                modelId: string;
+                /** @enum {string|null} */
+                reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+            } | null;
+            models: components["schemas"]["AgentCapabilityModel"][];
+            memoryEnabled: boolean;
+            transcriptionEnabled: boolean;
+        };
+        AgentCapabilityModel: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            displayName: string;
+            supportsVision: boolean;
+            reasoningEfforts?: {
+                responses?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                "chat-completions"?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+                chatCompletionsWithTools?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+            };
+        };
         AgentThread: {
             id: string;
             title: string;
@@ -16284,7 +16325,7 @@ export interface components {
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
                 /** Format: uuid */
                 embeddingModelId: string;
-            };
+            } | null;
             evaluation: {
                 /** Format: uuid */
                 modelId: string;
@@ -16293,7 +16334,7 @@ export interface components {
                 /** @enum {string|null} */
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
                 samplePercent: number;
-            };
+            } | null;
             /** Format: uuid */
             attachmentTranscriptionModelId: string | null;
         };
@@ -16798,6 +16839,82 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getAgentCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: "copilot";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent capabilities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCapabilities"];
+                };
+            };
+            /** @description Validation or domain rule error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getOllamaStatus: {
         parameters: {
             query?: never;

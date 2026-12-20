@@ -88,7 +88,7 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> 
   attachments?: AttachmentOperations;
   loadRun(): Promise<{
     profile: Omit<AgentProfile, "id">;
-    memory: AgentMemory;
+    memory?: AgentMemory;
     adapter: AnyTextAdapter;
     attachmentInputs?: AttachmentInputs;
     evaluation?: EvaluationSink;
@@ -108,13 +108,20 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     if (delivery.closed) return error(503);
     const { userId, deptId, apiKeyId } = auth;
     const owner = { userId, deptId, agentId, apiKeyId };
-    const { persistence, authorize, ensure, checkSubmission, appendSubmission } =
-      createChatPersistence({
-        ...options,
-        onError: onStoreError,
-        owner,
-        traceId,
-      });
+    const {
+      persistence,
+      authorize,
+      ensure,
+      checkSubmission,
+      appendSubmission,
+      planRetry,
+      annotateApprovalBoundaries,
+    } = createChatPersistence({
+      ...options,
+      onError: onStoreError,
+      owner,
+      traceId,
+    });
     const search = new URL(request.url).searchParams;
     const ownedRun = (id: string) => persistence.stores.runs.get(id);
     const offset = request.headers.get("Last-Event-ID") ?? search.get("offset");
@@ -140,14 +147,15 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
           return true;
         },
       });
-      return options.attachments
-        ? reconstructAttachments(
+      const withAttachments = options.attachments
+        ? await reconstructAttachments(
             snapshot,
             options.attachments,
             { auth, threadId, agentId },
             request.signal,
           )
         : snapshot;
+      return annotateApprovalBoundaries(withAttachments, threadId);
     }
     if (search.has("cancel")) {
       const result = cancelInput.safeParse(await request.json().catch(() => null));
@@ -162,7 +170,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       chatParamsFromRequest(request.clone()),
       request.json().catch(() => null),
     ]);
-    const { attachmentIds, pageContext } = parseChatInbound(body);
+    const { attachmentIds, pageContext, action, targetMessageId } = parseChatInbound(body);
     if (delivery.closed) return error(503);
     const { threadId, runId, resume } = params;
     const message = params.messages.at(-1);
@@ -174,7 +182,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     )
       return error(400);
     const messages: ModelMessage[] = [];
-    if (!resume) {
+    let editedContent: string | undefined;
+    if (!resume && action !== "regenerate") {
       if (
         message?.role !== "user" ||
         !("content" in message) ||
@@ -182,7 +191,11 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
         !message.content.trim()
       )
         return error(400);
-      messages.push({ role: "user", content: message.content, id: message.id ?? randomUUID() });
+      if (action === "edit") {
+        editedContent = message.content;
+      } else {
+        messages.push({ role: "user", content: message.content, id: message.id ?? randomUUID() });
+      }
     }
     const attachments = options.attachments;
     if (attachmentIds && !attachments) return error(503);
@@ -197,7 +210,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       ? attachments!.fingerprint(JSON.stringify([messages[0]!.content, attachmentIds]))
       : undefined;
     async function check() {
-      if (resume) {
+      if (resume || action) {
         if (!(await authorize(threadId))) throw new ThreadAccessError();
         return;
       }
@@ -214,7 +227,17 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
             await check();
             await requireIdleThread(options, threadId);
             const pending = await persistence.stores.interrupts.listPending(threadId);
-            if (!resume && pending.length) throw new ResumeError(409);
+            if (!resume && pending.length) {
+              if (action) throw new ChatRejected(409, { reasonCode: "APPROVAL_BOUNDARY_CONFLICT" });
+              throw new ResumeError(409);
+            }
+            const retryPlan = action
+              ? await planRetry(threadId, action, targetMessageId, editedContent)
+              : undefined;
+            if (retryPlan) {
+              messages.length = 0;
+              messages.push(retryPlan.targetMessage);
+            }
             // Replays and cancellation remain available even before models are configured.
             const {
               profile: definition,
@@ -325,6 +348,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                     ...reservation,
                     traceId: agentRun.traceId,
                     spanId: agentRun.spanId,
+                    parentRunId: retryPlan?.parentRunId,
+                    retryAction: action,
                     submittedMessageId: submission?.messageId,
                     requestFingerprint: fingerprint,
                   },
@@ -385,7 +410,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   interrupts: forms.map(({ definition }) => definition),
                   abortController: output.controller,
                   messages,
-                  parentRunId: batch?.interruptedRunId,
+                  parentRunId: batch?.interruptedRunId ?? retryPlan?.parentRunId,
                   systemPrompts,
                   tools: runRegistry.tools(auth),
                   lazyToolsConfig: { includeDescription: "first-sentence" },
@@ -407,6 +432,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                     inference: openInferenceMiddleware(span, profile.id, evaluation.skills),
                     source,
                     resume: batch,
+                    skipMemorySave: action === "regenerate",
                   }),
                   stream: true,
                 });

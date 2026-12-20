@@ -31,6 +31,8 @@ import {
   releaseMessageFiles,
   visibleMessageFiles,
 } from "./attachments/references";
+import { loadAgentCapabilities } from "./models/scenes";
+import { agentCapabilities } from "./models/schema";
 import {
   buildThreadMarkdownDisposition,
   collectTranscriptAttachmentSelections,
@@ -142,7 +144,25 @@ const feedback = createRoute({
     ...errors,
   },
 });
-export const agentRouteContracts = [list, rename, exportThread, remove, memories, forget, feedback];
+const capabilities = createRoute({
+  method: "get",
+  path: "/api/agents/{agentId}/capabilities",
+  operationId: "getAgentCapabilities",
+  tags,
+  summary: "Get conversation readiness, available chat models and optional capability flags",
+  request: { params },
+  responses: { 200: jsonResponse("Agent capabilities", agentCapabilities), ...errors },
+});
+export const agentRouteContracts = [
+  capabilities,
+  list,
+  rename,
+  exportThread,
+  remove,
+  memories,
+  forget,
+  feedback,
+];
 
 export function agentMemory(runtime: ApiRuntime) {
   return createAgentMemory({
@@ -178,6 +198,10 @@ export function createAgentRoute(runtime: ApiRuntime) {
   const { db, redis } = runtime;
   const prefix = REDIS_KEY_PREFIXES.agent;
   const memory = agentMemory(runtime);
+  router.openapi({ ...capabilities, middleware: runtime.protect(chatPolicy) }, async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await loadAgentCapabilities(db), 200);
+  });
   router.openapi({ ...feedback, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const { threadId, messageId, runId, rating, tags, comment } = c.req.valid("json");
     const target = await findFeedbackTarget(db, owner(c), { threadId, messageId, runId });
