@@ -1,5 +1,5 @@
 import { type Database, matchesKeyword, schema, withDataScope } from "@tenson/db";
-import type { AuthzSnapshot } from "@tenson/shared";
+import { delegationTrace, type AuthzSnapshot } from "@tenson/shared";
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -169,6 +169,7 @@ export function createAgentRunsService(
       .select({
         ...runSelection,
         ...(detail && {
+          delegations: sql<unknown>`${runs.details}->'delegations'`,
           model: sql<unknown>`jsonb_strip_nulls(jsonb_build_object(
         'modelId',${runs.details}->'modelId', 'modelName',${runs.details}->'modelName',
         'connectionId',${runs.details}->'connectionId','api',${runs.details}->'api',
@@ -337,9 +338,11 @@ export function createAgentRunsService(
         decidedAt: item.decidedAt !== null ? item.decidedAt.toISOString() : null,
       }));
 
+      const delegations = delegationTrace.array().safeParse(row.delegations);
       const model = runModelSchema.safeParse(row.model);
       return {
         ...toRunItemDto(row),
+        ...(delegations.success && { delegations: delegations.data }),
         ...(model.success && { model: model.data }),
         traceUrl: buildPhoenixTraceUrl(options.phoenixUrl, row.traceId),
         interrupts: formattedInterrupts,

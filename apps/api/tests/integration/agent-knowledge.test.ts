@@ -557,6 +557,9 @@ const definition = {
   skillIds: [],
   mcpServerIds: [],
   departmentAuditSkill: false,
+  delegateAgentSlugs: [],
+  maxDelegationDepth: 2,
+  maxDelegationsPerRun: 5,
   allowedRoleIds: [],
 };
 const baseId = (url: string) => Number(url.split("/").at(-1));

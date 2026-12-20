@@ -5,7 +5,9 @@ import {
   type AgentScore,
   type Observers,
 } from "@tenson/agent/server";
+import { schema } from "@tenson/db";
 import { chatRejectionSchema, ERROR_CODES } from "@tenson/shared";
+import { and, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 
 import { jsonHttpError, mapStatusToErrorCode } from "../../lib/errors";
@@ -22,7 +24,7 @@ import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { createAttachmentOperations } from "./attachments/runtime";
 import { builtinTools } from "./builtins";
-import { resolveAgent } from "./definitions/access";
+import { resolveAgent, visibleTo } from "./definitions/access";
 import { chatConfig } from "./definitions/service";
 import { departmentReview, reviewPolicy } from "./department-audit";
 import { knowledgeTools, knowledgeHistory } from "./knowledge/tool";
@@ -77,6 +79,38 @@ export function mountAgentChat(
         departmentAuditSkill: definition.departmentAuditSkill,
         agentId,
         projectHistory: knowledgeHistory(runtime, snapshot, definition.id),
+        delegation: {
+          root: definition,
+          visible: (slugs, auth) =>
+            runtime.db
+              .select()
+              .from(schema.agentDefinitions)
+              .where(and(inArray(schema.agentDefinitions.slug, slugs), visibleTo(auth))),
+          async model(target) {
+            const { adapter } = await config.loadRunModels(
+              target.slug,
+              meter,
+              undefined,
+              chatConfig(target),
+            );
+            return adapter;
+          },
+          async tools(target, auth, signal) {
+            const builtins = builtinTools(runtime, target.slug);
+            const [knowledge, mcp] = await Promise.all([
+              knowledgeTools(runtime, auth, target.id, signal),
+              mcpService.loadRuntimeToolsForActor(target.slug, auth, signal),
+            ]);
+            // Export Jobs and interactive forms require the original User turn.
+            const allowed = builtins.tools.filter(
+              ({ tool }) =>
+                target.tools.includes(tool.name) &&
+                tool.name !== "exportBannedUsers" &&
+                !builtins.forms.some((form) => form.toolName === tool.name),
+            );
+            return { tools: [...allowed, ...mcp.tools, ...knowledge], close: mcp.close };
+          },
+        },
         async loadTools(auth, signal) {
           const knowledge = await knowledgeTools(runtime, auth, definition.id, signal);
           const mcp = await mcpService.loadRuntimeToolsForActor(agentId, auth, signal);

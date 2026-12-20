@@ -96,6 +96,8 @@ Administrators with `agent:setting:update` can change `agent.allowSessionModelOv
 
 Use `/agent/definitions` to configure instructions, a default chat model, tools, skills, MCP sources and visible roles. Creating, editing and deleting require `agent:definition:create`, `agent:definition:update` and `agent:definition:delete`, respectively. With no roles selected, everyone with chat permission can access the enabled agent. Each run filters its resources by the caller’s permissions. An agent without a model uses the chat assignment. Agent Settings still controls session overrides. Deleting an agent reserves its slug and makes its history inaccessible.
 
+Select active subagents in Agent Definitions. Set the maximum depth from 1 to 5 levels (default 2) and the shared limit from 1 to 20 delegations per Agent Run (default 5). Self-delegation and cycles are prohibited. Subagents perform read-only tasks within the requesting User’s Permissions and Data Scope. AI Metering charges the same User and Department. Agent Workspace and run details show each delegation’s name, status and duration.
+
 These Permissions open the pages. Creating, changing, deleting and testing resources have separate Permissions. Tool execution still respects the current User's [Permissions and Data Scope](/en-US/docs/org-rbac-datascope). Chat users do not need administrative access.
 
 ### Knowledge Bases

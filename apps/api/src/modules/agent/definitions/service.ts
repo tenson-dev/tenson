@@ -6,7 +6,7 @@ import {
   type AuthzSnapshot,
   type PermissionCode,
 } from "@tenson/shared";
-import { and, arrayContains, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, arrayContains, arrayOverlaps, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
@@ -16,6 +16,7 @@ import { builtinPolicies } from "../builtins";
 import { reviewPolicy } from "../department-audit";
 import { knowledgeScope } from "../knowledge/access";
 import { loadSceneSettings, validateAssignments } from "../models/scenes";
+import { visibleTo } from "./access";
 import type { DefinitionFields } from "./route";
 
 const {
@@ -51,6 +52,9 @@ function dto(row: Row, skillIds: number[], mcpServerIds: number[], knowledgeBase
     tools,
     allowedRoleIds,
     departmentAuditSkill,
+    delegateAgentSlugs,
+    maxDelegationDepth,
+    maxDelegationsPerRun,
   } = row;
   return {
     slug,
@@ -62,6 +66,9 @@ function dto(row: Row, skillIds: number[], mcpServerIds: number[], knowledgeBase
     tools,
     allowedRoleIds,
     departmentAuditSkill,
+    delegateAgentSlugs,
+    maxDelegationDepth,
+    maxDelegationsPerRun,
     modelConfig: chatConfig(row),
     skillIds,
     mcpServerIds,
@@ -159,14 +166,26 @@ async function bindKnowledge(
   return previous;
 }
 
+function assertAcyclic(rows: Row[], slug: string, targets: string[]) {
+  const graph = new Map(rows.map((row) => [row.slug, row.delegateAgentSlugs]));
+  graph.set(slug, targets);
+  const visiting = new Set<string>();
+  const done = new Set<string>();
+  function visit(node: string) {
+    if (done.has(node)) return;
+    if (visiting.has(node)) throw DomainError.conflict("errors.agentDelegationCycle");
+    visiting.add(node);
+    for (const next of graph.get(node) ?? []) visit(next);
+    visiting.delete(node);
+    done.add(node);
+  }
+  for (const node of graph.keys()) visit(node);
+}
+
 export function createDefinitionService(runtime: ApiRuntime) {
   const { db } = runtime;
   const policies = builtinPolicies(runtime);
-  function checkTools(
-    actor: AuthzSnapshot,
-    slug: string,
-    input: Pick<Row, "tools" | "departmentAuditSkill">,
-  ) {
+  function toolPermissions(slug: string, input: Pick<Row, "tools" | "departmentAuditSkill">) {
     const codes = input.tools.flatMap((name) => {
       const required = policies.get(name);
       if (!required || (name === reviewPolicy.name && slug !== "copilot"))
@@ -174,7 +193,60 @@ export function createDefinitionService(runtime: ApiRuntime) {
       return [...required];
     });
     if (input.departmentAuditSkill) codes.push(...departmentAuditPermissions);
-    assertPermissionsWithinActorScope(actor, codes);
+    return codes;
+  }
+
+  // Use the same permission projection for choices and transactional validation.
+  // Disabled bindings still require governance because they can be enabled later.
+  function candidatePermissions(
+    resources: { agentIds: string[]; permissions: PermissionCode[] }[],
+  ) {
+    const bindings = new Map<string, PermissionCode[]>();
+    for (const resource of resources) {
+      for (const slug of resource.agentIds) {
+        const codes = bindings.get(slug) ?? [];
+        codes.push(...resource.permissions);
+        bindings.set(slug, codes);
+      }
+    }
+    return (row: Pick<Row, "slug" | "tools" | "departmentAuditSkill">) => [
+      ...toolPermissions(row.slug, row),
+      ...(bindings.get(row.slug) ?? []),
+    ];
+  }
+
+  async function checkDelegates(
+    tx: DatabaseTransaction,
+    actor: AuthzSnapshot,
+    rows: Row[],
+    targets: string[],
+  ) {
+    if (!targets.length) return;
+    const selected = new Set(targets);
+    const agents = rows.filter((row) => selected.has(row.slug) && row.status === "active");
+    if (agents.length !== targets.length)
+      throw DomainError.badRequest("errors.agentDelegationUnavailable");
+    if (actor.isSuperAdmin) return;
+    if (
+      agents.some(
+        (row) =>
+          row.allowedRoleIds.length && !row.allowedRoleIds.some((id) => actor.roleIds.includes(id)),
+      )
+    ) {
+      throw DomainError.forbidden("errors.forbidden");
+    }
+    const bindings = (r: Resource) =>
+      tx
+        .select({ agentIds: r.agentIds, permissions: r.requiredPermissions })
+        .from(r)
+        .where(arrayOverlaps(r.agentIds, targets))
+        .orderBy(r.id)
+        .for("share");
+    const permissions = candidatePermissions([
+      ...(await bindings(skills)),
+      ...(await bindings(servers)),
+    ]);
+    assertPermissionsWithinActorScope(actor, agents.flatMap(permissions));
   }
 
   async function list(actor: AuthzSnapshot) {
@@ -210,27 +282,48 @@ export function createDefinitionService(runtime: ApiRuntime) {
     const allowed = (codes: readonly PermissionCode[]) =>
       hasPermissions(actor.permissions, actor.isSuperAdmin, codes, "ALL");
     async function resources(r: Resource) {
-      const rows = await db
-        .select({ id: r.id, name: r.name, permissions: r.requiredPermissions })
+      return db
+        .select({
+          id: r.id,
+          name: r.name,
+          agentIds: r.agentIds,
+          permissions: r.requiredPermissions,
+        })
         .from(r)
         .orderBy(r.name);
-      return rows.filter((r) => allowed(r.permissions)).map(({ id, name }) => ({ id, name }));
     }
-    const [roleOptions, skillOptions, mcpServers, catalog, knowledgeBases] = await Promise.all([
-      db.select({ id: roles.id, name: roles.name }).from(roles).orderBy(roles.name),
-      resources(skills),
-      resources(servers),
-      loadSceneSettings(db),
-      db
-        .select({ id: bases.id, name: bases.name })
-        .from(bases)
-        .where(editableBases(actor))
-        .orderBy(bases.name),
-    ]);
+    const [roleOptions, skillOptions, mcpServers, catalog, knowledgeBases, candidates] =
+      await Promise.all([
+        db.select({ id: roles.id, name: roles.name }).from(roles).orderBy(roles.name),
+        resources(skills),
+        resources(servers),
+        loadSceneSettings(db),
+        db
+          .select({ id: bases.id, name: bases.name })
+          .from(bases)
+          .where(editableBases(actor))
+          .orderBy(bases.name),
+        db
+          .select({
+            slug: table.slug,
+            name: table.name,
+            tools: table.tools,
+            departmentAuditSkill: table.departmentAuditSkill,
+          })
+          .from(table)
+          .where(visibleTo(actor))
+          .orderBy(table.name),
+      ]);
+    const permissions = candidatePermissions([...skillOptions, ...mcpServers]);
+    const choicesFor = (rows: typeof skillOptions) =>
+      rows.filter((r) => allowed(r.permissions)).map(({ id, name }) => ({ id, name }));
     return {
+      agents: candidates
+        .filter((row) => allowed(permissions(row)))
+        .map(({ slug, name }) => ({ slug, name, status: "active" as const })),
       roles: roleOptions,
-      skills: skillOptions,
-      mcpServers,
+      skills: choicesFor(skillOptions),
+      mcpServers: choicesFor(mcpServers),
       knowledgeBases,
       tools: Array.from(policies)
         .filter(([, codes]) => allowed(codes))
@@ -251,11 +344,15 @@ export function createDefinitionService(runtime: ApiRuntime) {
       | [operation: "delete"]
   ) {
     const result = await db.transaction(async (tx) => {
-      const [prior] = await tx
+      // Lock in a stable order before reading any edge. Concurrent edits to
+      // different parents must not both validate against the old graph.
+      const rows = await tx
         .select()
         .from(table)
-        .where(and(eq(table.slug, slug), isNull(table.deletedAt)))
+        .where(isNull(table.deletedAt))
+        .orderBy(table.slug)
         .for("update");
+      const prior = rows.find((row) => row.slug === slug);
       if (operation === "create" && prior) throw DomainError.conflict("errors.conflict");
       if (operation !== "create" && !prior) throw DomainError.notFound("errors.notFound");
       if (
@@ -266,11 +363,13 @@ export function createDefinitionService(runtime: ApiRuntime) {
           input.name !== prior.name)
       )
         throw DomainError.conflict("errors.conflict");
-      if (prior) checkTools(actor, slug, prior);
+      if (prior) assertPermissionsWithinActorScope(actor, toolPermissions(slug, prior));
       let oldBases: number[];
       let after: ReturnType<typeof dto> | null = null;
       if (input) {
-        checkTools(actor, slug, input);
+        assertPermissionsWithinActorScope(actor, toolPermissions(slug, input));
+        assertAcyclic(rows, slug, input.delegateAgentSlugs);
+        await checkDelegates(tx, actor, rows, input.delegateAgentSlugs);
         const { modelConfig, skillIds, mcpServerIds, knowledgeBaseIds, ...data } = input;
         if (data.allowedRoleIds.length) {
           const found = await tx
@@ -317,6 +416,13 @@ export function createDefinitionService(runtime: ApiRuntime) {
         after = dto(saved, skillIds, mcpServerIds, knowledgeBaseIds);
       } else {
         oldBases = await bindKnowledge(tx, actor, prior!.id, []);
+        await tx
+          .update(table)
+          .set({
+            delegateAgentSlugs: sql`array_remove(${table.delegateAgentSlugs}, ${slug})`,
+            updatedAt: new Date(),
+          })
+          .where(arrayContains(table.delegateAgentSlugs, [slug]));
         await tx
           .update(table)
           .set({

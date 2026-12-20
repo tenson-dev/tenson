@@ -369,6 +369,9 @@ it("supports policy-gated session model and reasoning effort overrides with stri
     mcpServerIds: [],
     knowledgeBaseIds: [],
     departmentAuditSkill: false,
+    delegateAgentSlugs: [],
+    maxDelegationDepth: 2,
+    maxDelegationsPerRun: 5,
     allowedRoleIds: [],
   };
   expect((await admin.json("/api/agents/definitions", "POST", definition)).status).toBe(201);

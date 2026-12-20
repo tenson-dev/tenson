@@ -32,7 +32,9 @@ import { useAdminDateTime } from "../../lib/date";
 import { useAdminFormat } from "../../lib/format";
 import { buildFieldDiffRows } from "../logs/audit-diff-sheet";
 import { QueryErrorAlert } from "../query-error-alert";
+import { DelegationList } from "./delegation-trace";
 import { protocolLabels } from "./model-protocols";
+import { formatAgentRunDuration } from "./run-duration";
 
 export type AgentRunItem = ApiComponents["schemas"]["AgentRunItem"];
 export type AgentRunDetail = ApiComponents["schemas"]["AgentRunDetail"];
@@ -90,21 +92,6 @@ function getInterruptDecisionVariant(decision: string | null) {
     default:
       return "info" as const;
   }
-}
-
-export function formatAgentRunDuration(
-  durationMs: number | null,
-  formatNumber: ReturnType<typeof useAdminFormat>["formatNumber"],
-  inProgressLabel: string,
-): string {
-  if (durationMs === null) return inProgressLabel;
-  if (durationMs < 1_000) {
-    return formatNumber(durationMs, { style: "unit", unit: "millisecond" });
-  }
-  return formatNumber(Number((durationMs / 1_000).toFixed(2)), {
-    style: "unit",
-    unit: "second",
-  });
 }
 
 export interface AgentRunDetailSheetProps {
@@ -363,6 +350,7 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                 </div>
               </dl>
 
+              {detail.delegations?.length ? <DelegationList entries={detail.delegations} /> : null}
               <section className="space-y-3">
                 <h3 className="text-sm font-medium">
                   {t("interruptsSection", { count: detail.interrupts.length })}

@@ -13,10 +13,10 @@ import { useTranslations } from "use-intl";
 import {
   AgentRunDetailSheet,
   type AgentRunItem,
-  formatAgentRunDuration,
   getAgentRunStatusLabelKey,
   getAgentRunStatusVariant,
 } from "../../../components/agent/run-detail-sheet";
+import { formatAgentRunDuration } from "../../../components/agent/run-duration";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";

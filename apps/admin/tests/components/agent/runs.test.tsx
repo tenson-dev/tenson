@@ -128,6 +128,17 @@ const SAMPLE_RUN_DETAIL: AgentRunDetail = {
     fallbacks: [{ modelId: "primary-id", reason: "rateLimit" }],
   },
   traceUrl: "https://phoenix.example.test/traces/trace-abc-123",
+  delegations: [
+    {
+      slug: "review",
+      name: "Specialist",
+      depth: 2,
+      parentSlug: "research",
+      status: "blocked",
+      durationMs: 120,
+      reason: "DELEGATION_DEPTH_EXCEEDED",
+    },
+  ],
   interrupts: [
     {
       interruptId: "int_01",
@@ -188,6 +199,11 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
 
     for (const text of [
+      "Specialist",
+      "review",
+      "Blocked",
+      "120 ms",
+      en.agent.delegation.DELEGATION_DEPTH_EXCEEDED,
       "hit-id",
       "Claude",
       "conn-id",

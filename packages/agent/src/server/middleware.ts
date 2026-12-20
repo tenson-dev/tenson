@@ -85,6 +85,7 @@ function redactMessage(source: ModelMessage): ModelMessage {
 interface MiddlewareOptions {
   locks: LockStore;
   meter: ChatMiddleware;
+  delegation?: ChatMiddleware;
   registry: ToolRegistry;
   auth: AgentAuthContext;
   persistence: ChatPersistence;
@@ -105,6 +106,7 @@ interface MiddlewareOptions {
 export function composeMiddleware({
   locks,
   meter,
+  delegation,
   registry,
   auth,
   persistence,
@@ -188,6 +190,7 @@ export function composeMiddleware({
     skills,
     { name: "restore-history", onConfig: restoreHistory },
     ...(memory ? [memory.middleware(auth, { skipSave: !!resume || !!skipMemorySave })] : []),
+    ...(delegation ? [delegation] : []),
     registry.guard(auth, names, evaluation.violations),
     approval,
     forms,

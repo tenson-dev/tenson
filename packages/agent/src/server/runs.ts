@@ -1,6 +1,7 @@
 import { isRunStatus } from "@tanstack/ai";
 import type { RunRecord, RunStore } from "@tanstack/ai-persistence";
 import { type DatabaseTransaction, type DbClient, schema } from "@tenson/db";
+import type { DelegationTrace } from "@tenson/shared";
 import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
@@ -236,6 +237,20 @@ function liveReservation(run: Reservation) {
     eq(runs.startedAt, run.startedAt),
     eq(runs.status, "running"),
   )!;
+}
+
+// Append atomically so sibling calls and model switches cannot replace one another.
+export async function recordDelegations(
+  db: StoreOptions["db"],
+  run: Reservation,
+  entries: DelegationTrace[],
+) {
+  await db
+    .update(runs)
+    .set({
+      details: sql`jsonb_set(${runs.details}, '{delegations}', coalesce(${runs.details}->'delegations', '[]'::jsonb) || ${JSON.stringify(entries)}::jsonb)`,
+    })
+    .where(liveReservation(run));
 }
 
 // Persist the switch before emitting anything from the new provider. The

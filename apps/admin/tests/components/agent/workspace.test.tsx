@@ -147,6 +147,66 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
     expect(screen.getByRole("presentation").getAttribute("src")).toMatch(/^blob:/);
   });
 
+  it("renders a tool-only delegation from safe metadata without showing arguments or answers", async () => {
+    server.use(
+      api.get("/api/agents/{agentId}/threads", ({ response }) =>
+        response(200).json([
+          {
+            id: "delegated",
+            title: "Review",
+            updatedAt: "2026-12-18T01:00:00.000Z",
+            pinnedAt: null,
+            archivedAt: null,
+          },
+        ]),
+      ),
+      api.untyped.get(location.origin + "/api/agents/copilot/chat", () =>
+        Response.json({
+          messages: [
+            {
+              role: "assistant",
+              id: "answer",
+              parts: [
+                {
+                  type: "tool-call",
+                  name: "delegate_research",
+                  id: "d1",
+                  state: "complete",
+                  arguments: '{"task":"Private task"}',
+                  resultMetadata: {
+                    delegations: [
+                      {
+                        slug: "research",
+                        name: "Research assistant",
+                        parentSlug: "copilot",
+                        status: "completed",
+                        durationMs: 350,
+                        depth: 1,
+                      },
+                    ],
+                  },
+                },
+                {
+                  type: "tool-result",
+                  toolCallId: "d1",
+                  state: "complete",
+                  content: "Private answer",
+                },
+              ],
+            },
+          ],
+          activeRun: null,
+          interrupts: null,
+        }),
+      ),
+    );
+    renderWithProviders(<AgentWorkspace />);
+    expect(await screen.findByText("Research assistant")).toBeDefined();
+    expect(screen.getByText(en.agent.delegation.completed)).toBeDefined();
+    expect(screen.getByText("350 ms")).toBeDefined();
+    expect(screen.queryByText(/Private/)).toBeNull();
+  });
+
   it("switches the active Agent and hydrates only its own conversation history", async () => {
     server.use(
       api.get("/api/agents/available", ({ response }) =>

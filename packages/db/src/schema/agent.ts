@@ -136,6 +136,12 @@ export const agentDefinitions = pgTable(
     fallbackModelIds: text("fallback_model_ids").array().notNull().default([]),
     attemptTimeoutMs: integer("attempt_timeout_ms"),
     tools: text("tools").array().notNull(),
+    delegateAgentSlugs: text("delegate_agent_slugs")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    maxDelegationDepth: integer("max_delegation_depth").notNull().default(2),
+    maxDelegationsPerRun: integer("max_delegations_per_run").notNull().default(5),
     departmentAuditSkill: boolean("department_audit_skill").notNull().default(false),
     allowedRoleIds: bigint("allowed_role_ids", { mode: "number" })
       .array()
@@ -156,6 +162,8 @@ export const agentDefinitions = pgTable(
       "agent_definitions_model",
       sql`(${t.modelId} IS NULL AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL AND cardinality(${t.fallbackModelIds}) = 0 AND ${t.attemptTimeoutMs} IS NULL) OR (${t.modelId} IS NOT NULL AND ${t.api} IS NOT NULL AND ${t.api} IN ('responses', 'chat-completions', 'anthropic', 'gemini') AND NOT (${t.modelId} = ANY(${t.fallbackModelIds})) AND (${t.attemptTimeoutMs} IS NULL OR ${t.attemptTimeoutMs} > 0))`,
     ),
+    check("agent_definitions_delegation_depth", sql`${t.maxDelegationDepth} BETWEEN 1 AND 5`),
+    check("agent_definitions_delegations_per_run", sql`${t.maxDelegationsPerRun} BETWEEN 1 AND 20`),
     index("agent_definitions_model_idx").on(t.modelId),
   ],
 );
