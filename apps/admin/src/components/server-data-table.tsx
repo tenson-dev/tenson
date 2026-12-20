@@ -16,7 +16,15 @@ import {
   type RowSelectionState,
 } from "@tenson/ui/blocks/data-table";
 import { cn } from "@tenson/ui/lib/utils";
-import { type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { TableSearchTableState } from "../lib/table-search";
 import { usePageBounds } from "../lib/use-page-bounds";
@@ -64,6 +72,7 @@ interface SelectionOptions<TData> {
   ref?: Ref<ServerTableSelectionHandle>;
   canSelect?: (row: TData) => boolean;
   selectRowLabel?: (row: TData) => string;
+  onSelectedRowIdsChange?: (ids: string[]) => void;
   actions: (selection: ServerTableSelection<TData>) => ReactNode;
 }
 
@@ -136,6 +145,15 @@ function useServerTableSelection<TData extends object>(props: ServerDataTablePro
     }
     if (refreshed) setState({ filterKey, rows: refreshed });
   }
+
+  const selectedIdsKey = selection ? [...rows.keys()].sort().join("\0") : "";
+  const onSelectedRowIdsChangeRef = useRef(selection?.onSelectedRowIdsChange);
+  useEffect(() => {
+    onSelectedRowIdsChangeRef.current = selection?.onSelectedRowIdsChange;
+  }, [selection?.onSelectedRowIdsChange]);
+  useEffect(() => {
+    onSelectedRowIdsChangeRef.current?.(selectedIdsKey ? selectedIdsKey.split("\0") : []);
+  }, [selectedIdsKey]);
 
   const rowSelection = useMemo<RowSelectionState>(
     () => Object.fromEntries(Array.from(rows.keys(), (id) => [id, true])),

@@ -44,6 +44,7 @@ import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { Fragment, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 
+import { AgentPageContextProvider } from "../../components/agent/page-context";
 import { BrandMark } from "../../components/brand-mark";
 import { CommandMenu } from "../../components/command-menu";
 import { HeaderExportCenter } from "../../components/header-export-center";
@@ -124,7 +125,9 @@ function DashboardLayoutWrapper() {
   const { authz, session } = Route.useRouteContext();
   return (
     <AuthzProvider key={session.sessionId} initialAuthz={authz}>
-      <DashboardShell />
+      <AgentPageContextProvider>
+        <DashboardShell />
+      </AgentPageContextProvider>
     </AuthzProvider>
   );
 }

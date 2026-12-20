@@ -4,6 +4,7 @@ import { systemSettings } from "@tenson/shared/settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { useTranslations } from "use-intl";
 
+import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { AdminPage } from "../../../components/server-data-table";
 import { SettingsGroupForm } from "../../../components/system/settings-group-form";
@@ -26,6 +27,12 @@ export const Route = createFileRoute("/_dashboard/system/settings")({
 function SystemSettingsPage() {
   const t = useTranslations();
   const { group } = Route.useSearch();
+  const activeGroup = group ?? systemSettings.groups[0].id;
+  useRegisterAgentPageContext({
+    pageKey: "system.settings",
+    title: t("system.settings.title"),
+    filters: { group: activeGroup },
+  });
   const navigate = useNavigate({ from: Route.fullPath });
   const canUpdate = useHasPermission(PERMISSIONS.SYSTEM_SETTING_UPDATE);
   const query = $api.useQuery("get", "/api/settings");
@@ -46,7 +53,7 @@ function SystemSettingsPage() {
       {query.data ? (
         <Tabs
           className="gap-5"
-          value={group ?? systemSettings.groups[0].id}
+          value={activeGroup}
           onValueChange={(next) => {
             if (typeof next === "string") void navigate({ search: { group: next }, replace: true });
           }}

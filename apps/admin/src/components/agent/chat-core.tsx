@@ -8,6 +8,7 @@ import type { ApiComponents } from "@tenson/api-client";
 import {
   transcriptionActivityType,
   transcriptionProgress,
+  type AgentPageContext,
   attachmentLocationSchema,
   exportCardSchema,
   userListNavigation,
@@ -24,6 +25,7 @@ import { Badge } from "@tenson/ui/components/badge";
 import { cn } from "@tenson/ui/lib/utils";
 import {
   createContext,
+  type ReactNode,
   Suspense,
   useContext,
   useEffect,
@@ -278,6 +280,8 @@ interface ConversationProps {
   layout?: "drawer" | "workspace";
   className?: string;
   onBusyChange: (busy: boolean) => void;
+  composerHeader?: ReactNode;
+  pageContext?: AgentPageContext;
 }
 
 export function AgentConversationView(props: ConversationProps) {
@@ -299,6 +303,8 @@ function AgentConversationSession({
   recover,
   layout = "drawer",
   className,
+  composerHeader,
+  pageContext,
 }: ConversationProps & { recover: () => void }) {
   const { chat, streaming, busy, submitAttachments } = useAgentConversation({ threadId });
   const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
@@ -358,6 +364,7 @@ function AgentConversationSession({
           </CopilotStreamingContext>
         </ConversationLayoutContext>
       </AgentStream>
+      {composerHeader}
       <AgentAttachmentComposer
         key={JSON.stringify([userId, threadId])}
         agentId={COPILOT_AGENT_ID}
@@ -373,7 +380,9 @@ function AgentConversationSession({
         layout={layout}
         streaming={streaming}
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
-        onSend={(text) => void chat.sendMessage(text)}
+        onSend={(text) =>
+          void chat.sendMessage(text, pageContext ? { body: { pageContext } } : undefined)
+        }
         onSendAttachments={async (content, files) => {
           const attachmentIds = files.map(({ fileId }) => fileId);
           const key = JSON.stringify([content, attachmentIds]);
@@ -382,7 +391,7 @@ function AgentConversationSession({
           const receipt = await submitAttachments(threadId, id, () =>
             chat.sendMessage(
               { id, content, metadata: { attachments: files } },
-              { body: { attachmentIds } },
+              { body: pageContext ? { attachmentIds, pageContext } : { attachmentIds } },
             ),
           );
           if (receipt.accepted) {
