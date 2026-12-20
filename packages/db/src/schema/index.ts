@@ -2,6 +2,8 @@ export {
   agentDefinitions,
   agentInterrupts,
   agentMcpServers,
+  agentMemories,
+  agentMemoryOwners,
   agentMessages,
   agentModelApis,
   agentModelAssignments,

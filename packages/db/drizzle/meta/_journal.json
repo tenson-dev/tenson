@@ -421,6 +421,13 @@
       "when": 1797789394981,
       "tag": "0059_agent-knowledge-bindings",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797789840199,
+      "tag": "0060_agent-persistent-memory",
+      "breakpoints": true
     }
   ]
 }

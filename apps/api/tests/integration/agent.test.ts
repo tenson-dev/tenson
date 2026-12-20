@@ -960,6 +960,8 @@ it("recalls a Department in a new conversation, isolates memories and accepts on
   const impersonation = await operator.json(`/api/users/${bobId}/impersonate`, "POST");
   expect(impersonation.status).toBe(200);
   operator.applyResponse(impersonation);
+  expect((await operator.request(memories)).status).toBe(403);
+  expect((await operator.json(path, "POST", input("blocked", "blocked"))).status).toBe(403);
   expect((await operator.json(target, "DELETE")).status).toBe(403);
   expect((await alice.json(target, "DELETE")).status).toBe(200);
   expect(await list(alice)).not.toContainEqual(memory);
@@ -968,6 +970,7 @@ it("recalls a Department in a new conversation, isolates memories and accepts on
 it("retains more than 50 extracted memories without expiry and recalls related Chinese preferences", async () => {
   const prefix = REDIS_KEY_PREFIXES.agentMemory + "retention:";
   const memory = createAgentMemory({
+    db: h.db,
     client: h.redis,
     prefix,
     onError: (cause) => {
@@ -975,7 +978,8 @@ it("retains more than 50 extracted memories without expiry and recalls related C
     },
   });
   const auth = {
-    userId: "long-lived",
+    userId: h.seeded!.superAdminUserId,
+    tenantId: "long-lived",
     deptId: null,
     deptPath: null,
     deptName: null,
@@ -1027,9 +1031,10 @@ it("retains more than 50 extracted memories without expiry and recalls related C
   await expect.poll(async () => (await memory.list(auth)).length).toBe(51);
   const records = await memory.list(auth);
   const target = records.find((row) => row.text === preference)!;
-  const [key] = await h.redis.keys(prefix + "*");
-  expect(await h.redis.hlen(key!)).toBe(51);
-  expect(await h.redis.pttl(key!)).toBe(-1);
+  expect(await h.redis.keys(prefix + "*")).toEqual([]);
+  expect(
+    await h.db.$count(schema.agentMemories, eq(schema.agentMemories.tenantId, auth.tenantId)),
+  ).toBe(51);
   expect(await memory.list({ ...auth, tenantId: "different" })).toEqual([]);
   expect(await memory.list({ ...auth, apiKeyId: "different" })).toEqual([]);
   expect(await memory.delete({ ...auth, apiKeyId: "different" }, target.id)).toBe(false);
@@ -1038,7 +1043,7 @@ it("retains more than 50 extracted memories without expiry and recalls related C
   expect(recall).not.toContain("偏好49");
   expect(queries).not.toContain("Noted");
   expect(await memory.delete(auth, target.id)).toBe(true);
-  expect(await h.redis.hexists(key!, target.id)).toBe(0);
+  expect(await h.db.$count(schema.agentMemories, eq(schema.agentMemories.id, target.id))).toBe(0);
   expect(await send("早餐要喝什么")).not.toContain(preference);
   expect(await memory.list(auth)).toHaveLength(50);
 });

@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { vector } from "../custom-types/vector";
 import { agentModels, agentDefinitions } from "./agent";
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
@@ -92,11 +93,6 @@ export const agentKnowledgeDocuments = pgTable(
   ],
 );
 
-const vector = customType<{ data: number[]; driverData: string }>({
-  dataType: () => "vector",
-  toDriver: JSON.stringify,
-  fromDriver: JSON.parse,
-});
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 export const agentKnowledgeChunks = pgTable(
   "agent_knowledge_chunks",

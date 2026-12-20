@@ -86,9 +86,12 @@ it("finishes a reserved Agent Run when the stream cannot start and releases the 
     loadRun: async () => ({
       adapter: fakeText(),
       profile: { tools: [] },
-      memory: createAgentMemory({ client: redis, prefix: "memory:", onError: vi.fn() }).withModels(
-        fakeMemoryModels,
-      ),
+      memory: createAgentMemory({
+        db: createDb(pool),
+        client: redis,
+        prefix: "memory:",
+        onError: vi.fn(),
+      }).withModels(fakeMemoryModels),
     }),
     onError: vi.fn(),
   });
@@ -214,9 +217,12 @@ it("retries an interrupted resume only if the User's write has not passed the gu
     loadRun: async () => ({
       adapter,
       profile,
-      memory: createAgentMemory({ client: redis, prefix: "memory:", onError }).withModels(
-        fakeMemoryModels,
-      ),
+      memory: createAgentMemory({
+        db: createDb(pool),
+        client: redis,
+        prefix: "memory:",
+        onError,
+      }).withModels(fakeMemoryModels),
     }),
     meter: {
       async admit() {
