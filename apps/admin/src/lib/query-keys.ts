@@ -66,6 +66,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/{agentId}/skills"],
     ["get", "/api/agents/{agentId}/capabilities"],
     ["get", "/api/agents/skills/options"],
+    ["get", "/api/agents/mcp-servers/options"],
     ["get", "/api/agents/skills"],
     ["get", "/api/agents/mcp-servers"],
   ],

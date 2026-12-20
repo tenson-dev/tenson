@@ -236,6 +236,8 @@ export default {
     "選択したモデルはこの設定と種類に追加済みです。一覧を更新して選択し直してください。",
   agentModelProbeFailed:
     "モデルの接続テストに失敗しました。モデル名、サービス設定、API キーを確認してください。",
+  mcpUnsafeMetadata: "ツール情報に認証情報が含まれていたため、検出を中止しました。",
+  mcpAuthModeUnsupported: "この MCP 認証方式はサポートされていません。",
   mcpServerNotFound: "MCP ツールソースが見つかりません。",
   mcpServerSlugExists: "スラッグ「{slug}」の MCP ツールソースは既に存在します。",
   mcpUrlInvalid:

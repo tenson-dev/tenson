@@ -7,6 +7,7 @@ export * from "./agent-job-notice";
 export * from "./agent-knowledge";
 export * from "./agent-page-context";
 export * from "./agent-skills";
+export * from "./agent-mcp";
 export * from "./authz";
 export * from "./user-status";
 export * from "./data-scope";

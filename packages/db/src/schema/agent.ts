@@ -401,6 +401,11 @@ export const agentMcpServers = pgTable(
     description: text("description"),
     transport: text("transport", { enum: ["http", "sse"] }).notNull(),
     url: text("url").notNull(),
+    authMode: text("auth_mode", { enum: ["none", "header", "oauth2"] })
+      .notNull()
+      .default("none"),
+    authHeaderName: text("auth_header_name"),
+    customHeaders: jsonb("custom_headers").$type<Record<string, string>>().notNull().default({}),
     authHeadersEncrypted: text("auth_headers_encrypted"),
     authHeaderNames: text("auth_header_names")
       .array()
@@ -427,6 +432,7 @@ export const agentMcpServers = pgTable(
   },
   (t) => [
     index("agent_mcp_servers_status_idx").on(t.status),
+    check("agent_mcp_servers_auth_mode_check", sql`${t.authMode} IN ('none', 'header', 'oauth2')`),
     check("agent_mcp_servers_transport_check", sql`${t.transport} IN ('http', 'sse')`),
     check("agent_mcp_servers_status_check", sql`${t.status} IN ('active', 'disabled')`),
     check("agent_mcp_servers_timeout_ms_check", sql`${t.timeoutMs} BETWEEN 1000 AND 30000`),

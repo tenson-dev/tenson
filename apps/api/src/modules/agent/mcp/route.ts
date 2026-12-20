@@ -1,5 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
+import { schema } from "@tenson/db";
 import { PERMISSIONS } from "@tenson/shared";
+import { isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { getRequestPreferences } from "../../../lib/i18n";
@@ -11,7 +13,11 @@ import {
 } from "../../../lib/openapi";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { requireAuthzContext } from "../../../middlewares/auth";
+import { permissionCatalogItemSchema } from "../../roles/schema";
+import { createRoleService } from "../../roles/service";
+import { agentSlug } from "../definitions/access";
 import {
+  mcpStatusSchema,
   createMcpServerBodySchema,
   mcpServerItemSchema,
   mcpServerSlugParamSchema,
@@ -33,11 +39,45 @@ const listMcpServers = createRoute({
   },
 });
 
+const mcpOptions = createRoute({
+  method: "get",
+  path: "/api/agents/mcp-servers/options",
+  tags,
+  summary: "List Agent Definition and Permission choices for MCP editors",
+  responses: {
+    200: jsonResponse(
+      "MCP options",
+      z
+        .object({
+          agents: z.array(z.object({ slug: agentSlug, name: z.string() })),
+          permissions: z.array(permissionCatalogItemSchema),
+        })
+        .openapi("AgentMcpOptions"),
+    ),
+    ...errorResponses(401, 403),
+  },
+});
+
+const changeStatus = createRoute({
+  method: "patch",
+  path: "/api/agents/mcp-servers/{slug}/status",
+  tags,
+  summary: "Enable or disable an MCP tool source",
+  request: {
+    params: mcpServerSlugParamSchema,
+    body: requiredJsonBody(z.strictObject({ status: mcpStatusSchema })),
+  },
+  responses: {
+    200: jsonResponse("Updated MCP tool source", mcpServerItemSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
 const createMcpServer = createRoute({
   method: "post",
   path: "/api/agents/mcp-servers",
   tags,
-  summary: "Create a disabled remote MCP tool source",
+  summary: "Create a remote MCP tool source",
   request: {
     body: requiredJsonBody(createMcpServerBodySchema),
   },
@@ -92,6 +132,8 @@ const testMcpServer = createRoute({
 
 export const mcpServerRouteContracts = [
   listMcpServers,
+  mcpOptions,
+  changeStatus,
   createMcpServer,
   updateMcpServer,
   deleteMcpServer,
@@ -109,6 +151,46 @@ export function createMcpServerRoute(
   });
 
   const router = createOpenAPIApp();
+  router.openapi(
+    {
+      ...mcpOptions,
+      middleware: runtime.protect({
+        permission: [PERMISSIONS.AGENT_MCP_CREATE, PERMISSIONS.AGENT_MCP_UPDATE],
+        mode: "ANY",
+        blockImpersonation: true,
+      }),
+    },
+    async (c) => {
+      const definitions = schema.agentDefinitions;
+      const [agents, permissions] = await Promise.all([
+        runtime.db
+          .select({ slug: definitions.slug, name: definitions.name })
+          .from(definitions)
+          .where(isNull(definitions.deletedAt))
+          .orderBy(definitions.name),
+        createRoleService(runtime.db, runtime.authzService).listPermissions(),
+      ]);
+      return c.json({ agents, permissions }, 200);
+    },
+  );
+
+  router.openapi(
+    {
+      ...changeStatus,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.AGENT_MCP_UPDATE,
+        blockImpersonation: true,
+        audit: { action: PERMISSIONS.AGENT_MCP_UPDATE, omitRequestBody: true },
+      }),
+    },
+    async (c) => {
+      const { slug } = c.req.valid("param");
+      return c.json(
+        await service.changeStatus(requireAuthzContext(c), slug, c.req.valid("json").status),
+        200,
+      );
+    },
+  );
 
   router.openapi(
     {
