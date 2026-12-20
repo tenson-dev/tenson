@@ -14,8 +14,8 @@ import {
   parseDbSslEnv,
   parseLegacyEncryptionKeys,
   resolveDbConnectionTls,
-} from "@workspace/db";
-import { DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES, USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
+} from "@tenson/db";
+import { DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES, USER_PASSWORD_MAX_LENGTH } from "@tenson/shared";
 import { z } from "zod";
 
 import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
@@ -466,7 +466,7 @@ export const workerEnvSchema = z
     ...observabilityEnvFields,
     OTEL_SERVICE_NAME: z.preprocess(
       emptyStringToUndefined,
-      z.string().trim().min(1).default("tanstack-admin-worker"),
+      z.string().trim().min(1).default("tenson-worker"),
     ),
     ...mailEnvFields,
     ...optionalWorkerCryptoEnvFields,

@@ -1,6 +1,6 @@
-# Contributing to TanStack Admin
+# Contributing to Tenson
 
-Thank you for your interest in contributing to **TanStack Admin**! This guide covers our workflow, conventions, and verification gates for both human contributors and AI-assisted pull requests.
+Thank you for your interest in contributing to **Tenson**! This guide covers our workflow, conventions, and verification gates for both human contributors and AI-assisted pull requests.
 
 ## Prerequisites
 

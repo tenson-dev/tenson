@@ -1,5 +1,5 @@
 import { DeleteBucketPolicyCommand, PutBucketPolicyCommand, S3Client } from "@aws-sdk/client-s3";
-import { schema, seedRbacCore } from "@workspace/db";
+import { schema, seedRbacCore } from "@tenson/db";
 import {
   EXPORT_BIZ_TYPES,
   EXPORT_JOB_STATUSES,
@@ -7,8 +7,8 @@ import {
   FILE_STATUSES,
   JOB_LOG_STATUSES,
   SCHEDULED_JOB_STATUSES,
-} from "@workspace/shared";
-import { exportRetentionDaysSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import { exportRetentionDaysSetting } from "@tenson/shared/settings";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 

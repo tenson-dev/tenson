@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ApiComponents } from "@tenson/api-client";
+import { PERMISSIONS } from "@tenson/shared";
 import { cleanup, render as renderView, fireEvent, waitFor, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
-import type { ApiComponents } from "@workspace/api-client";
-import { PERMISSIONS } from "@workspace/shared";
 import { act, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

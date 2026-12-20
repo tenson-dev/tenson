@@ -1,5 +1,5 @@
+import { Button } from "@tenson/ui/components/button";
 import { mergeProps, renderElement, type RenderProp } from "@ui-sdk/react/primitive";
-import { Button } from "@workspace/ui/components/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";

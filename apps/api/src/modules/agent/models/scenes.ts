@@ -1,4 +1,4 @@
-import { schema, type Database, type DatabaseTransaction } from "@workspace/db";
+import { schema, type Database, type DatabaseTransaction } from "@tenson/db";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";

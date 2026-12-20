@@ -5,7 +5,7 @@ import { $api } from "@/lib/api";
 import { noticeInboxDetailOptions, syncNoticeInbox } from "@/lib/notice-inbox";
 
 vi.mock("@/lib/api", async () => {
-  const { createApiClient } = await import("@workspace/api-client");
+  const { createApiClient } = await import("@tenson/api-client");
   const client = createApiClient({
     baseUrl: "http://localhost",
     fetch: (...args) => globalThis.fetch(...args),

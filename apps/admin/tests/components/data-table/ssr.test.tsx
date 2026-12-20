@@ -1,4 +1,4 @@
-import { createActionsColumn } from "@workspace/ui/blocks/data-table";
+import { createActionsColumn } from "@tenson/ui/blocks/data-table";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";

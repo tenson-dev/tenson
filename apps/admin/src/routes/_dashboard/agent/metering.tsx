@@ -1,12 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { PERMISSIONS } from "@workspace/shared";
+import { PERMISSIONS } from "@tenson/shared";
 import {
   createActionsColumn,
   type DataTableColumnDefList,
   DataTableEmpty,
   DataTableFacetedFilter,
-} from "@workspace/ui/blocks/data-table";
-import { Button } from "@workspace/ui/components/button";
+} from "@tenson/ui/blocks/data-table";
+import { Button } from "@tenson/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 

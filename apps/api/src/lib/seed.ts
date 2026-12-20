@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { type Database, schema, seedRbacCore, type SeedRbacCoreResult } from "@workspace/db";
-import { EXPORT_BIZ_TYPE_VALUES } from "@workspace/shared";
+import { type Database, schema, seedRbacCore, type SeedRbacCoreResult } from "@tenson/db";
+import { EXPORT_BIZ_TYPE_VALUES } from "@tenson/shared";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 import { DEFAULT_DEV_SEED_SUPER_ADMIN_PASSWORD } from "../env";

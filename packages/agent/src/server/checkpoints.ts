@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { MetadataStore } from "@tanstack/ai-persistence";
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema } from "@tenson/db";
 import { and, eq } from "drizzle-orm";
 
 const rows = schema.agentMessages;

@@ -1,4 +1,3 @@
-import { usePreference } from "@ui-sdk/react/preferences";
 import {
   Chart,
   type ChartProps,
@@ -7,7 +6,8 @@ import {
   type EChartsInstanceLike,
   mountEChartsInstance,
   type ResizeObserverLike,
-} from "@workspace/ui/blocks/chart";
+} from "@tenson/ui/blocks/chart";
+import { usePreference } from "@ui-sdk/react/preferences";
 
 import { useAdminColorScheme } from "../../lib/color-scheme";
 
@@ -22,7 +22,7 @@ export {
 export type EChartsPanelProps = Omit<ChartProps, "theme">;
 
 /**
- * Admin theme-aware ECharts panel that binds `useAdminColorScheme()` onto `@workspace/ui/blocks/chart`.
+ * Admin theme-aware ECharts panel that binds `useAdminColorScheme()` onto `@tenson/ui/blocks/chart`.
  * Renders an empty SSR-safe placeholder until the client resolves the active color scheme.
  */
 export function EChartsPanel({ className, height = 240, ariaLabel, ...props }: EChartsPanelProps) {

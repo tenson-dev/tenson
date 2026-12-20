@@ -1,23 +1,23 @@
 {
-  "name": "@workspace/metering",
+  "name": "@tenson/metering",
   "version": "0.1.0",
   "private": true,
-  "description": "Server-side resource quotas and usage metering for TanStack Admin",
+  "description": "Server-side resource quotas and usage metering for Tenson",
   "keywords": [
     "metering",
     "quotas",
     "redis",
     "typescript"
   ],
-  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "homepage": "https://github.com/huanancaoo/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+    "url": "https://github.com/huanancaoo/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "url": "https://github.com/huanancaoo/tenson.git",
     "directory": "packages/metering"
   },
   "type": "module",
@@ -38,9 +38,9 @@
     "rate-limiter-flexible": "catalog:"
   },
   "devDependencies": {
+    "@tenson/tsconfig": "workspace:*",
     "@testcontainers/redis": "catalog:",
     "@types/node": "catalog:",
-    "@workspace/tsconfig": "workspace:*",
     "esbuild": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

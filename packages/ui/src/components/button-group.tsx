@@ -1,5 +1,5 @@
+import { Separator } from "@tenson/ui/components/separator";
 import { mergeProps, renderElement, type RenderProp } from "@ui-sdk/react/primitive";
-import { Separator } from "@workspace/ui/components/separator";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";

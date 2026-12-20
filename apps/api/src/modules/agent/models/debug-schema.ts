@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 
 const input = z.string().trim().min(1).max(16000);
 

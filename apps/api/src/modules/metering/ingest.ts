@@ -1,5 +1,5 @@
-import { type Database, schema } from "@workspace/db";
-import { createMeter, createQuotaGuard, type UsageEvent } from "@workspace/metering";
+import { type Database, schema } from "@tenson/db";
+import { createMeter, createQuotaGuard, type UsageEvent } from "@tenson/metering";
 import { Worker } from "bullmq";
 import type { Redis } from "ioredis";
 

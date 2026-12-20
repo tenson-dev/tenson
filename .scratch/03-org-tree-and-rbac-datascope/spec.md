@@ -31,12 +31,12 @@
 
 ## Implementation Decisions
 
-- **领域数据模型（`@workspace/db`，遵守 ADR-0003、ADR-0004、ADR-0005）**：
+- **领域数据模型（`@tenson/db`，遵守 ADR-0003、ADR-0004、ADR-0005）**：
   - 新增 `data_scope_enum` 枚举（`ALL`、`CUSTOM`、`DEPT`、`DEPT_AND_CHILD`、`SELF`）。
   - 新增 `sys_departments`（`id BIGINT IDENTITY`、`parent_id` 自引用、`name`、`path LTREE NOT NULL` + GiST 索引、`sort_order`、`status`、`created_at`、`updated_at`）。
   - 为 `user.dept_id` 补齐指向 `sys_departments(id)` 的外键约束，并补充业务标准列 `created_by TEXT`（指向 `user(id)`）使 **User** 表本身也纳入统一 **Data Scope** 管理。
   - 新增 `sys_roles`（`id BIGINT IDENTITY`、`code UNIQUE`、`name`、`data_scope`、`status`、`created_at`、`updated_at`）、`sys_permissions`（`id BIGINT IDENTITY`、`parent_id`、`code UNIQUE`、`name`、`type IN ('DIR','MENU','ACTION')`、`route_key`、`icon`、`sort_order`）以及三张联合主键关联表：`sys_user_roles`（`user_id TEXT`, `role_id BIGINT`）、`sys_role_permissions`、`sys_role_departments`（仅 `CUSTOM` 范围使用）。
-  - 编写幂等 `seed` 脚本：创建根 **Department**、内置 `super_admin` 角色与初始 **Super Admin** 账号，并将 `@workspace/shared` 中定义的全部 **Permission** 常量同步写入 `sys_permissions`（代码为唯一真相源，无运行时菜单 CRUD）。
+  - 编写幂等 `seed` 脚本：创建根 **Department**、内置 `super_admin` 角色与初始 **Super Admin** 账号，并将 `@tenson/shared` 中定义的全部 **Permission** 常量同步写入 `sys_permissions`（代码为唯一真相源，无运行时菜单 CRUD）。
 - **部门树 `ltree` 原子事务**：
   - 部门路径格式为点分数字主键（如 `1.10.102`）。新增子节点在事务中先插入获取自增 ID 再写入合法 `path`。
   - 调整上级部门事务：锁定相关节点，校验目标父节点不存在于当前节点的子树中（通过 `ltree` `<@` 判定防循环引用）；使用单条 PostgreSQL `subpath` 拼接语句原子更新当前节点及全部后代节点 `path`；事务提交后收集整个受影响子树内所有 **User** ID 并精准清理其 Redis **Authorization Snapshot**。
@@ -47,13 +47,13 @@
   - 精准失效策略：修改角色权限/范围/状态 → 失效该角色全部关联用户 Key；修改用户角色或部门 → 失效该用户 Key；移动部门树 → 失效受影响子树下所有用户 Key。所有失效均只删权限快照，不破坏用户登录 **Session**。
   - 提供 `GET /api/authz/me` 接口返回当前 **User** 的有效权限码列表、部门摘要与数据范围摘要。
 - **五级 Data Scope 过滤器与防提权不变量（遵守 ADR-0004、ADR-0006）**：
-  - 在 `@workspace/db` 封装类型安全的 `buildDataScopeFilter(cols, authz)`：若 `isSuperAdmin` 或任意有效角色为 `ALL` 则返回无额外过滤条件；否则按多角色汇总 `DEPT`（当前 `deptId`）、`CUSTOM`（`customDeptIds`）、`DEPT_AND_CHILD`（`ltree <@` 子查询命中 GiST 索引）、`SELF`（`createdBy = userId`）并以 `OR` 组合；若有效条件为空（无角色或全被停用），强制返回恒假条件 `1 = 0`（Fail-Closed）。
+  - 在 `@tenson/db` 封装类型安全的 `buildDataScopeFilter(cols, authz)`：若 `isSuperAdmin` 或任意有效角色为 `ALL` 则返回无额外过滤条件；否则按多角色汇总 `DEPT`（当前 `deptId`）、`CUSTOM`（`customDeptIds`）、`DEPT_AND_CHILD`（`ltree <@` 子查询命中 GiST 索引）、`SELF`（`createdBy = userId`）并以 `OR` 组合；若有效条件为空（无角色或全被停用），强制返回恒假条件 `1 = 0`（Fail-Closed）。
   - 所有带 `dept_id` 与 `created_by` 的资源（首期以用户管理为标杆，后续全部业务表遵循统一 Repository 约定），其**列表查询、单条详情、编辑、删除与状态变更**均强制拼入 `buildDataScopeFilter`，越权操作统一拒绝。
   - 异常兜底：若极少数异常记录出现 `deptId` 为空，则 `DEPT` 与 `DEPT_AND_CHILD` 分支不生成放行条件，按 Fail-Closed 兜底。
   - 防提权规则：非 **Super Admin** 不可操作 **Super Admin** 账号或内置 `super_admin` 角色；分配角色或编辑角色权限时校验目标权限码与数据范围不得越出操作者自身权限集合。
   - 所有用户封禁/解封/重置密码操作通过 `apps/api` 业务路由经 `requirePermission` + DataScope 校验后，在服务端内部调用 Better Auth 能力完成（如封禁同步吊销其全部活跃 **Session**）。
-- **后台通用组件与三大管理页面（`@workspace/ui` & `apps/admin`）**：
-  - 在 `@workspace/ui` 封装基于 `@tanstack/react-table` + `@tanstack/react-virtual` 的通用 `DataTable`（支持列显隐、固定列、多选、万行虚拟滚动、分页/筛选/排序绑定 URL Search Params）与 `DeptTreeSelect` 树形选择器。
+- **后台通用组件与三大管理页面（`@tenson/ui` & `apps/admin`）**：
+  - 在 `@tenson/ui` 封装基于 `@tanstack/react-table` + `@tanstack/react-virtual` 的通用 `DataTable`（支持列显隐、固定列、多选、万行虚拟滚动、分页/筛选/排序绑定 URL Search Params）与 `DeptTreeSelect` 树形选择器。
   - 在 `apps/admin` 维护带 `requiredPermission` 的静态侧边栏菜单配置树，结合 `['authz', session.user.id]` TanStack Query 缓存实现侧边栏递归过滤、路由 `beforeLoad` 权限拦截（无权跳 `/403`）、`<Can permission="..." />` / `useHasPermission` 按钮守卫以及基于 `cmdk` 的 `Cmd + K` 全局菜单快捷搜索。
   - 交付三大核心页面：部门管理（树形表格 + 新增/编辑/调整上级/删除）、角色管理（分页表格 + 权限树勾选 + 五级 Data Scope 与自定义部门树配置）、用户管理（左部门树筛选 + 右侧表格 CRUD、启停封禁、重置密码与角色分配），全部遵循 URL Search Params 筛选态持久化。
 

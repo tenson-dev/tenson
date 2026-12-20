@@ -3,11 +3,11 @@ import { defineConfig } from "oxlint";
 const adminRestrictedImports = [
   {
     name: "sonner",
-    message: "禁止引入 sonner，请统一使用 @workspace/ui/components/toast",
+    message: "禁止引入 sonner，请统一使用 @tenson/ui/components/toast",
   },
   {
     name: "recharts",
-    message: "禁止引入 recharts，请统一使用 @workspace/ui/blocks/chart（ECharts）",
+    message: "禁止引入 recharts，请统一使用 @tenson/ui/blocks/chart（ECharts）",
   },
 ];
 
@@ -61,7 +61,7 @@ export default defineConfig({
           {
             patterns: [
               {
-                regex: "^@workspace/(shared|api-client|db)(/|$)",
+                regex: "^@tenson/(shared|api-client|db)(/|$)",
                 message: "UI 组件只接收通用数据，业务校验和数据转换由消费端负责。",
               },
             ],
@@ -80,64 +80,64 @@ export default defineConfig({
               {
                 element: "input",
                 message:
-                  "禁止使用原生 <input>，请改用 @workspace/ui 的 Input / Checkbox / PasswordInput / NumberInput / DatePicker",
+                  "禁止使用原生 <input>，请改用 @tenson/ui 的 Input / Checkbox / PasswordInput / NumberInput / DatePicker",
               },
               {
                 element: "select",
-                message: "禁止使用原生 <select>，请改用 @workspace/ui 的 Select 或 DictSelect",
+                message: "禁止使用原生 <select>，请改用 @tenson/ui 的 Select 或 DictSelect",
               },
               {
                 element: "option",
-                message: "禁止使用原生 <option>，请改用 @workspace/ui 的 SelectItem",
+                message: "禁止使用原生 <option>，请改用 @tenson/ui 的 SelectItem",
               },
               {
                 element: "optgroup",
-                message: "禁止使用原生 <optgroup>，请改用 @workspace/ui 的 SelectGroup",
+                message: "禁止使用原生 <optgroup>，请改用 @tenson/ui 的 SelectGroup",
               },
               {
                 element: "textarea",
-                message: "禁止使用原生 <textarea>，请改用 @workspace/ui 的 Textarea",
+                message: "禁止使用原生 <textarea>，请改用 @tenson/ui 的 Textarea",
               },
               {
                 element: "table",
-                message: "禁止使用原生 <table>，请改用 @workspace/ui 的 DataTable 或 Table",
+                message: "禁止使用原生 <table>，请改用 @tenson/ui 的 DataTable 或 Table",
               },
               {
                 element: "thead",
-                message: "禁止使用原生 <thead>，请改用 @workspace/ui 的 TableHeader",
+                message: "禁止使用原生 <thead>，请改用 @tenson/ui 的 TableHeader",
               },
               {
                 element: "tbody",
-                message: "禁止使用原生 <tbody>，请改用 @workspace/ui 的 TableBody",
+                message: "禁止使用原生 <tbody>，请改用 @tenson/ui 的 TableBody",
               },
               {
                 element: "tfoot",
-                message: "禁止使用原生 <tfoot>，请改用 @workspace/ui 的 TableFooter",
+                message: "禁止使用原生 <tfoot>，请改用 @tenson/ui 的 TableFooter",
               },
               {
                 element: "tr",
-                message: "禁止使用原生 <tr>，请改用 @workspace/ui 的 TableRow",
+                message: "禁止使用原生 <tr>，请改用 @tenson/ui 的 TableRow",
               },
               {
                 element: "th",
-                message: "禁止使用原生 <th>，请改用 @workspace/ui 的 TableHead",
+                message: "禁止使用原生 <th>，请改用 @tenson/ui 的 TableHead",
               },
               {
                 element: "td",
-                message: "禁止使用原生 <td>，请改用 @workspace/ui 的 TableCell",
+                message: "禁止使用原生 <td>，请改用 @tenson/ui 的 TableCell",
               },
               {
                 element: "dialog",
                 message:
-                  "禁止使用原生 <dialog>，请改用 @workspace/ui 的 Dialog / AlertDialog / ConfirmDialog",
+                  "禁止使用原生 <dialog>，请改用 @tenson/ui 的 Dialog / AlertDialog / ConfirmDialog",
               },
               {
                 element: "progress",
-                message: "禁止使用原生 <progress>，请改用 @workspace/ui 的 Progress",
+                message: "禁止使用原生 <progress>，请改用 @tenson/ui 的 Progress",
               },
               {
                 element: "hr",
-                message: "禁止使用原生 <hr>，请改用 @workspace/ui 的 Separator",
+                message: "禁止使用原生 <hr>，请改用 @tenson/ui 的 Separator",
               },
             ],
           },

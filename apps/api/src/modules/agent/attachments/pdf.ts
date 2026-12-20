@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
-import type { AttachmentInputs } from "@workspace/agent/server";
-import type { AttachmentFacts } from "@workspace/shared";
+import type { AttachmentInputs } from "@tenson/agent/server";
+import type { AttachmentFacts } from "@tenson/shared";
 
 import { DEFAULT_MAX_IMPORT_TOTAL_CHARS } from "../../excel/import";
 import { MAX_IMAGE_PIXELS } from "./images";

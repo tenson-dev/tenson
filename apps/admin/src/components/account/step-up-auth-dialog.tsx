@@ -1,5 +1,5 @@
-import type { ApiComponents } from "@workspace/api-client";
-import { Button } from "@workspace/ui/components/button";
+import type { ApiComponents } from "@tenson/api-client";
+import { Button } from "@tenson/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -7,10 +7,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { FieldLabel } from "@workspace/ui/components/field";
-import { PasswordInput } from "@workspace/ui/components/password-input";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/components/dialog";
+import { FieldLabel } from "@tenson/ui/components/field";
+import { PasswordInput } from "@tenson/ui/components/password-input";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { type ReactNode, useState } from "react";
 import { useTranslations } from "use-intl";
 

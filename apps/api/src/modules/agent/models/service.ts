@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { type DatabaseTransaction, schema } from "@workspace/db";
+import { type DatabaseTransaction, schema } from "@tenson/db";
 import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
 
 import { DomainError, extractPgConstraintName } from "../../../lib/errors";

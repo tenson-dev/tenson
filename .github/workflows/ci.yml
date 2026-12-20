@@ -102,7 +102,7 @@ jobs:
           PHOENIX_API_KEY: ci-phoenix-canary-do-not-ship-59162
           LANGFUSE_SECRET_KEY: ci-langfuse-canary-do-not-ship-71652
         run: |
-          pnpm --filter admin build
+          pnpm --filter @tenson/admin build
           pnpm test:build --concurrency=1
 
       - name: Run workspace, repository and Testcontainers integration tests
@@ -124,14 +124,14 @@ jobs:
           - 1025:1025
           - 8025:8025
     env:
-      DATABASE_URL: postgresql://admin:admin_dev_password@127.0.0.1:5432/tanstack_admin
+      DATABASE_URL: postgresql://admin:admin_dev_password@127.0.0.1:5432/tenson
       REDIS_URL: redis://:redis_dev_password@127.0.0.1:6379/0
       APP_URL: http://localhost:3000
       AUTH_SECRET: ci_e2e_secret_at_least_32_characters_long_0001
       FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       S3_ENDPOINT: http://127.0.0.1:9000
       S3_REGION: us-east-1
-      S3_BUCKET: tanstack-admin-uploads
+      S3_BUCKET: tenson-uploads
       S3_ACCESS_KEY: rustfsadmin
       S3_SECRET_KEY: rustfsadmin_dev_password
       S3_FORCE_PATH_STYLE: "true"
@@ -189,9 +189,9 @@ jobs:
           ENABLE_DEMO_MODULES: "true"
           VITE_ENABLE_DEMO_MODULES: "true"
         run: |
-          pnpm --filter api dev:e2e > /tmp/ci-api.log 2>&1 &
+          pnpm --filter @tenson/api dev:e2e > /tmp/ci-api.log 2>&1 &
           API_PID=$!
-          pnpm --filter admin dev > /tmp/ci-admin.log 2>&1 &
+          pnpm --filter @tenson/admin dev > /tmp/ci-admin.log 2>&1 &
           ADMIN_PID=$!
           trap 'kill $API_PID $ADMIN_PID 2>/dev/null || true' EXIT
 
@@ -262,7 +262,7 @@ jobs:
           context: .
           file: docker/api.Dockerfile
           load: true
-          tags: tanstack-admin/api:ci
+          tags: tenson/api:ci
           build-args: |
             SENTRY_RELEASE=${{ github.sha }}
           cache-from: type=gha,scope=api
@@ -274,7 +274,7 @@ jobs:
           context: .
           file: docker/admin.Dockerfile
           load: true
-          tags: tanstack-admin/admin:ci
+          tags: tenson/admin:ci
           build-args: |
             VITE_SENTRY_RELEASE=${{ github.sha }}
           cache-from: type=gha,scope=admin
@@ -282,14 +282,14 @@ jobs:
 
       - name: Verify non-root execution & standalone migrate entrypoint in images
         run: |
-          API_UID=$(docker run --rm --entrypoint id tanstack-admin/api:ci -u)
-          ADMIN_UID=$(docker run --rm --entrypoint id tanstack-admin/admin:ci -u)
+          API_UID=$(docker run --rm --entrypoint id tenson/api:ci -u)
+          ADMIN_UID=$(docker run --rm --entrypoint id tenson/admin:ci -u)
           test "$API_UID" != "0"
           test "$ADMIN_UID" != "0"
-          docker run --rm --entrypoint test tanstack-admin/api:ci -f /app/packages/db/dist/migrate-cli.js
-          docker run --rm --entrypoint test tanstack-admin/api:ci -s /app/packages/agent/dist/skills/dept-audit-export/SKILL.md
-          docker run --rm --entrypoint test tanstack-admin/admin:ci -s /app/apps/admin/server.mjs
-          docker run --rm --entrypoint sh tanstack-admin/admin:ci -ec '
+          docker run --rm --entrypoint test tenson/api:ci -f /app/packages/db/dist/migrate-cli.js
+          docker run --rm --entrypoint test tenson/api:ci -s /app/packages/agent/dist/skills/dept-audit-export/SKILL.md
+          docker run --rm --entrypoint test tenson/admin:ci -s /app/apps/admin/server.mjs
+          docker run --rm --entrypoint sh tenson/admin:ci -ec '
             test -z "$(find apps/admin/dist/client -name "*.map")"
             test -z "$(find node_modules -type d \( -name ioredis -o -name drizzle-orm -o -name ai-openai \))"
             node --conditions=production --input-type=module -e "await import(\"./apps/admin/dist/server/server.js\")"
@@ -300,7 +300,7 @@ jobs:
         continue-on-error: true
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: tanstack-admin/api:ci
+          image-ref: tenson/api:ci
           format: table
           exit-code: "1"
           ignore-unfixed: true
@@ -313,7 +313,7 @@ jobs:
         continue-on-error: true
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: tanstack-admin/admin:ci
+          image-ref: tenson/admin:ci
           format: table
           exit-code: "1"
           ignore-unfixed: true
@@ -371,6 +371,6 @@ jobs:
           VITE_SENTRY_RELEASE: ${{ github.sha }}
         run: |
           pnpm install --frozen-lockfile
-          pnpm build --filter=api --filter=admin
+          pnpm build --filter=@tenson/api --filter=@tenson/admin
           pnpm exec sentry-cli sourcemaps inject apps/api/dist
           pnpm exec sentry-cli sourcemaps upload --release "$SENTRY_RELEASE" apps/api/dist

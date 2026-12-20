@@ -1,10 +1,10 @@
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema } from "@tenson/db";
 import {
   type MfaPolicy,
   mfaPolicySetting,
   mfaRequiredRolesSetting,
   parseMfaRequiredRoles,
-} from "@workspace/shared/settings";
+} from "@tenson/shared/settings";
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { loadAssignedRoles } from "../authz/bindings";

@@ -1,7 +1,7 @@
 import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { schema } from "@workspace/db";
+import type { schema } from "@tenson/db";
 import ts from "typescript";
 import { afterAll, assert, beforeAll, expect, it } from "vitest";
 
@@ -58,7 +58,7 @@ it(
 it("keeps RBAC binding table access inside modules/authz", { timeout: 30_000 }, () => {
   // 从表的导出符号查找引用，识别别名、解构和 Drizzle 关系查询，忽略同名的业务字段。
   const checker = program.getTypeChecker();
-  const db = program.getSourceFile(fileURLToPath(import.meta.resolve("@workspace/db/schema")))!;
+  const db = program.getSourceFile(fileURLToPath(import.meta.resolve("@tenson/db/schema")))!;
   const exports = checker.getExportsOfModule(checker.getSymbolAtLocation(db)!);
   const violations = new Set<string>();
   for (const table of tables) {

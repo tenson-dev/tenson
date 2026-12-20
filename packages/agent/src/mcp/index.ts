@@ -1,12 +1,12 @@
 import type { AnyTool } from "@tanstack/ai";
 import { createMCPClient, type MCPClient } from "@tanstack/ai-mcp";
-import type { AuditLogPayload, McpToolPolicyEntry } from "@workspace/db";
+import type { AuditLogPayload, McpToolPolicyEntry } from "@tenson/db";
 import {
   hasPermissions,
   PERMISSIONS,
   redactSensitiveData,
   type PermissionCode,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import { approvalSchema } from "../interrupts";
 import type { AgentAuditEvent } from "../server/approval";
@@ -51,7 +51,7 @@ export interface LoadedMcpTools {
   readonly close: () => Promise<void>;
 }
 
-const DEFAULT_CLIENT_NAME = "tanstack-admin-agent";
+const DEFAULT_CLIENT_NAME = "tenson-agent";
 const DEFAULT_CLIENT_VERSION = "1.0.0";
 
 export function formatMcpToolName(slug: string, toolName: string): string {

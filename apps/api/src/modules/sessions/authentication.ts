@@ -1,6 +1,6 @@
-import { type Database, schema } from "@workspace/db";
-import { createNewPasswordSchema, ERROR_CODES, USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
-import type { RegionalPreferences } from "@workspace/shared/i18n";
+import { type Database, schema } from "@tenson/db";
+import { createNewPasswordSchema, ERROR_CODES, USER_PASSWORD_MAX_LENGTH } from "@tenson/shared";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
 import { and, eq, gt, isNull, lt, lte, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 

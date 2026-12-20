@@ -4,7 +4,7 @@ import {
   PERMISSION_CATALOG,
   PERMISSION_TYPES,
   PERMISSIONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 

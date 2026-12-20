@@ -7,9 +7,9 @@ import {
   type ToolExecuteFunction,
   toolDefinition,
 } from "@tanstack/ai";
-import type { AuditLogPayload } from "@workspace/db";
-import type { AuthzSnapshot, PermissionCode } from "@workspace/shared";
-import type { RegionalPreferences } from "@workspace/shared/i18n";
+import type { AuditLogPayload } from "@tenson/db";
+import type { AuthzSnapshot, PermissionCode } from "@tenson/shared";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
 
 import { approvalSchema } from "../interrupts";
 import type { GuardViolation } from "./evaluators/rules";

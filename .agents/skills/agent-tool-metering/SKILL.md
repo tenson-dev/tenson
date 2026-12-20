@@ -1,6 +1,6 @@
 ---
 name: agent-tool-metering
-description: Add or change a module, Excel import/export, defineAgentTool, or usage quota in this TanStack Admin workspace. Use for Agent permissions, Data Scope, approval, and metering integration. Development only, not a runtime Skill.
+description: Add or change a module, Excel import/export, defineAgentTool, or usage quota in this Tenson workspace. Use for Agent permissions, Data Scope, approval, and metering integration. Development only, not a runtime Skill.
 ---
 
 # Extend a module without bypassing its policies
@@ -21,7 +21,7 @@ pnpm exec intent load @tanstack/ai-memory#tanstack-ai-memory
 
 ## Register the tool
 
-1. In the API module, import `defineAgentTool` from `@workspace/agent/server`. Supply a unique name, description, strict input schema, output schema, `permission`, `riskLevel` and any `additionalPermissions`. Use `.server(async (input, { context }) => …)` with `AgentAuthContext`, never Hono Context or client-supplied scope. See `apps/api/src/modules/agent/department-audit.ts`.
+1. In the API module, import `defineAgentTool` from `@tenson/agent/server`. Supply a unique name, description, strict input schema, output schema, `permission`, `riskLevel` and any `additionalPermissions`. Use `.server(async (input, { context }) => …)` with `AgentAuthContext`, never Hono Context or client-supplied scope. See `apps/api/src/modules/agent/department-audit.ts`.
 2. Register the result in `defineAgentProfile` in `apps/api/src/modules/agent/chat.ts`. Client tools also pass `onGuardToolCall`. Only cache safe reads. For `write` or `destructive`, follow `user-status.ts`: bind the approval to the target and arguments, recheck authorization at execution, and record the committed diff for the Audit Log. A form answer is not approval. Test denial, Impersonation and duplicate resumes.
 3. Place runtime SOPs under `packages/agent/skills/` with their required Permissions. Never execute scripts from a Skill. Keep development guides here and server imports out of Admin; use only the Agent client and UI entry points there.
 
@@ -29,4 +29,4 @@ pnpm exec intent load @tanstack/ai-memory#tanstack-ai-memory
 
 Use `createAgentMeter(runtime)` for model work. `admit` checks request and budget policies before generation; `record` settles measured tokens. For non-model work, follow `apps/api/src/modules/metering/policies.ts` and `exports/service.ts`: select all applicable scopes, enforce before work, use integer quantities and a stable idempotency key for retries, and record actual usage via the injected metering service. Preserve 429 (retry), 402 (budget) and 503 (unavailable); disabled metering must not disable authorization. Do not create a second Redis client or queue in a tool.
 
-Use `fakeText()` from `@workspace/agent/testing` only in tests. Verify success, quota denial before side effects, and an out-of-scope User. Run `pnpm check`, the affected workspace tests and `pnpm build && pnpm test:build`.
+Use `fakeText()` from `@tenson/agent/testing` only in tests. Verify success, quota denial before side effects, and an out-of-scope User. Run `pnpm check`, the affected workspace tests and `pnpm build && pnpm test:build`.

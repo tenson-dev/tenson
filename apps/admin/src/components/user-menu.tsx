@@ -11,10 +11,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
-import type { ColorSchemeValue } from "@ui-sdk/core";
-import { usePreference } from "@ui-sdk/react/preferences";
-import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar";
-import { Button } from "@workspace/ui/components/button";
+import { Avatar, AvatarFallback } from "@tenson/ui/components/avatar";
+import { Button } from "@tenson/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,9 +26,11 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@workspace/ui/components/dropdown-menu";
-import { Spinner } from "@workspace/ui/components/spinner";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/dropdown-menu";
+import { Spinner } from "@tenson/ui/components/spinner";
+import { toast } from "@tenson/ui/components/toast";
+import type { ColorSchemeValue } from "@ui-sdk/core";
+import { usePreference } from "@ui-sdk/react/preferences";
 import { useTranslations } from "use-intl";
 
 import { ADMIN_LOCALE_OPTIONS } from "../i18n/messages";

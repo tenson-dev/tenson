@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
 {{#if (or hasStringField hasTextField idIsText)}}
-import { validationMessage } from "@workspace/shared";
+import { validationMessage } from "@tenson/shared";
 {{/if}}
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";

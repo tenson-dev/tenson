@@ -1,10 +1,6 @@
-import type { ApiComponents } from "@workspace/api-client";
-import {
-  EXPORT_JOB_ERROR_CODES,
-  EXPORT_JOB_STATUSES,
-  type ExportJobStatus,
-} from "@workspace/shared";
-import type { DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
+import type { ApiComponents } from "@tenson/api-client";
+import { EXPORT_JOB_ERROR_CODES, EXPORT_JOB_STATUSES, type ExportJobStatus } from "@tenson/shared";
+import type { DictBadgeVariant } from "@tenson/ui/blocks/dict-badge";
 import { isValid, parseISO } from "date-fns";
 import type { useTranslations } from "use-intl";
 

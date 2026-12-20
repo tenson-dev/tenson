@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { PERMISSIONS, type PermissionCode } from "@workspace/shared";
+import { PERMISSIONS, type PermissionCode } from "@tenson/shared";
 
 import {
   createOpenAPIApp,

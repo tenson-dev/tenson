@@ -1,5 +1,5 @@
-import { schema } from "@workspace/db";
-import type { Quota, Usage } from "@workspace/metering";
+import { schema } from "@tenson/db";
+import type { Quota, Usage } from "@tenson/metering";
 import { and, eq, or, sql } from "drizzle-orm";
 
 import type { createMetering } from "./ingest";

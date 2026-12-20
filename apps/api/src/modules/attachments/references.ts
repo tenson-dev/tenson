@@ -1,6 +1,6 @@
-import { type DbSelectable, schema } from "@workspace/db";
-import type { AuthzSnapshot } from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+import { type DbSelectable, schema } from "@tenson/db";
+import type { AuthzSnapshot } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import { and, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 
 import { attachmentExample } from "../attachment-examples/definition";

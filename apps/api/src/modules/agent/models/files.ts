@@ -1,4 +1,4 @@
-import type { schema } from "@workspace/db";
+import type { schema } from "@tenson/db";
 import OpenAI from "openai";
 
 import type { ModelAccess } from "./connection";

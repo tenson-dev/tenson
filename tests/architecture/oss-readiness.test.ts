@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -69,6 +69,7 @@ describe("Open-source baseline and repository hygiene", () => {
     expect(rootManifest?.version).toMatch(STRICT_SEMVER_RE);
 
     for (const { file, dir, pkg } of manifests) {
+      expect(pkg.name, `${file} name`).toBe(dir === "." ? "tenson" : `@tenson/${basename(dir)}`);
       expect(pkg.license, `${file} license`).toBe(rootManifest?.license);
       expect(pkg.version, `${file} version`).toBe(rootManifest?.version);
       expect(pkg.description?.trim().length, `${file} description`).toBeGreaterThan(0);
@@ -250,7 +251,7 @@ describe("Open-source baseline and repository hygiene", () => {
       "Verify release tag still points to validated commit before Pages deployment",
     );
     expect(releaseWorkflow).toContain("Verify release tag still points to validated commit");
-    expect(releaseWorkflow).toContain("pnpm --filter web test:build");
+    expect(releaseWorkflow).toContain("pnpm --filter @tenson/web test:build");
     expect(
       releaseWorkflow.match(/VITE_ADMIN_URL:\s*\$\{\{\s*vars\.DOCS_ADMIN_URL\s*\}\}/gu),
     ).toHaveLength(2);

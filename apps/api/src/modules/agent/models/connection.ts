@@ -1,6 +1,6 @@
 import { addAbortListener } from "node:events";
 
-import type { FieldCryptoKeyRing, schema } from "@workspace/db";
+import type { FieldCryptoKeyRing, schema } from "@tenson/db";
 
 import { DomainError } from "../../../lib/errors";
 import { assertSafeNetworkUrl, createSafeNetworkFetch, isHostAllowlisted } from "../../../lib/ssrf";

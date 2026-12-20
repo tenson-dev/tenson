@@ -56,10 +56,10 @@ Zod の `validationMessage` を OpenAPI の `defaultHook`、`useAdminForm`、`to
 
 ```bash
 pnpm i18n:check
-pnpm --filter @workspace/ui test tests/locale
-pnpm --filter admin test tests/i18n
-pnpm --filter web test
-pnpm --filter web build
-pnpm --filter web test:build
+pnpm --filter @tenson/ui test tests/locale
+pnpm --filter @tenson/admin test tests/i18n
+pnpm --filter @tenson/web test
+pnpm --filter @tenson/web build
+pnpm --filter @tenson/web test:build
 pnpm test:e2e e2e/i18n.spec.ts
 ```

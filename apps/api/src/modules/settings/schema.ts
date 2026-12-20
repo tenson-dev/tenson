@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
-import { validationMessage } from "@workspace/shared";
-import { publicSettingsSchema } from "@workspace/shared/settings";
+import { validationMessage } from "@tenson/shared";
+import { publicSettingsSchema } from "@tenson/shared/settings";
 
 const settingValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 

@@ -7,7 +7,7 @@ import {
   normalizeApprovalSchema,
   withInterruptBinding,
 } from "@tanstack/ai";
-import { PERMISSIONS } from "@workspace/shared";
+import { PERMISSIONS } from "@tenson/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { approvalSchema } from "../src/interrupts";
@@ -282,7 +282,7 @@ function makeAuth(overrides: Partial<AgentAuthContext> = {}): AgentAuthContext {
   };
 }
 
-describe("@workspace/agent/mcp loader", () => {
+describe("@tenson/agent/mcp loader", () => {
   let mcpServer: Awaited<ReturnType<typeof startTestMcpServer>>;
 
   beforeAll(async () => {

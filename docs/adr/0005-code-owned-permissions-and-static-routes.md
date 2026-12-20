@@ -1,6 +1,6 @@
 # Code-owned permission catalog and static routes over database-driven dynamic menus
 
-We declare all **Permission** codes in `@workspace/shared` and keep TanStack Router routes and sidebar menu trees statically defined in `apps/admin`, syncing `sys_permissions` from code via an idempotent seed solely so administrators can bind permissions to **Roles** in the UI. Unlike RuoYi-Vue's runtime dynamic route mounting from database component paths, TanStack Router depends on static file-based route trees for compile-time type safety, autocomplete, and bundle tree-shaking.
+We declare all **Permission** codes in `@tenson/shared` and keep TanStack Router routes and sidebar menu trees statically defined in `apps/admin`, syncing `sys_permissions` from code via an idempotent seed solely so administrators can bind permissions to **Roles** in the UI. Unlike RuoYi-Vue's runtime dynamic route mounting from database component paths, TanStack Router depends on static file-based route trees for compile-time type safety, autocomplete, and bundle tree-shaking.
 
 ## Considered Options
 

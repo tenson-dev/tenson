@@ -3,8 +3,8 @@ import {
   loadMcpToolEntries,
   type LoadedMcpTools,
   type McpServerRuntimeConfig,
-} from "@workspace/agent/mcp";
-import type { AgentAuditEvent, AgentAuthContext } from "@workspace/agent/server";
+} from "@tenson/agent/mcp";
+import type { AgentAuditEvent, AgentAuthContext } from "@tenson/agent/server";
 import {
   decryptField,
   encryptField,
@@ -14,15 +14,15 @@ import {
   type Database,
   type FieldCryptoKeyRing,
   type McpToolPolicyEntry,
-} from "@workspace/db";
+} from "@tenson/db";
 import {
   type AuthzSnapshot,
   hasPermissions,
   type PermissionCode,
   REDACTED_VALUE,
   redactSensitiveText,
-} from "@workspace/shared";
-import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import { DEFAULT_LOCALE, type Locale } from "@tenson/shared/i18n";
 import { and, arrayContained, asc, eq, gt, isNotNull } from "drizzle-orm";
 
 import { truncateText } from "../../../lib/async-utils";

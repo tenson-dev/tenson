@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import type { AttachmentInputs } from "@workspace/agent/server";
-import { fakeText } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
+import type { AttachmentInputs } from "@tenson/agent/server";
+import { fakeText } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
 import { inArray } from "drizzle-orm";
 import { expect, vi } from "vitest";
 

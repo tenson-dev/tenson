@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ApiComponents, ApiPaths } from "@workspace/api-client";
+import type { ApiComponents, ApiPaths } from "@tenson/api-client";
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
   IMPORT_JOB_STATUSES,
@@ -12,8 +12,8 @@ import {
   importValidationFailureSchema,
   validateXlsxFileMeta,
   type ValidationKey,
-} from "@workspace/shared";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/shared";
+import { toast } from "@tenson/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 

@@ -12,8 +12,8 @@ Oxlint and architecture tests enforce a consistent stack in `apps/admin`.
 | Capability                | Implementation                                                  |
 | ------------------------- | --------------------------------------------------------------- |
 | Forms and blur validation | `@tanstack/react-form`, Zod v4, `src/components/admin-form.tsx` |
-| Toasts                    | `@workspace/ui/components/toast`, `@ui-sdk/react/toast`         |
-| Charts                    | `@workspace/ui/blocks/chart`, ECharts, `CanvasRenderer`         |
+| Toasts                    | `@tenson/ui/components/toast`, `@ui-sdk/react/toast`            |
+| Charts                    | `@tenson/ui/blocks/chart`, ECharts, `CanvasRenderer`            |
 | Dates and localization    | `date-fns`, `@date-fns/tz`, `use-intl`                          |
 | SSE and CAPTCHA           | `@microsoft/fetch-event-source`, `@marsidev/react-turnstile`    |
 | Navigation                | `@ui-sdk/react/shortcuts`, TanStack Router `activeProps`        |
@@ -28,7 +28,7 @@ Use `useAdminDateTime` and `useAdminFormat` for timestamps, durations, numbers a
 
 ### DataTable with TanStack Table v9
 
-`@workspace/ui/blocks/data-table` uses `@tanstack/react-table` v9 and `@tanstack/react-virtual`. `viewState` controls visibility, order, widths and density. `defaultViewState` defines initial and reset values. `onViewStateChange` updates immediately, while `onViewStateCommit` signals persistence. Sorting, selection, expansion and pagination remain independent.
+`@tenson/ui/blocks/data-table` uses `@tanstack/react-table` v9 and `@tanstack/react-virtual`. `viewState` controls visibility, order, widths and density. `defaultViewState` defines initial and reset values. `onViewStateChange` updates immediately, while `onViewStateCommit` signals persistence. Sorting, selection, expansion and pagination remain independent.
 
 `showViewOptions` enables density, visibility, resizing and ordering controls. Keep one data column visible and utility columns in place. `enableColumnResizing` previews dragging, commits on release and resets on double-click. Wide tables scroll horizontally with pinned columns. Reset restores defaults including pinning. Localized labels live in `blocks/data-table/labels.ts`.
 
@@ -54,4 +54,4 @@ Use `mergePartClassName` for functional `className` slots in `@ui-sdk/react` and
 
 ## Interaction and accessibility
 
-Use `@workspace/ui` primitives for inputs, tables, dialogs and progress. Pair each Checkbox ID with `htmlFor`. Style a Link with `buttonVariants` and keep interactive controls separate. Unmount closed forms. With `useApiAction` and `INVALIDATE_SCOPES`, handle refresh failures separately after a successful 200 or 202 response.
+Use `@tenson/ui` primitives for inputs, tables, dialogs and progress. Pair each Checkbox ID with `htmlFor`. Style a Link with `buttonVariants` and keep interactive controls separate. Unmount closed forms. With `useApiAction` and `INVALIDATE_SCOPES`, handle refresh failures separately after a successful 200 or 202 response.

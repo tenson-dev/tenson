@@ -1,18 +1,18 @@
 import { useRouter } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import type { SettingDefinition, SettingGroup, SettingValue } from "@workspace/shared/settings";
-import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
-import { Input } from "@workspace/ui/components/input";
-import { NumberInput } from "@workspace/ui/components/number-input";
+import type { ApiComponents } from "@tenson/api-client";
+import type { SettingDefinition, SettingGroup, SettingValue } from "@tenson/shared/settings";
+import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
+import { Input } from "@tenson/ui/components/input";
+import { NumberInput } from "@tenson/ui/components/number-input";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@workspace/ui/components/select";
-import { Switch } from "@workspace/ui/components/switch";
+} from "@tenson/ui/components/select";
+import { Switch } from "@tenson/ui/components/switch";
 import { useTranslations } from "use-intl";
 import type { $ZodIssue } from "zod/v4/core";
 

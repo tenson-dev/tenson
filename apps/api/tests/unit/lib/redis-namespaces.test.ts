@@ -1,4 +1,4 @@
-import { REDACTED_VALUE } from "@workspace/shared";
+import { REDACTED_VALUE } from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -86,11 +86,11 @@ describe("redis-namespaces registry", () => {
     expect(secretConfig.preview).toContain(REDACTED_VALUE);
 
     const publicConfig = config.redactPreview(
-      JSON.stringify({ configKey: "site.title", configValue: "TanStack Admin" }),
+      JSON.stringify({ configKey: "site.title", configValue: "Tenson" }),
       "{config}:key:site.title",
     );
     expect(publicConfig.redacted).toBe(false);
-    expect(publicConfig.preview).toContain("TanStack Admin");
+    expect(publicConfig.preview).toContain("Tenson");
   });
 
   it("marks bull namespace as read-only while keeping cache namespaces writable", () => {

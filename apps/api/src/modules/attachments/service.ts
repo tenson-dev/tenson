@@ -6,7 +6,7 @@ import {
   FILE_DATA_SCOPE_COLS,
   schema,
   withDataScope,
-} from "@workspace/db";
+} from "@tenson/db";
 import {
   type AttachmentFieldRule,
   type AuthzSnapshot,
@@ -16,7 +16,7 @@ import {
   FILE_STATUSES,
   hasPermissions,
   validateUploadFileMeta,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import {
   and,
   eq,

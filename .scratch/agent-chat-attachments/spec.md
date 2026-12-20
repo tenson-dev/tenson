@@ -352,7 +352,7 @@ API 在一次 Agent Run 的同一数据库快照中解析 Model Assignment、Age
 
 ## Comments
 
-2026-12-19 · [PR #20](https://github.com/huanancaoo/tanstack-admin/pull/20) 集成工单 01 至 08。各单在 `issues/` 下记录实现与验收结果。
+2026-12-19 · [PR #20](https://github.com/huanancaoo/tenson/pull/20) 集成工单 01 至 08。各单在 `issues/` 下记录实现与验收结果。
 
 - 以 PostgreSQL、Redis 和 RustFS 验证文件直传、源权限变化、混合发送、幂等重放、工具查证和清理。带历史数据的 0043 数据库连续执行两次迁移至 0050，原文件、业务引用、消息与原四项模型用途保持不变。
 - 在副驾驶和 Agent Workspace 核对混合队列、预览、下载、键盘操作、跨入口追问与权限变化。撤销三张图片中一张的业务来源，续签仅保留另外两张，刷新后失效项也不展示文件名。PDF 处理方式变化时保留问题和队列，提示 User 重新确认。

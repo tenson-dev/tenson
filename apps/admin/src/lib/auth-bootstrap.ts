@@ -5,25 +5,20 @@ import {
   setResponseHeader,
   setResponseStatus,
 } from "@tanstack/react-start/server";
-import { type ApiComponents, createApiClient } from "@workspace/api-client";
+import { type ApiComponents, createApiClient } from "@tenson/api-client";
 import {
   DATA_SCOPE_VALUES,
   errorResponseSchema,
   hasPermissions,
   type PermissionCheckMode,
   type PermissionCode,
-} from "@workspace/shared";
-import {
-  isLocale,
-  isTimeZone,
-  readTimeZoneCookie,
-  SUPPORTED_LOCALES,
-} from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import { isLocale, isTimeZone, readTimeZoneCookie, SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 import {
   type PublicSettings,
   publicSettingsDefaults,
   publicSettingsSchema,
-} from "@workspace/shared/settings";
+} from "@tenson/shared/settings";
 import { z } from "zod";
 
 import { getBrowserApiHeaders } from "../i18n/browser-regional-preferences";

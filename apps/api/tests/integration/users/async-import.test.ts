@@ -1,4 +1,4 @@
-import { createDb, createDbPool, createFieldCryptoKeyRing, schema } from "@workspace/db";
+import { createDb, createDbPool, createFieldCryptoKeyRing, schema } from "@tenson/db";
 import {
   FILE_BIZ_TYPES,
   FILE_STATUSES,
@@ -7,8 +7,8 @@ import {
   type ImportJobStatusDto,
   REALTIME_EVENT_TYPES,
   XLSX_MIME_TYPE,
-} from "@workspace/shared";
-import { passwordMinLengthSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import { passwordMinLengthSetting } from "@tenson/shared/settings";
 import { eq, like } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterEach, describe, expect, it } from "vitest";

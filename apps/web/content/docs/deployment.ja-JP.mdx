@@ -13,7 +13,7 @@ icon: Server
 TanStack Start と Nitro は API、PostgreSQL、Redis に接続せずにサイトを事前レンダリングします。
 
 ```bash
-pnpm --filter web build
+pnpm --filter @tenson/web build
 ```
 
 `apps/web/.output/public/` には以下が出力されます。
@@ -25,12 +25,12 @@ pnpm --filter web build
 本番用の出力をローカルで確認します。
 
 ```bash
-pnpm --filter web start
+pnpm --filter @tenson/web start
 ```
 
 ### 2. Cloudflare Pages または Vercel
 
-ビルドコマンドに `pnpm --filter web build`、公開ディレクトリに `apps/web/.output/public` を指定します。各ページのディレクトリに `index.html` があるため、拡張子を省略した URL を使えます。ローカルのプレビュー設定は `apps/web/serve.json` を参照してください。
+ビルドコマンドに `pnpm --filter @tenson/web build`、公開ディレクトリに `apps/web/.output/public` を指定します。各ページのディレクトリに `index.html` があるため、拡張子を省略した URL を使えます。ローカルのプレビュー設定は `apps/web/serve.json` を参照してください。
 
 ### 3. Nginx でのセルフホスティング
 
@@ -39,7 +39,7 @@ server {
     listen 80;
     server_name docs.example.com;
 
-    root /var/www/tanstack-admin-web;
+    root /var/www/tenson-web;
     index index.html;
 
     location = /api/search {
@@ -59,14 +59,14 @@ server {
 
 どちらのビルドも `node:24-alpine` と `turbo prune --docker` を使います。
 
-- `docker/api.Dockerfile` は `@workspace/shared`、`@workspace/db`、`@workspace/metering`、`@workspace/agent`、`apps/api` をビルドします。組み込み SOP は `packages/agent/dist/skills/` に配置し、テスト用アダプターはイメージに含めません。API は Node.js の Argon2id と PostgreSQL によるセッション検証を使います。イメージには本番依存、ビルド成果物、ソースマップ、SQL マイグレーションを含めます。UID `1001` で実行し、`/readyz` を公開します。
-- `docker/admin.Dockerfile` は `apps/admin` と `@workspace/shared`、`@workspace/api-client`、`@workspace/ui`、Agent のクライアント用エントリーポイントから SSR とブラウザー用のファイルを生成します。イメージには Agent のサーバー用依存関係とブラウザー用 `.map` を含めません。一般ユーザーで `apps/admin/server.mjs` を起動し、`/healthz` と `SIGTERM` による正常終了をサポートします。
+- `docker/api.Dockerfile` は `@tenson/shared`、`@tenson/db`、`@tenson/metering`、`@tenson/agent`、`apps/api` をビルドします。組み込み SOP は `packages/agent/dist/skills/` に配置し、テスト用アダプターはイメージに含めません。API は Node.js の Argon2id と PostgreSQL によるセッション検証を使います。イメージには本番依存、ビルド成果物、ソースマップ、SQL マイグレーションを含めます。UID `1001` で実行し、`/readyz` を公開します。
+- `docker/admin.Dockerfile` は `apps/admin` と `@tenson/shared`、`@tenson/api-client`、`@tenson/ui`、Agent のクライアント用エントリーポイントから SSR とブラウザー用のファイルを生成します。イメージには Agent のサーバー用依存関係とブラウザー用 `.map` を含めません。一般ユーザーで `apps/admin/server.mjs` を起動し、`/healthz` と `SIGTERM` による正常終了をサポートします。
 
 ### リリース前のマイグレーション
 
 <Callout type="warning">
   リリース前に一度だけ移行を実施します。ローリング更新中のロック競合を防ぐため、API や Worker
-  の起動時に自動実行することは禁止しています。`@workspace/db` の移行ツールは PostgreSQL
+  の起動時に自動実行することは禁止しています。`@tenson/db` の移行ツールは PostgreSQL
   のアドバイザリーロックを使い、`drizzle-kit` なしで動作します。
 </Callout>
 
@@ -100,7 +100,7 @@ docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1
 
 ```dotenv
 MAIL_PROVIDER=smtp
-MAIL_FROM=tanstack-admin@example.com
+MAIL_FROM=tenson@example.com
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
 SMTP_SECURE=false
@@ -135,7 +135,7 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 
 ## 本番の Compose と HTTPS
 
-本番コマンドは `.env.production` と `docker-compose.prod.yml` を読み込みます。`.env.production.example` をコピーし、専用のシークレット、S3 の内部エンドポイント、管理画面の HTTPS ドメインを設定します。既定のプロジェクト `tanstack-admin-prod` は本番専用の PostgreSQL と Redis ボリュームを使います。既存の本番環境を更新するときは `COMPOSE_PROJECT_NAME` に現在のプロジェクト名を設定し、既存のデータボリュームを使って移行します。
+本番コマンドは `.env.production` と `docker-compose.prod.yml` を読み込みます。`.env.production.example` をコピーし、専用のシークレット、S3 の内部エンドポイント、管理画面の HTTPS ドメインを設定します。既定のプロジェクト `tenson-prod` は本番専用の PostgreSQL と Redis ボリュームを使います。既存の本番環境を更新するときは `COMPOSE_PROJECT_NAME` に現在のプロジェクト名を設定し、既存のデータボリュームを使って移行します。
 
 - `APP_DOMAIN` を Caddy に向け、`APP_URL` に同じ公開 HTTPS オリジンを設定します。80 と 443 を公開するのは Caddy です。Caddy は転送ヘッダーを上書きし、Admin は公開オリジンと単一のクライアント IP を検証してから SSR に渡します。`ADMIN_TRUST_PROXY=true` は信頼するプロキシだけが到達できるリスナーで有効にします。
 - 既定では外部 S3 を使います。同梱の RustFS を使う場合は `COMPOSE_PROFILES=rustfs` と `S3_ENDPOINT=http://rustfs:9000` を指定します。`S3_PUBLIC_ENDPOINT` に管理画面とは別の HTTPS ホスト名を設定し、両方のホスト名を Caddy に向けます。Caddy は専用のオブジェクトストレージサイトを提供し、署名対象の Host、パス、クエリーを維持します。初期化処理は `APP_URL` をバケット CORS に登録します。
@@ -191,35 +191,35 @@ API や Worker の複数レプリカで PostgreSQL 接続が不足する場合�
 PostgreSQL クライアント、`redis-cli`、`redis-check-rdb`、`rclone`、`shasum` を用意します。PostgreSQL の 1 データベース、Redis の 1 インスタンスの RDB、S3 の現在のオブジェクトとメタデータを取得します。復旧点をそろえるため、書き込みを停止し、Worker をドレインし、取得時刻を記録します。対応するフィールド暗号化キーとブラインドインデックスキーをシークレット管理に保持します。バケットのポリシー、CORS、バージョン管理、暗号化設定はインフラ設定として保管します。 [PostgreSQL pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [Redis の永続化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 
 1. `PGHOST`、`PGUSER`、`PGDATABASE` などの libpq 接続変数を設定します。`REDIS_HOST` と `REDISCLI_AUTH` で Redis に接続し、TLS を使う場合は `REDIS_CA_FILE` を指定します。rclone に非公開の S3 ソースとバックアップ先を設定し、`S3_SOURCE` と `S3_BACKUP_ROOT` に `remote:bucket` のパスを指定します。 [rclone copy](https://rclone.org/commands/rclone_copy/)
-2. 新しいディレクトリを指定して `ops/backup.sh /srv/private-backups/tanstack-admin/2026-12-15` を実行します。`SHA256SUMS` を含むディレクトリと S3 のバックアッププレフィックスを一緒に保管します。
-3. 空の PostgreSQL データベースと非公開の復旧用バケットを作成し、新しい Redis データディレクトリを指定します。接続先と `S3_RESTORE_TARGET` を演習先に変更し、`ops/restore.sh /srv/private-backups/tanstack-admin/2026-12-15 /srv/redis-recovery` を実行します。バックアップ時に記録したオブジェクトごとの SHA-256 でバックアップ先と復旧バケットを検証し、PostgreSQL は単一トランザクションで復元します。 [rclone check](https://rclone.org/commands/rclone_checksum/)
+2. 新しいディレクトリを指定して `ops/backup.sh /srv/private-backups/tenson/2026-12-15` を実行します。`SHA256SUMS` を含むディレクトリと S3 のバックアッププレフィックスを一緒に保管します。
+3. 空の PostgreSQL データベースと非公開の復旧用バケットを作成し、新しい Redis データディレクトリを指定します。接続先と `S3_RESTORE_TARGET` を演習先に変更し、`ops/restore.sh /srv/private-backups/tenson/2026-12-15 /srv/redis-recovery` を実行します。バックアップ時に記録したオブジェクトごとの SHA-256 でバックアップ先と復旧バケットを検証し、PostgreSQL は単一トランザクションで復元します。 [rclone check](https://rclone.org/commands/rclone_checksum/)
 4. 復旧環境の Redis を `appendonly no` で起動し、`dump.rdb` を読み込みます。AOF を使う環境では `redis-cli CONFIG SET appendonly yes` を実行します。`INFO persistence` に `aof_enabled:1`、`aof_rewrite_in_progress:0`、`aof_last_bgrewrite_status:ok` が表示されたら `appendonly yes` で再起動し、データを確認します。 [Redis の永続化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 5. 復元先を使って API と Worker を起動します。`/readyz`、ログイン、既存ファイルのダウンロード、キュー、ノードのハートビートを確認し、復旧点と所要時間を記録してから三つのデータソースをまとめて切り替えます。
 
 ## Kubernetes と Helm の参考構成
 
-`ops/helm/tanstack-admin` は API・Admin・Worker の独立した Deployment、内部 Service、NetworkPolicy、任意の HTTPS Ingress を定義します。名前空間、外部 PostgreSQL、Redis、S3 を準備します。`tanstack-admin-runtime` Secret に `DATABASE_URL`、`REDIS_URL`、`AUTH_SECRET`、暗号化キー、ブラインドインデックスキー、`S3_*` を設定します。収集を有効にするには `METRICS_TOKEN` を追加します。values にイメージ、公開オリジン、TLS Secret、プロキシと監視の名前空間を設定します。Ingress は転送ヘッダーを単一のクライアント IP と公開オリジンで上書きし、SSE のバッファリングを無効にし、ハートビート間隔を超えるタイムアウトを設定します。`apiTrustedProxies` には Ingress と Admin の実際の CIDR を指定します。 [Kubernetes のプローブ](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+`ops/helm/tenson` は API・Admin・Worker の独立した Deployment、内部 Service、NetworkPolicy、任意の HTTPS Ingress を定義します。名前空間、外部 PostgreSQL、Redis、S3 を準備します。`tenson-runtime` Secret に `DATABASE_URL`、`REDIS_URL`、`AUTH_SECRET`、暗号化キー、ブラインドインデックスキー、`S3_*` を設定します。収集を有効にするには `METRICS_TOKEN` を追加します。values にイメージ、公開オリジン、TLS Secret、プロキシと監視の名前空間を設定します。Ingress は転送ヘッダーを単一のクライアント IP と公開オリジンで上書きし、SSE のバッファリングを無効にし、ハートビート間隔を超えるタイムアウトを設定します。`apiTrustedProxies` には Ingress と Admin の実際の CIDR を指定します。 [Kubernetes のプローブ](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
 
 ```bash
-chart=ops/helm/tanstack-admin
+chart=ops/helm/tenson
 helm lint "$chart" -f values.production.yaml
-migration_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+migration_job=$(helm template tenson "$chart" -f values.production.yaml \
   --set databaseJob.operation=migrate --show-only templates/database-job.yaml |
   kubectl -n admin create -f - -o name)
 kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job"
 ```
 
-初回インストールでは、対象の名前空間に `tanstack-admin-seed` Secret を作成し、`SEED_SUPER_ADMIN_PASSWORD` を設定します。移行後に Seed Job を実行し、ルート部門、権限カタログ、最初の Super Admin を作成します。初期データのある環境ではアップグレードに進めます。
+初回インストールでは、対象の名前空間に `tenson-seed` Secret を作成し、`SEED_SUPER_ADMIN_PASSWORD` を設定します。移行後に Seed Job を実行し、ルート部門、権限カタログ、最初の Super Admin を作成します。初期データのある環境ではアップグレードに進めます。
 
 ```bash
-seed_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+seed_job=$(helm template tenson "$chart" -f values.production.yaml \
   --set databaseJob.operation=seed --show-only templates/database-job.yaml |
   kubectl -n admin create -f - -o name)
 kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
 ```
 
 ```bash
-helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yaml
+helm upgrade --install tenson "$chart" -n admin -f values.production.yaml
 ```
 
 アップグレードの前に移行 Job の成功を確認します。ローリングアップグレードでは該当する Expand または Contract を指定します。API は `/livez` と `/readyz`、Admin は `/livez` と `/healthz` を使います。Worker は Redis のハートビートで確認します。終了猶予は停止タイムアウトより長くし、停止タイムアウトはドレイン待機より長くします。 [Helm template](https://helm.sh/docs/helm/helm_template/)
@@ -234,7 +234,7 @@ CI と Security の対象は、マージ先が `main` または `develop` のプ
 
 - `quality-gates` はブランチ名、書式、型情報を使った Lint、OpenAPI の差分、型、翻訳を確認します。続いて `pnpm test:scaffold-e2e` を単独で実行し、生成後のモジュールを検証します。
 - `unit-and-integration-tests` は `pnpm build` の後、`pnpm test:build --concurrency=1` で Admin と Web の成果物を検証します。次に `pnpm test --concurrency=1` で各ワークスペース、リポジトリ、ツールのテストを順番に実行します。Testcontainers を使った結合テスト、正常終了とマイグレーション CLI の検証も含みます。
-- `e2e` は PostgreSQL、Redis、RustFS、Mailpit を起動し、`pnpm db:migrate` と `pnpm db:seed` を実行します。`pnpm --filter api dev:e2e` と `pnpm --filter admin dev` で同一オリジンのサービスを起動し、ヘルスチェック後に `pnpm test:e2e` を実行します。失敗時はトレースとレポートを保存します。
+- `e2e` は PostgreSQL、Redis、RustFS、Mailpit を起動し、`pnpm db:migrate` と `pnpm db:seed` を実行します。`pnpm --filter @tenson/api dev:e2e` と `pnpm --filter @tenson/admin dev` で同一オリジンのサービスを起動し、ヘルスチェック後に `pnpm test:e2e` を実行します。失敗時はトレースとレポートを保存します。
 - `docker-images` は Docker Compose で本番設定を検証し、API と Admin のイメージを順にビルドします。非 root ユーザーとエントリーポイントを確認した上で、両方のイメージに対して独立した Trivy の CRITICAL/HIGH 脆弱性スキャンを実行します。
 
 `main` へのプッシュ時に 4 つのジョブがすべて成功し、Sentry の認証情報が設定されている場合に限り、`sentry-source-maps` が API と Admin を再ビルドし、リリース用のソースマップをアップロードします。
@@ -252,10 +252,10 @@ CI と Security の対象は、マージ先が `main` または `develop` のプ
 VITE_SITE_URL=https://docs.example.com \
 VITE_ADMIN_URL=https://admin.example.com \
 VITE_API_REFERENCE_URL=https://api.example.com/reference \
-pnpm --filter web build
+pnpm --filter @tenson/web build
 ```
 
-- `VITE_SITE_URL`: ドキュメントサイトの正規ベース URL（既定値 `https://tanstack-admin.dev`）。`rel="canonical"`、Open Graph の `og:url`、絶対 URL の `hrefLang` / `x-default`、および事前生成される `sitemap.xml` に使用されます。
+- `VITE_SITE_URL`: ドキュメントサイトの正規ベース URL（既定値 `https://tenson.dev`）。`rel="canonical"`、Open Graph の `og:url`、絶対 URL の `hrefLang` / `x-default`、および事前生成される `sitemap.xml` に使用されます。
 - `VITE_ADMIN_URL`: 管理画面への外部リンク（既定値 `http://localhost:3000`）。
 - `VITE_API_REFERENCE_URL`: Scalar API リファレンスへの外部リンク（既定値 `http://localhost:3001/reference`）。
 - 事前レンダリング成果物には `/404.html`、`/sitemap.xml`、`/api/search`、および各言語の `/llms.txt` / `/llms-full.txt` が含まれ、CDN やオブジェクトストレージへそのまま配信できます。

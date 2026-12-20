@@ -1,4 +1,4 @@
-import { type ErrorResponse, errorResponseSchema, type ValidationKey } from "@workspace/shared";
+import { type ErrorResponse, errorResponseSchema, type ValidationKey } from "@tenson/shared";
 
 import { getBrowserPresentation } from "../i18n/browser-regional-preferences";
 import type { RegionalPresentation } from "../i18n/regional-preferences-controller";

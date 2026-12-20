@@ -30,7 +30,7 @@ Changes commit in PostgreSQL, write a redacted Audit Log and sync BullMQ Job Sch
 
 ## Worker execution
 
-Run `pnpm --filter api worker`. BullMQ coordinates replicas for a single scheduled trigger. The worker checks enabled status in PostgreSQL before `SCHEDULED` runs. Both `SCHEDULED` and `MANUAL` use the registry, `timeout_ms`, `retry_attempts` and sanitized logs. `close()` drains safely on shutdown.
+Run `pnpm --filter @tenson/api worker`. BullMQ coordinates replicas for a single scheduled trigger. The worker checks enabled status in PostgreSQL before `SCHEDULED` runs. Both `SCHEDULED` and `MANUAL` use the registry, `timeout_ms`, `retry_attempts` and sanitized logs. `close()` drains safely on shutdown.
 
 ## Final failure alerts
 

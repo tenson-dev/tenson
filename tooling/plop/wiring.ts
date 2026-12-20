@@ -1,4 +1,4 @@
-import type { Locale } from "@workspace/shared/i18n";
+import type { Locale } from "@tenson/shared/i18n";
 import {
   IndentationText,
   Node,

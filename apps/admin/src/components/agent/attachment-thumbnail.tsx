@@ -1,4 +1,4 @@
-import type { MessageAttachmentView } from "@workspace/shared";
+import type { MessageAttachmentView } from "@tenson/shared";
 import { useEffect, useRef, useState } from "react";
 
 import { apiFetchClient } from "../../lib/api";

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 
-import { schema, seedRbacCore } from "@workspace/db";
-import { JOB_LOG_STATUSES, SCHEDULED_JOB_STATUSES } from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+import { schema, seedRbacCore } from "@tenson/db";
+import { JOB_LOG_STATUSES, SCHEDULED_JOB_STATUSES } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import { desc, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 

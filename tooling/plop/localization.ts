@@ -1,4 +1,4 @@
-import { type Locale, SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+import { type Locale, SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 
 import type { FieldDescriptor } from "./field-parser";
 

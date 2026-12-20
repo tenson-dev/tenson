@@ -1,5 +1,5 @@
-import type { ApiComponents } from "@workspace/api-client";
-import type { Locale } from "@workspace/shared/i18n";
+import type { ApiComponents } from "@tenson/api-client";
+import type { Locale } from "@tenson/shared/i18n";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";

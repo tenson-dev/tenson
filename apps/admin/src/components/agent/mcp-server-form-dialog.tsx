@@ -1,14 +1,14 @@
-import type { ApiComponents } from "@workspace/api-client";
-import { validationMessage } from "@workspace/shared";
-import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
-import { FieldTitle } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
+import type { ApiComponents } from "@tenson/api-client";
+import { validationMessage } from "@tenson/shared";
+import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
+import { FieldTitle } from "@tenson/ui/components/field";
+import { Input } from "@tenson/ui/components/input";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
+} from "@tenson/ui/components/segmented-control";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";

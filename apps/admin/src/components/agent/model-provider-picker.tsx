@@ -7,9 +7,9 @@ import {
   ComboboxItem,
   ComboboxList,
   ComboboxEmpty,
-} from "@workspace/ui/components/combobox";
-import { Field, FieldLabel } from "@workspace/ui/components/field";
-import { InputGroupAddon } from "@workspace/ui/components/input-group";
+} from "@tenson/ui/components/combobox";
+import { Field, FieldLabel } from "@tenson/ui/components/field";
+import { InputGroupAddon } from "@tenson/ui/components/input-group";
 import { useId } from "react";
 import { useTranslations } from "use-intl";
 

@@ -1,8 +1,8 @@
 {
-  "name": "@workspace/ui",
+  "name": "@tenson/ui",
   "version": "0.1.0",
   "private": true,
-  "description": "Shared shadcn/ui, @ui-sdk/react, and Tiptap 3 design system for TanStack Admin",
+  "description": "Shared shadcn/ui, @ui-sdk/react, and Tiptap 3 design system for Tenson",
   "keywords": [
     "accessibility",
     "design-system",
@@ -11,15 +11,15 @@
     "tailwindcss",
     "tiptap"
   ],
-  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "homepage": "https://github.com/huanancaoo/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+    "url": "https://github.com/huanancaoo/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "url": "https://github.com/huanancaoo/tenson.git",
     "directory": "packages/ui"
   },
   "type": "module",
@@ -74,13 +74,13 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:",
+    "@tenson/tsconfig": "workspace:*",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/papaparse": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@workspace/tsconfig": "workspace:*",
     "happy-dom": "catalog:",
     "shadcn": "^4.24.0",
     "tailwindcss": "catalog:",

@@ -2,16 +2,16 @@ import { UserIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, type RegisteredRouter } from "@tanstack/react-router";
-import { parsePartialJSON } from "@workspace/agent/client";
-import { AgentDevtools, createChatHook } from "@workspace/agent/ui";
-import type { ApiComponents } from "@workspace/api-client";
+import { parsePartialJSON } from "@tenson/agent/client";
+import { AgentDevtools, createChatHook } from "@tenson/agent/ui";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   transcriptionActivityType,
   transcriptionProgress,
   attachmentLocationSchema,
   exportCardSchema,
   userListNavigation,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import {
   AgentCopyButton,
   AgentEmptyState,
@@ -19,9 +19,9 @@ import {
   AgentReasoning,
   AgentStream,
   AgentStreamText,
-} from "@workspace/ui/blocks/agent-stream-parts";
-import { Badge } from "@workspace/ui/components/badge";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/blocks/agent-stream-parts";
+import { Badge } from "@tenson/ui/components/badge";
+import { cn } from "@tenson/ui/lib/utils";
 import {
   createContext,
   Suspense,

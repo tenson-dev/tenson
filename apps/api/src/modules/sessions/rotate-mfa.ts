@@ -3,7 +3,7 @@ import {
   FieldCryptoError,
   type FieldCryptoKeyRing,
   schema,
-} from "@workspace/db";
+} from "@tenson/db";
 import { eq, exists, inArray, sql } from "drizzle-orm";
 
 import { refreshTotpSecret } from "./mfa-crypto";

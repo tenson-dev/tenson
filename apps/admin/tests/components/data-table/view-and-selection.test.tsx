@@ -6,9 +6,9 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { render as renderView, cleanup, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { act, createRef } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -127,9 +127,8 @@ describe("AdminDataTable view and selection lifecycle", () => {
     vi.unstubAllGlobals();
   });
 
-  const anonymousKey = "tanstack-admin:table-view:v1:anonymous:%2F";
-  const routeKey = (user: string) =>
-    "tanstack-admin:table-view:v1:user:" + user + ":%2Fsystem%2Fusers";
+  const anonymousKey = "tenson:table-view:v1:anonymous:%2F";
+  const routeKey = (user: string) => "tenson:table-view:v1:user:" + user + ":%2Fsystem%2Fusers";
   const density = () => container.querySelector(parts.root)?.getAttribute("data-density");
   const selected = () => container.querySelector("output")?.textContent;
 

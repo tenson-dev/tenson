@@ -4,7 +4,7 @@ import {
   type AttachmentLocation,
   type MessageAttachment,
   PERMISSIONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import type { z } from "zod";
 
 import {

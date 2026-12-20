@@ -1,10 +1,10 @@
 import { setTimeout as wait } from "node:timers/promises";
 
-import { extract, summarize } from "@workspace/agent/activities";
-import { createAgentMemory, type AgentScore } from "@workspace/agent/server";
-import { chat, fakeText, fakeMemoryModels } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
-import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
+import { extract, summarize } from "@tenson/agent/activities";
+import { createAgentMemory, type AgentScore } from "@tenson/agent/server";
+import { chat, fakeText, fakeMemoryModels } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
+import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { createParser } from "eventsource-parser";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";

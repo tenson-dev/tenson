@@ -11,20 +11,20 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { DICT_CODES, getBuiltinDictValues, PERMISSIONS } from "@workspace/shared";
-import { DataTableRowActions, DataTableSearchInput } from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
+import { DICT_CODES, getBuiltinDictValues, PERMISSIONS } from "@tenson/shared";
+import { DataTableRowActions, DataTableSearchInput } from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
 import {
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
-} from "@workspace/ui/components/empty";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { Skeleton } from "@workspace/ui/components/skeleton";
+} from "@tenson/ui/components/empty";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { Skeleton } from "@tenson/ui/components/skeleton";
 import {
   Table,
   TableBody,
@@ -32,10 +32,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@workspace/ui/components/table";
-import { toast } from "@workspace/ui/components/toast";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/components/table";
+import { toast } from "@tenson/ui/components/toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@tenson/ui/components/tooltip";
+import { cn } from "@tenson/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 

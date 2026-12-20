@@ -7,7 +7,7 @@ import {
   importValidationFailureSchema,
   MAX_IMPORT_BODY_SIZE_BYTES,
   XLSX_MIME_TYPE,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { every } from "hono/combine";
 
 import { DomainError } from "../../lib/errors";

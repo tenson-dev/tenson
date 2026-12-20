@@ -1,4 +1,4 @@
-import { DataTable, type DataTableColumnDefList } from "@workspace/ui/blocks/data-table";
+import { DataTable, type DataTableColumnDefList } from "@tenson/ui/blocks/data-table";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import type { RendererProps } from "./controls";

@@ -1,5 +1,5 @@
 {
-  "extends": "@workspace/tsconfig/node.json",
+  "extends": "@tenson/tsconfig/node.json",
   "include": ["*.ts", "tests/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

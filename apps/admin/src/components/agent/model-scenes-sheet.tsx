@@ -8,8 +8,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
-import { validationMessage } from "@workspace/shared";
-import { Alert, AlertDescription } from "@workspace/ui/components/alert";
+import { validationMessage } from "@tenson/shared";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { useId } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";

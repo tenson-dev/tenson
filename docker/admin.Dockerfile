@@ -10,7 +10,7 @@ FROM base AS pruner
 WORKDIR /app
 RUN npm install -g turbo@2.11.13
 COPY . .
-RUN turbo prune admin --docker
+RUN turbo prune @tenson/admin --docker
 
 FROM base AS builder
 WORKDIR /app
@@ -28,17 +28,17 @@ ENV VITE_SENTRY_ENVIRONMENT=$VITE_SENTRY_ENVIRONMENT
 ENV VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE
 ENV VITE_SENTRY_TRACES_SAMPLE_RATE=$VITE_SENTRY_TRACES_SAMPLE_RATE
 
-RUN pnpm --filter @workspace/shared build \
-  && pnpm --filter @workspace/agent build \
-  && pnpm --filter admin build \
+RUN pnpm --filter @tenson/shared build \
+  && pnpm --filter @tenson/agent build \
+  && pnpm --filter @tenson/admin build \
   && find apps/admin/dist/client -name '*.map' -delete
 
 FROM base AS prod-deps
 WORKDIR /app
 COPY --from=pruner /app/out/json/ .
 # Vite bundles workspace imports. Do not install the Agent's server-side dependency graph.
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm --filter admin install --frozen-lockfile --prod --ignore-scripts \
-  && rm -r apps/admin/node_modules/@workspace
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm --filter @tenson/admin install --frozen-lockfile --prod --ignore-scripts \
+  && rm -r apps/admin/node_modules/@tenson
 
 FROM node:24.24.0-alpine AS runner
 WORKDIR /app

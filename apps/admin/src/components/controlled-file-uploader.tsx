@@ -4,9 +4,9 @@ import {
   FILE_BIZ_TYPES,
   FILE_UPLOAD_ACCEPT,
   PERMISSIONS,
-} from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
+} from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import {
   FileInput,
   FileInputDropzone,
@@ -14,7 +14,7 @@ import {
   FileInputItemRemove,
   FileInputList,
   FileInputTrigger,
-} from "@workspace/ui/components/file-input";
+} from "@tenson/ui/components/file-input";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 

@@ -5,7 +5,7 @@ import {
   JOB_TRIGGER_TYPE_VALUES,
   SCHEDULED_JOB_STATUS_VALUES,
   SCHEDULED_JOB_STATUSES,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,

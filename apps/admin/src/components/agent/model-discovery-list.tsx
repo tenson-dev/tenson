@@ -1,10 +1,10 @@
 import { Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { ApiComponents } from "@workspace/api-client";
-import { Badge } from "@workspace/ui/components/badge";
-import { Checkbox } from "@workspace/ui/components/checkbox";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@workspace/ui/components/input-group";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import type { ApiComponents } from "@tenson/api-client";
+import { Badge } from "@tenson/ui/components/badge";
+import { Checkbox } from "@tenson/ui/components/checkbox";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@tenson/ui/components/input-group";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 

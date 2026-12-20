@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 
 import { parseSkill, type SkillSource } from "@tanstack/ai-skills";
-import { type Database, schema } from "@workspace/db";
-import { PERMISSIONS, type PermissionCode } from "@workspace/shared";
+import { type Database, schema } from "@tenson/db";
+import { PERMISSIONS, type PermissionCode } from "@tenson/shared";
 import { and, arrayContained, arrayContains, eq, ne, sql } from "drizzle-orm";
 
 export const departmentAuditSkill = "dept-audit-export";

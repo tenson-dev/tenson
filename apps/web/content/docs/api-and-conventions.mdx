@@ -5,7 +5,7 @@ icon: CodeXml
 status: updated
 ---
 
-本页说明 TanStack Admin 的接口契约流程、统一领域术语以及每次提交前必须通过的工程门禁。
+本页说明 Tenson 的接口契约流程、统一领域术语以及每次提交前必须通过的工程门禁。
 
 ## OpenAPI 3.1 静态契约与前端 SDK（ADR-0002）
 
@@ -38,7 +38,7 @@ status: updated
 }
 ```
 
-常见错误码统一定义在 `@workspace/shared` 的 `ERROR_CODES` 中（包括 `VALIDATION_ERROR`、`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、`RATE_LIMITED`、`SERVICE_UNAVAILABLE`、`INTERNAL_ERROR`）。
+常见错误码统一定义在 `@tenson/shared` 的 `ERROR_CODES` 中（包括 `VALIDATION_ERROR`、`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、`RATE_LIMITED`、`SERVICE_UNAVAILABLE`、`INTERNAL_ERROR`）。
 
 API 根据请求的有效 **Locale** 输出 `Content-Language` 与已翻译的 `message`。`code` 用于判断错误类别。`messageKey` 与 `messageParams` 为可选的结构化元数据。客户端发送 `Accept-Language` 和 `X-Timezone` 可为单次请求选择语言和时区。
 
@@ -114,7 +114,7 @@ API 根据请求的有效 **Locale** 输出 `Content-Language` 与已翻译的 `
 
 各工作区的 Vitest 用例放在与 `src` 同级的 `tests`，按业务归档。跨工作区约束在根目录 `tests/architecture`，浏览器流程在 `e2e`。例如，表格渲染归 `packages/ui/tests/blocks/data-table`，按 **User** 保存视图归 `apps/admin/tests/lib`，刷新恢复归 `e2e/table-view-preferences.spec.ts`。
 
-按工作区或目录定向运行，例如 `pnpm --filter api test:unit`、`pnpm --filter @workspace/db test:integration` 和 `pnpm --filter @workspace/ui test tests/blocks/data-table`。Admin 与 Web 的 `test` 只运行普通组，构建后可用各自的 `test:build` 验证产物。
+按工作区或目录定向运行，例如 `pnpm --filter @tenson/api test:unit`、`pnpm --filter @tenson/db test:integration` 和 `pnpm --filter @tenson/ui test tests/blocks/data-table`。Admin 与 Web 的 `test` 只运行普通组，构建后可用各自的 `test:build` 验证产物。
 
 - `apps/api/tests/unit` 验证密码等独立规则，`packages/db/tests/unit` 验证字段加密和盲索引。`tests/integration` 使用真实服务验证迁移、组织树和 **Data Scope** 等行为。只有集成组通过 Testcontainers 启动 PostgreSQL 17（启用 `ltree`）和 Redis 7，API 的对象存储用例另按需启动 RustFS。还会核对五级 **Data Scope**（含批量 `CUSTOM` 校验）、越权和 **Impersonation** 限制、Redis 不可用时的行为、审计差异、限流和幂等性。
 - **类型感知 Lint 与禁止回流**：全工作区 `oxlint --type-aware` 启用 `typescript/no-deprecated`、`no-floating-promises`、`no-misused-promises`、`await-thenable`，并在 `apps/admin` 硬禁原生表单/表格标签及退役库（`sonner`、`recharts`）。

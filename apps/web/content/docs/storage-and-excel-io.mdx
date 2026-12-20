@@ -119,7 +119,7 @@ API 从 `S3_ENDPOINT` 访问私有桶。浏览器上传、下载和预览使用 
 示例的两个字段都启用了 `allowFileSelection`。要让正文既能本地上传也能选择已有文件，补充材料只接受本地上传，可以在自己的业务定义中共享以下规则。
 
 ```ts
-import { ATTACHMENT_EXAMPLE_FIELDS } from "@workspace/shared";
+import { ATTACHMENT_EXAMPLE_FIELDS } from "@tenson/shared";
 
 const fields = {
   body: { ...ATTACHMENT_EXAMPLE_FIELDS.body, allowFileSelection: true },
@@ -221,7 +221,7 @@ return (
 只读详情用 `AttachmentList`，传入 `label`、`files`、`requestPreview`、`requestDownload`。只在点击下载时申请短期地址。表单、列表和 Sheet 共用 `FileTypeIcon`，按最后一个扩展名识别，忽略大小写。省略 `variant` 为内嵌式 `inset`，改成 `stacked` 将格式标记移到下方。图标不影响字段校验。
 
 ```tsx
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
 
 <FileTypeIcon fileName="quote.v2.PDF" variant="stacked" size={32} />;
 ```
@@ -253,7 +253,7 @@ E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
 以下集成测试通过 Testcontainers 验证权限收回、跨部门共享引用、保存失败回滚、到期边界、清理重试和任务日志，无需手动等待 24 小时。
 
 ```bash
-pnpm --filter api test:integration tests/integration/attachments tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
+pnpm --filter @tenson/api test:integration tests/integration/attachments tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
 ```
 
 ## 为业务列表接入 Excel
@@ -300,7 +300,7 @@ const excel = createExcelModules([users, projects]);
 
 测试宿主在 `createAppWithRuntime` 注册中间件前传入 `excel` 和独立的 `permissionCodes`。独立 Worker 用相同模块和权限重新装配 `createBackgroundRuntime`。导入的完整 POST 路径、上传限额、在线文档和导出注册表都来自这份定义。运行测试可核对三种组合、真实事务、任务列表和 RustFS 文件。
 
-正式模块在 `@workspace/shared` 登记权限、共享校验、列映射和启用导出时的业务类型，运行 `pnpm db:seed` 同步权限。API 负责鉴权、数据范围、事务和工作簿。Admin 通过静态生成的 `@workspace/api-client` 获取契约，在三语 `exports` 目录中用业务类型作为名称键。`@workspace/ui` 只提供表格等通用控件。无需改 Excel 引擎、Worker、导出中心或 Plop。
+正式模块在 `@tenson/shared` 登记权限、共享校验、列映射和启用导出时的业务类型，运行 `pnpm db:seed` 同步权限。API 负责鉴权、数据范围、事务和工作簿。Admin 通过静态生成的 `@tenson/api-client` 获取契约，在三语 `exports` 目录中用业务类型作为名称键。`@tenson/ui` 只提供表格等通用控件。无需改 Excel 引擎、Worker、导出中心或 Plop。
 
 ### 3. 接入列表操作
 
@@ -339,8 +339,8 @@ const selectedAction = (
 ```
 
 ```bash
-pnpm --filter api test:integration tests/integration/excel
-pnpm --filter admin test tests/lib/export-center.test.ts
+pnpm --filter @tenson/api test:integration tests/integration/excel
+pnpm --filter @tenson/admin test tests/lib/export-center.test.ts
 pnpm openapi:sync
 pnpm openapi:check
 pnpm check
@@ -373,7 +373,7 @@ pnpm check
 
 **Export Job** 是后台执行的导出任务，**Export Artifact** 是任务生成并保存的工作簿。根据 [ADR-0014](/docs/architecture#adr-0014)，只有文件所有者能申请下载链接。每次签发时，来源模块对导出产物检查当前导出权限，对导入错误报告检查当前导入权限。通用文件接口不为这两类文件签发链接。
 
-- **独立队列与队列看板**：`export-jobs` 队列复用 Spec 07 共享队列工厂并注册至 `QueueRegistry`，**Super Admin** 可在 `/api/monitor/queues` Bull Board 中实时查看积压、失败与重试状态；独立 Worker 进程（`pnpm --filter api worker`）配置 S3 与字段加密密钥环后即可独立消费异步导出。
+- **独立队列与队列看板**：`export-jobs` 队列复用 Spec 07 共享队列工厂并注册至 `QueueRegistry`，**Super Admin** 可在 `/api/monitor/queues` Bull Board 中实时查看积压、失败与重试状态；独立 Worker 进程（`pnpm --filter @tenson/api worker`）配置 S3 与字段加密密钥环后即可独立消费异步导出。
 - **持久投递及重试**。**Export Job** 保存发起请求的 **Locale** 与 **Time Zone**。Worker 重启后可重新检查待投递任务，生成工作簿时按已保存的偏好格式化。BullMQ 重试耗尽后，Worker 将未结算的任务收敛为 `failed`，任务从活跃计数移除。
 - **执行前最新 Authorization Snapshot 二次校验**：BullMQ Worker 消费任务前强制从 PostgreSQL 重新查询发起人用户状态与最新 **Authorization Snapshot**。若任务排队期间发起人被停用/删除，或 `system:user:export` **Permission** 已被回收，Worker 立即将任务标记为 `failed` 并中止导出，彻底杜绝权限回收后的数据越权泄漏。
 - **文件发布与完成推送**。导出产物先登记为待发布文件，再流式上传至私有桶。文件发布与 **Export Job** 完成在同一个 PostgreSQL 事务内提交，随后通过 SSE 推送 `export.completed`。过期时间由 **System Setting** `sys.export.retentionDays` 决定。「我的导出记录」按发起 **User** 隔离，抽屉通过 `GET /api/exports/{id}/download-url` 获取已完成文件的短期下载地址。

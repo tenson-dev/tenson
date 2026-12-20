@@ -1,4 +1,4 @@
-import { FILE_BIZ_TYPES } from "@workspace/shared";
+import { FILE_BIZ_TYPES } from "@tenson/shared";
 import { parse as parseContentDisposition } from "content-disposition";
 import { describe, expect, it } from "vitest";
 

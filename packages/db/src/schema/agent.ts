@@ -1,4 +1,4 @@
-import type { PermissionCode } from "@workspace/shared";
+import type { PermissionCode } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,

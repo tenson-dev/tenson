@@ -2,12 +2,12 @@
 
 ## 客户端与服务端硬边界
 
-- **唯一数据入口**：认证与业务请求均使用 `@workspace/api-client` 的静态客户端。登录和登出调用 Hono OpenAPI 路由，`adminAuth.getBootstrap()`（`src/lib/auth-bootstrap.ts`）读取当前 **Session** 与 **Authorization Snapshot**。认证引导在静态客户端上校验响应，只在 SSR 分支读取请求头，并将 API 返回的续期 Cookie 追加到页面响应。受保护路由区分未认证响应与服务异常。
+- **唯一数据入口**：认证与业务请求均使用 `@tenson/api-client` 的静态客户端。登录和登出调用 Hono OpenAPI 路由，`adminAuth.getBootstrap()`（`src/lib/auth-bootstrap.ts`）读取当前 **Session** 与 **Authorization Snapshot**。认证引导在静态客户端上校验响应，只在 SSR 分支读取请求头，并将 API 返回的续期 Cookie 追加到页面响应。受保护路由区分未认证响应与服务异常。
 - **服务端职责** 凭证派生与 **Session** 持久化归 API。文件直传按预签名地址上传，业务请求继续走生成客户端。
 
 ## UI 与文案规范
 
-- **原语优先** 表单与表格使用 `@workspace/ui`。组件选型、必填标识、表格操作列和无障碍约定见 `packages/ui/AGENTS.md`。
+- **原语优先** 表单与表格使用 `@tenson/ui`。组件选型、必填标识、表格操作列和无障碍约定见 `packages/ui/AGENTS.md`。
 - **业务文案去技术实现化**：面向业务操作者的表单标签、说明、提示与弹窗文案不暴露底层加密算法（如 `AES-256-GCM`）、存储引擎/扩展（如 `PostgreSQL`、`ltree`、`Redis`）、队列/推送协议（如 `BullMQ`、`SSE`）或内部缓存 Key（如 `dict:type:*`）；仅在本身面向运维的监控页面（如缓存监控、健康检查状态）或行业标准输入格式（如 `Cron 表达式`）中保留对应技术名词。
 - **单页信息避免冗余展示**：同一页面（含顶部摘要栏、状态概览条、Tab 面板与正文卡片）中，相同实体的属性、状态或只读元数据只保留一处最合适的位置展示；新增头部摘要或重构布局时，必须同步移除或合并正文中已被覆盖的重复卡片与字段，不在只读展示与摘要区之间堆砌重复信息。
 
@@ -20,7 +20,7 @@
 
 ## 共享抽象复用清单（先复用再新建）
 
-- **生态选型** 表单用 `@tanstack/react-form` 和 Zod，轻提示用 `@workspace/ui/components/toast`，图表用 `@workspace/ui/blocks/chart`。日期用 `date-fns`，SSE 用 `@microsoft/fetch-event-source`，Turnstile 用 `@marsidev/react-turnstile`，路由激活态用 `activeProps`，全局快捷键用 `@ui-sdk/react/shortcuts`。
+- **生态选型** 表单用 `@tanstack/react-form` 和 Zod，轻提示用 `@tenson/ui/components/toast`，图表用 `@tenson/ui/blocks/chart`。日期用 `date-fns`，SSE 用 `@microsoft/fetch-event-source`，Turnstile 用 `@marsidev/react-turnstile`，路由激活态用 `activeProps`，全局快捷键用 `@ui-sdk/react/shortcuts`。
 - **查询失败横幅与分页列表壳**：服务端分页列表统一使用 `<AdminPage>` + `<ServerDataTable>`（`src/components/server-data-table.tsx`，内建强制 `<QueryErrorAlert>`、稳定空数组兜底与手动分页/排序），非分页页面使用 `<QueryErrorAlert>`（`src/components/query-error-alert.tsx`），不在页面手写重复的 `bg-destructive/5` 重试条。
 - **写操作、刷新容错、确认弹窗与表单弹窗**：写操作使用 `useApiAction`（`src/lib/api-action.ts`）搭配 OpenAPI 类型安全的 `INVALIDATE_SCOPES`（`src/lib/query-keys.ts`），HTTP `200`/`202` 成功后的 `invalidateQueries` 单独容错避免将刷新异常误报为业务失败；危险确认操作使用 `useConfirmAction` + `<ConfirmActionDialog>`（`src/lib/confirm-action.ts`、`src/components/confirm-action-dialog.tsx`）；表单与导入弹窗统一使用 `<FormDialog>`（`src/components/form-dialog.tsx`）或外层 `if (!open) return null` 门控挂载内部 Body，不在父页面堆叠 `key=` 强制重挂载。
 - **绑定表单字段**：用 `useAdminForm` 和 `form.AppField` 绑定常用控件，用 `field.Control` 组合权限树等自定义控件。字段统一负责标签、描述、失焦及错误联动。`form.Dialog` 跟随 TanStack Form 的提交状态，`useDialogFormAction` 在写入成功后关闭弹窗。
@@ -40,6 +40,6 @@
 
 ## 完成标准
 
-- **局部 UI / 单组件改动**：仅运行关联测试文件（`pnpm --filter admin test <path>`）与 `pnpm --filter admin typecheck`（纯样式/尺寸微调可仅做改动文件 lint 与 typecheck），不跑全量单测。
-- **共享抽象、路由/权限逻辑改动或提交前验证**：运行 `pnpm --filter admin test` 验证组件、术语和服务器行为。
-- **生产包验证（按需）**：先执行 `pnpm build --filter=admin`，再执行 `pnpm --filter admin test:build`。
+- **局部 UI / 单组件改动**：仅运行关联测试文件（`pnpm --filter @tenson/admin test <path>`）与 `pnpm --filter @tenson/admin typecheck`（纯样式/尺寸微调可仅做改动文件 lint 与 typecheck），不跑全量单测。
+- **共享抽象、路由/权限逻辑改动或提交前验证**：运行 `pnpm --filter @tenson/admin test` 验证组件、术语和服务器行为。
+- **生产包验证（按需）**：先执行 `pnpm build --filter=@tenson/admin`，再执行 `pnpm --filter @tenson/admin test:build`。

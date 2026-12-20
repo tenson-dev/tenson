@@ -4,7 +4,7 @@ import { parseApiEnv, parseSeedEnv, parseWorkerEnv } from "../../src/env";
 
 const BASE_API_ENV = {
   NODE_ENV: "development",
-  DATABASE_URL: "postgresql://admin:pass@localhost:5432/tanstack_admin",
+  DATABASE_URL: "postgresql://admin:pass@localhost:5432/tenson",
   REDIS_URL: "redis://:pass@localhost:6379/0",
   AUTH_SECRET: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6",
   FIELD_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111",
@@ -158,7 +158,7 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.SMTP_SECURE).toBe(false);
     expect(parsed.JOB_ALERT_EMAIL_TO).toBe("");
     expect(parsed.LOG_LEVEL).toBe("info");
-    expect(parsed.OTEL_SERVICE_NAME).toBe("tanstack-admin-api");
+    expect(parsed.OTEL_SERVICE_NAME).toBe("tenson-api");
     expect(parsed.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
     expect(parsed.OTEL_EXPORTER_OTLP_HEADERS).toBe("");
     expect(parsed.SLOW_SQL_THRESHOLD_MS).toBe(500);
@@ -310,7 +310,7 @@ describe("Profile-scoped startup environment validation", () => {
     });
 
     expect(workerEnv.LOG_LEVEL).toBe("info");
-    expect(workerEnv.OTEL_SERVICE_NAME).toBe("tanstack-admin-worker");
+    expect(workerEnv.OTEL_SERVICE_NAME).toBe("tenson-worker");
     expect(workerEnv.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
     expect(workerEnv.SLOW_SQL_THRESHOLD_MS).toBe(1200);
     expect(workerEnv.SENTRY_DSN).toBe("https://public@example.ingest.sentry.io/2");
@@ -400,7 +400,7 @@ describe("Profile-scoped startup environment validation", () => {
   it("parses isolated Worker env without requiring Auth, Turnstile, Field Crypto, or S3 secrets", () => {
     const workerEnv = parseWorkerEnv({
       NODE_ENV: "production",
-      DATABASE_URL: "postgresql://admin:pass@localhost:5432/tanstack_admin",
+      DATABASE_URL: "postgresql://admin:pass@localhost:5432/tenson",
       REDIS_URL: "redis://:pass@localhost:6379/0",
       MAIL_PROVIDER: "",
       SMTP_PORT: "",

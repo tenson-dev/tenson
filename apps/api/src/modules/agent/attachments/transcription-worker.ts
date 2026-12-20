@@ -1,7 +1,7 @@
-import { redactChatText, type AgentMeter } from "@workspace/agent/server";
-import { schema } from "@workspace/db";
-import type { Usage } from "@workspace/metering";
-import { transcriptionActivityType } from "@workspace/shared";
+import { redactChatText, type AgentMeter } from "@tenson/agent/server";
+import { schema } from "@tenson/db";
+import type { Usage } from "@tenson/metering";
+import { transcriptionActivityType } from "@tenson/shared";
 import { Worker } from "bullmq";
 import { and, eq, sql } from "drizzle-orm";
 

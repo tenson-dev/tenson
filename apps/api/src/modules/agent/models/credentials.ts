@@ -5,7 +5,7 @@ import {
   type FieldCryptoKeyRing,
   isCurrentFieldCiphertext,
   schema,
-} from "@workspace/db";
+} from "@tenson/db";
 import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
 
 function credentialContext(recordId: string) {

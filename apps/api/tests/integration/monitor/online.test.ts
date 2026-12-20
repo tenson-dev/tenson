@@ -1,10 +1,10 @@
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import {
   DATA_SCOPES,
   PERMISSIONS,
   REALTIME_EVENT_TYPES,
   SESSION_REVOKE_REASONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 

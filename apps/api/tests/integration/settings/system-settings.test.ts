@@ -1,5 +1,5 @@
-import { schema } from "@workspace/db";
-import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@tenson/shared";
 import {
   defaultLocaleSetting,
   exportRetentionDaysSetting,
@@ -9,8 +9,8 @@ import {
   retentionSettings,
   siteNameSetting,
   systemSettings,
-} from "@workspace/shared/settings";
-import type * as settingsContracts from "@workspace/shared/settings";
+} from "@tenson/shared/settings";
+import type * as settingsContracts from "@tenson/shared/settings";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -35,7 +35,7 @@ const publicPath = "/api/public/settings";
 const groupPath = "/api/settings/general";
 const resetPath = "/api/settings/general/reset";
 
-vi.mock("@workspace/shared/settings", async (importOriginal) => {
+vi.mock("@tenson/shared/settings", async (importOriginal) => {
   const [actual, { z }] = await Promise.all([
     importOriginal<typeof settingsContracts>(),
     import("zod"),

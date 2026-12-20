@@ -1,5 +1,5 @@
-import type { AgentAuditEvent } from "@workspace/agent/server";
-import { type Database, schema } from "@workspace/db";
+import type { AgentAuditEvent } from "@tenson/agent/server";
+import { type Database, schema } from "@tenson/db";
 import { Worker } from "bullmq";
 import type { Redis } from "ioredis";
 

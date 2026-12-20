@@ -1,4 +1,4 @@
-import { type Locale, readTimeZoneCookie } from "@workspace/shared/i18n";
+import { type Locale, readTimeZoneCookie } from "@tenson/shared/i18n";
 
 import { type AdminMessages, createAdminTranslator } from "./messages";
 import type { AdminPreferences } from "./preferences";

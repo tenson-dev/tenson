@@ -6,7 +6,7 @@
 
 **Status:** resolved
 
-- [x] `@workspace/ui` 的 `DataTable` 注册 TanStack Table v9 内置 `columnOrderingFeature`，按既有部分受控状态模式暴露 `columnOrder`、`defaultColumnOrder` 与 `onColumnOrderChange`，在非受控与受控模式下均可正确驱动列顺序渲染。
+- [x] `@tenson/ui` 的 `DataTable` 注册 TanStack Table v9 内置 `columnOrderingFeature`，按既有部分受控状态模式暴露 `columnOrder`、`defaultColumnOrder` 与 `onColumnOrderChange`，在非受控与受控模式下均可正确驱动列顺序渲染。
 - [x] 「视图设置」弹层的列管理列表支持对可重排业务列进行指针拖拽排序，同时为每一列提供键盘可达的「上移」与「下移」按钮（首项禁用上移、末项禁用下移，并附带清晰无障碍标签），不引入额外第三方拖拽库。
 - [x] 系统工具列（如选择列、展开列、操作列）不混入可重排业务列列表，调整业务列顺序时始终保持在各自首/尾锚定位置，不破坏列固定（`columnPinning`）与行操作展示。
 - [x] 补齐 `DataTableLabels` 中/英/日三语列排序相关无障碍与操作文案；存在自定义列顺序时触发按钮显示自定义视图状态标识，点击「重置视图」同步重置 `columnOrder` 至默认顺序。

@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { MFA_POLICY_VALUES } from "@workspace/shared/settings";
+import { MFA_POLICY_VALUES } from "@tenson/shared/settings";
 
 export const MFA_METHODS = ["totp", "webauthn", "recovery_code"] as const;
 export type MfaMethod = (typeof MFA_METHODS)[number];

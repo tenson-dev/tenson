@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 const web = resolve(import.meta.dirname, "../..");
 
 it("keeps the Web workspace name used by the build and deployment commands", () => {
-  expect(JSON.parse(readFileSync(resolve(web, "package.json"), "utf8")).name).toBe("web");
+  expect(JSON.parse(readFileSync(resolve(web, "package.json"), "utf8")).name).toBe("@tenson/web");
 });
 
 it("keeps template GitHub links out of the published documentation site", () => {

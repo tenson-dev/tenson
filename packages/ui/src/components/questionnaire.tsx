@@ -3,7 +3,7 @@
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionnaire";
-import { buttonVariants, type Button } from "@workspace/ui/components/button";
+import { buttonVariants, type Button } from "@tenson/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 

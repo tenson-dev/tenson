@@ -1,5 +1,5 @@
-import { type Database, type DatabaseTransaction, type DbSelectable, schema } from "@workspace/db";
-import { FILE_STATUSES } from "@workspace/shared";
+import { type Database, type DatabaseTransaction, type DbSelectable, schema } from "@tenson/db";
+import { FILE_STATUSES } from "@tenson/shared";
 import { and, eq, exists, gt, inArray, isNull, lt, lte, ne, not, or, sql } from "drizzle-orm";
 
 import { logger } from "../../lib/observability";

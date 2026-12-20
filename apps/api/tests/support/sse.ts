@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { parseRealtimeEvent, type RealtimeEvent, type RealtimeEventType } from "@workspace/shared";
+import { parseRealtimeEvent, type RealtimeEvent, type RealtimeEventType } from "@tenson/shared";
 import { createParser } from "eventsource-parser";
 import { expect } from "vitest";
 

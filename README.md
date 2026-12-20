@@ -1,11 +1,10 @@
 <div align="center">
-  <img src="./apps/web/public/favicon.svg" alt="TanStack Admin" width="64" height="64" />
-  <h1>TanStack Admin</h1>
+  <h1><img src="./apps/admin/public/tenson.svg" alt="Tenson" width="128" /></h1>
   <p><strong>基于 TanStack Start、Hono 与 Drizzle 的企业级 RBAC 后台管理平台 Monorepo</strong></p>
   <p>
-    <a href="https://github.com/huanancaoo/tanstack-admin/actions/workflows/ci.yml"><img src="https://github.com/huanancaoo/tanstack-admin/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/huanancaoo/tenson/actions/workflows/ci.yml"><img src="https://github.com/huanancaoo/tenson/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
-    <a href="https://github.com/huanancaoo/tanstack-admin/releases"><img src="https://img.shields.io/github/v/release/huanancaoo/tanstack-admin?include_prereleases&amp;label=Release" alt="Release" /></a>
+    <a href="https://github.com/huanancaoo/tenson/releases"><img src="https://img.shields.io/github/v/release/huanancaoo/tenson?include_prereleases&amp;label=Release" alt="Release" /></a>
     <img src="https://img.shields.io/badge/Node.js-%3E%3D24.10-339933?logo=node.js&logoColor=white" alt="Node.js >= 24.10" />
     <img src="https://img.shields.io/badge/pnpm-11.25-F69220?logo=pnpm&logoColor=white" alt="pnpm 11" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
@@ -19,7 +18,7 @@
 
 ---
 
-**TanStack Admin** 是面向中大型团队的企业级后台管理底座，提供**层级组织树**、**动态角色权限**、**五级行级数据隔离（Data Scope）**和 **Session 治理**，并通过 OpenAPI 静态契约连接前后台。
+**Tenson** 是面向中大型团队的企业级后台管理底座，提供**层级组织树**、**动态角色权限**、**五级行级数据隔离（Data Scope）**和 **Session 治理**，并通过 OpenAPI 静态契约连接前后台。
 
 ## 核心特性
 
@@ -73,6 +72,8 @@ flowchart LR
 
 ## 工作区结构
 
+Tenson 是独立维护的开源项目。根包名为 `tenson`，各工作区使用 `@tenson/<目录名>`，例如 `@tenson/admin` 和 `@tenson/ui`。
+
 | 路径                  | 端口   | 说明                                                                                    |
 | :-------------------- | :----- | :-------------------------------------------------------------------------------------- |
 | `apps/admin`          | `3000` | TanStack Start 企业级后台工作台（通过同源 `/api` 代理访问后端）                         |
@@ -84,6 +85,8 @@ flowchart LR
 | `packages/ui`         | —      | `apps/admin` 专用的 shadcn/ui 与 Tiptap 3 共享组件库                                    |
 | `packages/metering`   | —      | 服务端配额守卫与用量事件契约                                                            |
 | `packages/agent`      | —      | Agent 服务端运行时、客户端与 UI 入口、内置 SOP                                          |
+| `tooling/plop`        | —      | 全栈业务模块生成器                                                                      |
+| `tooling/tsconfig`    | —      | 共享 TypeScript 配置                                                                    |
 | `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                   |
 | `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0017）                                                 |
 | `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                      |
@@ -182,9 +185,9 @@ pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
 
 各工作区的 Vitest 用例放在与 `src` 同级的 `tests`，按业务归档。跨工作区约束在根目录 `tests/architecture`，浏览器流程在 `e2e`。例如，表格渲染归 `packages/ui/tests/blocks/data-table`，按 **User** 保存视图归 `apps/admin/tests/lib`，刷新恢复归 `e2e/table-view-preferences.spec.ts`。
 
-验证副驾驶时，在两个终端分别运行 `AI_ENABLED=true pnpm --filter api dev:e2e` 和 `AI_ENABLED=true pnpm test:e2e e2e/agent.spec.ts`，同时保持 Admin 开发服务运行。测试 API 使用 `fakeText()`，无需模型密钥。验证默认回归时，先以 `AI_ENABLED=false` 重启测试 API，再运行 `AI_ENABLED=false pnpm test:e2e`。
+验证副驾驶时，在两个终端分别运行 `AI_ENABLED=true pnpm --filter @tenson/api dev:e2e` 和 `AI_ENABLED=true pnpm test:e2e e2e/agent.spec.ts`，同时保持 Admin 开发服务运行。测试 API 使用 `fakeText()`，无需模型密钥。验证默认回归时，先以 `AI_ENABLED=false` 重启测试 API，再运行 `AI_ENABLED=false pnpm test:e2e`。
 
-运行浏览器测试前，用 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 分别启动两个服务。环境变量和服务准备步骤见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
+运行浏览器测试前，用 `pnpm --filter @tenson/api dev:e2e` 和 `pnpm --filter @tenson/admin dev` 分别启动两个服务。环境变量和服务准备步骤见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
 
 在独立的本地 Compose 环境启动后台后，可以验证新桶直传。测试会在上传两份文件后重跑当前项目的 `rustfs-init`，再上传一份文件，逐一核对下载内容和匿名访问限制。仅在测试目标使用当前 Compose 项目的私有桶时开启该测试。
 
@@ -194,9 +197,9 @@ E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
 ```
 
 <details>
-<summary>添加 shadcn/ui 组件到 <code>@workspace/ui</code></summary>
+<summary>添加 shadcn/ui 组件到 <code>@tenson/ui</code></summary>
 
-`@workspace/ui` 仅服务于 `apps/admin` 后台工作台（`apps/web` 独立使用 `fumadocs-ui`，不混用 `@workspace/ui` 样式变量）。新增组件请以 `apps/admin` 为上下文执行：
+`@tenson/ui` 仅服务于 `apps/admin` 后台工作台（`apps/web` 独立使用 `fumadocs-ui`，不混用 `@tenson/ui` 样式变量）。新增组件请以 `apps/admin` 为上下文执行：
 
 ```bash
 pnpm dlx shadcn@latest add button -c apps/admin
@@ -205,7 +208,7 @@ pnpm dlx shadcn@latest add button -c apps/admin
 组件会生成到 `packages/ui/src/components` 目录，在 `apps/admin` 中通过如下方式引入：
 
 ```tsx
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 ```
 
 </details>

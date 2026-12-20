@@ -8,7 +8,7 @@ import {
   PERMISSIONS,
   sanitizeFileName,
   validateUploadFileMeta,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 it("keeps deletion outside the file list subtree when granting file management access", () => {

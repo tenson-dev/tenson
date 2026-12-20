@@ -36,7 +36,7 @@
 
 - 仅认证包归属和依赖卫生两项调整了父级标题。Chromium 的 41 项完整标题、浏览器项目、超时、串行标记与预期状态一致。3 项补充等待列表加载完成，保留原断言。
 - 按语法树和出现次数比对原 4,586 处断言，其中 4,583 处相同。3 处等价调整涉及认证包定位 1 处、预渲染读取函数改名 2 处。新增 4 处检查分别验证 Admin 客户端目录、客户端脚本、SSR 入口和 Web 源码扫描非空。
-- 复查各工作区的 `src` 与包导出，生产源码已移除测试、测试启动入口与专用辅助实现。DB 迁移测试保留专用导出 `@workspace/db/testing`。工作区类型检查、Lint 和架构检查覆盖新位置，Admin 与 Web 的源码扫描仍覆盖生产范围。
+- 复查各工作区的 `src` 与包导出，生产源码已移除测试、测试启动入口与专用辅助实现。DB 迁移测试保留专用导出 `@tenson/db/testing`。工作区类型检查、Lint 和架构检查覆盖新位置，Admin 与 Web 的源码扫描仍覆盖生产范围。
 
 #### 审查后的用例与断言
 
@@ -50,10 +50,10 @@
 - `pnpm test:build` 缺少产物时 7 项均失败。本次构建后 7 项通过，临时移走 SSR 入口和搜索索引仅对应两项失败，恢复后再次通过。
 - [工单 08](08-tooling-and-scaffold-verification.md) 独占工作树运行 `pnpm test:scaffold-e2e`，8 项通过。生成后复验 Shared、Admin 和仓库架构，成功和失败路径都已验证恢复。生成后的复验单独计入脚手架流程。
 - [工单 10](10-playwright-business-flows.md) 在独立同源服务栈运行 `pnpm test:e2e`。定向 10 项、整组 41 项通过，整组无重试或跳过。
-- 本单更新中英文 README、官网 5 个页面的三种语言版本和工作区指引。运行 `pnpm --filter web test` 通过 10 项，再执行 `pnpm --filter web build` 与 `pnpm --filter web test:build`，5 项产物检查通过。逐语种核对生成的 Markdown 中六个入口、CI 命令与同源服务启动命令。`pnpm check` 与 `pnpm openapi:check` 通过。
+- 本单更新中英文 README、官网 5 个页面的三种语言版本和工作区指引。运行 `pnpm --filter @tenson/web test` 通过 10 项，再执行 `pnpm --filter @tenson/web build` 与 `pnpm --filter @tenson/web test:build`，5 项产物检查通过。逐语种核对生成的 Markdown 中六个入口、CI 命令与同源服务启动命令。`pnpm check` 与 `pnpm openapi:check` 通过。
 
 ### 按提交核对 CI 与本地复验
 
-- `1ce7e1b` 已包含测试迁移、命令编排和 Playwright 拆分。[PR #14 的完整 CI 记录](https://github.com/huanancaoo/tanstack-admin/actions/runs/48960899075) 显示四个主要作业均通过。常规与集成测试通过 627 项，产物检查通过 7 项，独立脚手架验证通过 8 项，Playwright 通过 41 项，无跳过或重试后才通过的场景。质量检查与 Docker 多阶段构建通过。Sentry 上传仅在符合条件的主分支推送中执行，本次 PR 按条件跳过。
+- `1ce7e1b` 已包含测试迁移、命令编排和 Playwright 拆分。[PR #14 的完整 CI 记录](https://github.com/huanancaoo/tenson/actions/runs/48960899075) 显示四个主要作业均通过。常规与集成测试通过 627 项，产物检查通过 7 项，独立脚手架验证通过 8 项，Playwright 通过 41 项，无跳过或重试后才通过的场景。质量检查与 Docker 多阶段构建通过。Sentry 上传仅在符合条件的主分支推送中执行，本次 PR 按条件跳过。
 - `38bbfd6` 合入三语文档和工作区指引后，在集成工作树通过 `pnpm check`、`pnpm openapi:check`，禁用缓存运行 `pnpm test` 通过 627 项。执行 `pnpm build` 后，`pnpm test:build` 通过 7 项。
-- 后续提交的远端结果见 [PR #14 最新检查](https://github.com/huanancaoo/tanstack-admin/pull/14/checks)。
+- 后续提交的远端结果见 [PR #14 最新检查](https://github.com/huanancaoo/tenson/pull/14/checks)。

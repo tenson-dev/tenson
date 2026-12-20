@@ -5,14 +5,14 @@ import {
   type AgentRun,
   type AgentScore,
   type Evaluation,
-} from "@workspace/agent/server";
+} from "@tenson/agent/server";
 import {
   filterDeptIdsInDataScope,
   schema,
   USER_DATA_SCOPE_COLS,
   withDataScope,
   type Database,
-} from "@workspace/db";
+} from "@tenson/db";
 import { Worker } from "bullmq";
 import { inArray } from "drizzle-orm";
 import type { Redis } from "ioredis";

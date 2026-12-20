@@ -3,7 +3,7 @@
 ## 职责归属与驱动隔离
 
 - **数据层单点真相**：本包独占 Drizzle 表定义（`src/schema/*`）、SQL 迁移（`drizzle/`）、连接池工厂与 `DbPool` 类型（`src/client.ts`）、五级 **Data Scope** SQL 查询构造器与批量 **Department** 范围过滤（`src/data-scope.ts`）、AES-256-GCM 字段加密与盲索引（`src/crypto.ts`、`src/searchable-field.ts`）以及 `LIKE` 通配符转义（`src/like.ts`）。
-- **驱动与迁移** API 从本包获取连接池工厂和 `DbPool`。迁移由独立 CLI 在部署前执行，集成测试通过 `@workspace/db/testing` 准备数据库。
+- **驱动与迁移** API 从本包获取连接池工厂和 `DbPool`。迁移由独立 CLI 在部署前执行，集成测试通过 `@tenson/db/testing` 准备数据库。
 
 ## 核心不变量
 
@@ -16,11 +16,11 @@
 
 ## 测试归属
 
-- `tests/unit` 验证独立计算规则，`pnpm --filter @workspace/db test:unit` 无需 Docker。
-- `tests/integration` 验证真实 PostgreSQL、Redis 和迁移行为，运行 `pnpm --filter @workspace/db test:integration` 需要 Docker。
+- `tests/unit` 验证独立计算规则，`pnpm --filter @tenson/db test:unit` 无需 Docker。
+- `tests/integration` 验证真实 PostgreSQL、Redis 和迁移行为，运行 `pnpm --filter @tenson/db test:integration` 需要 Docker。
 - 生产表定义和迁移入口由仓库架构测试检查，通配符的实际匹配结果由数据库测试验证。
 
 ## 完成标准
 
-- **纯工具/计算逻辑改动**：运行对应单测（`pnpm --filter @workspace/db test:unit <path>`）与 `pnpm --filter @workspace/db typecheck`，无需启动 Docker 跑全量集成测试。
-- **修改 `src/schema/*`、迁移脚本或提交前验证**：执行 `pnpm db:generate`，并用 `pnpm --filter @workspace/db test` 验证迁移和数据层行为。
+- **纯工具/计算逻辑改动**：运行对应单测（`pnpm --filter @tenson/db test:unit <path>`）与 `pnpm --filter @tenson/db typecheck`，无需启动 Docker 跑全量集成测试。
+- **修改 `src/schema/*`、迁移脚本或提交前验证**：执行 `pnpm db:generate`，并用 `pnpm --filter @tenson/db test` 验证迁移和数据层行为。

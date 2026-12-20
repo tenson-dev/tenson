@@ -83,11 +83,11 @@ jobs:
         include:
           - name: api
             dockerfile: docker/api.Dockerfile
-            image: ghcr.io/${{ github.repository_owner }}/tanstack-admin-api
+            image: ghcr.io/${{ github.repository_owner }}/tenson-api
             release-arg: SENTRY_RELEASE
           - name: admin
             dockerfile: docker/admin.Dockerfile
-            image: ghcr.io/${{ github.repository_owner }}/tanstack-admin-admin
+            image: ghcr.io/${{ github.repository_owner }}/tenson-admin
             release-arg: VITE_SENTRY_RELEASE
     steps:
       - name: Checkout validated release commit
@@ -183,7 +183,7 @@ jobs:
         with:
           tag_name: ${{ needs.validate-release.outputs.tag }}
           target_commitish: ${{ needs.validate-release.outputs.commit }}
-          name: TanStack Admin ${{ needs.validate-release.outputs.tag }}
+          name: Tenson ${{ needs.validate-release.outputs.tag }}
           body_path: release-notes.md
           prerelease: ${{ needs.validate-release.outputs.prerelease == 'true' }}
           generate_release_notes: false
@@ -227,14 +227,14 @@ jobs:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           VITE_ADMIN_URL: ${{ vars.DOCS_ADMIN_URL }}
           VITE_API_REFERENCE_URL: ${{ vars.DOCS_API_REFERENCE_URL }}
-        run: pnpm --filter web build
+        run: pnpm --filter @tenson/web build
 
       - name: Verify prerendered docs site with Pages base path
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           VITE_ADMIN_URL: ${{ vars.DOCS_ADMIN_URL }}
           VITE_API_REFERENCE_URL: ${{ vars.DOCS_API_REFERENCE_URL }}
-        run: pnpm --filter web test:build
+        run: pnpm --filter @tenson/web test:build
 
       - name: Upload static docs artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3

@@ -1,7 +1,7 @@
 import { Link01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Badge } from "@workspace/ui/components/badge";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import { Badge } from "@tenson/ui/components/badge";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 

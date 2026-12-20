@@ -4,7 +4,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@workspace/ui/components/collapsible";
+} from "@tenson/ui/components/collapsible";
 import { cn } from "cn";
 import * as React from "react";
 

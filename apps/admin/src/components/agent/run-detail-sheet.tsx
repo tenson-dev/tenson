@@ -1,11 +1,11 @@
 import { ArrowUpRight01Icon, Copy01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { PERMISSIONS } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button, buttonVariants } from "@workspace/ui/components/button";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import type { ApiComponents } from "@tenson/api-client";
+import { PERMISSIONS } from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button, buttonVariants } from "@tenson/ui/components/button";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
   SheetBody,
@@ -13,8 +13,8 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
-import { Skeleton } from "@workspace/ui/components/skeleton";
+} from "@tenson/ui/components/sheet";
+import { Skeleton } from "@tenson/ui/components/skeleton";
 import {
   Table,
   TableBody,
@@ -22,8 +22,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@workspace/ui/components/table";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/table";
+import { toast } from "@tenson/ui/components/toast";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";

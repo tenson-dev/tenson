@@ -1,5 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
-import { FILE_SELECTION_PERMISSIONS, PERMISSIONS } from "@workspace/shared";
+import { FILE_SELECTION_PERMISSIONS, PERMISSIONS } from "@tenson/shared";
 
 import {
   createOpenAPIApp,

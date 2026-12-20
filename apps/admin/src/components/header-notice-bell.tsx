@@ -1,8 +1,8 @@
 import { Notification02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { DICT_CODES } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
+import { DICT_CODES } from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import {
   Sheet,
   SheetBody,
@@ -10,7 +10,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
+} from "@tenson/ui/components/sheet";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 

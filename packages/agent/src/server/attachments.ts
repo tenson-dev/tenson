@@ -4,14 +4,14 @@ import {
   type ModelMessage,
   type UIMessage,
 } from "@tanstack/ai";
-import type { DatabaseTransaction, schema } from "@workspace/db";
+import type { DatabaseTransaction, schema } from "@tenson/db";
 import {
   agentAttachmentIds,
   type TranscriptionProgress,
   type ChatRejection,
   type MessageAttachment,
   type MessageAttachmentView,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { z } from "zod";
 
 import { transcription } from "../transcription-activity";

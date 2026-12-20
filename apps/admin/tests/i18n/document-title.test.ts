@@ -1,4 +1,4 @@
-import { publicSettingsDefaults } from "@workspace/shared/settings";
+import { publicSettingsDefaults } from "@tenson/shared/settings";
 import { expect, it } from "vitest";
 
 import { getAdminDocumentTitle } from "@/i18n/document-title";

@@ -1,4 +1,4 @@
-import { DEFAULT_TIMEZONE } from "@workspace/shared/i18n";
+import { DEFAULT_TIMEZONE } from "@tenson/shared/i18n";
 import {
   addDays,
   DatePicker,
@@ -6,7 +6,7 @@ import {
   type DatePickerValue,
   endOfMonth,
   startOfMonth,
-} from "@workspace/ui/components/date-picker";
+} from "@tenson/ui/components/date-picker";
 import { useMemo, useState } from "react";
 import { useLocale, useTimeZone, useTranslations } from "use-intl";
 

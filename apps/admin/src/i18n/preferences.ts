@@ -1,6 +1,5 @@
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
-import { createCookieStorage } from "@ui-sdk/core";
 import {
   formatTimeZoneCookie,
   isTimeZone,
@@ -12,8 +11,9 @@ import {
   resolveFixedTimeZone,
   resolveRegionalPreferences,
   TIMEZONE_COOKIE,
-} from "@workspace/shared/i18n";
-import type { PublicSettings } from "@workspace/shared/settings";
+} from "@tenson/shared/i18n";
+import type { PublicSettings } from "@tenson/shared/settings";
+import { createCookieStorage } from "@ui-sdk/core";
 
 import type { AdminBootstrap } from "../lib/auth-bootstrap";
 import { type AdminMessages, loadAdminMessages } from "./messages";

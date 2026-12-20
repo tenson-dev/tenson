@@ -1,4 +1,4 @@
-import { AgentComposer, AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
+import { AgentComposer, AgentCopilot } from "@tenson/ui/blocks/agent-copilot";
 import {
   AgentCopyButton,
   AgentEmptyState,
@@ -7,9 +7,9 @@ import {
   AgentStream,
   AgentStreamText,
   AgentToolTrace,
-} from "@workspace/ui/blocks/agent-stream-parts";
-import { QuotaMeter } from "@workspace/ui/blocks/quota-meter";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
+} from "@tenson/ui/blocks/agent-stream-parts";
+import { QuotaMeter } from "@tenson/ui/blocks/quota-meter";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 

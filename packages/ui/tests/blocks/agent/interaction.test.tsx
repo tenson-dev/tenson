@@ -1,7 +1,4 @@
-// @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { createAgent } from "@ui-sdk/react/agent";
-import { AgentComposer, AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
+import { AgentComposer, AgentCopilot } from "@tenson/ui/blocks/agent-copilot";
 import {
   AgentCopyButton,
   AgentEmptyState,
@@ -10,9 +7,12 @@ import {
   AgentStream,
   AgentStreamText,
   AgentToolTrace,
-} from "@workspace/ui/blocks/agent-stream-parts";
-import { QuotaMeter } from "@workspace/ui/blocks/quota-meter";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
+} from "@tenson/ui/blocks/agent-stream-parts";
+import { QuotaMeter } from "@tenson/ui/blocks/quota-meter";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(cleanup);

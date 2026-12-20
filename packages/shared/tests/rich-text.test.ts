@@ -5,7 +5,7 @@ import {
   type RichTextDoc,
   RichTextValidationError,
   validateAndSanitizeRichTextDoc,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 describe("Spec 04-04 — Shared Tiptap JSON AST validator & plain-text extractor", () => {

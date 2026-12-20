@@ -5,9 +5,9 @@ import {
   matchesKeyword,
   schema,
   USER_DATA_SCOPE_COLS,
-} from "@workspace/db";
-import type { MetricCode } from "@workspace/metering";
-import { type AuthzSnapshot, DATA_SCOPES } from "@workspace/shared";
+} from "@tenson/db";
+import type { MetricCode } from "@tenson/metering";
+import { type AuthzSnapshot, DATA_SCOPES } from "@tenson/shared";
 import { and, count, desc, eq, gte, inArray, isNull, or, sql, sum } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

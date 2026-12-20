@@ -1,7 +1,7 @@
-import { AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
-import { AgentStream } from "@workspace/ui/blocks/agent-stream-parts";
-import { QuotaMeter } from "@workspace/ui/blocks/quota-meter";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
+import { AgentCopilot } from "@tenson/ui/blocks/agent-copilot";
+import { AgentStream } from "@tenson/ui/blocks/agent-stream-parts";
+import { QuotaMeter } from "@tenson/ui/blocks/quota-meter";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 

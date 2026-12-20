@@ -13,7 +13,7 @@ icon: Server
 `apps/web` 使用 TanStack Start 静态预渲染与 Nitro 预渲染管线，构建过程**不需要**连接 `apps/api`、PostgreSQL 或 Redis：
 
 ```bash
-pnpm --filter web build
+pnpm --filter @tenson/web build
 ```
 
 构建完成后，全部可托管静态资源输出在 `apps/web/.output/public/` 目录，包含：
@@ -25,14 +25,14 @@ pnpm --filter web build
 本地可直接预览生产静态产物：
 
 ```bash
-pnpm --filter web start
+pnpm --filter @tenson/web start
 ```
 
 ### 2. 部署至 Cloudflare Pages / Vercel
 
 推荐将 `apps/web/.output/public` 直接部署至静态边缘托管平台：
 
-- **构建命令**：`pnpm --filter web build`
+- **构建命令**：`pnpm --filter @tenson/web build`
 - **输出目录**：`apps/web/.output/public`
 - **路由与静态资源**：所有首页与文档路由均已输出为目录 `index.html`，配合平台默认的 Clean URLs 即可直接访问（仓库内 `apps/web/serve.json` 提供了本地静态预览参考配置）。
 
@@ -45,7 +45,7 @@ server {
     listen 80;
     server_name docs.example.com;
 
-    root /var/www/tanstack-admin-web;
+    root /var/www/tenson-web;
     index index.html;
 
     location = /api/search {
@@ -65,14 +65,14 @@ server {
 
 API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --docker` 裁剪依赖：
 
-- **`docker/api.Dockerfile`** 裁剪并构建 `@workspace/shared`、`@workspace/db`、`@workspace/metering`、`@workspace/agent` 与 `apps/api`。内置 SOP 随镜像发布到 `packages/agent/dist/skills/`，测试适配器不进入运行时镜像。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/readyz` 探针。
-- **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@workspace/shared`、`@workspace/api-client`、`@workspace/ui` 与 Agent 客户端入口，构建 SSR 和客户端静态产物。运行时镜像不含 Agent 服务端依赖和客户端 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
+- **`docker/api.Dockerfile`** 裁剪并构建 `@tenson/shared`、`@tenson/db`、`@tenson/metering`、`@tenson/agent` 与 `apps/api`。内置 SOP 随镜像发布到 `packages/agent/dist/skills/`，测试适配器不进入运行时镜像。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/readyz` 探针。
+- **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@tenson/shared`、`@tenson/api-client`、`@tenson/ui` 与 Agent 客户端入口，构建 SSR 和客户端静态产物。运行时镜像不含 Agent 服务端依赖和客户端 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
 
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
 
 <Callout type="warning">
 
-`apps/api` 与独立 Worker 进程**严格禁止在启动代码中自动跑数据库迁移**（由静态守卫测试强制约束），避免多副本滚动发版发生迁移锁竞争。生产发版前必须执行一次独立迁移入口（基于 `@workspace/db` 运行时迁移器 + PostgreSQL 咨询锁，无需安装开发期 `drizzle-kit`）：
+`apps/api` 与独立 Worker 进程**严格禁止在启动代码中自动跑数据库迁移**（由静态守卫测试强制约束），避免多副本滚动发版发生迁移锁竞争。生产发版前必须执行一次独立迁移入口（基于 `@tenson/db` 运行时迁移器 + PostgreSQL 咨询锁，无需安装开发期 `drizzle-kit`）：
 
 </Callout>
 
@@ -101,7 +101,7 @@ docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1
 
 ```dotenv
 MAIL_PROVIDER=smtp
-MAIL_FROM=tanstack-admin@example.com
+MAIL_FROM=tenson@example.com
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
 SMTP_SECURE=false
@@ -136,7 +136,7 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 
 ### 3. 启动生产编排与自动 HTTPS
 
-生产脚本读取独立的 `.env.production` 和 `docker-compose.prod.yml`。复制 `.env.production.example` 后填入独立密钥、S3 内网端点和后台 HTTPS 域名。使用默认命名的生产项目 `tanstack-admin-prod`，其数据库和 Redis 卷与开发环境独立。升级现有 Compose 部署时，将 `COMPOSE_PROJECT_NAME` 设置为原生产项目名，迁移将使用该项目的现有数据卷。
+生产脚本读取独立的 `.env.production` 和 `docker-compose.prod.yml`。复制 `.env.production.example` 后填入独立密钥、S3 内网端点和后台 HTTPS 域名。使用默认命名的生产项目 `tenson-prod`，其数据库和 Redis 卷与开发环境独立。升级现有 Compose 部署时，将 `COMPOSE_PROJECT_NAME` 设置为原生产项目名，迁移将使用该项目的现有数据卷。
 
 - 将 `APP_DOMAIN` 指向 Caddy，`APP_URL` 填同一公开 HTTPS 来源。只有 Caddy 公开 80/443。Caddy 覆写代理来源头，Admin 校验公开来源及单个客户端 IP 后再转给 SSR。仅在 Admin 入口隔离于受信任代理后时启用 `ADMIN_TRUST_PROXY=true`。
 - 默认使用外部 S3。启用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs`、`S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为与 Admin 不同的 HTTPS 域名，两个域名都指向 Caddy。Caddy 自动为对象存储启用独立站点，保留签名的 Host、路径和查询参数。初始化器使用 `APP_URL` 配置桶 CORS。
@@ -195,35 +195,35 @@ Admin 收到同样的信号后，`/healthz` 和新进来的页面请求先返回
 准备 PostgreSQL 客户端、`redis-cli`、`redis-check-rdb`、`rclone` 和 `shasum`。备份覆盖单个 PostgreSQL 库、单个 Redis 实例的 RDB 及 S3 当前对象与元数据。为取得一致恢复点，暂停所有写入来源并排空 Worker，记录备份时间，同时保存在密钥管理系统中的字段加密和盲索引密钥版本。S3 桶策略、CORS、版本留存与加密配置随基础设施配置一并保管。 [PostgreSQL pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [Redis 持久化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 
 1. 以 libpq 环境变量设置 `PGHOST`、`PGUSER`、`PGDATABASE` 和连接凭据。以 `REDIS_HOST`、`REDISCLI_AUTH` 连接 Redis，需要 TLS 时提供 `REDIS_CA_FILE`。在 rclone 配置中设置私有 S3 源和备份存储，再通过 `S3_SOURCE` 与 `S3_BACKUP_ROOT` 指定对应的 `remote:bucket` 路径。保持备份桶独立，限制访问权限。 [rclone copy](https://rclone.org/commands/rclone_copy/)
-2. 在新的快照目录运行 `ops/backup.sh /srv/private-backups/tanstack-admin/2026-12-15`。确认 `SHA256SUMS` 存在，并将该目录与对应的 S3 备份前缀一并纳入留存。
-3. 建立空 PostgreSQL 库、私有 S3 恢复桶和新的 Redis 数据目录路径。将数据库连接与 `S3_RESTORE_TARGET` 改为演练目标，运行 `ops/restore.sh /srv/private-backups/tanstack-admin/2026-12-15 /srv/redis-recovery`。脚本按备份时记录的逐对象 SHA-256 校验源备份和恢复桶，并用单事务恢复 PostgreSQL。 [rclone check](https://rclone.org/commands/rclone_checksum/)
+2. 在新的快照目录运行 `ops/backup.sh /srv/private-backups/tenson/2026-12-15`。确认 `SHA256SUMS` 存在，并将该目录与对应的 S3 备份前缀一并纳入留存。
+3. 建立空 PostgreSQL 库、私有 S3 恢复桶和新的 Redis 数据目录路径。将数据库连接与 `S3_RESTORE_TARGET` 改为演练目标，运行 `ops/restore.sh /srv/private-backups/tenson/2026-12-15 /srv/redis-recovery`。脚本按备份时记录的逐对象 SHA-256 校验源备份和恢复桶，并用单事务恢复 PostgreSQL。 [rclone check](https://rclone.org/commands/rclone_checksum/)
 4. 让独立 Redis 用恢复目录的 `dump.rdb` 启动，首次设置 `appendonly no` 以载入 RDB。若生产使用 AOF，执行 `redis-cli CONFIG SET appendonly yes`，等待 `INFO persistence` 报告 `aof_enabled:1`、`aof_rewrite_in_progress:0` 和 `aof_last_bgrewrite_status:ok`，再以 `appendonly yes` 重启验证。 [Redis 持久化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 5. 用恢复环境启动 API 和 Worker。检查 `/readyz`、登录、既有 File 的下载内容、队列和节点心跳，记录恢复点与耗时。确认通过后一起切换三个数据源。
 
 ## Kubernetes 与 Helm 参考部署
 
-工作树中的 `ops/helm/tanstack-admin` 提供独立的 API、Admin、Worker Deployment，以及 Service、NetworkPolicy 和可选 HTTPS Ingress。先建立目标命名空间、外部 PostgreSQL、Redis 和 S3。创建 `tanstack-admin-runtime` Secret，写入 `DATABASE_URL`、`REDIS_URL`、`AUTH_SECRET`、字段加密与盲索引密钥及 `S3_*` 配置。按需添加 `METRICS_TOKEN`。在自己的 values 文件中设置镜像标签、公开来源、Ingress TLS Secret、代理与监控命名空间。Ingress 需覆盖转发头为单一客户端 IP 和规范来源、关闭 SSE 缓冲，并将代理超时设为大于 SSE 心跳间隔。将 `apiTrustedProxies` 设置为 Admin 与 Ingress 的实际地址段。 [Kubernetes 探针](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+工作树中的 `ops/helm/tenson` 提供独立的 API、Admin、Worker Deployment，以及 Service、NetworkPolicy 和可选 HTTPS Ingress。先建立目标命名空间、外部 PostgreSQL、Redis 和 S3。创建 `tenson-runtime` Secret，写入 `DATABASE_URL`、`REDIS_URL`、`AUTH_SECRET`、字段加密与盲索引密钥及 `S3_*` 配置。按需添加 `METRICS_TOKEN`。在自己的 values 文件中设置镜像标签、公开来源、Ingress TLS Secret、代理与监控命名空间。Ingress 需覆盖转发头为单一客户端 IP 和规范来源、关闭 SSE 缓冲，并将代理超时设为大于 SSE 心跳间隔。将 `apiTrustedProxies` 设置为 Admin 与 Ingress 的实际地址段。 [Kubernetes 探针](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
 
 ```bash
-chart=ops/helm/tanstack-admin
+chart=ops/helm/tenson
 helm lint "$chart" -f values.production.yaml
-migration_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+migration_job=$(helm template tenson "$chart" -f values.production.yaml \
   --set databaseJob.operation=migrate --show-only templates/database-job.yaml |
   kubectl -n admin create -f - -o name)
 kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job"
 ```
 
-首次安装时，在目标命名空间创建 `tanstack-admin-seed` Secret 并设置 `SEED_SUPER_ADMIN_PASSWORD`。迁移完成后运行 Seed Job，初始化根 Department、Permission 目录和首个 Super Admin。已有初始化数据的部署可以直接进入升级命令。
+首次安装时，在目标命名空间创建 `tenson-seed` Secret 并设置 `SEED_SUPER_ADMIN_PASSWORD`。迁移完成后运行 Seed Job，初始化根 Department、Permission 目录和首个 Super Admin。已有初始化数据的部署可以直接进入升级命令。
 
 ```bash
-seed_job=$(helm template tanstack-admin "$chart" -f values.production.yaml \
+seed_job=$(helm template tenson "$chart" -f values.production.yaml \
   --set databaseJob.operation=seed --show-only templates/database-job.yaml |
   kubectl -n admin create -f - -o name)
 kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
 ```
 
 ```bash
-helm upgrade --install tanstack-admin "$chart" -n admin -f values.production.yaml
+helm upgrade --install tenson "$chart" -n admin -f values.production.yaml
 ```
 
 执行升级命令前，先确认迁移 Job 已成功。滚动升级使用对应的 Expand/Contract 阶段。探针直接检查 API 的 `/livez`、`/readyz` 以及 Admin 的 `/livez`、`/healthz`。Worker 通过服务器监控的 Redis 心跳查看。终止宽限期应大于停机超时，停机超时应大于摘流延迟。 [Helm template](https://helm.sh/docs/helm/helm_template/)
@@ -238,7 +238,7 @@ CI 和 Security 只检查目标为 `main` 或 `develop` 的 PR。草稿 PR 跳�
 
 - `quality-gates` 检查分支名、格式、类型感知 Lint、OpenAPI 契约、类型和三语词条，再独立运行 `pnpm test:scaffold-e2e` 验证生成后的模块。
 - `unit-and-integration-tests` 先运行 `pnpm build`，再执行 `pnpm test:build --concurrency=1` 验证 Admin 和 Web 产物。随后通过 `pnpm test --concurrency=1` 串行运行各工作区、仓库架构和工具测试，包含真实容器、优雅停机和迁移 CLI 验证。
-- `e2e` 准备 PostgreSQL、Redis、RustFS 和 Mailpit，执行 `pnpm db:migrate` 与 `pnpm db:seed`。随后用 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 启动同源服务，健康检查通过后执行 `pnpm test:e2e`。失败时保留报告与跟踪记录。
+- `e2e` 准备 PostgreSQL、Redis、RustFS 和 Mailpit，执行 `pnpm db:migrate` 与 `pnpm db:seed`。随后用 `pnpm --filter @tenson/api dev:e2e` 和 `pnpm --filter @tenson/admin dev` 启动同源服务，健康检查通过后执行 `pnpm test:e2e`。失败时保留报告与跟踪记录。
 - `docker-images` 直接用 Docker Compose 校验生产配置，依次构建 API 和 Admin 镜像，验证两者都以非 root 用户运行、检查迁移 CLI 和 Admin 服务入口，并分别执行两套镜像的 Trivy 高危漏洞扫描。
 
 仅当推送到 `main`、四个作业全部通过且已配置 Sentry 凭据时，`sentry-source-maps` 才会重新构建 API 和 Admin 并上传该版本的 SourceMap。
@@ -256,10 +256,10 @@ CI 和 Security 只检查目标为 `main` 或 `develop` 的 PR。草稿 PR 跳�
 VITE_SITE_URL=https://docs.example.com \
 VITE_ADMIN_URL=https://admin.example.com \
 VITE_API_REFERENCE_URL=https://api.example.com/reference \
-pnpm --filter web build
+pnpm --filter @tenson/web build
 ```
 
-- `VITE_SITE_URL`：文档站规范域名（默认 `https://tanstack-admin.dev`），用于生成 `rel="canonical"`、Open Graph `og:url`、绝对路径 `hrefLang` / `x-default` 以及静态 `sitemap.xml`。
+- `VITE_SITE_URL`：文档站规范域名（默认 `https://tenson.dev`），用于生成 `rel="canonical"`、Open Graph `og:url`、绝对路径 `hrefLang` / `x-default` 以及静态 `sitemap.xml`。
 - `VITE_ADMIN_URL`：文档站头部与首页指向后台系统的外部链接（默认 `http://localhost:3000`）。
 - `VITE_API_REFERENCE_URL`：文档站指向 Scalar API 文档的外部链接（默认 `http://localhost:3001/reference`）。
 - 预渲染产物同时包含静态 `/404.html`、`/sitemap.xml`、`/api/search` 与多语言 `/llms.txt` / `/llms-full.txt`，可直接托管到任意静态对象存储或 CDN。

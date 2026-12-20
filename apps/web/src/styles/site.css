@@ -101,24 +101,17 @@ button {
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
-  font: 600 18px var(--mono);
+  font: 650 18px var(--font-sans);
   letter-spacing: -0.84px;
   gap: 11px;
 }
 .brandmark {
   width: 32px;
   height: 32px;
-  display: grid;
-  place-items: center;
-  background: var(--brand-domain);
-  border-radius: 6px;
-  border: 1px solid var(--wire);
+  color-scheme: light;
 }
-.identity .brandmark svg {
-  width: 21px;
-  height: 21px;
-  stroke-width: 2;
-  color: var(--brand-teal);
+.dark .brandmark {
+  color-scheme: dark;
 }
 
 .bar nav,
@@ -380,10 +373,6 @@ button {
   .brandmark {
     height: 26px;
     width: 26px;
-  }
-  .identity .brandmark svg {
-    height: 18px;
-    width: 18px;
   }
   .find {
     width: 36px;

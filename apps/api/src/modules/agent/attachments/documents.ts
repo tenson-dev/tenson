@@ -2,9 +2,9 @@ import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
 
-import { attachmentPage, type AttachmentQuery, redactChatText } from "@workspace/agent/server";
-import type { schema } from "@workspace/db";
-import { agentDocumentKind, type InvalidAttachment } from "@workspace/shared";
+import { attachmentPage, type AttachmentQuery, redactChatText } from "@tenson/agent/server";
+import type { schema } from "@tenson/db";
+import { agentDocumentKind, type InvalidAttachment } from "@tenson/shared";
 import Papa from "papaparse";
 
 import {

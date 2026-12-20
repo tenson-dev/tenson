@@ -1,4 +1,4 @@
-import { REDACTED_VALUE, redactSensitiveText } from "@workspace/shared";
+import { REDACTED_VALUE, redactSensitiveText } from "@tenson/shared";
 import nodemailer from "nodemailer";
 import { Resend } from "resend";
 import { z } from "zod";

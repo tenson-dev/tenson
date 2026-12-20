@@ -1,4 +1,4 @@
-import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
+import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {

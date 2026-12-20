@@ -5,8 +5,8 @@ import {
   parseRealtimeEnvelope,
   REALTIME_EVENT_TYPES,
   type RealtimeEnvelope,
-} from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import type { SSEStreamingApi } from "hono/streaming";
 import type { Redis } from "ioredis";
 

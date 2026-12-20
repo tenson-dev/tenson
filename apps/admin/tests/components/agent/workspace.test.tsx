@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type * as ReactRouter from "@tanstack/react-router";
+import { chat, fakeText, toServerSentEventsResponse } from "@tenson/agent/testing";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { chat, fakeText, toServerSentEventsResponse } from "@workspace/agent/testing";
 import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

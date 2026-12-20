@@ -1,4 +1,4 @@
-name: tanstack-admin
+name: tenson
 
 services:
   postgres:
@@ -7,13 +7,13 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin_dev_password}
-      POSTGRES_DB: ${POSTGRES_DB:-tanstack_admin}
+      POSTGRES_DB: ${POSTGRES_DB:-tenson}
       TZ: Asia/Shanghai
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-admin} -d ${POSTGRES_DB:-tanstack_admin}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-admin} -d ${POSTGRES_DB:-tenson}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -34,7 +34,7 @@ services:
       PHOENIX_POSTGRES_PORT: "5432"
       PHOENIX_POSTGRES_USER: ${POSTGRES_USER:-admin}
       PHOENIX_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin_dev_password}
-      PHOENIX_POSTGRES_DB: ${POSTGRES_DB:-tanstack_admin}
+      PHOENIX_POSTGRES_DB: ${POSTGRES_DB:-tenson}
       PHOENIX_SQL_DATABASE_SCHEMA: phoenix
       PHOENIX_WORKING_DIR: /tmp/phoenix
     healthcheck:
@@ -111,7 +111,7 @@ services:
     environment:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rustfsadmin}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-rustfsadmin_dev_password}
-      S3_BUCKET: ${S3_BUCKET:-tanstack-admin-uploads}
+      S3_BUCKET: ${S3_BUCKET:-tenson-uploads}
     entrypoint:
       - /bin/sh
       - -ec

@@ -1,5 +1,5 @@
-import { buildDataScopeFilter, schema } from "@workspace/db";
-import { DATA_SCOPES, ERROR_CODES, errorResponseSchema, PERMISSIONS } from "@workspace/shared";
+import { buildDataScopeFilter, schema } from "@tenson/db";
+import { DATA_SCOPES, ERROR_CODES, errorResponseSchema, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

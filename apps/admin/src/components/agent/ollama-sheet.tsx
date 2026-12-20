@@ -5,11 +5,11 @@ import {
   RefreshIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { PERMISSIONS } from "@workspace/shared";
-import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
-import { Input } from "@workspace/ui/components/input";
-import { Progress } from "@workspace/ui/components/progress";
+import { PERMISSIONS } from "@tenson/shared";
+import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
+import { Input } from "@tenson/ui/components/input";
+import { Progress } from "@tenson/ui/components/progress";
 import {
   Sheet,
   SheetBody,
@@ -17,7 +17,7 @@ import {
   SheetTitle,
   SheetContent,
   SheetDescription,
-} from "@workspace/ui/components/sheet";
+} from "@tenson/ui/components/sheet";
 import { useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import { z } from "zod";

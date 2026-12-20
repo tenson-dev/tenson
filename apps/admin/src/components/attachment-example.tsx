@@ -2,22 +2,16 @@ import { PaperclipIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   ATTACHMENT_EXAMPLE_FIELDS,
   attachmentExampleRecordNoSchema,
   FILE_SELECTION_PERMISSIONS,
   PERMISSIONS,
   validationMessage,
-} from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card";
+} from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@tenson/ui/components/card";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";

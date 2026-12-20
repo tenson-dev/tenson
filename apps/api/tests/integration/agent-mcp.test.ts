@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { fakeText } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
-import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
+import { fakeText } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
+import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

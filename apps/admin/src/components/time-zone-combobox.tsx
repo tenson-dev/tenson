@@ -1,11 +1,11 @@
-import { isTimeZone, SUPPORTED_TIME_ZONES } from "@workspace/shared/i18n";
+import { isTimeZone, SUPPORTED_TIME_ZONES } from "@tenson/shared/i18n";
 import {
   Combobox,
   ComboboxContent,
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@workspace/ui/components/combobox";
+} from "@tenson/ui/components/combobox";
 import { type ComponentProps, useId, useState } from "react";
 
 const TIME_ZONE_ITEMS = SUPPORTED_TIME_ZONES.map((value) => ({ value, label: value }));

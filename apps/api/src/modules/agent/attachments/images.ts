@@ -1,4 +1,4 @@
-import type { AttachmentFacts } from "@workspace/shared";
+import type { AttachmentFacts } from "@tenson/shared";
 import sharp from "sharp";
 
 export const MAX_IMAGE_PIXELS = 40_000_000;

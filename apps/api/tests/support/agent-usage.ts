@@ -1,4 +1,4 @@
-import type { StreamChunk } from "@workspace/agent/testing";
+import type { StreamChunk } from "@tenson/agent/testing";
 import { createParser } from "eventsource-parser";
 
 export function reportedTokenCounts(stream: string) {

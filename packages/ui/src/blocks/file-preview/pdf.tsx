@@ -6,8 +6,8 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from "@hugeicons/core-free-icons";
-import { Input } from "@workspace/ui/components/input";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import { Input } from "@tenson/ui/components/input";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { AnnotationMode, getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import {
   EventBus,

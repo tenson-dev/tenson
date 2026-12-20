@@ -1,12 +1,12 @@
-import type { Database } from "@workspace/db";
+import type { Database } from "@tenson/db";
 import {
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
   BUILTIN_LOG_CLEANUP_JOB,
   BUILTIN_USAGE_ROLLUP_JOB,
   type JobTriggerType,
-} from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
-import { exportRetentionDaysSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
+import { exportRetentionDaysSetting } from "@tenson/shared/settings";
 import { sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";

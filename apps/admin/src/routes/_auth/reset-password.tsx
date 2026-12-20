@@ -6,8 +6,8 @@ import {
   useLocation,
   useNavigate,
 } from "@tanstack/react-router";
-import { Alert, AlertDescription } from "@workspace/ui/components/alert";
-import { Button } from "@workspace/ui/components/button";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
+import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
 import { formValidation, useAdminForm } from "../../components/admin-form";

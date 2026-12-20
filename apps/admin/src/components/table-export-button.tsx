@@ -1,12 +1,12 @@
-import { type ExportColumnMapping, MAX_EXPORT_SELECTED_IDS } from "@workspace/shared";
-import { useDataTable } from "@workspace/ui/blocks/data-table";
-import { Button } from "@workspace/ui/components/button";
-import { FieldTitle } from "@workspace/ui/components/field";
+import { type ExportColumnMapping, MAX_EXPORT_SELECTED_IDS } from "@tenson/shared";
+import { useDataTable } from "@tenson/ui/blocks/data-table";
+import { Button } from "@tenson/ui/components/button";
+import { FieldTitle } from "@tenson/ui/components/field";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
+} from "@tenson/ui/components/segmented-control";
 import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 

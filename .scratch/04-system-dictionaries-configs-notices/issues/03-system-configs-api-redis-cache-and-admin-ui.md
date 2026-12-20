@@ -10,4 +10,4 @@
 - [x] 同步 OpenAPI 产物并在 `apps/api/src/configs.integration.test.ts` 用真实 Testcontainers PG 17 + Redis 7 验证 CRUD、重复 `key` 冲突、内置保护、缓存命中与更新即时失效以及缺权 `403`
 - [x] 交付 `/system/configs` 管理页（`DataTable` + URL 状态同步、新增/编辑弹窗、内置标识与删除禁用、`ConfirmDialog`、刷新缓存）
 
-**Resolution note:** Implemented `apps/api/src/modules/configs/` (Redis `config:key:{key}` caching, precision & dual-key invalidation, `SCAN`+`DEL` refresh, built-in config `configKey`/downgrade/delete `409` guards), regenerated `@workspace/api-client` OpenAPI types, delivered `/system/configs` Admin page + `ConfigFormDialog` + menu entry, and verified with Testcontainers PG 17 + Redis 7 integration tests (2/2) and Admin unit tests (26/26).
+**Resolution note:** Implemented `apps/api/src/modules/configs/` (Redis `config:key:{key}` caching, precision & dual-key invalidation, `SCAN`+`DEL` refresh, built-in config `configKey`/downgrade/delete `409` guards), regenerated `@tenson/api-client` OpenAPI types, delivered `/system/configs` Admin page + `ConfigFormDialog` + menu entry, and verified with Testcontainers PG 17 + Redis 7 integration tests (2/2) and Admin unit tests (26/26).

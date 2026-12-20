@@ -5,7 +5,7 @@ import {
   Message01Icon,
   Sorting01Icon,
 } from "@hugeicons/core-free-icons";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import { useTranslations } from "use-intl";
 
 export type AgentModel = ApiComponents["schemas"]["AgentModel"];

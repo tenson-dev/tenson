@@ -23,7 +23,7 @@ import {
   Zip02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 

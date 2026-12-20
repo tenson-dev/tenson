@@ -1,4 +1,4 @@
-import { JOB_TRIGGER_TYPES, REDACTED_VALUE } from "@workspace/shared";
+import { JOB_TRIGGER_TYPES, REDACTED_VALUE } from "@tenson/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import { createMailNotificationAdapter, parseEmailRecipients } from "../../../src/lib/mail";

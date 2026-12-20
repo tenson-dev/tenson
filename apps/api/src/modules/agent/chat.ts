@@ -4,14 +4,9 @@ import {
   threadOwner,
   type AgentScore,
   type Observers,
-} from "@workspace/agent/server";
-import { schema } from "@workspace/db";
-import {
-  chatRejectionSchema,
-  ERROR_CODES,
-  PERMISSIONS,
-  userListNavigation,
-} from "@workspace/shared";
+} from "@tenson/agent/server";
+import { schema } from "@tenson/db";
+import { chatRejectionSchema, ERROR_CODES, PERMISSIONS, userListNavigation } from "@tenson/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 

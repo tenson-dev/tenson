@@ -26,7 +26,7 @@ export interface ConfirmDialogProps extends UiLabelProps<"confirm"> {
 }
 
 /**
- * Declarative, accessible confirmation dialog built on `@workspace/ui` AlertDialog,
+ * Declarative, accessible confirmation dialog built on `@tenson/ui` AlertDialog,
  * replacing blocking `window.confirm` prompts across destructive admin actions.
  */
 export function ConfirmDialog({

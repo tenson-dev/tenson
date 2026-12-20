@@ -224,7 +224,7 @@ test("finds a User in the command palette and clears the mobile drawer state on 
   const originalSize = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: 844 });
   const trigger = page.getByRole("button", { name: "打开导航菜单" });
-  const drawer = page.getByRole("dialog", { name: "TanStack Admin" });
+  const drawer = page.getByRole("dialog", { name: "Tenson" });
   await expect(async () => {
     if (!(await drawer.isVisible())) await trigger.click();
     await expect(drawer).toBeVisible({ timeout: 500 });

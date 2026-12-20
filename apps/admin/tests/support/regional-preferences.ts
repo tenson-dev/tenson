@@ -1,4 +1,4 @@
-import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
+import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
 
 import { bindBrowserRegionalPreferences } from "@/i18n/browser-regional-preferences";
 import { createAdminTranslator } from "@/i18n/messages";

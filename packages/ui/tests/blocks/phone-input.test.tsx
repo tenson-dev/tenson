@@ -1,6 +1,6 @@
-import { PhoneInput } from "@workspace/ui/blocks/phone-input";
-import { FieldLabel } from "@workspace/ui/components/field";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
+import { PhoneInput } from "@tenson/ui/blocks/phone-input";
+import { FieldLabel } from "@tenson/ui/components/field";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 

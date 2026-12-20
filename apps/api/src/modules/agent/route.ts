@@ -7,9 +7,9 @@ import {
   redactChatText,
   threadLocks,
   ThreadBusyError,
-} from "@workspace/agent/server";
-import { schema } from "@workspace/db";
-import { agentFeedbackSchema, PERMISSIONS } from "@workspace/shared";
+} from "@tenson/agent/server";
+import { schema } from "@tenson/db";
+import { agentFeedbackSchema, PERMISSIONS } from "@tenson/shared";
 import { and, desc, eq } from "drizzle-orm";
 import type { Context } from "hono";
 

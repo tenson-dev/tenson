@@ -1,4 +1,4 @@
-import { createMeter, type UsageEvent } from "@workspace/metering";
+import { createMeter, type UsageEvent } from "@tenson/metering";
 import { expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 

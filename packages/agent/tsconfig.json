@@ -1,5 +1,5 @@
 {
-  "extends": "@workspace/tsconfig/base.json",
+  "extends": "@tenson/tsconfig/base.json",
   "compilerOptions": {
     "noEmit": true,
     "lib": ["ES2024", "DOM", "DOM.Iterable"],

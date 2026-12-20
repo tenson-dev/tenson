@@ -73,7 +73,7 @@ catalog:
 
 overrides:
   # pnpm otherwise auto-installs even these optional peers of the workspace project.
-  "@workspace/agent>@tanstack/ai-code-mode": "-"
+  "@tenson/agent>@tanstack/ai-code-mode": "-"
   browserslist: ">=4.28.7"
   unzipper: ">=0.12.5"
 

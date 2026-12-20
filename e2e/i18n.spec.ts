@@ -11,7 +11,7 @@ import {
 } from "./helpers/fixtures";
 
 const preferencesPath = "/api/me/preferences";
-const defaultSiteName = "TanStack Admin";
+const defaultSiteName = "Tenson";
 
 const test = base.extend<{
   users: { fixtures: E2EAdminFixtures; namespace: RunNamespace };

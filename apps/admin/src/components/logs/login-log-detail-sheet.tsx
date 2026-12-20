@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { DICT_CODES } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+import type { ApiComponents } from "@tenson/api-client";
+import { DICT_CODES } from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import {
   Sheet,
   SheetBody,
@@ -9,7 +9,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
+} from "@tenson/ui/components/sheet";
 import { useTranslations } from "use-intl";
 
 import { useAdminDateTime } from "../../lib/date";

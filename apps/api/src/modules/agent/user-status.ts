@@ -4,9 +4,9 @@ import {
   defineAgentTool,
   defineFormInterrupt,
   redactChatText,
-} from "@workspace/agent/server";
-import { schema, USER_DATA_SCOPE_COLS, withDataScope } from "@workspace/db";
-import { PERMISSIONS, userStatusForm, userStatusProposal } from "@workspace/shared";
+} from "@tenson/agent/server";
+import { schema, USER_DATA_SCOPE_COLS, withDataScope } from "@tenson/db";
+import { PERMISSIONS, userStatusForm, userStatusProposal } from "@tenson/shared";
 import { eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 

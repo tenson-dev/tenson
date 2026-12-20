@@ -1,4 +1,4 @@
-import { createFieldCryptoKeyRing, FieldCryptoError } from "@workspace/db";
+import { createFieldCryptoKeyRing, FieldCryptoError } from "@tenson/db";
 import { expect, it } from "vitest";
 
 import {

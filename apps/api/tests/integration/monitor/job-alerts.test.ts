@@ -1,12 +1,12 @@
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import {
   JOB_LOG_STATUSES,
   JOB_TRIGGER_TYPES,
   REDACTED_VALUE,
   SCHEDULED_JOB_STATUSES,
-} from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
-import { defaultLocaleSetting, defaultTimezoneSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
+import { defaultLocaleSetting, defaultTimezoneSetting } from "@tenson/shared/settings";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";

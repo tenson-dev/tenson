@@ -1,5 +1,5 @@
 import type { ChatMiddleware, ChatMiddlewareContext, FinishInfo } from "@tanstack/ai";
-import type { AuthzSnapshot } from "@workspace/shared";
+import type { AuthzSnapshot } from "@tenson/shared";
 
 import type { AgentRun, AgentScore } from "../observability/score-bridge";
 import type { AgentAuthContext } from "../registry";

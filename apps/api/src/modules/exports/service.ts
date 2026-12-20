@@ -1,7 +1,7 @@
 import type { PassThrough } from "node:stream";
 
-import type { AgentRun } from "@workspace/agent/server";
-import { type Database, schema } from "@workspace/db";
+import type { AgentRun } from "@tenson/agent/server";
+import { type Database, schema } from "@tenson/db";
 import {
   type AuthzSnapshot,
   DEFAULT_SYNC_EXPORT_MAX_ROWS,
@@ -9,8 +9,8 @@ import {
   type ExportBizType,
   FILE_BIZ_TYPES,
   hasPermissions,
-} from "@workspace/shared";
-import type { RegionalPreferences } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
 import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

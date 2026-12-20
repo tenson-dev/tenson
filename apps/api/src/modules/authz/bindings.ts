@@ -1,5 +1,5 @@
-import { type DbSelectable, schema } from "@workspace/db";
-import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import { type DbSelectable, schema } from "@tenson/db";
+import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@tenson/shared";
 import { and, count, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

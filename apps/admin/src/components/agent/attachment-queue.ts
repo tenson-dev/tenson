@@ -1,5 +1,5 @@
-import type { AttachmentReceipt } from "@workspace/agent/client";
-import type { ApiComponents } from "@workspace/api-client";
+import type { AttachmentReceipt } from "@tenson/agent/client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   extractFileExtension,
   AGENT_ATTACHMENT_MIME_EXTENSIONS,
@@ -7,7 +7,7 @@ import {
   type InvalidAttachment,
   type MessageAttachment,
   validateUploadFileMeta,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useTranslations } from "use-intl";
 

@@ -1,6 +1,6 @@
 import { isRunStatus } from "@tanstack/ai";
 import type { RunRecord, RunStore } from "@tanstack/ai-persistence";
-import { type DatabaseTransaction, type DbClient, schema } from "@workspace/db";
+import { type DatabaseTransaction, type DbClient, schema } from "@tenson/db";
 import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 

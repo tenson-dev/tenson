@@ -1,37 +1,37 @@
-import { ConfirmDialog } from "@workspace/ui/blocks/confirm-dialog";
-import { DataTable } from "@workspace/ui/blocks/data-table";
-import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
-import { DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
-import { RichTextEditor, RichTextViewer } from "@workspace/ui/blocks/rich-text-editor";
-import { Breadcrumb } from "@workspace/ui/components/breadcrumb";
-import { Calendar } from "@workspace/ui/components/calendar";
+import { ConfirmDialog } from "@tenson/ui/blocks/confirm-dialog";
+import { DataTable } from "@tenson/ui/blocks/data-table";
+import { DateTimePicker } from "@tenson/ui/blocks/datetime-picker";
+import { DeptTreeSelect } from "@tenson/ui/blocks/dept-tree-select";
+import { RichTextEditor, RichTextViewer } from "@tenson/ui/blocks/rich-text-editor";
+import { Breadcrumb } from "@tenson/ui/components/breadcrumb";
+import { Calendar } from "@tenson/ui/components/calendar";
 import {
   Carousel,
   CarouselContent,
   CarouselItem,
   CarouselNext,
-} from "@workspace/ui/components/carousel";
-import { CodeBlockCopyButton } from "@workspace/ui/components/code-block";
-import { Command, CommandInput } from "@workspace/ui/components/command";
-import { DateInput } from "@workspace/ui/components/date-input";
-import { DatePicker } from "@workspace/ui/components/date-picker";
-import { Dialog, DialogContent, DialogTitle } from "@workspace/ui/components/dialog";
-import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from "@workspace/ui/components/drawer";
-import { NumberInput } from "@workspace/ui/components/number-input";
-import { Pagination, PaginationPrevious } from "@workspace/ui/components/pagination";
-import { PasswordInput } from "@workspace/ui/components/password-input";
+} from "@tenson/ui/components/carousel";
+import { CodeBlockCopyButton } from "@tenson/ui/components/code-block";
+import { Command, CommandInput } from "@tenson/ui/components/command";
+import { DateInput } from "@tenson/ui/components/date-input";
+import { DatePicker } from "@tenson/ui/components/date-picker";
+import { Dialog, DialogContent, DialogTitle } from "@tenson/ui/components/dialog";
+import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from "@tenson/ui/components/drawer";
+import { NumberInput } from "@tenson/ui/components/number-input";
+import { Pagination, PaginationPrevious } from "@tenson/ui/components/pagination";
+import { PasswordInput } from "@tenson/ui/components/password-input";
 import {
   Questionnaire,
   QuestionnaireNext,
   QuestionnairePrevious,
   QuestionnaireSkip,
   QuestionnaireSubmit,
-} from "@workspace/ui/components/questionnaire";
-import { Sheet, SheetContent, SheetTitle } from "@workspace/ui/components/sheet";
-import { SidebarProvider, SidebarTrigger } from "@workspace/ui/components/sidebar";
-import { Spinner } from "@workspace/ui/components/spinner";
-import { TimeInput } from "@workspace/ui/components/time-input";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
+} from "@tenson/ui/components/questionnaire";
+import { Sheet, SheetContent, SheetTitle } from "@tenson/ui/components/sheet";
+import { SidebarProvider, SidebarTrigger } from "@tenson/ui/components/sidebar";
+import { Spinner } from "@tenson/ui/components/spinner";
+import { TimeInput } from "@tenson/ui/components/time-input";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 

@@ -28,7 +28,7 @@ Production
 
 ## アプリケーションの境界
 
-1. 管理画面は `@workspace/api-client` を使います。SSR は Cookie を API に転送し、更新後の Cookie をブラウザーに返します。セッションの検証は PostgreSQL で行います。
+1. 管理画面は `@tenson/api-client` を使います。SSR は Cookie を API に転送し、更新後の Cookie をブラウザーに返します。セッションの検証は PostgreSQL で行います。
 2. Hono がログイン、ログアウト、パスワード再設定の経路を登録し、オリジン、レート制限、CAPTCHA を検証します。`modules/sessions` は Node.js 標準の Argon2id を使います。Redis は認可スナップショット、レート制限、冪等性、キュー、イベントを担当します。
 3. 公開サイトは `fumadocs-ui` と Tailwind CSS v4 で単独ビルドします。API リファレンスから `apps/api` の Scalar に移動できます。
 
@@ -40,7 +40,7 @@ Production
 
 `AI_ENABLED=false` の場合、サイドバーとコマンドパレットから **AI エージェント** グループ全体が非表示となり、`/agent/*` は利用不可状態を表示して API へのエラー送信を防ぎます。API でも `/api/agents/*` と `/api/metering/*` はマウントされません。有効化後、**モデル管理 → 用途別設定** でチャット、メモリ、評価のモデルを選択します。API はモデルの認証情報を暗号化して保存します。モデルや監視の認証情報は `VITE_*` に設定しないでください。非 AI のエクスポート行数・ストレージ容量上限は **System Setting**（`/system/settings`）で独立管理されるため、AI 無効時もそのまま機能します。
 
-Admin が使うのは `@workspace/agent/client` と `@workspace/agent/ui` だけで、クライアント／Admin バンドルへの `@workspace/agent/mcp` や `@tanstack/ai-mcp` の混入はアーキテクチャ・ビルドテストで禁止しています。API は `defineAgentTool` に加え、`@workspace/agent/mcp` 経由でリモート **MCP ツールソース**（`http` / `sse` のみ、`stdio` は常に拒否、SSRF 検証と `AI_MCP_ALLOWED_HOSTS` 許可リスト、暗号化認証ヘッダー、管理者承認ツール許可リスト、書き込みツールの承認フロー付き）を動的に読み込みます。実行履歴と承認差分は `/agent/runs` でデータ範囲内に限定して確認できます（会話本文は露出しません）。
+Admin が使うのは `@tenson/agent/client` と `@tenson/agent/ui` だけで、クライアント／Admin バンドルへの `@tenson/agent/mcp` や `@tanstack/ai-mcp` の混入はアーキテクチャ・ビルドテストで禁止しています。API は `defineAgentTool` に加え、`@tenson/agent/mcp` 経由でリモート **MCP ツールソース**（`http` / `sse` のみ、`stdio` は常に拒否、SSRF 検証と `AI_MCP_ALLOWED_HOSTS` 許可リスト、暗号化認証ヘッダー、管理者承認ツール許可リスト、書き込みツールの承認フロー付き）を動的に読み込みます。実行履歴と承認差分は `/agent/runs` でデータ範囲内に限定して確認できます（会話本文は露出しません）。
 
 再読み込み時に `GET /api/agents/copilot/chat` が `threadId` で履歴を復元し、`runId` とオフセットで配信を再開します。SIGTERM を受けると `/readyz` は 503 を返します。API は `SHUTDOWN_DRAIN_DELAY_MS` だけ待ってから SSE を閉じ、ワーカーとキューの処理を終えて Redis と PostgreSQL を切断します。待機時間は `SHUTDOWN_TIMEOUT_MS` に含まれます。コンテナの停止猶予期間はこの上限より長く設定してください。
 
@@ -48,7 +48,7 @@ Admin が使うのは `@workspace/agent/client` と `@workspace/agent/ui` だけ
 
 ## 言語とタイムゾーン
 
-管理画面は `zh-CN`、`en-US`、`ja-JP` でルートを共有します。SSR と初期表示で同じ[個人設定](/ja-JP/docs/auth-and-sessions#個人設定)を使います。管理画面は `use-intl` で必要な言語を読み込み、API とワーカーは `use-intl/core` で翻訳器を個別に生成します。`@workspace/shared/i18n` は共通の用語と設定解決を担当します。[多言語対応](/ja-JP/docs/i18n-and-timezone)も参照してください。
+管理画面は `zh-CN`、`en-US`、`ja-JP` でルートを共有します。SSR と初期表示で同じ[個人設定](/ja-JP/docs/auth-and-sessions#個人設定)を使います。管理画面は `use-intl` で必要な言語を読み込み、API とワーカーは `use-intl/core` で翻訳器を個別に生成します。`@tenson/shared/i18n` は共通の用語と設定解決を担当します。[多言語対応](/ja-JP/docs/i18n-and-timezone)も参照してください。
 
 ## アーキテクチャ決定記録
 

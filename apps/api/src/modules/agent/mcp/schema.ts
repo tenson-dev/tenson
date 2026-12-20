@@ -1,4 +1,4 @@
-import { ALL_PERMISSION_CODES, type PermissionCode, validationMessage } from "@workspace/shared";
+import { ALL_PERMISSION_CODES, type PermissionCode, validationMessage } from "@tenson/shared";
 import { z } from "zod";
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

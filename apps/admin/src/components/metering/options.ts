@@ -1,4 +1,4 @@
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import { useTranslations } from "use-intl";
 
 export type QuotaItem = ApiComponents["schemas"]["QuotaItem"];

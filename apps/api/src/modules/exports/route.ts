@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 
 import { createRoute, z } from "@hono/zod-openapi";
-import { ERROR_CODES, MAX_EXPORT_SELECTED_IDS, XLSX_MIME_TYPE } from "@workspace/shared";
+import { ERROR_CODES, MAX_EXPORT_SELECTED_IDS, XLSX_MIME_TYPE } from "@tenson/shared";
 
 import { jsonHttpError } from "../../lib/errors";
 import { getRequestPreferences } from "../../lib/i18n";

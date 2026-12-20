@@ -1,4 +1,4 @@
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import { useLocale, useTranslations } from "use-intl";
 
 import { useAdminFormat } from "../../lib/format";

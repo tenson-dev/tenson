@@ -1,6 +1,6 @@
-import { recoverExpiredRuns } from "@workspace/agent/server";
-import type { Database, FieldCryptoKeyRing } from "@workspace/db";
-import type { PermissionCode } from "@workspace/shared";
+import { recoverExpiredRuns } from "@tenson/agent/server";
+import type { Database, FieldCryptoKeyRing } from "@tenson/db";
+import type { PermissionCode } from "@tenson/shared";
 import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";

@@ -1,5 +1,5 @@
-import type { AttachmentInputs } from "@workspace/agent/server";
-import { type DatabaseTransaction, type DbSelectable, schema } from "@workspace/db";
+import type { AttachmentInputs } from "@tenson/agent/server";
+import { type DatabaseTransaction, type DbSelectable, schema } from "@tenson/db";
 import { and, eq } from "drizzle-orm";
 
 const { agentModels: models, agentModelConnections: connections } = schema;

@@ -1,4 +1,4 @@
-import { type Usage } from "@workspace/metering";
+import { type Usage } from "@tenson/metering";
 import { expect, it } from "vitest";
 
 import { judge } from "../src/server/evaluators/llm-judge";

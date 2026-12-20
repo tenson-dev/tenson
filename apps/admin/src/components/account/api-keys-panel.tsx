@@ -2,22 +2,22 @@ import { TZDate } from "@date-fns/tz";
 import { Add01Icon, Copy01Icon, Key02Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
-import type { AuditActionModuleValue, PermissionCode } from "@workspace/shared";
-import { DEFAULT_TIMEZONE } from "@workspace/shared/i18n";
-import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Alert, AlertDescription } from "@workspace/ui/components/alert";
-import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
+import type { ApiComponents } from "@tenson/api-client";
+import type { AuditActionModuleValue, PermissionCode } from "@tenson/shared";
+import { DEFAULT_TIMEZONE } from "@tenson/shared/i18n";
+import { DateTimePicker } from "@tenson/ui/blocks/datetime-picker";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
+import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@workspace/ui/components/card";
-import { Checkbox } from "@workspace/ui/components/checkbox";
+} from "@tenson/ui/components/card";
+import { Checkbox } from "@tenson/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -25,16 +25,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { Input } from "@workspace/ui/components/input";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/components/dialog";
+import { Input } from "@tenson/ui/components/input";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
-import { Skeleton } from "@workspace/ui/components/skeleton";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/segmented-control";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { toast } from "@tenson/ui/components/toast";
 import { addDays, format } from "date-fns";
 import { useEffect, useMemo, useState } from "react";
 import { useTimeZone, useTranslations } from "use-intl";

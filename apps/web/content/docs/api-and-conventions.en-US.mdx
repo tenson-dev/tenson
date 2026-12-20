@@ -36,7 +36,7 @@ Every API error includes the `X-Request-Id` response header and a JSON body.
 }
 ```
 
-Use `code` to identify the error category. `ERROR_CODES` in `@workspace/shared` defines the common values.
+Use `code` to identify the error category. `ERROR_CODES` in `@tenson/shared` defines the common values.
 
 `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`
 
@@ -114,7 +114,7 @@ Tell the copilot your usual Department ID, start a new conversation and ask to s
 
 Keep Vitest tests in each workspace’s `tests` directory alongside `src`, grouped by feature. Cross-workspace checks live in `tests/architecture` at the repository root. Browser flows live in `e2e`. For example, table rendering belongs in `packages/ui/tests/blocks/data-table`, view storage for each **User** in `apps/admin/tests/lib`, and persistence across reloads in `e2e/table-view-preferences.spec.ts`.
 
-To narrow the scope, run `pnpm --filter api test:unit`, `pnpm --filter @workspace/db test:integration` or `pnpm --filter @workspace/ui test tests/blocks/data-table`. For Admin and Web, `test` runs the ordinary suite. Use each app’s `test:build` after building it.
+To narrow the scope, run `pnpm --filter @tenson/api test:unit`, `pnpm --filter @tenson/db test:integration` or `pnpm --filter @tenson/ui test tests/blocks/data-table`. For Admin and Web, `test` runs the ordinary suite. Use each app’s `test:build` after building it.
 
 - `apps/api/tests/unit` covers standalone rules such as password validation. `packages/db/tests/unit` checks encryption and blind indexing. The `tests/integration` suites exercise migrations, the Department tree and Data Scope against real services. Only integration tests start PostgreSQL 17 with `ltree` and Redis 7 via Testcontainers. API storage tests also start RustFS as needed. The suites also cover all five Data Scopes (including batch `CUSTOM` validation), privilege escalation, Impersonation, Redis outages, audit diffs, rate limits and idempotency.
 - **Type-aware linting** runs `oxlint --type-aware` with `typescript/no-deprecated`, `no-floating-promises`, `no-misused-promises` and `await-thenable`. Admin also bans native form and table elements, `sonner` and `recharts`.

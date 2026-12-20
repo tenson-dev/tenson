@@ -12,9 +12,9 @@ import {
   type PermissionCatalogEntry,
   SCHEDULED_JOB_STATUSES,
   SUPER_ADMIN_ROLE_CODE,
-} from "@workspace/shared";
-import { ENTITY_TRANSLATION_LOCALES, type EntityTranslationLocale } from "@workspace/shared/i18n";
-import zhCNMessages from "@workspace/shared/i18n/messages/zh-CN";
+} from "@tenson/shared";
+import { ENTITY_TRANSLATION_LOCALES, type EntityTranslationLocale } from "@tenson/shared/i18n";
+import zhCNMessages from "@tenson/shared/i18n/messages/zh-CN";
 import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 
 import type { Database } from "./client";

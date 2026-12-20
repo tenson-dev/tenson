@@ -8,25 +8,25 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
-import { createDialogController } from "@ui-sdk/react/dialog";
 import {
   AGENT_ATTACHMENT_READ_PERMISSIONS,
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   AGENT_CANDIDATE_SOURCES,
-} from "@workspace/shared";
-import { AgentComposer } from "@workspace/ui/blocks/agent-copilot";
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
-import { Button } from "@workspace/ui/components/button";
+} from "@tenson/shared";
+import { AgentComposer } from "@tenson/ui/blocks/agent-copilot";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
+import { Button } from "@tenson/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@workspace/ui/components/dropdown-menu";
-import { FileInput, createFileInputController } from "@workspace/ui/components/file-input";
-import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
-import { Progress } from "@workspace/ui/components/progress";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/components/dropdown-menu";
+import { FileInput, createFileInputController } from "@tenson/ui/components/file-input";
+import { Popover, PopoverContent, PopoverTrigger } from "@tenson/ui/components/popover";
+import { Progress } from "@tenson/ui/components/progress";
+import { cn } from "@tenson/ui/lib/utils";
+import { createDialogController } from "@ui-sdk/react/dialog";
 import { type ComponentProps, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 

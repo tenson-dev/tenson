@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { DICT_TAG_VARIANTS } from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
-import { DataTable } from "@workspace/ui/blocks/data-table";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
+import { DICT_TAG_VARIANTS } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
+import { DataTable } from "@tenson/ui/blocks/data-table";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
@@ -158,7 +158,7 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
     );
   });
 
-  it("renders <DictSelect/> using @workspace/ui Select and preserves unknown, known, and all-option labels", () => {
+  it("renders <DictSelect/> using @tenson/ui Select and preserves unknown, known, and all-option labels", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(STATUS_LOOKUP_KEY, { code: "sys_user_status", items: SAMPLE_ITEMS });
 

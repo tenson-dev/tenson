@@ -1,14 +1,14 @@
 import { LockPasswordIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Alert, AlertDescription } from "@workspace/ui/components/alert";
-import { Button } from "@workspace/ui/components/button";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
+import { Button } from "@tenson/ui/components/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@workspace/ui/components/card";
+} from "@tenson/ui/components/card";
 import { useTranslations } from "use-intl";
 
 import { useApiAction } from "../../lib/api-action";

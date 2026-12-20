@@ -4,8 +4,8 @@ import {
   Link,
   useRouter,
 } from "@tanstack/react-router";
-import type { PublicSettings } from "@workspace/shared/settings";
-import { Button, buttonVariants } from "@workspace/ui/components/button";
+import type { PublicSettings } from "@tenson/shared/settings";
+import { Button, buttonVariants } from "@tenson/ui/components/button";
 import { useEffect } from "react";
 import { useTranslations } from "use-intl";
 

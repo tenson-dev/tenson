@@ -1,5 +1,5 @@
-import { type Database, type DbSelectable, schema, matchesKeyword } from "@workspace/db";
-import { type AuthzSnapshot, DATA_SCOPES } from "@workspace/shared";
+import { type Database, type DbSelectable, schema, matchesKeyword } from "@tenson/db";
+import { type AuthzSnapshot, DATA_SCOPES } from "@tenson/shared";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 

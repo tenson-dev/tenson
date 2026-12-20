@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ApiComponents, ApiPaths } from "@workspace/api-client";
+import type { ApiComponents, ApiPaths } from "@tenson/api-client";
 import {
   type ClientUploadFileBizType,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
@@ -10,8 +10,8 @@ import {
   MAX_EXPORT_SELECTED_IDS,
   type TranslateValidation,
   validateUploadFileMeta,
-} from "@workspace/shared";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/shared";
+import { toast } from "@tenson/ui/components/toast";
 import { parse as parseContentDisposition } from "content-disposition";
 import { useCallback, useRef, useState } from "react";
 

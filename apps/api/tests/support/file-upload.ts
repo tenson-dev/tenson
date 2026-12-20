@@ -1,4 +1,4 @@
-import type { ClientUploadFileBizType, DataScope, PermissionCode } from "@workspace/shared";
+import type { ClientUploadFileBizType, DataScope, PermissionCode } from "@tenson/shared";
 import { strToU8, zipSync } from "fflate";
 import { expect } from "vitest";
 

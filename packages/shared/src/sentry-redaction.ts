@@ -100,7 +100,7 @@ export function sanitizeSentryQueryString(rawQuery: string): string {
 
 /**
  * Isomorphic Sentry `beforeSend` sanitizer shared by `apps/api` and `apps/admin`.
- * Strips sensitive HTTP headers/cookies and applies `@workspace/shared` redaction before any
+ * Strips sensitive HTTP headers/cookies and applies `@tenson/shared` redaction before any
  * event leaves the Node or browser runtime.
  */
 export function sanitizeSentryEvent<T extends SentryLikeErrorEvent>(event: T): T {

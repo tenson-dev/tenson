@@ -3,8 +3,8 @@ import {
   type DbSelectable,
   isDeptInDataScope,
   withDataScope,
-} from "@workspace/db";
-import type { AuthzSnapshot } from "@workspace/shared";
+} from "@tenson/db";
+import type { AuthzSnapshot } from "@tenson/shared";
 import { and, eq, getTableColumns, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 

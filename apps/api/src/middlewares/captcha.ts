@@ -1,4 +1,4 @@
-import { ERROR_CODES } from "@workspace/shared";
+import { ERROR_CODES } from "@tenson/shared";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { Redis } from "ioredis";

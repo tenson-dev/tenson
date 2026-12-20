@@ -3,7 +3,7 @@ import {
   configInputFields,
   createConfigKeySchema,
   optionalRemarkInputSchema,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 

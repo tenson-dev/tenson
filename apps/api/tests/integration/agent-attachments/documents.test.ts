@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import { fakeText, type FakeResponseStep } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
-import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, PERMISSIONS } from "@workspace/shared";
+import { fakeText, type FakeResponseStep } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
+import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, PERMISSIONS } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 import { createParser } from "eventsource-parser";
 import ExcelJS from "exceljs";

@@ -2,9 +2,9 @@
 
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Button } from "@tenson/ui/components/button";
 import * as CarouselPrimitive from "@ui-sdk/react/carousel";
 import { renderElement } from "@ui-sdk/react/primitive";
-import { Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 

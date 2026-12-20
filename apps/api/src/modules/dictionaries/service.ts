@@ -1,6 +1,6 @@
-import { type Database, schema, matchesKeyword } from "@workspace/db";
-import { getBuiltinDictValues } from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+import { type Database, schema, matchesKeyword } from "@tenson/db";
+import { getBuiltinDictValues } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import { and, asc, count, desc, eq, inArray, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";

@@ -177,12 +177,10 @@ export function wrapManagedWorker<TData>(
   worker: Worker<TData>,
   meta: { readonly logTag: string; readonly queueName: string },
 ): ManagedWorkerHandle<TData> {
-  const duration = metrics
-    .getMeter("tanstack-admin.worker")
-    .createHistogram("bullmq.job.duration", {
-      unit: "s",
-      description: "BullMQ Worker execution time per attempt",
-    });
+  const duration = metrics.getMeter("tenson.worker").createHistogram("bullmq.job.duration", {
+    unit: "s",
+    description: "BullMQ Worker execution time per attempt",
+  });
   function recordDuration(job: Job<TData> | undefined, outcome: string) {
     if (job?.processedOn != null) {
       duration.record(Math.max(0, Date.now() - job.processedOn) / 1_000, {

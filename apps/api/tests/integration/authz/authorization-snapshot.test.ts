@@ -1,4 +1,4 @@
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import {
   ALL_PERMISSION_CODES,
   type AuthzSnapshot,
@@ -8,8 +8,8 @@ import {
   errorResponseSchema,
   PERMISSION_CATALOG,
   PERMISSIONS,
-} from "@workspace/shared";
-import { siteNameSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import { siteNameSetting } from "@tenson/shared/settings";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

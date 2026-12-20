@@ -1,11 +1,11 @@
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import {
   DATA_SCOPES,
   ERROR_CODES,
   errorResponseSchema,
   PERMISSION_CATALOG,
   PERMISSIONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { roleItemSchema } from "../../../src/modules/roles/schema";

@@ -1,6 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
-import { type Database, schema } from "@workspace/db";
-import { ERROR_CODES } from "@workspace/shared";
+import { type Database, schema } from "@tenson/db";
+import { ERROR_CODES } from "@tenson/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { streamSSE } from "hono/streaming";

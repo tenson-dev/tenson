@@ -1,6 +1,6 @@
 # `packages/ui` 组件库使用与开发规范
 
-## 消费端使用规范（使用 `@workspace/ui` 时必读）
+## 消费端使用规范（使用 `@tenson/ui` 时必读）
 
 - **组件文案**：原语从 `<html lang>` 继承 **Locale**，内置 `zh-CN`、`en-US` 和 `ja-JP` 标签，并允许调用方传入 `locale` 或 `labels`。组件库只维护通用控件词条。业务翻译与 **Time Zone** 格式化由消费端处理。
 
@@ -19,7 +19,7 @@
 
 - **领域无关** 组件接收通用数据，业务校验、数据转换和接口调用由消费端负责。
 - **样式** `src/styles/globals.css` 直接引用 shadcn 样式。新增消费端时把源码目录加入 Tailwind 扫描范围。属性存在性变体使用 `has-data-disabled:*`。
-- **`src/components/` 与 `src/blocks/` 分工**：`src/components/` 专放上游 `shadcn`（`ui-sdk-luma`）标品组件，便于后续随 CLI 同步升级；`src/blocks/` 专放项目自研复合组件（`chart`、`confirm-dialog`、`data-table`、`datetime-picker`、`dept-tree-select`、`dict-badge`、`rich-text-editor`），通过 `@workspace/ui/blocks/*` 导出。图表原语（`src/blocks/chart.tsx`）统一基于 `echarts`（按需 Canvas 渲染）。
+- **`src/components/` 与 `src/blocks/` 分工**：`src/components/` 专放上游 `shadcn`（`ui-sdk-luma`）标品组件，便于后续随 CLI 同步升级；`src/blocks/` 专放项目自研复合组件（`chart`、`confirm-dialog`、`data-table`、`datetime-picker`、`dept-tree-select`、`dict-badge`、`rich-text-editor`），通过 `@tenson/ui/blocks/*` 导出。图表原语（`src/blocks/chart.tsx`）统一基于 `echarts`（按需 Canvas 渲染）。
 - **禁止擅自裁剪**：`packages/ui` 作为完整设计系统目录维护；除非用户明确要求，不删除尚未被消费的组件及其目录依赖（如 `shiki`、`@shadcn/react` 等）。
 - **槽位属性覆写与函数式 `className`**：`@ui-sdk` 的 `usePart` 会覆盖直接写在槽位组件上的受管 DOM 属性（包括 `aria-controls` 与 `render={...}` 子元素上的 `data-slot`），覆写原生属性时统一使用 `render={(props) => <button {...props} aria-controls={...} />}`（参考 `password-input.tsx` 与 `number-input.tsx`），测试定位触发器优先使用语义选择器（如 `button[aria-haspopup]` 或可访问名称）而非自定义 `data-slot`；封装支持 `(state) => string` 的槽位时统一用 `mergePartClassName`（`src/lib/merge-part-class-name.ts`），不将函数式 `className` 直接传给 `cn(...)`。
 - **`@ui-sdk` `CommandEmpty` 与 `MenuRadioGroup` 约束**：`CommandEmpty` 在有匹配项时仍保持空的 `role="status" aria-live="polite"` 节点挂载，必须搭配 `empty:p-0` 消除空节点竖向留白（不使用 `empty:hidden` 以免破坏无障碍播报）；`MenuRadioGroup` 本身即分组容器，禁止在其内部嵌套多个带 `MenuGroupLabel` 的 `MenuGroup`（会触发重复 `group-label` key 警告），分组单选菜单应为每个分组渲染独立的受控 `MenuRadioGroup`（各自提供唯一 `name` 并共享 `value` / `onValueChange`）。
@@ -34,9 +34,9 @@
 
 - **同包独立测试**：在本包 `tests` 下按 `components`（原语）、`blocks`（复合区块）和 `locale`（跨控件语种与无障碍）归档。一个模块有多个独立主题时按模块建目录，例如 `blocks/data-table` 分别验证渲染、筛选、行操作和视图状态。
 - **运行环境** 通过包的公开导出验证组件。默认在 Node 中用 `renderToStaticMarkup` 验证 SSR、无障碍属性与公开 Props。注意 React 19 输出的驼峰属性，如 `autoComplete`。DOM 交互测试在文件顶部标明 `// @vitest-environment happy-dom`。
-- **消费端边界**：绑定业务上下文或消费端二次封装的组件测试（如 `ServerDataTable`、`DictTag`、`LogDateRangeFilter`）归属消费方 `apps/admin`。通用表格和跨控件 **Locale** 行为可单独运行 `pnpm --filter @workspace/ui test tests/blocks/data-table tests/locale` 验证。
+- **消费端边界**：绑定业务上下文或消费端二次封装的组件测试（如 `ServerDataTable`、`DictTag`、`LogDateRangeFilter`）归属消费方 `apps/admin`。通用表格和跨控件 **Locale** 行为可单独运行 `pnpm --filter @tenson/ui test tests/blocks/data-table tests/locale` 验证。
 
 ## 完成标准
 
-- **单组件 / 局部样式与交互改动**：仅运行对应组件测试（`pnpm --filter @workspace/ui test <path>`）与 `pnpm --filter @workspace/ui typecheck`（纯样式微调可仅做改动文件 lint 与 typecheck）。
-- **基础原语/公共样式改动或提交前验证**：运行 `pnpm --filter @workspace/ui test` 验证公开组件行为。
+- **单组件 / 局部样式与交互改动**：仅运行对应组件测试（`pnpm --filter @tenson/ui test <path>`）与 `pnpm --filter @tenson/ui typecheck`（纯样式微调可仅做改动文件 lint 与 typecheck）。
+- **基础原语/公共样式改动或提交前验证**：运行 `pnpm --filter @tenson/ui test` 验证公开组件行为。

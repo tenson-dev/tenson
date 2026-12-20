@@ -17,7 +17,7 @@
   ],
   "tasks": {
     "generate": {},
-    "api#openapi:export": {
+    "@tenson/api#openapi:export": {
       "dependsOn": ["^build"],
       "inputs": [
         "src/modules/**",
@@ -29,16 +29,16 @@
       ],
       "outputs": ["dist/openapi.json"]
     },
-    "@workspace/api-client#generate": {
-      "dependsOn": ["api#openapi:export"],
+    "@tenson/api-client#generate": {
+      "dependsOn": ["@tenson/api#openapi:export"],
       "inputs": ["../../apps/api/dist/openapi.json", "package.json"],
       "outputs": ["src/generated/**"]
     },
-    "@workspace/api-client#typecheck": {
+    "@tenson/api-client#typecheck": {
       "dependsOn": ["generate", "^build"],
       "outputs": []
     },
-    "api#build": {
+    "@tenson/api#build": {
       "dependsOn": ["^build", "^generate"],
       "env": ["SENTRY_RELEASE"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
@@ -72,23 +72,23 @@
     "test": {
       "dependsOn": ["^build"]
     },
-    "api#test": {
+    "@tenson/api#test": {
       "dependsOn": ["^build"],
       "cache": false
     },
-    "@workspace/agent#test": {
+    "@tenson/agent#test": {
       "dependsOn": ["^build"],
       "cache": false
     },
-    "@workspace/metering#test": {
+    "@tenson/metering#test": {
       "dependsOn": ["^build"],
       "cache": false
     },
-    "@workspace/db#test": {
+    "@tenson/db#test": {
       "dependsOn": ["^build"],
       "cache": false
     },
-    "@workspace/plop#test": {
+    "@tenson/plop#test": {
       "dependsOn": ["^build"],
       "cache": false
     },
@@ -102,7 +102,7 @@
     "test:build": {
       "cache": false
     },
-    "admin#test:build": {
+    "@tenson/admin#test:build": {
       "cache": false,
       "passThroughEnv": ["PHOENIX_API_KEY", "LANGFUSE_SECRET_KEY"]
     },

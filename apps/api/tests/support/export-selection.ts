@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { ListMultipartUploadsCommand, S3Client } from "@aws-sdk/client-s3";
-import { EXPORT_BIZ_TYPES } from "@workspace/shared";
+import { EXPORT_BIZ_TYPES } from "@tenson/shared";
 import { vi } from "vitest";
 
 import type { ObjectStorageClient, ObjectStorageConfig } from "../../src/modules/storage";

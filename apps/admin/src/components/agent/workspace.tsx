@@ -6,16 +6,16 @@ import {
   PlusSignIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { validationMessage } from "@workspace/shared";
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
-import { Button } from "@workspace/ui/components/button";
+import { validationMessage } from "@tenson/shared";
+import { Alert, AlertDescription, AlertTitle } from "@tenson/ui/components/alert";
+import { Button } from "@tenson/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@workspace/ui/components/dropdown-menu";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/components/dropdown-menu";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
   SheetBody,
@@ -23,10 +23,10 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "@workspace/ui/components/sheet";
-import { Skeleton } from "@workspace/ui/components/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/components/sheet";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@tenson/ui/components/tooltip";
+import { cn } from "@tenson/ui/lib/utils";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";

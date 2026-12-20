@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
 
-import { BrandMark } from "../../components/brand-mark";
+import { AuthBrand } from "../../components/brand-mark";
 import { LocaleMenu } from "../../components/locale-menu";
 
 export const Route = createFileRoute("/_auth")({
@@ -34,12 +34,7 @@ function AuthLayout() {
         <LocaleMenu />
       </div>
       <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center gap-2">
-          {publicSettings.logoUrl ? <BrandMark {...publicSettings} /> : null}
-          <p className="mb-1.5 text-center text-xs font-medium tracking-widest wrap-anywhere text-muted-foreground">
-            {publicSettings.siteName}
-          </p>
-        </div>
+        <AuthBrand {...publicSettings} />
         <Outlet />
         {publicSettings.footerCopyright ? (
           <footer className="text-center text-xs text-muted-foreground">

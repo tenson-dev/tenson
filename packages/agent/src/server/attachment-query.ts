@@ -1,4 +1,4 @@
-import type { AttachmentLocation } from "@workspace/shared";
+import type { AttachmentLocation } from "@tenson/shared";
 import { z } from "zod";
 
 const page = {

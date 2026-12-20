@@ -10,7 +10,7 @@
 
 ## Solution
 
-全面补齐中后台应用安全与合规审计防线：建立双层 **Audit Log** 体系（通用写审计中间件 + 核心实体脱敏 `before/after` Diff 快照），提供操作日志与 **Login Log** 的统一检索与详情 Diff 抽屉，并开放受权 **Impersonation** 操作入口；在 `@workspace/db` 封装带密钥版本前缀的 AES-256-GCM 字段加解密与 HMAC-SHA256 盲索引工具，为 **User** 手机号实现落盘加密、精确检索与按权明文查看；在 `apps/api` 补齐 HTTP 安全头、基于 Redis 的细粒度限流与基于 `Idempotency-Key` 的防重提交中间件。
+全面补齐中后台应用安全与合规审计防线：建立双层 **Audit Log** 体系（通用写审计中间件 + 核心实体脱敏 `before/after` Diff 快照），提供操作日志与 **Login Log** 的统一检索与详情 Diff 抽屉，并开放受权 **Impersonation** 操作入口；在 `@tenson/db` 封装带密钥版本前缀的 AES-256-GCM 字段加解密与 HMAC-SHA256 盲索引工具，为 **User** 手机号实现落盘加密、精确检索与按权明文查看；在 `apps/api` 补齐 HTTP 安全头、基于 Redis 的细粒度限流与基于 `Idempotency-Key` 的防重提交中间件。
 
 ## User Stories
 
@@ -26,11 +26,11 @@
 
 ## Implementation Decisions
 
-- **双层 Audit Log 模型与脱敏（`@workspace/db` & `apps/api`）**：
+- **双层 Audit Log 模型与脱敏（`@tenson/db` & `apps/api`）**：
   - 建表 `sys_audit_logs`（`id BIGINT IDENTITY`、`user_id TEXT REFERENCES "user"(id)`、`impersonated_by TEXT REFERENCES "user"(id)`、`session_id TEXT`、`action TEXT NOT NULL`、`method TEXT NOT NULL`、`path TEXT NOT NULL`、`duration_ms INT NOT NULL`、`status_code INT NOT NULL`、`payload JSONB`、`ip INET`、`created_at TIMESTAMPTZ`），为 `created_at`、`user_id`、`action` 建立查询索引。
   - 在 `apps/api` 编写统一脱敏工具（递归遮蔽 `password`、`newPassword`、`token`、`secret`、`authorization`、`cookie`、`phone` 等敏感键）与异步 `auditLog(action)` 中间件：自动记录脱敏请求参数、耗时与状态码；对于核心实体（**User**、**Role**、**Department**、**System Config**）变更，由 `service` 层把脱敏后的 `{ before, after }` 注入审计上下文一并落盘，且审计写入失败不得中断主业务响应（但必须记录高优先级错误日志）。
   - 补齐 `apps/api` 的受控 **Impersonation** 发起接口（校验专用 **Permission** + 禁止模拟 **Super Admin** + 校验 **Data Scope**）与 `apps/admin` 用户列表操作按钮，联动 Spec 02 已建成的顶部常驻模拟横幅与一键退出。
-- **高敏字段 AES-256-GCM 加密与盲索引（`@workspace/db`）**：
+- **高敏字段 AES-256-GCM 加密与盲索引（`@tenson/db`）**：
   - 基于 Node 原生 `node:crypto` 封装 `encryptField` / `decryptField` 与 `computeBlindIndex`：密文格式带密钥版本前缀（如 `v1:<iv>:<authTag>:<ciphertext>`），支持配置多版本密钥环（当前加密密钥 + 历史只读解密密钥）实现无停机密钥轮换；盲索引采用服务端独立密钥派生的 HMAC-SHA256。
   - 在 `user` 表扩展可选 `phone_encrypted TEXT` 与 `phone_hash TEXT`（建普通索引）列，保持 `username` 与 `email` 明文以兼容 Better Auth 原生登录查询。
   - 接口默认仅返回掩码手机号（如 `138****8888`）；单独提供受专用 **Permission** 保护的明文查看接口并强制挂载 `auditLog`，所有明文查看行为均留痕。

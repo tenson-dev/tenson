@@ -33,7 +33,7 @@ status: updated
 `apps/admin` 封装了基于 TanStack Query 的 `useDict(code)`、`<DictTag/>` 与 `<DictSelect/>`，部门、角色与用户管理页的列表状态、工具栏筛选及编辑表单均由字典驱动：
 
 ```tsx
-import { DICT_CODES } from "@workspace/shared";
+import { DICT_CODES } from "@tenson/shared";
 import { DictSelect, DictTag } from "@/components/dict-tag";
 
 // 状态列渲染语义标签（自动处理加载态与未知值回退）

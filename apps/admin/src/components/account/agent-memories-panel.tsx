@@ -1,15 +1,15 @@
 import { AiBrain01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { ApiComponents } from "@workspace/api-client";
-import { Button } from "@workspace/ui/components/button";
+import type { ApiComponents } from "@tenson/api-client";
+import { Button } from "@tenson/ui/components/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@workspace/ui/components/card";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/components/card";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";

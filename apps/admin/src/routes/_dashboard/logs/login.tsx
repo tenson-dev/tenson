@@ -1,12 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import type { ApiComponents, ApiPaths } from "@workspace/api-client";
-import { DICT_CODES, LOGIN_LOG_EXPORT_COLUMNS, PERMISSIONS } from "@workspace/shared";
+import type { ApiComponents, ApiPaths } from "@tenson/api-client";
+import { DICT_CODES, LOGIN_LOG_EXPORT_COLUMNS, PERMISSIONS } from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-} from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+} from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 

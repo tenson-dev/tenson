@@ -11,19 +11,19 @@ The API and Admin use environment variables to configure logging, tracing and al
 `apps/api` uses `hono-pino` to log each HTTP request as JSON. Match the `X-Request-Id` response header to the corresponding log entry.
 
 - **Context** includes `requestId`, `userId`, `method`, `path`, `status` and `durationMs`. Impersonation adds `impersonatedBy`. OpenTelemetry adds `traceId` and `spanId` when enabled.
-- **Redaction** uses `PINO_REDACT_PATHS` from `@workspace/shared/log-redaction` and `redactSensitiveData` and `redactSensitiveText` from `@workspace/shared` to mask passwords, tokens, `Authorization`, `Cookie`, encryption keys and phone numbers.
+- **Redaction** uses `PINO_REDACT_PATHS` from `@tenson/shared/log-redaction` and `redactSensitiveData` and `redactSensitiveText` from `@tenson/shared` to mask passwords, tokens, `Authorization`, `Cookie`, encryption keys and phone numbers.
 - **Log level** is shared by API, Worker and shutdown diagnostics. Set `LOG_LEVEL` to override the default `info`.
 
 ## 2. OpenTelemetry and slow SQL
 
 An ESM instrumentation hook initializes `@opentelemetry/sdk-node` in the API and Worker before `pg`, `ioredis` or `node:http` loads.
 
-| Variable                      | Default                                        | Purpose                                                                                                            |
-| ----------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `OTEL_SERVICE_NAME`           | `tanstack-admin-api` / `tanstack-admin-worker` | OTel Resource and Pino `service`.                                                                                  |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | Empty                                          | OTLP HTTP collector, e.g. `http://otel-collector:4318`. Leave empty to disable export.                             |
-| `OTEL_EXPORTER_OTLP_HEADERS`  | Empty                                          | Optional headers in `k1=v1,k2=v2` format.                                                                          |
-| `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | Queries above this duration in milliseconds set `db.slow=true` on the PostgreSQL span and emit a redacted warning. |
+| Variable                      | Default                        | Purpose                                                                                                            |
+| ----------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `OTEL_SERVICE_NAME`           | `tenson-api` / `tenson-worker` | OTel Resource and Pino `service`.                                                                                  |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Empty                          | OTLP HTTP collector, e.g. `http://otel-collector:4318`. Leave empty to disable export.                             |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | Empty                          | Optional headers in `k1=v1,k2=v2` format.                                                                          |
+| `SLOW_SQL_THRESHOLD_MS`       | `500`                          | Queries above this duration in milliseconds set `db.slow=true` on the PostgreSQL span and emit a redacted warning. |
 
 ## Copilot evaluations and feedback
 

@@ -8,7 +8,7 @@ import {
   CascadeSelectPanel,
   type CascadeSelectNode,
   type CascadeSelectSingleProps,
-} from "@workspace/ui/blocks/cascade-select";
+} from "@tenson/ui/blocks/cascade-select";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

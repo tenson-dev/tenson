@@ -8,7 +8,7 @@ icon: ShieldCheck
 
 ## PostgreSQL `ltree` 无限级组织树
 
-传统后台常使用逗号拼接的祖先字符串或递归 CTE 处理多级部门，既难索引也易在移动节点时产生数据漂移。TanStack Admin 采用 PostgreSQL 原生 `ltree` 类型：
+传统后台常使用逗号拼接的祖先字符串或递归 CTE 处理多级部门，既难索引也易在移动节点时产生数据漂移。Tenson 采用 PostgreSQL 原生 `ltree` 类型：
 
 - **主键边界**：`sys_departments.id` 使用 `BIGINT` 保证 `ltree` 路径紧凑（例如 `1.12.48`），而 `sys_users.id` 使用 `TEXT`，所有用户外键（`sys_user_roles.user_id`、`created_by` 等）统一为 `TEXT`。
 - **GiST 索引子树查询与批量 CUSTOM 校验**：查找某部门及全部子孙部门仅需单条 `ltree <@` 谓词，无需递归 CTE；多部门范围归属校验（`findFirstOutOfScopeDeptId`）先在内存判定直属部门，再以单次 `inArray` + `ltree <@` 批量查询完成剩余节点检查，杜绝串行 N+1 查库。
@@ -58,6 +58,6 @@ API 通过 `modules/authz/bindings.ts` 读写用户角色、角色权限和角�
 
 ## 代码即权限与静态路由（ADR-0005）
 
-- **单一真相源**：全部权限码统一声明在 `@workspace/shared` 的 `PERMISSIONS` 与 `PERMISSION_CATALOG` 中（按 `DIR` / `MENU` / `ACTION` 分层并保持父节点在前），由幂等种子脚本同步至 `sys_permissions` 供后台角色授权界面勾选。
+- **单一真相源**：全部权限码统一声明在 `@tenson/shared` 的 `PERMISSIONS` 与 `PERMISSION_CATALOG` 中（按 `DIR` / `MENU` / `ACTION` 分层并保持父节点在前），由幂等种子脚本同步至 `sys_permissions` 供后台角色授权界面勾选。
 - **静态路由优势**：`apps/admin` 使用 TanStack Router 静态文件路由与前端菜单树，保障编译期路径类型推导、自动补全与 Tree-Shaking，不提供运行时动态拼装组件路径的“菜单管理 CRUD”。
 - **前后端职责划分**：前端 `beforeLoad` 路由守卫与 `<Can>` 按钮组件仅负责界面体验裁剪，`apps/api` 的 `requirePermission(...)` 与 `buildDataScopeFilter` 才是唯一可信的安全边界。

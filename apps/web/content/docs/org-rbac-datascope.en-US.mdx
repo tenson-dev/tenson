@@ -51,4 +51,4 @@ When assignments, Permissions or subtrees change, `AuthzInvalidationQueue` colle
 
 ## Permissions and static routes
 
-ADR-0005 defines `PERMISSIONS` and `PERMISSION_CATALOG` in `@workspace/shared` in parent-first `DIR`, `MENU` and `ACTION` order. Seeding syncs them to `sys_permissions`. TanStack Router uses typed static routes. The admin `beforeLoad` guard and `<Can>` tailor the UI. The API enforces access with `requirePermission` and `buildDataScopeFilter`.
+ADR-0005 defines `PERMISSIONS` and `PERMISSION_CATALOG` in `@tenson/shared` in parent-first `DIR`, `MENU` and `ACTION` order. Seeding syncs them to `sys_permissions`. TanStack Router uses typed static routes. The admin `beforeLoad` guard and `<Can>` tailor the UI. The API enforces access with `requirePermission` and `buildDataScopeFilter`.

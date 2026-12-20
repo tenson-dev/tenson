@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 
-export const forbiddenAuthReference = /\bbetter[- ]auth\b|@workspace\/auth\b/iu;
+export const forbiddenAuthReference = /\bbetter[- ]auth\b|@tenson\/auth\b/iu;
 export const repoRoot = resolve(import.meta.dirname, "../..");
 export const workspaceManifestPaths = globSync(
   ["apps/*/package.json", "packages/*/package.json", "tooling/*/package.json"],
@@ -34,13 +34,13 @@ export const packages = new Map(manifests.map(({ dir, pkg }) => [pkg.name, { dir
 
 // 同一张表约束清单和实际导入。tsconfig 是开发工具，不属于运行时依赖图。
 export const allowedPackages: Record<string, readonly string[]> = {
-  "apps/admin": ["@workspace/agent", "@workspace/api-client", "@workspace/shared", "@workspace/ui"],
-  "packages/agent": ["@workspace/db", "@workspace/metering", "@workspace/shared"],
-  "apps/api": ["@workspace/agent", "@workspace/db", "@workspace/metering", "@workspace/shared"],
+  "apps/admin": ["@tenson/agent", "@tenson/api-client", "@tenson/shared", "@tenson/ui"],
+  "packages/agent": ["@tenson/db", "@tenson/metering", "@tenson/shared"],
+  "apps/api": ["@tenson/agent", "@tenson/db", "@tenson/metering", "@tenson/shared"],
   "packages/metering": [],
   "apps/web": [],
   "packages/api-client": [],
-  "packages/db": ["@workspace/shared"],
+  "packages/db": ["@tenson/shared"],
   "packages/shared": [],
   "packages/ui": [],
 };
@@ -77,11 +77,11 @@ export function dependencyError(
   if (dir !== "packages/db" && (name === "pg" || name === "drizzle-kit"))
     return "数据库驱动与迁移工具归 packages/db";
   if (dir !== "packages/agent" && name === "@tanstack/ai-mcp")
-    return "MCP 客户端依赖仅归 packages/agent，业务服务端经 @workspace/agent/mcp 使用";
+    return "MCP 客户端依赖仅归 packages/agent，业务服务端经 @tenson/agent/mcp 使用";
   const allowed = allowedPackages[dir];
   if (!allowed) return;
-  if (usage !== "runtime" && name === "@workspace/tsconfig") return;
-  if (name.startsWith("@workspace/") || packages.has(name)) {
+  if (usage !== "runtime" && name === "@tenson/tsconfig") return;
+  if (name.startsWith("@tenson/") || packages.has(name)) {
     if (!allowed.includes(name)) return `内部依赖只允许 ${allowed.join(", ") || "当前包"}`;
   }
   if (

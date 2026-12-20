@@ -1,11 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-} from "@workspace/ui/blocks/data-table";
-import { Button } from "@workspace/ui/components/button";
+} from "@tenson/ui/blocks/data-table";
+import { Button } from "@tenson/ui/components/button";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 

@@ -1,8 +1,8 @@
 import { EventEmitter, once } from "node:events";
 import type { IncomingMessage } from "node:http";
 
-import { fakeText, type FakeResponseStep } from "@workspace/agent/testing";
-import { userStatusForm } from "@workspace/shared";
+import { fakeText, type FakeResponseStep } from "@tenson/agent/testing";
+import { userStatusForm } from "@tenson/shared";
 import { z } from "zod";
 
 // The default fake call counter restarts with the API, but approval IDs survive in PostgreSQL.

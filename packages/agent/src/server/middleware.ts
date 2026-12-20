@@ -3,8 +3,8 @@ import { withPersistence, type ChatPersistence } from "@tanstack/ai-persistence"
 import { withSkills, type SkillSource } from "@tanstack/ai-skills";
 import { withLocks, type LockStore } from "@tanstack/ai/locks";
 import { contentGuardMiddleware } from "@tanstack/ai/middlewares";
-import type { Usage } from "@workspace/metering";
-import { maskPhone, REDACTED_VALUE, redactSensitiveText } from "@workspace/shared";
+import type { Usage } from "@tenson/metering";
+import { maskPhone, REDACTED_VALUE, redactSensitiveText } from "@tenson/shared";
 
 import { tokenUsage, type AgentMeter } from "../usage";
 import { optimize } from "./compaction";

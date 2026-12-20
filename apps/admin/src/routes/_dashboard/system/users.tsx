@@ -1,22 +1,22 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
-import type { ApiPaths } from "@workspace/api-client";
+import type { ApiPaths } from "@tenson/api-client";
 import {
   DICT_CODES,
   PERMISSIONS,
   SUPER_ADMIN_ROLE_CODE,
   USER_EXPORT_COLUMNS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
   DataTableSearchInput,
-} from "@workspace/ui/blocks/data-table";
-import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
-import { Button } from "@workspace/ui/components/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/blocks/data-table";
+import type { DeptTreeNode } from "@tenson/ui/blocks/dept-tree-select";
+import { Button } from "@tenson/ui/components/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@tenson/ui/components/dialog";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { memo, type Ref, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 

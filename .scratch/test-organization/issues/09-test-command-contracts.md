@@ -36,8 +36,8 @@
 - 指定不可用的 Docker 地址并禁止加载 Testcontainers，在没有 Admin 或 Web 产物时运行普通组，444 项通过。首次运行中 Plop 的两项在本机高负载下超过默认 5 秒，首次重试还剩一项超时。继续使用原超时和断言重跑后全部通过。
 - 容器集成组 183 项通过。单独执行 `pnpm test --concurrency=1` 的 10 个 Turbo 任务均未命中缓存，627 项全部通过。三份报告逐条比对，普通组和集成组交集为空，合并前后每个用例出现次数一致。
 - 无产物时 `pnpm test:build` 的 7 项均明确失败。强制构建 Admin 和 Web 后 7 项通过。临时移走 Admin 的 `dist/server/server.js` 和 Web 的 `.output/public/api/search`，使用相同命令验证，仅对应的两项失败。恢复两个文件后再次通过 7 项。
-- 临时在 Admin 的 `tests/lib` 新增文件，确认 Turbo 的 `admin#test` 输入和任务哈希变化，删除该文件后哈希恢复原值。`pnpm check` 与 `pnpm openapi:check` 通过。
+- 临时在 Admin 的 `tests/lib` 新增文件，确认 Turbo 的 `@tenson/admin#test` 输入和任务哈希变化，删除该文件后哈希恢复原值。`pnpm check` 与 `pnpm openapi:check` 通过。
 
 ### 审查复验
 
-Plop 常规测试读取 DB、API 和 Admin 文件，因此 `@workspace/plop#test` 不复用测试结果缓存。分别运行 `pnpm test:unit --dry=json` 和 `pnpm test --dry=json`，两份任务图均显示 `cache: false` 并保留 `^build`。Plop 定向测试 5 项通过。
+Plop 常规测试读取 DB、API 和 Admin 文件，因此 `@tenson/plop#test` 不复用测试结果缓存。分别运行 `pnpm test:unit --dry=json` 和 `pnpm test --dry=json`，两份任务图均显示 `cache: false` 并保留 `^build`。Plop 定向测试 5 项通过。

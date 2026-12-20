@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import { fakeText } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
-import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, FILE_STATUSES, PERMISSIONS } from "@workspace/shared";
+import { fakeText } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
+import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, FILE_STATUSES, PERMISSIONS } from "@tenson/shared";
 import { eq, sql } from "drizzle-orm";
 import { expect, vi } from "vitest";
 

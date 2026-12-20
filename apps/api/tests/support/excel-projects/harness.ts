@@ -1,7 +1,7 @@
 import { once } from "node:events";
 
 import { serve } from "@hono/node-server";
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import {
   DATA_SCOPES,
   type PermissionCode,
@@ -9,7 +9,7 @@ import {
   PERMISSIONS,
   type ImportConflictPolicy,
   XLSX_MIME_TYPE,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { inArray } from "drizzle-orm";
 import ExcelJS from "exceljs";
 

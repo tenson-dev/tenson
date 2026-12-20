@@ -1,6 +1,6 @@
-import type { ApiComponents } from "@workspace/api-client";
-import { extractFileExtension } from "@workspace/shared";
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+import type { ApiComponents } from "@tenson/api-client";
+import { extractFileExtension } from "@tenson/shared";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
 import { useId } from "react";
 import { useTranslations } from "use-intl";
 

@@ -5,7 +5,7 @@ import {
   parseSampleRate,
   type SentryClient,
   type SentryClientHandle,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 export interface AdminSentryInitOptions {
   readonly dsn?: string;

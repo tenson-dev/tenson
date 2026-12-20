@@ -25,16 +25,16 @@ import {
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 import * as Sentry from "@sentry/node";
 import type { ErrorEvent, NodeOptions } from "@sentry/node";
-import type { Observers } from "@workspace/agent/server";
-import type { SlowQueryEvent } from "@workspace/db";
+import type { Observers } from "@tenson/agent/server";
+import type { SlowQueryEvent } from "@tenson/db";
 import {
   createSentryClient,
   REDACTED_VALUE,
   redactSensitiveData,
   redactSensitiveText,
   type SentryClientHandle,
-} from "@workspace/shared";
-import { PINO_REDACT_PATHS } from "@workspace/shared/log-redaction";
+} from "@tenson/shared";
+import { PINO_REDACT_PATHS } from "@tenson/shared/log-redaction";
 import pino, { type DestinationStream, type Logger, type LoggerOptions } from "pino";
 import { z } from "zod";
 
@@ -129,7 +129,7 @@ export const observabilityEnvFields = {
   ),
   OTEL_SERVICE_NAME: z.preprocess(
     emptyStringToUndefined,
-    z.string().trim().min(1).default("tanstack-admin-api"),
+    z.string().trim().min(1).default("tenson-api"),
   ),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess(emptyStringToUndefined, z.url().optional()),
   OTEL_EXPORTER_OTLP_HEADERS: z.string().trim().optional().default(""),
@@ -390,7 +390,7 @@ function sanitizeLogObject(obj: Record<string, unknown>): Record<string, unknown
 
 export function createLogger(options: CreateLoggerOptions = {}): Logger {
   const serviceName =
-    options.serviceName ?? (process.env.OTEL_SERVICE_NAME?.trim() || "tanstack-admin-api");
+    options.serviceName ?? (process.env.OTEL_SERVICE_NAME?.trim() || "tenson-api");
 
   const pinoOptions: LoggerOptions = {
     level: options.level ?? resolveDefaultLogLevel(),
@@ -600,7 +600,7 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
     esmHookRegistered = true;
   }
 
-  const serviceName = options.serviceName?.trim() || "tanstack-admin-api";
+  const serviceName = options.serviceName?.trim() || "tenson-api";
   const slowSqlThresholdMs = options.slowSqlThresholdMs ?? DEFAULT_SLOW_SQL_THRESHOLD_MS;
 
   const processors: SpanProcessor[] = [];
@@ -632,7 +632,7 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
       onStart() {},
       onEnd(span) {
         if (
-          span.instrumentationScope.name === "@workspace/agent" &&
+          span.instrumentationScope.name === "@tenson/agent" &&
           span.attributes["openinference.span.kind"]
         )
           batch.onEnd(span);
@@ -772,7 +772,7 @@ export function bootstrapProcessObservability(
 ): void {
   loadWorkspaceEnvFile();
 
-  const serviceName = rawEnv.OTEL_SERVICE_NAME?.trim() || `tanstack-admin-${role}`;
+  const serviceName = rawEnv.OTEL_SERVICE_NAME?.trim() || `tenson-${role}`;
   const parsed = observabilityEnvSchema.safeParse(rawEnv);
 
   if (!parsed.success) {

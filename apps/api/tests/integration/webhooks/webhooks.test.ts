@@ -3,8 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { promisify } from "node:util";
 
-import { createFieldCryptoKeyRing, schema } from "@workspace/db";
-import { DATA_SCOPES, REDACTED_VALUE, WEBHOOK_HEADERS } from "@workspace/shared";
+import { createFieldCryptoKeyRing, schema } from "@tenson/db";
+import { DATA_SCOPES, REDACTED_VALUE, WEBHOOK_HEADERS } from "@tenson/shared";
 import { desc, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 

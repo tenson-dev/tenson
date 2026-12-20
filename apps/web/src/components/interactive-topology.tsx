@@ -47,7 +47,7 @@ export function InteractiveTopology() {
         <code>localhost:{active.port}</code>
         <p>{t[active.note]}</p>
         {active.deps.length
-          ? active.deps.map((dep) => <code key={dep}>@workspace/{dep}</code>)
+          ? active.deps.map((dep) => <code key={dep}>@tenson/{dep}</code>)
           : t.independent}
       </section>
     </div>

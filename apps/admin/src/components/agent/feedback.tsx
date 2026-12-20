@@ -1,7 +1,7 @@
-import type { ApiComponents } from "@workspace/api-client";
-import { feedbackTags } from "@workspace/shared";
-import { FeedbackActions } from "@workspace/ui/blocks/feedback-actions";
-import { Button } from "@workspace/ui/components/button";
+import type { ApiComponents } from "@tenson/api-client";
+import { feedbackTags } from "@tenson/shared";
+import { FeedbackActions } from "@tenson/ui/blocks/feedback-actions";
+import { Button } from "@tenson/ui/components/button";
 import { createContext, useContext, useState } from "react";
 import { useTranslations } from "use-intl";
 

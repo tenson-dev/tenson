@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ApiPaths } from "@tenson/api-client";
+import { XLSX_MIME_TYPE } from "@tenson/shared";
+import { Toaster } from "@tenson/ui/components/toast";
 import { act, cleanup, render as renderView, fireEvent, screen } from "@testing-library/react";
-import type { ApiPaths } from "@workspace/api-client";
-import { XLSX_MIME_TYPE } from "@workspace/shared";
-import { Toaster } from "@workspace/ui/components/toast";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 

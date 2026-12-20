@@ -4,7 +4,7 @@ import {
   type DataTableProps,
   type DataTableViewCommit,
   type DataTableViewState,
-} from "@workspace/ui/blocks/data-table";
+} from "@tenson/ui/blocks/data-table";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { DashboardSession } from "../lib/auth-bootstrap";

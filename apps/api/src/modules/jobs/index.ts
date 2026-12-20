@@ -1,4 +1,4 @@
-import type { Database } from "@workspace/db";
+import type { Database } from "@tenson/db";
 import type { Redis } from "ioredis";
 
 import { startReconciliation } from "../../lib/async-utils";

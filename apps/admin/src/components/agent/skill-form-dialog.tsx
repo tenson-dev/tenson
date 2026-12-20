@@ -1,5 +1,5 @@
-import type { ApiComponents } from "@workspace/api-client";
-import { validationMessage } from "@workspace/shared";
+import type { ApiComponents } from "@tenson/api-client";
+import { validationMessage } from "@tenson/shared";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 

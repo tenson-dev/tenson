@@ -1,6 +1,6 @@
-# TanStack Admin
+# Tenson
 
-An enterprise RBAC back-office platform providing hierarchical organization management, dynamic role-based permissions, five-level row-level data isolation, auditing, background scheduling, and operational monitoring.
+Tenson is an independently maintained, open-source enterprise RBAC back-office platform providing hierarchical organization management, dynamic role-based permissions, five-level row-level data isolation, auditing, background scheduling, and operational monitoring.
 
 ## Language
 

@@ -1,6 +1,6 @@
 import type { Span } from "@opentelemetry/api";
 import type { ChatMiddleware, TokenUsage } from "@tanstack/ai";
-import { transcriptionActivityType } from "@workspace/shared";
+import { transcriptionActivityType } from "@tenson/shared";
 
 export function openInferenceMiddleware(
   span: Span,

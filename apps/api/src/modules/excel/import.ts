@@ -11,13 +11,13 @@ import {
   MAX_IMPORT_ROW_POSITIONS,
   type MessageParams,
   validateXlsxFileMeta,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import {
   DEFAULT_LOCALE,
   DEFAULT_REGIONAL_PREFERENCES,
   type Locale,
   type RegionalPreferences,
-} from "@workspace/shared/i18n";
+} from "@tenson/shared/i18n";
 import ExcelJS from "exceljs";
 import { Unzip, UnzipInflate, UnzipPassThrough, unzipSync } from "fflate";
 
@@ -1102,7 +1102,7 @@ export async function* iterateExcelRowBatchesFromFile(
   let reorderedTempPath: string | null = null;
   let streamFilePath = options.filePath;
   if (hasOutOfOrderWorkbookEntries) {
-    reorderedTempPath = join(tmpdir(), `tanstack-import-ordered-${randomUUID()}.xlsx`);
+    reorderedTempPath = join(tmpdir(), `tenson-import-ordered-${randomUUID()}.xlsx`);
     await reorderZipArchiveFileForStreaming(options.filePath, reorderedTempPath);
     streamFilePath = reorderedTempPath;
   }

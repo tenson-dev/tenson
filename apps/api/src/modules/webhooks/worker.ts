@@ -1,8 +1,8 @@
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 
-import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
-import { redactSensitiveText, WEBHOOK_HEADERS } from "@workspace/shared";
+import { type Database, type FieldCryptoKeyRing, schema } from "@tenson/db";
+import { redactSensitiveText, WEBHOOK_HEADERS } from "@tenson/shared";
 import { Worker } from "bullmq";
 import { and, asc, eq, lte, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -201,7 +201,7 @@ export function createWebhookDeliveriesWorker(deps: CreateWebhookWorkerDeps): We
         const signature = signWebhookPayload(secret, timestampSec, rawBody);
         const headers: Record<string, string> = {
           "content-type": "application/json",
-          "user-agent": "TanStack-Admin-Webhook/1.0",
+          "user-agent": "Tenson-Webhook/1.0",
           [WEBHOOK_HEADERS.EVENT]: delivery.eventType,
           [WEBHOOK_HEADERS.DELIVERY_ID]: delivery.id,
           [WEBHOOK_HEADERS.TIMESTAMP]: String(timestampSec),

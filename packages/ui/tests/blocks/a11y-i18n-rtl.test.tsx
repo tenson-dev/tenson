@@ -3,7 +3,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
   DataTable,
   DataTableContent,
@@ -11,9 +10,10 @@ import {
   DataTableToolbar,
   DataTableViewOptions,
   type DataTableColumnDefList,
-} from "@workspace/ui/blocks/data-table";
-import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
-import { DeptTreeSelect, type DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
+} from "@tenson/ui/blocks/data-table";
+import { DateTimePicker } from "@tenson/ui/blocks/datetime-picker";
+import { DeptTreeSelect, type DeptTreeNode } from "@tenson/ui/blocks/dept-tree-select";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";

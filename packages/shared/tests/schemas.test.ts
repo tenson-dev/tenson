@@ -9,10 +9,10 @@ import {
   measureHealthCheck,
   optionalRemarkInputSchema,
   remarkFieldSchema,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
-describe("@workspace/shared contracts", () => {
+describe("@tenson/shared contracts", () => {
   it("counts spaces in a form remark and trims them before checking the API limit", () => {
     const full = "字".repeat(500);
     expect(remarkFieldSchema.parse(full)).toBe(full);

@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { trace } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
-import { REDACTED_VALUE } from "@workspace/shared";
+import { REDACTED_VALUE } from "@tenson/shared";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -222,7 +222,7 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
           LANGFUSE_PUBLIC_KEY: "pk",
           LANGFUSE_SECRET_KEY: "sk",
         });
-        const span = trace.getTracer("@workspace/agent").startSpan("agent.chat", {
+        const span = trace.getTracer("@tenson/agent").startSpan("agent.chat", {
           attributes: { "openinference.span.kind": "AGENT" },
         });
         expect(span.isRecording()).toBe(role === "api");
@@ -293,7 +293,7 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
       await handle.flush();
       expect(requests).toEqual([]);
       trace
-        .getTracer("@workspace/agent")
+        .getTracer("@tenson/agent")
         .startSpan("agent.chat", { attributes: { "openinference.span.kind": "AGENT" } })
         .end();
       await handle.flush();

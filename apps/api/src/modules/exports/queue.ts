@@ -1,5 +1,5 @@
-import type { ExportBizType } from "@workspace/shared";
-import type { RegionalPreferences } from "@workspace/shared/i18n";
+import type { ExportBizType } from "@tenson/shared";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
 import type { Queue } from "bullmq";
 import type { Redis } from "ioredis";
 

@@ -26,12 +26,12 @@
 
 ## Implementation Decisions
 
-- **统一对象存储服务（`apps/api` & `@workspace/db`）**：
+- **统一对象存储服务（`apps/api` & `@tenson/db`）**：
   - 建表 `sys_files`（`id BIGINT IDENTITY`、`object_key TEXT UNIQUE NOT NULL`、`original_name`、`mime_type`、`size_bytes BIGINT`、`biz_type`、`status` 待确认/已落盘/已清理、`dept_id BIGINT NOT NULL`、`created_by TEXT NOT NULL REFERENCES "user"(id)`、`expires_at TIMESTAMPTZ`、`created_at TIMESTAMPTZ`）。
   - 封装 S3 客户端服务（通过环境变量无缝切换 RustFS / OSS / R2 / AWS S3，支持 `S3_FORCE_PATH_STYLE`）；文件上传、流式下载等二进制交互保留在原生 Hono 路由上（遵守 ADR-0002）。
   - 上传流程：客户端请求预签名 → 服务端校验 **Permission**、MIME 白名单与大小上限 → 生成不可猜测的随机对象键与待确认记录 → 返回短期预签名 PUT URL（如 5 分钟有效）→ 上传完成后调用确认接口核验对象存在性与真实字节大小（`HeadObject`）并标记落盘。
   - 下载流程：校验 **Permission**、记录未过期以及归属 / **Data Scope** → 签发短期预签名 GET URL（如 5 分钟有效，附带 `Content-Disposition` 安全下载文件名），绝不返回公开桶永久地址。
-- **流式 Excel 导入导出引擎与 Export Job（`apps/api` & `@workspace/db`）**：
+- **流式 Excel 导入导出引擎与 Export Job（`apps/api` & `@tenson/db`）**：
   - 建表 `sys_export_jobs`（`id BIGINT IDENTITY`、`biz_type`、`file_name`、`query_params JSONB`、`status` 排队/处理中/完成/失败/已过期、`total_rows INT`、`file_id BIGINT REFERENCES sys_files(id)`、`error_message TEXT`、`created_by TEXT NOT NULL REFERENCES "user"(id)`、`expires_at TIMESTAMPTZ`、`created_at`、`finished_at`）。
   - 基于 ExcelJS 封装声明式列映射配置（支持多级表头、基础样式、关联 **Dictionary** 自动执行“编码 ↔ 标签”双向翻译与脱敏格式化）。
   - **导出分流规则**：先在当前 **AuthzContext** 的 `buildDataScopeFilter` 约束下统计待导出行数；≤ 5,000 行使用 ExcelJS `WorkbookWriter` 同步流式返回 `.xlsx`；> 5,000 行创建 `sys_export_jobs` 记录并投递至 BullMQ 异步导出队列，由 Worker 分批游标查库 + 流式写入并上传至私有对象存储，完成后更新记录并通过 Spec 06 的 Redis Pub/Sub 向 `created_by` 推送 `export.completed` SSE 事件。

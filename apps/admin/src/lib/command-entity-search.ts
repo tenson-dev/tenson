@@ -1,5 +1,5 @@
 import { LiteDebouncer } from "@tanstack/pacer-lite";
-import { PERMISSIONS } from "@workspace/shared";
+import { PERMISSIONS } from "@tenson/shared";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 

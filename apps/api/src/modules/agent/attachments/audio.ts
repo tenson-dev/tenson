@@ -6,12 +6,8 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 
-import type { schema } from "@workspace/db";
-import {
-  AGENT_AUDIO_MAX_SECONDS,
-  agentAudioContainer,
-  type AttachmentFacts,
-} from "@workspace/shared";
+import type { schema } from "@tenson/db";
+import { AGENT_AUDIO_MAX_SECONDS, agentAudioContainer, type AttachmentFacts } from "@tenson/shared";
 import { z } from "zod";
 
 import type { ObjectStorageClient } from "../../storage";

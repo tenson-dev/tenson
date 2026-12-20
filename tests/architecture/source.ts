@@ -65,23 +65,15 @@ function importError(file: string, dir: string, specifier: string) {
     const reason = dependencyError(dir, name, usage);
     if (reason) return reason;
   }
-  if (
-    !test &&
-    (specifier === "@workspace/db/testing" || specifier === "@workspace/agent/testing")
-  ) {
+  if (!test && (specifier === "@tenson/db/testing" || specifier === "@tenson/agent/testing")) {
     return "测试工具只能由 tests 引用";
   }
-  if (name === "@workspace/agent" && !test) {
-    if (
-      dir === "apps/admin" &&
-      !["@workspace/agent/client", "@workspace/agent/ui"].includes(specifier)
-    )
+  if (name === "@tenson/agent" && !test) {
+    if (dir === "apps/admin" && !["@tenson/agent/client", "@tenson/agent/ui"].includes(specifier))
       return "Admin 只能使用 Agent 的 client 和 ui 入口";
     if (
       dir === "apps/api" &&
-      !["@workspace/agent/server", "@workspace/agent/activities", "@workspace/agent/mcp"].includes(
-        specifier,
-      )
+      !["@tenson/agent/server", "@tenson/agent/activities", "@tenson/agent/mcp"].includes(specifier)
     )
       return "API 只能使用 Agent 的 server、activities 和 mcp 入口";
   }
@@ -127,8 +119,8 @@ function importError(file: string, dir: string, specifier: string) {
   if (!test && location.startsWith(owner + "/tests/")) return "生产代码不能依赖测试实现";
   if (test && location.startsWith(dir + "/src/")) {
     if (dir === "apps/admin" && !specifier.startsWith("@/")) return "Admin 测试通过 @/ 引用源码";
-    if (dir === "packages/ui" && name !== "@workspace/ui")
-      return "UI 测试通过 @workspace/ui 的公开导出验证组件";
+    if (dir === "packages/ui" && name !== "@tenson/ui")
+      return "UI 测试通过 @tenson/ui 的公开导出验证组件";
   }
 }
 

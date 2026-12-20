@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
-import { schema } from "@workspace/db";
-import { validationMessage } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import { validationMessage } from "@tenson/shared";
 
 const modelType = z.enum(schema.agentModelTypes);
 const id = z.uuid();

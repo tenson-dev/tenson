@@ -3,8 +3,8 @@ import {
   threadOwner,
   type AttachmentContext,
   type AttachmentSelection,
-} from "@workspace/agent/server";
-import { type DatabaseTransaction, schema } from "@workspace/db";
+} from "@tenson/agent/server";
+import { type DatabaseTransaction, schema } from "@tenson/db";
 import {
   type AuthzSnapshot,
   FILE_BIZ_TYPES,
@@ -13,7 +13,7 @@ import {
   type InvalidAttachment,
   type MessageAttachment,
   AGENT_ATTACHMENT_READ_PERMISSIONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { and, eq, inArray, not, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";

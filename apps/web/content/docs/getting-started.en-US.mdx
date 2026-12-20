@@ -54,7 +54,7 @@ The API uses `S3_ENDPOINT` for private storage. Browser PUT, download and previe
 `pnpm db:seed` is idempotent. It performs these steps in order.
 
 1. Create the root Department.
-2. Sync `PERMISSION_CATALOG` from `@workspace/shared` to `sys_permissions` and ensure that the `super_admin` Role exists.
+2. Sync `PERMISSION_CATALOG` from `@tenson/shared` to `sys_permissions` and ensure that the `super_admin` Role exists.
 3. Create the first **Super Admin** if missing. The default username is `admin` and the email address is `admin@example.com`. Override them with `SEED_SUPER_ADMIN_USERNAME` and `SEED_SUPER_ADMIN_EMAIL`. Local development uses `Aa123456!`. Production requires an explicit `SEED_SUPER_ADMIN_PASSWORD`.
 
 <Callout>

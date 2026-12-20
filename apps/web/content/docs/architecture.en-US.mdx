@@ -28,7 +28,7 @@ Production
 
 ## Application boundaries
 
-1. Admin uses `@workspace/api-client`. SSR forwards cookies to the API and passes renewed cookies back to the browser. PostgreSQL validates Sessions.
+1. Admin uses `@tenson/api-client`. SSR forwards cookies to the API and passes renewed cookies back to the browser. PostgreSQL validates Sessions.
 2. Hono registers sign-in, sign-out and recovery routes, checks origins and enforces rate limits and CAPTCHA. `modules/sessions` uses native Argon2id. Redis handles Authorization Snapshots, rate limits, idempotency, queues and events.
 3. The public site builds independently with `fumadocs-ui` and Tailwind CSS v4. Its API reference links to Scalar in `apps/api`.
 
@@ -40,7 +40,7 @@ For setup and console workflows, see [Enable AI Agent](/en-US/docs/ai-agent).
 
 With `AI_ENABLED=false`, the entire **AI Agent** menu group is omitted from both the sidebar and Cmd+K command palette, `/agent/*` routes show an unavailable state without firing failing requests, and the API unmounts `/api/agents/*` and `/api/metering/*`. After enabling AI, select the chat, memory and evaluation models under **Model Management → Model assignments**. The API encrypts model credentials. Keep model and observability credentials out of `VITE_*`. Non-AI export row and managed file storage caps are governed independently in **System Settings** (`/system/settings`) and stay enforced even when AI is disabled.
 
-Admin uses only `@workspace/agent/client` and `@workspace/agent/ui`; architecture and bundle tests forbid importing `@workspace/agent/mcp` or `@tanstack/ai-mcp` in browser or Admin bundles. The API declares built-in tools with `defineAgentTool` and dynamically loads authorized remote **MCP Tool Sources** through `@workspace/agent/mcp` (`http` and `sse` only — `stdio` is rejected everywhere — with SSRF protection, optional `AI_MCP_ALLOWED_HOSTS` allowlist, record-bound encrypted auth headers, administrator-approved tool allowlists, and human-in-the-loop approval for write tools). Operational runs and approval diffs are inspectable at `/agent/runs` within **Data Scope** without exposing raw conversation transcripts.
+Admin uses only `@tenson/agent/client` and `@tenson/agent/ui`; architecture and bundle tests forbid importing `@tenson/agent/mcp` or `@tanstack/ai-mcp` in browser or Admin bundles. The API declares built-in tools with `defineAgentTool` and dynamically loads authorized remote **MCP Tool Sources** through `@tenson/agent/mcp` (`http` and `sse` only — `stdio` is rejected everywhere — with SSRF protection, optional `AI_MCP_ALLOWED_HOSTS` allowlist, record-bound encrypted auth headers, administrator-approved tool allowlists, and human-in-the-loop approval for write tools). Operational runs and approval diffs are inspectable at `/agent/runs` within **Data Scope** without exposing raw conversation transcripts.
 
 After a reload, `GET /api/agents/copilot/chat` restores history by `threadId` and resumes an active stream by `runId` and offset. On SIGTERM, `/readyz` returns 503. After `SHUTDOWN_DRAIN_DELAY_MS`, the API closes SSE streams, drains workers and queues, then disconnects Redis and PostgreSQL. The delay counts toward `SHUTDOWN_TIMEOUT_MS`; set the container grace period longer than that timeout.
 
@@ -48,7 +48,7 @@ Run `pnpm exec intent list` and `pnpm exec intent load @tanstack/ai#ai-core` at 
 
 ## Localization and time zones
 
-Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use the same [preferences](/en-US/docs/auth-and-sessions#preferences). Admin loads messages on demand with `use-intl`. API and workers create independent translators with `use-intl/core`. Only shared domain labels and preference utilities live in `@workspace/shared/i18n`. See [Localization](/en-US/docs/i18n-and-timezone).
+Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use the same [preferences](/en-US/docs/auth-and-sessions#preferences). Admin loads messages on demand with `use-intl`. API and workers create independent translators with `use-intl/core`. Only shared domain labels and preference utilities live in `@tenson/shared/i18n`. See [Localization](/en-US/docs/i18n-and-timezone).
 
 ## Architecture decisions
 

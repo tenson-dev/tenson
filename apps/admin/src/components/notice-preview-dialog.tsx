@@ -1,17 +1,17 @@
 import { lazyRouteComponent } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { DICT_CODES, NOTICE_STATUSES } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
+import type { ApiComponents } from "@tenson/api-client";
+import { DICT_CODES, NOTICE_STATUSES } from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { Skeleton } from "@workspace/ui/components/skeleton";
+} from "@tenson/ui/components/dialog";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { Skeleton } from "@tenson/ui/components/skeleton";
 import { Suspense } from "react";
 import { useTranslations } from "use-intl";
 
@@ -22,7 +22,7 @@ import { QueryErrorAlert } from "./query-error-alert";
 
 // 顶栏与工作台共用预览。只读入口不依赖公告表单，打开正文时才需要富文本渲染器。
 const RichTextViewer = lazyRouteComponent(
-  () => import("@workspace/ui/blocks/rich-text-editor"),
+  () => import("@tenson/ui/blocks/rich-text-editor"),
   "RichTextViewer",
 );
 

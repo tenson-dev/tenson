@@ -1,6 +1,6 @@
 import type { ChatMiddleware } from "@tanstack/ai";
-import type { AuditLogPayload } from "@workspace/db";
-import { redactSensitiveData } from "@workspace/shared";
+import type { AuditLogPayload } from "@tenson/db";
+import { redactSensitiveData } from "@tenson/shared";
 
 import type { AgentAuthContext } from "./registry";
 import type { ConsumeApproval } from "./resume-guard";

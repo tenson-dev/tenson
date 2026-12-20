@@ -10,7 +10,7 @@ FROM base AS pruner
 WORKDIR /app
 RUN npm install -g turbo@2.11.13
 COPY . .
-RUN turbo prune api --docker
+RUN turbo prune @tenson/api --docker
 
 FROM base AS builder
 WORKDIR /app
@@ -19,12 +19,12 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 COPY --from=pruner /app/out/full/ .
 # The commit-specific release must only affect compilation, so the install layer is reusable.
 ARG SENTRY_RELEASE=""
-RUN pnpm --filter @workspace/shared build \
-  && pnpm --filter @workspace/db build \
-  && pnpm --filter @workspace/metering build \
-  && pnpm --filter @workspace/agent build \
+RUN pnpm --filter @tenson/shared build \
+  && pnpm --filter @tenson/db build \
+  && pnpm --filter @tenson/metering build \
+  && pnpm --filter @tenson/agent build \
   && rm -r packages/agent/dist/testing \
-  && pnpm --filter api build \
+  && pnpm --filter @tenson/api build \
   && if [ -n "$SENTRY_RELEASE" ]; then pnpm exec sentry-cli sourcemaps inject apps/api/dist; fi
 
 FROM base AS prod-deps
@@ -68,7 +68,7 @@ COPY --from=builder --chown=appuser:nodejs /app/apps/api/dist ./apps/api/dist
 USER appuser
 RUN test -s packages/agent/dist/skills/dept-audit-export/SKILL.md \
   && cd apps/api \
-  && node --conditions=production --input-type=module -e 'await import("@workspace/agent/server"); await import("@workspace/metering")'
+  && node --conditions=production --input-type=module -e 'await import("@tenson/agent/server"); await import("@tenson/metering")'
 EXPOSE 3001
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \

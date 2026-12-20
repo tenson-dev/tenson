@@ -1,6 +1,6 @@
+import { DataTableSearchInput } from "@tenson/ui/blocks/data-table";
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { DataTableSearchInput } from "@workspace/ui/blocks/data-table";
 import { afterEach, it, expect, vi } from "vitest";
 
 afterEach(() => {

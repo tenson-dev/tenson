@@ -1,10 +1,10 @@
-import { type Database, type DatabaseTransaction, schema } from "@workspace/db";
+import { type Database, type DatabaseTransaction, schema } from "@tenson/db";
 import {
   FILE_STATUSES,
   agentAudioContainer,
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   hasPermissions,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { Worker } from "bullmq";
 import { and, eq, gt, lt, or, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";

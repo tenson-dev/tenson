@@ -1,11 +1,11 @@
-import type { Database } from "@workspace/db";
+import type { Database } from "@tenson/db";
 import {
   AUDIT_LOG_EXPORT_COLUMNS,
   EXPORT_BIZ_TYPES,
   LOGIN_LOG_EXPORT_COLUMNS,
   PERMISSIONS,
-} from "@workspace/shared";
-import type { RegionalPreferences } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
 
 import { createApiTranslator } from "../../lib/i18n";
 import { buildTimestampedExcelFileName, type ExcelColumnDef } from "../excel";

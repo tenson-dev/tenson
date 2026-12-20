@@ -69,9 +69,9 @@ status: updated
 4. 再暗号化後、先頭からドライランを行い、`complete=true` と `changed=0` を確認します。旧鍵を取り除き、`FIELD_CRYPTO_ALLOW_LEGACY_FORMATS=false` にして旧形式の読取を終了します。
 
 ```sh
-pnpm --filter api db:reencrypt --dry-run
-pnpm --filter api db:reencrypt --batch-size 200 --max-batches 10
-pnpm --filter api db:reencrypt --batch-size 200 --after-id '<コミット済みの afterId>'
+pnpm --filter @tenson/api db:reencrypt --dry-run
+pnpm --filter @tenson/api db:reencrypt --batch-size 200 --max-batches 10
+pnpm --filter @tenson/api db:reencrypt --batch-size 200 --after-id '<コミット済みの afterId>'
 ```
 
 本番 API イメージでは、サービスと同じデータベースと鍵の設定で `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run` を実行します。対象には暗号化済みの電話番号を持つアーカイブ済み **User** も含まれます。バッチをコミットするごとに `afterId`、`scanned`、`changed`、`unchanged`、`complete` を出力します。復号エラー時はそのバッチをロールバックします。設定を修正して最後にコミットされた `afterId` から再開できます。再実行しても更新済みの行は維持されます。実際に更新された行の `updated_at` は PostgreSQL が更新します。

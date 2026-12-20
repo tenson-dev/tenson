@@ -1,5 +1,5 @@
-import { type Database, matchesKeyword, schema, withDataScope } from "@workspace/db";
-import type { AuthzSnapshot } from "@workspace/shared";
+import { type Database, matchesKeyword, schema, withDataScope } from "@tenson/db";
+import type { AuthzSnapshot } from "@tenson/shared";
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 

@@ -1,4 +1,4 @@
-import type { EntityTranslationLocale } from "@workspace/shared/i18n";
+import type { EntityTranslationLocale } from "@tenson/shared/i18n";
 import { sql } from "drizzle-orm";
 import { bigint, check, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 

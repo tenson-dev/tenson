@@ -4,10 +4,10 @@ import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
-import { createSkillSource, type AgentScore } from "@workspace/agent/server";
-import { fakeText, type FakeResponseStep } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
-import { DATA_SCOPES, PERMISSIONS, REALTIME_EVENT_TYPES } from "@workspace/shared";
+import { createSkillSource, type AgentScore } from "@tenson/agent/server";
+import { fakeText, type FakeResponseStep } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
+import { DATA_SCOPES, PERMISSIONS, REALTIME_EVENT_TYPES } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 

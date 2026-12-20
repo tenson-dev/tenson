@@ -5,8 +5,8 @@ import {
   type FieldCryptoKeyRing,
   filterDeptIdsInDataScope,
   schema,
-} from "@workspace/db";
-import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+} from "@tenson/db";
+import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@tenson/shared";
 import { asc, inArray } from "drizzle-orm";
 import type { z } from "zod";
 

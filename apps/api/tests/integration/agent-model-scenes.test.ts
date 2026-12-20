@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { chat as invoke } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
+import { chat as invoke } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
 import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 

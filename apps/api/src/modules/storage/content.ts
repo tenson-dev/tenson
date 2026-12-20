@@ -1,13 +1,13 @@
 import { buffer } from "node:stream/consumers";
 
-import type { schema } from "@workspace/db";
+import type { schema } from "@tenson/db";
 import {
   AGENT_ATTACHMENT_MIME_EXTENSIONS,
   filePreviewKind,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
   validateUploadFileMeta,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { fileTypeFromBuffer } from "file-type";
 
 import type { ObjectStorageClient } from "./s3";

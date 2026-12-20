@@ -1,6 +1,6 @@
-import { type Database, type DbSelectable, isDeptInDataScope } from "@workspace/db";
-import { attachmentExamples } from "@workspace/db/examples";
-import { type AuthzSnapshot, hasPermissions } from "@workspace/shared";
+import { type Database, type DbSelectable, isDeptInDataScope } from "@tenson/db";
+import { attachmentExamples } from "@tenson/db/examples";
+import { type AuthzSnapshot, hasPermissions } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

@@ -1,5 +1,5 @@
-import { schema } from "@workspace/db";
-import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

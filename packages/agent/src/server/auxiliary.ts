@@ -12,7 +12,7 @@ import {
   type SessionIndexEntry,
   type SessionIndexStore,
 } from "@tanstack/ai-persistence";
-import type { Database } from "@workspace/db";
+import type { Database } from "@tenson/db";
 import { z } from "zod";
 
 import { checkpoints } from "./checkpoints";

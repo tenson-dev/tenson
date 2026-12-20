@@ -1,6 +1,6 @@
-import { fakeText } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
-import { DATA_SCOPES, type DataScope, PERMISSIONS } from "@workspace/shared";
+import { fakeText } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
+import { DATA_SCOPES, type DataScope, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 

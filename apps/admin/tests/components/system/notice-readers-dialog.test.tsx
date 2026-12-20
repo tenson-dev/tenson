@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ApiComponents } from "@tenson/api-client";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { cleanup, render as renderView, screen, waitFor } from "@testing-library/react";
-import type { ApiComponents } from "@workspace/api-client";
-import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +15,7 @@ import { bindTestRegionalPreferences } from "../../support/regional-preferences"
 
 const fetchReaders = vi.hoisted(() => vi.fn<(request: Request) => Promise<Response>>());
 vi.mock("@/lib/api", async () => {
-  const { createApiClient } = await import("@workspace/api-client");
+  const { createApiClient } = await import("@tenson/api-client");
   return {
     $api: createApiClient({ baseUrl: "https://api.example.test", fetch: fetchReaders }).apiQuery,
   };

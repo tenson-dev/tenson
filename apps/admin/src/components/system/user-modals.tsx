@@ -1,12 +1,12 @@
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   createAdminResetPasswordSchema,
   createInitialPasswordSchema,
   validationMessage,
-} from "@workspace/shared";
-import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
-import { Button } from "@workspace/ui/components/button";
-import { Checkbox } from "@workspace/ui/components/checkbox";
+} from "@tenson/shared";
+import type { DeptTreeNode } from "@tenson/ui/blocks/dept-tree-select";
+import { Button } from "@tenson/ui/components/button";
+import { Checkbox } from "@tenson/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -14,10 +14,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { Skeleton } from "@workspace/ui/components/skeleton";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/dialog";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { toast } from "@tenson/ui/components/toast";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 

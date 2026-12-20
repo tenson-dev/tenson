@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import type { InterruptProps, ToolProps } from "@workspace/agent/ui";
-import { PERMISSIONS } from "@workspace/shared";
-import { FormInterruptCard, InterruptChoice } from "@workspace/ui/blocks/form-interrupt-card";
-import { HitlApprovalCard } from "@workspace/ui/blocks/hitl-approval-card";
-import { Field, FieldLabel } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
+import type { InterruptProps, ToolProps } from "@tenson/agent/ui";
+import { PERMISSIONS } from "@tenson/shared";
+import { FormInterruptCard, InterruptChoice } from "@tenson/ui/blocks/form-interrupt-card";
+import { HitlApprovalCard } from "@tenson/ui/blocks/hitl-approval-card";
+import { Field, FieldLabel } from "@tenson/ui/components/field";
+import { Input } from "@tenson/ui/components/input";
 import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 

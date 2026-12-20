@@ -8,7 +8,7 @@ import {
 } from "./helpers/fixtures";
 
 const usersPath = "/system/users";
-const storagePrefix = "tanstack-admin:table-view:";
+const storagePrefix = "tenson:table-view:";
 const superAdmin = { username: E2E_CONFIG.adminUsername, password: E2E_CONFIG.adminPassword };
 const defaultHeaders = [
   "用户名",

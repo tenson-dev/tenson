@@ -1,10 +1,10 @@
-import { type DatabaseTransaction, type DbSelectable, schema } from "@workspace/db";
+import { type DatabaseTransaction, type DbSelectable, schema } from "@tenson/db";
 import {
   FILE_BIZ_TYPES,
   FILE_STATUSES,
   filePreviewKind,
   agentAudioContainer,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 export const PROBE_VERSION = 1;

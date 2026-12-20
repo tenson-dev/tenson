@@ -1,12 +1,12 @@
-import type { ApiComponents } from "@workspace/api-client";
-import { buildTree, type PermissionCode, type TreeNode } from "@workspace/shared";
-import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
-import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Input } from "@workspace/ui/components/input";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { Skeleton } from "@workspace/ui/components/skeleton";
-import { cn } from "@workspace/ui/lib/utils";
+import type { ApiComponents } from "@tenson/api-client";
+import { buildTree, type PermissionCode, type TreeNode } from "@tenson/shared";
+import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
+import { Checkbox } from "@tenson/ui/components/checkbox";
+import { Input } from "@tenson/ui/components/input";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { cn } from "@tenson/ui/lib/utils";
 import { useId, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 

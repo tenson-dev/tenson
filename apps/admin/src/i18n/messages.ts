@@ -1,4 +1,4 @@
-import type { Locale, RegionalPreferences } from "@workspace/shared/i18n";
+import type { Locale, RegionalPreferences } from "@tenson/shared/i18n";
 import { createTranslator } from "use-intl/core";
 
 import type messages from "./messages/zh-CN";

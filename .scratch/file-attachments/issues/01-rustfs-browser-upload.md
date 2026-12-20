@@ -16,4 +16,4 @@
 
 2026-12-12 在独立 Compose 项目中以空数据卷启动 PostgreSQL、Redis 和 RustFS。修复前预检响应缺少允许来源，两份文件取得预签名后都未能确认。修复后 Chromium 通过「组件展示 → 文件上传」上传两份文件，重跑 `rustfs-init` 后又上传一份。三份文件名、大小和下载字节均与原件一致，匿名读取返回 403。更改带路径的 `APP_URL` 后，只有新来源通过预检。生产 Compose 未向初始化器注入本地来源。
 
-在独立本地环境按 README 启动服务，执行 `E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts` 重现。上传权限、归属、格式、大小及 **Audit Log** 由 `pnpm --filter api test:integration tests/integration/storage.test.ts` 验证。
+在独立本地环境按 README 启动服务，执行 `E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts` 重现。上传权限、归属、格式、大小及 **Audit Log** 由 `pnpm --filter @tenson/api test:integration tests/integration/storage.test.ts` 验证。

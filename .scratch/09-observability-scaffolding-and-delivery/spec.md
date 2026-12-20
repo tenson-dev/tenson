@@ -30,14 +30,14 @@
   - 在 `apps/api` 接入 `hono-pino`（Pino）生成带唯一 `requestId` 与当前 `AuthzContext`（`userId`、`impersonatedBy`）的 JSON 日志，统一复用 Spec 05 的敏感字段脱敏列表配置 Pino `redact` 规则；响应头回传 `X-Request-Id` 便于前后端报错串联排查。
   - 引入 `@opentelemetry/sdk-node` 与 `@hono/otel` 及 PG/ioredis 自动插桩，通过标准 `OTEL_EXPORTER_OTLP_ENDPOINT` 环境变量按需启用导出，默认记录并标记慢 SQL 阈值。
   - 在 `apps/api` 与 `apps/admin` 按需接入 Sentry SDK，在 CI 构建阶段配置 SourceMap 上传与 Release 版本关联（未配置 DSN 时自动无副作用跳过）。
-- **优雅停机与独立迁移治理（`apps/api` & `@workspace/db`）**：
+- **优雅停机与独立迁移治理（`apps/api` & `@tenson/db`）**：
   - 编写统一的生命周期管理器挂载于 `apps/api` 入口：捕获 `SIGTERM`/`SIGINT` 后设置健康检查为 draining 状态（配合探针摘流）→ 停止接收新 HTTP 连接 → 广播并关闭活跃 SSE 流（Spec 06）→ 调用 BullMQ Worker 排空关闭（Spec 07/08）→ 关闭 Drizzle `pg.Pool` 与全部 ioredis 连接 → 正常退出（超时保底强制退出并输出诊断日志）。
-  - 在 `@workspace/db` 提供独立的生产迁移可执行入口（基于 `drizzle-kit migrate` 或轻量迁移运行器），严格禁止应用进程启动时自动执行迁移；在部署文档与 CI 模板中将其固化为发布前独立步骤。
+  - 在 `@tenson/db` 提供独立的生产迁移可执行入口（基于 `drizzle-kit migrate` 或轻量迁移运行器），严格禁止应用进程启动时自动执行迁移；在部署文档与 CI 模板中将其固化为发布前独立步骤。
 - **现代代码生成器（Plop CLI）**：
-  - 在仓库根目录集成 Plop 模板，交互式收集领域名、模块分组、权限前缀与核心字段（含是否启用 **Data Scope**），自动生成符合 `route` / `service` / `schema` 垂直切片规范的后端代码（默认接入 `requirePermission`、`auditLog`、`buildDataScopeFilter`）、`@workspace/shared` 权限常量占位以及 `apps/admin` 标准分页列表（URL Search Params + `DataTable` + `<Can>`）与弹窗表单。
+  - 在仓库根目录集成 Plop 模板，交互式收集领域名、模块分组、权限前缀与核心字段（含是否启用 **Data Scope**），自动生成符合 `route` / `service` / `schema` 垂直切片规范的后端代码（默认接入 `requirePermission`、`auditLog`、`buildDataScopeFilter`）、`@tenson/shared` 权限常量占位以及 `apps/admin` 标准分页列表（URL Search Params + `DataTable` + `<Can>`）与弹窗表单。
 - **Playwright E2E 与 CI/CD 容器交付**：
   - 建立 Playwright E2E 测试套件，以完整同域入口（开发 Vite `:3000` 或生产编排 `docker-compose.prod.yml` Caddy → `apps/admin` + `apps/api` + PG 17 + Redis 7 + RustFS）运行核心端到端主流程，验证页面渲染、鉴权拦截、数据隔离、导入导出与强退弹窗。
-  - 使用 `turbo prune --scope=api --docker` 与 `turbo prune --scope=admin --docker` 编写双服务多阶段生产 Dockerfile（非 root 用户运行、精简运行时镜像、内置健康检查），配套生产 Caddy 自动 HTTPS 模板。
+  - 使用 `turbo prune --scope=@tenson/api --docker` 与 `turbo prune --scope=@tenson/admin --docker` 编写双服务多阶段生产 Dockerfile（非 root 用户运行、精简运行时镜像、内置健康检查），配套生产 Caddy 自动 HTTPS 模板。
   - 编写 GitHub Actions 工作流：强制按序执行 `format:check` → `lint`（含 `oxlint-tsgolint`）→ OpenAPI 零漂移校验（`openapi:sync` 后检验生成目录无未提交 diff）→ `typecheck` → Testcontainers 集成测试 → Playwright E2E → Docker 镜像构建验证。
 
 ## Testing Decisions
@@ -58,4 +58,4 @@
 ## Further Notes
 
 - 生产环境若水平扩容至多副本或 Serverless 形态导致数据库连接数吃紧，直接在 PostgreSQL 前挂载 PgBouncer 即可（单租户应用层 Drizzle Data Scope 过滤器无状态，天然兼容 Transaction Pooling）。
-- 契约零漂移检查在 CI 中作为阻断门禁执行，杜绝后端改字段却忘记重新生成 `@workspace/api-client`。
+- 契约零漂移检查在 CI 中作为阻断门禁执行，杜绝后端改字段却忘记重新生成 `@tenson/api-client`。

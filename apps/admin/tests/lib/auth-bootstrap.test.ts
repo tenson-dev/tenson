@@ -1,5 +1,5 @@
-import { PERMISSIONS } from "@workspace/shared";
-import { publicSettingsDefaults } from "@workspace/shared/settings";
+import { PERMISSIONS } from "@tenson/shared";
+import { publicSettingsDefaults } from "@tenson/shared/settings";
 import { describe, expect, it, vi } from "vitest";
 
 import {

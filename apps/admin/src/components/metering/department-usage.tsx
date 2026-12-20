@@ -1,13 +1,13 @@
-import { usePreference } from "@ui-sdk/react/preferences";
-import type { EChartsInitFn } from "@workspace/ui/blocks/chart";
+import type { EChartsInitFn } from "@tenson/ui/blocks/chart";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@workspace/ui/components/select";
-import { Skeleton } from "@workspace/ui/components/skeleton";
+} from "@tenson/ui/components/select";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { usePreference } from "@ui-sdk/react/preferences";
 import { useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 

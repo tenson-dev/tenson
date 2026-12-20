@@ -1,7 +1,7 @@
-import { agentRunSchema, type AgentRun } from "@workspace/agent/server";
-import { type Database, schema } from "@workspace/db";
-import { EXPORT_JOB_STATUSES, type ExportJobStatus } from "@workspace/shared";
-import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
+import { agentRunSchema, type AgentRun } from "@tenson/agent/server";
+import { type Database, schema } from "@tenson/db";
+import { EXPORT_JOB_STATUSES, type ExportJobStatus } from "@tenson/shared";
+import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
 import { and, asc, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/i18n";

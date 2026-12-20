@@ -1,4 +1,4 @@
-import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
+import { type Database, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import {
   createAdminResetPasswordSchema,
   createNewPasswordSchema,
@@ -7,7 +7,7 @@ import {
   SESSION_REVOKE_REASONS,
   type SessionRevocationCopy,
   type SessionRevokeReason,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import Bowser from "bowser";
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 

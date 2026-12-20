@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { type Database, type FieldCryptoKeyRing, matchesKeyword, schema } from "@workspace/db";
-import { type WebhookEventType, WEBHOOK_SUBSCRIBABLE_EVENT_TYPES } from "@workspace/shared";
+import { type Database, type FieldCryptoKeyRing, matchesKeyword, schema } from "@tenson/db";
+import { type WebhookEventType, WEBHOOK_SUBSCRIBABLE_EVENT_TYPES } from "@tenson/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 

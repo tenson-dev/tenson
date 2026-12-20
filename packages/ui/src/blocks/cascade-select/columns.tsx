@@ -1,8 +1,8 @@
 "use client";
 
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { Spinner } from "@tenson/ui/components/spinner";
 import * as ComboboxPrimitive from "@ui-sdk/react/combobox";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { Spinner } from "@workspace/ui/components/spinner";
 import { cn } from "cn";
 import * as React from "react";
 

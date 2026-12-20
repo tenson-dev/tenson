@@ -1,12 +1,12 @@
 import { AlertCircleIcon, Copy01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { ApiComponents } from "@workspace/api-client";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs";
-import { toast } from "@workspace/ui/components/toast";
+import type { ApiComponents } from "@tenson/api-client";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
+import { toast } from "@tenson/ui/components/toast";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 

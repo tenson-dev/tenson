@@ -78,7 +78,7 @@ export function checkDatabase(program: ts.Program) {
           if (symbol?.name === "ilike" && (!node.arguments[1] || !escaped(node.arguments[1]))) {
             report(
               node,
-              "关键词查询使用 matchesKeyword 或用 @workspace/db 的 toContainsLikePattern 构造 ilike 模式",
+              "关键词查询使用 matchesKeyword 或用 @tenson/db 的 toContainsLikePattern 构造 ilike 模式",
             );
           }
           if (symbol?.name === "PgTableFn" && !file.startsWith("packages/db/src/schema/")) {

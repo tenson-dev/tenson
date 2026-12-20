@@ -25,10 +25,10 @@
 
 ## Implementation Decisions
 
-- **Better Auth `organization()` 插件接入（`@workspace/auth`）**：
+- **Better Auth `organization()` 插件接入（`@tenson/auth`）**：
   - 启用 Better Auth `organization()` 插件，由其托管 `organization`（映射领域概念 **Tenant**）、`member`、`invitation` 表与 `session.activeOrganizationId` 切换能力；扩展 `organization` 业务字段（如租户状态、套餐/配额元数据，配置 `input: false`）。
   - 区分“平台级 **Super Admin**”与“租户内管理员”两层身份：平台级 **Super Admin** 管理 **Tenant** 生命周期并可进入平台治理视图；租户内所有业务请求必须持有有效的 `activeOrganizationId` 且目标 **Tenant** 处于启用状态。
-- **数据模型多租户迁移与 PostgreSQL RLS（`@workspace/db`，遵守 ADR-0004、ADR-0006）**：
+- **数据模型多租户迁移与 PostgreSQL RLS（`@tenson/db`，遵守 ADR-0004、ADR-0006）**：
   - 为 `sys_departments`、`sys_roles`、`sys_user_roles`、`sys_dict_types`、`sys_configs`、`sys_notices`、`sys_audit_logs`、`sys_files`、`sys_export_jobs`、`sys_jobs` 及所有业务表新增 `organization_id TEXT NOT NULL REFERENCES organization(id)`。
   - 将原单租户全局唯一约束重构为租户内复合唯一约束（如角色 `(organization_id, code)`、字典 `(organization_id, code)`、参数 `(organization_id, config_key)`）；用户所属部门关联迁移至“成员-租户-部门”关系（支持同一 **User** 在不同 **Tenant** 归属各自独立的 **Department**）。
   - 在所有租户隔离表启用 `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` 与 `FORCE ROW LEVEL SECURITY`（应用运行使用非 superuser/非 `BYPASSRLS` 数据库角色），统一通过事务级 DB 上下文辅助器在事务内执行 `SET LOCAL app.current_organization_id = <orgId>`，确保完美兼容 PgBouncer Transaction Pooling 且零连接污染。

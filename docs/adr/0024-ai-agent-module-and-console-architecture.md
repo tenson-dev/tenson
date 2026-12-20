@@ -22,7 +22,7 @@ As the AI platform expands to include a full-page **Agent Workspace**, **Agent S
 
 1. **Agent Workspace (`/agent/chat`)**: Full-screen multi-thread chat workspace that coexists with the global right-hand Copilot drawer. Both surfaces share the same threads, runtime, and permissions: the drawer serves quick in-context actions from any page, while `/agent/chat` provides a dedicated workspace with persistent thread history.
 2. **Agent Skills (`/agent/skills`)**: Admin CRUD interface for database-managed **Agent Skills** (`agent_skills`), wired to `/api/agents/skills` and enforcing `assertPermissionsWithinActorScope` so administrators cannot author skills requiring **Permissions** outside their own **Authorization Snapshot**.
-3. **MCP Tool Sources (`/agent/mcp`)**: Admin-configured remote MCP servers powered by `@tanstack/ai-mcp` through the reserved `@workspace/agent/mcp` subpath. Strict security guardrails apply:
+3. **MCP Tool Sources (`/agent/mcp`)**: Admin-configured remote MCP servers powered by `@tanstack/ai-mcp` through the reserved `@tenson/agent/mcp` subpath. Strict security guardrails apply:
    - Allow only remote `http` (Streamable HTTP) and `sse` transports; forbid `stdio` in UI and API to eliminate host command execution risk.
    - Enforce SSRF protection (blocking private, loopback, link-local, and metadata IP ranges by default) with an explicit server-side environment allowlist for trusted internal gateways.
    - Encrypt authentication headers at rest with record-bound `fieldCryptoKeyRing` (ADR-0020) and never echo plaintext secrets back to the browser.
@@ -34,7 +34,7 @@ As the AI platform expands to include a full-page **Agent Workspace**, **Agent S
 
 ### 3. Narrow Metering to AI-Only Metrics and Retire `/system/metering`
 
-- Scope **AI Metering** (`@workspace/metering` and `/agent/metering`) exclusively to AI metrics: `ai.requests`, `ai.tokens`, and `eval.judge`.
+- Scope **AI Metering** (`@tenson/metering` and `/agent/metering`) exclusively to AI metrics: `ai.requests`, `ai.tokens`, and `eval.judge`.
 - Retire `/system/metering` and remove non-AI metrics from metering ledgers and rollups:
   - `api.requests` is removed; **API Key** requests rely on standard rate-limiting middleware rather than per-request quota lookups and usage event rows.
   - `export.rows` and `storage.bytes` are removed from metering and governed instead by hard **System Settings** caps (ADR-0012), decoupling export and storage governance from `AI_ENABLED`.

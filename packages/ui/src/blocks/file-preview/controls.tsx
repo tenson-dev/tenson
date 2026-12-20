@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Button } from "@workspace/ui/components/button";
-import type { useUiLabels } from "@workspace/ui/lib/labels";
+import { Button } from "@tenson/ui/components/button";
+import type { useUiLabels } from "@tenson/ui/lib/labels";
 import type { ComponentProps, ReactNode } from "react";
 
 export interface RendererProps {

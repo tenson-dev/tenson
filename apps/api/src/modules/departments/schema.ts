@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { DEPARTMENT_SORT_ORDER_MAX, validationMessage } from "@workspace/shared";
+import { DEPARTMENT_SORT_ORDER_MAX, validationMessage } from "@tenson/shared";
 
 export const departmentStatusSchema = z.enum(["active", "disabled"]);
 

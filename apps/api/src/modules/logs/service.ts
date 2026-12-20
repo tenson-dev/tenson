@@ -1,4 +1,4 @@
-import { type Database, schema, matchesKeyword } from "@workspace/db";
+import { type Database, schema, matchesKeyword } from "@tenson/db";
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";

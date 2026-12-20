@@ -1,5 +1,5 @@
 import type { TokenUsage } from "@tanstack/ai";
-import type { QuotaDecision, Usage } from "@workspace/metering";
+import type { QuotaDecision, Usage } from "@tenson/metering";
 
 export interface AgentMeter {
   admit: (usage: Usage) => Promise<QuotaDecision>;

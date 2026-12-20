@@ -3,7 +3,7 @@ import {
   FILE_BIZ_TYPES,
   FILE_STATUS_VALUES,
   FILE_STATUSES,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 

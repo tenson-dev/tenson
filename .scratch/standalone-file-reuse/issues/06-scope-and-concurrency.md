@@ -20,4 +20,4 @@
 - 通过 PostgreSQL 事务锁协调真实 PATCH 和 DELETE 请求。保存获胜时返回 200，甲看不到隐藏的单号和实际引用数，删除返回 409，清理后乙仍能下载正文。删除获胜时返回 202，并发保存和清理前重提均返回 400，回收后原件已不存在，原记录和本地附件仍可读。
 - 原附件套件共用同一 Session 与限流计数，组合运行时确认上传收到 429。改为每项测试使用独立的 PostgreSQL 数据库、Redis 数据库和 Session，复用 RustFS 容器，移除测试专用写入限额。生产逻辑和接口契约未改动。
 - 以单个 worker 合跑附件、存储、清理、应用契约与限流测试，6 个文件 56 项通过。既有用例验证了 Audit Log 的操作归属和 Job Log 的部分失败与重试。重复执行权限种子后删除权限仅一条，普通 Role 未新增授权。唯一的 429 来自专门验证限流的用例。
-- `pnpm --filter api test:integration tests/integration/attachments --maxWorkers=1 --sequence.shuffle.tests --sequence.seed=61213` 打乱顺序复测，41 项全部通过。`pnpm openapi:check` 零漂移，`pnpm check` 通过。
+- `pnpm --filter @tenson/api test:integration tests/integration/attachments --maxWorkers=1 --sequence.shuffle.tests --sequence.seed=61213` 打乱顺序复测，41 项全部通过。`pnpm openapi:check` 零漂移，`pnpm check` 通过。

@@ -1,4 +1,4 @@
-import { type DatabaseTransaction, schema } from "@workspace/db";
+import { type DatabaseTransaction, schema } from "@tenson/db";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 
 const { agentAttachmentProviderHandles: handles } = schema;

@@ -1,4 +1,4 @@
-import { exportMaxRowsSetting } from "@workspace/shared/settings";
+import { exportMaxRowsSetting } from "@tenson/shared/settings";
 
 import { DomainError } from "../../lib/errors";
 import { resolveStrictSetting, type SettingsReader } from "../settings/reader";

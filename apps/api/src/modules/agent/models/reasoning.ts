@@ -1,4 +1,4 @@
-import type { schema } from "@workspace/db";
+import type { schema } from "@tenson/db";
 
 import type { AgentModelScenes, ModelEfforts } from "./schema";
 

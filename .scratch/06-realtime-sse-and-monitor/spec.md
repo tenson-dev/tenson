@@ -28,7 +28,7 @@
   - 在 `apps/api` 使用原生 Hono `streamSSE` 暴露实时事件流端点（`/api/events/stream`），必须经过 `authMiddleware` 鉴权，连接建立后按当前 `userId` / `sessionId` 以及全局广播频道订阅 Redis Pub/Sub，并定时发送心跳注释帧防止代理超时断连；连接断开或客户端 abort 时严格释放订阅监听器防止内存泄漏。
   - 利用独立于常规命令连接的 ioredis 订阅客户端承载 Pub/Sub，确保多副本部署下任意实例发布的事件（`session.revoked`、`notice.published`、`export.completed`）都能跨实例实时送达目标浏览器。
   - 验证本地 Vite 代理与生产 Caddy `flush_interval -1` 规则均可实时透传事件流无代理层缓冲积压。
-  - 统一规范事件契约类型定义于 `@workspace/shared`；`apps/admin` 在受保护布局挂载单一全局 SSE 订阅管理，收到对应事件后分别触发强退弹窗并清理本地态、刷新公告未读 Query 缓存或弹出 Toast 下载提醒。
+  - 统一规范事件契约类型定义于 `@tenson/shared`；`apps/admin` 在受保护布局挂载单一全局 SSE 订阅管理，收到对应事件后分别触发强退弹窗并清理本地态、刷新公告未读 Query 缓存或弹出 Toast 下载提醒。
 - **在线用户管理模块（`monitor/online`）**：
   - 后端在 `apps/api` 经过 `requirePermission` 校验后，在服务端内部聚合查询 Better Auth 活跃会话与关联 **User** / **Department** 信息；强退接口调用 Better Auth 吊销目标 **Session**，写入 **Audit Log**，并立即向被踢 **Session** 推送 `session.revoked` SSE 事件。
   - 同样遵循防提权不变量：非 **Super Admin** 不可强退 **Super Admin** 会话，也不可越过 **Data Scope** 强退他部门用户会话。

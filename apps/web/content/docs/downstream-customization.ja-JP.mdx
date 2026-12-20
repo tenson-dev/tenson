@@ -18,7 +18,7 @@ status: new
 
 ## 2. サンプルモジュールの切り替えと削除
 
-コンポーネント紹介ページ（`/components`）、添付ファイルサンプル画面（`/examples/attachments`）、サンプル API（`/api/attachment-examples*`）、サンプルテーブル（`@workspace/db/examples`）、および `example:attachment:*` **Permission** は本番コアから分離されており、既定では無効です。
+コンポーネント紹介ページ（`/components`）、添付ファイルサンプル画面（`/examples/attachments`）、サンプル API（`/api/attachment-examples*`）、サンプルテーブル（`@tenson/db/examples`）、および `example:attachment:*` **Permission** は本番コアから分離されており、既定では無効です。
 
 - **本番既定値**: `ENABLE_DEMO_MODULES=false` および `VITE_ENABLE_DEMO_MODULES=false`。API は `/api/attachment-examples*` を公開せず、シード処理も `example:attachment:*` を登録しません。管理画面のサイドバーにも表示されず、直接アクセス時は `404` を返します。
 - **ローカル確認用に有効化**: リポジトリ直下の `.env` で `ENABLE_DEMO_MODULES=true` と `VITE_ENABLE_DEMO_MODULES=true` を設定し、`pnpm db:migrate && pnpm db:seed` を実行してサンプルテーブルと権限を作成したうえで開発サーバーを再起動します。

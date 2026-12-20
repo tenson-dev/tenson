@@ -13,7 +13,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
   const getSource = useDocsSource();
 
   it("provides Chinese branding, local links, and type-checked Fumadocs i18n keys", () => {
-    expect(appName).toBe("TanStack Admin");
+    expect(appName).toBe("Tenson");
     const zhCnTranslations = ui["zh-CN"];
     expect(messages["zh-CN"].title).toContain("RBAC");
     expect(docsRoute).toBe("/docs");
@@ -140,15 +140,15 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       "/docs/docs/deployment?from=ref&lang=ja",
     ]);
 
-    const tanstackRewritten = prefixMarkdownLinks(
+    const tensonRewritten = prefixMarkdownLinks(
       '[部署](/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
-      "/tanstack-admin",
+      "/tenson",
     );
-    expect(tanstackRewritten).toBe(
-      '[部署](/tanstack-admin/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+    expect(tensonRewritten).toBe(
+      '[部署](/tenson/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
     );
-    expect(extractRootRelativeMarkdownLinks(tanstackRewritten)).toEqual([
-      "/tanstack-admin/docs/deployment?from=readme&lang=en",
+    expect(extractRootRelativeMarkdownLinks(tensonRewritten)).toEqual([
+      "/tenson/docs/deployment?from=readme&lang=en",
     ]);
 
     // Image alt containing nested bracketed link, image wrapped in link (including title with `](`),
@@ -172,16 +172,16 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       '[code `[x](/bad)` text](/docs/getting-started "title")',
     ].join("\n");
 
-    const rewrittenTricky = prefixMarkdownLinks(tricky, "/tanstack-admin");
-    expect(rewrittenTricky).toContain('![view [docs](/docs)](/tanstack-admin/favicon.svg "logo")');
+    const rewrittenTricky = prefixMarkdownLinks(tricky, "/tenson");
+    expect(rewrittenTricky).toContain('![view [docs](/docs)](/tenson/favicon.svg "logo")');
     expect(rewrittenTricky).toContain(
-      '[![view docs](/tanstack-admin/favicon.svg "logo")](/tanstack-admin/docs/deployment "/docs/deployment")',
+      '[![view docs](/tenson/favicon.svg "logo")](/tenson/docs/deployment "/docs/deployment")',
     );
     expect(rewrittenTricky).toContain(
-      '[围栏示例 `a ``` ](/docs/getting-started)` 和说明](/tanstack-admin/docs "Code example review")',
+      '[围栏示例 `a ``` ](/docs/getting-started)` 和说明](/tenson/docs "Code example review")',
     );
     expect(rewrittenTricky).toContain(
-      '[![标记](/tanstack-admin/favicon.svg "literal ](")](/tanstack-admin/docs "Image link review")',
+      '[![标记](/tenson/favicon.svg "literal ](")](/tenson/docs "Image link review")',
     );
     expect(rewrittenTricky).toContain("`[x](/bad)`");
 
@@ -225,56 +225,56 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     expect(collected).toEqual([
       {
         type: "image",
-        url: "/tanstack-admin/favicon.svg",
+        url: "/tenson/favicon.svg",
         title: "logo",
         alt: "view docs",
       },
       {
         type: "link",
-        url: "/tanstack-admin/docs/deployment",
+        url: "/tenson/docs/deployment",
         title: "/docs/deployment",
       },
       {
         type: "image",
-        url: "/tanstack-admin/favicon.svg",
+        url: "/tenson/favicon.svg",
         title: "logo",
         alt: "view docs",
       },
       {
         type: "link",
-        url: "/tanstack-admin/docs",
+        url: "/tenson/docs",
         title: "Code example review",
         inlineCodes: ["a ``` ](/docs/getting-started)"],
       },
       {
         type: "link",
-        url: "/tanstack-admin/docs",
+        url: "/tenson/docs",
         title: "Image link review",
       },
       {
         type: "image",
-        url: "/tanstack-admin/favicon.svg",
+        url: "/tenson/favicon.svg",
         title: "literal ](",
         alt: "标记",
       },
       {
         type: "link",
-        url: "/tanstack-admin/docs/deployment?q=a)b",
+        url: "/tenson/docs/deployment?q=a)b",
         title: "search",
       },
       {
         type: "link",
-        url: "/tanstack-admin/docs/deployment?q=hello world",
+        url: "/tenson/docs/deployment?q=hello world",
         title: "space",
       },
       {
         type: "link",
-        url: "/tanstack-admin/",
+        url: "/tenson/",
         title: null,
       },
       {
         type: "link",
-        url: "/tanstack-admin/docs/getting-started",
+        url: "/tenson/docs/getting-started",
         title: "title",
         inlineCodes: ["[x](/bad)"],
       },

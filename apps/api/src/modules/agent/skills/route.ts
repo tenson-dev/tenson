@@ -3,9 +3,9 @@ import {
   createSkillSource,
   departmentAuditSkill,
   skillPermissionFilter,
-} from "@workspace/agent/server";
-import { schema } from "@workspace/db";
-import { ALL_PERMISSION_CODES, PERMISSIONS, validationMessage } from "@workspace/shared";
+} from "@tenson/agent/server";
+import { schema } from "@tenson/db";
+import { ALL_PERMISSION_CODES, PERMISSIONS, validationMessage } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";

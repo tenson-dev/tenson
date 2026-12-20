@@ -6,8 +6,8 @@ import {
   REDACTED_VALUE,
   redactSensitiveData,
   redactSensitiveText,
-} from "@workspace/shared";
-import { PINO_REDACT_PATHS, SENSITIVE_LOG_FIELDS } from "@workspace/shared/log-redaction";
+} from "@tenson/shared";
+import { PINO_REDACT_PATHS, SENSITIVE_LOG_FIELDS } from "@tenson/shared/log-redaction";
 import { describe, expect, it } from "vitest";
 
 describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking", () => {
@@ -92,11 +92,11 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
     expect(
       redactSensitiveData({
         configKey: "site.title",
-        configValue: "TanStack Admin",
+        configValue: "Tenson",
       }),
     ).toEqual({
       configKey: "site.title",
-      configValue: "TanStack Admin",
+      configValue: "Tenson",
     });
 
     expect(

@@ -1,7 +1,7 @@
 import { FileExportIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import {
   Sheet,
   SheetBody,
@@ -10,7 +10,7 @@ import {
   SheetHeader,
   SheetFooter,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
+} from "@tenson/ui/components/sheet";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 

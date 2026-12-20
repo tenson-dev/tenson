@@ -8,8 +8,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
-import { PERMISSIONS, validationMessage } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
+import { PERMISSIONS, validationMessage } from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
 import {
   Combobox,
   ComboboxContent,
@@ -17,13 +17,13 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@workspace/ui/components/combobox";
-import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group";
+} from "@tenson/ui/components/combobox";
+import { RadioGroup, RadioGroupItem } from "@tenson/ui/components/radio-group";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
+} from "@tenson/ui/components/segmented-control";
 import { useState, useRef, useEffect } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";

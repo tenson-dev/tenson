@@ -1,7 +1,7 @@
 import { PassThrough, type Writable } from "node:stream";
 
-import { DEFAULT_SYNC_EXPORT_MAX_ROWS, maskPhone, XLSX_MIME_TYPE } from "@workspace/shared";
-import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspace/shared/i18n";
+import { DEFAULT_SYNC_EXPORT_MAX_ROWS, maskPhone, XLSX_MIME_TYPE } from "@tenson/shared";
+import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@tenson/shared/i18n";
 import ExcelJS from "exceljs";
 
 import { createApiFormatter, createApiTranslator } from "../../lib/i18n";

@@ -2,7 +2,7 @@ import { copyFile, rm } from "node:fs/promises";
 
 import { build } from "esbuild";
 
-// Clean only compiled JS/map outputs so `dist/openapi.json` (owned by `api#openapi:export`) is preserved.
+// Clean only compiled JS/map outputs so `dist/openapi.json` (owned by `@tenson/api#openapi:export`) is preserved.
 await Promise.all([
   rm("dist/index.js", { force: true }),
   rm("dist/index.js.map", { force: true }),

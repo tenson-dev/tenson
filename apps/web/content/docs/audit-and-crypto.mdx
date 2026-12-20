@@ -5,7 +5,7 @@ icon: FileSearch
 status: updated
 ---
 
-本页说明 TanStack Admin 面向企业合规的核心防线：**双层 Audit Log（操作审计日志）与 Login Log（登录日志）**，以及 **AES-256-GCM 高敏字段加密与盲索引检索**。
+本页说明 Tenson 面向企业合规的核心防线：**双层 Audit Log（操作审计日志）与 Login Log（登录日志）**，以及 **AES-256-GCM 高敏字段加密与盲索引检索**。
 
 ## 双层 Audit Log 与日志管理
 
@@ -20,7 +20,7 @@ status: updated
 ### 核心实体 Diff 与递归敏感脱敏
 
 - **上下文透传快照对比**：**User**、**Role**、**Department**、**Dictionary**、**System Config**、**Notice**、**Scheduled Job** 与监控运维写服务采集变更前后的快照。`recordAuditDiff` 与 `recordCommittedAuditDiff` 都通过 `AsyncLocalStorage` 将结构化差异交给当前请求的审计中间件。前端列表 Diff 抽屉基于 `microdiff` 展示字段级新增、修改与移除差异。
-- **全链路递归脱敏（`@workspace/shared`）**：`redactSensitiveData` 会在落盘前递归遮蔽嵌套对象与数组中的敏感键（`password`、`newPassword`、`secret`、`token`、`apiKey`、`privateKey`、`authorization`、`cookie`、`credential`、`phone`、`mobile`、`phoneEncrypted`、`phoneHash` 等，兼容连字符、下划线与点号分隔如 `aws.api.key`，内部通过 `Object.hasOwn` 做原型链安全查表），同时显式保留已脱敏的 `phoneMasked`。
+- **全链路递归脱敏（`@tenson/shared`）**：`redactSensitiveData` 会在落盘前递归遮蔽嵌套对象与数组中的敏感键（`password`、`newPassword`、`secret`、`token`、`apiKey`、`privateKey`、`authorization`、`cookie`、`credential`、`phone`、`mobile`、`phoneEncrypted`、`phoneHash` 等，兼容连字符、下划线与点号分隔如 `aws.api.key`，内部通过 `Object.hasOwn` 做原型链安全查表），同时显式保留已脱敏的 `phoneMasked`。
 - **Fail-Closed 配置值保护**：针对 `PATCH /api/configs/{id}` 这类请求体可能不含 `configKey` 的场景，服务层在读取配置行后立即上报敏感标识，且审计中间件对缺失 `configKey` 的 `configValue` 默认 fail-closed 遮蔽，即使请求因参数错误（`400`）或内置冲突（`409`）失败也不会泄漏明文密钥。
 - **模拟登录（Impersonation）零抵赖归属**：当管理员处于 **Impersonation** 会话期间执行任意写操作时，**Audit Log** 自动同时记录 `user_id`（被模拟用户）与 `impersonated_by`（真实管理员），并在操作审计日志列表与 Diff 抽屉高亮标识。
 
@@ -73,9 +73,9 @@ status: updated
 4. 全量回填后，从头预演，确认 `complete=true` 与 `changed=0`。随后移除旧密钥，并设置 `FIELD_CRYPTO_ALLOW_LEGACY_FORMATS=false` 结束历史格式读取。
 
 ```sh
-pnpm --filter api db:reencrypt --dry-run
-pnpm --filter api db:reencrypt --batch-size 200 --max-batches 10
-pnpm --filter api db:reencrypt --batch-size 200 --after-id '<已提交的 afterId>'
+pnpm --filter @tenson/api db:reencrypt --dry-run
+pnpm --filter @tenson/api db:reencrypt --batch-size 200 --max-batches 10
+pnpm --filter @tenson/api db:reencrypt --batch-size 200 --after-id '<已提交的 afterId>'
 ```
 
 生产构建可在 API 镜像内运行 `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run`，沿用服务的数据库与密钥环境变量。CLI 扫描所有含密文的 **User**（涵盖手机号与 MFA TOTP 密钥密文，包括已归档记录）。每个批次提交后输出 `afterId`、`scanned`、`changed`、`unchanged` 和 `complete`。写入遇到解密错误时回滚该批，可修正配置后从上一次提交的 `afterId` 继续。成功后的重跑不会改写已更新的行。实际改写时，数据库会更新该行的 `updated_at`。

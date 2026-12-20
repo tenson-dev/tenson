@@ -3,8 +3,6 @@ import { once } from "node:events";
 import { createConnection, createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { RedisContainer } from "@testcontainers/redis";
 import {
   checkDatabaseHealth,
   createDb,
@@ -17,8 +15,10 @@ import {
   schema,
   seedRbacCore,
   withDatabaseRetry,
-} from "@workspace/db";
-import { systemSettings } from "@workspace/shared/settings";
+} from "@tenson/db";
+import { systemSettings } from "@tenson/shared/settings";
+import { PostgreSqlContainer } from "@testcontainers/postgresql";
+import { RedisContainer } from "@testcontainers/redis";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { bigint, pgTable, text } from "drizzle-orm/pg-core";
 import { Redis } from "ioredis";
@@ -31,7 +31,7 @@ const sampleNodes = pgTable("test_ltree_nodes", {
   path: ltree("path").notNull(),
 });
 
-describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
+describe("@tenson/db integration (PostgreSQL 17 + Redis 7)", () => {
   let pgContainer: Awaited<ReturnType<PostgreSqlContainer["start"]>>;
   let redisContainer: Awaited<ReturnType<RedisContainer["start"]>>;
   let pool: ReturnType<typeof createDbPool>;

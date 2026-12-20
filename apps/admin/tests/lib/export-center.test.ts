@@ -1,4 +1,4 @@
-import { EXPORT_BIZ_TYPES, EXPORT_JOB_STATUSES, type ExportBizType } from "@workspace/shared";
+import { EXPORT_BIZ_TYPES, EXPORT_JOB_STATUSES, type ExportBizType } from "@tenson/shared";
 import { createTranslator } from "use-intl/core";
 import { describe, expect, it } from "vitest";
 

@@ -1,7 +1,7 @@
 "use client";
 
+import { Button } from "@tenson/ui/components/button";
 import * as AlertDialogPrimitive from "@ui-sdk/react/alert-dialog";
-import { Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 

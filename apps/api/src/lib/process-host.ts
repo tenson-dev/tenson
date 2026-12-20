@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { getPermissionCodes } from "@workspace/shared";
+import { getPermissionCodes } from "@tenson/shared";
 
 import { createAppWithRuntime } from "../app";
 import {

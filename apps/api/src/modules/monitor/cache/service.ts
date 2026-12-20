@@ -1,10 +1,5 @@
-import {
-  decryptField,
-  encryptField,
-  FieldCryptoError,
-  type FieldCryptoKeyRing,
-} from "@workspace/db";
-import type { Locale } from "@workspace/shared/i18n";
+import { decryptField, encryptField, FieldCryptoError, type FieldCryptoKeyRing } from "@tenson/db";
+import type { Locale } from "@tenson/shared/i18n";
 import type { Redis } from "ioredis";
 
 import { truncateText } from "../../../lib/async-utils";

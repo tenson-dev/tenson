@@ -8,7 +8,7 @@ import {
   ERROR_CODES,
   FILE_BIZ_TYPES,
   AGENT_ATTACHMENT_READ_PERMISSIONS,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import type { Context } from "hono";
 
 import { DomainError } from "../../../lib/errors";

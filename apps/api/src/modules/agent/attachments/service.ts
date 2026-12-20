@@ -1,10 +1,6 @@
-import {
-  threadOwner,
-  type AttachmentInputs,
-  type AttachmentSelection,
-} from "@workspace/agent/server";
-import { type DbSelectable, schema } from "@workspace/db";
-import { type AuthzSnapshot, DEFAULT_PRESIGNED_URL_TTL_SECONDS } from "@workspace/shared";
+import { threadOwner, type AttachmentInputs, type AttachmentSelection } from "@tenson/agent/server";
+import { type DbSelectable, schema } from "@tenson/db";
+import { type AuthzSnapshot, DEFAULT_PRESIGNED_URL_TTL_SECONDS } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 

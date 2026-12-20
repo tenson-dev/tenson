@@ -7,20 +7,20 @@ import {
   SlidersHorizontalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { PERMISSIONS } from "@workspace/shared";
-import { DataTableRowActions } from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Alert, AlertDescription } from "@workspace/ui/components/alert";
-import { Button } from "@workspace/ui/components/button";
+import { PERMISSIONS } from "@tenson/shared";
+import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
+import { Button } from "@tenson/ui/components/button";
 import {
   InputGroup,
   InputGroupInput,
   InputGroupAddon,
   InputGroupButton,
-} from "@workspace/ui/components/input-group";
-import { Skeleton } from "@workspace/ui/components/skeleton";
-import { Switch } from "@workspace/ui/components/switch";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@workspace/ui/components/tabs";
+} from "@tenson/ui/components/input-group";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { Switch } from "@tenson/ui/components/switch";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@tenson/ui/components/tabs";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 

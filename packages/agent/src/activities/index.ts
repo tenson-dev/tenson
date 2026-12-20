@@ -8,7 +8,7 @@ import {
   type TokenUsage,
 } from "@tanstack/ai";
 import { otelMiddleware } from "@tanstack/ai/middlewares/otel";
-import type { QuotaDecision, Usage } from "@workspace/metering";
+import type { QuotaDecision, Usage } from "@tenson/metering";
 import { z } from "zod";
 
 import { tokenUsage, type AgentMeter } from "../usage";
@@ -33,7 +33,7 @@ async function middleware({ meter, owner }: Activity, activity: "extract" | "sum
   if (decision.status !== 200) throw new ActivityQuotaError(decision);
   await meter.record(request);
   return [
-    otelMiddleware({ tracer: trace.getTracer("@workspace/agent/activities") }),
+    otelMiddleware({ tracer: trace.getTracer("@tenson/agent/activities") }),
     {
       name: "activity-metering",
       onUsage: (_ctx: unknown, usage: TokenUsage) => meter.record(tokenUsage(request, usage)),

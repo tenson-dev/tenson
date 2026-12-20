@@ -5,7 +5,7 @@ import {
   PERMISSIONS,
   REALTIME_EVENT_TYPES,
   type RichTextDoc,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { noticeItemSchema, type NoticeItemDto } from "../../../src/modules/notices/schema";

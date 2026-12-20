@@ -6,9 +6,9 @@ import {
   type ImportConflictPolicy,
   MAX_IMPORT_ROW_POSITIONS,
   XLSX_ACCEPT_ATTRIBUTE,
-} from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { FieldTitle } from "@workspace/ui/components/field";
+} from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { FieldTitle } from "@tenson/ui/components/field";
 import {
   FileInput,
   FileInputDropzone,
@@ -16,13 +16,13 @@ import {
   FileInputItemRemove,
   FileInputList,
   FileInputTrigger,
-} from "@workspace/ui/components/file-input";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/components/file-input";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
+} from "@tenson/ui/components/segmented-control";
 import {
   Table,
   TableBody,
@@ -30,8 +30,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@workspace/ui/components/table";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/table";
+import { toast } from "@tenson/ui/components/toast";
 import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 

@@ -1,17 +1,17 @@
-import { PERMISSIONS } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Alert, AlertDescription } from "@workspace/ui/components/alert";
-import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
-import { Checkbox } from "@workspace/ui/components/checkbox";
-import { FieldTitle } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import { PERMISSIONS } from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
+import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
+import { Checkbox } from "@tenson/ui/components/checkbox";
+import { FieldTitle } from "@tenson/ui/components/field";
+import { Input } from "@tenson/ui/components/input";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
+} from "@tenson/ui/components/segmented-control";
 import {
   Sheet,
   SheetBody,
@@ -20,8 +20,8 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
-import { toast } from "@workspace/ui/components/toast";
+} from "@tenson/ui/components/sheet";
+import { toast } from "@tenson/ui/components/toast";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 

@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { PERMISSIONS } from "@workspace/shared";
-import { systemSettings } from "@workspace/shared/settings";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs";
+import { PERMISSIONS } from "@tenson/shared";
+import { systemSettings } from "@tenson/shared/settings";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { useTranslations } from "use-intl";
 
 import { QueryErrorAlert } from "../../../components/query-error-alert";

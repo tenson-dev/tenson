@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { createDb, createDbPool, schema } from "@workspace/db";
+import { createDb, createDbPool, schema } from "@tenson/db";
 
 import { transcriptionEndpoint } from "./transcription-endpoint";
 

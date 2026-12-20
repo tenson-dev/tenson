@@ -22,7 +22,7 @@ const { server } = await startApiProcess({
     adapter: agent.adapter,
     evaluationSampleRate: 0,
     attachmentInputs: { image: "data", transcription: recording?.transcription },
-    memoryModels: (await import("@workspace/agent/testing")).fakeMemoryModels,
+    memoryModels: (await import("@tenson/agent/testing")).fakeMemoryModels,
   },
   rateLimit: {
     login: { windowMs: 60_000, max: 60 },

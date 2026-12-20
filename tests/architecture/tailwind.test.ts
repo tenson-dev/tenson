@@ -10,7 +10,7 @@ it("loads the published UI stylesheet, shadcn and both Tailwind source trees", (
   const admin = resolve(repoRoot, "apps/admin/src");
   const ui = resolve(repoRoot, "packages/ui/src");
   const requireAdmin = createRequire(resolve(admin, "routes/__root.tsx"));
-  const cssPath = requireAdmin.resolve("@workspace/ui/globals.css");
+  const cssPath = requireAdmin.resolve("@tenson/ui/globals.css");
   // Glob 中的 /**/ 属于引号内的路径，不能当作 CSS 注释删除。
   const css = readFileSync(cssPath, "utf8").replaceAll(
     /"[^"]*"|'[^']*'|\/\*[\s\S]*?\*\//gu,

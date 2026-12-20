@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
-import { FILE_SELECTION_PERMISSIONS, filePreviewKind, PERMISSIONS } from "@workspace/shared";
-import { FilePreview, type FilePreviewProps } from "@workspace/ui/blocks/file-preview";
-import { Button } from "@workspace/ui/components/button";
-import { useUiLabels } from "@workspace/ui/lib/labels";
+import type { ApiComponents } from "@tenson/api-client";
+import { FILE_SELECTION_PERMISSIONS, filePreviewKind, PERMISSIONS } from "@tenson/shared";
+import { FilePreview, type FilePreviewProps } from "@tenson/ui/blocks/file-preview";
+import { Button } from "@tenson/ui/components/button";
+import { useUiLabels } from "@tenson/ui/lib/labels";
 import { useCallback, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 

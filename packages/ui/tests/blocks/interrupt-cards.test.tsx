@@ -1,8 +1,8 @@
+import { FormInterruptCard, InterruptChoice } from "@tenson/ui/blocks/form-interrupt-card";
+import { HitlApprovalCard } from "@tenson/ui/blocks/hitl-approval-card";
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
-import { FormInterruptCard, InterruptChoice } from "@workspace/ui/blocks/form-interrupt-card";
-import { HitlApprovalCard } from "@workspace/ui/blocks/hitl-approval-card";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 

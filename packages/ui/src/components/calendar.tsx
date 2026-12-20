@@ -2,8 +2,8 @@
 
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { buttonVariants, type Button } from "@tenson/ui/components/button";
 import * as CalendarPrimitive from "@ui-sdk/react/calendar";
-import { buttonVariants, type Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 

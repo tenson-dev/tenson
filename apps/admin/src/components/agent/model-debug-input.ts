@@ -1,4 +1,4 @@
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import { z } from "zod";
 
 import type { AgentModel } from "./model-catalog";

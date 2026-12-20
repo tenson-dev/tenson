@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
-import { METRIC_CODES, QUOTA_PERIODS, QUOTA_SCOPES } from "@workspace/metering";
-import { validationMessage } from "@workspace/shared";
+import { METRIC_CODES, QUOTA_PERIODS, QUOTA_SCOPES } from "@tenson/metering";
+import { validationMessage } from "@tenson/shared";
 
 import { paginationQueryFields } from "../../lib/list-query";
 

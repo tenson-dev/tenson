@@ -118,7 +118,7 @@
 
 ## 验收记录
 
-[PR #13](https://github.com/huanancaoo/tanstack-admin/pull/13) 实现了五张工单。以下验收使用隔离数据库和测试账号。
+[PR #13](https://github.com/huanancaoo/tenson/pull/13) 实现了五张工单。以下验收使用隔离数据库和测试账号。
 
 - [双窗口主流程](../../e2e/notice-lifecycle.spec.ts) 从草稿开始，依次验证取消和确认发布、阅读与首次确认、撤回、更正、重新发布、再次撤回和删除。重发后的明细为空，两个窗口刷新后均查不到已删除的公告。
 - [实时与分页](../../e2e/notice-realtime.spec.ts) 验证撤回其他公告不关闭当前详情，撤回末页最后一条后回到有效页，重发后能再次进入第二页。

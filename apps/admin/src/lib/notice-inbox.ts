@@ -1,10 +1,10 @@
 import { type QueryClient, type QueryFilters, queryOptions } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   type NoticePublishedPayload,
   type NoticeRevokedPayload,
   REALTIME_EVENT_TYPES,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import { apiFetchClient } from "./api";
 import { ApiHttpError } from "./api-error";

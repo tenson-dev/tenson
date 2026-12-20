@@ -1,8 +1,8 @@
-import { parsePartialJSON } from "@workspace/agent/client";
-import { AgentToolTrace } from "@workspace/ui/blocks/agent-stream-parts";
-import { HitlApprovalCard } from "@workspace/ui/blocks/hitl-approval-card";
-import { Badge } from "@workspace/ui/components/badge";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import { parsePartialJSON } from "@tenson/agent/client";
+import { AgentToolTrace } from "@tenson/ui/blocks/agent-stream-parts";
+import { HitlApprovalCard } from "@tenson/ui/blocks/hitl-approval-card";
+import { Badge } from "@tenson/ui/components/badge";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
 
 export function isMcpToolName(name: string): boolean {

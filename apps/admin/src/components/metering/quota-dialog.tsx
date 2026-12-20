@@ -1,4 +1,4 @@
-import { DATA_SCOPES, validationMessage } from "@workspace/shared";
+import { DATA_SCOPES, validationMessage } from "@tenson/shared";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 

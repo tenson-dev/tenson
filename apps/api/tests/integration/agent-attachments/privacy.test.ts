@@ -7,10 +7,10 @@ import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
-import type { AgentScore } from "@workspace/agent/server";
-import { fakeText } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
-import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, PERMISSIONS } from "@workspace/shared";
+import type { AgentScore } from "@tenson/agent/server";
+import { fakeText } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
+import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { expect, vi } from "vitest";
 

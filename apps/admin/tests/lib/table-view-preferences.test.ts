@@ -1,4 +1,4 @@
-import type { DataTableViewState } from "@workspace/ui/blocks/data-table";
+import type { DataTableViewState } from "@tenson/ui/blocks/data-table";
 import { describe, expect, it, vi } from "vitest";
 
 import {

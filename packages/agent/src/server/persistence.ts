@@ -14,8 +14,8 @@ import {
   type InterruptRecord,
   type InterruptCommitEntry,
 } from "@tanstack/ai-persistence";
-import { type Database, type DatabaseTransaction, type DbClient, schema } from "@workspace/db";
-import type { agentFeedbackSchema } from "@workspace/shared";
+import { type Database, type DatabaseTransaction, type DbClient, schema } from "@tenson/db";
+import type { agentFeedbackSchema } from "@tenson/shared";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import type { z } from "zod";

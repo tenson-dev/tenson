@@ -1,6 +1,6 @@
-import { fakeText } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
-import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
+import { fakeText } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
+import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createApiTestHarness, type ApiTestHarness, type TestSession } from "../support/harness";

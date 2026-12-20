@@ -7,7 +7,7 @@ import {
   type EvaluateAdapter,
   type TokenUsage,
 } from "@tanstack/ai";
-import type { Usage } from "@workspace/metering";
+import type { Usage } from "@tenson/metering";
 import { z } from "zod";
 
 import { tokenUsage, type AgentMeter } from "../../usage";

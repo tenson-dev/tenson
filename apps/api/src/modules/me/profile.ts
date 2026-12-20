@@ -1,4 +1,4 @@
-import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
+import { type Database, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

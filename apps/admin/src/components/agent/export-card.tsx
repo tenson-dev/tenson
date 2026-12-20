@@ -1,6 +1,6 @@
-import type { exportCardSchema } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Card, CardContent } from "@workspace/ui/components/card";
+import type { exportCardSchema } from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Card, CardContent } from "@tenson/ui/components/card";
 import { useTranslations } from "use-intl";
 import type { z } from "zod";
 

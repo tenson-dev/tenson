@@ -1,8 +1,4 @@
-import {
-  isAgentRunCancelled,
-  RUN_DEADLINE_MS,
-  type AttachmentInputs,
-} from "@workspace/agent/server";
+import { isAgentRunCancelled, RUN_DEADLINE_MS, type AttachmentInputs } from "@tenson/agent/server";
 import {
   decryptField,
   encryptField,
@@ -11,8 +7,8 @@ import {
   type DatabaseTransaction,
   type DbSelectable,
   type FieldCryptoKeyRing,
-} from "@workspace/db";
-import { FILE_STATUSES, type TranscriptionProgress } from "@workspace/shared";
+} from "@tenson/db";
+import { FILE_STATUSES, type TranscriptionProgress } from "@tenson/shared";
 import { and, eq, exists, gt, gte, inArray, isNull, lt, lte, ne, not, or, sql } from "drizzle-orm";
 
 import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";

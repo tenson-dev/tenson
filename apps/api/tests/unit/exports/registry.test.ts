@@ -1,8 +1,8 @@
 import { buffer } from "node:stream/consumers";
 
-import type { Database } from "@workspace/db";
-import { type AuthzSnapshot, EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
-import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
+import type { Database } from "@tenson/db";
+import { type AuthzSnapshot, EXPORT_BIZ_TYPES, PERMISSIONS } from "@tenson/shared";
+import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 

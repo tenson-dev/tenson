@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 
-import { ERROR_CODES } from "@workspace/shared";
+import { ERROR_CODES } from "@tenson/shared";
 
 import { DomainError } from "../../lib/errors";
 
@@ -228,7 +228,7 @@ export async function parseStreamingImportMultipart(
       return;
     }
     if (!activeFileStream && currentPart.bytes > spillThreshold) {
-      tempFilePath = join(tmpdir(), `tanstack-upload-${randomUUID()}.xlsx`);
+      tempFilePath = join(tmpdir(), `tenson-upload-${randomUUID()}.xlsx`);
       activeFileStream = createWriteStream(tempFilePath);
       for (const prev of fileInMemoryChunks) {
         await writeChunkToFile(activeFileStream, prev);

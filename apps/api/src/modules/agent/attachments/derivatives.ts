@@ -1,11 +1,11 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { AttachmentContext, AttachmentSelection } from "@workspace/agent/server";
-import { type DatabaseTransaction, type DbSelectable, schema } from "@workspace/db";
+import type { AttachmentContext, AttachmentSelection } from "@tenson/agent/server";
+import { type DatabaseTransaction, type DbSelectable, schema } from "@tenson/db";
 import {
   DEFAULT_PRESIGNED_URL_TTL_SECONDS,
   type MessageAttachmentView as AttachmentView,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";

@@ -1,5 +1,5 @@
 import { defineActivityType } from "@tanstack/ai/client";
-import { transcriptionActivityType, transcriptionProgress } from "@workspace/shared";
+import { transcriptionActivityType, transcriptionProgress } from "@tenson/shared";
 
 export const transcription = defineActivityType({
   activityType: transcriptionActivityType,

@@ -13,7 +13,7 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
     expect(existsSync(workerPath)).toBe(true);
 
     const forbiddenStaticImport =
-      /^\s*import\s+(?:type\s+)?[\s\S]*?from\s+["'](?:\.\/env|\.\/app|@workspace\/db|@workspace\/auth\/server|ioredis|@hono\/node-server)["']/m;
+      /^\s*import\s+(?:type\s+)?[\s\S]*?from\s+["'](?:\.\/env|\.\/app|@tenson\/db|@tenson\/auth\/server|ioredis|@hono\/node-server)["']/m;
 
     for (const filePath of [indexPath, workerPath]) {
       const source = readFileSync(filePath, "utf8");

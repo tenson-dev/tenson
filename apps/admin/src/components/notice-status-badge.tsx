@@ -1,5 +1,5 @@
-import type { NoticeStatus } from "@workspace/shared";
-import { DictBadge, type DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
+import type { NoticeStatus } from "@tenson/shared";
+import { DictBadge, type DictBadgeVariant } from "@tenson/ui/blocks/dict-badge";
 import { useTranslations } from "use-intl";
 
 const variants = {

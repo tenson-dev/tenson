@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { type HealthCheckResult, measureHealthCheck } from "@workspace/shared";
+import { type HealthCheckResult, measureHealthCheck } from "@tenson/shared";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
 

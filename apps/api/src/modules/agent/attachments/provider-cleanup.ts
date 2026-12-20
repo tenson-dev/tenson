@@ -1,4 +1,4 @@
-import { type Database, type DatabaseTransaction, schema } from "@workspace/db";
+import { type Database, type DatabaseTransaction, schema } from "@tenson/db";
 import { and, eq, isNull, lte, ne, sql } from "drizzle-orm";
 
 import { captureApiException, logger } from "../../../lib/observability";

@@ -10,4 +10,4 @@
 - [x] 裁剪应用与后台组合根中 6 个零调用方覆盖项（`exportRegistry`、`fileStorage`、`configReader`、`jobsModule`、`exportsModule`、`isDraining`），仅保留生产宿主与集成测试真实注入的适配器，消除重复的默认实例手工预构造
 - [x] 删除丢弃 `close()` 生命周期句柄的浅层 `createApp` 封装，确保所有集成测试与宿主入口显式释放运行期资源
 - [x] 移除为测试关闭顺序而在组合根上开洞的强制类型伪造测试，以真实运行时集成测试或私有顺序测试守卫优雅停机释放顺序
-- [x] `pnpm openapi:sync` 与 `pnpm openapi:check` 零漂移（导出 OpenAPI 文档与 `@workspace/api-client` 契约无意外变更），全仓 `pnpm check` 与 `apps/api` 测试全部通过
+- [x] `pnpm openapi:sync` 与 `pnpm openapi:check` 零漂移（导出 OpenAPI 文档与 `@tenson/api-client` 契约无意外变更），全仓 `pnpm check` 与 `apps/api` 测试全部通过

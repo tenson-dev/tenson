@@ -1,12 +1,12 @@
 # 05: Dynamic MCP Tool Sources Backend, Runtime Integration, and Security Guardrails
 
-**What to build:** Enable `@tanstack/ai-mcp` in the server-only `@workspace/agent/mcp` subpath, add database-backed **MCP Tool Source** configuration and CRUD + live discovery endpoints (`/api/agents/mcp-servers`), enforce strict SSRF, encryption, permission-scope, and allowlist security guardrails, and dynamically assemble authorized MCP tools into the Agent chat runtime with namespacing, HITL approval for write tools, per-server failure isolation, and connection cleanup.
+**What to build:** Enable `@tanstack/ai-mcp` in the server-only `@tenson/agent/mcp` subpath, add database-backed **MCP Tool Source** configuration and CRUD + live discovery endpoints (`/api/agents/mcp-servers`), enforce strict SSRF, encryption, permission-scope, and allowlist security guardrails, and dynamically assemble authorized MCP tools into the Agent chat runtime with namespacing, HITL approval for write tools, per-server failure isolation, and connection cleanup.
 
 **Blocked by:** 01: AI Agent Permission Module, Sidebar Gate, and Full-Page Agent Workspace
 
 **Status:** ready-for-agent
 
-- [ ] `@tanstack/ai-mcp` is added to the workspace dependency catalog (removing the pnpm exclusion override), implemented solely inside `@workspace/agent/mcp`, and architecture/bundle boundary tests verify neither `@workspace/agent/mcp` nor `@tanstack/ai-mcp` can be imported into browser or Admin bundles
+- [ ] `@tanstack/ai-mcp` is added to the workspace dependency catalog (removing the pnpm exclusion override), implemented solely inside `@tenson/agent/mcp`, and architecture/bundle boundary tests verify neither `@tenson/agent/mcp` nor `@tanstack/ai-mcp` can be imported into browser or Admin bundles
 - [ ] A Drizzle schema and SQL migration create `agent_mcp_servers` storing `slug`, `name`, `description`, `transport` (`http` | `sse` only), `url`, `auth_headers_encrypted`, `auth_header_names`, `required_permissions`, `agent_ids`, `tool_policy`, `timeout_ms`, `status` (default `disabled`), `last_tested_at`, `last_test_error`, and timestamps
 - [ ] `agent:mcp:list` (MENU at `/agent/mcp`) and actions `agent:mcp:create`, `agent:mcp:update`, `agent:mcp:delete`, and `agent:mcp:test` are registered under the `agent` permission module
 - [ ] Security guardrails are enforced on write, test, and runtime execution: `stdio` transport is rejected everywhere; URLs pass generalized SSRF validation blocking loopback/private/link-local/metadata/internal hosts by default while permitting explicit hostnames configured in `AI_MCP_ALLOWED_HOSTS`; auth headers are encrypted with ADR-0020 record-bound `fieldCryptoKeyRing` and never returned in plaintext or written to logs/**Audit Logs**; `requiredPermissions` enforce `assertPermissionsWithinActorScope`; and all endpoints block **Impersonation**

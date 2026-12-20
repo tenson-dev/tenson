@@ -2,8 +2,8 @@ import {
   EXPORT_BIZ_TYPE_VALUES,
   EXPORT_JOB_STATUS_VALUES,
   EXPORT_JOB_STATUSES,
-} from "@workspace/shared";
-import type { RegionalPreferences } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
 import { sql } from "drizzle-orm";
 import {
   bigint,

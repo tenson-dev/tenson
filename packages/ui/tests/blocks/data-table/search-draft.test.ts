@@ -1,4 +1,4 @@
-import { reconcileSearchDraft, type SearchDraftState } from "@workspace/ui/blocks/data-table";
+import { reconcileSearchDraft, type SearchDraftState } from "@tenson/ui/blocks/data-table";
 import { describe, expect, it } from "vitest";
 
 describe("reconcileSearchDraft", () => {

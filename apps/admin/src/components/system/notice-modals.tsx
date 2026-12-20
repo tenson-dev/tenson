@@ -1,5 +1,5 @@
 import { lazyRouteComponent } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents } from "@tenson/api-client";
 import {
   DICT_CODES,
   EMPTY_RICH_TEXT_DOC,
@@ -9,9 +9,9 @@ import {
   RichTextValidationError,
   validateAndSanitizeRichTextDoc,
   validationMessage,
-} from "@workspace/shared";
-import type { JSONContent } from "@workspace/ui/blocks/rich-text-editor";
-import { Skeleton } from "@workspace/ui/components/skeleton";
+} from "@tenson/shared";
+import type { JSONContent } from "@tenson/ui/blocks/rich-text-editor";
+import { Skeleton } from "@tenson/ui/components/skeleton";
 import { Suspense } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
@@ -24,7 +24,7 @@ import { DictSelect } from "../dict-tag";
 export type NoticeItem = ApiComponents["schemas"]["NoticeItem"];
 
 const RichTextEditor = lazyRouteComponent(
-  () => import("@workspace/ui/blocks/rich-text-editor"),
+  () => import("@tenson/ui/blocks/rich-text-editor"),
   "RichTextEditor",
 );
 

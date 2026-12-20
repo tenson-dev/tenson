@@ -51,4 +51,4 @@ Redis の `{authz}:user:{userId}` に有効な権限、ロール、部門パス�
 
 ## 権限と静的ルート
 
-ADR-0005 に従い、`@workspace/shared` で `PERMISSIONS` と `PERMISSION_CATALOG` を親から `DIR`、`MENU`、`ACTION` の順に定義し、シード時に `sys_permissions` へ同期します。TanStack Router は型付き静的ルートを使います。管理画面の `beforeLoad` と `<Can>` は表示を調整し、API の `requirePermission` と `buildDataScopeFilter` がアクセスを制御します。
+ADR-0005 に従い、`@tenson/shared` で `PERMISSIONS` と `PERMISSION_CATALOG` を親から `DIR`、`MENU`、`ACTION` の順に定義し、シード時に `sys_permissions` へ同期します。TanStack Router は型付き静的ルートを使います。管理画面の `beforeLoad` と `<Can>` は表示を調整し、API の `requirePermission` と `buildDataScopeFilter` がアクセスを制御します。

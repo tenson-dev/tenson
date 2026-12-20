@@ -2,8 +2,8 @@ import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { schema } from "@workspace/db";
-import { REALTIME_EVENT_TYPES, REDACTED_VALUE } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import { REALTIME_EVENT_TYPES, REDACTED_VALUE } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -263,15 +263,15 @@ describe("邮件重置密码", () => {
     const admin = await harness.signIn(harness.seeded!.superAdminUsername, "Admin123!");
     await Promise.all(
       [
-        ["mail_zh", "zh-CN", "Asia/Shanghai", "TanStack Admin 密码重置", "链接在"],
+        ["mail_zh", "zh-CN", "Asia/Shanghai", "Tenson 密码重置", "链接在"],
         [
           "mail_en",
           "en-US",
           "America/New_York",
-          "Reset your TanStack Admin password",
+          "Reset your Tenson password",
           "The link expires at",
         ],
-        ["mail_ja", "ja-JP", "Asia/Tokyo", "TanStack Admin のパスワード再設定", "リンクの有効期限"],
+        ["mail_ja", "ja-JP", "Asia/Tokyo", "Tenson のパスワード再設定", "リンクの有効期限"],
       ].map(async ([username, locale, timezone, subject, expiry]) => {
         const email = username + "@example.com";
         const created = await admin.json("/api/users", "POST", {

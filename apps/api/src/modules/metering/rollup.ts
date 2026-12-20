@@ -1,4 +1,4 @@
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema } from "@tenson/db";
 import { sql } from "drizzle-orm";
 
 // Claim and aggregate in a single statement. Late arrivals use the original UTC day;

@@ -1,4 +1,4 @@
-# Spec: 统一 Auth 边界至 Hono OpenAPI 并收口 `@workspace/auth`（Unified Hono Auth Boundary）
+# Spec: 统一 Auth 边界至 Hono OpenAPI 并收口 `@tenson/auth`（Unified Hono Auth Boundary）
 
 **Status:** resolved
 **Depends on:** 02-auth-and-session-governance, 05-audit-logs-and-api-security, 09-observability-scaffolding-and-delivery, fumadocs-web-docs-site
@@ -17,8 +17,8 @@
 
 将 Better Auth 彻底收口为 `apps/api` 内部的纯服务端 AuthN 引擎，不再对外通配挂载 `/api/auth/*`；由 Hono OpenAPI 成为浏览器与外部客户端的唯一 HTTP 认证与业务网关，并移除独立包 `packages/auth`：
 
-1. **单一 OpenAPI 认证网关**：移除 `/api/auth/*` 通配挂载及所有黑名单拦截，在 `apps/api` 中以 OpenAPI 3.1 显式暴露 `POST /api/auth/sign-in` 与 `POST /api/auth/sign-out`（保留既有 `GET /api/auth-config` 与 `GET /api/me`），服务端通过内部会话治理层调用 Better Auth 原语并透传 `HttpOnly` `Set-Cookie`，全量认证与业务接口统一进入 `@workspace/api-client` 静态契约。
-2. **撤销独立包 `packages/auth` 并入 `apps/api`**：移除 `@workspace/auth` 工作区及其前端客户端与 `react` 依赖，将 Better Auth 服务端工厂与可信代理 IP 解析工具并入 `apps/api` 内部模块；`apps/admin` 彻底脱离 `better-auth` 依赖，生产镜像与边界守卫显著收紧。
+1. **单一 OpenAPI 认证网关**：移除 `/api/auth/*` 通配挂载及所有黑名单拦截，在 `apps/api` 中以 OpenAPI 3.1 显式暴露 `POST /api/auth/sign-in` 与 `POST /api/auth/sign-out`（保留既有 `GET /api/auth-config` 与 `GET /api/me`），服务端通过内部会话治理层调用 Better Auth 原语并透传 `HttpOnly` `Set-Cookie`，全量认证与业务接口统一进入 `@tenson/api-client` 静态契约。
+2. **撤销独立包 `packages/auth` 并入 `apps/api`**：移除 `@tenson/auth` 工作区及其前端客户端与 `react` 依赖，将 Better Auth 服务端工厂与可信代理 IP 解析工具并入 `apps/api` 内部模块；`apps/admin` 彻底脱离 `better-auth` 依赖，生产镜像与边界守卫显著收紧。
 3. **基础设施统一收口至 Hono**：将 Cloudflare Turnstile 人机验证（含 ALTCHA 预留槽位）抽离为独立的 Hono 中间件，将登录限流收口至 Hono 既有的 Redis 分层限流体系并关闭 Better Auth 内置限流，统一错误响应模型（`DomainError` + `requestId`）与 **Login Log** 记录。
 4. **保持既有零窗口会话安全不退化**：完整保留 Better Auth 基于 Redis 二级存储（禁用 Cookie 缓存）的零窗口 **Session** 吊销、即时封禁、**Impersonation** 治理与 **Authorization Snapshot** 隔离，并同步修订 ADR-0003、部署镜像与文档站。
 
@@ -35,9 +35,9 @@
 9. 作为安全管理员，我希望当系统启用 Cloudflare Turnstile 时，登录接口由 Hono 独立人机验证中间件在认证前强制校验一次性验证令牌（缺失或校验失败均返回统一 `400` 错误并阻止密码校验），而在未配置密钥的本地环境自动跳过；若误配保留的 ALTCHA 提供商则启动期快速失败，以便沿用既有部署与内网演进策略。
 10. 作为安全管理员，我希望 **User** 被管理员停用、指定 **Session** 被强退或全部 **Session** 被吊销后，既有 Redis 二级存储零缓存窗口失效机制保持完全有效，下一次 API 请求立即返回 `401`/`403`。
 11. 作为 **Super Admin** 或具备授权的操作者，我希望发起与结束 **Impersonation**、操作人被停用时立即中断模拟会话等既有治理能力在架构收口后行为完全不变。
-12. 作为前端开发者，我希望 `apps/admin` 只依赖唯一静态强类型客户端 `@workspace/api-client` 完成包括登录、退出在内的全部前后端交互，不再维护单独的认证客户端与双套错误处理逻辑。
+12. 作为前端开发者，我希望 `apps/admin` 只依赖唯一静态强类型客户端 `@tenson/api-client` 完成包括登录、退出在内的全部前后端交互，不再维护单独的认证客户端与双套错误处理逻辑。
 13. 作为前端开发者，我希望登录与退出接口完整声明在 OpenAPI 3.1 文档与 Scalar 参考页中，且 `pnpm openapi:check` 能自动校验前后端契约零漂移。
-14. 作为平台架构师，我希望 `apps/admin` 源码与编译产物中彻底不存在任何 `@workspace/auth` 或 `better-auth` 依赖与符号，并由自动化架构守卫测试长期强制验证，以便在编译与打包边界彻底杜绝认证引擎泄漏。
+14. 作为平台架构师，我希望 `apps/admin` 源码与编译产物中彻底不存在任何 `@tenson/auth` 或 `better-auth` 依赖与符号，并由自动化架构守卫测试长期强制验证，以便在编译与打包边界彻底杜绝认证引擎泄漏。
 15. 作为平台架构师，我希望 `packages/auth` 独立包被移除后，Better Auth 服务端引擎与代理 IP 解析工具收归 `apps/api` 内部管理，消除多余的跨包构建步骤与无用的 `react` 依赖。
 16. 作为平台运维与发布工程师，我希望 `apps/admin` 与 `apps/api` 的生产 Docker 镜像构建流程随之精简（`apps/admin` 镜像不再构建或拷贝任何认证包产物），且所有既有环境变量（密钥、Turnstile、可信代理 CIDR、限流参数）保持向后兼容，以便平滑升级零配置迁移。
 17. 作为查阅文档的开发者，我希望 ADR-0003、仓库架构边界规范以及 `apps/web` 文档站中的架构说明、认证章节、部署指南与交互拓扑图同步更新，以便文档与真实代码拓扑完全一致。
@@ -46,12 +46,12 @@
 
 - **显式 ADR 冲突声明与修订**：
 
-  > _与 ADR-0003（Dual-plane AuthN and AuthZ）冲突，但值得重新讨论，原因是 ADR-0003 原定将 Better Auth 拆分为独立包 `@workspace/auth` 的 `./server` 与 `./client` 双出口并挂载原生登录路由，但随着全站 OpenAPI 契约（ADR-0002）、自定义 RBAC/Data Scope、脱敏审计与分层限流的落地，`./client` 仅服务于登录与退出两个端点，却引入了双客户端、双限流与三处黑名单。将 Better Auth 彻底收口为 `apps/api` 内部服务端引擎、全量 HTTP 经 Hono OpenAPI 暴露，更符合 ADR-0001 与 ADR-0002 的核心精神。_
+  > _与 ADR-0003（Dual-plane AuthN and AuthZ）冲突，但值得重新讨论，原因是 ADR-0003 原定将 Better Auth 拆分为独立包 `@tenson/auth` 的 `./server` 与 `./client` 双出口并挂载原生登录路由，但随着全站 OpenAPI 契约（ADR-0002）、自定义 RBAC/Data Scope、脱敏审计与分层限流的落地，`./client` 仅服务于登录与退出两个端点，却引入了双客户端、双限流与三处黑名单。将 Better Auth 彻底收口为 `apps/api` 内部服务端引擎、全量 HTTP 经 Hono OpenAPI 暴露，更符合 ADR-0001 与 ADR-0002 的核心精神。_
   - 本次需同步修订 ADR-0003（明确保留“Better Auth 负责 AuthN 原语 + 自定义 RBAC 负责 AuthZ + Redis 二级存储零窗口吊销”的主决策，同时将包边界与 HTTP 入口边界更新为“Better Auth 收归 `apps/api` 内部，不暴露 `/api/auth/*` 通配入口，不拆分前端认证客户端”），并同步更新架构边界文档与文档站内容。
 
 - **单一 HTTP 认证网关（OpenAPI 3.1 契约）**：
   - 在 `apps/api` 中彻底移除 `/api/auth/*` 的通配挂载（`auth.handler`）及全部外部路径黑名单拦截中间件与 Better Auth 内部路径屏蔽钩子。
-  - 新增认证 OpenAPI 路由模块，挂接以下显式端点并纳入统一 OpenAPI 3.1 契约与 `@workspace/api-client` 生成：
+  - 新增认证 OpenAPI 路由模块，挂接以下显式端点并纳入统一 OpenAPI 3.1 契约与 `@tenson/api-client` 生成：
     - **`POST /api/auth/sign-in`**：接收严格校验的 `{ username, password }` JSON 请求体（对 `username` 去首尾空白，拒绝额外未知字段）与可选请求头 `x-captcha-response`。中间件按顺序执行：可信来源/CSRF 校验 → 按客户端 IP 计数的认证限流 → 可选 Hono CAPTCHA 校验；通过后经由会话治理服务在进程内调用 Better Auth 用户名登录原语，透传其返回的 `Set-Cookie` 响应头，并返回标准化会话响应 DTO（与 `CurrentSessionDto` 字段对齐或包含核心身份字段）；登录失败时将 Better Auth 错误映射为统一 `DomainError`（凭证错误返回 `401 UNAUTHORIZED`，停用 **User** 返回 `403 FORBIDDEN`，均携带 `requestId`）。
     - **`POST /api/auth/sign-out`**：中间件执行可信来源/CSRF 校验与公开通用限流；经由会话治理服务在进程内调用 Better Auth 登出原语并透传清除 Cookie 的 `Set-Cookie` 响应头，返回 `{ signedOut: true }`。当请求未携带有效 **Session** Cookie 或会话已提前被强退时，接口仍安全返回 `200` 并下发清理 Cookie 头，避免前端退出卡死。
   - 保留既有 `GET /api/auth-config`（公开非敏感认证 UI 配置，受公开限流保护）与 `GET /api/me`（受 `runtime.protect()` 保护的当前 **User**、**Session** 与 **Authorization Snapshot**）。
@@ -73,8 +73,8 @@
   - **跨站来源防护（CSRF / Origin）**：为依赖 Cookie 的认证写端点（`POST /api/auth/sign-in`、`POST /api/auth/sign-out`）启用基于服务端配置可信源列表（`trustedOrigins` / `APP_URL`）的来源校验，拦截非法跨站表单或跨站脚本发起的登录/登出请求，同时兼容无 `Origin` 头的服务端/CLI 测试调用或在同源代理场景下严格校验 `Origin` / `Sec-Fetch-Site`。
 
 - **前端（`apps/admin`）与部署/文档同步收口**：
-  - 移除 `apps/admin` 中对 `@workspace/auth` 的依赖与 Better Auth 客户端封装，登录页与仪表盘退出动作统一改用 `@workspace/api-client` 调用 `POST /api/auth/sign-in` 与 `POST /api/auth/sign-out`，直接消费统一的 `ApiError` 错误消息与状态码，移除 Better Auth 专属错误码兼容分支。
-  - 升级架构边界守卫：禁止 `apps/admin` 的包清单、源码与编译产物出现任何 `@workspace/auth` 或 `better-auth`（含子路径），并断言 `packages/auth` 已不存在。
+  - 移除 `apps/admin` 中对 `@tenson/auth` 的依赖与 Better Auth 客户端封装，登录页与仪表盘退出动作统一改用 `@tenson/api-client` 调用 `POST /api/auth/sign-in` 与 `POST /api/auth/sign-out`，直接消费统一的 `ApiError` 错误消息与状态码，移除 Better Auth 专属错误码兼容分支。
+  - 升级架构边界守卫：禁止 `apps/admin` 的包清单、源码与编译产物出现任何 `@tenson/auth` 或 `better-auth`（含子路径），并断言 `packages/auth` 已不存在。
   - 更新生产容器构建文件：`apps/api` 镜像移除独立构建/拷贝 `packages/auth` 步骤，`apps/admin` 镜像彻底剥离任何认证包构建与运行时文件。
   - 更新 `apps/web` 文档站（架构、认证与会话、部署指南及交互拓扑图）和仓库 `AGENTS.md` / 架构边界规范，并执行 `pnpm openapi:sync` 与全仓门禁校验。
 
@@ -91,9 +91,9 @@
     - Hono 统一按 IP 登录限流（验证同一 IP 达到阈值返回 `429 RATE_LIMITED` 与标准限流响应头，同时另一 IP 不受影响）。
     - 既有会话治理回归零退化（管理员封禁立即失效、单条/全部 **Session** 强退、**Impersonation** 发起/退出/目标封禁逃生与操作人封禁即时阻断）。
 - **静态架构边界与契约门禁接缝（复用既有守卫与构建检查）**：
-  - `apps/admin` 架构边界测试：断言 `apps/admin` 及其构建产物彻底不包含任何 `@workspace/auth` 或 `better-auth`，且 `packages/auth` 已移除；保留既有 `GLOSSARY.md` 术语守卫与依赖卫生守卫。
-  - `pnpm openapi:check` 与 `pnpm check`：确保 OpenAPI 3.1 产物与 `@workspace/api-client` 零漂移，全仓类型检查、Lint 与单测通过。
-  - `apps/web` 站点测试与构建：验证文档与交互拓扑图同步移除 `@workspace/auth` 且静态构建无警告通过。
+  - `apps/admin` 架构边界测试：断言 `apps/admin` 及其构建产物彻底不包含任何 `@tenson/auth` 或 `better-auth`，且 `packages/auth` 已移除；保留既有 `GLOSSARY.md` 术语守卫与依赖卫生守卫。
+  - `pnpm openapi:check` 与 `pnpm check`：确保 OpenAPI 3.1 产物与 `@tenson/api-client` 零漂移，全仓类型检查、Lint 与单测通过。
+  - `apps/web` 站点测试与构建：验证文档与交互拓扑图同步移除 `@tenson/auth` 且静态构建无警告通过。
 - **端到端浏览器接缝（复用 Playwright E2E）**：
   - 更新 E2E 测试夹具的登录入口至 `POST /api/auth/sign-in`，运行既有核心 E2E 回归，验证真实浏览器经同域反代完成登录表单提交、Dashboard 加载、受保护路由跳转与退出登录闭环。
 - **参考先例（Prior Art）**：

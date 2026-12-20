@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { attachmentExampleRecordNoSchema, PERMISSIONS } from "@workspace/shared";
+import { attachmentExampleRecordNoSchema, PERMISSIONS } from "@tenson/shared";
 
 import { AttachmentExample } from "../../../components/attachment-example";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";

@@ -1,7 +1,7 @@
 import { AlertCircleIcon, PlayCircleIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 import {
   FileInput,
   FileInputTrigger,
@@ -9,7 +9,7 @@ import {
   FileInputList,
   FileInputItem,
   FileInputItemRemove,
-} from "@workspace/ui/components/file-input";
+} from "@tenson/ui/components/file-input";
 import {
   Sheet,
   SheetBody,
@@ -18,7 +18,7 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
+} from "@tenson/ui/components/sheet";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 

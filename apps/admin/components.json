@@ -12,10 +12,10 @@
   "iconLibrary": "hugeicons",
   "aliases": {
     "components": "@/components",
-    "hooks": "@workspace/ui/hooks",
-    "lib": "@workspace/ui/lib",
-    "utils": "@workspace/ui/lib/utils",
-    "ui": "@workspace/ui/components"
+    "hooks": "@tenson/ui/hooks",
+    "lib": "@tenson/ui/lib",
+    "utils": "@tenson/ui/lib/utils",
+    "ui": "@tenson/ui/components"
   },
   "rtl": false,
   "menuColor": "default",

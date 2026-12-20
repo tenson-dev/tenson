@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { IMPORT_JOB_STATUSES, XLSX_MIME_TYPE } from "@workspace/shared";
+import { IMPORT_JOB_STATUSES, XLSX_MIME_TYPE } from "@tenson/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import { createImportController } from "@/lib/import-controller";

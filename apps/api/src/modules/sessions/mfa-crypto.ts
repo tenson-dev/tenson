@@ -14,7 +14,7 @@ import {
   encryptField,
   type FieldCryptoKeyRing,
   isCurrentFieldCiphertext,
-} from "@workspace/db";
+} from "@tenson/db";
 import { Secret, TOTP } from "otpauth";
 
 import { hashToken } from "./store";
@@ -22,7 +22,7 @@ import { hashToken } from "./store";
 const TOTP_PERIOD_SECONDS = 30;
 const TOTP_DIGITS = 6;
 const TOTP_WINDOW = 1;
-const TOTP_ISSUER = "TanStack Admin";
+const TOTP_ISSUER = "Tenson";
 const RECOVERY_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const RECOVERY_CODE_COUNT = 10;
 

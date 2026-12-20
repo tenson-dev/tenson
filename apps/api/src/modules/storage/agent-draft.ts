@@ -1,5 +1,5 @@
-import { type DbSelectable, FILE_DATA_SCOPE_COLS, schema, withDataScope } from "@workspace/db";
-import { type AuthzSnapshot, FILE_BIZ_TYPES } from "@workspace/shared";
+import { type DbSelectable, FILE_DATA_SCOPE_COLS, schema, withDataScope } from "@tenson/db";
+import { type AuthzSnapshot, FILE_BIZ_TYPES } from "@tenson/shared";
 import { and, eq, exists, isNull, isNotNull } from "drizzle-orm";
 
 const { sysFiles: files, agentAttachmentDrafts: drafts } = schema;

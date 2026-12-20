@@ -1,5 +1,5 @@
 {
-  "name": "tanstack-admin",
+  "name": "tenson",
   "version": "0.1.0",
   "private": true,
   "description": "Enterprise RBAC admin platform monorepo built with TanStack Start, Hono OpenAPI, Drizzle ORM, and PostgreSQL",
@@ -13,15 +13,15 @@
     "rbac",
     "tanstack-start"
   ],
-  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "homepage": "https://github.com/huanancaoo/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+    "url": "https://github.com/huanancaoo/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tanstack-admin.git"
+    "url": "https://github.com/huanancaoo/tenson.git"
   },
   "type": "module",
   "scripts": {
@@ -31,23 +31,23 @@
     "prod:config": "docker compose --env-file .env.production -f docker-compose.prod.yml config --quiet",
     "prod:up": "docker compose --env-file .env.production -f docker-compose.prod.yml up -d",
     "prod:down": "docker compose --env-file .env.production -f docker-compose.prod.yml down",
-    "dev": "turbo run dev --filter=api --filter=admin",
-    "dev:web": "pnpm --filter web dev",
+    "dev": "turbo run dev --filter=@tenson/api --filter=@tenson/admin",
+    "dev:web": "pnpm --filter @tenson/web dev",
     "dev:all": "turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck && tsc --noEmit && tsc -p e2e/tsconfig.json --noEmit",
     "test": "turbo run test repo:check",
-    "test:unit": "turbo run test:unit admin#test web#test @workspace/shared#test @workspace/ui#test @workspace/plop#test repo:check",
+    "test:unit": "turbo run test:unit @tenson/admin#test @tenson/web#test @tenson/shared#test @tenson/ui#test @tenson/plop#test repo:check",
     "test:integration": "turbo run test:integration",
     "test:build": "turbo run test:build",
     "test:e2e": "playwright test",
-    "test:scaffold-e2e": "pnpm --filter @workspace/plop test:e2e",
+    "test:scaffold-e2e": "pnpm --filter @tenson/plop test:e2e",
     "gen:module": "node tooling/plop/bin.mjs",
-    "openapi:sync": "turbo run generate --filter=@workspace/api-client",
+    "openapi:sync": "turbo run generate --filter=@tenson/api-client",
     "openapi:check": "pnpm openapi:sync && git diff --exit-code packages/api-client/src/generated",
-    "db:generate": "pnpm --filter @workspace/db db:generate",
-    "db:migrate": "pnpm --filter @workspace/db db:migrate",
-    "db:seed": "pnpm --filter api db:seed",
+    "db:generate": "pnpm --filter @tenson/db db:generate",
+    "db:migrate": "pnpm --filter @tenson/db db:migrate",
+    "db:seed": "pnpm --filter @tenson/api db:seed",
     "lint": "oxlint --type-aware",
     "lint:fast": "oxlint",
     "lint:fix": "oxlint --fix",

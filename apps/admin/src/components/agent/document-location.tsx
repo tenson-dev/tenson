@@ -1,4 +1,4 @@
-import { attachmentLocationSchema, messageAttachmentSchema, PERMISSIONS } from "@workspace/shared";
+import { attachmentLocationSchema, messageAttachmentSchema, PERMISSIONS } from "@tenson/shared";
 import { createContext, useContext } from "react";
 import { useTranslations } from "use-intl";
 

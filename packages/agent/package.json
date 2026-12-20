@@ -1,5 +1,5 @@
 {
-  "name": "@workspace/agent",
+  "name": "@tenson/agent",
   "version": "0.1.0",
   "private": true,
   "description": "Permission-aware conversation runtime and headless bindings for TanStack AI",
@@ -9,15 +9,15 @@
     "tanstack-ai",
     "typescript"
   ],
-  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "homepage": "https://github.com/huanancaoo/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+    "url": "https://github.com/huanancaoo/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "url": "https://github.com/huanancaoo/tenson.git",
     "directory": "packages/agent"
   },
   "type": "module",
@@ -80,9 +80,9 @@
     "@tanstack/ai-persistence": "catalog:",
     "@tanstack/ai-react": "catalog:",
     "@tanstack/ai-skills": "catalog:",
-    "@workspace/db": "workspace:*",
-    "@workspace/metering": "workspace:*",
-    "@workspace/shared": "workspace:*",
+    "@tenson/db": "workspace:*",
+    "@tenson/metering": "workspace:*",
+    "@tenson/shared": "workspace:*",
     "drizzle-orm": "catalog:",
     "ioredis": "catalog:",
     "zod": "catalog:"
@@ -90,11 +90,11 @@
   "devDependencies": {
     "@opentelemetry/sdk-trace-base": "catalog:",
     "@tanstack/react-ai-devtools": "catalog:",
+    "@tenson/tsconfig": "workspace:*",
     "@testcontainers/postgresql": "catalog:",
     "@testcontainers/redis": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
-    "@workspace/tsconfig": "workspace:*",
     "esbuild": "catalog:",
     "react": "catalog:",
     "typescript": "catalog:",

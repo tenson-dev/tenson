@@ -1,6 +1,6 @@
-import type { Database, FieldCryptoKeyRing } from "@workspace/db";
-import { DICT_CODES, EXPORT_BIZ_TYPES, PERMISSIONS, USER_EXPORT_COLUMNS } from "@workspace/shared";
-import type { RegionalPreferences } from "@workspace/shared/i18n";
+import type { Database, FieldCryptoKeyRing } from "@tenson/db";
+import { DICT_CODES, EXPORT_BIZ_TYPES, PERMISSIONS, USER_EXPORT_COLUMNS } from "@tenson/shared";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
 
 import { createApiTranslator } from "../../lib/i18n";
 import { buildTimestampedExcelFileName, type ExcelColumnDef } from "../excel";

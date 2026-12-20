@@ -10,7 +10,7 @@ import {
   type ToolCallHookContext,
 } from "@tanstack/ai";
 import type { InterruptRecord, InterruptStore } from "@tanstack/ai-persistence";
-import { type DatabaseTransaction, schema } from "@workspace/db";
+import { type DatabaseTransaction, schema } from "@tenson/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 

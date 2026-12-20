@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { schema } from "@workspace/db";
+import { schema } from "@tenson/db";
 import {
   DATA_SCOPES,
   JOB_LOG_STATUSES,
@@ -8,7 +8,7 @@ import {
   PERMISSIONS,
   REDACTED_VALUE,
   SCHEDULED_JOB_STATUSES,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";

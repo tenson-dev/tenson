@@ -1,16 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
-import { ERROR_CODES } from "@workspace/shared";
-import type { DataTableColumnDefList } from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+import type { ApiComponents } from "@tenson/api-client";
+import { ERROR_CODES } from "@tenson/shared";
+import type { DataTableColumnDefList } from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/components/dialog";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 

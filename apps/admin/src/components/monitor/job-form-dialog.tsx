@@ -8,9 +8,9 @@ import {
   MIN_JOB_TIMEOUT_MS,
   SCHEDULED_JOB_STATUSES,
   type ScheduledJobStatus,
-} from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
+} from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 

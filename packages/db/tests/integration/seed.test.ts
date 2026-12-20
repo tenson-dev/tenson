@@ -1,10 +1,10 @@
+import { createDb, createDbPool, migrateDatabase, schema, seedRbacCore } from "@tenson/db";
+import { EXPORT_CLEANUP_BUILTIN_KEY, type PERMISSION_CATALOG } from "@tenson/shared";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { createDb, createDbPool, migrateDatabase, schema, seedRbacCore } from "@workspace/db";
-import { EXPORT_CLEANUP_BUILTIN_KEY, type PERMISSION_CATALOG } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-describe("@workspace/db seed idempotency and Permission sync", () => {
+describe("@tenson/db seed idempotency and Permission sync", () => {
   let pgContainer: Awaited<ReturnType<PostgreSqlContainer["start"]>>;
   let pool: ReturnType<typeof createDbPool>;
   let db: ReturnType<typeof createDb>;

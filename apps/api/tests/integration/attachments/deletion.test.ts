@@ -1,5 +1,5 @@
-import { schema, seedRbacCore } from "@workspace/db";
-import { PERMISSIONS, type DataScope, type PermissionCode } from "@workspace/shared";
+import { schema, seedRbacCore } from "@tenson/db";
+import { PERMISSIONS, type DataScope, type PermissionCode } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect } from "vitest";
 

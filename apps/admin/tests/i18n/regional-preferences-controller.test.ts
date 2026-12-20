@@ -1,4 +1,4 @@
-import { DEFAULT_TIMEZONE, formatTimeZoneCookie, type Locale } from "@workspace/shared/i18n";
+import { DEFAULT_TIMEZONE, formatTimeZoneCookie, type Locale } from "@tenson/shared/i18n";
 import { describe, expect, it, vi } from "vitest";
 
 import { type AdminMessages, loadAdminMessages } from "@/i18n/messages";

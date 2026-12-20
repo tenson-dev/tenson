@@ -1,7 +1,7 @@
 import { useBlocker } from "@tanstack/react-router";
-import { ConfirmDialog } from "@workspace/ui/blocks/confirm-dialog";
-import { type UiLabelProps, useUiLabels } from "@workspace/ui/lib/labels";
-import { useUiLocale } from "@workspace/ui/lib/locale";
+import { ConfirmDialog } from "@tenson/ui/blocks/confirm-dialog";
+import { type UiLabelProps, useUiLabels } from "@tenson/ui/lib/labels";
+import { useUiLocale } from "@tenson/ui/lib/locale";
 import {
   createContext,
   type ReactNode,
@@ -27,7 +27,7 @@ function hasUnsavedChanges(forms: ReadonlySet<DirtyCheck> | null) {
 }
 
 /**
- * Provides an imperative async confirmation backed by `@workspace/ui`'s `<ConfirmDialog>`
+ * Provides an imperative async confirmation backed by `@tenson/ui`'s `<ConfirmDialog>`
  * instead of blocking `window.confirm` dialogs.
  */
 export function useDiscardConfirmDialog(options?: UiLabelProps<"form">) {

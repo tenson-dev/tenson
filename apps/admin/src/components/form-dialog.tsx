@@ -1,4 +1,4 @@
-import { Button } from "@workspace/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -6,11 +6,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@workspace/ui/components/dialog";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import { type UiLabelProps, useUiLabels } from "@workspace/ui/lib/labels";
-import { useUiLocale } from "@workspace/ui/lib/locale";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/components/dialog";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { type UiLabelProps, useUiLabels } from "@tenson/ui/lib/labels";
+import { useUiLocale } from "@tenson/ui/lib/locale";
+import { cn } from "@tenson/ui/lib/utils";
 import type { ReactNode } from "react";
 
 import { useDiscardConfirmDialog, useUnsavedChanges } from "./unsaved-changes";

@@ -15,7 +15,7 @@ import {
   type RealtimeEvent,
   type ServerShutdownPayload,
   type SessionRevokedPayload,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import { getBrowserApiHeaders } from "../i18n/browser-regional-preferences";
 

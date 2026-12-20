@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { schema } from "@workspace/db";
-import { JOB_LOG_STATUSES, JOB_TRIGGER_TYPES, SCHEDULED_JOB_STATUSES } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import { JOB_LOG_STATUSES, JOB_TRIGGER_TYPES, SCHEDULED_JOB_STATUSES } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";

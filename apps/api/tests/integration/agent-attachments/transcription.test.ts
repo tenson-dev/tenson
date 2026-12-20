@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { fakeText } from "@workspace/agent/testing";
-import { schema, createFieldCryptoKeyRing, FieldCryptoError } from "@workspace/db";
-import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS } from "@workspace/shared";
+import { fakeText } from "@tenson/agent/testing";
+import { schema, createFieldCryptoKeyRing, FieldCryptoError } from "@tenson/db";
+import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { expect, vi } from "vitest";

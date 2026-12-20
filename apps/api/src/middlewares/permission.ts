@@ -3,7 +3,7 @@ import {
   hasPermissions,
   type PermissionCheckMode,
   type PermissionCode,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { createMiddleware } from "hono/factory";
 
 import { jsonHttpError } from "../lib/errors";

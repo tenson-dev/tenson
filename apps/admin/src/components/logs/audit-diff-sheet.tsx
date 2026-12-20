@@ -1,6 +1,6 @@
-import { isPlainRecord } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import { isPlainRecord } from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
   SheetBody,
@@ -8,8 +8,8 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
-import { Skeleton } from "@workspace/ui/components/skeleton";
+} from "@tenson/ui/components/sheet";
+import { Skeleton } from "@tenson/ui/components/skeleton";
 import {
   Table,
   TableBody,
@@ -17,7 +17,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@workspace/ui/components/table";
+} from "@tenson/ui/components/table";
 import diff from "microdiff";
 import { useTranslations } from "use-intl";
 

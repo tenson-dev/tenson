@@ -3,10 +3,10 @@ import {
   collectSubtreeValues,
   filterTree,
   isLtreeDescendantOrEqual,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
-describe("@workspace/shared tree & ltree utilities", () => {
+describe("@tenson/shared tree & ltree utilities", () => {
   it("matches exact and descendant ltree paths without false prefix collisions", () => {
     expect(isLtreeDescendantOrEqual("1", "1")).toBe(true);
     expect(isLtreeDescendantOrEqual("1.2.3", "1.2")).toBe(true);

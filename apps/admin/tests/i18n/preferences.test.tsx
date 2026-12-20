@@ -5,7 +5,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
-import { DEFAULT_TIMEZONE } from "@workspace/shared/i18n";
+import { DEFAULT_TIMEZONE } from "@tenson/shared/i18n";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useTranslations } from "use-intl";
 import { describe, expect, it } from "vitest";

@@ -27,7 +27,7 @@
 
 ## Implementation Decisions
 
-- **数据模型（`@workspace/db`）**：
+- **数据模型（`@tenson/db`）**：
   - `sys_dict_types`（`id BIGINT IDENTITY`、`code TEXT UNIQUE NOT NULL`、`name`、`status`、`remark`、`created_at`、`updated_at`）。
   - `sys_dict_data`（`id BIGINT IDENTITY`、`dict_type_id BIGINT REFERENCES sys_dict_types(id)`、`label`、`value`、`tag_variant`、`sort_order`、`is_default`、`status`、`remark`），对 `(dict_type_id, value)` 加唯一约束。
   - `sys_configs`（`id BIGINT IDENTITY`、`config_key TEXT UNIQUE NOT NULL`、`name`、`config_value TEXT NOT NULL`、`is_builtin BOOLEAN DEFAULT false`、`remark`、`updated_by TEXT REFERENCES "user"(id)`、`created_at`、`updated_at`）。
@@ -37,9 +37,9 @@
   - **Dictionary** 按 `dict:type:{code}` 缓存启用的 **Dictionary Item** 列表；任何对该字典类型或字典项的写操作立即精准删除对应缓存键，并提供受权手动刷新缓存接口。
   - **System Config** 按 `config:key:{key}` 缓存参数值，修改或删除时精准失效对应键。
 - **富文本与安全校验**：
-  - `@workspace/ui` 集成 Tiptap 3 富文本编辑器完成 **Notice** 的 JSON 编辑与只读渲染（全程零 `dangerouslySetInnerHTML`）。
-  - `@workspace/shared` 与 `apps/api` 在保存 **Notice** 内容前执行严格的 Tiptap JSON AST 白名单校验（拒绝非法节点/标记类型、`javascript:`/`//` 链接协议与超大/超深文档，自动剥离未知属性并强制安全 `rel`），从结构层根治存储型 XSS。
-- **前端复用封装（`@workspace/ui` & `apps/admin`）**：
+  - `@tenson/ui` 集成 Tiptap 3 富文本编辑器完成 **Notice** 的 JSON 编辑与只读渲染（全程零 `dangerouslySetInnerHTML`）。
+  - `@tenson/shared` 与 `apps/api` 在保存 **Notice** 内容前执行严格的 Tiptap JSON AST 白名单校验（拒绝非法节点/标记类型、`javascript:`/`//` 链接协议与超大/超深文档，自动剥离未知属性并强制安全 `rel`），从结构层根治存储型 XSS。
+- **前端复用封装（`@tenson/ui` & `apps/admin`）**：
   - 提供基于 TanStack Query 的 `useDict(code)` Hook、`<DictTag code={...} value={...} />` 与 `<DictSelect/>` 组件，统一接入后续全部业务表单与表格（同时将 Spec 03 中的用户/角色/部门状态展示切换为字典驱动）。
   - 交付字典管理（左字典类型 + 右字典项管理或详情页）、参数配置管理、通知公告管理与工作台未读公告列表。
 

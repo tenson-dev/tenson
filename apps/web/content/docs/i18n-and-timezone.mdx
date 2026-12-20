@@ -5,7 +5,7 @@ icon: Languages
 status: new
 ---
 
-TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际化与时区能力，内置简体中文（`zh-CN`，默认）、美式英语（`en-US`）与日语（`ja-JP`），覆盖界面文案、表单校验、API 错误、邮件告警、Excel 导入导出、动态字典译文以及跨时区时间展示与筛选。
+Tenson 为后台工作台与服务端接口提供统一的全栈国际化与时区能力，内置简体中文（`zh-CN`，默认）、美式英语（`en-US`）与日语（`ja-JP`），覆盖界面文案、表单校验、API 错误、邮件告警、Excel 导入导出、动态字典译文以及跨时区时间展示与筛选。
 
 ## 架构分工与词条组织（ADR-0008）
 
@@ -20,7 +20,7 @@ TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际�
 
 ### 官网与文档站翻译
 
-中文使用 `/` 和 `/docs`，英文和日文分别使用 `/en-US` 和 `/ja-JP` 前缀。与 `topic.mdx` 同目录维护 `topic.en-US.mdx`、`topic.ja-JP.mdx`，在 `meta.json`、`meta.en-US.json` 和 `meta.ja-JP.json` 中保持相同的页面顺序。同步图标、状态和分组，并将正文链接与标题锚点指向对应语言。首页与侧栏共用目录树。搜索、Markdown、`llms.txt` 和 `llms-full.txt` 均按地址中的语种输出。界面词条位于 `apps/web/src/i18n/`，修改后先运行 `pnpm --filter web test` 检查文档和搜索，再运行 `pnpm --filter web build` 和 `pnpm --filter web test:build` 验证预渲染页面与搜索索引。
+中文使用 `/` 和 `/docs`，英文和日文分别使用 `/en-US` 和 `/ja-JP` 前缀。与 `topic.mdx` 同目录维护 `topic.en-US.mdx`、`topic.ja-JP.mdx`，在 `meta.json`、`meta.en-US.json` 和 `meta.ja-JP.json` 中保持相同的页面顺序。同步图标、状态和分组，并将正文链接与标题锚点指向对应语言。首页与侧栏共用目录树。搜索、Markdown、`llms.txt` 和 `llms-full.txt` 均按地址中的语种输出。界面词条位于 `apps/web/src/i18n/`，修改后先运行 `pnpm --filter @tenson/web test` 检查文档和搜索，再运行 `pnpm --filter @tenson/web build` 和 `pnpm --filter @tenson/web test:build` 验证预渲染页面与搜索索引。
 
 ### 为什么选择 `use-intl`
 
@@ -32,7 +32,7 @@ TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际�
 
 ### 为什么使用 TypeScript 而非 JSON 维护词条
 
-- **与领域模型静态联动**：`@workspace/shared/i18n` 中的 `permissions`、`cronPresets` 与 `dataScopes` 直接从 `PERMISSION_CATALOG`、`CRON_PRESETS` 和 `DataScope` 联合类型派生或约束（`satisfies Record<DataScope, string>`），新增领域枚举时编译期即提示补齐译文。
+- **与领域模型静态联动**：`@tenson/shared/i18n` 中的 `permissions`、`cronPresets` 与 `dataScopes` 直接从 `PERMISSION_CATALOG`、`CRON_PRESETS` 和 `DataScope` 联合类型派生或约束（`satisfies Record<DataScope, string>`），新增领域枚举时编译期即提示补齐译文。
 - **原生模块化组合与按语种拆包**：`apps/admin` 与 `apps/api` 按业务域拆分多个模块文件，在各语种 `index.ts` 中通过 `{ ...shared, ... }` 合并；管理端切换语种时直接 `() => import("./messages/<Locale>")` 懒加载，无需额外构建插件或 JSON 合并脚本。
 - **全链路类型一致**：Vite、Node ESM、esbuild、Vitest 与 `tsx` 均直接消费标准 TS/ESM 模块与 `.d.ts`，无需额外的 JSON-to-DTS 代码生成环节。
 
@@ -44,7 +44,7 @@ TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际�
 - **数据库**：`sys_users.locale` 与 `sys_users.timezone`（均可为 `null`，表示跟随浏览器/设备）实现跨设备同步，通过 `PATCH /api/me/preferences` 局部更新。
 - **客户端控制器**：`apps/admin` 通过 `AdminPreferencesProvider` 与 `createRegionalPreferencesController` 统一接管 Cookie 读写、词条热切换、窗口聚焦时区同步，以及 `INVALIDATE_SCOPES.locale` 下的本地化查询失效。
 
-服务端由 `@workspace/shared/i18n` 的 `resolveRegionalPreferences` 按固定优先级解析：
+服务端由 `@tenson/shared/i18n` 的 `resolveRegionalPreferences` 按固定优先级解析：
 
 | 维度          | 解析优先级（从高到低）                                                                                                                                                                                     |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,7 +75,7 @@ TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际�
 
 ## 校验消息与 API 错误本地化
 
-- **表单与 Schema 校验**：`@workspace/shared` 中的静态 Zod Schema 使用 `validationMessage` 声明结构化校验键与参数；API 侧由 OpenAPI `defaultHook` 按当前请求 **Locale** 翻译，管理端由 `useAdminForm` 与 `toFieldErrors` 按当前 **Locale** 渲染字段错误。
+- **表单与 Schema 校验**：`@tenson/shared` 中的静态 Zod Schema 使用 `validationMessage` 声明结构化校验键与参数；API 侧由 OpenAPI `defaultHook` 按当前请求 **Locale** 翻译，管理端由 `useAdminForm` 与 `toFieldErrors` 按当前 **Locale** 渲染字段错误。
 - **业务异常响应**：`apps/api` 通过 `DomainError` 声明受类型约束的 `ErrorMessageKey`（定义于 `apps/api/src/lib/errors.ts`）与参数，响应携带 `Content-Language` 头、已翻译的 `message` 以及可选的结构化 `messageKey` / `messageParams`（详见 [API 契约、术语与门禁](/docs/api-and-conventions#统一错误响应格式)）。
 
 ## 新增词条规范与静态门禁
@@ -93,5 +93,5 @@ TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际�
   - 缺失 Key 或相对 `zh-CN` 多出的无效 Key；
   - 空白翻译字符串；
   - 非法 ICU 语法，或三语之间 ICU 占位符参数集合不一致。
-- 运行 `pnpm --filter @workspace/ui test tests/locale` 验证通用控件的三语标签与无障碍名称，运行 `pnpm --filter admin test tests/i18n` 验证后台地区偏好。
+- 运行 `pnpm --filter @tenson/ui test tests/locale` 验证通用控件的三语标签与无障碍名称，运行 `pnpm --filter @tenson/admin test tests/i18n` 验证后台地区偏好。
 - **端到端回归测试**：执行 `pnpm test:e2e e2e/i18n.spec.ts` 可验证三语首帧渲染、热切换、跨浏览器偏好、**Impersonation** 隔离、字典与错误翻译以及跨时区自然日筛选。

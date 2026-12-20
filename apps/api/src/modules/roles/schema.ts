@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
-import { validationMessage } from "@workspace/shared";
-import { DATA_SCOPE_VALUES, PERMISSION_TYPE_VALUES } from "@workspace/shared";
+import { validationMessage } from "@tenson/shared";
+import { DATA_SCOPE_VALUES, PERMISSION_TYPE_VALUES } from "@tenson/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 

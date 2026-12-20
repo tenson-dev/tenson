@@ -1,5 +1,5 @@
-import { getValidationIssueParams } from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+import { getValidationIssueParams } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import {
   defineSetting,
   defineSettingGroup,
@@ -10,7 +10,7 @@ import {
   publicSettingsSchema,
   siteNameSetting,
   storageMaxBytesSetting,
-} from "@workspace/shared/settings";
+} from "@tenson/shared/settings";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 

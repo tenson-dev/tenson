@@ -6,7 +6,7 @@
 
 **Status:** resolved
 
-- [x] 在 `@workspace/shared` 注册 `security` 分组与 `sys.user.initPasswordMinLength`（`integer`、`8..64`、默认 `8`、`visibility: "public"`、`readPolicy: "cached-fallback"`），从 `@workspace/db` 播种脚本移除该键的默认行，并扩展共享验证文案格式化机制以支持带 `{min}` 参数的动态三语校验消息，消除硬编码 `8` 位提示
+- [x] 在 `@tenson/shared` 注册 `security` 分组与 `sys.user.initPasswordMinLength`（`integer`、`8..64`、默认 `8`、`visibility: "public"`、`readPolicy: "cached-fallback"`），从 `@tenson/db` 播种脚本移除该键的默认行，并扩展共享验证文案格式化机制以支持带 `{min}` 参数的动态三语校验消息，消除硬编码 `8` 位提示
 - [x] 在 `apps/api` 全部 5 处密码写入入口接入运行时最小长度校验——创建 **User**、管理员重置密码、Excel 批量导入（同步动态化导入模板说明文案）、**User** 自助修改密码与密码找回重置——保存新下限成功后立即按 `SettingsReader` 读取的最新下限执行强校验并返回带 `{min}` 参数的本地化验证错误
 - [x] 保持登录接口豁免密码最小长度策略（调高下限后历史较短密码仍可正常登录），并保持既有密码复杂度边界不变（管理员创建/重置/导入仅校验长度，自助改密与找回密码维持字母+数字要求）
 - [x] 在 `apps/admin` 中让创建 **User** 弹窗、管理员重置密码弹窗、个人中心修改密码面板以及未登录态重置密码页（`/reset-password`）统一从公开设置读取当前最小长度，动态驱动前端校验规则与三语长度提示文案，并在 `/system/settings` 的 `security` 分组支持完整编辑与即时生效

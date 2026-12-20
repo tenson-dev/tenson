@@ -5,8 +5,8 @@ import {
   schema,
   matchesKeyword,
   USER_DATA_SCOPE_COLS,
-} from "@workspace/db";
-import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
+} from "@tenson/db";
+import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@tenson/shared";
 import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { z } from "zod";
 

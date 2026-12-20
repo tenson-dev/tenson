@@ -1,15 +1,15 @@
 import { Notification02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { DICT_CODES } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
+import { DICT_CODES } from "@tenson/shared";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
-import { Skeleton } from "@workspace/ui/components/skeleton";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/components/segmented-control";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { cn } from "@tenson/ui/lib/utils";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 

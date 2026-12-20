@@ -69,7 +69,7 @@ spec:
             - {name: ADMIN_TRUST_PROXY, value: {{ $.Values.ingress.enabled | quote }}}
             - {name: API_INTERNAL_URL, value: {{ printf "http://%s-api:3001" $.Release.Name | quote }}}
             {{- else if $worker }}
-            - {name: OTEL_SERVICE_NAME, value: tanstack-admin-worker}
+            - {name: OTEL_SERVICE_NAME, value: tenson-worker}
             {{- else }}
             - {name: ENABLE_EMBEDDED_WORKERS, value: "false"}
             - {name: TRUSTED_PROXIES, value: {{ $.Values.apiTrustedProxies | quote }}}

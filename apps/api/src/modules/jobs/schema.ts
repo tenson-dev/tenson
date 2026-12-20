@@ -12,7 +12,7 @@ import {
   SCHEDULED_JOB_STATUS_VALUES,
   SCHEDULED_JOB_STATUSES,
   validationMessage,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 

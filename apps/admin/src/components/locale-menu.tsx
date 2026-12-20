@@ -1,12 +1,12 @@
-import type { Locale } from "@workspace/shared/i18n";
-import { Button } from "@workspace/ui/components/button";
+import type { Locale } from "@tenson/shared/i18n";
+import { Button } from "@tenson/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from "@workspace/ui/components/dropdown-menu";
+} from "@tenson/ui/components/dropdown-menu";
 import { useTranslations } from "use-intl";
 
 import { ADMIN_LOCALE_OPTIONS } from "../i18n/messages";

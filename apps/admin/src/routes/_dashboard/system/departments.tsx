@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { DICT_CODES, filterTree, PERMISSIONS, type TreeNode } from "@workspace/shared";
+import { DICT_CODES, filterTree, PERMISSIONS, type TreeNode } from "@tenson/shared";
 import {
   createActionsColumn,
   createTreeColumn,
@@ -9,9 +9,9 @@ import {
   DataTableToolbar,
   DataTableViewOptions,
   type ExpandedState,
-} from "@workspace/ui/blocks/data-table";
-import { Button } from "@workspace/ui/components/button";
-import { ButtonGroup } from "@workspace/ui/components/button-group";
+} from "@tenson/ui/blocks/data-table";
+import { Button } from "@tenson/ui/components/button";
+import { ButtonGroup } from "@tenson/ui/components/button-group";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 

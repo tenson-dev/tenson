@@ -1,6 +1,6 @@
-import type { AgentMeter } from "@workspace/agent/server";
-import { schema } from "@workspace/db";
-import type { Quota, Usage } from "@workspace/metering";
+import type { AgentMeter } from "@tenson/agent/server";
+import { schema } from "@tenson/db";
+import type { Quota, Usage } from "@tenson/metering";
 import { eq } from "drizzle-orm";
 
 import type { ApiRuntime } from "../../lib/runtime";

@@ -4,14 +4,14 @@ import {
   createAgentClient,
   defineFormInterrupt,
   toolDefinition,
-} from "@workspace/agent/client";
+} from "@tenson/agent/client";
 import {
   attachmentLocationSchema,
   exportCardSchema,
   userListNavigation,
   userStatusForm,
   userStatusProposal,
-} from "@workspace/shared";
+} from "@tenson/shared";
 
 import { usersTableSearch } from "./users-table-search";
 

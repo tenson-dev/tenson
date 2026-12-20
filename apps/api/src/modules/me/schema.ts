@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
-import { validationMessage } from "@workspace/shared";
-import { nameFieldSchema, optionalPhoneInputSchema } from "@workspace/shared";
-import { isTimeZone, SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+import { validationMessage } from "@tenson/shared";
+import { nameFieldSchema, optionalPhoneInputSchema } from "@tenson/shared";
+import { isTimeZone, SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 
 import { authzMeResponseSchema } from "../authz/schema";
 import { currentSessionResponseSchema } from "../sessions/schema";

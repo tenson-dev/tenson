@@ -6,7 +6,7 @@ import {
   filterDeptIdsInDataScope,
   schema,
   USER_DATA_SCOPE_COLS,
-} from "@workspace/db";
+} from "@tenson/db";
 import {
   ALL_PERMISSION_CODES,
   type AuthzDataScopeRule,
@@ -16,7 +16,7 @@ import {
   isValidLtreePath,
   type PermissionCode,
   SUPER_ADMIN_ROLE_CODE,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 

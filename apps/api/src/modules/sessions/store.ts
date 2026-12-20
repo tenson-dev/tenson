@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema } from "@tenson/db";
 import { and, eq, isNull, asc, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { parse, serialize } from "hono/utils/cookie";

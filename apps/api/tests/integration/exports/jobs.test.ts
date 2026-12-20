@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
-import { encryptField, computeBlindIndex, schema } from "@workspace/db";
+import { encryptField, computeBlindIndex, schema } from "@tenson/db";
 import {
   DATA_SCOPES,
   EXPORT_JOB_STATUSES,
   FILE_BIZ_TYPES,
   PERMISSIONS,
   REALTIME_EVENT_TYPES,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { desc, eq, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

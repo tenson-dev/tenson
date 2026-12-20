@@ -1,6 +1,6 @@
-import { schema } from "@workspace/db";
-import { FILE_STATUSES } from "@workspace/shared";
-import { exportMaxRowsSetting, storageMaxBytesSetting } from "@workspace/shared/settings";
+import { schema } from "@tenson/db";
+import { FILE_STATUSES } from "@tenson/shared";
+import { exportMaxRowsSetting, storageMaxBytesSetting } from "@tenson/shared/settings";
 import { eq, notInArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 

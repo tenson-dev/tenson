@@ -5,7 +5,7 @@
 
 ## Problem Statement
 
-当前后台管理系统的服务端分页列表统一基于 `ServerDataTable`（底层封装 `@workspace/ui` 的 `DataTable`）构建，已经覆盖用户管理、角色管理、系统参数、通知公告、操作审计日志、登录日志、在线会话、定时任务与任务执行日志等核心页面。但在日常高频使用与演示场景下，表格视图定制体验仍有明显短板：
+当前后台管理系统的服务端分页列表统一基于 `ServerDataTable`（底层封装 `@tenson/ui` 的 `DataTable`）构建，已经覆盖用户管理、角色管理、系统参数、通知公告、操作审计日志、登录日志、在线会话、定时任务与任务执行日志等核心页面。但在日常高频使用与演示场景下，表格视图定制体验仍有明显短板：
 
 1. **列配置能力残缺**：工具栏里的「列显示」仅支持勾选隐藏/显示，无法调整列顺序，也未开启拖拽调整列宽，更缺少切换行密度（紧凑 / 默认 / 宽松）的交互入口。
 2. **自定义视图一刷新即丢失**：**User** 隐藏次要列、微调视图后，只要切换页面、刷新浏览器或重新进入列表，所有视图调整都会重置回默认状态，导致高频排查日志、审核数据时的操作体验割裂。
@@ -13,7 +13,7 @@
 
 ## Solution
 
-在保持**零后端侵入**的前提下（不新增数据库表、后端接口或 OpenAPI 契约变更），为 `@workspace/ui` 的 `DataTable` 补齐完整的列顺序、列宽缩放与行密度交互能力，并在 `apps/admin` 的 `ServerDataTable` 中直接基于浏览器 `localStorage` 实现按 **User** 与页面维度隔离的视图偏好持久化：
+在保持**零后端侵入**的前提下（不新增数据库表、后端接口或 OpenAPI 契约变更），为 `@tenson/ui` 的 `DataTable` 补齐完整的列顺序、列宽缩放与行密度交互能力，并在 `apps/admin` 的 `ServerDataTable` 中直接基于浏览器 `localStorage` 实现按 **User** 与页面维度隔离的视图偏好持久化：
 
 1. **一体化「视图设置」弹层**：将工具栏的视图选项升级为结构化弹层，集成**行密度切换**（紧凑 / 默认 / 宽松）、**列显隐勾选**、**列顺序调整**（同时支持指针拖拽与无障碍上移/下移按钮）以及一键**重置视图**。
 2. **开箱即用的列宽拖拽缩放**：为 `ServerDataTable` 默认启用列头边缘拖拽调宽，支持实时反馈、双击列宽句柄恢复该列默认宽度，并与列固定、横向滚动协调工作。
@@ -50,18 +50,18 @@
 ## Implementation Decisions
 
 - **零后端侵入与直接 `localStorage` 持久化（不预留可插拔存储抽象）**：
-  - 全部改动限定在前端 `@workspace/ui`、`apps/admin` 与文档内容中，不改动 `apps/api`、`packages/db`、`packages/api-client` 或 OpenAPI 3.1 契约。
+  - 全部改动限定在前端 `@tenson/ui`、`apps/admin` 与文档内容中，不改动 `apps/api`、`packages/db`、`packages/api-client` 或 OpenAPI 3.1 契约。
   - 直接在 `apps/admin` 中实现面向 `localStorage` 的轻量读写与对账模块，不引入多余的可插拔存储适配器抽象层，也不引入额外第三方拖拽或状态持久化依赖（遵循标准 Web/ES2024 API 与既有生态优先原则）。
 - **包职责边界（遵循 ADR-0001 与领域无关约束）**：
-  - `@workspace/ui` 的 `DataTable` 保持完全领域无关，不感知 `localStorage`、路由路径或 **User** 身份；仅负责补齐表格视图的受控/非受控状态模型、交互弹层、拖拽调宽修复与三语内置文案。
+  - `@tenson/ui` 的 `DataTable` 保持完全领域无关，不感知 `localStorage`、路由路径或 **User** 身份；仅负责补齐表格视图的受控/非受控状态模型、交互弹层、拖拽调宽修复与三语内置文案。
   - `apps/admin` 的 `ServerDataTable` 负责将当前 **User** 身份、表格标识与 `localStorage` 持久化胶合到 `DataTable` 的状态接口上。
-- **`@workspace/ui` `DataTable` 能力补齐**：
+- **`@tenson/ui` `DataTable` 能力补齐**：
   - **列顺序状态**：在 `dataTableFeatures` 中注册 TanStack Table v9 原生的 `columnOrderingFeature`；沿用既有的部分受控状态模式，扩展 `DataTable` 接口支持 `columnOrder`、`defaultColumnOrder` 与 `onColumnOrderChange`，在非受控与受控模式下均工作一致。
   - **密度受控/非受控状态**：在保持现有 `density` 属性向后兼容的前提下，补齐 `defaultDensity` 与 `onDensityChange`，并将当前密度与 `setDensity` 更新器纳入 `DataTableContextValue`，使 `DataTableViewOptions` 等子组件可直接切换密度并同步驱动表头/单元格样式与虚拟滚动行高估算。
   - **列宽缩放与布局修复**：修复 `DataTableContent` 中列宽 CSS 变量未随 `columnSizing` / 拖拽中 `columnSizingInfo` 实时重算的问题；调整启用列宽缩放时的表格宽度计算策略，使各列按 `columnSizing` 生效且当总列宽小于容器宽度时表格仍铺满容器（`minWidth: "100%"`），超出容器宽度时平滑横向滚动，并与 `columnPinning` 固定列及双击重置单列宽度协同正常。
   - **重置视图通知**：为 `DataTableViewOptions` 与 `DataTable` 提供统一的重置视图钩子（例如 `onResetView`），重置操作统一清空 `columnVisibility`、`columnOrder`、`columnPinning`、`columnSizing` 并将 `density` 恢复为默认值。
 - **升级 `DataTableViewOptions` 交互与无障碍规范**：
-  - 采用 `@workspace/ui` 的 `Popover` 作为视图设置容器（替代受限于菜单键盘焦点的 `DropdownMenu`），遵循四档圆角阶梯与消费端无障碍规范：
+  - 采用 `@tenson/ui` 的 `Popover` 作为视图设置容器（替代受限于菜单键盘焦点的 `DropdownMenu`），遵循四档圆角阶梯与消费端无障碍规范：
     - **行密度区**：使用 `SegmentedControl`（紧凑 / 默认 / 宽松，3 项静态默认选中单选）搭配 `<FieldTitle>` + `aria-labelledby`。
     - **列管理区**：使用 `<ScrollArea>` 包裹可配置的业务列列表；每行包含带显式 `id` 与 `<label htmlFor>` 配对的 `Checkbox`（控制显隐），以及指针拖拽手柄和上移/下移图标按钮（控制顺序）；当仅剩最后一个可见数据列时，禁用取消勾选并给出语义化状态。
     - **边界保护**：标记为不可隐藏或固定系统工具列（如 `select`、`expand`、`actions`）不混入可重排业务列列表，始终锚定在表格默认首/尾位置。
@@ -108,7 +108,7 @@
 - **命名视图（Saved Views）与团队共享视图**：不支持保存多套视图方案、视图预设切换或跨 **User** 分享视图配置。
 - **分页、排序与筛选条件的本地持久化**：上述查询状态继续严格由 URL 查询参数（`defineTableSearch`）作为唯一真相来源，避免 URL 分享链接与本地缓存冲突。
 - **表头内拖拽重排与列固定拖拽交互**：列顺序调整聚焦在「视图设置」弹层内完成（支持拖拽与上移/下移按钮），不在表头单元格上叠加额外拖拽重排交互，避免与列排序点击及列宽拖拽手势冲突。
-- **非 `ServerDataTable` 页面的强制持久化**：独立直接使用 `DataTable` 的树形页面（如部门管理）自动受益于 `@workspace/ui` 底层能力升级，但不在本次强制接入本地持久化，可按需后续显式启用。
+- **非 `ServerDataTable` 页面的强制持久化**：独立直接使用 `DataTable` 的树形页面（如部门管理）自动受益于 `@tenson/ui` 底层能力升级，但不在本次强制接入本地持久化，可按需后续显式启用。
 
 ## Further Notes
 

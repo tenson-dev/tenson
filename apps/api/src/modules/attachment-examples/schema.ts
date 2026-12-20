@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { attachmentExampleRecordNoSchema, validationMessage } from "@workspace/shared";
+import { attachmentExampleRecordNoSchema, validationMessage } from "@tenson/shared";
 
 import { attachmentItemSchema, candidateQuerySchema } from "../attachments/schema";
 import { attachmentExample } from "./definition";

@@ -11,19 +11,19 @@ icon: Activity
 `apps/api` 使用 `hono-pino`（Pino）为每个 HTTP 请求输出 JSON 结构化日志，并在响应头回传 `X-Request-Id` 便于前后端报错串联：
 
 - **自动关联字段**：每条请求日志包含 `requestId`、`userId`、可选 `impersonatedBy`（**Impersonation** 场景）、`method`、`path`、`status` 与 `durationMs`；当 OpenTelemetry 激活时自动注入 `traceId` 与 `spanId`。
-- **敏感数据脱敏**：API 从 `@workspace/shared/log-redaction` 导入 `PINO_REDACT_PATHS`，配合 `@workspace/shared` 的 `redactSensitiveData` 和 `redactSensitiveText`，自动脱敏密码、令牌、`Authorization`、`Cookie`、加密密钥与明文手机号。
+- **敏感数据脱敏**：API 从 `@tenson/shared/log-redaction` 导入 `PINO_REDACT_PATHS`，配合 `@tenson/shared` 的 `redactSensitiveData` 和 `redactSensitiveText`，自动脱敏密码、令牌、`Authorization`、`Cookie`、加密密钥与明文手机号。
 - **全进程统一日志**：API 服务、独立 Worker 进程与停机诊断日志统一收口至结构化 logger，可通过 `LOG_LEVEL`（默认 `info`）调节输出级别。
 
 ## 2. OpenTelemetry 全链路追踪与慢 SQL 标记
 
 `apps/api` 与独立 Worker 在进程最早期（早于 `pg` / `ioredis` / `node:http` 加载）通过 ESM Instrumentation Hook 初始化 `@opentelemetry/sdk-node`：
 
-| 环境变量                      | 默认值                                         | 说明                                                                                               |
-| :---------------------------- | :--------------------------------------------- | :------------------------------------------------------------------------------------------------- |
-| `OTEL_SERVICE_NAME`           | `tanstack-admin-api` / `tanstack-admin-worker` | 服务标识，同时写入 OTel Resource 与 Pino `service` 字段                                            |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | 空（禁用）                                     | OTLP HTTP 采集端点（如 Grafana Tempo / OTel Collector `http://otel-collector:4318`），留空静默关闭 |
-| `OTEL_EXPORTER_OTLP_HEADERS`  | 空                                             | 可选认证头（`k1=v1,k2=v2` 格式）                                                                   |
-| `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | 慢 SQL 阈值（毫秒），超阈值查询在 PostgreSQL Span 标记 `db.slow=true` 并输出脱敏结构化告警日志     |
+| 环境变量                      | 默认值                         | 说明                                                                                               |
+| :---------------------------- | :----------------------------- | :------------------------------------------------------------------------------------------------- |
+| `OTEL_SERVICE_NAME`           | `tenson-api` / `tenson-worker` | 服务标识，同时写入 OTel Resource 与 Pino `service` 字段                                            |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | 空（禁用）                     | OTLP HTTP 采集端点（如 Grafana Tempo / OTel Collector `http://otel-collector:4318`），留空静默关闭 |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | 空                             | 可选认证头（`k1=v1,k2=v2` 格式）                                                                   |
+| `SLOW_SQL_THRESHOLD_MS`       | `500`                          | 慢 SQL 阈值（毫秒），超阈值查询在 PostgreSQL Span 标记 `db.slow=true` 并输出脱敏结构化告警日志     |
 
 ## 副驾驶评测与反馈
 

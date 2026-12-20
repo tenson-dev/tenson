@@ -20,11 +20,11 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { createFileRoute } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { PERMISSIONS } from "@workspace/shared";
-import { DataTableRowActions } from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
+import type { ApiComponents } from "@tenson/api-client";
+import { PERMISSIONS } from "@tenson/shared";
+import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import {
   Empty,
   EmptyContent,
@@ -32,10 +32,10 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@workspace/ui/components/empty";
-import { Input } from "@workspace/ui/components/input";
-import { Progress } from "@workspace/ui/components/progress";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/components/empty";
+import { Input } from "@tenson/ui/components/input";
+import { Progress } from "@tenson/ui/components/progress";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
   SheetBody,
@@ -43,8 +43,8 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
-import { Skeleton } from "@workspace/ui/components/skeleton";
+} from "@tenson/ui/components/sheet";
+import { Skeleton } from "@tenson/ui/components/skeleton";
 import {
   Table,
   TableBody,
@@ -52,9 +52,9 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@workspace/ui/components/table";
-import { toast } from "@workspace/ui/components/toast";
-import { cn } from "@workspace/ui/lib/utils";
+} from "@tenson/ui/components/table";
+import { toast } from "@tenson/ui/components/toast";
+import { cn } from "@tenson/ui/lib/utils";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 

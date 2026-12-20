@@ -2,8 +2,8 @@
 
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Popover, PopoverContent, PopoverTrigger } from "@tenson/ui/components/popover";
 import { isRTL } from "@ui-sdk/core";
-import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
 import { cn } from "cn";
 import * as React from "react";
 

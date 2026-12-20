@@ -7,7 +7,7 @@ import {
   type ImagePart,
 } from "@tanstack/ai";
 import { estimateMessageTokens } from "@tanstack/ai-compaction";
-import { DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES, type MessageAttachment } from "@workspace/shared";
+import { DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES, type MessageAttachment } from "@tenson/shared";
 
 import { CONTEXT_TOKENS } from "./compaction";
 

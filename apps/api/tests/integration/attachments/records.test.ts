@@ -1,5 +1,5 @@
-import { schema } from "@workspace/db";
-import { FILE_BIZ_TYPES, PERMISSIONS, type PermissionCode } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import { FILE_BIZ_TYPES, PERMISSIONS, type PermissionCode } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect } from "vitest";
 

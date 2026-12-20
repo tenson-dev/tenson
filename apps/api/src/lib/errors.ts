@@ -4,8 +4,8 @@ import {
   type ChatRejection,
   type MessageParams,
   type ValidationKey,
-} from "@workspace/shared";
-import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import { DEFAULT_LOCALE, type Locale } from "@tenson/shared/i18n";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";

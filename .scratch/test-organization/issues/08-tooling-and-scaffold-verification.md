@@ -19,7 +19,7 @@
 | 原文件 → 新位置                                                                 | 用例与运行入口                                                                                                                                              |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `tooling/check-i18n.test.ts` → `tooling/tests/check-i18n.test.ts`               | `pnpm exec vitest run tooling/tests` 通过 2 项，涵盖 ICU 复数选项及缺失、多余、空白、语法或参数不一致的词条。                                               |
-| `tooling/plop/generator.test.ts` → `tooling/plop/tests/generator.test.ts`       | `pnpm --filter @workspace/plop test` 通过 5 项，涵盖新建与复用表、Data Scope、重复生成、非法输入、缺少 Locale 标签和 CLI。                                  |
+| `tooling/plop/generator.test.ts` → `tooling/plop/tests/generator.test.ts`       | `pnpm --filter @tenson/plop test` 通过 5 项，涵盖新建与复用表、Data Scope、重复生成、非法输入、缺少 Locale 标签和 CLI。                                     |
 | `tooling/plop/scaffold.e2e.test.ts` → `tooling/plop/tests/scaffold.e2e.test.ts` | `pnpm test:scaffold-e2e` 通过 8 项。保留重复注册、Data Scope、三语检查、Lint、类型、Shared、Admin 这 7 项，新增 `pnpm exec vitest run tests/architecture`。 |
 
 - Docker 地址不可用时，两个常规入口独立通过。根与 Plop 的 Vitest 和 TypeScript 已收集新路径，CI 保留 `pnpm i18n:check` 检查真实三语词条。`pnpm check` 通过。

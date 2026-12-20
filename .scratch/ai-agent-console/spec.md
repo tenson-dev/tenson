@@ -116,9 +116,9 @@ Personal **Agent Memory** management remains exclusively in Account Center per A
 - **API Alignment**: Reuse existing `/api/agents/skills` CRUD routes (`GET`, `POST`, `PUT /{slug}`, `DELETE /{slug}`), updating their policy from `system:agent:manage-skills` to granular `agent:skill:list`, `agent:skill:create`, `agent:skill:update`, and `agent:skill:delete` (preserving `blockImpersonation: true`, `assertPermissionsWithinActorScope`, and audit logging).
 - **Admin UI**: Provide a standard Admin page with a data table listing editable **Agent Skills**, status badges (`active` / `disabled`), required permission count/tags, and updated timestamps; a create/edit sheet or dialog with slug format validation, Markdown content editor/textarea, status switch, and grouped searchable **Permission** selector (reusing existing permission tree/selector patterns); and confirmed deletion via `ConfirmActionDialog`.
 
-### 5. Dynamic MCP Tool Sources (`/agent/mcp` & `@workspace/agent/mcp`)
+### 5. Dynamic MCP Tool Sources (`/agent/mcp` & `@tenson/agent/mcp`)
 
-- **Dependency & Subpath Activation**: Enable `@tanstack/ai-mcp` in the workspace catalog and remove the pnpm override that previously blocked it. Implement the server-only MCP loader inside the reserved `@workspace/agent/mcp` subpath (ensuring architecture tests continue to forbid any browser/admin bundle from importing `@workspace/agent/mcp` or `@tanstack/ai-mcp`).
+- **Dependency & Subpath Activation**: Enable `@tanstack/ai-mcp` in the workspace catalog and remove the pnpm override that previously blocked it. Implement the server-only MCP loader inside the reserved `@tenson/agent/mcp` subpath (ensuring architecture tests continue to forbid any browser/admin bundle from importing `@tenson/agent/mcp` or `@tanstack/ai-mcp`).
 - **Database Schema (`agent_mcp_servers`)**: Add a Drizzle migration and table storing:
   - `id` (bigserial primary key)
   - `slug` (unique text identifier, kebab-case, used as tool namespace prefix)
@@ -183,7 +183,7 @@ Personal **Agent Memory** management remains exclusively in Account Center per A
    - `/agent/chat` full-page thread creation, switching, renaming, deletion, streaming, and coexistence with the Copilot drawer.
    - `/agent/skills`, `/agent/mcp` (including test-and-discover tool checklist and secret header UX), `/agent/runs` (list filtering, detail drawer, interrupt diff, audit link), and `/agent/metering` (AI-only metrics).
 3. **Architecture, Contract & i18n Guard Seam**:
-   - Shared permission registry & menu keyword/icon compile-time checks, bundle boundary checks confirming `@workspace/agent/mcp` and `@tanstack/ai-mcp` never enter client or SSR admin bundles, `pnpm openapi:check`, `pnpm i18n:check`, and `GLOSSARY.md` terminology checks.
+   - Shared permission registry & menu keyword/icon compile-time checks, bundle boundary checks confirming `@tenson/agent/mcp` and `@tanstack/ai-mcp` never enter client or SSR admin bundles, `pnpm openapi:check`, `pnpm i18n:check`, and `GLOSSARY.md` terminology checks.
 
 ### Prior Art in the Codebase
 
@@ -203,4 +203,4 @@ Personal **Agent Memory** management remains exclusively in Account Center per A
 ## Further Notes
 
 - Because this work lands on an unreleased feature branch (`feat/metering-and-agent-platform`), migrating permission codes from `system:agent:*` and `system:metering:*` to `agent:*` and retiring non-AI metering metrics requires no legacy production data backfill; updating the idempotent permission seed, Drizzle migration, OpenAPI contract, and tri-lingual docs (`apps/web`) in lockstep keeps the repository clean before first release.
-- When implementing `/agent/mcp`, preserve strict compatibility with existing `AgentRuntime` interfaces so MCP tool loading remains an optional pluggable capability under `@workspace/agent/mcp`.
+- When implementing `/agent/mcp`, preserve strict compatibility with existing `AgentRuntime` interfaces so MCP tool loading remains an optional pluggable capability under `@tenson/agent/mcp`.

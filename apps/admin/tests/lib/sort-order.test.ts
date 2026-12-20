@@ -1,4 +1,4 @@
-import { DEPARTMENT_SORT_ORDER_MAX, DICT_ITEM_SORT_ORDER_MAX } from "@workspace/shared";
+import { DEPARTMENT_SORT_ORDER_MAX, DICT_ITEM_SORT_ORDER_MAX } from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 import { clampInteger, clampOptionalInteger, normalizeSortOrder } from "@/lib/sort-order";

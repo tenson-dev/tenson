@@ -1,9 +1,5 @@
 import { type AnyClientTool, fetchServerSentEvents } from "@tanstack/ai-client";
-import {
-  type agentFeedbackSchema,
-  type ChatRejection,
-  chatRejectionSchema,
-} from "@workspace/shared";
+import { type agentFeedbackSchema, type ChatRejection, chatRejectionSchema } from "@tenson/shared";
 import type { z } from "zod";
 
 import { transcription } from "../transcription-activity";

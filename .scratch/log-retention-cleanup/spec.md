@@ -44,9 +44,9 @@
 
 ## Implementation Decisions
 
-- **共享契约与常量归属（`@workspace/shared`）**：
+- **共享契约与常量归属（`@tenson/shared`）**：
   - 在共享包集中定义日志留存配置键常量（`sys.log.auditRetentionDays`、`sys.log.loginRetentionDays`、`sys.log.jobRetentionDays`）、默认留存天数（`180`、`90`、`30`）、合法留存天数范围（`0..3650`）、默认批大小（`5,000`，允许范围 `100..20,000`）与默认单轮单表上限（`100,000`，允许范围 `1,000..1,000,000`），供数据层播种、API 配置校验、清理引擎与集成测试单一真相共享，避免硬编码漂移。
-- **幂等播种扩展（`@workspace/db`）**：
+- **幂等播种扩展（`@tenson/db`）**：
   - 零数据库 Schema 变更、零 SQL 迁移文件：`sys_audit_logs` 已有 `created_at` 索引，`sys_login_logs` 已有 `created_at` 索引，`sys_job_logs` 已有 `(status, started_at)` 复合索引可直接服务于终态过滤删除。
   - 在核心初始化播种逻辑中追加 3 条 `isBuiltin: true` 的内置 **System Config**（`onConflictDoNothing` 按 `config_key` 幂等）与 1 条内置启用状态 **Scheduled Job**（名称与分组归属 `system`、`handlerKey` 为 `cleanup-expired-logs`、`cronExpression` 为 `0 4 * * *`、`payload` 为 `{ dryRun: false }`、`retryAttempts: 3`、`timeoutMs: 300_000`，按 `(job_group, name)` 幂等，绝不覆盖既有运维修改）。
 - **System Config 写时校验与严格整数读取（`configs` 模块）**：

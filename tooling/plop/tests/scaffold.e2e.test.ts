@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 
-import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+import { SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 import { aroundAll, describe, expect, it } from "vitest";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
@@ -160,7 +160,7 @@ describe("Plop full-repo scaffold E2E", () => {
         "false",
       ]);
 
-      runCmd("pnpm", ["--filter", "admin", "generate-routes"]);
+      runCmd("pnpm", ["--filter", "@tenson/admin", "generate-routes"]);
       runCmd("pnpm", ["openapi:sync"]);
       await runSuite();
     } finally {
@@ -267,11 +267,11 @@ describe("Plop full-repo scaffold E2E", () => {
   });
 
   it("passes the shared package tests with the generated permissions", () => {
-    runCmd("pnpm", ["--filter", "@workspace/shared", "test"]);
+    runCmd("pnpm", ["--filter", "@tenson/shared", "test"]);
   });
 
   it("passes the Admin tests with both generated modules", () => {
-    runCmd("pnpm", ["--filter", "admin", "test"]);
+    runCmd("pnpm", ["--filter", "@tenson/admin", "test"]);
   });
 
   it("respects workspace architecture boundaries with both generated modules", () => {

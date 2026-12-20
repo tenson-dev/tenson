@@ -1,5 +1,5 @@
 {
-  "name": "admin",
+  "name": "@tenson/admin",
   "version": "0.1.0",
   "private": true,
   "description": "TanStack Start enterprise admin console",
@@ -11,15 +11,15 @@
     "tanstack-start",
     "tanstack-table"
   ],
-  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "homepage": "https://github.com/huanancaoo/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+    "url": "https://github.com/huanancaoo/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "url": "https://github.com/huanancaoo/tenson.git",
     "directory": "apps/admin"
   },
   "type": "module",
@@ -46,12 +46,12 @@
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
+    "@tenson/agent": "workspace:*",
+    "@tenson/api-client": "workspace:*",
+    "@tenson/shared": "workspace:*",
+    "@tenson/ui": "workspace:*",
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",
-    "@workspace/agent": "workspace:*",
-    "@workspace/api-client": "workspace:*",
-    "@workspace/shared": "workspace:*",
-    "@workspace/ui": "workspace:*",
     "altcha": "^3.9.0",
     "content-disposition": "catalog:",
     "date-fns": "^4.4.0",
@@ -66,6 +66,7 @@
     "@sentry/vite-plugin": "^11.24.0",
     "@tailwindcss/vite": "catalog:",
     "@tanstack/router-cli": "^1.168.1",
+    "@tenson/tsconfig": "workspace:*",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@testing-library/user-event": "^14.6.15",
@@ -74,7 +75,6 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "@workspace/tsconfig": "workspace:*",
     "happy-dom": "catalog:",
     "msw": "^3.0.10",
     "openapi-msw": "^2.1.1",

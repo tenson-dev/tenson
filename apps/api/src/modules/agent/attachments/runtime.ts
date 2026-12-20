@@ -8,9 +8,9 @@ import {
   ChatRejected,
   documentTokens,
   redactChatText,
-} from "@workspace/agent/server";
-import type { schema } from "@workspace/db";
-import type { InvalidAttachment, AttachmentFacts } from "@workspace/shared";
+} from "@tenson/agent/server";
+import type { schema } from "@tenson/db";
+import type { InvalidAttachment, AttachmentFacts } from "@tenson/shared";
 
 import type { ApiRuntime } from "../../../lib/runtime";
 import { hashToken } from "../../sessions/store";

@@ -3,15 +3,15 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import {
   createDb,
   createDbPool,
   MIGRATION_ADVISORY_LOCK_KEY,
   runDatabaseMigrations,
   schema,
-} from "@workspace/db";
-import { migrateTestDatabaseThrough } from "@workspace/db/testing";
+} from "@tenson/db";
+import { migrateTestDatabaseThrough } from "@tenson/db/testing";
+import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -45,7 +45,7 @@ function runNodeScript(
   });
 }
 
-describe("@workspace/db standalone production migration CLI", () => {
+describe("@tenson/db standalone production migration CLI", () => {
   let pgContainer: Awaited<ReturnType<PostgreSqlContainer["start"]>>;
   let databaseUrl: string;
 

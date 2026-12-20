@@ -1,5 +1,5 @@
 import type { ModelMessage } from "@tanstack/ai";
-import type { MessageAttachment } from "@workspace/shared";
+import type { MessageAttachment } from "@tenson/shared";
 import { expect, it } from "vitest";
 
 import { documentTokens, projectDocuments } from "../src/server/attachment-budget";

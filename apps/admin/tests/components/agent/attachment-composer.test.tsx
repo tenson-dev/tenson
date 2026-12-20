@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { AttachmentReceipt } from "@workspace/agent/client";
+import type { AttachmentReceipt } from "@tenson/agent/client";
 import {
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   PERMISSIONS,
   type MessageAttachment,
-} from "@workspace/shared";
+} from "@tenson/shared";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

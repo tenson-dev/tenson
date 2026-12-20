@@ -1,12 +1,12 @@
-import { threadOwner } from "@workspace/agent/server";
-import { type DbClient, FILE_DATA_SCOPE_COLS, schema, withDataScope } from "@workspace/db";
+import { threadOwner } from "@tenson/agent/server";
+import { type DbClient, FILE_DATA_SCOPE_COLS, schema, withDataScope } from "@tenson/db";
 import {
   type AuthzSnapshot,
   FILE_BIZ_TYPES,
   FILE_SELECTION_PERMISSIONS,
   FILE_STATUSES,
   hasPermissions,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { inChat, referenceThread, visibleAttachmentReferences } from "./references";

@@ -4,7 +4,7 @@ import {
   sanitizeSentryHeaders,
   sanitizeSentryQueryString,
   sanitizeSentryUrl,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
 describe("sentry-redaction", () => {

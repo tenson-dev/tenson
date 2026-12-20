@@ -10,7 +10,7 @@ import type * as https from "node:https";
 import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
 
-import { type DbPool, schema } from "@workspace/db";
+import { type DbPool, schema } from "@tenson/db";
 import { eq } from "drizzle-orm";
 import { parseBody } from "hono/utils/body";
 import { expect, vi } from "vitest";

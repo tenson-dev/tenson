@@ -5,7 +5,7 @@ import {
   streamToText,
   type ModelMessage,
 } from "@tanstack/ai";
-import { PERMISSIONS } from "@workspace/shared";
+import { PERMISSIONS } from "@tenson/shared";
 import { expect, it } from "vitest";
 import { z } from "zod";
 

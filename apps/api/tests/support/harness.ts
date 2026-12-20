@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
-import type { AnyTextAdapter, AttachmentInputs } from "@workspace/agent/server";
-import { fakeMemoryModels } from "@workspace/agent/testing";
+import type { AnyTextAdapter, AttachmentInputs } from "@tenson/agent/server";
+import { fakeMemoryModels } from "@tenson/agent/testing";
 import {
   createDbPool,
   createFieldCryptoKeyRing,
@@ -10,7 +10,7 @@ import {
   type FieldCryptoKeyRing,
   migrateDatabase,
   schema,
-} from "@workspace/db";
+} from "@tenson/db";
 import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 import { inject } from "vitest";

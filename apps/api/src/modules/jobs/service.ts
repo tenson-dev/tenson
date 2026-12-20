@@ -1,4 +1,4 @@
-import { type Database, schema, matchesKeyword } from "@workspace/db";
+import { type Database, schema, matchesKeyword } from "@tenson/db";
 import {
   isBuiltinLogCleanupJob,
   JOB_LOG_STATUSES,
@@ -6,9 +6,9 @@ import {
   redactSensitiveData,
   SCHEDULED_JOB_STATUSES,
   type ScheduledJobStatus,
-} from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
-import { defaultLocaleSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
+import { defaultLocaleSetting } from "@tenson/shared/settings";
 import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 

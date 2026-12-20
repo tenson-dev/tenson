@@ -207,7 +207,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
     if (!resume) await check();
     return delivery.start(request, (signal, respond) => {
       const locks = threadLocks(redis, prefix, signal, onStoreError);
-      return trace.getTracer("@workspace/agent").startActiveSpan("agent.chat", (span) =>
+      return trace.getTracer("@tenson/agent").startActiveSpan("agent.chat", (span) =>
         locks
           .withLock(threadId, async (lease) => {
             await check();

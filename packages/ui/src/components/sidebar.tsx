@@ -2,20 +2,20 @@
 
 import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { mergeProps, renderElement, type RenderProp } from "@ui-sdk/react/primitive";
-import { Button } from "@workspace/ui/components/button";
-import { Input } from "@workspace/ui/components/input";
-import { Separator } from "@workspace/ui/components/separator";
+import { Button } from "@tenson/ui/components/button";
+import { Input } from "@tenson/ui/components/input";
+import { Separator } from "@tenson/ui/components/separator";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
-import { Skeleton } from "@workspace/ui/components/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
-import { useIsMobile } from "@workspace/ui/hooks/use-mobile";
+} from "@tenson/ui/components/sheet";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@tenson/ui/components/tooltip";
+import { useIsMobile } from "@tenson/ui/hooks/use-mobile";
+import { mergeProps, renderElement, type RenderProp } from "@ui-sdk/react/primitive";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";

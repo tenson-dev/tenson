@@ -1,6 +1,6 @@
-import { type Database, type DatabaseTransaction, schema } from "@workspace/db";
-import { FILE_STATUSES } from "@workspace/shared";
-import { storageMaxBytesSetting } from "@workspace/shared/settings";
+import { type Database, type DatabaseTransaction, schema } from "@tenson/db";
+import { FILE_STATUSES } from "@tenson/shared";
+import { storageMaxBytesSetting } from "@tenson/shared/settings";
 import { notInArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";

@@ -1,4 +1,4 @@
-import shared from "@workspace/shared/i18n/messages/ja-JP";
+import shared from "@tenson/shared/i18n/messages/ja-JP";
 
 import errors from "./errors";
 import excel from "./excel";

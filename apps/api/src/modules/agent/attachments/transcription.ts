@@ -1,8 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { AttachmentContext } from "@workspace/agent/server";
-import { schema } from "@workspace/db";
-import type { TranscriptionProgress } from "@workspace/shared";
+import type { AttachmentContext } from "@tenson/agent/server";
+import { schema } from "@tenson/db";
+import type { TranscriptionProgress } from "@tenson/shared";
 import { and, eq, ne, sql } from "drizzle-orm";
 
 import { createManagedQueueHandle, QUEUE_NAMES, type QueueRegistry } from "../../../lib/bullmq";

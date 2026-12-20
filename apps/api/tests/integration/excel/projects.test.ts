@@ -1,5 +1,5 @@
-import { schema } from "@workspace/db";
-import { type ImportValidationFailure, XLSX_MIME_TYPE } from "@workspace/shared";
+import { schema } from "@tenson/db";
+import { type ImportValidationFailure, XLSX_MIME_TYPE } from "@tenson/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

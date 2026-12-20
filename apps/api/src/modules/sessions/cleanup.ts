@@ -1,5 +1,5 @@
-import { type Database, schema } from "@workspace/db";
-import type { Locale } from "@workspace/shared/i18n";
+import { type Database, schema } from "@tenson/db";
+import type { Locale } from "@tenson/shared/i18n";
 import { and, eq, inArray, lte, not, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";

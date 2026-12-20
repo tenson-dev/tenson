@@ -1,9 +1,9 @@
 import { AlertCircleIcon, Download04Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { messageAttachmentViewSchema, PERMISSIONS } from "@workspace/shared";
-import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
-import { Button } from "@workspace/ui/components/button";
-import { cn } from "@workspace/ui/lib/utils";
+import { messageAttachmentViewSchema, PERMISSIONS } from "@tenson/shared";
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
+import { Button } from "@tenson/ui/components/button";
+import { cn } from "@tenson/ui/lib/utils";
 import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";

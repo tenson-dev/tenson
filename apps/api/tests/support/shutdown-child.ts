@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { fakeText, fakeMemoryModels } from "@workspace/agent/testing";
+import { fakeText, fakeMemoryModels } from "@tenson/agent/testing";
 import { z } from "zod";
 
 import { startApiProcess } from "../../src/lib/process-host";

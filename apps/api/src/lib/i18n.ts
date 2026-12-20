@@ -6,8 +6,8 @@ import {
   resolveRegionalPreferences,
   type StoredRegionalPreferences,
   TIMEZONE_COOKIE,
-} from "@workspace/shared/i18n";
-import { defaultLocaleSetting, defaultTimezoneSetting } from "@workspace/shared/settings";
+} from "@tenson/shared/i18n";
+import { defaultLocaleSetting, defaultTimezoneSetting } from "@tenson/shared/settings";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";

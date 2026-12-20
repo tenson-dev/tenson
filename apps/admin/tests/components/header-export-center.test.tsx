@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { EXPORT_JOB_STATUSES } from "@workspace/shared";
+import { EXPORT_JOB_STATUSES } from "@tenson/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { createTranslator } from "use-intl/core";

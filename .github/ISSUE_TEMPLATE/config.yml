@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security Vulnerability (Private)
-    url: https://github.com/huanancaoo/tanstack-admin/security/advisories/new
+    url: https://github.com/huanancaoo/tenson/security/advisories/new
     about: Please report security vulnerabilities privately rather than opening a public issue.
   - name: Documentation & ADRs
-    url: https://github.com/huanancaoo/tanstack-admin/tree/main/docs/adr
+    url: https://github.com/huanancaoo/tenson/tree/main/docs/adr
     about: Browse architecture decision records and design guidelines before opening a proposal.

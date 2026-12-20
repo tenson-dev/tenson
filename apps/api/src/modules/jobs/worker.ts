@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema } from "@tenson/db";
 import {
   DEFAULT_JOB_GROUP,
   JOB_LOG_STATUSES,
@@ -8,8 +8,8 @@ import {
   type JobTriggerType,
   redactSensitiveText,
   SCHEDULED_JOB_STATUSES,
-} from "@workspace/shared";
-import { defaultLocaleSetting } from "@workspace/shared/settings";
+} from "@tenson/shared";
+import { defaultLocaleSetting } from "@tenson/shared/settings";
 import { UnrecoverableError, Worker } from "bullmq";
 import { and, eq } from "drizzle-orm";
 import type { Redis } from "ioredis";

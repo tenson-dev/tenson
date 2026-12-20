@@ -10,7 +10,7 @@ import {
   type OfferedInput,
   type OrphanedLog,
 } from "@tanstack/ai-persistence";
-import type { Database } from "@workspace/db";
+import type { Database } from "@tenson/db";
 
 import { checkpoints } from "./checkpoints";
 

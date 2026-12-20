@@ -1,5 +1,3 @@
-// @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
 import {
   Sheet,
   SheetBody,
@@ -7,7 +5,9 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@workspace/ui/components/sheet";
+} from "@tenson/ui/components/sheet";
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, expect, it } from "vitest";
 

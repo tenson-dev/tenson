@@ -17,4 +17,4 @@
 
 - 语种入口按偏好行为命名为 `i18n/preferences`，21 项。设置注册表 `settings/registry` 保留 5 项。其余 9 个主题保留原名，分别覆盖 Excel 2 项、文件 4 项、实时事件 3 项、脱敏 6 项、富文本 5 项、共享契约 4 项、Sentry 客户端 3 项、Sentry 脱敏 4 项和树结构 3 项。
 - 迁移前使用仓库根入口运行 Shared 时，11 个文件均在收集阶段报错。分别解析的 Vitest 对应两个不同版本的 Node 类型依赖。仅将 Shared 的开发依赖 `@types/node` 对齐至仓库 catalog 后，包内和根入口均通过。运行时依赖仍只有 Zod。
-- 在 Docker 地址不可用、Admin 和 Web 尚未构建时，`pnpm --filter @workspace/shared test`、`pnpm exec vitest run --root packages/shared` 各通过 60 项，单独运行语种与设置通过 26 项。锁文件冻结安装、Shared 构建、类型检查、Lint 和 `pnpm check` 均通过。
+- 在 Docker 地址不可用、Admin 和 Web 尚未构建时，`pnpm --filter @tenson/shared test`、`pnpm exec vitest run --root packages/shared` 各通过 60 项，单独运行语种与设置通过 26 项。锁文件冻结安装、Shared 构建、类型检查、Lint 和 `pnpm check` 均通过。

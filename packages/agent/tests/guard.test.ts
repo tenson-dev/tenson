@@ -1,6 +1,6 @@
 import { chat, streamToText } from "@tanstack/ai";
+import { PERMISSIONS } from "@tenson/shared";
 import { RedisContainer } from "@testcontainers/redis";
-import { PERMISSIONS } from "@workspace/shared";
 import { Redis } from "ioredis";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";

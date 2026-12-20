@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
-import type { AttachmentInputs } from "@workspace/agent/server";
-import { matchesKeyword, schema } from "@workspace/db";
+import type { AttachmentInputs } from "@tenson/agent/server";
+import { matchesKeyword, schema } from "@tenson/db";
 import {
   AGENT_CANDIDATE_EXTENSIONS,
   AGENT_CANDIDATE_SOURCES,
@@ -17,8 +17,8 @@ import {
   FILE_STATUS_VALUES,
   invalidAttachmentSchema,
   validateUploadFileMeta,
-} from "@workspace/shared";
-import type { Locale } from "@workspace/shared/i18n";
+} from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
 
 import { createApiTranslator } from "../../../lib/i18n";

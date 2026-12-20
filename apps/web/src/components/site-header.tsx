@@ -8,19 +8,18 @@ import {
 import { useI18n } from "fumadocs-ui/contexts/i18n";
 import { useSearchContext } from "fumadocs-ui/contexts/search";
 import { useTheme } from "fumadocs-ui/provider/base";
-import { ArrowUpRight, Check, Languages, Menu, Moon, Search, ShieldCheck, Sun } from "lucide-react";
+import { ArrowUpRight, Check, Languages, Menu, Moon, Search, Sun } from "lucide-react";
 import { useRef, useSyncExternalStore } from "react";
 
 import { useSite } from "@/i18n/site";
+import { withBasePath } from "@/lib/base-path";
 import { appName, localApiReferenceUrl, localAdminUrl } from "@/lib/shared";
 
 export function Brand() {
   const { base } = useSite();
   return (
     <Link to={base || "/"} className="identity">
-      <span className="brandmark">
-        <ShieldCheck aria-hidden />
-      </span>
+      <img alt="" className="brandmark" src={withBasePath("/favicon.svg")} width={32} height={32} />
       {appName}
     </Link>
   );

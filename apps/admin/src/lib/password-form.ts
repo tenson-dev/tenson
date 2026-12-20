@@ -1,8 +1,4 @@
-import {
-  changePasswordSchema,
-  createNewPasswordSchema,
-  validationMessage,
-} from "@workspace/shared";
+import { changePasswordSchema, createNewPasswordSchema, validationMessage } from "@tenson/shared";
 import { z } from "zod";
 
 const confirmationField = z.string().min(1, validationMessage("validation.passwordRepeat"));

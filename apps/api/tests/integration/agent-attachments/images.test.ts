@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { fakeText } from "@workspace/agent/testing";
-import { schema } from "@workspace/db";
-import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, PERMISSIONS } from "@workspace/shared";
-import { storageMaxBytesSetting } from "@workspace/shared/settings";
+import { fakeText } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
+import { AGENT_ATTACHMENT_UPLOAD_PERMISSIONS, PERMISSIONS } from "@tenson/shared";
+import { storageMaxBytesSetting } from "@tenson/shared/settings";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { expect, vi } from "vitest";

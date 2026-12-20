@@ -1,5 +1,5 @@
-import { FILE_BIZ_TYPES, FILE_STATUSES } from "@workspace/shared";
-import messages from "@workspace/shared/i18n/messages/zh-CN";
+import { FILE_BIZ_TYPES, FILE_STATUSES } from "@tenson/shared";
+import messages from "@tenson/shared/i18n/messages/zh-CN";
 import { createTranslator } from "use-intl/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

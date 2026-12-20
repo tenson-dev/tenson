@@ -3,9 +3,9 @@ import {
   defineAgentTool,
   type AgentAuthContext,
   type AnyTextAdapter,
-} from "@workspace/agent/server";
-import { exportCardSchema, PERMISSIONS } from "@workspace/shared";
-import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
+} from "@tenson/agent/server";
+import { exportCardSchema, PERMISSIONS } from "@tenson/shared";
+import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";

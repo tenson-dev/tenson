@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
+import { type Database, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import { eq } from "drizzle-orm";
 
 import { encryptCredential } from "../../src/modules/agent/models/credentials";

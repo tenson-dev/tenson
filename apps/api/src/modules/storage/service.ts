@@ -7,7 +7,7 @@ import {
   FILE_DATA_SCOPE_COLS,
   schema,
   withDataScope,
-} from "@workspace/db";
+} from "@tenson/db";
 import {
   type AuthzSnapshot,
   CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES,
@@ -21,7 +21,7 @@ import {
   PERMISSIONS,
   sanitizeFileName,
   validateUploadFileMeta,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import {
   and,
   count,

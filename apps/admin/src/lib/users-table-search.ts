@@ -1,4 +1,4 @@
-import { USER_STATUS_VALUES } from "@workspace/shared";
+import { USER_STATUS_VALUES } from "@tenson/shared";
 
 import {
   defineTableSearch,

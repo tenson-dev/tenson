@@ -3,7 +3,7 @@ import { Writable } from "node:stream";
 
 import { context, trace } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
-import { REDACTED_VALUE } from "@workspace/shared";
+import { REDACTED_VALUE } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -38,7 +38,7 @@ describe("Spec 09-01 — Structured Pino logging, RequestLogContext, OTel tracin
   const logSink = createMemoryLogSink();
   const testLogger = createLogger({
     level: "info",
-    serviceName: "tanstack-admin-api-it",
+    serviceName: "tenson-api-it",
     destination: logSink.stream,
   });
 
@@ -47,7 +47,7 @@ describe("Spec 09-01 — Structured Pino logging, RequestLogContext, OTel tracin
 
   beforeAll(async () => {
     telemetry = initTelemetry({
-      serviceName: "tanstack-admin-api-it",
+      serviceName: "tenson-api-it",
       spanExporter: memoryExporter,
       slowSqlThresholdMs: 30,
       registerEsmHook: false,

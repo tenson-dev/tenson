@@ -30,7 +30,7 @@ status: new
 
 ## ワーカーの実行
 
-`pnpm --filter api worker` で起動します。BullMQ が複数レプリカの重複実行を防ぎます。`SCHEDULED` の実行前に PostgreSQL で有効状態を確認します。`SCHEDULED` と `MANUAL` は登録済み処理、`timeout_ms`、`retry_attempts`、マスク済みログを共有します。終了時は `close()` で処理を完了します。
+`pnpm --filter @tenson/api worker` で起動します。BullMQ が複数レプリカの重複実行を防ぎます。`SCHEDULED` の実行前に PostgreSQL で有効状態を確認します。`SCHEDULED` と `MANUAL` は登録済み処理、`timeout_ms`、`retry_attempts`、マスク済みログを共有します。終了時は `close()` で処理を完了します。
 
 ## 最終失敗時の通知
 

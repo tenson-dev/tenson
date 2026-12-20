@@ -1,4 +1,4 @@
-import type { AttachmentFacts, InvalidAttachment, TranscriptionProgress } from "@workspace/shared";
+import type { AttachmentFacts, InvalidAttachment, TranscriptionProgress } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,

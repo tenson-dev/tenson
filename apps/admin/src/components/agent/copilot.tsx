@@ -1,14 +1,14 @@
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { AgentCopilot } from "@workspace/ui/blocks/agent-copilot";
-import { Button } from "@workspace/ui/components/button";
+import { AgentCopilot } from "@tenson/ui/blocks/agent-copilot";
+import { Button } from "@tenson/ui/components/button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@workspace/ui/components/select";
+} from "@tenson/ui/components/select";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 

@@ -1,8 +1,8 @@
 {
-  "name": "web",
+  "name": "@tenson/web",
   "version": "0.1.0",
   "private": true,
-  "description": "Fumadocs marketing website and multilingual documentation site for TanStack Admin",
+  "description": "Fumadocs marketing website and multilingual documentation site for Tenson",
   "keywords": [
     "documentation",
     "fumadocs",
@@ -10,15 +10,15 @@
     "static-site",
     "tanstack-start"
   ],
-  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "homepage": "https://github.com/huanancaoo/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+    "url": "https://github.com/huanancaoo/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "url": "https://github.com/huanancaoo/tenson.git",
     "directory": "apps/web"
   },
   "type": "module",
@@ -48,12 +48,12 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:",
+    "@tenson/tsconfig": "workspace:*",
     "@types/mdx": "^2.0.14",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "@workspace/tsconfig": "workspace:*",
     "nitro": "3.0.261103-rc",
     "serve": "^14.2.8",
     "tailwindcss": "catalog:",

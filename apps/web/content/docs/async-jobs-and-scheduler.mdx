@@ -5,11 +5,11 @@ icon: Clock
 status: new
 ---
 
-本页说明 TanStack Admin 基于 Redis 7 与 BullMQ 构建的 **Scheduled Job**（定时任务）持久化模型、零反射白名单处理器注册表及动态调度同步机制。
+本页说明 Tenson 基于 Redis 7 与 BullMQ 构建的 **Scheduled Job**（定时任务）持久化模型、零反射白名单处理器注册表及动态调度同步机制。
 
 ## 持久化模型与队列基础设施
 
-- **`sys_jobs`（`@workspace/db`）**：持久化每个 **Scheduled Job** 的元数据（`id`、`name`、`job_group`、`handler_key`、`cron_expression`、`payload`、`status`、`retry_attempts`、`timeout_ms`、`remark`、`created_by`、`created_at`、`updated_at`），并对 `(job_group, name)` 建立唯一约束。
+- **`sys_jobs`（`@tenson/db`）**：持久化每个 **Scheduled Job** 的元数据（`id`、`name`、`job_group`、`handler_key`、`cron_expression`、`payload`、`status`、`retry_attempts`、`timeout_ms`、`remark`、`created_by`、`created_at`、`updated_at`），并对 `(job_group, name)` 建立唯一约束。
 - **共享队列注册表**。`scheduled-jobs` 与异步 **Export Job** 的 `export-jobs` 共用 `QueueRegistry`。队列生产者使用有限的 Redis 重试。Worker 的阻塞消费连接使用 `maxRetriesPerRequest: null`。
 - **只读 `{bull}:` Redis 命名空间**：`{bull}:` 前缀已登记至统一 Redis 命名空间注册表（`apps/api/src/lib/redis-namespaces.ts`）并标记为 `readOnly: true`——允许在 `/monitor/cache` 中经非阻塞 `SCAN` 只读巡检，但禁止经缓存监控执行单键或整前缀 `UNLINK` 清理，防止误删活跃调度元数据。
 
@@ -35,19 +35,19 @@ status: new
 
 Cron 输入旁标明 UTC 调度基准，下次执行时间、未来五次执行预览及 **Job Log** 时间戳按当前 **User** 的 **Time Zone** 显示。
 
-- **定时任务（`/monitor/jobs`）**：严格基于 `@workspace/ui` 原语构建，支持按关键字、分组、调度状态与白名单处理器筛选分页查看参数载荷与下次触发时间；提供新增/编辑弹窗（白名单处理器下拉、常用 Cron 表达式预设与防抖触发预览、JSON 参数模板填充、重试与超时配置）、一键暂停/恢复、手工「立即执行一次」（`POST /api/monitor/jobs/{id}/run`）与「查看日志」联动跳转。
+- **定时任务（`/monitor/jobs`）**：严格基于 `@tenson/ui` 原语构建，支持按关键字、分组、调度状态与白名单处理器筛选分页查看参数载荷与下次触发时间；提供新增/编辑弹窗（白名单处理器下拉、常用 Cron 表达式预设与防抖触发预览、JSON 参数模板填充、重试与超时配置）、一键暂停/恢复、手工「立即执行一次」（`POST /api/monitor/jobs/{id}/run`）与「查看日志」联动跳转。
 - **任务日志（`/monitor/job-logs`）**：基于 `sys_job_logs`（按 `(job_id, started_at)` 建立索引，状态复用既有 `sys_job_status` **Dictionary**）提供按任务、字典状态、触发方式（定时/手动）与日期区间筛选检索，并支持在详情抽屉查看完整输出摘要与脱敏错误堆栈。
 
 ## 统一 Worker 执行管线与独立进程形态
 
 - **统一 Worker 执行**。Worker 消费 `SCHEDULED` 与 `MANUAL` 作业，从白名单注册表查找处理器，按 `timeout_ms` 中止超时执行，按 `retry_attempts` 重试，并对 **Job Log** 脱敏。自动触发开始前读取 PostgreSQL，仅在 **Scheduled Job** 处于启用状态时执行。
-- **多副本防重与独立运行**：基于 Redis BullMQ Job Scheduler 保障多副本部署下同一触发时刻全集群仅消费一次；提供独立进程启动脚本 `pnpm --filter api worker`（`apps/api/src/worker.ts`），同时暴露幂等 `close()` 排空方法供优雅停机编排复用。
+- **多副本防重与独立运行**：基于 Redis BullMQ Job Scheduler 保障多副本部署下同一触发时刻全集群仅消费一次；提供独立进程启动脚本 `pnpm --filter @tenson/api worker`（`apps/api/src/worker.ts`），同时暴露幂等 `close()` 排空方法供优雅停机编排复用。
 
 ## 可选降级邮件通知与最终失败告警
 
 - **统一邮件通知端口（`apps/api/src/lib/mail.ts`）**：支持通过 `MAIL_PROVIDER` 环境变量在 `none`（默认降级日志）、`resend`（Resend）与 `smtp`（Nodemailer SMTP）间无缝切换，并透传超时控制 `AbortSignal` 至 Resend 请求及 SMTP 传输层，防止外部通道悬挂阻塞告警流程。
 - **零阻断优雅降级**：当 `MAIL_PROVIDER=none`、缺少必要凭据（`MAIL_FROM` / `RESEND_API_KEY` / `SMTP_HOST`）或未配置 `JOB_ALERT_EMAIL_TO` 时，自动降级为结构化告警日志输出，绝不阻断服务启动或任务消费。
-- **重试耗尽单次告警（`apps/api/src/modules/jobs/alerts.ts`）**：仅当 **Scheduled Job** 耗尽全部 `retry_attempts` 并进入最终失败态时触发单次告警。Worker 渲染无请求上下文的告警邮件时读取当前全局默认 **Locale** 与 **Time Zone**，设置变更无需重启。Cron 调度固定使用 UTC。邮件正文经 `@workspace/shared` 的 `redactSensitiveText` 脱敏并截断，且邮件发送异常被安全隔离，不影响 Worker 与 `sys_job_logs` 落盘。
+- **重试耗尽单次告警（`apps/api/src/modules/jobs/alerts.ts`）**：仅当 **Scheduled Job** 耗尽全部 `retry_attempts` 并进入最终失败态时触发单次告警。Worker 渲染无请求上下文的告警邮件时读取当前全局默认 **Locale** 与 **Time Zone**，设置变更无需重启。Cron 调度固定使用 UTC。邮件正文经 `@tenson/shared` 的 `redactSensitiveText` 脱敏并截断，且邮件发送异常被安全隔离，不影响 Worker 与 `sys_job_logs` 落盘。
 
 ## Super Admin 专属 `@bull-board/hono` 队列看板
 

@@ -3,7 +3,7 @@ import {
   DATA_SCOPES,
   isLtreeDescendantOrEqual,
   isValidLtreePath,
-} from "@workspace/shared";
+} from "@tenson/shared";
 import { and, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 

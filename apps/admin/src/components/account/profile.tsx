@@ -1,15 +1,15 @@
 import { User02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "@tanstack/react-router";
-import { nameFieldSchema, optionalPhoneInputSchema } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
+import { nameFieldSchema, optionalPhoneInputSchema } from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@workspace/ui/components/card";
+} from "@tenson/ui/components/card";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 

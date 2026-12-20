@@ -26,7 +26,7 @@ it(
     import { z } from "zod";
     import { ilike as match, sql } from "drizzle-orm";
     import { pgTable as define } from "drizzle-orm/pg-core";
-    import { toContainsLikePattern as escape, runDatabaseMigrations as run } from "@workspace/db";
+    import { toContainsLikePattern as escape, runDatabaseMigrations as run } from "@tenson/db";
 
     export const filterSchema = z.object({name:z.string(),page:z.number().default(1)});
     interface Named { name:string }

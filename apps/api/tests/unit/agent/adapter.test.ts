@@ -1,4 +1,4 @@
-import { chat } from "@workspace/agent/testing";
+import { chat } from "@tenson/agent/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { agentAdapter } from "../../../src/modules/agent/models/runtime";

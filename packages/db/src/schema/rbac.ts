@@ -1,4 +1,4 @@
-import { DATA_SCOPE_VALUES, PERMISSION_TYPE_VALUES } from "@workspace/shared";
+import { DATA_SCOPE_VALUES, PERMISSION_TYPE_VALUES } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,

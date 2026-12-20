@@ -2,7 +2,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { type Database, migrateDatabase, resolveMigrationsFolder } from "@workspace/db";
+import { type Database, migrateDatabase, resolveMigrationsFolder } from "@tenson/db";
 
 export async function migrateTestDatabaseThrough(db: Database, lastIndex: number) {
   const source = resolveMigrationsFolder();
@@ -10,7 +10,7 @@ export async function migrateTestDatabaseThrough(db: Database, lastIndex: number
     entries: { idx: number; tag: string }[];
   };
   const entries = journal.entries.filter(({ idx }) => idx <= lastIndex);
-  const folder = await mkdtemp(join(tmpdir(), "tanstack-test-migration-"));
+  const folder = await mkdtemp(join(tmpdir(), "tenson-test-migration-"));
   try {
     await mkdir(join(folder, "meta"));
     await Promise.all([

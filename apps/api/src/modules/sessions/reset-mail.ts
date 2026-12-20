@@ -1,8 +1,8 @@
 import { createHmac, randomUUID } from "node:crypto";
 
-import { type Database, schema } from "@workspace/db";
-import type { RegionalPreferences } from "@workspace/shared/i18n";
-import { siteNameSetting } from "@workspace/shared/settings";
+import { type Database, schema } from "@tenson/db";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
+import { siteNameSetting } from "@tenson/shared/settings";
 import { and, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 
 import { createApiFormatter, createApiTranslator } from "../../lib/i18n";

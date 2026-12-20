@@ -8,11 +8,9 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "@tanstack/react-router";
-import { usePreference } from "@ui-sdk/react/preferences";
-import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
-import { PERMISSIONS } from "@workspace/shared";
-import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
-import { Button } from "@workspace/ui/components/button";
+import { PERMISSIONS } from "@tenson/shared";
+import { SUPPORTED_LOCALES } from "@tenson/shared/i18n";
+import { Button } from "@tenson/ui/components/button";
 import {
   Command,
   CommandDialog,
@@ -22,9 +20,11 @@ import {
   CommandItem,
   CommandList,
   CommandShortcut,
-} from "@workspace/ui/components/command";
-import { Kbd, KbdGroup } from "@workspace/ui/components/kbd";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
+} from "@tenson/ui/components/command";
+import { Kbd, KbdGroup } from "@tenson/ui/components/kbd";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { usePreference } from "@ui-sdk/react/preferences";
+import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 

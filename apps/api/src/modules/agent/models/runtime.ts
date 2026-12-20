@@ -7,8 +7,8 @@ import {
   type AgentMeter,
   type AnyTextAdapter,
   type MemoryModels,
-} from "@workspace/agent/server";
-import { schema } from "@workspace/db";
+} from "@tenson/agent/server";
+import { schema } from "@tenson/db";
 import { and, eq, inArray } from "drizzle-orm";
 
 import type { ApiRuntime } from "../../../lib/runtime";
