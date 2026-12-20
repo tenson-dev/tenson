@@ -20,10 +20,16 @@ export async function meteringMiddleware(
   auth: AgentAuthContext,
   agentId: string,
   traceId?: string,
+  metadata?: Record<string, unknown>,
 ) {
   const { userId, deptId, apiKeyId } = auth;
   const dimensions = { userId, deptId, agentId, apiKeyId, traceId };
-  const request: Usage = { ...dimensions, metricCode: "ai.requests", quantity: 1n };
+  const request: Usage = {
+    ...dimensions,
+    metricCode: "ai.requests",
+    quantity: 1n,
+    ...(metadata ? { metadata } : {}),
+  };
   // Admission must run before the first SSE byte, while HTTP can still return 402/429.
   const decision = await meter?.admit(request);
   if (decision && decision.status !== 200) return { decision };

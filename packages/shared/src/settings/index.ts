@@ -1,5 +1,6 @@
 import type { z } from "zod";
 
+import { agentSettings } from "./agent";
 import { brandingSettings } from "./branding";
 import { generalSettings } from "./general";
 import { limitsSettings } from "./limits";
@@ -7,6 +8,7 @@ import { defineSettingsRegistry } from "./registry";
 import { retentionSettings } from "./retention";
 import { securitySettings } from "./security";
 
+export { agentSettings, allowSessionModelOverrideSetting } from "./agent";
 export { defaultLocaleSetting, defaultTimezoneSetting, siteNameSetting } from "./general";
 export { exportMaxRowsSetting, limitsSettings, storageMaxBytesSetting } from "./limits";
 export {
@@ -47,6 +49,7 @@ export const systemSettings = defineSettingsRegistry([
   securitySettings,
   retentionSettings,
   limitsSettings,
+  agentSettings,
 ]);
 export const publicSettingsSchema = systemSettings.publicSchema;
 export const publicSettingsDefaults = systemSettings.publicDefaults;

@@ -277,6 +277,13 @@ export default {
       restore: "Attach {title} context",
       dismissed: "Context removed: {title}",
     },
+    modelOverride: {
+      label: "Model settings for this message",
+      model: "Model",
+      reasoningEffort: "Reasoning effort",
+      defaultModel: "Default ({name})",
+      defaultEffort: "Default",
+    },
   },
   commandTheme: "Switch theme to {theme}",
   commandLocale: "Switch language to {language}",

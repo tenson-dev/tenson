@@ -1,5 +1,6 @@
 import { httpInstrumentationMiddleware } from "@hono/otel";
 import { Scalar } from "@scalar/hono-api-reference";
+import { ChatRejected, type AgentMeter, type AgentModelOverride } from "@tenson/agent/server";
 import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@tenson/db";
 import { ERROR_CODES, getPermissionCodes, MAX_IMPORT_BODY_SIZE_BYTES } from "@tenson/shared";
 import { bodyLimit } from "hono/body-limit";
@@ -80,7 +81,16 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     ...(adapters
       ? {
           loadAttachmentInputs: async () => adapters.attachmentInputs ?? {},
-          loadRunModels: async () => adapters,
+          loadRunModels: async (
+            _agentId: string,
+            _meter?: AgentMeter,
+            modelOverride?: AgentModelOverride,
+          ) => {
+            if (modelOverride) {
+              throw new ChatRejected(400, { reasonCode: "MODEL_OVERRIDE_INVALID" });
+            }
+            return adapters;
+          },
           loadEvaluationModel: async () => adapters.adapter,
         }
       : createAgentModelSource(

@@ -200,7 +200,7 @@ export function createAgentRoute(runtime: ApiRuntime) {
   const memory = agentMemory(runtime);
   router.openapi({ ...capabilities, middleware: runtime.protect(chatPolicy) }, async (c) => {
     c.header("Cache-Control", "private, no-store");
-    return c.json(await loadAgentCapabilities(db), 200);
+    return c.json(await loadAgentCapabilities(db, runtime.settings), 200);
   });
   router.openapi({ ...feedback, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const { threadId, messageId, runId, rating, tags, comment } = c.req.valid("json");

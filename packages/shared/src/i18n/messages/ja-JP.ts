@@ -154,6 +154,7 @@ export default {
       security: "セキュリティ",
       retention: "データ保持",
       limits: "エクスポート・容量上限",
+      agent: "AI エージェント",
     },
     fields: {
       logoUrl: {
@@ -203,6 +204,11 @@ export default {
         label: "管理対象ファイルストレージ上限（バイト）",
         description:
           "管理対象ファイル全体で占有できる最大容量です。0 を指定すると無制限になります。",
+      },
+      allowSessionModelOverride: {
+        label: "会話単位のモデル・推論強度の切り替えを許可",
+        description:
+          "有効にすると、ユーザーはワークスペースと AI アシスタントで有効な対話モデルと対応する推論強度を一時的に切り替えられます。",
       },
       auditRetentionDays: {
         label: "監査ログの保持日数",

@@ -18,7 +18,7 @@ import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-sch
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
-const { agentAttachmentCapabilities, api, server } = await vi.hoisted(
+const { agentAttachmentCapabilities, agentCapabilities, api, server } = await vi.hoisted(
   () => import("../../support/api-server"),
 );
 const navigate = vi.hoisted(() => vi.fn());
@@ -40,6 +40,7 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }
 beforeEach(() => {
   server.use(
     agentAttachmentCapabilities(),
+    agentCapabilities(),
     api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json([])),
     api.untyped.get(`${location.origin}/api/agents/copilot/chat`, () =>
       Response.json({ messages: [], runs: [] }),

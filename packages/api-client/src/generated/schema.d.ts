@@ -16088,9 +16088,12 @@ export interface components {
         };
         AgentCapabilities: {
             chatReady: boolean;
+            allowSessionModelOverride: boolean;
             defaultChat: {
                 /** Format: uuid */
                 modelId: string;
+                /** @enum {string} */
+                api: "responses" | "chat-completions";
                 /** @enum {string|null} */
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
             } | null;

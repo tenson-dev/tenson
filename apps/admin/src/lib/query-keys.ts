@@ -84,6 +84,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/settings"],
     ["get", "/api/configs"],
     ["get", "/api/configs/by-key/{key}"],
+    ["get", "/api/agents/{agentId}/capabilities"],
   ],
   noticeLists,
   notices: [...noticeLists, NOTICE_INBOX_DETAIL_QUERY_KEY],

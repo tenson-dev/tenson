@@ -4,7 +4,7 @@ import {
   type ModelMessage,
   type UIMessage,
 } from "@tanstack/ai";
-import type { DatabaseTransaction, schema } from "@tenson/db";
+import { type DatabaseTransaction, schema } from "@tenson/db";
 import {
   agentAttachmentIds,
   agentPageContextSchema,
@@ -91,6 +91,18 @@ export class ChatRejected extends Error {
   }
 }
 
+export interface AgentModelOverride {
+  modelId?: string;
+  reasoningEffort?: (typeof schema.agentReasoningEfforts)[number] | null;
+}
+
+export interface ResolvedAgentModel {
+  modelId: string;
+  modelName?: string;
+  reasoningEffort: (typeof schema.agentReasoningEfforts)[number] | null;
+  overridden?: boolean;
+}
+
 const retryActionSchema = z.enum(["regenerate", "edit"]);
 const retryMessageIdSchema = z.string().regex(/^[\w.-]{1,128}$/);
 
@@ -123,6 +135,8 @@ const inbound = z.strictObject({
     .strictObject({
       attachmentIds: agentAttachmentIds.optional(),
       pageContext: agentPageContextSchema.optional(),
+      modelId: z.uuid().optional(),
+      reasoningEffort: z.enum(schema.agentReasoningEfforts).nullable().optional(),
       action: retryActionSchema.optional(),
       targetMessageId: retryMessageIdSchema.optional(),
       // Never take ownership or the target thread from forwarded application state.
@@ -135,6 +149,7 @@ const inbound = z.strictObject({
 export function parseChatInbound(body: unknown): {
   attachmentIds?: number[];
   pageContext?: AgentPageContext;
+  modelOverride?: AgentModelOverride;
   action?: RetryAction;
   targetMessageId?: string;
 } {
@@ -142,15 +157,32 @@ export function parseChatInbound(body: unknown): {
   if (!parsed.success) throw new Response(null, { status: 400 });
   const ids = parsed.data.forwardedProps?.attachmentIds;
   const pageContext = parsed.data.forwardedProps?.pageContext;
+  const modelId = parsed.data.forwardedProps?.modelId;
+  const reasoningEffort = parsed.data.forwardedProps?.reasoningEffort;
+  const hasModelOverride = modelId !== undefined || reasoningEffort !== undefined;
   const action = parsed.data.forwardedProps?.action;
   const targetMessageId = parsed.data.forwardedProps?.targetMessageId;
   if (ids && (parsed.data.resume || !z.uuidv4().safeParse(parsed.data.messages.at(-1)?.id).success))
     throw new Response(null, { status: 400 });
   if (pageContext && parsed.data.resume) throw new Response(null, { status: 400 });
+  if (hasModelOverride && parsed.data.resume) throw new Response(null, { status: 400 });
   if (targetMessageId && !action) throw new Response(null, { status: 400 });
   if (action && (parsed.data.resume || ids)) throw new Response(null, { status: 400 });
   if (action === "edit" && !targetMessageId) throw new Response(null, { status: 400 });
-  return { attachmentIds: ids, pageContext, action, targetMessageId };
+  return {
+    attachmentIds: ids,
+    pageContext,
+    action,
+    targetMessageId,
+    ...(hasModelOverride
+      ? {
+          modelOverride: {
+            ...(modelId !== undefined ? { modelId } : {}),
+            ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+          },
+        }
+      : {}),
+  };
 }
 
 export function submittedFiles(body: unknown) {

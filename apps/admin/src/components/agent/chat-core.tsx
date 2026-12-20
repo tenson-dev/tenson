@@ -59,6 +59,12 @@ import {
 } from "./job-notice-tools";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
 import { MessageAttachments } from "./message-attachments";
+import {
+  buildModelOverrideProps,
+  DEFAULT_MODEL_OVERRIDE,
+  ModelOverrideBar,
+  useAgentCapabilitiesQuery,
+} from "./model-override";
 import { isSystemReadonlyToolName, SystemToolTrace } from "./system-tool-cards";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
@@ -506,6 +512,8 @@ function AgentConversationSession({
   const { chat, streaming, busy, submitAttachments, submitRetry } = useAgentConversation({
     threadId,
   });
+  const capabilities = useAgentCapabilitiesQuery();
+  const [modelOverride, setModelOverride] = useState(DEFAULT_MODEL_OVERRIDE);
   const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
@@ -516,6 +524,15 @@ function AgentConversationSession({
   const isWorkspace = layout === "workspace";
   const userId = useAuthz()?.userId;
   const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
+  const overrideProps = buildModelOverrideProps(modelOverride, capabilities.data);
+  const composeBody = (attachmentIds?: number[]) => {
+    const body = {
+      ...(attachmentIds ? { attachmentIds } : {}),
+      ...(pageContext ? { pageContext } : {}),
+      ...overrideProps,
+    };
+    return Object.keys(body).length > 0 ? body : undefined;
+  };
   const retryDisabled = streaming || chat.isHydrating || chat.hasPendingInterrupts || chat.resuming;
   const messageIndexById = new Map(chat.messages.map((message, index) => [message.id, index]));
   let lastApprovalBoundaryIndex = -1;
@@ -565,6 +582,7 @@ function AgentConversationSession({
             action,
             targetMessageId: targetUserMessage.id,
             ...(pageContext ? { pageContext } : {}),
+            ...overrideProps,
           },
         },
       ),
@@ -647,6 +665,13 @@ function AgentConversationSession({
         </ConversationLayoutContext>
       </AgentStream>
       {composerHeader}
+      <ModelOverrideBar
+        capabilities={capabilities.data}
+        disabled={busy || chat.hasPendingInterrupts || chat.resuming}
+        layout={layout}
+        onChange={setModelOverride}
+        value={modelOverride}
+      />
       <AgentAttachmentComposer
         key={JSON.stringify([userId, threadId])}
         agentId={COPILOT_AGENT_ID}
@@ -664,7 +689,8 @@ function AgentConversationSession({
         loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
         onSend={(text) => {
           setRetryError(null);
-          void chat.sendMessage(text, pageContext ? { body: { pageContext } } : undefined);
+          const body = composeBody();
+          void chat.sendMessage(text, body ? { body } : undefined);
         }}
         onSendAttachments={async (content, files) => {
           setRetryError(null);
@@ -675,7 +701,7 @@ function AgentConversationSession({
           const receipt = await submitAttachments(threadId, id, () =>
             chat.sendMessage(
               { id, content, metadata: { attachments: files } },
-              { body: pageContext ? { attachmentIds, pageContext } : { attachmentIds } },
+              { body: composeBody(attachmentIds) },
             ),
           );
           if (receipt.accepted) {
