@@ -249,6 +249,16 @@ export default {
     hint: "Enter 发送 · Shift+Enter 换行",
     send: "发送",
     stop: "停止生成",
+    regenerate: "重新生成",
+    editMessage: "编辑消息",
+    editPlaceholder: "修改你的消息…",
+    saveAndResend: "保存并重发",
+    editBlockedByApproval:
+      "该消息包含或位于已批准/待确认的写操作审批之前，无法改写历史。请开启新对话或从审批后继续。",
+    retryBusy: "当前对话正在处理中，请等待本轮回复完成后重试。",
+    regenerateNotLatest: "仅支持重新生成最新一条回复。",
+    retryMessageNotFound: "当前对话中已找不到该消息，请刷新后重试。",
+    retryFailed: "无法重新生成或重发消息，请稍后重试。",
     pageContext: {
       label: "页面上下文",
       selected: "已选 {count, number} 项",

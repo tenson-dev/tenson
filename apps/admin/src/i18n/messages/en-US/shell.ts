@@ -258,6 +258,17 @@ export default {
     hint: "Enter to send · Shift+Enter for new line",
     send: "Send",
     stop: "Stop generating",
+    regenerate: "Regenerate reply",
+    editMessage: "Edit message",
+    editPlaceholder: "Update your message…",
+    saveAndResend: "Save and resend",
+    editBlockedByApproval:
+      "Cannot edit or regenerate across a pending or approved action. Start a new conversation or continue after the approval.",
+    retryBusy: "This conversation is currently busy. Try again when the current reply finishes.",
+    regenerateNotLatest: "Only the latest reply can be regenerated.",
+    retryMessageNotFound:
+      "This message is no longer available in the current conversation. Reload and try again.",
+    retryFailed: "Could not regenerate or resend this message. Try again.",
     pageContext: {
       label: "Page context",
       selected: "{count, number} selected",

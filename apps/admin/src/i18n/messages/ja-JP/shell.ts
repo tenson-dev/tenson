@@ -260,6 +260,17 @@ export default {
     hint: "Enter で送信 · Shift+Enter で改行",
     send: "送信",
     stop: "生成を停止",
+    regenerate: "再生成",
+    editMessage: "メッセージを編集",
+    editPlaceholder: "メッセージを修正…",
+    saveAndResend: "保存して再送信",
+    editBlockedByApproval:
+      "承認待ちまたは承認済みの操作をまたぐ編集・再生成はできません。新しい会話を始めるか、承認後から続けてください。",
+    retryBusy: "この会話は現在処理中です。現在の回答が完了してから再試行してください。",
+    regenerateNotLatest: "最新の回答のみ再生成できます。",
+    retryMessageNotFound:
+      "現在の会話にこのメッセージが見つかりません。再読み込みして再試行してください。",
+    retryFailed: "メッセージの再生成または再送信ができませんでした。再試行してください。",
     pageContext: {
       label: "ページコンテキスト",
       selected: "{count, number} 件選択",
