@@ -89,7 +89,8 @@ export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
   "image/webp": [".webp"],
   "image/gif": [".gif"],
   "application/pdf": [".pdf"],
-  "text/plain": [".txt"],
+  "text/plain": [".txt", ".md", ".markdown"],
+  "text/markdown": [".md", ".markdown"],
   "text/csv": [".csv"],
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
   "application/vnd.ms-excel": [".xls"],
@@ -99,6 +100,22 @@ export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
   "application/vnd.ms-powerpoint": [".ppt"],
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
 } as const;
+
+export const KNOWLEDGE_MIME_EXTENSIONS = {
+  "application/pdf": [".pdf"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
+  "text/plain": ALLOWED_UPLOAD_MIME_EXTENSIONS["text/plain"],
+  "text/markdown": ALLOWED_UPLOAD_MIME_EXTENSIONS["text/markdown"],
+} as const satisfies Partial<typeof ALLOWED_UPLOAD_MIME_EXTENSIONS>;
+
+export const KNOWLEDGE_FILES = {
+  maxFiles: 50,
+  maxSizeBytes: DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+  allowFileSelection: true,
+  allowedExtensions: [...new Set(Object.values(KNOWLEDGE_MIME_EXTENSIONS).flat())],
+} as const satisfies AttachmentFieldRule;
 
 // Agent uploads use their own allowlist. Adding a chat format must not unlock it in other forms.
 export const AGENT_AUDIO_MAX_SECONDS = 600;
@@ -186,6 +203,7 @@ const previewKinds = new Map<string, "image" | "pdf" | "text" | "csv">([
   ["image/gif", "image"],
   ["application/pdf", "pdf"],
   ["text/plain", "text"],
+  ["text/markdown", "text"],
   ["text/csv", "csv"],
   ["application/json", "text"],
   ["text/javascript", "text"],

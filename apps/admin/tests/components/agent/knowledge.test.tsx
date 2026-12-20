@@ -1,0 +1,256 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ApiComponents } from "@tenson/api-client";
+import { PERMISSIONS } from "@tenson/shared";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { IntlProvider } from "use-intl";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { KnowledgeConsole } from "@/components/agent/knowledge-console";
+import en from "@/i18n/messages/en-US";
+import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+
+import { bindTestRegionalPreferences } from "../../support/regional-preferences";
+
+const { api, server, presignedUpload } = await vi.hoisted(() => import("../../support/api-server"));
+
+function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
+  return {
+    userId: "user_1",
+    deptId: 1,
+    deptPath: "1",
+    deptName: "HQ",
+    isSuperAdmin: false,
+    roleCodes: ["agent_operator"],
+    permissions: [
+      PERMISSIONS.AGENT_KNOWLEDGE_LIST,
+      PERMISSIONS.AGENT_KNOWLEDGE_CREATE,
+      PERMISSIONS.AGENT_KNOWLEDGE_UPDATE,
+      PERMISSIONS.AGENT_KNOWLEDGE_DELETE,
+      PERMISSIONS.SYSTEM_FILE_LIST,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+      PERMISSIONS.SYSTEM_FILE_UPLOAD,
+    ],
+    dataScopes: [],
+    ...overrides,
+  };
+}
+
+let unbind: () => void;
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  unbind = bindTestRegionalPreferences();
+});
+
+afterEach(() => {
+  cleanup();
+  unbind();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function renderConsole({
+  authz = makeAuthz(),
+  impersonated = false,
+}: { authz?: AuthzMe; impersonated?: boolean } = {}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  function Page() {
+    const [recordNo, setRecordNo] = useState<string>();
+    return (
+      <KnowledgeConsole impersonated={impersonated} recordNo={recordNo} onOpen={setRecordNo} />
+    );
+  }
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <IntlProvider locale="en-US" messages={en} timeZone="UTC">
+        <AuthzProvider initialAuthz={authz}>
+          <Page />
+        </AuthzProvider>
+      </IntlProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const base: ApiComponents["schemas"]["KnowledgeBase"] = {
+  id: 5,
+  name: "Manual",
+  description: "",
+  deptId: 1,
+  allowedRoleIds: [],
+  embeddingModelId: "a",
+  rerankModelId: null,
+  status: "ready",
+  chunkSize: 512,
+  chunkOverlap: 64,
+};
+const t = en.agent.knowledge;
+const options = {
+  departments: [{ id: 1, name: "HQ" }],
+  roles: [{ id: 2, name: "Ops" }],
+  models: [
+    { id: "a", type: "embedding", name: "Text V1" },
+    { id: "b", type: "rerank", name: "Rank" },
+  ],
+};
+const path = "/api/agents/knowledge";
+const docs = "/api/agents/knowledge/{id}/documents";
+beforeEach(() =>
+  server.use(
+    api.get(path, ({ response }) => response(200).json([base])),
+    api.get("/api/agents/knowledge/options", ({ response }) => response(200).json(options)),
+  ),
+);
+it("creates a role-restricted Knowledge Base with separate model choices", async () => {
+  let submitted: unknown;
+  server.use(
+    api.post(path, async ({ request, response }) => {
+      submitted = await request.json();
+      return response(201).json({ id: 8 });
+    }),
+  );
+  renderConsole();
+  await screen.findByText("Manual");
+  fireEvent.click(screen.getByRole("button", { name: t.create }));
+  const form = within(await screen.findByRole("dialog"));
+  fireEvent.change(form.getByLabelText(/Knowledge base name/i), { target: { value: "Safety" } });
+  fireEvent.click(form.getByRole("combobox", { name: /Department/ }));
+  fireEvent.click(await screen.findByRole("option", { name: "HQ" }));
+  fireEvent.click(form.getByRole("combobox", { name: /Embedding/ }));
+  expect(screen.queryByRole("option", { name: "Rank" })).toBeNull();
+  fireEvent.click(await screen.findByRole("option", { name: "Text V1" }));
+  fireEvent.click(form.getByRole("checkbox", { name: "Ops" }));
+  fireEvent.click(form.getByRole("button", { name: en.system.common.save }));
+  await waitFor(() =>
+    expect(submitted).toMatchObject({
+      name: "Safety",
+      deptId: 1,
+      embeddingModelId: "a",
+      rerankModelId: null,
+      allowedRoleIds: [2],
+    }),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+it("shows a failed document, retries it, pages through the chunks and confirms deletion", async () => {
+  let rows: ApiComponents["schemas"]["KnowledgeDocument"][] = [
+    {
+      id: 4,
+      name: "guide.pdf",
+      fileId: 3,
+      status: "failed",
+      error: "embedding",
+      chunkCount: 0,
+      embeddingFingerprint: null,
+    },
+  ];
+  server.use(
+    api.get(docs, ({ response }) => response(200).json(rows)),
+    api.post("/api/agents/knowledge/{id}/documents/{documentId}/retry", ({ response }) => {
+      rows = [{ ...rows[0]!, status: "ready", error: null, chunkCount: 11 }];
+      return response(202).json({ accepted: 1 });
+    }),
+    api.get("/api/agents/knowledge/{id}/documents/{documentId}/chunks", ({ request, response }) => {
+      const next = new URL(request.url).searchParams.get("page") === "2";
+      return response(200).json({
+        total: 11,
+        items: [
+          {
+            ordinal: next ? 11 : 1,
+            content: next ? "Second page" : "First page",
+            location: { unit: "page", start: 1, end: 1 },
+          },
+        ],
+      });
+    }),
+    api.delete("/api/agents/knowledge/{id}/documents/{documentId}", ({ response }) => {
+      rows = [];
+      return response(200).json({ deleted: true });
+    }),
+  );
+  renderConsole();
+  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  await screen.findByText(t.errors.embedding);
+  fireEvent.click(screen.getByRole("button", { name: t.retry }));
+  fireEvent.click(await screen.findByRole("button", { name: t.preview }));
+  await screen.findByText("First page");
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: t.next }));
+  await screen.findByText("Second page");
+  fireEvent.click(screen.getByRole("button", { name: t.close }));
+  fireEvent.click(await screen.findByRole("button", { name: /row actions/i }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: en.system.common.delete }));
+  const confirm = within(await screen.findByRole("alertdialog"));
+  expect(rows).toHaveLength(1);
+  fireEvent.click(confirm.getByRole("button", { name: en.system.common.deleteConfirm }));
+  await waitFor(() => expect(screen.queryByText("guide.pdf")).toBeNull());
+});
+it("hides mutations from read-only users and flags stale indexes", async () => {
+  server.use(
+    api.get(path, ({ response }) => response(200).json([{ ...base, status: "needs_reindex" }])),
+    api.get(docs, ({ response }) => response(200).json([])),
+  );
+  renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_KNOWLEDGE_LIST] }) });
+  await screen.findByText(t.needs_reindex);
+  expect(screen.queryByRole("button", { name: t.create })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: t.documents }));
+  expect(screen.queryByRole("button", { name: t.rebuild })).toBeNull();
+  expect(screen.queryByRole("button", { name: t.importFiles })).toBeNull();
+});
+
+it("imports confirmed Standalone Files and requests a rebuild only after confirmation", async () => {
+  let source: unknown;
+  let selection: unknown;
+  let rebuilt = false;
+  server.use(
+    api.get(docs, ({ response }) => response(200).json([])),
+    api.post("/api/files/presign-upload", async ({ request, response }) => {
+      source = await request.json();
+      return response(201).json(presignedUpload(42));
+    }),
+    api.untyped.put(
+      "https://storage.example/:id",
+      () => new Response(null, { headers: { "Access-Control-Allow-Origin": location.origin } }),
+    ),
+    api.post("/api/files/{id}/confirm", ({ response }) =>
+      response(200).json({
+        id: 42,
+        originalName: "manual.md",
+        sizeBytes: 4,
+        mimeType: "text/markdown",
+        status: "ready",
+        bizType: "standalone",
+        deptId: 1,
+        createdBy: "user",
+        expiresAt: null,
+        createdAt: "2026-12-12T00:33:00.000Z",
+      }),
+    ),
+    api.post(docs, async ({ request, response }) => {
+      selection = await request.json();
+      return response(202).json({ accepted: 1 });
+    }),
+    api.post("/api/agents/knowledge/{id}/rebuild", ({ response }) => {
+      rebuilt = true;
+      return response(202).json({ accepted: 1 });
+    }),
+  );
+  renderConsole();
+  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  fireEvent.click(screen.getByRole("button", { name: t.importFiles }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(dialog.querySelector("input[type=file]")!, {
+    target: { files: [new File(["text"], "manual.md", { type: "text/markdown" })] },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: t.importFiles }));
+  await waitFor(() => expect(selection).toEqual({ fileIds: [42] }));
+  expect(source).toMatchObject({ bizType: "standalone", fileName: "manual.md" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: t.rebuild }));
+  const confirm = await screen.findByRole("alertdialog");
+  expect(rebuilt).toBe(false);
+  fireEvent.click(within(confirm).getByRole("button", { name: t.rebuild }));
+  await waitFor(() => expect(rebuilt).toBe(true));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+});

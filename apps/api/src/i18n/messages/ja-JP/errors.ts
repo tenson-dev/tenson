@@ -201,6 +201,10 @@ export default {
     "このプロバイダー、モデル、API の組み合わせでは、選択した推論の強度を使用できません。",
   agentModelEffortInUse:
     "変更後のモデルでは設定済みの推論の強度を使用できません。先にエージェント設定の「用途別設定」を変更してください。",
+  knowledgeModelInUse: "ナレッジベースのモデルを先に変更してください。",
+  knowledgeInvalid: "部署、ロールとモデルの選択を確認してください。",
+  knowledgeState: "現在の索引状態では実行できません。",
+  knowledgeFile: "ファイルの種類、利用状況と重複を確認してください。",
   agentModelInUse:
     "このモデルは使用中です。先にエージェント設定でモデルを変更するか、代替モデル一覧から削除するか、該当する割り当てを無効にしてください。",
   agentModelProtocolUnsupported: "このモデルは選択したプロトコルに対応していません。",

@@ -70,13 +70,19 @@ async function streamCsv(input: Readable, row: (position: number, cells: string[
 
 type DocumentFile = Pick<schema.FileRow, "mimeType" | "objectKey" | "sizeBytes">;
 
-function documentUnit(file: DocumentFile) {
+export function isPresentation(file: DocumentFile) {
+  return (
+    file.mimeType === "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+  );
+}
+export function documentUnit(file: DocumentFile) {
   if (file.mimeType === "application/pdf") return "page";
+
   const kind = agentDocumentKind(file.mimeType);
   return kind === "table" ? "row" : kind === "document" ? "paragraph" : "line";
 }
 
-async function inspectDocument(
+export async function inspectDocument(
   storage: Pick<ObjectStorageClient, "readObject">,
   file: DocumentFile,
   signal: AbortSignal,
@@ -117,6 +123,8 @@ async function inspectDocument(
         range,
       );
       if (typeof result === "string") throw new DocumentError(result);
+    } else if (isPresentation(file)) {
+      await streamOffice(raw, file.sizeBytes, "presentation", { sheet, row, line }, signal);
     } else if (kind !== "text" && file.mimeType !== "text/csv") {
       await streamOffice(raw, file.sizeBytes, kind, { sheet, row, line }, signal);
     } else {

@@ -219,6 +219,15 @@ export async function assertModelChangeAllowed(
   id: string,
   replacement?: { provider: string; name: string },
 ) {
+  const bases = schema.agentKnowledgeBases;
+  if (!replacement) {
+    const [bound] = await tx
+      .select({ id: bases.id })
+      .from(bases)
+      .where(or(eq(bases.embeddingModelId, id), eq(bases.rerankModelId, id)))
+      .limit(1);
+    if (bound) throw DomainError.conflict("errors.knowledgeModelInUse");
+  }
   const current = await tx
     .select()
     .from(assignments)

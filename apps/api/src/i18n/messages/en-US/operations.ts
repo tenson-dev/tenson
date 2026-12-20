@@ -17,6 +17,7 @@ export default {
     UNSUPPORTED_FORMAT: "This file format is unavailable in this chat",
     SIZE_LIMIT: "This file exceeds the size limit for this chat",
   },
+  knowledge: { name: "Knowledge Bases", document: "Documents" },
   attachmentExample: {
     name: "Attachment example",
     body: "Main document",

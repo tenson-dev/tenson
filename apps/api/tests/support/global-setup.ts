@@ -22,7 +22,7 @@ function withPgDatabase(connectionUri: string, databaseName: string): string {
 
 export async function setup(project: TestProject) {
   const [pgResult, redisResult] = await Promise.allSettled([
-    new PostgreSqlContainer("postgres:17-alpine").start(),
+    new PostgreSqlContainer("pgvector/pgvector:pg17").start(),
     new RedisContainer("redis:7-alpine")
       .withCommand(["redis-server", "--databases", String(TEST_REDIS_DATABASES)])
       .start(),

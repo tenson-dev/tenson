@@ -86,6 +86,7 @@ Cloudflare、Vercel 和 Lovable 返回公开目录。其他目录由当前凭证
 | ---------------------------------------- | -------------------- | ----------------------- |
 | [对话工作台与个人记忆](/docs/agent-chat) | `/agent/chat`        | `agent:chat`            |
 | 智能体定义                               | `/agent/definitions` | `agent:definition:list` |
+| 知识库                                   | `/agent/knowledge`   | `agent:knowledge:list`  |
 | 模型管理                                 | `/agent/models`      | `agent:model:list`      |
 | [智能体技能](/docs/agent-skills)         | `/agent/skills`      | `agent:skill:list`      |
 | [MCP 工具源](/docs/agent-mcp)            | `/agent/mcp`         | `agent:mcp:list`        |
@@ -96,6 +97,10 @@ Cloudflare、Vercel 和 Lovable 返回公开目录。其他目录由当前凭证
 在 `/agent/definitions` 新建智能体，设置系统提示词、默认对话模型、工具、技能、MCP 工具源和可见角色。创建、编辑和删除分别需要 `agent:definition:create`、`agent:definition:update` 和 `agent:definition:delete`。未指定角色时，所有具备对话权限的用户均可使用已启用的智能体。每次运行会按用户权限筛选关联资源。未指定模型时沿用对话场景分配，会话级覆盖仍由智能体设置控制。删除后原标识保留，历史会话无法再访问。
 
 页面权限控制入口。新增、修改、删除、测试连接等操作各有独立权限。用户执行工具时仍受[角色权限与数据范围](/docs/org-rbac-datascope)约束。只需要聊天的用户无需获得管理权限。
+
+### 知识库
+
+在数据范围内选择归属部门和可见角色。创建、维护和删除分别需要 `agent:knowledge:create`、`agent:knowledge:update` 和 `agent:knowledge:delete`。从文件管理批量选择已通过检查的 PDF、DOCX、XLSX、PPTX、Markdown 或纯文本文件需要文件列表和下载权限，直接上传还需上传权限。文件在引用期间不可删除，移除文档后保留原件。更换 Embedding 模型后，进入「管理文档」重建索引，旧切片立即停止提供预览。
 
 ## 首次验收
 

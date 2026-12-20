@@ -108,7 +108,7 @@ x-api-dependencies: &api-dependencies
 services:
   postgres:
     <<: *hardening
-    image: postgres:17.12-alpine
+    image: pgvector/pgvector:pg17
     restart: unless-stopped
     # The entrypoint prepares volume permissions before dropping to postgres.
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]

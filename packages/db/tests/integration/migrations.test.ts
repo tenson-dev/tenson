@@ -50,7 +50,7 @@ describe("@tenson/db standalone production migration CLI", () => {
   let databaseUrl: string;
 
   beforeAll(async () => {
-    pgContainer = await new PostgreSqlContainer("postgres:17-alpine").start();
+    pgContainer = await new PostgreSqlContainer("pgvector/pgvector:pg17").start();
     databaseUrl = pgContainer.getConnectionUri();
   }, 120_000);
 
@@ -74,6 +74,27 @@ describe("@tenson/db standalone production migration CLI", () => {
         sql`SELECT count(*)::text AS count FROM drizzle.__drizzle_migrations`,
       );
       expect(Number(result.rows[0]?.count ?? 0)).toBeGreaterThan(0);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("installs vector and indexes both search representations of Knowledge Chunks", async () => {
+    await runDatabaseMigrations(databaseUrl);
+    const pool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      const { rows } = await pool.query(
+        "SELECT indexdef FROM pg_indexes WHERE tablename = 'agent_knowledge_chunks'",
+      );
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          { indexdef: expect.stringContaining("USING gin") },
+          { indexdef: expect.stringContaining("USING hnsw") },
+        ]),
+      );
+      expect((await pool.query("SELECT vector_dims('[1,2,3]'::vector) AS dims")).rows).toEqual([
+        { dims: 3 },
+      ]);
     } finally {
       await pool.end();
     }

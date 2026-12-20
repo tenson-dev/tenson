@@ -46,7 +46,13 @@ export async function matchesUploadContent(
   // Text and CSV have no fixed signature. A range may end midway through a UTF-8 character.
   const chatText =
     file.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT && filePreviewKind(file.mimeType) === "text";
-  if (!chatText && file.mimeType !== "text/plain" && file.mimeType !== "text/csv") return false;
+  if (
+    !chatText &&
+    file.mimeType !== "text/markdown" &&
+    file.mimeType !== "text/plain" &&
+    file.mimeType !== "text/csv"
+  )
+    return false;
   let text;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes, {

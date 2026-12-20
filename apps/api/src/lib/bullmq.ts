@@ -20,6 +20,7 @@ export const QUEUE_NAMES = {
   ATTACHMENT_TRANSCRIPTIONS: "attachment-transcriptions",
   MAIL: "mail",
   METERING_INGEST: "metering-ingest",
+  KNOWLEDGE: "knowledge-index",
   AGENT_AUDIT: "agent-audit",
   AGENT_EVALUATION: "agent-evaluation",
   WEBHOOK_DELIVERIES: "webhook-deliveries",

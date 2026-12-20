@@ -206,6 +206,15 @@ _Avoid_: Chat history, prompt cache, user profile notes
 **Agent Definition**:
 The managed identity of an agent, addressed by an immutable slug. It sets the instructions, optional chat **Model Assignment**, enabled status, visible **Roles**, built-in tools, **Agent Skills** and **MCP Tool Sources**. A definition cannot grant **Permissions** to its caller.
 
+**Knowledge Base**:
+A collection of indexed documents owned by a **Department**. Its role policy narrows **Data Scope**. It binds an embedding **Agent Model** and optionally a reranking model.
+
+**Knowledge Document**:
+A **Standalone File** imported into one **Knowledge Base** with an **Attachment Reference**. Each indexing attempt tracks its status, chunk count and embedding space.
+
+**Knowledge Chunk**:
+A numbered text span from a **Knowledge Document**, with a source location, search terms and an embedding. Only completed documents in the current embedding space can publish chunks.
+
 **Agent Workspace**:
 The dedicated full-page multi-thread conversation view (`/agent/chat`) under the **AI Agent** module that switches between visible agents. Only the `copilot` threads and runtime state are shared with the global right-hand Copilot drawer.
 _Avoid_: Chatbot tab, AI page

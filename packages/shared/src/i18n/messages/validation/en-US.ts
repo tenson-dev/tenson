@@ -1,4 +1,5 @@
 export default {
+  knowledgeWindow: "Use 32 to 4,096 characters per chunk and a smaller overlap.",
   agentModelConnectionRequired: "Enter a service configuration name.",
   agentModelApiKeyRequired: "Enter an API key.",
   agentModelUrlInvalid:
