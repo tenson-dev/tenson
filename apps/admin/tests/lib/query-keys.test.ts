@@ -46,6 +46,18 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     expect(INVALIDATE_SCOPES.cache).toContainEqual(["get", "/api/monitor/cache/value"]);
   });
 
+  it.each(["agentDefinitions", "agentModels"] as const)(
+    "refreshes Evaluation Dataset choices after changes to %s",
+    async (scope) => {
+      const client = new QueryClient();
+      const key = ["get", "/api/agents/evaluations/datasets"];
+      client.setQueryData(key, "cached");
+      await invalidateQueryScope(client, INVALIDATE_SCOPES[scope]);
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      client.clear();
+    },
+  );
+
   it("invalidates every key in a scope", async () => {
     const queryClient = new QueryClient();
     const spy = vi.spyOn(queryClient, "invalidateQueries");

@@ -59,6 +59,7 @@ export const INVALIDATE_SCOPES = {
     ...files,
   ],
   agentDefinitions: [
+    ["get", "/api/agents/evaluations/datasets"],
     ["get", "/api/agents/definitions/options"],
     ["get", "/api/agents/definitions"],
     ["get", "/api/agents/available"],
@@ -68,6 +69,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/mcp-servers"],
   ],
   agentModels: [
+    ["get", "/api/agents/evaluations/datasets"],
     ["get", "/api/agents/knowledge"],
     ["get", "/api/agents/knowledge/options"],
     ["get", "/api/agents/definitions/options"],

@@ -4,9 +4,10 @@ import type { AddressInfo } from "node:net";
 import { schema } from "@tenson/db";
 import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import * as network from "../../src/lib/ssrf";
 import {
   detail,
   overview,
@@ -398,6 +399,89 @@ it("runs isolated, metered Evaluation Dataset batches, compares stable case IDs 
   expect((await admin.json(url, "DELETE")).status).toBe(200);
   expect((await admin.request(url + "/runs")).status).toBe(404);
   expect((await create()).status).toBe(201);
+});
+
+it("runs an offline candidate via Responses when Chat Completions requires an explicit effort", async ({
+  onTestFinished,
+}) => {
+  const name = "gpt-6-luna";
+  const model = await admin.json("/api/agents/models", "POST", {
+    name,
+    displayName: name,
+    type: "llm",
+    enabled: true,
+    connection: {
+      name,
+      provider: "openai",
+      baseUrl: "https://api.openai.com/v1",
+      accountId: "",
+      gatewayId: "",
+      apiKey: "test-only",
+    },
+  });
+  expect(model.status).toBe(201);
+  const { id: modelId } = (await model.json()) as { id: string };
+  const created = dataset.parse(
+    await (
+      await admin.json(datasets, "POST", {
+        name: "Candidate protocol",
+        cases: [
+          {
+            id: "capital",
+            name: "Capital",
+            prompt: "Capital of France?",
+            expectedKeywords: ["Paris"],
+          },
+        ],
+      })
+    ).json(),
+  );
+  const requests: string[] = [];
+  const transport = vi.spyOn(network, "createSafeNetworkFetch").mockReturnValue(async (input) => {
+    requests.push(new Request(input).url);
+    const events = [
+      {
+        type: "response.output_text.delta",
+        item_id: "msg_1",
+        content_index: 0,
+        output_index: 0,
+        delta: "Paris",
+      },
+      {
+        type: "response.completed",
+        response: {
+          id: "resp_1",
+          status: "completed",
+          model: name,
+          output: [],
+          usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 },
+        },
+      },
+    ];
+    return new Response(
+      events
+        .map((event) => "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n")
+        .join(""),
+      {
+        headers: { "content-type": "text/event-stream" },
+      },
+    );
+  });
+  onTestFinished(() => transport.mockRestore());
+  const response = await admin.json(datasets + "/" + created.id + "/runs", "POST", {
+    agentSlug: "copilot",
+    modelId,
+  });
+  expect(response.status).toBe(202);
+  const { id } = run.parse(await response.json());
+  const read = async () => detail.parse(await (await admin.request(path + "/runs/" + id)).json());
+  await expect.poll(read, { timeout: 10000 }).toMatchObject({
+    status: "completed",
+    modelName: name,
+    completedCases: 1,
+    passedCases: 1,
+  });
+  expect(requests).toEqual(["https://api.openai.com/v1/responses"]);
 });
 
 it("keeps failed cases out of the pass count and scopes dataset history, detail and comparisons", async () => {

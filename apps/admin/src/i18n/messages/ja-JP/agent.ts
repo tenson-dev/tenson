@@ -187,6 +187,7 @@ export default {
     extra: "追加指示",
     builtin: "組み込み",
     tools: "組み込みツール",
+    departmentAuditSkill: "部門監査とエクスポート",
     skills: "エージェントスキル",
     mcp: "MCP ツールソース",
     roles: "利用可能なロール",

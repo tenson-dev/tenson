@@ -310,7 +310,7 @@ function PreviewSheet({ id, doc, close }: { id: number; doc: DocumentRow; close:
             {t("prev")}
           </Button>
           <span className="text-sm tabular-nums">
-            {page} / {Math.ceil((result.data?.total ?? doc.chunkCount) / pageSize)}
+            {page} / {Math.max(1, Math.ceil((result.data?.total ?? doc.chunkCount) / pageSize))}
           </span>
           <Button
             variant="outline"

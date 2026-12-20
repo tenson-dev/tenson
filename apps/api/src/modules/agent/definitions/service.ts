@@ -219,14 +219,17 @@ export function createDefinitionService(runtime: ApiRuntime) {
     tx: DatabaseTransaction,
     actor: AuthzSnapshot,
     rows: Row[],
-    targets: string[],
+    proposed: string[],
+    previous: string[],
   ) {
-    if (!targets.length) return;
-    const selected = new Set(targets);
+    if (!proposed.length && !previous.length) return;
+    // Only removed delegates may be disabled or deleted. Govern every active edge on both sides.
+    const selected = new Set([...proposed, ...previous]);
     const agents = rows.filter((row) => selected.has(row.slug) && row.status === "active");
-    if (agents.length !== targets.length)
+    const targets = agents.map((row) => row.slug);
+    if (proposed.some((slug) => !targets.includes(slug)))
       throw DomainError.badRequest("errors.agentDelegationUnavailable");
-    if (actor.isSuperAdmin) return;
+    if (actor.isSuperAdmin || !targets.length) return;
     if (
       agents.some(
         (row) =>
@@ -364,12 +367,20 @@ export function createDefinitionService(runtime: ApiRuntime) {
       )
         throw DomainError.conflict("errors.conflict");
       if (prior) assertPermissionsWithinActorScope(actor, toolPermissions(slug, prior));
-      let oldBases: number[];
-      let after: ReturnType<typeof dto> | null = null;
       if (input) {
         assertPermissionsWithinActorScope(actor, toolPermissions(slug, input));
         assertAcyclic(rows, slug, input.delegateAgentSlugs);
-        await checkDelegates(tx, actor, rows, input.delegateAgentSlugs);
+      }
+      await checkDelegates(
+        tx,
+        actor,
+        rows,
+        input?.delegateAgentSlugs ?? [],
+        prior?.delegateAgentSlugs ?? [],
+      );
+      let oldBases: number[];
+      let after: ReturnType<typeof dto> | null = null;
+      if (input) {
         const { modelConfig, skillIds, mcpServerIds, knowledgeBaseIds, ...data } = input;
         if (data.allowedRoleIds.length) {
           const found = await tx

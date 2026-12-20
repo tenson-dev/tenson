@@ -120,6 +120,7 @@ async function model(name: string, type: string) {
     name,
     type,
     enabled: true,
+    inputPricePerMillion: type === "embedding" ? 250000 : null,
     displayName: name,
     supportsVision: false,
     ...(connectionId
@@ -258,7 +259,16 @@ it("indexes a batch of managed Files, meters the upstream and revokes chunks wit
   await expect
     .poll(() => h.db.select().from(schema.usageEvents), { timeout: 10000 })
     .toContainEqual(
-      expect.objectContaining({ deptId: fields.deptId, metricCode: "ai.tokens", quantity: 7n }),
+      expect.objectContaining({
+        deptId: fields.deptId,
+        metricCode: "ai.tokens",
+        quantity: 7n,
+        estimatedCostMicroUsd: 2n,
+        metadata: expect.objectContaining({
+          activity: "knowledge.embed",
+          modelId: fields.embeddingModelId,
+        }),
+      }),
     );
   await h.pool.query("update sys_files set status='quarantined' where id=$1", [first]);
   expect(
@@ -277,6 +287,52 @@ it("indexes a batch of managed Files, meters the upstream and revokes chunks wit
     (await h.pool.query("select * from sys_attachments where file_id=any($1)", [[first, second]]))
       .rows,
   ).toEqual([]);
+});
+
+it("reports embedding outages and quota exhaustion without publishing a failed rebuild", async ({
+  onTestFinished,
+}) => {
+  const base = await create();
+  const fileId = await upload("Quota test");
+  expect((await admin.json(base + "/documents", "POST", { fileIds: [fileId] })).status).toBe(202);
+  await indexed(base);
+  const search = () => admin.json(base + "/search", "POST", { query: "Quota", topK: 1 });
+  fail = true;
+  try {
+    const outage = await search();
+    expect(outage.status).toBe(503);
+    expect(await outage.json()).toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      messageKey: "errors.unavailable",
+    });
+  } finally {
+    fail = false;
+  }
+  const quotas = "/api/metering/quotas";
+  const quota = await admin.json(quotas, "POST", {
+    scopeType: "user",
+    scopeId: h.seeded!.superAdminUserId,
+    metricCode: "ai.tokens",
+    period: "month",
+    limit: 7,
+  });
+  expect(quota.status).toBe(201);
+  const { id } = (await quota.json()) as { id: number };
+  onTestFinished(async () => {
+    expect((await admin.request(quotas + "/" + id, { method: "DELETE" })).status).toBe(200);
+  });
+  expect((await search()).status).toBe(200);
+  const count = calls.length;
+  const blocked = await search();
+  expect(blocked.status).toBe(402);
+  expect(await blocked.json()).toMatchObject({
+    code: "RATE_LIMITED",
+    messageKey: "errors.quotaExceeded",
+  });
+  expect((await admin.json(base + "/rebuild", "POST")).status).toBe(202);
+  await indexed(base, "failed");
+  expect((await documents(base))[0]).toMatchObject({ error: "embedding", chunkCount: 0 });
+  expect(calls).toHaveLength(count);
 });
 
 it("redacts failures, retries and requires a fresh space when switching models", async () => {
@@ -680,7 +736,11 @@ it("injects a read-only tool for the authorized intersection and delivers locate
           deptId: fields.deptId,
           metricCode: "ai.tokens",
           quantity: 7n,
-          metadata: expect.objectContaining({ activity: "knowledge.embed" }),
+          estimatedCostMicroUsd: 2n,
+          metadata: expect.objectContaining({
+            activity: "knowledge.embed",
+            modelId: fields.embeddingModelId,
+          }),
         }),
         expect.objectContaining({
           userId: reader.id,

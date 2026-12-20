@@ -199,6 +199,7 @@ const search = createRoute({
       z.object(knowledgeResultSchema.shape).openapi("KnowledgeSearchResult"),
     ),
     ...errors,
+    ...errorResponses(402, 503),
   },
 });
 export const knowledgeRouteContracts = [

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { useAdminForm, useDialogFormAction } from "../admin-form";
 import { useEffortOptions } from "./model-catalog";
+import { ModelFallbackFields } from "./model-fallback-fields";
 import { protocolLabels } from "./model-protocols";
 
 export type Definition = ApiComponents["schemas"]["AgentDefinition"];
@@ -73,6 +74,7 @@ export function DefinitionSheet({
   // Keep stale selections removable without silently dropping a saved binding.
   const unavailable = selected.filter((id) => !agents.some((candidate) => candidate.slug === id));
   const config = useSelector(form.store, (state) => state.values.modelConfig);
+  const languages = options.models.map((m) => ({ value: m.id, label: m.displayName || m.name }));
   const selectedModel = config ? options.models.find((m) => m.id === config.modelId) : undefined;
   const protocols = modelProtocols(selectedModel?.provider ?? "").map((value) => ({
     value,
@@ -147,10 +149,7 @@ export function DefinitionSheet({
             <field.Select
               label={t("model")}
               value={config?.modelId ?? "global"}
-              items={[
-                { value: "global", label: t("global") },
-                ...options.models.map((m) => ({ value: m.id, label: m.displayName || m.name })),
-              ]}
+              items={[{ value: "global", label: t("global") }, ...languages]}
               onValueChange={(modelId) => {
                 if (modelId === "global") {
                   field.handleChange(null);
@@ -162,47 +161,56 @@ export function DefinitionSheet({
                   modelId,
                   api,
                   reasoningEffort: null,
-                  fallbackModelIds: [],
-                  attemptTimeoutMs: null,
+                  fallbackModelIds: (config?.fallbackModelIds ?? []).filter((id) => id !== modelId),
+                  attemptTimeoutMs: config?.attemptTimeoutMs ?? null,
                 });
               }}
             />
           )}
         </form.AppField>
         {config && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField name="modelConfig.api">
-              {(field) => (
-                <field.Select
-                  label={scenes("api")}
-                  disabled={protocols.length === 1}
-                  items={protocols}
-                  onValueChange={(api) =>
-                    form.setFieldValue("modelConfig", { ...config, api, reasoningEffort: null })
-                  }
-                  description={
-                    required && !levels?.length ? scenes("toolsRequireResponses") : undefined
-                  }
-                />
-              )}
-            </form.AppField>
-            {effortOptions.length > 0 && (
-              <form.AppField name="modelConfig.reasoningEffort">
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <form.AppField name="modelConfig.api">
                 {(field) => (
                   <field.Select
-                    label={debug("effort")}
-                    required={required}
-                    value={config.reasoningEffort ?? (required ? null : "default")}
-                    items={effortOptions}
-                    onValueChange={(value) =>
-                      field.handleChange(value === "default" ? null : value)
+                    label={scenes("api")}
+                    disabled={protocols.length === 1}
+                    items={protocols}
+                    onValueChange={(api) =>
+                      form.setFieldValue("modelConfig", { ...config, api, reasoningEffort: null })
                     }
-                    placeholder={scenes("selectEffort")}
+                    description={
+                      required && !levels?.length ? scenes("toolsRequireResponses") : undefined
+                    }
                   />
                 )}
               </form.AppField>
-            )}
-          </div>
+              {effortOptions.length > 0 && (
+                <form.AppField name="modelConfig.reasoningEffort">
+                  {(field) => (
+                    <field.Select
+                      label={debug("effort")}
+                      required={required}
+                      value={config.reasoningEffort ?? (required ? null : "default")}
+                      items={effortOptions}
+                      onValueChange={(value) =>
+                        field.handleChange(value === "default" ? null : value)
+                      }
+                      placeholder={scenes("selectEffort")}
+                    />
+                  )}
+                </form.AppField>
+              )}
+            </div>
+            <ModelFallbackFields
+              form={form}
+              fields="modelConfig"
+              languages={languages}
+              canUpdate
+              disabled={action.pending}
+            />
+          </>
         )}
         {!builtin && (
           <form.AppField name="allowedRoleIds">
@@ -252,7 +260,7 @@ export function DefinitionSheet({
         )}
         {options.departmentAuditSkill && (
           <form.AppField name="departmentAuditSkill">
-            {(field) => <field.Switch label="dept-audit-export" />}
+            {(field) => <field.Switch label={t("departmentAuditSkill")} />}
           </form.AppField>
         )}
         {options.knowledgeBases.length > 0 && (

@@ -94,7 +94,7 @@ export function createKnowledgeIndex(deps: Dependencies) {
         name: model.name,
         connection,
       });
-      const embed = knowledgeEmbedding(access, connection, model.name, meter);
+      const embed = knowledgeEmbedding(access, connection, model, meter);
       const owner = { userId: doc.updatedBy, deptId: base.deptId, apiKeyId };
       const belongs = and(eq(chunks.knowledgeBaseId, base.id), eq(chunks.documentId, id));
       // Stalled jobs can resume with the same attempt. Partial batches are never

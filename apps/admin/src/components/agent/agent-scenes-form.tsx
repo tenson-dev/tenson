@@ -1,7 +1,4 @@
 import {
-  ArrowUp01Icon,
-  ArrowDown01Icon,
-  Cancel01Icon,
   AiAudioIcon,
   AiBrain01Icon,
   AlertCircleIcon,
@@ -25,6 +22,7 @@ import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { useAdminForm } from "../admin-form";
 import { QueryErrorAlert } from "../query-error-alert";
 import { useEffortOptions } from "./model-catalog";
+import { ModelFallbackFields } from "./model-fallback-fields";
 import { protocolLabels } from "./model-protocols";
 
 type SceneSettings = ApiComponents["schemas"]["AgentSceneSettings"];
@@ -180,10 +178,6 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
             const efforts = effortOptions(levels, required);
             const syncEffort = () => clearUnsupportedEffort(key);
             const protocols = protocolsFor(sectionValue?.modelId);
-            const fallbackIds = sectionValue?.fallbackModelIds ?? [];
-            const available = languages.filter(
-              (item) => item.value !== sectionValue?.modelId && !fallbackIds.includes(item.value),
-            );
             function syncModel() {
               const current = form.state.values[key];
               if (!current) return;
@@ -292,89 +286,13 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
                         </form.AppField>
                       ) : null}
                     </div>
-                    <form.AppField name={`${key}.fallbackModelIds`}>
-                      {(field) => (
-                        <>
-                          <field.Select
-                            label={t("fallbacks")}
-                            items={available}
-                            disabled={disabled || !sectionValue.modelId || !available.length}
-                            placeholder={t("addFallback")}
-                            value={null}
-                            onValueChange={(id) => field.handleChange([...fallbackIds, id])}
-                          />
-                          {fallbackIds.length > 0 ? (
-                            <ol className="space-y-1">
-                              {fallbackIds.map((id, index) => {
-                                const label = languages.find((item) => item.value === id)!.label;
-                                function move(to: number) {
-                                  const ids = fallbackIds.toSpliced(index, 1);
-                                  ids.splice(to, 0, id);
-                                  field.handleChange(ids);
-                                }
-                                return (
-                                  <li key={id} className="flex items-center gap-1 text-sm">
-                                    <span className="min-w-0 flex-1 truncate" title={label}>
-                                      {index + 1}. {label}
-                                    </span>
-                                    {canUpdate ? (
-                                      <>
-                                        {[
-                                          {
-                                            name: t("moveUp", { model: label }),
-                                            icon: ArrowUp01Icon,
-                                            blocked: index === 0,
-                                            action: () => move(index - 1),
-                                          },
-                                          {
-                                            name: t("moveDown", { model: label }),
-                                            icon: ArrowDown01Icon,
-                                            blocked: index === fallbackIds.length - 1,
-                                            action: () => move(index + 1),
-                                          },
-                                          {
-                                            name: t("removeFallback", { model: label }),
-                                            icon: Cancel01Icon,
-                                            blocked: false,
-                                            action: () =>
-                                              field.handleChange(fallbackIds.toSpliced(index, 1)),
-                                          },
-                                        ].map(({ name, icon, blocked, action }) => (
-                                          <Button
-                                            key={name}
-                                            aria-label={name}
-                                            title={name}
-                                            disabled={disabled || blocked}
-                                            type="button"
-                                            size="icon-sm"
-                                            variant="ghost"
-                                            onClick={action}
-                                          >
-                                            <HugeiconsIcon aria-hidden icon={icon} />
-                                          </Button>
-                                        ))}
-                                      </>
-                                    ) : null}
-                                  </li>
-                                );
-                              })}
-                            </ol>
-                          ) : null}
-                        </>
-                      )}
-                    </form.AppField>
-                    <form.AppField name={`${key}.attemptTimeoutMs`}>
-                      {(field) => (
-                        <field.Number
-                          label={t("timeout")}
-                          placeholder={t("noTimeout")}
-                          min={1}
-                          max={2147483647}
-                          step={1}
-                          disabled={disabled}
-                        />
-                      )}
-                    </form.AppField>
+                    <ModelFallbackFields
+                      form={form}
+                      fields={key}
+                      languages={languages}
+                      canUpdate={canUpdate}
+                      disabled={disabled}
+                    />
                     {key === "evaluation" ? (
                       <form.AppField
                         name="evaluation.samplePercent"

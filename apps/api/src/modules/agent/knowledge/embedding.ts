@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 
 import type { AgentMeter } from "@tenson/agent/server";
 import type { schema } from "@tenson/db";
-import type { Usage } from "@tenson/metering";
+import { estimateTokenCost, type Usage } from "@tenson/metering";
+import { ERROR_CODES } from "@tenson/shared";
 import { z } from "zod";
 
+import { DomainError } from "../../../lib/errors";
 import {
   connectionBase,
   modelHeaders,
@@ -23,7 +25,11 @@ const response = z.object({
 export function knowledgeEmbedding(
   access: ModelAccess,
   connection: typeof schema.agentModelConnections.$inferSelect,
-  model: string,
+  {
+    id: modelId,
+    name: model,
+    inputPricePerMillion,
+  }: Pick<typeof schema.agentModels.$inferSelect, "id" | "name" | "inputPricePerMillion">,
   meter: AgentMeter | undefined,
 ) {
   const target = access.remote(connection);
@@ -43,7 +49,12 @@ export function knowledgeEmbedding(
       metadata: { activity: "knowledge.embed" },
     };
     const decision = await meter?.admit(usage);
-    if (decision && decision.status !== 200) throw new Error("Quota exceeded");
+    if (decision?.status === 402)
+      throw new DomainError(402, ERROR_CODES.RATE_LIMITED, "errors.quotaExceeded");
+    if (decision?.status === 429)
+      throw new DomainError(429, ERROR_CODES.RATE_LIMITED, "errors.quotaRetry", {
+        retryAfter: decision.retryAfter,
+      });
     signal.throwIfAborted();
     await meter?.record(usage);
     const raw = await modelRequest(hosts, signal)(
@@ -56,6 +67,11 @@ export function knowledgeEmbedding(
         ...usage,
         metricCode: "ai.tokens",
         quantity: BigInt(tokens.total_tokens),
+        estimatedCostMicroUsd: estimateTokenCost(
+          { promptTokens: tokens.total_tokens, completionTokens: 0 },
+          { inputPricePerMillion, outputPricePerMillion: null },
+        ),
+        metadata: { ...usage.metadata, modelId, inputPricePerMillion },
       });
     data.sort((a, b) => a.index - b.index);
     const dimension = data[0]?.embedding.length;

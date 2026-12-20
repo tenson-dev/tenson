@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -185,6 +186,76 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   fireEvent.click(within(confirmation).getByRole("button", { name: common.deleteConfirm }));
   await waitFor(() => expect(screen.queryByText("Operations")).toBeNull());
   expect(rows).toEqual([builtin]);
+});
+
+it("preserves the ordered fallback models and timeout when promoting a backup to primary", async () => {
+  const user = userEvent.setup();
+  const labels = en.agent.settings.scenes;
+  const primary = en.agent.definitions.model;
+  let saved: Definition | undefined;
+  server.use(
+    api.get("/api/agents/definitions", ({ response }) => response(200).json([saved ?? builtin])),
+    api.get("/api/agents/definitions/options", ({ response }) =>
+      response(200).json({
+        agents: [],
+        tools: [],
+        roles: [],
+        skills: [],
+        knowledgeBases: [],
+        mcpServers: [],
+        departmentAuditSkill: true,
+        models: ["Main", "Alpha", "Beta", "Gamma"].map((name) => ({
+          id: name,
+          name,
+          displayName: "",
+          provider: "openai",
+        })),
+        reasoningEfforts: {},
+      }),
+    ),
+    api.put("/api/agents/definitions/{slug}", async ({ request, response, params }) => {
+      saved = { ...(await request.json()), slug: params.slug, isBuiltin: true };
+      return response(200).json(saved);
+    }),
+  );
+  renderConsole();
+  await user.click(await screen.findByRole("button", { name: common.edit }));
+  const sheet = within(await screen.findByRole("dialog"));
+  const select = async (name: string, option: string) => {
+    await user.click(sheet.getByRole("combobox", { name }));
+    await user.click(await screen.findByRole("option", { name: option }));
+  };
+  expect(sheet.queryByRole("combobox", { name: labels.fallbacks })).toBeNull();
+  expect(sheet.queryByRole("textbox", { name: labels.timeout })).toBeNull();
+  await select(primary, "Main");
+  await select(primary, en.agent.definitions.global);
+  expect(sheet.queryByRole("combobox", { name: labels.fallbacks })).toBeNull();
+  await select(primary, "Main");
+  await select(labels.fallbacks, "Alpha");
+  await select(labels.fallbacks, "Beta");
+  await select(labels.fallbacks, "Gamma");
+  expect(sheet.getByRole<HTMLButtonElement>("combobox", { name: labels.fallbacks }).disabled).toBe(
+    true,
+  );
+  await user.click(sheet.getByRole("button", { name: "Move up Beta" }));
+  await user.type(sheet.getByRole("textbox", { name: labels.timeout }), "1500");
+  await user.tab();
+  await select(primary, "Gamma");
+  expect(sheet.queryByRole("button", { name: "Remove Gamma" })).toBeNull();
+  await select(labels.fallbacks, "Main");
+  await user.click(sheet.getByRole("button", { name: "Remove Main" }));
+  await user.click(sheet.getByRole("switch", { name: en.agent.definitions.departmentAuditSkill }));
+  await user.click(sheet.getByRole("button", { name: common.save }));
+  await waitFor(() =>
+    expect(saved).toMatchObject({
+      modelConfig: {
+        modelId: "Gamma",
+        fallbackModelIds: ["Beta", "Alpha"],
+        attemptTimeoutMs: 1500,
+      },
+      departmentAuditSkill: true,
+    }),
+  );
 });
 
 it("keeps a list-only operator in read-only mode", async () => {

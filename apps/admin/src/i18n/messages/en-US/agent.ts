@@ -188,6 +188,7 @@ export default {
     extra: "Additional instructions",
     builtin: "Built-in",
     tools: "Built-in tools",
+    departmentAuditSkill: "Department audit and export",
     skills: "Agent Skills",
     mcp: "MCP Tool Sources",
     roles: "Visible to roles",

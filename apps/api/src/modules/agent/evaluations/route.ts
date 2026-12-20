@@ -15,7 +15,7 @@ import * as s from "./schema";
 import { createDatasetService } from "./service";
 
 const tags = ["Agents"];
-const errors = errorResponses(400, 401, 403, 404, 409);
+const errors = errorResponses(400, 401, 403, 404, 409, 429);
 const overview = createRoute({
   method: "get",
   path: "/api/agents/evaluations/overview",

@@ -1,6 +1,11 @@
 import { schema } from "@tenson/db";
 import type { Usage } from "@tenson/metering";
-import type { AuthzSnapshot, knowledgeSearchSchema, knowledgeResultSchema } from "@tenson/shared";
+import {
+  ERROR_CODES,
+  type AuthzSnapshot,
+  type knowledgeSearchSchema,
+  type knowledgeResultSchema,
+} from "@tenson/shared";
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import type { z } from "zod";
@@ -123,7 +128,15 @@ export async function searchKnowledge(
   signal: AbortSignal,
 ): Promise<Result> {
   const [row] = await runtime.db
-    .select({ base: bases, model: models.name, connection: connections })
+    .select({
+      base: bases,
+      model: {
+        id: models.id,
+        name: models.name,
+        inputPricePerMillion: models.inputPricePerMillion,
+      },
+      connection: connections,
+    })
     .from(bases)
     .innerJoin(models, eq(models.id, bases.embeddingModelId))
     .innerJoin(connections, eq(connections.id, models.connectionId))
@@ -143,7 +156,13 @@ export async function searchKnowledge(
   const meter = createAgentMeter(runtime);
   const owner = { userId: actor.userId, deptId: actor.deptId, apiKeyId: identity.apiKeyId };
   const embed = knowledgeEmbedding(runtime.modelAccess, connection, model, meter);
-  const { fingerprint, vectors } = await embed([input.query], owner, signal);
+  const { fingerprint, vectors } = await embed([input.query], owner, signal).catch(
+    (error: unknown) => {
+      signal.throwIfAborted();
+      if (error instanceof DomainError) throw error;
+      throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.unavailable");
+    },
+  );
   if (fingerprint !== base.embeddingFingerprint)
     throw DomainError.conflict("errors.knowledgeState");
   const reader = await currentKnowledgeActor(runtime, identity);

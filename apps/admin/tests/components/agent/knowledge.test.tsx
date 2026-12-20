@@ -186,6 +186,35 @@ it("shows a failed document, retries it, pages through the chunks and confirms d
   fireEvent.click(confirm.getByRole("button", { name: en.system.common.deleteConfirm }));
   await waitFor(() => expect(screen.queryByText("guide.pdf")).toBeNull());
 });
+it("keeps a single page when a Knowledge Document has no published chunks", async () => {
+  server.use(
+    api.get(docs, ({ response }) =>
+      response(200).json([
+        {
+          id: 4,
+          name: "guide.pdf",
+          fileId: 3,
+          status: "ready",
+          error: null,
+          // The preview can observe a newer count than the document list.
+          chunkCount: 11,
+          embeddingFingerprint: null,
+        },
+      ]),
+    ),
+    api.get("/api/agents/knowledge/{id}/documents/{documentId}/chunks", ({ response }) =>
+      response(200).json({ total: 0, items: [] }),
+    ),
+  );
+  renderConsole();
+  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  fireEvent.click(await screen.findByRole("button", { name: t.preview }));
+  const preview = within(await screen.findByRole("dialog"));
+  expect(await preview.findByText("1 / 1")).toBeDefined();
+  for (const name of [t.prev, t.next])
+    expect(preview.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
+});
+
 it("hides mutations from read-only users and flags stale indexes", async () => {
   server.use(
     api.get(path, ({ response }) => response(200).json([{ ...base, status: "needs_reindex" }])),
@@ -195,6 +224,7 @@ it("hides mutations from read-only users and flags stale indexes", async () => {
   await screen.findByText(t.needs_reindex);
   expect(screen.queryByRole("button", { name: t.create })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: t.documents }));
+  await screen.findByText("No results found");
   expect(screen.queryByRole("button", { name: t.rebuild })).toBeNull();
   expect(screen.queryByRole("button", { name: t.importFiles })).toBeNull();
 });

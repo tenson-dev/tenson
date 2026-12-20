@@ -136,6 +136,7 @@ beforeAll(async () => {
     PERMISSIONS.AGENT_DEFINITION_LIST,
     PERMISSIONS.AGENT_DEFINITION_CREATE,
     PERMISSIONS.AGENT_DEFINITION_UPDATE,
+    PERMISSIONS.AGENT_DEFINITION_DELETE,
     PERMISSIONS.SYSTEM_DEPT_LIST,
     PERMISSIONS.AGENT_RUN_LIST,
   ]);
@@ -294,6 +295,25 @@ it("filters options and rejects Role, built-in, packaged and managed Agent Skill
   for (const slug of Object.keys(bindings))
     expect(options.agents.map((r) => r.slug)).not.toContain(slug);
 });
+
+it.each(["role-restricted", "privileged"])(
+  "protects a %s delegate during parent updates and deletion until disabled",
+  async (slug) => {
+    const scope =
+      slug === "role-restricted" ? { allowedRoleIds: [otherRole] } : { tools: ["listRoles"] };
+    await create(slug, scope);
+    const name = slug + "-parent";
+    await create(name, { delegateAgentSlugs: [slug] });
+    const path = definitions + "/" + name;
+    const detach = () => analyst.json(path, "PUT", { ...fields, name });
+    const remove = () => analyst.request(path, { method: "DELETE" });
+    expect((await detach()).status).toBe(403);
+    expect((await remove()).status).toBe(403);
+    expect((await update(slug, [], { ...scope, status: "disabled" })).status).toBe(200);
+    expect((await detach()).status).toBe(200);
+    expect((await remove()).status).toBe(200);
+  },
+);
 
 it("inherits the requesting User's Authorization Snapshot, Data Scope and AI Metering through a read-only tool", async () => {
   await create("specialist", {
