@@ -125,7 +125,7 @@ export function SkillSettingsSheet({
         submitLabel={common("save")}
       >
         {preview}
-        {item.sourceRef && !item.isBuiltin && (
+        {!preview && item.sourceRef && !item.isBuiltin && (
           <section className="space-y-2 rounded-xl border bg-muted/20 p-4">
             <h3 className="text-sm font-medium">{t("sourceRef")}</h3>
             <p className="text-xs break-all text-muted-foreground">{item.sourceRef}</p>

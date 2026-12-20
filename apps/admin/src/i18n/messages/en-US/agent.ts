@@ -613,6 +613,14 @@ export default {
     syncing: "Syncing…",
     synced: "Synced {name} from source",
     syncFailed: "Could not sync the skill. Check the source and try again.",
+    exportZip: "Export .zip",
+    exportFailed: "Could not export the skill.",
+    viewFiles: "View files",
+    otherFiles: "Other",
+    binaryFile: "Binary file cannot be previewed ({size}).",
+    archivedScripts:
+      "Scripts are archived. They can run only after the isolated sandbox is enabled.",
+    filesFailed: "Could not load skill files.",
     optionsUnavailable:
       "Files saved. Settings are not yet available. You can edit the skill from its card later.",
     replace: "Replace skill",

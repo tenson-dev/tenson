@@ -180,7 +180,9 @@ it("shows upload progress and reports a conflict without offering overwrite to c
     }),
   });
   const card = within(await screen.findByRole("article"));
-  expect(card.queryByRole("button")).toBeNull();
+  expect(card.getByRole("button", { name: labels.viewFiles })).toBeDefined();
+  expect(card.queryByRole("button", { name: en.system.common.edit })).toBeNull();
+  expect(card.queryByRole("switch")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: labels.addCard }));
   const zone = await screen.findByRole("button", { name: labels.choose });
   fireEvent.dragOver(zone);

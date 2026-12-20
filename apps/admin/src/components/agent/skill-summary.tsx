@@ -4,9 +4,23 @@ import { useTranslations } from "use-intl";
 
 export type Skill = ApiComponents["schemas"]["AgentSkill"];
 
-export function SkillSummary({ item, action }: { item: Skill; action?: React.ReactNode }) {
+export function SkillBadges({ item }: { item: Skill }) {
   const t = useTranslations("agent.skills");
   const source = t(item.sourceKind);
+  return (
+    <>
+      <Badge variant="outline">{source}</Badge>
+      {item.version && (
+        <Badge className="max-w-full" variant="secondary">
+          <span className="truncate">{item.version}</span>
+        </Badge>
+      )}
+    </>
+  );
+}
+
+export function SkillSummary({ item, action }: { item: Skill; action?: React.ReactNode }) {
+  const t = useTranslations("agent.skills");
   return (
     <div className="flex flex-1 flex-col gap-3 p-4">
       <div className="flex items-start gap-3">
@@ -33,12 +47,7 @@ export function SkillSummary({ item, action }: { item: Skill; action?: React.Rea
         {item.description}
       </p>
       <div className="mt-auto flex flex-wrap items-center gap-1.5 transition-opacity group-data-disabled:opacity-65">
-        <Badge variant="outline">{source}</Badge>
-        {item.version && (
-          <Badge className="max-w-full" variant="secondary">
-            <span className="truncate">{item.version}</span>
-          </Badge>
-        )}
+        <SkillBadges item={item} />
         {item.hasScripts && <Badge variant="secondary">{t("scripts")}</Badge>}
       </div>
     </div>

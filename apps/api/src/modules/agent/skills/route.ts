@@ -1,5 +1,3 @@
-import { hash } from "node:crypto";
-
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   createSkillSource,
@@ -32,20 +30,23 @@ import { createRoleService } from "../../roles/service";
 import { resolveAgent, agentSlug, agentIds } from "../definitions/access";
 import { chatPolicy } from "../route";
 import { bundleDigest, parseSkillBundle, maxSkillRequestBytes } from "./bundle";
+import { exportSkill } from "./export";
+import { listSkillFiles, readSkillFiles } from "./files";
 import { install, replace, auditSnapshot } from "./service";
 import { fetchSkillBundle, type SkillSourceOptions } from "./source";
 
 const tags = ["Agents"];
 const errors = errorResponses(400, 401, 403, 404, 409, 429);
-const slug = z
+const readSlug = z
   .string()
   .min(1, validationMessage("validation.skillSlugRequired"))
   .max(64, validationMessage("validation.skillSlugMax"))
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, validationMessage("validation.skillSlugFormat"))
-  .refine(
-    (value) => value !== departmentAuditSkill,
-    validationMessage("validation.reservedSkillSlug"),
-  );
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, validationMessage("validation.skillSlugFormat"));
+const readParams = z.object({ slug: readSlug });
+const slug = readSlug.refine(
+  (value) => value !== departmentAuditSkill,
+  validationMessage("validation.reservedSkillSlug"),
+);
 const params = z.object({ slug });
 const definition = z.strictObject({
   name: z
@@ -184,6 +185,51 @@ const list = createRoute({
   summary: "List visible built-in and installed Agent Skills",
   responses: { 200: jsonResponse("Procedures", z.array(skill)), ...errors },
 });
+const fileInfo = z.object({
+  path: z.string(),
+  kind: z.enum(schema.agentSkillFiles.kind.enumValues),
+  sizeBytes: z.int().nonnegative(),
+  isText: z.boolean(),
+});
+const listFiles = createRoute({
+  method: "get",
+  path: "/api/agents/skills/{slug}/files",
+  tags,
+  summary: "List Agent Skill files",
+  request: { params: readParams },
+  responses: {
+    200: jsonResponse(
+      "Skill files",
+      z.object({ files: z.array(fileInfo.extend({ sha256: z.string() })) }),
+    ),
+    ...errors,
+  },
+});
+const fileContent = createRoute({
+  method: "get",
+  path: "/api/agents/skills/{slug}/files/content",
+  tags,
+  summary: "Preview an Agent Skill file",
+  request: { params: readParams, query: z.object({ path: z.string().min(1) }) },
+  responses: {
+    200: jsonResponse("Skill file preview", fileInfo.extend({ content: z.string().nullable() })),
+    ...errors,
+  },
+});
+const download = createRoute({
+  method: "get",
+  path: "/api/agents/skills/{slug}/export",
+  tags,
+  summary: "Export a complete Agent Skill bundle",
+  request: { params: readParams },
+  responses: {
+    200: {
+      description: "Skill archive",
+      content: { "application/zip": { schema: z.string().openapi({ format: "binary" }) } },
+    },
+    ...errors,
+  },
+});
 const create = createRoute({
   method: "post",
   path: "/api/agents/skills",
@@ -227,6 +273,9 @@ const remove = createRoute({
 export const skillRouteContracts = [
   catalog,
   list,
+  listFiles,
+  fileContent,
+  download,
   options,
   create,
   importFile,
@@ -288,7 +337,10 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
     const actor = requireAuthzContext(c);
     const agent = await resolveAgent(db, actor, c.req.valid("param").agentId);
     const source = createSkillSource(db, agent.slug, actor.permissions, agent.departmentAuditSkill);
-    return c.json(await source.list(), 200);
+    return c.json(
+      (await source.list()).map(({ name, description }) => ({ name, description })),
+      200,
+    );
   });
   router.openapi({ ...list, middleware: listPolicy }, async (c) => {
     const actor = requireAuthzContext(c);
@@ -300,7 +352,7 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
     const items = rows.map(dto);
     if (departmentAuditPermissions.every((code) => actor.permissions.includes(code))) {
       const agents = schema.agentDefinitions;
-      const [{ raw, metadata }, bindings] = await Promise.all([
+      const [{ file, metadata }, bindings] = await Promise.all([
         readDepartmentAuditSkill(),
         db
           .select({ slug: agents.slug })
@@ -323,7 +375,7 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
           compatibility: metadata.compatibility ?? null,
           sourceKind: "builtin",
           sourceRef: null,
-          bundleSha256: bundleDigest([{ path: "SKILL.md", sha256: hash("sha256", raw) }]),
+          bundleSha256: bundleDigest([file]),
           fileCount: 1,
           hasScripts: false,
           createdAt: null,
@@ -332,6 +384,31 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
       );
     }
     return c.json(items, 200);
+  });
+  router.openapi({ ...listFiles, middleware: listPolicy }, async (c) => {
+    const files = await listSkillFiles(
+      db,
+      requireAuthzContext(c).permissions,
+      c.req.valid("param").slug,
+    );
+    return c.json({ files }, 200);
+  });
+  router.openapi({ ...fileContent, middleware: listPolicy }, async (c) => {
+    const [file] = await readSkillFiles(
+      db,
+      requireAuthzContext(c).permissions,
+      c.req.valid("param").slug,
+      c.req.valid("query").path,
+    );
+    const { path, kind, isText, sizeBytes, content } = file!;
+    return c.json(
+      { path, kind, isText, sizeBytes, content: isText ? content.toString("utf8") : null },
+      200,
+    );
+  });
+  router.openapi({ ...download, middleware: listPolicy }, async (c) => {
+    const { slug } = c.req.valid("param");
+    return exportSkill(slug, await readSkillFiles(db, requireAuthzContext(c).permissions, slug));
   });
   // Editors need binding choices without access to prompts or Role management.
   router.openapi(

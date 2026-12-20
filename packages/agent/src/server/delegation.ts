@@ -1,7 +1,6 @@
 import { addAbortListener } from "node:events";
 
 import { chat, type ChatMiddleware } from "@tanstack/ai";
-import { withSkills } from "@tanstack/ai-skills";
 import type { Database, schema } from "@tenson/db";
 import {
   delegationToolPrefix,
@@ -11,7 +10,7 @@ import {
 } from "@tenson/shared";
 import { z } from "zod";
 
-import { meteringMiddleware, redactChatText, type AgentMeter } from "./middleware";
+import { skillMiddleware, meteringMiddleware, redactChatText, type AgentMeter } from "./middleware";
 import type { RunAdapter } from "./model-fallback";
 import {
   defineAgentProfile,
@@ -175,11 +174,7 @@ export async function createDelegation(
           context.permissions,
           current.departmentAuditSkill,
         );
-        const catalog = await source.list();
-        const skills = withSkills(
-          { ...source, list: async () => catalog },
-          { onLimitExceeded: (entries) => entries.slice(0, 10) },
-        );
+        const skills = { available: new Set<string>(), loaded: new Set<string>() };
         const controller = new AbortController();
         signal.throwIfAborted();
         using _ = addAbortListener(signal, () => controller.abort(signal.reason));
@@ -200,9 +195,9 @@ export async function createDelegation(
           lazyToolsConfig: { includeDescription: "first-sentence" },
           middleware: [
             admission.middleware,
-            skills,
+            ...skillMiddleware(source, skills),
             children.middleware,
-            registry.guard(context, new Set(catalog.map((skill) => skill.name))),
+            registry.guard(context, skills.available, undefined, skills.loaded),
           ],
         });
         signal.throwIfAborted();

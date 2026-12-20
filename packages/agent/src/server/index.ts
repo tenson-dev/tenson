@@ -17,6 +17,7 @@ export {
   createSkillSource,
   departmentAuditSkill,
   readDepartmentAuditSkill,
+  readDepartmentAuditFile,
   departmentAuditPermissions,
   formatExplicitSkillSupplement,
   skillPermissionFilter,

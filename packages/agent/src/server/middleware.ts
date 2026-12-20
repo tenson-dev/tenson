@@ -1,6 +1,6 @@
 import type { ChatMiddleware, ChatMiddlewareContext, ModelMessage } from "@tanstack/ai";
 import { withPersistence, type ChatPersistence } from "@tanstack/ai-persistence";
-import { withSkills, type SkillSource } from "@tanstack/ai-skills";
+import { createResourceTool, withSkills, type SkillSource } from "@tanstack/ai-skills";
 import { withLocks, type LockStore } from "@tanstack/ai/locks";
 import { contentGuardMiddleware } from "@tanstack/ai/middlewares";
 import type { Usage } from "@tenson/metering";
@@ -103,6 +103,53 @@ interface MiddlewareOptions {
   skipMemorySave?: boolean;
 }
 
+export function skillMiddleware(
+  source: SkillSource,
+  { available: names, loaded }: RuntimeEvaluation["skills"],
+  violations?: RuntimeEvaluation["violations"],
+): ChatMiddleware[] {
+  const skills = withSkills(
+    {
+      ...source,
+      async list() {
+        const available = await source.list();
+        for (const entry of available) names.add(entry.name);
+        return available;
+      },
+      async load(name) {
+        try {
+          const content = await source.load(name);
+          loaded.add(name);
+          return content;
+        } catch (error) {
+          violations?.add("skill");
+          throw error;
+        }
+      },
+    },
+    {
+      instructionTemplate:
+        "Call load_skill with a matching skill name before following its instructions.\n\n{skills}\n\nUse read_resource with skill and path to read a listed resource of an activated skill.",
+      onLimitExceeded(entries) {
+        for (const entry of entries.slice(10)) names.delete(entry.name);
+        return entries.slice(0, 10);
+      },
+    },
+  );
+  // withSkills only installs load_skill. Register the SDK reader under the same name used in the prompt and guard.
+  const reader = { ...createResourceTool(source), name: "read_resource" };
+  return [
+    skills,
+    {
+      name: "skill-resources",
+      onConfig(_, config) {
+        if (loaded.size && !config.tools.some((tool) => tool.name === reader.name))
+          return { tools: [...config.tools, reader] };
+      },
+    },
+  ];
+}
+
 export function composeMiddleware({
   locks,
   meter,
@@ -136,31 +183,6 @@ export function composeMiddleware({
     },
   });
   const { available: names, loaded } = evaluation.skills;
-  const skills = withSkills(
-    {
-      async list() {
-        const available = await source.list();
-        for (const entry of available) names.add(entry.name);
-        return available;
-      },
-      async load(name) {
-        try {
-          const content = await source.load(name);
-          loaded.add(name);
-          return content;
-        } catch (error) {
-          evaluation.violations.add("skill");
-          throw error;
-        }
-      },
-    },
-    {
-      onLimitExceeded(entries) {
-        for (const entry of entries.slice(10)) names.delete(entry.name);
-        return entries.slice(0, 10);
-      },
-    },
-  );
   const [optimizer] = optimize(profile, compaction);
   const { onConfig: appendAnswers, ...forms } = formMiddleware(
     profile.forms ?? [],
@@ -187,11 +209,11 @@ export function composeMiddleware({
   return [
     withLocks(locks),
     meter,
-    skills,
+    ...skillMiddleware(source, evaluation.skills, evaluation.violations),
     { name: "restore-history", onConfig: restoreHistory },
     ...(memory ? [memory.middleware(auth, { skipSave: !!resume || !!skipMemorySave })] : []),
     ...(delegation ? [delegation] : []),
-    registry.guard(auth, names, evaluation.violations),
+    registry.guard(auth, names, evaluation.violations, loaded),
     approval,
     forms,
     {
