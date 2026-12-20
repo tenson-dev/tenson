@@ -97,6 +97,7 @@ describe("Agent memories in Account Center", () => {
       api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
         response(200).json({
           chatReady: true,
+          allowSessionModelOverride: true,
           defaultChat: null,
           models: [],
           memoryEnabled: true,
@@ -137,6 +138,7 @@ describe("Agent memories in Account Center", () => {
       api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
         response(200).json({
           chatReady: true,
+          allowSessionModelOverride: true,
           defaultChat: null,
           models: [],
           memoryEnabled: true,
@@ -197,6 +199,7 @@ describe("Agent memories in Account Center", () => {
       api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
         response(200).json({
           chatReady: true,
+          allowSessionModelOverride: true,
           defaultChat: null,
           models: [],
           memoryEnabled: false,

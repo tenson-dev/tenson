@@ -14,12 +14,14 @@ import { z } from "zod";
 import { approvalMiddleware, type AgentAuditEvent } from "./approval";
 import { availableAttachmentTokens } from "./attachment-budget";
 import {
+  type AgentModelOverride,
   type AttachmentInputs,
   attachmentProjection,
   ChatRejected,
   parseChatInbound,
   reconstructAttachments,
   type AttachmentOperations,
+  type ResolvedAgentModel,
 } from "./attachments";
 import { pinnedMessages } from "./compaction";
 import { createStreamDelivery, threadLocks, ThreadBusyError } from "./delivery";
@@ -86,12 +88,13 @@ export interface DynamicToolsResult {
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
   agentId: string;
   attachments?: AttachmentOperations;
-  loadRun(): Promise<{
+  loadRun(modelOverride?: AgentModelOverride): Promise<{
     profile: Omit<AgentProfile, "id">;
     memory?: AgentMemory;
     adapter: AnyTextAdapter;
     attachmentInputs?: AttachmentInputs;
     evaluation?: EvaluationSink;
+    resolvedModel?: ResolvedAgentModel;
   }>;
   meter?: AgentMeter;
   audit?: (event: AgentAuditEvent) => Promise<void>;
@@ -170,7 +173,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
       chatParamsFromRequest(request.clone()),
       request.json().catch(() => null),
     ]);
-    const { attachmentIds, pageContext, skillName, action, targetMessageId } =
+    const { attachmentIds, pageContext, skillName, modelOverride, action, targetMessageId } =
       parseChatInbound(body);
     if (delivery.closed) return error(503);
     const { threadId, runId, resume } = params;
@@ -260,7 +263,8 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
               memory,
               attachmentInputs: inputs,
               evaluation: evaluationSink,
-            } = await options.loadRun();
+              resolvedModel,
+            } = await options.loadRun(modelOverride);
             const dynamicTools = options.loadTools
               ? await options.loadTools(auth, lease)
               : undefined;
@@ -331,11 +335,22 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                   registry: runRegistry,
                   forms,
                 }));
+              const modelMetadata = resolvedModel
+                ? {
+                    modelId: resolvedModel.modelId,
+                    ...(resolvedModel.modelName ? { modelName: resolvedModel.modelName } : {}),
+                    ...(resolvedModel.reasoningEffort !== null
+                      ? { reasoningEffort: resolvedModel.reasoningEffort }
+                      : {}),
+                    ...(resolvedModel.overridden ? { modelOverridden: true } : {}),
+                  }
+                : undefined;
               const metering = await meteringMiddleware(
                 options.meter,
                 auth,
                 profile.id,
                 agentRun.traceId,
+                modelMetadata,
               );
               if (!metering.middleware) {
                 const result = metering.decision;
@@ -370,6 +385,7 @@ export function createAgentRuntime(options: RuntimeOptions): AgentRuntime {
                     retryAction: action,
                     submittedMessageId: submission?.messageId,
                     requestFingerprint: fingerprint,
+                    resolvedModel,
                   },
                   batch,
                 );

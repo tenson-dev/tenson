@@ -17,7 +17,7 @@ import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-sch
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
-const { agentAttachmentCapabilities, api, server, calls } = await vi.hoisted(
+const { agentAttachmentCapabilities, agentCapabilities, api, server, calls } = await vi.hoisted(
   () => import("../../support/api-server"),
 );
 const navigate = vi.hoisted(() => vi.fn());
@@ -74,6 +74,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   unbind = bindTestRegionalPreferences();
   server.use(
+    agentCapabilities(),
     agentAttachmentCapabilities(),
     api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json([])),
     api.untyped.get(`${location.origin}/api/agents/copilot/chat`, () =>

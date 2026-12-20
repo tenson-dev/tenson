@@ -1,4 +1,5 @@
 import {
+  ChatRejected,
   createAgentRuntime,
   defineAgentTool,
   threadOwner,
@@ -7,6 +8,7 @@ import {
 } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
 import { chatRejectionSchema, ERROR_CODES, PERMISSIONS, userListNavigation } from "@tenson/shared";
+import { allowSessionModelOverrideSetting } from "@tenson/shared/settings";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -22,6 +24,7 @@ import {
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
+import { resolveStrictSetting } from "../settings/reader";
 import { createAttachmentOperations } from "./attachments/runtime";
 import { departmentAudit } from "./department-audit";
 import { jobNoticeTools } from "./job-notice-tools";
@@ -79,13 +82,23 @@ export function mountAgentChat(
     attachments: createAttachmentOperations(runtime, authSecret),
     agentId,
     loadTools: (auth, signal) => mcpService.loadRuntimeToolsForActor(agentId, auth, signal),
-    async loadRun() {
-      const { adapter, memoryModels, attachmentInputs, evaluationSampleRate } =
-        await config.loadRunModels(agentId, meter);
+    async loadRun(modelOverride) {
+      if (modelOverride) {
+        const allowed = await resolveStrictSetting(
+          runtime.settings,
+          allowSessionModelOverrideSetting,
+        );
+        if (!allowed) {
+          throw new ChatRejected(403, { reasonCode: "MODEL_OVERRIDE_DISABLED" });
+        }
+      }
+      const { adapter, memoryModels, attachmentInputs, evaluationSampleRate, resolvedModel } =
+        await config.loadRunModels(agentId, meter, modelOverride);
       const audit = departmentAudit(runtime, adapter);
       return {
         adapter,
         attachmentInputs,
+        resolvedModel,
         memory: memoryModels ? memory.withModels(memoryModels) : undefined,
         evaluation: runtime.evaluations && {
           enqueue: runtime.evaluations.enqueue,

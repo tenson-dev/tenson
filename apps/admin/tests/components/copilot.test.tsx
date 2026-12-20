@@ -18,10 +18,10 @@ import * as realtime from "@/lib/realtime";
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 
 beforeEach(() => {
-  server.use(agentAttachmentCapabilities());
+  server.use(agentAttachmentCapabilities(), agentCapabilities());
   return bindTestRegionalPreferences();
 });
-const { agentAttachmentCapabilities, api, server, calls } = await vi.hoisted(
+const { agentAttachmentCapabilities, agentCapabilities, api, server, calls } = await vi.hoisted(
   () => import("../support/api-server"),
 );
 const navigate = vi.hoisted(() => vi.fn());

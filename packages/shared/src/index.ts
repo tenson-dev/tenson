@@ -1,4 +1,5 @@
 export * from "./agent-feedback";
+export * from "./agent-dictation";
 export * from "./agent-attachments";
 export * from "./agent-job-notice";
 export * from "./agent-page-context";

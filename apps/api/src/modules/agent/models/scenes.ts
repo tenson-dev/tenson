@@ -1,8 +1,10 @@
 import { schema, type Database, type DatabaseTransaction } from "@tenson/db";
+import { allowSessionModelOverrideSetting } from "@tenson/shared/settings";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
+import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
 import { modelEfforts, supportsAssignmentEffort } from "./reasoning";
 import type { AgentCapabilities, AgentModelScenes } from "./schema";
 import { transcriptionProtocol } from "./transcription";
@@ -57,8 +59,12 @@ export function readScenes(rows: Assignment[]): AgentModelScenes | null {
   };
 }
 
-export async function loadAgentCapabilities(db: Database): Promise<AgentCapabilities> {
-  const [modelRows, assignmentRows] = await Promise.all([
+export async function loadAgentCapabilities(
+  db: Database,
+  settings: SettingsReader,
+): Promise<AgentCapabilities> {
+  const [allowSessionModelOverride, modelRows, assignmentRows] = await Promise.all([
+    resolveStrictSetting(settings, allowSessionModelOverrideSetting),
     db
       .select({
         id: models.id,
@@ -141,9 +147,14 @@ export async function loadAgentCapabilities(db: Database): Promise<AgentCapabili
 
   return {
     chatReady,
+    allowSessionModelOverride,
     defaultChat:
       chatReady && chatRow
-        ? { modelId: chatRow.modelId, reasoningEffort: chatRow.reasoningEffort }
+        ? {
+            modelId: chatRow.modelId,
+            api: chatRow.api!,
+            reasoningEffort: chatRow.reasoningEffort,
+          }
         : null,
     models: availableModels,
     memoryEnabled,

@@ -49,10 +49,12 @@ export { createMemoryModels, type MemoryModels } from "./memory/models";
 export { recoverExpiredRuns } from "./runs";
 export {
   ChatRejected,
+  type AgentModelOverride,
   type AttachmentOperations,
   type AttachmentInputs,
   type AttachmentContext,
   type AttachmentSelection,
+  type ResolvedAgentModel,
 } from "./attachments";
 export { attachmentPage, type AttachmentPage, type AttachmentQuery } from "./attachment-query";
 export { documentTokens, type AttachmentMaterial } from "./attachment-budget";

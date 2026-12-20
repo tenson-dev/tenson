@@ -131,6 +131,7 @@ export function AgentComposer({
   const canSend = Boolean(draft.trim()) && !loading && !streaming && !submitDisabled;
 
   function updateDraft(next: string) {
+    latestDraftRef.current = next;
     if (!controlled) setUncontrolledDraft(next);
     onValueChange?.(next);
   }
@@ -147,7 +148,10 @@ export function AgentComposer({
     void submitted.then((accepted) => {
       if (!accepted) return;
       if (controlled) {
-        if (latestDraftRef.current === submittedDraft) onValueChange?.("");
+        if (latestDraftRef.current === submittedDraft) {
+          latestDraftRef.current = "";
+          onValueChange?.("");
+        }
       } else {
         setUncontrolledDraft((current) => (current === submittedDraft ? "" : current));
       }

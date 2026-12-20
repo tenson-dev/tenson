@@ -61,6 +61,12 @@ import {
 } from "./job-notice-tools";
 import { GenericMcpApproval, GenericMcpToolTrace, isMcpToolName } from "./mcp-tool-cards";
 import { MessageAttachments } from "./message-attachments";
+import {
+  buildModelOverrideProps,
+  DEFAULT_MODEL_OVERRIDE,
+  ModelOverrideBar,
+  useAgentCapabilitiesQuery,
+} from "./model-override";
 import { isSystemReadonlyToolName, SystemToolTrace } from "./system-tool-cards";
 import { UserStatusApproval, UserStatusResult, UserStatusScope } from "./user-status";
 
@@ -508,6 +514,8 @@ function AgentConversationSession({
   const { chat, streaming, busy, submitAttachments, submitRetry } = useAgentConversation({
     threadId,
   });
+  const capabilities = useAgentCapabilitiesQuery();
+  const [modelOverride, setModelOverride] = useState(DEFAULT_MODEL_OVERRIDE);
   const [pending, setPending] = useState<{ key: string; id: string } | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
@@ -521,13 +529,20 @@ function AgentConversationSession({
   const suggestionKeys = selectAgentSuggestionKeys(authz, pageContext?.pageKey);
   const suggestions = suggestionKeys.map((key) => t(`suggestions.${key}`));
   const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
-  function sendText(text: string, options?: { skillName?: AgentSkillRef }) {
-    setRetryError(null);
+  const overrideProps = buildModelOverrideProps(modelOverride, capabilities.data);
+  const composeBody = (options?: { attachmentIds?: number[]; skillName?: AgentSkillRef }) => {
     const body = {
+      ...(options?.attachmentIds ? { attachmentIds: options.attachmentIds } : {}),
       ...(pageContext ? { pageContext } : {}),
       ...(options?.skillName ? { skillName: options.skillName } : {}),
+      ...overrideProps,
     };
-    void chat.sendMessage(text, Object.keys(body).length ? { body } : undefined);
+    return Object.keys(body).length > 0 ? body : undefined;
+  };
+  function sendText(text: string, options?: { skillName?: AgentSkillRef }) {
+    setRetryError(null);
+    const body = composeBody(options);
+    void chat.sendMessage(text, body ? { body } : undefined);
   }
   const retryDisabled = streaming || chat.isHydrating || chat.hasPendingInterrupts || chat.resuming;
   const messageIndexById = new Map(chat.messages.map((message, index) => [message.id, index]));
@@ -578,6 +593,7 @@ function AgentConversationSession({
             action,
             targetMessageId: targetUserMessage.id,
             ...(pageContext ? { pageContext } : {}),
+            ...overrideProps,
           },
         },
       ),
@@ -665,6 +681,13 @@ function AgentConversationSession({
         </ConversationLayoutContext>
       </AgentStream>
       {composerHeader}
+      <ModelOverrideBar
+        capabilities={capabilities.data}
+        disabled={busy || chat.hasPendingInterrupts || chat.resuming}
+        layout={layout}
+        onChange={setModelOverride}
+        value={modelOverride}
+      />
       <AgentAttachmentComposer
         key={JSON.stringify([userId, threadId])}
         agentId={COPILOT_AGENT_ID}
@@ -687,13 +710,11 @@ function AgentConversationSession({
           const key = JSON.stringify([content, attachmentIds, options?.skillName ?? null]);
           const id = pending?.key === key ? pending.id : crypto.randomUUID();
           setPending({ key, id });
-          const body = {
-            attachmentIds,
-            ...(pageContext ? { pageContext } : {}),
-            ...(options?.skillName ? { skillName: options.skillName } : {}),
-          };
           const receipt = await submitAttachments(threadId, id, () =>
-            chat.sendMessage({ id, content, metadata: { attachments: files } }, { body }),
+            chat.sendMessage(
+              { id, content, metadata: { attachments: files } },
+              { body: composeBody({ attachmentIds, skillName: options?.skillName }) },
+            ),
           );
           if (receipt.accepted) {
             setPending(null);

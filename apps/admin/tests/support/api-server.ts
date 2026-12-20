@@ -42,6 +42,22 @@ export function presignedUpload(fileId: number): ApiComponents["schemas"]["Presi
   };
 }
 
+export function agentCapabilities(
+  overrides: Partial<ApiComponents["schemas"]["AgentCapabilities"]> = {},
+) {
+  return api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
+    response(200).json({
+      chatReady: true,
+      allowSessionModelOverride: false,
+      defaultChat: null,
+      models: [],
+      memoryEnabled: false,
+      transcriptionEnabled: false,
+      ...overrides,
+    }),
+  );
+}
+
 export function agentAttachmentCapabilities() {
   return api.get(
     "/api/agents/{agentId}/threads/{threadId}/attachments/capabilities",

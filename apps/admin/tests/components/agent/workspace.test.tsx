@@ -14,7 +14,7 @@ import { AgentGate } from "@/routes/_dashboard/agent/route";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
-const { agentAttachmentCapabilities, api, server, calls } = await vi.hoisted(
+const { agentAttachmentCapabilities, agentCapabilities, api, server, calls } = await vi.hoisted(
   () => import("../../support/api-server"),
 );
 const navigate = vi.hoisted(() => vi.fn());
@@ -41,7 +41,7 @@ let unbind: () => void;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   unbind = bindTestRegionalPreferences();
-  server.use(agentAttachmentCapabilities());
+  server.use(agentAttachmentCapabilities(), agentCapabilities());
 });
 
 afterEach(() => {

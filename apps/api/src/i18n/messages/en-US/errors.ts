@@ -266,6 +266,14 @@ export default {
   invalidAttachmentSelection:
     "Check the attachment count and select each file only once per field.",
   attachmentTranscriptionMissing: "A transcription model is required to send audio and video.",
+  voiceDictationAudioRequired: "Provide an audio recording to transcribe.",
+  voiceDictationUnsupportedFormat:
+    "Unsupported audio format. Use WebM, MP4, MP3, WAV, or OGG audio.",
+  voiceDictationFileTooLarge:
+    "The audio recording exceeds the {maxMb} MiB limit. Record a shorter clip and try again.",
+  voiceDictationInvalidDuration: "The audio duration value is invalid.",
+  voiceDictationDurationLimit: "A single voice recording cannot exceed {maxSeconds} seconds.",
+  voiceDictationFailed: "Voice transcription failed. Try again later.",
   attachmentModelUnsupported: "The current model cannot read this file.",
   attachmentFormat: "This field does not support the selected file format.",
   attachmentSelectionChanged:

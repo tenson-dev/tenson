@@ -38,6 +38,7 @@ import {
   collectTranscriptAttachmentSelections,
   renderThreadMarkdown,
 } from "./thread-export";
+import { handleVoiceDictation } from "./transcribe";
 
 export function reportAgentStoreError(err: unknown) {
   logger.warn({ scope: "agent:store", err }, "Agent cleanup or log polling failed");
@@ -153,8 +154,36 @@ const capabilities = createRoute({
   request: { params },
   responses: { 200: jsonResponse("Agent capabilities", agentCapabilities), ...errors },
 });
+const transcribe = createRoute({
+  method: "post",
+  path: "/api/agents/transcribe",
+  operationId: "transcribeAgentAudio",
+  tags,
+  summary: "Transcribe a short voice dictation audio clip into text",
+  request: {
+    body: {
+      required: true,
+      content: {
+        "multipart/form-data": {
+          schema: z.object({
+            audio: z.instanceof(File).openapi({ type: "string", format: "binary" }),
+            durationSeconds: z.string().optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: jsonResponse(
+      "Transcribed text",
+      z.object({ text: z.string() }).openapi("AgentTranscriptionResult"),
+    ),
+    ...errorResponses(400, 401, 402, 403, 413, 429, 503),
+  },
+});
 export const agentRouteContracts = [
   capabilities,
+  transcribe,
   list,
   rename,
   exportThread,
@@ -200,8 +229,15 @@ export function createAgentRoute(runtime: ApiRuntime) {
   const memory = agentMemory(runtime);
   router.openapi({ ...capabilities, middleware: runtime.protect(chatPolicy) }, async (c) => {
     c.header("Cache-Control", "private, no-store");
-    return c.json(await loadAgentCapabilities(db), 200);
+    return c.json(await loadAgentCapabilities(db, runtime.settings), 200);
   });
+  router.openapi(
+    { ...transcribe, middleware: runtime.protect({ ...chatPolicy, rateTier: "sensitive" }) },
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      return c.json(await handleVoiceDictation(c, runtime, agentId), 200);
+    },
+  );
   router.openapi({ ...feedback, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const { threadId, messageId, runId, rating, tags, comment } = c.req.valid("json");
     const target = await findFeedbackTarget(db, owner(c), { threadId, messageId, runId });
