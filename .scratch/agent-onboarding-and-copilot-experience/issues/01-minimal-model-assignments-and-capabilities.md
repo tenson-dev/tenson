@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 数据库约束与模型场景保存接口允许仅配置 `chat` 槽位，且 `memory` 与 `memoryEmbedding` 必须成对配置或同时置空（仅配其一时返回 400 校验错误）；`evaluation` 置空时同步清理对应槽位与 `samplePercent`
-- [ ] 在仅配置 `chat` 槽位的情况下，授权 **User** 可在 **Agent Workspace** 与右侧 Copilot 抽屉正常发起流式对话并完成多轮会话，不因缺少 `memory` / `memoryEmbedding` / `evaluation` 槽位报错
-- [ ] 未配置 `evaluation` 槽位时，规则类评估（如权限/范围校验与 **Export Job** 结果）及用户点赞/点踩反馈仍正常入队与上报，仅跳过模型裁判任务
-- [ ] 未配置 `memory` + `memoryEmbedding` 时，Account Center 的 **Agent Memory** 面板清晰提示当前未启用自动记忆，同时仍允许 **User** 浏览与删除既有历史记忆
-- [ ] 禁用或删除已被任何已启用可选槽位引用的 **Agent Model** 时，保持既有冲突拦截，要求管理员先解除对应 **Model Assignment**
-- [ ] 模型管理场景分配弹窗支持独立启停记忆与评估分区，保存后回显准确；对话能力元数据接口返回对话就绪状态、可用对话模型（含显示名与合法推理强度列表）、记忆开关与 ASR 开关，且不包含任何凭证或端点 URL
-- [ ] 同步修订或补充 ADR 记录对 ADR-0026 的槽位选填演进，补齐 `zh-CN` / `en-US` / `ja-JP` 三语词条，同步 OpenAPI 生成客户端，并通过 API 集成测试与 Admin 组件测试验证上述全部行为
+- [x] 数据库约束与模型场景保存接口允许仅配置 `chat` 槽位，且 `memory` 与 `memoryEmbedding` 必须成对配置或同时置空（仅配其一时返回 400 校验错误）；`evaluation` 置空时同步清理对应槽位与 `samplePercent`
+- [x] 在仅配置 `chat` 槽位的情况下，授权 **User** 可在 **Agent Workspace** 与右侧 Copilot 抽屉正常发起流式对话并完成多轮会话，不因缺少 `memory` / `memoryEmbedding` / `evaluation` 槽位报错
+- [x] 未配置 `evaluation` 槽位时，规则类评估（如权限/范围校验与 **Export Job** 结果）及用户点赞/点踩反馈仍正常入队与上报，仅跳过模型裁判任务
+- [x] 未配置 `memory` + `memoryEmbedding` 时，Account Center 的 **Agent Memory** 面板清晰提示当前未启用自动记忆，同时仍允许 **User** 浏览与删除既有历史记忆
+- [x] 禁用或删除已被任何已启用可选槽位引用的 **Agent Model** 时，保持既有冲突拦截，要求管理员先解除对应 **Model Assignment**
+- [x] 模型管理场景分配弹窗支持独立启停记忆与评估分区，保存后回显准确；对话能力元数据接口返回对话就绪状态、可用对话模型（含显示名与合法推理强度列表）、记忆开关与 ASR 开关，且不包含任何凭证或端点 URL
+- [x] 同步修订或补充 ADR 记录对 ADR-0026 的槽位选填演进，补齐 `zh-CN` / `en-US` / `ja-JP` 三语词条，同步 OpenAPI 生成客户端，并通过 API 集成测试与 Admin 组件测试验证上述全部行为
