@@ -61,6 +61,7 @@ const fields = {
   tools: ["countMyConversations"],
   skillIds: [],
   mcpServerIds: [],
+  knowledgeBaseIds: [],
   departmentAuditSkill: false,
   allowedRoleIds: [],
 };

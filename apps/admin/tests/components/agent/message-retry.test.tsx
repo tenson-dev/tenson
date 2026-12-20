@@ -50,12 +50,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderConversation(threadId = "t-retry") {
+function renderConversation(threadId = "t-retry", layout: "drawer" | "workspace" = "workspace") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <IntlProvider locale="en-US" messages={en} timeZone="UTC">
-        <AgentConversationView threadId={threadId} layout="workspace" onBusyChange={() => {}} />
+        <AgentConversationView threadId={threadId} layout={layout} onBusyChange={() => {}} />
       </IntlProvider>
     </QueryClientProvider>,
   );
@@ -416,3 +416,55 @@ describe("Message edit & resend and regenerate latest reply", () => {
     expect(regenButton.hasAttribute("disabled")).toBe(false);
   });
 });
+
+it.each(["workspace", "drawer"] as const)(
+  "previews a located knowledge citation in the %s",
+  async (layout) => {
+    server.use(
+      api.untyped.get(chatPath, () =>
+        Response.json({
+          messages: [
+            {
+              role: "assistant",
+              id: "reply",
+              parts: [
+                {
+                  type: "tool-call",
+                  name: "searchKnowledgeBase",
+                  id: "lookup",
+                  state: "complete",
+                  arguments: "{}",
+                  resultMetadata: {
+                    sources: [
+                      {
+                        knowledgeBaseId: 1,
+                        documentId: 4,
+                        documentName: "Policy.pdf",
+                        ordinal: 2,
+                        location: { unit: "page", start: 5, end: 6 },
+                        excerpt: "Staff entitlement",
+                        hybridScore: 0.032,
+                        rerankScore: 0.96,
+                        rerankStatus: "applied",
+                      },
+                    ],
+                  },
+                },
+                { type: "tool-result", toolCallId: "lookup", state: "complete", content: "{}" },
+              ],
+            },
+          ],
+          activeRun: null,
+          interrupts: null,
+        }),
+      ),
+    );
+    renderConversation("kb-citation", layout);
+    const source = await screen.findByRole("button", { name: /Policy.pdf.*Page 5–6/ });
+    expect(screen.queryByText("Staff entitlement")).toBeNull();
+    fireEvent.click(source);
+    expect(await screen.findByText("Staff entitlement")).toBeDefined();
+    fireEvent.click(source);
+    expect(screen.queryByText("Staff entitlement")).toBeNull();
+  },
+);

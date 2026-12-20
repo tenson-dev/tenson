@@ -10251,6 +10251,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/knowledge/{id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Knowledge Base retrieval */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        query: string;
+                        topK: number;
+                        minScore?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Ranked Knowledge Chunks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KnowledgeSearchResult"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/knowledge/{id}/candidates": {
         parameters: {
             query?: never;
@@ -11568,6 +11668,7 @@ export interface paths {
                         } | null;
                         tools: string[];
                         skillIds: number[];
+                        knowledgeBaseIds: number[];
                         mcpServerIds: number[];
                         departmentAuditSkill: boolean;
                         allowedRoleIds: number[];
@@ -11775,6 +11876,7 @@ export interface paths {
                         } | null;
                         tools: string[];
                         skillIds: number[];
+                        knowledgeBaseIds: number[];
                         mcpServerIds: number[];
                         departmentAuditSkill: boolean;
                         allowedRoleIds: number[];
@@ -18053,6 +18155,26 @@ export interface components {
             secretPrefix: string;
             signingSecret: string;
         };
+        KnowledgeSearchResult: {
+            /** @enum {string} */
+            rerankStatus: "disabled" | "applied" | "degraded" | "skipped";
+            hits: {
+                knowledgeBaseId: number;
+                documentId: number;
+                documentName: string;
+                ordinal: number;
+                location: {
+                    /** @enum {string} */
+                    unit: "page" | "paragraph" | "line" | "row" | "slide";
+                    start: number;
+                    end: number;
+                    sheet?: string;
+                };
+                content: string;
+                hybridScore: number;
+                rerankScore: number | null;
+            }[];
+        };
         FileCandidates: {
             items: components["schemas"]["FileCandidate"][];
             total: number;
@@ -18138,6 +18260,7 @@ export interface components {
             } | null;
             tools: string[];
             skillIds: number[];
+            knowledgeBaseIds: number[];
             mcpServerIds: number[];
             departmentAuditSkill: boolean;
             allowedRoleIds: number[];
@@ -18150,6 +18273,10 @@ export interface components {
                 name: string;
             }[];
             skills: {
+                id: number;
+                name: string;
+            }[];
+            knowledgeBases: {
                 id: number;
                 name: string;
             }[];

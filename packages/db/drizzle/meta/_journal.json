@@ -414,6 +414,13 @@
       "when": 1797788100869,
       "tag": "0058_agent-context-and-cost",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797789394981,
+      "tag": "0059_agent-knowledge-bindings",
+      "breakpoints": true
     }
   ]
 }

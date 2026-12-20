@@ -34,6 +34,8 @@ import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 import { rowActionIcons } from "../row-action-icons";
 import { AdminPage } from "../server-data-table";
+import { KnowledgeLocation } from "./knowledge-location";
+import { KnowledgeSearch } from "./knowledge-search";
 
 type DocumentRow = ApiComponents["schemas"]["KnowledgeDocument"];
 type Base = ApiComponents["schemas"]["KnowledgeBase"];
@@ -51,6 +53,7 @@ export function KnowledgeDocuments({ base, back }: { base: Base; back: () => voi
   const canIndex = useHasPermission(indexPermissions);
   const canRemove = useHasPermission(PERMISSIONS.AGENT_KNOWLEDGE_DELETE);
   const action = useApiAction();
+  const [searching, setSearching] = useState(false);
   const [importing, setImporting] = useState(false);
   const [preview, setPreview] = useState<DocumentRow>();
   const confirm = useConfirmAction<DocumentRow | "rebuild">();
@@ -138,6 +141,9 @@ export function KnowledgeDocuments({ base, back }: { base: Base; back: () => voi
           <Button size="sm" variant="ghost" onClick={back}>
             {t("back")}
           </Button>
+          <Button size="sm" variant="outline" disabled={stale} onClick={() => setSearching(true)}>
+            {t("recall")}
+          </Button>
           <Can permission={indexPermissions}>
             <Button
               size="sm"
@@ -170,6 +176,7 @@ export function KnowledgeDocuments({ base, back }: { base: Base; back: () => voi
         <DataTableContent />
         <DataTablePagination />
       </AdminDataTable>
+      {searching && !stale && <KnowledgeSearch id={id} close={() => setSearching(false)} />}
       {importing && <ImportSheet id={id} close={() => setImporting(false)} />}
       {preview && !stale && (
         <PreviewSheet id={id} doc={preview} close={() => setPreview(undefined)} />
@@ -291,8 +298,7 @@ function PreviewSheet({ id, doc, close }: { id: number; doc: DocumentRow; close:
             result.data?.items.map(({ ordinal, content, location: l }) => (
               <article key={ordinal} className="space-y-2 border-b py-4">
                 <h3 className="text-xs font-medium text-muted-foreground">
-                  {t("chunk", { number: ordinal })} · {l.sheet} {t(`unit.${l.unit}`)} {l.start}
-                  {l.start !== l.end && `–${l.end}`}
+                  <KnowledgeLocation ordinal={ordinal} location={l} />
                 </h3>
                 <p className="text-sm wrap-anywhere whitespace-pre-wrap">{content}</p>
               </article>

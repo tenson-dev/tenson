@@ -102,6 +102,10 @@ These Permissions open the pages. Creating, changing, deleting and testing resou
 
 Choose an owning department and restrict roles within data scope. Creation, maintenance and deletion require `agent:knowledge:create`, `agent:knowledge:update` and `agent:knowledge:delete` respectively. Import checked PDF, DOCX, XLSX, PPTX, Markdown or plain text files with file list and download permissions. Uploading also requires upload permission. Linked originals cannot be deleted and remain in Files after removal from a base. Changing the embedding model blocks old previews. Rebuild the index from Documents.
 
+Open **Test retrieval** in Documents. Minimum similarity filters by cosine similarity. Leave it blank to apply no cutoff. The service combines keyword and vector ranks, runs the configured reranker and returns the top K chunks. If reranking is unavailable, the panel identifies the hybrid ranking.
+
+Agent Definitions can link multiple knowledge bases. Editors need list permission and access within their data scope. Chat searches only ready, linked bases accessible to the current user. Expand a source in Agent Workspace or Copilot to read the excerpt and its location.
+
 ## Verify the first conversation
 
 1. In a regular Session, open **AI Agent → Agent Workspace** and ask for a short reply. Refresh and reopen the thread from recent conversations.

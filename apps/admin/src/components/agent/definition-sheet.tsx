@@ -23,6 +23,7 @@ const initial: Input = {
   departmentAuditSkill: false,
   skillIds: [],
   mcpServerIds: [],
+  knowledgeBaseIds: [],
   allowedRoleIds: [],
 };
 const choices = (rows: Options["skills"]) =>
@@ -219,6 +220,16 @@ export function DefinitionSheet({
         {options.departmentAuditSkill && (
           <form.AppField name="departmentAuditSkill">
             {(field) => <field.Switch label="dept-audit-export" />}
+          </form.AppField>
+        )}
+        {options.knowledgeBases.length > 0 && (
+          <form.AppField name="knowledgeBaseIds">
+            {(field) => (
+              <field.CheckboxGroup
+                label={t("knowledgeBases")}
+                items={choices(options.knowledgeBases)}
+              />
+            )}
           </form.AppField>
         )}
         {options.skills.length > 0 && (

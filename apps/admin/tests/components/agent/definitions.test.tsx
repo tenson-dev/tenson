@@ -77,6 +77,7 @@ const builtin: Definition = {
   tools: [],
   skillIds: [],
   mcpServerIds: [],
+  knowledgeBaseIds: [],
   allowedRoleIds: [],
   departmentAuditSkill: false,
   modelConfig: null,
@@ -96,6 +97,10 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
           "model-a": { responses: ["low", "high"], "chat-completions": ["low", "high"] },
         },
         skills: [{ id: 2, name: "Checklist" }],
+        knowledgeBases: [
+          { id: 5, name: "Manual" },
+          { id: 6, name: "Policies" },
+        ],
         mcpServers: [{ id: 3, name: "Gateway" }],
         roles: [{ id: 4, name: "Analyst" }],
       }),
@@ -126,7 +131,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   fireEvent.click(await screen.findByRole("option", { name: "Assistant" }));
   fireEvent.click(sheet.getByRole("combobox", { name: en.agent.models.debug.effort }));
   fireEvent.click(await screen.findByRole("option", { name: "High" }));
-  for (const name of ["listRoles", "Checklist", "Gateway", "Analyst"])
+  for (const name of ["listRoles", "Checklist", "Gateway", "Analyst", "Manual", "Policies"])
     fireEvent.click(sheet.getByRole("checkbox", { name }));
   fireEvent.click(sheet.getByRole("button", { name: common.save }));
   await screen.findByText("Operations");
@@ -136,6 +141,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
     tools: ["listRoles"],
     skillIds: [2],
     mcpServerIds: [3],
+    knowledgeBaseIds: [5, 6],
     allowedRoleIds: [4],
   });
   const row = screen.getByText("Operations").closest("tr")!;
@@ -162,6 +168,10 @@ it("keeps a list-only operator in read-only mode", async () => {
         tools: [],
         roles: [],
         skills: [],
+        knowledgeBases: [
+          { id: 5, name: "Manual" },
+          { id: 6, name: "Policies" },
+        ],
         mcpServers: [],
         models: [],
         reasoningEfforts: {},

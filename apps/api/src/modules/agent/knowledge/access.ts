@@ -1,9 +1,15 @@
+import type { AgentAuthContext } from "@tenson/agent/server";
 import { schema, withDataScope, type DbSelectable } from "@tenson/db";
 import { hasPermissions, KNOWLEDGE_FILES, PERMISSIONS, type AuthzSnapshot } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
-import { arrayOverlaps, eq, or, sql } from "drizzle-orm";
+import { and, inArray, arrayOverlaps, eq, or, sql } from "drizzle-orm";
 
+import { DomainError } from "../../../lib/errors";
 import { createApiTranslator } from "../../../lib/i18n";
+import type { ApiRuntime } from "../../../lib/runtime";
+import { hasActiveUserSession } from "../../sessions/store";
+import { visibleTo } from "../definitions/access";
+import { agentPrincipal } from "../principal";
 
 const { agentKnowledgeBases: bases, agentKnowledgeDocuments: documents } = schema;
 
@@ -19,6 +25,42 @@ export function knowledgeScope(actor: AuthzSnapshot) {
           actor.roleIds.length ? arrayOverlaps(bases.allowedRoleIds, actor.roleIds) : undefined,
         ),
   );
+}
+
+export function knowledgeBinding(db: DbSelectable, actor: AuthzSnapshot, definitionId?: number) {
+  if (definitionId === undefined) return;
+  const { agentDefinitionKnowledgeBases: links, agentDefinitions: definitions } = schema;
+  return inArray(
+    bases.id,
+    db
+      .select({ id: links.knowledgeBaseId })
+      .from(links)
+      .innerJoin(definitions, eq(definitions.id, links.definitionId))
+      .where(and(eq(links.definitionId, definitionId), visibleTo(actor))),
+  );
+}
+
+export type KnowledgeIdentity = Pick<AgentAuthContext, "userId" | "apiKeyId" | "sessionId"> & {
+  definitionId?: number;
+};
+
+// Network calls must not hold User or Role locks. Reauthorize after each
+// call before disclosing chunks to the next model or the caller.
+export function currentKnowledgeActor(runtime: ApiRuntime, identity: KnowledgeIdentity) {
+  const permission =
+    identity.definitionId === undefined ? PERMISSIONS.AGENT_KNOWLEDGE_LIST : PERMISSIONS.AGENT_CHAT;
+  return runtime.db.transaction(async (tx) => {
+    const actor = await agentPrincipal(tx, runtime, identity);
+    if (
+      !actor ||
+      !hasPermissions(actor.permissions, actor.isSuperAdmin, permission) ||
+      (!identity.apiKeyId &&
+        (!identity.sessionId ||
+          !(await hasActiveUserSession(tx, identity.userId, identity.sessionId))))
+    )
+      throw DomainError.forbidden("errors.forbidden");
+    return actor;
+  });
 }
 
 export const knowledgeReference = {

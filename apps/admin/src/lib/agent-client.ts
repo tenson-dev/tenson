@@ -7,6 +7,7 @@ import {
 } from "@tenson/agent/client";
 import {
   attachmentLocationSchema,
+  knowledgeSourcesSchema,
   createNoticeDraftProposal,
   exportCardSchema,
   noticeDraftResultMetadataSchema,
@@ -55,6 +56,11 @@ export function copilotClient(router: RegisteredRouter, agentId: string) {
     description: "Department audit workbook",
     resultMetadataSchema: exportCardSchema,
   });
+  const searchKnowledgeBase = toolDefinition({
+    name: "searchKnowledgeBase",
+    description: "Search authorized knowledge bases",
+    resultMetadataSchema: knowledgeSourcesSchema,
+  });
   const readAttachment = toolDefinition({
     name: "readAttachment",
     description: "Read submitted material",
@@ -76,6 +82,7 @@ export function copilotClient(router: RegisteredRouter, agentId: string) {
       exportBannedUsers,
       listAttachments,
       readAttachment,
+      searchKnowledgeBase,
     ] as const,
     interrupts: [defineFormInterrupt(userStatusForm)] as const,
   };

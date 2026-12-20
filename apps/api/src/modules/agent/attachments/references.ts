@@ -18,7 +18,6 @@ import { and, eq, inArray, not, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
-import { activeApiKeyPermissions } from "../../api-keys/service";
 import { readableChatFiles } from "../../attachments/chat";
 import {
   chatAttachmentField,
@@ -34,6 +33,7 @@ import {
 import { hasActiveUserSession } from "../../sessions/store";
 import { agentDraftFilter } from "../../storage/agent-draft";
 import { fileProbes, needsProbe } from "../../storage/probes";
+import { agentPrincipal } from "../principal";
 import { candidateStatus, attachmentKind } from "./candidates";
 
 const {
@@ -69,19 +69,8 @@ export async function attachmentPrincipal(
   runtime: Pick<ApiRuntime, "authzService">,
   identity: AttachmentIdentity,
 ) {
-  const { userId, apiKeyId } = identity;
-  const snapshot = await runtime.authzService.getLockedSnapshot(tx, userId);
-  if (!snapshot) return;
-  let actor = snapshot;
-  if (apiKeyId) {
-    const permissions = await activeApiKeyPermissions(tx, userId, apiKeyId);
-    if (!permissions) return;
-    actor = {
-      ...snapshot,
-      isSuperAdmin: false,
-      permissions: snapshot.permissions.filter((code) => permissions.includes(code)),
-    };
-  }
+  const actor = await agentPrincipal(tx, runtime, identity);
+  if (!actor) return;
   if (hasPermissions(actor.permissions, actor.isSuperAdmin, AGENT_ATTACHMENT_READ_PERMISSIONS))
     return actor;
 }
