@@ -92,15 +92,24 @@ Cloudflare、Vercel 和 Lovable 返回公开目录。其他目录由当前凭证
 
 ```http
 POST /probe
+Authorization: Bearer <token>
 → {"ok":true,"runtimeVersion":"1.0"}
 
 POST /run
 Content-Type: application/json
 Authorization: Bearer <token>
 
-{"language":"python","code":"with open('outputs/result.txt', 'w') as f:\n    f.write('42')\nprint(42, end='')","inputFiles":[{"path":"inputs/1/a.txt","readOnly":true,"content":"YQ=="}],"limits":{"cpuLimit":1,"memoryMb":256,"diskMb":128,"timeoutMs":10000,"maxOutputBytes":16384,"networkEnabled":false}}
+{"language":"python","network":"none","code":"with open('outputs/result.txt', 'w') as f:\n    f.write('42')\nprint(42, end='')","inputFiles":[{"path":"inputs/1/a.txt","readOnly":true,"content":"YQ=="}],"limits":{"cpuLimit":1,"memoryMb":256,"diskMb":128,"timeoutMs":10000,"maxOutputBytes":16384,"networkEnabled":false}}
 → {"ok":true,"exitCode":0,"timedOut":false,"stdout":"42","stderr":"","metrics":{"durationMs":50},"outputFiles":[{"path":"result.txt","mimeType":"text/plain","sizeBytes":2,"content":"NDI="}]}
 ```
+
+**本机自托管容器网关**
+
+1. 在仓库根目录的 `.env` 设置独立随机令牌 `SANDBOX_GATEWAY_TOKEN` 和 `AI_SANDBOX_ALLOWED_HOSTS=127.0.0.1:8090`。Linux 上将 `SANDBOX_DOCKER_GID` 设为 `stat -c %g /var/run/docker.sock` 的输出。
+2. 运行 `docker compose --profile sandbox up -d`，重启本机 API 以加载允许列表。首次启动会构建 Python 和 Node.js 执行镜像。
+3. 在 `/agent/settings` 选择「容器网关」，填写 `http://127.0.0.1:8090` 和同一令牌，保存后测试连接。若修改 `SANDBOX_GATEWAY_PORT`，同步修改地址和允许列表。
+
+Docker 套接字仅挂载到网关。生产环境请使用专用 Docker 主机和 HTTPS，在 Docker 中注册 gVisor 后设置 `SANDBOX_CONTAINER_RUNTIME=runsc`。
 
 ## 按职责授权
 

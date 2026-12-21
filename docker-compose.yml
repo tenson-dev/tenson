@@ -1,6 +1,41 @@
 name: tenson
 
 services:
+  # A one-shot build target keeps the runner image local to the same daemon.
+  sandbox-runner:
+    profiles: [sandbox]
+    image: ${SANDBOX_RUNNER_IMAGE:-tenson-sandbox-runner:local}
+    build:
+      context: ./services/sandbox-gateway
+      dockerfile: Dockerfile.runner
+    pull_policy: never
+    entrypoint: ["node", "--version"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+
+  # Docker socket access grants host control. Only this isolated gateway
+  # receives it, never the API, Worker or an execution container.
+  sandbox-gateway:
+    profiles: [sandbox]
+    build: ./services/sandbox-gateway
+    depends_on:
+      sandbox-runner:
+        condition: service_completed_successfully
+    ports: ["127.0.0.1:${SANDBOX_GATEWAY_PORT:-8090}:8090"]
+    group_add: ["${SANDBOX_DOCKER_GID:-0}"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      SANDBOX_GATEWAY_TOKEN: ${SANDBOX_GATEWAY_TOKEN:-}
+      SANDBOX_RUNNER_IMAGE: ${SANDBOX_RUNNER_IMAGE:-tenson-sandbox-runner:local}
+      SANDBOX_CONTAINER_RUNTIME: ${SANDBOX_CONTAINER_RUNTIME:-}
+      SANDBOX_JOBS_VOLUME: ${COMPOSE_PROJECT_NAME}_sandbox_jobs
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - sandbox_jobs:/jobs
+
   postgres:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
@@ -127,6 +162,7 @@ services:
         fi
 
 volumes:
+  sandbox_jobs:
   pg_data:
   redis_data:
   rustfs_data:

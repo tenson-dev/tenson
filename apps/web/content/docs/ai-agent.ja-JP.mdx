@@ -92,15 +92,24 @@ Anthropic は Messages、Gemini はネイティブ API または Chat Completion
 
 ```http
 POST /probe
+Authorization: Bearer <token>
 → {"ok":true,"runtimeVersion":"1.0"}
 
 POST /run
 Content-Type: application/json
 Authorization: Bearer <token>
 
-{"language":"python","code":"with open('outputs/result.txt', 'w') as f:\n    f.write('42')\nprint(42, end='')","inputFiles":[{"path":"inputs/1/a.txt","readOnly":true,"content":"YQ=="}],"limits":{"cpuLimit":1,"memoryMb":256,"diskMb":128,"timeoutMs":10000,"maxOutputBytes":16384,"networkEnabled":false}}
+{"language":"python","network":"none","code":"with open('outputs/result.txt', 'w') as f:\n    f.write('42')\nprint(42, end='')","inputFiles":[{"path":"inputs/1/a.txt","readOnly":true,"content":"YQ=="}],"limits":{"cpuLimit":1,"memoryMb":256,"diskMb":128,"timeoutMs":10000,"maxOutputBytes":16384,"networkEnabled":false}}
 → {"ok":true,"exitCode":0,"timedOut":false,"stdout":"42","stderr":"","metrics":{"durationMs":50},"outputFiles":[{"path":"result.txt","mimeType":"text/plain","sizeBytes":2,"content":"NDI="}]}
 ```
+
+**ローカルでコンテナゲートウェイを起動する**
+
+1. リポジトリ直下の `.env` に専用のランダムな `SANDBOX_GATEWAY_TOKEN` と `AI_SANDBOX_ALLOWED_HOSTS=127.0.0.1:8090` を設定します。Linux では `stat -c %g /var/run/docker.sock` の出力を `SANDBOX_DOCKER_GID` に設定します。
+2. `docker compose --profile sandbox up -d` を実行し、許可リストを反映するためにローカルの API を再起動します。初回起動時に Python と Node.js の実行イメージをビルドします。
+3. `/agent/settings` で「コンテナゲートウェイ」を選択し、`http://127.0.0.1:8090` と同じトークンを入力して保存し、接続をテストします。`SANDBOX_GATEWAY_PORT` を変更した場合は URL と許可リストの両方を更新します。
+
+Docker ソケットはゲートウェイだけにマウントします。本番環境では専用の Docker ホストと HTTPS を使用し、Docker に gVisor を登録してから `SANDBOX_CONTAINER_RUNTIME=runsc` を設定します。
 
 ## 業務に合わせて権限を付与する
 

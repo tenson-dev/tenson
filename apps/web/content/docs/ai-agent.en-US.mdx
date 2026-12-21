@@ -92,15 +92,24 @@ Encode file contents as Base64. Collect files from `outputs/` and return paths r
 
 ```http
 POST /probe
+Authorization: Bearer <token>
 → {"ok":true,"runtimeVersion":"1.0"}
 
 POST /run
 Content-Type: application/json
 Authorization: Bearer <token>
 
-{"language":"python","code":"with open('outputs/result.txt', 'w') as f:\n    f.write('42')\nprint(42, end='')","inputFiles":[{"path":"inputs/1/a.txt","readOnly":true,"content":"YQ=="}],"limits":{"cpuLimit":1,"memoryMb":256,"diskMb":128,"timeoutMs":10000,"maxOutputBytes":16384,"networkEnabled":false}}
+{"language":"python","network":"none","code":"with open('outputs/result.txt', 'w') as f:\n    f.write('42')\nprint(42, end='')","inputFiles":[{"path":"inputs/1/a.txt","readOnly":true,"content":"YQ=="}],"limits":{"cpuLimit":1,"memoryMb":256,"diskMb":128,"timeoutMs":10000,"maxOutputBytes":16384,"networkEnabled":false}}
 → {"ok":true,"exitCode":0,"timedOut":false,"stdout":"42","stderr":"","metrics":{"durationMs":50},"outputFiles":[{"path":"result.txt","mimeType":"text/plain","sizeBytes":2,"content":"NDI="}]}
 ```
+
+**Self-host a local container gateway**
+
+1. In the repository root `.env`, set a dedicated random `SANDBOX_GATEWAY_TOKEN` and `AI_SANDBOX_ALLOWED_HOSTS=127.0.0.1:8090`. On Linux, set `SANDBOX_DOCKER_GID` to the output of `stat -c %g /var/run/docker.sock`.
+2. Run `docker compose --profile sandbox up -d` and restart the local API to load the allowlist. The first launch builds the Python and Node.js runner image.
+3. In `/agent/settings`, select **Container gateway**, enter `http://127.0.0.1:8090` and the same token, save and test the connection. If you change `SANDBOX_GATEWAY_PORT`, update both the URL and the allowlist.
+
+Only the gateway mounts the Docker socket. In production, use a dedicated Docker host and HTTPS. Register gVisor with Docker before setting `SANDBOX_CONTAINER_RUNTIME=runsc`.
 
 ## Assign access by responsibility
 
