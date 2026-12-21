@@ -145,7 +145,7 @@ export function buildJobFormInitialValues(
     cronExpression: editing?.cronExpression ?? CRON_PRESETS[1].expression,
     agent: agentValues(
       editing?.handlerKey === AGENT_JOB_HANDLER
-        ? agentJobPayloadSchema.parse(editing.payload)
+        ? agentJobPayloadSchema.safeParse(editing.payload).data
         : undefined,
     ),
     payloadText:

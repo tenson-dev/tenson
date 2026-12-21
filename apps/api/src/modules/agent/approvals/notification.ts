@@ -41,70 +41,81 @@ export async function notifyApproval(
     eq(interrupts.status, "pending"),
     gt(interrupts.expiresAt, sql`clock_timestamp()`),
   );
-  const [row] = await approvalRows(db).where(pending);
-  if (!row) return;
-  const ids = row.jobLogId ? recipientIds : [row.userId];
-  const users = await db
-    .select({
-      id: usersTable.id,
-      email: usersTable.email,
-      deptId: usersTable.deptId,
-      deptName: departments.name,
-      deptPath: departments.path,
-    })
-    .from(usersTable)
-    .innerJoin(departments, eq(usersTable.deptId, departments.id))
-    .where(
-      and(
-        eq(departments.status, "active"),
-        isNull(usersTable.deletedAt),
-        eq(usersTable.banned, false),
-        eq(usersTable.serviceAccount, false),
-        ids ? inArray(usersTable.id, ids) : undefined,
-      ),
-    );
-  const candidates = (await withUserSnapshots(db, users)).filter(({ snapshot }) =>
-    snapshot.permissions.includes(PERMISSIONS.AGENT_RUN_LIST),
-  );
-  if (!candidates.length) return;
-  // Look up the owner's live tool once, even when a Scheduled Job has many possible approvers.
-  const recipients = await withApprovalTool(runtime, row, config.mcpAllowedHosts, async (entry) => {
-    const permitted = candidates.filter(({ snapshot }) =>
-      [entry.permission, ...(entry.additionalPermissions ?? [])].every((code) =>
-        snapshot.permissions.includes(code),
-      ),
-    );
-    if (!permitted.length) return [];
-    const visible = await db
-      .select({ id: usersTable.id })
+  const [found] = await approvalRows(db).where(pending);
+  if (!found) return;
+  const row = found;
+  async function loadCandidates(filterIds?: string[]) {
+    const users = await db
+      .select({
+        id: usersTable.id,
+        email: usersTable.email,
+        deptId: usersTable.deptId,
+        deptName: departments.name,
+        deptPath: departments.path,
+      })
       .from(usersTable)
-      .innerJoin(threads, eq(threads.id, row.interrupt.threadId))
+      .innerJoin(departments, eq(usersTable.deptId, departments.id))
       .where(
-        or(
-          ...permitted.map(({ id, snapshot }) =>
-            withDataScope(
-              { deptId: threads.deptId, createdBy: threads.userId },
-              snapshot,
-              eq(usersTable.id, id),
-            ),
-          ),
+        and(
+          eq(departments.status, "active"),
+          isNull(usersTable.deletedAt),
+          eq(usersTable.banned, false),
+          eq(usersTable.serviceAccount, false),
+          filterIds ? inArray(usersTable.id, filterIds) : undefined,
+        ),
+      )
+      .limit(200);
+    return (await withUserSnapshots(db, users)).filter(({ snapshot }) =>
+      snapshot.permissions.includes(PERMISSIONS.AGENT_RUN_LIST),
+    );
+  }
+  async function filterEligible(candidates: Awaited<ReturnType<typeof loadCandidates>>) {
+    if (!candidates.length) return [];
+    // Look up the owner's live tool once, even when a Scheduled Job has many possible approvers.
+    return withApprovalTool(runtime, row, config.mcpAllowedHosts, async (entry) => {
+      const permitted = candidates.filter(({ snapshot }) =>
+        [entry.permission, ...(entry.additionalPermissions ?? [])].every((code) =>
+          snapshot.permissions.includes(code),
         ),
       );
-    const ids = new Set(visible.map((user) => user.id));
-    const recipients = [];
-    for (const user of permitted) {
-      if (!ids.has(user.id)) continue;
-      signal.throwIfAborted();
-      try {
-        await validateWriteApproval(entry, user.snapshot, row.interrupt.originalArgs);
-      } catch (error) {
-        if (error instanceof ResumeError && error.status === 403) continue;
-        throw error;
+      if (!permitted.length) return [];
+      const visible = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .innerJoin(threads, eq(threads.id, row.interrupt.threadId))
+        .where(
+          or(
+            ...permitted.map(({ id, snapshot }) =>
+              withDataScope(
+                { deptId: threads.deptId, createdBy: threads.userId },
+                snapshot,
+                eq(usersTable.id, id),
+              ),
+            ),
+          ),
+        );
+      const visibleIds = new Set(visible.map((user) => user.id));
+      const matched = [];
+      for (const user of permitted) {
+        if (!visibleIds.has(user.id)) continue;
+        signal.throwIfAborted();
+        try {
+          await validateWriteApproval(entry, user.snapshot, row.interrupt.originalArgs);
+        } catch (error) {
+          if (error instanceof ResumeError && error.status === 403) continue;
+          throw error;
+        }
+        matched.push(user);
       }
-      recipients.push(user);
-    }
-    return recipients;
-  });
+      return matched;
+    });
+  }
+  const preferredIds = row.jobLogId ? recipientIds : [row.userId];
+  let recipients = await filterEligible(await loadCandidates(preferredIds));
+  // If a Scheduled Job's report-delivery notice targets non-approvers, fall back to eligible approvers in Data Scope.
+  if (!recipients.length && row.jobLogId && recipientIds?.length) {
+    recipients = await filterEligible(await loadCandidates(undefined));
+  }
   if (!recipients.length) return;
   const preferences = await getSystemRegionalPreferences(runtime.settings);
   const t = createApiTranslator(preferences.locale);

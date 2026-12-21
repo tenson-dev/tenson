@@ -4,7 +4,6 @@ import { createActionsColumn, type DataTableColumnDefList } from "@tenson/ui/blo
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Button } from "@tenson/ui/components/button";
 import { FieldTitle } from "@tenson/ui/components/field";
-import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -19,6 +18,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@tenson/ui/components/sheet";
+import { Skeleton } from "@tenson/ui/components/skeleton";
 import { Textarea } from "@tenson/ui/components/textarea";
 import { useEffect, useId, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -167,22 +167,28 @@ export function ApprovalInbox({
             if (!open) updateSearch({ interruptId: undefined });
           }}
         >
-          <SheetContent>
+          <SheetContent className="w-full sm:max-w-xl">
             <SheetHeader>
               <SheetTitle>{detail.data?.toolName ?? t("review")}</SheetTitle>
               <SheetDescription>{detail.data?.agentId ?? t("title")}</SheetDescription>
             </SheetHeader>
             {detail.isError ? (
-              <QueryErrorAlert message={t("loadFailed")} onRetry={() => void detail.refetch()} />
+              <SheetBody>
+                <QueryErrorAlert message={t("loadFailed")} onRetry={() => void detail.refetch()} />
+              </SheetBody>
+            ) : detail.isPending || !detail.data ? (
+              <SheetBody className="space-y-4">
+                <Skeleton className="h-6 w-32" />
+                <Skeleton className="h-40 w-full" />
+              </SheetBody>
             ) : (
-              detail.data && (
-                <Review
-                  item={detail.data}
-                  impersonated={impersonated}
-                  close={() => updateSearch({ interruptId: undefined })}
-                  openRun={() => updateSearch({ interruptId: undefined, runId: detail.data.runId })}
-                />
-              )
+              <Review
+                key={detail.data.interruptId}
+                item={detail.data}
+                impersonated={impersonated}
+                close={() => updateSearch({ interruptId: undefined })}
+                openRun={() => updateSearch({ interruptId: undefined, runId: detail.data.runId })}
+              />
             )}
           </SheetContent>
         </Sheet>
@@ -239,14 +245,17 @@ function Review({
 }) {
   const t = useTranslations("agent.runs.inbox");
   const action = useApiAction();
+  const errorId = useId();
   const [now, setNow] = useState<number>();
   const [invalid, setInvalid] = useState<"invalid" | "masked">();
+  const pending = item.status === "pending";
   useEffect(() => {
     const tick = () => setNow(Date.now());
     tick();
+    if (!pending || !item.expiresAt) return;
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [pending, item.expiresAt]);
   const minutes =
     item.expiresAt && now !== undefined
       ? Math.ceil((Date.parse(item.expiresAt) - now) / 60000)
@@ -254,8 +263,7 @@ function Review({
   const expired =
     item.status === "expired" ||
     (item.status === "pending" && minutes !== undefined && minutes <= 0);
-  const pending = item.status === "pending";
-  const disabled = impersonated || expired || action.pending || !pending || minutes === undefined;
+  const disabled = impersonated || expired || action.pending || !pending || now === undefined;
   const original = JSON.stringify(item.originalArgs, null, 2);
   const form = useAdminForm({
     defaultValues: { args: original, reason: "", decision: "approve" as Decision["decision"] },
@@ -301,81 +309,71 @@ function Review({
   }
   return (
     <>
-      <SheetBody>
-        <ScrollArea className="min-h-0">
-          <div className="space-y-5">
-            <div className="flex items-center justify-between gap-3">
-              <DictBadge variant={pending && !expired ? "warning" : "secondary"}>
-                {expired
-                  ? t("expired")
-                  : pending && minutes
-                    ? t("remaining", { minutes })
-                    : t(item.status)}
-              </DictBadge>
-              <Button type="button" variant="link" onClick={openRun}>
-                {t("run")}
-              </Button>
-            </div>
-            {impersonated && (
-              <output className="block text-sm text-muted-foreground">{t("readonly")}</output>
-            )}
-            <form.AppField name="args">
-              {(field) => (
-                <field.Control label={t("args")}>
-                  {(attrs) => (
-                    <Textarea
-                      {...attrs}
-                      className="font-mono text-xs"
-                      rows={10}
-                      spellCheck={false}
-                      value={field.state.value}
-                      readOnly={disabled}
-                      onChange={(e) => {
-                        field.handleChange(e.target.value);
-                        setInvalid(undefined);
-                      }}
-                    />
-                  )}
-                </field.Control>
-              )}
-            </form.AppField>
-            {invalid && (
-              <p role="alert" className="text-sm text-destructive">
-                {t(invalid)}
-              </p>
-            )}
-            <form.Subscribe selector={(state) => state.values.args}>
-              {(args) => (
-                <ArgumentChanges
-                  original={item.originalArgs}
-                  edited={
-                    pending
-                      ? args === original
-                        ? undefined
-                        : parseArguments(args)
-                      : item.editedArgs
-                  }
+      <SheetBody className="space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <DictBadge variant={pending && !expired ? "warning" : "secondary"}>
+            {expired
+              ? t("expired")
+              : pending && minutes
+                ? t("remaining", { minutes })
+                : t(item.status)}
+          </DictBadge>
+          <Button type="button" variant="link" onClick={openRun}>
+            {t("run")}
+          </Button>
+        </div>
+        {impersonated && (
+          <output className="block text-sm text-muted-foreground">{t("readonly")}</output>
+        )}
+        <form.AppField name="args">
+          {(field) => (
+            <field.Control label={t("args")}>
+              {(attrs) => (
+                <Textarea
+                  {...attrs}
+                  aria-invalid={invalid ? true : undefined}
+                  aria-describedby={invalid ? errorId : attrs["aria-describedby"]}
+                  data-invalid={invalid ? "true" : undefined}
+                  className="font-mono text-xs"
+                  rows={10}
+                  spellCheck={false}
+                  value={field.state.value}
+                  readOnly={disabled}
+                  onChange={(e) => {
+                    field.handleChange(e.target.value);
+                    setInvalid(undefined);
+                  }}
                 />
               )}
-            </form.Subscribe>
-            {pending && !expired ? (
-              <form.AppField name="reason">
-                {(field) => (
-                  <field.Textarea
-                    label={t("reason")}
-                    rows={3}
-                    maxLength={200}
-                    disabled={disabled}
-                  />
-                )}
-              </form.AppField>
-            ) : item.approverName || item.decisionReason ? (
-              <p className="text-sm text-muted-foreground">
-                {[item.approverName, item.decisionReason].filter(Boolean).join(" · ")}
-              </p>
-            ) : null}
-          </div>
-        </ScrollArea>
+            </field.Control>
+          )}
+        </form.AppField>
+        {invalid && (
+          <p id={errorId} role="alert" className="text-sm text-destructive">
+            {t(invalid)}
+          </p>
+        )}
+        <form.Subscribe selector={(state) => state.values.args}>
+          {(args) => (
+            <ArgumentChanges
+              original={item.originalArgs}
+              edited={
+                pending ? (args === original ? undefined : parseArguments(args)) : item.editedArgs
+              }
+            />
+          )}
+        </form.Subscribe>
+        {pending && !expired ? (
+          <form.AppField name="reason">
+            {(field) => (
+              <field.Textarea label={t("reason")} rows={3} maxLength={200} disabled={disabled} />
+            )}
+          </form.AppField>
+        ) : item.approverName || item.decisionReason ? (
+          <p className="text-sm text-muted-foreground">
+            {[item.approverName, item.decisionReason].filter(Boolean).join(" · ")}
+          </p>
+        ) : null}
       </SheetBody>
       {pending && (
         <SheetFooter className="flex-row justify-end">

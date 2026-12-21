@@ -350,6 +350,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
       middleware: runtime.protect({
         permission: PERMISSIONS.MONITOR_JOB_DELETE,
         rateTier: "sensitive",
+        blockImpersonation: true,
         audit: "monitor:job:delete",
       }),
     },

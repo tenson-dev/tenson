@@ -21,6 +21,8 @@ export function createArgs(
 ) {
   if (runtime && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(runtime))
     throw new Error("Invalid runtime");
+  if (volume && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(volume))
+    throw new Error("Invalid volume");
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/@-]*$/.test(image)) throw new Error("Invalid runner image");
   const { cpuLimit, memoryMb, diskMb, maxOutputBytes } = job.limits;
   return [
@@ -139,7 +141,7 @@ export function dockerExecutor(
       } finally {
         clearTimeout(timer);
         try {
-          if (cid) await cli(["rm", "-f", cid]);
+          if (cid) await cli(["rm", "-f", cid]).catch(() => undefined);
         } finally {
           await rm(root, { recursive: true, force: true });
         }

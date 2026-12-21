@@ -22,6 +22,7 @@ export function createGateway(
   });
   async function handle(req: IncomingMessage, res: ServerResponse) {
     function send(status: number, body: unknown = { ok: false }) {
+      if (res.headersSent || res.writableEnded) return;
       if (!req.complete) res.setHeader("Connection", "close");
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(body));

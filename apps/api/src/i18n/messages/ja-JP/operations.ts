@@ -89,7 +89,7 @@ export default {
     agentEmailFailed: "メール配信に失敗しました",
     agentWebhookFailed: "Webhook の購読がないか、配信に失敗しました",
 
-    agentQuota: "サービスユーザーの AI クォータを使い切りました",
+    agentQuota: "サービスアカウントの AI クォータを使い切りました",
     deliveryIncomplete: "結果の配信が完了しませんでした",
     approvalTitle: "承認待ち · {tool}",
     approvalBody: "引数の概要 {args}。{time} までに確認してください。承認受信箱 {link}",

@@ -60,14 +60,16 @@ export const Route = createFileRoute("/_dashboard/monitor/jobs")({
 });
 
 function ScheduledJobsPage() {
+  const { session } = Route.useRouteContext();
+  const impersonated = session.impersonatedBy !== null;
   const t = useTranslations("operations");
   const formatDateTime = useAdminDateTime();
   const { formatNumber } = useAdminFormat();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const canUpdateJob = useHasPermission(PERMISSIONS.MONITOR_JOB_UPDATE);
-  const canDeleteJob = useHasPermission(PERMISSIONS.MONITOR_JOB_DELETE);
-  const canRunJob = useHasPermission(PERMISSIONS.MONITOR_JOB_RUN);
+  const canUpdateJob = useHasPermission(PERMISSIONS.MONITOR_JOB_UPDATE) && !impersonated;
+  const canDeleteJob = useHasPermission(PERMISSIONS.MONITOR_JOB_DELETE) && !impersonated;
+  const canRunJob = useHasPermission(PERMISSIONS.MONITOR_JOB_RUN) && !impersonated;
   const canViewJobLogs = useHasPermission(PERMISSIONS.MONITOR_JOB_LOG_LIST);
 
   const { query, tableState } = jobsTableSearch.createControls(rawSearch, (update, replace) => {
@@ -334,18 +336,20 @@ function ScheduledJobsPage() {
       actions={
         <>
           <QueueBoardLink />
-          <Can permission={PERMISSIONS.MONITOR_JOB_CREATE}>
-            <Button
-              onClick={() => {
-                setEditingJob(null);
-                setDialogOpen(true);
-              }}
-              size="sm"
-              type="button"
-            >
-              {t("addScheduledJob")}
-            </Button>
-          </Can>
+          {!impersonated && (
+            <Can permission={PERMISSIONS.MONITOR_JOB_CREATE}>
+              <Button
+                onClick={() => {
+                  setEditingJob(null);
+                  setDialogOpen(true);
+                }}
+                size="sm"
+                type="button"
+              >
+                {t("addScheduledJob")}
+              </Button>
+            </Can>
+          )}
         </>
       }
       description={t("scheduledJobsDescription")}

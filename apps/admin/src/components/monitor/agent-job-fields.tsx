@@ -1,4 +1,5 @@
 import { useSelector } from "@tanstack/react-form";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
@@ -69,11 +70,17 @@ export function AgentJobFields({ form }: { form: ReturnType<typeof useJobFormDra
                 />
                 {field.state.value && channel !== "webhook" && (
                   <>
-                    <form.AppField name={`agent.${channel}.recipientUserIds`}>
-                      {(users) => (
-                        <users.CheckboxGroup required items={recipients} label={t("recipients")} />
-                      )}
-                    </form.AppField>
+                    <ScrollArea className="max-h-48 rounded-lg border p-3">
+                      <form.AppField name={`agent.${channel}.recipientUserIds`}>
+                        {(users) => (
+                          <users.CheckboxGroup
+                            required
+                            items={recipients}
+                            label={t("recipients")}
+                          />
+                        )}
+                      </form.AppField>
+                    </ScrollArea>
                     {channel === "notice" ? (
                       <form.AppField name="agent.notice.title">
                         {(title) => <title.Text label={t("title")} maxLength={200} />}

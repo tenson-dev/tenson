@@ -56,6 +56,38 @@ export async function executionPrincipal(
   return { ...owner, ...identity, sessionId: jobLogId || apiKeyId ? undefined : sessionId };
 }
 
+async function withToolEntry<T>(
+  runtime: AgentServices,
+  agentId: string,
+  principal: NonNullable<Awaited<ReturnType<typeof agentPrincipal>>>,
+  toolName: string | null,
+  allowedHosts: readonly string[] | undefined,
+  run: (entry: AgentToolEntry) => Promise<T>,
+) {
+  const definition = await resolveAgent(runtime.db, principal, agentId);
+  const remote = toolName?.startsWith("mcp__")
+    ? await createMcpServerService({
+        db: runtime.db,
+        fieldCryptoKeyRing: runtime.fieldCryptoKeyRing,
+        allowedHosts,
+      }).loadRuntimeToolsForActor(agentId, principal)
+    : undefined;
+  try {
+    const entry = (
+      remote?.tools ??
+      builtinTools(runtime, agentId).tools.filter((x) => definition.tools.includes(x.tool.name))
+    ).find((x) => x.tool.name === toolName);
+    if (!entry) throw DomainError.forbidden("errors.forbidden");
+    return await run(entry);
+  } catch (error) {
+    if (!(error instanceof ResumeError)) throw error;
+    if (error.status === 400) throw DomainError.badRequest("validation.agentDecision");
+    throw DomainError.forbidden("errors.forbidden");
+  } finally {
+    await remote?.close();
+  }
+}
+
 export async function withApprovalTool<T>(
   runtime: AgentServices,
   row: ApprovalRow,
@@ -65,30 +97,17 @@ export async function withApprovalTool<T>(
   editedArgs?: unknown,
 ) {
   const owner = await executionPrincipal(runtime, row, sessionId);
-  const definition = await resolveAgent(runtime.db, owner, row.agentId);
-  const { toolName, originalArgs } = row.interrupt;
-  const remote = toolName?.startsWith("mcp__")
-    ? await createMcpServerService({
-        db: runtime.db,
-        fieldCryptoKeyRing: runtime.fieldCryptoKeyRing,
-        allowedHosts,
-      }).loadRuntimeToolsForActor(row.agentId, owner)
-    : undefined;
-  try {
-    const entry = (
-      remote?.tools ??
-      builtinTools(runtime, row.agentId).tools.filter((x) => definition.tools.includes(x.tool.name))
-    ).find((x) => x.tool.name === toolName);
-    if (!entry) throw DomainError.forbidden("errors.forbidden");
-    await validateWriteApproval(entry, owner, originalArgs, editedArgs);
-    return await check(entry);
-  } catch (error) {
-    if (!(error instanceof ResumeError)) throw error;
-    if (error.status === 400) throw DomainError.badRequest("validation.agentDecision");
-    throw DomainError.forbidden("errors.forbidden");
-  } finally {
-    await remote?.close();
-  }
+  return withToolEntry(
+    runtime,
+    row.agentId,
+    owner,
+    row.interrupt.toolName,
+    allowedHosts,
+    async (entry) => {
+      await validateWriteApproval(entry, owner, row.interrupt.originalArgs, editedArgs);
+      return await check(entry);
+    },
+  );
 }
 
 export async function decideApproval(
@@ -104,35 +123,72 @@ export async function decideApproval(
   const { row, actor } = await db.transaction((tx) => checkApprover(tx, runtime, userId, id));
   if (row.status === "expired") throw DomainError.conflict("errors.approvalExpired");
   if (row.status !== "pending") throw DomainError.conflict("errors.approvalHandled");
-  await withApprovalTool(
-    runtime,
-    row,
-    queue.allowedHosts,
-    (entry) =>
-      validateWriteApproval(
-        entry,
-        { ...actor, sessionId },
-        row.interrupt.originalArgs,
-        body.editedArgs,
-      ),
-    sessionId,
-    body.editedArgs,
-  );
-  const key = randomUUID();
   const decision = body.decision === "approve" ? "approved" : "rejected";
+  let directReject = false;
+  try {
+    await withApprovalTool(
+      runtime,
+      row,
+      queue.allowedHosts,
+      (entry) =>
+        validateWriteApproval(
+          entry,
+          { ...actor, sessionId },
+          row.interrupt.originalArgs,
+          body.editedArgs,
+        ),
+      sessionId,
+      body.editedArgs,
+    );
+  } catch (error) {
+    // Allow an authorized human approver to reject and cancel a Service Account's pending item
+    // even if the originating Service Account lost permissions, while still enforcing the approver's own live permission.
+    if (
+      body.decision === "reject" &&
+      row.userId !== userId &&
+      error instanceof DomainError &&
+      error.status === 403
+    ) {
+      await withToolEntry(
+        runtime,
+        row.agentId,
+        actor,
+        row.interrupt.toolName,
+        queue.allowedHosts,
+        (entry) =>
+          validateWriteApproval(entry, { ...actor, sessionId }, row.interrupt.originalArgs),
+      );
+      directReject = true;
+    } else {
+      throw error;
+    }
+  }
+  const key = randomUUID();
   await db.transaction(async (tx) => {
     // Re-read the scope after remote discovery. The Worker locks the same row before reading the batch.
     await checkApprover(tx, runtime, userId, id);
+    const now = new Date();
     const [claimed] = await tx
       .update(interrupts)
-      .set({
-        decision,
-        decisionReason: body.reason,
-        editedArgs: body.editedArgs,
-        approverId: userId,
-        decidedAt: new Date(),
-        idempotencyKey: queuedKey(key),
-      })
+      .set(
+        directReject
+          ? {
+              status: "cancelled",
+              decision,
+              decisionReason: body.reason,
+              approverId: userId,
+              decidedAt: now,
+              resolvedAt: now.getTime(),
+            }
+          : {
+              decision,
+              decisionReason: body.reason,
+              editedArgs: body.editedArgs,
+              approverId: userId,
+              decidedAt: now,
+              idempotencyKey: queuedKey(key),
+            },
+      )
       .where(
         and(
           eq(interrupts.interruptId, id),
@@ -143,7 +199,19 @@ export async function decideApproval(
       )
       .returning({ id: interrupts.interruptId });
     if (!claimed) throw DomainError.conflict("errors.approvalHandled");
-    await queue.resume(id, key, sessionId);
+    if (directReject) {
+      await tx
+        .update(schema.agentRuns)
+        .set({ status: "aborted", finishedAt: now.getTime() })
+        .where(
+          and(
+            eq(schema.agentRuns.runId, row.interrupt.runId),
+            eq(schema.agentRuns.status, "interrupted"),
+          ),
+        );
+    } else {
+      await queue.resume(id, key, sessionId);
+    }
   });
   recordAuditDiff({
     meta: {

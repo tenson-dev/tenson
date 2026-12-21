@@ -149,7 +149,7 @@ export function createApprovalQueue(
       const worker = new Worker<ApprovalJob>(
         queueName,
         async ({ data }, _, signal) => {
-          const stop = signal ?? AbortSignal.timeout(300000);
+          const stop = AbortSignal.any([AbortSignal.timeout(300000), ...(signal ? [signal] : [])]);
           if ("key" in data) await resume(services(), config, data, stop);
           else await notifyApproval(services(), config, data, mailer(), stop);
         },

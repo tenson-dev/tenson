@@ -1,6 +1,6 @@
 # P2：定时自主 Agent、站内异步审批闭环与自托管容器沙箱网关
 
-Status: ready-for-agent
+Status: resolved
 Related ADRs: ADR-0005, ADR-0008, ADR-0009, ADR-0010, ADR-0012, ADR-0020, ADR-0024, ADR-0025
 
 > _范围收敛说明：原 P2 规划中面向工具箱的隔离沙箱契约、MCP `Resources`/`Prompts`/OAuth 2.1 及 Skill/MCP 导入导出已在 `.scratch/agent-skill-and-mcp-redesign/` 完整交付；原 P2 中面向外部 SaaS 化的 Guardrails、OpenAI 兼容网关、嵌入式 Web Widget、五平台 IM 渠道与领域事件触发器经评估对企业内部后台 ROI 过低且维护债过重，已正式裁剪。本规格聚焦三项高实用价值能力：定时自主 Agent 任务、站内异步 HITL 审批收件箱与本地可一键启动的自托管容器沙箱网关（工单 `01`–`03`）。_
