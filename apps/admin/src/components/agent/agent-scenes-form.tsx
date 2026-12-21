@@ -158,7 +158,11 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
   }
   return (
     <form.AppForm>
-      <form.Form className="max-w-6xl space-y-5" blocked={blocked} protectUnsaved={canUpdate}>
+      <form.Form
+        className="max-w-3xl space-y-5 2xl:max-w-6xl"
+        blocked={blocked}
+        protectUnsaved={canUpdate}
+      >
         {missing ? (
           <Alert>
             <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
@@ -169,7 +173,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
             {canUpdate ? t("description") : t("readOnly")}
           </p>
         )}
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid gap-4 2xl:grid-cols-2">
           {sections.map(({ key, icon }) => {
             const sectionValue = values[key];
             const isOptional = key === "memory" || key === "evaluation";

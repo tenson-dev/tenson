@@ -6,6 +6,7 @@ import {
 } from "@tenson/shared/settings";
 import { Alert, AlertDescription, AlertTitle } from "@tenson/ui/components/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
+import { useIsMobile } from "@tenson/ui/hooks/use-mobile";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
@@ -39,6 +40,7 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const t = useTranslations();
   const messages = useTranslations(`${scope}.settings`);
+  const isMobile = useIsMobile();
   const agent = scope === "agent";
   const sandbox = agent && activeGroup === "sandbox";
   const scenes = agent && activeGroup === "scenes";
@@ -71,27 +73,40 @@ export function SettingsPage({
 
   const group = registry.getGroup(activeGroup);
   const current = query.data?.groups.find(({ id }) => id === activeGroup);
+  const triggerClassName =
+    "flex-none group-data-vertical/tabs:h-auto group-data-vertical/tabs:rounded-none group-data-vertical/tabs:px-3 group-data-vertical/tabs:py-2 group-data-vertical/tabs:pe-4";
   return (
     <AdminPage title={messages("title")} description={messages("description")}>
       <Tabs
-        className="gap-5"
+        className="data-horizontal:gap-5 data-vertical:items-start data-vertical:gap-8"
+        orientation={isMobile ? "horizontal" : "vertical"}
         value={activeGroup}
         onValueChange={(next) => {
           if (typeof next === "string") onGroupChange(next);
         }}
       >
-        <TabsList aria-label={t("system.settings.groups")} className="border-b" variant="line">
+        <TabsList
+          aria-label={t("system.settings.groups")}
+          className="group-data-horizontal/tabs:w-full group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:border-b group-data-vertical/tabs:sticky group-data-vertical/tabs:top-6 group-data-vertical/tabs:w-56 group-data-vertical/tabs:shrink-0 group-data-vertical/tabs:items-stretch group-data-vertical/tabs:border-r group-data-vertical/tabs:p-0"
+          variant="line"
+        >
           {agent ? (
-            <TabsTrigger value="scenes">{t("agent.settings.scenes.title")}</TabsTrigger>
+            <TabsTrigger className={triggerClassName} value="scenes">
+              {t("agent.settings.scenes.title")}
+            </TabsTrigger>
           ) : null}
-          {agent && <TabsTrigger value="sandbox">{t("agent.sandbox.title")}</TabsTrigger>}
+          {agent && (
+            <TabsTrigger className={triggerClassName} value="sandbox">
+              {t("agent.sandbox.title")}
+            </TabsTrigger>
+          )}
           {registry.groups.map((definition) => (
-            <TabsTrigger key={definition.id} value={definition.id}>
+            <TabsTrigger className={triggerClassName} key={definition.id} value={definition.id}>
               {t(definition.labelKey)}
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent key={activeGroup} value={activeGroup}>
+        <TabsContent className="w-full min-w-0" key={activeGroup} value={activeGroup}>
           {sandbox ? (
             <SandboxSettingsForm canUpdate={canUpdate} />
           ) : scenes ? (

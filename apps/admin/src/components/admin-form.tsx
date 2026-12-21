@@ -544,7 +544,7 @@ function Numeric({
           size={size}
           smallStep={smallStep}
           step={step}
-          value={field.state.value}
+          value={field.state.value ?? null}
         />
       )}
     </Control>
