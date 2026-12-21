@@ -1,5 +1,6 @@
 import type { QueuedApproval } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
+import { automationRunContext } from "@tenson/shared";
 import { Worker } from "bullmq";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -12,9 +13,11 @@ import {
   type QueueRegistry,
   wrapManagedWorker,
 } from "../../../lib/bullmq";
+import { DomainError } from "../../../lib/errors";
 import { getSystemRegionalPreferences } from "../../../lib/i18n";
 import type { MailNotificationAdapter } from "../../../lib/mail";
 import { logger } from "../../../lib/observability";
+import { automationOptions, completeAutomation, failAutomation } from "../automations/execution";
 import { createDefinitionRuntime, type AgentConfig, type AgentServices } from "../chat";
 import { resolveAgent } from "../definitions/access";
 import { checkApprover, executionPrincipal, queuedKey } from "./decision";
@@ -30,6 +33,7 @@ async function resume(
   config: AgentConfig,
   { id, key, sessionId }: ResumeJob,
   signal: AbortSignal,
+  mailer: MailNotificationAdapter | undefined,
 ) {
   const { db } = runtime;
   const [row] = await db.transaction((tx) =>
@@ -37,7 +41,8 @@ async function resume(
   );
   if (
     !row ||
-    row.automationId !== null ||
+    (row.automation &&
+      (!row.rule || row.rule.userId !== row.userId || row.rule.agentSlug !== row.agentId)) ||
     row.interrupt.idempotencyKey !== queuedKey(key) ||
     row.interrupt.status !== "pending"
   )
@@ -63,6 +68,10 @@ async function resume(
     );
   if (!siblings.length || siblings.some((s) => !s.idempotencyKey?.startsWith(queuedKey(""))))
     return;
+  const rule = row.rule;
+  const preferences = await getSystemRegionalPreferences(runtime.settings);
+  let accessLost = false;
+  let resumedRun: string | undefined;
   try {
     const inbox = new Map<string, QueuedApproval>();
     for (const s of siblings) {
@@ -79,18 +88,39 @@ async function resume(
     }
     const owner = await executionPrincipal(runtime, row, sessionId);
     const definition = await resolveAgent(db, owner, row.agentId);
-    const agent = createDefinitionRuntime(runtime, config, owner, definition, {});
-    const preferences = await getSystemRegionalPreferences(runtime.settings);
-    const result = await agent.runBackground(
-      { threadId: row.interrupt.threadId, inbox, signal },
-      { ...owner, preferences, requestedAt: Date.now() },
+    const automation = rule ? automationRunContext.parse(row.automation) : undefined;
+    const agent = createDefinitionRuntime(
+      runtime,
+      config,
+      owner,
+      definition,
+      rule && automation
+        ? await automationOptions(runtime, rule, automation, () => {
+            accessLost = true;
+          })
+        : {},
     );
-    if ("rejected" in result) throw new Error("Approval resume rejected: " + result.rejected);
-    if (result.status !== "completed" && result.status !== "interrupted")
+    const stop = AbortSignal.any([signal, AbortSignal.timeout(rule?.timeoutMs ?? 300000)]);
+    const result = await agent.runBackground(
+      { threadId: row.interrupt.threadId, inbox, signal: stop, automation },
+      {
+        ...owner,
+        preferences: rule ? { ...preferences, timezone: rule.timezone } : preferences,
+        requestedAt: Date.now(),
+      },
+    );
+    resumedRun = result.runId;
+    if ("rejected" in result) {
+      accessLost ||= result.rejected === 403;
+      throw new Error("Approval resume rejected: " + result.rejected);
+    }
+    if (accessLost || (result.status !== "completed" && result.status !== "interrupted"))
       throw new Error("Approval resume failed");
+    if (rule && automation && result.status === "completed")
+      await completeAutomation(runtime, mailer, rule, automation, result, preferences.locale, stop);
   } catch (error) {
     // A dispatch exchanges these tokens atomically in reserveRun. Never reopen a dispatched write.
-    await db
+    const released = await db
       .update(interrupts)
       .set({
         decision: null,
@@ -108,7 +138,19 @@ async function resume(
             siblings.map((s) => s.idempotencyKey!),
           ),
         ),
+      )
+      .returning({ id: interrupts.interruptId });
+    // Competing sibling jobs can lose the same reservation. Only its owner records failure.
+    if (rule && (resumedRun || released.length)) {
+      accessLost ||= error instanceof DomainError && (error.status === 403 || error.status === 404);
+      await failAutomation(
+        runtime,
+        rule,
+        preferences.locale,
+        accessLost,
+        resumedRun ?? row.interrupt.runId,
       );
+    }
     throw error;
   }
 }
@@ -145,7 +187,14 @@ export function createApprovalQueue(
         queueName,
         async ({ data }, _, signal) => {
           const stop = AbortSignal.any([AbortSignal.timeout(300000), ...(signal ? [signal] : [])]);
-          if ("key" in data) await resume(services(), config, data, stop);
+          if ("key" in data)
+            await resume(
+              services(),
+              config,
+              data,
+              signal ?? new AbortController().signal,
+              mailer(),
+            );
           else await notifyApproval(services(), config, data, mailer(), stop);
         },
         { prefix: queue.prefix, connection: createBullMQConnectionOptions(redis) },

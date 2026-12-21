@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
 import type { MailNotificationAdapter } from "../../src/lib/mail";
+import { agentTurn } from "../support/agent-turn";
 import {
   waitForCondition,
   createTestSession,
@@ -62,6 +63,7 @@ async function role(code: string, permissionCodes: string[]) {
 beforeAll(async () => {
   h = await createApiTestHarness({
     seed: true,
+    rateLimit: { mutation: { max: 120, windowMs: 60000 } },
     mail,
     agent: { adapter },
   });
@@ -197,6 +199,11 @@ it("blocks a previously scheduled execution after banning its owner", async () =
   } finally {
     await admin.json(status, "POST", { banned: false });
     operator = await h.signIn("scheduler", "Password123!");
+    expect(await (await operator.request(path(id))).json()).toMatchObject({
+      status: "paused",
+      consecutiveFailures: 1,
+      pausedReason: expect.any(String),
+    });
     await operator.json(path(id), "DELETE");
   }
 });
@@ -584,7 +591,11 @@ it("limits Super Admin and delegated agents to read-only tools and records calls
     { text: "Read only" },
     { text: "Finished" },
   ]);
-  const id = await create("Read only", { agentSlug: "planner", status: "enabled" });
+  const id = await create("Read only", {
+    agentSlug: "planner",
+    status: "enabled",
+    accessLevel: "read_only",
+  });
   await tick(id, "completed");
   const run = await finished(id);
   expect(run.status).toBe("completed");
@@ -626,4 +637,197 @@ it("finishes a User lookup without opening the interactive status form", async (
   } finally {
     await admin.json(path(id), "DELETE");
   }
+});
+
+const pendingPath = "/api/agent/approvals/pending-mine";
+const draftCall = {
+  name: "createNoticeDraft",
+  input: { title: "Automatic draft", noticeType: "notice", content: "Briefing" },
+};
+async function approve(runId: string) {
+  const { items } = (await (await admin.request(pendingPath)).json()) as {
+    items: { runId: string; interruptId: string; expiresAt: string; requestedAt: string }[];
+  };
+  const item = items.find((row) => row.runId === runId)!;
+  expect(item).toBeDefined();
+  const decide = "/api/agents/approvals/" + item.interruptId + "/decide";
+  expect((await operator.json(decide, "POST", { decision: "approve" })).status).toBe(404);
+  expect((await admin.json(decide, "POST", { decision: "approve" })).status).toBe(202);
+  expect(await (await admin.request(pendingPath)).text()).not.toContain(item.interruptId);
+  return item;
+}
+it("runs once, keeps the automation thread out of chat and carries a literal previous briefing", async () => {
+  const id = await create("Once $& {{now}}", {
+    triggerType: "once",
+    runAt: new Date(Date.now() + 2500).toISOString(),
+    status: "enabled",
+    carryLastResult: true,
+    prompt: "{{automation_name}} at {{now}} since {{last_run_at}} and {{last_success_at}}",
+  });
+  const requests: string[] = [];
+  adapter.setResponses([
+    ({ request }) => {
+      requests.push(JSON.stringify(request));
+      return { text: "First result" };
+    },
+    ({ request }) => {
+      requests.push(JSON.stringify(request));
+      return { text: "Follow-up result" };
+    },
+  ]);
+  const first = await finished(id);
+  await waitForCondition(
+    async () =>
+      !!((await (await admin.request(path(id))).json()) as { lastSucceededAt: string })
+        .lastSucceededAt,
+  );
+  expect(await (await admin.request(path(id))).json()).toMatchObject({
+    status: "paused",
+    nextRunAt: null,
+    cronExpression: "",
+  });
+  const url = "/api/agents/copilot/threads";
+  expect(await (await admin.request(url)).text()).not.toContain(first.threadId);
+  expect((await admin.request(url + "/" + first.threadId)).status).toBe(200);
+  expect((await operator.request(url + "/" + first.threadId)).status).toBe(404);
+  expect(requests[0]).toContain("Once $& {{now}} at ");
+  expect(requests[0]).not.toContain("{{last_run_at}}");
+  expect((await admin.json(path(id) + "/run", "POST")).status).toBe(202);
+  await finished(id, 0, first.runId);
+  expect(requests[1]).toContain("First result");
+  adapter.setResponses([{ text: "Follow-up in the same thread" }]);
+  const reply = await admin.json(
+    "/api/agents/copilot/chat",
+    "POST",
+    agentTurn(first.threadId, "follow-up"),
+  );
+  expect(await reply.text()).toContain("Follow-up in the same thread");
+  expect(await (await admin.request(url)).text()).not.toContain(first.threadId);
+});
+it("resumes confirmed writes with delivery and limits grants to the owner's approved tools", async () => {
+  const id = await create("Confirm", {
+    status: "enabled",
+    approvalTimeoutMinutes: 15,
+    delivery: { notice: { enabled: true } },
+  });
+  const grants = path(id) + "/grants";
+  expect((await admin.json(grants, "POST", { toolName: "createMyAutomation" })).status).toBe(400);
+  adapter.setResponses([{ toolCalls: [draftCall] }]);
+  await tick(id, "completed");
+  const interrupted = await finished(id);
+  expect(interrupted.status).toBe("interrupted");
+  expect((await admin.json(path(id) + "/run", "POST")).status).toBe(409);
+  const item = await approve(interrupted.runId);
+  expect(Date.parse(item.expiresAt) - Date.parse(item.requestedAt)).toBe(900000);
+  const resumed = await finished(id, 1, interrupted.runId);
+  expect(resumed).toMatchObject({ status: "completed", deliveryResults: [{ status: "sent" }] });
+  expect(await (await admin.request("/api/notices/inbox")).text()).toContain(
+    "automationId=" + id + "&runId=" + resumed.runId,
+  );
+  expect((await operator.request(grants)).status).toBe(404);
+  expect(await (await admin.request(grants)).json()).toMatchObject({
+    grants: [],
+    candidates: [{ toolName: draftCall.name, riskLevel: "write" }],
+  });
+  const grant = await admin.json(grants, "POST", { toolName: draftCall.name });
+  expect(grant.status).toBe(201);
+  adapter.setResponses([{ toolCalls: [draftCall] }]);
+  await tick(id, "completed");
+  expect((await history(id))[0]).toMatchObject({
+    status: "completed",
+    deliveryResults: [{ status: "sent" }],
+  });
+  const remove = grants + "/" + ((await grant.json()) as { id: number }).id;
+  expect((await operator.json(remove, "DELETE")).status).toBe(404);
+  expect((await admin.json(remove, "DELETE")).status).toBe(200);
+  adapter.setResponses([{ toolCalls: [draftCall] }]);
+  await tick(id, "completed");
+  expect((await history(id))[0]?.status).toBe("interrupted");
+  await admin.json(path(id), "DELETE");
+});
+it("auto-writes without exposing automation mutations to the model", async () => {
+  const id = await create("Auto", {
+    status: "enabled",
+    accessLevel: "auto_write",
+    cronExpression: "0 9 * * 1,3,5",
+  });
+  const exposed: string[] = [];
+  adapter.setResponses([
+    ({ request }) => {
+      exposed.push(...(request.tools ?? []).map((t) => t.name));
+      return { toolCalls: [draftCall] };
+    },
+  ]);
+  await tick(id, "completed");
+  expect(exposed).toContain(draftCall.name);
+  expect(exposed).not.toContain("createMyAutomation");
+  expect(exposed).not.toContain("updateMyAutomationStatus");
+  expect((await history(id))[0]?.status).toBe("completed");
+  expect(await (await admin.request(path(id) + "/runs")).json()).toMatchObject({
+    items: [{ toolNames: [draftCall.name] }],
+  });
+  await admin.json(path(id), "DELETE");
+});
+it("pauses after five failures and clears the reason when explicitly re-enabled", async () => {
+  const id = await create("Failures", { status: "enabled" });
+  adapter.setResponses(
+    Array.from({ length: 5 }, () => () => {
+      throw new Error("Unavailable");
+    }),
+  );
+  for (let i = 0; i < 5; i++) await tick(id, "failed");
+  expect(await (await admin.request(path(id))).json()).toMatchObject({
+    status: "paused",
+    consecutiveFailures: 5,
+    pausedReason: expect.any(String),
+  });
+  expect(await (await admin.request("/api/notices/inbox")).text()).toContain(
+    "/agent/automations?automationId=" + id,
+  );
+  expect(
+    await (await admin.json(path(id) + "/status", "PATCH", { status: "enabled" })).json(),
+  ).toMatchObject({ consecutiveFailures: 0, pausedReason: null });
+  await admin.json(path(id), "DELETE");
+});
+it("creates and pauses an automation from approved Copilot proposals", async () => {
+  const name = "Copilot weekly";
+  const chat = "/api/agents/copilot/chat";
+  const propose = async (runId: string, tool: string, input: Record<string, unknown>) => {
+    adapter.setResponses([{ toolCalls: [{ name: tool, input }] }]);
+    const res = await admin.json(chat, "POST", {
+      ...agentTurn("thread-" + runId, runId),
+      forwardedProps: { skillName: "schedule" },
+    });
+    expect(res.status).toBe(200);
+    await res.text();
+    await approve(runId);
+  };
+  await propose("proposal-create", "createMyAutomation", {
+    name,
+    triggerType: "cron",
+    cronExpression: "0 9 * * 1,3",
+    timezone: "UTC",
+    prompt: "Summarize",
+    accessLevel: "read_only",
+  });
+  const find = async () =>
+    (
+      (await (await admin.request(base + "?keyword=Copilot")).json()) as {
+        items: { id: number; status: string }[];
+      }
+    ).items.find(Boolean);
+  await waitForCondition(async () => (await find())?.status === "enabled");
+  const id = (await find())!.id;
+  adapter.setResponses([
+    { toolCalls: [{ name: "listMyAutomations", input: { keyword: name } }] },
+    { text: "Listed" },
+  ]);
+  const listed = await admin.json(chat, "POST", agentTurn("thread-list", "list-mine"));
+  expect(await listed.text()).toContain(name);
+  await propose("proposal-pause", "updateMyAutomationStatus", {
+    automationId: id,
+    automationName: name,
+    status: "paused",
+  });
+  await waitForCondition(async () => (await find())?.status === "paused");
 });

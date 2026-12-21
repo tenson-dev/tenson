@@ -1,18 +1,20 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PERMISSIONS } from "@tenson/shared";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { AutomationForm } from "@/components/agent/automation-form";
+import { AutomationEditorDialog } from "@/components/agent/automation-form";
 import {
   buildCron,
   parseSchedule,
   type Automation,
   type AutomationOptions,
 } from "@/components/agent/automation-schedule";
+import { ScheduleLaunch } from "@/components/agent/schedule-launch";
+import { HeaderNoticeBell } from "@/components/header-notice-bell";
 import en from "@/i18n/messages/en-US";
 import { AuthzProvider } from "@/lib/authz";
 import { AutomationWorkspace } from "@/routes/_dashboard/agent/automations";
@@ -21,17 +23,25 @@ import { bindTestRegionalPreferences } from "../../support/regional-preferences"
 
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
 
+const navigate = vi.fn();
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  useRouter: () => ({ navigate }),
   Link: ({
     children,
     to,
     search,
+    "aria-label": label,
   }: {
     children: ReactNode;
     to: string;
     search: Record<string, string>;
-  }) => <a href={to + "?" + new URLSearchParams(search).toString()}>{children}</a>,
+    "aria-label"?: string;
+  }) => (
+    <a aria-label={label} href={to + "?" + new URLSearchParams(search).toString()}>
+      {children}
+    </a>
+  ),
 }));
 const options: AutomationOptions = {
   agents: [{ slug: "copilot", name: "Copilot" }],
@@ -41,6 +51,13 @@ const options: AutomationOptions = {
 const at = "2026-12-18T01:00:00.000Z";
 const rule: Automation = {
   id: 42,
+  triggerType: "cron",
+  runAt: null,
+  accessLevel: "confirm",
+  carryLastResult: false,
+  approvalTimeoutMinutes: 1440,
+  pausedReason: null,
+  consecutiveFailures: 0,
   name: "Daily report",
   agentSlug: "copilot",
   agentName: "Copilot",
@@ -63,6 +80,9 @@ let unbind: () => void;
 beforeEach(() => {
   unbind = bindTestRegionalPreferences();
   server.use(
+    api.get("/api/agent/automations/{id}/grants", ({ response }) =>
+      response(200).json({ grants: [], candidates: [] }),
+    ),
     api.get("/api/agent/automations/cron-preview", ({ response }) =>
       response(200).json({
         timezone: "Asia/Shanghai",
@@ -111,6 +131,7 @@ function show(children: ReactNode) {
 it.each([
   ["daily", "30 9 * * *"],
   ["weekly", "15 21 * * 0"],
+  ["weekly", "0 8 * * 1,3,5"],
   ["monthly", "0 12 31 * *"],
   ["hourly", "0 */4 * * *"],
   ["custom", "0 0 8 * * 1-5"],
@@ -120,7 +141,8 @@ it.each([
   expect(buildCron(draft)).toBe(cron);
 });
 it("shows the personal email and previews the next run without setup", async () => {
-  show(<AutomationForm editing={null} options={options} onClose={vi.fn()} />);
+  show(<AutomationEditorDialog editing={null} options={options} onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Run & notify" }));
   expect(screen.getByText(options.userEmail)).toBeDefined();
   expect(screen.getByText(en.agent.automations.privateHint)).toBeDefined();
   expect(screen.queryByText(/Service Account|Webhook|Recipients/i)).toBeNull();
@@ -139,7 +161,7 @@ it("creates a daily automation with personal settings only", async () => {
     }),
   );
   const close = vi.fn();
-  show(<AutomationForm editing={null} options={options} onClose={close} />);
+  show(<AutomationEditorDialog editing={null} options={options} onClose={close} />);
   fireEvent.change(screen.getByRole("textbox", { name: /^Name/ }), {
     target: { value: rule.name },
   });
@@ -155,6 +177,11 @@ it("creates a daily automation with personal settings only", async () => {
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect(body).toEqual({
     name: rule.name,
+    triggerType: "cron",
+    runAt: null,
+    accessLevel: "confirm",
+    carryLastResult: false,
+    approvalTimeoutMinutes: 1440,
     description: null,
     prompt: rule.prompt,
     agentSlug: "copilot",
@@ -168,7 +195,8 @@ it("creates a daily automation with personal settings only", async () => {
 });
 
 it("carries the visual time into custom Cron and previews the edited expression", async () => {
-  show(<AutomationForm editing={rule} options={options} onClose={vi.fn()} />);
+  show(<AutomationEditorDialog editing={rule} options={options} onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Schedule" }));
   fireEvent.change(screen.getByLabelText(/^Time\b(?! zone)/), { target: { value: "13:45" } });
   const frequency = screen.getByRole("combobox", { name: /Frequency/ });
   fireEvent.keyDown(frequency, { key: "ArrowDown" });
@@ -179,7 +207,61 @@ it("carries the visual time into custom Cron and previews the edited expression"
   await waitFor(() =>
     expect(new URL(calls.at(-1)!.url).searchParams.get("expression")).toBe("15 6 * * 1-5"),
   );
-  expect(await screen.findAllByText(/9:00:00 AM/)).toHaveLength(5);
+  expect(await screen.findAllByText(/9:00:00 AM/)).toHaveLength(6);
+});
+it("inserts a literal variable and saves multiple weekdays with the selected access level", async () => {
+  let patch: unknown;
+  server.use(
+    api.patch("/api/agent/automations/{id}", async ({ request, response }) => {
+      patch = await request.json();
+      return response(200).json(rule);
+    }),
+  );
+  const close = vi.fn();
+  show(<AutomationEditorDialog editing={rule} options={options} onClose={close} />);
+  const prompt = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Instructions/ });
+  prompt.setSelectionRange(10, rule.prompt.length);
+  fireEvent.click(screen.getByRole("button", { name: "{{last_success_at}}" }));
+  expect(prompt.value).toBe("Summarize {{last_success_at}}");
+  fireEvent.click(screen.getByRole("tab", { name: "Schedule" }));
+  fireEvent.keyDown(screen.getByRole("combobox", { name: /Frequency/ }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "Weekly" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Wednesday" }));
+  await waitFor(() =>
+    expect(new URL(calls.at(-1)!.url).searchParams.get("expression")).toBe("0 9 * * 1,3"),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "Run & notify" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Read only" }));
+  expect(screen.queryByText(en.agent.automations.approvalTimeout)).toBeNull();
+  fireEvent.click(screen.getByRole("switch", { name: en.agent.automations.carry }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(patch).toEqual({
+    accessLevel: "read_only",
+    carryLastResult: true,
+    cronExpression: "0 9 * * 1,3",
+    prompt: "Summarize {{last_success_at}}",
+  });
+});
+
+it("previews a one-time run in the selected zone without requesting Cron", async () => {
+  show(
+    <AutomationEditorDialog
+      editing={{
+        ...rule,
+        triggerType: "once",
+        cronExpression: "",
+        runAt: "2099-01-01T01:00:00.000Z",
+      }}
+      options={options}
+      onClose={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "Schedule" }));
+  expect(await screen.findByText(/9:00:00 AM/)).toBeDefined();
+  expect(screen.getByText(en.agent.automations.once)).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(calls.some((c) => c.url.includes("cron-preview"))).toBe(false);
 });
 it("saves only enabled personal channels without recipients", async () => {
   let body: unknown;
@@ -190,8 +272,9 @@ it("saves only enabled personal channels without recipients", async () => {
     }),
   );
   const close = vi.fn();
-  show(<AutomationForm editing={rule} options={options} onClose={close} />);
+  show(<AutomationEditorDialog editing={rule} options={options} onClose={close} />);
   await screen.findByText(/9:00:00 AM/);
+  fireEvent.click(screen.getByRole("tab", { name: "Run & notify" }));
   fireEvent.click(screen.getByRole("switch", { name: "Notice" }));
   const save = screen.getByRole("button", { name: "Save" });
   fireEvent.click(save);
@@ -223,8 +306,8 @@ it("opens personal briefings, links the exact Thread and switches the selected a
                 runId: "run-42",
                 threadId: "thread-42",
                 agentId: "reports",
-                startedAt: at,
-                finishedAt: at,
+                startedAt: new Date().toISOString(),
+                finishedAt: new Date().toISOString(),
                 durationMs: 0,
                 triggerType: "scheduled" as const,
                 status: "completed" as const,
@@ -245,8 +328,10 @@ it("opens personal briefings, links the exact Thread and switches the selected a
       return response(202).json({ accepted: true });
     }),
   );
-  show(<AutomationWorkspace />);
-  expect(await screen.findByText("Morning findings")).toBeDefined();
+  show(<AutomationWorkspace automationId={42} runId="run-42" />);
+  const summary = await screen.findByText("Morning findings");
+  expect(summary.closest("li")?.getAttribute("aria-current")).toBe("true");
+  expect(screen.getByRole("heading", { name: "Today" })).toBeDefined();
   expect(screen.getByText("Notice · Sent")).toBeDefined();
   expect(screen.getByRole("link", { name: "View full conversation" }).getAttribute("href")).toBe(
     "/agent/chat?agentId=reports&threadId=thread-42",
@@ -258,14 +343,16 @@ it("opens personal briefings, links the exact Thread and switches the selected a
   expect(screen.getByRole("button", { name: "Instructions" }).getAttribute("aria-expanded")).toBe(
     "true",
   );
-  fireEvent.click(screen.getByRole("button", { name: second.name }));
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  fireEvent.click(await screen.findByRole("button", { name: second.name }));
   fireEvent.click(await screen.findByRole("button", { name: "Try a test run" }));
   expect(trigger).toBeUndefined();
   const buttons = await screen.findAllByRole("button", { name: "Test run" });
   fireEvent.click(buttons.at(-1)!);
   await waitFor(() => expect(trigger).toEqual({ skipDelivery: true }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  fireEvent.click(screen.getByRole("radio", { name: "Paused" }));
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  fireEvent.click(await screen.findByRole("radio", { name: "Paused" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: rule.name })).toBeNull());
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Weekly" } });
   await waitFor(() =>
@@ -293,9 +380,160 @@ it("shows full-width starter templates when empty and prefills the form on click
   });
   expect(screen.queryByRole("searchbox")).toBeNull();
   fireEvent.click(templateButton);
+  const createDialog = await screen.findByRole("dialog");
+  fireEvent.click(within(createDialog).getByRole("button", { name: "Configure manually" }));
   const nameInput = await screen.findByRole<HTMLInputElement>("textbox", { name: /^Name/ });
   expect(nameInput.value).toBe(en.agent.automations.templates.morningName);
   const promptInput = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Instructions/ });
-  expect(promptInput.value).toBe(en.agent.automations.templates.morningPrompt);
+  expect(promptInput.value).toContain(en.agent.automations.templates.morningPrompt);
+  fireEvent.click(screen.getByRole("tab", { name: "Run & notify" }));
   expect(screen.getByRole("switch", { name: "Notice" }).getAttribute("aria-checked")).toBe("true");
+});
+
+it("opens the AI guide and submits a schedule in the browser time zone", async () => {
+  const start = vi.fn();
+  server.use(
+    api.get("/api/agent/automations/options", ({ response }) => response(200).json(options)),
+    api.get("/api/agent/automations", ({ response }) =>
+      response(200).json({ items: [rule], total: 1, page: 1, pageSize: 20 }),
+    ),
+  );
+  show(
+    <ScheduleLaunch value={{ start, consumed: vi.fn() }}>
+      <AutomationWorkspace />
+    </ScheduleLaunch>,
+  );
+  await screen.findByText(rule.name);
+  const create = screen.getAllByRole("button", { name: en.agent.automations.create });
+  expect(create).toHaveLength(2);
+  fireEvent.click(create[1]!);
+  fireEvent.change(await screen.findByRole("textbox", { name: en.agent.automations.describe }), {
+    target: { value: "Daily at noon" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: en.agent.automations.ask }));
+  expect(start).toHaveBeenCalledWith(
+    expect.stringContaining(Intl.DateTimeFormat().resolvedOptions().timeZone),
+  );
+  expect(start).toHaveBeenCalledWith(expect.stringContaining("Daily at noon"));
+});
+it("grants and revokes an approved tool from a linked automation", async () => {
+  let granted = false;
+  const candidate = { toolName: "createNoticeDraft", riskLevel: "write" as const };
+  const grant = { ...candidate, id: 12, createdAt: at };
+  server.use(
+    api.get("/api/agent/automations/options", ({ response }) => response(200).json(options)),
+    api.get("/api/agent/automations", ({ response }) =>
+      response(200).json({ items: [rule], total: 1, page: 1, pageSize: 20 }),
+    ),
+    api.get("/api/agent/automations/{id}/runs", ({ response }) =>
+      response(200).json({ items: [], total: 0, page: 1, pageSize: 10 }),
+    ),
+    api.get("/api/agent/automations/{id}/grants", ({ response }) =>
+      response(200).json({
+        grants: granted ? [grant] : [],
+        candidates: granted ? [] : [candidate],
+      }),
+    ),
+    api.post("/api/agent/automations/{id}/grants", ({ response }) => {
+      granted = true;
+      return response(201).json(grant);
+    }),
+    api.delete("/api/agent/automations/{id}/grants/{grantId}", ({ response }) => {
+      granted = false;
+      return response(200).json({ deleted: true });
+    }),
+  );
+  show(<AutomationWorkspace automationId={42} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Ongoing access.*1/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Grant" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+  await waitFor(() => expect(granted).toBe(false));
+});
+it("combines pending approvals with unread notices and follows a marked briefing", async () => {
+  const actionUrl = "/agent/automations?automationId=42&runId=r42";
+  let read = false;
+  let approved = false;
+  server.use(
+    api.get("/api/dictionaries/by-code/{code}", ({ params, response }) =>
+      response(200).json({ code: String(params.code), items: [] }),
+    ),
+    api.post("/api/agents/approvals/{interruptId}/decide", async ({ response, request }) => {
+      approved = (await request.json()).decision === "approve";
+      return response(202).json({ accepted: true });
+    }),
+    api.get("/api/agent/approvals/pending-mine", ({ response }) =>
+      response(200).json({
+        items: approved
+          ? []
+          : [
+              {
+                originalArgs: { title: "Briefing" },
+                interruptId: "a",
+                automationId: 42,
+                runId: "r42",
+                threadId: "t42",
+                agentId: "copilot",
+                toolName: "createNoticeDraft",
+                decision: null,
+                decisionReason: null,
+                approverName: null,
+                requestedAt: at,
+                decidedAt: null,
+                notifiedAt: null,
+                status: "pending",
+                expiresAt: "2099-01-01T00:00:00Z",
+              },
+            ],
+        total: approved ? 0 : 1,
+        page: 1,
+        pageSize: 100,
+      }),
+    ),
+    api.get("/api/notices/inbox", ({ response }) =>
+      response(200).json({
+        items: [
+          {
+            id: 1,
+            publicationNumber: 1,
+            title: "Linked briefing",
+            noticeType: "notice",
+            actionUrl,
+            excerpt: "Summary",
+            isRead: read,
+            publishedAt: at,
+            publishedByName: null,
+            publishedByArchived: false,
+            readAt: null,
+          },
+        ],
+        total: 1,
+        unreadCount: read ? 0 : 1,
+        page: 1,
+        pageSize: 10,
+      }),
+    ),
+    api.post("/api/notices/inbox/{id}/read", ({ response }) => {
+      read = true;
+      return response(200).json({
+        noticeId: 1,
+        publicationNumber: 1,
+        read: true,
+        readAt: at,
+        unreadCount: 0,
+      });
+    }),
+  );
+  show(<HeaderNoticeBell />);
+  await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("2"));
+  fireEvent.click(screen.getByTestId("notice-unread-badge"));
+  fireEvent.click(await screen.findByText(/createNoticeDraft/));
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("1"));
+  fireEvent.click(screen.getByTestId("notice-unread-badge"));
+  await screen.findByText("Linked briefing");
+  expect(screen.queryByRole("heading", { name: en.agent.automations.pending })).toBeNull();
+  expect(screen.queryByText(/createNoticeDraft/)).toBeNull();
+  fireEvent.click(screen.getByText("Linked briefing"));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: actionUrl }));
+  expect(read).toBe(true);
 });

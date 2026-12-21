@@ -410,9 +410,15 @@ function WorkspaceBody({
       : (threads[0]?.id ?? draftThreadId);
 
   const activeThread = threads.find((item) => item.id === activeThreadId);
-  const activeTitle = activeThread
-    ? activeThread.title || copilotT("untitled")
-    : copilotT("newChat");
+  // A linked briefing has a title of its own but must stay out of the chat sidebar.
+  const linked = $api.useQuery(
+    "get",
+    "/api/agents/{agentId}/threads/{threadId}",
+    { params: { path: { agentId, threadId: activeThreadId } } },
+    { enabled: activeThreadId === initialThreadId && !activeThread, retry: false },
+  );
+  const displayed = activeThread ?? (activeThreadId === initialThreadId ? linked.data : undefined);
+  const activeTitle = displayed ? displayed.title || copilotT("untitled") : copilotT("newChat");
 
   const [busy, setBusy] = useState(false);
 

@@ -1,7 +1,7 @@
 import { redactChatText } from "@tenson/agent/server";
 import { schema, withDataScope, type DbSelectable } from "@tenson/db";
 import type { AuthzSnapshot } from "@tenson/shared";
-import { and, desc, eq, isNull, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, or, isNull, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../../lib/errors";
@@ -10,6 +10,7 @@ import { redactArguments } from "../runs/service";
 import type { ApprovalQuery, ApprovalItem } from "./schema";
 
 const {
+  agentAutomations: rules,
   agentThreads: threads,
   agentRuns: runs,
   agentInterrupts: interrupts,
@@ -27,7 +28,10 @@ export function approvalScope(actor: AuthzSnapshot) {
     actor,
     eq(interrupts.kind, "tool-approval"),
     isNotNull(interrupts.toolName),
-    isNull(runs.automationId),
+    or(
+      and(isNull(runs.automationId), sql`not (${runs.details} ? 'automation')`),
+      eq(rules.userId, actor.userId),
+    ),
     eq(threads.userId, actor.userId),
     eq(usersTable.serviceAccount, false),
   );
@@ -54,6 +58,8 @@ export function approvalRows(db: DbSelectable) {
       },
       agentId: threads.agentId,
       automationId: runs.automationId,
+      automation: sql<unknown>`${runs.details}->'automation'`,
+      rule: rules,
       userId: threads.userId,
       apiKeyId: threads.apiKeyId,
       approverName: approver.name,
@@ -63,6 +69,7 @@ export function approvalRows(db: DbSelectable) {
     .innerJoin(runs, and(eq(interrupts.runId, runs.runId), eq(runs.threadId, interrupts.threadId)))
     .innerJoin(threads, eq(threads.id, interrupts.threadId))
     .innerJoin(usersTable, eq(usersTable.id, threads.userId))
+    .leftJoin(rules, eq(rules.id, runs.automationId))
     .leftJoin(approver, eq(approver.id, interrupts.approverId));
 }
 export type ApprovalRow = Awaited<ReturnType<typeof approvalRows>>[number];

@@ -10322,6 +10322,253 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/automations/{id}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Granted and previously approved tools */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentAutomationGrants"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        toolName: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Granted */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            toolName: string;
+                            /** @enum {string} */
+                            riskLevel: "write" | "destructive";
+                            id: number;
+                            /** Format: date-time */
+                            createdAt: string;
+                        };
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/automations/{id}/grants/{grantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    grantId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            deleted: true;
+                        };
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/automations": {
         parameters: {
             query?: never;
@@ -10875,6 +11122,7 @@ export interface paths {
                 query?: {
                     page?: number;
                     pageSize?: number;
+                    runId?: string;
                 };
                 header?: never;
                 path: {
@@ -14105,6 +14353,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/approvals/pending-mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description My pending approvals */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentApprovalPage"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{agentId}/capabilities": {
         parameters: {
             query?: never;
@@ -14241,7 +14542,83 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: string;
+                    threadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Conversation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentThread"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         /** Delete my conversation */
@@ -21124,6 +21501,7 @@ export interface components {
             title: string;
             /** @enum {string} */
             noticeType: "notice" | "announcement";
+            actionUrl: string | null;
             excerpt: string;
             publicationNumber: number;
             publishedAt: string | null;
@@ -21937,6 +22315,21 @@ export interface components {
             secretPrefix: string;
             signingSecret: string;
         };
+        AgentAutomationGrants: {
+            grants: {
+                toolName: string;
+                /** @enum {string} */
+                riskLevel: "write" | "destructive";
+                id: number;
+                /** Format: date-time */
+                createdAt: string;
+            }[];
+            candidates: {
+                toolName: string;
+                /** @enum {string} */
+                riskLevel: "write" | "destructive";
+            }[];
+        };
         AgentAutomationPage: {
             items: components["schemas"]["AgentAutomation"][];
             page: number;
@@ -21947,7 +22340,15 @@ export interface components {
             name: string;
             description: string | null;
             timezone: string;
+            /** @enum {string} */
+            triggerType: "cron" | "once";
+            /** Format: date-time */
+            runAt: string | null;
             cronExpression: string;
+            /** @enum {string} */
+            accessLevel: "read_only" | "confirm" | "auto_write";
+            carryLastResult: boolean;
+            approvalTimeoutMinutes: number;
             delivery: {
                 notice?: {
                     enabled: boolean;
@@ -21967,6 +22368,8 @@ export interface components {
             prompt: string;
             id: number;
             agentName: string;
+            consecutiveFailures: number;
+            pausedReason: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -22031,7 +22434,27 @@ export interface components {
             /** @default null */
             description: string | null;
             timezone: string;
+            /**
+             * @default cron
+             * @enum {string}
+             */
+            triggerType: "cron" | "once";
+            /**
+             * Format: date-time
+             * @default null
+             */
+            runAt: string | null;
+            /** @default  */
             cronExpression: string;
+            /**
+             * @default confirm
+             * @enum {string}
+             */
+            accessLevel: "read_only" | "confirm" | "auto_write";
+            /** @default false */
+            carryLastResult: boolean;
+            /** @default 1440 */
+            approvalTimeoutMinutes: number;
             /** @default {} */
             delivery: {
                 notice?: {
@@ -22062,7 +22485,15 @@ export interface components {
             name?: string;
             description?: string | null;
             timezone?: string;
+            /** @enum {string} */
+            triggerType?: "cron" | "once";
+            /** Format: date-time */
+            runAt?: string | null;
             cronExpression?: string;
+            /** @enum {string} */
+            accessLevel?: "read_only" | "confirm" | "auto_write";
+            carryLastResult?: boolean;
+            approvalTimeoutMinutes?: number;
             delivery?: {
                 notice?: {
                     enabled: boolean;

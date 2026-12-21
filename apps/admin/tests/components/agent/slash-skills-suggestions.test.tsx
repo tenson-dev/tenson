@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgentAttachmentComposer } from "@/components/agent/attachment-composer";
 import Copilot from "@/components/agent/copilot";
+import { ScheduleLaunch } from "@/components/agent/schedule-launch";
 import { AgentWorkspace } from "@/components/agent/workspace";
 import en from "@/i18n/messages/en-US";
 import { AuthzProvider, type AuthzMe } from "@/lib/authz";
@@ -193,6 +194,44 @@ describe("Slash Agent Skill picker in shared composer", () => {
     fireEvent.change(box, { target: { value: "Plain follow-up" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(onSend).toHaveBeenLastCalledWith("Plain follow-up");
+  });
+
+  it("sends a pending schedule once on its own Copilot thread after hydration", async () => {
+    const adapter = fakeText();
+    const launch = {
+      threadId: crypto.randomUUID(),
+      text: "Schedule my weekly briefing in Asia/Singapore",
+    };
+    const consumed = vi.fn();
+    const submissions: unknown[] = [];
+    server.use(
+      api.untyped.post(location.origin + "/api/agents/copilot/chat", async ({ request }) => {
+        const body = (await request.json()) as {
+          threadId: string;
+          runId: string;
+          messages: { role: "user"; content: string }[];
+        };
+        submissions.push(body);
+        adapter.setResponses([{ text: "Proposed schedule" }]);
+        return toServerSentEventsResponse(
+          chat({ adapter, threadId: body.threadId, runId: body.runId, messages: body.messages }),
+        );
+      }),
+    );
+    renderApp(
+      <ScheduleLaunch value={{ request: launch, start: vi.fn(), consumed }}>
+        <Copilot onClose={vi.fn()} />
+      </ScheduleLaunch>,
+      makeAuthz([PERMISSIONS.AGENT_CHAT, PERMISSIONS.AGENT_AUTOMATION_CREATE]),
+    );
+    await waitFor(() => expect(consumed).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(submissions).toHaveLength(1));
+    expect(submissions[0]).toMatchObject({
+      threadId: launch.threadId,
+      forwardedProps: { skillName: "schedule" },
+      messages: [{ role: "user", content: launch.text }],
+    });
+    expect(await screen.findByText("Proposed schedule")).toBeDefined();
   });
 
   it("shows a friendly empty state when no skills are available and forwards skillName from Copilot", async () => {

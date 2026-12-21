@@ -25,6 +25,11 @@ function audit({
   name,
   agentSlug,
   status,
+  accessLevel,
+  triggerType,
+  runAt,
+  carryLastResult,
+  approvalTimeoutMinutes,
   cronExpression,
   timezone,
   timeoutMs,
@@ -35,6 +40,11 @@ function audit({
     name,
     agentSlug,
     status,
+    accessLevel,
+    triggerType,
+    runAt,
+    carryLastResult,
+    approvalTimeoutMinutes,
     cronExpression,
     timezone,
     timeoutMs,
@@ -44,7 +54,11 @@ function audit({
   };
 }
 
-export function createAutomationService({ db, settings, agentAutomations }: ApiRuntime) {
+export function createAutomationService({
+  db,
+  settings,
+  agentAutomations,
+}: Pick<ApiRuntime, "db" | "settings" | "agentAutomations">) {
   const latest = db
     .select({ runId: runs.runId, status: runs.status, startedAt: runs.startedAt })
     .from(runs)
@@ -68,6 +82,7 @@ export function createAutomationService({ db, settings, agentAutomations }: ApiR
     const { userId: _owner, ...publicFields } = rule;
     return {
       ...publicFields,
+      runAt: rule.runAt?.toISOString() ?? null,
       agentName,
       createdAt: rule.createdAt.toISOString(),
       updatedAt: rule.updatedAt.toISOString(),
@@ -75,7 +90,9 @@ export function createAutomationService({ db, settings, agentAutomations }: ApiR
       lastSucceededAt: rule.lastSucceededAt?.toISOString() ?? null,
       nextRunAt:
         rule.status === "enabled"
-          ? computeNextRunAt(rule.cronExpression, new Date(), rule.timezone).toISOString()
+          ? rule.triggerType === "once"
+            ? rule.runAt!.toISOString()
+            : computeNextRunAt(rule.cronExpression, new Date(), rule.timezone).toISOString()
           : null,
       lastRun: lastRun && {
         ...lastRun,
@@ -96,16 +113,35 @@ export function createAutomationService({ db, settings, agentAutomations }: ApiR
   }
   async function save(
     actor: AuthzSnapshot,
-    change: { input: AgentAutomationInput } | { id: number; input: AutomationPatch },
+    change:
+      | { input: AgentAutomationInput }
+      | { id: number; expectedName?: string; input: AutomationPatch },
   ) {
     const { before, after } = await db
       .transaction(async (tx) => {
         const previous = "id" in change ? await locked(tx, actor, change.id) : null;
+        if (
+          "id" in change &&
+          change.expectedName !== undefined &&
+          previous?.name !== change.expectedName
+        )
+          throw DomainError.conflict("errors.conflict");
         const input = "id" in change ? { ...previous!, ...change.input } : change.input;
-        const cronExpression = normalizeCronExpression(input.cronExpression);
-        computeNextRunAt(cronExpression, new Date(), input.timezone);
+        const once = input.triggerType === "once";
+        const runAt = once && input.runAt ? new Date(input.runAt) : null;
+        const cronExpression = once ? "" : normalizeCronExpression(input.cronExpression);
+        if (once) {
+          if (!runAt || (input.status === "enabled" && runAt.getTime() <= Date.now()))
+            throw DomainError.badRequest("validation.agentAutomationTime");
+        } else computeNextRunAt(cronExpression, new Date(), input.timezone);
         await authorizeAutomation(tx, actor, input.agentSlug);
-        const values = { ...change.input, cronExpression };
+        const values = {
+          ...change.input,
+          cronExpression,
+          runAt,
+          consecutiveFailures: 0,
+          pausedReason: null,
+        };
         const [saved] = previous
           ? await tx
               .update(rules)
@@ -117,6 +153,7 @@ export function createAutomationService({ db, settings, agentAutomations }: ApiR
               .values({
                 ...input,
                 cronExpression,
+                runAt,
                 userId: actor.userId,
               })
               .returning();
@@ -137,11 +174,15 @@ export function createAutomationService({ db, settings, agentAutomations }: ApiR
   return {
     detail,
     save,
-    async history(actor: AuthzSnapshot, id: number, { page, pageSize }: HistoryQuery) {
+    async history(actor: AuthzSnapshot, id: number, { page, pageSize, runId }: HistoryQuery) {
       const [rule] = await db.select({ id: rules.id }).from(rules).where(owned(actor, id));
       if (!rule) throw DomainError.notFound("errors.notFound");
       // A migrated rule may have older Threads owned by a different User.
-      const where = and(eq(runs.automationId, id), eq(threads.userId, actor.userId));
+      const where = and(
+        eq(runs.automationId, id),
+        eq(threads.userId, actor.userId),
+        runId ? eq(runs.runId, runId) : undefined,
+      );
       const query = db
         .select({
           runId: runs.runId,

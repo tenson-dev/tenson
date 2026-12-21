@@ -83,6 +83,7 @@ const error = (status: number) => new Response(null, { status });
 
 type AutomationTurn = { prompt: string; signal: AbortSignal; automation: AutomationRunContext };
 interface InboxTurn {
+  automation?: AutomationRunContext;
   threadId: string;
   inbox: ReadonlyMap<string, QueuedApproval>;
   signal: AbortSignal;
@@ -93,7 +94,7 @@ export interface AgentRuntime {
     auth: AgentAuthContext,
   ): Promise<
     | { runId: string; threadId: string; status: string; summary: string; toolNames: string[] }
-    | { rejected: number }
+    | { rejected: number; runId?: string }
   >;
   handle(request: Request, auth: AgentAuthContext, traceId?: string): Promise<Response>;
   close(): Promise<void>;
@@ -109,6 +110,7 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId" |
   agentId: string;
   delegation?: DelegationOptions;
   departmentAuditSkill?: boolean;
+  scheduleSkill?: boolean;
   allowedAttachmentTools?: readonly string[];
   attachments?: AttachmentOperations;
   loadRun(
@@ -154,6 +156,7 @@ export function createAgentRuntime(
       annotateApprovalBoundaries,
     } = createChatPersistence({
       ...options,
+      runtimeMode: auth.automationId === undefined ? undefined : "automation",
       onError: onStoreError,
       onApproval(id) {
         // A durable reader may detach without cancelling the producer. Give live chat a chance to decide first.
@@ -303,6 +306,14 @@ export function createAgentRuntime(
             await check();
             await requireIdleThread(options, threadId);
             const pending = await persistence.stores.interrupts.listPending(threadId);
+            // Background approvals must return through the Worker to preserve policy and delivery.
+            if (
+              resume &&
+              !inbox &&
+              pending.length &&
+              Object.hasOwn((await ownedRun(pending[0]!.runId)) ?? {}, "automation")
+            )
+              throw new ResumeError(403);
             if (!resume && pending.length) {
               if (action) throw new ChatRejected(409, { reasonCode: "APPROVAL_BOUNDARY_CONFLICT" });
               throw new ResumeError(409);
@@ -323,6 +334,7 @@ export function createAgentRuntime(
                 auth.permissions,
                 options.departmentAuditSkill,
                 scriptsEnabled,
+                options.scheduleSkill,
               );
             let explicitSkillBody: string | undefined;
             if (skillName) {
@@ -491,7 +503,7 @@ export function createAgentRuntime(
                   {
                     ...reservation,
                     automationId: auth.automationId,
-                    automation: "prompt" in input ? input.automation : undefined,
+                    automation: "automation" in input ? input.automation : undefined,
                     traceId: agentRun.traceId,
                     spanId: agentRun.spanId,
                     parentRunId: retryPlan?.parentRunId,
@@ -528,6 +540,7 @@ export function createAgentRuntime(
                 }
                 const approval = approvalMiddleware(auth, batch?.consume, {
                   audit: options.audit,
+                  automatic: (name) => runRegistry.automatic(auth, name),
                   beforeDispatch: () => markApprovalDispatched(db, reservation),
                   onDenied: () => evaluation.violations.add("permission"),
                   onError: options.onError,
@@ -654,8 +667,9 @@ export function createAgentRuntime(
     await run(input.signal, (response) => {
       rejection = response;
     });
-    if (rejection) return rejection;
+    // Only link to a Run if reservation succeeded. Quota and ownership checks may reject before it exists.
     const saved = await ownedRun(runId);
+    if (rejection) return { rejected: rejection.status, runId: saved ? runId : undefined };
     if (!saved) return error(503);
     return {
       runId,
@@ -670,7 +684,7 @@ export function createAgentRuntime(
       input.signal.throwIfAborted();
       const result = await handle(
         input,
-        "prompt" in input ? { ...auth, automationTools: new Set() } : auth,
+        auth.automationId !== undefined ? { ...auth, automationTools: new Set() } : auth,
         randomUUID(),
       );
       if (result instanceof Response) return { rejected: result.status };

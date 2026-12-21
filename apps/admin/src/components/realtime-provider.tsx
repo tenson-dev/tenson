@@ -113,6 +113,8 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
           void queryClient.cancelQueries();
           setRevoked(payload);
         },
+        onApprovalChanged: () =>
+          void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentApprovals),
         onNoticePublished: (payload) =>
           onNoticeChange({ type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED, payload }),
         onNoticeRevoked: (payload) =>

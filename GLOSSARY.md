@@ -240,7 +240,13 @@ A remote Model Context Protocol server (`http` Streamable HTTP or `sse`, never `
 _Avoid_: External plugin, raw tool endpoint
 
 **Agent Automation**:
-A private, read-only workflow owned by one **User**. Each scheduled or manual execution starts a fresh thread under the owner's current **Authorization Snapshot**, **Data Scope** and **AI Metering** quota. Only read-only tools are available, including in delegated agents. Briefings are visible only to the owner and can be delivered to their own inbox and email. Test runs skip delivery. **Impersonation** cannot access automations.
+A private workflow owned by one **User**. A recurring or one-time trigger starts a separate conversation under the owner's current **Authorization Snapshot**, **Data Scope** and **AI Metering** quota. Read-only mode excludes writes. Confirmation mode requires approval for each ungranted write. Automatic writes still require approval for ungranted destructive actions. **Impersonation** cannot access automations. Only the owner can open briefings and follow up in the conversation.
+
+**Agent Automation Grant**:
+An ongoing approval from the owner of one **Agent Automation** for a previously approved tool. Revoking it restores the automation's approval policy. A grant confers no **Permission** and cannot override read-only mode or enable automation management.
+
+**Notification Center**:
+The current **User**'s pending, unexpired approval requests and historical **Notices**. Resolving a request removes it from the pending count. Failures and automatic pauses always produce a private **Notice**. Success delivery follows the owner's settings and is skipped for test runs.
 
 **Agent Run**:
 One server-side execution of an agent loop within a thread (`agent_runs`), linked to any human-in-the-loop approval or form interrupts (`agent_interrupts`) and OpenTelemetry `traceId`. The operational console (`/agent/runs`) exposes run and approval metadata within **Data Scope** without revealing raw conversation transcripts or duplicating the compliance **Audit Log**.

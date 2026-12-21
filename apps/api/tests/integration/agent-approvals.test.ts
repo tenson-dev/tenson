@@ -117,20 +117,19 @@ it("delivers a private, redacted reminder when a durable chat disconnects", asyn
   });
   controller.abort();
   await response.text().catch(() => undefined);
-  await waitForCondition(async () => {
-    const result = await (await admin.request("/api/notices/inbox")).text();
-    return (
-      result.includes("createNoticeDraft") &&
-      result.includes("/agent/runs?view=approvals") &&
-      !result.includes("private-value")
-    );
-  });
   await waitForCondition(() => mail.length === 1);
   expect(mail[0]).toMatchObject({
     subject: expect.stringContaining("createNoticeDraft"),
+    text: expect.stringContaining("/agent/runs?view=approvals"),
     sensitiveContent: true,
   });
   expect(mail[0]!.text).not.toContain("private-value");
+  const pendingMine = (await (await admin.request("/api/agent/approvals/pending-mine")).json()) as {
+    items: { toolName: string }[];
+  };
+  expect(pendingMine.items.some((item) => item.toolName === "createNoticeDraft")).toBe(true);
+  const inboxText = await (await admin.request("/api/notices/inbox")).text();
+  expect(inboxText).not.toContain("createNoticeDraft");
   expect(await (await admin.request("/api/agent/runs/offline")).json()).toMatchObject({
     interrupts: [{ notifiedAt: expect.any(String) }],
   });

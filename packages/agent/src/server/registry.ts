@@ -37,6 +37,8 @@ export interface AgentToolPolicy {
   permission: PermissionCode;
   riskLevel: "read" | "write" | "destructive";
   auditAction?: string;
+  // Keep the original approval contract for validation and any already interrupted call.
+  automatic?: boolean;
   authorizeApproval?: (
     auth: AgentAuthContext,
     args: unknown,
@@ -125,10 +127,19 @@ export class ToolRegistry {
     if (entry.riskLevel !== "read" && (auth.impersonatedBy || !entry.tool.needsApproval)) return;
     return entry;
   }
+  automatic(auth: AgentAuthContext, name: string) {
+    const entry = this.allowed(auth, name);
+    if (auth.automationId !== undefined && entry?.automatic && entry.riskLevel !== "read")
+      return entry;
+  }
   tools(auth: AgentAuthContext) {
     return this.profile.tools
       .filter(({ tool }) => this.allowed(auth, tool.name))
-      .map((entry) => entry.tool);
+      .map((entry) =>
+        this.automatic(auth, entry.tool.name)
+          ? { ...entry.tool, needsApproval: false }
+          : entry.tool,
+      );
   }
   subagents(auth: AgentAuthContext) {
     return (this.profile.subagents ?? [])

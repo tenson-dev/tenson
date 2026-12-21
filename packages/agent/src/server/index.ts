@@ -23,6 +23,8 @@ export {
   createSkillSource,
   departmentAuditSkill,
   readDepartmentAuditSkill,
+  readScheduleSkill,
+  scheduleSkill,
   readDepartmentAuditFile,
   departmentAuditPermissions,
   formatExplicitSkillSupplement,

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { schema, type Database } from "@tenson/db";
 import { Worker } from "bullmq";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, exists, gt, or, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import {
@@ -20,10 +20,10 @@ import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
 import type { AgentConfig, AgentServices } from "../chat";
 import { executeAutomation } from "./execution";
 
-const { agentAutomations: rules, agentRuns: runs } = schema;
+const { agentAutomations: rules, agentRuns: runs, agentInterrupts: interrupts } = schema;
 const queueName = QUEUE_NAMES.AGENT_AUTOMATIONS;
 type Trigger =
-  | { automationId: number; triggerType: "scheduled" }
+  | { automationId: number; triggerType: "scheduled"; runAt?: string }
   | { automationId: number; triggerType: "manual"; skipDelivery: boolean; updatedAt: string };
 const lockKey = (id: number) => REDIS_KEY_PREFIXES.agent + "automation:" + id;
 const release = `if redis.call("get",KEYS[1])==ARGV[1] then return redis.call("del",KEYS[1]) end return 0`;
@@ -64,12 +64,32 @@ export function createAutomationQueue(
         sql`select pg_advisory_xact_lock(hashtextextended(${"agent-automation:" + id},0))`,
       );
       const [rule] = await tx
-        .select({ pattern: rules.cronExpression, tz: rules.timezone })
+        .select({
+          pattern: rules.cronExpression,
+          tz: rules.timezone,
+          trigger: rules.triggerType,
+          runAt: rules.runAt,
+        })
         .from(rules)
         .where(and(eq(rules.id, id), eq(rules.status, "enabled")));
       const existing = await queue.getJobScheduler(key);
-      if (!rule) {
+      const jobId = "once-" + key;
+      const delayed = await queue.getJob(jobId);
+      const runAt = rule?.runAt?.toISOString();
+      if (
+        delayed &&
+        (delayed.data.triggerType !== "scheduled" || delayed.data.runAt !== runAt) &&
+        !(await delayed.isActive())
+      )
+        await delayed.remove();
+      if (!rule || rule.trigger === "once") {
         if (existing) await queue.removeJobScheduler(key);
+        if (rule)
+          await queue.add(
+            "once",
+            { automationId: id, triggerType: "scheduled", runAt },
+            { jobId, delay: Math.max(0, rule.runAt!.getTime() - Date.now()), removeOnFail: true },
+          );
         return;
       }
       if (
@@ -78,10 +98,14 @@ export function createAutomationQueue(
         existing.template?.data?.automationId === id
       )
         return;
-      await queue.upsertJobScheduler(key, rule, {
-        name: "scheduled",
-        data: { automationId: id, triggerType: "scheduled" },
-      });
+      await queue.upsertJobScheduler(
+        key,
+        { pattern: rule.pattern, tz: rule.tz },
+        {
+          name: "scheduled",
+          data: { automationId: id, triggerType: "scheduled" },
+        },
+      );
     });
   }
   async function reconcile() {
@@ -102,7 +126,30 @@ export function createAutomationQueue(
     const [active] = await db
       .select({ id: runs.runId })
       .from(runs)
-      .where(and(eq(runs.automationId, id), eq(runs.status, "running")))
+      .where(
+        and(
+          eq(runs.automationId, id),
+          or(
+            eq(runs.status, "running"),
+            // A resumed generation has its own Run. Only unresolved approvals keep the original busy.
+            and(
+              eq(runs.status, "interrupted"),
+              exists(
+                db
+                  .select({ id: interrupts.interruptId })
+                  .from(interrupts)
+                  .where(
+                    and(
+                      eq(interrupts.runId, runs.runId),
+                      eq(interrupts.status, "pending"),
+                      gt(interrupts.expiresAt, sql`now()`),
+                    ),
+                  ),
+              ),
+            ),
+          ),
+        ),
+      )
       .limit(1);
     return Boolean(active);
   }
@@ -151,22 +198,37 @@ export function createAutomationQueue(
         const key = lockKey(id);
         const [rule] = await db.select().from(rules).where(eq(rules.id, id));
         if (!rule || (triggerType === "scheduled" && rule.status !== "enabled")) return;
+        // A delayed job may already be active while the User changes the schedule.
+        if (data.triggerType === "scheduled" && data.runAt !== rule.runAt?.toISOString()) return;
+        const once = rule.triggerType === "once" && triggerType === "scheduled";
         const ttl = rule.timeoutMs + 60000;
         const acquired =
           triggerType === "manual"
             ? await locks.claimAutomation(key, job.id!, token, ttl)
             : await redis.set(key, token, "PX", ttl, "NX");
-        if (!acquired) return logOverlap(id, triggerType);
+        async function skipOverlap() {
+          // A skipped one-time occurrence must not replay on the next reconciliation.
+          if (once)
+            await db
+              .update(rules)
+              .set({ status: "paused" })
+              .where(
+                and(eq(rules.id, id), eq(rules.status, "enabled"), eq(rules.runAt, rule!.runAt!)),
+              );
+          logOverlap(id, triggerType);
+        }
+        if (!acquired) return skipOverlap();
         try {
-          if (await busy(id)) return logOverlap(id, triggerType);
+          if (await busy(id)) return await skipOverlap();
           if (data.triggerType === "manual" && rule.updatedAt.toISOString() !== data.updatedAt)
             return;
           const [current] = await db
             .update(rules)
-            .set({ lastTriggeredAt: new Date() })
+            .set({ lastTriggeredAt: new Date(), ...(once ? { status: "paused" as const } : {}) })
             .where(
               and(
                 eq(rules.id, id),
+                once ? eq(rules.status, "enabled") : undefined,
                 sql`date_trunc('milliseconds',${rules.updatedAt})=${rule.updatedAt.toISOString()}::timestamptz`,
               ),
             )
@@ -180,7 +242,7 @@ export function createAutomationQueue(
             services(),
             config,
             mailer(),
-            current,
+            rule,
             triggerType,
             data.triggerType === "manual" && data.skipDelivery,
             signal,

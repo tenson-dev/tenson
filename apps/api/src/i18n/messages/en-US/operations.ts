@@ -99,7 +99,10 @@ export default {
 
     agentQuota: "Your AI quota has been exhausted",
     approvalTitle: "Approval needed for {tool}",
-    approvalBody: "Arguments: {args}. Review by {time}. Open the approval inbox at {link}",
+    approvalBody:
+      "An agent requested approval to run {tool}. Review by {time} in the approval inbox: {link}",
+    accessLost: "Automation paused because the User or agent no longer has access.",
+    failureLimit: "Automation paused after five consecutive failures.",
     agentFailed: "Agent run failed",
     agentCompleted: "Agent run completed",
     agentNoticeFailed: "Notice delivery failed",

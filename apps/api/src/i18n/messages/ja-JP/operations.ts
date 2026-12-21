@@ -90,7 +90,10 @@ export default {
 
     agentQuota: "AI の利用上限に達しました",
     approvalTitle: "承認待ち · {tool}",
-    approvalBody: "引数の概要 {args}。{time} までに確認してください。承認受信箱 {link}",
+    approvalBody:
+      "エージェントが「{tool}」の実行承認を求めています。{time} までに承認受信箱で確認してください：{link}",
+    accessLost: "ユーザーの権限またはエージェントが無効のため、自動化を一時停止しました。",
+    failureLimit: "5 回連続で失敗したため、自動化を一時停止しました。",
     agentFailed: "エージェントの実行に失敗しました",
     agentCompleted: "実行が完了しました",
     agentNoticeFailed: "通知を配信できませんでした",

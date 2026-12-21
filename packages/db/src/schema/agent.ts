@@ -346,6 +346,17 @@ export const agentAutomations = pgTable(
     agentSlug: text("agent_slug")
       .notNull()
       .references(() => agentDefinitions.slug, { onDelete: "restrict" }),
+    triggerType: text("trigger_type", { enum: ["cron", "once"] })
+      .notNull()
+      .default("cron"),
+    runAt: timestamp("run_at", { withTimezone: true }),
+    accessLevel: text("access_level", { enum: ["read_only", "confirm", "auto_write"] })
+      .notNull()
+      .default("confirm"),
+    carryLastResult: boolean("carry_last_result").notNull().default(false),
+    approvalTimeoutMinutes: integer("approval_timeout_minutes").notNull().default(1440),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    pausedReason: text("paused_reason"),
     cronExpression: text("cron_expression").notNull(),
     timezone: text("timezone").notNull(),
     prompt: text("prompt").notNull(),
@@ -366,10 +377,45 @@ export const agentAutomations = pgTable(
     index("agent_automations_user_status_idx").on(t.userId, t.status),
     index("agent_automations_agent_idx").on(t.agentSlug),
     unique("agent_automations_user_name_unique").on(t.userId, t.name),
+    check(
+      "agent_automations_trigger",
+      sql`(${t.triggerType} = 'once' AND ${t.runAt} IS NOT NULL) OR (${t.triggerType} = 'cron' AND ${t.cronExpression} <> '')`,
+    ),
+    check(
+      "agent_automations_access",
+      sql`${t.accessLevel} IN ('read_only','confirm','auto_write')`,
+    ),
+    check(
+      "agent_automations_approval_timeout",
+      sql`${t.approvalTimeoutMinutes} BETWEEN 1 AND 10080`,
+    ),
     check("agent_automations_timeout", sql`${t.timeoutMs} BETWEEN 10000 AND 1800000`),
     check("agent_automations_status", sql`${t.status} IN ('enabled','paused')`),
     check("agent_automations_overlap", sql`${t.overlapPolicy} = 'skip'`),
     check("agent_automations_prompt", sql`char_length(${t.prompt}) BETWEEN 1 AND 8000`),
+  ],
+);
+
+export const agentAutomationGrants = pgTable(
+  "agent_automation_grants",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    automationId: bigint("automation_id", { mode: "number" })
+      .notNull()
+      .references(() => agentAutomations.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "cascade" }),
+    toolName: text("tool_name").notNull(),
+    riskLevel: text("risk_level", { enum: ["write", "destructive"] })
+      .notNull()
+      .default("write"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("agent_automation_grants_auto_tool_unique").on(t.automationId, t.toolName),
+    index("agent_automation_grants_user_idx").on(t.userId, t.automationId),
+    check("agent_automation_grants_risk", sql`${t.riskLevel} IN ('write','destructive')`),
   ],
 );
 

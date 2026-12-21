@@ -10,6 +10,7 @@ import {
 } from "../../../lib/openapi";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { requireAuthzContext } from "../../../middlewares/auth";
+import { automationGrants } from "./grants";
 import * as s from "./schema";
 import { createAutomationService } from "./service";
 
@@ -87,7 +88,32 @@ const run = createRoute({
   request: { params: s.params, body: { content: { "application/json": { schema: s.runBody } } } },
   responses: { 202: jsonResponse("Accepted", z.object({ accepted: z.literal(true) })), ...errors },
 });
+const grantsPath = "/api/agent/automations/{id}/grants";
+const listGrants = createRoute({
+  method: "get",
+  path: grantsPath,
+  tags,
+  request: { params: s.params },
+  responses: { 200: jsonResponse("Granted and previously approved tools", s.grants), ...errors },
+});
+const addGrant = createRoute({
+  method: "post",
+  path: grantsPath,
+  tags,
+  request: { params: s.params, body: requiredJsonBody(s.grantBody) },
+  responses: { 201: jsonResponse("Granted", s.grant), ...errors },
+});
+const revokeGrant = createRoute({
+  method: "delete",
+  path: "/api/agent/automations/{id}/grants/{grantId}",
+  tags,
+  request: { params: s.grantParams },
+  responses: remove.responses,
+});
 export const automationRouteContracts = [
+  listGrants,
+  addGrant,
+  revokeGrant,
   list,
   options,
   preview,
@@ -107,6 +133,33 @@ export function createAutomationRoute(runtime: ApiRuntime) {
     permission: PERMISSIONS.AGENT_AUTOMATION_LIST,
     blockImpersonation: true,
   });
+  const grants = automationGrants(runtime);
+  const grantPolicy = { permission: PERMISSIONS.AGENT_AUTOMATION_UPDATE, blockImpersonation: true };
+  app.openapi({ ...listGrants, middleware: read }, async (c) =>
+    c.json(await grants.list(requireAuthzContext(c), c.req.valid("param").id), 200),
+  );
+  app.openapi(
+    {
+      ...addGrant,
+      middleware: runtime.protect({ ...grantPolicy, audit: "agent:automation:grant" }),
+    },
+    async (c) =>
+      c.json(
+        await grants.add(
+          requireAuthzContext(c),
+          c.req.valid("param").id,
+          c.req.valid("json").toolName,
+        ),
+        201,
+      ),
+  );
+  app.openapi(
+    {
+      ...revokeGrant,
+      middleware: runtime.protect({ ...grantPolicy, audit: "agent:automation:revoke" }),
+    },
+    async (c) => c.json(await grants.remove(requireAuthzContext(c), c.req.valid("param")), 200),
+  );
   app.openapi({ ...list, middleware: read }, async (c) =>
     c.json(await service.list(requireAuthzContext(c), c.req.valid("query")), 200),
   );

@@ -12,6 +12,7 @@ import { Badge } from "@tenson/ui/components/badge";
 import { type ContextType, type ReactElement, useContext } from "react";
 import { useTranslations } from "use-intl";
 
+import { AutomationResult } from "./automation-tools";
 import { DelegationList } from "./delegation-trace";
 import {
   DocumentLocation,
@@ -85,6 +86,8 @@ const sandboxReply = toolReply(({ part, result }) => (
 ));
 
 const staticReplies = {
+  createMyAutomation: completedReply((result) => <AutomationResult result={result} />),
+  updateMyAutomationStatus: completedReply((result) => <AutomationResult result={result} />),
   runCode: sandboxReply,
   runSkillScript: sandboxReply,
   listAttachments: documentReply,

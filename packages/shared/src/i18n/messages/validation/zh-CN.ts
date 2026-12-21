@@ -147,6 +147,7 @@ export default {
   automationTime: "请选择执行时间",
   agentAutomationSlug: "请选择有效的智能体",
   agentDecision: "请选择批准或拒绝，仅批准时可修改参数，理由最多 200 个字符",
+  agentAutomationTime: "请选择未来的一次性运行时间",
   agentAutomationPrompt: "请输入 1 至 8000 个字符的提示词",
   agentAutomationTitle: "标题须为 1 至 200 个字符且不能换行",
   jobNameRequired: "任务名称不能为空",

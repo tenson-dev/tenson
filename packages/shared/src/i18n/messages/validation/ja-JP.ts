@@ -158,6 +158,7 @@ export default {
   agentAutomationSlug: "有効なエージェントを選択してください。",
   agentDecision:
     "承認または却下を選択してください。引数を変更できるのは承認時のみです。理由は200文字以内で入力してください。",
+  agentAutomationTime: "将来の実行日時を選択してください。",
   agentAutomationPrompt: "プロンプトは1〜8000文字で入力してください。",
   agentAutomationTitle: "件名は改行なしで1〜200文字で入力してください。",
   jobNameRequired: "定期ジョブ名を入力してください。",

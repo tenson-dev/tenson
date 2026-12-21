@@ -3,6 +3,8 @@ import {
   createSkillSource,
   departmentAuditPermissions,
   readDepartmentAuditSkill,
+  readScheduleSkill,
+  scheduleSkill,
   departmentAuditSkill,
   skillPermissionFilter,
 } from "@tenson/agent/server";
@@ -13,7 +15,7 @@ import {
   PERMISSIONS,
   validationMessage,
 } from "@tenson/shared";
-import { and, eq, getTableColumns, isNull } from "drizzle-orm";
+import { and, arrayContains, eq, getTableColumns, isNull } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import {
@@ -45,7 +47,7 @@ const readSlug = z
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, validationMessage("validation.skillSlugFormat"));
 const readParams = z.object({ slug: readSlug });
 const slug = readSlug.refine(
-  (value) => value !== departmentAuditSkill,
+  (value) => value !== departmentAuditSkill && value !== scheduleSkill,
   validationMessage("validation.reservedSkillSlug"),
 );
 const params = z.object({ slug });
@@ -351,7 +353,14 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
   router.openapi({ ...catalog, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const actor = requireAuthzContext(c);
     const agent = await resolveAgent(db, actor, c.req.valid("param").agentId);
-    const source = createSkillSource(db, agent.slug, actor.permissions, agent.departmentAuditSkill);
+    const source = createSkillSource(
+      db,
+      agent.slug,
+      actor.permissions,
+      agent.departmentAuditSkill,
+      false,
+      agent.tools.includes("createMyAutomation"),
+    );
     return c.json(
       (await source.list()).map(({ name, description }) => ({ name, description })),
       200,
@@ -365,24 +374,36 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
       .where(skillPermissionFilter(actor.permissions))
       .orderBy(table.slug);
     const items = rows.map(dto);
-    if (departmentAuditPermissions.every((code) => actor.permissions.includes(code))) {
+    for (const builtin of [departmentAuditSkill, scheduleSkill]) {
+      const schedule = builtin === scheduleSkill;
+      const requiredPermissions = schedule
+        ? [PERMISSIONS.AGENT_AUTOMATION_CREATE]
+        : departmentAuditPermissions;
+      if (!requiredPermissions.every((code) => actor.permissions.includes(code))) continue;
       const agents = schema.agentDefinitions;
       const [{ file, metadata }, bindings] = await Promise.all([
-        readDepartmentAuditSkill(),
+        schedule ? readScheduleSkill() : readDepartmentAuditSkill(),
         db
           .select({ slug: agents.slug })
           .from(agents)
-          .where(and(isNull(agents.deletedAt), eq(agents.departmentAuditSkill, true)))
+          .where(
+            and(
+              isNull(agents.deletedAt),
+              schedule
+                ? arrayContains(agents.tools, ["createMyAutomation"])
+                : eq(agents.departmentAuditSkill, true),
+            ),
+          )
           .orderBy(agents.slug),
       ]);
       items.unshift(
         skill.parse({
           id: null,
           isBuiltin: true,
-          slug: departmentAuditSkill,
+          slug: builtin,
           name: metadata.name,
           description: metadata.description,
-          requiredPermissions: departmentAuditPermissions,
+          requiredPermissions,
           agentIds: bindings.map((item) => item.slug),
           status: "active",
           version: metadata.metadata?.version ?? null,

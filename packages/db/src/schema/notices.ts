@@ -23,6 +23,7 @@ export const sysNotices = pgTable(
   "sys_notices",
   {
     id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    actionUrl: text("action_url"),
     title: text("title").notNull(),
     // Null denotes a broadcast. Targeted publications never enter the broadcast management flow.
     recipientUserIds: text("recipient_user_ids").array(),

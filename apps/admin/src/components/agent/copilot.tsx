@@ -9,17 +9,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@tenson/ui/components/select";
-import { useState } from "react";
+import { useState, useContext } from "react";
 import { useTranslations } from "use-intl";
 
 import { QueryErrorAlert } from "../query-error-alert";
 import { AgentConversationView, type AgentThread, useAgentThreadsQuery } from "./chat-core";
 import { CopilotPageContextChip, useAgentPageContext } from "./page-context";
+import { ScheduleLaunch } from "./schedule-launch";
 
 function Conversation({ threads }: { threads: AgentThread[] }) {
   const t = useTranslations("shell.copilot");
   const activeThreads = threads.filter((item) => !item.archivedAt);
   const [threadId, setThreadId] = useState(() => activeThreads[0]?.id ?? crypto.randomUUID());
+  const launch = useContext(ScheduleLaunch);
+  if (launch?.request && threadId !== launch.request.threadId) setThreadId(launch.request.threadId);
   const [busy, setBusy] = useState(false);
   const pageContext = useAgentPageContext();
   const currentPageKey = pageContext?.pageKey ?? null;

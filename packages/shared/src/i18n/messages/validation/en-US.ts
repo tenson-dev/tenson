@@ -160,6 +160,7 @@ export default {
   agentAutomationSlug: "Select a valid agent.",
   agentDecision:
     "Choose approve or reject. Only approvals allow edits. Limit the reason to 200 characters.",
+  agentAutomationTime: "Select a future date and time.",
   agentAutomationPrompt: "Enter a prompt of 1 to 8,000 characters.",
   agentAutomationTitle: "Enter a single-line title of 1 to 200 characters.",
   jobNameRequired: "Enter a scheduled job name.",

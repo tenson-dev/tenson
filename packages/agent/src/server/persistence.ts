@@ -46,6 +46,8 @@ export interface StoreOptions {
   attachments?: Pick<AttachmentOperations, "release">;
   projectHistory?: (messages: ModelMessage[]) => Promise<ModelMessage[]>;
   owner: Pick<typeof threads.$inferInsert, "userId" | "deptId" | "agentId" | "apiKeyId">;
+  approvalTimeoutMinutes?: number;
+  runtimeMode?: "automation";
   onApproval?: (id: string) => void;
   traceId?: string;
   onError?: (cause: unknown) => void;
@@ -161,7 +163,12 @@ export function createChatPersistence(options: StoreOptions) {
     const title = initialTitle?.trim() || "";
     const [row] = await source
       .insert(threads)
-      .values({ ...owner, id: threadId, ...(title ? { title } : {}) })
+      .values({
+        ...owner,
+        runtimeMode: options.runtimeMode,
+        id: threadId,
+        ...(title ? { title } : {}),
+      })
       .onConflictDoUpdate({
         target: threads.id,
         set: title
@@ -358,7 +365,9 @@ export function createChatPersistence(options: StoreOptions) {
           .insert(interrupts)
           .values({
             ...record,
-            expiresAt: tool ? new Date(record.requestedAt + 86_400_000) : undefined,
+            expiresAt: tool
+              ? new Date(record.requestedAt + (options.approvalTimeoutMinutes ?? 1440) * 60000)
+              : undefined,
             kind: binding?.kind,
             toolName: tool?.toolName,
             toolCallId: tool?.toolCallId,

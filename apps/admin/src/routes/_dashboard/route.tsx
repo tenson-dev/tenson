@@ -45,6 +45,7 @@ import { Fragment, useCallback, useMemo, useState, useSyncExternalStore } from "
 import { useTranslations } from "use-intl";
 
 import { AgentPageContextProvider } from "../../components/agent/page-context";
+import { ScheduleLaunch, type ScheduleRequest } from "../../components/agent/schedule-launch";
 import { BrandMark } from "../../components/brand-mark";
 import { CommandMenu } from "../../components/command-menu";
 import { HeaderExportCenter } from "../../components/header-export-center";
@@ -328,6 +329,7 @@ function DashboardShell() {
   const hasChatPermission = useHasPermission(PERMISSIONS.AGENT_CHAT);
   const canUseCopilot = aiEnabled && !session.impersonatedBy && hasChatPermission;
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [request, setRequest] = useState<ScheduleRequest>();
   const copilotStorageKey = `copilot.open.${session.sessionId}`;
   const setCopilotDrawerOpen = useCallback(
     (next: boolean) => {
@@ -376,144 +378,113 @@ function DashboardShell() {
   const sidebarToggleLabel = sidebarCollapsed ? t("expandSidebar") : t("collapseSidebar");
 
   return (
-    <div className="flex h-dvh flex-col bg-background">
-      <RealtimeProvider key={session.sessionId} sessionId={session.sessionId} />
-      {session.impersonatedBy ? (
-        <div
-          className="shrink-0 border-b-2 border-amber-700 bg-amber-500 px-4 py-2.5 text-amber-950 shadow-xs"
-          role="alert"
-        >
-          <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-3">
-            <div className="text-sm font-semibold">
-              {t.rich("impersonationNotice", {
-                target: displayTarget,
-                operatorId: session.impersonatedBy,
-                operator: (chunks) => <code>{chunks}</code>,
-              })}
-            </div>
-            <Button
-              className="border-amber-900 bg-amber-950 text-amber-50 hover:bg-amber-900"
-              disabled={stopImpersonationAction.pending}
-              onClick={() => {
-                void handleStopImpersonating();
-              }}
-              size="sm"
-              variant="outline"
-            >
-              {stopImpersonationAction.pending ? t("restoring") : t("stopImpersonation")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="flex min-h-0 flex-1">
-        <aside
-          className={cn(
-            "hidden shrink-0 flex-col overflow-hidden border-r bg-card transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex",
-            sidebarCollapsed ? "w-16" : "w-60",
-          )}
-          data-collapsed={sidebarCollapsed ? "true" : "false"}
-        >
-          <div className="flex h-14 shrink-0 items-center overflow-hidden border-b px-4">
-            <TooltipTrigger
-              controller={sidebarTooltip}
-              payload={publicSettings.siteName}
-              render={
-                <Link
-                  aria-label={publicSettings.siteName}
-                  className="flex w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-lg transition-opacity hover:opacity-90"
-                  to="/"
-                />
-              }
-            >
-              <BrandMark {...publicSettings} />
-              <span
-                className={cn(
-                  "min-w-0 truncate text-sm font-semibold tracking-tight whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
-                  sidebarCollapsed ? "opacity-0" : "opacity-100",
-                )}
-              >
-                {publicSettings.siteName}
-              </span>
-            </TooltipTrigger>
-          </div>
-          <SidebarNav
-            className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
-            collapsed={sidebarCollapsed}
-            items={visibleMenus}
-            tooltip={sidebarTooltip}
-          />
-          <Tooltip controller={sidebarTooltip} disabled={!sidebarCollapsed}>
-            <TooltipContent<string> side="right">
-              {({ payload }) => (sidebarCollapsed ? payload : null)}
-            </TooltipContent>
-          </Tooltip>
-        </aside>
-
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="h-14 shrink-0 border-b bg-card px-4 sm:px-6">
-            <div className="mx-auto flex h-full w-full items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
-                <MobileNavigation
-                  key={isMobile ? "mobile" : "desktop"}
-                  items={visibleMenus}
-                  logoUrl={publicSettings.logoUrl}
-                  siteName={publicSettings.siteName}
-                />
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        aria-expanded={!sidebarCollapsed}
-                        aria-keyshortcuts={sidebarShortcutHint.ariaKeyshortcuts}
-                        aria-label={sidebarToggleLabel}
-                        className="hidden shrink-0 md:inline-flex"
-                        onClick={toggleSidebar}
-                        size="icon-sm"
-                        type="button"
-                        variant="ghost"
-                      />
-                    }
-                  >
-                    <HugeiconsIcon
-                      aria-hidden
-                      className="size-4"
-                      icon={SidebarLeftIcon}
-                      strokeWidth={2}
-                    />
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">
-                    <span>{sidebarToggleLabel}</span>
-                    <Kbd className="bg-background/15 px-1.5 text-[10px] text-background">
-                      {sidebarShortcutHint.text}
-                    </Kbd>
-                  </TooltipContent>
-                </Tooltip>
-                <Separator
-                  className="hidden h-4 md:block data-vertical:self-center"
-                  orientation="vertical"
-                />
-                <HeaderBreadcrumb menuTree={menuTree} />
+    <ScheduleLaunch
+      value={
+        canUseCopilot
+          ? {
+              request,
+              consumed: () => setRequest(undefined),
+              start(text) {
+                setRequest({ threadId: crypto.randomUUID(), text });
+                setCopilotDrawerOpen(true);
+              },
+            }
+          : null
+      }
+    >
+      <div className="flex h-dvh flex-col bg-background">
+        <RealtimeProvider key={session.sessionId} sessionId={session.sessionId} />
+        {session.impersonatedBy ? (
+          <div
+            className="shrink-0 border-b-2 border-amber-700 bg-amber-500 px-4 py-2.5 text-amber-950 shadow-xs"
+            role="alert"
+          >
+            <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-3">
+              <div className="text-sm font-semibold">
+                {t.rich("impersonationNotice", {
+                  target: displayTarget,
+                  operatorId: session.impersonatedBy,
+                  operator: (chunks) => <code>{chunks}</code>,
+                })}
               </div>
+              <Button
+                className="border-amber-900 bg-amber-950 text-amber-50 hover:bg-amber-900"
+                disabled={stopImpersonationAction.pending}
+                onClick={() => {
+                  void handleStopImpersonating();
+                }}
+                size="sm"
+                variant="outline"
+              >
+                {stopImpersonationAction.pending ? t("restoring") : t("stopImpersonation")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
-              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                <CommandMenu
-                  key={session.sessionId}
-                  aiEnabled={aiEnabled}
-                  copilotOpen={copilotOpen}
-                  copilotSessionId={session.impersonatedBy ? undefined : session.sessionId}
-                  menuTree={menuTree}
-                  onCopilotOpenChange={setCopilotOpen}
-                  onSignOut={handleSignOut}
-                  signingOut={signOutAction.pending}
-                />
-                {canUseCopilot ? (
+        <div className="flex min-h-0 flex-1">
+          <aside
+            className={cn(
+              "hidden shrink-0 flex-col overflow-hidden border-r bg-card transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex",
+              sidebarCollapsed ? "w-16" : "w-60",
+            )}
+            data-collapsed={sidebarCollapsed ? "true" : "false"}
+          >
+            <div className="flex h-14 shrink-0 items-center overflow-hidden border-b px-4">
+              <TooltipTrigger
+                controller={sidebarTooltip}
+                payload={publicSettings.siteName}
+                render={
+                  <Link
+                    aria-label={publicSettings.siteName}
+                    className="flex w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-lg transition-opacity hover:opacity-90"
+                    to="/"
+                  />
+                }
+              >
+                <BrandMark {...publicSettings} />
+                <span
+                  className={cn(
+                    "min-w-0 truncate text-sm font-semibold tracking-tight whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
+                    sidebarCollapsed ? "opacity-0" : "opacity-100",
+                  )}
+                >
+                  {publicSettings.siteName}
+                </span>
+              </TooltipTrigger>
+            </div>
+            <SidebarNav
+              className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+              collapsed={sidebarCollapsed}
+              items={visibleMenus}
+              tooltip={sidebarTooltip}
+            />
+            <Tooltip controller={sidebarTooltip} disabled={!sidebarCollapsed}>
+              <TooltipContent<string> side="right">
+                {({ payload }) => (sidebarCollapsed ? payload : null)}
+              </TooltipContent>
+            </Tooltip>
+          </aside>
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="h-14 shrink-0 border-b bg-card px-4 sm:px-6">
+              <div className="mx-auto flex h-full w-full items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
+                  <MobileNavigation
+                    key={isMobile ? "mobile" : "desktop"}
+                    items={visibleMenus}
+                    logoUrl={publicSettings.logoUrl}
+                    siteName={publicSettings.siteName}
+                  />
                   <Tooltip>
                     <TooltipTrigger
                       render={
                         <Button
-                          aria-label={t("copilot.open")}
-                          onClick={() => setCopilotDrawerOpen(!copilotOpen)}
+                          aria-expanded={!sidebarCollapsed}
+                          aria-keyshortcuts={sidebarShortcutHint.ariaKeyshortcuts}
+                          aria-label={sidebarToggleLabel}
+                          className="hidden shrink-0 md:inline-flex"
+                          onClick={toggleSidebar}
                           size="icon-sm"
                           type="button"
                           variant="ghost"
@@ -523,53 +494,99 @@ function DashboardShell() {
                       <HugeiconsIcon
                         aria-hidden
                         className="size-4"
-                        icon={AiSparklesIcon}
+                        icon={SidebarLeftIcon}
                         strokeWidth={2}
                       />
                     </TooltipTrigger>
-                    <TooltipContent side="bottom">{t("copilot.title")}</TooltipContent>
+                    <TooltipContent side="bottom">
+                      <span>{sidebarToggleLabel}</span>
+                      <Kbd className="bg-background/15 px-1.5 text-[10px] text-background">
+                        {sidebarShortcutHint.text}
+                      </Kbd>
+                    </TooltipContent>
                   </Tooltip>
-                ) : null}
-                <HeaderExportCenter />
-                <HeaderNoticeBell />
-                <UserMenu
-                  departmentName={authz?.deptName ?? null}
-                  email={session.email}
-                  name={session.name}
-                  onSignOut={handleSignOut}
-                  roleLabel={
-                    authz?.isSuperAdmin
-                      ? t("superAdmin")
-                      : authz?.roleCodes.join(t("roleSeparator")) || t("noRole")
-                  }
-                  signingOut={signOutAction.pending}
-                  userId={session.userId}
-                />
-              </div>
-            </div>
-          </header>
+                  <Separator
+                    className="hidden h-4 md:block data-vertical:self-center"
+                    orientation="vertical"
+                  />
+                  <HeaderBreadcrumb menuTree={menuTree} />
+                </div>
 
-          {/* 让选择器的隐藏表单字段随内容视口定位，避免撑开文档。 */}
-          <ScrollArea
-            className="min-h-0 flex-1"
-            viewportRender={
-              <main
-                className="relative overscroll-contain"
-                data-scroll-restoration-id="admin-content"
-              />
-            }
-          >
-            <div className="overflow-x-clip px-4 sm:px-6">
-              <Outlet />
-              {publicSettings.footerCopyright ? (
-                <footer className="border-t py-3 text-center text-xs text-muted-foreground">
-                  {publicSettings.footerCopyright}
-                </footer>
-              ) : null}
-            </div>
-          </ScrollArea>
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                  <CommandMenu
+                    key={session.sessionId}
+                    aiEnabled={aiEnabled}
+                    copilotOpen={copilotOpen}
+                    copilotSessionId={session.impersonatedBy ? undefined : session.sessionId}
+                    menuTree={menuTree}
+                    onCopilotOpenChange={setCopilotOpen}
+                    onSignOut={handleSignOut}
+                    signingOut={signOutAction.pending}
+                  />
+                  {canUseCopilot ? (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Button
+                            aria-label={t("copilot.open")}
+                            onClick={() => setCopilotDrawerOpen(!copilotOpen)}
+                            size="icon-sm"
+                            type="button"
+                            variant="ghost"
+                          />
+                        }
+                      >
+                        <HugeiconsIcon
+                          aria-hidden
+                          className="size-4"
+                          icon={AiSparklesIcon}
+                          strokeWidth={2}
+                        />
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom">{t("copilot.title")}</TooltipContent>
+                    </Tooltip>
+                  ) : null}
+                  <HeaderExportCenter />
+                  <HeaderNoticeBell approvalsEnabled={canUseCopilot} />
+                  <UserMenu
+                    departmentName={authz?.deptName ?? null}
+                    email={session.email}
+                    name={session.name}
+                    onSignOut={handleSignOut}
+                    roleLabel={
+                      authz?.isSuperAdmin
+                        ? t("superAdmin")
+                        : authz?.roleCodes.join(t("roleSeparator")) || t("noRole")
+                    }
+                    signingOut={signOutAction.pending}
+                    userId={session.userId}
+                  />
+                </div>
+              </div>
+            </header>
+
+            {/* 让选择器的隐藏表单字段随内容视口定位，避免撑开文档。 */}
+            <ScrollArea
+              className="min-h-0 flex-1"
+              viewportRender={
+                <main
+                  className="relative overscroll-contain"
+                  data-scroll-restoration-id="admin-content"
+                />
+              }
+            >
+              <div className="overflow-x-clip px-4 sm:px-6">
+                <Outlet />
+                {publicSettings.footerCopyright ? (
+                  <footer className="border-t py-3 text-center text-xs text-muted-foreground">
+                    {publicSettings.footerCopyright}
+                  </footer>
+                ) : null}
+              </div>
+            </ScrollArea>
+          </div>
         </div>
       </div>
-    </div>
+    </ScheduleLaunch>
   );
 }

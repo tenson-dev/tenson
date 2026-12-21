@@ -376,6 +376,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
     await h.agentAutomations!.start();
     const created = await admin.json("/api/agent/automations", "POST", {
       name: "Ticket report",
+      accessLevel: "read_only",
       agentSlug: "copilot",
       timezone: "UTC",
       cronExpression: "0 1 * * *",

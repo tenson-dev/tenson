@@ -84,7 +84,9 @@ export default {
 
     agentQuota: "你的 AI 配额已用尽",
     approvalTitle: "待审批 · {tool}",
-    approvalBody: "参数摘要 {args}。请在 {time} 前处理。审批收件箱 {link}",
+    approvalBody: "智能体请求执行「{tool}」，请在 {time} 前前往审批收件箱处理：{link}",
+    accessLost: "用户权限或智能体已不可用，自动化已暂停",
+    failureLimit: "已连续失败 5 次，自动化已暂停",
     agentFailed: "智能体运行失败",
     agentCompleted: "智能体运行完成",
     agentNoticeFailed: "站内通知投递失败",

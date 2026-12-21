@@ -104,6 +104,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/evaluations/datasets/{id}/runs"],
   ],
   agentAutomations: [
+    ["get", "/api/agent/automations/{id}/grants"],
     ["get", "/api/agent/automations"],
     ["get", "/api/agent/automations/{id}"],
     ["get", "/api/agent/automations/{id}/runs"],
@@ -115,6 +116,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agent/runs/{runId}"],
   ],
   agentApprovals: [
+    ["get", "/api/agent/approvals/pending-mine"],
     ["get", "/api/agents/approvals"],
     ["get", "/api/agents/approvals/{interruptId}"],
   ],

@@ -51,10 +51,35 @@ const decide = createRoute({
     ...errorResponses(400, 401, 403, 404, 409),
   },
 });
-export const approvalRouteContracts = [list, detail, decide];
+const mine = createRoute({
+  method: "get",
+  path: "/api/agent/approvals/pending-mine",
+  tags,
+  responses: {
+    200: jsonResponse("My pending approvals", approvalPage),
+    ...errorResponses(401, 403),
+  },
+});
+export const approvalRouteContracts = [list, detail, decide, mine];
 export function createApprovalRoute(runtime: ApiRuntime) {
   const app = createOpenAPIApp();
-  const policy = { permission: PERMISSIONS.AGENT_RUN_LIST, cookieOnly: true };
+  const policy = {
+    permission: PERMISSIONS.AGENT_RUN_LIST,
+    cookieOnly: true,
+    blockImpersonation: true,
+  };
+  app.openapi(
+    { ...mine, middleware: runtime.protect({ ...policy, permission: PERMISSIONS.AGENT_CHAT }) },
+    async (c) =>
+      c.json(
+        await listApprovals(runtime, requireAuthzContext(c), {
+          page: 1,
+          pageSize: 100,
+          status: "pending",
+        }),
+        200,
+      ),
+  );
   app.openapi({ ...list, middleware: runtime.protect(policy) }, async (c) =>
     c.json(await listApprovals(runtime, requireAuthzContext(c), c.req.valid("query")), 200),
   );
@@ -69,7 +94,7 @@ export function createApprovalRoute(runtime: ApiRuntime) {
       ...decide,
       middleware: runtime.protect({
         ...policy,
-        blockImpersonation: true,
+        permission: PERMISSIONS.AGENT_CHAT,
         rateTier: "mutation",
         audit: { action: "agent:approval:decide", omitRequestBody: true },
       }),

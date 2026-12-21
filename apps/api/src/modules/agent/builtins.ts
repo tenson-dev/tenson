@@ -8,6 +8,7 @@ import { schema } from "@tenson/db";
 import { PERMISSIONS, userListNavigation } from "@tenson/shared";
 import { z } from "zod";
 
+import { automationTools } from "./automations/tools";
 import type { AgentServices } from "./chat";
 import { departmentAudit, reviewPolicy } from "./department-audit";
 import { jobNoticeTools } from "./job-notice-tools";
@@ -39,6 +40,7 @@ export function builtinTools(runtime: AgentServices, agentId: string) {
     openUsers,
     ...status.tools,
     ...jobNotice.tools,
+    ...automationTools(runtime),
     ...departmentAudit(runtime),
     ...systemTools.tools,
   ];

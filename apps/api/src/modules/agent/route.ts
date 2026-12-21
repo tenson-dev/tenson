@@ -85,6 +85,13 @@ const list = createRoute({
   request: { params, query: listThreadsQuery },
   responses: { 200: jsonResponse("Conversations", z.array(thread)), ...errors },
 });
+const getThread = createRoute({
+  method: "get",
+  path: "/api/agents/{agentId}/threads/{threadId}",
+  tags,
+  request: { params: threadParams },
+  responses: { 200: jsonResponse("Conversation", thread), ...errors },
+});
 const updateThread = createRoute({
   method: "patch",
   path: "/api/agents/{agentId}/threads/{threadId}",
@@ -188,6 +195,7 @@ export const agentRouteContracts = [
   capabilities,
   transcribe,
   list,
+  getThread,
   updateThread,
   exportThread,
   remove,
@@ -318,6 +326,15 @@ export function createAgentRoute(runtime: ApiRuntime) {
       return c.json({ deleted: true as const }, 200);
     },
   );
+  router.openapi({ ...getThread, middleware: runtime.protect(chatPolicy) }, async (c) => {
+    const { agentId, threadId } = c.req.valid("param");
+    const [row] = await db
+      .select(fields)
+      .from(threads)
+      .where(and(threadOwner(await threadActor(c, agentId)), eq(threads.id, threadId)));
+    if (!row) throw DomainError.notFound("errors.notFound");
+    return c.json(dto(row), 200);
+  });
   router.openapi({ ...list, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const { keyword, archived = "active" } = c.req.valid("query");
     const archiveCondition =
@@ -332,6 +349,7 @@ export function createAgentRoute(runtime: ApiRuntime) {
       .where(
         and(
           threadOwner(await threadActor(c, c.req.valid("param").agentId)),
+          eq(threads.runtimeMode, "chat"),
           archiveCondition,
           matchesKeyword(keyword, threads.title),
         ),

@@ -150,8 +150,38 @@ describe("@tenson/db standalone production migration CLI", () => {
           '{"notice":{"enabled":true,"title":"Report","recipientUserIds":["bot"]},"email":{"enabled":true,"recipientUserIds":["bot"]},"webhook":{"enabled":true}}');
       `);
       await migrateTestDatabaseThrough(db, 70);
+      await upgrade.query(
+        "UPDATE agent_definitions SET tools = ARRAY['custom','createMyAutomation'] WHERE is_builtin",
+      );
+      await migrateTestDatabaseThrough(db, 71);
+      const definitions = await upgrade.query(
+        "SELECT slug, tools FROM agent_definitions ORDER BY slug",
+      );
+      expect(definitions.rows).toEqual([
+        {
+          slug: "copilot",
+          tools: ["custom", "createMyAutomation", "listMyAutomations", "updateMyAutomationStatus"],
+        },
+        { slug: "reports", tools: [] },
+      ]);
+      await expect(
+        upgrade.query("UPDATE agent_automations SET trigger_type='once'"),
+      ).rejects.toMatchObject({ code: "23514" });
+      await expect(
+        upgrade.query("UPDATE agent_automations SET approval_timeout_minutes=10081"),
+      ).rejects.toMatchObject({ code: "23514" });
       const [rule] = await db.select().from(schema.agentAutomations);
-      expect(rule?.userId).toBe("owner");
+      expect(rule).toMatchObject({
+        userId: "owner",
+        accessLevel: "confirm",
+        triggerType: "cron",
+        approvalTimeoutMinutes: 1440,
+        consecutiveFailures: 0,
+        carryLastResult: false,
+      });
+      await db
+        .insert(schema.agentAutomationGrants)
+        .values({ automationId: rule!.id, userId: "owner", toolName: "createNoticeDraft" });
       expect(rule?.delivery).toEqual({
         notice: { enabled: true, title: "Report" },
         email: { enabled: true },
@@ -161,6 +191,7 @@ describe("@tenson/db standalone production migration CLI", () => {
       ).rejects.toMatchObject({ code: "23502" });
       await upgrade.query("DELETE FROM sys_users WHERE id='owner'");
       expect(await db.$count(schema.agentAutomations)).toBe(0);
+      expect(await db.$count(schema.agentAutomationGrants)).toBe(0);
     } finally {
       await upgrade.end();
     }

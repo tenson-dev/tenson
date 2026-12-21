@@ -1,6 +1,5 @@
 import {
   AiSparklesIcon,
-  ArrowRight01Icon,
   Cancel01Icon,
   Clock01Icon,
   PlusSignIcon,
@@ -15,6 +14,13 @@ import { PERMISSIONS } from "@tenson/shared";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@tenson/ui/components/dialog";
 import { FieldTitle } from "@tenson/ui/components/field";
 import {
   InputGroup,
@@ -29,13 +35,22 @@ import {
   SegmentedControlItem,
 } from "@tenson/ui/components/segmented-control";
 import { Skeleton } from "@tenson/ui/components/skeleton";
-import { useEffect, useId, useMemo, useState } from "react";
+import { Textarea } from "@tenson/ui/components/textarea";
+import { useContext, useEffect, useId, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { AutomationForm, type AutomationPreset } from "../../../components/agent/automation-form";
-import { RuleCard, RuleDetail, type RuleAction } from "../../../components/agent/automation-rule";
+import {
+  AutomationEditorDialog,
+  type AutomationPreset,
+} from "../../../components/agent/automation-form";
+import {
+  RuleCard,
+  AutomationDetailSheet,
+  type RuleAction,
+} from "../../../components/agent/automation-rule";
 import { weekdays, type Automation } from "../../../components/agent/automation-schedule";
+import { ScheduleLaunch } from "../../../components/agent/schedule-launch";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
@@ -43,13 +58,17 @@ import { AdminPage } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
+import { ApiHttpError } from "../../../lib/api-error";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 const statuses = ["all", "enabled", "paused"] as const;
 export const Route = createFileRoute("/_dashboard/agent/automations")({
-  validateSearch: z.object({ automationId: z.coerce.number().int().positive().optional() }),
+  validateSearch: z.object({
+    runId: z.string().optional(),
+    automationId: z.coerce.number().int().positive().optional(),
+  }),
   beforeLoad: requirePermission(PERMISSIONS.AGENT_AUTOMATION_LIST),
   staticData: { breadcrumb: "agent.automations.title" },
   head: ({ match }) => ({
@@ -60,10 +79,12 @@ export const Route = createFileRoute("/_dashboard/agent/automations")({
 
 function AutomationsPage() {
   const { session } = Route.useRouteContext();
-  const { automationId } = Route.useSearch();
+  const { automationId, runId } = Route.useSearch();
+  const navigate = Route.useNavigate();
   return (
     <AutomationWorkspace
-      key={automationId}
+      onCloseLink={() => void navigate({ search: {}, replace: true })}
+      runId={runId}
       automationId={automationId}
       impersonated={session.impersonatedBy !== null}
     />
@@ -72,9 +93,13 @@ function AutomationsPage() {
 
 export function AutomationWorkspace({
   automationId,
+  runId,
+  onCloseLink,
   impersonated = false,
 }: {
   automationId?: number;
+  runId?: string;
+  onCloseLink?: () => void;
   impersonated?: boolean;
 }) {
   const t = useTranslations("agent.automations");
@@ -86,23 +111,15 @@ export function AutomationWorkspace({
         </Alert>
       </AdminPage>
     );
-  return <PersonalWorkspace automationId={automationId} />;
+  return <PersonalWorkspace automationId={automationId} runId={runId} onCloseLink={onCloseLink} />;
 }
 
-function EmptyOnboarding({
-  disabled,
-  canCreate,
-  onSelectTemplate,
-}: {
-  disabled: boolean;
-  canCreate: boolean;
-  onSelectTemplate: (preset: AutomationPreset) => void;
-}) {
+function useAutomationTemplates() {
   const t = useTranslations("agent.automations");
   const locale = useLocale();
   const monday = weekdays(locale)[1]!.label;
   const friday = weekdays(locale)[5]!.label;
-  const templates = [
+  return [
     {
       key: "morning",
       icon: TimeScheduleIcon,
@@ -140,62 +157,161 @@ function EmptyOnboarding({
       },
     },
   ] as const;
+}
+
+function Inspirations({
+  onSelect,
+  layout = "chips",
+}: {
+  onSelect: (preset: AutomationPreset) => void;
+  layout?: "chips" | "cards";
+}) {
+  const templates = useAutomationTemplates();
+
+  if (layout === "cards") {
+    return (
+      <div className="grid w-full max-w-3xl gap-3 text-start sm:grid-cols-3">
+        {templates.map(({ key, icon, preset, scheduleLabel }) => (
+          <button
+            key={key}
+            type="button"
+            className="group flex cursor-pointer flex-col gap-2 rounded-xl border border-border/80 bg-card p-4 text-start shadow-2xs transition-colors hover:border-primary/40 hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            onClick={() => onSelect({ ...preset, prompt: scheduleLabel + " · " + preset.prompt })}
+          >
+            <div className="flex items-center gap-2">
+              <span className="rounded-lg bg-primary/10 p-1.5 text-primary">
+                <HugeiconsIcon icon={icon} aria-hidden className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+                {preset.name}
+              </span>
+            </div>
+            <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+              {preset.description}
+            </p>
+            <span className="mt-auto pt-1 text-[11px] font-medium text-muted-foreground">
+              {scheduleLabel}
+            </span>
+          </button>
+        ))}
+      </div>
+    );
+  }
 
   return (
-    <section className="rounded-xl border border-border/80 bg-card px-6 py-10 shadow-2xs sm:px-10 sm:py-12">
-      <div className="mx-auto max-w-3xl space-y-8">
-        <div className="flex flex-col items-center text-center">
-          <div className="mb-4 flex size-12 items-center justify-center rounded-xl border border-border/70 bg-muted/40 text-foreground shadow-2xs">
-            <HugeiconsIcon aria-hidden icon={TimeScheduleIcon} className="size-6" />
-          </div>
-          <h2 className="text-lg font-semibold tracking-tight">{t("empty")}</h2>
-          <p className="mt-1.5 max-w-lg text-sm text-muted-foreground">{t("emptyHint")}</p>
-        </div>
-
-        <div className="grid gap-3.5 sm:grid-cols-3">
-          {templates.map(({ key, icon, scheduleLabel, preset }) => (
-            <button
-              key={key}
-              type="button"
-              disabled={!canCreate || disabled}
-              onClick={() => onSelectTemplate(preset)}
-              className="group flex flex-col justify-between rounded-xl border border-border/80 bg-background/60 p-4 text-start transition-all hover:border-primary/50 hover:bg-muted/25 hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-60"
-            >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex size-8 items-center justify-center rounded-lg bg-muted/70 text-foreground">
-                    <HugeiconsIcon aria-hidden icon={icon} className="size-4" />
-                  </span>
-                  <Badge variant="secondary" className="font-mono text-[11px] font-normal">
-                    {scheduleLabel}
-                  </Badge>
-                </div>
-                <div className="space-y-1">
-                  <div className="text-sm font-medium text-foreground">{preset.name}</div>
-                  <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                    {preset.description}
-                  </p>
-                </div>
-              </div>
-              {canCreate && (
-                <div className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-primary">
-                  <span>{t("useTemplate")}</span>
-                  <HugeiconsIcon
-                    aria-hidden
-                    icon={ArrowRight01Icon}
-                    className="size-3.5 transition-transform group-hover:translate-x-0.5"
-                  />
-                </div>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-    </section>
+    <div className="flex flex-wrap gap-2">
+      {templates.map(({ key, icon, preset, scheduleLabel }) => (
+        <Button
+          key={key}
+          type="button"
+          size="xs"
+          variant="outline"
+          className="h-auto max-w-full rounded-lg px-2.5 py-1.5 text-xs whitespace-normal"
+          onClick={() => onSelect({ ...preset, prompt: scheduleLabel + " · " + preset.prompt })}
+        >
+          <HugeiconsIcon icon={icon} aria-hidden className="size-3.5" />
+          {preset.name}
+        </Button>
+      ))}
+    </div>
   );
 }
 
-function PersonalWorkspace({ automationId }: { automationId?: number }) {
+function AutomationCreateDialog({
+  initial,
+  onClose,
+  onManual,
+}: {
+  initial?: AutomationPreset;
+  onClose: () => void;
+  onManual: (preset?: AutomationPreset) => void;
+}) {
+  const t = useTranslations("agent.automations");
+  const launch = useContext(ScheduleLaunch);
+  const [preset, setPreset] = useState(initial);
+  const [text, setText] = useState(initial?.prompt ?? "");
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="flex max-h-[82dvh] min-w-0 flex-col overflow-hidden sm:max-w-[540px]">
+        <DialogHeader>
+          <DialogTitle>{t("describe")}</DialogTitle>
+        </DialogHeader>
+        <ScrollArea
+          className="-me-3 min-h-0 min-w-0"
+          viewportRender={<div className="overflow-x-hidden! py-1 ps-1 pe-4" />}
+        >
+          <div className="min-w-0 space-y-3.5">
+            <Textarea
+              aria-label={t("describe")}
+              placeholder={t("example")}
+              className="max-h-48 min-h-28 resize-none"
+              maxLength={8000}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <Inspirations
+              onSelect={(next) => {
+                setPreset(next);
+                setText(next.prompt);
+              }}
+            />
+          </div>
+        </ScrollArea>
+        <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+          <Button
+            variant="outline"
+            onClick={() =>
+              onManual(
+                text.trim()
+                  ? {
+                      name: "",
+                      description: "",
+                      cronExpression: "0 9 * * *",
+                      ...preset,
+                      prompt: text.trim(),
+                    }
+                  : undefined,
+              )
+            }
+          >
+            {t("manualSetup")}
+          </Button>
+          <Button
+            disabled={!text.trim() || !launch}
+            onClick={() => {
+              onClose();
+              launch?.start(
+                t("instruction", {
+                  text: text.trim(),
+                  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                }),
+              );
+            }}
+          >
+            <HugeiconsIcon icon={AiSparklesIcon} aria-hidden />
+            {t("ask")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PersonalWorkspace({
+  automationId,
+  runId,
+  onCloseLink,
+}: {
+  automationId?: number;
+  runId?: string;
+  onCloseLink?: () => void;
+}) {
+  const [create, setCreate] = useState<{ initial?: AutomationPreset } | null>(null);
   const t = useTranslations("agent.automations");
   const canCreate = useHasPermission(PERMISSIONS.AGENT_AUTOMATION_CREATE);
   const statusId = useId();
@@ -203,6 +319,11 @@ function PersonalWorkspace({ automationId }: { automationId?: number }) {
   const [search, setSearch] = useState("");
   const [keyword, setKeyword] = useState("");
   const [selectedId, setSelectedId] = useState(automationId);
+  const [linkedSelection, setLinkedSelection] = useState({ automationId, runId });
+  if (automationId !== linkedSelection.automationId || runId !== linkedSelection.runId) {
+    setLinkedSelection({ automationId, runId });
+    setSelectedId(automationId);
+  }
   const debounce = useMemo(() => new LiteDebouncer(setKeyword, { wait: 200 }), []);
   useEffect(() => {
     debounce.maybeExecute(search.trim());
@@ -232,6 +353,7 @@ function PersonalWorkspace({ automationId }: { automationId?: number }) {
   );
   const rules = list.data?.pages.flatMap((page) => page.items) ?? [];
   const selected = rules.find((r) => r.id === selectedId);
+  const isNotFound = (error: unknown) => error instanceof ApiHttpError && error.statusCode === 404;
   // A link from the Run console can target an older rule outside the first page.
   const linked = $api.useQuery(
     "get",
@@ -239,10 +361,12 @@ function PersonalWorkspace({ automationId }: { automationId?: number }) {
     { params: { path: { id: automationId! } } },
     {
       enabled: !!automationId && selectedId === automationId && !selected && !!list.data,
-      refetchInterval: 15000,
+      retry: (count, error) => !isNotFound(error) && count < 2,
+      refetchInterval: (query) => (isNotFound(query.state.error) ? false : 15000),
     },
   );
-  const active = selected ?? (selectedId && selectedId === automationId ? linked.data : rules[0]);
+  const linkedNotFound = linked.isError && isNotFound(linked.error);
+  const active = selected ?? (selectedId && selectedId === automationId ? linked.data : undefined);
   const [dialog, setDialog] = useState<{
     editing: Automation | null;
     preset?: AutomationPreset;
@@ -297,7 +421,7 @@ function PersonalWorkspace({ automationId }: { automationId?: number }) {
       description={t("subtitle")}
       actions={
         <Can permission={PERMISSIONS.AGENT_AUTOMATION_CREATE}>
-          <Button size="sm" disabled={!options.data} onClick={() => setDialog({ editing: null })}>
+          <Button size="sm" disabled={!options.data} onClick={() => setCreate({})}>
             <HugeiconsIcon aria-hidden icon={PlusSignIcon} />
             {t("create")}
           </Button>
@@ -310,155 +434,188 @@ function PersonalWorkspace({ automationId }: { automationId?: number }) {
       {list.isError && (
         <QueryErrorAlert message={t("loadError")} onRetry={() => void list.refetch()} />
       )}
+      {linked.isError &&
+        selectedId === automationId &&
+        (linkedNotFound ? (
+          <Alert className="flex items-center justify-between gap-3">
+            <AlertDescription>{t("notFound")}</AlertDescription>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                setSelectedId(undefined);
+                onCloseLink?.();
+              }}
+            >
+              {t("dismiss")}
+            </Button>
+          </Alert>
+        ) : (
+          <QueryErrorAlert message={t("loadError")} onRetry={() => void linked.refetch()} />
+        ))}
       {isFirstRunEmpty ? (
-        <EmptyOnboarding
-          canCreate={canCreate}
-          disabled={!options.data}
-          onSelectTemplate={(preset) =>
-            setDialog({
-              editing: null,
-              preset: { ...preset, agentSlug: options.data?.agents[0]?.slug },
-            })
-          }
-        />
+        <section className="flex flex-col items-center gap-6 rounded-xl border border-dashed border-border/80 bg-muted/15 px-6 py-12 text-center">
+          <div className="flex flex-col items-center gap-2.5">
+            <span className="rounded-xl bg-primary/10 p-3 text-primary">
+              <HugeiconsIcon icon={TimeScheduleIcon} aria-hidden className="size-6" />
+            </span>
+            <h2 className="text-base font-semibold text-foreground">{t("empty")}</h2>
+            <p className="max-w-md text-sm text-muted-foreground">{t("emptyHint")}</p>
+            {canCreate && (
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                <Button size="sm" disabled={!options.data} onClick={() => setCreate({})}>
+                  <HugeiconsIcon icon={AiSparklesIcon} aria-hidden />
+                  {t("ask")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!options.data}
+                  onClick={() => setDialog({ editing: null })}
+                >
+                  {t("manualSetup")}
+                </Button>
+              </div>
+            )}
+          </div>
+          {canCreate && (
+            <Inspirations layout="cards" onSelect={(initial) => setCreate({ initial })} />
+          )}
+        </section>
       ) : (
-        <div className="grid min-h-[calc(100dvh-14rem)] overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs lg:grid-cols-[336px_minmax(0,1fr)]">
-          <aside className="flex min-w-0 flex-col border-b bg-muted/20 lg:border-e lg:border-b-0">
-            <div className="space-y-2.5 border-b p-3">
-              <InputGroup>
-                <InputGroupAddon align="inline-start">
-                  <HugeiconsIcon aria-hidden icon={Search01Icon} className="size-4" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  maxLength={100}
-                  value={search}
-                  aria-label={t("search")}
-                  placeholder={t("search")}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
+        <div className="flex flex-wrap items-center gap-3">
+          <InputGroup className="w-full sm:w-56">
+            <InputGroupAddon align="inline-start">
+              <HugeiconsIcon aria-hidden icon={Search01Icon} className="size-4" />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              className="[&::-webkit-search-cancel-button]:hidden"
+              maxLength={100}
+              value={search}
+              aria-label={t("search")}
+              placeholder={t("search")}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setSelectedId(undefined);
+              }}
+            />
+            {search && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  aria-label={t("clearSearch")}
+                  onClick={() => {
+                    setSearch("");
+                    setKeyword("");
                     setSelectedId(undefined);
                   }}
-                />
-                {search && (
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      size="icon-xs"
-                      aria-label={t("clearSearch")}
-                      onClick={() => {
-                        setSearch("");
-                        setKeyword("");
-                        setSelectedId(undefined);
-                      }}
-                    >
-                      <HugeiconsIcon aria-hidden icon={Cancel01Icon} />
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                )}
-              </InputGroup>
-              <FieldTitle id={statusId} className="sr-only">
-                {t("status")}
-              </FieldTitle>
-              <SegmentedControl
-                fullWidth
-                size="sm"
-                aria-labelledby={statusId}
-                value={status}
-                onValueChange={(next) => {
-                  if (next) {
-                    setStatus(next);
-                    setSelectedId(undefined);
-                  }
-                }}
-              >
-                <SegmentedControlIndicator />
-                {statuses.map((value) => (
-                  <SegmentedControlItem key={value} value={value}>
-                    {t(value)}
-                  </SegmentedControlItem>
-                ))}
-              </SegmentedControl>
-            </div>
-            {list.isPending ? (
-              <div className="space-y-3 p-3">
-                <Skeleton className="h-24 w-full rounded-lg" />
-                <Skeleton className="h-24 w-full rounded-lg" />
-                <Skeleton className="h-24 w-full rounded-lg" />
-              </div>
-            ) : rules.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center px-4 py-10 text-center">
-                <p className="text-sm font-medium text-foreground">{t("noMatches")}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{t("noMatchesHint")}</p>
-                {hasFilters && (
-                  <Button variant="outline" size="sm" className="mt-3" onClick={clearFilters}>
-                    {t("clearFilters")}
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <ScrollArea className="max-h-[38dvh] flex-1 lg:max-h-[calc(100dvh-20.5rem)]">
-                <div className="divide-y divide-border/70">
-                  {rules.map((rule) => (
-                    <RuleCard
-                      key={rule.id}
-                      rule={rule}
-                      selected={active?.id === rule.id}
-                      onSelect={() => setSelectedId(rule.id)}
-                      onToggle={() => toggle(rule)}
-                      pending={action.pending}
-                    />
-                  ))}
-                </div>
-                {list.hasNextPage && (
-                  <div className="border-t p-3">
-                    <Button
-                      className="w-full"
-                      size="sm"
-                      variant="outline"
-                      disabled={list.isFetching}
-                      onClick={() => void list.fetchNextPage()}
-                    >
-                      {t("more")}
-                    </Button>
-                  </div>
-                )}
-              </ScrollArea>
+                >
+                  <HugeiconsIcon aria-hidden icon={Cancel01Icon} />
+                </InputGroupButton>
+              </InputGroupAddon>
             )}
-          </aside>
-
-          {active ? (
-            <RuleDetail
-              key={active.id}
-              rule={active}
-              onAction={confirm.request}
-              onEdit={() => setDialog({ editing: active })}
-              canEdit={!!options.data}
-            />
-          ) : linked.isError && selectedId === automationId ? (
-            <div className="p-6">
-              <QueryErrorAlert message={t("loadError")} onRetry={() => void linked.refetch()} />
-            </div>
-          ) : list.isPending || linked.isFetching ? (
-            <div className="space-y-4 p-6">
-              <Skeleton className="h-28 w-full rounded-xl" />
-              <Skeleton className="h-44 w-full rounded-xl" />
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-              <p className="text-sm font-medium text-foreground">{t("noMatches")}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{t("noMatchesHint")}</p>
-              {hasFilters && (
-                <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
-                  {t("clearFilters")}
-                </Button>
-              )}
-            </div>
-          )}
+          </InputGroup>
+          <FieldTitle id={statusId} className="sr-only">
+            {t("status")}
+          </FieldTitle>
+          <SegmentedControl
+            size="sm"
+            aria-labelledby={statusId}
+            value={status}
+            onValueChange={(next) => {
+              if (next) {
+                setStatus(next);
+                setSelectedId(undefined);
+              }
+            }}
+          >
+            <SegmentedControlIndicator />
+            {statuses.map((value) => (
+              <SegmentedControlItem key={value} value={value}>
+                {t(value)}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
         </div>
       )}
-
+      {list.isPending ? (
+        <Skeleton className="h-48 rounded-xl" />
+      ) : !isFirstRunEmpty ? (
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {rules.map((rule) => (
+            <RuleCard
+              key={rule.id}
+              rule={rule}
+              pending={action.pending}
+              onToggle={() => toggle(rule)}
+              onSelect={() => setSelectedId(rule.id)}
+              onAction={confirm.request}
+              onEdit={() => setDialog({ editing: rule })}
+            />
+          ))}
+          {hasFilters && !rules.length ? (
+            <div className="col-span-full flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/80 bg-muted/10 px-6 py-12 text-center">
+              <p className="text-sm font-medium text-foreground">{t("noMatches")}</p>
+              <p className="text-xs text-muted-foreground">{t("noMatchesHint")}</p>
+              <Button variant="outline" size="sm" className="mt-2" onClick={clearFilters}>
+                {t("clearFilters")}
+              </Button>
+            </div>
+          ) : (
+            canCreate && (
+              <button
+                type="button"
+                disabled={!options.data}
+                className="flex min-h-40 w-full cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-border bg-muted/10 p-4 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => setCreate({})}
+              >
+                <HugeiconsIcon icon={PlusSignIcon} className="size-5" aria-hidden />
+                {t("create")}
+              </button>
+            )
+          )}
+        </div>
+      ) : null}
+      {list.hasNextPage && (
+        <Button
+          variant="outline"
+          disabled={list.isFetching}
+          onClick={() => void list.fetchNextPage()}
+        >
+          {t("more")}
+        </Button>
+      )}
+      {active && (
+        <AutomationDetailSheet
+          rule={active}
+          runId={active.id === automationId ? runId : undefined}
+          onAction={confirm.request}
+          onToggle={() => toggle(active)}
+          pending={action.pending}
+          onEdit={() => setDialog({ editing: active })}
+          canEdit={!!options.data}
+          onClose={() => {
+            setSelectedId(undefined);
+            if (automationId) onCloseLink?.();
+          }}
+        />
+      )}
+      {create && (
+        <AutomationCreateDialog
+          initial={create.initial}
+          onClose={() => setCreate(null)}
+          onManual={(preset) => {
+            setCreate(null);
+            setDialog({
+              editing: null,
+              preset: preset ? { ...preset, agentSlug: options.data?.agents[0]?.slug } : undefined,
+            });
+          }}
+        />
+      )}
       {dialog && options.data && (
-        <AutomationForm
+        <AutomationEditorDialog
           editing={dialog.editing}
           preset={dialog.preset}
           options={options.data}

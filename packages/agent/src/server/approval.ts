@@ -2,7 +2,8 @@ import type { ChatMiddleware } from "@tanstack/ai";
 import type { AuditLogPayload } from "@tenson/db";
 import { redactSensitiveData } from "@tenson/shared";
 
-import type { AgentAuthContext } from "./registry";
+import type { AgentAuthContext, AgentToolEntry } from "./registry";
+import { validateWriteApproval } from "./resume-guard";
 import type { ConsumeApproval } from "./resume-guard";
 
 export type AgentAuditEvent = Pick<
@@ -23,22 +24,35 @@ export function approvalMiddleware(
     audit?: (event: AgentAuditEvent) => Promise<void>;
     onError: (cause: unknown) => void;
     stopAfterWrite?: boolean;
+    automatic?: (name: string) => AgentToolEntry | undefined;
     beforeDispatch?: () => Promise<void>;
     onDenied?: () => void;
   },
 ) {
   const active = new Map<string, (status: number, diff?: AuditLogPayload) => void>();
-  const committed = new Map<string, string>();
+  const committed = new Map<string, string | undefined>();
   const middleware: ChatMiddleware = {
     name: "approval-audit",
     async onGuardToolCall(ctx, call) {
-      if (!call.tool?.needsApproval) return;
-      const approval = consume?.(call);
+      const automatic = options.automatic?.(call.toolName);
+      if (!call.tool?.needsApproval && !automatic) return;
+      const claimed = consume?.(call);
+      if (automatic && !claimed) await validateWriteApproval(automatic, auth, call.args);
+      const approval =
+        claimed ??
+        (automatic
+          ? {
+              action: automatic.auditAction ?? automatic.permission,
+              edited: false,
+              interruptId: undefined,
+              approverId: undefined,
+            }
+          : undefined);
       if (!approval) {
         options.onDenied?.();
         return { type: "skip", result: { error: "FORBIDDEN" } };
       }
-      await options.beforeDispatch?.();
+      if (claimed) await options.beforeDispatch?.();
       const start = Date.now();
       active.set(call.toolCallId, (statusCode, diff) => {
         active.delete(call.toolCallId);

@@ -68,7 +68,9 @@ export async function meteringMiddleware(
 export function redactChatText(text: string) {
   return redactSensitiveText(text)
     .replace(/(?:sk-|tak_)[\w-]+/gi, REDACTED_VALUE)
-    .replace(/\+?\d(?:[ ().-]?\d){6,14}/g, (phone) => maskPhone(phone) ?? REDACTED_VALUE);
+    .replace(/\+?\d(?:[ ().-]?\d){6,14}/g, (phone) =>
+      /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(phone) ? phone : (maskPhone(phone) ?? REDACTED_VALUE),
+    );
 }
 
 function redactMessage(source: ModelMessage): ModelMessage {

@@ -42,7 +42,12 @@ export const automationFields = z.strictObject({
     .max(100, validationMessage("validation.jobNameMax")),
   description: z.string().trim().max(1000).nullable(),
   timezone: automationTimezone,
-  cronExpression: automationCron,
+  triggerType: z.enum(["cron", "once"]),
+  runAt: z.iso.datetime({ offset: true }).nullable(),
+  cronExpression: z.string().trim().max(100, validationMessage("validation.cronMax")),
+  accessLevel: z.enum(["read_only", "confirm", "auto_write"]),
+  carryLastResult: z.boolean(),
+  approvalTimeoutMinutes: z.int().min(1).max(10080),
   delivery: agentAutomationDeliverySchema,
   status: automationStatus,
   timeoutMs: z.int().min(10000).max(1800000),
@@ -54,6 +59,12 @@ export const automationFields = z.strictObject({
   prompt: z.string(promptMessage).trim().min(1, promptMessage).max(8000, promptMessage),
 });
 export const agentAutomationSchema = automationFields.extend({
+  triggerType: automationFields.shape.triggerType.default("cron"),
+  runAt: automationFields.shape.runAt.default(null),
+  cronExpression: automationFields.shape.cronExpression.default(""),
+  accessLevel: automationFields.shape.accessLevel.default("confirm"),
+  carryLastResult: automationFields.shape.carryLastResult.default(false),
+  approvalTimeoutMinutes: automationFields.shape.approvalTimeoutMinutes.default(1440),
   description: automationFields.shape.description.default(null),
   delivery: agentAutomationDeliverySchema.default({}),
   status: automationStatus.default("enabled"),
@@ -71,3 +82,36 @@ export const automationRunContext = z.object({
   lastSucceededAt: z.iso.datetime().nullable(),
 });
 export type AutomationRunContext = z.output<typeof automationRunContext>;
+
+const fields = automationFields.shape;
+export const createMyAutomationProposal = {
+  name: "createMyAutomation",
+  description:
+    "Propose a personal Agent Automation for User confirmation. Call immediately once the task and schedule are clear using sensible defaults (read_only for briefing/read tasks, confirm for write tasks, noticeEnabled=true, browser time zone when supplied); only ask first if the task or schedule is missing. Use a future ISO instant with offset for once or a 5-field Cron expression for recurring schedules.",
+  inputSchema: z.strictObject({
+    name: fields.name,
+    description: fields.description.optional(),
+    agentSlug: fields.agentSlug.optional(),
+    triggerType: fields.triggerType,
+    cronExpression: automationCron.optional(),
+    runAt: fields.runAt.unwrap().optional(),
+    timezone: automationTimezone.optional(),
+    prompt: fields.prompt,
+    accessLevel: fields.accessLevel.optional(),
+    carryLastResult: z.boolean().optional(),
+    noticeEnabled: z.boolean().optional(),
+    emailEnabled: z.boolean().optional(),
+  }),
+} as const;
+export const updateMyAutomationStatusProposal = {
+  name: "updateMyAutomationStatus",
+  description:
+    "Propose enabling or pausing an existing personal automation. Copy automationId and automationName from listMyAutomations.",
+  inputSchema: z.strictObject({
+    automationId: z.int().positive(),
+    automationName: fields.name,
+    status: automationStatus,
+  }),
+} as const;
+export const automationToolResultMetadataSchema =
+  updateMyAutomationStatusProposal.inputSchema.extend({ interruptId: z.string().optional() });

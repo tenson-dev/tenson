@@ -249,8 +249,20 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
         ),
       );
       if (deepLink) {
+        server.use(
+          api.get("/api/agents/{agentId}/threads/{threadId}", ({ params, response }) =>
+            response(200).json({
+              id: String(params.threadId),
+              title: "Linked briefing",
+              updatedAt: "2026-12-18T01:00:00.000Z",
+              pinnedAt: null,
+              archivedAt: null,
+            }),
+          ),
+        );
         renderWithProviders(<AgentWorkspace agentId="reports" threadId="older-briefing" />);
         expect(await screen.findByText("reports / older-briefing")).toBeDefined();
+        expect(await screen.findByText("Linked briefing")).toBeDefined();
         expect(calls.some((call) => call.url.includes("/copilot/chat"))).toBe(false);
         return;
       }

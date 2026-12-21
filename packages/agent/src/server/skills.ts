@@ -6,6 +6,7 @@ import { type Database, schema } from "@tenson/db";
 import { skillScriptLanguage, PERMISSIONS, type PermissionCode } from "@tenson/shared";
 import { and, arrayContained, arrayContains, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 
+export const scheduleSkill = "schedule";
 export const departmentAuditSkill = "dept-audit-export";
 export const departmentAuditPermissions = [
   PERMISSIONS.SYSTEM_USER_LIST,
@@ -16,7 +17,9 @@ const files = schema.agentSkillFiles;
 
 // Only the packaged document is addressable. No model-supplied paths, resources or scripts.
 export async function readDepartmentAuditFile() {
-  const url = new URL(import.meta.resolve("#skills/dept-audit-export/SKILL.md"));
+  return packagedFile(new URL(import.meta.resolve("#skills/dept-audit-export/SKILL.md")));
+}
+async function packagedFile(url: URL) {
   const content = await readFile(url);
   return {
     path: "SKILL.md",
@@ -35,14 +38,27 @@ export async function readDepartmentAuditSkill() {
   return { raw, metadata, file };
 }
 
-function codeSource(enabled: boolean, permissions: PermissionCode[]): SkillSource {
+export async function readScheduleSkill() {
+  const file = await packagedFile(new URL(import.meta.resolve("#skills/schedule/SKILL.md")));
+  const raw = file.content.toString("utf8");
+  const { metadata } = parseSkill(raw, { dirName: scheduleSkill, strict: true });
+  return { file, raw, metadata };
+}
+function codeSource(
+  enabled: boolean,
+  permissions: PermissionCode[],
+  schedule: boolean,
+): SkillSource {
   const allowed = () =>
     enabled && departmentAuditPermissions.every((code) => permissions.includes(code));
   return {
     async list() {
-      return allowed() ? [(await readDepartmentAuditSkill()).metadata] : [];
+      const items = allowed() ? [(await readDepartmentAuditSkill()).metadata] : [];
+      if (schedule) items.push((await readScheduleSkill()).metadata);
+      return items;
     },
     async load(name) {
+      if (name === scheduleSkill && schedule) return (await readScheduleSkill()).raw;
       if (name !== departmentAuditSkill || !allowed()) throw new Error("FORBIDDEN");
       return (await readDepartmentAuditSkill()).raw;
     },
@@ -68,6 +84,7 @@ export function runtimeSkillFilter(agentId: string, permissions: PermissionCode[
   return and(
     eq(skills.status, "active"),
     ne(skills.slug, departmentAuditSkill),
+    ne(skills.slug, scheduleSkill),
     arrayContains(skills.agentIds, [agentId]),
     skillPermissionFilter(permissions),
   );
@@ -155,15 +172,21 @@ export function createSkillSource(
   permissions: PermissionCode[],
   includeDepartmentAudit = false,
   scriptsEnabled = false,
+  includeSchedule = false,
 ): RuntimeSkillSource {
-  const code = codeSource(includeDepartmentAudit, permissions);
+  const code = codeSource(
+    includeDepartmentAudit,
+    permissions,
+    includeSchedule && permissions.includes(PERMISSIONS.AGENT_AUTOMATION_CREATE),
+  );
   const stored = dbSource(db, agentId, permissions, scriptsEnabled);
   return {
     ...stored,
     async list() {
       return (await Promise.all([code.list(), stored.list()])).flat();
     },
-    load: (name) => (name === departmentAuditSkill ? code : stored).load(name),
+    load: (name) =>
+      (name === departmentAuditSkill || name === scheduleSkill ? code : stored).load(name),
   };
 }
 

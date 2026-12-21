@@ -13,6 +13,13 @@ import { paginationQueryFields } from "../../../lib/list-query";
 import { agentRunStatusSchema } from "../runs/schema";
 
 export const params = z.object({ id: z.coerce.number().int().positive() });
+export const grantParams = params.extend({ grantId: z.coerce.number().int().positive() });
+export const grantBody = z.strictObject({ toolName: z.string().min(1).max(256) });
+const candidate = grantBody.extend({ riskLevel: z.enum(["write", "destructive"]) });
+export const grant = candidate.extend({ id: z.int(), createdAt: z.iso.datetime() });
+export const grants = z
+  .object({ grants: grant.array(), candidates: candidate.array() })
+  .openapi("AgentAutomationGrants");
 export const listQuery = z.object({
   ...paginationQueryFields(),
   keyword: z.string().trim().max(100).optional(),
@@ -50,6 +57,8 @@ export const item = z
     ...automationFields.shape,
     id: z.int(),
     agentName: z.string(),
+    consecutiveFailures: z.int(),
+    pausedReason: z.string().nullable(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
     lastTriggeredAt: z.iso.datetime().nullable(),
@@ -66,7 +75,10 @@ export const page = z
 export type AutomationQuery = z.output<typeof listQuery>;
 export type AutomationPatch = z.output<typeof updateBody>;
 
-export const historyQuery = z.object(paginationQueryFields());
+export const historyQuery = z.object({
+  ...paginationQueryFields(),
+  runId: z.string().min(1).max(256).optional(),
+});
 export type HistoryQuery = z.output<typeof historyQuery>;
 export const briefing = z
   .object({

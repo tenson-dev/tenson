@@ -26,6 +26,7 @@ import {
   Suspense,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -39,6 +40,7 @@ import { useAuthz, useHasPermission } from "../../lib/authz";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
 import { useAgentId } from "./agent-context";
 import { AgentAttachmentComposer } from "./attachment-composer";
+import { AutomationApproval } from "./automation-tools";
 import { selectAgentSuggestionKeys } from "./chat-suggestions";
 import { DocumentSources } from "./document-location";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
@@ -51,6 +53,7 @@ import {
   ModelOverrideBar,
   useAgentCapabilitiesQuery,
 } from "./model-override";
+import { ScheduleLaunch } from "./schedule-launch";
 import { useSubmissionResult } from "./submission";
 import { isVisibleAssistantMessage, toolsComponents, userPreview } from "./tool-replies";
 import { UserStatusApproval, UserStatusScope } from "./user-status";
@@ -168,6 +171,8 @@ function bindChat(router: RegisteredRouter, agentId: string) {
   const staticInterruptTools = {
     updateUserStatus: UserStatusApproval,
     triggerScheduledJobRun: ScheduledJobRunApproval,
+    createMyAutomation: AutomationApproval,
+    updateMyAutomationStatus: AutomationApproval,
     createNoticeDraft: (
       props: InterruptProps<ReturnType<typeof copilotClient>, "createNoticeDraft">,
     ) => <NoticeDraftApproval {...props} mode="create" />,
@@ -366,9 +371,20 @@ function useAgentConversation({ threadId }: { threadId: string }) {
   useEffect(() => {
     if (wasStreamingRef.current && !streaming) {
       void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentThreads);
+      void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentApprovals);
+      if (
+        chat.messages.some((message) =>
+          message.parts.some(
+            (p) =>
+              p.type === "tool-call" &&
+              (p.name === "createMyAutomation" || p.name === "updateMyAutomationStatus"),
+          ),
+        )
+      )
+        void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentAutomations);
     }
     wasStreamingRef.current = streaming;
-  }, [queryClient, streaming]);
+  }, [queryClient, streaming, chat.messages]);
 
   return { chat, streaming, busy, submitAttachments, submitMessage, submitRetry };
 }
@@ -459,6 +475,26 @@ function AgentConversationSession({
     setSubmissionError(result.error);
     return result;
   }
+  const launch = useContext(ScheduleLaunch);
+  const sent = useRef<string | null>(null);
+  const sendSchedule = useEffectEvent(
+    (text: string) => void sendText(text, { skillName: "schedule" }),
+  );
+  // A fresh drawer may hydrate after the dialog unmounts. Consume the request once even under StrictMode.
+  useEffect(() => {
+    const request = launch?.request;
+    if (
+      !request ||
+      request.threadId !== threadId ||
+      sent.current === threadId ||
+      chat.isHydrating ||
+      busy
+    )
+      return;
+    sent.current = threadId;
+    launch.consumed();
+    sendSchedule(request.text);
+  }, [launch, threadId, chat.isHydrating, busy]);
   const retryDisabled = streaming || chat.isHydrating || chat.hasPendingInterrupts || chat.resuming;
   const messageIndexById = new Map(chat.messages.map((message, index) => [message.id, index]));
   let lastApprovalBoundaryIndex = -1;

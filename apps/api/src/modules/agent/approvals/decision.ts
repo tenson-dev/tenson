@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { redactChatText, ResumeError, validateWriteApproval } from "@tenson/agent/server";
 import { schema, type DatabaseTransaction } from "@tenson/db";
-import { PERMISSIONS } from "@tenson/shared";
+import { PERMISSIONS, REALTIME_EVENT_TYPES } from "@tenson/shared";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
@@ -16,25 +16,28 @@ import { agentPrincipal } from "../principal";
 import type { Decision } from "./schema";
 import { approvalRows, approvalScope, type ApprovalRow } from "./service";
 
-const { agentInterrupts: interrupts, sysUsers: usersTable } = schema;
+const { agentInterrupts: interrupts } = schema;
 export async function checkApprover(
   tx: DatabaseTransaction,
   runtime: AgentServices,
   userId: string,
   id: string,
 ) {
-  const actor = await agentPrincipal(tx, runtime, { userId });
-  if (!actor?.permissions.includes(PERMISSIONS.AGENT_RUN_LIST))
+  // Personal automation owners may have no Department. The locked snapshot excludes service accounts.
+  const actor = await runtime.authzService.getLockedSnapshot(tx, userId, {
+    personalAutomation: true,
+  });
+  if (!actor?.permissions.includes(PERMISSIONS.AGENT_CHAT))
     throw DomainError.forbidden("errors.forbidden");
-  const [human] = await tx
-    .select({ service: usersTable.serviceAccount })
-    .from(usersTable)
-    .where(eq(usersTable.id, userId));
-  if (human?.service !== false) throw DomainError.forbidden("errors.forbidden");
   const [row] = await approvalRows(tx).where(
     and(eq(interrupts.interruptId, id), approvalScope(actor)),
   );
   if (!row) throw DomainError.notFound("errors.notFound");
+  if (
+    !row.rule &&
+    (actor.deptId === null || !actor.permissions.includes(PERMISSIONS.AGENT_RUN_LIST))
+  )
+    throw DomainError.forbidden("errors.forbidden");
   return { actor, row };
 }
 
@@ -47,6 +50,7 @@ export async function executionPrincipal(
   const identity = {
     userId,
     apiKeyId: apiKeyId ?? undefined,
+    automationId: row.automationId ?? undefined,
   };
   const owner = await runtime.db.transaction((tx) => agentPrincipal(tx, runtime, identity));
   if (!owner?.permissions.includes(PERMISSIONS.AGENT_CHAT))
@@ -63,6 +67,14 @@ export async function assertApprovalTool(
 ) {
   const { agentId, interrupt } = row;
   const { toolName } = interrupt;
+  if (
+    row.rule &&
+    (row.rule.agentSlug !== agentId ||
+      row.rule.accessLevel === "read_only" ||
+      toolName === "createMyAutomation" ||
+      toolName === "updateMyAutomationStatus")
+  )
+    throw DomainError.forbidden("errors.forbidden");
   // Approval is personal. The original API Key can further restrict the owner's permissions.
   const principal = await executionPrincipal(runtime, row, sessionId);
   const definition = await resolveAgent(runtime.db, principal, agentId);
@@ -130,6 +142,10 @@ export async function decideApproval(
       .returning({ id: interrupts.interruptId });
     if (!claimed) throw DomainError.conflict("errors.approvalHandled");
     await queue.resume(id, key, sessionId);
+  });
+  await runtime.eventHub?.publishToUser(userId, {
+    type: REALTIME_EVENT_TYPES.APPROVAL_CHANGED,
+    payload: {},
   });
   recordAuditDiff({
     meta: {

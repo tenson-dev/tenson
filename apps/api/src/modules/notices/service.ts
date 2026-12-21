@@ -156,6 +156,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       .select({
         id: schema.sysNotices.id,
         title: schema.sysNotices.title,
+        actionUrl: schema.sysNotices.actionUrl,
         noticeType: schema.sysNotices.noticeType,
         content: schema.sysNotices.content,
         publicationNumber: schema.sysNotices.publicationNumber,
@@ -255,7 +256,20 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       title: string,
       text: string,
       claim?: (tx: DatabaseTransaction) => Promise<boolean>,
+      actionUrl?: string,
     ) {
+      if (actionUrl !== undefined) {
+        const origin = "https://tenson.invalid";
+        const target = URL.parse(actionUrl, origin);
+        if (
+          !actionUrl.startsWith("/") ||
+          actionUrl.startsWith("//") ||
+          /[\\\p{Cc}]/u.test(actionUrl) ||
+          target?.origin !== origin ||
+          target.pathname.startsWith("//")
+        )
+          throw DomainError.badRequest("errors.badRequest");
+      }
       // Publish atomically so a private result can never be edited or republished as a broadcast.
       const publishedAt = new Date();
       const insert = (executor: Pick<Database, "insert">) =>
@@ -263,6 +277,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .insert(schema.sysNotices)
           .values({
             title,
+            actionUrl,
             content: sanitizeRichTextOrThrow(plainTextToRichTextDoc(text)),
             recipientUserIds,
             createdBy: actorUserId,
@@ -576,6 +591,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
 
           const items: NoticeInboxItemDto[] = rows.map((row) => ({
             ...inboxMetadata(row),
+            actionUrl: row.actionUrl,
             excerpt: buildExcerpt(row.content),
           }));
           return {
