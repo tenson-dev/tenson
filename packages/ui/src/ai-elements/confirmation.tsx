@@ -3,17 +3,17 @@
 import { ShieldAlertIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
-import { FormInterruptCard, type FormInterruptCardProps } from "./form-interrupt-card";
+import { FormInterrupt, type FormInterruptProps } from "./form-interrupt";
 
-export function HitlApprovalCard({
+export function Confirmation({
   changes,
   children,
   ...props
-}: FormInterruptCardProps & {
+}: FormInterruptProps & {
   changes: readonly { label: string; before: string; after: string }[];
 }) {
   return (
-    <FormInterruptCard
+    <FormInterrupt
       className="border-amber-500/35 bg-amber-500/[0.03] dark:border-amber-400/30"
       icon={
         <HugeiconsIcon
@@ -39,6 +39,6 @@ export function HitlApprovalCard({
             </p>
           ))}
       </div>
-    </FormInterruptCard>
+    </FormInterrupt>
   );
 }

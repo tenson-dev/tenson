@@ -13,14 +13,10 @@ import {
   attachmentSubmissionKey,
   PERMISSIONS,
 } from "@tenson/shared";
-import {
-  AgentCopyButton,
-  AgentEmptyState,
-  AgentMessage,
-  AgentReasoning,
-  AgentStream,
-  AgentStreamText,
-} from "@tenson/ui/blocks/agent-stream-parts";
+import { ChatStream } from "@tenson/ui/ai-elements/chat";
+import { ChatMessage, MessageCopyButton, MessageText } from "@tenson/ui/ai-elements/message";
+import { Reasoning } from "@tenson/ui/ai-elements/reasoning";
+import { SuggestionEmptyState } from "@tenson/ui/ai-elements/suggestion";
 import { Button } from "@tenson/ui/components/button";
 import { Textarea } from "@tenson/ui/components/textarea";
 import { cn } from "@tenson/ui/lib/utils";
@@ -69,6 +65,7 @@ const ConversationLayoutContext = createContext<"drawer" | "workspace">("drawer"
 
 interface RetryContextValue {
   messageIndexById: ReadonlyMap<string, number>;
+  continuedAssistantIds: ReadonlySet<string>;
   disabled: boolean;
   editingMessageId: string | null;
   setEditingMessageId: (id: string | null) => void;
@@ -81,6 +78,7 @@ interface RetryContextValue {
 
 const ConversationRetryContext = createContext<RetryContextValue>({
   messageIndexById: new Map(),
+  continuedAssistantIds: new Set(),
   disabled: true,
   editingMessageId: null,
   setEditingMessageId: () => {},
@@ -161,11 +159,7 @@ function ReasoningPart({ text }: { text: string }) {
   const t = useTranslations("shell.copilot");
   const streaming = useContext(CopilotStreamingContext);
   return (
-    <AgentReasoning
-      text={text}
-      streaming={streaming}
-      label={t(streaming ? "thinking" : "thought")}
-    />
+    <Reasoning text={text} streaming={streaming} label={t(streaming ? "thinking" : "thought")} />
   );
 }
 
@@ -235,7 +229,7 @@ function bindChat(router: RegisteredRouter, agentId: string) {
               )}
               {replyText && (
                 <>
-                  <AgentCopyButton text={replyText} />
+                  <MessageCopyButton text={replyText} />
                   <ReplyFeedback messageId={message.id} />
                 </>
               )}
@@ -255,10 +249,11 @@ function bindChat(router: RegisteredRouter, agentId: string) {
             </>
           ) : undefined;
         return (
-          <AgentMessage
+          <ChatMessage
             user={user}
             author={t(user ? "you" : "title")}
             variant={layout === "workspace" ? "workspace" : "compact"}
+            continued={!user && retry.continuedAssistantIds.has(message.id)}
             actions={actions}
           >
             {/* The SDK inserts an optimistic message before the server binds its files. */}
@@ -279,7 +274,7 @@ function bindChat(router: RegisteredRouter, agentId: string) {
             ) : (
               <Parts />
             )}
-          </AgentMessage>
+          </ChatMessage>
         );
       },
     },
@@ -305,7 +300,7 @@ function bindChat(router: RegisteredRouter, agentId: string) {
     },
     partsComponents: {
       thinking: ({ part }) => <ReasoningPart text={part.content} />,
-      text: ({ part }) => <AgentStreamText text={part.content} />,
+      text: ({ part }) => <MessageText text={part.content} />,
       structuredOutput: ({ part }) => userPreview(part.data ?? part.partial),
     },
     interruptsComponents: {
@@ -493,6 +488,16 @@ function AgentConversationSession({
       }
     }
   }
+  const continuedAssistantIds = new Set<string>();
+  let previousVisibleRole: "user" | "assistant" | null = null;
+  for (const message of chat.messages) {
+    if (message.role === "user") {
+      previousVisibleRole = "user";
+    } else if (message.role === "assistant" && isVisibleAssistantMessage(message, sources)) {
+      if (previousVisibleRole === "assistant") continuedAssistantIds.add(message.id);
+      previousVisibleRole = "assistant";
+    }
+  }
   async function runRetry(action: "regenerate" | "edit", targetIndex: number, content: string) {
     const prevMessages = chat.messages;
     const targetUserMessage = prevMessages[targetIndex];
@@ -522,6 +527,7 @@ function AgentConversationSession({
   }
   const retryContext: RetryContextValue = {
     messageIndexById,
+    continuedAssistantIds,
     disabled: retryDisabled,
     editingMessageId,
     setEditingMessageId,
@@ -543,7 +549,7 @@ function AgentConversationSession({
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
-      <AgentStream
+      <ChatStream
         contentClassName={
           isWorkspace ? "mx-auto w-full max-w-3xl px-4 pt-8 pb-6 sm:px-6" : undefined
         }
@@ -560,7 +566,7 @@ function AgentConversationSession({
         }
         emptyState={
           showEmpty ? (
-            <AgentEmptyState
+            <SuggestionEmptyState
               title={t("emptyTitle")}
               description={t("emptyDescription")}
               suggestions={suggestions}
@@ -589,7 +595,7 @@ function AgentConversationSession({
             </FeedbackThread>
           </CopilotStreamingContext>
         </ConversationLayoutContext>
-      </AgentStream>
+      </ChatStream>
       {composerHeader}
       {capabilities.data?.mcpAuthNeeded?.length ? (
         <div

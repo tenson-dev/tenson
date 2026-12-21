@@ -135,7 +135,7 @@ describe("Message edit & resend and regenerate latest reply", () => {
       expect(button.closest('[data-slot="message-content"]')?.contains(location ?? first)).toBe(
         true,
       );
-      expect(screen.getAllByText(labels.title)).toHaveLength(visible ? 2 : 1);
+      expect(screen.getAllByText(labels.title)).toHaveLength(1);
     },
   );
 

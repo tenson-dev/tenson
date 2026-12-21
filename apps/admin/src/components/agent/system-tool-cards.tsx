@@ -1,5 +1,5 @@
 import { parsePartialJSON } from "@tenson/agent/client";
-import { AgentToolTrace } from "@tenson/ui/blocks/agent-stream-parts";
+import { ToolCallTrace } from "@tenson/ui/ai-elements/tool-call";
 import { useTranslations } from "use-intl";
 
 export const SYSTEM_READONLY_TOOL_NAMES = [
@@ -135,7 +135,7 @@ export function SystemToolTrace({
   const details = formatJsonPreview(detailsPayload);
 
   return (
-    <AgentToolTrace
+    <ToolCallTrace
       description={description}
       details={details}
       status={status}

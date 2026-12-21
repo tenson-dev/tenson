@@ -1,6 +1,6 @@
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { AgentCopilot } from "@tenson/ui/blocks/agent-copilot";
+import { ChatDrawer } from "@tenson/ui/ai-elements/chat";
 import { Button } from "@tenson/ui/components/button";
 import {
   Select,
@@ -99,7 +99,7 @@ export default function Copilot({ onClose }: { onClose: () => void }) {
   const t = useTranslations("shell.copilot");
   const threads = useAgentThreadsQuery({ archived: "active" });
   return (
-    <AgentCopilot title={t("title")} description={t("description")} onClose={onClose}>
+    <ChatDrawer title={t("title")} description={t("description")} onClose={onClose}>
       {threads.isPending ? (
         <output className="p-6">{t("loading")}</output>
       ) : threads.isError ? (
@@ -109,6 +109,6 @@ export default function Copilot({ onClose }: { onClose: () => void }) {
       ) : (
         <Conversation threads={threads.data} />
       )}
-    </AgentCopilot>
+    </ChatDrawer>
   );
 }

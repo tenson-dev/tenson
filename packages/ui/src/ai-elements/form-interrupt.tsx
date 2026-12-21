@@ -20,7 +20,7 @@ import {
 } from "../components/select";
 import { cn } from "../lib/utils";
 
-export interface FormInterruptCardProps {
+export interface FormInterruptProps {
   title: string;
   children: ReactNode;
   submitLabel: string;
@@ -34,7 +34,7 @@ export interface FormInterruptCardProps {
   onCancel: () => void;
 }
 
-export function FormInterruptCard({
+export function FormInterrupt({
   title,
   children,
   submitLabel,
@@ -46,7 +46,7 @@ export function FormInterruptCard({
   className,
   onSubmit,
   onCancel,
-}: FormInterruptCardProps) {
+}: FormInterruptProps) {
   const heading = useId();
   return (
     <section
@@ -89,7 +89,7 @@ export function FormInterruptCard({
   );
 }
 
-export function InterruptChoice({
+export function FormInterruptChoice({
   label,
   items,
   value,

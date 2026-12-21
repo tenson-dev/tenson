@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { InterruptProps, ToolProps } from "@tenson/agent/ui";
 import { PERMISSIONS } from "@tenson/shared";
-import { FormInterruptCard, InterruptChoice } from "@tenson/ui/blocks/form-interrupt-card";
-import { HitlApprovalCard } from "@tenson/ui/blocks/hitl-approval-card";
+import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
+import { FormInterrupt, FormInterruptChoice } from "@tenson/ui/ai-elements/form-interrupt";
 import { Field, FieldLabel } from "@tenson/ui/components/field";
 import { Input } from "@tenson/ui/components/input";
 import { useId, useState } from "react";
@@ -26,7 +26,7 @@ function StatusChoice({
 }) {
   const t = useTranslations("shell.copilot");
   return (
-    <InterruptChoice
+    <FormInterruptChoice
       label={t("status")}
       items={[
         { value: "enable", label: t("enable") },
@@ -47,7 +47,7 @@ export function UserStatusScope({ interrupt }: InterruptProps<CopilotOptions, "u
   const [banned, setBanned] = useState<boolean | null>(null);
   const disabled = !interrupt.canResolve || !["pending", "error"].includes(interrupt.status);
   return (
-    <FormInterruptCard
+    <FormInterrupt
       title={t("scope")}
       submitLabel={t("next")}
       cancelLabel={t("cancel")}
@@ -58,7 +58,7 @@ export function UserStatusScope({ interrupt }: InterruptProps<CopilotOptions, "u
         if (id && banned !== null) interrupt.resolveInterrupt({ id, banned });
       }}
     >
-      <InterruptChoice
+      <FormInterruptChoice
         label={t("user")}
         items={users.map((user) => ({ value: user.id, label: `${user.name} (@${user.username})` }))}
         value={id}
@@ -66,7 +66,7 @@ export function UserStatusScope({ interrupt }: InterruptProps<CopilotOptions, "u
         disabled={disabled}
       />
       <StatusChoice banned={banned} setBanned={setBanned} disabled={disabled} />
-    </FormInterruptCard>
+    </FormInterrupt>
   );
 }
 
@@ -82,7 +82,7 @@ export function UserStatusApproval({
   const banReason = banned ? reason.trim() : "";
   const changed = banned !== original.banned || banReason !== (original.banReason ?? "");
   return (
-    <HitlApprovalCard
+    <Confirmation
       title={t("review")}
       submitLabel={t("approve")}
       cancelLabel={t("reject")}
@@ -123,7 +123,7 @@ export function UserStatusApproval({
       <p className="text-xs wrap-anywhere text-muted-foreground select-all">
         {t("approvalId", { id: interrupt.id })}
       </p>
-    </HitlApprovalCard>
+    </Confirmation>
   );
 }
 

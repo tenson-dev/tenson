@@ -1,6 +1,5 @@
-import { AgentCopilot } from "@tenson/ui/blocks/agent-copilot";
-import { AgentStream } from "@tenson/ui/blocks/agent-stream-parts";
-import { QuotaMeter } from "@tenson/ui/blocks/quota-meter";
+import { ChatDrawer, ChatStream } from "@tenson/ui/ai-elements/chat";
+import { ContextMeter } from "@tenson/ui/ai-elements/context";
 import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
@@ -14,11 +13,11 @@ it.each([
   (locale, close, label, status) => {
     const html = renderToStaticMarkup(
       <UiLocaleProvider locale={locale}>
-        <AgentCopilot title="Copilot" description="" onClose={vi.fn()}>
-          <AgentStream status={status}>
-            <QuotaMeter label={label} used={1000} limit={2000} />
-          </AgentStream>
-        </AgentCopilot>
+        <ChatDrawer title="Copilot" description="" onClose={vi.fn()}>
+          <ChatStream status={status}>
+            <ContextMeter label={label} used={1000} limit={2000} />
+          </ChatStream>
+        </ChatDrawer>
       </UiLocaleProvider>,
     );
     expect(html).toContain(`aria-label="${close}"`);

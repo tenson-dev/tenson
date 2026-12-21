@@ -1,6 +1,6 @@
 import { parsePartialJSON } from "@tenson/agent/client";
-import { AgentToolTrace } from "@tenson/ui/blocks/agent-stream-parts";
-import { HitlApprovalCard } from "@tenson/ui/blocks/hitl-approval-card";
+import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
+import { ToolCallTrace } from "@tenson/ui/ai-elements/tool-call";
 import { Badge } from "@tenson/ui/components/badge";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
@@ -63,7 +63,7 @@ export function GenericMcpApproval({ interrupt }: { interrupt: GenericMcpInterru
   const formattedArgs = formatJsonPreview(interrupt.originalArgs);
 
   return (
-    <HitlApprovalCard
+    <Confirmation
       cancelLabel={t("reject")}
       changes={[]}
       disabled={disabled}
@@ -102,7 +102,7 @@ export function GenericMcpApproval({ interrupt }: { interrupt: GenericMcpInterru
       <p className="text-xs wrap-anywhere text-muted-foreground select-all">
         {t("approvalId", { id: interrupt.id })}
       </p>
-    </HitlApprovalCard>
+    </Confirmation>
   );
 }
 
@@ -150,7 +150,7 @@ export function GenericMcpToolTrace({
   else if (result?.content !== undefined) detailsPayload.output = result.content;
 
   return (
-    <AgentToolTrace
+    <ToolCallTrace
       description={description}
       details={formatJsonPreview(detailsPayload)}
       status={status}

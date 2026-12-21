@@ -7,7 +7,7 @@ import {
   PERMISSIONS,
   scheduledJobRunResultMetadataSchema,
 } from "@tenson/shared";
-import { HitlApprovalCard } from "@tenson/ui/blocks/hitl-approval-card";
+import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
 import { Badge } from "@tenson/ui/components/badge";
 import { Field, FieldLabel, FieldTitle } from "@tenson/ui/components/field";
 import { Input } from "@tenson/ui/components/input";
@@ -56,7 +56,7 @@ export function ScheduledJobRunApproval({
   const trimmedReject = rejectReason.trim();
 
   return (
-    <HitlApprovalCard
+    <Confirmation
       title={t("jobRun.review")}
       submitLabel={t("approve")}
       cancelLabel={t("reject")}
@@ -121,7 +121,7 @@ export function ScheduledJobRunApproval({
       <p className="text-xs wrap-anywhere text-muted-foreground select-all">
         {t("approvalId", { id: interrupt.id })}
       </p>
-    </HitlApprovalCard>
+    </Confirmation>
   );
 }
 
@@ -193,7 +193,7 @@ export function NoticeDraftApproval(props: NoticeDraftApprovalProps) {
     );
 
   return (
-    <HitlApprovalCard
+    <Confirmation
       title={t(mode === "create" ? "noticeDraft.createReview" : "noticeDraft.updateReview")}
       badge={<Badge variant="secondary">{t("noticeDraft.draftBadge")}</Badge>}
       submitLabel={t("approve")}
@@ -324,7 +324,7 @@ export function NoticeDraftApproval(props: NoticeDraftApprovalProps) {
       <p className="text-xs wrap-anywhere text-muted-foreground select-all">
         {t("approvalId", { id: interrupt.id })}
       </p>
-    </HitlApprovalCard>
+    </Confirmation>
   );
 }
 

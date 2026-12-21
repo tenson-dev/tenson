@@ -3,7 +3,7 @@
 import { Progress, ProgressLabel, ProgressValue } from "../components/progress";
 import { useUiLocale } from "../lib/locale";
 
-export function QuotaMeter({
+export function ContextMeter({
   label,
   used,
   limit,

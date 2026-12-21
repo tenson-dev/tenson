@@ -1,5 +1,5 @@
-import { FormInterruptCard, InterruptChoice } from "@tenson/ui/blocks/form-interrupt-card";
-import { HitlApprovalCard } from "@tenson/ui/blocks/hitl-approval-card";
+import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
+import { FormInterrupt, FormInterruptChoice } from "@tenson/ui/ai-elements/form-interrupt";
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
@@ -24,15 +24,15 @@ afterEach(() => {
 
 it("renders only edited fields in the approval diff and keeps controls named on the server", () => {
   const html = renderToStaticMarkup(
-    <HitlApprovalCard
+    <Confirmation
       {...actions}
       changes={[
         { label: "Count", before: "1", after: "3" },
         { label: "Unchanged", before: "2", after: "2" },
       ]}
     >
-      <InterruptChoice label="Scope" items={items} value="one" onChange={vi.fn()} segmented />
-    </HitlApprovalCard>,
+      <FormInterruptChoice label="Scope" items={items} value="one" onChange={vi.fn()} segmented />
+    </Confirmation>,
   );
   expect(html).toContain("Count");
   expect(html).toContain("<ins>3</ins>");
@@ -42,9 +42,9 @@ it("renders only edited fields in the approval diff and keeps controls named on 
 
 it("requires a choice and lets the reviewer decline without submitting", () => {
   render(
-    <FormInterruptCard {...actions} invalid>
-      <InterruptChoice label="Scope" items={items} value={null} onChange={vi.fn()} />
-    </FormInterruptCard>,
+    <FormInterrupt {...actions} invalid>
+      <FormInterruptChoice label="Scope" items={items} value={null} onChange={vi.fn()} />
+    </FormInterrupt>,
   );
   expect(screen.getByRole("combobox", { name: "Scope" }).hasAttribute("aria-required")).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Approve" }));
@@ -57,9 +57,9 @@ it("requires human confirmation for an automated approval", async () => {
   const agent = createAgent();
   const onSubmit = vi.fn();
   render(
-    <HitlApprovalCard {...actions} onSubmit={onSubmit} changes={[]}>
-      <InterruptChoice label="Scope" items={items} value="one" onChange={vi.fn()} segmented />
-    </HitlApprovalCard>,
+    <Confirmation {...actions} onSubmit={onSubmit} changes={[]}>
+      <FormInterruptChoice label="Scope" items={items} value="one" onChange={vi.fn()} segmented />
+    </Confirmation>,
   );
   expect(agent.snapshot().map((entry) => entry.label)).toEqual(
     expect.arrayContaining(["Scope", "Approve", "Reject"]),

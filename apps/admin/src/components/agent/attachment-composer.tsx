@@ -13,7 +13,7 @@ import {
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   AGENT_CANDIDATE_SOURCES,
 } from "@tenson/shared";
-import { AgentComposer } from "@tenson/ui/blocks/agent-copilot";
+import { PromptInput } from "@tenson/ui/ai-elements/prompt-input";
 import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
 import { Button } from "@tenson/ui/components/button";
 import {
@@ -192,7 +192,7 @@ function DraftStatus({ draft, name }: { draft: AgentDraft; name: string }) {
   );
 }
 
-type ComposerProps = Omit<ComponentProps<typeof AgentComposer>, "onSend"> & {
+type ComposerProps = Omit<ComponentProps<typeof PromptInput>, "onSend"> & {
   agentId: string;
   threadId: string;
   onSend: (text: string, options?: ComposerSendOptions) => Promise<SubmissionResult>;
@@ -453,7 +453,7 @@ export function AgentAttachmentComposer({
           }}
         />
       )}
-      <AgentComposer
+      <PromptInput
         {...composer}
         value={draft}
         onValueChange={handleDraftChange}

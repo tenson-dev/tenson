@@ -1,4 +1,4 @@
-import { FeedbackActions } from "@tenson/ui/blocks/feedback-actions";
+import { FeedbackActions } from "@tenson/ui/ai-elements/feedback";
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";

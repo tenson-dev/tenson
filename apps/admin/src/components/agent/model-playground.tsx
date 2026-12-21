@@ -1,6 +1,7 @@
 import { useSelector } from "@tanstack/react-form";
 import { modelProtocols } from "@tenson/shared";
-import { AgentReasoning, AgentStreamText } from "@tenson/ui/blocks/agent-stream-parts";
+import { MessageText } from "@tenson/ui/ai-elements/message";
+import { Reasoning } from "@tenson/ui/ai-elements/reasoning";
 import { Button } from "@tenson/ui/components/button";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { SheetFooter } from "@tenson/ui/components/sheet";
@@ -58,8 +59,8 @@ const Reply = memo(function Reply({
       <div className="ml-auto w-fit max-w-[90%] rounded-xl bg-muted px-3 py-2 wrap-anywhere whitespace-pre-wrap">
         {turn.prompt}
       </div>
-      <AgentReasoning text={turn.reasoning} streaming={generating && !turn.text} />
-      <AgentStreamText text={turn.text} />
+      <Reasoning text={turn.reasoning} streaming={generating && !turn.text} />
+      <MessageText text={turn.text} />
       {generating && !turn.text && !turn.reasoning ? (
         <span className="text-xs text-muted-foreground">{t("running")}</span>
       ) : null}

@@ -29,6 +29,7 @@
     "./lib/*": "./src/lib/*.ts",
     "./components/*": "./src/components/*.tsx",
     "./blocks/*": "./src/blocks/*.tsx",
+    "./ai-elements/*": "./src/ai-elements/*.tsx",
     "./hooks/*": "./src/hooks/*.ts"
   },
   "scripts": {

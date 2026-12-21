@@ -1,6 +1,6 @@
 "use client";
 
-import { AiSparklesIcon, ArrowUp02Icon, StopIcon } from "@hugeicons/core-free-icons";
+import { ArrowUp02Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "cn";
 import {
@@ -22,58 +22,9 @@ import {
   InputGroupTextarea,
 } from "../components/input-group";
 import { ScrollArea } from "../components/scroll-area";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "../components/sheet";
 import { type UiLabelProps, useUiLabels } from "../lib/labels";
 
-export function AgentCopilot({
-  title,
-  description,
-  actions,
-  children,
-  onClose,
-}: {
-  title: string;
-  description: string;
-  actions?: ReactNode;
-  children: ReactNode;
-  onClose: () => void;
-}) {
-  return (
-    <Sheet
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        <SheetHeader className="gap-3 px-6 py-4 pr-14">
-          <div className="flex items-start gap-3">
-            <span
-              aria-hidden="true"
-              className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15"
-            >
-              <HugeiconsIcon icon={AiSparklesIcon} strokeWidth={2} className="size-4.5" />
-            </span>
-            <div className="grid min-w-0 gap-1">
-              <SheetTitle>{title}</SheetTitle>
-              <SheetDescription>{description}</SheetDescription>
-            </div>
-          </div>
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-        </SheetHeader>
-        {children}
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-export function AgentComposer({
+export function PromptInput({
   labels,
   loading,
   streaming,

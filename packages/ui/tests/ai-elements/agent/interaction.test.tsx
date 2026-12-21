@@ -1,14 +1,10 @@
-import { AgentComposer, AgentCopilot } from "@tenson/ui/blocks/agent-copilot";
-import {
-  AgentCopyButton,
-  AgentEmptyState,
-  AgentMessage,
-  AgentReasoning,
-  AgentStream,
-  AgentStreamText,
-  AgentToolTrace,
-} from "@tenson/ui/blocks/agent-stream-parts";
-import { QuotaMeter } from "@tenson/ui/blocks/quota-meter";
+import { ChatDrawer, ChatStream } from "@tenson/ui/ai-elements/chat";
+import { ContextMeter } from "@tenson/ui/ai-elements/context";
+import { ChatMessage, MessageCopyButton, MessageText } from "@tenson/ui/ai-elements/message";
+import { PromptInput } from "@tenson/ui/ai-elements/prompt-input";
+import { Reasoning } from "@tenson/ui/ai-elements/reasoning";
+import { SuggestionEmptyState } from "@tenson/ui/ai-elements/suggestion";
+import { ToolCallTrace } from "@tenson/ui/ai-elements/tool-call";
 import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -24,15 +20,15 @@ it("sends a trimmed message once, clears the draft, and lets the User stop or cl
     onClose = vi.fn();
   const copilot = (streaming: boolean) => (
     <UiLocaleProvider locale="en-US">
-      <AgentCopilot title="Copilot" description="Ask a question" onClose={onClose}>
-        <AgentComposer
+      <ChatDrawer title="Copilot" description="Ask a question" onClose={onClose}>
+        <PromptInput
           labels={{ message: "Message", send: "Send", stop: "Stop" }}
           streaming={streaming}
           loading={false}
           onSend={onSend}
           onStop={onStop}
         />
-      </AgentCopilot>
+      </ChatDrawer>
     </UiLocaleProvider>
   );
   const { rerender } = render(copilot(false));
@@ -58,11 +54,11 @@ it("sends a trimmed message once, clears the draft, and lets the User stop or cl
 
 it("updates the live transcript and replaces generation status with an alert on failure", () => {
   const stream = (text: string, error?: string) => (
-    <AgentStream status={error ? undefined : "Writing"} error={error}>
-      <AgentMessage author="Assistant" user={false}>
-        <AgentStreamText text={text} />
-      </AgentMessage>
-    </AgentStream>
+    <ChatStream status={error ? undefined : "Writing"} error={error}>
+      <ChatMessage author="Assistant" user={false}>
+        <MessageText text={text} />
+      </ChatMessage>
+    </ChatStream>
   );
   const { rerender } = render(stream("Hel"));
   const log = screen.getByRole("log");
@@ -75,11 +71,11 @@ it("updates the live transcript and replaces generation status with an alert on 
 });
 
 it("keeps a named, bounded progress bar while announcing the actual overage", () => {
-  const { rerender } = render(<QuotaMeter label="Usage" used={0} limit={1000} />);
+  const { rerender } = render(<ContextMeter label="Usage" used={0} limit={1000} />);
   expect(screen.getByRole("progressbar", { name: "Usage" }).getAttribute("aria-valuenow")).toBe(
     "0",
   );
-  rerender(<QuotaMeter label="Usage" used={1200} limit={1000} locale="en-US" />);
+  rerender(<ContextMeter label="Usage" used={1200} limit={1000} locale="en-US" />);
   const bar = screen.getByRole("progressbar", { name: "Usage" });
   expect(bar.getAttribute("aria-valuenow")).toBe("1000");
   expect(bar.getAttribute("aria-valuetext")).toBe("1,200 / 1,000");
@@ -97,10 +93,10 @@ it("supports Enter to submit, Shift+Enter newline, starter suggestions, collapsi
 
   render(
     <UiLocaleProvider locale="en-US">
-      <AgentCopilot title="Copilot" description="Ask a question" onClose={vi.fn()}>
-        <AgentStream
+      <ChatDrawer title="Copilot" description="Ask a question" onClose={vi.fn()}>
+        <ChatStream
           emptyState={
-            <AgentEmptyState
+            <SuggestionEmptyState
               title="Ready"
               description="Try one below"
               suggestions={["Run audit"]}
@@ -108,20 +104,20 @@ it("supports Enter to submit, Shift+Enter newline, starter suggestions, collapsi
             />
           }
         >
-          <AgentMessage author="Assistant" user={false} actions={<AgentCopyButton text="Done" />}>
-            <AgentReasoning text="Step 1" />
-            <AgentToolTrace title="Tool trace" details='{"ok":true}' />
-            <AgentStreamText text="Done" />
-          </AgentMessage>
-        </AgentStream>
-        <AgentComposer
+          <ChatMessage author="Assistant" user={false} actions={<MessageCopyButton text="Done" />}>
+            <Reasoning text="Step 1" />
+            <ToolCallTrace title="Tool trace" details='{"ok":true}' />
+            <MessageText text="Done" />
+          </ChatMessage>
+        </ChatStream>
+        <PromptInput
           labels={{ message: "Message", send: "Send", stop: "Stop" }}
           loading={false}
           streaming={false}
           onSend={onSend}
           onStop={vi.fn()}
         />
-      </AgentCopilot>
+      </ChatDrawer>
     </UiLocaleProvider>,
   );
 
@@ -151,11 +147,11 @@ it("supports Enter to submit, Shift+Enter newline, starter suggestions, collapsi
 it("scrolls the message viewport to the bottom when streaming starts", () => {
   const { rerender, container } = render(
     <UiLocaleProvider locale="en-US">
-      <AgentStream streaming={false}>
-        <AgentMessage author="You" user>
-          <AgentStreamText text="First" />
-        </AgentMessage>
-      </AgentStream>
+      <ChatStream streaming={false}>
+        <ChatMessage author="You" user>
+          <MessageText text="First" />
+        </ChatMessage>
+      </ChatStream>
     </UiLocaleProvider>,
   );
   const viewport = container.querySelector<HTMLElement>("[data-slot='message-scroller-viewport']");
@@ -167,14 +163,14 @@ it("scrolls the message viewport to the bottom when streaming starts", () => {
 
   rerender(
     <UiLocaleProvider locale="en-US">
-      <AgentStream streaming>
-        <AgentMessage author="You" user>
-          <AgentStreamText text="First" />
-        </AgentMessage>
-        <AgentMessage author="You" user>
-          <AgentStreamText text="Second" />
-        </AgentMessage>
-      </AgentStream>
+      <ChatStream streaming>
+        <ChatMessage author="You" user>
+          <MessageText text="First" />
+        </ChatMessage>
+        <ChatMessage author="You" user>
+          <MessageText text="Second" />
+        </ChatMessage>
+      </ChatStream>
     </UiLocaleProvider>,
   );
 
@@ -190,7 +186,7 @@ it("supports controlled draft state, overlay slot, and intercepting Enter via on
 
   render(
     <UiLocaleProvider locale="en-US">
-      <AgentComposer
+      <PromptInput
         labels={{ message: "Message", send: "Send", stop: "Stop" }}
         loading={false}
         streaming={false}
