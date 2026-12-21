@@ -10,8 +10,10 @@ import { useSelector } from "@tanstack/react-form";
 import type { ApiComponents } from "@tenson/api-client";
 import { modelProtocols, validationMessage } from "@tenson/shared";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
+import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import { Switch } from "@tenson/ui/components/switch";
+import { cn } from "@tenson/ui/lib/utils";
 import { useId, useRef } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
@@ -21,6 +23,7 @@ import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { useAdminForm } from "../admin-form";
 import { QueryErrorAlert } from "../query-error-alert";
+import { SettingsPanelSkeleton } from "../system/settings-panel-skeleton";
 import { useEffortOptions } from "./model-catalog";
 import { ModelFallbackFields } from "./model-fallback-fields";
 import { protocolLabels } from "./model-protocols";
@@ -59,7 +62,7 @@ export function AgentScenesForm({ canUpdate }: { canUpdate: boolean }) {
         <QueryErrorAlert message={t("loadFailed")} onRetry={() => void query.refetch()} />
       ) : null}
       {query.isPending ? (
-        <output className="block text-sm text-muted-foreground">{t("loading")}</output>
+        <SettingsPanelSkeleton label={t("loading")} rows={4} variant="cards" />
       ) : null}
       {query.data ? <ScenesForm catalog={query.data} canUpdate={canUpdate} /> : null}
     </>
@@ -70,6 +73,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
   const t = useTranslations("agent.settings.scenes");
   const debug = useTranslations("agent.models.debug");
   const common = useTranslations("system.common");
+  const settingsLabels = useTranslations("system.settings");
   const save = useApiAction();
   const disabled = !canUpdate || save.pending;
   const heading = useId();
@@ -114,6 +118,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
     },
   });
   const values = useSelector(form.store, (state) => state.values);
+  const dirty = useSelector(form.store, (state) => state.isDirty);
   const chat = effortSettings("chat", values.chat);
   const needsEffort = chat.required && !values.chat.reasoningEffort;
   const missingEmbedding = values.memory !== null && !embeddings.length;
@@ -129,14 +134,31 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
   function sectionHeading(
     key: LanguageScene | "attachmentTranscription",
     icon: typeof AiAudioIcon,
+    muted = false,
   ) {
     return (
-      <h3 id={heading + key} className="flex items-center gap-2 text-sm font-semibold">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-background text-muted-foreground ring-1 ring-border/70">
-          <HugeiconsIcon aria-hidden icon={icon} className="size-3.5" />
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span
+          className={cn(
+            "flex size-8 shrink-0 items-center justify-center rounded-lg border",
+            muted ? "bg-background/70 text-muted-foreground" : "bg-muted/50 text-foreground",
+          )}
+        >
+          <HugeiconsIcon aria-hidden icon={icon} className="size-4" />
         </span>
-        {t(key)}
-      </h3>
+        <div className="flex min-w-0 items-center gap-2">
+          <h4
+            id={heading + key}
+            className={cn(
+              "truncate text-sm font-semibold",
+              muted ? "text-muted-foreground" : "text-foreground",
+            )}
+          >
+            {t(key)}
+          </h4>
+          {key === "chat" ? <Badge variant="secondary">{t("required")}</Badge> : null}
+        </div>
+      </div>
     );
   }
   function toggleOptional(key: "memory" | "evaluation", enabled: boolean) {
@@ -156,221 +178,271 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
       form.setFieldValue("evaluation", evaluationDraft.current);
     }
   }
+  function renderLanguageSection(key: LanguageScene, icon: typeof AiAudioIcon) {
+    const sectionValue = values[key];
+    const isOptional = key === "memory" || key === "evaluation";
+    const isEnabled = sectionValue !== null;
+    const { levels, required } = key === "chat" ? chat : effortSettings(key, sectionValue);
+    const efforts = effortOptions(levels, required);
+    const syncEffort = () => clearUnsupportedEffort(key);
+    const protocols = protocolsFor(sectionValue?.modelId);
+    function syncModel() {
+      const current = form.state.values[key];
+      if (!current) return;
+      const allowed = protocolsFor(current.modelId);
+      if (!allowed.some((item) => item.value === current.api)) {
+        form.setFieldValue(`${key}.api`, allowed[0]!.value);
+      }
+      if (current.fallbackModelIds?.includes(current.modelId)) {
+        form.setFieldValue(
+          `${key}.fallbackModelIds`,
+          current.fallbackModelIds.filter((id) => id !== current.modelId),
+        );
+      }
+      syncEffort();
+    }
+    const primaryFields = isEnabled ? (
+      <div className="space-y-4">
+        {key === "memory" && !embeddings.length ? (
+          <Alert>
+            <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
+            <AlertDescription>{t("missingEmbedding")}</AlertDescription>
+          </Alert>
+        ) : null}
+        <form.AppField
+          name={`${key}.modelId`}
+          validators={selection}
+          listeners={{
+            onMount: canUpdate ? syncEffort : undefined,
+            onChange: syncModel,
+          }}
+        >
+          {(field) => (
+            <field.Select
+              required
+              label={t("language")}
+              items={languages}
+              disabled={disabled || missing}
+              placeholder={t("select")}
+              value={(field.state.value as string | undefined) || null}
+            />
+          )}
+        </form.AppField>
+        <div className={efforts.length ? "grid items-start gap-3 sm:grid-cols-2" : undefined}>
+          <form.AppField name={`${key}.api`} listeners={{ onChange: syncEffort }}>
+            {(field) => (
+              <field.Select
+                disabled={disabled || protocols.length === 1 || !sectionValue.modelId}
+                label={t("api")}
+                items={protocols}
+                description={required && !efforts.length ? t("toolsRequireResponses") : undefined}
+              />
+            )}
+          </form.AppField>
+          {efforts.length ? (
+            <form.AppField name={`${key}.reasoningEffort`}>
+              {(field) => (
+                <field.Select
+                  disabled={disabled}
+                  label={debug("effort")}
+                  items={efforts}
+                  required={required}
+                  placeholder={required ? t("selectEffort") : undefined}
+                  description={required ? t("toolsEffort") : undefined}
+                  value={
+                    required
+                      ? (field.state.value as string | null)
+                      : ((field.state.value as string | null) ?? "default")
+                  }
+                  onValueChange={(value) => {
+                    const next =
+                      value === "default"
+                        ? null
+                        : (levels?.find((level) => level === value) ?? null);
+                    field.handleChange(next);
+                  }}
+                />
+              )}
+            </form.AppField>
+          ) : null}
+        </div>
+        {key === "memory" ? (
+          <form.AppField name="memory.embeddingModelId" validators={selection}>
+            {(field) => (
+              <field.Select
+                required
+                label={t("embedding")}
+                items={embeddings}
+                disabled={disabled || !embeddings.length}
+                value={(field.state.value as string | undefined) || null}
+                placeholder={t("select")}
+                descriptionClassName="text-xs"
+                description={
+                  catalog.scenes?.memory &&
+                  field.state.value !== catalog.scenes.memory.embeddingModelId
+                    ? t("reembed")
+                    : undefined
+                }
+              />
+            )}
+          </form.AppField>
+        ) : null}
+        {key === "evaluation" ? (
+          <form.AppField
+            name="evaluation.samplePercent"
+            validators={{
+              onChange: z.int(sampleError).min(0, sampleError).max(100, sampleError),
+            }}
+          >
+            {(field) => (
+              <field.Number
+                disabled={disabled}
+                label={t("samplePercent")}
+                description={t("sampleHint")}
+                required
+                min={0}
+                max={100}
+                step={1}
+              />
+            )}
+          </form.AppField>
+        ) : null}
+      </div>
+    ) : null;
+
+    const resilienceBlock = isEnabled ? (
+      <div className="space-y-3 rounded-lg border border-border/70 bg-muted/20 p-3.5">
+        <p className="text-xs font-medium text-muted-foreground">{t("resilience")}</p>
+        <ModelFallbackFields
+          form={form}
+          fields={key}
+          languages={languages}
+          canUpdate={canUpdate}
+          disabled={disabled}
+        />
+      </div>
+    ) : null;
+
+    return (
+      <section
+        key={key}
+        aria-labelledby={heading + key}
+        className={cn(
+          "overflow-hidden rounded-xl border transition-colors",
+          isEnabled ? "bg-card shadow-2xs" : "border-dashed bg-muted/20",
+        )}
+      >
+        <div
+          className={cn(
+            "flex items-center justify-between gap-3 px-5 py-3.5",
+            isEnabled && "border-b",
+          )}
+        >
+          {sectionHeading(key, icon, !isEnabled)}
+          {isOptional ? (
+            <Switch
+              id={`${heading}-${key}-toggle`}
+              disabled={disabled}
+              checked={isEnabled}
+              aria-label={key === "memory" ? t("enableMemory") : t("enableEvaluation")}
+              onCheckedChange={(checked) => toggleOptional(key, checked)}
+            />
+          ) : null}
+        </div>
+        {!isEnabled ? (
+          <p className="px-5 pb-4 text-xs leading-relaxed text-muted-foreground">
+            {key === "memory" ? t("memoryDisabledHint") : t("evaluationDisabledHint")}
+          </p>
+        ) : key === "chat" ? (
+          <div className="grid items-start gap-5 p-5 2xl:grid-cols-2">
+            {primaryFields}
+            {resilienceBlock}
+          </div>
+        ) : (
+          <div className="space-y-4 p-5">
+            {primaryFields}
+            {resilienceBlock}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  const chatSection = sections[0];
+  const optionalLanguageSections = sections.slice(1);
+
   return (
     <form.AppForm>
       <form.Form
-        className="max-w-3xl space-y-5 2xl:max-w-6xl"
+        className="max-w-3xl space-y-6 2xl:max-w-5xl"
         blocked={blocked}
         protectUnsaved={canUpdate}
       >
+        <div className="space-y-1 border-b pb-4">
+          <h2 className="text-base font-semibold tracking-tight text-foreground">{t("title")}</h2>
+          <p className="text-sm text-muted-foreground">
+            {canUpdate ? t("description") : t("readOnly")}
+          </p>
+        </div>
         {missing ? (
           <Alert>
             <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
             <AlertDescription>{t("missing")}</AlertDescription>
           </Alert>
-        ) : (
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {canUpdate ? t("description") : t("readOnly")}
-          </p>
-        )}
-        <div className="grid gap-4 2xl:grid-cols-2">
-          {sections.map(({ key, icon }) => {
-            const sectionValue = values[key];
-            const isOptional = key === "memory" || key === "evaluation";
-            const isEnabled = sectionValue !== null;
-            const { levels, required } = key === "chat" ? chat : effortSettings(key, sectionValue);
-            const efforts = effortOptions(levels, required);
-            const syncEffort = () => clearUnsupportedEffort(key);
-            const protocols = protocolsFor(sectionValue?.modelId);
-            function syncModel() {
-              const current = form.state.values[key];
-              if (!current) return;
-              const allowed = protocolsFor(current.modelId);
-              if (!allowed.some((item) => item.value === current.api)) {
-                form.setFieldValue(`${key}.api`, allowed[0]!.value);
-              }
-              if (current.fallbackModelIds?.includes(current.modelId)) {
-                form.setFieldValue(
-                  `${key}.fallbackModelIds`,
-                  current.fallbackModelIds.filter((id) => id !== current.modelId),
-                );
-              }
-              syncEffort();
-            }
-            return (
-              <section
-                key={key}
-                aria-labelledby={heading + key}
-                className="space-y-3 rounded-xl border bg-muted/20 p-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  {sectionHeading(key, icon)}
-                  {isOptional ? (
-                    <Switch
-                      id={`${heading}-${key}-toggle`}
-                      disabled={disabled}
-                      checked={isEnabled}
-                      aria-label={key === "memory" ? t("enableMemory") : t("enableEvaluation")}
-                      onCheckedChange={(checked) => toggleOptional(key, checked)}
-                    />
-                  ) : null}
-                </div>
-                {!isEnabled ? (
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {key === "memory" ? t("memoryDisabledHint") : t("evaluationDisabledHint")}
-                  </p>
-                ) : (
-                  <>
-                    {key === "memory" && !embeddings.length ? (
-                      <Alert>
-                        <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
-                        <AlertDescription>{t("missingEmbedding")}</AlertDescription>
-                      </Alert>
-                    ) : null}
-                    <form.AppField
-                      name={`${key}.modelId`}
-                      validators={selection}
-                      listeners={{
-                        onMount: canUpdate ? syncEffort : undefined,
-                        onChange: syncModel,
-                      }}
-                    >
-                      {(field) => (
-                        <field.Select
-                          required
-                          label={t("language")}
-                          items={languages}
-                          disabled={disabled || missing}
-                          placeholder={t("select")}
-                          value={(field.state.value as string | undefined) || null}
-                        />
-                      )}
-                    </form.AppField>
-                    <div
-                      className={
-                        efforts.length ? "grid items-start gap-3 sm:grid-cols-2" : undefined
+        ) : null}
+        <div className="space-y-3">
+          <h3 className="text-xs font-medium tracking-wide text-muted-foreground">
+            {t("coreSection")}
+          </h3>
+          {renderLanguageSection(chatSection.key, chatSection.icon)}
+        </div>
+        <div className="space-y-3">
+          <h3 className="text-xs font-medium tracking-wide text-muted-foreground">
+            {t("optionalSection")}
+          </h3>
+          <div className="grid items-start gap-4 2xl:grid-cols-2">
+            {optionalLanguageSections.map(({ key, icon }) => renderLanguageSection(key, icon))}
+            <section
+              aria-labelledby={heading + "attachmentTranscription"}
+              className="overflow-hidden rounded-xl border bg-card shadow-2xs"
+            >
+              <div className="flex items-center justify-between gap-3 border-b px-5 py-3.5">
+                {sectionHeading("attachmentTranscription", AiAudioIcon)}
+              </div>
+              <div className="p-5">
+                <form.AppField name="attachmentTranscriptionModelId">
+                  {(field) => (
+                    <field.Select
+                      label={t("speechModel")}
+                      items={[{ value: "off", label: t("off") }, ...transcribers]}
+                      value={field.state.value ?? "off"}
+                      onValueChange={(value) => field.handleChange(value === "off" ? null : value)}
+                      disabled={disabled || (!transcribers.length && field.state.value === null)}
+                      description={
+                        transcribers.length ? t("transcriptionHint") : t("missingSpeechModel")
                       }
-                    >
-                      <form.AppField name={`${key}.api`} listeners={{ onChange: syncEffort }}>
-                        {(field) => (
-                          <field.Select
-                            disabled={disabled || protocols.length === 1 || !sectionValue.modelId}
-                            label={t("api")}
-                            items={protocols}
-                            description={
-                              required && !efforts.length ? t("toolsRequireResponses") : undefined
-                            }
-                          />
-                        )}
-                      </form.AppField>
-                      {efforts.length ? (
-                        <form.AppField name={`${key}.reasoningEffort`}>
-                          {(field) => (
-                            <field.Select
-                              disabled={disabled}
-                              label={debug("effort")}
-                              items={efforts}
-                              required={required}
-                              placeholder={required ? t("selectEffort") : undefined}
-                              description={required ? t("toolsEffort") : undefined}
-                              value={
-                                required
-                                  ? (field.state.value as string | null)
-                                  : ((field.state.value as string | null) ?? "default")
-                              }
-                              onValueChange={(value) => {
-                                const next =
-                                  value === "default"
-                                    ? null
-                                    : (levels?.find((level) => level === value) ?? null);
-                                field.handleChange(next);
-                              }}
-                            />
-                          )}
-                        </form.AppField>
-                      ) : null}
-                    </div>
-                    <ModelFallbackFields
-                      form={form}
-                      fields={key}
-                      languages={languages}
-                      canUpdate={canUpdate}
-                      disabled={disabled}
+                      descriptionClassName="text-xs"
                     />
-                    {key === "evaluation" ? (
-                      <form.AppField
-                        name="evaluation.samplePercent"
-                        validators={{
-                          onChange: z.int(sampleError).min(0, sampleError).max(100, sampleError),
-                        }}
-                      >
-                        {(field) => (
-                          <field.Number
-                            disabled={disabled}
-                            label={t("samplePercent")}
-                            description={t("sampleHint")}
-                            required
-                            min={0}
-                            max={100}
-                            step={1}
-                          />
-                        )}
-                      </form.AppField>
-                    ) : null}
-                    {key === "memory" ? (
-                      <div className="border-t border-border/60 pt-3">
-                        <form.AppField name="memory.embeddingModelId" validators={selection}>
-                          {(field) => (
-                            <field.Select
-                              required
-                              label={t("embedding")}
-                              items={embeddings}
-                              disabled={disabled || !embeddings.length}
-                              value={(field.state.value as string | undefined) || null}
-                              placeholder={t("select")}
-                              descriptionClassName="text-xs"
-                              description={
-                                catalog.scenes?.memory &&
-                                field.state.value !== catalog.scenes.memory.embeddingModelId
-                                  ? t("reembed")
-                                  : undefined
-                              }
-                            />
-                          )}
-                        </form.AppField>
-                      </div>
-                    ) : null}
-                  </>
-                )}
-              </section>
-            );
-          })}
-          <section
-            aria-labelledby={heading + "attachmentTranscription"}
-            className="space-y-3 rounded-xl border bg-muted/20 p-4"
-          >
-            {sectionHeading("attachmentTranscription", AiAudioIcon)}
-            <form.AppField name="attachmentTranscriptionModelId">
-              {(field) => (
-                <field.Select
-                  label={t("speechModel")}
-                  items={[{ value: "off", label: t("off") }, ...transcribers]}
-                  value={field.state.value ?? "off"}
-                  onValueChange={(value) => field.handleChange(value === "off" ? null : value)}
-                  disabled={disabled || (!transcribers.length && field.state.value === null)}
-                  description={
-                    transcribers.length ? t("transcriptionHint") : t("missingSpeechModel")
-                  }
-                  descriptionClassName="text-xs"
-                />
-              )}
-            </form.AppField>
-          </section>
+                  )}
+                </form.AppField>
+              </div>
+            </section>
+          </div>
         </div>
         {canUpdate ? (
-          <Button type="submit" disabled={blocked}>
-            {common("save")}
-          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-5 py-3.5 shadow-2xs">
+            <div>
+              {dirty ? (
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-500" />
+                  {settingsLabels("unsavedChanges")}
+                </span>
+              ) : null}
+            </div>
+            <Button type="submit" disabled={blocked}>
+              {common("save")}
+            </Button>
+          </div>
         ) : null}
       </form.Form>
     </form.AppForm>

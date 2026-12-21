@@ -22,6 +22,27 @@ export default {
     invalidValue: "Current invalid value",
     sensitiveConfigured: "Configured. Leave blank to keep the current value.",
     sensitiveEmpty: "Enter a new value",
+    modifiedCount: "{count} modified",
+    invalidCount: "{count} invalid",
+    unsavedChanges: "Unsaved changes",
+    groupDescriptions: {
+      general: "Configure the site name and default language and time zone.",
+      branding:
+        "Customize visual identity, primary color, and corner radius across sign-in and dashboard.",
+      security: "Manage password complexity, rotation rules, and multi-factor authentication.",
+      retention: "Set retention periods for logs and export artifacts, plus cold archive options.",
+      limits: "Control per-export row caps and total managed file storage limits.",
+      agent: "Manage shared conversation rules for Agent Workspace and Copilot.",
+    },
+    sections: {
+      brandingIdentity: "Brand identity",
+      brandingLogin: "Sign-in page",
+      brandingTheme: "Theme",
+      securityPassword: "Password policy",
+      securityMfa: "Multi-factor authentication",
+      retentionPeriods: "Retention periods",
+      retentionArchive: "Log cold archive",
+    },
   },
   common: {
     save: "Save",

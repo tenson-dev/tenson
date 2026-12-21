@@ -125,6 +125,8 @@ interface ControlAttributes {
 interface ControlProps extends FieldPresentation {
   group?: boolean;
   horizontal?: boolean;
+  layout?: "stacked" | "split";
+  meta?: ReactNode;
   children: (attrs: ControlAttributes) => ReactNode;
 }
 
@@ -139,6 +141,8 @@ function Control({
   labelClassName,
   group,
   horizontal,
+  layout = "stacked",
+  meta: metaContent,
   children,
 }: ControlProps) {
   const field = useFieldContext<unknown>();
@@ -185,13 +189,21 @@ function Control({
     </FieldDescription>
   ) : null;
 
+  const isSplit = layout === "split" && !horizontal;
+
   return (
     <Field
       orientation={horizontal ? "horizontal" : undefined}
       aria-describedby={group ? describedBy : undefined}
       aria-invalid={group ? attributes["aria-invalid"] : undefined}
       aria-labelledby={group ? labelId : undefined}
-      className={cn("gap-1.5", fieldClassName)}
+      className={cn(
+        isSplit
+          ? "grid gap-3 sm:grid-cols-[minmax(0,1fr)_17rem] sm:items-start sm:gap-x-8"
+          : "gap-1.5",
+        horizontal && (descriptionNode || metaContent) ? "items-start gap-4" : undefined,
+        fieldClassName,
+      )}
       data-invalid={attributes["aria-invalid"]}
       onBlur={(event) => {
         // Tabbing between a composite control's buttons does not leave the field.
@@ -219,22 +231,58 @@ function Control({
         source.ownerDocument.addEventListener("pointercancel", finishBlur, options);
       }}
     >
-      {horizontal ? (
-        <div className="flex-1 space-y-1">
-          {caption}
-          {descriptionNode}
-        </div>
-      ) : labelAction ? (
-        <div className="flex items-center justify-between gap-2">
-          {caption}
-          {labelAction}
-        </div>
+      {isSplit ? (
+        <>
+          <div className="min-w-0 space-y-1.5">
+            {labelAction ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {caption}
+                {labelAction}
+              </div>
+            ) : (
+              caption
+            )}
+            {descriptionNode}
+            {metaContent}
+          </div>
+          <div className="min-w-0 space-y-1.5">
+            {children(attributes)}
+            {errorId ? <FieldError className="text-xs" id={errorId} errors={errors} /> : null}
+          </div>
+        </>
+      ) : horizontal ? (
+        <>
+          <div className="min-w-0 flex-1 space-y-1">
+            {labelAction ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {caption}
+                {labelAction}
+              </div>
+            ) : (
+              caption
+            )}
+            {descriptionNode}
+            {metaContent}
+            {errorId ? <FieldError className="text-xs" id={errorId} errors={errors} /> : null}
+          </div>
+          <div className="shrink-0 pt-0.5">{children(attributes)}</div>
+        </>
       ) : (
-        caption
+        <>
+          {labelAction ? (
+            <div className="flex items-center justify-between gap-2">
+              {caption}
+              {labelAction}
+            </div>
+          ) : (
+            caption
+          )}
+          {children(attributes)}
+          {descriptionNode}
+          {metaContent}
+          {errorId ? <FieldError className="text-xs" id={errorId} errors={errors} /> : null}
+        </>
       )}
-      {children(attributes)}
-      {!horizontal && descriptionNode}
-      {errorId ? <FieldError className="text-xs" id={errorId} errors={errors} /> : null}
     </Field>
   );
 }

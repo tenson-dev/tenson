@@ -35,7 +35,7 @@ export const ModelFallbackFields = withAdminFieldGroup<
                 onValueChange={(id) => field.handleChange([...fallbackIds, id])}
               />
               {fallbackIds.length > 0 ? (
-                <ol className="space-y-1">
+                <ol className="space-y-1.5">
                   {fallbackIds.map((id, index) => {
                     const label = languages.find((item) => item.value === id)!.label;
                     function move(to: number) {
@@ -44,12 +44,18 @@ export const ModelFallbackFields = withAdminFieldGroup<
                       field.handleChange(ids);
                     }
                     return (
-                      <li key={id} className="flex items-center gap-1 text-sm">
+                      <li
+                        key={id}
+                        className="flex items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-sm shadow-2xs"
+                      >
+                        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground tabular-nums">
+                          {index + 1}
+                        </span>
                         <span className="min-w-0 flex-1 truncate" title={label}>
-                          {index + 1}. {label}
+                          {label}
                         </span>
                         {canUpdate ? (
-                          <>
+                          <div className="flex shrink-0 items-center gap-0.5">
                             {[
                               {
                                 name: t("moveUp", { model: label }),
@@ -83,7 +89,7 @@ export const ModelFallbackFields = withAdminFieldGroup<
                                 <HugeiconsIcon aria-hidden icon={icon} />
                               </Button>
                             ))}
-                          </>
+                          </div>
                         ) : null}
                       </li>
                     );

@@ -43,20 +43,20 @@ export function SkillImportTitle({ step }: { step: 1 | 2 }) {
   return (
     <span className="flex flex-col gap-4">
       {t("create")}
-      <span className="flex items-center gap-3 text-sm font-medium">
+      <span className="-me-10 flex items-center gap-3 text-sm font-medium">
         {(["stepOne", "configure"] as const).map((key, index) => {
           const current = step === index + 1;
           return (
             <span
               key={key}
-              className="flex items-center gap-2 last:flex-1 last:before:me-1 last:before:h-px last:before:w-12 last:before:bg-border"
+              className="flex items-center gap-2 whitespace-nowrap last:flex-1 last:before:me-1 last:before:h-px last:before:min-w-6 last:before:flex-1 last:before:bg-border"
             >
               <span
                 aria-hidden
                 className={
                   current
-                    ? "grid size-6 place-items-center rounded-full bg-primary text-xs text-primary-foreground"
-                    : "grid size-6 place-items-center rounded-full bg-muted text-xs text-muted-foreground"
+                    ? "grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs text-primary-foreground"
+                    : "grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs text-muted-foreground"
                 }
               >
                 {index + 1}

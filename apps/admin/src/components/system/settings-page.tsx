@@ -17,6 +17,7 @@ import { SandboxSettingsForm } from "../agent/sandbox-settings";
 import { QueryErrorAlert } from "../query-error-alert";
 import { AdminPage } from "../server-data-table";
 import { SettingsGroupForm } from "./settings-group-form";
+import { SettingsPanelSkeleton } from "./settings-panel-skeleton";
 
 export function settingsSearch(registry: SettingsRegistry) {
   return (search: Record<string, unknown>): { group?: string } =>
@@ -120,9 +121,10 @@ export function SettingsPage({
                 />
               ) : null}
               {query.isPending ? (
-                <output className="block text-sm text-muted-foreground">
-                  {messages("loading")}
-                </output>
+                <SettingsPanelSkeleton
+                  label={messages("loading")}
+                  rows={group?.settings.length ?? 3}
+                />
               ) : null}
               {group && current ? (
                 <SettingsGroupForm
