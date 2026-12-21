@@ -49,6 +49,7 @@ export type AgentServices = Pick<
   | "authzService"
   | "fieldCryptoKeyRing"
   | "modelAccess"
+  | "approvals"
   | "agentAudit"
   | "metering"
   | "settings"
@@ -69,8 +70,15 @@ export function createDefinitionRuntime(
   config: AgentConfig,
   snapshot: Parameters<typeof resolveAgent>[1],
   definition: Awaited<ReturnType<typeof resolveAgent>>,
-  delivery?: ReturnType<typeof createStreamDelivery>,
-  attachments?: ReturnType<typeof createAttachmentOperations>,
+  {
+    delivery,
+    attachments,
+    recipientIds,
+  }: {
+    delivery?: ReturnType<typeof createStreamDelivery>;
+    attachments?: ReturnType<typeof createAttachmentOperations>;
+    recipientIds?: string[];
+  },
 ) {
   const meter = createAgentMeter(runtime);
   const memory = agentMemory(runtime);
@@ -87,6 +95,7 @@ export function createDefinitionRuntime(
   return createAgentRuntime(
     {
       audit: record,
+      onApproval: async (id, delay) => runtime.approvals?.notify(id, delay, recipientIds),
       db: runtime.db,
       redis: runtime.redis,
       prefix: REDIS_KEY_PREFIXES.agent,
@@ -204,14 +213,10 @@ export function mountAgentChat(
     const snapshot = requireAuthzContext(c);
     const definition = await resolveAgent(runtime.db, snapshot, c.req.param("agentId"));
     const agentId = definition.slug;
-    const agent = createDefinitionRuntime(
-      runtime,
-      config,
-      snapshot,
-      definition,
+    const agent = createDefinitionRuntime(runtime, config, snapshot, definition, {
       delivery,
       attachments,
-    );
+    });
     const audit = runtime.agentAudit;
     const record = audit && ((event: AgentAuditEvent) => audit.record({ ...event, agentId }));
     const response = await agent.handle(

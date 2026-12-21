@@ -46,7 +46,7 @@ import {
   type AgentToolEntry,
   ToolRegistry,
 } from "./registry";
-import { guardResume, ResumeError } from "./resume-guard";
+import { guardResume, ResumeError, type QueuedApproval } from "./resume-guard";
 import {
   finishReservation,
   markApprovalDispatched,
@@ -86,7 +86,13 @@ interface BackgroundTurn {
   jobLogId: number;
   signal: AbortSignal;
 }
+interface InboxTurn {
+  threadId: string;
+  inbox: ReadonlyMap<string, QueuedApproval>;
+  signal: AbortSignal;
+}
 export interface AgentRuntime {
+  resumeApprovals(input: InboxTurn, auth: AgentAuthContext): Promise<number>;
   runJob(
     input: BackgroundTurn,
     auth: AgentAuthContext,
@@ -102,7 +108,8 @@ export interface DynamicToolsResult {
   readonly close: () => Promise<void>;
 }
 
-export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId"> {
+export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId" | "onApproval"> {
+  onApproval?: (id: string, delay: number) => Promise<void>;
   agentId: string;
   delegation?: DelegationOptions;
   departmentAuditSkill?: boolean;
@@ -132,7 +139,11 @@ export function createAgentRuntime(
 ): AgentRuntime {
   const { db, redis, prefix, agentId, onStoreError = options.onError } = options;
 
-  async function handle(input: Request | BackgroundTurn, auth: AgentAuthContext, traceId?: string) {
+  async function handle(
+    input: Request | BackgroundTurn | InboxTurn,
+    auth: AgentAuthContext,
+    traceId?: string,
+  ) {
     if (delivery.closed) return error(503);
     const { userId, deptId, apiKeyId } = auth;
     const owner = { userId, deptId, agentId, apiKeyId };
@@ -148,10 +159,16 @@ export function createAgentRuntime(
     } = createChatPersistence({
       ...options,
       onError: onStoreError,
+      onApproval(id) {
+        // A durable reader may detach without cancelling the producer. Give live chat a chance to decide first.
+        const delay = input instanceof Request && !input.signal.aborted ? 30000 : 0;
+        void options.onApproval?.(id, delay).catch(onStoreError);
+      },
       owner,
       traceId,
     });
     const ownedRun = (id: string) => persistence.stores.runs.get(id);
+    const inbox = "inbox" in input ? input.inbox : undefined;
     let params: Awaited<ReturnType<typeof chatParamsFromRequest>>;
     let body: unknown;
     if (input instanceof Request) {
@@ -205,9 +222,21 @@ export function createAgentRuntime(
       ]);
     } else {
       body = {
-        threadId: randomUUID(),
+        threadId: "threadId" in input ? input.threadId : randomUUID(),
         runId: randomUUID(),
-        messages: [{ role: "user", id: randomUUID(), content: input.prompt }],
+        messages:
+          "prompt" in input ? [{ role: "user", id: randomUUID(), content: input.prompt }] : [],
+        resume:
+          inbox &&
+          Array.from(inbox, ([interruptId, { approved, reason, editedArgs }]) => ({
+            interruptId,
+            status: "resolved",
+            payload: {
+              approved,
+              payload: reason ? { reason } : {},
+              ...(editedArgs !== undefined && { editedArgs }),
+            },
+          })),
         tools: [],
         state: {},
         context: [],
@@ -417,10 +446,11 @@ export function createAgentRuntime(
                 resume &&
                 (await guardResume({
                   pending,
+                  inbox,
                   listByRun: persistence.stores.interrupts.listByRun,
                   resume,
                   threadId,
-                  key: input instanceof Request ? input.headers.get("Idempotency-Key") : null,
+                  key: input instanceof Request ? input.headers.get("Idempotency-Key") : runId,
                   auth,
                   registry: runRegistry,
                   forms,
@@ -459,7 +489,8 @@ export function createAgentRuntime(
                   tx,
                   {
                     ...reservation,
-                    jobLogId: auth.jobLogId,
+                    // The original Agent Run owns the unique Job Log link.
+                    jobLogId: inbox ? undefined : auth.jobLogId,
                     traceId: agentRun.traceId,
                     spanId: agentRun.spanId,
                     parentRunId: retryPlan?.parentRunId,
@@ -633,6 +664,11 @@ export function createAgentRuntime(
     };
   }
   return {
+    async resumeApprovals(input, auth) {
+      const result = await handle(input, auth, randomUUID());
+      if (result instanceof Response) return result.status;
+      return result.status === "completed" || result.status === "interrupted" ? 200 : 503;
+    },
     async runJob(input, auth) {
       input.signal.throwIfAborted();
       const result = await handle(input, { ...auth, jobLogId: input.jobLogId }, randomUUID());

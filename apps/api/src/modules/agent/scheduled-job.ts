@@ -29,7 +29,10 @@ export async function executeAgentJob(
     throw new Error(t("validation.agentJobAccount"));
   if (!config) throw new Error(t("jobLogs.agentFailed"));
   const definition = await resolveAgent(db, actor, payload.agentSlug);
-  const agent = createDefinitionRuntime(runtime, config, actor, definition);
+  const target = payload.delivery?.notice;
+  const agent = createDefinitionRuntime(runtime, config, actor, definition, {
+    recipientIds: target?.enabled ? target.recipientUserIds : undefined,
+  });
   const preferences = { locale, timezone: await runtime.settings.get(defaultTimezoneSetting) };
   const result = await agent.runJob(
     { prompt: payload.prompt, jobLogId: logId, signal },

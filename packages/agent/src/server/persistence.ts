@@ -46,6 +46,7 @@ export interface StoreOptions {
   attachments?: Pick<AttachmentOperations, "release">;
   projectHistory?: (messages: ModelMessage[]) => Promise<ModelMessage[]>;
   owner: Pick<typeof threads.$inferInsert, "userId" | "deptId" | "agentId" | "apiKeyId">;
+  onApproval?: (id: string) => void;
   traceId?: string;
   onError?: (cause: unknown) => void;
 }
@@ -127,7 +128,9 @@ export function isBlockingWriteInterrupt(row: {
   return false;
 }
 
-function interruptRecord(row: typeof interrupts.$inferSelect): InterruptRecord {
+function interruptRecord(
+  row: typeof interrupts.$inferSelect,
+): InterruptRecord & { expiresAt?: Date } {
   const { interruptId, threadId, runId, status, requestedAt, resolvedAt, payload, response } = row;
   return {
     interruptId,
@@ -136,6 +139,7 @@ function interruptRecord(row: typeof interrupts.$inferSelect): InterruptRecord {
     status,
     requestedAt,
     payload,
+    ...(row.expiresAt && { expiresAt: row.expiresAt }),
     ...(resolvedAt !== null && { resolvedAt }),
     ...(response !== null && { response }),
   };
@@ -350,16 +354,19 @@ export function createChatPersistence(options: StoreOptions) {
         await ensure(record.threadId);
         const binding = readInterruptBinding(record.payload as Interrupt);
         const tool = binding?.kind === "tool-approval" ? binding : undefined;
-        await db
+        const [created] = await db
           .insert(interrupts)
           .values({
             ...record,
+            expiresAt: tool ? new Date(record.requestedAt + 86_400_000) : undefined,
             kind: binding?.kind,
             toolName: tool?.toolName,
             toolCallId: tool?.toolCallId,
             originalArgs: tool?.originalArgs,
           })
-          .onConflictDoNothing();
+          .onConflictDoNothing()
+          .returning({ id: interrupts.interruptId });
+        if (created && tool) options.onApproval?.(created.id);
       },
       async get(id) {
         return (await list(eq(interrupts.interruptId, id)))[0] ?? null;

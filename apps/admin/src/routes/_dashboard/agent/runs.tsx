@@ -7,9 +7,11 @@ import {
   DataTableFacetedFilter,
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Badge } from "@tenson/ui/components/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { useTranslations } from "use-intl";
 
+import { ApprovalInbox } from "../../../components/agent/approval-inbox";
 import { EvaluationDatasets } from "../../../components/agent/evaluation-datasets";
 import { QualityOverview } from "../../../components/agent/quality-overview";
 import {
@@ -41,7 +43,9 @@ export const agentRunsTableSearch = defineTableSearch({
   defaultSortBy: "startedAt",
   columnFilters: ["status", "hasInterrupts", "source"],
   filters: {
-    view: enumFilter(["quality", "datasets"] as const),
+    view: enumFilter(["quality", "datasets", "approvals"] as const),
+    approvalStatus: enumFilter(["pending", "expired", "all"] as const),
+    interruptId: stringFilter,
     runId: stringFilter,
     agentId: stringFilter,
     modelId: stringFilter,
@@ -72,12 +76,21 @@ type ConsoleProps = {
   rawSearch: AgentRunsSearch;
   onNavigate: (update: (prev: AgentRunsSearch) => AgentRunsSearch, replace?: boolean) => void;
 };
+function PendingCount() {
+  const count = $api.useQuery(
+    "get",
+    "/api/agents/approvals",
+    { params: { query: { status: "pending", page: 1, pageSize: 1 } } },
+    { refetchInterval: 30000 },
+  );
+  return count.data?.total ? <Badge variant="secondary">{count.data.total}</Badge> : null;
+}
 export function AgentRunsConsole({ impersonated, rawSearch, onNavigate }: ConsoleProps) {
   const t = useTranslations("agent.runs");
   const labels = useTranslations("agent.evaluations");
   const canList = useHasPermission(PERMISSIONS.AGENT_EVALUATION_LIST);
   const view =
-    impersonated || (rawSearch.view === "datasets" && !canList)
+    (impersonated && rawSearch.view !== "approvals") || (rawSearch.view === "datasets" && !canList)
       ? "runs"
       : (rawSearch.view ?? "runs");
   return (
@@ -89,13 +102,25 @@ export function AgentRunsConsole({ impersonated, rawSearch, onNavigate }: Consol
         }
         className="min-w-0 gap-4"
       >
-        {!impersonated && (
-          <TabsList variant="line" aria-label={t("title")}>
-            <TabsTrigger value="runs">{labels("runs")}</TabsTrigger>
-            <TabsTrigger value="quality">{labels("quality")}</TabsTrigger>
-            {canList && <TabsTrigger value="datasets">{labels("datasets")}</TabsTrigger>}
-          </TabsList>
-        )}
+        <TabsList variant="line" aria-label={t("title")}>
+          <TabsTrigger value="runs">{labels("runs")}</TabsTrigger>
+          <TabsTrigger value="approvals">
+            {t("inbox.title")}
+            <PendingCount />
+          </TabsTrigger>
+          {!impersonated && <TabsTrigger value="quality">{labels("quality")}</TabsTrigger>}
+          {!impersonated && canList && (
+            <TabsTrigger value="datasets">{labels("datasets")}</TabsTrigger>
+          )}
+        </TabsList>
+        <TabsContent value="approvals">
+          {view === "approvals" && (
+            <ApprovalInbox
+              impersonated={!!impersonated}
+              controls={agentRunsTableSearch.createControls(rawSearch, onNavigate)}
+            />
+          )}
+        </TabsContent>
         <TabsContent value="runs">
           {view === "runs" && <RunList rawSearch={rawSearch} onNavigate={onNavigate} />}
         </TabsContent>

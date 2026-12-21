@@ -56,6 +56,7 @@ export { createStreamDelivery, threadLocks, ThreadBusyError } from "./delivery";
 export { meteringMiddleware, redactChatText, type AgentMeter } from "./middleware";
 export { createMemoryModels, type MemoryModels } from "./memory/models";
 
+export { validateWriteApproval, ResumeError, type QueuedApproval } from "./resume-guard";
 export { recoverExpiredRuns } from "./runs";
 export {
   ChatRejected,

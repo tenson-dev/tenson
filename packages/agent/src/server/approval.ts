@@ -65,6 +65,7 @@ export function approvalMiddleware(
                     runId: ctx.runId,
                     toolCallId: call.toolCallId,
                     edited: approval.edited,
+                    approverId: approval.approverId,
                   },
                 }) as AuditLogPayload,
               }),

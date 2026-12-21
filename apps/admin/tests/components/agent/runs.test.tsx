@@ -69,6 +69,11 @@ let unbind: () => void;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   unbind = bindTestRegionalPreferences();
+  server.use(
+    api.get("/api/agents/approvals", ({ response }) =>
+      response(200).json({ items: [], total: 0, page: 1, pageSize: 20 }),
+    ),
+  );
 });
 
 afterEach(() => {
@@ -78,7 +83,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function ConsoleHarness({ authz = makeAuthz() }: { authz?: AuthzMe }) {
+function ConsoleHarness({
+  authz = makeAuthz(),
+  impersonated,
+}: {
+  authz?: AuthzMe;
+  impersonated?: boolean;
+}) {
   const [search, setSearch] = useState<AgentRunsSearch>(() =>
     agentRunsTableSearch.validateSearch({}),
   );
@@ -90,6 +101,7 @@ function ConsoleHarness({ authz = makeAuthz() }: { authz?: AuthzMe }) {
       <IntlProvider locale="en-US" messages={en} timeZone="UTC">
         <AuthzProvider initialAuthz={authz}>
           <AgentRunsConsole
+            impersonated={impersonated}
             onNavigate={(update) => setSearch((prev) => update(prev))}
             rawSearch={search}
           />
@@ -180,6 +192,8 @@ const SAMPLE_RUN_DETAIL: AgentRunDetail = {
       approverUsername: "bob",
       approverArchived: false,
       requestedAt: "2026-12-18T08:00:01.000Z",
+      expiresAt: null,
+      notifiedAt: null,
       decidedAt: "2026-12-18T08:00:02.000Z",
       resolvedAt: "2026-12-18T08:00:02.100Z",
     },
@@ -544,4 +558,80 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   );
   await waitFor(() => expect(screen.queryByText("Cities v2")).toBeNull());
   expect(rows).toEqual([]);
+});
+
+const approval = {
+  interruptId: "write-1",
+  threadId: "thread-1",
+  runId: "run_01",
+  toolName: "createNoticeDraft",
+  agentId: "copilot",
+  jobLogId: 5,
+  status: "pending" as const,
+  originalArgs: { title: "Draft" },
+  decision: null,
+  decisionReason: null,
+  approverName: null,
+  requestedAt: "2026-12-18T08:00:01.000Z",
+  notifiedAt: null,
+  decidedAt: null,
+  expiresAt: "2099-12-18T08:00:01.000Z",
+};
+function mockInbox() {
+  server.use(
+    emptyRuns,
+    api.get("/api/agents/approvals", ({ request, response }) => {
+      const expired = new URL(request.url).searchParams.get("status") === "expired";
+      return response(200).json({
+        items: expired ? [] : [approval],
+        total: expired ? 0 : 1,
+        page: 1,
+        pageSize: 20,
+      });
+    }),
+    api.get("/api/agents/approvals/{interruptId}", ({ response }) => response(200).json(approval)),
+  );
+}
+it("filters approvals and sends reviewed arguments and a reason from the drawer", async () => {
+  mockInbox();
+  let body: unknown;
+  server.use(
+    api.post("/api/agents/approvals/{interruptId}/decide", async ({ request, response }) => {
+      body = await request.json();
+      return response(202).json({ accepted: true });
+    }),
+  );
+  render(<ConsoleHarness />);
+  fireEvent.click(await screen.findByRole("tab", { name: /Approval inbox.*1/ }));
+  expect(await screen.findByText("createNoticeDraft")).toBeTruthy();
+  fireEvent.click(screen.getByText("Expired"));
+  await waitFor(() => expect(screen.queryByText("createNoticeDraft")).toBeNull());
+  fireEvent.click(screen.getByText("All"));
+  fireEvent.click(await screen.findByText("createNoticeDraft"));
+  const drawer = within(await screen.findByRole("dialog"));
+  fireEvent.change(await drawer.findByLabelText("Arguments (JSON)"), {
+    target: { value: '{"title":"Edited"}' },
+  });
+  expect(drawer.getByText("Draft")).toBeTruthy();
+  fireEvent.change(drawer.getByLabelText("Reason"), { target: { value: "Verified" } });
+  fireEvent.click(drawer.getByRole("button", { name: "Approve" }));
+  await waitFor(() =>
+    expect(body).toEqual({
+      decision: "approve",
+      editedArgs: { title: "Edited" },
+      reason: "Verified",
+    }),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("keeps the approval inbox read-only during impersonation", async () => {
+  mockInbox();
+  render(<ConsoleHarness impersonated />);
+  fireEvent.click(await screen.findByRole("tab", { name: /Approval inbox/ }));
+  fireEvent.click(await screen.findByText("createNoticeDraft"));
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(await drawer.findByText("Approvals are read-only during impersonation.")).toBeTruthy();
+  for (const name of ["Approve", "Reject"])
+    expect(drawer.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
 });

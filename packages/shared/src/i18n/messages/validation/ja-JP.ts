@@ -155,6 +155,8 @@ export default {
   noticeTitleMax: "お知らせのタイトルは 200 文字以内で入力してください。",
   noticeBodyInvalid: "お知らせ本文の形式が無効です。",
   agentJobSlug: "有効なエージェントを選択してください。",
+  agentDecision:
+    "承認または却下を選択してください。引数を変更できるのは承認時のみです。理由は200文字以内で入力してください。",
   agentJobAccount: "サービスアカウントを選択してください。",
   agentJobPrompt: "プロンプトは1〜8000文字で入力してください。",
   agentJobRecipients: "受信者を1〜100人選択してください。",

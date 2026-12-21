@@ -18,11 +18,7 @@ import {
 import { createTrustedOriginMiddleware } from "../middlewares/trusted-origin";
 import { createApiKeyService } from "../modules/api-keys/service";
 import { type AuthzService } from "../modules/authz/service";
-import { createLoginLockout } from "../modules/sessions/login-lockout";
-import {
-  createSessionGovernanceService,
-  type SessionGovernanceService,
-} from "../modules/sessions/service";
+import { type SessionGovernanceService } from "../modules/sessions/service";
 import type { IdentityProvider } from "../modules/sso/providers";
 import { createSsoService } from "../modules/sso/service";
 import {
@@ -101,17 +97,7 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
 
   const background = createBackgroundRuntime(deps);
   const authzService = background.authzService;
-  const sessionGovernance = createSessionGovernanceService({
-    db: deps.db,
-    authSecret: deps.authSecret,
-    appUrl: deps.appUrl,
-    trustedOrigins: deps.trustedOrigins,
-    fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
-    enqueuePasswordReset: (request) => background.mailQueue.addPasswordReset(request),
-    eventHub: background.eventHub,
-    settings: background.settings,
-    loginLockout: createLoginLockout(deps.redis, deps.authSecret),
-  });
+  const sessionGovernance = background.sessionGovernance!;
   const checkSessionOrigin = createTrustedOriginMiddleware(deps.trustedOrigins ?? [deps.appUrl]);
   const apiKeys = createApiKeyService(deps.db, deps.authSecret, authzService, background.settings);
   const bearer = createBearerMiddleware(apiKeys);
