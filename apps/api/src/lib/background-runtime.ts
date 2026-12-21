@@ -4,6 +4,7 @@ import type { PermissionCode } from "@tenson/shared";
 import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
+import { createApprovalQueue } from "../modules/agent/approvals/worker";
 import { startAttachmentProbeWorker } from "../modules/agent/attachments/probe-worker";
 import { cleanupProviderFiles } from "../modules/agent/attachments/provider-cleanup";
 import { purgeTranscripts } from "../modules/agent/attachments/transcript-store";
@@ -33,6 +34,8 @@ import { createJobFailureAlertHandler } from "../modules/jobs/alerts";
 import { createBuiltinJobHandlerRegistry, type JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
 import { createMetering } from "../modules/metering/ingest";
+import { createLoginLockout } from "../modules/sessions/login-lockout";
+import { createSessionGovernanceService } from "../modules/sessions/service";
 import { createSettingsReader, type SettingsReader } from "../modules/settings/reader";
 import {
   createFileStorageService,
@@ -106,6 +109,8 @@ export interface BackgroundRuntime {
   readonly metering: ReturnType<typeof createMetering> | undefined;
   readonly datasetRuns?: ReturnType<typeof createDatasetWorker>;
   readonly evaluations?: ReturnType<typeof createEvaluations>;
+  readonly sessionGovernance?: ReturnType<typeof createSessionGovernanceService>;
+  readonly approvals?: ReturnType<typeof createApprovalQueue>;
   readonly agentAudit?: ReturnType<typeof createAgentAudit>;
   readonly enableDemoModules: boolean;
   startWorkers: (
@@ -142,6 +147,7 @@ export interface CreateBackgroundRuntimeDeps {
     readonly sessionCheckIntervalMs?: number;
   };
   readonly excel?: ExcelModules;
+  readonly trustedOrigins?: readonly string[];
   readonly authSecret?: string;
   readonly appUrl?: string;
   readonly mail?: MailNotificationAdapter;
@@ -245,6 +251,20 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     ...deps.sseLimits,
   });
   const mailQueue = createMailQueue({ ...deps, queueRegistry, settings });
+  const sessionGovernance =
+    deps.authSecret && deps.appUrl
+      ? createSessionGovernanceService({
+          db: deps.db,
+          authSecret: deps.authSecret,
+          appUrl: deps.appUrl,
+          trustedOrigins: deps.trustedOrigins,
+          fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+          enqueuePasswordReset: (request) => mailQueue.addPasswordReset(request),
+          eventHub,
+          settings,
+          loginLockout: createLoginLockout(deps.redis, deps.authSecret),
+        })
+      : undefined;
   const excel = deps.excel ?? productionExcel;
 
   let mailer = deps.mail;
@@ -310,7 +330,23 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
 
   let closePromise: Promise<void> | null = null;
 
+  const approvals =
+    deps.agent &&
+    createApprovalQueue(
+      deps.redis,
+      queueRegistry,
+      deps.agent,
+      () => mailer,
+      () => ({
+        ...runtime,
+        db: deps.db,
+        redis: deps.redis,
+        fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+      }),
+    );
   const runtime: BackgroundRuntime = {
+    approvals,
+    sessionGovernance,
     modelAccess: access,
     knowledgeIndex,
     transcription,
@@ -339,6 +375,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
       await mailQueue.startWorker(mailer, recipients).waitUntilReady();
       await metering?.startWorker().waitUntilReady();
+      await approvals?.startWorker().waitUntilReady();
       await agentAudit?.startWorker().waitUntilReady();
       await evaluations?.startWorker()?.waitUntilReady();
       await datasetRuns?.startWorker().waitUntilReady();
@@ -455,6 +492,11 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           const imageCleanup = stopImageCleanup?.();
           const providerCleanup = stopProviderCleanup?.();
           if (recovering) await recovering;
+          await approvals
+            ?.close()
+            .catch((err) =>
+              logger.error({ scope: "agent:approvals", err }, "Could not drain approval Worker"),
+            );
           await jobsModule.close().catch((error) => {
             logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");
           });

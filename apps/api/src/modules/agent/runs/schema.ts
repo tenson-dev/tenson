@@ -80,6 +80,8 @@ export const agentInterruptItemSchema = z
     approverArchived: z.boolean(),
     requestedAt: z.iso.datetime(),
     resolvedAt: z.iso.datetime().nullable(),
+    expiresAt: z.iso.datetime().nullable(),
+    notifiedAt: z.iso.datetime().nullable(),
     decidedAt: z.iso.datetime().nullable(),
   })
   .openapi("AgentInterruptItem");

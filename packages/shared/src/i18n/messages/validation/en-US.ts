@@ -157,6 +157,8 @@ export default {
   noticeTitleMax: "The notice title must contain at most 200 characters.",
   noticeBodyInvalid: "The notice content format is invalid.",
   agentJobSlug: "Select a valid agent.",
+  agentDecision:
+    "Choose approve or reject. Only approvals allow edits. Limit the reason to 200 characters.",
   agentJobAccount: "Select a service account.",
   agentJobPrompt: "Enter a prompt of 1 to 8,000 characters.",
   agentJobRecipients: "Select 1 to 100 recipients.",

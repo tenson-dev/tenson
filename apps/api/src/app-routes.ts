@@ -4,6 +4,7 @@ import { type ExcelModules, productionExcel } from "./lib/excel-modules";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
+import { approvalRouteContracts, createApprovalRoute } from "./modules/agent/approvals/route";
 import {
   agentAttachmentRouteContracts,
   createAgentAttachmentRoute,
@@ -135,6 +136,7 @@ const aiRouteGroups = [
   { contracts: knowledgeRouteContracts, bind: createKnowledgeRoute },
   { contracts: definitionRouteContracts, bind: createDefinitionRoute },
   { contracts: evaluationRouteContracts, bind: createEvaluationRoute },
+  { contracts: approvalRouteContracts, bind: createApprovalRoute },
   { contracts: agentRouteContracts, bind: createAgentRoute },
   {
     contracts: agentAttachmentRouteContracts,

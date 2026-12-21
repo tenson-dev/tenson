@@ -145,6 +145,7 @@ export default {
   noticeTitleMax: "公告标题不能超过 200 个字符",
   noticeBodyInvalid: "公告正文格式无效",
   agentJobSlug: "请选择有效的智能体",
+  agentDecision: "请选择批准或拒绝，仅批准时可修改参数，理由最多 200 个字符",
   agentJobAccount: "请选择服务用户",
   agentJobPrompt: "请输入 1 至 8000 个字符的提示词",
   agentJobRecipients: "请选择 1 至 100 位收件人",

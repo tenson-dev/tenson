@@ -85,6 +85,9 @@ export default {
 
     agentQuota: "服务用户的 AI 配额已用尽",
     deliveryIncomplete: "结果投递未完成",
+    approvalTitle: "待审批 · {tool}",
+    approvalBody: "参数摘要 {args}。请在 {time} 前处理。审批收件箱 {link}",
+    expiredApprovals: "已取消 {count} 条过期审批",
     agentPending: "等待人工审批",
     agentFailed: "智能体运行失败",
     agentCompleted: "智能体运行完成",
@@ -160,6 +163,11 @@ export default {
       description: "按留存天数分批清理过期的操作审计日志、登录日志和终态任务日志",
       payloadHint:
         "将 dryRun 设为 true 进行试运行。可选 auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize 和 maxDeletePerTable。",
+    },
+    cleanupExpiredApprovals: {
+      name: "取消过期审批",
+      description: "取消过期的写操作审批，终止挂起的运行并记录审计日志。",
+      payloadHint: "无需参数。",
     },
     cleanupExpiredAuthRecords: {
       name: "清理过期认证记录",

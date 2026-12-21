@@ -401,9 +401,14 @@ export const agentInterrupts = pgTable(
     decisionReason: text("decision_reason"),
     approverId: text("approver_id").references(() => sysUsers.id),
     idempotencyKey: text("idempotency_key").unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
   },
   (t) => [
+    index("agent_interrupts_expiry_idx")
+      .on(t.expiresAt)
+      .where(sql`${t.status} = 'pending'`),
     index("agent_interrupts_thread_idx").on(t.threadId, t.requestedAt),
     index("agent_interrupts_run_idx").on(t.runId, t.requestedAt),
   ],

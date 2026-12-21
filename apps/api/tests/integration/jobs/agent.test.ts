@@ -322,7 +322,7 @@ async function manual(name: string, config: Record<string, unknown> = {}) {
   expect((await admin.json(jobs + "/" + id + "/run", "POST")).status).toBe(202);
   return finishedLog(id);
 }
-it("persists an interrupted write and returns from the Worker without publishing a result", async () => {
+it("notifies eligible humans and resumes an approved write as the Service Account", async () => {
   adapter.setResponses([
     {
       toolCalls: [
@@ -337,7 +337,15 @@ it("persists an interrupted write and returns from the Worker without publishing
       ],
     },
   ]);
-  const log = await manual("Approval", { timeoutMs: 5000 });
+  const log = await manual("Approval", {
+    timeoutMs: 5000,
+    payload: {
+      ...payload(),
+      delivery: {
+        notice: { enabled: true, recipientUserIds: [h.seeded!.superAdminUserId, user.id] },
+      },
+    },
+  });
   expect(log).toMatchObject({
     status: "success",
     resultSummary: expect.stringMatching(/审批|approval/i),
@@ -347,6 +355,68 @@ it("persists an interrupted write and returns from the Worker without publishing
     pendingInterruptCount: 1,
     interrupts: [{ status: "pending", toolName: "createNoticeDraft" }],
   });
+  const inbox = "/api/agents/approvals";
+  await waitForCondition(async () =>
+    (await (await admin.request("/api/notices/inbox")).text()).includes("createNoticeDraft"),
+  );
+  expect(await (await operator.request("/api/notices/inbox")).text()).not.toContain(
+    "createNoticeDraft",
+  );
+  const { items } = (await (await admin.request(inbox + "?status=pending")).json()) as {
+    items: { interruptId: string; jobLogId: number }[];
+  };
+  const item = items.find((row) => row.jobLogId === log.id)!;
+  expect(item).toMatchObject({ runId: log.runId, notifiedAt: expect.any(String) });
+  // A human with the exact tool Permission still cannot inspect a Service Account outside Data Scope.
+  const roleRes = await admin.json("/api/roles", "POST", {
+    name: "Self reviewer",
+    code: "self_reviewer",
+    dataScope: DATA_SCOPES.SELF,
+    permissionCodes: [PERMISSIONS.AGENT_RUN_LIST, PERMISSIONS.SYSTEM_NOTICE_CREATE],
+  });
+  const reviewer = await h.createUser({
+    username: "selfreview",
+    name: "Self reviewer",
+    email: "review@example.test",
+    password: "Password123!",
+    deptId: h.seeded!.rootDepartment.id,
+  });
+  const roleId = ((await roleRes.json()) as { id: number }).id;
+  expect(
+    (await admin.json("/api/users/" + reviewer.id, "PATCH", { roleIds: [roleId] })).status,
+  ).toBe(200);
+  const limited = await h.signIn("selfreview", "Password123!");
+  expect(await (await limited.request(inbox)).json()).toMatchObject({ total: 0, items: [] });
+  expect((await limited.request(inbox + "/" + item.interruptId)).status).toBe(404);
+  expect(
+    (
+      await limited.json(inbox + "/" + item.interruptId + "/decide", "POST", {
+        decision: "approve",
+      })
+    ).status,
+  ).toBe(404);
+  expect(
+    (await admin.json(inbox + "/" + item.interruptId + "/decide", "POST", { decision: "approve" }))
+      .status,
+  ).toBe(202);
+  await waitForCondition(
+    async () =>
+      (
+        (await (await admin.request("/api/agents/runs/" + log.runId)).json()) as {
+          pendingInterruptCount: number;
+        }
+      ).pendingInterruptCount === 0,
+  );
+  expect(await (await admin.request("/api/agents/runs/" + log.runId)).json()).toMatchObject({
+    userId: serviceAccountId,
+    jobLogId: log.id,
+    interrupts: [
+      { status: "resolved", decision: "approved", approverId: h.seeded!.superAdminUserId },
+    ],
+  });
+  expect(await (await admin.request("/api/notices?keyword=Needs%20approval")).json()).toMatchObject(
+    { total: 1 },
+  );
 });
 
 it("uses the Service Account Data Scope for a discovered tool", async () => {

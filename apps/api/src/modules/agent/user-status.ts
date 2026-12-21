@@ -116,7 +116,7 @@ export function userStatusTools(runtime: AgentServices) {
   }).server(async ({ id, banned, banReason }, { context, toolCallId }) => {
     context.observeUser?.(id);
     const snapshot = await actor(context);
-    // Background turns can propose writes but have no interactive Session to approve them.
+    // Suspending a User must revoke their Sessions even when an approval resumes in the Worker.
     if (!runtime.sessionGovernance) throw DomainError.forbidden("errors.forbidden");
     const service = createUserService(
       db,

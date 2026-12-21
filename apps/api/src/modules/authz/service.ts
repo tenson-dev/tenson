@@ -291,7 +291,7 @@ async function findUserIdsInDeptSubtree(
     );
 }
 
-async function withUserSnapshots<
+export async function withUserSnapshots<
   T extends Pick<AuthzSnapshot, "deptId" | "deptPath" | "deptName"> & { id: string },
 >(db: DbSelectable, records: T[]) {
   const assigned = await loadAssignedRoles(

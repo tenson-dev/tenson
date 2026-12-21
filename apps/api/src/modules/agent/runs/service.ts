@@ -1,5 +1,11 @@
+import { redactChatText } from "@tenson/agent/server";
 import { type Database, matchesKeyword, schema, withDataScope } from "@tenson/db";
-import { sandboxExecution, delegationTrace, type AuthzSnapshot } from "@tenson/shared";
+import {
+  redactSensitiveData,
+  sandboxExecution,
+  delegationTrace,
+  type AuthzSnapshot,
+} from "@tenson/shared";
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -26,6 +32,14 @@ const {
 
 const ownerUser = alias(users, "agent_run_owner_user");
 const approverUser = alias(users, "agent_interrupt_approver_user");
+
+export function redactArguments(value: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(redactSensitiveData(value ?? null), (_, part: unknown) =>
+      typeof part === "string" ? redactChatText(part) : part,
+    ),
+  );
+}
 
 function zonedOffsetMs(epochMs: number, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -313,6 +327,8 @@ export function createAgentRunsService(
           approverArchived: sql<boolean>`${approverUser.deletedAt} IS NOT NULL`,
           requestedAt: interrupts.requestedAt,
           resolvedAt: interrupts.resolvedAt,
+          expiresAt: interrupts.expiresAt,
+          notifiedAt: interrupts.notifiedAt,
           decidedAt: interrupts.decidedAt,
         })
         .from(interrupts)
@@ -327,16 +343,18 @@ export function createAgentRunsService(
         toolCallId: item.toolCallId,
         toolName: item.toolName,
         status: item.status,
-        originalArgs: item.originalArgs ?? null,
-        editedArgs: item.editedArgs ?? null,
+        originalArgs: redactArguments(item.originalArgs),
+        editedArgs: redactArguments(item.editedArgs),
         decision: item.decision,
-        decisionReason: item.decisionReason,
+        decisionReason: item.decisionReason && redactChatText(item.decisionReason),
         approverId: item.approverId,
         approverName: item.approverName,
         approverUsername: item.approverUsername,
         approverArchived: Boolean(item.approverArchived),
         requestedAt: toIsoDateTime(item.requestedAt),
         resolvedAt: item.resolvedAt !== null ? toIsoDateTime(item.resolvedAt) : null,
+        expiresAt: item.expiresAt?.toISOString() ?? null,
+        notifiedAt: item.notifiedAt?.toISOString() ?? null,
         decidedAt: item.decidedAt !== null ? item.decidedAt.toISOString() : null,
       }));
 

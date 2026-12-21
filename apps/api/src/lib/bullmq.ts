@@ -21,6 +21,7 @@ export const QUEUE_NAMES = {
   MAIL: "mail",
   METERING_INGEST: "metering-ingest",
   KNOWLEDGE: "knowledge-index",
+  AGENT_APPROVALS: "agent-approvals",
   AGENT_AUDIT: "agent-audit",
   AGENT_EVAL_DATASET_RUNS: "agent-eval-dataset-runs",
   AGENT_EVALUATION: "agent-evaluation",

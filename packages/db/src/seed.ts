@@ -1,4 +1,5 @@
 import {
+  BUILTIN_APPROVAL_CLEANUP_JOB,
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
   BUILTIN_USAGE_ROLLUP_JOB,
   BUILTIN_EXPORT_CLEANUP_JOB,
@@ -232,6 +233,16 @@ const DEFAULT_SCHEDULED_JOBS = [
     retryAttempts: 3,
     timeoutMs: 300_000,
     remark: "每 5 分钟按 UTC 自然日汇总新增用量",
+  },
+  {
+    ...BUILTIN_APPROVAL_CLEANUP_JOB,
+    builtinKey: BUILTIN_APPROVAL_CLEANUP_JOB.handlerKey,
+    cronExpression: "*/5 * * * *",
+    payload: {},
+    status: SCHEDULED_JOB_STATUSES.ENABLED,
+    retryAttempts: 3,
+    timeoutMs: 300_000,
+    remark: "每 5 分钟取消过期审批并终止挂起的智能体运行",
   },
   {
     ...BUILTIN_AUTH_RECORDS_CLEANUP_JOB,

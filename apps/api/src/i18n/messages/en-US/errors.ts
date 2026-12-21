@@ -200,6 +200,8 @@ export default {
   auditLogNotFound: "Audit log entry not found.",
   agentDelegationCycle: "Delegation would create a cycle.",
   agentDelegationUnavailable: "Select only active agents for delegation.",
+  approvalExpired: "This approval has expired.",
+  approvalHandled: "This approval has already been handled.",
   agentRunNotFound: "Agent run not found.",
   webhookNotFound: "Webhook subscription not found.",
   webhookDeliveryNotFound: "Webhook delivery record not found.",

@@ -196,6 +196,30 @@ async function proposeRenames(threadId: string, ...names: string[]) {
   return { adapter, profile, registry, auth, pending, resume, write };
 }
 
+it("rejects an expired approval before cleanup even with a valid decision", async () => {
+  const threadId = "approval-expiry";
+  const { auth, pending, registry, resume } = await proposeRenames(threadId, "Bob");
+  const expiresAt = pending[0]!.requestedAt + 86_400_000;
+  expect(pending[0]).toMatchObject({ expiresAt: new Date(expiresAt) });
+  const now = vi.spyOn(Date, "now").mockReturnValue(expiresAt);
+  try {
+    await expect(
+      guardResume({
+        pending,
+        threadId,
+        registry,
+        auth,
+        forms: [],
+        key: threadId,
+        resume,
+        listByRun: store.persistence.stores.interrupts.listByRun,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+  } finally {
+    now.mockRestore();
+  }
+});
+
 it("retries an interrupted resume only if the User's write has not passed the guard", async ({
   onTestFinished,
 }) => {

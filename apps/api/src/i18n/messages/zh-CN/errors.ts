@@ -178,6 +178,8 @@ export default {
   auditLogNotFound: "审计日志不存在",
   agentDelegationCycle: "委派关系不能形成循环。",
   agentDelegationUnavailable: "只能委派给已启用的智能体。",
+  approvalExpired: "审批已过期",
+  approvalHandled: "审批已处理",
   agentRunNotFound: "运行记录不存在",
   webhookNotFound: "Webhook 订阅不存在",
   webhookDeliveryNotFound: "Webhook 投递记录不存在",

@@ -100,6 +100,9 @@ export default {
 
     agentQuota: "Service Account AI quota exhausted",
     deliveryIncomplete: "Result delivery incomplete",
+    approvalTitle: "Approval needed for {tool}",
+    approvalBody: "Arguments: {args}. Review by {time}. Open the approval inbox at {link}",
+    expiredApprovals: "Expired approvals cancelled: {count}",
     agentPending: "Pending approval",
     agentFailed: "Agent run failed",
     agentCompleted: "Agent run completed",
@@ -181,6 +184,12 @@ export default {
         "Deletes expired Audit Logs, Login Logs, and completed Job Logs in batches according to their retention periods.",
       payloadHint:
         "Set dryRun to true to preview the cleanup. Optional fields are auditRetentionDays, loginRetentionDays, jobRetentionDays, batchSize, and maxDeletePerTable.",
+    },
+    cleanupExpiredApprovals: {
+      name: "Cancel expired approvals",
+      description:
+        "Cancel expired write approvals, stop suspended runs and record the outcome in the audit log.",
+      payloadHint: "No parameters required.",
     },
     cleanupExpiredAuthRecords: {
       name: "Clean up expired authentication records",

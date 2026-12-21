@@ -53,6 +53,12 @@ export const BUILTIN_USAGE_ROLLUP_JOB = {
   handlerKey: "rollup-daily-usage",
 } as const;
 
+export const BUILTIN_APPROVAL_CLEANUP_JOB = {
+  name: "取消过期的智能体审批",
+  jobGroup: "system",
+  handlerKey: "cleanup-expired-agent-approvals",
+} as const;
+
 export const BUILTIN_AUTH_RECORDS_CLEANUP_JOB = {
   name: "清理过期认证记录",
   jobGroup: "system",

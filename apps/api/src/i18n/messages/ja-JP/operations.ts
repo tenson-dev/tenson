@@ -91,6 +91,9 @@ export default {
 
     agentQuota: "サービスユーザーの AI クォータを使い切りました",
     deliveryIncomplete: "結果の配信が完了しませんでした",
+    approvalTitle: "承認待ち · {tool}",
+    approvalBody: "引数の概要 {args}。{time} までに確認してください。承認受信箱 {link}",
+    expiredApprovals: "期限切れの申請を {count} 件取り消しました。",
     agentPending: "承認待ち",
     agentFailed: "エージェントの実行に失敗しました",
     agentCompleted: "実行が完了しました",
@@ -172,6 +175,11 @@ export default {
         "保持期間を過ぎた操作監査ログ、ログインログ、終了済みジョブログをバッチで削除します。",
       payloadHint:
         "dryRun を true にすると試行できます。auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize、maxDeletePerTable は省略できます。",
+    },
+    cleanupExpiredApprovals: {
+      name: "期限切れの承認申請を取り消す",
+      description: "期限切れの書き込み申請を取り消し、保留中の実行を停止して監査ログに記録します。",
+      payloadHint: "パラメーターは不要です。",
     },
     cleanupExpiredAuthRecords: {
       name: "期限切れ認証レコードのクリーンアップ",

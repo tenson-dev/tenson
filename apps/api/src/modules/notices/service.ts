@@ -254,23 +254,29 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       recipientUserIds: string[],
       title: string,
       text: string,
+      claim?: (tx: DatabaseTransaction) => Promise<boolean>,
     ) {
       // Publish atomically so a private result can never be edited or republished as a broadcast.
       const publishedAt = new Date();
-      const [notice] = await db
-        .insert(schema.sysNotices)
-        .values({
-          title,
-          content: sanitizeRichTextOrThrow(plainTextToRichTextDoc(text)),
-          recipientUserIds,
-          createdBy: actorUserId,
-          publishedBy: actorUserId,
-          publishedAt,
-          status: NOTICE_STATUSES.PUBLISHED,
-          publicationNumber: 1,
-        })
-        .returning();
-      if (!eventHub) return;
+      const insert = (executor: Pick<Database, "insert">) =>
+        executor
+          .insert(schema.sysNotices)
+          .values({
+            title,
+            content: sanitizeRichTextOrThrow(plainTextToRichTextDoc(text)),
+            recipientUserIds,
+            createdBy: actorUserId,
+            publishedBy: actorUserId,
+            publishedAt,
+            status: NOTICE_STATUSES.PUBLISHED,
+            publicationNumber: 1,
+          })
+          .returning();
+      const [notice] = claim
+        ? await db.transaction(async (tx) => ((await claim(tx)) ? insert(tx) : []))
+        : await insert(db);
+      if (!notice) return false;
+      if (!eventHub) return true;
       await Promise.all(
         recipientUserIds.map((userId) =>
           eventHub.publishToUser(userId, {
@@ -285,6 +291,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           }),
         ),
       );
+      return true;
     },
     async listAdmin(input: ListNoticesInput) {
       const whereClause = and(

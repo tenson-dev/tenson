@@ -102,7 +102,14 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/evaluations/datasets"],
     ["get", "/api/agents/evaluations/datasets/{id}/runs"],
   ],
-  agentRuns: [["get", "/api/agents/runs"]],
+  agentRuns: [
+    ["get", "/api/agents/runs"],
+    ["get", "/api/agents/runs/{runId}"],
+  ],
+  agentApprovals: [
+    ["get", "/api/agents/approvals"],
+    ["get", "/api/agents/approvals/{interruptId}"],
+  ],
   memories: [["get", "/api/agents/memories"]],
   apiKeys: [
     ["get", "/api/me/api-keys"],

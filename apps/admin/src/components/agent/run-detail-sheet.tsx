@@ -159,6 +159,8 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
 
   function renderDecisionLabel(decision: string | null): string {
     switch (decision) {
+      case "expired":
+        return t("inbox.expired");
       case "approved":
         return t("interruptDecisionApproved");
       case "rejected":
@@ -457,6 +459,22 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                               <dd className="mt-0.5">{formatDateTime(interrupt.requestedAt)}</dd>
                             </div>
 
+                            {interrupt.expiresAt && (
+                              <div>
+                                <dt className="text-[11px] text-muted-foreground">
+                                  {t("inbox.expires")}
+                                </dt>
+                                <dd className="mt-0.5">{formatDateTime(interrupt.expiresAt)}</dd>
+                              </div>
+                            )}
+                            {interrupt.notifiedAt && (
+                              <div>
+                                <dt className="text-[11px] text-muted-foreground">
+                                  {t("inbox.notified")}
+                                </dt>
+                                <dd className="mt-0.5">{formatDateTime(interrupt.notifiedAt)}</dd>
+                              </div>
+                            )}
                             {interrupt.decidedAt ? (
                               <div>
                                 <dt className="text-[11px] text-muted-foreground">

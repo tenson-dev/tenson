@@ -4,6 +4,7 @@ import {
   isValidationKey,
   AGENT_JOB_HANDLER,
   agentJobPayloadSchema,
+  BUILTIN_APPROVAL_CLEANUP_JOB,
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
   BUILTIN_LOG_CLEANUP_JOB,
   BUILTIN_USAGE_ROLLUP_JOB,
@@ -18,6 +19,7 @@ import { z } from "zod";
 import type operations from "../../i18n/messages/zh-CN/operations";
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
+import { expireApprovals } from "../agent/approvals/cleanup";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
 import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
 import { rollupUsage } from "../metering/rollup";
@@ -37,6 +39,7 @@ export const BUILTIN_JOB_HANDLER_KEYS = {
   USAGE_ROLLUP: BUILTIN_USAGE_ROLLUP_JOB.handlerKey,
   CLEANUP_EXPIRED_EXPORTS: "cleanup-expired-exports",
   CLEANUP_EXPIRED_LOGS: BUILTIN_LOG_CLEANUP_JOB.handlerKey,
+  CLEANUP_EXPIRED_APPROVALS: BUILTIN_APPROVAL_CLEANUP_JOB.handlerKey,
   CLEANUP_EXPIRED_AUTH_RECORDS: BUILTIN_AUTH_RECORDS_CLEANUP_JOB.handlerKey,
 } as const;
 
@@ -279,6 +282,16 @@ export function createBuiltinJobHandlerRegistry(
           payload,
           registerTimeoutSummary,
         });
+      },
+    }),
+    defineJobHandler({
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_APPROVALS,
+      metadataKey: "cleanupExpiredApprovals",
+      payloadSchema: z.strictObject({}),
+      defaultPayload: {},
+      async execute(_payload, { db, signal, locale }) {
+        const count = await expireApprovals(db, signal);
+        return { summary: createApiTranslator(locale)("jobLogs.expiredApprovals", { count }) };
       },
     }),
     defineJobHandler({
