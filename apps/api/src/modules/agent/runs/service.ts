@@ -142,6 +142,7 @@ export function createAgentRunsService(
     .as("agent_run_interrupt_summary");
 
   const runSelection = {
+    jobLogId: runs.jobLogId,
     runId: runs.runId,
     parentRunId: runs.parentRunId,
     threadId: runs.threadId,
@@ -346,6 +347,7 @@ export function createAgentRunsService(
         sandboxExecutions: sandboxExecution.array().parse(row.sandboxExecutions),
         ...(delegations.success && { delegations: delegations.data }),
         ...(model.success && { model: model.data }),
+        jobLogId: row.jobLogId,
         traceUrl: buildPhoenixTraceUrl(options.phoenixUrl, row.traceId),
         interrupts: formattedInterrupts,
       };

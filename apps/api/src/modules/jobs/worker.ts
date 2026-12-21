@@ -204,6 +204,7 @@ export function createScheduledJobsWorker(
             (signal) =>
               handler.execute(validatedPayload, {
                 signal,
+                logId,
                 jobId,
                 jobName,
                 triggerType,
@@ -225,10 +226,25 @@ export function createScheduledJobsWorker(
             },
           );
 
+          const warnings: string[] = [];
+          if (result?.deliver) {
+            // The same deadline covers delivery, but repeating committed work would bill twice.
+            const remaining =
+              timeoutMs === null
+                ? null
+                : Math.max(1, timeoutMs - (Date.now() - startedAt.getTime()));
+            try {
+              warnings.push(...(await withTimeout(remaining, result.deliver)));
+            } catch {
+              const warning = t("jobLogs.deliveryIncomplete");
+              logger.warn({ logId, jobId }, warning);
+              warnings.push(warning);
+            }
+          }
           const finishedAt = new Date();
           const durationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime());
           const summary = sanitizeJobLogText(
-            result?.summary?.trim() || "执行成功",
+            [result?.summary?.trim() || "执行成功", ...warnings].join("\n"),
             MAX_RESULT_SUMMARY_CHARS,
           );
 

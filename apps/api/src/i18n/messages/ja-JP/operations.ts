@@ -85,6 +85,17 @@ export default {
     },
   },
   jobLogs: {
+    agentEmailUnavailable: "メールが未設定のため、要約を送信できませんでした",
+    agentEmailFailed: "メール配信に失敗しました",
+    agentWebhookFailed: "Webhook の購読がないか、配信に失敗しました",
+
+    agentQuota: "サービスユーザーの AI クォータを使い切りました",
+    deliveryIncomplete: "結果の配信が完了しませんでした",
+    agentPending: "承認待ち",
+    agentFailed: "エージェントの実行に失敗しました",
+    agentCompleted: "実行が完了しました",
+    agentNoticeFailed: "通知を配信できませんでした",
+
     usageRollup: "使用量を {count} 件集計しました",
     timedOut: "定期ジョブがタイムアウトしました（{milliseconds} ms を超過）",
     staleRecovered:
@@ -133,6 +144,11 @@ export default {
     },
   },
   jobHandlers: {
+    agentRun: {
+      name: "エージェントを実行",
+      description: "制限付きサービスアカウントで実行し、要約を配信します。",
+      payloadHint: "エージェント、サービスアカウント、配信先を選択してください。",
+    },
     usageRollup: {
       name: "使用量の日次集計",
       description: "新たな使用量を UTC の日付別に集計します。",

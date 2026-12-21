@@ -11,6 +11,7 @@ import {
   SheetBody,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@tenson/ui/components/sheet";
@@ -103,6 +104,8 @@ export interface AgentRunDetailSheetProps {
 
 export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetailSheetProps) {
   const t = useTranslations("agent.runs");
+  const jobs = useTranslations("operations.agentJob");
+  const canViewJobs = useHasPermission(PERMISSIONS.MONITOR_JOB_LOG_LIST);
   const tCopilot = useTranslations("shell.copilot");
   const formatDateTime = useAdminDateTime();
   const { formatNumber } = useAdminFormat();
@@ -581,6 +584,17 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
             </>
           ) : null}
         </SheetBody>
+        {detail?.jobLogId && canViewJobs && (
+          <SheetFooter className="flex-row justify-end">
+            <Link
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+              to="/monitor/job-logs"
+              search={{ logId: detail.jobLogId }}
+            >
+              {jobs("logLink")}
+            </Link>
+          </SheetFooter>
+        )}
       </SheetContent>
     </Sheet>
   );

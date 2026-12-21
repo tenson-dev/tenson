@@ -76,6 +76,15 @@ export const scheduledJobItemSchema = z
 
 export type ScheduledJobItemDto = z.infer<typeof scheduledJobItemSchema>;
 
+const userOption = z.object({ id: z.string(), name: z.string() });
+export const agentJobOptionsSchema = z
+  .object({
+    agents: z.array(z.object({ slug: z.string(), name: z.string() })),
+    serviceAccounts: z.array(userOption.extend({ agentSlugs: z.array(z.string()) })),
+    recipients: z.array(userOption),
+  })
+  .openapi("AgentJobOptions");
+
 export const scheduledJobOptionsResponseSchema = z
   .object({
     items: z.array(scheduledJobItemSchema.pick({ id: true, name: true, jobGroup: true })),
@@ -183,6 +192,8 @@ export type JobLogItemDto = z.infer<typeof jobLogItemSchema>;
 
 export const jobLogDetailSchema = jobLogItemSchema
   .extend({
+    runId: z.string().nullable(),
+    threadId: z.string().nullable(),
     errorStack: z.string().nullable(),
   })
   .openapi("JobLogDetail");

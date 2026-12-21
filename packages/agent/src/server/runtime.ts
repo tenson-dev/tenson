@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 
 import { trace } from "@opentelemetry/api";
-import { chat, chatParamsFromRequest, type ModelMessage, resolveResumeRunId } from "@tanstack/ai";
+import {
+  chat,
+  chatParamsFromRequest,
+  chatParamsFromRequestBody,
+  type ModelMessage,
+  resolveResumeRunId,
+} from "@tanstack/ai";
 import { reconstructChat } from "@tanstack/ai-persistence";
 import { attachmentSubmissionKey } from "@tenson/shared";
 import { z } from "zod";
@@ -75,7 +81,18 @@ const cancelInput = z.object({
 });
 const error = (status: number) => new Response(null, { status });
 
+interface BackgroundTurn {
+  prompt: string;
+  jobLogId: number;
+  signal: AbortSignal;
+}
 export interface AgentRuntime {
+  runJob(
+    input: BackgroundTurn,
+    auth: AgentAuthContext,
+  ): Promise<
+    { runId: string; threadId: string; status: string; summary: string } | { rejected: number }
+  >;
   handle(request: Request, auth: AgentAuthContext, traceId?: string): Promise<Response>;
   close(): Promise<void>;
 }
@@ -115,7 +132,7 @@ export function createAgentRuntime(
 ): AgentRuntime {
   const { db, redis, prefix, agentId, onStoreError = options.onError } = options;
 
-  async function handle(request: Request, auth: AgentAuthContext, traceId?: string) {
+  async function handle(input: Request | BackgroundTurn, auth: AgentAuthContext, traceId?: string) {
     if (delivery.closed) return error(503);
     const { userId, deptId, apiKeyId } = auth;
     const owner = { userId, deptId, agentId, apiKeyId };
@@ -134,54 +151,70 @@ export function createAgentRuntime(
       owner,
       traceId,
     });
-    const search = new URL(request.url).searchParams;
     const ownedRun = (id: string) => persistence.stores.runs.get(id);
-    const offset = request.headers.get("Last-Event-ID") ?? search.get("offset");
-    if (offset !== null) {
-      if (request.method !== "GET") return error(400);
-      const runId = resolveResumeRunId(request);
-      if (!runId || !identifier.safeParse(runId).success || !/^(?:-1|\d{1,9})$/.test(offset))
-        return error(400);
-      const run = await ownedRun(runId);
-      if (!run) return error(403);
-      if (run.status === "running") await recoverExpiredRuns(options, run.threadId);
-      return delivery.replay(owner, run, offset, request.signal);
+    let params: Awaited<ReturnType<typeof chatParamsFromRequest>>;
+    let body: unknown;
+    if (input instanceof Request) {
+      const request = input;
+      const search = new URL(request.url).searchParams;
+      const offset = request.headers.get("Last-Event-ID") ?? search.get("offset");
+      if (offset !== null) {
+        if (request.method !== "GET") return error(400);
+        const runId = resolveResumeRunId(request);
+        if (!runId || !identifier.safeParse(runId).success || !/^(?:-1|\d{1,9})$/.test(offset))
+          return error(400);
+        const run = await ownedRun(runId);
+        if (!run) return error(403);
+        if (run.status === "running") await recoverExpiredRuns(options, run.threadId);
+        return delivery.replay(owner, run, offset, request.signal);
+      }
+      if (request.method === "GET") {
+        const threadId = search.get("threadId");
+        if (!threadId || !identifier.safeParse(threadId).success) return error(400);
+        // Reconstruction is a finite snapshot. The client tails its activeRun via the offset GET above.
+        const snapshot = await reconstructChat(persistence, request, {
+          includeRuns: true,
+          async authorize(threadId) {
+            if (!(await authorize(threadId))) return false;
+            await recoverExpiredRuns(options, threadId);
+            return true;
+          },
+        });
+        const withAttachments = options.attachments
+          ? await reconstructAttachments(
+              snapshot,
+              options.attachments,
+              { auth, threadId, agentId },
+              request.signal,
+            )
+          : snapshot;
+        return annotateApprovalBoundaries(withAttachments, threadId);
+      }
+      if (search.has("cancel")) {
+        const result = cancelInput.safeParse(await request.json().catch(() => null));
+        if (!result.success) return error(400);
+        const { threadId, runId } = result.data;
+        const run = await ownedRun(runId);
+        if (run?.threadId !== threadId) return error(403);
+        if (run.status === "running") await delivery.cancel(owner, run);
+        return error(204);
+      }
+      [params, body] = await Promise.all([
+        chatParamsFromRequest(request.clone()),
+        request.json().catch(() => null),
+      ]);
+    } else {
+      body = {
+        threadId: randomUUID(),
+        runId: randomUUID(),
+        messages: [{ role: "user", id: randomUUID(), content: input.prompt }],
+        tools: [],
+        state: {},
+        context: [],
+        forwardedProps: {},
+      };
+      params = await chatParamsFromRequestBody(body);
     }
-    if (request.method === "GET") {
-      const threadId = search.get("threadId");
-      if (!threadId || !identifier.safeParse(threadId).success) return error(400);
-      // Reconstruction is a finite snapshot. The client tails its activeRun via the offset GET above.
-      const snapshot = await reconstructChat(persistence, request, {
-        includeRuns: true,
-        async authorize(threadId) {
-          if (!(await authorize(threadId))) return false;
-          await recoverExpiredRuns(options, threadId);
-          return true;
-        },
-      });
-      const withAttachments = options.attachments
-        ? await reconstructAttachments(
-            snapshot,
-            options.attachments,
-            { auth, threadId, agentId },
-            request.signal,
-          )
-        : snapshot;
-      return annotateApprovalBoundaries(withAttachments, threadId);
-    }
-    if (search.has("cancel")) {
-      const result = cancelInput.safeParse(await request.json().catch(() => null));
-      if (!result.success) return error(400);
-      const { threadId, runId } = result.data;
-      const run = await ownedRun(runId);
-      if (run?.threadId !== threadId) return error(403);
-      if (run.status === "running") await delivery.cancel(owner, run);
-      return error(204);
-    }
-    const [params, body] = await Promise.all([
-      chatParamsFromRequest(request.clone()),
-      request.json().catch(() => null),
-    ]);
     const { attachmentIds, pageContext, skillName, modelOverride, action, targetMessageId } =
       parseChatInbound(body);
     if (delivery.closed) return error(503);
@@ -236,7 +269,8 @@ export function createAgentRuntime(
         throw new ResumeError(400);
     }
     if (!resume) await check();
-    return delivery.start(request, (signal, respond) => {
+    let reply = "";
+    const run = (signal: AbortSignal, respond: (response: Response) => void) => {
       const locks = threadLocks(redis, prefix, signal, onStoreError);
       return trace.getTracer("@tenson/agent").startActiveSpan("agent.chat", (span) =>
         locks
@@ -386,7 +420,7 @@ export function createAgentRuntime(
                   listByRun: persistence.stores.interrupts.listByRun,
                   resume,
                   threadId,
-                  key: request.headers.get("Idempotency-Key"),
+                  key: input instanceof Request ? input.headers.get("Idempotency-Key") : null,
                   auth,
                   registry: runRegistry,
                   forms,
@@ -425,6 +459,7 @@ export function createAgentRuntime(
                   tx,
                   {
                     ...reservation,
+                    jobLogId: auth.jobLogId,
                     traceId: agentRun.traceId,
                     spanId: agentRun.spanId,
                     parentRunId: retryPlan?.parentRunId,
@@ -539,7 +574,16 @@ export function createAgentRuntime(
                   }),
                   stream: true,
                 });
-                await output.send(stream, respond, materials?.transcribing);
+                if (input instanceof Request)
+                  await output.send(stream, respond, materials?.transcribing);
+                else {
+                  // Drain the turn through the same middleware. An interrupt ends the stream
+                  // and persists its checkpoint without a connected SSE reader.
+                  for await (const chunk of stream) {
+                    if (chunk.type === "TEXT_MESSAGE_CONTENT" && reply.length < 8000)
+                      reply += chunk.delta;
+                  }
+                }
               } finally {
                 output?.close();
                 await finishReservation(
@@ -572,12 +616,34 @@ export function createAgentRuntime(
           })
           .finally(() => span.end()),
       );
+    };
+    if (input instanceof Request) return delivery.start(input, run);
+    let rejection: Response | undefined;
+    await run(input.signal, (response) => {
+      rejection = response;
     });
+    if (rejection) return rejection;
+    const saved = await ownedRun(runId);
+    if (!saved) return error(503);
+    return {
+      runId,
+      threadId,
+      status: saved.status,
+      summary: redactChatText(reply).trim().slice(0, 2000),
+    };
   }
   return {
+    async runJob(input, auth) {
+      input.signal.throwIfAborted();
+      const result = await handle(input, { ...auth, jobLogId: input.jobLogId }, randomUUID());
+      if (result instanceof Response) return { rejected: result.status };
+      return result;
+    },
     async handle(request, auth, traceId) {
       try {
-        return await handle(request, auth, traceId);
+        const response = await handle(request, auth, traceId);
+        if (!(response instanceof Response)) throw new Error("Unexpected background result");
+        return response;
       } catch (cause) {
         if (cause instanceof Response) return cause;
         if (cause instanceof ChatRejected) return cause.response();

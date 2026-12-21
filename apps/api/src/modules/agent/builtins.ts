@@ -8,13 +8,13 @@ import { schema } from "@tenson/db";
 import { PERMISSIONS, userListNavigation } from "@tenson/shared";
 import { z } from "zod";
 
-import type { ApiRuntime } from "../../lib/runtime";
+import type { AgentServices } from "./chat";
 import { departmentAudit, reviewPolicy } from "./department-audit";
 import { jobNoticeTools } from "./job-notice-tools";
 import { systemReadonlyTools } from "./system-tools";
 import { userStatusTools } from "./user-status";
 
-export function builtinTools(runtime: ApiRuntime, agentId: string) {
+export function builtinTools(runtime: AgentServices, agentId: string) {
   const countMyConversations = defineAgentTool({
     name: "countMyConversations",
     description: "Count the current User's conversations with this agent, including this one.",
@@ -45,7 +45,7 @@ export function builtinTools(runtime: ApiRuntime, agentId: string) {
   return { tools, forms: status.forms };
 }
 
-export function builtinPolicies(runtime: ApiRuntime) {
+export function builtinPolicies(runtime: AgentServices) {
   const { tools } = builtinTools(runtime, "copilot");
   return new Map([
     ...tools.map(

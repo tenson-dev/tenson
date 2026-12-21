@@ -17,6 +17,7 @@ import type { AgentForm } from "./forms";
 import type { AgentRun } from "./observability/score-bridge";
 
 export type AgentAuthContext = AuthzSnapshot & {
+  jobLogId?: number;
   preferences?: RegionalPreferences;
   skipEval?: boolean;
   agentRun?: AgentRun;

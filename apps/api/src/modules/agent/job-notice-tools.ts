@@ -24,10 +24,10 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
-import type { ApiRuntime } from "../../lib/runtime";
 import { runWithAuditContext } from "../../middlewares/audit";
 import { loadUserAuthzSnapshot } from "../authz/service";
 import { createNoticeService } from "../notices/service";
+import type { AgentServices } from "./chat";
 
 const MAX_PAGE = 20;
 const MAX_PAGE_SIZE = 20;
@@ -47,7 +47,7 @@ function redactBoundedText(value: string | null | undefined, maxChars: number): 
   return redacted.length > maxChars ? `${redacted.slice(0, maxChars).trimEnd()}…` : redacted;
 }
 
-export function jobNoticeTools(runtime: ApiRuntime) {
+export function jobNoticeTools(runtime: AgentServices) {
   const { db } = runtime;
   const jobsService = runtime.jobsModule.service;
   const noticeService = createNoticeService(db, runtime.eventHub);
@@ -260,10 +260,10 @@ export function jobNoticeTools(runtime: ApiRuntime) {
       }
     },
   }).server(async (input, { context, toolCallId, setResultMetadata }) => {
-    await actor(context, PERMISSIONS.MONITOR_JOB_RUN);
+    const snapshot = await actor(context, PERMISSIONS.MONITOR_JOB_RUN);
     const locale = context.preferences?.locale ?? DEFAULT_REGIONAL_PREFERENCES.locale;
     const { result, diff } = await runWithAuditContext(() =>
-      jobsService.triggerManualRun(input.jobId, locale),
+      jobsService.triggerManualRun(input.jobId, locale, snapshot),
     );
     const meta = diff?.meta && typeof diff.meta === "object" ? diff.meta : {};
     context.recordCommitted?.(toolCallId!, {

@@ -8,7 +8,6 @@ import {
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
-import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { EvaluationDatasets } from "../../../components/agent/evaluation-datasets";
@@ -43,6 +42,7 @@ export const agentRunsTableSearch = defineTableSearch({
   columnFilters: ["status", "hasInterrupts", "source"],
   filters: {
     view: enumFilter(["quality", "datasets"] as const),
+    runId: stringFilter,
     agentId: stringFilter,
     modelId: stringFilter,
     source: enumFilter(["feedback", "rule", "judge"] as const),
@@ -115,21 +115,19 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
   const t = useTranslations("agent.runs");
   const formatDateTime = useAdminDateTime();
   const { formatNumber } = useAdminFormat();
-  const { search, query, tableState, updateSearch } = agentRunsTableSearch.createControls(
-    rawSearch,
-    onNavigate,
-  );
+  const {
+    search,
+    query: { runId, ...query },
+    tableState,
+    updateSearch,
+  } = agentRunsTableSearch.createControls(rawSearch, onNavigate);
 
   const runsQuery = $api.useQuery("get", "/api/agents/runs", {
     params: { query },
   });
 
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
-
   function openRunDetail(runId: string) {
-    setSelectedRunId(runId);
-    setSheetOpen(true);
+    updateSearch({ runId });
   }
 
   const columns: DataTableColumnDefList<AgentRunItem> = [
@@ -314,7 +312,13 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
         total={runsQuery.data?.total}
       />
 
-      <AgentRunDetailSheet onOpenChange={setSheetOpen} open={sheetOpen} runId={selectedRunId} />
+      <AgentRunDetailSheet
+        onOpenChange={(open) => {
+          if (!open) updateSearch({ runId: undefined });
+        }}
+        open={!!runId}
+        runId={runId ?? null}
+      />
     </>
   );
 }

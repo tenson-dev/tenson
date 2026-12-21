@@ -11,9 +11,9 @@ import { z } from "zod";
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
-import type { ApiRuntime } from "../../lib/runtime";
 import { userExportEndpoint } from "../users/export";
 import { createUserQueryRepo } from "../users/query";
+import type { AgentServices } from "./chat";
 
 const inputSchema = z.strictObject({ deptId: z.int().positive().optional() });
 const permission = PERMISSIONS.SYSTEM_USER_LIST;
@@ -34,7 +34,7 @@ function auditRequest({ deptId }: z.output<typeof inputSchema>, context: AgentAu
   });
 }
 
-export function departmentAudit(runtime: ApiRuntime) {
+export function departmentAudit(runtime: AgentServices) {
   const users = createUserQueryRepo(runtime.db, runtime.fieldCryptoKeyRing);
   const count = defineAgentTool({
     name: "countBannedUsers",

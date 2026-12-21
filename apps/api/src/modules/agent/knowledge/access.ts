@@ -6,8 +6,8 @@ import { and, inArray, arrayOverlaps, eq, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { createApiTranslator } from "../../../lib/i18n";
-import type { ApiRuntime } from "../../../lib/runtime";
 import { hasActiveUserSession } from "../../sessions/store";
+import type { AgentServices } from "../chat";
 import { visibleTo } from "../definitions/access";
 import { agentPrincipal } from "../principal";
 
@@ -40,13 +40,16 @@ export function knowledgeBinding(db: DbSelectable, actor: AuthzSnapshot, definit
   );
 }
 
-export type KnowledgeIdentity = Pick<AgentAuthContext, "userId" | "apiKeyId" | "sessionId"> & {
+export type KnowledgeIdentity = Pick<
+  AgentAuthContext,
+  "userId" | "apiKeyId" | "sessionId" | "jobLogId"
+> & {
   definitionId?: number;
 };
 
 // Network calls must not hold User or Role locks. Reauthorize after each
 // call before disclosing chunks to the next model or the caller.
-export function currentKnowledgeActor(runtime: ApiRuntime, identity: KnowledgeIdentity) {
+export function currentKnowledgeActor(runtime: AgentServices, identity: KnowledgeIdentity) {
   const permission =
     identity.definitionId === undefined ? PERMISSIONS.AGENT_KNOWLEDGE_LIST : PERMISSIONS.AGENT_CHAT;
   return runtime.db.transaction(async (tx) => {
@@ -54,7 +57,8 @@ export function currentKnowledgeActor(runtime: ApiRuntime, identity: KnowledgeId
     if (
       !actor ||
       !hasPermissions(actor.permissions, actor.isSuperAdmin, permission) ||
-      (!identity.apiKeyId &&
+      (!identity.jobLogId &&
+        !identity.apiKeyId &&
         (!identity.sessionId ||
           !(await hasActiveUserSession(tx, identity.userId, identity.sessionId))))
     )

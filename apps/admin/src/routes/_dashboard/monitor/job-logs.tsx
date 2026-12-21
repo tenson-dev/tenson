@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import {
   DICT_CODES,
@@ -15,18 +15,18 @@ import {
   type DataTableFacetedFilterOption,
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
-import { Button } from "@tenson/ui/components/button";
+import { buttonVariants, Button } from "@tenson/ui/components/button";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
   SheetBody,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@tenson/ui/components/sheet";
 import { toast } from "@tenson/ui/components/toast";
-import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
@@ -55,6 +55,7 @@ const jobLogsTableSearch = defineTableSearch({
   columnFilters: ["jobId", "status", "triggerType"],
   filters: {
     keyword: stringFilter,
+    logId: positiveIntFilter,
     jobId: positiveIntFilter,
     handlerKey: stringFilter,
     status: enumFilter(JOB_LOG_STATUS_VALUES),
@@ -101,39 +102,34 @@ function JobLogsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const canListJobs = useHasPermission(PERMISSIONS.MONITOR_JOB_LIST);
-  const { search, query, tableState, updateSearch } = jobLogsTableSearch.createControls(
-    rawSearch,
-    (update, replace) => {
-      void navigate({ search: update, replace });
-    },
-  );
+  const {
+    search,
+    query: { logId, ...query },
+    tableState,
+    updateSearch,
+  } = jobLogsTableSearch.createControls(rawSearch, (update, replace) => {
+    void navigate({ search: update, replace });
+  });
 
-  const [detailLogId, setDetailLogId] = useState<number | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const canViewRuns = useHasPermission(PERMISSIONS.AGENT_RUN_LIST);
 
   const jobsDirectoryQuery = $api.useQuery("get", "/api/monitor/jobs/options", undefined, {
     enabled: canListJobs,
   });
 
-  const jobFilterOptions = useMemo(() => {
-    const options: DataTableFacetedFilterOption[] = [];
-    const seen = new Set<number>();
-    for (const job of jobsDirectoryQuery.data?.items ?? []) {
-      seen.add(job.id);
-      options.push({
-        value: String(job.id),
-        label: job.name,
-        group: job.jobGroup,
-      });
-    }
-    if (search.jobId !== undefined && !seen.has(search.jobId)) {
-      options.push({
-        value: String(search.jobId),
-        label: t("jobId", { id: search.jobId }),
-      });
-    }
-    return options;
-  }, [jobsDirectoryQuery.data?.items, search.jobId, t]);
+  const jobFilterOptions: DataTableFacetedFilterOption[] = (
+    jobsDirectoryQuery.data?.items ?? []
+  ).map((job) => ({
+    value: String(job.id),
+    label: job.name,
+    group: job.jobGroup,
+  }));
+  if (
+    search.jobId !== undefined &&
+    !jobFilterOptions.some((option) => option.value === String(search.jobId))
+  ) {
+    jobFilterOptions.push({ value: String(search.jobId), label: t("jobId", { id: search.jobId }) });
+  }
 
   const logsQuery = $api.useQuery("get", "/api/monitor/job-logs", {
     params: { query },
@@ -143,10 +139,10 @@ function JobLogsPage() {
     "get",
     "/api/monitor/job-logs/{id}",
     {
-      params: { path: { id: detailLogId ?? 1 } },
+      params: { path: { id: logId ?? 1 } },
     },
     {
-      enabled: sheetOpen && detailLogId !== null,
+      enabled: logId !== undefined,
     },
   );
 
@@ -253,8 +249,7 @@ function JobLogsPage() {
           id: "detail",
           label: t("viewDetails"),
           onSelect: (targetRow) => {
-            setDetailLogId(targetRow.original.id);
-            setSheetOpen(true);
+            updateSearch({ logId: targetRow.original.id });
           },
         },
       ],
@@ -335,7 +330,12 @@ function JobLogsPage() {
         total={logsQuery.data?.total}
       />
 
-      <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
+      <Sheet
+        onOpenChange={(open) => {
+          if (!open) updateSearch({ logId: undefined });
+        }}
+        open={logId !== undefined}
+      >
         <SheetContent className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>
@@ -425,6 +425,17 @@ function JobLogsPage() {
               </>
             ) : null}
           </SheetBody>
+          {detail?.runId && canViewRuns && (
+            <SheetFooter className="flex-row justify-end">
+              <Link
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+                to="/agent/runs"
+                search={{ runId: detail.runId }}
+              >
+                {t("agentJob.runLink")}
+              </Link>
+            </SheetFooter>
+          )}
         </SheetContent>
       </Sheet>
     </AdminPage>

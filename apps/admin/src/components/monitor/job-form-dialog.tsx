@@ -1,6 +1,7 @@
 import { LiteDebouncer } from "@tanstack/pacer-lite";
 import { useSelector } from "@tanstack/react-form";
 import {
+  AGENT_JOB_HANDLER,
   CRON_PRESETS,
   isBuiltinLogCleanupJob,
   MAX_JOB_RETRY_ATTEMPTS,
@@ -19,6 +20,7 @@ import { useAdminDateTime } from "../../lib/date";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
 import { changedFields, useDialogFormAction } from "../admin-form";
+import { AgentJobFields } from "./agent-job-fields";
 import {
   type JobHandlerDescriptor,
   type ScheduledJobItem,
@@ -227,30 +229,34 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
           )}
         </form.AppField>
 
-        <form.AppField name="payloadText">
-          {(field) => (
-            <field.JsonEditor
-              expectObject
-              id="job-payload"
-              label={t("jobPayloadJson")}
-              labelClassName="text-xs"
-              labelAction={
-                selectedHandler?.defaultPayload ? (
-                  <Button
-                    onClick={() => insertDefaultPayload(selectedHandler.defaultPayload)}
-                    size="xs"
-                    type="button"
-                    variant="ghost"
-                  >
-                    {t("insertDefaultPayload")}
-                  </Button>
-                ) : undefined
-              }
-              placeholder={selectedHandler?.payloadHint ?? "{}"}
-              rows={5}
-            />
-          )}
-        </form.AppField>
+        {handlerKey === AGENT_JOB_HANDLER ? (
+          <AgentJobFields form={form} />
+        ) : (
+          <form.AppField name="payloadText">
+            {(field) => (
+              <field.JsonEditor
+                expectObject
+                id="job-payload"
+                label={t("jobPayloadJson")}
+                labelClassName="text-xs"
+                labelAction={
+                  selectedHandler?.defaultPayload ? (
+                    <Button
+                      onClick={() => insertDefaultPayload(selectedHandler.defaultPayload)}
+                      size="xs"
+                      type="button"
+                      variant="ghost"
+                    >
+                      {t("insertDefaultPayload")}
+                    </Button>
+                  ) : undefined
+                }
+                placeholder={selectedHandler?.payloadHint ?? "{}"}
+                rows={5}
+              />
+            )}
+          </form.AppField>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-3">
           <form.AppField name="status">

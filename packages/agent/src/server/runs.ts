@@ -150,7 +150,7 @@ export async function reserveRun(
   }: Reservation &
     Pick<
       typeof runs.$inferInsert,
-      "traceId" | "parentRunId" | "submittedMessageId" | "requestFingerprint"
+      "jobLogId" | "traceId" | "parentRunId" | "submittedMessageId" | "requestFingerprint"
     > & {
       spanId?: string;
       resolvedModel?: ResolvedAgentModel;

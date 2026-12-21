@@ -470,6 +470,13 @@
       "when": 1797806950646,
       "tag": "0066_agent-code-sandbox",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797842735890,
+      "tag": "0067_scheduled_agent_jobs",
+      "breakpoints": true
     }
   ]
 }

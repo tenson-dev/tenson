@@ -14,6 +14,7 @@ import { createEvaluations } from "../modules/agent/evaluation";
 import { createDatasetWorker } from "../modules/agent/evaluations/worker";
 import { createKnowledgeIndex } from "../modules/agent/knowledge/worker";
 import { modelAccess, type ModelAccess } from "../modules/agent/models/connection";
+import { executeAgentJob } from "../modules/agent/scheduled-job";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
@@ -29,7 +30,7 @@ import {
 } from "../modules/imports";
 import { createJobsModule, type JobsModule } from "../modules/jobs";
 import { createJobFailureAlertHandler } from "../modules/jobs/alerts";
-import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import { createBuiltinJobHandlerRegistry, type JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
 import { createMetering } from "../modules/metering/ingest";
 import { createSettingsReader, type SettingsReader } from "../modules/settings/reader";
@@ -246,6 +247,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   const mailQueue = createMailQueue({ ...deps, queueRegistry, settings });
   const excel = deps.excel ?? productionExcel;
 
+  let mailer = deps.mail;
   const jobsModule = createJobsModule({
     db: deps.db,
     redis: deps.redis,
@@ -253,7 +255,22 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     fileStorage,
     settings,
     queueRegistry,
-    jobHandlerRegistry: deps.jobHandlerRegistry,
+    jobHandlerRegistry:
+      deps.jobHandlerRegistry ??
+      createBuiltinJobHandlerRegistry((payload, ctx) =>
+        executeAgentJob(
+          {
+            ...runtime,
+            db: deps.db,
+            redis: deps.redis,
+            fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+          },
+          deps.agent,
+          mailer,
+          payload,
+          ctx,
+        ),
+      ),
   });
 
   const exportsModule = createExportsModule({
@@ -293,7 +310,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
 
   let closePromise: Promise<void> | null = null;
 
-  return {
+  const runtime: BackgroundRuntime = {
     modelAccess: access,
     knowledgeIndex,
     transcription,
@@ -318,7 +335,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       options?: StartBackgroundWorkersOptions,
     ): Promise<StartedBackgroundWorkers> {
       const logPrefix = options?.logPrefix ?? "[worker]";
-      const mailer = deps.mail ?? createMailNotificationAdapterFromEnv(env);
+      mailer = deps.mail ?? createMailNotificationAdapterFromEnv(env);
       const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
       await mailQueue.startWorker(mailer, recipients).waitUntilReady();
       await metering?.startWorker().waitUntilReady();
@@ -438,6 +455,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           const imageCleanup = stopImageCleanup?.();
           const providerCleanup = stopProviderCleanup?.();
           if (recovering) await recovering;
+          await jobsModule.close().catch((error) => {
+            logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");
+          });
           await exportsModule.close().catch((error) => {
             logger.error(
               { scope: "[runtime]", err: error },
@@ -484,9 +504,6 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           await evaluations?.close().catch((err) => {
             logger.error({ scope: "agent:evaluation", err }, "Could not drain evaluations");
           });
-          await jobsModule.close().catch((error) => {
-            logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");
-          });
           await metering?.close().catch((err) => {
             logger.error({ scope: "metering", err }, "Could not drain usage ingestion");
           });
@@ -506,4 +523,5 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       return closePromise;
     },
   };
+  return runtime;
 }

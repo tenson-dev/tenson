@@ -8,14 +8,14 @@ import {
 } from "@tenson/shared";
 import { and, eq, inArray } from "drizzle-orm";
 
-import type { ApiRuntime } from "../../../lib/runtime";
+import type { AgentServices } from "../chat";
 import { knowledgeBinding, knowledgeScope, currentKnowledgeActor } from "./access";
 import { publishedDocument } from "./documents";
 import { searchKnowledge } from "./search";
 
 const { agentKnowledgeBases: bases, agentKnowledgeDocuments: documents, sysFiles: files } = schema;
 
-function available(runtime: ApiRuntime, actor: AuthzSnapshot, definitionId: number) {
+function available(runtime: AgentServices, actor: AuthzSnapshot, definitionId: number) {
   return runtime.db
     .select({ id: bases.id })
     .from(bases)
@@ -30,7 +30,7 @@ function available(runtime: ApiRuntime, actor: AuthzSnapshot, definitionId: numb
 }
 
 export async function knowledgeTools(
-  runtime: ApiRuntime,
+  runtime: AgentServices,
   snapshot: AuthzSnapshot,
   definitionId: number,
   signal: AbortSignal,
@@ -52,6 +52,7 @@ export async function knowledgeTools(
         userId: context.userId,
         apiKeyId: context.apiKeyId,
         sessionId: context.sessionId,
+        jobLogId: context.jobLogId,
         definitionId,
       };
       const actor = await currentKnowledgeActor(runtime, identity);
@@ -84,7 +85,7 @@ export async function knowledgeTools(
 }
 
 export function knowledgeHistory(
-  runtime: ApiRuntime,
+  runtime: AgentServices,
   actor: AuthzSnapshot,
   definitionId: number,
 ): NonNullable<StoreOptions["projectHistory"]> {

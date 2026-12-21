@@ -22,6 +22,7 @@ import {
 import { vector } from "../custom-types/vector";
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
+import { sysJobLogs } from "./jobs";
 
 export const sandboxModes = ["disabled", "remote", "container_gateway"] as const;
 export const agentSandboxConfig = pgTable(
@@ -333,6 +334,9 @@ export const agentRuns = pgTable(
   "agent_runs",
   {
     runId: text("run_id").primaryKey(),
+    jobLogId: bigint("job_log_id", { mode: "number" })
+      .unique()
+      .references(() => sysJobLogs.id, { onDelete: "set null" }),
     threadId: threadReference().notNull(),
     parentRunId: text("parent_run_id"),
     submittedMessageId: text("submitted_message_id"),
