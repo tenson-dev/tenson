@@ -11,11 +11,11 @@ import { eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
-import type { ApiRuntime } from "../../lib/runtime";
 import { runWithAuditContext } from "../../middlewares/audit";
 import { loadUserAuthzSnapshot, verifyTargetUserGovernable } from "../authz/service";
 import { createUserCreation } from "../users/creation";
 import { createUserService } from "../users/service";
+import type { AgentServices } from "./chat";
 
 const form = defineFormInterrupt(userStatusForm);
 const permission = PERMISSIONS.SYSTEM_USER_UPDATE;
@@ -29,16 +29,8 @@ function auditStatus(value: unknown) {
   return { ...row, banReason: row.banReason && redactChatText(row.banReason) };
 }
 
-export function userStatusTools(runtime: ApiRuntime) {
+export function userStatusTools(runtime: AgentServices) {
   const { db, authzService, fieldCryptoKeyRing } = runtime;
-  const service = createUserService(
-    db,
-    authzService,
-    runtime.sessionGovernance,
-    fieldCryptoKeyRing,
-    runtime.settings,
-    createUserCreation(authzService, fieldCryptoKeyRing),
-  );
   async function actor(auth: AgentAuthContext) {
     const snapshot = await loadUserAuthzSnapshot(db, auth.userId);
     if (
@@ -124,6 +116,16 @@ export function userStatusTools(runtime: ApiRuntime) {
   }).server(async ({ id, banned, banReason }, { context, toolCallId }) => {
     context.observeUser?.(id);
     const snapshot = await actor(context);
+    // Background turns can propose writes but have no interactive Session to approve them.
+    if (!runtime.sessionGovernance) throw DomainError.forbidden("errors.forbidden");
+    const service = createUserService(
+      db,
+      authzService,
+      runtime.sessionGovernance,
+      fieldCryptoKeyRing,
+      runtime.settings,
+      createUserCreation(authzService, fieldCryptoKeyRing),
+    );
     const { result } = await runWithAuditContext(
       () => service.updateStatus({ id, banned, banReason }, snapshot),
       ({ before, after }) =>

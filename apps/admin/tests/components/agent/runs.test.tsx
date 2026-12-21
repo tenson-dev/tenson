@@ -55,7 +55,11 @@ function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
     deptName: "HQ",
     isSuperAdmin: false,
     roleCodes: ["ops_reviewer"],
-    permissions: [PERMISSIONS.AGENT_RUN_LIST, PERMISSIONS.LOG_AUDIT_LIST],
+    permissions: [
+      PERMISSIONS.MONITOR_JOB_LOG_LIST,
+      PERMISSIONS.AGENT_RUN_LIST,
+      PERMISSIONS.LOG_AUDIT_LIST,
+    ],
     dataScopes: [],
     ...overrides,
   };
@@ -121,6 +125,7 @@ const SAMPLE_RUN_ITEM: AgentRunItem = {
 
 const SAMPLE_RUN_DETAIL: AgentRunDetail = {
   ...SAMPLE_RUN_ITEM,
+  jobLogId: 42,
   model: {
     modelId: "hit-id",
     modelName: "Claude",
@@ -257,6 +262,9 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(within(dialog).getByText(/Initial check/)).toBeDefined();
     expect(within(dialog).getByText(/Verified inactive/)).toBeDefined();
 
+    expect(within(dialog).getByRole("link", { name: "View job log" }).getAttribute("href")).toBe(
+      "/monitor/job-logs?logId=42",
+    );
     // Audit Log deep link is shown when user holds log:audit:list.
     const auditLink = within(dialog).getByRole("link", { name: labels.viewAuditLog });
     expect(auditLink.getAttribute("href")).toBe("/logs/audit?actorType=agent&interruptId=int_01");

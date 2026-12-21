@@ -12,7 +12,7 @@ import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
 import { logger } from "../../../lib/observability";
-import type { ApiRuntime } from "../../../lib/runtime";
+import type { AgentServices } from "../chat";
 import { createAgentMeter } from "../meter";
 import { rerank } from "../models/rerank";
 import {
@@ -36,7 +36,7 @@ type Search = z.output<typeof knowledgeSearchSchema>;
 type Result = z.output<typeof knowledgeResultSchema>;
 
 function candidates(
-  { db }: ApiRuntime,
+  { db }: AgentServices,
   actor: AuthzSnapshot,
   id: number,
   fingerprint: string,
@@ -120,7 +120,7 @@ function candidates(
 }
 
 export async function searchKnowledge(
-  runtime: ApiRuntime,
+  runtime: AgentServices,
   actor: AuthzSnapshot,
   id: number,
   input: Search,

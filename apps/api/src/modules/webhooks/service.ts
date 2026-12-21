@@ -78,7 +78,7 @@ function toDeliveryItemDto(row: {
 }
 
 export interface WebhookDispatcher {
-  dispatch: (eventType: WebhookEventType, data: Record<string, unknown>) => Promise<void>;
+  dispatch: (eventType: WebhookEventType, data: Record<string, unknown>) => Promise<boolean>;
 }
 
 export function createWebhooksService(options: {
@@ -132,7 +132,7 @@ export function createWebhooksService(options: {
       return { events: [...WEBHOOK_SUBSCRIBABLE_EVENT_TYPES] };
     },
 
-    async dispatch(eventType: WebhookEventType, data: Record<string, unknown>): Promise<void> {
+    async dispatch(eventType: WebhookEventType, data: Record<string, unknown>): Promise<boolean> {
       try {
         const matched = await db
           .select({
@@ -144,7 +144,7 @@ export function createWebhooksService(options: {
           .where(
             and(eq(subscriptions.enabled, true), sql`${eventType} = ANY(${subscriptions.events})`),
           );
-        if (matched.length === 0) return;
+        if (matched.length === 0) return false;
 
         const eventId = randomUUID();
         const occurredAt = new Date().toISOString();
@@ -162,11 +162,13 @@ export function createWebhooksService(options: {
             }),
           ),
         );
+        return true;
       } catch (error) {
         logger.error(
           { scope: "webhooks:dispatch", eventType, err: error },
           "Webhook dispatch failed",
         );
+        return false;
       }
     },
 

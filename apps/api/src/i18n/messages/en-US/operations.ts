@@ -94,6 +94,17 @@ export default {
     },
   },
   jobLogs: {
+    agentEmailUnavailable: "Email is not configured. Summary not sent.",
+    agentEmailFailed: "Email delivery failed",
+    agentWebhookFailed: "No matching webhook subscription or dispatch failed",
+
+    agentQuota: "Service Account AI quota exhausted",
+    deliveryIncomplete: "Result delivery incomplete",
+    agentPending: "Pending approval",
+    agentFailed: "Agent run failed",
+    agentCompleted: "Agent run completed",
+    agentNoticeFailed: "Notice delivery failed",
+
     usageRollup: "Usage records aggregated: {count}",
     timedOut: "Scheduled Job timed out after {milliseconds} ms",
     staleRecovered:
@@ -142,6 +153,11 @@ export default {
     },
   },
   jobHandlers: {
+    agentRun: {
+      name: "Run agent",
+      description: "Run an agent as a restricted service account and deliver the summary.",
+      payloadHint: "Choose an agent, service account and delivery channels.",
+    },
     usageRollup: {
       name: "Aggregate daily usage",
       description: "Add newly received usage to daily totals by UTC date.",

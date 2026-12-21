@@ -32,6 +32,8 @@ import {
   type RoleBindingsDetail,
 } from "./bindings";
 import {
+  allowedTargetDepartments,
+  assertTargetDataScope,
   assertCanGovernTargetUsers,
   assertDataScopeWithinActorScope,
   assertPermissionsWithinActorScope,
@@ -289,6 +291,61 @@ async function findUserIdsInDeptSubtree(
     );
 }
 
+async function withUserSnapshots<
+  T extends Pick<AuthzSnapshot, "deptId" | "deptPath" | "deptName"> & { id: string },
+>(db: DbSelectable, records: T[]) {
+  const assigned = await loadAssignedRoles(
+    db,
+    records.map(({ id }) => id),
+  );
+  const rolesByUser = Map.groupBy(assigned, (role) => role.userId);
+  const bindings = await loadActiveRoleBindings(db, assigned);
+  return records.map((user) => {
+    const roles = rolesByUser.get(user.id) ?? [];
+    const snapshot = buildUserAuthzSnapshot(user.id, user, roles, bindings);
+    return { ...user, roles, snapshot };
+  });
+}
+
+export async function listGovernableServiceAccounts(db: DbSelectable, actor: AuthzSnapshot) {
+  const rows = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      deptId: users.deptId,
+      deptPath: departments.path,
+      deptName: departments.name,
+    })
+    .from(users)
+    .leftJoin(departments, eq(users.deptId, departments.id))
+    .where(
+      and(
+        isNull(users.deletedAt),
+        eq(users.banned, false),
+        eq(users.serviceAccount, true),
+        buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor),
+      ),
+    )
+    .orderBy(users.name, users.id);
+  const targets = await withUserSnapshots(db, rows);
+  const allowed = await allowedTargetDepartments(
+    db,
+    actor,
+    targets.map((t) => t.snapshot),
+  );
+  return targets.filter(({ snapshot }) => {
+    if (snapshot.isSuperAdmin) return false;
+    try {
+      assertPermissionsWithinActorScope(actor, snapshot.permissions);
+      assertTargetDataScope(allowed, actor, snapshot);
+      return true;
+    } catch (error) {
+      if (error instanceof DomainError) return false;
+      throw error;
+    }
+  });
+}
+
 /** Checks existence, Data Scope and authority with one target User lookup. */
 export async function verifyTargetUserGovernable(
   db: DbSelectable,
@@ -308,14 +365,7 @@ export async function verifyTargetUsersGovernable(
 ) {
   const ids = [...new Set(targetUserIds)];
   const records = await loadUserRecords(db, ids, { actor, lock: options.lock });
-  const assigned = await loadAssignedRoles(db, ids);
-  const rolesByUser = Map.groupBy(assigned, (role) => role.userId);
-  const bindings = await loadActiveRoleBindings(db, assigned);
-  const targets = records.map((user) => {
-    const roles = rolesByUser.get(user.id) ?? [];
-    const snapshot = buildUserAuthzSnapshot(user.id, user, roles, bindings);
-    return { ...user, roles, snapshot };
-  });
+  const targets = await withUserSnapshots(db, records);
   await assertCanGovernTargetUsers(
     db,
     actor,

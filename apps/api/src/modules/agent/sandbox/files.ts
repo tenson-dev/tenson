@@ -19,7 +19,6 @@ import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
 import { readableChatFiles } from "../../attachments/chat";
 import { inChat, referenceThread, chatAttachmentField } from "../../attachments/references";
 import { writeAttachmentReferences } from "../../attachments/service";
@@ -27,6 +26,7 @@ import { hasActiveUserSession } from "../../sessions/store";
 import { agentDraftFilter } from "../../storage/agent-draft";
 import { readMedia } from "../../storage/content";
 import { messageRecordId, metadata, currentAttachmentActor } from "../attachments/references";
+import type { AgentServices } from "../chat";
 import { visibleTo } from "../definitions/access";
 import { agentPrincipal } from "../principal";
 
@@ -74,7 +74,7 @@ async function skillInputs(
 }
 
 export async function executionInputs(
-  runtime: ApiRuntime,
+  runtime: AgentServices,
   context: AgentAuthContext,
   signal: AbortSignal,
   diskMb: number,
@@ -92,7 +92,8 @@ export async function executionInputs(
         [PERMISSIONS.AGENT_CODE_EXECUTE, PERMISSIONS.AGENT_CHAT],
         "ALL",
       ) ||
-      (!context.apiKeyId &&
+      (!context.jobLogId &&
+        !context.apiKeyId &&
         (!context.sessionId || !(await hasActiveUserSession(tx, actor.userId, context.sessionId))))
     )
       throw new Error("FORBIDDEN");
@@ -158,7 +159,7 @@ const allowed = {
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
 };
 export async function storeOutputs(
-  runtime: ApiRuntime,
+  runtime: AgentServices,
   context: AgentAuthContext,
   actor: AuthzSnapshot,
   outputs: SandboxOutputFile[],
@@ -225,7 +226,7 @@ export async function storeOutputs(
 }
 export async function bindOutputs(
   tx: DatabaseTransaction,
-  runtime: ApiRuntime,
+  runtime: AgentServices,
   context: AgentAuthContext,
   ids: number[],
   messageId: string,

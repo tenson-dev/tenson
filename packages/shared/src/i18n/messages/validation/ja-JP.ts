@@ -154,6 +154,12 @@ export default {
   noticeTitleRequired: "お知らせのタイトルを入力してください。",
   noticeTitleMax: "お知らせのタイトルは 200 文字以内で入力してください。",
   noticeBodyInvalid: "お知らせ本文の形式が無効です。",
+  agentJobSlug: "有効なエージェントを選択してください。",
+  agentJobAccount: "サービスアカウントを選択してください。",
+  agentJobPrompt: "プロンプトは1〜8000文字で入力してください。",
+  agentJobRecipients: "受信者を1〜100人選択してください。",
+  agentJobTitle: "件名は改行なしで1〜200文字で入力してください。",
+  agentJobEvent: "有効な配信イベントを選択してください。",
   jobNameRequired: "定期ジョブ名を入力してください。",
   jobPayloadJson: "ペイロードには有効な JSON オブジェクトを入力してください。",
   jobPayloadObject:

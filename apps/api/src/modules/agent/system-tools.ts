@@ -12,11 +12,11 @@ import { eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
-import type { ApiRuntime } from "../../lib/runtime";
 import { createDepartmentService } from "../departments/service";
 import { createLogsService } from "../logs/service";
 import { createRoleService } from "../roles/service";
 import { createSettingsService } from "../settings/service";
+import type { AgentServices } from "./chat";
 
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MAX_LOG_PAGE_SIZE = 20;
@@ -168,7 +168,7 @@ function isRoleSelectorValid(ref: { id?: number; code?: string }) {
   return ref.id !== undefined || (ref.code !== undefined && ref.code.trim().length > 0);
 }
 
-export function systemReadonlyTools(runtime: ApiRuntime) {
+export function systemReadonlyTools(runtime: AgentServices) {
   const { db, authzService, configValues } = runtime;
   const departmentService = createDepartmentService(db, authzService, {
     enableDemoModules: runtime.enableDemoModules,

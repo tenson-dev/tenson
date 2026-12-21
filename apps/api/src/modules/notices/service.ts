@@ -7,6 +7,7 @@ import {
 } from "@tenson/db";
 import {
   type AuthzSnapshot,
+  plainTextToRichTextDoc,
   extractRichTextPlainText,
   hasMeaningfulRichTextContent,
   NOTICE_STATUSES,
@@ -15,7 +16,18 @@ import {
   RichTextValidationError,
   validateAndSanitizeRichTextDoc,
 } from "@tenson/shared";
-import { and, asc, desc, eq, getTableColumns, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import {
+  or,
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -92,11 +104,18 @@ function noticeFilter({ keyword, noticeType }: Pick<ListNoticesInput, "keyword" 
   );
 }
 
+const broadcast = isNull(schema.sysNotices.recipientUserIds);
+function publishedFor(userId: string) {
+  return and(
+    eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
+    or(broadcast, sql`${userId} = ANY(${schema.sysNotices.recipientUserIds})`),
+  );
+}
 async function lockNoticeForWrite(tx: DatabaseTransaction, id: number, expectedUpdatedAt: string) {
   const [notice] = await tx
     .select()
     .from(schema.sysNotices)
-    .where(eq(schema.sysNotices.id, id))
+    .where(and(broadcast, eq(schema.sysNotices.id, id)))
     .for("update");
 
   if (!notice) throw DomainError.notFound("errors.noticeNotFound");
@@ -164,10 +183,8 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
     };
   }
 
-  const unreadPublished = and(
-    eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
-    isNull(schema.sysNoticeReads.noticeId),
-  );
+  const unreadPublished = (userId: string) =>
+    and(publishedFor(userId), isNull(schema.sysNoticeReads.noticeId));
 
   function countInbox(userId: string, tx: DatabaseTransaction, where: SQL | undefined) {
     const notices = tx
@@ -232,9 +249,47 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
   }
 
   return {
+    async publishToUsers(
+      actorUserId: string,
+      recipientUserIds: string[],
+      title: string,
+      text: string,
+    ) {
+      // Publish atomically so a private result can never be edited or republished as a broadcast.
+      const publishedAt = new Date();
+      const [notice] = await db
+        .insert(schema.sysNotices)
+        .values({
+          title,
+          content: sanitizeRichTextOrThrow(plainTextToRichTextDoc(text)),
+          recipientUserIds,
+          createdBy: actorUserId,
+          publishedBy: actorUserId,
+          publishedAt,
+          status: NOTICE_STATUSES.PUBLISHED,
+          publicationNumber: 1,
+        })
+        .returning();
+      if (!eventHub) return;
+      await Promise.all(
+        recipientUserIds.map((userId) =>
+          eventHub.publishToUser(userId, {
+            type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
+            payload: {
+              noticeId: notice!.id,
+              publicationNumber: 1,
+              title,
+              noticeType: notice!.noticeType,
+              publishedAt: publishedAt.toISOString(),
+            },
+          }),
+        ),
+      );
+    },
     async listAdmin(input: ListNoticesInput) {
       const whereClause = and(
         noticeFilter(input),
+        broadcast,
         input.status ? eq(schema.sysNotices.status, input.status) : undefined,
       );
       const order = input.sortOrder === "asc" ? asc : desc;
@@ -285,6 +340,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
             .where(
               and(
                 eq(schema.sysNotices.id, id),
+                broadcast,
                 eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
               ),
             );
@@ -335,7 +391,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       const [row] = await db
         .select()
         .from(schema.sysNotices)
-        .where(eq(schema.sysNotices.id, id))
+        .where(and(broadcast, eq(schema.sysNotices.id, id)))
         .limit(1);
 
       if (!row) {
@@ -495,7 +551,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
 
     async listInbox(userId: string, input: ListInboxNoticesInput) {
       const whereClause = and(
-        eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
+        publishedFor(userId),
         noticeFilter(input),
         input.unreadOnly ? isNull(schema.sysNoticeReads.noticeId) : undefined,
       );
@@ -504,7 +560,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       return db.transaction(
         async (tx) => {
           const total = await countInbox(userId, tx, whereClause);
-          const unreadCount = await countInbox(userId, tx, unreadPublished);
+          const unreadCount = await countInbox(userId, tx, unreadPublished(userId));
           const rows = await selectInbox(userId, tx)
             .where(whereClause)
             .orderBy(desc(schema.sysNotices.publishedAt), desc(schema.sysNotices.id))
@@ -529,12 +585,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
 
     async getInboxById(userId: string, id: number): Promise<NoticeInboxDetailDto> {
       const [row] = await selectInbox(userId, db)
-        .where(
-          and(
-            eq(schema.sysNotices.id, id),
-            eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
-          ),
-        )
+        .where(and(eq(schema.sysNotices.id, id), publishedFor(userId)))
         .limit(1);
 
       if (!row) {
@@ -557,12 +608,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
             publicationNumber: schema.sysNotices.publicationNumber,
           })
           .from(schema.sysNotices)
-          .where(
-            and(
-              eq(schema.sysNotices.id, id),
-              eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
-            ),
-          )
+          .where(and(eq(schema.sysNotices.id, id), publishedFor(userId)))
           .for("share")
           .limit(1);
 
@@ -592,7 +638,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           resolvedReadAt = receipt.readAt;
         }
 
-        const remainingUnread = await countInbox(userId, tx, unreadPublished);
+        const remainingUnread = await countInbox(userId, tx, unreadPublished(userId));
         return {
           readAt: resolvedReadAt,
           unreadCount: remainingUnread,

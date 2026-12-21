@@ -149,6 +149,7 @@ export const INVALIDATE_SCOPES = {
   exports: [["get", "/api/exports"]],
   jobs: [
     ["get", "/api/monitor/jobs"],
+    ["get", "/api/monitor/jobs/agent-options"],
     ["get", "/api/monitor/jobs/options"],
     ["get", "/api/monitor/job-logs"],
   ],

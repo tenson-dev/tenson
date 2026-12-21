@@ -11,7 +11,7 @@ import {
   type WorkerEnv,
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
-import type { AgentAdapters } from "../modules/agent/models/runtime";
+import { createAgentModelSource, type AgentAdapters } from "../modules/agent/models/runtime";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import { startServerNodeHeartbeat } from "../modules/monitor/server/service";
 import { createOidcProvider } from "../modules/sso/providers";
@@ -241,6 +241,18 @@ export async function startWorkerProcess(
 
   const background = createBackgroundRuntime({
     agentEnabled: env.AI_ENABLED,
+    agent: env.AI_ENABLED
+      ? {
+          ...createAgentModelSource(
+            { db: stores.db, fieldCryptoKeyRing },
+            env.AI_MODEL_ALLOWED_HOSTS,
+            env.OLLAMA_BASE_URL,
+            objectStorage?.publicEndpoint,
+          ),
+          mcpAllowedHosts: env.AI_MCP_ALLOWED_HOSTS,
+          sandboxAllowedHosts: env.AI_SANDBOX_ALLOWED_HOSTS,
+        }
+      : undefined,
     ...modelAccessConfig(env),
     db: stores.db,
     redis: stores.redis,

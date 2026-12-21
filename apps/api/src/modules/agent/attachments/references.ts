@@ -49,7 +49,7 @@ export function messageRecordId(threadId: string, messageId: string) {
 }
 export type AttachmentIdentity = Pick<
   AttachmentContext["auth"],
-  "userId" | "sessionId" | "apiKeyId"
+  "userId" | "sessionId" | "apiKeyId" | "jobLogId"
 >;
 export async function currentAttachmentActor(
   tx: DatabaseTransaction,
@@ -59,7 +59,12 @@ export async function currentAttachmentActor(
   const actor = await attachmentPrincipal(tx, runtime, identity);
   if (!actor) return;
   const { userId, sessionId, apiKeyId } = identity;
-  if (apiKeyId || (sessionId && (await hasActiveUserSession(tx, userId, sessionId)))) return actor;
+  if (
+    identity.jobLogId ||
+    apiKeyId ||
+    (sessionId && (await hasActiveUserSession(tx, userId, sessionId)))
+  )
+    return actor;
 }
 
 // A locally scheduled draft inspection can run after the uploading Session

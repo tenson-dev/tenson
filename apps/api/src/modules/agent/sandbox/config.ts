@@ -161,7 +161,7 @@ export async function* rotateSandboxCredential(
 }
 
 export async function connectSandbox(
-  runtime: ApiRuntime,
+  runtime: Pick<ApiRuntime, "db" | "fieldCryptoKeyRing">,
   options: SandboxOptions,
   signal: AbortSignal,
 ) {

@@ -8330,39 +8330,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/monitor/jobs": {
+    "/api/monitor/jobs/agent-options": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Scheduled Jobs with pagination, filtering, and next trigger times */
+        /** List accessible Agent Definitions, Service Accounts and recipients */
         get: {
             parameters: {
-                query?: {
-                    page?: number;
-                    pageSize?: number;
-                    keyword?: string;
-                    jobGroup?: string;
-                    status?: "enabled" | "paused";
-                    handlerKey?: string;
-                    sortBy?: "id" | "name" | "updatedAt" | "createdAt";
-                    sortOrder?: "asc" | "desc";
-                };
+                query?: never;
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Paginated Scheduled Jobs */
+                /** @description Agent job options */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ListScheduledJobsResponse"];
+                        "application/json": components["schemas"]["AgentJobOptions"];
                     };
                 };
                 /** @description Unauthenticated */
@@ -8386,12 +8377,29 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a Scheduled Job and sync it to BullMQ Job Scheduler */
-        post: {
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a Scheduled Job and sync changes to BullMQ Job Scheduler */
+        put: {
             parameters: {
                 query?: never;
                 header?: never;
-                path?: never;
+                path: {
+                    id: number;
+                };
                 cookie?: never;
             };
             requestBody: {
@@ -8400,8 +8408,8 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Created Scheduled Job */
-                201: {
+                /** @description Updated Scheduled Job */
+                200: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8436,6 +8444,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Conflict */
                 409: {
                     headers: {
@@ -8447,21 +8464,6 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/monitor/jobs/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
         post?: never;
         /** Delete a Scheduled Job and remove it from BullMQ Job Scheduler */
         delete: {
@@ -8587,6 +8589,129 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/monitor/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Scheduled Jobs with pagination, filtering, and next trigger times */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    jobGroup?: string;
+                    status?: "enabled" | "paused";
+                    handlerKey?: string;
+                    sortBy?: "id" | "name" | "updatedAt" | "createdAt";
+                    sortOrder?: "asc" | "desc";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated Scheduled Jobs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListScheduledJobsResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a Scheduled Job and sync it to BullMQ Job Scheduler */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateScheduledJobBody"];
+                };
+            };
+            responses: {
+                /** @description Created Scheduled Job */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ScheduledJobItem"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/monitor/jobs/{id}/status": {
@@ -9580,7 +9705,7 @@ export interface paths {
                     page?: number;
                     pageSize?: number;
                     subscriptionId?: number;
-                    eventType?: "user.created" | "user.updated" | "user.status_changed" | "user.deleted" | "role.created" | "role.updated" | "role.deleted" | "department.created" | "department.updated" | "department.deleted" | "notice.published" | "webhook.test";
+                    eventType?: "agent.run.completed" | "user.created" | "user.updated" | "user.status_changed" | "user.deleted" | "role.created" | "role.updated" | "role.deleted" | "department.created" | "department.updated" | "department.deleted" | "notice.published" | "webhook.test";
                     status?: "pending" | "delivering" | "succeeded" | "failed" | "dead_letter";
                 };
                 header?: never;
@@ -20543,11 +20668,20 @@ export interface components {
                 jobGroup: string;
             }[];
         };
-        ListScheduledJobsResponse: {
-            items: components["schemas"]["ScheduledJobItem"][];
-            total: number;
-            page: number;
-            pageSize: number;
+        AgentJobOptions: {
+            agents: {
+                slug: string;
+                name: string;
+            }[];
+            serviceAccounts: {
+                id: string;
+                name: string;
+                agentSlugs: string[];
+            }[];
+            recipients: {
+                id: string;
+                name: string;
+            }[];
         };
         ScheduledJobItem: {
             id: number;
@@ -20590,6 +20724,12 @@ export interface components {
             retryAttempts: number;
             timeoutMs?: number | null;
             remark?: string | null;
+        };
+        ListScheduledJobsResponse: {
+            items: components["schemas"]["ScheduledJobItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         UpdateScheduledJobBody: {
             name?: string;
@@ -20642,6 +20782,8 @@ export interface components {
             finishedAt: string | null;
         };
         JobLogDetail: components["schemas"]["JobLogItem"] & {
+            runId: string | null;
+            threadId: string | null;
             errorStack: string | null;
         };
         ListFilesResponse: {
@@ -20804,7 +20946,7 @@ export interface components {
             name: string;
             /** Format: uri */
             url: string;
-            events: ("user.created" | "user.updated" | "user.status_changed" | "user.deleted" | "role.created" | "role.updated" | "role.deleted" | "department.created" | "department.updated" | "department.deleted" | "notice.published")[];
+            events: ("agent.run.completed" | "user.created" | "user.updated" | "user.status_changed" | "user.deleted" | "role.created" | "role.updated" | "role.deleted" | "department.created" | "department.updated" | "department.deleted" | "notice.published")[];
             /** @default true */
             enabled: boolean;
             /** @default 10000 */
@@ -20816,7 +20958,7 @@ export interface components {
             name?: string;
             /** Format: uri */
             url?: string;
-            events?: ("user.created" | "user.updated" | "user.status_changed" | "user.deleted" | "role.created" | "role.updated" | "role.deleted" | "department.created" | "department.updated" | "department.deleted" | "notice.published")[];
+            events?: ("agent.run.completed" | "user.created" | "user.updated" | "user.status_changed" | "user.deleted" | "role.created" | "role.updated" | "role.deleted" | "department.created" | "department.updated" | "department.deleted" | "notice.published")[];
             enabled?: boolean;
             timeoutMs?: number;
             maxAttempts?: number;
@@ -21731,6 +21873,7 @@ export interface components {
                 skillSlug?: string;
                 scriptPath?: string;
             }[];
+            jobLogId: number | null;
             traceUrl: string | null;
             model?: {
                 modelId: string;

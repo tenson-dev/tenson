@@ -102,6 +102,7 @@ export const runModelSchema = z.object({
 export const agentRunDetailSchema = agentRunItemSchema
   .extend({
     sandboxExecutions: z.array(sandboxExecution),
+    jobLogId: z.number().int().positive().nullable(),
     traceUrl: z.string().nullable(),
     model: runModelSchema.optional(),
     delegations: z.array(delegationTrace).optional(),

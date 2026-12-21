@@ -18,12 +18,12 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import type { ApiRuntime } from "../../../lib/runtime";
+import type { AgentServices } from "../chat";
 import { connectSandbox, type SandboxOptions } from "./config";
 import { executionInputs, scriptInput, storeOutputs, bindOutputs } from "./files";
 
 export async function sandboxTools(
-  runtime: ApiRuntime,
+  runtime: AgentServices,
   options: SandboxOptions,
   definition: { slug: string; codeModeEnabled: boolean },
   auth: AgentAuthContext,
