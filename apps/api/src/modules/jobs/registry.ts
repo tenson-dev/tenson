@@ -1,9 +1,6 @@
 import type { Database } from "@tenson/db";
 import {
-  type AgentJobPayload,
   isValidationKey,
-  AGENT_JOB_HANDLER,
-  agentJobPayloadSchema,
   BUILTIN_APPROVAL_CLEANUP_JOB,
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
   BUILTIN_LOG_CLEANUP_JOB,
@@ -34,7 +31,6 @@ import type { jobHandlerDescriptorSchema } from "./schema";
 const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
 
 export const BUILTIN_JOB_HANDLER_KEYS = {
-  AGENT_RUN: AGENT_JOB_HANDLER,
   SYSTEM_HEALTH_CHECK: "system.health-check",
   USAGE_ROLLUP: BUILTIN_USAGE_ROLLUP_JOB.handlerKey,
   CLEANUP_EXPIRED_EXPORTS: "cleanup-expired-exports",
@@ -62,8 +58,6 @@ export interface JobHandlerContext {
 
 export interface JobHandlerExecutionResult {
   readonly summary: string;
-  /** Once the handler commits, a delivery failure must never retry the work. */
-  readonly deliver?: (signal: AbortSignal) => Promise<string[]>;
 }
 
 type JobHandlerMetadata = Pick<JobHandlerDescriptor, "name" | "description" | "payloadHint">;
@@ -200,9 +194,7 @@ const cleanupExpiredExportsPayloadSchema = z
   })
   .strict();
 
-export function createBuiltinJobHandlerRegistry(
-  executeAgent?: JobHandlerDefinition<AgentJobPayload>["execute"],
-): JobHandlerRegistry {
+export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
   return createJobHandlerRegistry([
     defineJobHandler({
       handlerKey: BUILTIN_JOB_HANDLER_KEYS.USAGE_ROLLUP,
@@ -212,16 +204,6 @@ export function createBuiltinJobHandlerRegistry(
       async execute(_, { db, signal, locale }) {
         const count = await rollupUsage(db, signal);
         return { summary: createApiTranslator(locale)("jobLogs.usageRollup", { count }) };
-      },
-    }),
-    defineJobHandler({
-      handlerKey: BUILTIN_JOB_HANDLER_KEYS.AGENT_RUN,
-      metadataKey: "agentRun",
-      payloadSchema: agentJobPayloadSchema,
-      defaultPayload: null,
-      async execute(payload, ctx) {
-        if (!executeAgent) throw DomainError.forbidden("errors.forbidden");
-        return executeAgent(payload, ctx);
       },
     }),
     defineJobHandler({

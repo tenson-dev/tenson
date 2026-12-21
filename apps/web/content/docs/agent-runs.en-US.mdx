@@ -7,6 +7,12 @@ status: new
 
 Respond to a pending action in the conversation. Review its history at `/agent/runs` with `agent:run:list`. Data Scope limits the records you can see. The console shows thread titles and operational metadata without private transcripts.
 
+## My automations
+
+Choose an agent, instructions, frequency and time zone in `/agent/automations`. Preview the next five triggers. Each run starts a new thread using your current permissions, data scope and AI quota. The agent and its delegates can only read data. They cannot modify records, export files or request approval. While a run is active, scheduled triggers are skipped and duplicate manual runs are rejected.
+
+Only you can manage your rules and read briefings. Impersonation blocks access. Delivery is limited to your inbox and account email. Test runs count toward usage and mark enabled channels as skipped. A delivery failure does not invalidate the briefing. Open briefing history for summaries, delivery status and technical details. Select **View full conversation** to ask follow-up questions. Operational run lists and details omit summaries.
+
 ## Investigate an interruption
 
 Search by thread title, User, Department or run ID. Narrow the list by date, status and whether a run contains interrupts. A single thread can contain many runs. Use `runId` to identify the exact execution.
@@ -27,7 +33,7 @@ Open the run detail to compare original and edited arguments, approver, decision
 
 ## Follow the evidence
 
-With audit access, follow the link to the [Audit Log](/en-US/docs/audit-and-crypto) filtered by `actorType=agent` and `interruptId`. When Phoenix is configured and a `traceId` is present, open the trace. For programmatic inspection, use `GET /api/agents/runs` and `GET /api/agents/runs/{runId}`.
+With audit access, follow the link to the [Audit Log](/en-US/docs/audit-and-crypto) filtered by `actorType=agent` and `interruptId`. When Phoenix is configured and a `traceId` is present, open the trace. For programmatic inspection, use `GET /api/agent/runs` and `GET /api/agent/runs/{runId}`.
 
 ## Quality overview and offline datasets
 

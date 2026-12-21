@@ -368,7 +368,7 @@ attachmentTest(
       outputFileIds: [id],
     };
     expect(card).toMatchObject(summary);
-    const detail = await (await session.request("/api/agents/runs/" + runId)).json();
+    const detail = await (await session.request("/api/agent/runs/" + runId)).json();
     expect(detail).toMatchObject({ sandboxExecutions: [summary] });
     await expect
       .poll(async () => {

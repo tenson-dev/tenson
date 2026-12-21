@@ -36,7 +36,7 @@ describe("Profile-scoped startup environment validation", () => {
     },
   );
 
-  it("shares trusted model gateways with the Worker independently of HTTP and MCP settings", () => {
+  it("keeps Worker model and MCP allowlists separate while ignoring HTTP server settings", () => {
     const env = { ...BASE_API_ENV, AI_MODEL_ALLOWED_HOSTS: "models.internal, 127.0.0.1:11434" };
     expect(parseApiEnv(env)).toMatchObject({
       AI_MODEL_ALLOWED_HOSTS: ["models.internal", "127.0.0.1:11434"],
@@ -45,11 +45,14 @@ describe("Profile-scoped startup environment validation", () => {
     const worker = parseWorkerEnv({
       ...env,
       API_PORT: "invalid",
-      AI_MCP_ALLOWED_HOSTS: "invalid.example",
+      AI_MCP_ALLOWED_HOSTS: "tools.internal",
     });
     expect(worker.AI_MODEL_ALLOWED_HOSTS).toEqual(["models.internal", "127.0.0.1:11434"]);
     expect(worker).not.toHaveProperty("API_PORT");
-    expect(worker).not.toHaveProperty("AI_MCP_ALLOWED_HOSTS");
+    expect(worker.AI_MCP_ALLOWED_HOSTS).toEqual(["tools.internal"]);
+    expect(() =>
+      parseWorkerEnv({ ...env, AI_MCP_ALLOWED_HOSTS: "https://tools.internal/mcp" }),
+    ).toThrow(/AI_MCP_ALLOWED_HOSTS/);
     expect(parseSeedEnv(env)).not.toHaveProperty("OLLAMA_BASE_URL");
     expect(parseSeedEnv(env)).not.toHaveProperty("AI_MODEL_ALLOWED_HOSTS");
     for (const parse of [parseApiEnv, parseWorkerEnv]) {

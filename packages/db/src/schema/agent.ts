@@ -1,4 +1,9 @@
-import { agentModelApis, type EvaluationCase, type PermissionCode } from "@tenson/shared";
+import {
+  type AgentAutomationDelivery,
+  agentModelApis,
+  type EvaluationCase,
+  type PermissionCode,
+} from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -22,7 +27,6 @@ import {
 import { vector } from "../custom-types/vector";
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
-import { sysJobLogs } from "./jobs";
 
 export const sandboxModes = ["disabled", "remote", "container_gateway"] as const;
 export const agentSandboxConfig = pgTable(
@@ -330,13 +334,53 @@ function threadReference() {
   return text("thread_id").references(() => agentThreads.id, { onDelete: "cascade" });
 }
 
+export const agentAutomations = pgTable(
+  "agent_automations",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    name: text("name").notNull(),
+    description: text("description"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => sysUsers.id, { onDelete: "cascade" }),
+    agentSlug: text("agent_slug")
+      .notNull()
+      .references(() => agentDefinitions.slug, { onDelete: "restrict" }),
+    cronExpression: text("cron_expression").notNull(),
+    timezone: text("timezone").notNull(),
+    prompt: text("prompt").notNull(),
+    delivery: jsonb("delivery").$type<AgentAutomationDelivery>().notNull().default({}),
+    status: text("status", { enum: ["enabled", "paused"] })
+      .notNull()
+      .default("enabled"),
+    timeoutMs: integer("timeout_ms").notNull().default(300_000),
+    overlapPolicy: text("overlap_policy", { enum: ["skip"] })
+      .notNull()
+      .default("skip"),
+    lastTriggeredAt: timestamp("last_triggered_at", { withTimezone: true }),
+    lastSucceededAt: timestamp("last_succeeded_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("agent_automations_user_status_idx").on(t.userId, t.status),
+    index("agent_automations_agent_idx").on(t.agentSlug),
+    unique("agent_automations_user_name_unique").on(t.userId, t.name),
+    check("agent_automations_timeout", sql`${t.timeoutMs} BETWEEN 10000 AND 1800000`),
+    check("agent_automations_status", sql`${t.status} IN ('enabled','paused')`),
+    check("agent_automations_overlap", sql`${t.overlapPolicy} = 'skip'`),
+    check("agent_automations_prompt", sql`char_length(${t.prompt}) BETWEEN 1 AND 8000`),
+  ],
+);
+
 export const agentRuns = pgTable(
   "agent_runs",
   {
     runId: text("run_id").primaryKey(),
-    jobLogId: bigint("job_log_id", { mode: "number" })
-      .unique()
-      .references(() => sysJobLogs.id, { onDelete: "set null" }),
+    automationId: bigint("automation_id", { mode: "number" }).references(
+      () => agentAutomations.id,
+      { onDelete: "set null" },
+    ),
     threadId: threadReference().notNull(),
     parentRunId: text("parent_run_id"),
     submittedMessageId: text("submitted_message_id"),
@@ -349,6 +393,7 @@ export const agentRuns = pgTable(
     details: jsonb("details").notNull().default({}),
   },
   (t) => [
+    index("agent_runs_automation_idx").on(t.automationId, t.startedAt),
     index("agent_runs_thread_idx").on(t.threadId, t.startedAt),
     index("agent_runs_parent_idx").on(t.parentRunId),
     uniqueIndex("agent_runs_submission_idx")

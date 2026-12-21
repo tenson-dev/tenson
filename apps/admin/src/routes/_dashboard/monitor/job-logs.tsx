@@ -1,4 +1,4 @@
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import {
   DICT_CODES,
@@ -15,14 +15,13 @@ import {
   type DataTableFacetedFilterOption,
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
-import { buttonVariants, Button } from "@tenson/ui/components/button";
+import { Button } from "@tenson/ui/components/button";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
   SheetBody,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@tenson/ui/components/sheet";
@@ -110,8 +109,6 @@ function JobLogsPage() {
   } = jobLogsTableSearch.createControls(rawSearch, (update, replace) => {
     void navigate({ search: update, replace });
   });
-
-  const canViewRuns = useHasPermission(PERMISSIONS.AGENT_RUN_LIST);
 
   const jobsDirectoryQuery = $api.useQuery("get", "/api/monitor/jobs/options", undefined, {
     enabled: canListJobs,
@@ -425,17 +422,6 @@ function JobLogsPage() {
               </>
             ) : null}
           </SheetBody>
-          {detail?.runId && canViewRuns && (
-            <SheetFooter className="flex-row justify-end">
-              <Link
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-                to="/agent/runs"
-                search={{ runId: detail.runId }}
-              >
-                {t("agentJob.runLink")}
-              </Link>
-            </SheetFooter>
-          )}
         </SheetContent>
       </Sheet>
     </AdminPage>

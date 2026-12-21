@@ -202,6 +202,10 @@ export default {
   agentDelegationUnavailable: "Select only active agents for delegation.",
   approvalExpired: "This approval has expired.",
   approvalHandled: "This approval has already been handled.",
+  automationBusy: "The previous run is still active.",
+  agentAutomationInUse:
+    "This agent is used by an automation. Edit or delete that automation first.",
+  automationNameExists: "You already have an automation with this name",
   agentRunNotFound: "Agent run not found.",
   webhookNotFound: "Webhook subscription not found.",
   webhookDeliveryNotFound: "Webhook delivery record not found.",

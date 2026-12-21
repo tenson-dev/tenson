@@ -64,6 +64,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/definitions/options"],
   ],
   agentDefinitions: [
+    ["get", "/api/agent/automations/options"],
     ["get", "/api/agents/evaluations/datasets"],
     ["get", "/api/agents/definitions/options"],
     ["get", "/api/agents/definitions"],
@@ -102,9 +103,16 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/evaluations/datasets"],
     ["get", "/api/agents/evaluations/datasets/{id}/runs"],
   ],
+  agentAutomations: [
+    ["get", "/api/agent/automations"],
+    ["get", "/api/agent/automations/{id}"],
+    ["get", "/api/agent/automations/{id}/runs"],
+    ["get", "/api/agent/runs"],
+    ["get", "/api/agent/runs/{runId}"],
+  ],
   agentRuns: [
-    ["get", "/api/agents/runs"],
-    ["get", "/api/agents/runs/{runId}"],
+    ["get", "/api/agent/runs"],
+    ["get", "/api/agent/runs/{runId}"],
   ],
   agentApprovals: [
     ["get", "/api/agents/approvals"],
@@ -117,12 +125,14 @@ export const INVALIDATE_SCOPES = {
   ],
   identities: [["get", "/api/me/identities"]],
   users: [
+    ["get", "/api/agent/automations/options"],
     ["get", "/api/users"],
     AUTHZ_QUERY_KEY,
     ["get", "/api/roles"],
     ["get", "/api/monitor/online"],
   ],
   departments: [
+    ["get", "/api/agent/automations/options"],
     ["get", "/api/agents/knowledge/options"],
     ["get", "/api/departments"],
     AUTHZ_QUERY_KEY,
@@ -131,6 +141,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/monitor/online"],
   ],
   roles: [
+    ["get", "/api/agent/automations/options"],
     ["get", "/api/agents/knowledge/options"],
     ["get", "/api/agents/definitions/options"],
     ["get", "/api/roles"],
@@ -156,7 +167,6 @@ export const INVALIDATE_SCOPES = {
   exports: [["get", "/api/exports"]],
   jobs: [
     ["get", "/api/monitor/jobs"],
-    ["get", "/api/monitor/jobs/agent-options"],
     ["get", "/api/monitor/jobs/options"],
     ["get", "/api/monitor/job-logs"],
   ],
@@ -164,6 +174,7 @@ export const INVALIDATE_SCOPES = {
   online: [["get", "/api/monitor/online"]],
   // Dictionary lookups keep the labels for all Locales and project them in the consumer.
   locale: [
+    ["get", "/api/agent/automations/cron-preview"],
     ["get", "/api/agents/evaluations/overview"],
     ["get", "/api/agents/evaluations/low-scores"],
     ["get", "/api/permissions"],

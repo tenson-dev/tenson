@@ -350,7 +350,7 @@ it("inherits the requesting User's Authorization Snapshot, Data Scope and AI Met
   ]);
   const history = await analyst.request("/api/agents/manager/chat?threadId=t-" + runId);
   expect(await history.text()).toContain('"delegations":');
-  const detail = await analyst.request("/api/agents/runs/" + runId);
+  const detail = await analyst.request("/api/agent/runs/" + runId);
   expect(detail.status).toBe(200);
   const dto = await detail.json();
   expect(dto).toMatchObject({ delegations });
@@ -492,7 +492,7 @@ it("does not expose approval, export or client tools even to a delegated Super A
     admin,
   );
   expect(requests[1]?.tools?.map((tool) => tool.function.name)).toEqual(["countMyConversations"]);
-  expect((await analyst.request("/api/agents/runs/" + runId)).status).toBe(404);
+  expect((await analyst.request("/api/agent/runs/" + runId)).status).toBe(404);
 });
 
 it("enforces the User's AI Metering quota before contacting a subagent model", async ({

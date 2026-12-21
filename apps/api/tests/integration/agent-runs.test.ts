@@ -203,7 +203,7 @@ beforeAll(async () => {
     },
   ]);
 
-  // Private conversation transcript rows that MUST NEVER leak from /api/agents/runs*
+  // Private conversation transcript rows that MUST NEVER leak from /api/agent/runs*
   await h.db.insert(schema.agentMessages).values([
     {
       threadId: tAlpha,
@@ -323,25 +323,25 @@ beforeAll(async () => {
 
 afterAll(async () => h?.dispose());
 
-describe("Agent Runs & HITL Approvals API (/api/agents/runs)", () => {
-  it("unmounts /api/agents/runs when AI_ENABLED is false", async () => {
+describe("Agent Runs & HITL Approvals API (/api/agent/runs)", () => {
+  it("unmounts /api/agent/runs when AI_ENABLED is false", async () => {
     const off = await createApiTestHarness();
     try {
-      expect((await off.app.request("/api/agents/runs")).status).toBe(404);
-      expect((await off.app.request("/api/agents/runs/run-alpha-1")).status).toBe(404);
+      expect((await off.app.request("/api/agent/runs")).status).toBe(404);
+      expect((await off.app.request("/api/agent/runs/run-alpha-1")).status).toBe(404);
     } finally {
       await off.dispose();
     }
   });
 
   it("enforces authentication and agent:run:list permission", async () => {
-    expect((await h.app.request("/api/agents/runs")).status).toBe(401);
-    expect((await noPermUser.request("/api/agents/runs")).status).toBe(403);
-    expect((await noPermUser.request("/api/agents/runs/run-alpha-1")).status).toBe(403);
+    expect((await h.app.request("/api/agent/runs")).status).toBe(401);
+    expect((await noPermUser.request("/api/agent/runs")).status).toBe(403);
+    expect((await noPermUser.request("/api/agent/runs/run-alpha-1")).status).toBe(403);
   });
 
   it("returns paginated runs with filters (status, hasInterrupts, keyword, timezone date range)", async () => {
-    const allRes = await admin.request("/api/agents/runs?page=1&pageSize=10");
+    const allRes = await admin.request("/api/agent/runs?page=1&pageSize=10");
     expect(allRes.status).toBe(200);
     const allBody = (await allRes.json()) as AgentRunListResponse;
     expect(allBody.total).toBe(3);
@@ -369,7 +369,7 @@ describe("Agent Runs & HITL Approvals API (/api/agents/runs)", () => {
     });
 
     // Status filter
-    const interruptedRes = await admin.request("/api/agents/runs?status=interrupted");
+    const interruptedRes = await admin.request("/api/agent/runs?status=interrupted");
     expect(interruptedRes.status).toBe(200);
     const interruptedBody = (await interruptedRes.json()) as AgentRunListResponse;
     expect(interruptedBody.items.map((i) => i.runId)).toEqual(["run-self-1"]);
@@ -377,20 +377,20 @@ describe("Agent Runs & HITL Approvals API (/api/agents/runs)", () => {
     expect(interruptedBody.items[0]?.durationMs).toBeNull();
 
     // hasInterrupts filter
-    const noInterruptsRes = await admin.request("/api/agents/runs?hasInterrupts=false");
+    const noInterruptsRes = await admin.request("/api/agent/runs?hasInterrupts=false");
     expect(noInterruptsRes.status).toBe(200);
     expect(
       ((await noInterruptsRes.json()) as AgentRunListResponse).items.map((i) => i.runId),
     ).toEqual(["run-beta-1"]);
 
-    const withInterruptsRes = await admin.request("/api/agents/runs?hasInterrupts=true");
+    const withInterruptsRes = await admin.request("/api/agent/runs?hasInterrupts=true");
     expect(withInterruptsRes.status).toBe(200);
     expect(
       ((await withInterruptsRes.json()) as AgentRunListResponse).items.map((i) => i.runId),
     ).toEqual(["run-alpha-1", "run-self-1"]);
 
     // Keyword filter (thread title / department / username)
-    const keywordRes = await admin.request("/api/agents/runs?keyword=Finance%20Beta");
+    const keywordRes = await admin.request("/api/agent/runs?keyword=Finance%20Beta");
     expect(keywordRes.status).toBe(200);
     expect(((await keywordRes.json()) as AgentRunListResponse).items.map((i) => i.runId)).toEqual([
       "run-beta-1",
@@ -399,12 +399,9 @@ describe("Agent Runs & HITL Approvals API (/api/agents/runs)", () => {
     // Timezone-aware calendar date filter (ADR-0009):
     // run-alpha-1 started at 2026-06-15T16:30:00Z = 2026-06-16 00:30+08:00.
     // Querying date 2026-06-16 in Asia/Shanghai includes run-alpha-1 and run-beta-1.
-    const shanghaiRes = await admin.request(
-      "/api/agents/runs?startAt=2026-06-16&endAt=2026-06-16",
-      {
-        headers: { "x-timezone": "Asia/Shanghai" },
-      },
-    );
+    const shanghaiRes = await admin.request("/api/agent/runs?startAt=2026-06-16&endAt=2026-06-16", {
+      headers: { "x-timezone": "Asia/Shanghai" },
+    });
     expect(shanghaiRes.status).toBe(200);
     expect(((await shanghaiRes.json()) as AgentRunListResponse).items.map((i) => i.runId)).toEqual([
       "run-beta-1",
@@ -412,7 +409,7 @@ describe("Agent Runs & HITL Approvals API (/api/agents/runs)", () => {
     ]);
 
     // Querying date 2026-06-16 in UTC excludes run-alpha-1 (which was June 15 in UTC).
-    const utcRes = await admin.request("/api/agents/runs?startAt=2026-06-16&endAt=2026-06-16", {
+    const utcRes = await admin.request("/api/agent/runs?startAt=2026-06-16&endAt=2026-06-16", {
       headers: { "x-timezone": "UTC" },
     });
     expect(utcRes.status).toBe(200);
@@ -422,7 +419,7 @@ describe("Agent Runs & HITL Approvals API (/api/agents/runs)", () => {
   });
 
   it("returns ordered interrupts with original/edited args, approver, and safe Phoenix traceUrl", async () => {
-    const res = await admin.request("/api/agents/runs/run-alpha-1");
+    const res = await admin.request("/api/agent/runs/run-alpha-1");
     expect(res.status).toBe(200);
     const detail = (await res.json()) as AgentRunDetail;
 
@@ -454,29 +451,29 @@ describe("Agent Runs & HITL Approvals API (/api/agents/runs)", () => {
 
   it("strictly enforces cross-department and self-only RBAC Data Scope", async () => {
     // Department A manager sees deptA runs (alpha + self) but NEVER deptB (beta)
-    const deptListRes = await deptAManager.request("/api/agents/runs");
+    const deptListRes = await deptAManager.request("/api/agent/runs");
     expect(deptListRes.status).toBe(200);
     const deptList = (await deptListRes.json()) as AgentRunListResponse;
     expect(deptList.items.map((i) => i.runId)).toEqual(["run-alpha-1", "run-self-1"]);
 
-    expect((await deptAManager.request("/api/agents/runs/run-alpha-1")).status).toBe(200);
-    expect((await deptAManager.request("/api/agents/runs/run-beta-1")).status).toBe(404);
+    expect((await deptAManager.request("/api/agent/runs/run-alpha-1")).status).toBe(200);
+    expect((await deptAManager.request("/api/agent/runs/run-beta-1")).status).toBe(404);
 
     // Self-only user sees ONLY their own run (run-self-1) and gets 404 for sibling in same department
-    const selfListRes = await selfUser.request("/api/agents/runs");
+    const selfListRes = await selfUser.request("/api/agent/runs");
     expect(selfListRes.status).toBe(200);
     const selfList = (await selfListRes.json()) as AgentRunListResponse;
     expect(selfList.items.map((i) => i.runId)).toEqual(["run-self-1"]);
 
-    expect((await selfUser.request("/api/agents/runs/run-self-1")).status).toBe(200);
-    expect((await selfUser.request("/api/agents/runs/run-alpha-1")).status).toBe(404);
-    expect((await selfUser.request("/api/agents/runs/run-beta-1")).status).toBe(404);
+    expect((await selfUser.request("/api/agent/runs/run-self-1")).status).toBe(200);
+    expect((await selfUser.request("/api/agent/runs/run-alpha-1")).status).toBe(404);
+    expect((await selfUser.request("/api/agent/runs/run-beta-1")).status).toBe(404);
   });
 
   it("never exposes raw agent_messages conversation transcripts in list or detail responses", async () => {
-    const listText = await (await admin.request("/api/agents/runs")).text();
-    const detailText = await (await admin.request("/api/agents/runs/run-alpha-1")).text();
-    const betaDetailText = await (await admin.request("/api/agents/runs/run-beta-1")).text();
+    const listText = await (await admin.request("/api/agent/runs")).text();
+    const detailText = await (await admin.request("/api/agent/runs/run-alpha-1")).text();
+    const betaDetailText = await (await admin.request("/api/agent/runs/run-beta-1")).text();
 
     for (const body of [listText, detailText, betaDetailText]) {
       expect(body).not.toContain(SECRET_CANARY_USER_MSG);
@@ -486,7 +483,7 @@ describe("Agent Runs & HITL Approvals API (/api/agents/runs)", () => {
 
     // Searching by private message canary text also returns zero matches (never queries agent_messages)
     const searchCanaryRes = await admin.request(
-      `/api/agents/runs?keyword=${encodeURIComponent(SECRET_CANARY_USER_MSG)}`,
+      `/api/agent/runs?keyword=${encodeURIComponent(SECRET_CANARY_USER_MSG)}`,
     );
     expect(searchCanaryRes.status).toBe(200);
     expect(((await searchCanaryRes.json()) as AgentRunListResponse).total).toBe(0);

@@ -100,7 +100,7 @@ it("switches in order before content, records only routing metadata and never sp
     );
     expect(response.status).toBe(200);
     const stream = await response.text();
-    const detail = await (await admin.request("/api/agents/runs/" + name)).json();
+    const detail = await (await admin.request("/api/agent/runs/" + name)).json();
     expect(JSON.stringify(detail) + stream).not.toMatch(
       /test-secret|sensitive provider response|127\.0\.0\.1/,
     );

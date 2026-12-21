@@ -1,8 +1,9 @@
-import { redactChatText, validateWriteApproval, ResumeError } from "@tenson/agent/server";
+import { redactChatText } from "@tenson/agent/server";
 import { schema, withDataScope } from "@tenson/db";
 import { PERMISSIONS } from "@tenson/shared";
-import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 
+import { DomainError } from "../../../lib/errors";
 import {
   createApiTranslator,
   createApiFormatter,
@@ -14,7 +15,7 @@ import { withUserSnapshots } from "../../authz/service";
 import { createNoticeService } from "../../notices/service";
 import type { AgentConfig, AgentServices } from "../chat";
 import { redactArguments } from "../runs/service";
-import { withApprovalTool } from "./decision";
+import { assertApprovalTool } from "./decision";
 import { approvalRows } from "./service";
 
 const {
@@ -23,12 +24,12 @@ const {
   sysDepartments: departments,
   agentThreads: threads,
 } = schema;
-export type NotifyJob = { id: string; recipientIds?: string[] };
+export type NotifyJob = { id: string };
 
 export async function notifyApproval(
   runtime: AgentServices,
   config: AgentConfig,
-  { id, recipientIds }: NotifyJob,
+  { id }: NotifyJob,
   mailer: MailNotificationAdapter | undefined,
   signal: AbortSignal,
 ) {
@@ -41,88 +42,53 @@ export async function notifyApproval(
     eq(interrupts.status, "pending"),
     gt(interrupts.expiresAt, sql`clock_timestamp()`),
   );
-  const [found] = await approvalRows(db).where(pending);
-  if (!found) return;
-  const row = found;
-  async function loadCandidates(filterIds?: string[]) {
-    const users = await db
-      .select({
-        id: usersTable.id,
-        email: usersTable.email,
-        deptId: usersTable.deptId,
-        deptName: departments.name,
-        deptPath: departments.path,
-      })
-      .from(usersTable)
-      .innerJoin(departments, eq(usersTable.deptId, departments.id))
-      .where(
-        and(
-          eq(departments.status, "active"),
-          isNull(usersTable.deletedAt),
-          eq(usersTable.banned, false),
-          eq(usersTable.serviceAccount, false),
-          filterIds ? inArray(usersTable.id, filterIds) : undefined,
-        ),
-      )
-      .limit(200);
-    return (await withUserSnapshots(db, users)).filter(({ snapshot }) =>
-      snapshot.permissions.includes(PERMISSIONS.AGENT_RUN_LIST),
+  const [row] = await approvalRows(db).where(pending);
+  if (!row || row.automationId !== null) return;
+  const users = await db
+    .select({
+      id: usersTable.id,
+      email: usersTable.email,
+      deptId: usersTable.deptId,
+      deptName: departments.name,
+      deptPath: departments.path,
+    })
+    .from(usersTable)
+    .innerJoin(departments, eq(usersTable.deptId, departments.id))
+    .where(
+      and(
+        eq(usersTable.id, row.userId),
+        eq(departments.status, "active"),
+        isNull(usersTable.deletedAt),
+        eq(usersTable.banned, false),
+        eq(usersTable.serviceAccount, false),
+      ),
     );
+  const [owner] = await withUserSnapshots(db, users);
+  if (!owner?.snapshot.permissions.includes(PERMISSIONS.AGENT_RUN_LIST)) return;
+  if (
+    !(await db.$count(
+      threads,
+      withDataScope(
+        { deptId: threads.deptId, createdBy: threads.userId },
+        owner.snapshot,
+        eq(threads.id, row.interrupt.threadId),
+      ),
+    ))
+  )
+    return;
+  signal.throwIfAborted();
+  try {
+    await assertApprovalTool(runtime, row, config.mcpAllowedHosts);
+  } catch (error) {
+    if (error instanceof DomainError && error.status === 403) return;
+    throw error;
   }
-  async function filterEligible(candidates: Awaited<ReturnType<typeof loadCandidates>>) {
-    if (!candidates.length) return [];
-    // Look up the owner's live tool once, even when a Scheduled Job has many possible approvers.
-    return withApprovalTool(runtime, row, config.mcpAllowedHosts, async (entry) => {
-      const permitted = candidates.filter(({ snapshot }) =>
-        [entry.permission, ...(entry.additionalPermissions ?? [])].every((code) =>
-          snapshot.permissions.includes(code),
-        ),
-      );
-      if (!permitted.length) return [];
-      const visible = await db
-        .select({ id: usersTable.id })
-        .from(usersTable)
-        .innerJoin(threads, eq(threads.id, row.interrupt.threadId))
-        .where(
-          or(
-            ...permitted.map(({ id, snapshot }) =>
-              withDataScope(
-                { deptId: threads.deptId, createdBy: threads.userId },
-                snapshot,
-                eq(usersTable.id, id),
-              ),
-            ),
-          ),
-        );
-      const visibleIds = new Set(visible.map((user) => user.id));
-      const matched = [];
-      for (const user of permitted) {
-        if (!visibleIds.has(user.id)) continue;
-        signal.throwIfAborted();
-        try {
-          await validateWriteApproval(entry, user.snapshot, row.interrupt.originalArgs);
-        } catch (error) {
-          if (error instanceof ResumeError && error.status === 403) continue;
-          throw error;
-        }
-        matched.push(user);
-      }
-      return matched;
-    });
-  }
-  const preferredIds = row.jobLogId ? recipientIds : [row.userId];
-  let recipients = await filterEligible(await loadCandidates(preferredIds));
-  // If a Scheduled Job's report-delivery notice targets non-approvers, fall back to eligible approvers in Data Scope.
-  if (!recipients.length && row.jobLogId && recipientIds?.length) {
-    recipients = await filterEligible(await loadCandidates(undefined));
-  }
-  if (!recipients.length) return;
   const preferences = await getSystemRegionalPreferences(runtime.settings);
   const t = createApiTranslator(preferences.locale);
-  const title = t("jobLogs.approvalTitle", {
+  const title = t("automations.approvalTitle", {
     tool: redactChatText(row.interrupt.toolName!).slice(0, 120),
   });
-  const text = t("jobLogs.approvalBody", {
+  const text = t("automations.approvalBody", {
     args: JSON.stringify(redactArguments(row.interrupt.originalArgs)).slice(0, 240),
     time: createApiFormatter(preferences).dateTime(row.interrupt.expiresAt!, {
       dateStyle: "medium",
@@ -133,7 +99,7 @@ export async function notifyApproval(
   // Commit the marker with the private Notice. A retry after SSE or mail failure cannot publish twice.
   const sent = await createNoticeService(db, runtime.eventHub).publishToUsers(
     row.userId,
-    recipients.map((x) => x.id),
+    [row.userId],
     title,
     text,
     async (tx) => {
@@ -147,15 +113,14 @@ export async function notifyApproval(
   );
   if (!sent) return;
   if (!mailer || mailer.degraded) {
-    logger.warn({ scope: "agent:approvals", id }, t("jobLogs.agentEmailUnavailable"));
+    logger.warn({ scope: "agent:approvals", id }, t("automations.agentEmailUnavailable"));
     return;
   }
-  for (const { email } of recipients) {
-    signal.throwIfAborted();
-    const result = await mailer
-      .sendMail({ to: [email], subject: title, text, sensitiveContent: true }, signal)
-      .catch(() => null);
-    if (!result?.delivered)
-      logger.warn({ scope: "agent:approvals", id }, t("jobLogs.agentEmailFailed"));
-  }
+
+  signal.throwIfAborted();
+  const result = await mailer
+    .sendMail({ to: [owner.email], subject: title, text, sensitiveContent: true }, signal)
+    .catch(() => null);
+  if (!result?.delivered)
+    logger.warn({ scope: "agent:approvals", id }, t("automations.agentEmailFailed"));
 }

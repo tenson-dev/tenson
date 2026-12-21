@@ -25,6 +25,7 @@ import { parseWorkerEnv } from "../../../src/env";
 import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
 import { QUEUE_NAMES } from "../../../src/lib/bullmq";
 import type { MailMessage } from "../../../src/lib/mail";
+import { createAgentModelSource } from "../../../src/modules/agent/models/runtime";
 import { entities as attachmentEntities } from "../../../src/modules/attachments/references";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import {
@@ -269,6 +270,29 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     } finally {
       await runtime.close();
     }
+  });
+
+  it("drains Agent Automations before closing Workers that consume their output", async () => {
+    const runtime = createBackgroundRuntime({
+      db: harness.db,
+      redis: harness.redis,
+      fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
+      agentEnabled: true,
+      agent: createAgentModelSource(harness),
+    });
+    const automations = vi.spyOn(runtime.agentAutomations!, "close");
+    const approvals = vi.spyOn(runtime.approvals!, "close");
+    const exports = vi.spyOn(runtime.exportsModule, "close");
+    const webhooks = vi.spyOn(runtime.webhooksModule, "close");
+    const mail = vi.spyOn(runtime.mailQueue, "close");
+    const closing = runtime.close();
+    expect(runtime.close()).toBe(closing);
+    await closing;
+    expect(automations).toHaveBeenCalledTimes(1);
+    expect(automations).toHaveBeenCalledBefore(approvals);
+    expect(approvals).toHaveBeenCalledBefore(exports);
+    expect(automations).toHaveBeenCalledBefore(webhooks);
+    expect(automations).toHaveBeenCalledBefore(mail);
   });
 
   it("closes the real background modules in order and shares one shutdown promise", async () => {

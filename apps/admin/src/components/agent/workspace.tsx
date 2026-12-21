@@ -368,6 +368,7 @@ function ThreadSidebarContent({
 }
 
 function WorkspaceBody({
+  initialThreadId,
   switcher,
   threads,
   loading,
@@ -378,6 +379,7 @@ function WorkspaceBody({
   view,
   onViewChange,
 }: {
+  initialThreadId?: string;
   switcher: React.ReactNode;
   threads: AgentThread[];
   loading: boolean;
@@ -394,14 +396,16 @@ function WorkspaceBody({
   const common = useTranslations("system.common");
   const threadAction = useApiAction();
   const [draftThreadId, setDraftThreadId] = useState(() => crypto.randomUUID());
-  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
+  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(initialThreadId ?? null);
   const [mobileThreadsOpen, setMobileThreadsOpen] = useState(false);
   const [renamingThread, setRenamingThread] = useState<AgentThread | null>(null);
   const deleteConfirm = useConfirmAction<AgentThread>();
 
   const activeThreadId =
     selectedThreadId &&
-    (selectedThreadId === draftThreadId || threads.some((item) => item.id === selectedThreadId))
+    (selectedThreadId === initialThreadId ||
+      selectedThreadId === draftThreadId ||
+      threads.some((item) => item.id === selectedThreadId))
       ? selectedThreadId
       : (threads[0]?.id ?? draftThreadId);
 
@@ -720,9 +724,17 @@ function WorkspaceBody({
   );
 }
 
-export function AgentWorkspace({ impersonated = false }: { impersonated?: boolean }) {
+export function AgentWorkspace({
+  impersonated = false,
+  agentId: initialAgentId = "copilot",
+  threadId,
+}: {
+  impersonated?: boolean;
+  agentId?: string;
+  threadId?: string;
+}) {
   const t = useTranslations("agent.workspace");
-  const [selection, setSelection] = useState("copilot");
+  const [selection, setSelection] = useState(initialAgentId);
   const available = $api.useQuery("get", "/api/agents/available", {}, { enabled: !impersonated });
   if (impersonated) {
     return (
@@ -741,7 +753,13 @@ export function AgentWorkspace({ impersonated = false }: { impersonated?: boolea
     );
   if (available.isPending) return <Skeleton className="mt-3 h-12 w-full" />;
   const items = available.data.map((agent) => ({ value: agent.slug, label: agent.name }));
-  const agentId = items.some((item) => item.value === selection) ? selection : "copilot";
+  if (!items.some((item) => item.value === selection))
+    return (
+      <Alert>
+        <AlertDescription>{t("agentUnavailable")}</AlertDescription>
+      </Alert>
+    );
+  const agentId = selection;
   const switcher = (
     <Select
       items={items}
@@ -765,12 +783,22 @@ export function AgentWorkspace({ impersonated = false }: { impersonated?: boolea
   // Reset drafts, searches and pending approvals together when the target changes.
   return (
     <AgentIdContext value={agentId}>
-      <WorkspaceThreads key={agentId} switcher={switcher} />
+      <WorkspaceThreads
+        key={agentId}
+        initialThreadId={agentId === initialAgentId ? threadId : undefined}
+        switcher={switcher}
+      />
     </AgentIdContext>
   );
 }
 
-function WorkspaceThreads({ switcher }: { switcher: React.ReactNode }) {
+function WorkspaceThreads({
+  switcher,
+  initialThreadId,
+}: {
+  switcher: React.ReactNode;
+  initialThreadId?: string;
+}) {
   const t = useTranslations("agent.workspace");
   const copilotT = useTranslations("shell.copilot");
   const [searchValue, setSearchValue] = useState("");
@@ -831,6 +859,7 @@ function WorkspaceThreads({ switcher }: { switcher: React.ReactNode }) {
         </>
       ) : (
         <WorkspaceBody
+          initialThreadId={initialThreadId}
           switcher={switcher}
           error={threads.isError}
           loading={threads.isPending}

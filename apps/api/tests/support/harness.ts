@@ -227,6 +227,7 @@ export interface ApiTestHarness {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
   jobsModule: JobsModule;
+  agentAutomations: ReturnType<typeof createAppWithRuntime>["runtime"]["agentAutomations"];
   exportsModule: ExportsModule;
   importsModule: ImportsModule;
   webhooksModule: WebhooksModule;
@@ -487,6 +488,7 @@ export async function createApiTestHarness(
       fieldCryptoKeyRing,
       eventHub: runtime.eventHub,
       jobsModule: runtime.jobsModule,
+      agentAutomations: runtime.agentAutomations,
       exportsModule: runtime.exportsModule,
       importsModule: runtime.importsModule,
       webhooksModule: runtime.webhooksModule,

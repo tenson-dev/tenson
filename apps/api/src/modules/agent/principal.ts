@@ -1,6 +1,5 @@
 import type { AgentAuthContext } from "@tenson/agent/server";
-import { schema, type DatabaseTransaction } from "@tenson/db";
-import { eq } from "drizzle-orm";
+import type { DatabaseTransaction } from "@tenson/db";
 
 import type { ApiRuntime } from "../../lib/runtime";
 import { activeApiKeyPermissions } from "../api-keys/service";
@@ -10,18 +9,15 @@ import { activeApiKeyPermissions } from "../api-keys/service";
 export async function agentPrincipal(
   tx: DatabaseTransaction,
   runtime: Pick<ApiRuntime, "authzService">,
-  identity: Pick<AgentAuthContext, "userId" | "apiKeyId" | "jobLogId">,
+  identity: Pick<AgentAuthContext, "userId" | "apiKeyId" | "automationId">,
 ) {
   const { userId, apiKeyId } = identity;
-  const snapshot = await runtime.authzService.getLockedSnapshot(tx, userId);
+  const snapshot = await runtime.authzService.getLockedSnapshot(
+    tx,
+    userId,
+    identity.automationId === undefined ? undefined : { personalAutomation: true },
+  );
   if (!snapshot) return;
-  if (identity.jobLogId !== undefined) {
-    const [user] = await tx
-      .select({ serviceAccount: schema.sysUsers.serviceAccount })
-      .from(schema.sysUsers)
-      .where(eq(schema.sysUsers.id, userId));
-    if (!user?.serviceAccount || snapshot.isSuperAdmin) return;
-  }
   let actor = snapshot;
   if (apiKeyId) {
     const permissions = await activeApiKeyPermissions(tx, userId, apiKeyId);

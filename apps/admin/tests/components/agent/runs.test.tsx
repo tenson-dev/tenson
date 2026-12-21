@@ -7,7 +7,6 @@ import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Dataset } from "@/components/agent/evaluation-forms";
-import type { AgentRunDetail, AgentRunItem } from "@/components/agent/run-detail-sheet";
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/authz";
 import {
@@ -17,6 +16,7 @@ import {
 } from "@/routes/_dashboard/agent/runs";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
+import { SAMPLE_RUN_ITEM, SAMPLE_RUN_DETAIL } from "./run-fixtures";
 
 const { api, server } = await vi.hoisted(() => import("../../support/api-server"));
 
@@ -56,7 +56,7 @@ function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
     isSuperAdmin: false,
     roleCodes: ["ops_reviewer"],
     permissions: [
-      PERMISSIONS.MONITOR_JOB_LOG_LIST,
+      PERMISSIONS.AGENT_AUTOMATION_LIST,
       PERMISSIONS.AGENT_RUN_LIST,
       PERMISSIONS.LOG_AUDIT_LIST,
     ],
@@ -111,95 +111,6 @@ function ConsoleHarness({
   );
 }
 
-const SAMPLE_RUN_ITEM: AgentRunItem = {
-  runId: "run_01",
-  parentRunId: null,
-  threadId: "thread_01",
-  threadTitle: "Department cleanup review",
-  agentId: "copilot",
-  status: "completed",
-  userId: "user_alice",
-  userName: "Alice Chen",
-  username: "alice",
-  userArchived: false,
-  deptId: 10,
-  deptName: "Operations",
-  startedAt: "2026-12-18T08:00:00.000Z",
-  finishedAt: "2026-12-18T08:00:02.450Z",
-  durationMs: 2450,
-  traceId: "trace-abc-123",
-  interruptCount: 1,
-  pendingInterruptCount: 0,
-  approvedInterruptCount: 1,
-  rejectedInterruptCount: 0,
-  cancelledInterruptCount: 0,
-};
-
-const SAMPLE_RUN_DETAIL: AgentRunDetail = {
-  ...SAMPLE_RUN_ITEM,
-  jobLogId: 42,
-  model: {
-    modelId: "hit-id",
-    modelName: "Claude",
-    connectionId: "conn-id",
-    api: "anthropic",
-    fallbacks: [{ modelId: "primary-id", reason: "rateLimit" }],
-  },
-  traceUrl: "https://phoenix.example.test/traces/trace-abc-123",
-  sandboxExecutions: [
-    {
-      language: "python",
-      skillSlug: "weekly-report",
-      scriptPath: "scripts/weekly.py",
-      toolCallId: "call",
-      ok: true,
-      exitCode: 0,
-      timedOut: false,
-      durationMs: 109,
-      outputBytes: 248,
-      peakMemoryMb: 32,
-      cpuTimeMs: 6,
-      truncated: true,
-      outputFileCount: 1,
-      outputFileIds: [27],
-    },
-  ],
-  delegations: [
-    {
-      slug: "review",
-      name: "Specialist",
-      depth: 2,
-      parentSlug: "research",
-      status: "blocked",
-      durationMs: 120,
-      reason: "DELEGATION_DEPTH_EXCEEDED",
-    },
-  ],
-  interrupts: [
-    {
-      interruptId: "int_01",
-      runId: "run_01",
-      kind: "tool-approval",
-      toolCallId: "tc_01",
-      toolName: "updateUserStatus",
-      status: "resolved",
-      originalArgs: { userId: "u_9", status: "disabled", reason: "Initial check" },
-      editedArgs: { userId: "u_9", status: "disabled", reason: "Verified inactive" },
-      decision: "approved",
-      decisionReason: "Confirmed with department manager",
-      approverId: "user_lead",
-      approverName: "Bob Lin",
-      approverUsername: "bob",
-      approverArchived: false,
-      requestedAt: "2026-12-18T08:00:01.000Z",
-      expiresAt: null,
-      notifiedAt: null,
-      decidedAt: "2026-12-18T08:00:02.000Z",
-      resolvedAt: "2026-12-18T08:00:02.100Z",
-    },
-  ],
-};
-
 describe("Agent Runs & Approvals Console (/agent/runs)", () => {
   it("lists runs with status, actor, department, interrupt summary, and opens detail sheet with diff, trace link, and audit link", async () => {
     const requestedQueries: string[] = [];
@@ -210,7 +121,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     });
 
     server.use(
-      api.get("/api/agents/runs", ({ request, response }) => {
+      api.get("/api/agent/runs", ({ request, response }) => {
         requestedQueries.push(new URL(request.url).search);
         return response(200).json({
           items: [SAMPLE_RUN_ITEM],
@@ -219,7 +130,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
           pageSize: 20,
         });
       }),
-      api.get("/api/agents/runs/{runId}", ({ response }) => response(200).json(SAMPLE_RUN_DETAIL)),
+      api.get("/api/agent/runs/{runId}", ({ response }) => response(200).json(SAMPLE_RUN_DETAIL)),
     );
 
     render(<ConsoleHarness />);
@@ -276,9 +187,10 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(within(dialog).getByText(/Initial check/)).toBeDefined();
     expect(within(dialog).getByText(/Verified inactive/)).toBeDefined();
 
-    expect(within(dialog).getByRole("link", { name: "View job log" }).getAttribute("href")).toBe(
-      "/monitor/job-logs?logId=42",
-    );
+    expect(within(dialog).queryByRole("link", { name: "Daily report" })).toBeNull();
+    expect(within(dialog).getByText("Daily report")).toBeDefined();
+    expect(within(dialog).queryByText(en.agent.automations.history)).toBeNull();
+    expect(within(dialog).getByText("Notice · Sent")).toBeDefined();
     // Audit Log deep link is shown when user holds log:audit:list.
     const auditLink = within(dialog).getByRole("link", { name: labels.viewAuditLog });
     expect(auditLink.getAttribute("href")).toBe("/logs/audit?actorType=agent&interruptId=int_01");
@@ -287,7 +199,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
 
   it("hides the Audit Log deep link when the operator lacks log:audit:list", async () => {
     server.use(
-      api.get("/api/agents/runs", ({ response }) =>
+      api.get("/api/agent/runs", ({ response }) =>
         response(200).json({
           items: [SAMPLE_RUN_ITEM],
           total: 1,
@@ -295,7 +207,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
           pageSize: 20,
         }),
       ),
-      api.get("/api/agents/runs/{runId}", ({ response }) =>
+      api.get("/api/agent/runs/{runId}", ({ response }) =>
         response(200).json({ ...SAMPLE_RUN_DETAIL, traceUrl: null }),
       ),
     );
@@ -319,7 +231,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
 
   it("opens the Run detail Sheet when clicking a non-interactive table row cell", async () => {
     server.use(
-      api.get("/api/agents/runs", ({ response }) =>
+      api.get("/api/agent/runs", ({ response }) =>
         response(200).json({
           items: [SAMPLE_RUN_ITEM],
           total: 1,
@@ -327,7 +239,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
           pageSize: 20,
         }),
       ),
-      api.get("/api/agents/runs/{runId}", ({ response }) => response(200).json(SAMPLE_RUN_DETAIL)),
+      api.get("/api/agent/runs/{runId}", ({ response }) => response(200).json(SAMPLE_RUN_DETAIL)),
     );
 
     render(<ConsoleHarness />);
@@ -341,7 +253,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
 });
 
 const evaluationLabels = en.agent.evaluations;
-const emptyRuns = api.get("/api/agents/runs", ({ response }) =>
+const emptyRuns = api.get("/api/agent/runs", ({ response }) =>
   response(200).json({ items: [], total: 0, page: 1, pageSize: 20 }),
 );
 it("renders scoped quality trends and opens the Agent Run drawer from negative feedback", async () => {
@@ -381,7 +293,7 @@ it("renders scoped quality trends and opens the Agent Run drawer from negative f
         ],
       }),
     ),
-    api.get("/api/agents/runs/{runId}", ({ params, response }) => {
+    api.get("/api/agent/runs/{runId}", ({ params, response }) => {
       expect(params.runId).toBe("run_01");
       return response(200).json(SAMPLE_RUN_DETAIL);
     }),
@@ -566,7 +478,7 @@ const approval = {
   runId: "run_01",
   toolName: "createNoticeDraft",
   agentId: "copilot",
-  jobLogId: 5,
+  automationId: 5,
   status: "pending" as const,
   originalArgs: { title: "Draft" },
   decision: null,

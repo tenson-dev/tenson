@@ -353,6 +353,7 @@ export default {
   kwAgentDefinitions: "智能体定义, Agent, Prompt",
   kwAgentSkills: "智能体技能, 技能, 业务规范, 流程, SOP, Markdown",
   kwAgentMcp: "MCP, 工具源, 外部工具, 网关, 智能体, AI",
+  kwAgentAutomations: "自动化, 智能体, 定时, 试跑",
   kwAgentRuns: "智能体, 运行记录, 审批, 人工确认, 链路追踪, AI",
   kwAudit: "审计, 操作审计日志, 变更",
   kwLogin: "登录, 认证日志",

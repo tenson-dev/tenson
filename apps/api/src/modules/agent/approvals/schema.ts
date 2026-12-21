@@ -23,7 +23,7 @@ export const approvalItem = agentInterruptItemSchema
   .extend({
     threadId: z.string(),
     agentId: z.string(),
-    jobLogId: z.int().nullable(),
+    automationId: z.int().nullable(),
     toolName: z.string(),
     status,
     expiresAt: z.iso.datetime().nullable(),

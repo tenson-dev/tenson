@@ -484,6 +484,20 @@
       "when": 1797846014571,
       "tag": "0068_lovely_rafael_vega",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797852051884,
+      "tag": "0069_agent-automations",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1797871621775,
+      "tag": "0070_private-agent-automations",
+      "breakpoints": true
     }
   ]
 }

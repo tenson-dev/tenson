@@ -230,6 +230,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "/agent/models",
       "/agent/skills",
       "/agent/mcp",
+      "/agent/automations",
       "/agent/runs",
       "/agent/metering",
       "/agent/settings",
@@ -272,6 +273,11 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       { id: "dashboard", label: zh.shell.dashboard, to: "/" },
       { id: "agent", label: zh.permissions[PERMISSIONS.AGENT] },
       { id: "agent-chat", label: zh.permissions[PERMISSIONS.AGENT_CHAT] },
+    ]);
+    expect(resolveAdminBreadcrumbs("/agent/automations", adminMenu, [], translate)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "agent", label: zh.permissions[PERMISSIONS.AGENT] },
+      { id: "agent-automations", label: zh.permissions[PERMISSIONS.AGENT_AUTOMATION_LIST] },
     ]);
     expect(resolveAdminBreadcrumbs("/agent/runs", adminMenu, [], translate)).toEqual([
       { id: "dashboard", label: zh.shell.dashboard, to: "/" },

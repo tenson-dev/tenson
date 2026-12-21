@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/
 import { useTranslations } from "use-intl";
 
 import { ApprovalInbox } from "../../../components/agent/approval-inbox";
+import { AutomationSource } from "../../../components/agent/automation-source";
 import { EvaluationDatasets } from "../../../components/agent/evaluation-datasets";
 import { QualityOverview } from "../../../components/agent/quality-overview";
 import {
@@ -138,6 +139,7 @@ export function AgentRunsConsole({ impersonated, rawSearch, onNavigate }: Consol
 }
 function RunList({ rawSearch, onNavigate }: ConsoleProps) {
   const t = useTranslations("agent.runs");
+  const auto = useTranslations("agent.automations");
   const formatDateTime = useAdminDateTime();
   const { formatNumber } = useAdminFormat();
   const {
@@ -147,7 +149,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     updateSearch,
   } = agentRunsTableSearch.createControls(rawSearch, onNavigate);
 
-  const runsQuery = $api.useQuery("get", "/api/agents/runs", {
+  const runsQuery = $api.useQuery("get", "/api/agent/runs", {
     params: { query },
   });
 
@@ -185,11 +187,16 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
         return (
           <div className="max-w-xs space-y-0.5">
             <button
-              className="block max-w-full truncate text-left font-medium text-foreground hover:underline"
+              className={
+                item.triggerType
+                  ? "block max-w-full truncate text-left font-mono text-xs text-foreground hover:underline"
+                  : "block max-w-full truncate text-left font-medium text-foreground hover:underline"
+              }
               onClick={() => openRunDetail(item.runId)}
+              title={item.triggerType ? item.threadId : item.threadTitle}
               type="button"
             >
-              {item.threadTitle.trim() || t("untitledThread")}
+              {item.triggerType ? item.threadId : item.threadTitle.trim() || t("untitledThread")}
             </button>
             <div
               className="truncate font-mono text-[11px] text-muted-foreground"
@@ -200,6 +207,12 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
           </div>
         );
       },
+    },
+    {
+      id: "automation",
+      header: auto("source"),
+      enableSorting: false,
+      cell: ({ row }) => <AutomationSource run={row.original} />,
     },
     {
       id: "actor",

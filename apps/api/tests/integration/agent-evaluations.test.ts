@@ -512,7 +512,7 @@ it("uses Responses for offline and fallback candidates when Chat Completions req
     "/v1/chat/completions",
     "/v1/responses",
   ]);
-  expect(await (await admin.request("/api/agents/runs/" + turn.runId)).json()).toMatchObject({
+  expect(await (await admin.request("/api/agent/runs/" + turn.runId)).json()).toMatchObject({
     model: { modelId, api: "responses", fallbacks: [{ modelId: primary, reason: "serverError" }] },
   });
 });

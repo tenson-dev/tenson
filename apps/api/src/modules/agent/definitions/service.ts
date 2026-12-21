@@ -377,6 +377,12 @@ export function createDefinitionService(runtime: ApiRuntime) {
       )
         throw DomainError.conflict("errors.conflict");
       if (prior) assertPermissionsWithinActorScope(actor, toolPermissions(slug, prior));
+      if (
+        operation === "delete" &&
+        (await tx.$count(schema.agentAutomations, eq(schema.agentAutomations.agentSlug, slug)))
+      ) {
+        throw DomainError.conflict("errors.agentAutomationInUse");
+      }
       if (input) {
         assertPermissionsWithinActorScope(actor, toolPermissions(slug, input));
         assertAcyclic(rows, slug, input.delegateAgentSlugs);

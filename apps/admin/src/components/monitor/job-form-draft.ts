@@ -1,9 +1,6 @@
 import { useSelector } from "@tanstack/react-form";
 import type { ApiComponents } from "@tenson/api-client";
 import {
-  AGENT_JOB_HANDLER,
-  agentJobPayloadSchema,
-  type AgentJobPayload,
   createScheduledJobTextFields,
   CRON_PRESETS,
   DEFAULT_JOB_GROUP,
@@ -46,74 +43,19 @@ const payloadSchema = z.string().transform((raw, context) => {
 });
 
 const jobTextFields = createScheduledJobTextFields("validation.jobNamePrompt");
-function agentValues(payload?: AgentJobPayload) {
-  const { notice, webhook, email } = payload?.delivery ?? {};
-  return {
-    agentSlug: payload?.agentSlug ?? "",
-    serviceAccountId: payload?.serviceAccountId ?? "",
-    prompt: payload?.prompt ?? "",
-    notice: {
-      enabled: !!notice?.enabled,
-      recipientUserIds: notice?.recipientUserIds ?? [],
-      title: notice?.title ?? "",
-    },
-    email: {
-      enabled: !!email?.enabled,
-      recipientUserIds: email?.recipientUserIds ?? [],
-      subject: email?.subject ?? "",
-    },
-    webhook: { enabled: !!webhook?.enabled },
-  };
-}
-
-function agentPayload({
-  agentSlug,
-  serviceAccountId,
-  prompt,
-  notice,
-  email,
-  webhook,
-}: ReturnType<typeof agentValues>) {
-  const delivery = {
-    ...(notice.enabled && { notice: { ...notice, title: notice.title.trim() || undefined } }),
-    ...(email.enabled && { email: { ...email, subject: email.subject.trim() || undefined } }),
-    ...(webhook.enabled && { webhook }),
-  };
-  return { agentSlug, serviceAccountId, prompt, ...(Object.keys(delivery).length && { delivery }) };
-}
-
 const jobFormDraftSchema = z
   .object({
     name: jobTextFields.name,
     jobGroup: jobTextFields.jobGroup,
     handlerKey: z.string().min(1),
     cronExpression: jobTextFields.cronExpression,
-    payloadText: z.string(),
-    agent: z.custom<ReturnType<typeof agentValues>>(),
+    payloadText: payloadSchema,
     status: z.enum(SCHEDULED_JOB_STATUS_VALUES),
     retryAttempts: z.number().nullable(),
     timeoutMs: z.number().nullable(),
     remark: remarkFieldSchema.trim(),
   })
-  .transform(({ agent, payloadText, ...values }, ctx) => {
-    const isAgent = values.handlerKey === AGENT_JOB_HANDLER;
-    const parsed = isAgent
-      ? agentJobPayloadSchema.safeParse(agentPayload(agent))
-      : payloadSchema.safeParse(payloadText);
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        ctx.addIssue({
-          code: "custom",
-          message: issue.message,
-          path: isAgent
-            ? ["agent", ...issue.path.filter((k) => k !== "delivery")]
-            : ["payloadText"],
-        });
-      }
-      return z.NEVER;
-    }
-    return { ...values, payload: parsed.data };
-  });
+  .transform(({ payloadText, ...values }) => ({ ...values, payload: payloadText }));
 
 type JobFormDraft = z.input<typeof jobFormDraftSchema>;
 
@@ -143,13 +85,7 @@ export function buildJobFormInitialValues(
     jobGroup: editing?.jobGroup ?? DEFAULT_JOB_GROUP,
     handlerKey: editing?.handlerKey ?? "",
     cronExpression: editing?.cronExpression ?? CRON_PRESETS[1].expression,
-    agent: agentValues(
-      editing?.handlerKey === AGENT_JOB_HANDLER
-        ? agentJobPayloadSchema.safeParse(editing.payload).data
-        : undefined,
-    ),
-    payloadText:
-      editing?.handlerKey === AGENT_JOB_HANDLER ? "" : formatJobPayload(editing?.payload),
+    payloadText: formatJobPayload(editing?.payload),
     status: editing?.status ?? SCHEDULED_JOB_STATUSES.ENABLED,
     retryAttempts: editing?.retryAttempts ?? DEFAULT_JOB_RETRY_ATTEMPTS,
     // A null timeout in an existing Scheduled Job means it runs without a timeout.
@@ -208,8 +144,7 @@ export function useJobFormDraft(
 
   function selectHandler(handlerKey: string) {
     form.setFieldValue("handlerKey", handlerKey);
-    if (editing && handlerKey !== AGENT_JOB_HANDLER && editing.handlerKey !== AGENT_JOB_HANDLER)
-      return;
+    if (editing) return;
     const handler = handlers.find((item) => item.handlerKey === handlerKey);
     form.setFieldValue("payloadText", formatJobPayload(handler?.defaultPayload), {
       dontUpdateMeta: true,

@@ -16,6 +16,7 @@ export {
   agentModels,
   agentModelTypes,
   agentReasoningEfforts,
+  agentAutomations,
   agentRuns,
   agentSandboxConfig,
   sandboxModes,

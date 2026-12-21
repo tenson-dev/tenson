@@ -217,7 +217,7 @@ it("records only bounded execution metrics in Agent Run detail and Audit Log", a
     cpuTimeMs: 7,
     outputFileCount: 0,
   };
-  const detail = await (await admin.request("/api/agents/runs/" + run)).json();
+  const detail = await (await admin.request("/api/agent/runs/" + run)).json();
   expect(detail).toMatchObject({ sandboxExecutions: [summary] });
   expect(JSON.stringify(detail)).not.toMatch(/sensitive-code|hello|private/);
   await expect
@@ -319,7 +319,7 @@ attachmentTest(
     expect(scanned).toContain("infected");
     expect(stream).toContain("report.txt");
     expect(stream).not.toMatch(/bad.txt|unsafe.svg|fake.png|downloadUrl|previewUrl/);
-    const detail = (await (await session.request("/api/agents/runs/" + run)).json()) as {
+    const detail = (await (await session.request("/api/agent/runs/" + run)).json()) as {
       sandboxExecutions: { outputFileIds: number[] }[];
     };
     expect(detail).toMatchObject({ sandboxExecutions: [{ outputFileCount: 2 }] });

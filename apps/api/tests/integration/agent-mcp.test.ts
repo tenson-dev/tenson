@@ -12,6 +12,7 @@ import { agentTurn } from "../support/agent-turn";
 import {
   type ApiTestHarness,
   createApiTestHarness,
+  waitForCondition,
   TEST_BASE_URL,
   type TestSession,
 } from "../support/harness";
@@ -351,6 +352,63 @@ describe("Dynamic MCP Tool Sources integration", () => {
       "Bearer next-example-value",
     );
     await update({ clearAuthSecret: true });
+  });
+
+  it("exposes only approved read MCP tools to a personal automation", async () => {
+    const path = "/api/agents/mcp-servers";
+    const server = { name: "Briefings", transport: "http", url: mcpServer.url, timeoutMs: 5000 };
+    expect((await admin.json(path, "POST", { ...server, slug: "briefings" })).status).toBe(201);
+    expect((await admin.json(path + "/briefings/test", "POST")).status).toBe(200);
+    expect(
+      (
+        await admin.json(path + "/briefings", "PUT", {
+          ...server,
+          status: "active",
+          agentIds: ["copilot"],
+          requiredPermissions: [],
+          toolPolicy: [
+            { name: "readTicket", enabled: true, riskLevel: "read" },
+            { name: "archiveTicket", enabled: true, riskLevel: "write" },
+          ],
+        })
+      ).status,
+    ).toBe(200);
+    await h.agentAutomations!.start();
+    const created = await admin.json("/api/agent/automations", "POST", {
+      name: "Ticket report",
+      agentSlug: "copilot",
+      timezone: "UTC",
+      cronExpression: "0 1 * * *",
+      prompt: "Check ticket",
+      status: "paused",
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: number };
+    const rule = "/api/agent/automations/" + id;
+    const tool = "mcp__briefings__readTicket";
+    let names: string[] = [];
+    adapter.setResponses([
+      ({ request }) => {
+        names = request.tools?.map((t) => t.name) ?? [];
+        return { toolCalls: [{ name: tool, input: { id: "TK-42" } }] };
+      },
+      { text: "Checked ticket" },
+    ]);
+    try {
+      expect((await admin.json(rule + "/run", "POST", { skipDelivery: true })).status).toBe(202);
+      await waitForCondition(
+        async () => (await (await admin.request(rule + "/runs")).text()).includes("Checked ticket"),
+        10000,
+      );
+      expect(names).toContain(tool);
+      expect(names).not.toContain("mcp__briefings__archiveTicket");
+      expect(mcpServer.executedTools).toContainEqual(
+        expect.objectContaining({ name: "readTicket", args: { id: "TK-42" } }),
+      );
+    } finally {
+      await admin.json(rule, "DELETE");
+      await admin.json(path + "/briefings", "DELETE");
+    }
   });
 
   it("enforces CRUD, secret encryption without plaintext echo/audit leakage, discovery, allowlist, runtime execution, HITL approval, and graceful degradation", async () => {

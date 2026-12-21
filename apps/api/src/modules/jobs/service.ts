@@ -1,8 +1,6 @@
 import { type Database, schema, matchesKeyword } from "@tenson/db";
 import {
   type AuthzSnapshot,
-  type AgentJobPayload,
-  AGENT_JOB_HANDLER,
   isBuiltinLogCleanupJob,
   JOB_LOG_STATUSES,
   JOB_TRIGGER_TYPES,
@@ -15,19 +13,18 @@ import { defaultLocaleSetting } from "@tenson/shared/settings";
 import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import {
+  assertValidCronExpression,
+  computeNextRunAt,
+  previewCronExpression,
+  validateCronExpression,
+} from "../../lib/cron";
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
 import { timestampParam } from "../../lib/timestamp";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { SettingsReader } from "../settings/reader";
-import { authorizeAgentJob } from "./agent-access";
-import {
-  assertValidCronExpression,
-  computeNextRunAt,
-  previewCronExpression,
-  validateCronExpression,
-} from "./cron";
 import type { ScheduledJobsQueueHandle } from "./queue";
 import type { JobHandlerRegistry } from "./registry";
 import type {
@@ -82,18 +79,7 @@ function toJobAuditSnapshot(row: schema.ScheduledJobRow) {
     jobGroup: row.jobGroup,
     handlerKey: row.handlerKey,
     cronExpression: row.cronExpression,
-    payload:
-      row.handlerKey === AGENT_JOB_HANDLER
-        ? {
-            agentSlug: row.payload?.agentSlug,
-            serviceAccountId: row.payload?.serviceAccountId,
-            channels: Object.entries((row.payload as AgentJobPayload).delivery ?? {})
-              .filter(([, v]) => v.enabled)
-              .map(([key]) => key),
-          }
-        : row.payload
-          ? redactSensitiveData(row.payload)
-          : null,
+    payload: row.payload ? redactSensitiveData(row.payload) : null,
     status: row.status,
     retryAttempts: row.retryAttempts,
     timeoutMs: row.timeoutMs,
@@ -331,25 +317,21 @@ export function createScheduledJobService(deps: {
 
       let created: schema.ScheduledJobRow | undefined;
       try {
-        [created] = await db.transaction(async (tx) => {
-          if (input.handlerKey === AGENT_JOB_HANDLER)
-            await authorizeAgentJob(tx, actor, validatedPayload as AgentJobPayload, true);
-          return tx
-            .insert(schema.sysJobs)
-            .values({
-              name: input.name,
-              jobGroup: input.jobGroup,
-              handlerKey: input.handlerKey,
-              cronExpression: normalizedCron,
-              payload: validatedPayload,
-              status: input.status,
-              retryAttempts: input.retryAttempts,
-              timeoutMs: input.timeoutMs ?? null,
-              remark: input.remark ?? null,
-              createdBy: actor.userId,
-            })
-            .returning();
-        });
+        [created] = await db
+          .insert(schema.sysJobs)
+          .values({
+            name: input.name,
+            jobGroup: input.jobGroup,
+            handlerKey: input.handlerKey,
+            cronExpression: normalizedCron,
+            payload: validatedPayload,
+            status: input.status,
+            retryAttempts: input.retryAttempts,
+            timeoutMs: input.timeoutMs ?? null,
+            remark: input.remark ?? null,
+            createdBy: actor.userId,
+          })
+          .returning();
       } catch (error) {
         if (extractPgErrorCode(error) === "23505") {
           throw DomainError.conflict("errors.scheduledJobNameExists", { group: input.jobGroup });
@@ -368,7 +350,6 @@ export function createScheduledJobService(deps: {
       id: number,
       input: UpdateScheduledJobInput,
       locale: Locale,
-      actor: AuthzSnapshot,
     ): Promise<ScheduledJobItemDto> {
       let existingRow: schema.ScheduledJobRow | undefined;
       let updatedRow: schema.ScheduledJobRow | undefined;
@@ -411,8 +392,6 @@ export function createScheduledJobService(deps: {
             nextRawPayload,
           );
 
-          if (nextIdentity.handlerKey === AGENT_JOB_HANDLER)
-            await authorizeAgentJob(tx, actor, validatedPayload as AgentJobPayload, true);
           const [updated] = await tx
             .update(schema.sysJobs)
             .set({
@@ -452,7 +431,6 @@ export function createScheduledJobService(deps: {
       id: number,
       status: ScheduledJobStatus,
       locale: Locale,
-      actor: AuthzSnapshot,
     ): Promise<ScheduledJobItemDto> {
       const { existing, updated } = await db.transaction(async (tx) => {
         const [locked] = await tx
@@ -467,9 +445,7 @@ export function createScheduledJobService(deps: {
 
         if (status === SCHEDULED_JOB_STATUSES.ENABLED) {
           assertValidCronExpression(locked.cronExpression);
-          const validated = registry.validatePayload(locked.handlerKey, locked.payload);
-          if (locked.handlerKey === AGENT_JOB_HANDLER)
-            await authorizeAgentJob(tx, actor, validated as AgentJobPayload, true);
+          registry.validatePayload(locked.handlerKey, locked.payload);
         }
 
         const [next] = await tx
@@ -505,7 +481,7 @@ export function createScheduledJobService(deps: {
       return { deleted: true, id: deleted.id };
     },
 
-    async triggerManualRun(id: number, locale: Locale, actor?: AuthzSnapshot) {
+    async triggerManualRun(id: number, locale: Locale) {
       const [job] = await db
         .select()
         .from(schema.sysJobs)
@@ -516,8 +492,6 @@ export function createScheduledJobService(deps: {
       }
 
       const validatedPayload = registry.validatePayload(job.handlerKey, job.payload);
-      if (job.handlerKey === AGENT_JOB_HANDLER)
-        await authorizeAgentJob(db, actor, validatedPayload as AgentJobPayload);
       const { bullJobId } = await queueHandle.enqueueManualRun(
         {
           ...job,
@@ -589,13 +563,10 @@ export function createScheduledJobService(deps: {
       const [row] = await db
         .select({
           ...JOB_LOG_BASE_SELECT,
-          runId: schema.agentRuns.runId,
-          threadId: schema.agentRuns.threadId,
           errorStack: schema.sysJobLogs.errorStack,
         })
         .from(schema.sysJobLogs)
         .leftJoin(schema.sysJobs, eq(schema.sysJobLogs.jobId, schema.sysJobs.id))
-        .leftJoin(schema.agentRuns, eq(schema.agentRuns.jobLogId, schema.sysJobLogs.id))
         .where(eq(schema.sysJobLogs.id, id))
         .limit(1);
 
@@ -605,8 +576,6 @@ export function createScheduledJobService(deps: {
 
       return {
         ...serializeJobLogRow(row),
-        runId: row.runId,
-        threadId: row.threadId,
         errorStack: row.errorStack,
       };
     },

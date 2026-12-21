@@ -60,7 +60,7 @@ it("shows the owner's redacted pending approvals with the same deadline as the A
     expiresAt: expect.any(String),
   });
   expect(JSON.stringify(detail)).not.toContain("private-value");
-  expect(await (await admin.request("/api/agents/runs/inbox")).json()).toMatchObject({
+  expect(await (await admin.request("/api/agent/runs/inbox")).json()).toMatchObject({
     interrupts: [{ expiresAt: detail.expiresAt, notifiedAt: null }],
   });
 });
@@ -85,12 +85,12 @@ it("validates edits and resumes one write when two approval requests race", asyn
     const result = (await (await admin.request("/api/notices?keyword=Only%20once")).json()) as {
       total: number;
     };
-    const run = (await (await admin.request("/api/agents/runs/race")).json()) as {
+    const run = (await (await admin.request("/api/agent/runs/race")).json()) as {
       pendingInterruptCount: number;
     };
     return result.total === 1 && run.pendingInterruptCount === 0;
   });
-  expect(await (await admin.request("/api/agents/runs/race")).json()).toMatchObject({
+  expect(await (await admin.request("/api/agent/runs/race")).json()).toMatchObject({
     interrupts: [
       {
         status: "resolved",
@@ -131,7 +131,7 @@ it("delivers a private, redacted reminder when a durable chat disconnects", asyn
     sensitiveContent: true,
   });
   expect(mail[0]!.text).not.toContain("private-value");
-  expect(await (await admin.request("/api/agents/runs/offline")).json()).toMatchObject({
+  expect(await (await admin.request("/api/agent/runs/offline")).json()).toMatchObject({
     interrupts: [{ notifiedAt: expect.any(String) }],
   });
 });
@@ -171,10 +171,10 @@ it("blocks expired decisions immediately and audits the scheduled cancellation",
   expect((await admin.json("/api/monitor/jobs/" + cleanup!.id + "/run", "POST")).status).toBe(202);
   await waitForCondition(
     async () =>
-      ((await (await admin.request("/api/agents/runs/expiry")).json()) as { status: string })
+      ((await (await admin.request("/api/agent/runs/expiry")).json()) as { status: string })
         .status === "aborted",
   );
-  expect(await (await admin.request("/api/agents/runs/expiry")).json()).toMatchObject({
+  expect(await (await admin.request("/api/agent/runs/expiry")).json()).toMatchObject({
     interrupts: [{ decision: "expired", status: "cancelled", resolvedAt: expect.any(String) }],
   });
   expect(await (await admin.request("/api/logs/audit?interruptId=" + id)).json()).toMatchObject({
@@ -230,7 +230,7 @@ it("isolates interactive approvals, blocks impersonation and rechecks live Permi
   await waitForCondition(
     async () =>
       (
-        (await (await admin.request("/api/agents/runs/isolated")).json()) as {
+        (await (await admin.request("/api/agent/runs/isolated")).json()) as {
           pendingInterruptCount: number;
         }
       ).pendingInterruptCount === 0,
@@ -257,7 +257,7 @@ it("resumes a batch once all writes have individual decisions", async () => {
   const response = await admin.json(chat, "POST", agentTurn("thread-batch", runId));
   await response.text();
   const run = async () =>
-    (await (await admin.request("/api/agents/runs/" + runId)).json()) as {
+    (await (await admin.request("/api/agent/runs/" + runId)).json()) as {
       pendingInterruptCount: number;
       interrupts: { interruptId: string; originalArgs: { title: string } }[];
     };

@@ -17,7 +17,8 @@ import type { AgentForm } from "./forms";
 import type { AgentRun } from "./observability/score-bridge";
 
 export type AgentAuthContext = AuthzSnapshot & {
-  jobLogId?: number;
+  automationId?: number;
+  automationTools?: Set<string>;
   preferences?: RegionalPreferences;
   skipEval?: boolean;
   agentRun?: AgentRun;
@@ -186,6 +187,10 @@ export class ToolRegistry {
         } else if (allowed(call.toolName)) return;
         violations?.add(skillTool(call.toolName) ? "skill" : "permission");
         return { type: "skip", result: { error: "FORBIDDEN" } };
+      },
+      onAfterToolCall(_, info) {
+        if (auth.automationTools && info.ok && allowed(info.toolName))
+          auth.automationTools.add(info.toolName);
       },
       // The SDK rejects unknown Skill names during enum validation, before onGuardToolCall.
       onToolPhaseComplete(_, { results }) {

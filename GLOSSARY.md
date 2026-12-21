@@ -239,6 +239,9 @@ _Avoid_: Prompt template, bot script, plugin
 A remote Model Context Protocol server (`http` Streamable HTTP or `sse`, never `stdio`) registered in Admin (`/agent/mcp`) with encrypted credentials, SSRF validation, an administrator-approved tool allowlist, and explicit RBAC **Permission** and human-in-the-loop approval policies.
 _Avoid_: External plugin, raw tool endpoint
 
+**Agent Automation**:
+A private, read-only workflow owned by one **User**. Each scheduled or manual execution starts a fresh thread under the owner's current **Authorization Snapshot**, **Data Scope** and **AI Metering** quota. Only read-only tools are available, including in delegated agents. Briefings are visible only to the owner and can be delivered to their own inbox and email. Test runs skip delivery. **Impersonation** cannot access automations.
+
 **Agent Run**:
 One server-side execution of an agent loop within a thread (`agent_runs`), linked to any human-in-the-loop approval or form interrupts (`agent_interrupts`) and OpenTelemetry `traceId`. The operational console (`/agent/runs`) exposes run and approval metadata within **Data Scope** without revealing raw conversation transcripts or duplicating the compliance **Audit Log**.
 _Avoid_: AI log, execution trace table

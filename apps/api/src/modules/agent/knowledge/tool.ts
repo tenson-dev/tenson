@@ -52,7 +52,7 @@ export async function knowledgeTools(
         userId: context.userId,
         apiKeyId: context.apiKeyId,
         sessionId: context.sessionId,
-        jobLogId: context.jobLogId,
+        automationId: context.automationId,
         definitionId,
       };
       const actor = await currentKnowledgeActor(runtime, identity);

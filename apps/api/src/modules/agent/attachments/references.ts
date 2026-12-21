@@ -49,7 +49,7 @@ export function messageRecordId(threadId: string, messageId: string) {
 }
 export type AttachmentIdentity = Pick<
   AttachmentContext["auth"],
-  "userId" | "sessionId" | "apiKeyId" | "jobLogId"
+  "userId" | "sessionId" | "apiKeyId" | "automationId"
 >;
 export async function currentAttachmentActor(
   tx: DatabaseTransaction,
@@ -60,7 +60,7 @@ export async function currentAttachmentActor(
   if (!actor) return;
   const { userId, sessionId, apiKeyId } = identity;
   if (
-    identity.jobLogId ||
+    identity.automationId ||
     apiKeyId ||
     (sessionId && (await hasActiveUserSession(tx, userId, sessionId)))
   )

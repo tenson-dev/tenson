@@ -1,6 +1,5 @@
 import type { QueuedApproval } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
-import { agentJobPayloadSchema } from "@tenson/shared";
 import { Worker } from "bullmq";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -36,7 +35,12 @@ async function resume(
   const [row] = await db.transaction((tx) =>
     approvalRows(tx).where(eq(interrupts.interruptId, id)).for("update", { of: interrupts }),
   );
-  if (!row || row.interrupt.idempotencyKey !== queuedKey(key) || row.interrupt.status !== "pending")
+  if (
+    !row ||
+    row.automationId !== null ||
+    row.interrupt.idempotencyKey !== queuedKey(key) ||
+    row.interrupt.status !== "pending"
+  )
     return;
   // The SDK consumes a generation as one batch. Earlier decisions remain reserved until the last sibling arrives.
   const siblings = await db
@@ -75,24 +79,15 @@ async function resume(
     }
     const owner = await executionPrincipal(runtime, row, sessionId);
     const definition = await resolveAgent(db, owner, row.agentId);
-    let recipientIds: string[] | undefined;
-    if (row.jobLogId) {
-      const { sysJobLogs, sysJobs } = schema;
-      const [source] = await db
-        .select({ payload: sysJobs.payload })
-        .from(sysJobLogs)
-        .innerJoin(sysJobs, eq(sysJobs.id, sysJobLogs.jobId))
-        .where(eq(sysJobLogs.id, row.jobLogId));
-      const target = agentJobPayloadSchema.safeParse(source?.payload).data?.delivery?.notice;
-      if (target?.enabled) recipientIds = target.recipientUserIds;
-    }
-    const agent = createDefinitionRuntime(runtime, config, owner, definition, { recipientIds });
+    const agent = createDefinitionRuntime(runtime, config, owner, definition, {});
     const preferences = await getSystemRegionalPreferences(runtime.settings);
-    const status = await agent.resumeApprovals(
+    const result = await agent.runBackground(
       { threadId: row.interrupt.threadId, inbox, signal },
       { ...owner, preferences, requestedAt: Date.now() },
     );
-    if (status !== 200) throw new Error("Approval resume rejected: " + status);
+    if ("rejected" in result) throw new Error("Approval resume rejected: " + result.rejected);
+    if (result.status !== "completed" && result.status !== "interrupted")
+      throw new Error("Approval resume failed");
   } catch (error) {
     // A dispatch exchanges these tokens atomically in reserveRun. Never reopen a dispatched write.
     await db
@@ -132,12 +127,12 @@ export function createApprovalQueue(
   let handle: ManagedWorkerHandle<ApprovalJob> | undefined;
   return {
     allowedHosts: config.mcpAllowedHosts,
-    async notify(id: string, delay: number, recipientIds?: string[]) {
+    async notify(id: string, delay: number) {
       await queue
         .getQueue()
         .add(
           "notify",
-          { id, recipientIds },
+          { id },
           { delay, attempts: 3, backoff: { type: "exponential", delay: 1000 } },
         );
     },

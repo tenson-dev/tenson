@@ -10,12 +10,12 @@ import { cleanupProviderFiles } from "../modules/agent/attachments/provider-clea
 import { purgeTranscripts } from "../modules/agent/attachments/transcript-store";
 import { createTranscription } from "../modules/agent/attachments/transcription";
 import { createAgentAudit } from "../modules/agent/audit";
+import { createAutomationQueue } from "../modules/agent/automations/queue";
 import type { AgentConfig } from "../modules/agent/chat";
 import { createEvaluations } from "../modules/agent/evaluation";
 import { createDatasetWorker } from "../modules/agent/evaluations/worker";
 import { createKnowledgeIndex } from "../modules/agent/knowledge/worker";
 import { modelAccess, type ModelAccess } from "../modules/agent/models/connection";
-import { executeAgentJob } from "../modules/agent/scheduled-job";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
@@ -31,7 +31,7 @@ import {
 } from "../modules/imports";
 import { createJobsModule, type JobsModule } from "../modules/jobs";
 import { createJobFailureAlertHandler } from "../modules/jobs/alerts";
-import { createBuiltinJobHandlerRegistry, type JobHandlerRegistry } from "../modules/jobs/registry";
+import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
 import { createMetering } from "../modules/metering/ingest";
 import { createLoginLockout } from "../modules/sessions/login-lockout";
@@ -101,6 +101,7 @@ export interface BackgroundRuntime {
   readonly configValues: ConfigValues;
   readonly settings: SettingsReader;
   readonly eventHub: RealtimeEventHub;
+  readonly agentAutomations?: ReturnType<typeof createAutomationQueue>;
   readonly jobsModule: JobsModule;
   readonly exportsModule: ExportsModule;
   readonly importsModule: ImportsModule;
@@ -118,7 +119,8 @@ export interface BackgroundRuntime {
     options?: StartBackgroundWorkersOptions,
   ) => Promise<StartedBackgroundWorkers>;
   /**
-   * Idempotently drains background resources in canonical order:
+   * Drain Agent Automations and approvals first. Running tools can still enqueue
+   * exports, approval notifications and webhook deliveries until these Workers stop.
    * 1. `exportsModule.close()` — drains in-flight Export Jobs while Redis Pub/Sub is STILL open so
    *    final `export.completed` SSE notifications reach connected replicas
    * 2. Drain imports, webhooks, image and provider cleanup, File probes and scans, then Agent audit and evaluation workers.
@@ -275,22 +277,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     fileStorage,
     settings,
     queueRegistry,
-    jobHandlerRegistry:
-      deps.jobHandlerRegistry ??
-      createBuiltinJobHandlerRegistry((payload, ctx) =>
-        executeAgentJob(
-          {
-            ...runtime,
-            db: deps.db,
-            redis: deps.redis,
-            fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
-          },
-          deps.agent,
-          mailer,
-          payload,
-          ctx,
-        ),
-      ),
+    jobHandlerRegistry: deps.jobHandlerRegistry,
   });
 
   const exportsModule = createExportsModule({
@@ -330,21 +317,20 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
 
   let closePromise: Promise<void> | null = null;
 
+  const services = () => ({
+    ...runtime,
+    db: deps.db,
+    redis: deps.redis,
+    fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+  });
   const approvals =
     deps.agent &&
-    createApprovalQueue(
-      deps.redis,
-      queueRegistry,
-      deps.agent,
-      () => mailer,
-      () => ({
-        ...runtime,
-        db: deps.db,
-        redis: deps.redis,
-        fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
-      }),
-    );
+    createApprovalQueue(deps.redis, queueRegistry, deps.agent, () => mailer, services);
+  const agentAutomations =
+    deps.agent &&
+    createAutomationQueue(deps.db, deps.redis, queueRegistry, deps.agent, () => mailer, services);
   const runtime: BackgroundRuntime = {
+    agentAutomations,
     approvals,
     sessionGovernance,
     modelAccess: access,
@@ -379,6 +365,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       await agentAudit?.startWorker().waitUntilReady();
       await evaluations?.startWorker()?.waitUntilReady();
       await datasetRuns?.startWorker().waitUntilReady();
+      await agentAutomations?.start();
       const scheduledJobsWorker = await reconcileAndStartWorker(
         jobsModule,
         createJobFailureAlertHandler({
@@ -492,14 +479,21 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           const imageCleanup = stopImageCleanup?.();
           const providerCleanup = stopProviderCleanup?.();
           if (recovering) await recovering;
-          await approvals
-            ?.close()
-            .catch((err) =>
-              logger.error({ scope: "agent:approvals", err }, "Could not drain approval Worker"),
-            );
-          await jobsModule.close().catch((error) => {
-            logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");
-          });
+          if (agentAutomations)
+            await agentAutomations
+              .close()
+              .catch((err) =>
+                logger.error(
+                  { scope: "agent:automations", err },
+                  "Could not drain automation Worker",
+                ),
+              );
+          if (approvals)
+            await approvals
+              .close()
+              .catch((err) =>
+                logger.error({ scope: "agent:approvals", err }, "Could not drain approval Worker"),
+              );
           await exportsModule.close().catch((error) => {
             logger.error(
               { scope: "[runtime]", err: error },
@@ -545,6 +539,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           });
           await evaluations?.close().catch((err) => {
             logger.error({ scope: "agent:evaluation", err }, "Could not drain evaluations");
+          });
+          await jobsModule.close().catch((error) => {
+            logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");
           });
           await metering?.close().catch((err) => {
             logger.error({ scope: "metering", err }, "Could not drain usage ingestion");

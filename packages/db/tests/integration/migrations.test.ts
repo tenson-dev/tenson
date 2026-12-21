@@ -128,6 +128,44 @@ describe("@tenson/db standalone production migration CLI", () => {
     }
   });
 
+  it("migrates 0069 rules to their creators, drops external delivery and enforces private ownership", async () => {
+    const pool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await pool.query("CREATE DATABASE automation_upgrade");
+    } finally {
+      await pool.end();
+    }
+    const url = new URL("/automation_upgrade", databaseUrl);
+    const upgrade = createDbPool(url.href, { max: 1 });
+    const db = createDb(upgrade);
+    try {
+      await migrateTestDatabaseThrough(db, 69);
+      await upgrade.query(`
+        INSERT INTO sys_users (id, username, name, email, service_account) VALUES
+          ('owner', 'owner', 'Owner', 'owner@example.test', false),
+          ('bot', 'bot', 'Bot', 'bot@example.test', true);
+        INSERT INTO agent_definitions (slug, name, tools) VALUES ('reports','Reports','{}');
+        INSERT INTO agent_automations (name, created_by, service_account_id, agent_slug, cron_expression, timezone, prompt, delivery)
+        VALUES ('Daily', 'owner', 'bot', 'reports', '0 9 * * *', 'UTC', 'Briefing',
+          '{"notice":{"enabled":true,"title":"Report","recipientUserIds":["bot"]},"email":{"enabled":true,"recipientUserIds":["bot"]},"webhook":{"enabled":true}}');
+      `);
+      await migrateTestDatabaseThrough(db, 70);
+      const [rule] = await db.select().from(schema.agentAutomations);
+      expect(rule?.userId).toBe("owner");
+      expect(rule?.delivery).toEqual({
+        notice: { enabled: true, title: "Report" },
+        email: { enabled: true },
+      });
+      await expect(
+        upgrade.query("UPDATE agent_automations SET user_id = NULL"),
+      ).rejects.toMatchObject({ code: "23502" });
+      await upgrade.query("DELETE FROM sys_users WHERE id='owner'");
+      expect(await db.$count(schema.agentAutomations)).toBe(0);
+    } finally {
+      await upgrade.end();
+    }
+  });
+
   it("preserves existing Model Assignments without enabling fallback or transcription", async () => {
     const pool = createDbPool(databaseUrl, { max: 1 });
     try {

@@ -11,9 +11,7 @@ import {
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
-import { agentJobOptions } from "./agent-access";
 import {
-  agentJobOptionsSchema,
   createScheduledJobBodySchema,
   cronPreviewQuerySchema,
   cronPreviewResponseSchema,
@@ -62,17 +60,6 @@ const listScheduledJobOptionsRoute = createRoute({
   summary: "List Scheduled Job options without pagination",
   responses: {
     200: jsonResponse("Selectable items", scheduledJobOptionsResponseSchema),
-    ...errorResponses(401, 403),
-  },
-});
-
-const agentOptionsRoute = createRoute({
-  method: "get",
-  path: "/api/monitor/jobs/agent-options",
-  tags: ["Monitor"],
-  summary: "List accessible Agent Definitions, Service Accounts and recipients",
-  responses: {
-    200: jsonResponse("Agent job options", agentJobOptionsSchema),
     ...errorResponses(401, 403),
   },
 });
@@ -191,7 +178,6 @@ export const jobsRouteContracts = [
   listHandlersRoute,
   previewCronRoute,
   listScheduledJobOptionsRoute,
-  agentOptionsRoute,
   replaceJobRoute,
   listJobsRoute,
   createJobRoute,
@@ -241,18 +227,6 @@ export function createJobsRoute(runtime: ApiRuntime) {
   );
 
   router.openapi(
-    {
-      ...agentOptionsRoute,
-      middleware: runtime.protect({
-        permission: [PERMISSIONS.MONITOR_JOB_CREATE, PERMISSIONS.MONITOR_JOB_UPDATE],
-        mode: "ANY",
-        blockImpersonation: true,
-      }),
-    },
-    async (c) => c.json(await agentJobOptions(runtime.db, requireAuthzContext(c)), 200),
-  );
-
-  router.openapi(
     { ...listJobsRoute, middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }) },
     async (c) => {
       const query = c.req.valid("query");
@@ -293,7 +267,6 @@ export function createJobsRoute(runtime: ApiRuntime) {
           c.req.valid("param").id,
           { timeoutMs: null, remark: null, payload: null, ...body },
           getRequestPreferences(c).locale,
-          requireAuthzContext(c),
         ),
         200,
       );
@@ -312,12 +285,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       const body = c.req.valid("json");
-      const updated = await service.updateJob(
-        id,
-        body,
-        getRequestPreferences(c).locale,
-        requireAuthzContext(c),
-      );
+      const updated = await service.updateJob(id, body, getRequestPreferences(c).locale);
       return c.json(updated, 200);
     },
   );
@@ -334,12 +302,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       const { status } = c.req.valid("json");
-      const updated = await service.setJobStatus(
-        id,
-        status,
-        getRequestPreferences(c).locale,
-        requireAuthzContext(c),
-      );
+      const updated = await service.setJobStatus(id, status, getRequestPreferences(c).locale);
       return c.json(updated, 200);
     },
   );
@@ -373,11 +336,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const { id } = c.req.valid("param");
-      const result = await service.triggerManualRun(
-        id,
-        getRequestPreferences(c).locale,
-        requireAuthzContext(c),
-      );
+      const result = await service.triggerManualRun(id, getRequestPreferences(c).locale);
       return c.json(result, 202);
     },
   );

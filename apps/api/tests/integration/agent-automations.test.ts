@@ -1,0 +1,629 @@
+import { fakeText } from "@tenson/agent/testing";
+import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+import { parseWorkerEnv } from "../../src/env";
+import type { MailNotificationAdapter } from "../../src/lib/mail";
+import {
+  waitForCondition,
+  createTestSession,
+  createApiTestHarness,
+  type ApiTestHarness,
+  type TestSession,
+} from "../support/harness";
+
+const adapter = fakeText();
+const emails: string[] = [];
+let acceptMail = false;
+const mail: MailNotificationAdapter = {
+  provider: "smtp",
+  get degraded() {
+    return !acceptMail;
+  },
+  async sendMail(message) {
+    emails.push(...message.to);
+    return { delivered: true, degraded: false, provider: "smtp" };
+  },
+};
+const base = "/api/agent/automations";
+const runs = "/api/agent/runs";
+const rule = {
+  name: "Daily report",
+  timezone: "Asia/Shanghai",
+  cronExpression: "0 9 * * *",
+  status: "paused",
+};
+let h: ApiTestHarness;
+let admin: TestSession;
+
+let user: { id: string };
+let operator: TestSession;
+const payload = () => ({
+  agentSlug: "copilot",
+  prompt: "Summarize token=private-value",
+});
+const personalPermissions = [
+  PERMISSIONS.AGENT_CHAT,
+  PERMISSIONS.SYSTEM_NOTICE_CREATE,
+  PERMISSIONS.SYSTEM_NOTICE_LIST,
+  PERMISSIONS.SYSTEM_USER_LIST,
+];
+async function role(code: string, permissionCodes: string[]) {
+  const response = await admin.json("/api/roles", "POST", {
+    code,
+    name: code,
+    dataScope: DATA_SCOPES.ALL,
+    permissionCodes,
+  });
+  expect(response.status).toBe(201);
+  return ((await response.json()) as { id: number }).id;
+}
+
+beforeAll(async () => {
+  h = await createApiTestHarness({
+    seed: true,
+    mail,
+    agent: { adapter },
+  });
+  admin = await h.signIn("admin", "Admin123!");
+  user = await h.createUser({
+    username: "scheduler",
+    name: "Scheduler",
+    email: "scheduler@example.test",
+    password: "Password123!",
+    deptId: h.seeded!.rootDepartment.id,
+  });
+  const roleId = await role("scheduler", [
+    ...personalPermissions,
+    PERMISSIONS.AGENT_AUTOMATION_LIST,
+    PERMISSIONS.AGENT_AUTOMATION_CREATE,
+    PERMISSIONS.AGENT_AUTOMATION_UPDATE,
+    PERMISSIONS.AGENT_AUTOMATION_RUN,
+    PERMISSIONS.AGENT_AUTOMATION_DELETE,
+  ]);
+  await admin.json("/api/users/" + user.id, "PATCH", { roleIds: [roleId] });
+  operator = await h.signIn("scheduler", "Password123!");
+  await h.startWorkers(parseWorkerEnv({ DATABASE_URL: h.databaseUrl, REDIS_URL: h.redisUri }));
+});
+afterAll(async () => h?.dispose());
+
+async function create(name: string, config: Record<string, unknown> = {}) {
+  const res = await admin.json(base, "POST", { ...rule, ...payload(), name, ...config });
+  expect(res.status).toBe(201);
+  return ((await res.json()) as { id: number }).id;
+}
+const path = (id: number) => base + "/" + id;
+type Run = {
+  runId: string;
+  threadId: string;
+  automationId: number;
+  status: string;
+  deliveryResults: { status: string }[];
+};
+async function history(id: number) {
+  const res = await admin.request(runs + "?automationId=" + id);
+  return ((await res.json()) as { items: Run[] }).items;
+}
+async function finished(id: number, channels = 0, previous?: string) {
+  let run: Run | undefined;
+  await waitForCondition(async () => {
+    run = (await history(id)).find(
+      (r) =>
+        r.runId !== previous && r.status !== "running" && r.deliveryResults.length === channels,
+    );
+    return !!run;
+  }, 15000);
+  return run!;
+}
+
+it("separates monitor handlers and validates explicit time zones and five or six Cron fields", async () => {
+  expect(await (await admin.request("/api/monitor/jobs/handlers")).text()).not.toContain(
+    "agent.run",
+  );
+  for (const invalid of [
+    { timezone: "+08:00" },
+    { cronExpression: "0 9 *" },
+    { cronExpression: "0 27 * * *" },
+    { prompt: " " },
+    { timeoutMs: 9999 },
+    { overlapPolicy: "allow" },
+    { userId: user.id },
+    { serviceAccountId: user.id },
+    { delivery: { notice: { enabled: true, recipientUserIds: [user.id] } } },
+    { delivery: { webhook: { enabled: true } } },
+    { handlerKey: "agent.run" },
+  ]) {
+    expect((await admin.json(base, "POST", { ...rule, ...payload(), ...invalid })).status).toBe(
+      400,
+    );
+  }
+  const preview = base + "/cron-preview?expression=0+9+*+*+*&timezone=";
+  expect((await admin.request(preview + "Moon")).status).toBe(400);
+  const result = (await (await admin.request(preview + "Asia%2FShanghai")).json()) as {
+    nextRuns: string[];
+  };
+  expect(result.nextRuns).toHaveLength(5);
+  expect(result.nextRuns.every((date) => date.endsWith("T01:00:00.000Z"))).toBe(true);
+});
+
+it("keeps prompts and notification content out of the Audit Log", async () => {
+  const id = await create("Audit", {
+    delivery: {
+      notice: { enabled: true, title: "Confidential subject" },
+    },
+  });
+  const { items } = (await (
+    await admin.request("/api/logs/audit?action=agent:automation:create")
+  ).json()) as { items: { id: number; statusCode: number }[] };
+  const entry = items.find((item) => item.statusCode === 201)!;
+  const detail = await (await admin.request("/api/logs/audit/" + entry.id)).json();
+  expect(detail).toMatchObject({
+    payload: { after: { id, agentSlug: "copilot", channels: ["notice"] } },
+  });
+  expect(JSON.stringify(detail)).not.toMatch(/private-value|Confidential subject/);
+});
+
+async function tick(id: number, expected: "completed" | "failed") {
+  const queue = h.jobsModule.queueRegistry.get("agent-automations")!;
+  const job = await queue.add(
+    "scheduled",
+    { automationId: id, triggerType: "scheduled" },
+    { removeOnComplete: false },
+  );
+  await waitForCondition(async () => (await job.getState()) === expected, 10000);
+}
+it("blocks a previously scheduled execution after banning its owner", async () => {
+  const created = await operator.json(base, "POST", {
+    ...rule,
+    ...payload(),
+    name: "Revoked",
+    status: "enabled",
+  });
+  expect(created.status).toBe(201);
+  const { id } = (await created.json()) as { id: number };
+  const status = "/api/users/" + user.id + "/status";
+  expect((await admin.json(status, "POST", { banned: true })).status).toBe(200);
+  const calls = adapter.state.callCount;
+  try {
+    await tick(id, "failed");
+    expect(await history(id)).toEqual([]);
+    expect(adapter.state.callCount).toBe(calls);
+    // Execution audits are persisted by a separate Worker.
+    await waitForCondition(async () => {
+      const audit = await admin.request("/api/logs/audit?action=agent:automation:execute");
+      const { items } = (await audit.json()) as { items: { statusCode: number }[] };
+      return items.some((item) => item.statusCode === 403);
+    });
+  } finally {
+    await admin.json(status, "POST", { banned: false });
+    operator = await h.signIn("scheduler", "Password123!");
+    await operator.json(path(id), "DELETE");
+  }
+});
+
+it("isolates every personal route even from Super Admin and blocks Impersonation", async () => {
+  expect(await (await operator.request(base + "/options")).json()).toEqual({
+    defaultTimezone: expect.any(String),
+    agents: [{ slug: "copilot", name: expect.any(String) }],
+    userEmail: "scheduler@example.test",
+  });
+  const input = { ...rule, ...payload(), name: "Personal" };
+  const created = await operator.json(base, "POST", input);
+  expect(created.status).toBe(201);
+  const { id } = (await created.json()) as { id: number };
+  adapter.setResponses([{ text: "Only the owner sees this report" }]);
+  expect((await operator.json(path(id) + "/run", "POST")).status).toBe(202);
+  await waitForCondition(
+    async () =>
+      (await (await operator.request(path(id) + "/runs")).text()).includes(
+        "Only the owner sees this report",
+      ),
+    10000,
+  );
+  const {
+    items: [briefing],
+  } = (await (await operator.request(path(id) + "/runs")).json()) as { items: [Run] };
+  const chat = "/api/agents/copilot/chat?threadId=" + briefing.threadId;
+  expect(await (await operator.request(chat)).text()).toContain("Only the owner sees this report");
+  for (const route of [chat, runs + "?automationId=" + id, runs + "/" + briefing.runId]) {
+    const result = await admin.request(route);
+    if (route !== chat) expect(result.status).toBe(200);
+    expect(await result.text()).not.toContain("Only the owner sees this report");
+  }
+  const adminId = await create(input.name);
+  expect(await (await admin.request(base + "?keyword=Personal")).json()).toMatchObject({
+    total: 1,
+    items: [{ id: adminId }],
+  });
+  const imp = await admin.json("/api/users/" + user.id + "/impersonate", "POST");
+  expect(imp.status).toBe(200);
+  const impersonated = createTestSession(h.app, imp.headers.getSetCookie());
+  for (const suffix of ["", "/options", "/cron-preview?expression=0+9+*+*+*&timezone=UTC"]) {
+    expect((await impersonated.request(base + suffix)).status).toBe(403);
+  }
+  expect((await impersonated.json(base, "POST", input)).status).toBe(403);
+  for (const [session, status] of [
+    [admin, 404],
+    [impersonated, 403],
+  ] as const) {
+    expect((await session.request(path(id))).status).toBe(status);
+    expect((await session.request(path(id) + "/runs")).status).toBe(status);
+    expect((await session.json(path(id), "PATCH", { name: "Other" })).status).toBe(status);
+    expect((await session.json(path(id) + "/status", "PATCH", { status: "enabled" })).status).toBe(
+      status,
+    );
+    expect((await session.json(path(id) + "/run", "POST")).status).toBe(status);
+    expect((await session.json(path(id), "DELETE")).status).toBe(status);
+  }
+  expect((await operator.json(path(id), "DELETE")).status).toBe(200);
+});
+
+it("allows a business administrator to manage automations without monitoring access", async () => {
+  const manager = await h.createUser({
+    username: "automation-manager",
+    name: "Manager",
+    email: "manager@example.test",
+    password: "Password123!",
+    deptId: h.seeded!.rootDepartment.id,
+  });
+  const roleId = await role("automation_manager", [
+    ...personalPermissions,
+    PERMISSIONS.AGENT_AUTOMATION_LIST,
+    PERMISSIONS.AGENT_AUTOMATION_CREATE,
+    PERMISSIONS.AGENT_AUTOMATION_UPDATE,
+    PERMISSIONS.AGENT_AUTOMATION_DELETE,
+  ]);
+  expect(
+    (await admin.json("/api/users/" + manager.id, "PATCH", { roleIds: [roleId] })).status,
+  ).toBe(200);
+  const session = await h.signIn("automation-manager", "Password123!");
+  expect((await session.request("/api/monitor/jobs")).status).toBe(403);
+  const input = { ...rule, ...payload(), name: "Department report" };
+  const created = await session.json(base, "POST", input);
+  expect(created.status).toBe(201);
+  const record = (await created.json()) as { id: number };
+  expect(record).not.toHaveProperty("departmentId");
+  expect((await session.json(base, "POST", input)).status).toBe(409);
+  expect((await session.json(path(record.id), "PATCH", { name: "Updated report" })).status).toBe(
+    200,
+  );
+  expect((await session.json(path(record.id) + "/run", "POST")).status).toBe(403);
+  expect((await session.json(path(record.id), "DELETE")).status).toBe(200);
+});
+
+it("scopes CRUD, preserves untouched configuration and reconciles enabled schedules", async () => {
+  const id = await create("Scope");
+  expect(
+    await (await admin.json(path(id), "PATCH", { description: "Updated" })).json(),
+  ).toMatchObject({ description: "Updated", status: "paused", nextRunAt: null });
+  const res = await admin.json(path(id) + "/status", "PATCH", { status: "enabled" });
+  expect(await res.json()).toMatchObject({ nextRunAt: expect.any(String) });
+  const queue = h.jobsModule.queueRegistry.get("agent-automations")!;
+  expect(await queue.getJobScheduler(String(id))).toMatchObject({
+    pattern: rule.cronExpression,
+    tz: rule.timezone,
+  });
+  await queue.removeJobScheduler(String(id));
+  await queue.upsertJobScheduler("orphan", { pattern: "0 0 1 1 *" });
+  await h.agentAutomations!.reconcile();
+  expect(await queue.getJobScheduler(String(id))).toBeDefined();
+  expect(await queue.getJobScheduler("orphan")).toBeUndefined();
+  expect(
+    await (await admin.request(base + "?status=enabled&keyword=Scope&agentSlug=copilot")).json(),
+  ).toMatchObject({ total: 1 });
+  const resRole = await admin.json("/api/roles", "POST", {
+    name: "Creator only",
+    code: "creator_only",
+    dataScope: DATA_SCOPES.SELF,
+    permissionCodes: [
+      PERMISSIONS.AGENT_AUTOMATION_LIST,
+      PERMISSIONS.AGENT_AUTOMATION_UPDATE,
+      PERMISSIONS.AGENT_AUTOMATION_DELETE,
+      PERMISSIONS.AGENT_AUTOMATION_RUN,
+    ],
+  });
+  const limitedUser = await h.createUser({
+    username: "limited-auto",
+    name: "Limited",
+    email: "limited-auto@example.test",
+    password: "Password123!",
+    deptId: h.seeded!.rootDepartment.id,
+  });
+  await admin.json("/api/users/" + limitedUser.id, "PATCH", {
+    roleIds: [((await resRole.json()) as { id: number }).id],
+  });
+  const limited = await h.signIn("limited-auto", "Password123!");
+  expect(await (await limited.request(base)).json()).toMatchObject({ total: 0 });
+  expect((await limited.request(path(id))).status).toBe(404);
+  expect((await limited.json(path(id), "PATCH", { name: "new" })).status).toBe(404);
+  expect((await limited.json(path(id) + "/status", "PATCH", { status: "paused" })).status).toBe(
+    404,
+  );
+  expect((await limited.json(path(id) + "/run", "POST")).status).toBe(404);
+  expect((await limited.json(path(id), "DELETE")).status).toBe(404);
+  expect((await admin.json(path(id), "DELETE")).status).toBe(200);
+  expect(await queue.getJobScheduler(String(id))).toBeUndefined();
+  expect((await admin.request(path(id))).status).toBe(404);
+});
+
+it("protects referenced Agent Definitions and checks the owner role policy", async () => {
+  const definitions = "/api/agents/definitions";
+  const fields = {
+    name: "Operations",
+    description: "On-call",
+    systemPrompt: "Internal playbook",
+    status: "active",
+    modelConfig: null,
+    tools: ["countMyConversations"],
+    skillIds: [],
+    mcpServerIds: [],
+    knowledgeBaseIds: [],
+    codeModeEnabled: false,
+    departmentAuditSkill: false,
+    delegateAgentSlugs: [],
+    maxDelegationDepth: 2,
+    maxDelegationsPerRun: 5,
+    allowedRoleIds: [],
+  };
+  const slug = "automation-only";
+  const roleId = await role("other_role", [PERMISSIONS.AGENT_CHAT]);
+  expect(
+    (await admin.json(definitions, "POST", { ...fields, slug, allowedRoleIds: [roleId] })).status,
+  ).toBe(201);
+  expect(
+    (await operator.json(base, "POST", { ...rule, ...payload(), agentSlug: slug })).status,
+  ).toBe(403);
+  expect((await admin.json(definitions + "/" + slug, "PUT", fields)).status).toBe(200);
+  const id = await create("Test binding", { agentSlug: slug });
+  expect((await admin.json(definitions + "/" + slug, "DELETE")).status).toBe(409);
+  await admin.json(path(id), "DELETE");
+  expect((await admin.json(definitions + "/" + slug, "DELETE")).status).toBe(200);
+});
+
+it("charges the owner and enforces its AI request quota before inference", async () => {
+  const quota = await admin.json("/api/metering/quotas", "POST", {
+    scopeType: "user",
+    scopeId: h.seeded!.superAdminUserId,
+    metricCode: "ai.requests",
+    period: "month",
+    limit: 1,
+  });
+  expect(quota.status).toBe(201);
+  const { id } = (await quota.json()) as { id: number };
+  try {
+    adapter.setResponses([{ text: "Within budget" }]);
+    const first = await create("Metered", { status: "enabled" });
+    const second = await create("Exhausted", { status: "enabled" });
+    await tick(first, "completed");
+    expect((await history(first))[0]?.status).toBe("completed");
+    const calls = adapter.state.callCount;
+    await tick(second, "failed");
+    expect(adapter.state.callCount).toBe(calls);
+    await admin.json(path(first), "DELETE");
+    await admin.json(path(second), "DELETE");
+  } finally {
+    await admin.json("/api/metering/quotas/" + id, "DELETE");
+  }
+});
+
+it("starts independent threads with local and ISO context, skips all delivery on a test run and records subsequent delivery", async () => {
+  const prompts: string[] = [];
+  const answer = ({ request }: { request: { systemPrompts?: unknown } }) => {
+    prompts.push(JSON.stringify(request.systemPrompts));
+    return { text: "Daily report ready" };
+  };
+  adapter.setResponses([answer, answer]);
+  const delivery = {
+    notice: {
+      enabled: true,
+      title: "Private report",
+    },
+    email: { enabled: true },
+  };
+  const id = await create("Daily", { delivery });
+  const runPath = path(id) + "/run";
+  expect((await admin.json(runPath, "POST", { skipDelivery: true })).status).toBe(202);
+  const first = await finished(id, 2);
+  expect(first).toMatchObject({
+    automationId: id,
+    automationName: "Daily",
+    triggerType: "manual",
+    status: "completed",
+    skipDelivery: true,
+  });
+  expect(first.deliveryResults.every((x) => x.status === "skipped")).toBe(true);
+  expect(await (await admin.request("/api/notices/inbox")).text()).not.toContain("Private report");
+  expect(emails).toHaveLength(0);
+  expect(prompts[0]).toContain(rule.timezone);
+  expect(prompts[0]).toContain("localTime");
+  expect(prompts[0]).toContain("triggeredAt");
+  const detail = (await (await admin.request(path(id))).json()) as { lastSucceededAt: string };
+  expect(detail).toMatchObject({
+    lastRun: { runId: first.runId, status: "completed" },
+    lastTriggeredAt: expect.any(String),
+  });
+  acceptMail = true;
+  try {
+    expect((await admin.json(runPath, "POST")).status).toBe(202);
+    const second = await finished(id, 2, first.runId);
+    expect(second.threadId).not.toBe(first.threadId);
+    expect(prompts[1]).toContain(detail.lastSucceededAt);
+    expect(await (await admin.request(runs + "/" + second.runId)).json()).toMatchObject({
+      automationId: id,
+      skipDelivery: false,
+      status: "completed",
+      deliveryResults: expect.arrayContaining([
+        { channel: "notice", status: "sent" },
+        { channel: "email", status: "sent" },
+      ]),
+    });
+    const options = (await (await admin.request(base + "/options")).json()) as {
+      userEmail: string;
+    };
+    expect(emails).toEqual([options.userEmail]);
+    const feed = await (await admin.request(path(id) + "/runs?pageSize=1")).json();
+    expect(feed).toMatchObject({
+      total: 2,
+      items: [
+        {
+          runId: second.runId,
+          agentId: "copilot",
+          threadId: second.threadId,
+          summary: "Daily report ready",
+          triggerType: "manual",
+          skipDelivery: false,
+          toolNames: [],
+          totalTokens: expect.any(Number),
+          durationMs: expect.any(Number),
+        },
+      ],
+    });
+    for (const url of [runs + "?automationId=" + id, runs + "/" + second.runId]) {
+      const res = await admin.request(url);
+      expect(res.status).toBe(200);
+      expect(await res.text()).not.toMatch(/Daily report ready|"summary"/);
+    }
+    expect(await (await admin.request("/api/notices/inbox")).text()).toContain("Private report");
+    expect(await (await operator.request("/api/notices/inbox")).text()).not.toContain(
+      "Private report",
+    );
+    expect((await admin.request(runs + "/" + second.runId + "?automationId=999999")).status).toBe(
+      404,
+    );
+  } finally {
+    acceptMail = false;
+  }
+});
+
+it("rejects concurrent manual requests while the first is running", async () => {
+  const gate = Promise.withResolvers<void>();
+  adapter.setResponses([
+    async () => {
+      await gate.promise;
+      return { text: "done" };
+    },
+  ]);
+  const id = await create("Overlap", { status: "enabled" });
+  try {
+    expect((await admin.json(path(id) + "/run", "POST")).status).toBe(202);
+    await waitForCondition(async () => (await history(id))[0]?.status === "running");
+    expect((await admin.json(path(id) + "/run", "POST")).status).toBe(409);
+    await tick(id, "completed");
+    expect(await history(id)).toHaveLength(1);
+  } finally {
+    gate.resolve();
+  }
+  await finished(id);
+  await admin.json(path(id), "DELETE");
+});
+it("schedules a private briefing and records unavailable mail independently", async () => {
+  adapter.setResponses([{ text: "Scheduled result" }]);
+  const id = await create("Cron", {
+    cronExpression: ((new Date().getUTCSeconds() + 4) % 60) + " * * * * *",
+    status: "enabled",
+    delivery: { email: { enabled: true } },
+  });
+  try {
+    expect(await finished(id, 1)).toMatchObject({
+      triggerType: "scheduled",
+      status: "completed",
+      deliveryResults: [{ channel: "email", status: "failed", error: expect.any(String) }],
+    });
+  } finally {
+    await admin.json(path(id), "DELETE");
+  }
+});
+
+it("limits Super Admin and delegated agents to read-only tools and records calls without approvals", async () => {
+  const fields = {
+    name: "Operations",
+    description: "On-call",
+    systemPrompt: "Internal playbook",
+    status: "active",
+    modelConfig: null,
+    tools: ["countMyConversations"],
+    skillIds: [],
+    mcpServerIds: [],
+    knowledgeBaseIds: [],
+    codeModeEnabled: false,
+    departmentAuditSkill: false,
+    delegateAgentSlugs: [],
+    maxDelegationDepth: 2,
+    maxDelegationsPerRun: 5,
+    allowedRoleIds: [],
+  };
+
+  const tools = [
+    "countMyConversations",
+    "updateUserStatus",
+    "exportBannedUsers",
+    "createNoticeDraft",
+    "openUsers",
+  ];
+  for (const slug of ["reader", "planner"]) {
+    const response = await admin.json("/api/agents/definitions", "POST", {
+      ...fields,
+      name: slug,
+      slug,
+      tools,
+      delegateAgentSlugs: slug === "planner" ? ["reader"] : [],
+    });
+    expect(response.status).toBe(201);
+  }
+  const exposed: string[][] = [];
+  adapter.setResponses([
+    ({ request }) => {
+      exposed.push(request.tools?.map((t) => t.name) ?? []);
+      expect(JSON.stringify(request.systemPrompts)).toContain("read-only personal automation");
+      return { toolCalls: [{ name: "delegate_reader", input: { task: "Count conversations" } }] };
+    },
+    ({ request }) => {
+      exposed.push(request.tools?.map((t) => t.name) ?? []);
+      return { toolCalls: [{ name: "countMyConversations", input: {} }] };
+    },
+    { text: "Read only" },
+    { text: "Finished" },
+  ]);
+  const id = await create("Read only", { agentSlug: "planner", status: "enabled" });
+  await tick(id, "completed");
+  const run = await finished(id);
+  expect(run.status).toBe("completed");
+  expect(exposed).toEqual([["countMyConversations", "delegate_reader"], ["countMyConversations"]]);
+  const detail = await (await admin.request(runs + "/" + run.runId)).json();
+  expect(detail).toMatchObject({ pendingInterruptCount: 0, interrupts: [] });
+  expect(await (await admin.request(path(id) + "/runs")).json()).toMatchObject({
+    items: [
+      {
+        summary: "Finished",
+        toolNames: expect.arrayContaining(["countMyConversations", "delegate_reader"]),
+      },
+    ],
+  });
+});
+
+it("finishes a User lookup without opening the interactive status form", async () => {
+  adapter.setResponses([
+    { toolCalls: [{ name: "requestUserStatus", input: { name: "scheduler" } }] },
+    { text: "Status checked" },
+  ]);
+  const id = await create("Status check", { status: "enabled" });
+  try {
+    await tick(id, "completed");
+    const run = await finished(id);
+    expect(await (await admin.request(path(id) + "/runs")).json()).toMatchObject({
+      items: [
+        {
+          status: "completed",
+          summary: "Status checked",
+          toolNames: ["requestUserStatus"],
+        },
+      ],
+    });
+    expect(await (await admin.request(runs + "/" + run.runId)).json()).toMatchObject({
+      pendingInterruptCount: 0,
+      interrupts: [],
+    });
+  } finally {
+    await admin.json(path(id), "DELETE");
+  }
+});

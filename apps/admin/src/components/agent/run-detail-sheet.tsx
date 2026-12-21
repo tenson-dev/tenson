@@ -11,7 +11,6 @@ import {
   SheetBody,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@tenson/ui/components/sheet";
@@ -33,6 +32,7 @@ import { useAdminDateTime } from "../../lib/date";
 import { useAdminFormat } from "../../lib/format";
 import { buildFieldDiffRows } from "../logs/audit-diff-sheet";
 import { QueryErrorAlert } from "../query-error-alert";
+import { AutomationSource } from "./automation-source";
 import { DelegationList } from "./delegation-trace";
 import { protocolLabels } from "./model-protocols";
 import { formatAgentRunDuration } from "./run-duration";
@@ -104,8 +104,7 @@ export interface AgentRunDetailSheetProps {
 
 export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetailSheetProps) {
   const t = useTranslations("agent.runs");
-  const jobs = useTranslations("operations.agentJob");
-  const canViewJobs = useHasPermission(PERMISSIONS.MONITOR_JOB_LOG_LIST);
+  const auto = useTranslations("agent.automations");
   const tCopilot = useTranslations("shell.copilot");
   const formatDateTime = useAdminDateTime();
   const { formatNumber } = useAdminFormat();
@@ -113,7 +112,7 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
 
   const detailQuery = $api.useQuery(
     "get",
-    "/api/agents/runs/{runId}",
+    "/api/agent/runs/{runId}",
     {
       params: { path: { runId: runId ?? "" } },
     },
@@ -202,14 +201,23 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
             />
           ) : detail ? (
             <>
+              {detail.triggerType && (
+                <section className="space-y-2 rounded-lg border border-border/70 bg-muted/20 p-3.5">
+                  <h3 className="text-[11px] font-medium text-muted-foreground">
+                    {auto("source")}
+                  </h3>
+                  <AutomationSource run={detail} detail />
+                </section>
+              )}
               <dl className="grid grid-cols-1 gap-3 rounded-lg border border-border/70 bg-muted/20 p-3.5 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <dt className="text-[11px] text-muted-foreground">{t("fieldThreadTitle")}</dt>
-                  <dd className="mt-0.5 font-medium text-foreground">
-                    {detail.threadTitle.trim() || t("untitledThread")}
-                  </dd>
-                </div>
-
+                {detail.threadTitle !== detail.automationName && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-[11px] text-muted-foreground">{t("fieldThreadTitle")}</dt>
+                    <dd className="mt-0.5 font-medium text-foreground">
+                      {detail.threadTitle.trim() || t("untitledThread")}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt className="text-[11px] text-muted-foreground">{t("fieldRunId")}</dt>
                   <dd className="mt-0.5">
@@ -602,17 +610,6 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
             </>
           ) : null}
         </SheetBody>
-        {detail?.jobLogId && canViewJobs && (
-          <SheetFooter className="flex-row justify-end">
-            <Link
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-              to="/monitor/job-logs"
-              search={{ logId: detail.jobLogId }}
-            >
-              {jobs("logLink")}
-            </Link>
-          </SheetFooter>
-        )}
       </SheetContent>
     </Sheet>
   );

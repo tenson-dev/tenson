@@ -1,0 +1,35 @@
+import { schema, type DbSelectable } from "@tenson/db";
+import { type AuthzSnapshot, PERMISSIONS } from "@tenson/shared";
+import { and, eq } from "drizzle-orm";
+
+import { DomainError } from "../../../lib/errors";
+import { visibleTo } from "../definitions/access";
+
+const { sysUsers: users, agentDefinitions: definitions } = schema;
+
+export async function agentAutomationOptions(db: DbSelectable, actor: AuthzSnapshot) {
+  const [agents, [user]] = await Promise.all([
+    db
+      .select({ slug: definitions.slug, name: definitions.name })
+      .from(definitions)
+      .where(visibleTo(actor))
+      .orderBy(definitions.name),
+    db.select({ email: users.email }).from(users).where(eq(users.id, actor.userId)),
+  ]);
+  return { agents, userEmail: user!.email };
+}
+
+export async function authorizeAutomation(
+  db: DbSelectable,
+  actor: AuthzSnapshot,
+  agentSlug: string,
+) {
+  if (!actor.permissions.includes(PERMISSIONS.AGENT_CHAT))
+    throw DomainError.forbidden("errors.forbidden");
+  const [definition] = await db
+    .select({ slug: definitions.slug })
+    .from(definitions)
+    .where(and(eq(definitions.slug, agentSlug), visibleTo(actor)))
+    .for("share");
+  if (!definition) throw DomainError.forbidden("validation.agentAutomationSlug");
+}

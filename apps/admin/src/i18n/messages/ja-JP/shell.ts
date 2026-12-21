@@ -369,6 +369,7 @@ export default {
   kwAgentDefinitions: "エージェント定義, Agent, Prompt",
   kwAgentSkills: "エージェントスキル, スキル, 業務手順, SOP, Markdown",
   kwAgentMcp: "MCP, ツールソース, 外部ツール, ゲートウェイ, エージェント, AI",
+  kwAgentAutomations: "自動化, エージェント, スケジュール, テスト実行",
   kwAgentRuns: "エージェント, 実行履歴, 承認, 割り込み, トレース, AI",
   kwAudit: "監査, 操作ログ, 変更履歴",
   kwLogin: "ログイン, サインイン, 認証ログ",

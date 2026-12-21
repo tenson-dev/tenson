@@ -1,7 +1,7 @@
 import { isRunStatus } from "@tanstack/ai";
 import type { RunRecord, RunStore } from "@tanstack/ai-persistence";
 import { type DatabaseTransaction, type DbClient, schema } from "@tenson/db";
-import type { DelegationTrace } from "@tenson/shared";
+import type { AutomationRunContext, DelegationTrace } from "@tenson/shared";
 import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
@@ -143,6 +143,7 @@ export async function reserveRun(
   tx: DatabaseTransaction,
   {
     spanId,
+    automation,
     resolvedModel,
     retryAction,
     parentRunId,
@@ -150,9 +151,10 @@ export async function reserveRun(
   }: Reservation &
     Pick<
       typeof runs.$inferInsert,
-      "jobLogId" | "traceId" | "parentRunId" | "submittedMessageId" | "requestFingerprint"
+      "automationId" | "traceId" | "parentRunId" | "submittedMessageId" | "requestFingerprint"
     > & {
       spanId?: string;
+      automation?: AutomationRunContext;
       resolvedModel?: ResolvedAgentModel;
       retryAction?: "regenerate" | "edit";
     },
@@ -167,6 +169,7 @@ export async function reserveRun(
       details: {
         spanId,
         reserved: true,
+        automation,
         claimAt: batch?.decidedAt,
         ...(retryAction ? { retryAction } : {}),
         ...(resolvedModel

@@ -9,7 +9,7 @@ import {
   resolveResumeRunId,
 } from "@tanstack/ai";
 import { reconstructChat } from "@tanstack/ai-persistence";
-import { attachmentSubmissionKey } from "@tenson/shared";
+import { type AutomationRunContext, attachmentSubmissionKey } from "@tenson/shared";
 import { z } from "zod";
 
 import { approvalMiddleware, type AgentAuditEvent } from "./approval";
@@ -81,23 +81,19 @@ const cancelInput = z.object({
 });
 const error = (status: number) => new Response(null, { status });
 
-interface BackgroundTurn {
-  prompt: string;
-  jobLogId: number;
-  signal: AbortSignal;
-}
+type AutomationTurn = { prompt: string; signal: AbortSignal; automation: AutomationRunContext };
 interface InboxTurn {
   threadId: string;
   inbox: ReadonlyMap<string, QueuedApproval>;
   signal: AbortSignal;
 }
 export interface AgentRuntime {
-  resumeApprovals(input: InboxTurn, auth: AgentAuthContext): Promise<number>;
-  runJob(
-    input: BackgroundTurn,
+  runBackground(
+    input: AutomationTurn | InboxTurn,
     auth: AgentAuthContext,
   ): Promise<
-    { runId: string; threadId: string; status: string; summary: string } | { rejected: number }
+    | { runId: string; threadId: string; status: string; summary: string; toolNames: string[] }
+    | { rejected: number }
   >;
   handle(request: Request, auth: AgentAuthContext, traceId?: string): Promise<Response>;
   close(): Promise<void>;
@@ -140,7 +136,7 @@ export function createAgentRuntime(
   const { db, redis, prefix, agentId, onStoreError = options.onError } = options;
 
   async function handle(
-    input: Request | BackgroundTurn | InboxTurn,
+    input: Request | AutomationTurn | InboxTurn,
     auth: AgentAuthContext,
     traceId?: string,
   ) {
@@ -482,15 +478,20 @@ export function createAgentRuntime(
               await db.transaction(async (tx) => {
                 await ensure(
                   threadId,
-                  firstContent ? deriveThreadTitle(firstContent) : undefined,
+                  // Run history is visible to reviewers who cannot read the automation prompt.
+                  "prompt" in input
+                    ? input.automation.automationName
+                    : firstContent
+                      ? deriveThreadTitle(firstContent)
+                      : undefined,
                   tx,
                 );
                 await reserveRun(
                   tx,
                   {
                     ...reservation,
-                    // The original Agent Run owns the unique Job Log link.
-                    jobLogId: inbox ? undefined : auth.jobLogId,
+                    automationId: auth.automationId,
+                    automation: "prompt" in input ? input.automation : undefined,
                     traceId: agentRun.traceId,
                     spanId: agentRun.spanId,
                     parentRunId: retryPlan?.parentRunId,
@@ -660,18 +661,18 @@ export function createAgentRuntime(
       runId,
       threadId,
       status: saved.status,
+      toolNames: Array.from(auth.automationTools ?? []),
       summary: redactChatText(reply).trim().slice(0, 2000),
     };
   }
   return {
-    async resumeApprovals(input, auth) {
-      const result = await handle(input, auth, randomUUID());
-      if (result instanceof Response) return result.status;
-      return result.status === "completed" || result.status === "interrupted" ? 200 : 503;
-    },
-    async runJob(input, auth) {
+    async runBackground(input, auth) {
       input.signal.throwIfAborted();
-      const result = await handle(input, { ...auth, jobLogId: input.jobLogId }, randomUUID());
+      const result = await handle(
+        input,
+        "prompt" in input ? { ...auth, automationTools: new Set() } : auth,
+        randomUUID(),
+      );
       if (result instanceof Response) return { rejected: result.status };
       return result;
     },

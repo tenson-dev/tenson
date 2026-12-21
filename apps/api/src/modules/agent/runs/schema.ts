@@ -1,5 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import {
+  automationDeliveryResult,
+  automationTriggerType,
   sandboxExecution,
   delegationTrace,
   agentModelApis,
@@ -26,6 +28,7 @@ export const agentRunIdParamSchema = z.object({
 
 export const listAgentRunsQuerySchema = z.object({
   ...paginationQueryFields(),
+  automationId: z.coerce.number().int().positive().optional(),
   keyword: z.string().trim().max(100).optional(),
   status: agentRunStatusSchema.optional(),
   hasInterrupts: z.enum(["true", "false"]).optional(),
@@ -40,6 +43,11 @@ export const agentRunItemSchema = z
   .object({
     runId: z.string(),
     parentRunId: z.string().nullable(),
+    automationId: z.int().positive().nullable(),
+    automationName: z.string().nullable(),
+    triggerType: automationTriggerType.nullable(),
+    skipDelivery: z.boolean(),
+    deliveryResults: z.array(automationDeliveryResult),
     threadId: z.string(),
     threadTitle: z.string(),
     agentId: z.string(),
@@ -104,7 +112,6 @@ export const runModelSchema = z.object({
 export const agentRunDetailSchema = agentRunItemSchema
   .extend({
     sandboxExecutions: z.array(sandboxExecution),
-    jobLogId: z.number().int().positive().nullable(),
     traceUrl: z.string().nullable(),
     model: runModelSchema.optional(),
     delegations: z.array(delegationTrace).optional(),

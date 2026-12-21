@@ -156,7 +156,13 @@ export function createAgentRunsService(
     .as("agent_run_interrupt_summary");
 
   const runSelection = {
-    jobLogId: runs.jobLogId,
+    automationId: runs.automationId,
+    automationName: sql<string | null>`${runs.details}->'automation'->>'automationName'`,
+    triggerType: sql<AgentRunItemDto["triggerType"]>`${runs.details}->'automation'->>'triggerType'`,
+    skipDelivery: sql<boolean>`coalesce((${runs.details}->'automation'->>'skipDelivery')::boolean, false)`,
+    deliveryResults: sql<
+      AgentRunItemDto["deliveryResults"]
+    >`coalesce(${runs.details}->'deliveryResults', '[]'::jsonb)`,
     runId: runs.runId,
     parentRunId: runs.parentRunId,
     threadId: runs.threadId,
@@ -204,6 +210,11 @@ export function createAgentRunsService(
     return {
       runId: row.runId,
       parentRunId: row.parentRunId,
+      automationId: row.automationId,
+      automationName: row.automationName,
+      triggerType: row.triggerType,
+      skipDelivery: row.skipDelivery,
+      deliveryResults: row.deliveryResults,
       threadId: row.threadId,
       threadTitle: row.threadTitle,
       agentId: row.agentId,
@@ -247,6 +258,7 @@ export function createAgentRunsService(
         runs.traceId,
       ),
       input.status ? eq(runs.status, input.status) : undefined,
+      input.automationId ? eq(runs.automationId, input.automationId) : undefined,
       hasInterruptsFilter,
       buildEpochMsDateRange(input, timeZone),
     );
@@ -294,13 +306,18 @@ export function createAgentRunsService(
       };
     },
 
-    async getRunById(runId: string, actor: AuthzSnapshot): Promise<AgentRunDetailDto> {
+    async getRunById(
+      runId: string,
+      actor: AuthzSnapshot,
+      automationId?: number,
+    ): Promise<AgentRunDetailDto> {
       const [row] = await selectRuns(true)
         .where(
           withDataScope(
             { deptId: threads.deptId, createdBy: threads.userId },
             actor,
             eq(runs.runId, runId),
+            automationId ? eq(runs.automationId, automationId) : undefined,
           ),
         )
         .limit(1);
@@ -365,7 +382,6 @@ export function createAgentRunsService(
         sandboxExecutions: sandboxExecution.array().parse(row.sandboxExecutions),
         ...(delegations.success && { delegations: delegations.data }),
         ...(model.success && { model: model.data }),
-        jobLogId: row.jobLogId,
         traceUrl: buildPhoenixTraceUrl(options.phoenixUrl, row.traceId),
         interrupts: formattedInterrupts,
       };

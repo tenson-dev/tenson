@@ -1,6 +1,4 @@
-import { AGENT_JOB_EVENT } from "./schemas/jobs";
 export const WEBHOOK_EVENT_TYPES = [
-  AGENT_JOB_EVENT,
   "user.created",
   "user.updated",
   "user.status_changed",

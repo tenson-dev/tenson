@@ -92,7 +92,7 @@ export async function executionInputs(
         [PERMISSIONS.AGENT_CODE_EXECUTE, PERMISSIONS.AGENT_CHAT],
         "ALL",
       ) ||
-      (!context.jobLogId &&
+      (!context.automationId &&
         !context.apiKeyId &&
         (!context.sessionId || !(await hasActiveUserSession(tx, actor.userId, context.sessionId))))
     )

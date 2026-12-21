@@ -95,7 +95,12 @@ export function FormDialog({
               void onSubmit();
             }}
           >
-            <ScrollArea className="-m-1 min-h-0" viewportRender={<div className="space-y-4 p-1" />}>
+            <ScrollArea
+              className="-my-1 -ms-1 -me-4 min-h-0 min-w-0"
+              viewportRender={
+                <div className="min-w-0 space-y-4 overflow-x-hidden! py-1 ps-1 pe-4" />
+              }
+            >
               {children}
             </ScrollArea>
 

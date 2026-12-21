@@ -84,21 +84,19 @@ export default {
         "Last-Event-ID 再接続用の有界イベントバッファです。読み取り専用で保護され、機密情報はマスクされます。",
     },
   },
-  jobLogs: {
+  automations: {
     agentEmailUnavailable: "メールが未設定のため、要約を送信できませんでした",
     agentEmailFailed: "メール配信に失敗しました",
-    agentWebhookFailed: "Webhook の購読がないか、配信に失敗しました",
 
-    agentQuota: "サービスアカウントの AI クォータを使い切りました",
-    deliveryIncomplete: "結果の配信が完了しませんでした",
+    agentQuota: "AI の利用上限に達しました",
     approvalTitle: "承認待ち · {tool}",
     approvalBody: "引数の概要 {args}。{time} までに確認してください。承認受信箱 {link}",
-    expiredApprovals: "期限切れの申請を {count} 件取り消しました。",
-    agentPending: "承認待ち",
     agentFailed: "エージェントの実行に失敗しました",
     agentCompleted: "実行が完了しました",
     agentNoticeFailed: "通知を配信できませんでした",
-
+  },
+  jobLogs: {
+    expiredApprovals: "期限切れの申請を {count} 件取り消しました。",
     usageRollup: "使用量を {count} 件集計しました",
     timedOut: "定期ジョブがタイムアウトしました（{milliseconds} ms を超過）",
     staleRecovered:
@@ -147,11 +145,6 @@ export default {
     },
   },
   jobHandlers: {
-    agentRun: {
-      name: "エージェントを実行",
-      description: "制限付きサービスアカウントで実行し、要約を配信します。",
-      payloadHint: "エージェント、サービスアカウント、配信先を選択してください。",
-    },
     usageRollup: {
       name: "使用量の日次集計",
       description: "新たな使用量を UTC の日付別に集計します。",

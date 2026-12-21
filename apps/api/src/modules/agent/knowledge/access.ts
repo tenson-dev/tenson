@@ -42,7 +42,7 @@ export function knowledgeBinding(db: DbSelectable, actor: AuthzSnapshot, definit
 
 export type KnowledgeIdentity = Pick<
   AgentAuthContext,
-  "userId" | "apiKeyId" | "sessionId" | "jobLogId"
+  "userId" | "apiKeyId" | "sessionId" | "automationId"
 > & {
   definitionId?: number;
 };
@@ -57,7 +57,7 @@ export function currentKnowledgeActor(runtime: AgentServices, identity: Knowledg
     if (
       !actor ||
       !hasPermissions(actor.permissions, actor.isSuperAdmin, permission) ||
-      (!identity.jobLogId &&
+      (!identity.automationId &&
         !identity.apiKeyId &&
         (!identity.sessionId ||
           !(await hasActiveUserSession(tx, identity.userId, identity.sessionId))))

@@ -17,7 +17,7 @@ const tags = ["Agents"];
 
 const listAgentRunsRoute = createRoute({
   method: "get",
-  path: "/api/agents/runs",
+  path: "/api/agent/runs",
   tags,
   summary: "Paginated Agent Run operational search scoped by RBAC Data Scope",
   request: { query: listAgentRunsQuerySchema },
@@ -29,10 +29,13 @@ const listAgentRunsRoute = createRoute({
 
 const getAgentRunDetailRoute = createRoute({
   method: "get",
-  path: "/api/agents/runs/{runId}",
+  path: "/api/agent/runs/{runId}",
   tags,
   summary: "Get operational metadata and ordered HITL interrupts for one Agent Run",
-  request: { params: agentRunIdParamSchema },
+  request: {
+    params: agentRunIdParamSchema,
+    query: listAgentRunsQuerySchema.pick({ automationId: true }),
+  },
   responses: {
     200: jsonResponse("Agent Run detail", agentRunDetailSchema),
     ...errorResponses(400, 401, 403, 404),
@@ -69,7 +72,7 @@ export function createAgentRunsRoute(
     async (c) => {
       const { runId } = c.req.valid("param");
       const actor = requireAuthzContext(c);
-      return c.json(await service.getRunById(runId, actor), 200);
+      return c.json(await service.getRunById(runId, actor, c.req.valid("query").automationId), 200);
     },
   );
 

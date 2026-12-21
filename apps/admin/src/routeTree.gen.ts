@@ -21,6 +21,7 @@ import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
 import { Route as DashboardAccountRouteImport } from './routes/_dashboard/account'
 import { Route as DashboardAgentRouteRouteImport } from './routes/_dashboard/agent/route'
 import { Route as DashboardComponentsRouteImport } from './routes/_dashboard/components'
+import { Route as DashboardAgentAutomationsRouteImport } from './routes/_dashboard/agent/automations'
 import { Route as DashboardAgentChatRouteImport } from './routes/_dashboard/agent/chat'
 import { Route as DashboardAgentDefinitionsRouteImport } from './routes/_dashboard/agent/definitions'
 import { Route as DashboardAgentKnowledgeRouteImport } from './routes/_dashboard/agent/knowledge'
@@ -106,6 +107,12 @@ const DashboardComponentsRoute = DashboardComponentsRouteImport.update({
   path: '/components',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardAgentAutomationsRoute =
+  DashboardAgentAutomationsRouteImport.update({
+    id: '/automations',
+    path: '/automations',
+    getParentRoute: () => DashboardAgentRouteRoute,
+  } as any)
 const DashboardAgentChatRoute = DashboardAgentChatRouteImport.update({
   id: '/chat',
   path: '/chat',
@@ -252,6 +259,7 @@ export interface FileRoutesByFullPath {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/agent/automations': typeof DashboardAgentAutomationsRoute
   '/agent/chat': typeof DashboardAgentChatRoute
   '/agent/definitions': typeof DashboardAgentDefinitionsRoute
   '/agent/knowledge': typeof DashboardAgentKnowledgeRoute
@@ -290,6 +298,7 @@ export interface FileRoutesByTo {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/agent/automations': typeof DashboardAgentAutomationsRoute
   '/agent/chat': typeof DashboardAgentChatRoute
   '/agent/definitions': typeof DashboardAgentDefinitionsRoute
   '/agent/knowledge': typeof DashboardAgentKnowledgeRoute
@@ -331,6 +340,7 @@ export interface FileRoutesById {
   '/_dashboard/account': typeof DashboardAccountRoute
   '/_dashboard/components': typeof DashboardComponentsRoute
   '/_dashboard/': typeof DashboardIndexRoute
+  '/_dashboard/agent/automations': typeof DashboardAgentAutomationsRoute
   '/_dashboard/agent/chat': typeof DashboardAgentChatRoute
   '/_dashboard/agent/definitions': typeof DashboardAgentDefinitionsRoute
   '/_dashboard/agent/knowledge': typeof DashboardAgentKnowledgeRoute
@@ -371,6 +381,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/agent/automations'
     | '/agent/chat'
     | '/agent/definitions'
     | '/agent/knowledge'
@@ -409,6 +420,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/agent/automations'
     | '/agent/chat'
     | '/agent/definitions'
     | '/agent/knowledge'
@@ -449,6 +461,7 @@ export interface FileRouteTypes {
     | '/_dashboard/account'
     | '/_dashboard/components'
     | '/_dashboard/'
+    | '/_dashboard/agent/automations'
     | '/_dashboard/agent/chat'
     | '/_dashboard/agent/definitions'
     | '/_dashboard/agent/knowledge'
@@ -567,6 +580,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/components'
       preLoaderRoute: typeof DashboardComponentsRouteImport
       parentRoute: typeof DashboardRouteRoute
+    }
+    '/_dashboard/agent/automations': {
+      id: '/_dashboard/agent/automations'
+      path: '/automations'
+      fullPath: '/agent/automations'
+      preLoaderRoute: typeof DashboardAgentAutomationsRouteImport
+      parentRoute: typeof DashboardAgentRouteRoute
     }
     '/_dashboard/agent/chat': {
       id: '/_dashboard/agent/chat'
@@ -774,6 +794,7 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
 )
 
 interface DashboardAgentRouteRouteChildren {
+  DashboardAgentAutomationsRoute: typeof DashboardAgentAutomationsRoute
   DashboardAgentChatRoute: typeof DashboardAgentChatRoute
   DashboardAgentDefinitionsRoute: typeof DashboardAgentDefinitionsRoute
   DashboardAgentKnowledgeRoute: typeof DashboardAgentKnowledgeRoute
@@ -786,6 +807,7 @@ interface DashboardAgentRouteRouteChildren {
 }
 
 const DashboardAgentRouteRouteChildren: DashboardAgentRouteRouteChildren = {
+  DashboardAgentAutomationsRoute: DashboardAgentAutomationsRoute,
   DashboardAgentChatRoute: DashboardAgentChatRoute,
   DashboardAgentDefinitionsRoute: DashboardAgentDefinitionsRoute,
   DashboardAgentKnowledgeRoute: DashboardAgentKnowledgeRoute,

@@ -78,21 +78,19 @@ export default {
       description: "SSE 断线重连 Last-Event-ID 有界事件缓冲（只读受保护，自动脱敏）",
     },
   },
-  jobLogs: {
+  automations: {
     agentEmailUnavailable: "邮件未配置，未发送摘要",
     agentEmailFailed: "邮件投递失败",
-    agentWebhookFailed: "Webhook 未匹配到订阅或派发失败",
 
-    agentQuota: "服务用户的 AI 配额已用尽",
-    deliveryIncomplete: "结果投递未完成",
+    agentQuota: "你的 AI 配额已用尽",
     approvalTitle: "待审批 · {tool}",
     approvalBody: "参数摘要 {args}。请在 {time} 前处理。审批收件箱 {link}",
-    expiredApprovals: "已取消 {count} 条过期审批",
-    agentPending: "等待人工审批",
     agentFailed: "智能体运行失败",
     agentCompleted: "智能体运行完成",
     agentNoticeFailed: "站内通知投递失败",
-
+  },
+  jobLogs: {
+    expiredApprovals: "已取消 {count} 条过期审批",
     usageRollup: "已汇总 {count} 条用量记录",
     timedOut: "定时任务执行超时（超过 {milliseconds} ms）",
     staleRecovered: "检测到执行节点异常中断，已自动回收超期滞留的运行中任务日志",
@@ -137,11 +135,6 @@ export default {
     },
   },
   jobHandlers: {
-    agentRun: {
-      name: "执行智能体任务",
-      description: "使用受限服务用户执行智能体并投递摘要。",
-      payloadHint: "选择智能体、服务用户和投递方式。",
-    },
     usageRollup: {
       name: "按日汇总用量",
       description: "按 UTC 自然日汇总新增用量。",

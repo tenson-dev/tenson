@@ -260,10 +260,10 @@ export function jobNoticeTools(runtime: AgentServices) {
       }
     },
   }).server(async (input, { context, toolCallId, setResultMetadata }) => {
-    const snapshot = await actor(context, PERMISSIONS.MONITOR_JOB_RUN);
+    await actor(context, PERMISSIONS.MONITOR_JOB_RUN);
     const locale = context.preferences?.locale ?? DEFAULT_REGIONAL_PREFERENCES.locale;
     const { result, diff } = await runWithAuditContext(() =>
-      jobsService.triggerManualRun(input.jobId, locale, snapshot),
+      jobsService.triggerManualRun(input.jobId, locale),
     );
     const meta = diff?.meta && typeof diff.meta === "object" ? diff.meta : {};
     context.recordCommitted?.(toolCallId!, {

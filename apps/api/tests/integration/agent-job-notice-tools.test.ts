@@ -407,9 +407,9 @@ it("handles triggerScheduledJobRun pending interrupt, rejection with reason, app
     items: [{ action: "monitor:job:run", interruptId: approvalId }],
   });
 
-  // Agent Run correlation via /api/agents/runs/{runId}.
+  // Agent Run correlation via /api/agent/runs/{runId}.
   const runDetail = (await (
-    await admin.request(`/api/agents/runs/${encodeURIComponent("jn-job-approve-1")}`)
+    await admin.request(`/api/agent/runs/${encodeURIComponent("jn-job-approve-1")}`)
   ).json()) as {
     interrupts: { interruptId: string; decision: string; editedArgs: unknown }[];
   };

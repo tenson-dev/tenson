@@ -32,8 +32,6 @@ import {
   type RoleBindingsDetail,
 } from "./bindings";
 import {
-  allowedTargetDepartments,
-  assertTargetDataScope,
   assertCanGovernTargetUsers,
   assertDataScopeWithinActorScope,
   assertPermissionsWithinActorScope,
@@ -307,45 +305,6 @@ export async function withUserSnapshots<
   });
 }
 
-export async function listGovernableServiceAccounts(db: DbSelectable, actor: AuthzSnapshot) {
-  const rows = await db
-    .select({
-      id: users.id,
-      name: users.name,
-      deptId: users.deptId,
-      deptPath: departments.path,
-      deptName: departments.name,
-    })
-    .from(users)
-    .leftJoin(departments, eq(users.deptId, departments.id))
-    .where(
-      and(
-        isNull(users.deletedAt),
-        eq(users.banned, false),
-        eq(users.serviceAccount, true),
-        buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor),
-      ),
-    )
-    .orderBy(users.name, users.id);
-  const targets = await withUserSnapshots(db, rows);
-  const allowed = await allowedTargetDepartments(
-    db,
-    actor,
-    targets.map((t) => t.snapshot),
-  );
-  return targets.filter(({ snapshot }) => {
-    if (snapshot.isSuperAdmin) return false;
-    try {
-      assertPermissionsWithinActorScope(actor, snapshot.permissions);
-      assertTargetDataScope(allowed, actor, snapshot);
-      return true;
-    } catch (error) {
-      if (error instanceof DomainError) return false;
-      throw error;
-    }
-  });
-}
-
 /** Checks existence, Data Scope and authority with one target User lookup. */
 export async function verifyTargetUserGovernable(
   db: DbSelectable,
@@ -473,21 +432,34 @@ export function createAuthzService(
       }));
     },
 
-    async getLockedSnapshot(tx: DatabaseTransaction, userId: string) {
+    async getLockedSnapshot(
+      tx: DatabaseTransaction,
+      userId: string,
+      options?: { personalAutomation: true },
+    ) {
       // User edits lock the User before replacing Role assignments. Role edits lock each
       // Role before changing its Permissions or Data Scope. Read the snapshot after both.
       const [user] = await tx
-        .select({ deptId: users.deptId, banned: users.banned, deletedAt: users.deletedAt })
+        .select({
+          deptId: users.deptId,
+          banned: users.banned,
+          deletedAt: users.deletedAt,
+          serviceAccount: users.serviceAccount,
+        })
         .from(users)
         .where(eq(users.id, userId))
         .for("share");
-      if (!user || user.banned || user.deletedAt !== null || user.deptId === null) return;
-      const [department] = await tx
-        .select({ status: departments.status })
-        .from(departments)
-        .where(eq(departments.id, user.deptId))
-        .for("share");
-      if (department?.status !== "active") return;
+      if (!user || user.banned || user.deletedAt !== null) return;
+      // Personal automations belong to a human User even when no Department is assigned.
+      if (options?.personalAutomation ? user.serviceAccount : user.deptId === null) return;
+      if (user.deptId !== null) {
+        const [department] = await tx
+          .select({ status: departments.status })
+          .from(departments)
+          .where(eq(departments.id, user.deptId))
+          .for("share");
+        if (department?.status !== "active") return;
+      }
       const assigned = await loadAssignedRoles(tx, [userId]);
       await tx
         .select({ id: schema.sysRoles.id })
