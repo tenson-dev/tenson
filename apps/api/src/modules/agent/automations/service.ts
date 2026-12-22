@@ -17,6 +17,14 @@ const {
   agentDefinitions: agents,
   agentThreads: threads,
 } = schema;
+const MAX_AUTOMATIONS_PER_USER = 50;
+
+export function normalizeAutomationCron(expression: string) {
+  const cron = normalizeCronExpression(expression);
+  if (cron.split(" ").length !== 5) throw DomainError.badRequest("errors.cronFields");
+  return cron;
+}
+
 const owned = (actor: AuthzSnapshot, id: number) =>
   and(eq(rules.userId, actor.userId), eq(rules.id, id));
 type Rule = typeof rules.$inferSelect;
@@ -129,12 +137,20 @@ export function createAutomationService({
         const input = "id" in change ? { ...previous!, ...change.input } : change.input;
         const once = input.triggerType === "once";
         const runAt = once && input.runAt ? new Date(input.runAt) : null;
-        const cronExpression = once ? "" : normalizeCronExpression(input.cronExpression);
+        const cronExpression = once ? "" : normalizeAutomationCron(input.cronExpression);
         if (once) {
           if (!runAt || (input.status === "enabled" && runAt.getTime() <= Date.now()))
             throw DomainError.badRequest("validation.agentAutomationTime");
         } else computeNextRunAt(cronExpression, new Date(), input.timezone);
         await authorizeAutomation(tx, actor, input.agentSlug);
+        if (!previous) {
+          // Concurrent creates for one User must observe each other's committed counts.
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtextextended(${"agent-automations-user:" + actor.userId},0))`,
+          );
+          if ((await tx.$count(rules, eq(rules.userId, actor.userId))) >= MAX_AUTOMATIONS_PER_USER)
+            throw DomainError.badRequest("errors.invalidInput");
+        }
         const values = {
           ...change.input,
           cronExpression,

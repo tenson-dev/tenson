@@ -1,5 +1,6 @@
 import { Readable } from "node:stream";
 
+import ExcelJS from "exceljs";
 import { zipSync } from "fflate";
 import { expect, it } from "vitest";
 
@@ -55,6 +56,32 @@ it("applies the cell limit to decoded characters and rejects malformed UTF-8 pas
     4096,
   );
   await expect(readDocument(...invalid, 12000)).rejects.toMatchObject({ code: "INVALID_DOCUMENT" });
+});
+
+it("preserves sparse column positions within the limit and rejects XFD", async () => {
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet("Table");
+  const read = async () =>
+    readDocument(
+      ...source(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        Buffer.from(await book.xlsx.writeBuffer()),
+        65536,
+      ),
+      12000,
+    );
+  sheet.getCell("C1").value = "third";
+  expect(JSON.parse((await read()).directory).sheets[0].columns).toEqual(["", "", "third"]);
+  sheet.getCell("XFD2").value = "last";
+  await expect(read()).rejects.toMatchObject({ code: "CHARACTER_LIMIT" });
+});
+
+it("limits CSV width and charges empty cells against the total character budget", async () => {
+  const read = (csv: string) => readDocument(...source("text/csv", Buffer.from(csv), 65536), 12000);
+  await expect(read(",".repeat(511))).resolves.toBeDefined();
+  await expect(read(",".repeat(512))).rejects.toMatchObject({ code: "CHARACTER_LIMIT" });
+  const full = ("a".repeat(2000) + "\n").repeat(5000);
+  await expect(read(full + ",")).rejects.toMatchObject({ code: "CHARACTER_LIMIT" });
 });
 
 it("never resolves a document type declaration in the word processing part", async () => {

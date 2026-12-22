@@ -1,5 +1,5 @@
 export default {
-  knowledgeWindow: "每片 32 至 4096 个字符，重叠字符数须小于切片字符数。",
+  knowledgeWindow: "每片 32 至 4096 个字符，重叠字符数不能超过切片字符数的一半。",
   agentModelConnectionRequired: "请输入服务配置名称",
   agentModelApiKeyRequired: "请输入 API 密钥",
   agentModelUrlInvalid: "请输入有效的 HTTP 或 HTTPS 接口地址，不含凭据、查询参数或片段。",

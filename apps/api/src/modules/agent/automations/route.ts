@@ -12,7 +12,7 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { automationGrants } from "./grants";
 import * as s from "./schema";
-import { createAutomationService } from "./service";
+import { createAutomationService, normalizeAutomationCron } from "./service";
 
 const tags = ["Agent Automations"];
 const errors = errorResponses(400, 401, 403, 404, 409);
@@ -129,12 +129,13 @@ export const automationRouteContracts = [
 export function createAutomationRoute(runtime: ApiRuntime) {
   const app = createOpenAPIApp();
   const service = createAutomationService(runtime);
+  const personal = { cookieOnly: true, blockImpersonation: true };
   const read = runtime.protect({
     permission: PERMISSIONS.AGENT_AUTOMATION_LIST,
-    blockImpersonation: true,
+    ...personal,
   });
   const grants = automationGrants(runtime);
-  const grantPolicy = { permission: PERMISSIONS.AGENT_AUTOMATION_UPDATE, blockImpersonation: true };
+  const grantPolicy = { permission: PERMISSIONS.AGENT_AUTOMATION_UPDATE, ...personal };
   app.openapi({ ...listGrants, middleware: read }, async (c) =>
     c.json(await grants.list(requireAuthzContext(c), c.req.valid("param").id), 200),
   );
@@ -169,7 +170,10 @@ export function createAutomationRoute(runtime: ApiRuntime) {
   app.openapi({ ...preview, middleware: read }, (c) => {
     const { expression, timezone } = c.req.valid("query");
     return c.json(
-      { timezone, nextRuns: previewNextRuns(expression, 5, new Date(), timezone) },
+      {
+        timezone,
+        nextRuns: previewNextRuns(normalizeAutomationCron(expression), 5, new Date(), timezone),
+      },
       200,
     );
   });
@@ -187,7 +191,7 @@ export function createAutomationRoute(runtime: ApiRuntime) {
       ...create,
       middleware: runtime.protect({
         permission: PERMISSIONS.AGENT_AUTOMATION_CREATE,
-        blockImpersonation: true,
+        ...personal,
         audit: { action: "agent:automation:create", omitRequestBody: true },
       }),
     },
@@ -199,7 +203,7 @@ export function createAutomationRoute(runtime: ApiRuntime) {
       ...update,
       middleware: runtime.protect({
         permission: PERMISSIONS.AGENT_AUTOMATION_UPDATE,
-        blockImpersonation: true,
+        ...personal,
         audit: { action: "agent:automation:update", omitRequestBody: true },
       }),
     },
@@ -217,7 +221,7 @@ export function createAutomationRoute(runtime: ApiRuntime) {
       ...status,
       middleware: runtime.protect({
         permission: PERMISSIONS.AGENT_AUTOMATION_UPDATE,
-        blockImpersonation: true,
+        ...personal,
         audit: "agent:automation:status",
       }),
     },
@@ -235,7 +239,7 @@ export function createAutomationRoute(runtime: ApiRuntime) {
       ...remove,
       middleware: runtime.protect({
         permission: PERMISSIONS.AGENT_AUTOMATION_DELETE,
-        blockImpersonation: true,
+        ...personal,
         audit: "agent:automation:delete",
       }),
     },
@@ -246,7 +250,7 @@ export function createAutomationRoute(runtime: ApiRuntime) {
       ...run,
       middleware: runtime.protect({
         permission: PERMISSIONS.AGENT_AUTOMATION_RUN,
-        blockImpersonation: true,
+        ...personal,
         rateTier: "sensitive",
         audit: "agent:automation:run",
       }),

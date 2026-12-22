@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sandboxLanguage } from "@tenson/agent/code-mode";
 import {
   defineAgentTool,
+  redactChatText,
   runtimeSkillFilter,
   type AgentAuthContext,
   type ToolExecutionContext,
@@ -28,6 +29,7 @@ export async function sandboxTools(
   definition: { slug: string; codeModeEnabled: boolean },
   auth: AgentAuthContext,
   signal: AbortSignal,
+  readOnly: boolean,
 ) {
   if (
     !definition.codeModeEnabled ||
@@ -83,17 +85,30 @@ export async function sandboxTools(
     // Model generation and attachment reads can outlive the platform grant,
     // credential or resource limits captured when the tool was offered.
     if (!(await connection.isCurrent())) throw new Error("FORBIDDEN");
-    const { ok, timedOut, stdout, stderr, exitCode, metrics, outputFiles } = await runner.run({
+    const {
+      ok,
+      timedOut,
+      stdout: rawStdout,
+      stderr: rawStderr,
+      exitCode,
+      metrics,
+      outputFiles,
+    } = await runner.run({
       language,
       ...("code" in input ? { code: input.code } : { entryPath: "skill/" + input.scriptPath }),
       limits,
       signal: executionSignal,
       inputFiles,
     });
-    const ids = ok ? await storeOutputs(runtime, context, actor, outputFiles, executionSignal) : [];
+    const stdout = redactChatText(rawStdout);
+    const stderr = redactChatText(rawStderr);
+    const ids =
+      ok && !readOnly
+        ? await storeOutputs(runtime, context, actor, outputFiles, executionSignal)
+        : [];
     const messageId = randomUUID();
     const { summary, files } = await runtime.db.transaction(async (tx) => {
-      const files = await bindOutputs(tx, runtime, context, ids, messageId);
+      const files = ids.length ? await bindOutputs(tx, runtime, context, ids, messageId) : [];
       const { durationMs, peakMemoryMb, cpuTimeMs, outputBytes, truncatedStdout, truncatedStderr } =
         metrics;
       const summary = sandboxExecution.parse({

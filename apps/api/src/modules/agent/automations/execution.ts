@@ -281,7 +281,10 @@ export async function executeAutomation(
     const actor = await db.transaction((tx) =>
       agentPrincipal(tx, runtime, { userId, automationId }),
     );
-    if (!actor?.permissions.includes(PERMISSIONS.AGENT_CHAT)) {
+    if (
+      !actor?.permissions.includes(PERMISSIONS.AGENT_CHAT) ||
+      !actor.permissions.includes(PERMISSIONS.AGENT_AUTOMATION_RUN)
+    ) {
       statusCode = 403;
       throw new Error(t("errors.forbidden"));
     }

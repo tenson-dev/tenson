@@ -3,7 +3,8 @@ import { text } from "node:stream/consumers";
 
 import type { SandboxRunRequest, SandboxRunResult } from "@tenson/agent/code-mode";
 import { fakeText } from "@tenson/agent/testing";
-import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
+import { schema } from "@tenson/db";
+import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@tenson/shared";
 import sharp from "sharp";
 import { afterAll, beforeAll, it, expect } from "vitest";
 
@@ -12,7 +13,9 @@ import { createS3ObjectStorageClient } from "../../src/modules/storage";
 import { agentAttachmentPath, uploadAgentDraft } from "../support/agent-attachments";
 import { agentTurn } from "../support/agent-turn";
 import { attachmentTest } from "../support/attachments";
+import { createAttachmentParticipantFactory } from "../support/file-upload";
 import { createApiTestHarness, type ApiTestHarness, type TestSession } from "../support/harness";
+import { createInMemoryObjectStorageClient } from "../support/in-memory-object-storage";
 
 let available = true;
 let dispatches = 0;
@@ -229,6 +232,94 @@ it("records only bounded execution metrics in Agent Run detail and Audit Log", a
       return (await admin.request("/api/logs/audit/" + items[0].id)).json();
     })
     .toMatchObject({ payload: { meta: { ...summary, runId: run } } });
+});
+
+it("returns redacted streams without persisting files for a reader or a read-only automation", async ({
+  onTestFinished,
+}) => {
+  const model = fakeText();
+  const storage = createInMemoryObjectStorageClient();
+  const harness = await createApiTestHarness({
+    seed: true,
+    objectStorage: storage,
+    agent: {
+      adapter: model,
+      sampleRate: 0,
+      sandboxAllowedHosts: ["127.0.0.1:7999"],
+      sandboxRunner: {
+        async run() {
+          return {
+            ...timeoutResult,
+            ok: true,
+            timedOut: false,
+            exitCode: 0,
+            stdout: "result sk-private-output",
+            stderr: "warning tak_private_error",
+            outputFiles: [
+              {
+                path: "result.txt",
+                mimeType: "text/plain",
+                content: Buffer.from("data"),
+                sizeBytes: 4,
+              },
+            ],
+          };
+        },
+      },
+    },
+  });
+  onTestFinished(harness.dispose);
+  await harness.startWorkers(
+    parseWorkerEnv({ DATABASE_URL: harness.databaseUrl, REDIS_URL: harness.redisUri }),
+  );
+  const owner = await harness.signIn("admin", "Admin123!");
+  await enableCode(owner);
+  expect((await owner.json(path, "PUT", settings)).status).toBe(200);
+  const reader = await createAttachmentParticipantFactory(harness, owner)("code_reader", [
+    PERMISSIONS.AGENT_CHAT,
+    PERMISSIONS.AGENT_CODE_EXECUTE,
+    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+  ]);
+  const delivered: string[] = [];
+  function respond() {
+    model.setResponses([
+      codeCall,
+      ({ request }) => {
+        delivered.push(JSON.stringify(request.messages));
+        return { text: "finished" };
+      },
+    ]);
+  }
+  respond();
+  const stream = await (
+    await reader.session.json(chat, "POST", agentTurn(randomUUID(), randomUUID()))
+  ).text();
+  expect(delivered).toHaveLength(1);
+  expect(storage.objects.size).toBe(0);
+  expect(await harness.db.$count(schema.sysFiles)).toBe(0);
+
+  respond();
+  const base = "/api/agent/automations";
+  const saved = await owner.json(base, "POST", {
+    name: "Read only",
+    status: "paused",
+    agentSlug: "copilot",
+    accessLevel: "read_only",
+    cronExpression: "0 9 * * *",
+    timezone: "UTC",
+    prompt: "Run code",
+  });
+  expect(saved.status).toBe(201);
+  const { id } = (await saved.json()) as { id: number };
+  expect((await owner.json(base + "/" + id + "/run", "POST")).status).toBe(202);
+  await expect.poll(() => delivered.length, { timeout: 10000 }).toBe(2);
+  for (const result of [stream, ...delivered]) {
+    expect(result).toContain("result " + REDACTED_VALUE);
+    expect(result).toContain("warning " + REDACTED_VALUE);
+    expect(result).not.toMatch(/sk-private-output|tak_private_error|result\.txt/);
+  }
+  expect(storage.objects.size).toBe(0);
+  expect(await harness.db.$count(schema.sysFiles)).toBe(0);
 });
 
 attachmentTest(

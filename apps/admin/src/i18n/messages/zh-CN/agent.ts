@@ -304,7 +304,7 @@ export default {
     size: "切片字符数",
     sizeHint: "范围 32–4096，建议 256–1024。",
     overlap: "重叠字符数",
-    overlapHint: "须小于切片字符数，建议为切片大小的 10%–20%。",
+    overlapHint: "重叠字符数不能超过切片字符数的一半，建议为 10%–20%。",
     switchHint: "更换模型后，须重建索引才能使用已有文档。",
     search: "搜索名称或描述",
     loadFailed: "加载失败，请重试。",

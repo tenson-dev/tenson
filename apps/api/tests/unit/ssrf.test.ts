@@ -39,6 +39,27 @@ describe("generalized SSRF guard with allowedHosts", () => {
     }
   });
 
+  it("only permits public IPv4-mapped addresses and non-reserved IPv6 global unicast", () => {
+    for (const address of [
+      "::93.184.216.34",
+      "::ffff:0:93.184.216.34",
+      "64:ff9b::a9fe:a9fe",
+      "64:ff9b:1::1",
+      "100::1",
+      "fec0::1",
+      "2001::1",
+      "2001:2:0:ffff::1",
+      "2001:1f::1",
+      "2001:2f::1",
+      "2001:db8::1",
+      "2002:7f00:1::1",
+      "4000::1",
+    ])
+      expect(isBlockedIpAddress(address), address).toBe(true);
+    for (const address of ["::ffff:93.184.216.34", "2001:4860:4860::8888", "2001:2:1::1"])
+      expect(isBlockedIpAddress(address), address).toBe(false);
+  });
+
   it("permits explicitly allowlisted hostnames and host:port entries while still enforcing scheme and no credentials", async () => {
     expect(isValidAllowedHostEntry("mcp.internal")).toBe(true);
     expect(isValidAllowedHostEntry("127.0.0.1:43123")).toBe(true);

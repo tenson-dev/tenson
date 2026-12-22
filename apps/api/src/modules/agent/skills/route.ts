@@ -25,17 +25,16 @@ import {
   requiredJsonBody,
 } from "../../../lib/openapi";
 import type { ApiRuntime } from "../../../lib/runtime";
-import { recordAuditDiff } from "../../../middlewares/audit";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { permissionCatalogItemSchema } from "../../roles/schema";
 import { createRoleService } from "../../roles/service";
-import { resolveAgent, agentSlug, agentIds } from "../definitions/access";
+import { registeredFor, resolveAgent, agentSlug, agentIds } from "../definitions/access";
 import { chatPolicy } from "../route";
 import { readConfig } from "../sandbox/config";
 import { bundleDigest, parseSkillBundle, maxSkillRequestBytes } from "./bundle";
 import { exportSkill } from "./export";
 import { listSkillFiles, readSkillFiles } from "./files";
-import { install, replace, auditSnapshot } from "./service";
+import { install, replace, removeSkill } from "./service";
 import { fetchSkillBundle, type SkillSourceOptions } from "./source";
 
 const tags = ["Agents"];
@@ -464,7 +463,7 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
         db
           .select({ slug: definitions.slug, name: definitions.name })
           .from(definitions)
-          .where(isNull(definitions.deletedAt))
+          .where(registeredFor(requireAuthzContext(c)))
           .orderBy(definitions.name),
         createRoleService(db, runtime.authzService).listPermissions(),
       ]);
@@ -568,17 +567,7 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
     return c.json(dto(row), 200);
   });
   router.openapi({ ...remove, middleware: deletePolicy }, async (c) => {
-    const [row] = await db
-      .delete(table)
-      .where(
-        and(
-          eq(table.slug, c.req.valid("param").slug),
-          skillPermissionFilter(requireAuthzContext(c).permissions),
-        ),
-      )
-      .returning();
-    if (!row) throw DomainError.notFound("errors.notFound");
-    recordAuditDiff({ before: auditSnapshot(row), after: null });
+    await removeSkill(db, requireAuthzContext(c), c.req.valid("param").slug);
     return c.json({ deleted: true as const }, 200);
   });
   return router;

@@ -2,7 +2,11 @@ import type { schema } from "@tenson/db";
 import { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
-import { createSafeNetworkFetch, resolveSafeNetworkTarget } from "../../../lib/ssrf";
+import {
+  createSafeNetworkFetch,
+  isHostAllowlisted,
+  resolveSafeNetworkTarget,
+} from "../../../lib/ssrf";
 import { maxSkillUploadBytes, parseSkillBundle } from "./bundle";
 
 interface SkillSource {
@@ -152,6 +156,11 @@ async function download(
     invalidUrlErrorKey: "validation.skillSource",
   } as const;
   const initialTarget = await resolveSafeNetworkTarget(url, policy);
+  if (
+    initialTarget.url.protocol !== "https:" &&
+    !isHostAllowlisted(initialTarget.url, options.allowedHosts)
+  )
+    throw DomainError.badRequest("errors.skillBlocked");
   const request = options.sourceFetch ?? createSafeNetworkFetch({ ...policy, initialTarget });
   const response = await request(url, {
     signal,

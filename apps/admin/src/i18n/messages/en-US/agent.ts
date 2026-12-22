@@ -311,7 +311,7 @@ export default {
     size: "Characters per chunk",
     sizeHint: "Range 32–4096. 256–1024 is typical.",
     overlap: "Overlap in characters",
-    overlapHint: "Must be less than chunk size. 10%–20% is typical.",
+    overlapHint: "Overlap can be at most half the chunk size. 10%–20% is typical.",
     switchHint:
       "Changing this model requires rebuilding the index before using existing documents.",
     search: "Search by name or description",

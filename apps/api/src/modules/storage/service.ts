@@ -67,6 +67,7 @@ import type {
   PresignUploadResponseDto,
 } from "./schema";
 
+// Chat drafts retain the original upload deadline until first use (ADR-0016).
 export const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 
 // Both immediate confirmation and a clean scan start the same source-based retention policy.
@@ -433,8 +434,6 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       throw DomainError.forbidden("errors.uploadDepartmentRequired");
     }
 
-    await assertStorageHasCapacity(db, settings, input.sizeBytes);
-
     const objectKey = generateObjectKey({
       bizType: input.bizType,
       extension: validation.extension,
@@ -452,24 +451,16 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       createdBy: actor.userId,
       expiresAt: pendingExpiresAt,
     };
-    async function reserve(client: Database | DatabaseTransaction) {
-      const [file] = await client.insert(schema.sysFiles).values(reservation).returning();
+    // The quota lock covers both the reservation and its credential boundary.
+    return db.transaction(async (tx) => {
+      await assertStorageHasCapacity(tx, settings, input.sizeBytes, { lock: true });
+      const [file] = await tx.insert(schema.sysFiles).values(reservation).returning();
       if (!file) throw new Error("Failed to insert sys_files record");
+      if (input.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT) {
+        await tx.insert(schema.agentAttachmentDrafts).values({ ...input.draft, fileId: file.id });
+      }
       return file;
-    }
-    // Commit the reservation and credential boundary together before issuing a PUT URL.
-    const created =
-      input.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT
-        ? await db.transaction(async (tx) => {
-            const file = await reserve(tx);
-            await tx
-              .insert(schema.agentAttachmentDrafts)
-              .values({ ...input.draft, fileId: file.id });
-            return file;
-          })
-        : await reserve(db);
-
-    return created;
+    });
   }
   return {
     // Server-produced attachments have no public PUT URL. The reservation keeps
@@ -601,7 +592,8 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           return { before: null, updated: locked };
         }
 
-        await assertStorageHasCapacity(tx, settings, locked.sizeBytes, { lock: true });
+        // The unexpired reservation already occupies the verified object size.
+        await assertStorageHasCapacity(tx, settings, 0, { lock: true });
         // The global capacity lock may have taken us past the confirmation deadline.
         assertConfirmable(locked);
         const [saved] = await tx

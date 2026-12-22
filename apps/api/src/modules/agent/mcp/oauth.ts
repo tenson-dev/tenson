@@ -43,6 +43,19 @@ const guard = (allowedHosts?: readonly string[]) =>
     invalidUrlErrorKey: "errors.mcpUrlInvalid",
     blockedUrlErrorKey: "errors.mcpUrlBlocked",
   }) as const;
+async function boundedResponse(response: Response, maxBytes: number) {
+  if (!response.body) return response;
+  // Enforce the limit while reading, even for chunked replies without Content-Length.
+  let bytes = 0;
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of response.body) {
+    bytes += chunk.byteLength;
+    if (bytes > maxBytes) throw failed();
+    chunks.push(chunk);
+  }
+  return new Response(Buffer.concat(chunks, bytes), response);
+}
+
 async function endpoint(raw: string, allowedHosts?: readonly string[]) {
   const { url } = await resolveSafeNetworkTarget(raw, guard(allowedHosts));
   if (
@@ -72,17 +85,23 @@ export async function oauthSettings(
   }
   if (!body.oauthConfig) {
     if (!previous?.oauthConfig || clear) throw invalid();
-    if (body.url !== previous.url) await endpoint(body.url, allowedHosts);
+    if (body.url !== previous.url) {
+      if (previous.oauthClientSecretEncrypted) throw invalid();
+      await endpoint(body.url, allowedHosts);
+    }
     return { config: previous.oauthConfig, secret: undefined };
   }
   const { clientSecret, ...config } = body.oauthConfig;
   if (clear && clientSecret) throw invalid();
-  // 旧密钥不能随管理员编辑转发到另一个令牌端点。
+  // Only retain a client secret for the same resource, authorization endpoints and client.
   if (
     previous?.oauthClientSecretEncrypted &&
     !clientSecret &&
     !clear &&
-    previous.oauthConfig?.tokenUrl !== config.tokenUrl
+    (body.url !== previous.url ||
+      config.tokenUrl !== previous.oauthConfig?.tokenUrl ||
+      config.authorizationUrl !== previous.oauthConfig?.authorizationUrl ||
+      config.clientId !== previous.oauthConfig?.clientId)
   )
     throw invalid();
   await Promise.all(
@@ -97,9 +116,11 @@ export async function oauthSettings(
     const url = await endpoint(config.authServerMetadataUrl, allowedHosts);
     const res = await createSafeNetworkFetch(guard(allowedHosts))(url, {
       signal: AbortSignal.timeout(body.timeoutMs),
-    }).catch(() => {
-      throw invalid();
-    });
+    })
+      .then((response) => boundedResponse(response, 64 * 1024))
+      .catch(() => {
+        throw invalid();
+      });
     const metadata = z
       .object({
         issuer: z.string(),
@@ -126,11 +147,20 @@ export function encryptSecret(
 ) {
   return secret ? encryptField(secret, keys, secretAad(id)) : secret;
 }
-function client(row: AgentMcpServerRow, options: McpServerServiceOptions, signal?: AbortSignal) {
+function client(
+  row: AgentMcpServerRow,
+  options: McpServerServiceOptions,
+  signal?: AbortSignal,
+  timeoutMs = row.timeoutMs,
+) {
   const config = row.oauthConfig!;
   const secret =
     row.oauthClientSecretEncrypted &&
-    decryptField(row.oauthClientSecretEncrypted, options.fieldCryptoKeyRing, secretAad(row.id));
+    decryptField(
+      row.oauthClientSecretEncrypted,
+      { ...options.fieldCryptoKeyRing, allowLegacyFormats: false },
+      secretAad(row.id),
+    );
   const client = new oauth.Configuration(
     {
       issuer: config.issuer ?? new URL(config.authorizationUrl).origin,
@@ -150,8 +180,8 @@ function client(row: AgentMcpServerRow, options: McpServerServiceOptions, signal
   client[oauth.customFetch] = (url, init) =>
     safeFetch(url, {
       ...init,
-      signal: AbortSignal.any([AbortSignal.timeout(row.timeoutMs), ...(signal ? [signal] : [])]),
-    });
+      signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])]),
+    }).then((response) => boundedResponse(response, 256 * 1024));
   return client;
 }
 type Payload = { accessToken: string; refreshToken?: string; tokenType: string; scope?: string };
@@ -201,7 +231,11 @@ export async function accessToken(
       return;
     const { token } = saved;
     const payload = JSON.parse(
-      decryptField(token.tokenPayloadEncrypted, options.fieldCryptoKeyRing, tokenAad(token.id)),
+      decryptField(
+        token.tokenPayloadEncrypted,
+        { ...options.fieldCryptoKeyRing, allowLegacyFormats: false },
+        tokenAad(token.id),
+      ),
     ) as Payload;
     const ttl = token.expiresAt ? token.expiresAt.getTime() - Date.now() : Infinity;
     function grant(value: string, ciphertext: string) {
@@ -228,7 +262,11 @@ export async function accessToken(
       return grant(payload.accessToken, token.tokenPayloadEncrypted);
     if (!payload.refreshToken) return;
     const next = await oauth
-      .refreshTokenGrant(client(row, options, signal), payload.refreshToken, { resource: row.url })
+      .refreshTokenGrant(
+        client(row, options, signal, Math.min(row.timeoutMs, 10_000)),
+        payload.refreshToken,
+        { resource: row.url },
+      )
       .catch(() => undefined);
     if (!next) {
       if (ttl > 0)

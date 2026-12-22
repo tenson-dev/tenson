@@ -10,7 +10,7 @@ status: new
 Export row caps and managed file storage capacity caps are enforced directly via `strict-db` **System Settings** under **System → System Settings** (`/system/settings`, **Export & storage limits** group) rather than metering ledgers, so they stay active regardless of whether `AI_ENABLED` is `true` or `false` (`0` means unlimited):
 
 - `sys.export.maxRows`: Caps the maximum rows per synchronous export or asynchronous **Export Job**, checked both before dispatch and inside the worker before artifact publication.
-- `sys.storage.maxBytes`: Caps total occupied bytes across managed files (excluding `pending` and `cleaned`), checked on presign and serialized with a transaction advisory lock on upload confirmation; capacity is freed immediately once cleanup confirms object removal and marks the file `cleaned`.
+- `sys.storage.maxBytes` Limits total managed storage in bytes. Each upload request checks and reserves capacity in one transaction. Unexpired `pending` files count toward the limit. Confirmation rechecks the limit and counts each reservation once. Files in `pending_cleanup` occupy space until cleanup marks them `cleaned`.
 
 ## Export a Department ban report & manage Agent Skills
 

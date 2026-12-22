@@ -43,7 +43,7 @@ function readArchive(bytes: Uint8Array, subdir?: string) {
       if (
         (type && type !== (directory ? 4 : 8)) ||
         Buffer.byteLength(path) > 1024 ||
-        /[\\:\0]/.test(path) ||
+        /[\\:\p{Cc}\p{Cf}]/u.test(path) ||
         path.split("/").some((part) => !part || part === ".") ||
         sizes.has(name)
       ) {

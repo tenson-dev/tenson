@@ -233,6 +233,27 @@ async function indexed(base: string, status = "ready") {
     .toBe(status);
 }
 
+it("bounds overlap for new and existing Knowledge Bases and counts whitespace windows", async () => {
+  const config = { ...fields, chunkSize: 33, chunkOverlap: 16 };
+  expect((await admin.json(path, "POST", { ...config, chunkOverlap: 17 })).status).toBe(400);
+  const saved = await admin.json(path, "POST", config);
+  expect(saved.status).toBe(201);
+  const { id } = (await saved.json()) as { id: number };
+  const base = path + "/" + id;
+  // Simulate a pre-existing window with a stride of one character.
+  await h.pool.query("UPDATE agent_knowledge_bases SET chunk_overlap = 32 WHERE id = $1", [id]);
+  const short = await upload("x".repeat(50));
+  expect((await admin.json(base + "/documents", "POST", { fileIds: [short] })).status).toBe(202);
+  await indexed(base);
+  expect((await documents(base))[0]?.chunkCount).toBe(2);
+  // A nonblank suffix would be indexed if only published chunks consumed the limit.
+  const flood = await upload(" ".repeat(180_000) + "end");
+  expect((await admin.json(base + "/documents", "POST", { fileIds: [flood] })).status).toBe(202);
+  await indexed(base, "failed");
+  expect((await documents(base))[0]).toMatchObject({ error: "parse", chunkCount: 0 });
+  expect((await admin.json(base, "DELETE")).status).toBe(200);
+});
+
 it("indexes a batch of managed Files, meters the upstream and revokes chunks with the original", async () => {
   const base = await create();
   const first = await upload("A".repeat(56) + "boundary" + "B".repeat(10));
@@ -491,6 +512,37 @@ it("prevents an in-flight rebuild from publishing batches after File withdrawal"
   } finally {
     retireFileId = undefined;
   }
+});
+
+it("hides indexing status when the Knowledge Base is visible but its original File is outside Data Scope", async () => {
+  const editor = await createAttachmentParticipantFactory(h, admin)("kb_editor", [
+    PERMISSIONS.AGENT_KNOWLEDGE_CREATE,
+    PERMISSIONS.AGENT_KNOWLEDGE_LIST,
+    PERMISSIONS.AGENT_KNOWLEDGE_UPDATE,
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+  ]);
+  const created = await editor.session.json(path, "POST", fields);
+  expect(created.status).toBe(201);
+  const base = path + "/" + ((await created.json()) as { id: number }).id;
+  const fileId = await upload("restricted");
+  expect((await admin.json(base + "/documents", "POST", { fileIds: [fileId] })).status).toBe(202);
+  await indexed(base);
+  const doc = (await documents(base))[0]!;
+  expect(await (await editor.session.request(base + "/documents")).json()).toEqual([]);
+  for (const status of ["ready", "processing"]) {
+    await h.pool.query("UPDATE agent_knowledge_documents SET status=$1 WHERE id=$2", [
+      status,
+      doc.id,
+    ]);
+    const retry = await editor.session.json(base + "/documents/" + doc.id + "/retry", "POST");
+    expect(retry.status).toBe(404);
+    expect(await retry.json()).toMatchObject({ messageKey: "errors.notFound" });
+    const rebuild = await editor.session.json(base + "/rebuild", "POST");
+    expect(rebuild.status).toBe(400);
+    expect(await rebuild.json()).toMatchObject({ messageKey: "errors.knowledgeFile" });
+  }
+  expect((await admin.json(base, "DELETE")).status).toBe(200);
 });
 
 it("enforces Department boundaries and blocks every knowledge mutation during Impersonation", async () => {

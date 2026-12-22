@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import {
+  containsMcpSecret,
   discoverMcpCapabilities,
   renderMcpPrompt,
   loadMcpToolEntries,
@@ -25,14 +26,19 @@ import {
   type PermissionCode,
   REDACTED_VALUE,
   redactSensitiveText,
+  sanitizeSentryUrl,
 } from "@tenson/shared";
 import { DEFAULT_LOCALE, type Locale } from "@tenson/shared/i18n";
-import { and, asc, eq, gt, isNotNull, or } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, or, sql } from "drizzle-orm";
 
 import { truncateText } from "../../../lib/async-utils";
 import { DomainError, extractPgErrorCode, localizeError } from "../../../lib/errors";
 import { logger } from "../../../lib/observability";
-import { createSafeNetworkFetch, resolveSafeNetworkTarget } from "../../../lib/ssrf";
+import {
+  createSafeNetworkFetch,
+  isHostAllowlisted,
+  resolveSafeNetworkTarget,
+} from "../../../lib/ssrf";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
 import { assertRegisteredAgents, resolveAgent } from "../definitions/access";
@@ -117,7 +123,9 @@ function decryptAuthHeaders(
   recordId: number,
 ): Record<string, string> | undefined {
   if (!ciphertext) return undefined;
-  const parsed = JSON.parse(decryptField(ciphertext, keyRing, mcpHeadersAad(recordId))) as unknown;
+  const parsed = JSON.parse(
+    decryptField(ciphertext, { ...keyRing, allowLegacyFormats: false }, mcpHeadersAad(recordId)),
+  ) as unknown;
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Decrypted MCP auth headers payload is invalid.");
   }
@@ -126,11 +134,6 @@ function decryptAuthHeaders(
     if (typeof v === "string") result[k] = v;
   }
   return Object.keys(result).length > 0 ? result : undefined;
-}
-
-function requestHeaders(row: AgentMcpServerRow, keyRing: FieldCryptoKeyRing) {
-  const credentials = decryptAuthHeaders(row.authHeadersEncrypted, keyRing, row.id);
-  return { credentials, headers: { ...row.customHeaders, ...credentials } };
 }
 
 function toDto(row: AgentMcpServerRow): McpServerItemDto {
@@ -193,7 +196,7 @@ function toAuditSnapshot(row: AgentMcpServerRow) {
     name: row.name,
     description: row.description,
     transport: row.transport,
-    url: row.url,
+    url: sanitizeSentryUrl(row.url),
     authMode: row.authMode,
     authHeaderName: row.authHeaderName,
     customHeaders: row.customHeaders,
@@ -218,22 +221,28 @@ function unwrapDomainError(error: unknown): DomainError | null {
   return null;
 }
 
-function scrubHeaderValues(text: string, headers: Record<string, string> | undefined): string {
-  if (!headers) return text;
-  let scrubbed = text;
-  for (const value of Object.values(headers)) {
-    const trimmed = value.trim();
-    if (trimmed.length > 0 && scrubbed.includes(trimmed)) {
-      scrubbed = scrubbed.replaceAll(trimmed, REDACTED_VALUE);
-    }
+function headerSecrets(headers: Record<string, string> | undefined) {
+  const secrets: string[] = [];
+  for (const value of Object.values(headers ?? {})) {
+    const full = value.trim();
+    if (!full) continue;
+    secrets.push(full);
+    // Some servers echo only the credential after the authentication scheme.
+    const token = /^[a-z][\w.-]*\s+(.+)$/i.exec(full)?.[1];
+    if (token && token.length >= 6) secrets.push(token);
   }
-  return scrubbed;
+  return secrets;
+}
+
+function scrubHeaderValues(text: string, secrets: readonly string[]): string {
+  for (const secret of secrets) text = text.replaceAll(secret, REDACTED_VALUE);
+  return text;
 }
 
 function formatConnectionError(
   error: unknown,
   locale: Locale = DEFAULT_LOCALE,
-  headers?: Record<string, string>,
+  secrets: readonly string[] = [],
 ): string {
   const domainError = unwrapDomainError(error);
   const rawDetail = domainError
@@ -241,7 +250,7 @@ function formatConnectionError(
     : error instanceof Error && error.message.trim()
       ? error.message.trim()
       : "Connection failed";
-  const redacted = redactSensitiveText(scrubHeaderValues(rawDetail, headers));
+  const redacted = redactSensitiveText(scrubHeaderValues(rawDetail, secrets));
   const safeDetail = truncateText(redacted, 400, (len) => `… (${len})`).text;
   return localizeError(locale, "errors.mcpConnectionFailed", { reason: safeDetail });
 }
@@ -256,12 +265,19 @@ export interface McpServerServiceOptions {
 export function createMcpServerService(options: McpServerServiceOptions) {
   const { db, fieldCryptoKeyRing, allowedHosts, audit } = options;
 
-  async function validateMcpUrl(rawUrl: string) {
-    return resolveSafeNetworkTarget(rawUrl, {
+  async function validateMcpUrl(rawUrl: string, requireHttps: boolean) {
+    const target = await resolveSafeNetworkTarget(rawUrl, {
       allowedHosts,
       invalidUrlErrorKey: "errors.mcpUrlInvalid",
       blockedUrlErrorKey: "errors.mcpUrlBlocked",
     });
+    if (
+      requireHttps &&
+      target.url.protocol === "http:" &&
+      !isHostAllowlisted(target.url, allowedHosts)
+    )
+      throw DomainError.badRequest("errors.mcpUrlBlocked");
+    return target;
   }
 
   async function findAccessibleBySlug(actor: AuthzSnapshot, slug: string) {
@@ -271,25 +287,30 @@ export function createMcpServerService(options: McpServerServiceOptions) {
     return row ?? null;
   }
 
+  function checkedServer(actor: AuthzSnapshot, existing: AgentMcpServerRow) {
+    // A concurrent binding change may introduce an Agent Definition outside the checked set.
+    return and(eq(table.id, existing.id), eq(table.agentIds, existing.agentIds), scopeWhere(actor));
+  }
+
   async function connection(row: AgentMcpServerRow, userId: string, signal?: AbortSignal) {
     const grant =
       row.authMode === "oauth2" ? await accessToken(row, userId, options, signal) : undefined;
     if (row.authMode === "oauth2" && !grant) return;
-    const target = await validateMcpUrl(row.url);
+    const target = await validateMcpUrl(row.url, !!row.authHeadersEncrypted || !!grant);
     const safeFetch = createSafeNetworkFetch({
       initialTarget: target,
       allowedHosts,
       invalidUrlErrorKey: "errors.mcpUrlInvalid",
       blockedUrlErrorKey: "errors.mcpUrlBlocked",
     });
-    const { headers, credentials } = grant
-      ? { headers: row.customHeaders, credentials: { token: grant.value } }
-      : requestHeaders(row, fieldCryptoKeyRing);
+    const credentials = grant
+      ? undefined
+      : decryptAuthHeaders(row.authHeadersEncrypted, fieldCryptoKeyRing, row.id);
     let rejected = false;
     const fetch: typeof globalThis.fetch = async (input, init) => {
-      // SSE 可另行指定消息地址，但不能把个人凭据转发给其他来源。
+      // SSE 可另行指定消息地址，但不能把凭据转发给其他来源。
       if (
-        grant &&
+        (grant || credentials) &&
         new URL(input instanceof Request ? input.url : input).origin !== target.url.origin
       )
         throw DomainError.badRequest("errors.mcpUrlBlocked");
@@ -301,14 +322,14 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       return response;
     };
     return {
-      credentials,
+      secrets: grant ? [grant.value] : headerSecrets(credentials),
       rejected: () => rejected,
       remote: {
         slug: row.slug,
         transport: row.transport,
         url: row.url,
         timeoutMs: row.timeoutMs,
-        headers,
+        headers: { ...row.customHeaders, ...credentials },
         fetch,
         bearer: grant ? { userId, accessToken: grant.value } : undefined,
       },
@@ -385,14 +406,14 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         throw DomainError.badRequest("errors.mcpPromptArguments");
       const config = await connection(row, actor.userId, signal);
       if (!config) throw DomainError.forbidden("errors.mcpOAuthRequired");
-      const { credentials } = config;
+      const { secrets } = config;
       const text = await renderMcpPrompt(config.remote, body.name, body.arguments, signal).catch(
         () => {
           if (config.rejected()) throw DomainError.forbidden("errors.mcpOAuthRequired");
           throw DomainError.badRequest("errors.mcpPromptFailed");
         },
       );
-      if (Object.values(credentials ?? {}).some((value) => text.includes(value)))
+      if (secrets.some((value) => text.includes(value)))
         throw DomainError.badRequest("errors.mcpUnsafeMetadata");
       recordAuditDiff({ meta: { slug: row.slug, prompt: policy.name } });
       return { text };
@@ -409,13 +430,13 @@ export function createMcpServerService(options: McpServerServiceOptions) {
     async create(actor: AuthzSnapshot, body: CreateMcpServerBody): Promise<McpServerItemDto> {
       const requiredPermissions = [...new Set(body.requiredPermissions)];
       assertPermissionsWithinActorScope(actor, requiredPermissions);
-      await validateMcpUrl(body.url);
       const { entries: headerEntries, metadata } = resolveHeaders(body);
+      await validateMcpUrl(body.url, metadata.authMode === "header");
       const oauth = await oauthSettings(body, allowedHosts);
 
       try {
         const created = await db.transaction(async (tx) => {
-          await assertRegisteredAgents(tx, body.agentIds);
+          await assertRegisteredAgents(tx, body.agentIds, actor);
           const [inserted] = await tx
             .insert(table)
             .values({
@@ -482,9 +503,10 @@ export function createMcpServerService(options: McpServerServiceOptions) {
 
       const requiredPermissions = [...new Set(body.requiredPermissions)];
       assertPermissionsWithinActorScope(actor, requiredPermissions);
-      await validateMcpUrl(body.url);
-
       const { entries, metadata } = resolveHeaders(body, existing);
+      if (body.url !== existing.url && existing.authHeadersEncrypted && entries === undefined)
+        throw DomainError.badRequest("validation.mcpAuthHeadersConflict");
+      await validateMcpUrl(body.url, metadata.authMode === "header");
       const oauth = await oauthSettings(body, allowedHosts, existing);
       const resetOAuth =
         existing.url !== body.url ||
@@ -507,7 +529,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
             : null;
 
       const [updated] = await db.transaction(async (tx) => {
-        await assertRegisteredAgents(tx, body.agentIds);
+        await assertRegisteredAgents(tx, body.agentIds, actor, existing.agentIds);
         const rows = await tx
           .update(table)
           .set({
@@ -539,7 +561,14 @@ export function createMcpServerService(options: McpServerServiceOptions) {
             status: body.status,
             updatedAt: new Date(),
           })
-          .where(and(eq(table.id, existing.id), scopeWhere(actor)))
+          // A concurrent edit must not pair the checked destination with newly stored credentials.
+          .where(
+            and(
+              checkedServer(actor, existing),
+              sql`${table.authHeadersEncrypted} is not distinct from ${existing.authHeadersEncrypted}`,
+              sql`${table.oauthClientSecretEncrypted} is not distinct from ${existing.oauthClientSecretEncrypted}`,
+            ),
+          )
           .returning();
         if (rows.length && resetOAuth && existing.oauthConfig)
           await tx
@@ -556,11 +585,14 @@ export function createMcpServerService(options: McpServerServiceOptions) {
     async changeStatus(actor: AuthzSnapshot, slug: string, status: AgentMcpServerRow["status"]) {
       const existing = await findAccessibleBySlug(actor, slug);
       if (!existing) throw DomainError.notFound("errors.mcpServerNotFound");
-      const [updated] = await db
-        .update(table)
-        .set({ status, updatedAt: new Date() })
-        .where(and(eq(table.id, existing.id), scopeWhere(actor)))
-        .returning();
+      const [updated] = await db.transaction(async (tx) => {
+        await assertRegisteredAgents(tx, [], actor, existing.agentIds);
+        return tx
+          .update(table)
+          .set({ status, updatedAt: new Date() })
+          .where(checkedServer(actor, existing))
+          .returning();
+      });
       if (!updated) throw DomainError.notFound("errors.mcpServerNotFound");
       recordAuditDiff({ before: toAuditSnapshot(existing), after: toAuditSnapshot(updated) });
       return toDto(updated);
@@ -569,8 +601,12 @@ export function createMcpServerService(options: McpServerServiceOptions) {
     async remove(actor: AuthzSnapshot, slug: string): Promise<{ deleted: true }> {
       const existing = await findAccessibleBySlug(actor, slug);
       if (!existing) throw DomainError.notFound("errors.mcpServerNotFound");
-      await db.delete(table).where(eq(table.id, existing.id));
-      recordAuditDiff({ before: toAuditSnapshot(existing), after: null });
+      const [deleted] = await db.transaction(async (tx) => {
+        await assertRegisteredAgents(tx, [], actor, existing.agentIds);
+        return tx.delete(table).where(checkedServer(actor, existing)).returning();
+      });
+      if (!deleted) throw DomainError.notFound("errors.mcpServerNotFound");
+      recordAuditDiff({ before: toAuditSnapshot(deleted), after: null });
       return { deleted: true };
     },
 
@@ -595,20 +631,12 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         error: localizeError(locale, "errors.mcpOAuthRequired"),
       });
       if (!config) return needsAuth();
-      const { credentials } = config;
+      const { secrets } = config;
       try {
         const discovered = await discoverMcpCapabilities(config.remote, signal);
         // 工具元数据会进入审批策略。若远端返回凭据，直接拒绝，避免改写工具名或参数契约。
-        if (credentials) {
-          const metadata = JSON.stringify(discovered);
-          if (
-            Object.values(credentials).some((value) =>
-              metadata.includes(JSON.stringify(value).slice(1, -1)),
-            )
-          ) {
-            throw DomainError.badRequest("errors.mcpUnsafeMetadata");
-          }
-        }
+        if (containsMcpSecret(discovered, secrets))
+          throw DomainError.badRequest("errors.mcpUnsafeMetadata");
 
         await db
           .update(table)
@@ -648,7 +676,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         };
       } catch (error) {
         if (config.rejected()) return needsAuth();
-        const reason = formatConnectionError(error, locale, credentials);
+        const reason = formatConnectionError(error, locale, secrets);
         logger.warn(
           {
             scope: "agent:mcp",
@@ -692,7 +720,6 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       const configs: McpServerRuntimeConfig[] = [];
       const authNeeded: string[] = [];
       const rejectedBySlug = new Map<string, () => boolean>();
-      const headersBySlug = new Map<string, Record<string, string>>();
       for (const row of activeRows) {
         if (!row.agentIds.includes(activeAgentId)) continue;
         if (!hasPermissions(auth.permissions, auth.isSuperAdmin, row.requiredPermissions, "ALL")) {
@@ -716,9 +743,9 @@ export function createMcpServerService(options: McpServerServiceOptions) {
             continue;
           }
           if (row.authMode === "oauth2") rejectedBySlug.set(row.slug, config.rejected);
-          if (config.credentials) headersBySlug.set(row.slug, config.credentials);
           configs.push({
             ...config.remote,
+            secrets: row.authMode === "header" ? config.secrets : undefined,
             authMode: row.authMode,
             requiredPermissions: row.requiredPermissions as readonly PermissionCode[],
             toolPolicy: row.toolPolicy,
@@ -753,7 +780,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
             {
               scope: "agent:mcp",
               slug,
-              error: formatConnectionError(err, auth.preferences?.locale, headersBySlug.get(slug)),
+              error: formatConnectionError(err, auth.preferences?.locale),
               errorName: err instanceof Error ? err.name : undefined,
             },
             "MCP tool source unavailable during chat run; degrading gracefully",
@@ -802,7 +829,7 @@ export async function* rotateMcpAuthHeaders(
 ) {
   function rotate(value: string | null, aad: ReturnType<typeof tokenAad>) {
     if (!value) return;
-    const raw = decryptField(value, keyRing, aad);
+    const raw = decryptField(value, { ...keyRing, allowLegacyFormats: false }, aad);
     if (!isCurrentFieldCiphertext(value, keyRing)) return encryptField(raw, keyRing, aad);
   }
   const tokens = schema.agentMcpUserTokens;

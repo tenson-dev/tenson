@@ -16,7 +16,12 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
 import { agentTurn as input } from "../support/agent-turn";
-import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../support/harness";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  createTestSession,
+  type TestSession,
+} from "../support/harness";
 
 const chatPath = "/api/agents/copilot/chat";
 const adapter = fakeText();
@@ -622,4 +627,49 @@ it("handles createNoticeDraft and updateNoticeDraft HITL approvals, keeping noti
       )
     ).status,
   ).toBe(403);
+});
+
+it("withholds Notice and User details when the API Key is revoked during a turn", async () => {
+  const keys = "/api/me/api-keys";
+  const issued = await admin.json(keys, "POST", {
+    name: "Live tool checks",
+    permissions: [
+      PERMISSIONS.AGENT_CHAT,
+      PERMISSIONS.SYSTEM_NOTICE_LIST,
+      PERMISSIONS.SYSTEM_USER_UPDATE,
+    ],
+    expiresAt: "2099-01-01T00:00:00.000Z",
+  });
+  expect(issued.status).toBe(201);
+  const key = (await issued.json()) as { id: string; token: string };
+  let revoked = false;
+  adapter.setResponses([
+    {
+      toolCalls: [{ name: "__lazy__tool__discovery__", input: { toolNames: ["getNoticeDetail"] } }],
+    },
+    async () => {
+      revoked = (await admin.json(keys + "/" + key.id, "DELETE")).ok;
+      return {
+        toolCalls: [
+          { name: "getNoticeDetail", input: { id: seededNoticeId } },
+          { name: "requestUserStatus", input: { name: "admin" } },
+        ],
+      };
+    },
+    { text: "Done" },
+  ]);
+  const response = await createTestSession(h.app).json(
+    chatPath,
+    "POST",
+    input("revoked-key", "revoked-tools"),
+    {
+      Authorization: "Bearer " + key.token,
+    },
+  );
+  expect(response.status).toBe(200);
+  const stream = await response.text();
+  expect(revoked).toBe(true);
+  expect(stream).toContain("requestUserStatus");
+  expect(stream).not.toContain("Maintenance Window");
+  expect(stream).not.toContain("userStatusScope");
 });

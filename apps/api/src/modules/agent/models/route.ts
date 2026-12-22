@@ -280,10 +280,10 @@ export function createAgentModelRoute(runtime: ApiRuntime) {
     { ...debugStream, middleware: protectWrite(PERMISSIONS.AGENT_MODEL_TEST) },
     async (c) => {
       const body = c.req.valid("json");
-      const { options, provider } = await service.prepareDebugStream(c.req.valid("param").id, body);
+      const target = await service.prepareDebugStream(c.req.valid("param").id, body);
       c.header("X-Accel-Buffering", "no");
       const response = streamSSE(c, (stream) =>
-        streamDebug(stream, c.req.raw.signal, options, provider, body),
+        streamDebug(stream, c.req.raw.signal, target, body),
       );
       response.headers.set("Cache-Control", "no-store");
       return response;

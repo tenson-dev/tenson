@@ -349,3 +349,123 @@ it("blocks definition mutations during Impersonation", async () => {
     expect(await response.json()).toMatchObject({ messageKey: "errors.impersonationReadOnly" });
   }
 });
+
+it("checks both Role membership and governance before changing an Agent Definition", async () => {
+  async function role(code: string, permissionCodes: string[]) {
+    const response = await admin.json("/api/roles", "POST", {
+      name: code,
+      code,
+      permissionCodes,
+      dataScope: DATA_SCOPES.SELF,
+    });
+    expect(response.status).toBe(201);
+    return ((await response.json()) as { id: number }).id;
+  }
+  const own = await role("definition_editor", [
+    PERMISSIONS.AGENT_CHAT,
+    PERMISSIONS.AGENT_DEFINITION_LIST,
+    PERMISSIONS.AGENT_DEFINITION_CREATE,
+    PERMISSIONS.AGENT_DEFINITION_UPDATE,
+    PERMISSIONS.AGENT_DEFINITION_DELETE,
+  ]);
+  const other = await role("definition_peer", [PERMISSIONS.AGENT_CHAT]);
+  const elevated = await role("definition_manager", [PERMISSIONS.SYSTEM_USER_DELETE]);
+  const created = await admin.json("/api/users", "POST", {
+    name: "Designer",
+    username: "designer",
+    email: "designer@example.com",
+    password: "Password123!",
+    deptId: h.seeded!.rootDepartment.id,
+    roleIds: [own],
+  });
+  expect(created.status).toBe(201);
+  const editor = await h.signIn("designer", "Password123!");
+  const allowed = { ...fields, allowedRoleIds: [own] };
+  expect((await editor.json(definitions, "POST", { slug: "own", ...allowed })).status).toBe(201);
+  for (const [slug, allowedRoleIds] of [
+    ["peer", [other]],
+    ["mixed", [own, elevated]],
+    ["protected", [own, h.seeded!.superAdminRole.id]],
+  ] as const) {
+    const input = { ...fields, allowedRoleIds };
+    expect((await editor.json(definitions, "POST", { slug, ...input })).status).toBe(403);
+    expect((await editor.json(definitions + "/own", "PUT", input)).status).toBe(403);
+    expect((await admin.json(definitions, "POST", { slug, ...input })).status).toBe(201);
+    expect((await editor.json(definitions + "/" + slug, "PUT", allowed)).status).toBe(403);
+    expect((await editor.json(definitions + "/" + slug, "DELETE")).status).toBe(403);
+  }
+  expect(
+    (await editor.json(definitions + "/copilot", "PUT", { ...fields, name: "Copilot" })).status,
+  ).toBe(403);
+  expect((await editor.json(definitions + "/copilot", "DELETE")).status).toBe(403);
+  const list = await (await editor.request(definitions)).json();
+  expect(list).toContainEqual(expect.objectContaining({ slug: "own" }));
+  expect(list).toContainEqual(expect.objectContaining({ slug: "mixed" }));
+  expect(list).not.toContainEqual(expect.objectContaining({ slug: "peer" }));
+});
+
+it("checks the editor's Roles when adding or removing Skill and MCP Tool Source bindings", async () => {
+  const role = await admin.json("/api/roles", "POST", {
+    name: "Binder",
+    code: "binder",
+    dataScope: DATA_SCOPES.SELF,
+    permissionCodes: [
+      PERMISSIONS.AGENT_SKILL_CREATE,
+      PERMISSIONS.AGENT_SKILL_UPDATE,
+      PERMISSIONS.AGENT_MCP_CREATE,
+      PERMISSIONS.AGENT_MCP_UPDATE,
+    ],
+  });
+  const created = await admin.json("/api/users", "POST", {
+    name: "Binder",
+    username: "binder",
+    email: "binder@example.com",
+    password: "Password123!",
+    deptId: h.seeded!.rootDepartment.id,
+    roleIds: [((await role.json()) as { id: number }).id],
+  });
+  expect(created.status).toBe(201);
+  const editor = await h.signIn("binder", "Password123!");
+  const hidden = "private-agent";
+  const createdAgent = await admin.json(definitions, "POST", {
+    ...fields,
+    slug: hidden,
+    allowedRoleIds: [h.seeded!.superAdminRole.id],
+  });
+  expect(createdAgent.status).toBe(201);
+  const skills = "/api/agents/skills";
+  const servers = "/api/agents/mcp-servers";
+  const options = await editor.request(skills + "/options");
+  const { agents } = (await options.json()) as { agents: { slug: string }[] };
+  expect(agents).toContainEqual(expect.objectContaining({ slug: "copilot" }));
+  expect(agents).not.toContainEqual(expect.objectContaining({ slug: hidden }));
+  const skill = {
+    name: "Guide",
+    description: "Guide",
+    contentMd: "Steps",
+    status: "active",
+    requiredPermissions: [],
+  };
+  const server = {
+    name: "Help",
+    url: "http://127.0.0.1:1/mcp",
+    transport: "http",
+    requiredPermissions: [],
+    status: "disabled",
+    timeoutMs: 10000,
+  };
+  for (const [endpoint, body, update] of [
+    [skills, skill, skill],
+    [servers, server, { ...server, toolPolicy: [] }],
+  ] as const) {
+    const path = endpoint + "/bound";
+    const restricted = { ...body, slug: "bound", agentIds: [hidden] };
+    expect((await editor.json(endpoint, "POST", restricted)).status).toBe(403);
+    expect(
+      (await editor.json(endpoint, "POST", { ...restricted, agentIds: ["copilot"] })).status,
+    ).toBe(201);
+    expect((await editor.json(path, "PUT", { ...update, agentIds: [hidden] })).status).toBe(403);
+    expect((await admin.json(path, "PUT", { ...update, agentIds: [hidden] })).status).toBe(200);
+    expect((await editor.json(path, "PUT", { ...update, agentIds: [] })).status).toBe(403);
+  }
+});

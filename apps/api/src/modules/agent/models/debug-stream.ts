@@ -25,11 +25,25 @@ function sampling(
   return { temperature, top_p: topP, [limit]: maxTokens };
 }
 
+function redactDelta(value: string, secret: string) {
+  const parts = value.split(secret);
+  const last = parts.at(-1)!;
+  // Only a suffix matching a key prefix can continue in the next delta. Release short,
+  // unrelated replies immediately, even if the gateway pauses before its next event.
+  let cut = Math.max(0, last.length - secret.length + 1);
+  while (cut < last.length && !secret.startsWith(last.slice(cut))) cut++;
+  parts[parts.length - 1] = last.slice(0, cut);
+  return { delta: parts.join("[redacted]"), pending: last.slice(cut) };
+}
+
 export async function streamDebug(
   stream: SSEStreamingApi,
   signal: AbortSignal,
-  options: LanguageOptions,
-  provider: string,
+  {
+    options,
+    provider,
+    apiKey,
+  }: { options: LanguageOptions; provider: string; apiKey: string | undefined },
   body: StreamDebugBody,
 ) {
   const controller = new AbortController();
@@ -44,6 +58,14 @@ export async function streamDebug(
       data: JSON.stringify(streamDebugEvent.parse(event)),
     });
     if (stopped()) abort();
+  }
+  let channel: "text" | "reasoning" = "text";
+  let pending = "";
+  async function flush() {
+    if (!pending) return;
+    const delta = pending;
+    pending = "";
+    await write({ type: channel, delta });
   }
   try {
     if (stopped()) return;
@@ -64,13 +86,16 @@ export async function streamDebug(
       if (chunk.type === "TEXT_MESSAGE_CONTENT" || chunk.type === "REASONING_MESSAGE_CONTENT") {
         if (!chunk.delta) continue;
         if (chunk.delta.trim()) ttftMs ??= Math.round(performance.now() - start);
-        await write({
-          type: chunk.type === "TEXT_MESSAGE_CONTENT" ? "text" : "reasoning",
-          delta: chunk.delta,
-        });
+        const type = chunk.type === "TEXT_MESSAGE_CONTENT" ? "text" : "reasoning";
+        if (channel !== type) await flush();
+        channel = type;
+        let delta = chunk.delta;
+        if (apiKey) ({ delta, pending } = redactDelta(pending + delta, apiKey));
+        if (delta) await write({ type, delta });
       } else if (chunk.type === "RUN_ERROR") break;
       else if (chunk.type === "RUN_FINISHED" && ttftMs !== undefined) {
         const elapsedMs = Math.round(performance.now() - start);
+        await flush();
         const generationMs = elapsedMs - ttftMs;
         const usage = Array.isArray(chunk.usage) ? fromSpecTokenUsage(chunk.usage) : chunk.usage;
         const inputTokens = usage?.promptTokens ?? null;
@@ -92,5 +117,6 @@ export async function streamDebug(
   } finally {
     abort();
   }
+  await flush();
   await write({ type: "error" });
 }

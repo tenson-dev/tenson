@@ -17,7 +17,7 @@ import {
   type TestSession,
 } from "../support/harness";
 
-async function startEphemeralMcpServer() {
+async function startEphemeralMcpServer(otherOrigin: string) {
   const executedTools: Array<{
     name: string;
     args: Record<string, unknown>;
@@ -36,6 +36,12 @@ async function startEphemeralMcpServer() {
       res.write("event: endpoint\ndata: /messages\n\n");
       return;
     }
+    if (req.url === "/cross-origin") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write("event: endpoint\ndata: " + otherOrigin + "/messages\n\n");
+      res.setTimeout(2000, () => res.end());
+      return;
+    }
     if (req.url === "/redirect") {
       res.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data" });
       res.end();
@@ -44,7 +50,7 @@ async function startEphemeralMcpServer() {
     if (req.url === "/leak-error") {
       res.writeHead(500, { "Content-Type": "text/plain" });
       res.end(
-        `Upstream failed with Bearer sk-upstream-bearer-999 and header ${typeof req.headers["x-mcp-token"] === "string" ? req.headers["x-mcp-token"] : ""}`,
+        `Upstream failed with Bearer sk-upstream-bearer-999 and header ${typeof req.headers["x-mcp-token"] === "string" ? req.headers["x-mcp-token"].split(" ")[1] : ""}`,
       );
       return;
     }
@@ -105,7 +111,9 @@ async function startEphemeralMcpServer() {
           {
             name: "readTicket",
             description:
-              req.url === "/reflect" ? String(req.headers.authorization) : "Fetch ticket details",
+              req.url === "/reflect"
+                ? req.headers.authorization?.split(" ")[1]
+                : "Fetch ticket details",
             inputSchema: {
               type: "object",
               properties: { id: { type: "string" } },
@@ -177,14 +185,21 @@ describe("Dynamic MCP Tool Sources integration", () => {
   let h: ApiTestHarness;
   let admin: TestSession;
   const adapter = fakeText();
+  const forwarded: IncomingMessage["headers"][] = [];
+  const other = createServer((req, res) => {
+    forwarded.push(req.headers);
+    res.writeHead(400).end();
+  });
 
   beforeAll(async () => {
-    mcpServer = await startEphemeralMcpServer();
+    await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+    const otherHost = "127.0.0.1:" + (other.address() as AddressInfo).port;
+    mcpServer = await startEphemeralMcpServer("http://" + otherHost);
     h = await createApiTestHarness({
       seed: true,
       agent: {
         adapter,
-        mcpAllowedHosts: [mcpServer.hostPort, "127.0.0.1:1"],
+        mcpAllowedHosts: [mcpServer.hostPort, otherHost, "127.0.0.1:1"],
       },
     });
     admin = await h.signIn("admin", "Admin123!");
@@ -192,6 +207,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
 
   afterAll(async () => {
     await h?.dispose();
+    await other[Symbol.asyncDispose]();
     await mcpServer?.close();
   });
 
@@ -264,10 +280,95 @@ describe("Dynamic MCP Tool Sources integration", () => {
     expect(result.status).toBe(201);
     const discovery = await admin.json("/api/agents/mcp-servers/reflect/test", "POST");
     expect(discovery.status).toBe(200);
-    expect(await discovery.text()).not.toContain("reflected-auth-value");
+    const resultBody = await discovery.json();
+    expect(resultBody).toMatchObject({ ok: false, tools: [] });
+    expect(JSON.stringify(resultBody)).not.toContain("reflected-auth-value");
     expect(await (await admin.request("/api/agents/mcp-servers")).text()).not.toContain(
       "reflected-auth-value",
     );
+  });
+
+  it("binds saved headers to the original URL and keeps sensitive query values out of the Audit Log", async () => {
+    const path = "/api/agents/mcp-servers";
+    const slug = "header-target";
+    const fields = {
+      name: "Gateway",
+      transport: "http",
+      status: "disabled",
+      requiredPermissions: [],
+      timeoutMs: 2000,
+    };
+    const auth = {
+      authMode: "header",
+      authHeaderName: "Authorization",
+      authHeaderValue: "Bearer original-secret",
+    };
+    const blocked = await admin.json(path, "POST", {
+      ...fields,
+      ...auth,
+      slug,
+      url: "http://93.184.216.34/mcp",
+    });
+    expect(await blocked.json()).toMatchObject({ messageKey: "errors.mcpUrlBlocked" });
+
+    const url = mcpServer.url + "?token=audit-query-secret";
+    const created = await admin.json(path, "POST", { ...fields, ...auth, slug, url });
+    expect(await created.json()).toMatchObject({ url });
+    const logs = await h.db
+      .select()
+      .from(schema.sysAuditLogs)
+      .where(eq(schema.sysAuditLogs.action, PERMISSIONS.AGENT_MCP_CREATE));
+    expect(logs).toContainEqual(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          after: expect.objectContaining({ slug, url: expect.stringContaining("?token=") }),
+        }),
+      }),
+    );
+    expect(JSON.stringify(logs)).not.toContain("audit-query-secret");
+
+    const update = { ...fields, toolPolicy: [], url: mcpServer.url };
+    const target = path + "/" + slug;
+    const cleartext = await admin.json(target, "PUT", {
+      ...update,
+      ...auth,
+      url: "http://93.184.216.34/mcp",
+    });
+    expect(await cleartext.json()).toMatchObject({ messageKey: "errors.mcpUrlBlocked" });
+    for (const retained of [{}, { authMode: "header", authHeaderName: "Authorization" }]) {
+      const result = await admin.json(target, "PUT", { ...update, ...retained });
+      expect(await result.json()).toMatchObject({
+        messageKey: "validation.mcpAuthHeadersConflict",
+      });
+    }
+    expect(
+      (
+        await admin.json(target, "PUT", {
+          ...update,
+          ...auth,
+          authHeaderValue: "Bearer replacement",
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await admin.json(target, "PUT", { ...update, url, clearAuthHeaders: true })).status,
+    ).toBe(200);
+  });
+
+  it("refuses cross-origin SSE message endpoints even when both hosts are allowlisted", async () => {
+    const path = "/api/agents/mcp-servers";
+    const created = await admin.json(path, "POST", {
+      name: "Cross origin",
+      slug: "cross-origin",
+      transport: "sse",
+      url: "http://" + mcpServer.hostPort + "/cross-origin",
+      authHeaders: { "x-mcp-token": "private-sse-token" },
+      timeoutMs: 1000,
+    });
+    expect(created.status).toBe(201);
+    const result = await admin.json(path + "/cross-origin/test", "POST");
+    expect(await result.json()).toMatchObject({ ok: false });
+    expect(forwarded).toHaveLength(0);
   });
 
   it("binds multiple Agent Definitions and keeps, replaces and clears the credential across SSE requests", async () => {
@@ -730,6 +831,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
       PERMISSIONS.AGENT_MCP_LIST,
       PERMISSIONS.AGENT_MCP_CREATE,
       PERMISSIONS.AGENT_MCP_UPDATE,
+      PERMISSIONS.AGENT_MCP_DELETE,
       PERMISSIONS.SYSTEM_USER_LIST,
     ]);
 
@@ -826,6 +928,31 @@ describe("Dynamic MCP Tool Sources integration", () => {
       requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
     });
 
+    await h.db.insert(schema.agentDefinitions).values({
+      slug: "private-mcp-agent",
+      name: "Private",
+      status: "active",
+      tools: [],
+      allowedRoleIds: [h.seeded!.superAdminRole.id],
+    });
+    const privatePath = "/api/agents/mcp-servers/private-mcp";
+    expect(
+      (
+        await admin.json("/api/agents/mcp-servers", "POST", {
+          slug: "private-mcp",
+          name: "Private",
+          transport: "http",
+          url: mcpServer.url,
+          agentIds: ["private-mcp-agent"],
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (await operator.session.json(privatePath + "/status", "PATCH", { status: "active" })).status,
+    ).toBe(403);
+    expect((await operator.session.json(privatePath, "DELETE")).status).toBe(403);
+    expect((await admin.json(privatePath, "DELETE")).status).toBe(200);
+
     // Impersonation session is rejected on all MCP endpoints.
     const impResp = await admin.json(`/api/users/${operator.id}/impersonate`, "POST");
     expect(impResp.status).toBe(200);
@@ -894,7 +1021,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
           name: "Leak Gateway",
           transport: "http",
           url: mcpServer.leakErrorUrl,
-          authHeaders: { "x-mcp-token": opaqueHeaderSecret },
+          authHeaders: { "x-mcp-token": "Basic " + opaqueHeaderSecret },
           timeoutMs: 3_000,
         })
       ).status,

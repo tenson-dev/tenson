@@ -8,6 +8,8 @@ import {
   DocumentError,
 } from "../attachments/documents";
 
+const MAX_WINDOWS = 10_000;
+
 type Chunk = Pick<
   typeof schema.agentKnowledgeChunks.$inferSelect,
   "ordinal" | "content" | "location"
@@ -21,29 +23,33 @@ export async function sliceDocument(
 ) {
   const unit = isPresentation(file) ? "slide" : documentUnit(file);
   const chunks: Chunk[] = [];
+  // Older Knowledge Bases may have been saved with a one-character stride.
+  const effectiveOverlap = Math.min(chunkOverlap, Math.floor(chunkSize / 2));
+  let windows = 0;
   let sheet: string | undefined;
   // Keep positions alongside Unicode code points so overlapping windows can
   // start in a different source record without splitting surrogate pairs.
-  let window: { value: string; position: number }[] = [];
-  function flush() {
-    const content = window.map((c) => c.value).join("");
-    if (content.trim()) {
-      if (chunks.length >= 10000) throw new DocumentError("CHARACTER_LIMIT");
+  const window: { value: string; position: number }[] = [];
+  function flush(retain = 0) {
+    if (!window.length) return;
+    // Whitespace consumes the same parsing budget even when no chunk is published.
+    if (++windows > MAX_WINDOWS) throw new DocumentError("CHARACTER_LIMIT");
+    if (window.some((c) => /\S/.test(c.value))) {
+      const content = window.map((c) => c.value).join("");
       chunks.push({
         ordinal: chunks.length + 1,
         content,
         location: { unit, start: window[0]!.position, end: window.at(-1)!.position, sheet },
       });
     }
-    window = [];
+    if (retain) window.copyWithin(0, window.length - retain);
+    window.length = retain;
   }
   function append(position: number, text: string) {
+    let processed = 0;
     for (const value of text) {
-      if (window.length === chunkSize) {
-        const overlap = window.slice(chunkSize - chunkOverlap);
-        flush();
-        window = overlap;
-      }
+      if (processed++ % 1024 === 0) signal.throwIfAborted();
+      if (window.length === chunkSize) flush(effectiveOverlap);
       window.push({ value, position });
     }
   }

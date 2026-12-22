@@ -1,8 +1,8 @@
 import { strToU8, zipSync } from "fflate";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { parseSkillBundle } from "../../../src/modules/agent/skills/bundle";
-import { parseSkillSource } from "../../../src/modules/agent/skills/source";
+import { fetchSkillBundle, parseSkillSource } from "../../../src/modules/agent/skills/source";
 
 it("normalizes versioned and owner-qualified ClawHub sources for repeatable sync", () => {
   for (const raw of [" my-skill@1.2.0 ", "https://clawhub.ai/skills/my-skill?version=1.2.0"]) {
@@ -112,4 +112,24 @@ it("recognizes links pasted without a scheme only on known ecosystem hosts", () 
     expect(parseSkillSource(link)).toEqual(parseSkillSource("https://" + link));
   }
   expect(() => parseSkillSource("example.org/repo/demo.zip")).toThrow();
+});
+
+it("requires HTTPS on direct downloads and JSON handoffs unless the destination is allowlisted", async () => {
+  const signal = new AbortController().signal;
+  const url = "http://93.184.216.34/demo.md";
+  const sourceFetch = vi.fn<typeof fetch>(async (input) =>
+    input === url
+      ? new Response("---\nname: demo\ndescription: Demo\n---\n\nRead me.")
+      : Response.json({ downloadUrl: url }),
+  );
+  const blocked = { status: 400, messageKey: "errors.skillBlocked" };
+  await expect(fetchSkillBundle(url, signal, { sourceFetch })).rejects.toMatchObject(blocked);
+  expect(sourceFetch).not.toHaveBeenCalled();
+  await expect(
+    fetchSkillBundle("https://93.184.216.34/demo.zip", signal, { sourceFetch }),
+  ).rejects.toMatchObject(blocked);
+  expect(sourceFetch).toHaveBeenCalledTimes(1);
+  await expect(
+    fetchSkillBundle(url, signal, { sourceFetch, allowedHosts: ["93.184.216.34:80"] }),
+  ).resolves.toMatchObject({ slug: "demo" });
 });

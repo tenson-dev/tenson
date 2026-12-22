@@ -135,6 +135,7 @@ export function createDefinitionRuntime(
                 !current ||
                 ![
                   PERMISSIONS.AGENT_CHAT,
+                  PERMISSIONS.AGENT_AUTOMATION_RUN,
                   entry.permission,
                   ...(entry.additionalPermissions ?? []),
                 ].every((code) => current.permissions.includes(code)) ||
@@ -216,7 +217,7 @@ export function createDefinitionRuntime(
       async loadTools(auth, signal) {
         const knowledge = await knowledgeTools(runtime, auth, definition.id, signal);
         const mcp = await mcpService.loadRuntimeToolsForActor(agentId, auth, signal);
-        const code = await sandboxTools(runtime, config, definition, auth, signal);
+        const code = await sandboxTools(runtime, config, definition, auth, signal, readOnly);
         return { ...mcp, tools: prepare([...mcp.tools, ...knowledge, ...code]) };
       },
       async loadRun(modelOverride, onFallback) {

@@ -11,13 +11,15 @@ import { and, arrayContains, arrayOverlaps, desc, eq, inArray, isNull, or, sql }
 import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff } from "../../../middlewares/audit";
+import { loadRoleBindingsByRoleId } from "../../authz/bindings";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
+import { assertRoleGovernableByActor } from "../../authz/service";
 import { builtinPolicies } from "../builtins";
 import { reviewPolicy } from "../department-audit";
 import { knowledgeScope } from "../knowledge/access";
 import { loadSceneSettings, validateAssignments } from "../models/scenes";
 import { readConfig } from "../sandbox/config";
-import { visibleTo } from "./access";
+import { allowsRole, registeredFor, visibleTo } from "./access";
 import type { DefinitionFields } from "./route";
 
 const {
@@ -124,6 +126,32 @@ async function bind(
       .set({ agentIds: sql`array_remove(${resource.agentIds},${slug})`, updatedAt: new Date() })
       .where(inArray(resource.id, removals));
   return current;
+}
+
+async function checkRoles(
+  tx: DatabaseTransaction,
+  actor: AuthzSnapshot,
+  previous: number[],
+  proposed: number[],
+) {
+  if (!allowsRole(actor, previous) || !allowsRole(actor, proposed))
+    throw DomainError.forbidden("errors.forbidden");
+
+  // Dropping a Role must not let an editor take over a restricted definition.
+  const ids = actor.isSuperAdmin ? proposed : [...new Set([...previous, ...proposed])];
+  if (!ids.length) return;
+  const targets = await tx
+    .select({ id: roles.id, code: roles.code, dataScope: roles.dataScope })
+    .from(roles)
+    .where(inArray(roles.id, ids))
+    .orderBy(roles.id)
+    .for("share");
+  if (targets.length !== ids.length || new Set(proposed).size !== proposed.length)
+    throw DomainError.badRequest("errors.notFound");
+  if (actor.isSuperAdmin) return;
+  const bindings = await loadRoleBindingsByRoleId(tx, ids);
+  for (const role of targets)
+    await assertRoleGovernableByActor(tx, actor, role, bindings.get(role.id));
 }
 
 function editableBases(actor: AuthzSnapshot) {
@@ -237,14 +265,8 @@ export function createDefinitionService(runtime: ApiRuntime) {
     if (proposed.some((slug) => !targets.includes(slug)))
       throw DomainError.badRequest("errors.agentDelegationUnavailable");
     if (actor.isSuperAdmin || !targets.length) return;
-    if (
-      agents.some(
-        (row) =>
-          row.allowedRoleIds.length && !row.allowedRoleIds.some((id) => actor.roleIds.includes(id)),
-      )
-    ) {
+    if (agents.some((row) => !allowsRole(actor, row.allowedRoleIds)))
       throw DomainError.forbidden("errors.forbidden");
-    }
     const bindings = (r: Resource) =>
       tx
         .select({ agentIds: r.agentIds, permissions: r.requiredPermissions })
@@ -266,7 +288,7 @@ export function createDefinitionService(runtime: ApiRuntime) {
       db
         .select()
         .from(table)
-        .where(isNull(table.deletedAt))
+        .where(registeredFor(actor))
         .orderBy(desc(table.isBuiltin), table.name),
       bindings(skills),
       bindings(servers),
@@ -368,14 +390,17 @@ export function createDefinitionService(runtime: ApiRuntime) {
       const prior = rows.find((row) => row.slug === slug);
       if (operation === "create" && prior) throw DomainError.conflict("errors.conflict");
       if (operation !== "create" && !prior) throw DomainError.notFound("errors.notFound");
-      if (
-        prior?.isBuiltin &&
-        (!input ||
+      if (prior?.isBuiltin) {
+        if (!actor.isSuperAdmin) throw DomainError.forbidden("errors.forbidden");
+        if (
+          !input ||
           input.status !== "active" ||
           input.allowedRoleIds.length ||
-          input.name !== prior.name)
-      )
-        throw DomainError.conflict("errors.conflict");
+          input.name !== prior.name
+        )
+          throw DomainError.conflict("errors.conflict");
+      }
+      await checkRoles(tx, actor, prior?.allowedRoleIds ?? [], input?.allowedRoleIds ?? []);
       if (prior) assertPermissionsWithinActorScope(actor, toolPermissions(slug, prior));
       if (
         operation === "delete" &&
@@ -398,15 +423,6 @@ export function createDefinitionService(runtime: ApiRuntime) {
       let after: ReturnType<typeof dto> | null = null;
       if (input) {
         const { modelConfig, skillIds, mcpServerIds, knowledgeBaseIds, ...data } = input;
-        if (data.allowedRoleIds.length) {
-          const found = await tx
-            .select({ id: roles.id })
-            .from(roles)
-            .where(inArray(roles.id, data.allowedRoleIds))
-            .for("share");
-          if (found.length !== data.allowedRoleIds.length)
-            throw DomainError.badRequest("errors.notFound");
-        }
         if (modelConfig)
           await validateAssignments(tx, [{ slot: "chat", ...modelConfig, samplePercent: null }]);
         const values = {

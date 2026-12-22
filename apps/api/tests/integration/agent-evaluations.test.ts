@@ -551,6 +551,7 @@ it("keeps failed cases out of the pass count and scopes dataset history, detail 
       PERMISSIONS.AGENT_RUN_LIST,
       PERMISSIONS.AGENT_EVALUATION_LIST,
       PERMISSIONS.AGENT_EVALUATION_UPDATE,
+      PERMISSIONS.AGENT_EVALUATION_DELETE,
       PERMISSIONS.AGENT_EVALUATION_RUN,
     ],
   });
@@ -578,6 +579,51 @@ it("keeps failed cases out of the pass count and scopes dataset history, detail 
     expect((await reader.request(route)).status).toBe(404);
   expect((await reader.json(url, "PUT", body)).status).toBe(404);
   expect((await reader.json(url + "/runs", "POST", { agentSlug: "copilot" })).status).toBe(404);
-  expect((await reader.json(url, "DELETE")).status).toBe(403);
+  expect((await reader.json(url, "DELETE")).status).toBe(404);
   expect((await reader.json(datasets, "POST", body)).status).toBe(403);
+
+  // Keep every row in the reviewer's own Data Scope to isolate Role visibility.
+  const slug = "private-evaluation";
+  await h.db.insert(schema.agentDefinitions).values({
+    slug,
+    name: "Private",
+    status: "active",
+    tools: [],
+    allowedRoleIds: [h.seeded!.superAdminRole.id],
+  });
+  const scope = { createdBy: user.id, deptId: h.seeded!.rootDepartment.id, cases: created.cases };
+  const shared = crypto.randomUUID();
+  const restricted = crypto.randomUUID();
+  await h.db.insert(schema.agentEvalDatasets).values([
+    { ...scope, id: shared, name: "Shared" },
+    { ...scope, id: restricted, name: "Restricted", agentSlug: slug },
+  ]);
+  const visibleRun = crypto.randomUUID();
+  const hiddenRun = crypto.randomUUID();
+  const restrictedDatasetRun = crypto.randomUUID();
+  const completed = {
+    ...scope,
+    datasetId: shared,
+    status: "completed" as const,
+    finishedAt: new Date(),
+    totalCases: 2,
+  };
+  await h.db.insert(schema.agentEvalRuns).values([
+    { ...completed, id: visibleRun, agentSlug: "copilot" },
+    { ...completed, id: hiddenRun, agentSlug: slug },
+    { ...completed, id: restrictedDatasetRun, datasetId: restricted, agentSlug: "copilot" },
+  ]);
+  expect(await (await reader.request(datasets)).json()).toMatchObject({ items: [{ id: shared }] });
+  expect((await reader.request(datasets + "/" + restricted + "/runs")).status).toBe(404);
+  expect(await (await reader.request(datasets + "/" + shared + "/runs")).json()).toMatchObject([
+    { id: visibleRun },
+  ]);
+  expect((await reader.request(path + "/runs/" + visibleRun)).status).toBe(200);
+  expect((await reader.request(path + "/runs/" + hiddenRun)).status).toBe(404);
+  expect((await reader.request(path + "/runs/" + restrictedDatasetRun)).status).toBe(404);
+  expect((await reader.json(datasets + "/" + restricted, "DELETE")).status).toBe(404);
+  expect((await admin.request(path + "/runs/" + restrictedDatasetRun)).status).toBe(200);
+  const compare = path + "/runs/compare?baseRunId=" + visibleRun + "&targetRunId=" + hiddenRun;
+  expect((await reader.request(compare)).status).toBe(404);
+  expect((await admin.request(compare)).status).toBe(200);
 });

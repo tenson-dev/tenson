@@ -272,7 +272,8 @@ export default {
   jobPayloadObject: "Enter the job parameters as a JSON object, or leave them blank.",
   jobPayloadInvalid: "The job parameters are invalid.",
   cronRequired: "Enter a Cron expression.",
-  cronFields: "Enter a Cron expression with five fields or six fields including seconds.",
+  cronFields:
+    "Use five Cron fields for personal automations. System jobs also accept six fields including seconds.",
   cronInvalid: "The Cron expression is invalid.",
   cronNextRunUnavailable: "The next scheduled run could not be calculated.",
   cronPreviewUnavailable: "The upcoming run times could not be calculated.",
@@ -336,6 +337,7 @@ export default {
   importPolicyUnsupported: "This import does not support the selected conflict policy.",
   importFileRequired: "Select an .xlsx file to import (field name: file).",
   importReportNotFound: "The import error report was not found.",
+  excelArchiveTooLarge: "The workbook archive exceeds the size limit.",
   excelArchiveIncomplete: "The Excel file is incomplete.",
   excelArchiveDamaged: "The Excel file is damaged and cannot be opened safely.",
   excelUnzipFailed: "The Excel file could not be opened and may be damaged.",

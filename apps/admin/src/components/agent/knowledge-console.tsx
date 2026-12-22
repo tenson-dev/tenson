@@ -232,7 +232,7 @@ function KnowledgeSheet({
     options.models.filter((m) => m.type === type).map((m) => ({ value: m.id, label: m.name }));
   const embeddingModels = models("embedding");
   const rerankModels = models("rerank");
-  const maxOverlap = Math.max(0, (Number.isFinite(chunkSize) ? chunkSize : 512) - 1);
+  const maxOverlap = Math.max(0, Math.floor((Number.isFinite(chunkSize) ? chunkSize : 512) / 2));
   return (
     <form.AppForm>
       <form.Sheet
@@ -385,7 +385,7 @@ function KnowledgeSheet({
                 onChange: ({ value, fieldApi }) =>
                   Number.isInteger(value) &&
                   value >= 0 &&
-                  value < fieldApi.form.getFieldValue("chunkSize")
+                  value <= Math.floor(fieldApi.form.getFieldValue("chunkSize") / 2)
                     ? undefined
                     : validationMessage("validation.knowledgeWindow"),
               }}

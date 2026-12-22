@@ -25,9 +25,9 @@ import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { runWithAuditContext } from "../../middlewares/audit";
-import { loadUserAuthzSnapshot } from "../authz/service";
 import { createNoticeService } from "../notices/service";
 import type { AgentServices } from "./chat";
+import { agentPrincipal } from "./principal";
 
 const MAX_PAGE = 20;
 const MAX_PAGE_SIZE = 20;
@@ -53,10 +53,11 @@ export function jobNoticeTools(runtime: AgentServices) {
   const noticeService = createNoticeService(db, runtime.eventHub);
 
   async function actor(auth: AgentAuthContext, permission: PermissionCode) {
-    const snapshot = await loadUserAuthzSnapshot(db, auth.userId);
+    const snapshot = await db.transaction((tx) => agentPrincipal(tx, runtime, auth));
     if (
-      !auth.permissions.includes(permission) ||
+      !snapshot ||
       !snapshot.permissions.includes(permission) ||
+      !auth.permissions.includes(permission) ||
       auth.impersonatedBy
     ) {
       throw DomainError.forbidden("errors.forbidden");

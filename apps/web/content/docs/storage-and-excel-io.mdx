@@ -12,7 +12,7 @@ status: new
 导出行数与受控文件存储容量限制不再占用计量流水，而是由 **System Setting**（`/system/settings` 的「容量与导出限制」分组，采用 `strict-db` 策略直读 PostgreSQL）直接管控，无论 `AI_ENABLED` 是否开启均始终生效（设为 `0` 表示不限制）：
 
 - `sys.export.maxRows`（单次导出最大行数）：同步导出与异步 **Export Job** 在派发前和后台发布产物前均按该上限校验，超出时直接返回领域校验错误并阻止写入/发布，不写入用量事件。
-- `sys.storage.maxBytes`（受控文件存储容量上限，字节）：在申请上传与确认上传事务内（配合事务级咨询锁）统计所有已占用受控文件（不含 `pending` 与 `cleaned`），超出上限时直接拒绝，对象物理清理并转为 `cleaned` 后立即释放可用容量。
+- `sys.storage.maxBytes` 按字节限制受控文件的总占用量。申请上传时，系统在同一事务内检查并预留容量。未过期的 `pending` 文件计入占用，确认时重新检查额度，已预留的容量只计算一次。`pending_cleanup` 文件在清理完成并转为 `cleaned` 后释放容量。
 
 ## 通过助手导出部门封禁记录与管理技能
 

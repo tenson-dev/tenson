@@ -687,13 +687,17 @@ export function createXlsxMagicGuardStream(maxSizeBytes = DEFAULT_MAX_IMPORT_FIL
   });
 }
 
+type ZipFileOptions = Pick<StreamReadExcelOptions, "maxUncompressedBytes" | "maxZipEntries"> & {
+  readonly signal?: AbortSignal;
+};
+
 /**
  * Streams a `.xlsx` file from disk through incremental ZIP safety inspection (entry count &
  * uncompressed byte ceiling) without materializing the entire workbook buffer in RAM.
  */
 export async function inspectZipArchiveFile(
   filePath: string,
-  options: { readonly maxUncompressedBytes?: number; readonly maxZipEntries?: number } = {},
+  options: ZipFileOptions = {},
 ): Promise<ZipInspectionResult> {
   const maxUncompressedBytes =
     options.maxUncompressedBytes ?? DEFAULT_MAX_IMPORT_UNCOMPRESSED_BYTES;
@@ -744,12 +748,14 @@ export async function inspectZipArchiveFile(
   try {
     const input = createReadStream(filePath, { highWaterMark: ZIP_STREAM_VERIFY_CHUNK_BYTES });
     for await (const rawChunk of input) {
+      options.signal?.throwIfAborted();
       const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
       totalCompressedBytes += chunk.byteLength;
       unzipper.push(chunk, false);
     }
     unzipper.push(new Uint8Array(0), true);
   } catch (error) {
+    options.signal?.throwIfAborted();
     if (error instanceof ExcelImportError) {
       throw error;
     }
@@ -794,6 +800,7 @@ interface ZipCentralEntry {
   readonly internalAttrs: number;
   readonly externalAttrs: number;
   readonly localHeaderOffset: number;
+  readonly dataOffset: number;
   readonly originalIndex: number;
 }
 
@@ -830,14 +837,20 @@ async function writeBufferToStream(
 }
 
 /**
- * Reorders ZIP entries on disk in constant (~64 KiB) memory so ExcelJS's streaming
+ * Reorders ZIP entries on disk in bounded chunks so ExcelJS's streaming
  * `WorkbookReader` always sees `workbook.xml`, `styles.xml`, and `sharedStrings.xml`
- * before any `xl/worksheets/*.xml` entry, without decompressing or buffering the workbook.
+ * before the worksheets. Verify actual expansion again after rewriting the local headers.
  */
 export async function reorderZipArchiveFileForStreaming(
   sourcePath: string,
   targetPath: string,
+  {
+    maxZipEntries = DEFAULT_MAX_IMPORT_ZIP_ENTRIES,
+    maxUncompressedBytes = DEFAULT_MAX_IMPORT_UNCOMPRESSED_BYTES,
+    signal,
+  }: ZipFileOptions = {},
 ): Promise<void> {
+  signal?.throwIfAborted();
   const fileStat = await stat(sourcePath);
   if (fileStat.size < 22) {
     throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
@@ -865,6 +878,11 @@ export async function reorderZipArchiveFileForStreaming(
     }
 
     const totalEntries = tailBuf.readUInt16LE(eocdOffsetInTail + 10);
+    if (totalEntries > maxZipEntries) {
+      throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelArchiveEntriesExceeded", {
+        maxEntries: maxZipEntries,
+      });
+    }
     const cdSize = tailBuf.readUInt32LE(eocdOffsetInTail + 12);
     const cdOffset = tailBuf.readUInt32LE(eocdOffsetInTail + 16);
     if (
@@ -880,8 +898,12 @@ export async function reorderZipArchiveFileForStreaming(
     await fd.read(cdBuf, 0, cdSize, cdOffset);
 
     const entries: ZipCentralEntry[] = [];
+    const localHeaderProbe = Buffer.allocUnsafe(30);
+    let totalCompressed = 0;
+    let totalUncompressed = 0;
     let cursor = 0;
     for (let index = 0; index < totalEntries; index += 1) {
+      signal?.throwIfAborted();
       if (cursor + 46 > cdSize || cdBuf.readUInt32LE(cursor) !== ZIP_CD_SIGNATURE) {
         throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
       }
@@ -900,6 +922,26 @@ export async function reorderZipArchiveFileForStreaming(
       const internalAttrs = cdBuf.readUInt16LE(cursor + 36);
       const externalAttrs = cdBuf.readUInt32LE(cursor + 38);
       const localHeaderOffset = cdBuf.readUInt32LE(cursor + 42);
+
+      totalCompressed += compressedSize;
+      totalUncompressed += uncompressedSize;
+      if (totalCompressed > fileStat.size || totalUncompressed > maxUncompressedBytes) {
+        throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelArchiveTooLarge");
+      }
+
+      if (localHeaderOffset + 30 > cdOffset) {
+        throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+      }
+      await fd.read(localHeaderProbe, 0, 30, localHeaderOffset);
+      if (localHeaderProbe.readUInt32LE(0) !== ZIP_LOCAL_SIGNATURE) {
+        throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+      }
+      const localNameLen = localHeaderProbe.readUInt16LE(26);
+      const localExtraLen = localHeaderProbe.readUInt16LE(28);
+      const dataOffset = localHeaderOffset + 30 + localNameLen + localExtraLen;
+      if (dataOffset + compressedSize > cdOffset) {
+        throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+      }
 
       const nameStart = cursor + 46;
       const extraStart = nameStart + nameLen;
@@ -930,9 +972,19 @@ export async function reorderZipArchiveFileForStreaming(
         internalAttrs,
         externalAttrs,
         localHeaderOffset,
+        dataOffset,
         originalIndex: index,
       });
       cursor = nextCursor;
+    }
+
+    // Central Directory order is independent of physical order. Each source range
+    // must be copied at most once, including its local header.
+    let previousEnd = 0;
+    for (const entry of entries.toSorted((a, b) => a.localHeaderOffset - b.localHeaderOffset)) {
+      if (entry.localHeaderOffset < previousEnd)
+        throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+      previousEnd = entry.dataOffset + entry.compressedSize;
     }
 
     entries.sort((a, b) => {
@@ -942,26 +994,12 @@ export async function reorderZipArchiveFileForStreaming(
 
     const out = createWriteStream(targetPath, { highWaterMark: ZIP_COPY_CHUNK_BYTES });
     const copyBuf = Buffer.allocUnsafe(ZIP_COPY_CHUNK_BYTES);
-    const localHeaderProbe = Buffer.allocUnsafe(30);
     const newCentralRecords: Buffer[] = [];
     let writeOffset = 0;
 
     try {
       for (const entry of entries) {
-        if (entry.localHeaderOffset + 30 > fileStat.size) {
-          throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
-        }
-        await fd.read(localHeaderProbe, 0, 30, entry.localHeaderOffset);
-        if (localHeaderProbe.readUInt32LE(0) !== ZIP_LOCAL_SIGNATURE) {
-          throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
-        }
-        const localNameLen = localHeaderProbe.readUInt16LE(26);
-        const localExtraLen = localHeaderProbe.readUInt16LE(28);
-        const dataOffset = entry.localHeaderOffset + 30 + localNameLen + localExtraLen;
-        if (dataOffset + entry.compressedSize > fileStat.size) {
-          throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
-        }
-
+        signal?.throwIfAborted();
         // Clear bit 3 (data descriptor) since we write exact CRC/sizes in the local header.
         const flags = entry.generalPurposeBitFlag & ~0x0008;
         const newLocalHeader = Buffer.allocUnsafe(30);
@@ -983,8 +1021,9 @@ export async function reorderZipArchiveFileForStreaming(
         writeOffset += 30 + entry.nameBytes.length;
 
         let remaining = entry.compressedSize;
-        let readPos = dataOffset;
+        let readPos = entry.dataOffset;
         while (remaining > 0) {
+          signal?.throwIfAborted();
           const toRead = Math.min(remaining, ZIP_COPY_CHUNK_BYTES);
           const { bytesRead } = await fd.read(copyBuf, 0, toRead, readPos);
           if (bytesRead <= 0) {
@@ -1025,6 +1064,7 @@ export async function reorderZipArchiveFileForStreaming(
       const newCdOffset = writeOffset;
       let newCdSize = 0;
       for (const rec of newCentralRecords) {
+        signal?.throwIfAborted();
         await writeBufferToStream(out, rec);
         newCdSize += rec.length;
       }
@@ -1044,6 +1084,7 @@ export async function reorderZipArchiveFileForStreaming(
         out.once("error", reject);
         out.end(() => resolve());
       });
+      await inspectZipArchiveFile(targetPath, { maxZipEntries, maxUncompressedBytes, signal });
     } catch (error) {
       out.destroy();
       await unlink(targetPath).catch(() => undefined);
@@ -1103,7 +1144,7 @@ export async function* iterateExcelRowBatchesFromFile(
   let streamFilePath = options.filePath;
   if (hasOutOfOrderWorkbookEntries) {
     reorderedTempPath = join(tmpdir(), `tenson-import-ordered-${randomUUID()}.xlsx`);
-    await reorderZipArchiveFileForStreaming(options.filePath, reorderedTempPath);
+    await reorderZipArchiveFileForStreaming(options.filePath, reorderedTempPath, options);
     streamFilePath = reorderedTempPath;
   }
 

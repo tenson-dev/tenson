@@ -4,7 +4,7 @@ import { buffer } from "node:stream/consumers";
 
 import { attachmentPage, type AttachmentQuery, redactChatText } from "@tenson/agent/server";
 import type { schema } from "@tenson/db";
-import { agentDocumentKind, type InvalidAttachment } from "@tenson/shared";
+import { agentDocumentKind } from "@tenson/shared";
 import Papa from "papaparse";
 
 import {
@@ -13,17 +13,13 @@ import {
   ExcelImportError,
 } from "../../excel/import";
 import type { ObjectStorageClient } from "../../storage/s3";
-import { type DocumentSink, streamOffice } from "./office";
+import { DocumentError, type DocumentSink, MAX_TABLE_COLUMNS, streamOffice } from "./office";
 import { readPdfPages } from "./pdf";
 
 export const INLINE_CHARACTERS = 12_000;
 const SAMPLE_ROWS = 5;
 
-export class DocumentError extends Error {
-  constructor(readonly code: InvalidAttachment["code"] = "INVALID_DOCUMENT") {
-    super(code);
-  }
-}
+export { DocumentError };
 
 async function* decodeText(input: Readable, size: number, onText?: (value: string) => void) {
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -98,7 +94,7 @@ export async function inspectDocument(
       for (const _ of value) length++;
     }
     if (cell && length > DEFAULT_MAX_IMPORT_CELL_CHARS) throw new DocumentError("CELL_LIMIT");
-    characters += length;
+    characters += cell ? Math.max(1, length) : length;
     if (characters > DEFAULT_MAX_IMPORT_TOTAL_CHARS) throw new DocumentError("CHARACTER_LIMIT");
   }
   function line(position: number, value: string) {
@@ -106,6 +102,7 @@ export async function inspectDocument(
     visitor.line(position, value);
   }
   function row(position: number, cells: string[]) {
+    if (cells.length > MAX_TABLE_COLUMNS) throw new DocumentError("CHARACTER_LIMIT");
     for (const cell of cells) charge(cell, true);
     visitor.row(position, cells);
   }

@@ -60,7 +60,7 @@ export async function readSkillFiles(
     } catch {
       throw DomainError.badRequest("errors.skillUnsafePath");
     }
-    if (/[\\:\0]/.test(path) || path.split("/").some((part) => !part || part === "."))
+    if (/[\\:\p{Cc}\p{Cf}]/u.test(path) || path.split("/").some((part) => !part || part === "."))
       throw DomainError.badRequest("errors.skillUnsafePath");
   }
   if (slug === departmentAuditSkill || slug === scheduleSkill) {

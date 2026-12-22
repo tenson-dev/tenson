@@ -91,20 +91,19 @@ export function isBlockedIpAddress(address: string): boolean {
     number,
   ];
 
-  // :: (unspecified) and ::1 (loopback)
-  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0 && g6 === 0 && g7 <= 1) {
-    return true;
-  }
   // ::ffff:0:0/96 IPv4-mapped IPv6
   if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
     const ipv4 = `${(g6 >> 8) & 0xff}.${g6 & 0xff}.${(g7 >> 8) & 0xff}.${g7 & 0xff}`;
     return isBlockedIpv4(ipv4);
   }
-  if ((g0 & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
-  if ((g0 & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
-  if ((g0 & 0xff00) === 0xff00) return true; // ff00::/8 multicast
-  if (g0 === 0x2001 && g1 === 0x0db8) return true; // 2001:db8::/32 documentation
-  return false;
+  // Only global unicast (2000::/3) is eligible. Transition prefixes can hide IPv4 targets.
+  if ((g0 & 0xe000) !== 0x2000) return true;
+  if (g0 === 0x2002) return true; // 6to4
+  if (g0 !== 0x2001) return false;
+  if (g1 === 0) return true; // Teredo
+  if (g1 === 2 && g2 === 0) return true; // Benchmarking
+  if ((g1 & 0xfff0) === 0x0010 || (g1 & 0xfff0) === 0x0020) return true; // ORCHID and ORCHIDv2
+  return g1 === 0x0db8; // Documentation
 }
 
 function isBlockedHostname(hostname: string): boolean {

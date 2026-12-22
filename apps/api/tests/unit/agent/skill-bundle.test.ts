@@ -65,14 +65,23 @@ it("normalizes one archive root, retaining scripts and binary assets with an ord
   ).toBe(wrapped.bundleSha256);
 });
 
-it.each(["../escape", "/absolute", "C:/outside", "assets/../file", "a\\b", "./file", "a//file"])(
-  "rejects unsafe path %s before removing a root",
-  (path) => {
-    expect(() => parseSkillBundle("s.zip", zipSync({ "SKILL.md": skill, [path]: skill }))).toThrow(
-      expect.objectContaining({ messageKey: "errors.skillUnsafePath" }),
-    );
-  },
-);
+it.each([
+  "../escape",
+  "/absolute",
+  "C:/outside",
+  "assets/../file",
+  "a\\b",
+  "./file",
+  "a//file",
+  "a\nb",
+  "a\rb",
+  "a\x1bb",
+  "a\u200bb",
+])("rejects unsafe path %s before removing a root", (path) => {
+  expect(() => parseSkillBundle("s.zip", zipSync({ "SKILL.md": skill, [path]: skill }))).toThrow(
+    expect.objectContaining({ messageKey: "errors.skillUnsafePath" }),
+  );
+});
 
 it("rejects symbolic links even when their target is inside the bundle", () => {
   const zip = zipSync({

@@ -381,7 +381,8 @@ export function createAgentModelService({
         reasoningEffort,
       };
       recordAuditDiff({ meta: { operation: "debugStream", id, connectionId, type, api } });
-      return { options, provider };
+      // The SDK receives a placeholder. Only the stream redactor needs the actual credential.
+      return { options, provider, apiKey: target.apiKey };
     },
 
     async debug(id: string, body: DebugBody, signal: AbortSignal) {

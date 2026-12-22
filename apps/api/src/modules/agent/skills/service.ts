@@ -1,6 +1,6 @@
 import { skillPermissionFilter } from "@tenson/agent/server";
 import { schema, type Database, type DatabaseTransaction } from "@tenson/db";
-import type { AuthzSnapshot } from "@tenson/shared";
+import { type AuthzSnapshot, hasPermissions, PERMISSIONS } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
@@ -14,7 +14,7 @@ type Skill = typeof table.$inferSelect;
 type Bundle = ReturnType<typeof parseSkillBundle> & Pick<Skill, "sourceKind" | "sourceRef">;
 type Governance = Pick<Skill, "agentIds" | "requiredPermissions" | "status">;
 
-export function auditSnapshot(row: Skill) {
+function auditSnapshot(row: Skill) {
   const {
     id,
     slug,
@@ -42,6 +42,14 @@ export function auditSnapshot(row: Skill) {
   };
 }
 
+function checkScripts(actor: AuthzSnapshot, hasScripts: boolean) {
+  if (
+    hasScripts &&
+    !hasPermissions(actor.permissions, actor.isSuperAdmin, [PERMISSIONS.AGENT_CODE_EXECUTE], "ALL")
+  )
+    throw DomainError.forbidden("errors.forbidden");
+}
+
 async function storeFiles(tx: DatabaseTransaction, skillId: number, entries: Bundle["files"]) {
   await tx.insert(files).values(entries.map((entry) => ({ ...entry, skillId })));
 }
@@ -54,8 +62,9 @@ export async function install(
 ) {
   const requiredPermissions = [...new Set(governance.requiredPermissions)];
   assertPermissionsWithinActorScope(actor, requiredPermissions);
+  checkScripts(actor, bundle.hasScripts);
   const row = await db.transaction(async (tx) => {
-    await assertRegisteredAgents(tx, governance.agentIds);
+    await assertRegisteredAgents(tx, governance.agentIds, actor);
     const [created] = await tx
       .insert(table)
       .values({ ...bundle, ...governance, requiredPermissions })
@@ -67,6 +76,39 @@ export async function install(
   });
   recordAuditDiff({ before: null, after: auditSnapshot(row) });
   return row;
+}
+
+async function lockSkill(
+  tx: DatabaseTransaction,
+  actor: AuthzSnapshot,
+  slug: string,
+  agentIds?: string[],
+) {
+  const scope = and(eq(table.slug, slug), skillPermissionFilter(actor.permissions));
+  // Definition edits lock definitions first. Recheck the bindings when acquiring the Skill lock.
+  const [current] = await tx
+    .select({ id: table.id, agentIds: table.agentIds })
+    .from(table)
+    .where(scope);
+  if (!current) throw DomainError.notFound("errors.notFound");
+  await assertRegisteredAgents(tx, agentIds ?? current.agentIds, actor, current.agentIds);
+  const [existing] = await tx
+    .select()
+    .from(table)
+    .where(and(scope, eq(table.id, current.id), eq(table.agentIds, current.agentIds)))
+    .for("update");
+  if (!existing) throw DomainError.notFound("errors.notFound");
+  return existing;
+}
+
+export async function removeSkill(db: Database, actor: AuthzSnapshot, slug: string) {
+  const existing = await db.transaction(async (tx) => {
+    const row = await lockSkill(tx, actor, slug, []);
+    checkScripts(actor, row.hasScripts);
+    await tx.delete(table).where(eq(table.id, row.id));
+    return row;
+  });
+  recordAuditDiff({ before: auditSnapshot(existing), after: null });
 }
 
 export async function replace(
@@ -82,13 +124,8 @@ export async function replace(
     assertPermissionsWithinActorScope(actor, governance.requiredPermissions);
   }
   const { existing, row } = await db.transaction(async (tx) => {
-    if (governance.agentIds) await assertRegisteredAgents(tx, governance.agentIds);
-    const [existing] = await tx
-      .select()
-      .from(table)
-      .where(and(eq(table.slug, slug), skillPermissionFilter(actor.permissions)))
-      .for("update");
-    if (!existing) throw DomainError.notFound("errors.notFound");
+    const existing = await lockSkill(tx, actor, slug, governance.agentIds);
+    checkScripts(actor, existing.hasScripts || !!replacement?.hasScripts);
     // 下载在事务外执行。锁定后拒绝覆盖期间被重装或替换的包，治理设置则以当前行为准。
     if (
       syncedFrom &&

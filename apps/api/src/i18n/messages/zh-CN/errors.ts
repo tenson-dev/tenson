@@ -237,7 +237,8 @@ export default {
   jobPayloadObject: "任务参数载荷必须为 JSON 对象或留空",
   jobPayloadInvalid: "任务参数校验失败",
   cronRequired: "Cron 表达式不能为空",
-  cronFields: "Cron 表达式必须为标准 5 段（分 时 日 月 周）或 6 段（含秒）格式",
+  cronFields:
+    "个人自动化的 Cron 表达式必须为 5 段（分、时、日、月、周）。系统定时任务也支持含秒的 6 段格式。",
   cronInvalid: "无效的 Cron 表达式",
   cronNextRunUnavailable: "无法计算下次触发时间",
   cronPreviewUnavailable: "无法预览触发时间",
@@ -290,6 +291,7 @@ export default {
   importPolicyUnsupported: "此导入不支持所选的重复处理方式",
   importFileRequired: "请选择要导入的 .xlsx 文件（字段名：file）",
   importReportNotFound: "导入错误报告不存在",
+  excelArchiveTooLarge: "工作簿压缩包超出安全大小限制。",
   excelArchiveIncomplete: "Excel 压缩包结构不完整",
   excelArchiveDamaged: "Excel 压缩包结构损坏，无法安全解压",
   excelUnzipFailed: "Excel 压缩包解压失败，文件可能已损坏",

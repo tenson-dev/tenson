@@ -1,6 +1,6 @@
 import { schema, withDataScope } from "@tenson/db";
 import type { AuthzSnapshot } from "@tenson/shared";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, or } from "drizzle-orm";
 
 import { DomainError, extractPgConstraintName } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
@@ -71,8 +71,28 @@ function active(actor: AuthzSnapshot, id?: string) {
 }
 
 export function createDatasetService({ db, datasetRuns }: Pick<ApiRuntime, "db" | "datasetRuns">) {
+  function visibleDataset(actor: AuthzSnapshot, id?: string) {
+    return and(
+      active(actor, id),
+      or(
+        isNull(datasets.agentSlug),
+        exists(
+          db
+            .select({ slug: agents.slug })
+            .from(agents)
+            .where(and(eq(agents.slug, datasets.agentSlug), visibleTo(actor))),
+        ),
+      ),
+    );
+  }
+  function visibleRuns(actor: AuthzSnapshot) {
+    return db
+      .select(runFields)
+      .from(runs)
+      .innerJoin(agents, and(eq(agents.slug, runs.agentSlug), visibleTo(actor)));
+  }
   async function get(actor: AuthzSnapshot, id: string) {
-    const [dataset] = await db.select().from(datasets).where(active(actor, id));
+    const [dataset] = await db.select().from(datasets).where(visibleDataset(actor, id));
     if (!dataset) throw missing();
     return dataset;
   }
@@ -105,11 +125,9 @@ export function createDatasetService({ db, datasetRuns }: Pick<ApiRuntime, "db" 
     }
   }
   async function detail(actor: AuthzSnapshot, id: string) {
-    const [row] = await db
-      .select(runFields)
-      .from(runs)
+    const [row] = await visibleRuns(actor)
       .innerJoin(datasets, eq(runs.datasetId, datasets.id))
-      .where(and(active(actor), withDataScope(runs, actor, eq(runs.id, id))));
+      .where(and(visibleDataset(actor), withDataScope(runs, actor, eq(runs.id, id))));
     if (!row) throw missing();
     const records = await db
       .select({
@@ -143,7 +161,7 @@ export function createDatasetService({ db, datasetRuns }: Pick<ApiRuntime, "db" 
     detail,
     async list(actor: AuthzSnapshot) {
       const [rows, available, choices] = await Promise.all([
-        db.select().from(datasets).where(active(actor)).orderBy(desc(datasets.updatedAt)),
+        db.select().from(datasets).where(visibleDataset(actor)).orderBy(desc(datasets.updatedAt)),
         db
           .select({ slug: agents.slug, name: agents.name })
           .from(agents)
@@ -161,7 +179,7 @@ export function createDatasetService({ db, datasetRuns }: Pick<ApiRuntime, "db" 
       const [row] = await db
         .update(datasets)
         .set({ deletedAt: new Date() })
-        .where(active(actor, id))
+        .where(visibleDataset(actor, id))
         .returning();
       if (!row) throw missing();
       recordAuditDiff({ before: audit(row) });
@@ -170,9 +188,7 @@ export function createDatasetService({ db, datasetRuns }: Pick<ApiRuntime, "db" 
     async history(actor: AuthzSnapshot, id: string) {
       await get(actor, id);
       return (
-        await db
-          .select(runFields)
-          .from(runs)
+        await visibleRuns(actor)
           .where(withDataScope(runs, actor, eq(runs.datasetId, id)))
           .orderBy(desc(runs.createdAt))
       ).map(runDto);

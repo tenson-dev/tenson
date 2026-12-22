@@ -8,6 +8,7 @@ import {
   FILE_SELECTION_PERMISSIONS,
   PERMISSIONS,
   type PermissionCode,
+  validationMessage,
 } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 
@@ -44,7 +45,10 @@ const fields = z
   })
   .strict();
 const body = requiredJsonBody(
-  fields.refine((f) => f.chunkOverlap < f.chunkSize, { path: ["chunkOverlap"] }),
+  fields.refine((f) => f.chunkOverlap <= Math.floor(f.chunkSize / 2), {
+    path: ["chunkOverlap"],
+    error: validationMessage("validation.knowledgeWindow"),
+  }),
 );
 export type KnowledgeFields = z.output<typeof fields>;
 const base = fields

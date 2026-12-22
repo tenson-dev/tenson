@@ -118,13 +118,14 @@ async function finished(id: number, channels = 0, previous?: string) {
   return run!;
 }
 
-it("separates monitor handlers and validates explicit time zones and five or six Cron fields", async () => {
+it("separates monitor handlers and validates explicit time zones and five Cron fields", async () => {
   expect(await (await admin.request("/api/monitor/jobs/handlers")).text()).not.toContain(
     "agent.run",
   );
   for (const invalid of [
     { timezone: "+08:00" },
     { cronExpression: "0 9 *" },
+    { cronExpression: "* * * * * *" },
     { cronExpression: "0 27 * * *" },
     { prompt: " " },
     { timeoutMs: 9999 },
@@ -139,6 +140,9 @@ it("separates monitor handlers and validates explicit time zones and five or six
       400,
     );
   }
+  const seconds = await admin.request(base + "/cron-preview?expression=*+*+*+*+*+*&timezone=UTC");
+  expect(seconds.status).toBe(400);
+  expect(await seconds.json()).toMatchObject({ messageKey: "errors.cronFields" });
   const preview = base + "/cron-preview?expression=0+9+*+*+*&timezone=";
   expect((await admin.request(preview + "Moon")).status).toBe(400);
   const result = (await (await admin.request(preview + "Asia%2FShanghai")).json()) as {
@@ -146,6 +150,35 @@ it("separates monitor handlers and validates explicit time zones and five or six
   };
   expect(result.nextRuns).toHaveLength(5);
   expect(result.nextRuns.every((date) => date.endsWith("T01:00:00.000Z"))).toBe(true);
+});
+
+it("serializes creates at the per-User limit while allowing edits and other owners", async () => {
+  await h.pool.query(
+    "INSERT INTO agent_automations (name, user_id, agent_slug, cron_expression, timezone, prompt, status) SELECT 'Limit ' || n, $1, 'copilot', '0 9 * * *', 'UTC', 'Briefing', 'paused' FROM generate_series(1, 49) n",
+    [user.id],
+  );
+  try {
+    const results = await Promise.all(
+      ["A", "B"].map((suffix) =>
+        operator.json(base, "POST", {
+          ...rule,
+          ...payload(),
+          name: "Limit " + suffix,
+        }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 400]);
+    const { id } = (await results.find((r) => r.ok)!.json()) as { id: number };
+    expect((await operator.json(path(id), "PATCH", { description: "At capacity" })).status).toBe(
+      200,
+    );
+    const other = await create("Another owner");
+    expect((await admin.json(path(other), "DELETE")).status).toBe(200);
+  } finally {
+    await h.pool.query("DELETE FROM agent_automations WHERE user_id=$1 AND name LIKE 'Limit %'", [
+      user.id,
+    ]);
+  }
 });
 
 it("keeps prompts and notification content out of the Audit Log", async () => {
@@ -526,11 +559,11 @@ it("rejects concurrent manual requests while the first is running", async () => 
 it("schedules a private briefing and records unavailable mail independently", async () => {
   adapter.setResponses([{ text: "Scheduled result" }]);
   const id = await create("Cron", {
-    cronExpression: ((new Date().getUTCSeconds() + 4) % 60) + " * * * * *",
     status: "enabled",
     delivery: { email: { enabled: true } },
   });
   try {
+    await tick(id, "completed");
     expect(await finished(id, 1)).toMatchObject({
       triggerType: "scheduled",
       status: "completed",
@@ -830,4 +863,120 @@ it("creates and pauses an automation from approved Copilot proposals", async () 
     status: "paused",
   });
   await waitForCondition(async () => (await find())?.status === "paused");
+});
+
+it("blocks an otherwise authorized API Key on personal routes and listMyAutomations", async () => {
+  const name = "Private schedule";
+  const id = await create(name);
+  const issued = await admin.json("/api/me/api-keys", "POST", {
+    name: "Automation key",
+    permissions: [
+      PERMISSIONS.AGENT_CHAT,
+      PERMISSIONS.AGENT_AUTOMATION_LIST,
+      PERMISSIONS.AGENT_AUTOMATION_CREATE,
+      PERMISSIONS.AGENT_AUTOMATION_UPDATE,
+      PERMISSIONS.AGENT_AUTOMATION_RUN,
+      PERMISSIONS.AGENT_AUTOMATION_DELETE,
+    ],
+    expiresAt: "2099-01-01T00:00:00.000Z",
+  });
+  expect(issued.status).toBe(201);
+  const { token } = (await issued.json()) as { token: string };
+  const headers = { Authorization: "Bearer " + token };
+  const caller = createTestSession(h.app);
+  const url = path(id);
+  for (const response of [
+    await caller.request(base, { headers }),
+    await caller.json(base, "POST", { ...rule, ...payload() }, headers),
+    await caller.json(url, "PATCH", { name: "Changed" }, headers),
+    await caller.json(url + "/status", "PATCH", { status: "enabled" }, headers),
+    await caller.json(url + "/grants", "POST", { toolName: draftCall.name }, headers),
+    await caller.json(url + "/run", "POST", undefined, headers),
+    await caller.json(url, "DELETE", undefined, headers),
+  ])
+    expect(response.status).toBe(401);
+
+  adapter.setResponses([
+    { toolCalls: [{ name: "listMyAutomations", input: {} }] },
+    { text: "Done" },
+  ]);
+  const reply = await caller.json(
+    "/api/agents/copilot/chat",
+    "POST",
+    agentTurn("key-list", "key-run"),
+    headers,
+  );
+  expect(reply.status).toBe(200);
+  const stream = await reply.text();
+  expect(stream).toContain("listMyAutomations");
+  expect(stream).not.toContain(name);
+  expect((await admin.json(url, "DELETE")).status).toBe(200);
+});
+
+it("rechecks run Permission at approval, dispatch and the next scheduled execution", async () => {
+  const permissions = [
+    ...personalPermissions,
+    PERMISSIONS.AGENT_AUTOMATION_LIST,
+    PERMISSIONS.AGENT_AUTOMATION_CREATE,
+    PERMISSIONS.AGENT_AUTOMATION_DELETE,
+  ];
+  const roleId = await role("automation_runner", [
+    ...permissions,
+    PERMISSIONS.AGENT_AUTOMATION_RUN,
+  ]);
+  const created = await admin.json("/api/users", "POST", {
+    name: "Runner",
+    username: "runner",
+    email: "runner@example.test",
+    password: "Password123!",
+    deptId: h.seeded!.rootDepartment.id,
+    roleIds: [roleId],
+  });
+  expect(created.status).toBe(201);
+  const owner = await h.signIn("runner", "Password123!");
+  async function schedule(name: string, accessLevel: "auto_write" | "confirm") {
+    const res = await owner.json(base, "POST", {
+      ...rule,
+      ...payload(),
+      name,
+      status: "enabled",
+      accessLevel,
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: number }).id;
+  }
+  const pending = await schedule("Pending", "confirm");
+  const running = await schedule("Running", "auto_write");
+  const queued = await schedule("Queued", "auto_write");
+  adapter.setResponses([{ toolCalls: [draftCall] }]);
+  await tick(pending, "completed");
+  const { items } = (await (await owner.request(pendingPath)).json()) as {
+    items: { interruptId: string }[];
+  };
+  expect(items).toHaveLength(1);
+  let revoked = false;
+  adapter.setResponses([
+    async () => {
+      revoked = (
+        await admin.json("/api/roles/" + roleId, "PATCH", { permissionCodes: permissions })
+      ).ok;
+      return { toolCalls: [draftCall] };
+    },
+    { text: "Done" },
+  ]);
+  await tick(running, "failed");
+  expect(revoked).toBe(true);
+  const decision = "/api/agents/approvals/" + items[0]!.interruptId + "/decide";
+  expect((await owner.json(decision, "POST", { decision: "approve" })).status).toBe(403);
+  const calls = adapter.state.callCount;
+  await tick(queued, "failed");
+  expect(adapter.state.callCount).toBe(calls);
+  for (const id of [running, queued]) {
+    expect(await (await owner.request(path(id))).json()).toMatchObject({
+      status: "paused",
+      consecutiveFailures: 1,
+      pausedReason: expect.any(String),
+    });
+  }
+  for (const id of [pending, running, queued]) await owner.json(path(id), "DELETE");
 });

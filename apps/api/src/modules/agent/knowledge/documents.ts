@@ -83,8 +83,8 @@ export function documentService({ db, knowledgeIndex }: ApiRuntime) {
     const jobs = await db.transaction(async (tx) => {
       const base = await lockBase(tx, actor, baseId);
       const within = eq(documents.knowledgeBaseId, baseId);
-      if (base.status === "needs_reindex" && operation.kind !== "rebuild") throw unavailable();
       if (operation.kind === "import") {
+        if (base.status === "needs_reindex") throw unavailable();
         const { fileIds } = operation;
         await originals(tx, actor, fileIds);
         if (await tx.$count(documents, and(within, inArray(documents.fileId, fileIds))))
@@ -122,19 +122,30 @@ export function documentService({ db, knowledgeIndex }: ApiRuntime) {
       const selected = await tx
         .select({ fileId: documents.fileId, status: documents.status })
         .from(documents)
-        .where(selection);
-      if (operation.kind === "retry" && !selected.length) throw missing();
-      if (
-        base.status === "ready" &&
-        selected.some((row) => row.status === "pending" || row.status === "processing")
-      )
-        throw unavailable();
+        .innerJoin(files, eq(files.id, documents.fileId))
+        .where(
+          and(
+            selection,
+            operation.kind === "retry" ? withDataScope(FILE_DATA_SCOPE_COLS, actor) : undefined,
+          ),
+        );
+      if (operation.kind === "retry") {
+        if (!selected.length) throw missing();
+        if (base.status === "needs_reindex") throw unavailable();
+      }
+      // Rebuild covers the entire base. Authorize every original before exposing
+      // whether any document is currently being indexed.
       if (selected.length)
         await originals(
           tx,
           actor,
           selected.map((doc) => doc.fileId),
         );
+      if (
+        base.status === "ready" &&
+        selected.some((row) => row.status === "pending" || row.status === "processing")
+      )
+        throw unavailable();
       if (operation.kind === "rebuild") {
         // Withdraw every previous vector before opening the base for new work.
         await tx

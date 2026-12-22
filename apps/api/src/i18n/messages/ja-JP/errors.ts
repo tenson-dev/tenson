@@ -268,7 +268,8 @@ export default {
   jobPayloadObject: "ジョブパラメーターは JSON オブジェクトで指定するか、空欄にしてください。",
   jobPayloadInvalid: "ジョブパラメーターが無効です。",
   cronRequired: "Cron 式を入力してください。",
-  cronFields: "Cron 式は 5 フィールド、または秒を含む 6 フィールドで指定してください。",
+  cronFields:
+    "個人の自動化には 5 フィールドの Cron 式を指定してください。システムの定期ジョブでは秒を含む 6 フィールドも使用できます。",
   cronInvalid: "Cron 式が無効です。",
   cronNextRunUnavailable: "次回実行日時を計算できませんでした。",
   cronPreviewUnavailable: "実行予定日時を計算できませんでした。",
@@ -336,6 +337,7 @@ export default {
   importPolicyUnsupported: "このインポートでは選択した重複時の処理方法は使えません。",
   importFileRequired: "インポートする .xlsx ファイルを選択してください（フィールド名: file）。",
   importReportNotFound: "インポートのエラーレポートが見つかりません。",
+  excelArchiveTooLarge: "ブックのアーカイブがサイズ制限を超えています。",
   excelArchiveIncomplete: "Excel ファイルの構造が不完全です。",
   excelArchiveDamaged: "Excel ファイルが破損しているため、安全に開けません。",
   excelUnzipFailed: "Excel ファイルを開けませんでした。ファイルが破損している可能性があります。",

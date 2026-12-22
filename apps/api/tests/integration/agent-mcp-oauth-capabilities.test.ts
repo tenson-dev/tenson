@@ -29,6 +29,18 @@ describe("MCP personal capabilities", () => {
   const bearers: string[] = [];
   const reads: string[] = [];
   async function handleRequest(req: IncomingMessage, res: ServerResponse) {
+    if (req.url === "/metadata") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.write(" ".repeat(64 * 1024));
+      res.end(
+        JSON.stringify({
+          issuer: origin,
+          authorization_endpoint: origin + "/authorize",
+          token_endpoint: origin + "/token",
+        }),
+      );
+      return;
+    }
     if (req.method !== "POST") {
       res.writeHead(405).end();
       return;
@@ -36,6 +48,12 @@ describe("MCP personal capabilities", () => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
     const raw = Buffer.concat(chunks).toString();
+    if (req.url === "/oversized-token") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.write(" ".repeat(256 * 1024));
+      res.end(JSON.stringify({ token_type: "Bearer", access_token: "oversized" }));
+      return;
+    }
     if (req.url === "/token") {
       const body = new URLSearchParams(raw);
       const refresh = body.get("grant_type") === "refresh_token";
@@ -98,7 +116,13 @@ describe("MCP personal capabilities", () => {
         messages: [
           {
             role: "user",
-            content: { type: "text", text: "Summarize " + params?.arguments?.topic },
+            content: {
+              type: "text",
+              text:
+                params?.arguments?.topic === "reflect"
+                  ? req.headers.authorization?.split(" ")[1]
+                  : "Summarize " + params?.arguments?.topic,
+            },
           },
         ],
       },
@@ -206,7 +230,15 @@ describe("MCP personal capabilities", () => {
   it("resolves only enabled, bound prompts with their declared arguments", async () => {
     const slug = "templates";
     const path = servers + "/" + slug;
-    expect((await admin.json(servers, "POST", { ...config(), slug })).status).toBe(201);
+    expect(
+      (
+        await admin.json(servers, "POST", {
+          ...config(),
+          slug,
+          authHeaders: { Authorization: "bAsIc private-prompt-credential" },
+        })
+      ).status,
+    ).toBe(201);
     const put = (agentIds: string[]) =>
       admin.json(path, "PUT", {
         ...config(),
@@ -226,6 +258,8 @@ describe("MCP personal capabilities", () => {
     expect(await (await resolve("summary", { topic: "fees" })).json()).toEqual({
       text: "Summarize fees",
     });
+    const reflected = await resolve("summary", { topic: "reflect" });
+    expect(await reflected.json()).toMatchObject({ messageKey: "errors.mcpUnsafeMetadata" });
     expect((await resolve("hidden", {})).status).toBe(404);
     expect((await resolve("summary", {})).status).toBe(400);
     expect((await resolve("summary", { topic: "fees", other: "bad" })).status).toBe(400);
@@ -437,14 +471,16 @@ describe("MCP personal capabilities", () => {
     expect(await (await admin.json(path, "PUT", update)).json()).toMatchObject({
       hasOAuthClientSecret: true,
     });
-    expect(
-      (
-        await admin.json(path, "PUT", {
-          ...update,
-          oauthConfig: { ...update.oauthConfig, tokenUrl: origin + "/other" },
-        })
-      ).status,
-    ).toBe(400);
+    for (const changes of [
+      { oauthConfig: { ...update.oauthConfig, tokenUrl: origin + "/other" } },
+      { oauthConfig: { ...update.oauthConfig, authorizationUrl: origin + "/other" } },
+      { oauthConfig: { ...update.oauthConfig, clientId: "other" } },
+      { url: origin + "/other" },
+      { url: origin + "/other", oauthConfig: undefined },
+    ]) {
+      const moved = await admin.json(path, "PUT", { ...update, ...changes });
+      expect(await moved.json()).toMatchObject({ messageKey: "validation.mcpOAuthConfig" });
+    }
     expect(
       await (await admin.json(path, "PUT", { ...update, clearOAuthClientSecret: true })).json(),
     ).toMatchObject({ hasOAuthClientSecret: false, authMode: "oauth2" });
@@ -454,5 +490,31 @@ describe("MCP personal capabilities", () => {
     });
     expect(await replaced.text()).not.toContain("second-write-only");
     expect(await (await admin.request(servers)).text()).not.toContain("second-write-only");
+  });
+  it("rejects oversized chunked OAuth metadata and token replies even with valid JSON", async () => {
+    const slug = "bounded";
+    const body = { ...config(), slug, authMode: "oauth2" };
+    const metadata = await admin.json(servers, "POST", {
+      ...body,
+      oauthConfig: {
+        ...oauthConfig(),
+        issuer: origin,
+        authServerMetadataUrl: origin + "/metadata",
+      },
+    });
+    expect(await metadata.json()).toMatchObject({ messageKey: "validation.mcpOAuthConfig" });
+    const created = await admin.json(servers, "POST", {
+      ...body,
+      oauthConfig: { ...oauthConfig(), tokenUrl: origin + "/oversized-token" },
+    });
+    expect(created.status).toBe(201);
+    const start = await admin.json(servers + "/" + slug + "/oauth/authorize", "POST");
+    const { authorizationUrl } = (await start.json()) as { authorizationUrl: string };
+    const state = new URL(authorizationUrl).searchParams.get("state");
+    const result = await admin.request(callback + "?code=code-1&state=" + state);
+    expect(await result.json()).toMatchObject({ messageKey: "errors.mcpOAuthFailed" });
+    expect(await (await admin.request(personal)).json()).toContainEqual(
+      expect.objectContaining({ slug, status: "unauthorized" }),
+    );
   });
 });

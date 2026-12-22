@@ -12,10 +12,11 @@ import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { runWithAuditContext } from "../../middlewares/audit";
-import { loadUserAuthzSnapshot, verifyTargetUserGovernable } from "../authz/service";
+import { verifyTargetUserGovernable } from "../authz/service";
 import { createUserCreation } from "../users/creation";
 import { createUserService } from "../users/service";
 import type { AgentServices } from "./chat";
+import { agentPrincipal } from "./principal";
 
 const form = defineFormInterrupt(userStatusForm);
 const permission = PERMISSIONS.SYSTEM_USER_UPDATE;
@@ -32,10 +33,11 @@ function auditStatus(value: unknown) {
 export function userStatusTools(runtime: AgentServices) {
   const { db, authzService, fieldCryptoKeyRing } = runtime;
   async function actor(auth: AgentAuthContext) {
-    const snapshot = await loadUserAuthzSnapshot(db, auth.userId);
+    const snapshot = await db.transaction((tx) => agentPrincipal(tx, runtime, auth));
     if (
-      !auth.permissions.includes(permission) ||
+      !snapshot ||
       !snapshot.permissions.includes(permission) ||
+      !auth.permissions.includes(permission) ||
       auth.impersonatedBy
     )
       throw DomainError.forbidden("errors.forbidden");

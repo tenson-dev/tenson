@@ -288,7 +288,7 @@ it("retains the deadline through a clean Worker scan and never releases a detect
   expect(file?.expiresAt).toBeInstanceOf(Date);
 });
 
-it("serializes concurrent capacity checks and releases storage only after confirmed removal", async ({
+it("reserves draft capacity before confirmation and releases it after confirmed removal", async ({
   chat: { user, harness },
 }) => {
   const thread = randomUUID();
@@ -296,39 +296,32 @@ it("serializes concurrent capacity checks and releases storage only after confir
     [storageMaxBytesSetting.key]: 4,
   });
   expect(limits.status).toBe(200);
-  const uploads = await Promise.all(
-    ["abcd", "efgh"].map((item) => uploadAgentDraft(user, thread, item)),
-  );
-  const responses = await Promise.all(uploads.map((draft) => draft.confirm()));
-  expect(responses.map(({ status }) => status).sort((a, b) => a - b)).toEqual([200, 400]);
-  expect(await responses.find(({ status }) => status === 400)!.json()).toMatchObject({
-    messageKey: "errors.storageQuotaExceeded",
-  });
-  const committed = uploads[responses.findIndex(({ status }) => status === 200)]!;
-  const awaiting = uploads[responses.findIndex(({ status }) => status === 400)]!;
-  const reserve = agentAttachmentPath(thread) + "/presign-upload";
-  expect((await user.json(reserve, "POST", body)).status).toBe(400);
+  const committed = await uploadAgentDraft(user, thread, "abcd");
+  const reserve = () => user.json(agentAttachmentPath(thread) + "/presign-upload", "POST", body);
+  const denied = await reserve();
+  expect(denied.status).toBe(400);
+  expect(await denied.json()).toMatchObject({ messageKey: "errors.storageQuotaExceeded" });
+  expect(await harness.db.$count(drafts)).toBe(1);
+  expect((await committed.confirm()).status).toBe(200);
+  expect((await reserve()).status).toBe(400);
   const [row] = await harness.db.select().from(files).where(eq(files.id, committed.fileId));
   const now = row!.expiresAt!;
   const purge = () => harness.fileStorage.purgeExpiredFiles({ now, exportCutoff: new Date(0) });
-  await harness.db
-    .update(files)
-    .set({ expiresAt: new Date(now.getTime() + 1000) })
-    .where(eq(files.id, awaiting.fileId));
   const unavailable = vi
     .spyOn(harness.objectStorage, "deleteObjects")
     .mockRejectedValueOnce(new Error("offline"));
   try {
     expect(await purge()).toMatchObject({ updatedFileCount: 0, failedFileCount: 1 });
-    expect((await awaiting.confirm()).status).toBe(400);
+    expect((await reserve()).status).toBe(400);
     expect((await committed.status()).status).toBe(403);
   } finally {
     unavailable.mockRestore();
   }
   expect(await purge()).toMatchObject({ updatedFileCount: 1, failedFileCount: 0 });
   expect(await harness.objectStorage.headObject(row!.objectKey)).toMatchObject({ exists: false });
-  expect(await harness.db.select().from(drafts)).toMatchObject([{ fileId: awaiting.fileId }]);
-  expect((await awaiting.confirm()).status).toBe(200);
+  expect(await harness.db.$count(drafts)).toBe(0);
+  const next = await uploadAgentDraft(user, thread, "efgh");
+  expect((await next.confirm()).status).toBe(200);
   expect(await harness.db.$count(schema.usageEvents)).toBe(0);
 });
 

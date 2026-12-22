@@ -6,6 +6,7 @@ import { schema, type DatabaseTransaction } from "@tenson/db";
 import {
   AGENT_ATTACHMENT_MAX_FILES,
   AGENT_ATTACHMENT_READ_PERMISSIONS,
+  AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   AGENT_ATTACHMENT_MIME_EXTENSIONS as formats,
   FILE_BIZ_TYPES,
   FILE_STATUSES,
@@ -168,7 +169,7 @@ export async function storeOutputs(
   const storage = runtime.fileStorage;
   if (
     !storage.isConfigured ||
-    !hasPermissions(actor.permissions, actor.isSuperAdmin, AGENT_ATTACHMENT_READ_PERMISSIONS) ||
+    !hasPermissions(actor.permissions, actor.isSuperAdmin, AGENT_ATTACHMENT_UPLOAD_PERMISSIONS) ||
     outputs.length > AGENT_ATTACHMENT_MAX_FILES ||
     outputs.reduce((sum, f) => sum + f.content.byteLength, 0) > 10 * 1024 * 1024
   )
@@ -235,7 +236,12 @@ export async function bindOutputs(
   const actor = await currentAttachmentActor(tx, runtime, context);
   if (
     !actor ||
-    !hasPermissions(actor.permissions, actor.isSuperAdmin, [PERMISSIONS.AGENT_CODE_EXECUTE], "ALL")
+    !hasPermissions(
+      actor.permissions,
+      actor.isSuperAdmin,
+      [PERMISSIONS.AGENT_CODE_EXECUTE, ...AGENT_ATTACHMENT_UPLOAD_PERMISSIONS],
+      "ALL",
+    )
   )
     return [];
   const draft = scope(context);

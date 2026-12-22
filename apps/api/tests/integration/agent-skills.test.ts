@@ -382,6 +382,15 @@ it("enforces granular agent:skill:* permissions, actor scope, impersonation bloc
     PERMISSIONS.SYSTEM_USER_LIST,
   ]);
 
+  const scripted = "scripted-guide";
+  expect((await upload(author.session, scripted)).status).toBe(403);
+  expect((await upload(owner, scripted)).status).toBe(201);
+  expect(
+    (await editor.session.json(management + "/" + scripted, "PATCH", { status: "active" })).status,
+  ).toBe(403);
+  expect((await remover.session.json(management + "/" + scripted, "DELETE")).status).toBe(403);
+  expect((await owner.json(management + "/" + scripted, "DELETE")).status).toBe(200);
+
   const slug = "team-review-sop";
   const secretBody = "CONFIDENTIAL_PROCEDURE_STEP_DO_NOT_AUDIT_LEAK";
   const basePayload = {
@@ -392,6 +401,22 @@ it("enforces granular agent:skill:* permissions, actor scope, impersonation bloc
     agentIds: ["copilot"] as const,
     status: "active" as const,
   };
+
+  await h.db.insert(schema.agentDefinitions).values({
+    slug: "private-skill-agent",
+    name: "Private",
+    status: "active",
+    tools: [],
+    allowedRoleIds: [h.seeded!.superAdminRole.id],
+  });
+  const restricted = { ...basePayload, slug: "private-guide", agentIds: ["private-skill-agent"] };
+  expect((await owner.json(management, "POST", restricted)).status).toBe(201);
+  const restrictedPath = management + "/" + restricted.slug;
+  expect((await editor.session.json(restrictedPath, "PATCH", { status: "disabled" })).status).toBe(
+    403,
+  );
+  expect((await remover.session.json(restrictedPath, "DELETE")).status).toBe(403);
+  expect((await owner.json(restrictedPath, "DELETE")).status).toBe(200);
 
   // 1. List-only operator can GET, but cannot POST/PUT/DELETE.
   expect((await reader.session.request(management)).status).toBe(200);

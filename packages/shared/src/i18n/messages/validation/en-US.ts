@@ -1,5 +1,6 @@
 export default {
-  knowledgeWindow: "Use 32 to 4,096 characters per chunk and a smaller overlap.",
+  knowledgeWindow:
+    "Use 32 to 4,096 characters per chunk and an overlap of at most half the chunk size.",
   agentModelConnectionRequired: "Enter a service configuration name.",
   agentModelApiKeyRequired: "Enter an API key.",
   agentModelUrlInvalid:

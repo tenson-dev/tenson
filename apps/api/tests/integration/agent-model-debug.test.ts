@@ -142,6 +142,35 @@ it("streams reasoning before text and times generation from the first nonempty d
   });
 });
 
+it("redacts split and repeated credentials and flushes partial matches at channel boundaries", async () => {
+  gateway = (_, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.end(
+      delta({ reasoning_content: "think deb" }) +
+        delta({ reasoning_content: "ug-se" }) +
+        delta({ reasoning_content: "cret de" }) +
+        delta({ content: "answer debug-" }) +
+        delta({ content: "secretdebug-secret deb" }) +
+        delta({}, "stop") +
+        "data: [DONE]\n\n",
+    );
+  };
+  const response = await admin.json(endpoint, "POST", { messages });
+  const reader = new SseStreamReader(response.body!);
+  const output = { text: "", reasoning: "" };
+  for (;;) {
+    const chunk = await reader.nextChunk();
+    if (chunk.event === "done") break;
+    if (chunk.event !== "reasoning" && chunk.event !== "text")
+      throw new Error("Unexpected debug event");
+    output[chunk.event] += JSON.parse(chunk.data!).delta;
+  }
+  expect(output).toEqual({
+    reasoning: "think [redacted] de",
+    text: "answer [redacted][redacted] deb",
+  });
+});
+
 // Redirect vendor sockets only at the DNS/TLS boundary so preset URL checks and credentials stay real.
 vi.mock("node:dns/promises", async (importOriginal) => ({
   ...(await importOriginal<typeof dns>()),

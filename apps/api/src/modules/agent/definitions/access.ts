@@ -11,16 +11,27 @@ export const agentSlug = z
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export const agentIds = z.array(agentSlug).refine((ids) => new Set(ids).size === ids.length);
 const table = schema.agentDefinitions;
-export function visibleTo(actor: AuthzSnapshot) {
+export function registeredFor(actor: AuthzSnapshot) {
   return and(
     isNull(table.deletedAt),
-    eq(table.status, "active"),
     actor.isSuperAdmin
       ? undefined
       : or(
           sql`cardinality(${table.allowedRoleIds}) = 0`,
           actor.roleIds.length ? arrayOverlaps(table.allowedRoleIds, actor.roleIds) : undefined,
         ),
+  );
+}
+
+export function visibleTo(actor: AuthzSnapshot) {
+  return and(registeredFor(actor), eq(table.status, "active"));
+}
+
+export function allowsRole(actor: AuthzSnapshot, allowedRoleIds: number[]) {
+  return (
+    actor.isSuperAdmin ||
+    !allowedRoleIds.length ||
+    allowedRoleIds.some((id) => actor.roleIds.includes(id))
   );
 }
 
@@ -33,14 +44,23 @@ export async function resolveAgent(db: Database, actor: AuthzSnapshot, slug: str
   return row;
 }
 
-export async function assertRegisteredAgents(tx: DatabaseTransaction, ids: string[]) {
+export async function assertRegisteredAgents(
+  tx: DatabaseTransaction,
+  proposed: string[],
+  actor: AuthzSnapshot,
+  previous: string[] = [],
+) {
+  // Removing a binding requires the same access as adding it.
+  const ids = [...new Set([...proposed, ...previous])];
   if (!ids.length) return;
   // Keep the selected definitions alive until the resource binding is committed.
   const rows = await tx
-    .select({ slug: table.slug })
+    .select({ allowedRoleIds: table.allowedRoleIds })
     .from(table)
     .where(and(isNull(table.deletedAt), inArray(table.slug, ids)))
     .orderBy(table.slug)
     .for("share");
   if (rows.length !== ids.length) throw DomainError.badRequest("errors.notFound");
+  if (rows.some((row) => !allowsRole(actor, row.allowedRoleIds)))
+    throw DomainError.forbidden("errors.forbidden");
 }

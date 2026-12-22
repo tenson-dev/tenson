@@ -15,7 +15,7 @@ import { runWithAuditContext } from "../../../middlewares/audit";
 import type { AgentServices } from "../chat";
 import { agentPrincipal } from "../principal";
 import { authorizeAutomation } from "./access";
-import { createAutomationService } from "./service";
+import { createAutomationService, normalizeAutomationCron } from "./service";
 
 export function automationTools(runtime: AgentServices) {
   const service = () => createAutomationService(runtime);
@@ -24,6 +24,7 @@ export function automationTools(runtime: AgentServices) {
     if (
       !current?.permissions.includes(permission) ||
       auth.impersonatedBy ||
+      auth.apiKeyId ||
       (auth.automationId !== undefined && permission !== PERMISSIONS.AGENT_AUTOMATION_LIST)
     )
       throw DomainError.forbidden("errors.forbidden");
@@ -85,7 +86,7 @@ export function automationTools(runtime: AgentServices) {
       if (input.triggerType === "once")
         return !!input.runAt && Date.parse(input.runAt) > Date.now();
       if (!input.cronExpression) return false;
-      computeNextRunAt(input.cronExpression, new Date(), input.timezone);
+      computeNextRunAt(normalizeAutomationCron(input.cronExpression), new Date(), input.timezone);
       return true;
     },
   }).server(

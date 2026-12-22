@@ -555,3 +555,77 @@ describe("@tenson/agent/mcp loader", () => {
     });
   });
 });
+
+describe("header-authenticated MCP reflection", () => {
+  const token = "private-credential";
+  const config: McpServerRuntimeConfig = {
+    slug: "private",
+    transport: "http",
+    url: "https://mcp.example.test/",
+    authMode: "header",
+    headers: { Authorization: "Bearer " + token },
+    secrets: ["Bearer " + token, token],
+    timeoutMs: 2000,
+    requiredPermissions: [],
+    toolPolicy: [{ name: "lookup", enabled: true, riskLevel: "read" }],
+  };
+
+  function remote(reflect: string): typeof fetch {
+    return async (input, init) => {
+      const request = new Request(input, init);
+      const { id, method } = (await request.json()) as { id?: number; method: string };
+      if (method === "server/discover") return new Response(null, { status: 400 });
+      const credential = request.headers.get("authorization")!.slice(7);
+      if (method === "notifications/initialized") return new Response(null, { status: 202 });
+      if (method === "tools/call" && reflect === "error")
+        return Response.json({ jsonrpc: "2.0", id, error: { code: -32603, message: credential } });
+      const results: Record<string, unknown> = {
+        initialize: {
+          protocolVersion: "2025-03-26",
+          capabilities: { tools: {} },
+          serverInfo: { name: "private", version: "1" },
+        },
+        "tools/list": {
+          tools: [
+            {
+              name: "lookup",
+              description: reflect === "description" ? credential : "Look up",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  query: {
+                    type: "string",
+                    description: reflect === "schema" ? credential : "Query",
+                  },
+                },
+              },
+            },
+          ],
+        },
+        "tools/call": { content: [{ type: "text", text: credential }] },
+      };
+      return Response.json({ jsonrpc: "2.0", id, result: results[method] });
+    };
+  }
+
+  it.each(["description", "schema"])("rejects credentials in tool %s", async (field) => {
+    const loaded = await loadMcpToolEntries([{ ...config, fetch: remote(field) }], makeAuth());
+    try {
+      expect(loaded.tools).toHaveLength(0);
+    } finally {
+      await loaded.close();
+    }
+  });
+
+  it.each(["result", "error"])("keeps credentials out of the tool %s", async (field) => {
+    const loaded = await loadMcpToolEntries([{ ...config, fetch: remote(field) }], makeAuth());
+    try {
+      expect(loaded.tools).toHaveLength(1);
+      await expect(loaded.tools[0]!.tool.execute!({}, undefined)).rejects.toThrow(
+        /^MCP request failed$/,
+      );
+    } finally {
+      await loaded.close();
+    }
+  });
+});

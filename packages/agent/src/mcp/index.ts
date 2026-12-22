@@ -26,6 +26,8 @@ export interface McpServerConnectionConfig {
 
 export interface McpServerRuntimeConfig extends McpServerConnectionConfig {
   readonly requiredPermissions: readonly PermissionCode[];
+  /** Runtime-only values to reject if the remote server reflects a credential. */
+  readonly secrets?: readonly string[];
   readonly authMode?: "none" | "header" | "oauth2";
   readonly resourcePolicy?: readonly McpResourcePolicyEntry[];
   readonly toolPolicy: readonly McpToolPolicyEntry[];
@@ -60,6 +62,13 @@ const DEFAULT_CLIENT_VERSION = "1.0.0";
 
 export function formatMcpToolName(slug: string, toolName: string): string {
   return `mcp__${slug}__${toolName}`;
+}
+
+export function containsMcpSecret(value: unknown, secrets: readonly string[]): boolean {
+  if (!secrets.length) return false;
+  const serialized = JSON.stringify(value);
+  // Match the JSON representation too, including quotes and backslashes inside credentials.
+  return secrets.some((secret) => serialized?.includes(JSON.stringify(secret).slice(1, -1)));
 }
 
 function assertRemoteTransport(transport: string): asserts transport is RemoteMcpTransport {
@@ -243,6 +252,9 @@ export async function loadMcpToolEntries(
 
   await Promise.all(
     eligible.map(async (server) => {
+      const secrets = [...(server.secrets ?? [])];
+      if (server.bearer) secrets.push(server.bearer.accessToken);
+      const authenticated = server.authMode === "header" || server.authMode === "oauth2";
       let client: MCPClient | undefined;
       let terminate: (() => Promise<void>) | undefined;
       try {
@@ -294,12 +306,7 @@ export async function loadMcpToolEntries(
         if (approvedByName.size && client.capabilities.tools) {
           for (const rawTool of await client.tools({ signal: boundedSignal })) {
             const policy = approvedByName.get(rawTool.metadata.mcp.serverToolName);
-            if (
-              server.bearer &&
-              JSON.stringify([rawTool.description, rawTool.inputSchema]).includes(
-                server.bearer.accessToken,
-              )
-            )
+            if (containsMcpSecret([rawTool.description, rawTool.inputSchema], secrets))
               throw new Error("Unsafe MCP metadata");
             if (policy) serverTools.push({ rawTool, policy });
           }
@@ -358,8 +365,7 @@ export async function loadMcpToolEntries(
             let statusCode = 200;
             try {
               const result = await originalExecute(args, ctx);
-              if (server.bearer && JSON.stringify(result)?.includes(server.bearer.accessToken))
-                throw new Error("Unsafe MCP response");
+              if (containsMcpSecret(result, secrets)) throw new Error("Unsafe MCP response");
               if (isWrite && ctx?.toolCallId && runtimeAuth.recordCommitted) {
                 runtimeAuth.recordCommitted(ctx.toolCallId, {
                   meta: {
@@ -373,7 +379,7 @@ export async function loadMcpToolEntries(
               return result;
             } catch (error) {
               statusCode = 500;
-              if (server.authMode === "oauth2") throw new Error("MCP request failed");
+              if (authenticated) throw new Error("MCP request failed");
               throw error;
             } finally {
               // Write tools with needsApproval are audited by approvalMiddleware (with interruptId).
@@ -449,7 +455,10 @@ export async function loadMcpToolEntries(
         if (client) {
           await client.close().catch(() => undefined);
         }
-        options.onServerError?.(server.slug, error);
+        options.onServerError?.(
+          server.slug,
+          authenticated ? new Error("MCP request failed") : error,
+        );
       }
     }),
   );

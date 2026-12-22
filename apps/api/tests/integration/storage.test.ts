@@ -19,6 +19,7 @@ import {
   createFileStorageService,
   type PresignUploadResponseDto,
 } from "../../src/modules/storage";
+import { overlapRequests } from "../support/attachments";
 import { uploadAttachment } from "../support/file-upload";
 import { type ApiTestHarness, createApiTestHarness } from "../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../support/rustfs";
@@ -103,6 +104,36 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     } finally {
       await dual.dispose();
     }
+  });
+
+  it("serializes pending reservations, releases expired capacity and confirms without double charging", async ({
+    onTestFinished,
+  }) => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const limit = (bytes: number) =>
+      admin.json("/api/settings/limits", "PATCH", { "sys.storage.maxBytes": bytes });
+    expect((await limit(5)).status).toBe(200);
+    onTestFinished(async () => {
+      await limit(0);
+    });
+    const reserve = () =>
+      admin.json("/api/files/presign-upload", "POST", {
+        fileName: "quota.txt",
+        mimeType: "text/plain",
+        bizType: "standalone",
+        sizeBytes: 5,
+      });
+    const [first, second] = await overlapRequests(harness, "sys_files", reserve, reserve);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(400);
+    expect(await second.json()).toMatchObject({ messageKey: "errors.storageQuotaExceeded" });
+    const { fileId } = (await first.json()) as PresignUploadResponseDto;
+    await harness.db
+      .update(schema.sysFiles)
+      .set({ expiresAt: new Date(0) })
+      .where(eq(schema.sysFiles.id, fileId));
+    await uploadAttachment(admin, "12345", "quota.txt", { bizType: "standalone" });
+    expect((await reserve()).status).toBe(400);
   });
 
   it("does not publish or sign historical records from the retired upload source", async () => {

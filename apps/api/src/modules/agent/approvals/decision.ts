@@ -34,8 +34,9 @@ export async function checkApprover(
   );
   if (!row) throw DomainError.notFound("errors.notFound");
   if (
-    !row.rule &&
-    (actor.deptId === null || !actor.permissions.includes(PERMISSIONS.AGENT_RUN_LIST))
+    row.rule
+      ? !actor.permissions.includes(PERMISSIONS.AGENT_AUTOMATION_RUN)
+      : actor.deptId === null || !actor.permissions.includes(PERMISSIONS.AGENT_RUN_LIST)
   )
     throw DomainError.forbidden("errors.forbidden");
   return { actor, row };
@@ -53,7 +54,10 @@ export async function executionPrincipal(
     automationId: row.automationId ?? undefined,
   };
   const owner = await runtime.db.transaction((tx) => agentPrincipal(tx, runtime, identity));
-  if (!owner?.permissions.includes(PERMISSIONS.AGENT_CHAT))
+  if (
+    !owner?.permissions.includes(PERMISSIONS.AGENT_CHAT) ||
+    (row.automationId !== null && !owner.permissions.includes(PERMISSIONS.AGENT_AUTOMATION_RUN))
+  )
     throw DomainError.forbidden("errors.forbidden");
   return { ...owner, ...identity, sessionId: apiKeyId ? undefined : sessionId };
 }

@@ -1,7 +1,7 @@
 import { schema } from "@tenson/db";
 import { FILE_STATUSES } from "@tenson/shared";
 import { exportMaxRowsSetting, storageMaxBytesSetting } from "@tenson/shared/settings";
-import { eq, notInArray, sql } from "drizzle-orm";
+import { eq, ne, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
@@ -126,9 +126,9 @@ it("enforces System Settings storage capacity hard caps on presign/confirm and f
   const [occupied] = await h.db
     .select({ used: sql<string>`coalesce(sum(${schema.sysFiles.sizeBytes}), 0)::text` })
     .from(schema.sysFiles)
-    .where(notInArray(schema.sysFiles.status, [FILE_STATUSES.PENDING, FILE_STATUSES.CLEANED]));
+    .where(ne(schema.sysFiles.status, FILE_STATUSES.CLEANED));
   const baseline = Number(occupied?.used ?? "0");
-  await updateLimits({ [storageMaxBytesSetting.key]: baseline + 5 });
+  await updateLimits({ [storageMaxBytesSetting.key]: baseline + 14 });
   const upload = (body: string) =>
     uploadAttachment(user, body, "cap.txt", { bizType: "standalone", confirm: false });
   const confirm = (id: number) => user.json(`/api/files/${id}/confirm`, "POST");
@@ -140,6 +140,9 @@ it("enforces System Settings storage capacity hard caps on presign/confirm and f
   const concurrent = await Promise.all([confirm(first), confirm(first)]);
   expect(concurrent.map((response) => response.status)).toEqual([200, 200]);
 
+  // The administrator can lower the cap after presign. Recheck the new limit
+  // at confirmation without charging the same reservation twice.
+  await updateLimits({ [storageMaxBytesSetting.key]: baseline + 5 });
   const denied = await confirm(next);
   expect(denied.status).toBe(400);
   expect(await denied.json()).toMatchObject({ messageKey: "errors.storageQuotaExceeded" });
