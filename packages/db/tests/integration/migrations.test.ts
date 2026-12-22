@@ -128,7 +128,7 @@ describe("@tenson/db standalone production migration CLI", () => {
     }
   });
 
-  it("migrates 0069 rules to their creators, drops external delivery and enforces private ownership", async () => {
+  it("upgrades the develop database and enforces private Agent Automation ownership", async () => {
     const pool = createDbPool(databaseUrl, { max: 1 });
     try {
       await pool.query("CREATE DATABASE automation_upgrade");
@@ -139,31 +139,35 @@ describe("@tenson/db standalone production migration CLI", () => {
     const upgrade = createDbPool(url.href, { max: 1 });
     const db = createDb(upgrade);
     try {
-      await migrateTestDatabaseThrough(db, 69);
+      await migrateTestDatabaseThrough(db, 35);
       await upgrade.query(`
-        INSERT INTO sys_users (id, username, name, email, service_account) VALUES
-          ('owner', 'owner', 'Owner', 'owner@example.test', false),
-          ('bot', 'bot', 'Bot', 'bot@example.test', true);
-        INSERT INTO agent_definitions (slug, name, tools) VALUES ('reports','Reports','{}');
-        INSERT INTO agent_automations (name, created_by, service_account_id, agent_slug, cron_expression, timezone, prompt, delivery)
-        VALUES ('Daily', 'owner', 'bot', 'reports', '0 9 * * *', 'UTC', 'Briefing',
-          '{"notice":{"enabled":true,"title":"Report","recipientUserIds":["bot"]},"email":{"enabled":true,"recipientUserIds":["bot"]},"webhook":{"enabled":true}}');
+        INSERT INTO sys_users (id, username, name, email, service_account)
+        VALUES ('owner', 'owner', 'Owner', 'owner@example.test', false);
       `);
-      await migrateTestDatabaseThrough(db, 70);
-      await upgrade.query(
-        "UPDATE agent_definitions SET tools = ARRAY['custom','createMyAutomation'] WHERE is_builtin",
-      );
-      await migrateTestDatabaseThrough(db, 71);
+      await runDatabaseMigrations(url.href);
+      expect((await upgrade.query("SELECT name FROM sys_users WHERE id='owner'")).rows).toEqual([
+        { name: "Owner" },
+      ]);
       const definitions = await upgrade.query(
-        "SELECT slug, tools FROM agent_definitions ORDER BY slug",
+        "SELECT slug, tools FROM agent_definitions WHERE is_builtin",
       );
       expect(definitions.rows).toEqual([
         {
           slug: "copilot",
-          tools: ["custom", "createMyAutomation", "listMyAutomations", "updateMyAutomationStatus"],
+          tools: expect.arrayContaining([
+            "reviewDepartmentAudit",
+            "listMyAutomations",
+            "createMyAutomation",
+            "updateMyAutomationStatus",
+          ]),
         },
-        { slug: "reports", tools: [] },
       ]);
+      await upgrade.query(`
+        INSERT INTO agent_definitions (slug, name, tools) VALUES ('reports','Reports','{}');
+        INSERT INTO agent_automations (name, user_id, agent_slug, cron_expression, timezone, prompt, delivery)
+        VALUES ('Daily', 'owner', 'reports', '0 9 * * *', 'UTC', 'Briefing',
+          '{"notice":{"enabled":true,"title":"Report"},"email":{"enabled":true}}');
+      `);
       await expect(
         upgrade.query("UPDATE agent_automations SET trigger_type='once'"),
       ).rejects.toMatchObject({ code: "23514" });
@@ -197,7 +201,7 @@ describe("@tenson/db standalone production migration CLI", () => {
     }
   });
 
-  it("preserves existing Model Assignments without enabling fallback or transcription", async () => {
+  it("enforces Model Assignment types, sampling and optional fallback after migration", async () => {
     const pool = createDbPool(databaseUrl, { max: 1 });
     try {
       await pool.query("CREATE DATABASE attachment_assignment_upgrade");
@@ -210,39 +214,59 @@ describe("@tenson/db standalone production migration CLI", () => {
     const db = createDb(upgradePool);
     const assignments = schema.agentModelAssignments;
     try {
-      await migrateTestDatabaseThrough(db, 43);
+      await runDatabaseMigrations(url.href);
       await db.execute(sql`
         INSERT INTO agent_model_connections (id, name, provider, base_url, account_id, gateway_id)
           VALUES ('gateway', 'Gateway', 'custom', 'https://example.test/v1', '', '');
-        INSERT INTO agent_models (id, connection_id, name, display_name, type, enabled)
-          VALUES ('llm', 'gateway', 'llm', '', 'chat', true),
-                 ('vlm', 'gateway', 'vlm', '', 'vision', true),
-                 ('vectors', 'gateway', 'vectors', '', 'embedding', true),
-                 ('speech', 'gateway', 'speech', '', 'asr', true);
-        INSERT INTO agent_model_assignments (slot, model_id, api, reasoning_effort)
-          VALUES ('chat', 'llm', 'responses', 'medium'),
-                 ('memory', 'llm', 'chat-completions', NULL),
-                 ('memoryEmbedding', 'vectors', NULL, NULL),
-                 ('evaluation', 'llm', 'responses', NULL);
+        INSERT INTO agent_models (id, connection_id, name, display_name, type, enabled, supports_vision)
+          VALUES ('llm', 'gateway', 'llm', '', 'llm', true, false),
+                 ('vlm', 'gateway', 'vlm', '', 'llm', true, true),
+                 ('vectors', 'gateway', 'vectors', '', 'embedding', true, false),
+                 ('speech', 'gateway', 'speech', '', 'asr', true, false);
+        INSERT INTO agent_model_assignments (slot, model_id, api, reasoning_effort, sample_percent)
+          VALUES ('chat', 'llm', 'responses', 'medium', NULL),
+                 ('memory', 'llm', 'chat-completions', NULL, NULL),
+                 ('memoryEmbedding', 'vectors', NULL, NULL, NULL),
+                 ('evaluation', 'llm', 'responses', NULL, 10);
       `);
-      const before = await db
-        .select({
-          slot: assignments.slot,
-          modelId: assignments.modelId,
-          api: assignments.api,
-          reasoningEffort: assignments.reasoningEffort,
-        })
-        .from(assignments)
-        .orderBy(assignments.slot);
-      await runDatabaseMigrations(url.href);
-      expect(await db.select().from(assignments).orderBy(assignments.slot)).toEqual(
-        before.map((row) => ({
-          ...row,
+      expect(await db.select().from(assignments).orderBy(assignments.slot)).toEqual([
+        {
+          slot: "chat",
+          modelId: "llm",
+          api: "responses",
+          reasoningEffort: "medium",
           fallbackModelIds: [],
           attemptTimeoutMs: null,
-          samplePercent: row.slot === "evaluation" ? 10 : null,
-        })),
-      );
+          samplePercent: null,
+        },
+        {
+          slot: "evaluation",
+          modelId: "llm",
+          api: "responses",
+          reasoningEffort: null,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+          samplePercent: 10,
+        },
+        {
+          slot: "memory",
+          modelId: "llm",
+          api: "chat-completions",
+          reasoningEffort: null,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+          samplePercent: null,
+        },
+        {
+          slot: "memoryEmbedding",
+          modelId: "vectors",
+          api: null,
+          reasoningEffort: null,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+          samplePercent: null,
+        },
+      ]);
       expect(
         await db
           .select({

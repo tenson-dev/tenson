@@ -1,1 +1,0 @@
-CREATE INDEX "sys_files_available_by_date_idx" ON "sys_files" USING btree ("created_at","id") WHERE "sys_files"."status" = 'ready' AND "sys_files"."expires_at" IS NULL;
