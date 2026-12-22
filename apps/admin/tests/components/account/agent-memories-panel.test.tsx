@@ -170,19 +170,19 @@ describe("Agent memories in Account Center", () => {
     }
 
     const { rerender } = renderWithClient(<Harness />);
-    const memoriesTab = await screen.findByRole("button", { name: en.account.memories });
+    const memoriesTab = await screen.findByRole("tab", { name: en.account.memories });
     fireEvent.click(memoriesTab);
     expect(await screen.findByText(en.account.noMemories)).toBeDefined();
 
     // Hidden during Impersonation.
     rerender(<Harness session={{ ...baseSession, impersonatedBy: "super-admin" }} />);
-    expect(screen.queryByRole("button", { name: en.account.memories })).toBeNull();
+    expect(screen.queryByRole("tab", { name: en.account.memories })).toBeNull();
     expect(screen.queryByText(en.account.noMemories)).toBeNull();
 
     // Hidden when missing chat Permission.
     permissionState.permitted = false;
     rerender(<Harness session={baseSession} />);
-    expect(screen.queryByRole("button", { name: en.account.memories })).toBeNull();
+    expect(screen.queryByRole("tab", { name: en.account.memories })).toBeNull();
 
     // Hidden when AI_ENABLED=false.
     cleanup();
@@ -196,7 +196,7 @@ describe("Agent memories in Account Center", () => {
     await waitFor(() =>
       expect(calls.some((call) => call.url.endsWith("/api/auth-config"))).toBe(true),
     );
-    expect(screen.queryByRole("button", { name: en.account.memories })).toBeNull();
+    expect(screen.queryByRole("tab", { name: en.account.memories })).toBeNull();
   });
 
   it("shows a disabled notice when automatic memory is off while still allowing viewing and deleting saved memories", async () => {
