@@ -115,6 +115,10 @@ export function createStreamDelivery(redis: Redis, prefix: string) {
       void task.catch(reply.reject).finally(done);
       return reply.promise;
     },
+    background(run: (signal: AbortSignal) => Promise<void>) {
+      const done = trackTask();
+      void run(shutdown.signal).finally(done);
+    },
     open(owner: Owner, run: Run, lease: AbortSignal) {
       const key = streamKey(prefix, owner, run);
       const controller = new AbortController();
@@ -181,7 +185,7 @@ export function createStreamDelivery(redis: Redis, prefix: string) {
     },
     close: async () => {
       shutdown.abort();
-      await Promise.all(tasks);
+      while (tasks.size) await Promise.all(tasks);
     },
   };
 }

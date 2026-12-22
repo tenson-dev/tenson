@@ -128,6 +128,7 @@ export default {
   mfaSaveName: "保存名称",
   mfaWorking: "处理中…",
   memories: "我的记忆",
+  memoryCount: "{count, number} 条",
   memoriesDescription:
     "助手会跨对话记住你的事实和偏好，自动去重并更新。你可以在对话中明确要求助手忘记某条记忆，也可以在这里删除。删除记忆不会删除原对话。",
   memoriesDisabledNotice:
@@ -137,5 +138,6 @@ export default {
   memoriesFailed: "无法加载记忆。",
   forget: "删除记忆：{text}",
   forgetTitle: "删除这条记忆？",
+  memoryDeleted: "记忆已删除",
   forgetFailed: "无法删除记忆。",
 };

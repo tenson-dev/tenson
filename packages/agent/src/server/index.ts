@@ -46,7 +46,7 @@ export {
   type AgentToolEntry,
   type AgentToolPolicy,
 } from "./registry";
-export { createAgentMemory, type AgentMemory } from "./memory";
+export { createAgentMemory, type AgentMemory, MemoryError, deleteApiKeyMemories } from "./memory";
 export { optimize } from "./compaction";
 export {
   createChatPersistence,

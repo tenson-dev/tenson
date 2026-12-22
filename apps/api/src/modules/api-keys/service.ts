@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { deleteApiKeyMemories } from "@tenson/agent/server";
 import { type Database, schema } from "@tenson/db";
 import { type AuthzSnapshot } from "@tenson/shared";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -59,10 +60,18 @@ interface CreateKey {
 }
 
 export async function revokeApiKeysForUsers(tx: DatabaseTransaction, userIds: string[]) {
-  await tx
+  const revoked = await tx
     .update(keys)
     .set({ revokedAt: sql`clock_timestamp()` })
-    .where(and(inArray(keys.userId, userIds), isNull(keys.revokedAt)));
+    .where(and(inArray(keys.userId, userIds), isNull(keys.revokedAt)))
+    .returning({ id: keys.id, userId: keys.userId });
+  for (const [userId, rows] of Map.groupBy(revoked, (row) => row.userId)) {
+    await deleteApiKeyMemories(
+      tx,
+      userId,
+      rows.map((row) => row.id),
+    );
+  }
 }
 
 export async function activeApiKeyPermissions(tx: DatabaseTransaction, userId: string, id: string) {
@@ -214,6 +223,7 @@ export function createApiKeyService(
           .where(and(eq(keys.id, id), eq(keys.userId, target.userId), isNull(keys.revokedAt)))
           .returning(publicFields);
         if (!row) throw DomainError.notFound("errors.apiKeyNotFound");
+        await deleteApiKeyMemories(tx, target.userId, [id]);
         return toPublicKey(row);
       });
       await recordCommittedAuditDiff({ after: revoked, meta: { targetUserId: target.userId } });

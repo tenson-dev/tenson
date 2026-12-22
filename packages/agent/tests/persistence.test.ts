@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { threadLocks } from "../src/server/delivery";
 import { createAgentMemory } from "../src/server/memory";
+import { createMemoryModels } from "../src/server/memory/models";
 import { createChatPersistence, type StoreOptions } from "../src/server/persistence";
 import { type AgentAuthContext, defineAgentTool, ToolRegistry } from "../src/server/registry";
 import { guardResume } from "../src/server/resume-guard";
@@ -567,4 +568,195 @@ it("reuses a metered summary between Agent Runs without replacing the transcript
   expect((await store.persistence.stores.messages.loadThread(threadId))[0]?.content).toBe(initial);
   await store.deleteThread(threadId);
   expect(await store.summaries(threadId).get(threadId)).toBeNull();
+});
+
+it("releases the thread before Agent Memory extraction and cancels pending saves on close", async ({
+  onTestFinished,
+}) => {
+  const db = createDb(pool);
+  const userId = crypto.randomUUID();
+  await db
+    .insert(schema.sysUsers)
+    .values({ id: userId, username: userId, name: userId, email: userId + "@example.com" });
+  const auth: AgentAuthContext = {
+    userId,
+    deptId: null,
+    deptPath: null,
+    deptName: null,
+    isSuperAdmin: false,
+    roleIds: [],
+    roleCodes: [],
+    permissions: [],
+    dataScopes: [],
+  };
+  const started = Promise.withResolvers<void>();
+  const stopped = Promise.withResolvers<void>();
+  const onError = vi.fn();
+  const memory = createAgentMemory({ db, client: redis, prefix: "memory:", onError });
+  const admissionStarted = Promise.withResolvers<void>();
+  const releaseAdmission = Promise.withResolvers<void>();
+  let admissions = 0;
+  const record = vi.fn();
+  const memoryAdapter = fakeText();
+  memoryAdapter.structuredOutput = async ({ chatOptions }) => {
+    const signal = chatOptions.request!.signal!;
+    started.resolve();
+    try {
+      await new Promise<never>((_resolve, reject) => {
+        if (signal.aborted) reject(signal.reason);
+        else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+      throw new Error("Unexpected extraction completion");
+    } finally {
+      stopped.resolve();
+    }
+  };
+  const models = createMemoryModels(
+    memoryAdapter,
+    { model: "vector", baseURL: "https://memory.test/v1", apiKey: "test-key" },
+    "assistant",
+    {
+      async admit() {
+        if (++admissions === 2) {
+          admissionStarted.resolve();
+          await releaseAdmission.promise;
+        }
+        return { status: 200 };
+      },
+      record,
+    },
+  );
+  const runtime = createAgentRuntime({
+    db,
+    redis,
+    prefix: "test:",
+    storage: blobStorage,
+    agentId: "assistant",
+    onError,
+    loadRun: async () => {
+      const adapter = fakeText();
+      adapter.setResponses([{ text: "Noted" }]);
+      return {
+        adapter,
+        profile: { tools: [] },
+        memory: memory.withModels(models),
+      };
+    },
+  });
+  onTestFinished(() => {
+    releaseAdmission.resolve();
+    return runtime.close();
+  });
+  const threadId = crypto.randomUUID();
+  async function send(content: string) {
+    const response = await runtime.handle(
+      new Request("http://localhost/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          threadId,
+          runId: crypto.randomUUID(),
+          messages: [{ id: crypto.randomUUID(), role: "user", content }],
+          tools: [],
+          context: [],
+        }),
+      }),
+      auth,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("RUN_FINISHED");
+  }
+  await send("First preference");
+  await started.promise;
+  await send("Second preference");
+  await admissionStarted.promise;
+  const closing = runtime.close();
+  releaseAdmission.resolve();
+  await closing;
+  await stopped.promise;
+  expect(record.mock.calls.filter(([event]) => event.metricCode === "ai.requests")).toHaveLength(1);
+  expect(await memory.list(auth)).toEqual([]);
+  expect(onError).toHaveBeenCalledWith(
+    expect.objectContaining({ phase: "reconcile", code: "aborted" }),
+  );
+}, 15000);
+
+it("does not recall or save personal Agent Memory for a background Agent Run", async ({
+  onTestFinished,
+}) => {
+  const db = createDb(pool);
+  const userId = crypto.randomUUID();
+  await db.insert(schema.sysUsers).values({
+    id: userId,
+    username: userId,
+    name: userId,
+    email: userId + "@example.com",
+    serviceAccount: true,
+  });
+  const auth: AgentAuthContext = {
+    userId,
+    deptId: null,
+    deptPath: null,
+    deptName: null,
+    isSuperAdmin: false,
+    roleIds: [],
+    roleCodes: [],
+    permissions: [],
+    dataScopes: [],
+  };
+  const memory = createAgentMemory({ db, onError: vi.fn() });
+  const memoryAdapter = fakeText();
+  const extract = vi.spyOn(memoryAdapter, "structuredOutput");
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const record = vi.fn();
+  const models = createMemoryModels(
+    memoryAdapter,
+    { model: "vector", baseURL: "https://memory.test/v1", apiKey: "test-key", fetch },
+    "assistant",
+    { admit: async () => ({ status: 200 }), record },
+  );
+  const adapter = fakeText();
+  adapter.setResponses([{ text: "Background reply" }]);
+  await db.insert(schema.agentMemories).values({
+    id: crypto.randomUUID(),
+    userId,
+    text: "Background reply",
+    kind: "fact",
+    embedding: [1, 0],
+    embeddingModel: models(auth).embeddingModel,
+  });
+  const runtime = createAgentRuntime({
+    db,
+    redis,
+    prefix: "test:",
+    storage: blobStorage,
+    agentId: "assistant",
+    onError: vi.fn(),
+    loadRun: async () => ({
+      adapter,
+      profile: { tools: [] },
+      memory: memory.withModels(models),
+    }),
+  });
+  onTestFinished(() => runtime.close());
+  const result = await runtime.runBackground(
+    {
+      prompt: "Daily summary",
+      signal: new AbortController().signal,
+      automation: {
+        automationName: "Daily summary",
+        triggerType: "scheduled",
+        skipDelivery: true,
+        timezone: "UTC",
+        triggeredAt: new Date().toISOString(),
+        lastSucceededAt: null,
+      },
+    },
+    auth,
+  );
+  expect(result).toMatchObject({ status: "completed" });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(record).not.toHaveBeenCalled();
+  expect(extract).not.toHaveBeenCalled();
+  expect(await memory.list(auth)).toEqual([{ id: expect.any(String), text: "Background reply" }]);
 });

@@ -198,6 +198,27 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   expect(stale.status).toBe(503);
   expect(requests).toEqual([]);
   await save();
+  const [embeddingModel] = await h.db
+    .select()
+    .from(schema.agentModels)
+    .where(eq(schema.agentModels.id, scenes.memory.embeddingModelId));
+  const [embeddingConnection] = await h.db
+    .select()
+    .from(schema.agentModelConnections)
+    .where(eq(schema.agentModelConnections.id, embeddingModel!.connectionId));
+  await h.db
+    .update(schema.agentModelConnections)
+    .set({ baseUrl: "invalid-endpoint" })
+    .where(eq(schema.agentModelConnections.id, embeddingConnection!.id));
+  expect((await source.loadRunModels("copilot")).memoryModels).toBeUndefined();
+  expect(await (await admin.request("/api/agents/copilot/capabilities")).json()).toMatchObject({
+    chatReady: true,
+    memoryEnabled: false,
+  });
+  await h.db
+    .update(schema.agentModelConnections)
+    .set({ baseUrl: embeddingConnection!.baseUrl })
+    .where(eq(schema.agentModelConnections.id, embeddingConnection!.id));
   // Account Center is the first access after upgrade, with both models enabled.
   const userId = h.seeded!.superAdminUserId;
   const threadId = createHash("sha256")
@@ -230,6 +251,9 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   expect(first.status).toBe(200);
   expect(await first.text()).toContain("Hello there!");
   await vi.waitFor(() => expect(scores).toContain("relevance"), { timeout: 10000 });
+  await expect
+    .poll(async () => (await admin.request(memories)).json())
+    .toMatchObject([{ text: "I like coffee" }]);
   expect(requests).toEqual(
     expect.arrayContaining(
       ["chat", "extract-primary", "extract", "vector", "judge-primary", "judge"].map((model) =>
@@ -241,9 +265,6 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
       ),
     ),
   );
-  await expect
-    .poll(async () => (await admin.request(memories)).json())
-    .toMatchObject([{ text: "I like coffee" }]);
   const [stored] = await h.db.select().from(schema.agentMemories);
   expect(stored).toMatchObject({ userId, apiKeyId: "", text: "I like coffee", embedding: [1, 0] });
   expect(requests.every((r) => r.effort === undefined)).toBe(true);
@@ -267,7 +288,7 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
     effort: "medium",
   });
   expect(requests.some((r) => r.model === "chat" || r.model === "vector")).toBe(false);
-  expect(reembedded[0]).toBe("I like coffee");
+  expect(reembedded).toContain("I like coffee");
   const [refreshed] = await h.db.select().from(schema.agentMemories);
   expect(refreshed!.id).toBe(stored!.id);
   expect(refreshed!.embeddingModel).not.toBe(stored!.embeddingModel);
@@ -852,6 +873,20 @@ it("allows chat-only Model Assignments, rejects partial memory configs, and stre
     memoryEnabled: true,
     transcriptionEnabled: true,
   });
+  await h.db
+    .update(schema.agentModelAssignments)
+    .set({ reasoningEffort: "high" })
+    .where(eq(schema.agentModelAssignments.slot, "memory"));
+  expect(await (await caps()).json()).toMatchObject({ chatReady: true, memoryEnabled: false });
+  expect((await source.loadRunModels("copilot")).memoryModels).toBeUndefined();
+  const invalidMemory = await admin.json(
+    "/api/agents/copilot/chat",
+    "POST",
+    agentTurn("invalid-memory-thread", "invalid-memory-run"),
+  );
+  expect(invalidMemory.status).toBe(200);
+  expect(await invalidMemory.text()).toContain("Reply from chat-only");
+  expect((await save(allOn)).status).toBe(200);
   for (const inUseId of [embedId, evalId, speechId]) {
     expect((await admin.json(path + "/" + inUseId, "DELETE")).status).toBe(409);
   }

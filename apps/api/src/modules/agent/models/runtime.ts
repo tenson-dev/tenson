@@ -20,13 +20,14 @@ import { schema } from "@tenson/db";
 import { allowSessionModelOverrideSetting } from "@tenson/shared/settings";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 
+import { logger } from "../../../lib/observability";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { createSafeNetworkFetch } from "../../../lib/ssrf";
 import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
 import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
 import { modelContextWindow } from "./providers";
 import { automaticCandidate, sessionModelApi, supportsAssignmentEffort } from "./reasoning";
-import { supportsScene } from "./scenes";
+import { supportsScene, validateMemorySlots } from "./scenes";
 import type { AgentModelScenes } from "./schema";
 import { activeModelTarget, modelTarget } from "./target";
 import { transcriptionProtocol } from "./transcription";
@@ -161,7 +162,8 @@ export function createAgentModelSource(
   ollamaBaseUrl?: string,
   storagePublicEndpoint?: string,
 ): AgentModelSource {
-  const { remote, hostsFor } = modelAccess(fieldCryptoKeyRing, allowedHosts, ollamaBaseUrl);
+  const access = modelAccess(fieldCryptoKeyRing, allowedHosts, ollamaBaseUrl);
+  const { remote, hostsFor } = access;
   async function load(slots: Slot[], override?: AgentModelOverride, config?: ChatConfig) {
     // Resolve a complete run from one database snapshot. A switch or key rotation
     // affects the next run without changing the destination mid-conversation.
@@ -365,7 +367,9 @@ export function createAgentModelSource(
     return {
       language,
       selected,
-      hasSlot: (slot: Slot) => bySlot.has(slot),
+      catalog: rows,
+      memory: bySlot.get("memory"),
+      embedding: bySlot.get("memoryEmbedding"),
       attachmentInputs,
       chat,
       evaluation: bySlot.get("evaluation"),
@@ -378,7 +382,9 @@ export function createAgentModelSource(
     async loadRunModels(agentId, meter, modelOverride, config, onFallback) {
       const {
         selected,
-        hasSlot,
+        memory,
+        embedding,
+        catalog,
         attachmentInputs,
         language,
         chat: chatRow,
@@ -400,14 +406,47 @@ export function createAgentModelSource(
       };
 
       let memoryModels: MemoryModels | undefined;
-      if (hasSlot("memory") && hasSlot("memoryEmbedding")) {
-        const { model, baseURL, apiKey, fetch, pricing } = selected("memoryEmbedding");
-        memoryModels = createMemoryModels(
-          language("memory"),
-          { model, baseURL, apiKey, fetch, pricing },
-          agentId,
-          meter,
-        );
+      if (memory || embedding) {
+        try {
+          if (!memory || !embedding || !validateMemorySlots(access, memory, embedding, catalog))
+            throw new Error("Invalid memory assignments");
+          const { model, baseURL, apiKey, fetch, pricing } = selected("memoryEmbedding");
+          const target = modelTarget(embedding);
+          memoryModels = createMemoryModels(
+            language("memory"),
+            {
+              model,
+              baseURL,
+              apiKey,
+              fetch,
+              pricing,
+              gatewayId: embedding.connection.gatewayId,
+              async isCurrent(tx) {
+                // Hold the assignment and its registered target until the memory write commits.
+                const [active] = await activeModelTarget(tx, target, "embedding").for("share");
+                if (!active) return false;
+                const [assignment] = await tx
+                  .select({ slot: assignments.slot })
+                  .from(assignments)
+                  .where(
+                    and(
+                      eq(assignments.slot, "memoryEmbedding"),
+                      eq(assignments.modelId, target.modelId),
+                    ),
+                  )
+                  .for("share");
+                return !!assignment;
+              },
+            },
+            agentId,
+            meter,
+          );
+        } catch {
+          logger.warn(
+            { scope: "agent:memory", phase: "recall", code: "model_changed" },
+            "Agent Memory assignments are unavailable",
+          );
+        }
       }
       return {
         adapter: language("chat", onFallback),

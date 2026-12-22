@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
+  MemoryError,
   createAgentMemory,
   createChatPersistence,
   findFeedbackTarget,
@@ -44,6 +45,13 @@ import {
 import { handleVoiceDictation } from "./transcribe";
 
 export function reportAgentStoreError(err: unknown) {
+  if (err instanceof MemoryError) {
+    logger.warn(
+      { scope: "agent:memory", phase: err.phase, code: err.code },
+      "Agent Memory operation failed",
+    );
+    return;
+  }
   logger.warn({ scope: "agent:store", err }, "Agent cleanup or log polling failed");
 }
 
@@ -247,7 +255,12 @@ export function createAgentRoute(runtime: ApiRuntime) {
     c.header("Cache-Control", "private, no-store");
     const actor = requireAuthzContext(c);
     const agent = await resolveAgent(db, actor, c.req.valid("param").agentId);
-    const base = await loadAgentCapabilities(db, runtime.settings, chatConfig(agent));
+    const base = await loadAgentCapabilities(
+      db,
+      runtime.settings,
+      runtime.modelAccess,
+      chatConfig(agent),
+    );
     const auth = requireAuthContext(c);
     if (auth.impersonatedBy || c.get("apiKeyId")) {
       return c.json({ ...base, mcpAuthNeeded: [] }, 200);

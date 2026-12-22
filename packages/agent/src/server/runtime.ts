@@ -298,6 +298,7 @@ export function createAgentRuntime(
     }
     if (!resume) await check();
     let reply = "";
+    let memorySave: ((signal: AbortSignal) => Promise<void>) | undefined;
     const run = (signal: AbortSignal, respond: (response: Response) => void) => {
       const locks = threadLocks(redis, prefix, signal, onStoreError);
       return trace.getTracer("@tenson/agent").startActiveSpan("agent.chat", (span) =>
@@ -609,7 +610,10 @@ export function createAgentRuntime(
                     persistence,
                     approval: approval.middleware,
                     profile,
-                    memory,
+                    memory: input instanceof Request ? memory : undefined,
+                    scheduleMemorySave: (save) => {
+                      memorySave = save;
+                    },
                     cache,
                     evaluation,
                     inference: openInferenceMiddleware(span, profile.id, evaluation.skills),
@@ -641,6 +645,10 @@ export function createAgentRuntime(
               materials?.clear();
               await dynamicTools?.close().catch(options.onError);
             }
+          })
+          .then(() => {
+            // Deferred memory work starts only after the producer releases the thread lease.
+            if (memorySave) delivery.background(memorySave);
           })
           .catch((cause: unknown) => {
             if (cause instanceof ChatRejected) respond(cause.response());

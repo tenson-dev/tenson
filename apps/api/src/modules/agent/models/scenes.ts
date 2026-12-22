@@ -6,8 +6,10 @@ import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
 import { assertKnowledgeModelUnused } from "../knowledge/index-state";
+import { connectionBase, type ModelAccess } from "./connection";
 import {
   assignmentEfforts,
+  automaticCandidate,
   effortOptions,
   sessionModelApi,
   supportsAssignmentEffort,
@@ -109,9 +111,62 @@ export async function loadSceneSettings(db: Database): Promise<AgentSceneSetting
   };
 }
 
+type MemoryModel = {
+  modelId: string;
+  name: string;
+  type: string;
+  connection: typeof connections.$inferSelect;
+};
+type MemorySlot = MemoryModel & {
+  assignment: Pick<Assignment, "api" | "reasoningEffort" | "slot" | "fallbackModelIds">;
+};
+
+export function validateMemorySlots(
+  access: ModelAccess,
+  memory: MemorySlot | undefined,
+  embedding: MemorySlot | undefined,
+  catalog: readonly MemoryModel[],
+) {
+  if (
+    !memory ||
+    !embedding ||
+    memory.type !== "llm" ||
+    !memory.assignment.api ||
+    !supportsScene(memory.connection.provider, memory.type, memory.name) ||
+    !supportsAssignmentEffort(memory.connection.provider, memory.name, memory.assignment) ||
+    embedding.type !== "embedding" ||
+    embedding.assignment.api !== null ||
+    embedding.assignment.reasoningEffort !== null ||
+    !supportsScene(embedding.connection.provider, embedding.type, embedding.name)
+  )
+    return false;
+  const backups = memory.assignment.fallbackModelIds.flatMap((id) => {
+    const row = catalog.find((item) => item.modelId === id);
+    return row && row.type === "llm" && row.modelId !== memory.modelId ? [row] : [];
+  });
+  for (const row of backups) {
+    const selection = automaticCandidate(
+      row.connection.provider,
+      row.name,
+      "memory",
+      memory.assignment.api,
+    );
+    if (
+      !supportsAssignmentEffort(row.connection.provider, row.name, { ...selection, slot: "memory" })
+    )
+      return false;
+  }
+  for (const row of [memory, embedding, ...backups]) {
+    const target = access.remote(row.connection);
+    connectionBase(target, access.hostsFor(target));
+  }
+  return true;
+}
+
 export async function loadAgentCapabilities(
   db: Database,
   settings: SettingsReader,
+  access: ModelAccess,
   config?: AgentModelScenes["chat"] | null,
 ): Promise<AgentCapabilities> {
   const [allowSessionModelOverride, modelRows, assignmentRows] = await Promise.all([
@@ -132,20 +187,43 @@ export async function loadAgentCapabilities(
     db
       .select({
         slot: assignments.slot,
-        modelId: assignments.modelId,
+        modelId: models.id,
+        assignmentModelId: assignments.modelId,
+        fallbackModelIds: assignments.fallbackModelIds,
         api: assignments.api,
         reasoningEffort: assignments.reasoningEffort,
         name: models.name,
         type: models.type,
         provider: connections.provider,
+        connection: connections,
       })
       .from(assignments)
-      .innerJoin(models, eq(assignments.modelId, models.id))
+      .innerJoin(
+        models,
+        or(
+          eq(assignments.modelId, models.id),
+          sql`${models.id} = ANY(${assignments.fallbackModelIds})`,
+        ),
+      )
       .innerJoin(connections, eq(connections.id, models.connectionId))
       .where(eq(models.enabled, true)),
   ]);
 
-  const bySlot = new Map(assignmentRows.map((row) => [row.slot, row]));
+  const primaryRows = assignmentRows.filter((row) => row.modelId === row.assignmentModelId);
+  const bySlot = new Map(
+    primaryRows.map((row) => [
+      row.slot,
+      {
+        slot: row.slot,
+        modelId: row.modelId,
+        api: row.api,
+        reasoningEffort: row.reasoningEffort,
+        name: row.name,
+        type: row.type,
+        provider: row.provider,
+      },
+    ]),
+  );
   if (config) {
     const model = modelRows.find((item) => item.id === config.modelId);
     if (model) bySlot.set("chat", { ...model, ...config, slot: "chat" });
@@ -163,12 +241,21 @@ export async function loadAgentCapabilities(
   };
   const chatRow = bySlot.get("chat");
   const chatReady = isValidLanguageSlot("chat");
-  const embeddingRow = bySlot.get("memoryEmbedding");
-  const memoryEnabled =
-    isValidLanguageSlot("memory") &&
-    !!embeddingRow &&
-    embeddingRow.type === "embedding" &&
-    supportsScene(embeddingRow.provider, "embedding", embeddingRow.name);
+  const memorySlot = (slot: "memory" | "memoryEmbedding") => {
+    const row = primaryRows.find((item) => item.slot === slot);
+    return row && { ...row, assignment: row };
+  };
+  let memoryEnabled = false;
+  try {
+    memoryEnabled = validateMemorySlots(
+      access,
+      memorySlot("memory"),
+      memorySlot("memoryEmbedding"),
+      assignmentRows,
+    );
+  } catch {
+    // A broken optional Model Connection must not change chat capabilities.
+  }
   const speechRow = bySlot.get("attachmentTranscription");
   const transcriptionEnabled =
     !!speechRow &&

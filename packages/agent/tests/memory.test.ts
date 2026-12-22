@@ -10,7 +10,7 @@ import {
 } from "@tenson/db";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
@@ -202,6 +202,8 @@ it("rejects deletion from a statement, invented targets and partial writes in a 
   await send("我用 TypeScript，请忘记咖啡偏好");
   expect(await list()).toEqual(before);
   expect(onError).toHaveBeenCalledTimes(2);
+  for (const [error] of onError.mock.calls)
+    expect(error).toMatchObject({ phase: "reconcile", code: "invalid_model_output" });
 });
 
 it("does not resurrect a memory deleted in Account Center while the model is deciding", async () => {
@@ -227,6 +229,20 @@ it("does not resurrect a memory deleted in Account Center while the model is dec
   expect(onError).toHaveBeenCalledOnce();
 });
 
+async function issueKey(userId: string) {
+  const id = randomUUID();
+  await db.insert(schema.sysApiKeys).values({
+    id,
+    userId,
+    name: id,
+    tokenHash: id,
+    prefix: id.slice(0, 12),
+    permissions: [],
+    expiresAt: new Date("2099-01-01"),
+  });
+  return id;
+}
+
 async function seedLegacy({ userId, tenantId, apiKeyId }: AgentAuthContext) {
   const threadId = createHash("sha256")
     .update(JSON.stringify([tenantId, userId, apiKeyId]))
@@ -249,7 +265,7 @@ it.each(["list", "delete", "recall"])(
   "imports Redis on first %s and never resurrects an Agent Memory",
   async (operation) => {
     const { auth, store, send, embed, extract, decide, reembed } = await conversation();
-    const actor = { ...auth, tenantId: "tenant", apiKeyId: "key" };
+    const actor = { ...auth, tenantId: "tenant", apiKeyId: await issueKey(auth.userId) };
     const { key, fact } = await seedLegacy(actor);
     if (operation === "delete") {
       expect(await store.delete(actor, fact.id)).toBe(true);
@@ -266,7 +282,7 @@ it.each(["list", "delete", "recall"])(
       expect(row).toEqual({
         userId: auth.userId,
         tenantId: "tenant",
-        apiKeyId: "key",
+        apiKeyId: actor.apiKeyId,
         id: fact.id,
         ...preference(latte),
         embeddingModel: fact.embeddingModel,
@@ -290,12 +306,13 @@ it.each(["list", "delete", "recall"])(
 it("keeps Session, API Keys, Tenants and Users isolated in recall, reconciliation and Account Center", async () => {
   const { auth, store, send, decide } = await conversation();
   const other = await conversation();
+  const [a, b] = await Promise.all([issueKey(auth.userId), issueKey(auth.userId)]);
   const actors = [
     auth,
-    { ...auth, apiKeyId: "a" },
-    { ...auth, apiKeyId: "b" },
+    { ...auth, apiKeyId: a },
+    { ...auth, apiKeyId: b },
     { ...auth, tenantId: "tenant" },
-    { ...auth, tenantId: "tenant", apiKeyId: "a" },
+    { ...auth, tenantId: "tenant", apiKeyId: a },
     other.auth,
   ];
   for (const [index, actor] of actors.entries()) {
@@ -389,10 +406,20 @@ it("meters a new endpoint and a missing vector on demand, and rejects saves by t
   const store = memoryStore({ db, onError: vi.fn() }, auth);
   const record = vi.fn();
   const models = (baseURL: string) =>
-    createMemoryModels(fakeText(), { baseURL, model: "vector", apiKey: "test-key" }, "copilot", {
-      admit: async () => ({ status: 200 }),
-      record,
-    })(auth);
+    createMemoryModels(
+      fakeText(),
+      {
+        baseURL,
+        model: "vector",
+        apiKey: "test-key",
+        isCurrent: async () => baseURL === "https://second.test/v1",
+      },
+      "copilot",
+      {
+        admit: async () => ({ status: 200 }),
+        record,
+      },
+    )(auth);
   const old = models("https://first.test/v1");
   const current = models("https://second.test/v1");
   await db
@@ -409,7 +436,10 @@ it("meters a new endpoint and a missing vector on demand, and rejects saves by t
   );
   try {
     expect((await recallMemory(store, current, "coffee")).systemPrompt).toContain(latte);
-    await expect(reconcileMemory(store, old, black)).rejects.toThrow("model changed");
+    await expect(reconcileMemory(store, old, black)).rejects.toMatchObject({
+      phase: "reconcile",
+      code: "model_changed",
+    });
     await db.update(schema.agentMemories).set({ embedding: null }).where(store.filter);
     expect((await recallMemory(store, current, "coffee")).systemPrompt).toContain(latte);
     expect(request).toHaveBeenCalledTimes(4);
@@ -482,4 +512,170 @@ it("matches SDK word overlap and recency while keeping quoted text on one prompt
   const prompt = await send("COFFEE coffee", true);
   expect(prompt).toContain(JSON.stringify(JSON.stringify(text)).slice(1, -1));
   expect(prompt).not.toContain("expired score");
+});
+
+it("commits each re-embedding batch and resumes after an upstream failure", async () => {
+  const { auth, send, switchModel, reembed, onError } = await conversation();
+  await db.insert(schema.agentMemories).values(
+    Array.from({ length: 37 }, (_, i) => ({
+      userId: auth.userId,
+      id: randomUUID(),
+      kind: "fact" as const,
+      text: `coffee ${i}`,
+      embedding: [1, 0, 0],
+      embeddingModel: "original",
+      importance: 1,
+    })),
+  );
+  switchModel();
+  reembed
+    .mockImplementationOnce(async (texts) => texts.map(() => [0, 1]))
+    .mockRejectedValueOnce(new Error("private upstream response"));
+  await send("coffee", true);
+  expect(
+    await db.$count(
+      schema.agentMemories,
+      and(
+        eq(schema.agentMemories.userId, auth.userId),
+        eq(schema.agentMemories.embeddingModel, "new"),
+      ),
+    ),
+  ).toBe(16);
+  expect(onError).toHaveBeenCalledWith(
+    expect.objectContaining({ phase: "reembed", code: "upstream_error" }),
+  );
+  expect(String(onError.mock.calls[0]![0])).not.toContain("private upstream response");
+  expect(await send("coffee", true)).toContain("coffee");
+  expect(reembed.mock.calls.map(([texts]) => texts.length)).toEqual([16, 16, 16, 5]);
+  expect(
+    await db.$count(
+      schema.agentMemories,
+      and(
+        eq(schema.agentMemories.userId, auth.userId),
+        eq(schema.agentMemories.embeddingModel, "new"),
+      ),
+    ),
+  ).toBe(37);
+});
+
+it("repairs a vector dimension change even when the fingerprint is unchanged", async () => {
+  const { auth, send, embed, reembed, list } = await conversation();
+  await send(latte);
+  const before = await list();
+  embed.mockResolvedValue([0, 1]);
+  expect(await send("拿铁", true)).toContain(latte);
+  expect(reembed.mock.calls.map(([texts]) => texts)).toEqual([[latte]]);
+  const [row] = await db
+    .select()
+    .from(schema.agentMemories)
+    .where(eq(schema.agentMemories.userId, auth.userId));
+  expect(row?.embedding).toEqual([0, 1]);
+  expect(await list()).toEqual(before);
+});
+
+it("recovers concurrent re-embedding and recalls for both conversations", async () => {
+  const { send, switchModel, reembed, onError } = await conversation();
+  await send(latte);
+  switchModel();
+  const ready = Promise.withResolvers<void>();
+  let started = 0;
+  reembed.mockImplementation(async (texts) => {
+    if (++started === 2) ready.resolve();
+    await ready.promise;
+    return texts.map(() => [0, 1]);
+  });
+  const prompts = await Promise.all([send("coffee", true), send("coffee", true)]);
+  for (const prompt of prompts) expect(prompt).toContain(latte);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("retries a new fact after an unrelated Account Center deletion", async () => {
+  const { send, list, decide, remove, onError } = await conversation();
+  await send(latte);
+  await send(code);
+  const unrelated = (await list()).find((row) => row.text === code)!;
+  decide.mockImplementationOnce(async () => {
+    await remove(unrelated.id);
+    return { action: "ADD", targets: [] };
+  });
+  await send("我喜欢茶");
+  expect((await list()).map((row) => row.text).sort()).toEqual([latte, "我喜欢茶"].sort());
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("completes saving after a transient recall failure during re-embedding", async () => {
+  const { send, switchModel, reembed, list, onError } = await conversation();
+  await send(latte);
+  switchModel();
+  reembed.mockRejectedValueOnce(new Error("temporary failure"));
+  await send(code);
+  expect((await list()).map((row) => row.text).sort()).toEqual([latte, code].sort());
+  expect(onError).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["咖啡", "偏好咖啡"],
+  ["コーヒー", "コーヒーが好き"],
+  ["TypeScript 咖啡", "TypeScript 咖啡爱好者"],
+])("recalls %s with lexical overlap even with orthogonal embeddings", async (query, text) => {
+  const { auth, send } = await conversation();
+  await db.insert(schema.agentMemories).values({
+    userId: auth.userId,
+    id: randomUUID(),
+    kind: "fact",
+    text,
+    embedding: [0, 1, 0],
+    embeddingModel: "original",
+    importance: 0.9,
+  });
+  expect(await send(query, true)).toContain(text);
+  expect(await send("unrelated", true)).not.toContain(text);
+});
+
+it.each([
+  [new DOMException("private query", "TimeoutError"), "timeout"],
+  [Object.assign(new Error("private query"), { status: 429 }), "quota_exceeded"],
+])("reports safe recall failures", async (error, code) => {
+  const { send, embed, onError } = await conversation();
+  await send(latte);
+  embed.mockRejectedValueOnce(error);
+  await send("private query", true);
+  expect(onError).toHaveBeenCalledWith(expect.objectContaining({ phase: "recall", code }));
+  expect(String(onError.mock.calls[0]![0])).not.toContain("private query");
+});
+
+it("reports a conflict after exhausting bounded retries without writing a new fact", async () => {
+  const { send, list, decide, remove, onError } = await conversation();
+  await send(latte);
+  await send(code);
+  await send("我喜欢茶");
+  await send("我喜欢猫");
+  const removable = (await list()).filter((row) => row.text !== latte);
+  decide.mockImplementation(async () => {
+    const row = removable.shift();
+    if (row) await remove(row.id);
+    return { action: "ADD", targets: [] };
+  });
+  await send("我喜欢旅行");
+  expect(await list()).toEqual([{ id: expect.any(String), text: latte }]);
+  expect(onError).toHaveBeenCalledWith(
+    expect.objectContaining({ phase: "reconcile", code: "conflict" }),
+  );
+});
+
+it("refreshes migrated Redis vectors during reconciliation if the recall model call failed", async () => {
+  const { auth, send, list, switchModel, embed, reembed, onError } = await conversation();
+  const { key, fact } = await seedLegacy(auth);
+  switchModel();
+  embed.mockRejectedValueOnce(new Error("transient recall failure"));
+  await send(code);
+  expect(await client.exists(key)).toBe(0);
+  expect(reembed.mock.calls.map(([texts]) => texts)).toEqual([[latte]]);
+  expect(await list()).toEqual(
+    expect.arrayContaining([
+      { id: fact.id, text: latte },
+      { id: expect.any(String), text: code },
+    ]),
+  );
+  expect(onError).toHaveBeenCalledTimes(1);
 });

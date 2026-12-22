@@ -136,6 +136,7 @@ export default {
   mfaSaveName: "名前を保存",
   mfaWorking: "処理中…",
   memories: "自分のメモリ",
+  memoryCount: "{count, number} 件",
   memoriesDescription:
     "アシスタントは会話をまたいで事実や好みを記憶し、重複を避けて変更を反映します。特定のメモリを忘れるよう会話で依頼するか、ここで削除できます。メモリを削除しても元の会話は残ります。",
   memoriesDisabledNotice:
@@ -145,5 +146,6 @@ export default {
   memoriesFailed: "メモリを読み込めませんでした。",
   forget: "メモリを削除：{text}",
   forgetTitle: "このメモリを削除しますか？",
+  memoryDeleted: "メモリを削除しました",
   forgetFailed: "メモリを削除できませんでした。",
 };

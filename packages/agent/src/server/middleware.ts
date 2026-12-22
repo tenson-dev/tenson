@@ -15,7 +15,7 @@ import { tokenUsage, type AgentMeter } from "../usage";
 import { optimize, type CompactionOptions } from "./compaction";
 import type { RuntimeEvaluation } from "./evaluators/runtime";
 import { formMiddleware, type FormAnswer } from "./forms";
-import type { AgentMemory } from "./memory";
+import type { AgentMemory, ScheduleMemorySave } from "./memory";
 import type { RunAdapter } from "./model-fallback";
 import type { AgentAuthContext, AgentProfile, ToolRegistry } from "./registry";
 import type { RuntimeSkillSource } from "./skills";
@@ -109,6 +109,7 @@ interface MiddlewareOptions {
   source: RuntimeSkillSource;
   resume?: { deferredAnswers: FormAnswer[] };
   skipMemorySave?: boolean;
+  scheduleMemorySave?: ScheduleMemorySave;
 }
 
 export function skillMiddleware(
@@ -189,6 +190,7 @@ export function composeMiddleware({
   source,
   resume,
   skipMemorySave,
+  scheduleMemorySave,
 }: MiddlewareOptions) {
   const { messages } = persistence.stores;
   // Restore the transcript before memory looks up the last User message on resume.
@@ -231,7 +233,14 @@ export function composeMiddleware({
     meter,
     ...skillMiddleware(source, evaluation.skills, evaluation.violations),
     { name: "restore-history", onConfig: restoreHistory },
-    ...(memory ? [memory.middleware(auth, { skipSave: !!resume || !!skipMemorySave })] : []),
+    ...(memory
+      ? [
+          memory.middleware(auth, {
+            skipSave: !!resume || !!skipMemorySave,
+            scheduleSave: scheduleMemorySave,
+          }),
+        ]
+      : []),
     ...(delegation ? [delegation] : []),
     registry.guard(auth, names, evaluation.violations, loaded),
     approval,

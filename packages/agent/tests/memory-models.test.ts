@@ -80,3 +80,35 @@ it("does not send text to either model when quota admission fails", async () => 
   expect(request).not.toHaveBeenCalled();
   expect(extract).not.toHaveBeenCalled();
 });
+
+it("includes the gateway in the vector space and normalizes the endpoint", () => {
+  const model = (baseURL: string, gatewayId: string) =>
+    createMemoryModels(fakeText(), { ...gateway, baseURL, gatewayId }, "copilot")(owner)
+      .embeddingModel;
+  expect(model(gateway.baseURL + "/", "a")).toBe(model(gateway.baseURL, "a"));
+  expect(model(gateway.baseURL, "a")).not.toBe(model(gateway.baseURL, "b"));
+});
+
+it("does not meter or call a model after cancellation", async () => {
+  const adapter = fakeText();
+  const extract = vi.spyOn(adapter, "structuredOutput");
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  const record = vi.fn();
+  const models = createMemoryModels(adapter, gateway, "copilot", {
+    admit: async () => ({ status: 200 }),
+    record,
+  })(owner);
+  const signal = AbortSignal.abort();
+  await expect(models.extract("private text", signal)).rejects.toMatchObject({
+    phase: "reconcile",
+    code: "aborted",
+  });
+  await expect(models.embed("private text", { signal })).rejects.toMatchObject({
+    phase: "recall",
+    code: "aborted",
+  });
+  expect(record).not.toHaveBeenCalled();
+  expect(extract).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+});

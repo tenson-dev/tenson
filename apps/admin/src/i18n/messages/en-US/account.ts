@@ -138,6 +138,7 @@ export default {
   mfaSaveName: "Save name",
   mfaWorking: "Working…",
   memories: "My memories",
+  memoryCount: "{count, plural, one {# item} other {# items}}",
   memoriesDescription:
     "Copilot remembers facts and preferences across conversations, skips duplicates and updates changed details. Ask Copilot to forget a specific memory or delete it here. Deleting a memory leaves the original conversation intact.",
   memoriesDisabledNotice:
@@ -147,5 +148,6 @@ export default {
   memoriesFailed: "Could not load memories.",
   forget: "Delete memory: {text}",
   forgetTitle: "Delete this memory?",
+  memoryDeleted: "Memory deleted",
   forgetFailed: "Could not delete the memory.",
 };

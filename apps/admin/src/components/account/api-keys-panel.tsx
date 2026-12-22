@@ -3,7 +3,7 @@ import { Add01Icon, Copy01Icon, Key02Icon, Search01Icon } from "@hugeicons/core-
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { ApiComponents } from "@tenson/api-client";
-import type { AuditActionModuleValue, PermissionCode } from "@tenson/shared";
+import { PERMISSIONS, type AuditActionModuleValue, type PermissionCode } from "@tenson/shared";
 import { DEFAULT_TIMEZONE } from "@tenson/shared/i18n";
 import { DateTimePicker } from "@tenson/ui/blocks/datetime-picker";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
@@ -231,7 +231,11 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
       <ConfirmActionDialog
         controller={revocation}
         title={t("revoke")}
-        description={(key) => t("confirmRevoke", { name: key.name })}
+        description={(key) =>
+          key.permissions.includes(PERMISSIONS.AGENT_CHAT)
+            ? t("confirmRevokeWithMemories", { name: key.name })
+            : t("confirmRevoke", { name: key.name })
+        }
         confirmText={t("revoke")}
         variant="destructive"
         onConfirm={(key, run) =>
@@ -242,7 +246,11 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
                     params: { path: { id: userId, keyId: key.id } },
                   })
                 : api.DELETE("/api/me/api-keys/{keyId}", { params: { path: { keyId: key.id } } }),
-            { fallbackError: t("changeFailed"), invalidateKeys: INVALIDATE_SCOPES.apiKeys },
+            {
+              fallbackError: t("changeFailed"),
+              successMessage: t("keyRevoked"),
+              invalidateKeys: INVALIDATE_SCOPES.apiKeys,
+            },
           )
         }
       />

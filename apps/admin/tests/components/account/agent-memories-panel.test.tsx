@@ -119,6 +119,13 @@ describe("Agent memories in Account Center", () => {
     fireEvent.click(within(alert).getByRole("button", { name: en.shell.retry }));
 
     expect(await screen.findByText(memory.text)).toBeDefined();
+    expect(screen.getByText("1 item")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: en.shell.refresh }));
+    await waitFor(() =>
+      expect(
+        calls.filter((call) => call.url.endsWith("/api/agents/memories")).length,
+      ).toBeGreaterThanOrEqual(3),
+    );
     fireEvent.click(screen.getByRole("button", { name: `Delete memory: ${memory.text}` }));
     const confirm = await screen.findByRole("alertdialog");
     expect(deleted).toBe("");
@@ -218,6 +225,7 @@ describe("Agent memories in Account Center", () => {
     renderWithClient(<AgentMemoriesPanel />);
     expect(await screen.findByText(en.account.memoriesDisabledNotice)).toBeDefined();
     expect(await screen.findByText(memory.text)).toBeDefined();
+    expect(screen.getByText("1 item")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: `Delete memory: ${memory.text}` }));
     const confirm = await screen.findByRole("alertdialog");
     fireEvent.click(within(confirm).getByRole("button", { name: en.system.common.delete }));

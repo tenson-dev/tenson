@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 
 import { type Database, type DatabaseTransaction, schema } from "@tenson/db";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import type { AgentAuthContext } from "../registry";
+import { MemoryError, type MemoryPhase } from "./errors";
+import { validVector } from "./models";
 
 const { agentMemories: facts, agentMemoryOwners: owners } = schema;
 export type Owner = Pick<AgentAuthContext, "userId" | "tenantId" | "apiKeyId" | "impersonatedBy">;
@@ -50,13 +52,33 @@ export function memoryStore(
   const state = belongsTo(owners);
   const nextRevision = sql`${owners.revision} + 1`;
 
-  async function prepare() {
+  async function requireActiveKey(tx: DatabaseTransaction, phase: MemoryPhase = "recall") {
+    if (!apiKeyId) return;
+    const keys = schema.sysApiKeys;
+    // User status changes lock the User before revoking its API Keys. Take the
+    // same lock order before inserts that reference that User.
+    await tx
+      .select({ id: schema.sysUsers.id })
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.id, userId))
+      .for("key share");
+    // Serialize owner creation and writes with revocation, including delayed saves.
+    const [key] = await tx
+      .select({ id: keys.id })
+      .from(keys)
+      .where(and(eq(keys.id, apiKeyId), eq(keys.userId, userId), isNull(keys.revokedAt)))
+      .for("share");
+    if (!key) throw new MemoryError(phase, "conflict");
+  }
+
+  async function prepare(phase: MemoryPhase = "recall") {
     const [current] = await db.select().from(owners).where(state);
     if (current && (!client || current.legacyImported)) return current.revision;
 
     const key = prefix + threadId;
     const entries = client ? Object.entries(await client.hgetall(key)) : [];
     const revision = await db.transaction(async (tx) => {
+      await requireActiveKey(tx, phase);
       await tx.insert(owners).values(owner).onConflictDoNothing();
       const [locked] = await tx.select().from(owners).where(state).for("update");
       // Another request may have imported and deleted a fact since HGETALL.
@@ -76,7 +98,7 @@ export function memoryStore(
           kind: fact.kind,
           text: fact.text,
           importance: fact.importance,
-          embedding: fact.embedding,
+          embedding: fact.embedding && validVector(fact.embedding) ? fact.embedding : null,
           embeddingModel: fact.embeddingModel,
           createdAt: new Date(fact.createdAt),
           updatedAt: new Date(fact.updatedAt ?? fact.createdAt),
@@ -94,20 +116,25 @@ export function memoryStore(
     });
     // Only clean up after commit. The durable marker also covers a crash before DEL.
     if (client && entries.length)
-      await client.del(key).catch(() => onError(new Error("Agent Memory Redis cleanup failed")));
+      await client.del(key).catch(() => onError(new MemoryError(phase, "store_error")));
     return revision;
   }
 
   // Model calls run outside transactions. Claim the version before applying any
   // part of a turn, including additions for an owner with no remaining facts.
-  async function commit(revision: bigint, apply: (tx: DatabaseTransaction) => Promise<void>) {
+  async function commit(
+    revision: bigint,
+    apply: (tx: DatabaseTransaction) => Promise<void>,
+    phase: "reembed" | "reconcile" = "reconcile",
+  ) {
     await db.transaction(async (tx) => {
+      await requireActiveKey(tx, phase);
       const claimed = await tx
         .update(owners)
         .set({ revision: nextRevision })
         .where(and(state, eq(owners.revision, revision)))
         .returning({ revision: owners.revision });
-      if (!claimed.length) throw new Error("Agent Memory changed during reconciliation");
+      if (!claimed.length) throw new MemoryError(phase, "conflict");
       await apply(tx);
     });
   }
@@ -144,3 +171,15 @@ export function memoryStore(
 }
 
 export type MemoryStore = ReturnType<typeof memoryStore>;
+
+// API Key rows are locked by the revocation transaction before memory owner rows.
+export async function deleteApiKeyMemories(
+  tx: DatabaseTransaction,
+  userId: string,
+  apiKeyIds: string[],
+) {
+  const ids = apiKeyIds.filter(Boolean);
+  if (!ids.length) return;
+  await tx.delete(owners).where(and(eq(owners.userId, userId), inArray(owners.apiKeyId, ids)));
+  await tx.delete(facts).where(and(eq(facts.userId, userId), inArray(facts.apiKeyId, ids)));
+}
