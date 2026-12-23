@@ -68,7 +68,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.DIR,
       routeKey: "/system",
       icon: "settings",
-      sortOrder: 10,
+      sortOrder: 20,
     },
     {
       code: SYSTEM_PERMISSIONS.SYSTEM_DEPT_LIST,
@@ -76,7 +76,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/system/departments",
       icon: "building",
-      sortOrder: 10,
+      sortOrder: 30,
       menuKeywordKey: "kwDepartments",
     },
     {
@@ -142,7 +142,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/system/users",
       icon: "users",
-      sortOrder: 30,
+      sortOrder: 10,
       menuKeywordKey: "kwUsers",
     },
     {
@@ -231,7 +231,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/system/dictionaries",
       icon: "book-open",
-      sortOrder: 40,
+      sortOrder: 70,
       menuKeywordKey: "kwDictionaries",
     },
     {
@@ -272,7 +272,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/system/configs",
       icon: "sliders",
-      sortOrder: 50,
+      sortOrder: 80,
       menuKeywordKey: "kwConfigs",
     },
     {
@@ -305,7 +305,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/system/settings",
       icon: "settings",
-      sortOrder: 55,
+      sortOrder: 90,
       menuKeywordKey: "kwSettings",
     },
     {
@@ -322,7 +322,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/system/notices",
       icon: "megaphone",
-      sortOrder: 60,
+      sortOrder: 40,
       menuKeywordKey: "kwNotices",
     },
     {
@@ -363,7 +363,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/system/files",
       icon: "folder",
-      sortOrder: 65,
+      sortOrder: 50,
       menuKeywordKey: "kwFiles",
     },
     {
@@ -372,7 +372,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.ACTION,
       routeKey: null,
       icon: null,
-      sortOrder: 70,
+      sortOrder: 51,
     },
     {
       code: SYSTEM_PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
@@ -380,7 +380,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.ACTION,
       routeKey: null,
       icon: null,
-      sortOrder: 80,
+      sortOrder: 52,
     },
     {
       code: SYSTEM_PERMISSIONS.SYSTEM_FILE_DELETE,
@@ -389,7 +389,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.ACTION,
       routeKey: null,
       icon: null,
-      sortOrder: 85,
+      sortOrder: 53,
     },
     {
       code: SYSTEM_PERMISSIONS.SYSTEM_WEBHOOK_LIST,
@@ -397,7 +397,7 @@ export const systemPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/system/webhooks",
       icon: "webhook",
-      sortOrder: 90,
+      sortOrder: 60,
       menuKeywordKey: "kwWebhooks",
     },
     {

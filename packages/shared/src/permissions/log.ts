@@ -18,7 +18,7 @@ export const logPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.DIR,
       routeKey: "/logs",
       icon: "file-text",
-      sortOrder: 20,
+      sortOrder: 40,
     },
     {
       code: LOG_PERMISSIONS.LOG_AUDIT_LIST,

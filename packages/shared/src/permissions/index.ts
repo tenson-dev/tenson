@@ -33,10 +33,10 @@ export { monitorPermissionModule } from "./monitor";
 export { systemPermissionModule } from "./system";
 
 export const CORE_PERMISSION_MODULES = [
-  systemPermissionModule,
   agentPermissionModule,
-  logPermissionModule,
+  systemPermissionModule,
   monitorPermissionModule,
+  logPermissionModule,
 ] as const;
 
 export const DEMO_PERMISSION_MODULES = [examplePermissionModule] as const;

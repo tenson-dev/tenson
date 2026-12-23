@@ -56,7 +56,7 @@ export const agentPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.DIR,
       routeKey: "/agent",
       icon: "sparkles",
-      sortOrder: 15,
+      sortOrder: 10,
     },
     {
       code: AGENT_PERMISSIONS.AGENT_CHAT,

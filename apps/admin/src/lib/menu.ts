@@ -1,5 +1,6 @@
 import {
   Activity01Icon,
+  AiBrain01Icon,
   AiChipIcon,
   AiSettingIcon,
   AiSparklesIcon,
@@ -10,16 +11,20 @@ import {
   ComponentIcon,
   DashboardSquare01Icon,
   DatabaseLightningIcon,
+  File02Icon,
   FileClockIcon,
   Folder01Icon,
   FolderLibraryIcon,
   GaugeIcon,
+  Layers01Icon,
   Login02Icon,
   Megaphone01Icon,
   PlugSocketIcon,
+  Pulse01Icon,
   PuzzleIcon,
   ServerStack01Icon,
   Settings01Icon,
+  Settings02Icon,
   ShieldUserIcon,
   SlidersHorizontalIcon,
   Structure01Icon,
@@ -114,6 +119,13 @@ export const MENU_LEAF_KEYWORDS = {
 
 type MenuLeafRoutePath = keyof typeof MENU_LEAF_KEYWORDS;
 
+export const MENU_DIR_ICONS: Readonly<Record<string, AdminMenuIcon>> = {
+  "/agent": AiBrain01Icon,
+  "/system": Settings02Icon,
+  "/monitor": Pulse01Icon,
+  "/logs": File02Icon,
+};
+
 export const MENU_LEAF_ICONS = {
   "/system/departments": Structure01Icon,
   "/system/roles": ShieldUserIcon,
@@ -159,6 +171,20 @@ export const MENU_LEAF_SECTIONS = {
   "/agent/metering": "operate",
   "/agent/models": "configure",
   "/agent/settings": "configure",
+  "/system/users": "identity",
+  "/system/roles": "identity",
+  "/system/departments": "identity",
+  "/system/notices": "resources",
+  "/system/files": "resources",
+  "/system/webhooks": "resources",
+  "/system/dictionaries": "configure",
+  "/system/configs": "configure",
+  "/system/settings": "configure",
+  "/monitor/online": "runtime",
+  "/monitor/server": "runtime",
+  "/monitor/cache": "runtime",
+  "/monitor/jobs": "jobs",
+  "/monitor/job-logs": "jobs",
 } as const satisfies Partial<Record<MenuLeafRoutePath, string>>;
 
 function isMenuLeafRoutePath(routeKey: string | null): routeKey is MenuLeafRoutePath {
@@ -205,9 +231,15 @@ export function buildAdminMenuTree(
         };
       });
 
+    const dirIcon =
+      dir.routeKey && Object.hasOwn(MENU_DIR_ICONS, dir.routeKey)
+        ? MENU_DIR_ICONS[dir.routeKey]
+        : Layers01Icon;
+
     return {
       id: dir.routeKey ? routeKeyToMenuId(dir.routeKey) : dir.code,
       label: messages.permissions[dir.code],
+      icon: dirIcon,
       pathPrefix: dir.routeKey ?? undefined,
       children,
     };

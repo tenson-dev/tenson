@@ -1,9 +1,4 @@
-import {
-  AiSparklesIcon,
-  ArrowDown01Icon,
-  Menu01Icon,
-  SidebarLeftIcon,
-} from "@hugeicons/core-free-icons";
+import { AiSparklesIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -25,38 +20,23 @@ import {
   BreadcrumbSeparator,
 } from "@tenson/ui/components/breadcrumb";
 import { Button } from "@tenson/ui/components/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@tenson/ui/components/collapsible";
 import { Kbd } from "@tenson/ui/components/kbd";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { Separator } from "@tenson/ui/components/separator";
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@tenson/ui/components/sheet";
-import {
-  createTooltipController,
-  Tooltip,
-  TooltipContent,
-  type TooltipController,
-  TooltipTrigger,
-} from "@tenson/ui/components/tooltip";
-import { useIsMobile } from "@tenson/ui/hooks/use-mobile";
+import { SidebarProvider, SidebarTrigger } from "@tenson/ui/components/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@tenson/ui/components/tooltip";
 import { cn } from "@tenson/ui/lib/utils";
-import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
-import { Fragment, useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useShortcutHint } from "@ui-sdk/react/shortcuts";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import {
+  AdminSidebar,
+  useSidebarCollapsed,
+  useSidebarCollapsedGroups,
+} from "../../components/admin-sidebar";
 import { AgentPageContextProvider } from "../../components/agent/page-context";
 import { ScheduleLaunch, type ScheduleRequest } from "../../components/agent/schedule-launch";
-import { BrandMark } from "../../components/brand-mark";
 import { CommandMenu } from "../../components/command-menu";
 import { HeaderExportCenter } from "../../components/header-export-center";
 import { HeaderNoticeBell } from "../../components/header-notice-bell";
@@ -73,108 +53,6 @@ import {
   filterMenuTree,
   resolveAdminBreadcrumbs,
 } from "../../lib/menu";
-
-const SIDEBAR_COLLAPSED_STORAGE_KEY = "admin.sidebar.collapsed";
-const SIDEBAR_COLLAPSED_GROUPS_STORAGE_KEY = "admin.sidebar.collapsedGroups";
-const EMPTY_COLLAPSED_GROUPS_RAW = "[]";
-const sidebarListeners = new Set<() => void>();
-const sidebarGroupListeners = new Set<() => void>();
-
-function readSidebarCollapsed(): boolean {
-  try {
-    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function subscribeSidebarCollapsed(listener: () => void): () => void {
-  sidebarListeners.add(listener);
-  const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === SIDEBAR_COLLAPSED_STORAGE_KEY) {
-      listener();
-    }
-  };
-  window.addEventListener("storage", handleStorage);
-  return () => {
-    sidebarListeners.delete(listener);
-    window.removeEventListener("storage", handleStorage);
-  };
-}
-
-function writeSidebarCollapsed(next: boolean): void {
-  try {
-    window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(next));
-  } catch {
-    // Ignore storage write failures.
-  }
-  for (const listener of sidebarListeners) {
-    listener();
-  }
-}
-
-function readCollapsedGroupsRaw(): string {
-  try {
-    return (
-      window.localStorage.getItem(SIDEBAR_COLLAPSED_GROUPS_STORAGE_KEY) ??
-      EMPTY_COLLAPSED_GROUPS_RAW
-    );
-  } catch {
-    return EMPTY_COLLAPSED_GROUPS_RAW;
-  }
-}
-
-function parseCollapsedGroups(raw: string): ReadonlySet<string> {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return new Set(parsed.filter((entry): entry is string => typeof entry === "string"));
-    }
-  } catch {
-    // Ignore malformed storage values.
-  }
-  return new Set();
-}
-
-function subscribeCollapsedGroups(listener: () => void): () => void {
-  sidebarGroupListeners.add(listener);
-  const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === SIDEBAR_COLLAPSED_GROUPS_STORAGE_KEY) {
-      listener();
-    }
-  };
-  window.addEventListener("storage", handleStorage);
-  return () => {
-    sidebarGroupListeners.delete(listener);
-    window.removeEventListener("storage", handleStorage);
-  };
-}
-
-function toggleCollapsedGroup(groupId: string): void {
-  const next = new Set(parseCollapsedGroups(readCollapsedGroupsRaw()));
-  if (next.has(groupId)) next.delete(groupId);
-  else next.add(groupId);
-  try {
-    window.localStorage.setItem(
-      SIDEBAR_COLLAPSED_GROUPS_STORAGE_KEY,
-      JSON.stringify([...next].toSorted()),
-    );
-  } catch {
-    // Ignore storage write failures.
-  }
-  for (const listener of sidebarGroupListeners) {
-    listener();
-  }
-}
-
-function hasActiveDescendant(item: AdminMenuItem, pathname: string): boolean {
-  if (item.to) {
-    return item.to === "/"
-      ? pathname === "/"
-      : pathname === item.to || pathname.startsWith(`${item.to}/`);
-  }
-  return item.children?.some((child) => hasActiveDescendant(child, pathname)) ?? false;
-}
 
 export const Route = createFileRoute("/_dashboard")({
   beforeLoad: ({ context, location }) => {
@@ -203,134 +81,6 @@ function DashboardLayoutWrapper() {
         <DashboardShell />
       </AgentPageContextProvider>
     </AuthzProvider>
-  );
-}
-
-function SidebarNav({
-  className,
-  items,
-  collapsed = false,
-  collapsedGroups,
-  onToggleGroup,
-  tooltip,
-  onNavigate,
-}: {
-  className?: string;
-  items: readonly AdminMenuItem[];
-  collapsed?: boolean;
-  collapsedGroups: ReadonlySet<string>;
-  onToggleGroup: (groupId: string) => void;
-  tooltip?: TooltipController<string>;
-  onNavigate?: () => void;
-}) {
-  const t = useTranslations("shell");
-  const pathname = useLocation({ select: (location) => location.pathname });
-
-  const renderItem = (item: AdminMenuItem, index: number) => {
-    if (item.children && item.children.length > 0) {
-      const isGroupOpen = collapsed || !collapsedGroups.has(item.id);
-      const isActiveGroup = hasActiveDescendant(item, pathname);
-      const children = item.children;
-
-      return (
-        <Collapsible
-          className="space-y-1"
-          key={item.id}
-          onOpenChange={() => {
-            if (!collapsed) onToggleGroup(item.id);
-          }}
-          open={isGroupOpen}
-        >
-          <div className="relative flex h-8 items-center overflow-hidden">
-            {collapsed ? (
-              index > 0 ? (
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute inset-x-2 top-1/2 h-px -translate-y-1/2 bg-border/80"
-                />
-              ) : null
-            ) : (
-              <CollapsibleTrigger className="group flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
-                <span className="truncate">{item.label}</span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  {!isGroupOpen && isActiveGroup ? (
-                    <span aria-hidden className="size-1.5 rounded-full bg-primary" />
-                  ) : null}
-                  <HugeiconsIcon
-                    aria-hidden
-                    className="size-3.5 -rotate-90 text-muted-foreground/70 transition-transform duration-150 group-aria-expanded:rotate-0 motion-reduce:transition-none"
-                    icon={ArrowDown01Icon}
-                    strokeWidth={2}
-                  />
-                </span>
-              </CollapsibleTrigger>
-            )}
-          </div>
-          <CollapsibleContent className="space-y-0.5">
-            {children.map((child, childIndex) => {
-              const previous = children[childIndex - 1];
-              const showSectionDivider =
-                !collapsed &&
-                childIndex > 0 &&
-                (previous?.section !== undefined || child.section !== undefined) &&
-                previous?.section !== child.section;
-
-              return (
-                <Fragment key={child.id}>
-                  {showSectionDivider ? (
-                    <div aria-hidden className="mx-3 my-1.5 h-px bg-border/60" />
-                  ) : null}
-                  {renderItem(child, childIndex)}
-                </Fragment>
-              );
-            })}
-          </CollapsibleContent>
-        </Collapsible>
-      );
-    }
-
-    if (!item.to) return null;
-
-    const link = (
-      <Link
-        key={item.id}
-        activeOptions={{ exact: item.to === "/" }}
-        activeProps={{
-          className:
-            "flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-lg bg-primary/10 px-3 text-sm font-medium text-primary transition-colors",
-        }}
-        inactiveProps={{
-          className:
-            "flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-        }}
-        onClick={onNavigate}
-        to={item.to}
-      >
-        {item.icon ? (
-          <HugeiconsIcon aria-hidden className="size-4 shrink-0" icon={item.icon} strokeWidth={2} />
-        ) : null}
-        <span
-          className={cn(
-            "min-w-0 truncate whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
-            collapsed ? "opacity-0" : "opacity-100",
-          )}
-        >
-          {item.label}
-        </span>
-      </Link>
-    );
-
-    return tooltip ? (
-      <TooltipTrigger controller={tooltip} key={item.id} payload={item.label} render={link} />
-    ) : (
-      link
-    );
-  };
-
-  return (
-    <nav aria-label={t("navigation")} className={cn("space-y-1 p-3", className)}>
-      {items.map((item, index) => renderItem(item, index))}
-    </nav>
   );
 }
 
@@ -371,82 +121,19 @@ function HeaderBreadcrumb({ menuTree }: { menuTree: readonly AdminMenuItem[] }) 
   );
 }
 
-function MobileNavigation({
-  items,
-  collapsedGroups,
-  onToggleGroup,
-  siteName,
-  logoUrl,
-}: {
-  items: readonly AdminMenuItem[];
-  collapsedGroups: ReadonlySet<string>;
-  onToggleGroup: (groupId: string) => void;
-  siteName: string;
-  logoUrl: string;
-}) {
-  const t = useTranslations("shell");
-  const [open, setOpen] = useState(false);
-
-  return (
-    <Sheet onOpenChange={setOpen} open={open}>
-      <SheetTrigger
-        render={
-          <Button aria-label={t("openNav")} className="md:hidden" size="icon-sm" variant="ghost" />
-        }
-      >
-        <HugeiconsIcon aria-hidden className="size-4" icon={Menu01Icon} strokeWidth={2} />
-      </SheetTrigger>
-      <SheetContent side="left">
-        <SheetHeader className="min-h-14 shrink-0 flex-row items-center gap-2.5 border-b py-2 ps-4 pe-12">
-          <BrandMark logoUrl={logoUrl} siteName={siteName} />
-          <SheetTitle className="truncate">{siteName}</SheetTitle>
-        </SheetHeader>
-        <SheetBody className="p-0">
-          <SidebarNav
-            collapsedGroups={collapsedGroups}
-            items={items}
-            onNavigate={() => setOpen(false)}
-            onToggleGroup={onToggleGroup}
-          />
-        </SheetBody>
-      </SheetContent>
-    </Sheet>
-  );
-}
-
 function DashboardShell() {
   const t = useTranslations("shell");
   const { session, publicSettings } = Route.useRouteContext();
   const authz = useAuthz();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const isMobile = useIsMobile();
-  const sidebarCollapsed = useSyncExternalStore(
-    subscribeSidebarCollapsed,
-    readSidebarCollapsed,
-    () => false,
-  );
-  const collapsedGroupsRaw = useSyncExternalStore(
-    subscribeCollapsedGroups,
-    readCollapsedGroupsRaw,
-    () => EMPTY_COLLAPSED_GROUPS_RAW,
-  );
-  const collapsedGroups = useMemo(
-    () => parseCollapsedGroups(collapsedGroupsRaw),
-    [collapsedGroupsRaw],
-  );
+  const {
+    collapsed: sidebarCollapsed,
+    open: sidebarOpen,
+    setOpen: setSidebarOpen,
+  } = useSidebarCollapsed();
+  const { collapsedGroups, toggleGroup, expandGroup } = useSidebarCollapsedGroups();
   const sidebarShortcutHint = useShortcutHint("mod+b");
-  // 导航共用一个常驻提示框。切换时卸载它会重建触发链接，导致快捷键操作丢失焦点。
-  const [sidebarTooltip] = useState(() => createTooltipController<string>());
-
-  const toggleSidebar = useCallback(() => {
-    writeSidebarCollapsed(!readSidebarCollapsed());
-  }, []);
-
-  useShortcut("mod+b", (event) => {
-    event.preventDefault();
-    toggleSidebar();
-  });
 
   const signOutAction = useApiAction();
   const stopImpersonationAction = useApiAction();
@@ -516,108 +203,95 @@ function DashboardShell() {
           : null
       }
     >
-      <div className="flex h-dvh flex-col bg-background">
+      <SidebarProvider
+        className="h-dvh min-h-0 overflow-hidden bg-background"
+        onOpenChange={setSidebarOpen}
+        open={sidebarOpen}
+      >
         <RealtimeProvider key={session.sessionId} sessionId={session.sessionId} />
-        {session.impersonatedBy ? (
-          <div
-            className="shrink-0 border-b-2 border-amber-700 bg-amber-500 px-4 py-2.5 text-amber-950 shadow-xs"
-            role="alert"
-          >
-            <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-3">
-              <div className="text-sm font-semibold">
-                {t.rich("impersonationNotice", {
-                  target: displayTarget,
-                  operatorId: session.impersonatedBy,
-                  operator: (chunks) => <code>{chunks}</code>,
-                })}
-              </div>
-              <Button
-                className="border-amber-900 bg-amber-950 text-amber-50 hover:bg-amber-900"
-                disabled={stopImpersonationAction.pending}
-                onClick={() => {
-                  void handleStopImpersonating();
-                }}
-                size="sm"
-                variant="outline"
-              >
-                {stopImpersonationAction.pending ? t("restoring") : t("stopImpersonation")}
-              </Button>
-            </div>
-          </div>
-        ) : null}
+        <AdminSidebar
+          collapsedGroups={collapsedGroups}
+          items={visibleMenus}
+          logoUrl={publicSettings.logoUrl}
+          onExpandGroup={expandGroup}
+          onToggleGroup={toggleGroup}
+          siteName={publicSettings.siteName}
+        />
 
-        <div className="flex min-h-0 flex-1">
-          <aside
-            className={cn(
-              "hidden shrink-0 flex-col overflow-hidden border-r bg-card transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex",
-              sidebarCollapsed ? "w-16" : "w-60",
-            )}
-            data-collapsed={sidebarCollapsed ? "true" : "false"}
-          >
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {session.impersonatedBy ? (
             <div
-              className={cn(
-                "flex h-14 shrink-0 items-center overflow-hidden border-b transition-[padding] duration-200 ease-out motion-reduce:transition-none",
-                sidebarCollapsed ? "ps-5 pe-4" : "px-4",
-              )}
+              className="shrink-0 border-b-2 border-amber-700 bg-amber-500 px-4 py-2.5 text-amber-950 shadow-xs"
+              role="alert"
             >
-              <TooltipTrigger
-                controller={sidebarTooltip}
-                payload={publicSettings.siteName}
-                render={
-                  <Link
-                    aria-label={publicSettings.siteName}
-                    className="flex w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-lg transition-opacity hover:opacity-90"
-                    to="/"
-                  />
-                }
-              >
-                <BrandMark {...publicSettings} />
-                <span
-                  className={cn(
-                    "min-w-0 truncate text-sm font-semibold tracking-tight whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
-                    sidebarCollapsed ? "opacity-0" : "opacity-100",
-                  )}
+              <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-3">
+                <div className="text-sm font-semibold">
+                  {t.rich("impersonationNotice", {
+                    target: displayTarget,
+                    operatorId: session.impersonatedBy,
+                    operator: (chunks) => <code>{chunks}</code>,
+                  })}
+                </div>
+                <Button
+                  className="border-amber-900 bg-amber-950 text-amber-50 hover:bg-amber-900"
+                  disabled={stopImpersonationAction.pending}
+                  onClick={() => {
+                    void handleStopImpersonating();
+                  }}
+                  size="sm"
+                  variant="outline"
                 >
-                  {publicSettings.siteName}
-                </span>
-              </TooltipTrigger>
+                  {stopImpersonationAction.pending ? t("restoring") : t("stopImpersonation")}
+                </Button>
+              </div>
             </div>
-            <SidebarNav
-              className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
-              collapsed={sidebarCollapsed}
-              collapsedGroups={collapsedGroups}
-              items={visibleMenus}
-              onToggleGroup={toggleCollapsedGroup}
-              tooltip={sidebarTooltip}
-            />
-            <Tooltip controller={sidebarTooltip} disabled={!sidebarCollapsed}>
-              <TooltipContent<string> side="right">
-                {({ payload }) => (sidebarCollapsed ? payload : null)}
-              </TooltipContent>
-            </Tooltip>
-          </aside>
+          ) : null}
 
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className="h-14 shrink-0 border-b bg-card px-4 sm:px-6">
-              <div className="mx-auto flex h-full w-full items-center justify-between gap-3">
-                <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
-                  <MobileNavigation
-                    key={isMobile ? "mobile" : "desktop"}
-                    collapsedGroups={collapsedGroups}
-                    items={visibleMenus}
-                    logoUrl={publicSettings.logoUrl}
-                    onToggleGroup={toggleCollapsedGroup}
-                    siteName={publicSettings.siteName}
+          <header className="h-14 shrink-0 border-b bg-card px-4 sm:px-6">
+            <div className="mx-auto flex h-full w-full items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <SidebarTrigger
+                        aria-expanded={sidebarOpen}
+                        aria-keyshortcuts={sidebarShortcutHint.ariaKeyshortcuts}
+                        aria-label={sidebarToggleLabel}
+                        className="shrink-0"
+                      />
+                    }
                   />
+                  <TooltipContent side="bottom">
+                    <span>{sidebarToggleLabel}</span>
+                    <Kbd className="bg-background/15 px-1.5 text-[10px] text-background">
+                      {sidebarShortcutHint.text}
+                    </Kbd>
+                  </TooltipContent>
+                </Tooltip>
+                <Separator
+                  className="hidden h-4 md:block data-vertical:self-center"
+                  orientation="vertical"
+                />
+                <HeaderBreadcrumb menuTree={menuTree} />
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <CommandMenu
+                  key={session.sessionId}
+                  copilotOpen={copilotOpen}
+                  copilotSessionId={session.impersonatedBy ? undefined : session.sessionId}
+                  menuTree={menuTree}
+                  onCopilotOpenChange={setCopilotOpen}
+                  onSignOut={handleSignOut}
+                  signingOut={signOutAction.pending}
+                />
+                {canUseCopilot ? (
                   <Tooltip>
                     <TooltipTrigger
                       render={
                         <Button
-                          aria-expanded={!sidebarCollapsed}
-                          aria-keyshortcuts={sidebarShortcutHint.ariaKeyshortcuts}
-                          aria-label={sidebarToggleLabel}
-                          className="hidden shrink-0 md:inline-flex"
-                          onClick={toggleSidebar}
+                          aria-label={t("copilot.open")}
+                          onClick={() => setCopilotDrawerOpen(!copilotOpen)}
                           size="icon-sm"
                           type="button"
                           variant="ghost"
@@ -627,98 +301,53 @@ function DashboardShell() {
                       <HugeiconsIcon
                         aria-hidden
                         className="size-4"
-                        icon={SidebarLeftIcon}
+                        icon={AiSparklesIcon}
                         strokeWidth={2}
                       />
                     </TooltipTrigger>
-                    <TooltipContent side="bottom">
-                      <span>{sidebarToggleLabel}</span>
-                      <Kbd className="bg-background/15 px-1.5 text-[10px] text-background">
-                        {sidebarShortcutHint.text}
-                      </Kbd>
-                    </TooltipContent>
+                    <TooltipContent side="bottom">{t("copilot.title")}</TooltipContent>
                   </Tooltip>
-                  <Separator
-                    className="hidden h-4 md:block data-vertical:self-center"
-                    orientation="vertical"
-                  />
-                  <HeaderBreadcrumb menuTree={menuTree} />
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                  <CommandMenu
-                    key={session.sessionId}
-                    copilotOpen={copilotOpen}
-                    copilotSessionId={session.impersonatedBy ? undefined : session.sessionId}
-                    menuTree={menuTree}
-                    onCopilotOpenChange={setCopilotOpen}
-                    onSignOut={handleSignOut}
-                    signingOut={signOutAction.pending}
-                  />
-                  {canUseCopilot ? (
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            aria-label={t("copilot.open")}
-                            onClick={() => setCopilotDrawerOpen(!copilotOpen)}
-                            size="icon-sm"
-                            type="button"
-                            variant="ghost"
-                          />
-                        }
-                      >
-                        <HugeiconsIcon
-                          aria-hidden
-                          className="size-4"
-                          icon={AiSparklesIcon}
-                          strokeWidth={2}
-                        />
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom">{t("copilot.title")}</TooltipContent>
-                    </Tooltip>
-                  ) : null}
-                  <HeaderExportCenter />
-                  <HeaderNoticeBell approvalsEnabled={canUseCopilot} />
-                  <UserMenu
-                    departmentName={authz?.deptName ?? null}
-                    email={session.email}
-                    name={session.name}
-                    onSignOut={handleSignOut}
-                    roleLabel={
-                      authz?.isSuperAdmin
-                        ? t("superAdmin")
-                        : authz?.roleCodes.join(t("roleSeparator")) || t("noRole")
-                    }
-                    signingOut={signOutAction.pending}
-                    userId={session.userId}
-                  />
-                </div>
-              </div>
-            </header>
-
-            {/* 让选择器的隐藏表单字段随内容视口定位，避免撑开文档。 */}
-            <ScrollArea
-              className="min-h-0 flex-1"
-              viewportRender={
-                <main
-                  className="relative overscroll-contain"
-                  data-scroll-restoration-id="admin-content"
-                />
-              }
-            >
-              <div className="overflow-x-clip px-4 sm:px-6">
-                <Outlet />
-                {publicSettings.footerCopyright ? (
-                  <footer className="border-t py-3 text-center text-xs text-muted-foreground">
-                    {publicSettings.footerCopyright}
-                  </footer>
                 ) : null}
+                <HeaderExportCenter />
+                <HeaderNoticeBell approvalsEnabled={canUseCopilot} />
+                <UserMenu
+                  departmentName={authz?.deptName ?? null}
+                  email={session.email}
+                  name={session.name}
+                  onSignOut={handleSignOut}
+                  roleLabel={
+                    authz?.isSuperAdmin
+                      ? t("superAdmin")
+                      : authz?.roleCodes.join(t("roleSeparator")) || t("noRole")
+                  }
+                  signingOut={signOutAction.pending}
+                  userId={session.userId}
+                />
               </div>
-            </ScrollArea>
-          </div>
+            </div>
+          </header>
+
+          {/* 让选择器的隐藏表单字段随内容视口定位，避免撑开文档。 */}
+          <ScrollArea
+            className="min-h-0 flex-1"
+            viewportRender={
+              <main
+                className="relative overscroll-contain"
+                data-scroll-restoration-id="admin-content"
+              />
+            }
+          >
+            <div className="overflow-x-clip px-4 sm:px-6">
+              <Outlet />
+              {publicSettings.footerCopyright ? (
+                <footer className="border-t py-3 text-center text-xs text-muted-foreground">
+                  {publicSettings.footerCopyright}
+                </footer>
+              ) : null}
+            </div>
+          </ScrollArea>
         </div>
-      </div>
+      </SidebarProvider>
     </ScheduleLaunch>
   );
 }

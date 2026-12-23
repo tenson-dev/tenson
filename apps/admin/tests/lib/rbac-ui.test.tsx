@@ -233,16 +233,16 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     ).not.toContain("/system/files");
   });
 
-  it("places AI Agent after System and limits menus and multilingual search to authorized pages", async () => {
+  it("places AI Agent as the first directory group and limits menus and multilingual search to authorized pages", async () => {
     const superAdmin = makeAuthz({ isSuperAdmin: true });
     const allMenus = filterMenuTree(adminMenu, superAdmin);
     // Generated business groups can follow the built-in navigation.
     expect(allMenus.slice(0, 5).map((item) => item.id)).toEqual([
       "dashboard",
-      "system",
       "agent",
-      "logs",
+      "system",
       "monitor",
+      "logs",
     ]);
     const agentChildren = allMenus.find((item) => item.id === "agent")?.children ?? [];
     expect(agentChildren.map((child) => child.to)).toEqual([
@@ -269,9 +269,45 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "configure",
       "configure",
     ]);
-    expect(
-      allMenus.find((item) => item.id === "system")?.children?.map((child) => child.to),
-    ).not.toContain("/system/metering");
+    const systemChildren = allMenus.find((item) => item.id === "system")?.children ?? [];
+    expect(systemChildren.map((child) => child.to)).toEqual([
+      "/system/users",
+      "/system/roles",
+      "/system/departments",
+      "/system/notices",
+      "/system/files",
+      "/system/webhooks",
+      "/system/dictionaries",
+      "/system/configs",
+      "/system/settings",
+    ]);
+    expect(systemChildren.map((child) => child.section)).toEqual([
+      "identity",
+      "identity",
+      "identity",
+      "resources",
+      "resources",
+      "resources",
+      "configure",
+      "configure",
+      "configure",
+    ]);
+    const monitorChildren = allMenus.find((item) => item.id === "monitor")?.children ?? [];
+    expect(monitorChildren.map((child) => child.to)).toEqual([
+      "/monitor/online",
+      "/monitor/server",
+      "/monitor/cache",
+      "/monitor/jobs",
+      "/monitor/job-logs",
+    ]);
+    expect(monitorChildren.map((child) => child.section)).toEqual([
+      "runtime",
+      "runtime",
+      "runtime",
+      "jobs",
+      "jobs",
+    ]);
+    expect(systemChildren.map((child) => child.to)).not.toContain("/system/metering");
 
     const noAgentPermissions = makeAuthz({ permissions: [PERMISSIONS.SYSTEM_USER_LIST] });
     expect(filterMenuTree(adminMenu, noAgentPermissions).map((item) => item.id)).not.toContain(

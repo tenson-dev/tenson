@@ -50,7 +50,7 @@ export const monitorPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/monitor/cache",
       icon: "database",
-      sortOrder: 20,
+      sortOrder: 30,
       menuKeywordKey: "kwCache",
     },
     {
@@ -67,7 +67,7 @@ export const monitorPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/monitor/server",
       icon: "server",
-      sortOrder: 30,
+      sortOrder: 20,
       menuKeywordKey: "kwServer",
     },
     {

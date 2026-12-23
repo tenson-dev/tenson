@@ -23,7 +23,7 @@ export const examplePermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.ACTION,
       routeKey: null,
       icon: null,
-      sortOrder: 90,
+      sortOrder: 100,
     },
     {
       code: EXAMPLE_PERMISSIONS_MAP.EXAMPLE_ATTACHMENT_CREATE,
@@ -31,7 +31,7 @@ export const examplePermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.ACTION,
       routeKey: null,
       icon: null,
-      sortOrder: 100,
+      sortOrder: 110,
     },
     {
       code: EXAMPLE_PERMISSIONS_MAP.EXAMPLE_ATTACHMENT_UPDATE,
@@ -39,7 +39,7 @@ export const examplePermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.ACTION,
       routeKey: null,
       icon: null,
-      sortOrder: 110,
+      sortOrder: 120,
     },
     {
       code: EXAMPLE_PERMISSIONS_MAP.EXAMPLE_ATTACHMENT_DELETE,
@@ -47,7 +47,7 @@ export const examplePermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.ACTION,
       routeKey: null,
       icon: null,
-      sortOrder: 120,
+      sortOrder: 130,
     },
   ],
   auditModules: [{ value: "example:attachment:" }],
