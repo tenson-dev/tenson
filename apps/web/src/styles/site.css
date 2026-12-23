@@ -17,17 +17,17 @@
   --font-sans:
     "Inter Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans",
     "Microsoft YaHei", sans-serif;
-  --panel-shadow: 0 5px 14px -11px #193b592e;
+  --panel-shadow: 0 5px 14px -11px rgb(10 10 12 / 18%);
   --max: 1220px;
   --head: 68px;
   --rails: min(1344px, 95%);
-  --vivid: #216b79;
+  --vivid: #c8321c;
 }
 :root.dark {
-  --vivid: #5cb7c6;
-  --muted: #9aa7b4;
+  --vivid: #f2634b;
+  --muted: #a3a3a3;
   --brand: var(--brand-teal);
-  --panel-shadow: 0 7px 24px -14px #0007;
+  --panel-shadow: 0 7px 24px -14px rgb(0 0 0 / 45%);
 }
 
 html {
@@ -103,11 +103,11 @@ button {
   white-space: nowrap;
   font: 650 18px var(--font-sans);
   letter-spacing: -0.84px;
-  gap: 11px;
+  gap: 10px;
 }
 .brandmark {
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   color-scheme: light;
 }
 .dark .brandmark {
@@ -272,7 +272,7 @@ button {
   color: var(--color-fd-primary-foreground);
 }
 .btn.primary:hover {
-  filter: brightness(1.13);
+  opacity: 0.9;
 }
 .more {
   display: inline-flex;
@@ -355,8 +355,8 @@ button {
     font-size: 17px;
   }
   .brandmark {
-    height: 29px;
-    width: 29px;
+    height: 24px;
+    width: 24px;
   }
 }
 @media (max-width: 730px) {
@@ -371,8 +371,8 @@ button {
     gap: 8px;
   }
   .brandmark {
-    height: 26px;
-    width: 26px;
+    height: 22px;
+    width: 22px;
   }
   .find {
     width: 36px;
@@ -449,8 +449,8 @@ button {
   border-radius: 6px;
   background: var(--paper);
   box-shadow:
-    0 9px 30px -15px #10171e4d,
-    0 2px 6px #10171e0a;
+    0 9px 30px -15px rgb(10 10 12 / 28%),
+    0 2px 6px rgb(10 10 12 / 6%);
   color: var(--ink);
 }
 .locale-menu p {

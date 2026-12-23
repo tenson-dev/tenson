@@ -19,7 +19,7 @@ export function Brand() {
   const { base } = useSite();
   return (
     <Link to={base || "/"} className="identity">
-      <img alt="" className="brandmark" src={withBasePath("/favicon.svg")} width={32} height={32} />
+      <img alt="" className="brandmark" src={withBasePath("/favicon.svg")} width={26} height={26} />
       {appName}
     </Link>
   );

@@ -1,5 +1,5 @@
 <div align="center">
-  <h1><img src="./apps/admin/public/tenson.svg" alt="Tenson" width="128" /></h1>
+  <h1><img src="./apps/admin/public/tenson.svg" alt="Tenson" width="220" /></h1>
   <p><strong>基于 TanStack Start、Hono 与 Drizzle 的企业级 RBAC 后台管理平台 Monorepo</strong></p>
   <p>
     <a href="https://github.com/huanancaoo/tenson/actions/workflows/ci.yml"><img src="https://github.com/huanancaoo/tenson/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>

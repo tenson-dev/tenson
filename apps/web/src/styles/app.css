@@ -7,50 +7,50 @@
 @import "fumadocs-ui/css/preset.css";
 
 :root {
-  /* Personal Geek Palette */
-  --brand-domain: #193b59;
-  --brand-teal: #369dad;
-  --brand-graphite: #19232d;
-  --brand-titanium: #84929f;
-  --brand-mist: #eff2f4;
+  /* Tenson Unified Swiss Editorial Palette (matches @tenson/ui & DESIGN.md) */
+  --brand-domain: #171717;
+  --brand-teal: #e8452c;
+  --brand-graphite: #141414;
+  --brand-titanium: #737373;
+  --brand-mist: #f5f5f5;
 
-  /* Light Mode Semantic Mapping (Porcelain Mist + Deep Domain + Frontier Teal) */
-  --color-fd-background: #f6f8fa;
-  --color-fd-foreground: #19232d;
+  /* Light Mode Semantic Mapping */
+  --color-fd-background: #fafafa;
+  --color-fd-foreground: #0a0a0a;
   --color-fd-card: #ffffff;
-  --color-fd-card-foreground: #19232d;
+  --color-fd-card-foreground: #0a0a0a;
   --color-fd-popover: #ffffff;
-  --color-fd-popover-foreground: #19232d;
-  --color-fd-muted: #eff2f4;
-  --color-fd-muted-foreground: #566573;
-  --color-fd-border: color-mix(in srgb, #84929f 28%, transparent);
-  --color-fd-primary: #193b59;
-  --color-fd-primary-foreground: #eff2f4;
-  --color-fd-secondary: #eff2f4;
-  --color-fd-secondary-foreground: #193b59;
-  --color-fd-accent: color-mix(in srgb, #369dad 12%, #eff2f4);
-  --color-fd-accent-foreground: #19232d;
-  --color-fd-ring: #369dad;
+  --color-fd-popover-foreground: #0a0a0a;
+  --color-fd-muted: #f5f5f5;
+  --color-fd-muted-foreground: #595959;
+  --color-fd-border: #e5e5e5;
+  --color-fd-primary: #171717;
+  --color-fd-primary-foreground: #fafafa;
+  --color-fd-secondary: #f5f5f5;
+  --color-fd-secondary-foreground: #171717;
+  --color-fd-accent: color-mix(in srgb, #e8452c 8%, #f5f5f5);
+  --color-fd-accent-foreground: #0a0a0a;
+  --color-fd-ring: #e8452c;
 }
 
 .dark {
-  /* Dark Mode Semantic Mapping (Graphite Black + Deep Domain + Frontier Teal) */
-  --color-fd-background: #10171e;
-  --color-fd-foreground: #eff2f4;
-  --color-fd-card: #19232d;
-  --color-fd-card-foreground: #eff2f4;
-  --color-fd-popover: #19232d;
-  --color-fd-popover-foreground: #eff2f4;
-  --color-fd-muted: #1f2c38;
-  --color-fd-muted-foreground: #84929f;
-  --color-fd-border: color-mix(in srgb, #84929f 22%, transparent);
-  --color-fd-primary: #369dad;
-  --color-fd-primary-foreground: #10171e;
-  --color-fd-secondary: #193b59;
-  --color-fd-secondary-foreground: #eff2f4;
-  --color-fd-accent: color-mix(in srgb, #193b59 70%, #19232d);
-  --color-fd-accent-foreground: #eff2f4;
-  --color-fd-ring: #369dad;
+  /* Dark Mode Semantic Mapping */
+  --color-fd-background: #0a0a0a;
+  --color-fd-foreground: #fafafa;
+  --color-fd-card: #171717;
+  --color-fd-card-foreground: #fafafa;
+  --color-fd-popover: #171717;
+  --color-fd-popover-foreground: #fafafa;
+  --color-fd-muted: #262626;
+  --color-fd-muted-foreground: #a3a3a3;
+  --color-fd-border: rgb(255 255 255 / 10%);
+  --color-fd-primary: #fafafa;
+  --color-fd-primary-foreground: #171717;
+  --color-fd-secondary: #262626;
+  --color-fd-secondary-foreground: #fafafa;
+  --color-fd-accent: color-mix(in srgb, #e8452c 14%, #171717);
+  --color-fd-accent-foreground: #fafafa;
+  --color-fd-ring: #e8452c;
 }
 
 html {
@@ -77,7 +77,7 @@ body {
   --fd-layout-width: 90rem;
   --doc-ink: var(--color-fd-foreground);
   --doc-muted: var(--color-fd-muted-foreground);
-  --doc-accent: #216b79;
+  --doc-accent: #c8321c;
   --doc-line: var(--color-fd-border);
   --doc-surface: var(--color-fd-muted);
   --doc-surface-subtle: color-mix(in srgb, var(--color-fd-muted) 60%, transparent);
@@ -85,8 +85,8 @@ body {
 }
 
 .dark .doc-shell {
-  --doc-muted: #9aa7b4;
-  --doc-accent: #5cb7c6;
+  --doc-muted: #a3a3a3;
+  --doc-accent: #f2634b;
   --doc-surface-subtle: color-mix(in srgb, var(--color-fd-muted) 55%, transparent);
 }
 
@@ -685,29 +685,29 @@ body {
 .doc-code[data-language="BASH"] {
   background: var(--brand-graphite);
   color: var(--brand-mist);
-  border-color: #84929f44;
+  border-color: rgb(255 255 255 / 12%);
 }
 .doc-code[data-language="BASH"] > :has(figcaption) {
-  background: #17212a;
-  color: #c0cfd6;
-  border-color: #84929f42;
+  background: #1c1c1c;
+  color: #a3a3a3;
+  border-color: rgb(255 255 255 / 10%);
 }
 .doc-code[data-language="BASH"] .doc-code-language {
-  color: #c0cfd6;
+  color: #a3a3a3;
 }
 .doc-code[data-language="BASH"] .doc-code-icon {
-  color: #5cb7c6;
+  color: #f2634b;
 }
 .doc-code[data-language="BASH"] .line span {
   color: var(--brand-mist);
 }
 .doc-code[data-language="BASH"] .line span:first-child {
-  color: #85cbd5;
+  color: #f6a395;
 }
 /* 提示符仅作视觉标记，复制时保留原始命令。 */
 .doc-code[data-language="BASH"] .line::before {
   content: "$ ";
-  color: #5cb7c6;
+  color: #f2634b;
   user-select: none;
 }
 .doc-code:not([data-language="BASH"]) pre {

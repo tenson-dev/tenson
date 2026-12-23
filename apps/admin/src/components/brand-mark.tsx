@@ -12,10 +12,10 @@ export function AuthBrand(props: BrandProps) {
     return (
       <img
         alt={props.siteName}
-        className="mx-auto h-auto w-20"
-        height={562}
+        className="mx-auto h-8 w-auto"
+        height={148}
         src={`${import.meta.env.BASE_URL}tenson.svg`}
-        width={516}
+        width={700}
       />
     );
   }
@@ -36,17 +36,17 @@ export function BrandMark(props: BrandProps) {
     return (
       <img
         alt=""
-        className="size-8 shrink-0 object-contain"
-        height={32}
+        className="size-6 shrink-0 object-contain"
+        height={24}
         src={logoUrl || `${import.meta.env.BASE_URL}favicon.svg`}
-        width={32}
+        width={24}
       />
     );
   }
   return (
     <span
       aria-hidden
-      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-semibold text-primary-foreground"
+      className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground"
     >
       {Array.from(siteName)[0]?.toUpperCase()}
     </span>

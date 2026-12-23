@@ -108,7 +108,7 @@
   border-radius: 7px;
 }
 .stack-details::backdrop {
-  background: #10171e88;
+  background: rgb(10 10 12 / 55%);
   backdrop-filter: blur(4px);
 }
 .stack-details button {
@@ -307,17 +307,17 @@
   height: auto;
   left: 15.5%;
   top: 3.6%;
-  filter: drop-shadow(0 14px 16px #193b5926);
+  filter: grayscale(1) contrast(1.06) drop-shadow(0 14px 16px rgb(10 10 12 / 15%));
 }
 .shadow-plane {
-  background: color-mix(in srgb, var(--brand-domain) 22%, transparent);
+  background: color-mix(in srgb, #171717 16%, transparent);
   top: 47%;
 }
 .dark .shadow-plane {
-  background: #369dad38;
+  background: rgb(232 69 44 / 18%);
 }
 .dark .module {
-  filter: drop-shadow(0 20px 16px #08141e77);
+  filter: grayscale(1) contrast(1.08) brightness(0.95) drop-shadow(0 20px 16px rgb(0 0 0 / 50%));
 }
 
 .pins {
@@ -648,18 +648,18 @@
 .console-head {
   padding: 0 17px 0 24px;
   height: 55px;
-  border-bottom: 1px solid #2b3446;
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
   gap: 20px;
 }
 .console-head > svg {
-  color: #5cb7c6;
+  color: #f2634b;
   font-size: 18px;
 }
 .console-head div button {
   font-size: 13px;
   height: 55px;
   border-bottom: 2px solid transparent;
-  color: #9aa7b4;
+  color: #a3a3a3;
 }
 .console-head div button[aria-pressed="true"] {
   border-color: var(--brand-teal);
@@ -667,12 +667,12 @@
 }
 .console-head .ico {
   margin-left: auto;
-  color: #9aa7b4;
+  color: #a3a3a3;
   position: relative;
   font-size: 17px;
 }
 .console-head .ico:hover {
-  background: var(--brand-domain);
+  background: #262626;
   color: #fff;
 }
 .shell-lines {
@@ -769,31 +769,31 @@
   margin-top: 7px;
 }
 #console {
-  background: #10171e;
+  background: #0f0f10;
   color: var(--brand-mist);
-  border-color: #84929f45;
+  border-color: rgb(255 255 255 / 12%);
   border-radius: 7px;
-  box-shadow: 0 12px 30px -20px #10171e50;
+  box-shadow: 0 12px 30px -20px rgb(0 0 0 / 45%);
 }
 .console-head {
-  border-color: #84929f42;
-  background: var(--brand-graphite);
+  border-color: rgb(255 255 255 / 10%);
+  background: #171717;
   border-radius: 7px 7px 0 0;
 }
 .console-head div button,
 .console-head .ico {
-  color: #9aa7b4;
+  color: #a3a3a3;
 }
 .console-head > svg,
 .shell-lines span {
-  color: #5cb7c6;
+  color: #f2634b;
 }
 .console-head div button[aria-pressed="true"] {
   border-color: var(--brand-teal);
   color: var(--brand-mist);
 }
 .console-head .ico:hover {
-  background: var(--brand-domain);
+  background: #262626;
 }
 .only {
   border-radius: 5px;

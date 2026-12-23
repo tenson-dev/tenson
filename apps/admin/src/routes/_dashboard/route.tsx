@@ -561,7 +561,12 @@ function DashboardShell() {
             )}
             data-collapsed={sidebarCollapsed ? "true" : "false"}
           >
-            <div className="flex h-14 shrink-0 items-center overflow-hidden border-b px-4">
+            <div
+              className={cn(
+                "flex h-14 shrink-0 items-center overflow-hidden border-b transition-[padding] duration-200 ease-out motion-reduce:transition-none",
+                sidebarCollapsed ? "ps-5 pe-4" : "px-4",
+              )}
+            >
               <TooltipTrigger
                 controller={sidebarTooltip}
                 payload={publicSettings.siteName}
