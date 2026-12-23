@@ -6,10 +6,11 @@ import {
   encryptField,
   schema,
   type AgentMcpServerRow,
+  type Database,
   type FieldCryptoKeyRing,
 } from "@tenson/db";
 import { type AuthzSnapshot, hasPermissions, PERMISSIONS } from "@tenson/shared";
-import { and, eq, asc, arrayContained } from "drizzle-orm";
+import { and, eq, asc, arrayContained, arrayContains } from "drizzle-orm";
 import * as oauth from "openid-client";
 import { z } from "zod";
 
@@ -431,4 +432,32 @@ export function createPersonalOAuth(runtime: ApiRuntime, allowedHosts?: readonly
       return { deleted: true as const };
     },
   };
+}
+
+export async function listPendingOAuthSources(
+  db: Database,
+  actor: AuthzSnapshot,
+  agentSlug: string,
+): Promise<Array<{ slug: string; name: string }>> {
+  const oauthRows = await db
+    .select({
+      slug: servers.slug,
+      name: servers.name,
+      tokenId: tokens.id,
+      expiresAt: tokens.expiresAt,
+    })
+    .from(servers)
+    .leftJoin(tokens, and(eq(tokens.serverId, servers.id), eq(tokens.userId, actor.userId)))
+    .where(
+      and(
+        eq(servers.status, "active"),
+        eq(servers.authMode, "oauth2"),
+        arrayContains(servers.agentIds, [agentSlug]),
+        scopeWhere(actor),
+      ),
+    );
+  const now = Date.now();
+  return oauthRows
+    .filter((row) => !row.tokenId || (row.expiresAt !== null && row.expiresAt.getTime() <= now))
+    .map(({ slug, name }) => ({ slug, name }));
 }

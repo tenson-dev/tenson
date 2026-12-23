@@ -16,12 +16,16 @@ import { verifyTargetUserGovernable } from "../authz/service";
 import { createUserCreation } from "../users/creation";
 import { createUserService } from "../users/service";
 import type { AgentServices } from "./chat";
-import { agentPrincipal } from "./principal";
+import { requireToolPrincipal } from "./principal";
 
 const form = defineFormInterrupt(userStatusForm);
 const permission = PERMISSIONS.SYSTEM_USER_UPDATE;
 const users = schema.sysUsers;
 const status = z.object({ id: z.string(), banned: z.boolean(), banReason: z.string().nullable() });
+const userStatusGuidance = (mode: string) =>
+  mode === "chat"
+    ? "For an ambiguous or abnormal User status request, call requestUserStatus with the name first. After userStatusScope answers, propose updateUserStatus only for the chosen id and banned value, copying the matching username from the lookup. Never invent a target or claim a change before approval."
+    : undefined;
 
 function auditStatus(value: unknown) {
   const parsed = status.safeParse(value);
@@ -32,30 +36,15 @@ function auditStatus(value: unknown) {
 
 export function userStatusTools(runtime: AgentServices) {
   const { db, authzService, fieldCryptoKeyRing } = runtime;
-  async function actor(auth: AgentAuthContext) {
-    const snapshot = await db.transaction((tx) => agentPrincipal(tx, runtime, auth));
-    if (
-      !snapshot ||
-      !snapshot.permissions.includes(permission) ||
-      !auth.permissions.includes(permission) ||
-      auth.impersonatedBy
-    )
-      throw DomainError.forbidden("errors.forbidden");
-    // A fresh Authorization Snapshot must not widen the API Key's Permission subset.
-    return auth.apiKeyId
-      ? {
-          ...snapshot,
-          isSuperAdmin: false,
-          permissions: snapshot.permissions.filter((code) => auth.permissions.includes(code)),
-        }
-      : snapshot;
-  }
+  const actor = (auth: AgentAuthContext) => requireToolPrincipal(runtime, auth, permission);
   const lookup = defineAgentTool({
     name: "requestUserStatus",
     description:
       "Find a User by exact name or username and ask which User and action to review. Never guess a status.",
     permission,
     riskLevel: "read",
+    modes: ["chat"],
+    promptGuidance: userStatusGuidance,
     inputSchema: z.strictObject({ name: z.string().trim().min(1).max(128) }),
   }).server(async ({ name }, { context }) => {
     const snapshot = await actor(context);
@@ -101,6 +90,7 @@ export function userStatusTools(runtime: AgentServices) {
     permission,
     riskLevel: "write",
     auditAction: "system:user:status",
+    promptGuidance: userStatusGuidance,
     async authorizeApproval(auth, args, original) {
       const target = userStatusProposal.inputSchema.parse(args);
       const proposed = userStatusProposal.inputSchema.parse(original);

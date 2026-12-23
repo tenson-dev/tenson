@@ -27,7 +27,16 @@ import { DomainError } from "../../lib/errors";
 import { runWithAuditContext } from "../../middlewares/audit";
 import { createNoticeService } from "../notices/service";
 import type { AgentServices } from "./chat";
-import { agentPrincipal } from "./principal";
+import { requireToolPrincipal } from "./principal";
+
+const scheduledJobRunGuidance = (mode: string) =>
+  mode === "chat"
+    ? "For Scheduled Job runs, look up the job via listScheduledJobs first and propose triggerScheduledJobRun with its exact jobId and jobName. Never claim execution before approval."
+    : undefined;
+const noticeDraftGuidance = (mode: string) =>
+  mode === "chat"
+    ? "For Notice drafts, createNoticeDraft and updateNoticeDraft only manage draft or revoked Notices and never publish automatically; look up updatedAt and current fields via getNoticeDetail before proposing updateNoticeDraft with noticeId, expectedUpdatedAt, currentTitle, currentNoticeType, and currentContent. Never claim execution before approval."
+    : undefined;
 
 const MAX_PAGE = 20;
 const MAX_PAGE_SIZE = 20;
@@ -52,25 +61,8 @@ export function jobNoticeTools(runtime: AgentServices) {
   const jobsService = runtime.jobsModule.service;
   const noticeService = createNoticeService(db, runtime.eventHub);
 
-  async function actor(auth: AgentAuthContext, permission: PermissionCode) {
-    const snapshot = await db.transaction((tx) => agentPrincipal(tx, runtime, auth));
-    if (
-      !snapshot ||
-      !snapshot.permissions.includes(permission) ||
-      !auth.permissions.includes(permission) ||
-      auth.impersonatedBy
-    ) {
-      throw DomainError.forbidden("errors.forbidden");
-    }
-    // A fresh Authorization Snapshot must not widen the API Key's Permission subset.
-    return auth.apiKeyId
-      ? {
-          ...snapshot,
-          isSuperAdmin: false,
-          permissions: snapshot.permissions.filter((code) => auth.permissions.includes(code)),
-        }
-      : snapshot;
-  }
+  const actor = (auth: AgentAuthContext, permission: PermissionCode) =>
+    requireToolPrincipal(runtime, auth, permission);
 
   const listScheduledJobs = defineAgentTool({
     name: "listScheduledJobs",
@@ -235,6 +227,7 @@ export function jobNoticeTools(runtime: AgentServices) {
     permission: PERMISSIONS.MONITOR_JOB_RUN,
     riskLevel: "write",
     auditAction: "monitor:job:run",
+    promptGuidance: scheduledJobRunGuidance,
     resultMetadataSchema: scheduledJobRunResultMetadataSchema,
     async authorizeApproval(auth, args, original) {
       const target = scheduledJobRunProposal.inputSchema.parse(args);
@@ -291,6 +284,7 @@ export function jobNoticeTools(runtime: AgentServices) {
     permission: PERMISSIONS.SYSTEM_NOTICE_CREATE,
     riskLevel: "write",
     auditAction: "system:notice:create",
+    promptGuidance: noticeDraftGuidance,
     resultMetadataSchema: noticeDraftResultMetadataSchema,
     async authorizeApproval(auth, args) {
       createNoticeDraftProposal.inputSchema.parse(args);
@@ -337,6 +331,7 @@ export function jobNoticeTools(runtime: AgentServices) {
     permission: PERMISSIONS.SYSTEM_NOTICE_UPDATE,
     riskLevel: "write",
     auditAction: "system:notice:update",
+    promptGuidance: noticeDraftGuidance,
     resultMetadataSchema: noticeDraftResultMetadataSchema,
     async authorizeApproval(auth, args, original) {
       const target = updateNoticeDraftProposal.inputSchema.parse(args);

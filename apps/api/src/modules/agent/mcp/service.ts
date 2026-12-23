@@ -710,6 +710,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       activeAgentId: string,
       auth: AgentAuthContext,
       signal?: AbortSignal,
+      auditOverride?: (event: AgentAuditEvent) => Promise<void>,
     ): Promise<LoadedMcpTools> {
       const activeRows = await db
         .select()
@@ -770,7 +771,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
 
       const loaded = await loadMcpToolEntries(configs, auth, {
         signal,
-        audit,
+        audit: auditOverride ?? audit,
         onServerError: (slug, err) => {
           if (rejectedBySlug.get(slug)?.()) {
             authNeeded.push(slug);

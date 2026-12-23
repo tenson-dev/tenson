@@ -37,11 +37,14 @@ export {
 export {
   defineAgentProfile,
   defineAgentTool,
+  supportsExecutionMode,
   ToolRegistry,
   type AgentAuthContext,
+  type AgentExecutionMode,
   type AgentProfile,
   type AgentToolEntry,
   type AgentToolPolicy,
+  type ToolSkillBinding,
 } from "./registry";
 export { createAgentMemory, type AgentMemory, MemoryError, deleteApiKeyMemories } from "./memory";
 export { optimize } from "./compaction";
@@ -57,14 +60,12 @@ export { createMemoryModels, type MemoryModels } from "./memory/models";
 
 export { validateWriteApproval, ResumeError, type QueuedApproval } from "./resume-guard";
 export { recoverExpiredRuns } from "./runs";
+export { ChatRejected, type AgentModelOverride, type ResolvedAgentModel } from "./protocol";
 export {
-  ChatRejected,
-  type AgentModelOverride,
   type AttachmentOperations,
   type AttachmentInputs,
   type AttachmentContext,
   type AttachmentSelection,
-  type ResolvedAgentModel,
 } from "./attachments";
 export { attachmentToolPolicy } from "./attachment-tools";
 export { attachmentPage, type AttachmentPage, type AttachmentQuery } from "./attachment-query";

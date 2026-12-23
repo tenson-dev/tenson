@@ -4,19 +4,12 @@ import {
   type ModelMessage,
   type UIMessage,
 } from "@tanstack/ai";
-import { type DatabaseTransaction, schema } from "@tenson/db";
+import type { DatabaseTransaction, schema } from "@tenson/db";
 import {
-  agentAttachmentIds,
-  agentPageContextSchema,
-  type AgentPageContext,
-  agentSkillRefSchema,
-  type AgentSkillRef,
   type TranscriptionProgress,
-  type ChatRejection,
   type MessageAttachment,
   type MessageAttachmentView,
 } from "@tenson/shared";
-import { z } from "zod";
 
 import { transcription } from "../transcription-activity";
 import {
@@ -79,124 +72,6 @@ export interface AttachmentOperations {
     input: Batch & { submittedId?: string },
     signal: AbortSignal,
   ) => Promise<Map<string, AttachmentMaterial[]>>;
-}
-
-export class ChatRejected extends Error {
-  constructor(
-    readonly status: 400 | 403 | 409,
-    readonly details: ChatRejection,
-  ) {
-    super("Chat request rejected");
-  }
-  response() {
-    return Response.json(this.details, { status: this.status });
-  }
-}
-
-export interface AgentModelOverride {
-  modelId?: string;
-  reasoningEffort?: (typeof schema.agentReasoningEfforts)[number] | null;
-}
-
-export interface ResolvedAgentModel {
-  connectionId?: string;
-  api?: (typeof schema.agentModelApis)[number];
-  modelId: string;
-  modelName?: string;
-  reasoningEffort: (typeof schema.agentReasoningEfforts)[number] | null;
-  overridden?: boolean;
-}
-
-const retryActionSchema = z.enum(["regenerate", "edit"]);
-const retryMessageIdSchema = z.string().regex(/^[\w.-]{1,128}$/);
-
-export type RetryAction = z.output<typeof retryActionSchema>;
-
-// Validate the original envelope too. The SDK drops unknown fields, including
-// legacy parts, before returning chat params, which could hide client media.
-const inbound = z.strictObject({
-  threadId: z.string(),
-  runId: z.string(),
-  protocolVersion: z.string().optional(),
-  parentRunId: z.string().optional(),
-  state: z.unknown().optional(),
-  tools: z.array(z.unknown()),
-  context: z.array(z.unknown()),
-  messages: z.array(
-    z.union([
-      z.strictObject({ role: z.literal("user"), id: z.string(), content: z.string() }),
-      z.object({
-        id: z.string(),
-        role: z.enum(["assistant", "tool", "system", "developer", "activity", "reasoning"]),
-        metadata: z.never().optional(),
-        parts: z.never().optional(),
-        attachments: z.never().optional(),
-      }),
-    ]),
-  ),
-  resume: z.array(z.unknown()).optional(),
-  forwardedProps: z
-    .strictObject({
-      attachmentIds: agentAttachmentIds.optional(),
-      pageContext: agentPageContextSchema.optional(),
-      skillName: agentSkillRefSchema.optional(),
-      modelId: z.uuid().optional(),
-      reasoningEffort: z.enum(schema.agentReasoningEfforts).nullable().optional(),
-      action: retryActionSchema.optional(),
-      targetMessageId: retryMessageIdSchema.optional(),
-      // Never take ownership or the target thread from forwarded application state.
-      userId: z.string().optional(),
-      threadId: z.string().optional(),
-    })
-    .optional(),
-});
-
-export function parseChatInbound(body: unknown): {
-  attachmentIds?: number[];
-  pageContext?: AgentPageContext;
-  skillName?: AgentSkillRef;
-  modelOverride?: AgentModelOverride;
-  action?: RetryAction;
-  targetMessageId?: string;
-} {
-  const parsed = inbound.safeParse(body);
-  if (!parsed.success) throw new Response(null, { status: 400 });
-  const ids = parsed.data.forwardedProps?.attachmentIds;
-  const pageContext = parsed.data.forwardedProps?.pageContext;
-  const skillName = parsed.data.forwardedProps?.skillName;
-  const modelId = parsed.data.forwardedProps?.modelId;
-  const reasoningEffort = parsed.data.forwardedProps?.reasoningEffort;
-  const hasModelOverride = modelId !== undefined || reasoningEffort !== undefined;
-  const action = parsed.data.forwardedProps?.action;
-  const targetMessageId = parsed.data.forwardedProps?.targetMessageId;
-  if (ids && (parsed.data.resume || !z.uuidv4().safeParse(parsed.data.messages.at(-1)?.id).success))
-    throw new Response(null, { status: 400 });
-  if (pageContext && parsed.data.resume) throw new Response(null, { status: 400 });
-  if (skillName && (parsed.data.resume || action === "regenerate"))
-    throw new Response(null, { status: 400 });
-  if (hasModelOverride && parsed.data.resume) throw new Response(null, { status: 400 });
-  if (targetMessageId && !action) throw new Response(null, { status: 400 });
-  if (action && (parsed.data.resume || ids)) throw new Response(null, { status: 400 });
-  if (action === "edit" && !targetMessageId) throw new Response(null, { status: 400 });
-  return {
-    attachmentIds: ids,
-    pageContext,
-    skillName,
-    action,
-    targetMessageId,
-    ...(hasModelOverride
-      ? {
-          modelOverride: {
-            ...(modelId !== undefined ? { modelId } : {}),
-            ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
-          },
-        }
-      : {}),
-  };
-}
-
-export function submittedFiles(body: unknown) {
-  return parseChatInbound(body).attachmentIds;
 }
 
 type ChatMessage = ModelMessage | UIMessage;

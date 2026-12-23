@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { parseChatInbound } from "../src/server/attachments";
 import { redactChatText } from "../src/server/middleware";
 import { formatPageContextSupplement } from "../src/server/page-context";
+import { parseChatInbound } from "../src/server/protocol";
 
 function envelope(forwardedProps?: unknown, resume?: unknown[]) {
   return {

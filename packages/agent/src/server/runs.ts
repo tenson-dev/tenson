@@ -5,10 +5,10 @@ import type { AutomationRunContext, DelegationTrace } from "@tenson/shared";
 import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
-import type { ResolvedAgentModel } from "./attachments";
 import { finishDelivery, THREAD_LEASE_SECONDS, ThreadBusyError, threadLocks } from "./delivery";
 import type { ModelFailure } from "./model-fallback";
 import type { StoreOptions } from "./persistence";
+import type { ResolvedAgentModel } from "./protocol";
 import type { guardResume } from "./resume-guard";
 
 const runs = schema.agentRuns;

@@ -10,26 +10,19 @@ import {
 import { z } from "zod";
 
 import { computeNextRunAt } from "../../../lib/cron";
-import { DomainError } from "../../../lib/errors";
 import { runWithAuditContext } from "../../../middlewares/audit";
 import type { AgentServices } from "../chat";
-import { agentPrincipal } from "../principal";
+import { requireToolPrincipal } from "../principal";
 import { authorizeAutomation } from "./access";
 import { createAutomationService, normalizeAutomationCron } from "./service";
 
 export function automationTools(runtime: AgentServices) {
   const service = () => createAutomationService(runtime);
-  async function actor(auth: AgentAuthContext, permission: PermissionCode) {
-    const current = await runtime.db.transaction((tx) => agentPrincipal(tx, runtime, auth));
-    if (
-      !current?.permissions.includes(permission) ||
-      auth.impersonatedBy ||
-      auth.apiKeyId ||
-      (auth.automationId !== undefined && permission !== PERMISSIONS.AGENT_AUTOMATION_LIST)
-    )
-      throw DomainError.forbidden("errors.forbidden");
-    return current;
-  }
+  const actor = (auth: AgentAuthContext, permission: PermissionCode) =>
+    requireToolPrincipal(runtime, auth, permission, {
+      allowApiKey: false,
+      allowInAutomation: permission === PERMISSIONS.AGENT_AUTOMATION_LIST,
+    });
   const list = defineAgentTool({
     name: "listMyAutomations",
     description:
@@ -76,6 +69,7 @@ export function automationTools(runtime: AgentServices) {
   const create = defineAgentTool({
     ...createMyAutomationProposal,
     riskLevel: "write",
+    modes: ["chat"],
     permission: PERMISSIONS.AGENT_AUTOMATION_CREATE,
     auditAction: "agent:automation:create",
     resultMetadataSchema: automationToolResultMetadataSchema,
@@ -120,6 +114,7 @@ export function automationTools(runtime: AgentServices) {
   const status = defineAgentTool({
     ...updateMyAutomationStatusProposal,
     riskLevel: "write",
+    modes: ["chat"],
     permission: PERMISSIONS.AGENT_AUTOMATION_UPDATE,
     auditAction: "agent:automation:status",
     resultMetadataSchema: automationToolResultMetadataSchema,

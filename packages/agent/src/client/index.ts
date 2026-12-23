@@ -51,61 +51,39 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
     cancelUrl: `${url}?cancel=1`,
   } as const;
   const connection = fetchServerSentEvents(url, transport);
-  const pending = new Map<string, (receipt: AttachmentReceipt) => void>();
-  const pendingSubmissions = new Map<string, (receipt: RetryReceipt) => void>();
+  const pendingReceipts = new Map<string, (receipt: AttachmentReceipt) => void>();
 
-  async function submitMessage(
-    messageId: string,
-    send: () => Promise<void>,
-  ): Promise<RetryReceipt> {
-    const receipt = Promise.withResolvers<RetryReceipt>();
-    let rejected: Extract<RetryReceipt, { accepted: false }> | undefined;
-    function report(result: RetryReceipt) {
-      if (pendingSubmissions.get(messageId) !== report) return;
-      pendingSubmissions.delete(messageId);
-      if (result.accepted) receipt.resolve(result);
-      else rejected = result;
-    }
-    pendingSubmissions.set(messageId, report);
-    function settle() {
-      if (pendingSubmissions.get(messageId) === report) {
-        pendingSubmissions.delete(messageId);
-      }
-      receipt.resolve(rejected ?? { accepted: false });
-    }
-    void send().then(settle, settle);
-    return receipt.promise;
-  }
-
-  function submitRetry(messageId: string, send: () => Promise<void>): Promise<RetryReceipt> {
-    return submitMessage(messageId, send);
-  }
-
-  // sendMessage resolves when the stream closes. The draft belongs to the
-  // server as soon as its POST succeeds, which may be minutes earlier.
-  async function submitAttachments(
-    threadId: string,
-    messageId: string,
-    send: () => Promise<void>,
-  ): Promise<AttachmentReceipt> {
+  // sendMessage resolves when the stream closes. The server commits the message
+  // (and any bound drafts) as soon as its POST succeeds, which may be minutes earlier.
+  async function trackSubmission({
+    messageId,
+    send,
+    reconcileThreadId,
+  }: {
+    messageId: string;
+    send: () => Promise<void>;
+    reconcileThreadId?: string;
+  }): Promise<AttachmentReceipt> {
     const receipt = Promise.withResolvers<AttachmentReceipt>();
     let rejected: Extract<AttachmentReceipt, { accepted: false }> | undefined;
     function report(result: AttachmentReceipt) {
-      if (pending.get(messageId) !== report) return;
+      if (pendingReceipts.get(messageId) !== report) return;
       if (result.accepted) {
-        pending.delete(messageId);
+        pendingReceipts.delete(messageId);
         receipt.resolve(result);
-      } else rejected = result;
+      } else {
+        rejected = result;
+      }
     }
-    pending.set(messageId, report);
+    pendingReceipts.set(messageId, report);
     async function settle() {
       // A previous stream can finish after its 409 receipt has already settled.
-      if (pending.get(messageId) !== report) return;
-      pending.delete(messageId);
-      if (!rejected || (rejected.status && rejected.status >= 500)) {
+      if (pendingReceipts.get(messageId) !== report) return;
+      pendingReceipts.delete(messageId);
+      if (reconcileThreadId && (!rejected || (rejected.status && rejected.status >= 500))) {
         // A missing response is ambiguous. Query the authoritative transcript
         // before offering to resend the same id or rejoining the original run.
-        const history = await connection.hydrate!(threadId).catch(() => undefined);
+        const history = await connection.hydrate!(reconcileThreadId).catch(() => undefined);
         if (
           history?.messages.some((message) => message.id === messageId && message.role === "user")
         ) {
@@ -117,6 +95,22 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
     }
     void send().then(settle, settle);
     return receipt.promise;
+  }
+
+  function submitMessage(messageId: string, send: () => Promise<void>): Promise<RetryReceipt> {
+    return trackSubmission({ messageId, send });
+  }
+
+  function submitRetry(messageId: string, send: () => Promise<void>): Promise<RetryReceipt> {
+    return trackSubmission({ messageId, send });
+  }
+
+  function submitAttachments(
+    threadId: string,
+    messageId: string,
+    send: () => Promise<void>,
+  ): Promise<AttachmentReceipt> {
+    return trackSubmission({ messageId, send, reconcileThreadId: threadId });
   }
 
   connection.connect = (messages, data, signal, run) => {
@@ -133,12 +127,7 @@ export function createAgentClient<const Tools extends readonly AnyClientTool[] =
       message?.role === "user" && typeof content === "string"
         ? [{ role: "user" as const, id: message.id, content }]
         : [];
-    const report =
-      message?.id && data?.attachmentIds
-        ? pending.get(message.id)
-        : message?.id
-          ? pendingSubmissions.get(message.id)
-          : undefined;
+    const report = message?.id ? pendingReceipts.get(message.id) : undefined;
     const adapter = fetchServerSentEvents(url, {
       ...transport,
       async fetchClient(path, init) {

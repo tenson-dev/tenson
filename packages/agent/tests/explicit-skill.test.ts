@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseChatInbound } from "../src/server/attachments";
+import { parseChatInbound } from "../src/server/protocol";
 import { formatExplicitSkillSupplement } from "../src/server/skills";
 
 function envelope(forwardedProps?: unknown, resume?: unknown[]) {

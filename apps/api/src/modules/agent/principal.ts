@@ -1,6 +1,8 @@
 import type { AgentAuthContext } from "@tenson/agent/server";
 import type { DatabaseTransaction } from "@tenson/db";
+import type { PermissionCode } from "@tenson/shared";
 
+import { DomainError } from "../../lib/errors";
 import type { ApiRuntime } from "../../lib/runtime";
 import { activeApiKeyPermissions } from "../api-keys/service";
 
@@ -29,4 +31,34 @@ export async function agentPrincipal(
     };
   }
   return actor;
+}
+
+export async function requireToolPrincipal(
+  runtime: Pick<ApiRuntime, "db" | "authzService">,
+  auth: AgentAuthContext,
+  permission: PermissionCode,
+  options?: { allowApiKey?: boolean; allowInAutomation?: boolean },
+) {
+  const allowApiKey = options?.allowApiKey ?? true;
+  const allowInAutomation = options?.allowInAutomation ?? true;
+  if (
+    auth.impersonatedBy ||
+    !auth.permissions.includes(permission) ||
+    (!allowApiKey && auth.apiKeyId) ||
+    (!allowInAutomation && auth.automationId !== undefined)
+  ) {
+    throw DomainError.forbidden("errors.forbidden");
+  }
+  const snapshot = await runtime.db.transaction((tx) => agentPrincipal(tx, runtime, auth));
+  if (!snapshot || !snapshot.permissions.includes(permission)) {
+    throw DomainError.forbidden("errors.forbidden");
+  }
+  // A fresh Authorization Snapshot must not widen the API Key's Permission subset.
+  return auth.apiKeyId
+    ? {
+        ...snapshot,
+        isSuperAdmin: false,
+        permissions: snapshot.permissions.filter((code) => auth.permissions.includes(code)),
+      }
+    : snapshot;
 }

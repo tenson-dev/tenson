@@ -33,6 +33,13 @@ export type AgentAuthContext = AuthzSnapshot & {
   recordCommitted?: (toolCallId: string, diff: AuditLogPayload) => void;
 };
 
+export type AgentExecutionMode = "chat" | "automation" | "delegation";
+
+export interface ToolSkillBinding {
+  readonly slugField: string;
+  readonly enablesScripts?: boolean;
+}
+
 export interface AgentToolPolicy {
   permission: PermissionCode;
   riskLevel: "read" | "write" | "destructive";
@@ -46,9 +53,21 @@ export interface AgentToolPolicy {
   ) => Promise<boolean>;
   additionalPermissions?: readonly PermissionCode[];
   cache?: boolean;
+  /** Execution modes where this tool may be exposed. Server tools default to all modes; client tools default to ["chat"]. */
+  modes?: readonly AgentExecutionMode[];
+  /** Marks a tool that requires an active Agent Skill whose slug is read from `slugField`. */
+  skillBinding?: ToolSkillBinding;
+  /** Operational guidance injected only when this tool is enabled and authorized for the current actor. */
+  promptGuidance?: string | ((mode: AgentExecutionMode) => string | undefined);
 }
 
 export type AgentToolEntry = AgentToolPolicy & { tool: AnyTool };
+
+export function supportsExecutionMode(entry: AgentToolEntry, mode: AgentExecutionMode): boolean {
+  if (entry.modes) return entry.modes.includes(mode);
+  if (mode !== "chat" && !entry.tool.execute) return false;
+  return true;
+}
 export function defineAgentTool<
   const Name extends string,
   Input extends SchemaInput,
@@ -71,6 +90,9 @@ export function defineAgentTool<
     cache,
     authorizeApproval,
     auditAction,
+    modes,
+    skillBinding,
+    promptGuidance,
     ...config
   } = options;
   const definition = toolDefinition({
@@ -88,11 +110,22 @@ export function defineAgentTool<
         auditAction,
         additionalPermissions,
         cache,
+        modes,
+        skillBinding,
+        promptGuidance,
         tool: definition.server<AgentAuthContext>(execute),
       };
     },
     client() {
-      return { permission, riskLevel, additionalPermissions, tool: definition.client() };
+      return {
+        permission,
+        riskLevel,
+        additionalPermissions,
+        modes: modes ?? (["chat"] as const),
+        skillBinding,
+        promptGuidance,
+        tool: definition.client(),
+      };
     },
   };
 }
@@ -154,14 +187,46 @@ export class ToolRegistry {
       )
       .map(({ tool }) => tool.name);
   }
+  supportsSkillScripts(auth: AgentAuthContext) {
+    return this.profile.tools.some(
+      (entry) =>
+        Boolean(entry.skillBinding?.enablesScripts) && Boolean(this.allowed(auth, entry.tool.name)),
+    );
+  }
+  promptGuidance(auth: AgentAuthContext, mode: AgentExecutionMode = "chat"): string[] {
+    const guidance: string[] = [];
+    const seen = new Set<string>();
+    for (const entry of this.profile.tools) {
+      if (
+        !entry.promptGuidance ||
+        !supportsExecutionMode(entry, mode) ||
+        !this.allowed(auth, entry.tool.name)
+      )
+        continue;
+      const text =
+        typeof entry.promptGuidance === "function"
+          ? entry.promptGuidance(mode)
+          : entry.promptGuidance;
+      if (text && !seen.has(text)) {
+        seen.add(text);
+        guidance.push(text);
+      }
+    }
+    return guidance;
+  }
   guard(
     auth: AgentAuthContext,
     skills: ReadonlySet<string> = new Set(),
     violations?: Set<GuardViolation>,
     loaded: ReadonlySet<string> = new Set(),
   ): ChatMiddleware {
+    const skillBindings = new Map(
+      this.profile.tools
+        .filter((entry) => entry.skillBinding)
+        .map((entry) => [entry.tool.name, entry.skillBinding!] as const),
+    );
     const skillTool = (name: string) =>
-      name === "load_skill" || name === "read_resource" || name === "runSkillScript";
+      name === "load_skill" || name === "read_resource" || skillBindings.has(name);
     const denied = new Set<string>();
     const authorizedSkills = new Set<string>();
     const agents = this.subagents(auth);
@@ -169,7 +234,7 @@ export class ToolRegistry {
     const allowed = (name: string) => {
       if (name === DISCOVERY_TOOL_NAME) return lazy;
       if (name === "read_resource") return loaded.size > 0;
-      if (name === "runSkillScript") return loaded.size > 0 && Boolean(this.allowed(auth, name));
+      if (skillBindings.has(name)) return loaded.size > 0 && Boolean(this.allowed(auth, name));
       if (name === "load_skill") return skills.size > 0;
       return this.allowed(auth, name) || agents.some((agent) => agent.name === name);
     };
@@ -177,13 +242,11 @@ export class ToolRegistry {
       name: "permission-guard",
       onGuardToolCall: (_, call) => {
         if (skillTool(call.toolName)) {
-          const args = call.args as { name?: unknown; skill?: unknown; skillSlug?: unknown } | null;
-          if (call.toolName === "runSkillScript") {
-            if (
-              this.allowed(auth, call.toolName) &&
-              typeof args?.skillSlug === "string" &&
-              loaded.has(args.skillSlug)
-            ) {
+          const args = call.args as Record<string, unknown> | null;
+          const binding = skillBindings.get(call.toolName);
+          if (binding) {
+            const slug = args?.[binding.slugField];
+            if (this.allowed(auth, call.toolName) && typeof slug === "string" && loaded.has(slug)) {
               authorizedSkills.add(call.toolCallId);
               return;
             }

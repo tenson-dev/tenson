@@ -171,6 +171,7 @@ export async function sandboxTools(
     description:
       "Run an executable script listed by load_skill. Use the exact skillSlug and scriptPath. The read-only bundle is under skill/ and thread files under inputs/<fileId>/<filename>. Write results to outputs/. Network is disabled.",
     inputSchema: scriptInput,
+    skillBinding: { slugField: "skillSlug", enablesScripts: true },
   });
   return [...tools, runSkillScript.server(execute)];
 }

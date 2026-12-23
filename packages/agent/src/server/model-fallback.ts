@@ -4,8 +4,8 @@ import type { AdapterYieldChunk, AnyTextAdapter, ModelMessage } from "@tanstack/
 import type { modelFallbackReasons } from "@tenson/shared";
 
 import type { ModelPricing } from "../usage";
-import type { ResolvedAgentModel } from "./attachments";
 import type { LanguageOptions } from "./language-adapter";
+import type { ResolvedAgentModel } from "./protocol";
 
 export type ModelCandidate = ResolvedAgentModel & {
   modelName: string;

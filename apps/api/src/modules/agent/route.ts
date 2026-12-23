@@ -11,7 +11,7 @@ import {
 } from "@tenson/agent/server";
 import { matchesKeyword, schema } from "@tenson/db";
 import { agentFeedbackSchema, PERMISSIONS, validationMessage } from "@tenson/shared";
-import { and, arrayContains, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
 
 import { DomainError } from "../../lib/errors";
@@ -34,7 +34,7 @@ import {
 } from "./attachments/references";
 import { agentSlug, resolveAgent } from "./definitions/access";
 import { chatConfig } from "./definitions/service";
-import { scopeWhere } from "./mcp/oauth";
+import { listPendingOAuthSources } from "./mcp/oauth";
 import { loadAgentCapabilities } from "./models/scenes";
 import { agentCapabilities } from "./models/schema";
 import {
@@ -265,32 +265,7 @@ export function createAgentRoute(runtime: ApiRuntime) {
     if (auth.impersonatedBy || c.get("apiKeyId")) {
       return c.json({ ...base, mcpAuthNeeded: [] }, 200);
     }
-    const mcpServers = schema.agentMcpServers;
-    const userTokens = schema.agentMcpUserTokens;
-    const oauthRows = await db
-      .select({
-        slug: mcpServers.slug,
-        name: mcpServers.name,
-        tokenId: userTokens.id,
-        expiresAt: userTokens.expiresAt,
-      })
-      .from(mcpServers)
-      .leftJoin(
-        userTokens,
-        and(eq(userTokens.serverId, mcpServers.id), eq(userTokens.userId, actor.userId)),
-      )
-      .where(
-        and(
-          eq(mcpServers.status, "active"),
-          eq(mcpServers.authMode, "oauth2"),
-          arrayContains(mcpServers.agentIds, [agent.slug]),
-          scopeWhere(actor),
-        ),
-      );
-    const now = Date.now();
-    const mcpAuthNeeded = oauthRows
-      .filter((row) => !row.tokenId || (row.expiresAt !== null && row.expiresAt.getTime() <= now))
-      .map(({ slug, name }) => ({ slug, name }));
+    const mcpAuthNeeded = await listPendingOAuthSources(db, actor, agent.slug);
     return c.json({ ...base, mcpAuthNeeded }, 200);
   });
   router.openapi(

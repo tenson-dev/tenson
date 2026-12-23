@@ -61,6 +61,7 @@ export function departmentAudit(runtime: AgentServices) {
     lazy: true,
     // A read-only report, but each invocation reserves quota and must never be cached.
     riskLevel: "read",
+    modes: ["chat"],
     inputSchema,
     resultMetadataSchema: exportCardSchema,
     outputSchema: z.object({ accepted: z.boolean(), reason: z.string().optional() }),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseChatInbound } from "../src/server/attachments";
+import { parseChatInbound } from "../src/server/protocol";
 
 const modelId = "11111111-1111-4111-8111-111111111111";
 

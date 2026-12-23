@@ -146,3 +146,35 @@ it("acknowledges the POST while the response stream is still open", async () => 
   await writer.close();
   await vi.waitFor(() => expect(settled).toBe(true));
 });
+
+it("tracks plain message and retry submissions through the same receipt state machine without extra hydrate calls", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ reasonCode: "APPROVAL_BOUNDARY_CONFLICT" }, { status: 409 }),
+    )
+    .mockResolvedValueOnce(finish());
+  vi.stubGlobal("fetch", fetchMock);
+  const { connection, submitMessage, submitRetry } = client();
+
+  const rejected = await submitRetry(id, () =>
+    drain(
+      connection.connect(history, { action: "regenerate", targetMessageId: id }, undefined, {
+        threadId,
+        runId,
+      }),
+    ),
+  );
+  expect(rejected).toEqual({
+    accepted: false,
+    status: 409,
+    retryAfter: undefined,
+    details: { reasonCode: "APPROVAL_BOUNDARY_CONFLICT" },
+  });
+
+  const accepted = await submitMessage(id, () =>
+    drain(connection.connect(history, undefined, undefined, { threadId, runId: "next" })),
+  );
+  expect(accepted).toEqual({ accepted: true, reconstruct: false });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
