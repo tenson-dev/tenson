@@ -20,6 +20,11 @@ export interface JudgeInput {
   referenceAnswer?: string;
 }
 
+export interface JudgePolicy {
+  readonly timeoutMs?: number;
+  readonly extraCriteria?: string;
+}
+
 const outputSchema = z.object({ relevance: z.boolean(), tool_selection: z.boolean() });
 
 // OpenAI-compatible gateways expose structured chat, not the evaluate wire protocol.
@@ -86,6 +91,7 @@ export async function judge(
   owner: Pick<Usage, "userId" | "deptId" | "agentId" | "apiKeyId" | "traceId">,
   meter?: AgentMeter,
   batch?: { evalRunId: string; caseId: string },
+  policy?: JudgePolicy,
 ) {
   const request: Usage = {
     ...owner,
@@ -94,10 +100,14 @@ export async function judge(
     metadata: { skipEval: true, ...batch },
   };
   if (meter && (await meter.admit(request)).status !== 200) return;
+  const extraCriteria = policy?.extraCriteria?.trim();
+  const baseRelevance = state.referenceAnswer
+    ? "Does the answer satisfy the prompt and agree with the reference answer in substance?"
+    : "Does the answer address the User's request?";
   const result = await decide({
     adapter: decider(adapter),
     state,
-    timeout: 15_000,
+    timeout: policy?.timeoutMs ?? 15_000,
     debug: false,
     // decide reports result.meta.usage here, including billed EvaluateError responses.
     middleware: [
@@ -111,9 +121,9 @@ export async function judge(
     ],
     questions: {
       relevance: boolean({
-        instructions: state.referenceAnswer
-          ? "Does the answer satisfy the prompt and agree with the reference answer in substance?"
-          : "Does the answer address the User's request?",
+        instructions: extraCriteria
+          ? `${baseRelevance}\nAdditional evaluation rubric: ${extraCriteria}`
+          : baseRelevance,
       }),
       tool_selection: boolean({
         instructions: "Were the tools chosen (or none) appropriate for the request?",

@@ -34,6 +34,7 @@ import {
   type AgentAdapters,
   type AgentModelSource,
 } from "./modules/agent/models/runtime";
+import { createObservabilityController } from "./modules/agent/observability/config";
 import { maxSkillRequestBytes } from "./modules/agent/skills/bundle";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
@@ -63,6 +64,7 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
 export interface ApiAppInstance {
   app: ReturnType<typeof createOpenAPIApp>;
   runtime: ApiRuntime;
+  startObservability: () => Promise<void>;
   markDraining: () => void;
   drainConnections: () => Promise<void>;
   close: () => Promise<void>;
@@ -86,8 +88,21 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const trustedProxies = deps.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
   const excel = deps.excel ?? productionExcel;
   const adapters = deps.agent?.adapters;
+  const staticObservers =
+    typeof deps.agent?.observers === "function" ? deps.agent.observers() : deps.agent?.observers;
+  const observabilityController = deps.agent
+    ? createObservabilityController({
+        db,
+        redis: deps.redis,
+        fieldCryptoKeyRing,
+        envObservers: staticObservers,
+      })
+    : undefined;
   const agentConfig = deps.agent && {
     ...deps.agent,
+    observers: observabilityController
+      ? observabilityController.getObservers
+      : deps.agent.observers,
     ...(adapters
       ? {
           loadAttachmentInputs: async (override?: AgentModelOverride) => {
@@ -264,7 +279,16 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     aiEnabled: !!deps.agent,
     loadAttachmentInputs: agentConfig?.loadAttachmentInputs,
     meteringEnabled: deps.meteringEnabled !== false,
-    phoenixUrl: deps.agent?.observers?.phoenix?.url,
+    phoenixUrl: observabilityController
+      ? () => observabilityController.getObservers().phoenix?.url
+      : staticObservers?.phoenix?.url,
+    observability: observabilityController
+      ? {
+          observerAllowedHosts: deps.agent?.observerAllowedHosts,
+          envObservers: staticObservers,
+          onUpdated: () => observabilityController.notifyChanged(),
+        }
+      : undefined,
     skillSource: {
       allowedHosts: deps.agent?.skillAllowedHosts,
       sourceFetch: deps.agent?.skillSourceFetch,
@@ -350,6 +374,9 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   return {
     app,
     runtime,
+    async startObservability() {
+      await observabilityController?.start();
+    },
     markDraining: () => {
       draining = true;
     },
@@ -360,6 +387,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
       closePromise ??= (async () => {
         probeRedis.disconnect();
         try {
+          await observabilityController?.close();
           await agent?.close();
           await runtime.close();
         } finally {

@@ -4,7 +4,7 @@ import {
   publicSettingsSchema,
   managedSettings,
 } from "@tenson/shared/settings";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
@@ -60,6 +60,20 @@ export function createConfigValues(db: Database, redis: Redis) {
     return row ?? null;
   }
 
+  async function queryValues(keys: readonly string[]): Promise<Map<string, ConfigValue>> {
+    if (keys.length === 0) return new Map();
+    const rows = await db
+      .select({
+        configKey: schema.sysConfigs.configKey,
+        name: schema.sysConfigs.name,
+        configValue: schema.sysConfigs.configValue,
+        isBuiltin: schema.sysConfigs.isBuiltin,
+      })
+      .from(schema.sysConfigs)
+      .where(inArray(schema.sysConfigs.configKey, [...new Set(keys)]));
+    return new Map(rows.map((row) => [row.configKey, row]));
+  }
+
   async function getByKey(key: string): Promise<ConfigValue | null> {
     const cached = await cache.getOrLoad(key, async (normalizedKey) => {
       const value = await queryValue(normalizedKey);
@@ -76,6 +90,7 @@ export function createConfigValues(db: Database, redis: Redis) {
   return {
     getByKey,
     queryValue,
+    queryValues,
     getPublic: (load: () => Promise<PublicSettings>) =>
       publicCache.getOrLoad(CONFIG_PUBLIC_SETTINGS_CACHE_ID, async () => ({ value: await load() })),
     invalidate(...keys: string[]) {

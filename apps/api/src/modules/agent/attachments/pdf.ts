@@ -115,12 +115,13 @@ export async function readPdfPages(
   signal: AbortSignal,
   visit?: (page: number, text: string) => void,
   range?: { position?: number; end?: number },
+  maxPages = MAX_PDF_PAGES,
 ): Promise<PdfFacts | "INVALID_DOCUMENT" | "PAGE_LIMIT" | "CHARACTER_LIMIT"> {
   const task = await openPdf(bytes, signal);
   try {
     const document = await task.promise;
     const pages = document.numPages;
-    if (pages > MAX_PDF_PAGES) return "PAGE_LIMIT";
+    if (pages > maxPages) return "PAGE_LIMIT";
     const textPages: number[] = [];
     let characters = 0;
     const end = Math.min(pages, range?.end ?? pages);

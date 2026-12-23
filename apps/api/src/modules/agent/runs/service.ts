@@ -129,7 +129,7 @@ function toIsoDateTime(epochMs: number): string {
 
 export function createAgentRunsService(
   db: Database,
-  options: { readonly phoenixUrl?: string } = {},
+  options: { readonly phoenixUrl?: string | (() => string | undefined) } = {},
 ) {
   const interruptSummary = db
     .select({
@@ -382,7 +382,10 @@ export function createAgentRunsService(
         sandboxExecutions: sandboxExecution.array().parse(row.sandboxExecutions),
         ...(delegations.success && { delegations: delegations.data }),
         ...(model.success && { model: model.data }),
-        traceUrl: buildPhoenixTraceUrl(options.phoenixUrl, row.traceId),
+        traceUrl: buildPhoenixTraceUrl(
+          typeof options.phoenixUrl === "function" ? options.phoenixUrl() : options.phoenixUrl,
+          row.traceId,
+        ),
         interrupts: formattedInterrupts,
       };
     },

@@ -62,6 +62,9 @@ function accessOptions(catalog: ModelCatalog, type: AgentModel["type"], ollama: 
   return { providers, connections };
 }
 
+const allReasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+type ReasoningEffortLevel = (typeof allReasoningEfforts)[number];
+
 const modelSchema = z
   .object({
     name: z.string().trim().max(256),
@@ -71,6 +74,7 @@ const modelSchema = z
     contextWindow: z.int32().positive().nullable(),
     inputPricePerMillion: z.int32().nonnegative().nullable(),
     outputPricePerMillion: z.int32().nonnegative().nullable(),
+    reasoningEfforts: z.array(z.enum(allReasoningEfforts)),
     supportsVision: z.boolean(),
     enabled: z.boolean(),
     connectionId: z.string(),
@@ -93,6 +97,7 @@ export function ModelFormSheet({
   onClose: () => void;
 }) {
   const t = useTranslations("agent.models");
+  const debugLabels = useTranslations("agent.models.debug");
   const common = useTranslations("system.common");
   const providerName = useProviderName();
   const save = useDialogFormAction(onClose);
@@ -122,6 +127,7 @@ export function ModelFormSheet({
       contextWindow: editing?.contextWindow ?? null,
       inputPricePerMillion: editing?.inputPricePerMillion ?? null,
       outputPricePerMillion: editing?.outputPricePerMillion ?? null,
+      reasoningEfforts: (editing?.reasoningEfforts ?? []) as ReasoningEffortLevel[],
       supportsVision: editing?.supportsVision ?? false,
       enabled: editing?.enabled ?? true,
     },
@@ -162,6 +168,7 @@ export function ModelFormSheet({
         contextWindow,
         inputPricePerMillion,
         outputPricePerMillion,
+        reasoningEfforts,
         enabled,
         name,
         displayName,
@@ -188,6 +195,11 @@ export function ModelFormSheet({
         ...(type === "llm" && {
           contextWindow: contextWindow ?? (editing ? null : undefined),
           outputPricePerMillion: outputPricePerMillion ?? (editing ? null : undefined),
+          ...(reasoningEfforts.length
+            ? { reasoningEfforts }
+            : editing?.reasoningEfforts?.length
+              ? { reasoningEfforts: null }
+              : {}),
         }),
         ...((type === "llm" || type === "embedding") && {
           inputPricePerMillion: inputPricePerMillion ?? (editing ? null : undefined),
@@ -862,7 +874,7 @@ export function ModelFormSheet({
             </div>
           ) : null}
           {type === "llm" && !directory ? (
-            <div className="border-t border-border/60 pt-3">
+            <div className="space-y-4 border-t border-border/60 pt-3">
               <form.AppField name="supportsVision">
                 {(field) => (
                   <field.Switch
@@ -871,6 +883,48 @@ export function ModelFormSheet({
                     description={t("supportsVisionHint")}
                     descriptionClassName="text-xs"
                   />
+                )}
+              </form.AppField>
+              <form.AppField name="reasoningEfforts">
+                {(field) => (
+                  <field.Control
+                    group
+                    label={t("reasoningEfforts")}
+                    description={t("reasoningEffortsHint")}
+                    descriptionClassName="text-xs"
+                  >
+                    {(attrs) => (
+                      <fieldset
+                        aria-describedby={attrs["aria-describedby"]}
+                        aria-labelledby={attrs["aria-labelledby"]}
+                        className="flex flex-wrap gap-1.5 border-0 p-0"
+                        id={attrs.id}
+                      >
+                        {allReasoningEfforts.map((level) => {
+                          const active = field.state.value.includes(level);
+                          return (
+                            <Button
+                              key={level}
+                              type="button"
+                              size="xs"
+                              variant={active ? "default" : "outline"}
+                              aria-pressed={active}
+                              onClick={() => {
+                                const next = active
+                                  ? field.state.value.filter((item) => item !== level)
+                                  : allReasoningEfforts.filter(
+                                      (item) => item === level || field.state.value.includes(item),
+                                    );
+                                field.handleChange(next);
+                              }}
+                            >
+                              {debugLabels(level)}
+                            </Button>
+                          );
+                        })}
+                      </fieldset>
+                    )}
+                  </field.Control>
                 )}
               </form.AppField>
             </div>

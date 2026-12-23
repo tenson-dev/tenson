@@ -16,7 +16,7 @@ import type { DebugBody, StreamDebugBody } from "./debug-schema";
 import { discoverModels } from "./discovery";
 import { probeModel } from "./probe";
 import { isModelTypeSupported, providers, directorySource } from "./providers";
-import { assignmentEfforts, modelEfforts } from "./reasoning";
+import { assignmentEfforts } from "./reasoning";
 import { clientOptions } from "./runtime";
 import { assertModelChangeAllowed, supportsScene } from "./scenes";
 import type {
@@ -105,6 +105,7 @@ export function createAgentModelService({
               contextWindow: body.contextWindow ?? null,
               inputPricePerMillion: body.inputPricePerMillion ?? null,
               outputPricePerMillion: body.outputPricePerMillion ?? null,
+              reasoningEfforts: body.reasoningEfforts?.length ? body.reasoningEfforts : null,
             },
           ];
     function validateTypes(provider: string) {
@@ -168,14 +169,23 @@ export function createAgentModelService({
             ? body.connection.provider
             : locked.find((row) => row.id === connectionId)!.provider;
         const { name } = items[0]!;
+        const nextEfforts = "items" in body ? null : (body.reasoningEfforts ?? null);
         if (
           !enabled ||
           before.type !== type ||
           (type !== "rerank" && !supportsScene(provider, type, name))
         ) {
           await assertModelChangeAllowed(tx, before.id);
-        } else if (name !== before.name || connectionId !== before.connectionId) {
-          await assertModelChangeAllowed(tx, before.id, { provider, name });
+        } else if (
+          name !== before.name ||
+          connectionId !== before.connectionId ||
+          JSON.stringify(nextEfforts) !== JSON.stringify(before.reasoningEfforts ?? null)
+        ) {
+          await assertModelChangeAllowed(tx, before.id, {
+            provider,
+            name,
+            reasoningEfforts: nextEfforts,
+          });
         }
         await invalidateEmbeddingIndexes(tx, { kind: "model", before, name, connectionId });
       }
@@ -243,14 +253,20 @@ export function createAgentModelService({
       for (const model of items) {
         const { provider } = byId.get(model.connectionId)!;
         if (model.type !== "llm") continue;
-        const efforts = assignmentEfforts(provider, model.name);
+        const efforts = assignmentEfforts(provider, model.name, model.reasoningEfforts);
         if (efforts) reasoningEfforts[model.id] = efforts;
       }
       return {
         items,
         reasoningEfforts,
         connections: Array.from(byId.values(), (item) =>
-          item.provider === "ollama" ? { ...item, baseUrl: localEndpoint, hasApiKey: false } : item,
+          item.provider === "ollama"
+            ? {
+                ...item,
+                baseUrl: remote(item, false).baseUrl,
+                hasApiKey: false,
+              }
+            : item,
         ),
         providers: providers.map((item) =>
           item.id === "ollama" ? { ...item, baseUrl: localEndpoint } : item,
@@ -305,8 +321,6 @@ export function createAgentModelService({
     },
 
     async updateConnection(id: string, body: AgentModelConnectionBody) {
-      if (body.provider === "ollama")
-        throw DomainError.badRequest("errors.agentModelProviderLocked");
       await validateEndpoint(body);
       const { apiKey, name, baseUrl, accountId, gatewayId } = body;
       const { before, after } = await db.transaction(async (tx) => {
@@ -362,7 +376,10 @@ export function createAgentModelService({
       if (!modelProtocols(provider).includes(api))
         throw DomainError.badRequest("errors.agentModelProtocolUnsupported");
       const reasoningEffort = body.reasoningEffort ?? null;
-      if (reasoningEffort && !assignmentEfforts(provider, name)?.[api]?.includes(reasoningEffort))
+      if (
+        reasoningEffort &&
+        !assignmentEfforts(provider, name, model.reasoningEfforts)?.[api]?.includes(reasoningEffort)
+      )
         throw DomainError.badRequest("errors.agentModelEffortUnsupported");
       const target = remote(connection);
       const snapshot = modelTarget({ assignment: { modelId: id }, name, connection });
@@ -397,7 +414,11 @@ export function createAgentModelService({
       if (
         body.type === "llm" &&
         body.reasoningEffort &&
-        !modelEfforts(row.connection.provider, name)?.debug?.includes(body.reasoningEffort)
+        !assignmentEfforts(
+          row.connection.provider,
+          name,
+          row.model.reasoningEfforts,
+        )?.debug?.includes(body.reasoningEffort)
       ) {
         throw DomainError.badRequest("errors.agentModelEffortUnsupported");
       }

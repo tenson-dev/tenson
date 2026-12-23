@@ -38,6 +38,7 @@ const fields = summary
     delegateAgentSlugs: agentIds,
     maxDelegationDepth: delegationDepth,
     maxDelegationsPerRun: delegationsPerRun,
+    stopAfterWrite: z.boolean().nullable().optional().default(null),
     allowedRoleIds: z.array(z.int().positive()),
   })
   .strict();

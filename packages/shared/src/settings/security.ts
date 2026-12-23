@@ -110,6 +110,7 @@ export const mfaRequiredRolesSetting = defineSetting({
   defaultValue: "",
   labelKey: "settings.fields.mfaRequiredRoles.label",
   descriptionKey: "settings.fields.mfaRequiredRoles.description",
+  dependsOn: { key: "sys.security.mfaPolicy", equals: "required_roles" },
 });
 
 export function parseMfaRequiredRoles(raw: string): Set<string> {
@@ -124,6 +125,26 @@ export function parseMfaRequiredRoles(raw: string): Set<string> {
 export const securitySettings = defineSettingGroup({
   id: "security",
   labelKey: "settings.groups.security",
+  descriptionKey: "system.settings.groupDescriptions.security",
+  sections: [
+    {
+      id: "password",
+      titleKey: "system.settings.sections.securityPassword",
+      keys: [
+        "sys.user.initPasswordMinLength",
+        "sys.user.passwordRequireUppercase",
+        "sys.user.passwordRequireLowercase",
+        "sys.user.passwordRequireSymbol",
+        "sys.user.passwordHistory",
+        "sys.user.passwordExpiryDays",
+      ],
+    },
+    {
+      id: "mfa",
+      titleKey: "system.settings.sections.securityMfa",
+      keys: ["sys.security.mfaPolicy", "sys.security.mfaRequiredRoles"],
+    },
+  ],
   settings: [
     passwordMinLengthSetting,
     passwordRequireUppercaseSetting,

@@ -17,6 +17,7 @@ import { logger } from "../../../lib/observability";
 import { createNoticeService } from "../../notices/service";
 import { createDefinitionRuntime, type AgentServices, type AgentConfig } from "../chat";
 import { resolveAgent } from "../definitions/access";
+import { loadAgentAutomationPolicy, loadAgentRunPolicy } from "../policy";
 import { agentPrincipal } from "../principal";
 import { canRunAutomation } from "./access";
 
@@ -99,8 +100,9 @@ async function failAutomation(
   runId?: string,
 ) {
   const t = createApiTranslator(locale);
+  const { maxConsecutiveFailures } = await loadAgentAutomationPolicy(runtime.settings);
   const reason = t(accessLost ? "automations.accessLost" : "automations.failureLimit");
-  const pause = sql`${accessLost} OR ${rules.consecutiveFailures} >= 4`;
+  const pause = sql`${accessLost} OR ${rules.consecutiveFailures} >= ${Math.max(0, maxConsecutiveFailures - 1)}`;
   const [failed] = await runtime.db
     .update(rules)
     .set({
@@ -288,7 +290,14 @@ export async function executeAutomation(
       );
       if (!actor || !canRunAutomation(actor)) throw DomainError.forbidden("errors.forbidden");
       const definition = await resolveAgent(db, actor, rule.agentSlug);
-      const agent = createDefinitionRuntime(runtime, config, actor, definition, await options());
+      const [opts, runPolicy] = await Promise.all([
+        options(),
+        loadAgentRunPolicy(runtime.settings),
+      ]);
+      const agent = createDefinitionRuntime(runtime, config, actor, definition, {
+        ...opts,
+        runPolicy,
+      });
       return agent.runBackground(
         { prompt, automation: context, signal },
         {

@@ -21,10 +21,12 @@ import {
 import { logger } from "../../../lib/observability";
 import { readableChatFiles } from "../../attachments/chat";
 import type { AuthzService } from "../../authz/service";
+import type { SettingsReader } from "../../settings/reader";
 import type { ObjectStorageClient } from "../../storage";
 import { agentDraftFilter } from "../../storage/agent-draft";
 import { readMedia } from "../../storage/content";
 import { PROBE_VERSION, type Probe } from "../../storage/probes";
+import { loadAgentMediaPolicy } from "../policy";
 import { inspectRecording, withRecording } from "./audio";
 import { inspectImage } from "./images";
 import { readPdfPages } from "./pdf";
@@ -37,6 +39,7 @@ interface Dependencies {
   db: Database;
   authzService: AuthzService;
   storage: ObjectStorageClient;
+  settings?: SettingsReader;
   enableDemoModules: boolean;
 }
 
@@ -115,14 +118,15 @@ async function inspect(deps: Dependencies, job: ProbeJob) {
       await db.update(probes).set(failed).where(active);
       return;
     }
+    const mediaPolicy = deps.settings ? await loadAgentMediaPolicy(deps.settings) : undefined;
     const result = await withTimeout(30_000, async (signal) => {
       if (agentAudioContainer(file.mimeType))
         return withRecording(storage, file, signal, (path) =>
-          inspectRecording(path, file.mimeType, signal),
+          inspectRecording(path, file.mimeType, signal, mediaPolicy?.maxAudioSeconds),
         );
       const bytes = await readMedia(storage, file, signal);
       return file.mimeType === "application/pdf"
-        ? readPdfPages(bytes, signal)
+        ? readPdfPages(bytes, signal, undefined, undefined, mediaPolicy?.maxPdfPages)
         : inspectImage(bytes);
     });
     await db.transaction(async (tx) => {

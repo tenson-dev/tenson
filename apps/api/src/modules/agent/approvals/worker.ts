@@ -19,6 +19,7 @@ import { logger } from "../../../lib/observability";
 import { runAutomationTurn, type AutomationOptionsLoader } from "../automations/execution";
 import { createDefinitionRuntime, type AgentConfig, type AgentServices } from "../chat";
 import { resolveAgent } from "../definitions/access";
+import { loadAgentRunPolicy } from "../policy";
 import { queuedBatch } from "./batch";
 import { checkApprover, executionPrincipal } from "./decision";
 import { notifyApproval, type NotifyJob } from "./notification";
@@ -66,14 +67,15 @@ async function resume(
       });
     }
     const owner = await executionPrincipal(runtime, row, sessionId);
-    const definition = await resolveAgent(db, owner, row.agentId);
-    const agent = createDefinitionRuntime(
-      runtime,
-      config,
-      owner,
-      definition,
-      options ? await options() : {},
-    );
+    const [definition, runPolicy, automationOpts] = await Promise.all([
+      resolveAgent(db, owner, row.agentId),
+      loadAgentRunPolicy(runtime.settings),
+      options ? options() : Promise.resolve({}),
+    ]);
+    const agent = createDefinitionRuntime(runtime, config, owner, definition, {
+      ...automationOpts,
+      runPolicy,
+    });
     return agent.runBackground(
       { threadId: row.interrupt.threadId, inbox, signal: stop, automation },
       {

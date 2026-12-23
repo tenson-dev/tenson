@@ -83,6 +83,7 @@ const builtin: Definition = {
   delegateAgentSlugs: [],
   maxDelegationDepth: 2,
   maxDelegationsPerRun: 5,
+  stopAfterWrite: null,
   codeModeEnabled: false,
   departmentAuditSkill: false,
   modelConfig: null,
@@ -117,13 +118,19 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
       }),
     ),
     api.post("/api/agents/definitions", async ({ request, response }) => {
-      const created = { codeModeEnabled: false, ...(await request.json()), isBuiltin: false };
+      const created = {
+        codeModeEnabled: false,
+        stopAfterWrite: null,
+        ...(await request.json()),
+        isBuiltin: false,
+      };
       rows = [...rows, created];
       return response(201).json(created);
     }),
     api.put("/api/agents/definitions/{slug}", async ({ params, request, response }) => {
       const updated = {
         codeModeEnabled: false,
+        stopAfterWrite: null,
         ...(await request.json()),
         slug: params.slug,
         isBuiltin: false,
@@ -236,6 +243,7 @@ it("preserves the ordered fallback models and timeout when promoting a backup to
     api.put("/api/agents/definitions/{slug}", async ({ request, response, params }) => {
       saved = {
         codeModeEnabled: false,
+        stopAfterWrite: null,
         ...(await request.json()),
         slug: params.slug,
         isBuiltin: true,
@@ -354,7 +362,13 @@ it("toggles a custom agent status from the card and filters by status tab and se
     api.put("/api/agents/definitions/{slug}", async ({ params, request, response }) => {
       const body = await request.json();
       updates.push({ slug: params.slug, status: body.status });
-      const updated = { codeModeEnabled: false, ...body, slug: params.slug, isBuiltin: false };
+      const updated = {
+        codeModeEnabled: false,
+        stopAfterWrite: null,
+        ...body,
+        slug: params.slug,
+        isBuiltin: false,
+      };
       rows = [builtin, updated];
       return response(200).json(updated);
     }),
@@ -406,6 +420,7 @@ it("edits Copilot delegation without selecting itself or silently discarding an 
     api.put("/api/agents/definitions/{slug}", async ({ request, response, params }) => {
       saved = {
         codeModeEnabled: false,
+        stopAfterWrite: null,
         ...(await request.json()),
         slug: params.slug,
         isBuiltin: true,

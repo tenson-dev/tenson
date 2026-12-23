@@ -146,6 +146,10 @@ export default {
       pending: "{label}：クリーンアップ待ち {count} 件",
       deleted: "{label}：削除 {count} 件",
     },
+    agentHistoryCleanup:
+      "AI 履歴データのクリーンアップが完了しました：実行記録 {runs} 件、評価記録 {evaluations} 件、アーカイブ済み会話 {threads} 件を削除しました。",
+    agentHistoryCleanupDryRun:
+      "[dryRun] AI 履歴データのクリーンアップ試行：実行記録 {runs} 件、評価記録 {evaluations} 件、アーカイブ済み会話 {threads} 件が対象です。",
   },
   jobHandlers: {
     usageRollup: {
@@ -182,6 +186,13 @@ export default {
       description: "期限切れのセッションとパスワード再設定トークンをバッチで削除します。",
       payloadHint:
         "dryRun を true にすると削除対象の件数を確認できます。batchSize と maxDeletePerTable は省略できます。",
+    },
+    cleanupExpiredAgentHistory: {
+      name: "期限切れ AI 履歴データのクリーンアップ",
+      description:
+        "保持期間を過ぎた終了済みエージェント実行記録、評価記録、アーカイブ済み会話をバッチで削除します。",
+      payloadHint:
+        "dryRun を true にすると対象件数を確認できます。runsRetentionDays、evaluationsRetentionDays、archivedThreadsRetentionDays、batchSize、maxDeletePerTable は省略できます。",
     },
   },
 };

@@ -1,6 +1,11 @@
 import { useSelector } from "@tanstack/react-form";
 import type { ApiComponents } from "@tenson/api-client";
 import { delegationDepth, delegationsPerRun, modelProtocols } from "@tenson/shared";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@tenson/ui/components/segmented-control";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
@@ -26,6 +31,7 @@ const initial: Input = {
   delegateAgentSlugs: [],
   maxDelegationDepth: 2,
   maxDelegationsPerRun: 5,
+  stopAfterWrite: null,
   skillIds: [],
   mcpServerIds: [],
   knowledgeBaseIds: [],
@@ -179,6 +185,45 @@ export function DefinitionSheet({
 
         <div className="space-y-4 border-t border-border/60 pt-5">
           <h3 className="text-sm font-medium">{t("sectionModel")}</h3>
+          <form.AppField name="stopAfterWrite">
+            {(field) => (
+              <field.Control
+                group
+                label={t("stopAfterWrite")}
+                description={t("stopAfterWriteHint")}
+              >
+                {(attrs) => (
+                  <SegmentedControl
+                    {...attrs}
+                    fullWidth
+                    value={
+                      field.state.value === null
+                        ? "inherit"
+                        : field.state.value
+                          ? "stop"
+                          : "continue"
+                    }
+                    onValueChange={(next) => {
+                      if (next === "inherit") field.handleChange(null);
+                      else if (next === "stop") field.handleChange(true);
+                      else if (next === "continue") field.handleChange(false);
+                    }}
+                  >
+                    <SegmentedControlIndicator />
+                    <SegmentedControlItem value="inherit">
+                      {t("stopAfterWriteInherit")}
+                    </SegmentedControlItem>
+                    <SegmentedControlItem value="stop">
+                      {t("stopAfterWriteOn")}
+                    </SegmentedControlItem>
+                    <SegmentedControlItem value="continue">
+                      {t("stopAfterWriteOff")}
+                    </SegmentedControlItem>
+                  </SegmentedControl>
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
           <form.AppField name="modelConfig">
             {(field) => (
               <field.Select

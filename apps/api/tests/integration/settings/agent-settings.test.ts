@@ -155,7 +155,14 @@ describe("Agent Settings", () => {
     ]);
     const initial = await session.request(path);
     expect(await initial.json()).toMatchObject({
-      groups: [{ id: "agent", items: [{ key, source: "default", value: true }] }],
+      groups: expect.arrayContaining([
+        expect.objectContaining({
+          id: "agent",
+          items: expect.arrayContaining([
+            expect.objectContaining({ key, source: "default", value: true }),
+          ]),
+        }),
+      ]),
     });
     expect(
       (await session.json(path + "/general", "PATCH", { [siteNameSetting.key]: "New name" }))
@@ -173,7 +180,14 @@ describe("Agent Settings", () => {
     const saved = await session.json(group, "PATCH", patch);
     expect(saved.status).toBe(200);
     expect(await saved.json()).toMatchObject({
-      items: [{ key, source: "config", value: false, updatedByName: "agent_editor" }],
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          key,
+          source: "config",
+          value: false,
+          updatedByName: "agent_editor",
+        }),
+      ]),
     });
     await expectPolicy(false);
     expect(await (await admin.request(byKey)).json()).toMatchObject({
@@ -184,7 +198,9 @@ describe("Agent Settings", () => {
     const restored = await session.json(reset, "POST", { keys: [key] });
     expect(restored.status).toBe(200);
     expect(await restored.json()).toMatchObject({
-      items: [{ key, source: "default", value: true }],
+      items: expect.arrayContaining([
+        expect.objectContaining({ key, source: "default", value: true }),
+      ]),
     });
     expect(await harness.redis.get(configCacheKey(key))).toBeNull();
     await expectPolicy(true);

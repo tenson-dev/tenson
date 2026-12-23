@@ -27,7 +27,7 @@ export interface Observers {
 }
 
 export function createScoreBridge(
-  { phoenix, langfuse }: Observers,
+  observers: Observers | (() => Observers),
   log: (score: AgentScore) => void,
   send = fetch,
 ) {
@@ -45,6 +45,7 @@ export function createScoreBridge(
     if (!response.ok) throw new Error(`Score delivery failed (${response.status})`);
   }
   return async (score: AgentScore, id: string = crypto.randomUUID()) => {
+    const { phoenix, langfuse } = typeof observers === "function" ? observers() : observers;
     const { traceId, spanId, name, value, comment, ...metadata } = score;
     if (!traceId || !spanId || (!phoenix && !langfuse)) return log(score);
     const kind =

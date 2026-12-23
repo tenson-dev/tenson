@@ -6,6 +6,7 @@ import type { TranscriptionProgress } from "@tenson/shared";
 import { and, eq, ne, sql } from "drizzle-orm";
 
 import { createManagedQueueHandle, QUEUE_NAMES, type QueueRegistry } from "../../../lib/bullmq";
+import type { SettingsReader } from "../../settings/reader";
 import { createAgentMeter } from "../meter";
 import type { AudioRange } from "./audio";
 import {
@@ -27,6 +28,7 @@ export function createTranscription(
   deps: Dependencies & {
     queueRegistry: QueueRegistry;
     metering: Parameters<typeof createAgentMeter>[0]["metering"];
+    settings?: SettingsReader;
   },
 ) {
   const { db } = deps;

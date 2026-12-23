@@ -161,7 +161,7 @@ export async function prepareTurn({
   let memorySave: ((signal: AbortSignal) => Promise<void>) | undefined;
 
   const run = (signal: AbortSignal, respond: (response: Response) => void) => {
-    const locks = threadLocks(redis, prefix, signal, onStoreError);
+    const locks = threadLocks(redis, prefix, signal, onStoreError, options.policy?.runDeadlineMs);
     return trace.getTracer("@tenson/agent").startActiveSpan("agent.chat", (span) =>
       locks
         .withLock(threadId, async (lease) => {
@@ -236,7 +236,8 @@ export async function prepareTurn({
             traceId: correlation?.traceId ?? traceId,
             spanId: correlation?.spanId,
           };
-          const contextWindow = () => adapter.currentModel?.().contextWindow;
+          const contextWindow = () =>
+            adapter.currentModel?.().contextWindow ?? options.policy?.defaultContextWindow;
           const materials =
             attachments &&
             attachmentProjection(
@@ -251,6 +252,7 @@ export async function prepareTurn({
               submission?.messageId,
               !!resume,
               contextWindow,
+              options.policy?.attachmentReadTurnCharacters,
             );
           try {
             const delegation =
@@ -387,6 +389,7 @@ export async function prepareTurn({
                 evaluationSink,
                 batch?.outcomes ?? [],
                 redactChatText,
+                options.policy?.judgeMaxChars,
               );
               if (skillName && explicitSkillBody !== undefined) {
                 evaluation.skills.loaded.add(skillName);
@@ -402,14 +405,19 @@ export async function prepareTurn({
               output = delivery.open(owner, reservation, lease);
               lease.throwIfAborted();
               const agents = runRegistry.subagents(auth);
-              const cache = scopedToolCache(
-                redis,
-                prefix,
-                profile.id,
-                auth,
-                runRegistry.cachedTools(auth),
-                onStoreError,
-              );
+              const toolCacheTtlMs = options.policy?.toolCacheTtlMs ?? 15_000;
+              const cache =
+                toolCacheTtlMs > 0
+                  ? scopedToolCache(
+                      redis,
+                      prefix,
+                      profile.id,
+                      auth,
+                      runRegistry.cachedTools(auth),
+                      onStoreError,
+                      toolCacheTtlMs,
+                    )
+                  : undefined;
               const stream = chat({
                 adapter,
                 threadId,
@@ -440,6 +448,9 @@ export async function prepareTurn({
                   },
                   compaction: {
                     adapter,
+                    defaultContextWindow: options.policy?.defaultContextWindow,
+                    triggerRatio: options.policy?.compactionTriggerRatio,
+                    timeoutMs: options.policy?.compactionTimeoutMs,
                     attachmentTokens,
                     store: summaries(threadId),
                     redact: redactChatText,
@@ -455,6 +466,7 @@ export async function prepareTurn({
                         )
                       ).middleware,
                   },
+                  maxVisibleSkills: options.policy?.maxVisibleSkills,
                   meter: metering.middleware,
                   delegation: delegation?.middleware,
                   registry: runRegistry,

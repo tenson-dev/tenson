@@ -1,6 +1,7 @@
 import type { Database } from "@tenson/db";
 import {
   isValidationKey,
+  BUILTIN_AGENT_HISTORY_CLEANUP_JOB,
   BUILTIN_APPROVAL_CLEANUP_JOB,
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
   BUILTIN_LOG_CLEANUP_JOB,
@@ -17,6 +18,10 @@ import type operations from "../../i18n/messages/zh-CN/operations";
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { expireApprovals } from "../agent/approvals/cleanup";
+import {
+  cleanupExpiredAgentHistoryPayloadSchema,
+  executeExpiredAgentHistoryCleanup,
+} from "../agent/cleanup";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
 import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
 import { rollupUsage } from "../metering/rollup";
@@ -37,6 +42,7 @@ export const BUILTIN_JOB_HANDLER_KEYS = {
   CLEANUP_EXPIRED_LOGS: BUILTIN_LOG_CLEANUP_JOB.handlerKey,
   CLEANUP_EXPIRED_APPROVALS: BUILTIN_APPROVAL_CLEANUP_JOB.handlerKey,
   CLEANUP_EXPIRED_AUTH_RECORDS: BUILTIN_AUTH_RECORDS_CLEANUP_JOB.handlerKey,
+  CLEANUP_EXPIRED_AGENT_HISTORY: BUILTIN_AGENT_HISTORY_CLEANUP_JOB.handlerKey,
 } as const;
 
 export interface JobHandlerContext {
@@ -287,6 +293,23 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
           locale,
           payload,
           signal,
+          registerTimeoutSummary,
+        });
+      },
+    }),
+    defineJobHandler({
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_AGENT_HISTORY,
+      metadataKey: "cleanupExpiredAgentHistory",
+      payloadSchema: cleanupExpiredAgentHistoryPayloadSchema,
+      defaultPayload: { dryRun: false },
+      execute(payload, { db, locale, settings, objectStorage, signal, registerTimeoutSummary }) {
+        return executeExpiredAgentHistoryCleanup({
+          db,
+          settings,
+          objectStorage,
+          locale,
+          signal,
+          payload,
           registerTimeoutSummary,
         });
       },

@@ -85,6 +85,10 @@ export function knowledgeService(db: Database) {
           rerankModelId: bases.rerankModelId,
           chunkSize: bases.chunkSize,
           chunkOverlap: bases.chunkOverlap,
+          retrievalTopK: bases.retrievalTopK,
+          minScore: bases.minScore,
+          rerankMinScore: bases.rerankMinScore,
+          excerptMaxChars: bases.excerptMaxChars,
           status: bases.status,
         })
         .from(bases)

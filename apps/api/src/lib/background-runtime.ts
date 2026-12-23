@@ -191,10 +191,11 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           metering,
           authzService,
           models: deps.agent,
+          settings,
         })
       : undefined;
   const evaluations = deps.agentEnabled
-    ? createEvaluations(deps.db, deps.redis, queueRegistry, metering, deps.agent)
+    ? createEvaluations(deps.db, deps.redis, queueRegistry, metering, deps.agent, settings)
     : undefined;
   const fileStorage = createFileStorageService({
     db: deps.db,
@@ -213,6 +214,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           access,
           storage: objectStorage,
           metering,
+          settings,
         })
       : undefined;
   const transcription =
@@ -223,6 +225,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
           modelAccess: access,
           objectStorage,
+          settings,
           authzService,
           enableDemoModules,
           queueRegistry,
@@ -418,6 +421,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           queueRegistry,
           storage: objectStorage,
           authzService,
+          settings,
           enableDemoModules,
         });
         await probeWorker.waitUntilReady();

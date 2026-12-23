@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@tenson/ui/components/select";
 import { Switch } from "@tenson/ui/components/switch";
+import { Textarea } from "@tenson/ui/components/textarea";
 import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 import type { $ZodIssue } from "zod/v4/core";
@@ -39,90 +40,10 @@ type InputAttributes = Pick<
   "id" | "aria-invalid" | "aria-labelledby" | "aria-describedby"
 >;
 
-const SEGMENTED_ENUM_KEYS = new Set(["sys.branding.primaryColor", "sys.branding.radiusPreset"]);
 const PRIMARY_COLOR_SWATCHES: Record<string, string> = {
   default: "bg-foreground",
   blue: "bg-blue-600 dark:bg-blue-500",
   emerald: "bg-emerald-600 dark:bg-emerald-500",
-};
-const GROUP_DESCRIPTION_KEYS = {
-  general: "system.settings.groupDescriptions.general",
-  branding: "system.settings.groupDescriptions.branding",
-  security: "system.settings.groupDescriptions.security",
-  retention: "system.settings.groupDescriptions.retention",
-  limits: "system.settings.groupDescriptions.limits",
-  agent: "system.settings.groupDescriptions.agent",
-} as const;
-
-type SectionTitleKey =
-  | "system.settings.sections.brandingIdentity"
-  | "system.settings.sections.brandingLogin"
-  | "system.settings.sections.brandingTheme"
-  | "system.settings.sections.securityPassword"
-  | "system.settings.sections.securityMfa"
-  | "system.settings.sections.retentionPeriods"
-  | "system.settings.sections.retentionArchive";
-
-interface GroupSectionPlan {
-  id: string;
-  titleKey: SectionTitleKey;
-  keys: readonly string[];
-}
-
-const GROUP_SECTIONS: Record<string, readonly GroupSectionPlan[]> = {
-  branding: [
-    {
-      id: "identity",
-      titleKey: "system.settings.sections.brandingIdentity",
-      keys: ["sys.branding.logoUrl", "sys.branding.faviconUrl", "sys.branding.footerCopyright"],
-    },
-    {
-      id: "login",
-      titleKey: "system.settings.sections.brandingLogin",
-      keys: ["sys.branding.loginSubtitle", "sys.branding.loginBackgroundUrl"],
-    },
-    {
-      id: "theme",
-      titleKey: "system.settings.sections.brandingTheme",
-      keys: ["sys.branding.primaryColor", "sys.branding.radiusPreset"],
-    },
-  ],
-  security: [
-    {
-      id: "password",
-      titleKey: "system.settings.sections.securityPassword",
-      keys: [
-        "sys.user.initPasswordMinLength",
-        "sys.user.passwordRequireUppercase",
-        "sys.user.passwordRequireLowercase",
-        "sys.user.passwordRequireSymbol",
-        "sys.user.passwordHistory",
-        "sys.user.passwordExpiryDays",
-      ],
-    },
-    {
-      id: "mfa",
-      titleKey: "system.settings.sections.securityMfa",
-      keys: ["sys.security.mfaPolicy", "sys.security.mfaRequiredRoles"],
-    },
-  ],
-  retention: [
-    {
-      id: "periods",
-      titleKey: "system.settings.sections.retentionPeriods",
-      keys: [
-        "sys.export.retentionDays",
-        "sys.log.auditRetentionDays",
-        "sys.log.loginRetentionDays",
-        "sys.log.jobRetentionDays",
-      ],
-    },
-    {
-      id: "archive",
-      titleKey: "system.settings.sections.retentionArchive",
-      keys: ["sys.log.coldArchiveEnabled", "sys.log.coldArchivePrefix"],
-    },
-  ],
 };
 
 interface IndexedSettingField extends SettingField {
@@ -130,21 +51,21 @@ interface IndexedSettingField extends SettingField {
 }
 
 function organizeFieldsIntoSections(
-  groupId: string,
+  group: SettingGroup,
   fields: readonly SettingField[],
-): Array<{ id: string; titleKey?: SectionTitleKey; entries: IndexedSettingField[] }> {
+): Array<{ id: string; titleKey?: string; entries: IndexedSettingField[] }> {
   const indexed: IndexedSettingField[] = fields.map((field, index) => ({ ...field, index }));
-  if (!Object.hasOwn(GROUP_SECTIONS, groupId)) {
+  if (!group.sections?.length) {
     return [{ id: "all", entries: indexed }];
   }
   const byKey = new Map(indexed.map((entry) => [entry.item.key, entry]));
   const assigned = new Set<string>();
   const sections: Array<{
     id: string;
-    titleKey?: SectionTitleKey;
+    titleKey?: string;
     entries: IndexedSettingField[];
   }> = [];
-  for (const plan of GROUP_SECTIONS[groupId]!) {
+  for (const plan of group.sections) {
     const entries: IndexedSettingField[] = [];
     for (const key of plan.keys) {
       const entry = byKey.get(key);
@@ -165,7 +86,7 @@ function organizeFieldsIntoSections(
 }
 
 function isSegmentedEnum(definition: SettingDefinition, item: SettingItem) {
-  return !item.sensitive && definition.type === "enum" && SEGMENTED_ENUM_KEYS.has(definition.key);
+  return !item.sensitive && definition.type === "enum" && definition.widget === "segmented";
 }
 
 function hasSettingDraft(item: SettingItem, value: DraftValue): value is SettingValue | null {
@@ -236,8 +157,10 @@ function SettingControl({
           {...inputAttrs}
           disabled={disabled}
           inputId={id}
+          max={definition.numberRange?.max}
+          min={definition.numberRange?.min}
           onValueChange={onChange}
-          step={1}
+          step={definition.numberRange?.step ?? 1}
           value={typeof current === "number" ? current : null}
         />
       );
@@ -256,7 +179,7 @@ function SettingControl({
         value,
         label: labelKey ? t(labelKey as Parameters<typeof t>[0]) : value,
       }));
-      if (SEGMENTED_ENUM_KEYS.has(definition.key)) {
+      if (definition.widget === "segmented") {
         const showSwatch = definition.key === "sys.branding.primaryColor";
         return (
           <SegmentedControl
@@ -318,6 +241,17 @@ function SettingControl({
             onValueChange={onChange}
             placeholder={t("shell.chooseOption")}
             value={typeof current === "string" ? current : null}
+          />
+        );
+      }
+      if (definition.widget === "textarea") {
+        return (
+          <Textarea
+            {...attrs}
+            disabled={disabled}
+            onChange={(event) => onChange(event.target.value)}
+            rows={4}
+            value={typeof current === "string" ? current : ""}
           />
         );
       }
@@ -412,22 +346,15 @@ export function SettingsGroupForm({
     const draft = draftValues[idx];
     return draft === undefined ? fields[idx]!.item.value : draft;
   };
-  const isSubordinateInactive = (key: string) => {
-    if (key === "sys.security.mfaRequiredRoles") {
-      return effectiveValue("sys.security.mfaPolicy") !== "required_roles";
-    }
-    if (key === "sys.log.coldArchivePrefix") {
-      return effectiveValue("sys.log.coldArchiveEnabled") !== true;
-    }
-    return false;
+  const isSubordinateInactive = (definition: SettingDefinition) => {
+    if (!definition.dependsOn) return false;
+    return effectiveValue(definition.dependsOn.key) !== definition.dependsOn.equals;
   };
 
-  const descriptionKey = Object.hasOwn(GROUP_DESCRIPTION_KEYS, group.id)
-    ? GROUP_DESCRIPTION_KEYS[group.id as keyof typeof GROUP_DESCRIPTION_KEYS]
-    : null;
+  const descriptionKey = group.descriptionKey ?? null;
   const modifiedCount = fields.filter(({ item }) => item.source === "config").length;
   const invalidCount = fields.filter(({ item }) => item.source === "invalid").length;
-  const sections = organizeFieldsIntoSections(group.id, fields);
+  const sections = organizeFieldsIntoSections(group, fields);
 
   return (
     <form.AppForm>
@@ -439,7 +366,9 @@ export function SettingsGroupForm({
                 {t(group.labelKey as Parameters<typeof t>[0])}
               </h2>
               {descriptionKey ? (
-                <p className="text-sm text-muted-foreground">{t(descriptionKey)}</p>
+                <p className="text-sm text-muted-foreground">
+                  {t(descriptionKey as Parameters<typeof t>[0])}
+                </p>
               ) : null}
             </div>
             {invalidCount > 0 || modifiedCount > 0 ? (
@@ -463,7 +392,7 @@ export function SettingsGroupForm({
                 {section.titleKey ? (
                   <div className="bg-muted/30 px-5 py-2 sm:px-6">
                     <h3 className="text-xs font-medium text-muted-foreground">
-                      {t(section.titleKey)}
+                      {t(section.titleKey as Parameters<typeof t>[0])}
                     </h3>
                   </div>
                 ) : null}
@@ -472,7 +401,7 @@ export function SettingsGroupForm({
                   const isSegmented = isSegmentedEnum(definition, item);
                   const showStatusBadge = item.source !== "default";
                   const showResetItem = canUpdate && fields.length > 1 && item.source !== "default";
-                  const dimmed = isSubordinateInactive(item.key);
+                  const dimmed = isSubordinateInactive(definition);
                   const meta =
                     item.source === "invalid" || item.updatedByName ? (
                       <div className="space-y-1.5 pt-0.5">

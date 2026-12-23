@@ -43,7 +43,7 @@ export function userStatusTools(runtime: AgentServices) {
       "Find a User by exact name or username and ask which User and action to review. Never guess a status.",
     permission,
     riskLevel: "read",
-    modes: ["chat"],
+    modes: ["chat", "automation"],
     promptGuidance: userStatusGuidance,
     inputSchema: z.strictObject({ name: z.string().trim().min(1).max(128) }),
   }).server(async ({ name }, { context }) => {

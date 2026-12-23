@@ -12,6 +12,7 @@ import { useTranslations } from "use-intl";
 import { $api } from "../../lib/api";
 import { useHasPermission } from "../../lib/authz";
 import { AgentScenesForm } from "../agent/agent-scenes-form";
+import { ObservabilitySettingsForm } from "../agent/observability-settings";
 import { useRegisterAgentPageContext } from "../agent/page-context";
 import { SandboxSettingsForm } from "../agent/sandbox-settings";
 import { QueryErrorAlert } from "../query-error-alert";
@@ -23,7 +24,8 @@ export function settingsSearch(registry: SettingsRegistry) {
   return (search: Record<string, unknown>): { group?: string } =>
     typeof search.group === "string" &&
     (registry.getGroup(search.group) ||
-      (registry === agentSettingsRegistry && ["scenes", "sandbox"].includes(search.group)))
+      (registry === agentSettingsRegistry &&
+        ["scenes", "sandbox", "observability"].includes(search.group)))
       ? { group: search.group }
       : { group: undefined };
 }
@@ -45,6 +47,7 @@ export function SettingsPage({
   const agent = scope === "agent";
   const sandbox = agent && activeGroup === "sandbox";
   const scenes = agent && activeGroup === "scenes";
+  const observability = agent && activeGroup === "observability";
   const registry = agent ? agentSettingsRegistry : systemSettings;
   const canUpdate = useHasPermission(
     agent ? PERMISSIONS.AGENT_SETTING_UPDATE : PERMISSIONS.SYSTEM_SETTING_UPDATE,
@@ -53,7 +56,7 @@ export function SettingsPage({
     "get",
     agent ? "/api/agents/settings" : "/api/settings",
     {},
-    { enabled: !impersonated && !scenes && !sandbox },
+    { enabled: !impersonated && !scenes && !sandbox && !observability },
   );
   useRegisterAgentPageContext({
     pageKey: `${scope}.settings`,
@@ -101,6 +104,11 @@ export function SettingsPage({
               {t("agent.sandbox.title")}
             </TabsTrigger>
           )}
+          {agent && (
+            <TabsTrigger className={triggerClassName} value="observability">
+              {t("agent.observability.title")}
+            </TabsTrigger>
+          )}
           {registry.groups.map((definition) => (
             <TabsTrigger className={triggerClassName} key={definition.id} value={definition.id}>
               {t(definition.labelKey)}
@@ -112,6 +120,8 @@ export function SettingsPage({
             <SandboxSettingsForm canUpdate={canUpdate} />
           ) : scenes ? (
             <AgentScenesForm canUpdate={canUpdate} />
+          ) : observability ? (
+            <ObservabilitySettingsForm canUpdate={canUpdate} />
           ) : (
             <>
               {query.isError ? (

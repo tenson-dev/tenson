@@ -62,6 +62,12 @@ export interface CreateLoggerOptions {
 
 export interface TelemetryOptions {
   readonly observers?: Observers;
+  /**
+   * When true, registers a hot-reloadable agent span processor even if no static
+   * observers are set at boot so runtime DB configuration can activate collectors
+   * without restarting the process.
+   */
+  readonly enableAgentObservers?: boolean;
   readonly serviceName?: string;
   readonly otlpEndpoint?: string;
   readonly otlpHeaders?: string;
@@ -507,6 +513,77 @@ export function createSlowQueryHandler(
 
 let esmHookRegistered = false;
 let activeTelemetryHandle: TelemetryHandle | null = null;
+let activeAgentSpanProcessor: DynamicAgentSpanProcessor | null = null;
+
+function buildAgentObserverProcessors(observers: Observers | undefined): BatchSpanProcessor[] {
+  const { phoenix, langfuse } = observers ?? {};
+  const result: BatchSpanProcessor[] = [];
+  for (const [target, path] of [
+    [phoenix, "/v1/traces"],
+    [langfuse, "/api/public/otel/v1/traces"],
+  ] as const) {
+    if (!target) continue;
+    // Phoenix requires binary OTLP over HTTP; keep the existing API exporter on JSON.
+    result.push(
+      new BatchSpanProcessor(
+        new ProtobufTraceExporter({
+          url: target.url + path,
+          headers: target.authorization ? { Authorization: target.authorization } : {},
+        }),
+        { scheduledDelayMillis: 500 },
+      ),
+    );
+  }
+  return result;
+}
+
+/**
+ * Hot-reloadable SpanProcessor for `@tenson/agent` OpenInference spans.
+ * Atomically swaps underlying OTLP batch processors when Admin observability
+ * configuration changes, flushing and shutting down the previous exporters.
+ */
+export class DynamicAgentSpanProcessor implements SpanProcessor {
+  private processors: BatchSpanProcessor[];
+
+  constructor(observers?: Observers) {
+    this.processors = buildAgentObserverProcessors(observers);
+  }
+
+  onStart(_span: Span, _parentContext: Context): void {}
+
+  onEnd(span: ReadableSpan): void {
+    if (
+      span.instrumentationScope.name !== "@tenson/agent" ||
+      !span.attributes["openinference.span.kind"]
+    ) {
+      return;
+    }
+    for (const processor of this.processors) {
+      processor.onEnd(span);
+    }
+  }
+
+  async reload(observers: Observers): Promise<void> {
+    const next = buildAgentObserverProcessors(observers);
+    const previous = this.processors;
+    this.processors = next;
+    await Promise.allSettled(previous.map((processor) => processor.shutdown()));
+  }
+
+  async forceFlush(): Promise<void> {
+    await Promise.all(this.processors.map((processor) => processor.forceFlush()));
+  }
+
+  async shutdown(): Promise<void> {
+    const previous = this.processors;
+    this.processors = [];
+    await Promise.all(previous.map((processor) => processor.shutdown()));
+  }
+}
+
+export async function reloadAgentTelemetryObservers(observers: Observers): Promise<void> {
+  await activeAgentSpanProcessor?.reload(observers);
+}
 
 export function parseOtlpHeaders(raw?: string): Record<string, string> | undefined {
   if (!raw?.trim()) {
@@ -587,7 +664,8 @@ class SlowSqlSpanProcessor implements SpanProcessor {
 export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
   const otlpEndpoint = options.otlpEndpoint?.trim();
   const { phoenix, langfuse } = options.observers ?? {};
-  if (!otlpEndpoint && !options.spanExporter && !phoenix && !langfuse) {
+  const hasAgentObservers = Boolean(phoenix || langfuse || options.enableAgentObservers);
+  if (!otlpEndpoint && !options.spanExporter && !hasAgentObservers) {
     return {
       enabled: false,
       flush: async () => {},
@@ -614,32 +692,12 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
         }),
       ),
     );
-  for (const [target, path] of [
-    [phoenix, "/v1/traces"],
-    [langfuse, "/api/public/otel/v1/traces"],
-  ] as const) {
-    if (!target) continue;
-    // Phoenix requires binary OTLP over HTTP; keep the existing API exporter on JSON.
-    const batch = new BatchSpanProcessor(
-      new ProtobufTraceExporter({
-        url: target.url + path,
-        headers: target.authorization ? { Authorization: target.authorization } : {},
-      }),
-      { scheduledDelayMillis: 500 },
-    );
-    // Do not send unrelated HTTP, SQL or Redis spans to external AI services.
-    processors.push({
-      onStart() {},
-      onEnd(span) {
-        if (
-          span.instrumentationScope.name === "@tenson/agent" &&
-          span.attributes["openinference.span.kind"]
-        )
-          batch.onEnd(span);
-      },
-      forceFlush: () => batch.forceFlush(),
-      shutdown: () => batch.shutdown(),
-    });
+  const agentProcessor = hasAgentObservers
+    ? new DynamicAgentSpanProcessor(options.observers)
+    : null;
+  if (agentProcessor) {
+    processors.push(agentProcessor);
+    activeAgentSpanProcessor = agentProcessor;
   }
 
   const slowSqlProcessor = new SlowSqlSpanProcessor(slowSqlThresholdMs);
@@ -672,6 +730,9 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
     async shutdown() {
       if (activeTelemetryHandle === handle) {
         activeTelemetryHandle = null;
+      }
+      if (agentProcessor && activeAgentSpanProcessor === agentProcessor) {
+        activeAgentSpanProcessor = null;
       }
       await sdk.shutdown();
     },
@@ -788,12 +849,12 @@ export function bootstrapProcessObservability(
   const obsEnv = parsed.data;
   configureLogger({ level: obsEnv.LOG_LEVEL, serviceName });
 
-  const observerEnv =
-    role === "api" && z.stringbool().safeParse(rawEnv.AI_ENABLED).data
-      ? agentObserverEnvSchema.safeParse(rawEnv).data
-      : undefined;
+  const aiEnabledOnApi =
+    role === "api" && Boolean(z.stringbool().safeParse(rawEnv.AI_ENABLED).data);
+  const observerEnv = aiEnabledOnApi ? agentObserverEnvSchema.safeParse(rawEnv).data : undefined;
   initTelemetry({
     observers: observerEnv && agentObservers(observerEnv),
+    enableAgentObservers: aiEnabledOnApi,
     serviceName,
     otlpEndpoint: obsEnv.OTEL_EXPORTER_OTLP_ENDPOINT,
     otlpHeaders: obsEnv.OTEL_EXPORTER_OTLP_HEADERS,

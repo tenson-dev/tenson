@@ -90,6 +90,7 @@ it("creates a unique definition, replaces bindings and retires its historical sl
     ...fields,
     slug,
     isBuiltin: false,
+    stopAfterWrite: null,
     skillIds: [id],
   });
   expect((await admin.json(path, "PUT", { ...fields, status: "disabled" })).status).toBe(200);

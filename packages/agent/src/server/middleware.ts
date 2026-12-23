@@ -100,9 +100,10 @@ interface MiddlewareOptions {
   approval: ChatMiddleware;
   profile: AgentProfile;
   memory?: AgentMemory;
-  cache: ChatMiddleware;
+  cache?: ChatMiddleware;
   attachments?: ChatMiddleware;
   compaction: CompactionOptions;
+  maxVisibleSkills?: number;
   setFallbackProjection: (project: () => Promise<ModelMessage[]>) => void;
   evaluation: RuntimeEvaluation;
   inference: ChatMiddleware;
@@ -116,6 +117,7 @@ export function skillMiddleware(
   source: RuntimeSkillSource,
   { available: names, loaded }: RuntimeEvaluation["skills"],
   violations?: RuntimeEvaluation["violations"],
+  maxVisibleSkills = 10,
 ): ChatMiddleware[] {
   // The SDK validates executable as literal false. Attach our inventory after
   // load_skill validation so the model and the stream share the same result.
@@ -143,8 +145,8 @@ export function skillMiddleware(
       instructionTemplate:
         "Call load_skill with a matching skill name before following its instructions.\n\n{skills}\n\nUse read_resource with skill and path to read a listed resource of an activated skill.",
       onLimitExceeded(entries) {
-        for (const entry of entries.slice(10)) names.delete(entry.name);
-        return entries.slice(0, 10);
+        for (const entry of entries.slice(maxVisibleSkills)) names.delete(entry.name);
+        return entries.slice(0, maxVisibleSkills);
       },
     },
   );
@@ -184,6 +186,7 @@ export function composeMiddleware({
   cache,
   attachments,
   compaction,
+  maxVisibleSkills,
   setFallbackProjection,
   evaluation,
   inference,
@@ -231,7 +234,7 @@ export function composeMiddleware({
   return [
     withLocks(locks),
     meter,
-    ...skillMiddleware(source, evaluation.skills, evaluation.violations),
+    ...skillMiddleware(source, evaluation.skills, evaluation.violations, maxVisibleSkills),
     { name: "restore-history", onConfig: restoreHistory },
     ...(memory
       ? [
@@ -269,7 +272,7 @@ export function composeMiddleware({
       ],
     }),
     projection,
-    cache,
+    ...(cache ? [cache] : []),
     persistHistory,
     inference,
     evaluation.middleware,

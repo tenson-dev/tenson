@@ -1,12 +1,7 @@
 import { redactChatText } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
 import type { Usage } from "@tenson/metering";
-import {
-  ERROR_CODES,
-  normalizeVoiceDictationMime,
-  VOICE_DICTATION_MAX_BYTES,
-  VOICE_DICTATION_MAX_DURATION_SECONDS,
-} from "@tenson/shared";
+import { ERROR_CODES, normalizeVoiceDictationMime } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 
@@ -21,6 +16,7 @@ import {
   transcribeAudio,
   transcriptionProtocol,
 } from "./models/transcription";
+import { loadAgentMediaPolicy } from "./policy";
 
 const {
   agentModelAssignments: assignments,
@@ -30,7 +26,10 @@ const {
 
 const VOICE_DICTATION_ACTIVITY = "voice.dictation";
 
-async function parseDictationUpload(c: Context<AppBindings>) {
+async function parseDictationUpload(
+  c: Context<AppBindings>,
+  limits: { maxBytes: number; maxSizeMb: number; maxDurationSeconds: number },
+) {
   const contentType = c.req.header("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("multipart/form-data")) {
     throw DomainError.badRequest("errors.voiceDictationAudioRequired");
@@ -42,9 +41,9 @@ async function parseDictationUpload(c: Context<AppBindings>) {
   if (!(candidate instanceof File) || candidate.size === 0) {
     throw DomainError.badRequest("errors.voiceDictationAudioRequired");
   }
-  if (candidate.size > VOICE_DICTATION_MAX_BYTES) {
+  if (candidate.size > limits.maxBytes) {
     throw DomainError.badRequest("errors.voiceDictationFileTooLarge", {
-      maxMb: VOICE_DICTATION_MAX_BYTES / 1024 / 1024,
+      maxMb: limits.maxSizeMb,
     });
   }
   const mime = normalizeVoiceDictationMime(candidate.type);
@@ -61,9 +60,9 @@ async function parseDictationUpload(c: Context<AppBindings>) {
       if (!Number.isFinite(duration) || duration < 0) {
         throw DomainError.badRequest("errors.voiceDictationInvalidDuration");
       }
-      if (duration > VOICE_DICTATION_MAX_DURATION_SECONDS) {
+      if (duration > limits.maxDurationSeconds) {
         throw DomainError.badRequest("errors.voiceDictationDurationLimit", {
-          maxSeconds: VOICE_DICTATION_MAX_DURATION_SECONDS,
+          maxSeconds: limits.maxDurationSeconds,
         });
       }
     }
@@ -113,8 +112,15 @@ export async function handleVoiceDictation(
 ) {
   // Verify ASR availability first so unconfigured deployments reject with 503
   // without buffering the uploaded audio payload.
-  const { target, hosts } = await resolveTranscriptionTarget(runtime);
-  const { file, mime } = await parseDictationUpload(c);
+  const [{ target, hosts }, mediaPolicy] = await Promise.all([
+    resolveTranscriptionTarget(runtime),
+    loadAgentMediaPolicy(runtime.settings),
+  ]);
+  const { file, mime } = await parseDictationUpload(c, {
+    maxBytes: mediaPolicy.dictationMaxBytes,
+    maxSizeMb: mediaPolicy.dictationMaxSizeMb,
+    maxDurationSeconds: mediaPolicy.dictationMaxDurationSeconds,
+  });
 
   const { userId, deptId } = requireAuthzContext(c);
   const apiKeyId = c.get("apiKeyId");

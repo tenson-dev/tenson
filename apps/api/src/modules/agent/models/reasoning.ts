@@ -190,7 +190,27 @@ register("llmgateway", both(["medium", "high"]), "gemini-4-carbon");
 register("llmgateway", both(extended), "gemini-4-neon");
 register("llmgateway", both(["minimal", ...extended]), "gemini-helium");
 
-export function assignmentEfforts(provider: string, name: string) {
+export function overrideEfforts(
+  provider: string,
+  override?: readonly string[] | null,
+): ModelEfforts | undefined {
+  if (!override?.length) return undefined;
+  const levels = override as Effort[];
+  const protocols = modelProtocols(provider);
+  const result: ModelEfforts = { debug: levels };
+  for (const protocol of protocols) {
+    result[protocol] = levels;
+  }
+  return result;
+}
+
+export function assignmentEfforts(
+  provider: string,
+  name: string,
+  override?: readonly string[] | null,
+) {
+  const custom = overrideEfforts(provider, override);
+  if (custom) return custom;
   const levels = modelEfforts(provider, name);
   if (provider === "anthropic" && levels) return { ...levels, anthropic: levels.debug };
   if (provider === "gemini" && levels) return { ...levels, gemini: levels["chat-completions"] };
@@ -208,10 +228,15 @@ type Selection = Pick<
 
 export type AgentModelApi = (typeof schema.agentModelApis)[number];
 
-function preferredApi(provider: string, name: string, defaultApi: AgentModelApi): AgentModelApi {
+function preferredApi(
+  provider: string,
+  name: string,
+  defaultApi: AgentModelApi,
+  override?: readonly string[] | null,
+): AgentModelApi {
   if (provider === "anthropic" || provider === "gemini") return provider;
   if (!modelProtocols(provider).includes(defaultApi)) defaultApi = "chat-completions";
-  const efforts = modelEfforts(provider, name);
+  const efforts = overrideEfforts(provider, override) ?? modelEfforts(provider, name);
   if (!efforts) return defaultApi;
   if (defaultApi === "chat-completions") {
     if (
@@ -233,8 +258,9 @@ export function sessionModelApi(
   name: string,
   modelId: string,
   base: { modelId: string; api: AgentModelApi },
+  override?: readonly string[] | null,
 ) {
-  return modelId === base.modelId ? base.api : preferredApi(provider, name, base.api);
+  return modelId === base.modelId ? base.api : preferredApi(provider, name, base.api, override);
 }
 
 export function effortOptions(
@@ -242,8 +268,9 @@ export function effortOptions(
   name: string,
   slot: Selection["slot"],
   api: AgentModelApi,
+  override?: readonly string[] | null,
 ) {
-  const efforts = assignmentEfforts(provider, name);
+  const efforts = assignmentEfforts(provider, name, override);
   const toolLevels =
     slot === "chat" && api === "chat-completions" ? efforts?.chatCompletionsWithTools : undefined;
   const levels = toolLevels ?? efforts?.[api];
@@ -254,10 +281,11 @@ export function supportsAssignmentEffort(
   provider: string,
   name: string,
   { slot, api, reasoningEffort }: Selection,
+  override?: readonly string[] | null,
 ) {
   if (!api) return true;
   if (!modelProtocols(provider).includes(api)) return false;
-  const options = effortOptions(provider, name, slot, api);
+  const options = effortOptions(provider, name, slot, api, override);
   return reasoningEffort === null
     ? !options?.required
     : options?.levels.includes(reasoningEffort) === true;
@@ -270,8 +298,9 @@ export function automaticCandidate(
   name: string,
   slot: Selection["slot"],
   defaultApi: AgentModelApi,
+  override?: readonly string[] | null,
 ) {
-  const api = preferredApi(provider, name, defaultApi);
-  const required = effortOptions(provider, name, slot, api)?.required;
+  const api = preferredApi(provider, name, defaultApi, override);
+  const required = effortOptions(provider, name, slot, api, override)?.required;
   return { api: required ? ("responses" as const) : api, reasoningEffort: null };
 }

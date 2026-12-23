@@ -1,5 +1,5 @@
 export { evaluateRule } from "./evaluators/rules";
-export { judge } from "./evaluators/llm-judge";
+export { judge, type JudgePolicy } from "./evaluators/llm-judge";
 export type { Evaluation, EvaluationSink } from "./evaluators/runtime";
 export {
   createScoreBridge,
@@ -33,6 +33,7 @@ export {
   type AgentRuntime,
   type DynamicToolsResult,
   type RuntimeOptions,
+  type RuntimePolicy,
 } from "./runtime";
 export {
   defineAgentProfile,
@@ -46,7 +47,13 @@ export {
   type AgentToolPolicy,
   type ToolSkillBinding,
 } from "./registry";
-export { createAgentMemory, type AgentMemory, MemoryError, deleteApiKeyMemories } from "./memory";
+export {
+  createAgentMemory,
+  type AgentMemory,
+  type MemoryPolicy,
+  MemoryError,
+  deleteApiKeyMemories,
+} from "./memory";
 export { optimize } from "./compaction";
 export {
   createChatPersistence,

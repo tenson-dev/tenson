@@ -19,6 +19,7 @@ export {
   agentAutomations,
   agentAutomationGrants,
   agentRuns,
+  agentObservabilityConfig,
   agentSandboxConfig,
   sandboxModes,
   agentSkillFiles,

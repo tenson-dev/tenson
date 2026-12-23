@@ -65,6 +65,12 @@ export const BUILTIN_AUTH_RECORDS_CLEANUP_JOB = {
   handlerKey: "cleanup-expired-auth-records",
 } as const;
 
+export const BUILTIN_AGENT_HISTORY_CLEANUP_JOB = {
+  name: "清理过期智能体历史数据",
+  jobGroup: "system",
+  handlerKey: "cleanup-expired-agent-history",
+} as const;
+
 export const DEFAULT_JOB_GROUP = "default" as const;
 export const DEFAULT_JOB_RETRY_ATTEMPTS = 3;
 export const MAX_JOB_RETRY_ATTEMPTS = 10;

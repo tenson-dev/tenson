@@ -42,6 +42,10 @@ const fields = z
     rerankModelId: z.string().min(1).nullable(),
     chunkSize: z.int().min(32).max(4096),
     chunkOverlap: z.int().nonnegative(),
+    retrievalTopK: z.int().min(1).max(20).default(5),
+    minScore: z.number().min(0).max(1).nullable().default(null),
+    rerankMinScore: z.number().min(0).max(1).default(0.05),
+    excerptMaxChars: z.int().min(100).max(4000).default(800),
   })
   .strict();
 const body = requiredJsonBody(

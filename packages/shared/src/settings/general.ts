@@ -55,5 +55,6 @@ export const defaultTimezoneSetting = defineSetting({
 export const generalSettings = defineSettingGroup({
   id: "general",
   labelKey: "settings.groups.general",
+  descriptionKey: "system.settings.groupDescriptions.general",
   settings: [siteNameSetting, defaultLocaleSetting, defaultTimezoneSetting],
 });

@@ -25,19 +25,21 @@ export function threadLocks(
   prefix: string,
   signal: AbortSignal,
   onError?: (cause: unknown) => void,
+  deadlineMs = RUN_DEADLINE_MS,
 ) {
+  const leaseSeconds = Math.max(THREAD_LEASE_SECONDS, Math.ceil(deadlineMs / 1000) + 30);
   return defineLock({
     async withLock(key, fn) {
       const token = randomUUID();
       const lock = `${prefix}lock:${key}`;
       const deadline = AbortSignal.timeout(5000);
-      while (!(await redis.set(lock, token, "EX", THREAD_LEASE_SECONDS, "NX"))) {
+      while (!(await redis.set(lock, token, "EX", leaseSeconds, "NX"))) {
         if (deadline.aborted) throw new ThreadBusyError();
         await wait(50, undefined, { signal });
       }
       try {
         signal.throwIfAborted();
-        return await fn(AbortSignal.any([signal, AbortSignal.timeout(RUN_DEADLINE_MS)]));
+        return await fn(AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]));
       } finally {
         let client: Redis | undefined;
         try {

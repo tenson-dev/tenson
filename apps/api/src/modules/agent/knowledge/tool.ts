@@ -17,7 +17,13 @@ const { agentKnowledgeBases: bases, agentKnowledgeDocuments: documents, sysFiles
 
 function available(runtime: AgentServices, actor: AuthzSnapshot, definitionId: number) {
   return runtime.db
-    .select({ id: bases.id })
+    .select({
+      id: bases.id,
+      retrievalTopK: bases.retrievalTopK,
+      minScore: bases.minScore,
+      rerankMinScore: bases.rerankMinScore,
+      excerptMaxChars: bases.excerptMaxChars,
+    })
     .from(bases)
     .where(
       and(
@@ -58,12 +64,24 @@ export async function knowledgeTools(
       const actor = await currentKnowledgeActor(runtime, identity);
       const selected = await available(runtime, actor, definitionId);
       const results = await Promise.all(
-        selected.map(({ id }) =>
-          searchKnowledge(runtime, actor, id, { query, topK: 5 }, identity, abortSignal ?? signal),
-        ),
+        selected.map(async (base) => ({
+          base,
+          result: await searchKnowledge(
+            runtime,
+            actor,
+            base.id,
+            {
+              query,
+              topK: base.retrievalTopK,
+              ...(base.minScore !== null ? { minScore: base.minScore } : {}),
+            },
+            identity,
+            abortSignal ?? signal,
+          ),
+        })),
       );
       // Rank positions are comparable across collections, provider scores are not.
-      // When rerank ran, drop near-zero tail noise so unrelated chunks do not pollute answers or citations.
+      // When rerank ran, drop tail noise below the configured threshold so unrelated chunks do not pollute citations.
       const deduped = new Map<
         string,
         {
@@ -73,17 +91,24 @@ export async function knowledgeTools(
             documentId: number;
             documentName: string;
             ordinal: number;
-            location: (typeof results)[number]["hits"][number]["location"];
+            location: (typeof results)[number]["result"]["hits"][number]["location"];
             hybridScore: number;
             rerankScore: number | null;
-            rerankStatus: (typeof results)[number]["rerankStatus"];
+            rerankStatus: (typeof results)[number]["result"]["rerankStatus"];
             excerpt: string;
           };
         }
       >();
-      for (const { hits, rerankStatus } of results) {
+      for (const {
+        base,
+        result: { hits, rerankStatus },
+      } of results) {
         for (const [rank, { content, ...hit }] of hits.entries()) {
-          if (rerankStatus === "applied" && hit.rerankScore !== null && hit.rerankScore < 0.05) {
+          if (
+            rerankStatus === "applied" &&
+            hit.rerankScore !== null &&
+            hit.rerankScore < base.rerankMinScore
+          ) {
             continue;
           }
           const key = `${hit.documentId}:${hit.ordinal}`;
@@ -93,7 +118,7 @@ export async function knowledgeTools(
               ...hit,
               documentName: redactChatText(hit.documentName),
               rerankStatus,
-              excerpt: redactChatText(Array.from(content).slice(0, 800).join("")),
+              excerpt: redactChatText(Array.from(content).slice(0, base.excerptMaxChars).join("")),
             },
           };
           const existing = deduped.get(key);
@@ -107,9 +132,10 @@ export async function knowledgeTools(
           }
         }
       }
+      const mergedLimit = Math.max(5, ...selected.map((base) => base.retrievalTopK));
       const sources = [...deduped.values()]
         .sort((a, b) => a.rank - b.rank || b.source.hybridScore - a.source.hybridScore)
-        .slice(0, 5)
+        .slice(0, mergedLimit)
         .map((row) => row.source);
       setResultMetadata?.({ sources });
       return { sources };

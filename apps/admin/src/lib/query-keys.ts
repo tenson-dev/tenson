@@ -63,6 +63,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/settings/sandbox"],
     ["get", "/api/agents/definitions/options"],
   ],
+  agentObservability: [["get", "/api/agents/settings/observability"]],
   agentDefinitions: [
     ["get", "/api/agent/automations/options"],
     ["get", "/api/agents/evaluations/datasets"],

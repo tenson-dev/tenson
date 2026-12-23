@@ -155,6 +155,10 @@ export default {
       pending: "{label} pending cleanup: {count}",
       deleted: "{label} deleted: {count}",
     },
+    agentHistoryCleanup:
+      "AI history cleanup completed: deleted {runs} Agent Runs, {evaluations} evaluations, and {threads} archived threads.",
+    agentHistoryCleanupDryRun:
+      "[dryRun] AI history cleanup preview: {runs} Agent Runs, {evaluations} evaluations, and {threads} archived threads pending cleanup.",
   },
   jobHandlers: {
     usageRollup: {
@@ -192,6 +196,13 @@ export default {
       description: "Deletes expired Sessions and password reset tokens in batches.",
       payloadHint:
         "Set dryRun to true to preview the cleanup. batchSize and maxDeletePerTable are optional.",
+    },
+    cleanupExpiredAgentHistory: {
+      name: "Clean up expired AI history",
+      description:
+        "Deletes expired terminal Agent Runs, evaluations, and archived threads in batches according to their retention settings.",
+      payloadHint:
+        "Set dryRun to true to preview the cleanup. Optional fields are runsRetentionDays, evaluationsRetentionDays, archivedThreadsRetentionDays, batchSize, and maxDeletePerTable.",
     },
   },
 };

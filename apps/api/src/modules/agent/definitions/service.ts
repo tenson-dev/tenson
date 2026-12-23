@@ -59,6 +59,7 @@ function dto(row: Row, skillIds: number[], mcpServerIds: number[], knowledgeBase
     delegateAgentSlugs,
     maxDelegationDepth,
     maxDelegationsPerRun,
+    stopAfterWrite,
   } = row;
   return {
     slug,
@@ -74,6 +75,7 @@ function dto(row: Row, skillIds: number[], mcpServerIds: number[], knowledgeBase
     delegateAgentSlugs,
     maxDelegationDepth,
     maxDelegationsPerRun,
+    stopAfterWrite,
     modelConfig: chatConfig(row),
     skillIds,
     mcpServerIds,

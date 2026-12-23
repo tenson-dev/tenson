@@ -12,6 +12,7 @@ import { z } from "zod";
 import { computeNextRunAt } from "../../../lib/cron";
 import { runWithAuditContext } from "../../../middlewares/audit";
 import type { AgentServices } from "../chat";
+import { loadAgentAutomationPolicy } from "../policy";
 import { requireToolPrincipal } from "../principal";
 import { authorizeAutomation } from "./access";
 import { createAutomationService, normalizeAutomationCron } from "./service";
@@ -88,11 +89,16 @@ export function automationTools(runtime: AgentServices) {
       { noticeEnabled, emailEnabled, ...proposal },
       { context, toolCallId, setResultMetadata },
     ) => {
-      const snapshot = await actor(context, PERMISSIONS.AGENT_AUTOMATION_CREATE);
+      const [snapshot, policy] = await Promise.all([
+        actor(context, PERMISSIONS.AGENT_AUTOMATION_CREATE),
+        loadAgentAutomationPolicy(runtime.settings),
+      ]);
       const input = agentAutomationSchema.parse({
         ...proposal,
         timezone: proposal.timezone ?? context.preferences?.timezone,
         agentSlug: proposal.agentSlug ?? "copilot",
+        timeoutMs: policy.defaultTimeoutMs,
+        approvalTimeoutMinutes: policy.defaultApprovalTimeoutMinutes,
         delivery: {
           notice: { enabled: noticeEnabled ?? false },
           email: { enabled: emailEnabled ?? false },

@@ -19,6 +19,7 @@ import {
   initTelemetry,
   loadWorkspaceEnvFile,
   parseOtlpHeaders,
+  reloadAgentTelemetryObservers,
   runWithRequestLogContext,
   setRequestLogActor,
   shutdownObservability,
@@ -339,5 +340,56 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
     expect(handle.enabled).toBe(false);
     await expect(handle.flush()).resolves.toBeUndefined();
     await expect(handle.shutdown()).resolves.toBeUndefined();
+  });
+
+  it("hot-reloads agent collectors through DynamicAgentSpanProcessor without restarting telemetry", async () => {
+    const first = await startCollector();
+    const second = await startCollector();
+    const handle = initTelemetry({
+      enableAgentObservers: true,
+      serviceName: "hot-reload-test",
+      registerEsmHook: false,
+    });
+    try {
+      // Initially no collectors configured: spans are dropped without error.
+      trace
+        .getTracer("@tenson/agent")
+        .startSpan("agent.before", { attributes: { "openinference.span.kind": "AGENT" } })
+        .end();
+      await handle.flush();
+      expect(first.requests).toEqual([]);
+      expect(second.requests).toEqual([]);
+
+      // Activate first collector dynamically.
+      await reloadAgentTelemetryObservers({
+        phoenix: { url: first.url, authorization: "Bearer token-a" },
+      });
+      trace
+        .getTracer("@tenson/agent")
+        .startSpan("agent.first", { attributes: { "openinference.span.kind": "AGENT" } })
+        .end();
+      await handle.flush();
+      expect(first.requests).toEqual(["/v1/traces Bearer token-a application/x-protobuf"]);
+      expect(second.requests).toEqual([]);
+
+      // Switch to second collector dynamically.
+      await reloadAgentTelemetryObservers({
+        langfuse: { url: second.url, authorization: "Basic dGVzdA==" },
+      });
+      trace
+        .getTracer("@tenson/agent")
+        .startSpan("agent.second", { attributes: { "openinference.span.kind": "AGENT" } })
+        .end();
+      await handle.flush();
+      expect(first.requests).toHaveLength(1);
+      expect(second.requests).toEqual([
+        "/api/public/otel/v1/traces Basic dGVzdA== application/x-protobuf",
+      ]);
+    } finally {
+      await handle.shutdown();
+      trace.disable();
+      first.collector.close();
+      second.collector.close();
+    }
   });
 });

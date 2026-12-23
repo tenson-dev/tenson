@@ -4,6 +4,7 @@ import {
   defineSetting,
   defineSettingGroup,
   defineSettingsRegistry,
+  type SettingGroup,
   allowSessionModelOverrideSetting,
   agentSettings,
   agentSettingsRegistry,
@@ -209,5 +210,49 @@ describe("System Setting registry", () => {
       data: false,
     });
     expect(allowSessionModelOverrideSetting.parseStored("yes").success).toBe(false);
+  });
+
+  it("registers all four declarative Agent Settings groups and Agent retention settings cleanly", () => {
+    expect(agentSettingsRegistry.groups.map((g) => g.id)).toEqual([
+      "agent",
+      "memory",
+      "media",
+      "governance",
+    ]);
+
+    const allGroups: readonly SettingGroup[] = [
+      ...systemSettings.groups,
+      ...agentSettingsRegistry.groups,
+    ];
+    for (const group of allGroups) {
+      const keys = new Set(group.settings.map((s) => s.key));
+      for (const section of group.sections ?? []) {
+        for (const key of section.keys) {
+          expect(keys.has(key)).toBe(true);
+        }
+      }
+      for (const setting of group.settings) {
+        if (setting.dependsOn) {
+          expect(keys.has(setting.dependsOn.key)).toBe(true);
+        }
+      }
+    }
+
+    const meteringMode = agentSettingsRegistry.get("agent.metering.enforcementMode");
+    expect(meteringMode?.group).toBe("governance");
+    expect(meteringMode?.defaultValue).toBe("enforce");
+    expect(meteringMode?.parseStored("observe")).toEqual({ success: true, data: "observe" });
+    expect(meteringMode?.parseStored("invalid").success).toBe(false);
+
+    for (const key of [
+      "agent.retention.runsDays",
+      "agent.retention.evaluationsDays",
+      "agent.retention.archivedThreadsDays",
+    ]) {
+      const setting = systemSettings.get(key);
+      expect(setting?.group).toBe("retention");
+      expect(setting?.readPolicy).toBe("strict-db");
+      expect(setting?.defaultValue).toBe(0);
+    }
   });
 });

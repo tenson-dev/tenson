@@ -128,7 +128,12 @@ describe("Agent Model management", () => {
     });
     expect(response.status).toBe(201);
     const created = (await response.json()) as { id: string; connectionId: string };
-    expect(created).toEqual({ ...model, id: expect.any(String), connectionId: expect.any(String) });
+    expect(created).toEqual({
+      ...model,
+      reasoningEfforts: null,
+      id: expect.any(String),
+      connectionId: expect.any(String),
+    });
 
     const list = await admin.request(path);
     expect(list.status).toBe(200);
@@ -218,7 +223,13 @@ describe("Agent Model management", () => {
       connectionId,
     });
     expect(disabled.status).toBe(200);
-    expect(await disabled.json()).toEqual({ ...model, id, enabled: false, connectionId });
+    expect(await disabled.json()).toEqual({
+      ...model,
+      reasoningEfforts: null,
+      id,
+      enabled: false,
+      connectionId,
+    });
     const moved = await admin.json(`${path}/${id}`, "PUT", {
       ...model,
       connection: { ...connection, name: "New" },

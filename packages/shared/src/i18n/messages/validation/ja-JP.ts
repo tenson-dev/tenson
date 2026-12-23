@@ -216,5 +216,6 @@ export default {
   richDocumentInvalid: "リッチテキストにはルート要素が doc の有効な文書を指定してください。",
   richDocumentArray: "リッチテキスト文書の内容には要素の配列を指定してください。",
   sandboxConfigInvalid: "有効なサンドボックス URL、トークン、リソース上限を指定してください。",
+  observabilityConfigInvalid: "有効なトレース送信先 URL と認証情報を指定してください。",
   skillPatchEmpty: "更新するスキル設定を 1 つ以上指定してください。",
 };

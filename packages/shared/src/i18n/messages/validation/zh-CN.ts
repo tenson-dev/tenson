@@ -200,5 +200,6 @@ export default {
   richDocumentInvalid: "富文本内容必须是有效的 Tiptap JSON 文档（根节点 type 须为 doc）",
   richDocumentArray: "富文本文档 content 必须是节点数组",
   sandboxConfigInvalid: "请提供有效的沙箱服务地址、访问令牌和资源配额。",
+  observabilityConfigInvalid: "请提供有效的追踪服务地址和访问凭据。",
   skillPatchEmpty: "请至少提供一个要更新的技能配置项。",
 };

@@ -12,15 +12,17 @@ import {
   type QueueRegistry,
 } from "../../../lib/bullmq";
 import type { ApiRuntime } from "../../../lib/runtime";
+import type { SettingsReader } from "../../settings/reader";
 import { createAgentMeter } from "../meter";
 import type { AgentModelSource } from "../models/runtime";
+import { loadAgentEvaluationPolicy } from "../policy";
 import { agentPrincipal } from "../principal";
 import { regressionTarget } from "./target";
 
 const { agentEvalRuns: runs, agentEvalRunItems: items, agentEvalDatasets: datasets } = schema;
 type Task = { id: string; apiKeyId?: string };
 type Result = Pick<typeof items.$inferSelect, "ruleScore" | "judgeScore" | "status">;
-function progress(results: Result[]) {
+function progress(results: Result[], passThreshold = 0.5) {
   const average = (key: "ruleScore" | "judgeScore") => {
     const values = results.map((row) => row[key]).filter((v) => v !== null);
     return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
@@ -31,7 +33,7 @@ function progress(results: Result[]) {
       (row) =>
         row.status === "completed" &&
         row.ruleScore === 1 &&
-        (row.judgeScore === null || row.judgeScore >= 0.5),
+        (row.judgeScore === null || row.judgeScore >= passThreshold),
     ).length,
     avgRuleScore: average("ruleScore"),
     avgJudgeScore: average("judgeScore"),
@@ -45,6 +47,7 @@ export function createDatasetWorker(
   deps: Pick<ApiRuntime, "db" | "authzService" | "redis" | "metering"> & {
     queueRegistry: QueueRegistry;
     models: AgentModelSource;
+    settings?: SettingsReader;
   },
 ) {
   const { db, redis, queueRegistry, models } = deps;
@@ -81,6 +84,8 @@ export function createDatasetWorker(
       ))
     )
       return fail(id, "access");
+    const evalPolicy = deps.settings ? await loadAgentEvaluationPolicy(deps.settings) : undefined;
+    const passThreshold = evalPolicy?.passThreshold ?? 0.5;
     const { config, systemPrompt, modelName } = await regressionTarget(db, actor, run);
     const { adapter, evaluator } = await models.loadRegressionModels(
       config,
@@ -153,6 +158,7 @@ export function createDatasetWorker(
             { userId, deptId: run.deptId, apiKeyId, agentId: run.agentSlug },
             meter,
             { evalRunId: id, caseId: item.id },
+            evalPolicy?.judge,
           );
           if (!result) throw new Error("Judge quota denied");
           row.judgeScore = result.relevance;
@@ -170,7 +176,7 @@ export function createDatasetWorker(
           status: items.status,
         });
         results.push(saved!);
-        await tx.update(runs).set(progress(results)).where(eq(runs.id, id));
+        await tx.update(runs).set(progress(results, passThreshold)).where(eq(runs.id, id));
       });
     }
     const failed = results.some((row) => row.status === "failed");

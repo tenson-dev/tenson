@@ -15,11 +15,16 @@ const connectionFields = {
   accountId: z.string().trim().max(128),
   gatewayId: z.string().trim().max(128),
 };
+const reasoningEffort = z.enum(schema.agentReasoningEfforts);
 const price = z.int32().nonnegative().nullable().describe("Micro-USD per million tokens");
 const overrides = {
   contextWindow: z.int32().positive().nullable(),
   inputPricePerMillion: price,
   outputPricePerMillion: price,
+  reasoningEfforts: z
+    .array(reasoningEffort)
+    .refine((items) => new Set(items).size === items.length)
+    .nullable(),
 };
 const optionalOverrides = z.object(overrides).partial().shape;
 const modelFields = {
@@ -55,6 +60,7 @@ export const modelBody = z
       (!body.supportsVision &&
         body.contextWindow == null &&
         body.outputPricePerMillion == null &&
+        body.reasoningEfforts == null &&
         (body.type === "embedding" || body.inputPricePerMillion == null)),
   )
   .openapi("AgentModelBody");
@@ -139,7 +145,6 @@ const modelProvider = z
     ),
   })
   .openapi("AgentModelProvider");
-const reasoningEffort = z.enum(schema.agentReasoningEfforts);
 export const attachmentModelQuery = z.object({
   modelId: id.optional(),
   reasoningEffort: reasoningEffort.optional(),
@@ -197,7 +202,11 @@ export const capabilityModel = z
 export const agentCapabilities = z
   .object({
     chatReady: z.boolean(),
+    chatEnabled: z.boolean().optional(),
     allowSessionModelOverride: z.boolean(),
+    attachmentMaxFiles: z.int().positive().optional(),
+    dictationMaxSizeMb: z.int().positive().optional(),
+    dictationMaxDurationSeconds: z.int().positive().optional(),
     defaultChat: z
       .object({
         modelId: id,

@@ -175,7 +175,10 @@ export default {
       security: "Security",
       retention: "Data retention",
       limits: "Export & storage limits",
-      agent: "Chat policy",
+      agent: "Chat & runtime",
+      agentMemory: "Agent Memory",
+      agentMedia: "Attachments & dictation",
+      agentGovernance: "Automations & evaluation",
     },
     fields: {
       logoUrl: {
@@ -230,6 +233,160 @@ export default {
         description:
           "When enabled, users can temporarily pick another enabled chat model and supported reasoning effort in Agent Workspace and the AI copilot.",
       },
+      agentChatEnabled: {
+        label: "Enable chat service",
+        description:
+          "When disabled, new chat requests return service unavailable while administrators can still manage models and settings.",
+      },
+      agentStopAfterWrite: {
+        label: "Stop turn after write tool by default",
+        description:
+          "When enabled, finish the current turn right after an approved write tool executes instead of continuing model calls.",
+      },
+      agentRunDeadlineSeconds: {
+        label: "Single run timeout (seconds)",
+        description:
+          "Maximum execution duration for one conversation turn, from 30 to 1800 seconds.",
+      },
+      agentApprovalTimeoutMinutes: {
+        label: "Chat approval timeout (minutes)",
+        description:
+          "How long a pending write approval in interactive chat remains valid before expiring, from 5 to 10080 minutes.",
+      },
+      agentApprovalNotifyDelaySeconds: {
+        label: "Live approval notification delay (seconds)",
+        description:
+          "Delay before sending an offline approval notification during an active chat session, from 0 to 300 seconds.",
+      },
+      agentMaxVisibleSkills: {
+        label: "Maximum visible skills per turn",
+        description:
+          "Maximum number of available Agent Skills exposed to the model per turn, from 1 to 50.",
+      },
+      agentToolCacheTtlSeconds: {
+        label: "Read-only tool cache TTL (seconds)",
+        description:
+          "How long read-only tool outputs are cached for the same User and arguments, from 0 to 300 seconds. Set to 0 to disable.",
+      },
+      agentDefaultContextWindow: {
+        label: "Default context window for unlisted models",
+        description:
+          "Fallback token budget when a model has no configured context window and is not in the built-in catalog, from 4096 to 1048576.",
+      },
+      agentCompactionTriggerPercent: {
+        label: "Context compaction trigger (%)",
+        description:
+          "Trigger conversation summary compaction when estimated history reaches this percentage of available context, from 50 to 95.",
+      },
+      agentCompactionTimeoutSeconds: {
+        label: "Context summary timeout (seconds)",
+        description:
+          "Maximum time to wait for a compaction summary before falling back to oldest-turn eviction, from 5 to 120 seconds.",
+      },
+      agentMemoryRecallTopK: {
+        label: "Memories recalled per turn",
+        description:
+          "Maximum number of personal Agent Memories injected into context per turn, from 1 to 20.",
+      },
+      agentMemoryMinScorePercent: {
+        label: "Minimum memory recall score (%)",
+        description: "Minimum combined relevance score required to recall a memory, from 0 to 95.",
+      },
+      agentMemoryRecencyHalfLifeDays: {
+        label: "Memory recency half-life (days)",
+        description: "Number of days for a memory's recency score to decay by half, from 1 to 365.",
+      },
+      agentMemoryMaxExtractPerTurn: {
+        label: "Maximum memories extracted per turn",
+        description:
+          "Maximum number of new or updated memory items extracted from one User message, from 1 to 10.",
+      },
+      agentMemoryMaxItemsPerOwner: {
+        label: "Maximum memories per owner",
+        description:
+          "Maximum retained Agent Memories per owner scope, from 0 to 2000. Lowest-importance oldest entries are pruned when exceeded; 0 means unlimited.",
+      },
+      agentAttachmentMaxFiles: {
+        label: "Maximum attachments per message",
+        description: "Maximum number of files attached to a single chat message, from 1 to 10.",
+      },
+      agentAttachmentMaxPdfPages: {
+        label: "Maximum PDF pages",
+        description: "Maximum page count allowed for PDF chat attachments, from 1 to 1000.",
+      },
+      agentAttachmentMaxAudioSeconds: {
+        label: "Maximum audio attachment duration (seconds)",
+        description:
+          "Maximum duration allowed for audio chat attachments, from 30 to 3600 seconds.",
+      },
+      agentAttachmentInlineCharacters: {
+        label: "Inline document character budget",
+        description:
+          "Maximum characters of document content inlined directly into model context before switching to on-demand reads, from 2000 to 64000.",
+      },
+      agentAttachmentReadTurnCharacters: {
+        label: "Attachment read budget per turn (characters)",
+        description:
+          "Maximum total characters read via attachment tools during one turn, from 4000 to 64000.",
+      },
+      agentDictationMaxSizeMb: {
+        label: "Voice dictation max size (MiB)",
+        description: "Maximum audio upload size for voice dictation, from 1 to 20 MiB.",
+      },
+      agentDictationMaxDurationSeconds: {
+        label: "Voice dictation max duration (seconds)",
+        description: "Maximum recording duration for voice dictation, from 10 to 600 seconds.",
+      },
+      agentAutomationMaxPerUser: {
+        label: "Maximum automations per User",
+        description:
+          "Maximum number of personal Agent Automations one User can create, from 1 to 500.",
+      },
+      agentAutomationMaxConsecutiveFailures: {
+        label: "Auto-pause after consecutive failures",
+        description:
+          "Automatically pause an automation and notify its owner after this many consecutive failures, from 1 to 50.",
+      },
+      agentAutomationDefaultTimeoutSeconds: {
+        label: "Default automation timeout (seconds)",
+        description:
+          "Default run timeout applied when creating a new Agent Automation, from 10 to 1800 seconds.",
+      },
+      agentAutomationDefaultApprovalTimeoutMinutes: {
+        label: "Default automation approval timeout (minutes)",
+        description:
+          "Default approval expiration applied when creating a new Agent Automation, from 1 to 10080 minutes.",
+      },
+      agentEvaluationJudgeTimeoutSeconds: {
+        label: "Evaluation judge timeout (seconds)",
+        description:
+          "Maximum time to wait for the evaluation model to score a reply, from 5 to 120 seconds.",
+      },
+      agentEvaluationJudgeMaxChars: {
+        label: "Evaluation input/output character cap",
+        description:
+          "Maximum characters kept for each prompt and answer sent to the evaluation model, from 512 to 16384.",
+      },
+      agentEvaluationPassThresholdPercent: {
+        label: "Evaluation pass threshold (%)",
+        description:
+          "Minimum percentage score for an automated judge evaluation to count as passed, from 1 to 100.",
+      },
+      agentEvaluationExtraCriteria: {
+        label: "Additional evaluation rubric",
+        description:
+          "Optional business criteria appended to relevance judging (up to 2000 characters) without overriding built-in safety rules.",
+      },
+      agentMeteringEnforcementMode: {
+        label: "AI Metering enforcement mode",
+        description:
+          "Control quota checks and usage accounting: enforce blocks over-quota requests; observe records usage without blocking; off disables metering.",
+        options: {
+          off: "Off",
+          observe: "Observe only",
+          enforce: "Enforce",
+        },
+      },
       auditRetentionDays: {
         label: "Audit Log retention days",
         description: "Enter a whole number from 0 to 3650. Use 0 to keep Audit Logs indefinitely.",
@@ -241,6 +398,21 @@ export default {
       jobRetentionDays: {
         label: "Job Log retention days",
         description: "Enter a whole number from 0 to 3650. Use 0 to keep Job Logs indefinitely.",
+      },
+      agentRunsRetentionDays: {
+        label: "Agent Run retention days",
+        description:
+          "How long finished Agent Runs and resolved interrupts are kept (0 to 3650). Use 0 to keep indefinitely; active runs are never removed.",
+      },
+      agentEvaluationsRetentionDays: {
+        label: "Agent evaluation retention days",
+        description:
+          "How long quality evaluation and feedback records are kept (0 to 3650). Use 0 to keep indefinitely.",
+      },
+      agentArchivedThreadsRetentionDays: {
+        label: "Archived conversation retention days",
+        description:
+          "How long archived threads with no active runs are kept (0 to 3650). Use 0 to keep indefinitely; active threads are never affected.",
       },
       logColdArchiveEnabled: {
         label: "Cold archive logs before purge",

@@ -52,15 +52,17 @@ export function attachmentTools(
   operations: AttachmentOperations,
   context: AttachmentContext,
   redact: (text: string) => string,
+  turnCharacters = 16_000,
 ) {
   const excerpts = new Map<string, Excerpt>();
   let targets: AttachmentSelection[] = [];
   let spent = 0;
-  let capacity = 16_000;
+  let capacity = turnCharacters;
+  const perCallLimit = Math.min(8_000, turnCharacters);
   let pending = Promise.resolve();
 
   async function read(id: string, input: Query, signal: AbortSignal): Promise<AttachmentLocation> {
-    const maxCharacters = Math.min(8_000, 16_000 - spent, capacity);
+    const maxCharacters = Math.min(perCallLimit, turnCharacters - spent, capacity);
     if (maxCharacters < 2)
       return {
         ...result("limit"),

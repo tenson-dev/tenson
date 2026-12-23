@@ -5,11 +5,15 @@ import { eq } from "drizzle-orm";
 
 import type { ApiRuntime } from "../../lib/runtime";
 import { applicableQuotas } from "../metering/policies";
+import { loadMeteringEnforcementMode } from "./policy";
 
 export function createAgentMeter({
   db,
   metering,
-}: Pick<ApiRuntime, "db" | "metering">): AgentMeter | undefined {
+  settings,
+}: Pick<ApiRuntime, "db" | "metering"> & Partial<Pick<ApiRuntime, "settings">>):
+  | AgentMeter
+  | undefined {
   if (!metering) return;
   async function policies(usage: Usage) {
     const [row] = await db
@@ -32,6 +36,8 @@ export function createAgentMeter({
   }
   return {
     async admit(usage) {
+      const mode = await loadMeteringEnforcementMode(settings);
+      if (mode === "off" || mode === "observe") return { status: 200 };
       const { measured, immediate } = await policies(usage);
       return metering.guard.consume(
         [...immediate, ...measured.map((rule) => ({ ...rule, measured: "admission" as const }))],
@@ -39,6 +45,8 @@ export function createAgentMeter({
       );
     },
     async record(usage) {
+      const mode = await loadMeteringEnforcementMode(settings);
+      if (mode === "off") return;
       metering.record(usage);
       if (usage.metricCode !== "ai.tokens" && usage.metricCode !== "eval.judge") return;
       const { measured } = await policies(usage);

@@ -175,7 +175,10 @@ export default {
       security: "セキュリティ",
       retention: "データ保持",
       limits: "エクスポート・容量上限",
-      agent: "会話ポリシー",
+      agent: "会話・実行ポリシー",
+      agentMemory: "パーソナルメモリ",
+      agentMedia: "添付・音声入力の上限",
+      agentGovernance: "自動化・評価ガバナンス",
     },
     fields: {
       logoUrl: {
@@ -231,6 +234,149 @@ export default {
         description:
           "有効にすると、ユーザーはワークスペースと AI アシスタントで有効な対話モデルと対応する推論強度を一時的に切り替えられます。",
       },
+      agentChatEnabled: {
+        label: "対話サービスを有効にする",
+        description:
+          "無効にすると新規対話リクエストは利用不可になりますが、管理画面でのモデルや設定の編集は継続できます。",
+      },
+      agentStopAfterWrite: {
+        label: "書き込みツール実行後にターンを終了",
+        description:
+          "有効にすると、承認済みの書き込みツールを実行した直後に現在のターンを終了し、追加の自動実行を防ぎます。",
+      },
+      agentRunDeadlineSeconds: {
+        label: "1 回の実行タイムアウト（秒）",
+        description: "1 ターンの最大実行時間です（30～1800 秒）。超過すると実行を中断します。",
+      },
+      agentApprovalTimeoutMinutes: {
+        label: "対話承認の有効期限（分）",
+        description:
+          "対話中の書き込み承認リクエストが期限切れになるまでの時間です（5～10080 分）。",
+      },
+      agentApprovalNotifyDelaySeconds: {
+        label: "オンライン承認の通知遅延（秒）",
+        description:
+          "対話中に承認待ちが発生してからオフライン通知を送るまでの待機秒数です（0～300 秒）。",
+      },
+      agentMaxVisibleSkills: {
+        label: "1 ターンあたりの公開スキル上限",
+        description: "1 回の対話でモデルに提示する利用可能スキルの最大件数です（1～50）。",
+      },
+      agentToolCacheTtlSeconds: {
+        label: "読み取り専用ツールのキャッシュ期間（秒）",
+        description:
+          "同一ユーザー・同一引数の読み取り結果を保持する秒数です（0～300）。0 で無効になります。",
+      },
+      agentDefaultContextWindow: {
+        label: "未登録モデルの既定コンテキスト長",
+        description:
+          "コンテキスト長が未設定で内蔵カタログにもないモデルに適用する既定トークン上限です（4096～1048576）。",
+      },
+      agentCompactionTriggerPercent: {
+        label: "コンテキスト圧縮の開始割合（%）",
+        description:
+          "履歴の推定トークン数が利用可能コンテキストのこの割合に達すると要約圧縮を実行します（50～95）。",
+      },
+      agentCompactionTimeoutSeconds: {
+        label: "コンテキスト要約のタイムアウト（秒）",
+        description:
+          "履歴要約の生成待機上限です（5～120 秒）。超過時は古いターンから切り捨てます。",
+      },
+      agentMemoryRecallTopK: {
+        label: "1 ターンあたりの記憶リコール件数",
+        description: "1 回の対話でコンテキストへ注入するパーソナルメモリの最大件数です（1～20）。",
+      },
+      agentMemoryMinScorePercent: {
+        label: "記憶リコールの最低スコア（%）",
+        description: "メモリをリコールするための総合関連度スコアの下限です（0～95）。",
+      },
+      agentMemoryRecencyHalfLifeDays: {
+        label: "記憶の鮮度半減期（日）",
+        description: "メモリの鮮度スコアが半分に減衰するまでの日数です（1～365）。",
+      },
+      agentMemoryMaxExtractPerTurn: {
+        label: "1 ターンあたりの最大記憶抽出件数",
+        description: "1 件のユーザーメッセージから抽出する記憶項目の上限です（1～10）。",
+      },
+      agentMemoryMaxItemsPerOwner: {
+        label: "ユーザーあたりの記憶保持上限",
+        description:
+          "1 ユーザー範囲で保持できるメモリの最大件数です（0～2000）。超過時は重要度が低く古い項目から削除され、0 で無制限になります。",
+      },
+      agentAttachmentMaxFiles: {
+        label: "1 メッセージあたりの最大添付ファイル数",
+        description: "1 件の対話メッセージに添付できるファイル数の上限です（1～10）。",
+      },
+      agentAttachmentMaxPdfPages: {
+        label: "PDF 最大ページ数上限",
+        description: "対話添付として解析を許可する PDF の最大ページ数です（1～1000）。",
+      },
+      agentAttachmentMaxAudioSeconds: {
+        label: "音声添付の最大再生時間（秒）",
+        description: "対話の音声添付ファイルで許可される最大時間です（30～3600 秒）。",
+      },
+      agentAttachmentInlineCharacters: {
+        label: "ドキュメントのインライン文字数上限",
+        description:
+          "モデルコンテキストへ直接展開するドキュメント文字数の上限です（2000～64000）。超過時はオンデマンド読み取りに切り替わります。",
+      },
+      agentAttachmentReadTurnCharacters: {
+        label: "1 ターンあたりの添付読み取り文字数上限",
+        description:
+          "1 ターン中に添付読み取りツールで取得できる合計文字数の上限です（4000～64000）。",
+      },
+      agentDictationMaxSizeMb: {
+        label: "音声入力ファイルの最大サイズ（MiB）",
+        description: "音声入力でアップロードできる音声ファイルの最大サイズです（1～20 MiB）。",
+      },
+      agentDictationMaxDurationSeconds: {
+        label: "音声入力の最大録音時間（秒）",
+        description: "1 回の音声入力で許可される最大録音時間です（10～600 秒）。",
+      },
+      agentAutomationMaxPerUser: {
+        label: "ユーザーあたりの自動化タスク上限",
+        description: "1 人のユーザーが作成できる個人自動化ルールの最大数です（1～500）。",
+      },
+      agentAutomationMaxConsecutiveFailures: {
+        label: "連続失敗による自動一時停止回数",
+        description:
+          "連続失敗がこの回数に達すると自動化を自動で一時停止し、所有者へ通知します（1～50）。",
+      },
+      agentAutomationDefaultTimeoutSeconds: {
+        label: "自動化の既定実行タイムアウト（秒）",
+        description: "新規自動化タスク作成時の既定タイムアウトです（10～1800 秒）。",
+      },
+      agentAutomationDefaultApprovalTimeoutMinutes: {
+        label: "自動化の既定承認タイムアウト（分）",
+        description: "新規自動化タスク作成時の既定承認有効期限です（1～10080 分）。",
+      },
+      agentEvaluationJudgeTimeoutSeconds: {
+        label: "自動評価のタイムアウト（秒）",
+        description: "評価モデルによる 1 件の採点待機上限です（5～120 秒）。",
+      },
+      agentEvaluationJudgeMaxChars: {
+        label: "評価入出力の切り捨て文字数",
+        description: "評価モデルへ渡す質問と回答それぞれの最大文字数です（512～16384）。",
+      },
+      agentEvaluationPassThresholdPercent: {
+        label: "自動評価の合格しきい値（%）",
+        description: "自動評価で合格と判定する最低スコア割合です（1～100）。",
+      },
+      agentEvaluationExtraCriteria: {
+        label: "追加の評価基準",
+        description:
+          "関連性評価に追記する業務基準（最大 2000 文字）です。システム内蔵の安全ルールは上書きしません。",
+      },
+      agentMeteringEnforcementMode: {
+        label: "AI 計量・クォータ実行モード",
+        description:
+          "クォータ制限と使用量記録の動作を制御します。「強制」は超過時に拒否、「監視のみ」は記録のみ行い、「無効」は計量を停止します。",
+        options: {
+          off: "無効",
+          observe: "監視のみ",
+          enforce: "強制",
+        },
+      },
       auditRetentionDays: {
         label: "監査ログの保持日数",
         description:
@@ -245,6 +391,21 @@ export default {
         label: "ジョブログの保持日数",
         description:
           "0～3650 の整数を入力してください。0 を指定するとジョブログを無期限に保持します。",
+      },
+      agentRunsRetentionDays: {
+        label: "エージェント実行履歴の保持日数",
+        description:
+          "終了済みエージェント実行と承認履歴の保持日数です（0～3650）。0 で無期限保持、実行中の履歴は削除されません。",
+      },
+      agentEvaluationsRetentionDays: {
+        label: "エージェント評価履歴の保持日数",
+        description:
+          "品質評価およびフィードバック記録の保持日数です（0～3650）。0 で無期限保持します。",
+      },
+      agentArchivedThreadsRetentionDays: {
+        label: "アーカイブ済み会話の保持日数",
+        description:
+          "実行中タスクのないアーカイブ済みスレッドの保持日数です（0～3650）。0 で無期限保持、通常スレッドは対象外です。",
       },
       logColdArchiveEnabled: {
         label: "削除前のログコールドアーカイブ",

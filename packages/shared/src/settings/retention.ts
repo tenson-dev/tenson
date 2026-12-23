@@ -60,6 +60,48 @@ export const logRetentionDaysSettings = {
   }),
 };
 
+export const agentRetentionDaysSettings = {
+  runs: defineSetting({
+    key: "agent.retention.runsDays",
+    group: "retention",
+    name: "智能体运行记录保留天数",
+    type: "integer",
+    schema: logRetentionSchema,
+    numberRange: { min: 0, max: 3_650, step: 1 },
+    defaultValue: 0,
+    labelKey: "settings.fields.agentRunsRetentionDays.label",
+    descriptionKey: "settings.fields.agentRunsRetentionDays.description",
+    visibility: "internal",
+    readPolicy: "strict-db",
+  }),
+  evaluations: defineSetting({
+    key: "agent.retention.evaluationsDays",
+    group: "retention",
+    name: "智能体评估记录保留天数",
+    type: "integer",
+    schema: logRetentionSchema,
+    numberRange: { min: 0, max: 3_650, step: 1 },
+    defaultValue: 0,
+    labelKey: "settings.fields.agentEvaluationsRetentionDays.label",
+    descriptionKey: "settings.fields.agentEvaluationsRetentionDays.description",
+    visibility: "internal",
+    readPolicy: "strict-db",
+  }),
+  archivedThreads: defineSetting({
+    key: "agent.retention.archivedThreadsDays",
+    group: "retention",
+    name: "已归档对话保留天数",
+    type: "integer",
+    schema: logRetentionSchema,
+    numberRange: { min: 0, max: 3_650, step: 1 },
+    defaultValue: 0,
+    labelKey: "settings.fields.agentArchivedThreadsRetentionDays.label",
+    descriptionKey: "settings.fields.agentArchivedThreadsRetentionDays.description",
+    visibility: "internal",
+    readPolicy: "strict-db",
+  }),
+};
+
 export const logColdArchiveEnabledSetting = defineSetting({
   key: "sys.log.coldArchiveEnabled",
   group: "retention",
@@ -90,14 +132,43 @@ export const logColdArchivePrefixSetting = defineSetting({
   descriptionKey: "settings.fields.logColdArchivePrefix.description",
   visibility: "internal",
   readPolicy: "strict-db",
+  dependsOn: { key: "sys.log.coldArchiveEnabled", equals: true },
 });
 
 export const retentionSettings = defineSettingGroup({
   id: "retention",
   labelKey: "settings.groups.retention",
+  descriptionKey: "system.settings.groupDescriptions.retention",
+  sections: [
+    {
+      id: "periods",
+      titleKey: "system.settings.sections.retentionPeriods",
+      keys: [
+        "sys.export.retentionDays",
+        "sys.log.auditRetentionDays",
+        "sys.log.loginRetentionDays",
+        "sys.log.jobRetentionDays",
+      ],
+    },
+    {
+      id: "agent",
+      titleKey: "system.settings.sections.retentionAgent",
+      keys: [
+        agentRetentionDaysSettings.runs.key,
+        agentRetentionDaysSettings.evaluations.key,
+        agentRetentionDaysSettings.archivedThreads.key,
+      ],
+    },
+    {
+      id: "archive",
+      titleKey: "system.settings.sections.retentionArchive",
+      keys: ["sys.log.coldArchiveEnabled", "sys.log.coldArchivePrefix"],
+    },
+  ],
   settings: [
     exportRetentionDaysSetting,
     ...Object.values(logRetentionDaysSettings),
+    ...Object.values(agentRetentionDaysSettings),
     logColdArchiveEnabledSetting,
     logColdArchivePrefixSetting,
   ],

@@ -96,7 +96,11 @@ export function KnowledgeDocuments({
   const [tab, setTab] = useState<"documents" | "retrieval">("documents");
   const [importing, setImporting] = useState(false);
   const [preview, setPreview] = useState<{ doc: DocumentRow; ordinal?: number }>();
-  const [searchDraft, setSearchDraft] = useState<KnowledgeSearchDraft>(defaultKnowledgeSearchDraft);
+  const [searchDraft, setSearchDraft] = useState<KnowledgeSearchDraft>(() => ({
+    ...defaultKnowledgeSearchDraft,
+    topK: base.retrievalTopK,
+    minScore: base.minScore,
+  }));
   const [searchResult, setSearchResult] = useState<KnowledgeSearchResult>();
   const confirm = useConfirmAction<DocumentRow | "rebuild">();
   const stale = base.status === "needs_reindex";

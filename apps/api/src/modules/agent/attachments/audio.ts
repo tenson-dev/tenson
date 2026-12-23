@@ -89,6 +89,7 @@ export async function inspectRecording(
   path: string,
   mimeType: string,
   signal: AbortSignal,
+  maxSeconds = AGENT_AUDIO_MAX_SECONDS,
 ): Promise<AudioFacts | "INVALID_MEDIA" | "NO_AUDIO_TRACK" | "DURATION_LIMIT"> {
   const container = agentAudioContainer(mimeType);
   if (!container) return "INVALID_MEDIA";
@@ -116,8 +117,7 @@ export async function inspectRecording(
   } = facts.data;
   if (!track) return "NO_AUDIO_TRACK";
   const offset = Math.max(0, track.start_time - format.start_time);
-  if (Math.max(format.duration, offset + track.duration) > AGENT_AUDIO_MAX_SECONDS)
-    return "DURATION_LIMIT";
+  if (Math.max(format.duration, offset + track.duration) > maxSeconds) return "DURATION_LIMIT";
   // ffprobe can infer a duration even when the last packet is corrupt.
   // Decode the selected track to a null sink before allowing a message to bind it.
   if (!(await decode(path, undefined, signal).catch(rejectInvalidAudio))) return "INVALID_MEDIA";

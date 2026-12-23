@@ -1,13 +1,13 @@
 import { z } from "zod";
 
 import type { AgentSkillRef } from "./agent-skills";
-import { AGENT_ATTACHMENT_MAX_FILES } from "./files";
+import { AGENT_ATTACHMENT_HARD_MAX_FILES } from "./files";
 import { validationMessage } from "./validation";
 
 export const agentAttachmentIds = z
   .array(z.int().positive())
   .min(1)
-  .max(AGENT_ATTACHMENT_MAX_FILES)
+  .max(AGENT_ATTACHMENT_HARD_MAX_FILES)
   .refine(
     (ids) => new Set(ids).size === ids.length,
     validationMessage("validation.attachmentDuplicate"),
@@ -123,7 +123,10 @@ export const chatRejectionSchema = z.union([
     ]),
   }),
   z.object({
-    invalidAttachments: z.array(invalidAttachmentSchema).min(1).max(AGENT_ATTACHMENT_MAX_FILES),
+    invalidAttachments: z
+      .array(invalidAttachmentSchema)
+      .min(1)
+      .max(AGENT_ATTACHMENT_HARD_MAX_FILES),
   }),
 ]);
 export type ChatRejection = z.output<typeof chatRejectionSchema>;

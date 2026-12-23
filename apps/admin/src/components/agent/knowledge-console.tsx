@@ -235,6 +235,10 @@ function KnowledgeSheet({
     rerankModelId: null,
     chunkSize: 512,
     chunkOverlap: 64,
+    retrievalTopK: 5,
+    minScore: null,
+    rerankMinScore: 0.05,
+    excerptMaxChars: 800,
   };
   const form = useAdminForm({
     defaultValues: defaults,
@@ -424,6 +428,81 @@ function KnowledgeSheet({
                   min={0}
                   max={maxOverlap}
                   step={1}
+                />
+              )}
+            </form.AppField>
+          </div>
+        </div>
+        <div className="space-y-4 border-t border-border/60 pt-5">
+          <h3 className="text-sm font-medium">{t("sectionRetrieval")}</h3>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <form.AppField
+              name="retrievalTopK"
+              validators={{
+                onChange: z
+                  .int(t("invalidTopK"))
+                  .min(1, t("invalidTopK"))
+                  .max(20, t("invalidTopK")),
+              }}
+            >
+              {(f) => (
+                <f.Number
+                  label={t("retrievalTopK")}
+                  placeholder="5"
+                  description={t("retrievalTopKHint")}
+                  required
+                  min={1}
+                  max={20}
+                  step={1}
+                />
+              )}
+            </form.AppField>
+            <form.AppField
+              name="excerptMaxChars"
+              validators={{
+                onChange: z.int().min(100).max(4000),
+              }}
+            >
+              {(f) => (
+                <f.Number
+                  label={t("excerptMaxChars")}
+                  placeholder="800"
+                  description={t("excerptMaxCharsHint")}
+                  required
+                  min={100}
+                  max={4000}
+                  step={50}
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="minScore">
+              {(f) => (
+                <f.Number
+                  label={t("minScore")}
+                  description={t("minScoreHint")}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  format={{ maximumFractionDigits: 3 }}
+                />
+              )}
+            </form.AppField>
+            <form.AppField
+              name="rerankMinScore"
+              validators={{
+                onChange: z.number().min(0).max(1),
+              }}
+            >
+              {(f) => (
+                <f.Number
+                  label={t("rerankMinScore")}
+                  placeholder="0.05"
+                  description={t("rerankMinScoreHint")}
+                  required
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  format={{ maximumFractionDigits: 3 }}
                 />
               )}
             </form.AppField>

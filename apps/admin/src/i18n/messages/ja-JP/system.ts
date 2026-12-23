@@ -29,9 +29,14 @@ export default {
       general: "サイト名と既定の言語・タイムゾーンを設定します。",
       branding: "ログイン画面とダッシュボードのロゴ、テーマカラー、角丸スタイルを設定します。",
       security: "パスワードの複雑さ、有効期限、多要素認証（MFA）ポリシーを管理します。",
-      retention: "ログとエクスポートファイルの保持日数およびコールドアーカイブを設定します。",
+      retention:
+        "ログ・エクスポートファイル・エージェント履歴の保持日数およびコールドアーカイブを設定します。",
       limits: "1 回のエクスポート行数と管理対象ファイルの保存容量上限を設定します。",
-      agent: "ワークスペースと AI アシスタントで共通する会話ルールを管理します。",
+      agent: "対話の有効化、承認タイムアウト、ツールキャッシュ、コンテキスト圧縮を管理します。",
+      memory:
+        "パーソナルメモリのリコール件数、関連度しきい値、鮮度減衰、ユーザーごとの保持上限を制御します。",
+      media: "対話添付ファイル数、ドキュメント・PDF・音声解析の上限、音声入力の上限を制御します。",
+      governance: "自動化タスク上限、連続失敗の一時停止、自動評価基準、AI 計量モードを管理します。",
     },
     sections: {
       brandingIdentity: "ブランド識別",
@@ -40,7 +45,16 @@ export default {
       securityPassword: "パスワードポリシー",
       securityMfa: "多要素認証（MFA）",
       retentionPeriods: "保持期間",
+      retentionAgent: "エージェント履歴の保持",
       retentionArchive: "ログのコールドアーカイブ",
+      agentChat: "対話とインタラクション",
+      agentExecution: "実行と承認",
+      agentContext: "コンテキスト圧縮",
+      agentAttachments: "対話添付ファイル",
+      agentDictation: "音声入力",
+      agentAutomations: "自動化ガバナンス",
+      agentEvaluation: "品質評価",
+      agentMetering: "計量とクォータ",
     },
   },
   common: {

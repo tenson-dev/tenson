@@ -11,6 +11,7 @@ import {
   type QueueRegistry,
   wrapManagedWorker,
 } from "../../../lib/bullmq";
+import type { SettingsReader } from "../../settings/reader";
 import type { ObjectStorageClient } from "../../storage";
 import { createAgentMeter } from "../meter";
 import type { ModelAccess } from "../models/connection";
@@ -36,6 +37,7 @@ interface Dependencies {
   storage: ObjectStorageClient;
   access: ModelAccess;
   metering: Parameters<typeof createAgentMeter>[0]["metering"];
+  settings?: SettingsReader;
 }
 export function createKnowledgeIndex(deps: Dependencies) {
   const { db, redis, queueRegistry, access, storage } = deps;

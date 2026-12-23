@@ -5,7 +5,7 @@ import type { Redis } from "ioredis";
 
 import type { AgentAuthContext } from "./registry";
 
-const ttl = 15_000;
+const DEFAULT_TTL_MS = 15_000;
 
 export function scopedToolCache(
   redis: Redis,
@@ -14,6 +14,7 @@ export function scopedToolCache(
   auth: AgentAuthContext,
   toolNames: string[],
   onError: (cause: unknown) => void,
+  ttlMs = DEFAULT_TTL_MS,
 ) {
   const scope = [
     agentId,
@@ -29,7 +30,7 @@ export function scopedToolCache(
     auth.preferences,
   ];
   return toolCacheMiddleware({
-    ttl,
+    ttl: ttlMs,
     toolNames,
     keyFn: (name, args) =>
       prefix +
@@ -47,7 +48,7 @@ export function scopedToolCache(
         }
       },
       async setItem(key, entry) {
-        await redis.set(key, JSON.stringify(entry), "PX", ttl).catch(onError);
+        await redis.set(key, JSON.stringify(entry), "PX", ttlMs).catch(onError);
       },
       async deleteItem(key) {
         await redis.del(key).catch(onError);

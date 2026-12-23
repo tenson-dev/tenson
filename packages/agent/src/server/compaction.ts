@@ -30,6 +30,9 @@ export interface SummaryCheckpoint {
 
 export interface CompactionOptions {
   contextWindow?: number;
+  defaultContextWindow?: number;
+  triggerRatio?: number;
+  timeoutMs?: number;
   attachmentTokens?: number;
   summaryAdapter?: AnyTextAdapter;
   adapter?: RunAdapter;
@@ -104,7 +107,7 @@ async function summarize(
   const meter = await options.summaryMeter?.();
   if (options.summaryMeter && !meter) return;
   const controller = new AbortController();
-  const deadline = AbortSignal.timeout(30_000);
+  const deadline = AbortSignal.timeout(options.timeoutMs ?? 30_000);
   const stop = signal ? AbortSignal.any([deadline, signal]) : deadline;
   stop.throwIfAborted();
   using _ = addAbortListener(stop, () => controller.abort(stop.reason));
@@ -237,9 +240,12 @@ export function optimize(profile: AgentProfile, options: CompactionOptions = {})
             [],
             config.systemPrompts,
             config.tools,
-            options.adapter?.currentModel?.().contextWindow ?? options.contextWindow,
+            options.adapter?.currentModel?.().contextWindow ??
+              options.contextWindow ??
+              options.defaultContextWindow,
           ) - (options.attachmentTokens ?? 0);
-        const maxTokens = Math.max(1, Math.floor(available * 0.9));
+        const triggerRatio = options.triggerRatio ?? 0.9;
+        const maxTokens = Math.max(1, Math.floor(available * triggerRatio));
         const providerMessages = await compact(
           profile,
           config.providerMessages ?? config.messages,

@@ -244,6 +244,8 @@ it("blocks a previously scheduled execution after banning its owner", async () =
 it("isolates every personal route even from Super Admin and blocks Impersonation", async () => {
   expect(await (await operator.request(base + "/options")).json()).toEqual({
     defaultTimezone: expect.any(String),
+    defaultTimeoutMs: 300_000,
+    defaultApprovalTimeoutMinutes: 1440,
     agents: [{ slug: "copilot", name: expect.any(String) }],
     userEmail: "scheduler@example.test",
   });

@@ -59,9 +59,23 @@ export interface DynamicToolsResult {
   readonly close: () => Promise<void>;
 }
 
+export interface RuntimePolicy {
+  readonly runDeadlineMs?: number;
+  readonly approvalTimeoutMinutes?: number;
+  readonly approvalNotifyDelayMs?: number;
+  readonly maxVisibleSkills?: number;
+  readonly toolCacheTtlMs?: number;
+  readonly defaultContextWindow?: number;
+  readonly compactionTriggerRatio?: number;
+  readonly compactionTimeoutMs?: number;
+  readonly attachmentReadTurnCharacters?: number;
+  readonly judgeMaxChars?: number;
+}
+
 export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId" | "onApproval"> {
   onApproval?: (id: string, delay: number) => Promise<void>;
   agentId: string;
+  policy?: RuntimePolicy;
   delegation?: DelegationOptions;
   builtinSkills?: readonly BoundSkill[];
   allowedAttachmentTools?: readonly string[];
@@ -103,11 +117,14 @@ export function createAgentRuntime(
     };
     const store = createChatPersistence({
       ...options,
+      approvalTimeoutMinutes:
+        options.approvalTimeoutMinutes ?? options.policy?.approvalTimeoutMinutes,
       runtimeMode: auth.automationId === undefined ? undefined : "automation",
       onError: onStoreError,
       onApproval(id) {
         // A durable reader may detach without cancelling the producer. Give live chat a chance to decide first.
-        const delay = liveSignal && !liveSignal.aborted ? 30000 : 0;
+        const notifyDelayMs = options.policy?.approvalNotifyDelayMs ?? 30_000;
+        const delay = liveSignal && !liveSignal.aborted ? notifyDelayMs : 0;
         void options.onApproval?.(id, delay).catch(onStoreError);
       },
       owner,

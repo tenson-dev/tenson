@@ -125,8 +125,9 @@ export function attachmentProjection(
   submittedId: string | undefined,
   resume: boolean,
   contextWindow: () => number | undefined,
+  turnCharacters?: number,
 ) {
-  const reads = attachmentTools(operations, context, redact);
+  const reads = attachmentTools(operations, context, redact, turnCharacters);
   const names = new Set<string>(reads.tools.map((entry) => entry.tool.name));
   let registered: ChatMiddlewareConfig["tools"] = [];
   let first = true;

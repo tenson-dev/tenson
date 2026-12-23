@@ -46,7 +46,7 @@ export const agentRunsRouteContracts = [listAgentRunsRoute, getAgentRunDetailRou
 
 export function createAgentRunsRoute(
   runtime: ApiRuntime,
-  options: { readonly phoenixUrl?: string } = {},
+  options: { readonly phoenixUrl?: string | (() => string | undefined) } = {},
 ) {
   const router = createOpenAPIApp();
   const service = createAgentRunsService(runtime.db, { phoenixUrl: options.phoenixUrl });

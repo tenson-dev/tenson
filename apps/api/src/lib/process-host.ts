@@ -86,51 +86,56 @@ export async function startApiProcess(
 
   const objectStorage = createS3ObjectStorageClient(env.storage);
 
-  const { app, runtime, markDraining, drainConnections, close } = createAppWithRuntime({
-    pool: stores.pool,
-    db: stores.db,
-    redis: stores.redis,
-    authSecret: env.AUTH_SECRET,
-    identityProviders: env.OIDC_PROVIDERS.map((provider) => createOidcProvider(provider)),
-    appUrl: env.APP_URL,
-    production: env.NODE_ENV === "production",
-    meteringEnabled: env.METERING_ENABLED,
-    ...modelAccessConfig(env),
-    agent: env.AI_ENABLED
-      ? {
-          adapters: options.agentAdapter,
-          observers: agentObservers(env),
-          sandboxAllowedHosts: env.AI_SANDBOX_ALLOWED_HOSTS,
-          mcpAllowedHosts: env.AI_MCP_ALLOWED_HOSTS,
-        }
-      : undefined,
-    openapiPublic: env.OPENAPI_PUBLIC,
-    metrics: {
-      token: env.METRICS_TOKEN,
-      serviceName: env.OTEL_SERVICE_NAME,
-      otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
-      otlpHeaders: env.OTEL_EXPORTER_OTLP_HEADERS,
-    },
-    mail: createMailNotificationAdapterFromEnv(env),
-    rateLimit: options.rateLimit,
-    trustedOrigins: env.trustedOrigins,
-    corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
-    captcha: env.captcha.server,
-    captchaPublicConfig: env.captcha.publicConfig,
-    fieldCryptoKeyRing: env.fieldCryptoKeyRing,
-    syncExportMaxRows: env.SYNC_EXPORT_MAX_ROWS,
-    asyncImportThresholdBytes: env.ASYNC_IMPORT_THRESHOLD_BYTES,
-    sseLimits: {
-      maxConnectionsPerUser: env.SSE_MAX_CONNECTIONS_PER_USER,
-      maxGlobalConnections: env.SSE_MAX_GLOBAL_CONNECTIONS,
-    },
-    objectStorage,
-    fileScanner: createClamAvScanner(env),
-    enableDemoModules: env.ENABLE_DEMO_MODULES,
-    ...(options.jobHandlerRegistry ? { jobHandlerRegistry: options.jobHandlerRegistry } : {}),
-    ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
-  });
+  const { app, runtime, startObservability, markDraining, drainConnections, close } =
+    createAppWithRuntime({
+      pool: stores.pool,
+      db: stores.db,
+      redis: stores.redis,
+      authSecret: env.AUTH_SECRET,
+      identityProviders: env.OIDC_PROVIDERS.map((provider) => createOidcProvider(provider)),
+      appUrl: env.APP_URL,
+      production: env.NODE_ENV === "production",
+      meteringEnabled: env.METERING_ENABLED,
+      ...modelAccessConfig(env),
+      agent: env.AI_ENABLED
+        ? {
+            adapters: options.agentAdapter,
+            observers: agentObservers(env),
+            observerAllowedHosts: env.AI_OBSERVER_ALLOWED_HOSTS,
+            sandboxAllowedHosts: env.AI_SANDBOX_ALLOWED_HOSTS,
+            mcpAllowedHosts: env.AI_MCP_ALLOWED_HOSTS,
+            skillAllowedHosts: env.AI_SKILL_ALLOWED_HOSTS,
+          }
+        : undefined,
+      openapiPublic: env.OPENAPI_PUBLIC,
+      metrics: {
+        token: env.METRICS_TOKEN,
+        serviceName: env.OTEL_SERVICE_NAME,
+        otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+        otlpHeaders: env.OTEL_EXPORTER_OTLP_HEADERS,
+      },
+      mail: createMailNotificationAdapterFromEnv(env),
+      rateLimit: options.rateLimit,
+      trustedOrigins: env.trustedOrigins,
+      corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
+      captcha: env.captcha.server,
+      captchaPublicConfig: env.captcha.publicConfig,
+      fieldCryptoKeyRing: env.fieldCryptoKeyRing,
+      syncExportMaxRows: env.SYNC_EXPORT_MAX_ROWS,
+      asyncImportThresholdBytes: env.ASYNC_IMPORT_THRESHOLD_BYTES,
+      sseLimits: {
+        maxConnectionsPerUser: env.SSE_MAX_CONNECTIONS_PER_USER,
+        maxGlobalConnections: env.SSE_MAX_GLOBAL_CONNECTIONS,
+      },
+      objectStorage,
+      fileScanner: createClamAvScanner(env),
+      enableDemoModules: env.ENABLE_DEMO_MODULES,
+      ...(options.jobHandlerRegistry ? { jobHandlerRegistry: options.jobHandlerRegistry } : {}),
+      ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
+    });
 
+  // Load DB-managed AI observability configuration and subscribe to hot-reload broadcasts.
+  await startObservability();
   // Only the API role runs the evaluation consumer, which needs its observers.
   await runtime.evaluations?.startWorker()?.waitUntilReady();
   const enableEmbeddedWorkers = options.enableEmbeddedWorkers ?? env.ENABLE_EMBEDDED_WORKERS;

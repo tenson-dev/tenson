@@ -33,6 +33,7 @@ export function runtimeEvalMiddleware(
   sink: EvaluationSink | undefined,
   approvals: { interruptId: string; decision: "approved" | "edited" | "rejected" }[],
   redact: (value: string) => string,
+  maxChars = 4096,
 ) {
   const violations = new Set<GuardViolation>();
   const departments = new Set<number>();
@@ -89,8 +90,8 @@ export function runtimeEvalMiddleware(
         run,
         owner: { userId, deptId, apiKeyId },
         input: {
-          prompt: redact(prompt).slice(0, 4096),
-          answer: redact(content).slice(0, 4096),
+          prompt: redact(prompt).slice(0, maxChars),
+          answer: redact(content).slice(0, maxChars),
           tools: [...tools],
         },
       }),

@@ -48,6 +48,23 @@ export const agentSandboxConfig = pgTable(
   ],
 );
 
+export const agentObservabilityConfig = pgTable(
+  "agent_observability_config",
+  {
+    id: integer("id").primaryKey().default(1),
+    phoenixEnabled: boolean("phoenix_enabled").notNull().default(false),
+    phoenixEndpoint: text("phoenix_endpoint").notNull().default(""),
+    phoenixApiKeyEncrypted: text("phoenix_api_key_encrypted"),
+    langfuseEnabled: boolean("langfuse_enabled").notNull().default(false),
+    langfuseBaseUrl: text("langfuse_base_url").notNull().default(""),
+    langfusePublicKey: text("langfuse_public_key").notNull().default(""),
+    langfuseSecretKeyEncrypted: text("langfuse_secret_key_encrypted"),
+    configVersion: integer("config_version").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [check("agent_observability_singleton", sql`${t.id}=1`)],
+);
+
 export const agentModelConnections = pgTable("agent_model_connections", {
   id: text("id").primaryKey(),
   name: text("name").notNull().unique(),
@@ -60,6 +77,17 @@ export const agentModelConnections = pgTable("agent_model_connections", {
 });
 
 export const agentModelTypes = ["llm", "embedding", "rerank", "asr"] as const;
+
+export const agentReasoningEfforts = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
+export type AgentReasoningEffort = (typeof agentReasoningEfforts)[number];
 
 export const agentModels = pgTable(
   "agent_models",
@@ -75,6 +103,7 @@ export const agentModels = pgTable(
     // Rates are micro-USD per million tokens, independent of provider-reported costs.
     inputPricePerMillion: integer("input_price_per_million"),
     outputPricePerMillion: integer("output_price_per_million"),
+    reasoningEfforts: text("reasoning_efforts").array().$type<AgentReasoningEffort[]>(),
     supportsVision: boolean("supports_vision").notNull().default(false),
     enabled: boolean("enabled").notNull(),
   },
@@ -93,20 +122,15 @@ export const agentModels = pgTable(
       "agent_models_output_price_check",
       sql`${t.outputPricePerMillion} IS NULL OR (${t.type} = 'llm' AND ${t.outputPricePerMillion} >= 0)`,
     ),
+    check(
+      "agent_models_reasoning_efforts_check",
+      sql`${t.reasoningEfforts} IS NULL OR ${t.type} = 'llm'`,
+    ),
     check("agent_models_vision_check", sql`${t.type} = 'llm' OR ${t.supportsVision} = false`),
   ],
 );
 
 export { agentModelApis };
-export const agentReasoningEfforts = [
-  "none",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-] as const;
 export const agentModelAssignments = pgTable(
   "agent_model_assignments",
   {
@@ -172,6 +196,7 @@ export const agentDefinitions = pgTable(
       .default(sql`'{}'::text[]`),
     maxDelegationDepth: integer("max_delegation_depth").notNull().default(2),
     maxDelegationsPerRun: integer("max_delegations_per_run").notNull().default(5),
+    stopAfterWrite: boolean("stop_after_write"),
     codeModeEnabled: boolean("code_mode_enabled").notNull().default(false),
     departmentAuditSkill: boolean("department_audit_skill").notNull().default(false),
     allowedRoleIds: bigint("allowed_role_ids", { mode: "number" })

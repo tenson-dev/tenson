@@ -154,12 +154,16 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
                   name: title,
                 })}
                 onCheckedChange={(enabled) => {
-                  const { id, ...fields } = model;
+                  const { id, reasoningEfforts, ...fields } = model;
                   void toggle.run(
                     (api) =>
                       api.PUT("/api/agents/models/{id}", {
                         params: { path: { id } },
-                        body: { ...fields, enabled },
+                        body: {
+                          ...fields,
+                          ...(reasoningEfforts ? { reasoningEfforts } : {}),
+                          enabled,
+                        },
                       }),
                     {
                       fallbackError: t("saveFailed"),
@@ -210,7 +214,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
               {
                 id: "connection",
                 label: t("editConnection"),
-                hidden: !canUpdate || connection.provider === "ollama",
+                hidden: !canUpdate,
                 inline: false,
                 menuIcon: rowActionIcons.resetPassword,
                 onSelect: (row) => setEditingConnection(connections.get(row.connectionId)!),

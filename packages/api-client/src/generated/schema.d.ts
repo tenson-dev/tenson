@@ -11693,6 +11693,14 @@ export interface paths {
                         rerankModelId: string | null;
                         chunkSize: number;
                         chunkOverlap: number;
+                        /** @default 5 */
+                        retrievalTopK?: number;
+                        /** @default null */
+                        minScore?: number | null;
+                        /** @default 0.05 */
+                        rerankMinScore?: number;
+                        /** @default 800 */
+                        excerptMaxChars?: number;
                     };
                 };
             };
@@ -11889,6 +11897,14 @@ export interface paths {
                         rerankModelId: string | null;
                         chunkSize: number;
                         chunkOverlap: number;
+                        /** @default 5 */
+                        retrievalTopK?: number;
+                        /** @default null */
+                        minScore?: number | null;
+                        /** @default 0.05 */
+                        rerankMinScore?: number;
+                        /** @default 800 */
+                        excerptMaxChars?: number;
                     };
                 };
             };
@@ -12819,6 +12835,8 @@ export interface paths {
                         delegateAgentSlugs: string[];
                         maxDelegationDepth: number;
                         maxDelegationsPerRun: number;
+                        /** @default null */
+                        stopAfterWrite?: boolean | null;
                         allowedRoleIds: number[];
                         slug: string;
                     };
@@ -13032,6 +13050,8 @@ export interface paths {
                         delegateAgentSlugs: string[];
                         maxDelegationDepth: number;
                         maxDelegationsPerRun: number;
+                        /** @default null */
+                        stopAfterWrite?: boolean | null;
                         allowedRoleIds: number[];
                     };
                 };
@@ -16624,6 +16644,138 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/settings/observability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read AI observability collector settings */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Agent observability settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ObservabilitySettings"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Configure Phoenix and Langfuse AI observability collectors */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ObservabilityUpdate"];
+                };
+            };
+            responses: {
+                /** @description Agent observability settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ObservabilitySettings"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -22395,6 +22547,8 @@ export interface components {
             }[];
             userEmail: string;
             defaultTimezone: string;
+            defaultTimeoutMs?: number;
+            defaultApprovalTimeoutMinutes?: number;
         };
         AgentAutomationHistory: {
             items: components["schemas"]["AgentAutomationBriefing"][];
@@ -22558,6 +22712,14 @@ export interface components {
             rerankModelId: string | null;
             chunkSize: number;
             chunkOverlap: number;
+            /** @default 5 */
+            retrievalTopK: number;
+            /** @default null */
+            minScore: number | null;
+            /** @default 0.05 */
+            rerankMinScore: number;
+            /** @default 800 */
+            excerptMaxChars: number;
             id: number;
             /** @enum {string} */
             status: "ready" | "needs_reindex";
@@ -22625,6 +22787,8 @@ export interface components {
             delegateAgentSlugs: string[];
             maxDelegationDepth: number;
             maxDelegationsPerRun: number;
+            /** @default null */
+            stopAfterWrite: boolean | null;
             allowedRoleIds: number[];
             slug: string;
             isBuiltin: boolean;
@@ -22858,7 +23022,11 @@ export interface components {
         };
         AgentCapabilities: {
             chatReady: boolean;
+            chatEnabled?: boolean;
             allowSessionModelOverride: boolean;
+            attachmentMaxFiles?: number;
+            dictationMaxSizeMb?: number;
+            dictationMaxDurationSeconds?: number;
             defaultChat: {
                 /** Format: uuid */
                 modelId: string;
@@ -23046,6 +23214,7 @@ export interface components {
             inputPricePerMillion: number | null;
             /** @description Micro-USD per million tokens */
             outputPricePerMillion: number | null;
+            reasoningEfforts: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | null;
             /** Format: uuid */
             id: string;
             name: string;
@@ -23087,6 +23256,7 @@ export interface components {
             inputPricePerMillion?: number | null;
             /** @description Micro-USD per million tokens */
             outputPricePerMillion?: number | null;
+            reasoningEfforts?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | null;
             name: string;
             displayName: string;
             /** @enum {string} */
@@ -23102,6 +23272,7 @@ export interface components {
             inputPricePerMillion?: number | null;
             /** @description Micro-USD per million tokens */
             outputPricePerMillion?: number | null;
+            reasoningEfforts?: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | null;
             name: string;
             displayName: string;
             /** @enum {string} */
@@ -23310,6 +23481,28 @@ export interface components {
             timeoutMs: number;
             maxOutputBytes: number;
             credential?: string | null;
+        };
+        ObservabilitySettings: {
+            phoenixEnabled: boolean;
+            phoenixEndpoint: string;
+            langfuseEnabled: boolean;
+            langfuseBaseUrl: string;
+            langfusePublicKey: string;
+            hasPhoenixApiKey: boolean;
+            hasLangfuseSecretKey: boolean;
+            envFallback: {
+                phoenix: boolean;
+                langfuse: boolean;
+            };
+        };
+        ObservabilityUpdate: {
+            phoenixEnabled: boolean;
+            phoenixEndpoint: string;
+            langfuseEnabled: boolean;
+            langfuseBaseUrl: string;
+            langfusePublicKey: string;
+            phoenixApiKey?: string | null;
+            langfuseSecretKey?: string | null;
         };
         AgentSceneSettings: {
             scenes: components["schemas"]["AgentModelScenes"] | null;

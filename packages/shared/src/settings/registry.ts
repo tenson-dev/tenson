@@ -14,11 +14,33 @@ interface EnumOption {
   readonly labelKey?: string;
 }
 
+export interface SettingNumberRange {
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
+}
+
+export interface SettingDependency {
+  readonly key: string;
+  readonly equals: SettingValue;
+}
+
+export interface SettingGroupSection {
+  readonly id: string;
+  readonly titleKey: string;
+  readonly keys: readonly string[];
+}
+
 type SettingInput =
-  | { type: "string"; schema: z.ZodType<string>; widget?: "timezone" }
-  | { type: "integer"; schema: z.ZodType<number> }
+  | { type: "string"; schema: z.ZodType<string>; widget?: "timezone" | "textarea" }
+  | { type: "integer"; schema: z.ZodType<number>; numberRange?: SettingNumberRange }
   | { type: "boolean"; schema: z.ZodType<boolean> }
-  | { type: "enum"; schema: z.ZodType<string>; options: readonly EnumOption[] };
+  | {
+      type: "enum";
+      schema: z.ZodType<string>;
+      options: readonly EnumOption[];
+      widget?: "segmented";
+    };
 
 type SettingDeclaration = SettingExposure &
   SettingInput & {
@@ -29,6 +51,7 @@ type SettingDeclaration = SettingExposure &
     descriptionKey: string;
     defaultValue: SettingValue;
     readPolicy?: SettingReadPolicy;
+    dependsOn?: SettingDependency;
   };
 
 export type SettingDefinition = SettingDeclaration & {
@@ -39,6 +62,8 @@ export type SettingDefinition = SettingDeclaration & {
 export interface SettingGroup {
   readonly id: string;
   readonly labelKey: string;
+  readonly descriptionKey?: string;
+  readonly sections?: readonly SettingGroupSection[];
   readonly settings: readonly SettingDefinition[];
 }
 

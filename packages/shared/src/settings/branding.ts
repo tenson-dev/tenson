@@ -86,6 +86,7 @@ const primaryColor = defineSetting({
   group: "branding",
   name: "主题主色",
   type: "enum",
+  widget: "segmented",
   schema: z.enum(primaryColors),
   options: primaryColors.map((value) => ({
     value,
@@ -104,6 +105,7 @@ const radius = defineSetting({
   group: "branding",
   name: "圆角预设",
   type: "enum",
+  widget: "segmented",
   schema: z.enum(radiusPresets),
   options: radiusPresets.map((value) => ({
     value,
@@ -119,5 +121,23 @@ const radius = defineSetting({
 export const brandingSettings = defineSettingGroup({
   id: "branding",
   labelKey: "settings.groups.branding",
+  descriptionKey: "system.settings.groupDescriptions.branding",
+  sections: [
+    {
+      id: "identity",
+      titleKey: "system.settings.sections.brandingIdentity",
+      keys: ["sys.branding.logoUrl", "sys.branding.faviconUrl", "sys.branding.footerCopyright"],
+    },
+    {
+      id: "login",
+      titleKey: "system.settings.sections.brandingLogin",
+      keys: ["sys.branding.loginSubtitle", "sys.branding.loginBackgroundUrl"],
+    },
+    {
+      id: "theme",
+      titleKey: "system.settings.sections.brandingTheme",
+      keys: ["sys.branding.primaryColor", "sys.branding.radiusPreset"],
+    },
+  ],
   settings: [logo, favicon, loginSubtitle, loginBackground, footer, primaryColor, radius],
 });

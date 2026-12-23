@@ -39,6 +39,8 @@ export const options = z
     agents: z.array(z.object({ slug: z.string(), name: z.string() })),
     userEmail: z.string(),
     defaultTimezone: z.string(),
+    defaultTimeoutMs: z.int().positive().optional(),
+    defaultApprovalTimeoutMinutes: z.int().positive().optional(),
   })
   .openapi("AgentAutomationOptions");
 

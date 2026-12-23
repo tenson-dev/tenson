@@ -33,6 +33,7 @@ import { knowledgeTools, knowledgeHistory } from "./knowledge/tool";
 import { createMcpServerService } from "./mcp/service";
 import { createAgentMeter } from "./meter";
 import { assertModelOverrideAllowed, type AgentModelSource } from "./models/runtime";
+import { loadAgentRunPolicy, type AgentRunPolicySnapshot } from "./policy";
 import { agentMemory, chatPolicy, reportAgentStoreError } from "./route";
 import type { SandboxOptions } from "./sandbox/config";
 import { sandboxTools } from "./sandbox/tool";
@@ -41,7 +42,8 @@ import { applyAutomationToolPolicy, type AutomationToolPolicy } from "./tool-pol
 
 export type AgentConfig = AgentModelSource &
   SandboxOptions & {
-    observers?: Observers;
+    observers?: Observers | (() => Observers);
+    observerAllowedHosts?: readonly string[];
     mcpAllowedHosts?: readonly string[];
     publishScore?: (score: AgentScore, id?: string) => Promise<void>;
   };
@@ -81,12 +83,14 @@ export function createDefinitionRuntime(
     mcpService: sharedMcpService,
     automationContext,
     automationPolicy,
+    runPolicy,
   }: {
     delivery?: ReturnType<typeof createStreamDelivery>;
     attachments?: ReturnType<typeof createAttachmentOperations>;
     mcpService?: ReturnType<typeof createMcpServerService>;
     automationContext?: string;
     automationPolicy?: AutomationToolPolicy;
+    runPolicy?: AgentRunPolicySnapshot;
   },
 ) {
   const readOnly = automationPolicy?.accessLevel === "read_only";
@@ -115,6 +119,7 @@ export function createDefinitionRuntime(
   return createAgentRuntime(
     {
       audit: record,
+      policy: runPolicy?.runtime,
       approvalTimeoutMinutes: automationPolicy?.approvalTimeoutMinutes,
       onApproval: readOnly ? undefined : async (id, delay) => runtime.approvals?.notify(id, delay),
       db: runtime.db,
@@ -177,12 +182,16 @@ export function createDefinitionRuntime(
             modelOverride,
             chatConfig(definition),
             onFallback,
+            runPolicy?.memory.maxExtractPerTurn,
           );
         return {
           adapter,
           attachmentInputs,
           resolvedModel,
-          memory: !automationPolicy && memoryModels ? memory.withModels(memoryModels) : undefined,
+          memory:
+            !automationPolicy && memoryModels
+              ? memory.withModels(memoryModels, runPolicy?.memory)
+              : undefined,
           evaluation: runtime.evaluations && {
             enqueue: runtime.evaluations.enqueue,
             sampleRate: evaluationSampleRate,
@@ -195,7 +204,7 @@ export function createDefinitionRuntime(
             forms: automationPolicy
               ? []
               : forms.filter((form) => definition.tools.includes(form.toolName)),
-            stopAfterWrite: true,
+            stopAfterWrite: definition.stopAfterWrite ?? runPolicy?.stopAfterWrite ?? true,
             systemPrompts: [
               ...(definition.systemPrompt ? [definition.systemPrompt] : []),
               ...(readOnly
@@ -244,11 +253,19 @@ export function mountAgentChat(
     const apiKeyId = c.get("apiKeyId");
     const snapshot = requireAuthzContext(c);
     const definition = await resolveAgent(runtime.db, snapshot, c.req.param("agentId"));
+    const runPolicy = await loadAgentRunPolicy(runtime.settings);
+    if (!runPolicy.chatEnabled && c.req.method === "POST") {
+      const search = new URL(c.req.url).searchParams;
+      if (!search.has("cancel")) {
+        return jsonHttpError(c, 503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.unavailable");
+      }
+    }
     const agentId = definition.slug;
     const agent = createDefinitionRuntime(runtime, config, snapshot, definition, {
       delivery,
       attachments,
       mcpService,
+      runPolicy,
     });
     const audit = runtime.agentAudit;
     const record = audit && ((event: AgentAuditEvent) => audit.record({ ...event, agentId }));

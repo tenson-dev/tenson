@@ -82,6 +82,7 @@ export const AGENT_ATTACHMENT_UPLOAD_PERMISSIONS = [
 ] as const;
 
 export const AGENT_ATTACHMENT_MAX_FILES = 5;
+export const AGENT_ATTACHMENT_HARD_MAX_FILES = 10;
 
 export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
   "image/png": [".png"],

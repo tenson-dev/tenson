@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { schema } from "@tenson/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { redactChatText } from "../middleware";
 import { MemoryError, memoryError, modelCall } from "./errors";
+import type { MemoryPolicy } from "./index";
 import { validVector } from "./models";
 import { candidates, hasFacts, refreshEmbeddings, type Changes, type Model } from "./recall";
 import type { MemoryStore } from "./store";
@@ -16,15 +17,17 @@ export async function reconcileMemory(
   model: Model,
   message: string,
   signal?: AbortSignal,
+  policy?: MemoryPolicy,
 ) {
   try {
     signal?.throwIfAborted();
     if (model.isCurrent && !(await store.db.transaction(model.isCurrent)))
       throw new MemoryError("reconcile", "model_changed");
     await store.prepare("reconcile");
-    const intents = (
-      await modelCall("reconcile", () => model.extract(message, signal), signal)
-    ).map((input) => ({ ...input, text: redactChatText(input.text) }));
+    const maxExtract = policy?.maxExtractPerTurn ?? 5;
+    const intents = (await modelCall("reconcile", () => model.extract(message, signal), signal))
+      .slice(0, maxExtract)
+      .map((input) => ({ ...input, text: redactChatText(input.text) }));
     const embeddings = new Map<string, number[]>();
     let dimensions: number | undefined;
     let revision = await store.prepare("reconcile");
@@ -165,6 +168,29 @@ export async function reconcileMemory(
         if (removed.length)
           await tx.delete(facts).where(and(store.filter, inArray(facts.id, removed)));
         if (inserted.length) await tx.insert(facts).values(inserted);
+        const maxItems = policy?.maxItemsPerOwner ?? 0;
+        if (maxItems > 0 && inserted.length) {
+          const total = await tx.$count(facts, store.filter);
+          if (total > maxItems) {
+            const overflow = await tx
+              .select({ id: facts.id })
+              .from(facts)
+              .where(store.filter)
+              .orderBy(asc(facts.importance), asc(facts.updatedAt), asc(facts.id))
+              .limit(total - maxItems);
+            if (overflow.length) {
+              await tx.delete(facts).where(
+                and(
+                  store.filter,
+                  inArray(
+                    facts.id,
+                    overflow.map((row) => row.id),
+                  ),
+                ),
+              );
+            }
+          }
+        }
       });
     }
   } catch (cause) {

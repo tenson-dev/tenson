@@ -2,6 +2,7 @@ import { schema } from "@tenson/db";
 import { and, eq, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 
 import { MemoryError, memoryError, modelCall } from "./errors";
+import type { MemoryPolicy } from "./index";
 import { validVector, type MemoryModels } from "./models";
 import type { MemoryStore } from "./store";
 
@@ -71,7 +72,16 @@ export async function candidates(
   return result.rows;
 }
 
-async function rank(store: MemoryStore, model: Model, query: string, embedding: number[]) {
+async function rank(
+  store: MemoryStore,
+  model: Model,
+  query: string,
+  embedding: number[],
+  policy?: MemoryPolicy,
+) {
+  const topK = policy?.recallTopK ?? 6;
+  const minScore = policy?.minScore ?? 0.35;
+  const halfLifeSeconds = policy?.recencyHalfLifeSeconds ?? 2_592_000;
   // Keep ASCII word boundaries, and split contiguous CJK text into overlapping pairs.
   const cjk = "\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\uf900-\ufaff";
   const pattern = `[a-z0-9_]+|[${cjk}]+`;
@@ -99,12 +109,12 @@ async function rank(store: MemoryStore, model: Model, query: string, embedding: 
       SELECT id, text, kind, created_at,
         0.55 * coalesce(nullif(1 - (embedding <=> ${JSON.stringify(embedding)}::vector), 'NaN'::float8), 0)
         + 0.20 * ${lexical}
-        + 0.15 * power(0.5, greatest(0, extract(epoch FROM now() - created_at)) / 2592000.0)
+        + 0.15 * power(0.5, greatest(0, extract(epoch FROM now() - created_at)) / ${halfLifeSeconds}::float8)
         + 0.10 * importance AS score
       FROM eligible
     )
-    SELECT id, text, kind FROM ranked WHERE score >= 0.35
-    ORDER BY score DESC, created_at DESC, id LIMIT 6`);
+    SELECT id, text, kind FROM ranked WHERE score >= ${minScore}
+    ORDER BY score DESC, created_at DESC, id LIMIT ${topK}`);
   return result.rows;
 }
 
@@ -113,6 +123,7 @@ export async function recallMemory(
   model: Model,
   query: string,
   signal?: AbortSignal,
+  policy?: MemoryPolicy,
 ) {
   signal?.throwIfAborted();
   if (model.isCurrent && !(await store.db.transaction(model.isCurrent)))
@@ -122,7 +133,7 @@ export async function recallMemory(
   const embedding = await modelCall("recall", () => model.embed(query, { signal }), signal);
   if (!validVector(embedding)) throw new MemoryError("recall", "dimension_mismatch");
   await refreshEmbeddings(store, model, embedding, signal);
-  const hits = await rank(store, model, query, embedding);
+  const hits = await rank(store, model, query, embedding, policy);
   if (!hits.length) return { systemPrompt: "" };
   // Keep untrusted text on one JSON-quoted line, as in the SDK's private renderer.
   const systemPrompt = [

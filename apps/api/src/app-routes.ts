@@ -16,6 +16,11 @@ import { createEvaluationRoute, evaluationRouteContracts } from "./modules/agent
 import { createKnowledgeRoute, knowledgeRouteContracts } from "./modules/agent/knowledge/route";
 import { createMcpServerRoute, mcpServerRouteContracts } from "./modules/agent/mcp/route";
 import { agentModelRouteContracts, createAgentModelRoute } from "./modules/agent/models/route";
+import type { ObservabilityOptions } from "./modules/agent/observability/config";
+import {
+  createObservabilityRoute,
+  observabilityRouteContracts,
+} from "./modules/agent/observability/route";
 import { agentRouteContracts, createAgentRoute } from "./modules/agent/route";
 import { agentRunsRouteContracts, createAgentRunsRoute } from "./modules/agent/runs/route";
 import { sandboxRouteContracts, createSandboxRoute } from "./modules/agent/sandbox/route";
@@ -82,7 +87,8 @@ interface MountOptions {
   aiEnabled?: boolean;
   meteringEnabled?: boolean;
   loadAttachmentInputs?: AgentConfig["loadAttachmentInputs"];
-  phoenixUrl?: string;
+  phoenixUrl?: string | (() => string | undefined);
+  observability?: ObservabilityOptions;
   skillSource: SkillSourceOptions;
   sandboxRunner?: AgentConfig["sandboxRunner"];
   sandboxAllowedHosts?: readonly string[];
@@ -146,6 +152,10 @@ const aiRouteGroups = [
   },
   { contracts: agentModelRouteContracts, bind: createAgentModelRoute },
   { contracts: sandboxRouteContracts, bind: createSandboxRoute },
+  {
+    contracts: observabilityRouteContracts,
+    bind: (runtime, options) => createObservabilityRoute(runtime, options.observability),
+  },
   { contracts: agentSettingsRouteContracts, bind: createAgentSettingsRoute },
   {
     contracts: skillRouteContracts,

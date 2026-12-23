@@ -7,6 +7,7 @@ import { computeNextRunAt, normalizeCronExpression } from "../../../lib/cron";
 import { DomainError, extractPgErrorCode } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../../middlewares/audit";
+import { loadAgentAutomationPolicy } from "../policy";
 import { agentRunStatusSchema } from "../runs/schema";
 import { authorizeAutomation, agentAutomationOptions } from "./access";
 import { briefing, type AutomationQuery, type AutomationPatch, type HistoryQuery } from "./schema";
@@ -17,7 +18,6 @@ const {
   agentDefinitions: agents,
   agentThreads: threads,
 } = schema;
-const MAX_AUTOMATIONS_PER_USER = 50;
 
 export function normalizeAutomationCron(expression: string) {
   const cron = normalizeCronExpression(expression);
@@ -125,6 +125,7 @@ export function createAutomationService({
       | { input: AgentAutomationInput }
       | { id: number; expectedName?: string; input: AutomationPatch },
   ) {
+    const automationPolicy = await loadAgentAutomationPolicy(settings);
     const { before, after } = await db
       .transaction(async (tx) => {
         const previous = "id" in change ? await locked(tx, actor, change.id) : null;
@@ -148,7 +149,9 @@ export function createAutomationService({
           await tx.execute(
             sql`select pg_advisory_xact_lock(hashtextextended(${"agent-automations-user:" + actor.userId},0))`,
           );
-          if ((await tx.$count(rules, eq(rules.userId, actor.userId))) >= MAX_AUTOMATIONS_PER_USER)
+          if (
+            (await tx.$count(rules, eq(rules.userId, actor.userId))) >= automationPolicy.maxPerUser
+          )
             throw DomainError.badRequest("errors.invalidInput");
         }
         const values = {
@@ -249,9 +252,16 @@ export function createAutomationService({
       };
     },
     async options(actor: AuthzSnapshot) {
+      const [base, defaultTimezone, policy] = await Promise.all([
+        agentAutomationOptions(db, actor),
+        settings.get(defaultTimezoneSetting),
+        loadAgentAutomationPolicy(settings),
+      ]);
       return {
-        ...(await agentAutomationOptions(db, actor)),
-        defaultTimezone: await settings.get(defaultTimezoneSetting),
+        ...base,
+        defaultTimezone,
+        defaultTimeoutMs: policy.defaultTimeoutMs,
+        defaultApprovalTimeoutMinutes: policy.defaultApprovalTimeoutMinutes,
       };
     },
     async list(

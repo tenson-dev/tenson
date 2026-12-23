@@ -10,10 +10,18 @@ import { memoryStore, type Owner, type StoreOptions } from "./store";
 
 export type ScheduleMemorySave = (task: (signal: AbortSignal) => Promise<void>) => void;
 
+export interface MemoryPolicy {
+  readonly recallTopK?: number;
+  readonly minScore?: number;
+  readonly recencyHalfLifeSeconds?: number;
+  readonly maxExtractPerTurn?: number;
+  readonly maxItemsPerOwner?: number;
+}
+
 export function createAgentMemory(options: StoreOptions) {
   const { onError } = options;
   return {
-    withModels(models: MemoryModels) {
+    withModels(models: MemoryModels, policy?: MemoryPolicy) {
       return {
         middleware(
           auth: AgentAuthContext,
@@ -31,7 +39,13 @@ export function createAgentMemory(options: StoreOptions) {
               async recall(_, query, context) {
                 if (auth.impersonatedBy) return { systemPrompt: "" };
                 try {
-                  return await recallMemory(store, model, redactChatText(query), context?.signal);
+                  return await recallMemory(
+                    store,
+                    model,
+                    redactChatText(query),
+                    context?.signal,
+                    policy,
+                  );
                 } catch (error) {
                   const safe = memoryError("recall", error, context?.signal);
                   onError(safe);
@@ -43,7 +57,7 @@ export function createAgentMemory(options: StoreOptions) {
                 const message = redactChatText(turn.user);
                 const save = async (signal?: AbortSignal) => {
                   try {
-                    await reconcileMemory(store, model, message, signal);
+                    await reconcileMemory(store, model, message, signal, policy);
                     return [{ ok: true }];
                   } catch (cause) {
                     const error = memoryError("reconcile", cause, signal);

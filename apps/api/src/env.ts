@@ -456,6 +456,8 @@ function validateFieldCryptoConfig(
 const agentEnvFields = {
   AI_SANDBOX_ALLOWED_HOSTS: allowedHostsSchema("AI_SANDBOX_ALLOWED_HOSTS"),
   AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
+  AI_SKILL_ALLOWED_HOSTS: allowedHostsSchema("AI_SKILL_ALLOWED_HOSTS"),
+  AI_OBSERVER_ALLOWED_HOSTS: allowedHostsSchema("AI_OBSERVER_ALLOWED_HOSTS"),
   AI_ENABLED: booleanFalseDefaultSchema,
   OLLAMA_BASE_URL: httpOriginSchema.default(DEFAULT_OLLAMA_BASE_URL),
   AI_MODEL_ALLOWED_HOSTS: allowedHostsSchema("AI_MODEL_ALLOWED_HOSTS"),

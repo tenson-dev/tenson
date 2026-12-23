@@ -18,21 +18,36 @@ export function modelAccess(
   ollamaBaseUrl = DEFAULT_OLLAMA_BASE_URL,
 ) {
   const localEndpoint = ollamaBaseUrl + "/v1";
-  // 仅内置 Ollama 可以访问部署指定的本机地址，不扩大自定义 API 连接的网络权限。
+  const defaultLocalEndpoint = DEFAULT_OLLAMA_BASE_URL + "/v1";
+  // 内置 Ollama 默认允许访问部署指定的本机地址；若配置了多节点内网 Ollama，则仅放行 AI_MODEL_ALLOWED_HOSTS 中明确授权的 /v1 端点。
   function hostsFor(connection: RemoteConnection) {
     if (connection.provider !== "ollama") return allowedHosts;
-    if (connection.baseUrl !== localEndpoint || connection.apiKey)
+    if (connection.apiKey) throw DomainError.badRequest("errors.agentModelConnectionInvalid");
+    const parsed = URL.parse(connection.baseUrl);
+    const normalizedPath = parsed?.pathname.replace(/\/$/, "");
+    if (!parsed || normalizedPath !== "/v1")
       throw DomainError.badRequest("errors.agentModelConnectionInvalid");
-    return [new URL(ollamaBaseUrl).host];
+    if (connection.baseUrl.replace(/\/$/, "") === localEndpoint) {
+      return [new URL(ollamaBaseUrl).host];
+    }
+    if (!isHostAllowlisted(parsed, allowedHosts)) {
+      throw DomainError.badRequest("errors.agentModelConnectionInvalid");
+    }
+    return allowedHosts;
   }
   function remote(
     connection: typeof schema.agentModelConnections.$inferSelect | RemoteConnection,
     useKey = true,
   ): RemoteConnection {
     const { provider, baseUrl, accountId, gatewayId } = connection;
-    // 内置来源跟随部署地址。切换服务时绝不把旧连接的凭证发送到新地址。
+    // 默认 Ollama 来源跟随部署地址；若管理员配置了显式多节点地址，则保留其自定义端点且绝不发送密钥。
     if (provider === "ollama" && "apiKeyEncrypted" in connection) {
-      return { provider, baseUrl: localEndpoint, accountId: "", gatewayId: "" };
+      const normalized = baseUrl.replace(/\/$/, "");
+      const effectiveBaseUrl =
+        !normalized || normalized === defaultLocalEndpoint || normalized === localEndpoint
+          ? localEndpoint
+          : normalized;
+      return { provider, baseUrl: effectiveBaseUrl, accountId: "", gatewayId: "" };
     }
     const apiKey = !useKey
       ? undefined

@@ -16,6 +16,7 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { hashToken } from "../../sessions/store";
 import { readMedia } from "../../storage/content";
 import { fileProbes, needsProbe, type Probe } from "../../storage/probes";
+import { loadAgentMediaPolicy } from "../policy";
 import { audioRanges, type AudioRange } from "./audio";
 import { imageViews, modelImageUrl } from "./derivatives";
 import {
@@ -238,6 +239,7 @@ export function createAttachmentOperations(
     input: AttachmentContext & { messageId: string },
     signal: AbortSignal,
     current = true,
+    inlineBudget = INLINE_CHARACTERS,
   ) {
     const audio = files.filter((file) => metadata(file).kind === "audio");
     const media = new Map<number, AttachmentMaterial>();
@@ -283,7 +285,7 @@ export function createAttachmentOperations(
         }
       }
       try {
-        documents.push(await readDocument(objectStorage, file, signal, INLINE_CHARACTERS));
+        documents.push(await readDocument(objectStorage, file, signal, inlineBudget));
       } catch (error) {
         if (!(error instanceof DocumentError)) throw error;
         invalid.push({ fileId: file.id, code: error.code });
@@ -291,14 +293,14 @@ export function createAttachmentOperations(
     }
     rejectInvalid(invalid);
     const audioSpace = audio.length
-      ? Math.floor(INLINE_CHARACTERS / (audio.length + documents.length))
+      ? Math.floor(inlineBudget / (audio.length + documents.length))
       : 0;
-    const texts = initialTexts(documents, INLINE_CHARACTERS - audio.length * audioSpace);
+    const texts = initialTexts(documents, inlineBudget - audio.length * audioSpace);
     if (!texts) throw overBudget();
     let index = 0;
     const allowance = audio.length
       ? Math.floor(
-          (INLINE_CHARACTERS - texts.reduce((sum, text) => sum + text.length, 0)) / audio.length,
+          (inlineBudget - texts.reduce((sum, text) => sum + text.length, 0)) / audio.length,
         )
       : 0;
     return files.map((file, i): AttachmentMaterial => {
@@ -344,10 +346,17 @@ export function createAttachmentOperations(
   return {
     fingerprint: (value) => hashToken(authSecret, "agent-message", value),
     async validate(input, signal) {
+      const mediaPolicy = await loadAgentMediaPolicy(runtime.settings);
+      if (input.attachmentIds.length > mediaPolicy.maxFilesPerMessage) {
+        throw overBudget();
+      }
       const { rows, probes } = await db.transaction((tx) =>
         submissionFiles(tx, runtime, input, false),
       );
-      return documentTokens(await materialize(rows, probes, input, signal), redactChatText);
+      return documentTokens(
+        await materialize(rows, probes, input, signal, true, mediaPolicy.inlineCharacters),
+        redactChatText,
+      );
     },
     bind: (tx, input) => bindMessageFiles(tx, runtime, input),
     release: releaseMessageFiles,
@@ -454,6 +463,7 @@ export function createAttachmentOperations(
       await audit(input, selection, 403);
     },
     async read(input, signal) {
+      const mediaPolicy = await loadAgentMediaPolicy(runtime.settings);
       const rows = await allowed(input);
       const probeIds = new Set<number>();
       for (const files of rows.values()) {
@@ -461,7 +471,7 @@ export function createAttachmentOperations(
       }
       const probes = await fileProbes(db, [...probeIds]);
       const materials = new Map<string, AttachmentMaterial[]>();
-      let remaining = INLINE_CHARACTERS;
+      let remaining = mediaPolicy.inlineCharacters;
       for (const { messageId, attachmentIds } of input.selections.toReversed()) {
         const entries = rows.get(messageId);
         if (!entries) continue;
@@ -472,6 +482,7 @@ export function createAttachmentOperations(
           { ...input, messageId },
           signal,
           messageId === input.submittedId,
+          mediaPolicy.inlineCharacters,
         );
         const characters = documents.reduce(
           (sum, item) =>

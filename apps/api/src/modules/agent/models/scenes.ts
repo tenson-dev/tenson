@@ -1,10 +1,16 @@
 import { schema, type Database, type DatabaseTransaction } from "@tenson/db";
-import { allowSessionModelOverrideSetting } from "@tenson/shared/settings";
+import {
+  allowSessionModelOverrideSetting,
+  attachmentMaxFilesSetting,
+  chatEnabledSetting,
+  dictationMaxDurationSecondsSetting,
+  dictationMaxSizeMbSetting,
+} from "@tenson/shared/settings";
 import { arrayContains, eq, inArray, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
-import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
+import { resolveStrictSettings, type SettingsReader } from "../../settings/reader";
 import { assertKnowledgeModelUnused } from "../knowledge/index-state";
 import { connectionBase, type ModelAccess } from "./connection";
 import {
@@ -82,6 +88,7 @@ export async function loadSceneSettings(db: Database): Promise<AgentSceneSetting
         name: models.name,
         displayName: models.displayName,
         type: models.type,
+        reasoningEfforts: models.reasoningEfforts,
         connectionName: connections.name,
         provider: connections.provider,
       },
@@ -96,11 +103,11 @@ export async function loadSceneSettings(db: Database): Promise<AgentSceneSetting
   const candidates = new Map<string, AgentSceneSettings["models"][number]>();
   const reasoningEfforts: AgentSceneSettings["reasoningEfforts"] = {};
   for (const { model } of rows) {
-    const { id, provider, type, name } = model;
+    const { id, provider, type, name, reasoningEfforts: customEfforts, ...rest } = model;
     if (candidates.has(id) || !supportsScene(provider, type, name)) continue;
-    candidates.set(id, { ...model, type });
+    candidates.set(id, { id, provider, type, name, ...rest });
     if (type === "llm") {
-      const efforts = assignmentEfforts(provider, name);
+      const efforts = assignmentEfforts(provider, name, customEfforts);
       if (efforts) reasoningEfforts[id] = efforts;
     }
   }
@@ -115,6 +122,7 @@ type MemoryModel = {
   modelId: string;
   name: string;
   type: string;
+  reasoningEfforts?: string[] | null;
   connection: typeof connections.$inferSelect;
 };
 type MemorySlot = MemoryModel & {
@@ -133,7 +141,12 @@ export function validateMemorySlots(
     memory.type !== "llm" ||
     !memory.assignment.api ||
     !supportsScene(memory.connection.provider, memory.type, memory.name) ||
-    !supportsAssignmentEffort(memory.connection.provider, memory.name, memory.assignment) ||
+    !supportsAssignmentEffort(
+      memory.connection.provider,
+      memory.name,
+      memory.assignment,
+      memory.reasoningEfforts,
+    ) ||
     embedding.type !== "embedding" ||
     embedding.assignment.api !== null ||
     embedding.assignment.reasoningEffort !== null ||
@@ -150,9 +163,15 @@ export function validateMemorySlots(
       row.name,
       "memory",
       memory.assignment.api,
+      row.reasoningEfforts,
     );
     if (
-      !supportsAssignmentEffort(row.connection.provider, row.name, { ...selection, slot: "memory" })
+      !supportsAssignmentEffort(
+        row.connection.provider,
+        row.name,
+        { ...selection, slot: "memory" },
+        row.reasoningEfforts,
+      )
     )
       return false;
   }
@@ -169,8 +188,14 @@ export async function loadAgentCapabilities(
   access: ModelAccess,
   config?: AgentModelScenes["chat"] | null,
 ): Promise<AgentCapabilities> {
-  const [allowSessionModelOverride, modelRows, assignmentRows] = await Promise.all([
-    resolveStrictSetting(settings, allowSessionModelOverrideSetting),
+  const [policyValues, modelRows, assignmentRows] = await Promise.all([
+    resolveStrictSettings(settings, {
+      chatEnabled: chatEnabledSetting,
+      allowSessionModelOverride: allowSessionModelOverrideSetting,
+      attachmentMaxFiles: attachmentMaxFilesSetting,
+      dictationMaxSizeMb: dictationMaxSizeMbSetting,
+      dictationMaxDurationSeconds: dictationMaxDurationSecondsSetting,
+    }),
     db
       .select({
         id: models.id,
@@ -178,6 +203,7 @@ export async function loadAgentCapabilities(
         displayName: models.displayName,
         type: models.type,
         supportsVision: models.supportsVision,
+        reasoningEfforts: models.reasoningEfforts,
         provider: connections.provider,
       })
       .from(models)
@@ -194,6 +220,7 @@ export async function loadAgentCapabilities(
         reasoningEffort: assignments.reasoningEffort,
         name: models.name,
         type: models.type,
+        reasoningEfforts: models.reasoningEfforts,
         provider: connections.provider,
         connection: connections,
       })
@@ -220,6 +247,7 @@ export async function loadAgentCapabilities(
         reasoningEffort: row.reasoningEffort,
         name: row.name,
         type: row.type,
+        reasoningEfforts: row.reasoningEfforts,
         provider: row.provider,
       },
     ]),
@@ -236,11 +264,11 @@ export async function loadAgentCapabilities(
       row.type === "llm" &&
       !!row.api &&
       supportsScene(row.provider, "llm", row.name) &&
-      supportsAssignmentEffort(row.provider, row.name, row)
+      supportsAssignmentEffort(row.provider, row.name, row, row.reasoningEfforts)
     );
   };
   const chatRow = bySlot.get("chat");
-  const chatReady = isValidLanguageSlot("chat");
+  const chatReady = policyValues.chatEnabled && isValidLanguageSlot("chat");
   const memorySlot = (slot: "memory" | "memoryEmbedding") => {
     const row = primaryRows.find((item) => item.slot === slot);
     return row && { ...row, assignment: row };
@@ -267,23 +295,35 @@ export async function loadAgentCapabilities(
     if (row.type !== "llm" || !supportsScene(row.provider, "llm", row.name)) continue;
     const api =
       chatReady && chatRow?.api
-        ? sessionModelApi(row.provider, row.name, row.id, {
-            modelId: chatRow.modelId,
-            api: chatRow.api,
-          })
+        ? sessionModelApi(
+            row.provider,
+            row.name,
+            row.id,
+            {
+              modelId: chatRow.modelId,
+              api: chatRow.api,
+            },
+            row.reasoningEfforts,
+          )
         : undefined;
     availableModels.push({
       id: row.id,
       name: row.name,
       displayName: row.displayName,
       supportsVision: row.supportsVision,
-      reasoningEfforts: api ? effortOptions(row.provider, row.name, "chat", api) : undefined,
+      reasoningEfforts: api
+        ? effortOptions(row.provider, row.name, "chat", api, row.reasoningEfforts)
+        : undefined,
     });
   }
 
   return {
     chatReady,
-    allowSessionModelOverride,
+    chatEnabled: policyValues.chatEnabled,
+    allowSessionModelOverride: policyValues.allowSessionModelOverride,
+    attachmentMaxFiles: policyValues.attachmentMaxFiles,
+    dictationMaxSizeMb: policyValues.dictationMaxSizeMb,
+    dictationMaxDurationSeconds: policyValues.dictationMaxDurationSeconds,
     defaultChat:
       chatReady && chatRow
         ? {
@@ -301,7 +341,7 @@ export async function loadAgentCapabilities(
 export async function assertModelChangeAllowed(
   tx: DatabaseTransaction,
   id: string,
-  replacement?: { provider: string; name: string },
+  replacement?: { provider: string; name: string; reasoningEfforts?: string[] | null },
 ) {
   if (!replacement) await assertKnowledgeModelUnused(tx, id);
   const current = await tx
@@ -328,7 +368,14 @@ export async function assertModelChangeAllowed(
     if (!replacement) throw DomainError.conflict("errors.agentModelInUse");
     if (assignment.modelId !== id) continue;
     // Rebinding keeps the model's database ID and every existing assignment.
-    if (!supportsAssignmentEffort(replacement.provider, replacement.name, assignment)) {
+    if (
+      !supportsAssignmentEffort(
+        replacement.provider,
+        replacement.name,
+        assignment,
+        replacement.reasoningEfforts,
+      )
+    ) {
       throw DomainError.conflict("errors.agentModelEffortInUse");
     }
   }
@@ -441,11 +488,16 @@ export async function validateAssignments(
       throw DomainError.badRequest("errors.agentModelSceneInvalid");
     }
     if (
-      !supportsAssignmentEffort(item.provider, item.model.name, {
-        slot,
-        api: selection.api ?? null,
-        reasoningEffort: selection.reasoningEffort ?? null,
-      })
+      !supportsAssignmentEffort(
+        item.provider,
+        item.model.name,
+        {
+          slot,
+          api: selection.api ?? null,
+          reasoningEffort: selection.reasoningEffort ?? null,
+        },
+        item.model.reasoningEfforts,
+      )
     ) {
       throw DomainError.badRequest("errors.agentModelEffortUnsupported");
     }

@@ -154,24 +154,26 @@ export const ModelConnectionFields = withAdminFieldGroup<
             </group.AppField>
           </>
         ) : null}
-        <group.AppField name="apiKey">
-          {(field) => (
-            <field.Password
-              label={t("apiKey")}
-              fieldClassName="sm:col-span-2"
-              maxLength={4096}
-              required={required}
-              descriptionClassName="text-xs"
-              description={
-                saved?.hasApiKey
-                  ? t(required ? "replaceKey" : "keepKey")
-                  : optional
-                    ? t("optionalApiKey")
-                    : undefined
-              }
-            />
-          )}
-        </group.AppField>
+        {provider !== "ollama" ? (
+          <group.AppField name="apiKey">
+            {(field) => (
+              <field.Password
+                label={t("apiKey")}
+                fieldClassName="sm:col-span-2"
+                maxLength={4096}
+                required={required}
+                descriptionClassName="text-xs"
+                description={
+                  saved?.hasApiKey
+                    ? t(required ? "replaceKey" : "keepKey")
+                    : optional
+                      ? t("optionalApiKey")
+                      : undefined
+                }
+              />
+            )}
+          </group.AppField>
+        ) : null}
       </>
     );
   },

@@ -35,5 +35,6 @@ export const storageMaxBytesSetting = defineSetting({
 export const limitsSettings = defineSettingGroup({
   id: "limits",
   labelKey: "settings.groups.limits",
+  descriptionKey: "system.settings.groupDescriptions.limits",
   settings: [exportMaxRowsSetting, storageMaxBytesSetting],
 });

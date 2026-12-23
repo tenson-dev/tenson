@@ -28,8 +28,10 @@ import {
 } from "../../lib/bullmq";
 import { logger } from "../../lib/observability";
 import type { Metering } from "../metering/policies";
+import type { SettingsReader } from "../settings/reader";
 import type { AgentConfig } from "./chat";
 import { createAgentMeter } from "./meter";
+import { loadAgentEvaluationPolicy } from "./policy";
 
 export function createEvaluations(
   db: Database,
@@ -37,6 +39,7 @@ export function createEvaluations(
   queueRegistry: QueueRegistry,
   metering?: Metering,
   config?: Pick<AgentConfig, "loadEvaluationModel" | "publishScore" | "observers">,
+  settings?: SettingsReader,
 ) {
   const queueName = QUEUE_NAMES.AGENT_EVALUATION;
   const queue = createManagedQueueHandle<Evaluation>(redis, queueName, {
@@ -45,8 +48,13 @@ export function createEvaluations(
   });
   const scope = "agent:evaluation";
   const log = (score: AgentScore) => logger.info({ scope, score }, "Agent score");
-  const publish = config?.publishScore ?? createScoreBridge(config?.observers ?? {}, log);
-  const meter = createAgentMeter({ db, metering });
+  const configuredObservers = config?.observers;
+  const getObservers =
+    typeof configuredObservers === "function"
+      ? configuredObservers
+      : () => configuredObservers ?? {};
+  const publish = config?.publishScore ?? createScoreBridge(getObservers, log);
+  const meter = createAgentMeter({ db, metering, settings });
   let handle: ManagedWorkerHandle<Evaluation> | undefined;
   let draining = false;
   async function enqueue(event: Evaluation, jobId: string = crypto.randomUUID()) {
@@ -61,7 +69,7 @@ export function createEvaluations(
               jobId,
               attempts: 5,
               // Phoenix can only annotate a span after the OTLP batch has arrived.
-              delay: config?.observers?.phoenix ? 1200 : 0,
+              delay: getObservers().phoenix ? 1200 : 0,
               backoff: { type: "exponential", delay: 1000 },
             },
       );
@@ -77,7 +85,12 @@ export function createEvaluations(
         });
     }
   }
-  async function persist(score: AgentScore, deliveryId: string, evaluatorModel?: string) {
+  async function persist(
+    score: AgentScore,
+    deliveryId: string,
+    evaluatorModel?: string,
+    passThreshold = 0.5,
+  ) {
     const { agentRuns: runs, agentThreads: threads, agentEvaluations: evaluations } = schema;
     const [context] = await db
       .select({
@@ -109,7 +122,7 @@ export function createEvaluations(
         name,
         subjectId,
         score: value,
-        passed: value >= 0.5,
+        passed: value >= (source === "judge" ? passThreshold : 0.5),
         tags,
         comment: comment && redactChatText(comment),
         evaluatorModel,
@@ -117,9 +130,16 @@ export function createEvaluations(
       .onConflictDoNothing({ target: evaluations.deliveryId });
   }
   async function processEvent(event: Evaluation, id: string, lastAttempt: boolean) {
+    const evalPolicy = settings ? await loadAgentEvaluationPolicy(settings) : undefined;
+    const passThreshold = evalPolicy?.passThreshold ?? 0.5;
     async function deliver(score: AgentScore) {
       try {
-        await persist(score, id, event.kind === "score" ? event.evaluatorModel : undefined);
+        await persist(
+          score,
+          id,
+          event.kind === "score" ? event.evaluatorModel : undefined,
+          passThreshold,
+        );
         await publish(score, id);
       } catch (error) {
         if (lastAttempt) log(score);
@@ -162,6 +182,8 @@ export function createEvaluations(
       event.input,
       { ...event.owner, traceId: run.traceId, agentId: run.agentId },
       meter,
+      undefined,
+      evalPolicy?.judge,
     );
     if (result)
       await Promise.all(
@@ -173,7 +195,7 @@ export function createEvaluations(
           // on collector failure queue only the score, with the same delivery ID.
           if (draining) {
             try {
-              await persist(score, jobId, evaluatorModel);
+              await persist(score, jobId, evaluatorModel, passThreshold);
               await publish(score, jobId);
               return;
             } catch (err) {

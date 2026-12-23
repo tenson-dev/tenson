@@ -1,4 +1,5 @@
 import {
+  BUILTIN_AGENT_HISTORY_CLEANUP_JOB,
   BUILTIN_APPROVAL_CLEANUP_JOB,
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
   BUILTIN_USAGE_ROLLUP_JOB,
@@ -253,6 +254,16 @@ const DEFAULT_SCHEDULED_JOBS = [
     retryAttempts: 3,
     timeoutMs: 300_000,
     remark: "每日 02:00（UTC）分批清理过期的会话和密码重置令牌",
+  },
+  {
+    ...BUILTIN_AGENT_HISTORY_CLEANUP_JOB,
+    builtinKey: BUILTIN_AGENT_HISTORY_CLEANUP_JOB.handlerKey,
+    cronExpression: "0 5 * * *",
+    payload: { dryRun: false },
+    status: SCHEDULED_JOB_STATUSES.ENABLED,
+    retryAttempts: 3,
+    timeoutMs: 300_000,
+    remark: "每日 05:00（UTC）按系统设置分批清理过期的智能体运行、评估和已归档对话",
   },
 ] as const;
 

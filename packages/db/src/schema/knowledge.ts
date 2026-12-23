@@ -3,6 +3,7 @@ import {
   bigint,
   check,
   customType,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -49,6 +50,10 @@ export const agentKnowledgeBases = pgTable(
     rerankModelId: text("rerank_model_id").references(() => agentModels.id),
     chunkSize: integer("chunk_size").notNull(),
     chunkOverlap: integer("chunk_overlap").notNull(),
+    retrievalTopK: integer("retrieval_top_k").notNull().default(5),
+    minScore: doublePrecision("min_score"),
+    rerankMinScore: doublePrecision("rerank_min_score").notNull().default(0.05),
+    excerptMaxChars: integer("excerpt_max_chars").notNull().default(800),
     status: text("status", { enum: ["ready", "needs_reindex"] })
       .notNull()
       .default("ready"),
@@ -58,6 +63,10 @@ export const agentKnowledgeBases = pgTable(
   (t) => [
     index("knowledge_dept_idx").on(t.deptId),
     check("knowledge_window", sql`${t.chunkSize} > ${t.chunkOverlap} AND ${t.chunkOverlap} >= 0`),
+    check("knowledge_retrieval_top_k", sql`${t.retrievalTopK} BETWEEN 1 AND 20`),
+    check("knowledge_min_score", sql`${t.minScore} IS NULL OR ${t.minScore} BETWEEN 0 AND 1`),
+    check("knowledge_rerank_min_score", sql`${t.rerankMinScore} BETWEEN 0 AND 1`),
+    check("knowledge_excerpt_max_chars", sql`${t.excerptMaxChars} BETWEEN 100 AND 4000`),
     check("knowledge_status", sql`${t.status} IN ('ready','needs_reindex')`),
   ],
 );

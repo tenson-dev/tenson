@@ -6,6 +6,7 @@ import { z } from "zod";
 import { loadAndParseFieldRotationEnv } from "../env";
 import { rotateMcpAuthHeaders } from "../modules/agent/mcp/service";
 import { rotateModelCredentials } from "../modules/agent/models/credentials";
+import { rotateObservabilityCredentials } from "../modules/agent/observability/config";
 import { rotateSandboxCredential } from "../modules/agent/sandbox/config";
 import { rotateUserPhones } from "../modules/users/rotate-phone";
 import { rotateWebhookSecrets } from "../modules/webhooks/signing";
@@ -66,6 +67,8 @@ async function main() {
       }
     }
     for await (const progress of rotateSandboxCredential(db, fieldCryptoKeyRing, options))
+      console.info(JSON.stringify(progress));
+    for await (const progress of rotateObservabilityCredentials(db, fieldCryptoKeyRing, options))
       console.info(JSON.stringify(progress));
     for await (const progress of rotateModelCredentials(db, fieldCryptoKeyRing, {
       ...options,

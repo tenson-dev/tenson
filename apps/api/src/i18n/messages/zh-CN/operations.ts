@@ -135,6 +135,10 @@ export default {
       pending: "{label}：待清理 {count} 条",
       deleted: "{label}：删除 {count} 条",
     },
+    agentHistoryCleanup:
+      "AI 历史数据清理完成：删除运行记录 {runs} 条、评测记录 {evaluations} 条、已归档对话 {threads} 条",
+    agentHistoryCleanupDryRun:
+      "[dryRun] AI 历史数据清理预览：待清理运行记录 {runs} 条、评测记录 {evaluations} 条、已归档对话 {threads} 条",
   },
   jobHandlers: {
     usageRollup: {
@@ -168,6 +172,13 @@ export default {
       name: "清理过期认证记录",
       description: "分批清理过期的会话和密码重置令牌。",
       payloadHint: "将 dryRun 设为 true 预览待清理数量。可选 batchSize 和 maxDeletePerTable。",
+    },
+    cleanupExpiredAgentHistory: {
+      name: "清理过期 AI 历史数据",
+      description:
+        "按留存天数分批清理过期的终态 Agent Run、评测记录以及长期归档对话（跳过运行中或待审批对话）。",
+      payloadHint:
+        "将 dryRun 设为 true 预览待清理数量。可选 runsRetentionDays、evaluationsRetentionDays、archivedThreadsRetentionDays、batchSize 和 maxDeletePerTable。",
     },
   },
 };

@@ -85,6 +85,10 @@ const base: ApiComponents["schemas"]["KnowledgeBase"] = {
   status: "ready",
   chunkSize: 512,
   chunkOverlap: 64,
+  retrievalTopK: 5,
+  minScore: null,
+  rerankMinScore: 0.05,
+  excerptMaxChars: 800,
 };
 const t = en.agent.knowledge;
 const options = {

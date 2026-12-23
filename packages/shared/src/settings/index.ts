@@ -1,6 +1,11 @@
 import type { z } from "zod";
 
-import { agentSettings } from "./agent";
+import {
+  agentGovernanceSettings,
+  agentMediaSettings,
+  agentMemorySettings,
+  agentSettings,
+} from "./agent";
 import { brandingSettings } from "./branding";
 import { generalSettings } from "./general";
 import { limitsSettings } from "./limits";
@@ -8,7 +13,46 @@ import { defineSettingsRegistry } from "./registry";
 import { retentionSettings } from "./retention";
 import { securitySettings } from "./security";
 
-export { agentSettings, allowSessionModelOverrideSetting } from "./agent";
+export {
+  agentGovernanceSettings,
+  agentMediaSettings,
+  agentMemorySettings,
+  agentSettings,
+  allowSessionModelOverrideSetting,
+  approvalNotifyDelaySecondsSetting,
+  approvalTimeoutMinutesSetting,
+  attachmentInlineCharactersSetting,
+  attachmentMaxAudioSecondsSetting,
+  attachmentMaxFilesSetting,
+  attachmentMaxPdfPagesSetting,
+  attachmentReadTurnCharactersSetting,
+  automationDefaultApprovalTimeoutMinutesSetting,
+  automationDefaultTimeoutSecondsSetting,
+  automationMaxConsecutiveFailuresSetting,
+  automationMaxPerUserSetting,
+  chatEnabledSetting,
+  compactionTimeoutSecondsSetting,
+  compactionTriggerPercentSetting,
+  defaultContextWindowSetting,
+  dictationMaxDurationSecondsSetting,
+  dictationMaxSizeMbSetting,
+  evaluationExtraCriteriaSetting,
+  evaluationJudgeMaxCharsSetting,
+  evaluationJudgeTimeoutSecondsSetting,
+  evaluationPassThresholdPercentSetting,
+  maxVisibleSkillsSetting,
+  memoryMaxExtractPerTurnSetting,
+  memoryMaxItemsPerOwnerSetting,
+  memoryMinScorePercentSetting,
+  memoryRecallTopKSetting,
+  memoryRecencyHalfLifeDaysSetting,
+  METERING_ENFORCEMENT_MODES,
+  meteringEnforcementModeSetting,
+  runDeadlineSecondsSetting,
+  stopAfterWriteSetting,
+  toolCacheTtlSecondsSetting,
+  type MeteringEnforcementMode,
+} from "./agent";
 export { defaultLocaleSetting, defaultTimezoneSetting, siteNameSetting } from "./general";
 export { exportMaxRowsSetting, limitsSettings, storageMaxBytesSetting } from "./limits";
 export {
@@ -16,12 +60,16 @@ export {
   defineSettingGroup,
   defineSettingsRegistry,
   type SettingDefinition,
+  type SettingDependency,
   type SettingGroup,
+  type SettingGroupSection,
+  type SettingNumberRange,
   type SettingReadPolicy,
   type SettingValue,
 } from "./registry";
 
 export {
+  agentRetentionDaysSettings,
   exportRetentionDaysSetting,
   logColdArchiveEnabledSetting,
   logColdArchivePrefixSetting,
@@ -50,7 +98,12 @@ export const systemSettings = defineSettingsRegistry([
   retentionSettings,
   limitsSettings,
 ]);
-export const agentSettingsRegistry = defineSettingsRegistry([agentSettings]);
+export const agentSettingsRegistry = defineSettingsRegistry([
+  agentSettings,
+  agentMemorySettings,
+  agentMediaSettings,
+  agentGovernanceSettings,
+]);
 
 // Configs share one key space and group locks across both administration surfaces.
 export const managedSettings = defineSettingsRegistry([

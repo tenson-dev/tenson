@@ -216,5 +216,6 @@ export default {
   richDocumentInvalid: "The rich text must be a valid document with a doc root.",
   richDocumentArray: "The rich text document content must be an array of elements.",
   sandboxConfigInvalid: "Enter a valid sandbox URL, token, and resource limits.",
+  observabilityConfigInvalid: "Enter valid observability endpoints and credentials.",
   skillPatchEmpty: "Provide at least one skill setting to update.",
 };

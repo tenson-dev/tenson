@@ -57,6 +57,7 @@ export interface AgentModelSource {
     modelOverride?: AgentModelOverride,
     config?: ChatConfig,
     onFallback?: OnModelFallback,
+    maxExtractPerTurn?: number,
   ): Promise<AgentAdapters>;
   loadRegressionModels(
     config: NonNullable<ChatConfig>,
@@ -175,6 +176,7 @@ export function createAgentModelSource(
         type: models.type,
         supportsVision: models.supportsVision,
         contextWindow: models.contextWindow,
+        reasoningEfforts: models.reasoningEfforts,
         inputPricePerMillion: models.inputPricePerMillion,
         outputPricePerMillion: models.outputPricePerMillion,
         connection: connections,
@@ -246,10 +248,16 @@ export function createAgentModelSource(
       const assignment = {
         ...base,
         modelId: target.modelId,
-        api: sessionModelApi(target.connection.provider, target.name, target.modelId, {
-          modelId: base.modelId,
-          api: base.api,
-        }),
+        api: sessionModelApi(
+          target.connection.provider,
+          target.name,
+          target.modelId,
+          {
+            modelId: base.modelId,
+            api: base.api,
+          },
+          target.reasoningEfforts,
+        ),
         // Omitting effort inherits only the default model's own setting. Explicit null clears it.
         reasoningEffort:
           override.reasoningEffort !== undefined
@@ -263,7 +271,13 @@ export function createAgentModelSource(
     // The adapter and attachment plan must agree on the effective chat assignment.
     const chat = bySlot.get("chat");
     const chatSupportsEffort =
-      chat && supportsAssignmentEffort(chat.connection.provider, chat.name, chat.assignment);
+      chat &&
+      supportsAssignmentEffort(
+        chat.connection.provider,
+        chat.name,
+        chat.assignment,
+        chat.reasoningEfforts,
+      );
     if (override && !chatSupportsEffort) {
       throw new ChatRejected(400, { reasonCode: "REASONING_EFFORT_UNSUPPORTED" });
     }
@@ -275,7 +289,7 @@ export function createAgentModelSource(
       const supported =
         slot === "chat" && row === chat
           ? chatSupportsEffort
-          : supportsAssignmentEffort(connection.provider, name, assignment);
+          : supportsAssignmentEffort(connection.provider, name, assignment, row.reasoningEfforts);
       if (!supported) {
         throw new Error("The assigned model no longer supports its reasoning effort");
       }
@@ -354,7 +368,13 @@ export function createAgentModelSource(
         if (id === primary.modelId) continue;
         const row = rows.find((item) => item.modelId === id);
         if (!row || row.type !== "llm") continue;
-        const selection = automaticCandidate(row.connection.provider, row.name, slot, first.api);
+        const selection = automaticCandidate(
+          row.connection.provider,
+          row.name,
+          slot,
+          first.api,
+          row.reasoningEfforts,
+        );
         backups.push(
           candidate({
             ...row,
@@ -379,7 +399,7 @@ export function createAgentModelSource(
     async loadAttachmentInputs(override, config) {
       return (await load(["chat", "attachmentTranscription"], override, config)).attachmentInputs;
     },
-    async loadRunModels(agentId, meter, modelOverride, config, onFallback) {
+    async loadRunModels(agentId, meter, modelOverride, config, onFallback, maxExtractPerTurn) {
       const {
         selected,
         memory,
@@ -440,6 +460,7 @@ export function createAgentModelSource(
             },
             agentId,
             meter,
+            maxExtractPerTurn,
           );
         } catch {
           logger.warn(
