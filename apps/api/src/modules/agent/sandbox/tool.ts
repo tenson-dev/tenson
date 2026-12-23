@@ -137,7 +137,7 @@ export async function sandboxTools(
         .where(and(eq(runs.runId, runId), eq(runs.threadId, threadId)));
       return { summary, files };
     });
-    await runtime.agentAudit?.record({
+    await runtime.agentAudit.record({
       agentId,
       userId,
       sessionId,

@@ -568,12 +568,6 @@ export default {
     impersonationBlockedDescription: "请退出模拟登录后再查看或修改智能体设置。",
   },
   moduleTitle: "AI 智能体",
-  unavailable: {
-    badge: "功能未启用",
-    title: "AI 智能体当前不可用",
-    description:
-      "当前环境未开启 AI 能力，AI 智能体工作台与相关功能已隐藏。如需启用请联系系统管理员。",
-  },
   workspace: {
     agentUnavailable: "此智能体已不可用。",
     switchAgent: "切换智能体",

@@ -14,26 +14,20 @@ const reset = group + "/reset";
 const { key } = allowSessionModelOverrideSetting;
 const patch = { [key]: false };
 
-async function expectBlocked(session: TestSession, status: 403 | 404) {
-  expect((await session.request(path)).status).toBe(status);
-  expect((await session.request(scenesPath)).status).toBe(status);
-  expect((await session.json(scenesPath, "PUT", {})).status).toBe(status);
-  expect((await session.json(group, "PATCH", patch)).status).toBe(status);
-  expect((await session.json(reset, "POST", {})).status).toBe(status);
+async function expectBlocked(session: TestSession) {
+  expect((await session.request(path)).status).toBe(403);
+  expect((await session.request(scenesPath)).status).toBe(403);
+  expect((await session.json(scenesPath, "PUT", {})).status).toBe(403);
+  expect((await session.json(group, "PATCH", patch)).status).toBe(403);
+  expect((await session.json(reset, "POST", {})).status).toBe(403);
 }
-
-it("does not mount Agent Settings when AI is disabled", async ({ onTestFinished }) => {
-  const harness = await createApiTestHarness({ seed: true });
-  onTestFinished(() => harness.dispose());
-  await expectBlocked(await harness.signIn("admin", "Admin123!"), 404);
-});
 
 describe("Agent Settings", () => {
   let harness: ApiTestHarness;
   let admin: TestSession;
 
   beforeAll(async () => {
-    harness = await createApiTestHarness({ seed: true, agent: {} });
+    harness = await createApiTestHarness({ seed: true });
     admin = await harness.signIn("admin", "Admin123!");
   });
   afterAll(async () => harness?.dispose());
@@ -69,7 +63,7 @@ describe("Agent Settings", () => {
       PERMISSIONS.SYSTEM_SETTING_READ,
       PERMISSIONS.SYSTEM_SETTING_UPDATE,
     ]);
-    await expectBlocked(system.session, 403);
+    await expectBlocked(system.session);
     expect((await system.session.json("/api/settings/agent", "PATCH", patch)).status).toBe(404);
     expect((await system.session.json("/api/settings/agent/reset", "POST", {})).status).toBe(404);
     const reader = await operator("agent_reader", [PERMISSIONS.AGENT_SETTING_READ]);
@@ -85,7 +79,7 @@ describe("Agent Settings", () => {
     expect(
       acting.applyResponse(await acting.json(`/api/users/${writer.id}/impersonate`, "POST")).status,
     ).toBe(200);
-    await expectBlocked(acting, 403);
+    await expectBlocked(acting);
   });
 
   it("assigns models with only Agent Setting Permissions and exposes only eligible choices", async () => {

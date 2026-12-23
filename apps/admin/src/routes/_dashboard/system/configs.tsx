@@ -54,10 +54,9 @@ function SystemConfigsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const canUpdateConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_UPDATE);
   const canDeleteConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_DELETE);
-  const { authConfig, session } = Route.useRouteContext();
+  const { session } = Route.useRouteContext();
   const agentReader = useHasPermission(PERMISSIONS.AGENT_SETTING_READ);
-  const canReadAgentSettings =
-    agentReader && authConfig.aiEnabled === true && session.impersonatedBy === null;
+  const canReadAgentSettings = agentReader && session.impersonatedBy === null;
   const canReadSettings = useHasPermission(PERMISSIONS.SYSTEM_SETTING_READ);
   const { query, tableState } = configsTableSearch.createControls(rawSearch, (update, replace) => {
     void navigate({ search: update, replace });

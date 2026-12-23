@@ -198,10 +198,10 @@ export async function searchKnowledge(
       quantity: 1n,
       metadata: { activity: "knowledge.rerank" },
     };
-    const decision = await meter?.admit(usage);
-    if (decision && decision.status !== 200) throw new Error("Quota exceeded");
+    const decision = await meter.admit(usage);
+    if (decision.status !== 200) throw new Error("Quota exceeded");
     signal.throwIfAborted();
-    await meter?.record(usage);
+    await meter.record(usage);
     const { results, tokens } = await rerank(
       { ...target, name: ranker.name },
       runtime.modelAccess.hostsFor(target),
@@ -210,7 +210,7 @@ export async function searchKnowledge(
       hits.map((h) => h.content),
     );
     if (tokens !== undefined)
-      await meter?.record({ ...usage, metricCode: "ai.tokens", quantity: BigInt(tokens) });
+      await meter.record({ ...usage, metricCode: "ai.tokens", quantity: BigInt(tokens) });
     result.hits = results
       .sort((a, b) => b.score - a.score)
       .map(({ index, score }) => ({ ...hits[index]!, rerankScore: score }));

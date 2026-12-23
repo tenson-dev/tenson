@@ -30,7 +30,6 @@ import { useTranslations } from "use-intl";
 
 import { ADMIN_LOCALE_OPTIONS, type AdminMessages, loadAdminMessages } from "../i18n/messages";
 import { useAdminPreferences } from "../i18n/preferences-provider";
-import { $api } from "../lib/api";
 import { useAuthz, useHasPermission } from "../lib/authz";
 import { useAdminColorScheme } from "../lib/color-scheme";
 import { useCommandEntitySearch } from "../lib/command-entity-search";
@@ -145,7 +144,6 @@ function QuickActions({
 const Copilot = lazy(() => import("./agent/copilot"));
 
 export function CommandMenu({
-  aiEnabled,
   copilotSessionId,
   copilotOpen,
   onCopilotOpenChange,
@@ -153,7 +151,6 @@ export function CommandMenu({
   onSignOut,
   signingOut,
 }: {
-  aiEnabled?: boolean;
   copilotSessionId?: string;
   copilotOpen?: boolean;
   onCopilotOpenChange?: (open: boolean) => void;
@@ -170,14 +167,6 @@ export function CommandMenu({
   const shortcutHint = useShortcutHint("mod+k");
   const entities = useCommandEntitySearch(query, open);
   const permitted = useHasPermission(PERMISSIONS.AGENT_CHAT) && !!copilotSessionId;
-  const config = $api.useQuery(
-    "get",
-    "/api/auth-config",
-    {},
-    { enabled: aiEnabled === undefined && permitted, staleTime: 60_000 },
-  );
-  const effectiveAiEnabled = aiEnabled ?? config.data?.aiEnabled === true;
-  const enabled = permitted && effectiveAiEnabled;
   const storageKey = `copilot.open.${copilotSessionId}`;
   const [internalCopilot, setInternalCopilot] = useState(false);
   const copilot = copilotOpen ?? internalCopilot;
@@ -205,16 +194,9 @@ export function CommandMenu({
 
   const rootGroup = t("quickNavigation");
   const accountLabel = t("account");
-  const filteredMenuTree = useMemo(
-    () =>
-      effectiveAiEnabled
-        ? menuTree
-        : menuTree.filter((item) => item.pathPrefix !== "/agent" && !item.to?.startsWith("/agent")),
-    [effectiveAiEnabled, menuTree],
-  );
   const items = useMemo(
     () => [
-      ...flattenAuthorizedMenus(filteredMenuTree, authz, rootGroup),
+      ...flattenAuthorizedMenus(menuTree, authz, rootGroup),
       {
         id: "account",
         to: "/account" as const,
@@ -224,7 +206,7 @@ export function CommandMenu({
         keywords: [],
       },
     ],
-    [accountLabel, authz, filteredMenuTree, rootGroup],
+    [accountLabel, authz, menuTree, rootGroup],
   );
   const searchTerms = useMemo(
     () =>
@@ -232,7 +214,7 @@ export function CommandMenu({
         ...items,
         ...searchCatalogs.flatMap((messages) => [
           ...flattenAuthorizedMenus(
-            buildAdminMenuTree(messages, { includeAiModules: effectiveAiEnabled }),
+            buildAdminMenuTree(messages),
             authz,
             messages.shell.quickNavigation,
           ),
@@ -245,7 +227,7 @@ export function CommandMenu({
           },
         ]),
       ]),
-    [authz, effectiveAiEnabled, items, searchCatalogs],
+    [authz, items, searchCatalogs],
   );
 
   useEffect(() => {
@@ -327,7 +309,7 @@ export function CommandMenu({
             className="max-h-[min(24.5rem,100dvh-6rem)] sm:max-h-[min(25.5rem,100dvh-9rem)]"
             viewportRender={<CommandList className="overscroll-contain py-1" tabIndex={-1} />}
           >
-            {enabled && (
+            {permitted && (
               <CommandGroup heading={t("copilot.title")} className="px-2 py-1">
                 <CommandItem
                   label={t("copilot.open")}
@@ -414,7 +396,7 @@ export function CommandMenu({
           <CommandMenuHints />
         </Command>
       </CommandDialog>
-      {enabled && copilot && (
+      {permitted && copilot && (
         <Suspense fallback={null}>
           <Copilot onClose={() => showCopilot(false)} />
         </Suspense>

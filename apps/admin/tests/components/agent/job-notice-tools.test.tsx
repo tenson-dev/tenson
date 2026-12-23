@@ -46,12 +46,6 @@ beforeAll(async () => {
 beforeEach(() => {
   server.use(agentAttachmentCapabilities(), agentCapabilities());
   server.use(
-    api.get("/api/auth-config", ({ response }) =>
-      response(200).json({
-        captcha: { provider: "none", siteKey: null },
-        aiEnabled: true as const,
-      }),
-    ),
     api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json([])),
     api.untyped.get(location.origin + "/api/agents/copilot/chat", () =>
       Response.json({ messages: [], interrupts: null, activeRun: null }),

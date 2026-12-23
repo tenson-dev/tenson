@@ -347,7 +347,6 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   const host = "127.0.0.1:11434";
   const h = await createApiTestHarness({
     seed: true,
-    agent: {},
     modelAllowedHosts: [host],
   });
   onTestFinished(() => h.dispose());
@@ -919,7 +918,7 @@ it("allows chat-only Model Assignments, rejects partial memory configs, and stre
 it("protects agent capabilities with agent:chat Permission and blocks Impersonation", async ({
   onTestFinished,
 }) => {
-  const h = await createApiTestHarness({ seed: true, agent: {} });
+  const h = await createApiTestHarness({ seed: true });
   onTestFinished(() => h.dispose());
   const admin = await h.signIn("admin", "Admin123!");
   expect((await h.app.request("/api/agents/copilot/capabilities")).status).toBe(401);

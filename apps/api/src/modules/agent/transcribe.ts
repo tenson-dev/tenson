@@ -136,8 +136,8 @@ export async function handleVoiceDictation(
     idempotencyKey: `dictation-${requestId}-request`,
     metadata: { activity: VOICE_DICTATION_ACTIVITY },
   };
-  const decision = await meter?.admit(usage);
-  if (decision && decision.status !== 200) {
+  const decision = await meter.admit(usage);
+  if (decision.status !== 200) {
     if (decision.status === 429) {
       c.header("Retry-After", String(decision.retryAfter));
       throw new DomainError(429, ERROR_CODES.RATE_LIMITED, "errors.quotaRetry", {
@@ -146,7 +146,7 @@ export async function handleVoiceDictation(
     }
     throw new DomainError(402, ERROR_CODES.RATE_LIMITED, "errors.quotaExceeded");
   }
-  await meter?.record(usage);
+  await meter.record(usage);
 
   const data = Buffer.from(await file.arrayBuffer()).toString("base64");
   let result: Awaited<ReturnType<typeof transcribeAudio>>;
@@ -159,7 +159,7 @@ export async function handleVoiceDictation(
 
   const tokens = transcriptionTokenUsage(result.usage);
   if (tokens)
-    await meter?.record({ ...usage, ...tokens, idempotencyKey: `dictation-${requestId}-tokens` });
+    await meter.record({ ...usage, ...tokens, idempotencyKey: `dictation-${requestId}-tokens` });
   const cleaned = target.apiKey ? result.text.replaceAll(target.apiKey, "[redacted]") : result.text;
   return { text: redactChatText(cleaned.trim()) };
 }

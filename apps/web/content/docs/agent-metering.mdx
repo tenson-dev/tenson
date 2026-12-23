@@ -5,7 +5,7 @@ icon: ChartColumn
 status: new
 ---
 
-在 `/agent/metering` 查看近 30 天的部门用量和配额规则。API 需同时开启 `AI_ENABLED` 和 `METERING_ENABLED`。查看需要 `agent:metering:list`，新增、修改和删除分别需要 `agent:metering:create`、`agent:metering:update`、`agent:metering:delete`。
+在 `/agent/metering` 查看近 30 天的部门用量和配额规则。AI 计量始终挂载，默认以强制执行模式记录用量并在触发配额上限时拦截请求；没有适用的配额规则时，请求不会因配额被限流或拒绝。管理员亦可在 **智能体设置** 中将 `agent.metering.enforcementMode` 调整为 `observe`（仅记录不拦截）或 `off`（暂停计量）。查看需要 `agent:metering:list`，新增、修改和删除分别需要 `agent:metering:create`、`agent:metering:update`、`agent:metering:delete`。
 
 ## 选择指标
 

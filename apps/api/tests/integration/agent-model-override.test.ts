@@ -79,8 +79,6 @@ it("supports policy-gated session model and reasoning effort overrides with stri
     seed: true,
     modelAllowedHosts: [host],
     ollamaBaseUrl: `http://${host}`,
-    meteringEnabled: true,
-    agent: {},
   });
   onTestFinished(() => h.dispose());
   await h.startWorkers(parseWorkerEnv({ DATABASE_URL: h.databaseUrl, REDIS_URL: h.redisUri }));

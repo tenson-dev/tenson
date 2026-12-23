@@ -267,11 +267,11 @@ it("reuses originals without upload authority, keeps order and rechecks each rea
   expect((await download()).status).toBe(200);
 });
 
-it("releases dependent chat references only when the final business record is detached, even with AI disabled", async ({
+it("releases dependent chat references only when the final business record is detached", async ({
   chat: {
     admin,
     adapter,
-    harness: { db, redis, fieldCryptoKeyRing, pool },
+    harness: { db },
   },
 }) => {
   const threadId = randomUUID();
@@ -312,23 +312,7 @@ it("releases dependent chat references only when the final business record is de
     canDelete: false,
   });
   expect((await admin.json(`/api/files/${original}`, "DELETE")).status).toBe(409);
-  const offline = createAppWithRuntime({
-    pool,
-    db,
-    redis,
-    fieldCryptoKeyRing,
-    enableDemoModules: true,
-    authSecret: TEST_SECRET,
-    appUrl: TEST_BASE_URL,
-  });
-  try {
-    const operator = createTestSession(offline.app);
-    expect(
-      (await operator.json(`${records}/TWO`, "DELETE", undefined, { cookie: admin.cookie })).status,
-    ).toBe(200);
-  } finally {
-    await offline.close();
-  }
+  expect((await admin.json(`${records}/TWO`, "DELETE")).status).toBe(200);
   expect((await download()).status).toBe(403);
   const remaining = () =>
     db.select().from(schema.sysAttachments).orderBy(schema.sysAttachments.sortOrder);

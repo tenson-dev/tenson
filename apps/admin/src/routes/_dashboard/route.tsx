@@ -65,7 +65,7 @@ import { useConfirmLeave } from "../../components/unsaved-changes";
 import { UserMenu } from "../../components/user-menu";
 import { useAdminPreferences } from "../../i18n/preferences-provider";
 import { useApiAction } from "../../lib/api-action";
-import { adminAuth, evaluateProtectedRoute, rejectFailedBootstrap } from "../../lib/auth-bootstrap";
+import { evaluateProtectedRoute, rejectFailedBootstrap } from "../../lib/auth-bootstrap";
 import { AuthzProvider, useAuthz, useHasPermission } from "../../lib/authz";
 import {
   type AdminMenuItem,
@@ -177,7 +177,7 @@ function hasActiveDescendant(item: AdminMenuItem, pathname: string): boolean {
 }
 
 export const Route = createFileRoute("/_dashboard")({
-  beforeLoad: async ({ context, location }) => {
+  beforeLoad: ({ context, location }) => {
     rejectFailedBootstrap(context.bootstrap);
     const decision = evaluateProtectedRoute(context.bootstrap, location.href);
     if (!decision.allowed) {
@@ -187,12 +187,9 @@ export const Route = createFileRoute("/_dashboard")({
       });
     }
 
-    const authConfig = await adminAuth.getAuthConfig();
-
     return {
       session: decision.session,
       authz: decision.authz,
-      authConfig,
     };
   },
   component: DashboardLayoutWrapper,
@@ -419,7 +416,7 @@ function MobileNavigation({
 
 function DashboardShell() {
   const t = useTranslations("shell");
-  const { session, publicSettings, authConfig } = Route.useRouteContext();
+  const { session, publicSettings } = Route.useRouteContext();
   const authz = useAuthz();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -456,9 +453,8 @@ function DashboardShell() {
   const confirmLeave = useConfirmLeave();
 
   const { messages } = useAdminPreferences();
-  const aiEnabled = authConfig.aiEnabled === true;
   const hasChatPermission = useHasPermission(PERMISSIONS.AGENT_CHAT);
-  const canUseCopilot = aiEnabled && !session.impersonatedBy && hasChatPermission;
+  const canUseCopilot = !session.impersonatedBy && hasChatPermission;
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [request, setRequest] = useState<ScheduleRequest>();
   const copilotStorageKey = `copilot.open.${session.sessionId}`;
@@ -474,10 +470,7 @@ function DashboardShell() {
     },
     [copilotStorageKey],
   );
-  const menuTree = useMemo(
-    () => buildAdminMenuTree(messages, { includeAiModules: aiEnabled }),
-    [aiEnabled, messages],
-  );
+  const menuTree = useMemo(() => buildAdminMenuTree(messages), [messages]);
   const visibleMenus = useMemo(() => filterMenuTree(menuTree, authz), [authz, menuTree]);
 
   const handleSignOut = async () => {
@@ -655,7 +648,6 @@ function DashboardShell() {
                 <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                   <CommandMenu
                     key={session.sessionId}
-                    aiEnabled={aiEnabled}
                     copilotOpen={copilotOpen}
                     copilotSessionId={session.impersonatedBy ? undefined : session.sessionId}
                     menuTree={menuTree}

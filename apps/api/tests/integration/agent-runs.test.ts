@@ -1,4 +1,3 @@
-import { fakeText } from "@tenson/agent/testing";
 import { schema } from "@tenson/db";
 import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -80,8 +79,6 @@ beforeAll(async () => {
   h = await createApiTestHarness({
     seed: true,
     agent: {
-      adapter: fakeText(),
-      sampleRate: 0,
       observers: {
         phoenix: {
           url: PHOENIX_BASE_URL,
@@ -324,18 +321,9 @@ beforeAll(async () => {
 afterAll(async () => h?.dispose());
 
 describe("Agent Runs & HITL Approvals API (/api/agent/runs)", () => {
-  it("unmounts /api/agent/runs when AI_ENABLED is false", async () => {
-    const off = await createApiTestHarness();
-    try {
-      expect((await off.app.request("/api/agent/runs")).status).toBe(404);
-      expect((await off.app.request("/api/agent/runs/run-alpha-1")).status).toBe(404);
-    } finally {
-      await off.dispose();
-    }
-  });
-
   it("enforces authentication and agent:run:list permission", async () => {
     expect((await h.app.request("/api/agent/runs")).status).toBe(401);
+    expect((await h.app.request("/api/agent/runs/run-alpha-1")).status).toBe(401);
     expect((await noPermUser.request("/api/agent/runs")).status).toBe(403);
     expect((await noPermUser.request("/api/agent/runs/run-alpha-1")).status).toBe(403);
   });

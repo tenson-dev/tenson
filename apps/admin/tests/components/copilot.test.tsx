@@ -50,30 +50,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
-function mockCapability(enabled: boolean) {
-  server.use(
-    api.get("/api/auth-config", ({ response }) =>
-      response(200).json({
-        captcha: { provider: "none", siteKey: null },
-        ...(enabled ? { aiEnabled: true as const } : {}),
-      }),
-    ),
-  );
-}
-
-function show(enabled: boolean) {
+function show() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  mockCapability(enabled);
   render(menu());
 }
 
-function menu() {
+function menu(impersonated = false) {
   return (
     <QueryClientProvider client={client}>
       <IntlProvider locale="en-US" messages={messages} timeZone="UTC">
         <AdminColorSchemeContext value={createAdminColorScheme("light")}>
           <CommandMenu
-            copilotSessionId="session"
+            copilotSessionId={impersonated ? undefined : "session"}
             menuTree={[]}
             onSignOut={vi.fn()}
             signingOut={false}
@@ -84,24 +72,16 @@ function menu() {
   );
 }
 
-it("does not offer or fetch chat while the capability is pending or absent", async () => {
-  show(false);
+it("offers Copilot without fetching auth config and hides it during Impersonation", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { rerender } = render(menu());
   fireEvent.click(screen.getByRole("button"));
+  expect(screen.getByRole("listbox").textContent).toContain(labels.open);
+  rerender(menu(true));
   expect(screen.getByRole("listbox").textContent).not.toContain(labels.open);
-  await client.refetchQueries();
-  expect(calls.some((r) => r.url.endsWith("/api/auth-config"))).toBe(true);
-  expect(screen.getByRole("listbox").textContent).not.toContain(labels.open);
-  expect(calls.some((r) => r.url.includes("/agents/"))).toBe(false);
-});
-
-it("removes the command without fetching chat when the capability is no longer advertised", async () => {
-  show(true);
-  fireEvent.click(screen.getByRole("button"));
-  await screen.findByText(labels.open);
-  mockCapability(false);
-  await client.invalidateQueries();
-  await waitFor(() => expect(screen.getByRole("listbox").textContent).not.toContain(labels.open));
-  expect(calls.some((r) => r.url.includes("/agents/"))).toBe(false);
+  expect(calls.some((r) => r.url.endsWith("/api/auth-config") || r.url.includes("/agents/"))).toBe(
+    false,
+  );
 });
 
 it("retries a failed thread list without reopening the copilot", async () => {
@@ -157,7 +137,7 @@ it("opens the command, hydrates the latest thread and renders streamed text as t
       );
     }),
   );
-  show(true);
+  show();
   fireEvent.click(screen.getByRole("button"));
   fireEvent.click(await screen.findByText(labels.open));
   expect(await screen.findByText("existing", {}, { timeout: 5000 })).toBeDefined();
@@ -203,7 +183,7 @@ it.each(["up", "down"] as const)(
         return response(202).json({ accepted: true });
       }),
     );
-    show(true);
+    show();
     fireEvent.click(screen.getByRole("button"));
     fireEvent.click(await screen.findByText(labels.open));
     fireEvent.click(await screen.findByRole("button", { name: labels.feedback.down }));
@@ -291,7 +271,7 @@ it("submits the scope and reviewed edits through native interrupts with independ
       return toServerSentEventsResponse(chat({ ...input, tools: [tool] }));
     }),
   );
-  show(true);
+  show();
   fireEvent.click(screen.getByRole("button"));
   fireEvent.click(await screen.findByText(labels.open));
   fireEvent.change(await screen.findByRole("textbox", { name: labels.message }), {
@@ -326,7 +306,7 @@ function openNewChat() {
       Response.json({ messages: [], activeRun: null, interrupts: null }),
     ),
   );
-  show(true);
+  show();
   fireEvent.click(screen.getByRole("button"));
 }
 
@@ -487,7 +467,7 @@ it("updates the streamed Export Job card through the dashboard subscription and 
       }),
     ),
   );
-  show(true);
+  show();
   render(
     <QueryClientProvider client={client}>
       <IntlProvider locale="en-US" messages={messages} timeZone="UTC">
@@ -553,13 +533,12 @@ it("restores Copilot after hydration and joins an active run without resending t
       });
     }),
   );
-  show(true);
+  show();
   fireEvent.click(screen.getByRole("button"));
   fireEvent.click(await screen.findByText(labels.open));
   await screen.findByRole("textbox", { name: labels.message });
   cleanup();
   active = true;
-  // Keep the capability cached so it is already enabled on the first client render.
   const container = document.body.appendChild(document.createElement("div"));
   const storage = sessionStorage;
   vi.stubGlobal("sessionStorage", undefined);
@@ -631,7 +610,7 @@ it("switches between recent threads and starts a blank conversation without hard
     }),
   );
 
-  show(true);
+  show();
   fireEvent.click(screen.getByRole("button"));
   fireEvent.click(await screen.findByText(labels.open));
 
@@ -713,7 +692,7 @@ it("omits empty or internal tool-only assistant turns and renders Markdown bold 
     ),
   );
 
-  show(true);
+  show();
   fireEvent.click(screen.getByRole("button"));
   fireEvent.click(await screen.findByText(labels.open));
 
@@ -757,7 +736,7 @@ it("hides archived threads and preserves pinned-first order in the Copilot drawe
     api.untyped.get(path, () => Response.json({ messages: [], activeRun: null, interrupts: null })),
   );
 
-  show(true);
+  show();
   fireEvent.click(screen.getByRole("button"));
   fireEvent.click(await screen.findByText(labels.open));
 

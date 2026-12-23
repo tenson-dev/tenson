@@ -10,8 +10,6 @@ import {
 } from "./helpers/agent-attachments";
 import { createRunNamespace, E2EAdminFixtures, E2E_CONFIG, signIn } from "./helpers/fixtures";
 
-test.skip(process.env.AI_ENABLED !== "true", "File selection requires AI_ENABLED");
-
 const chat = "/api/agents/copilot/chat";
 const threads = "/api/agents/copilot/threads";
 

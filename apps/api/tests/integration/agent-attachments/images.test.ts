@@ -211,7 +211,6 @@ it("requires an exact visual model and uses signed images when storage has a pub
 }) => {
   const harness = await createApiTestHarness({
     seed: true,
-    agent: {},
     objectStorage: createS3ObjectStorageClient(rustfs.config),
   });
   onTestFinished(harness.dispose);
@@ -707,7 +706,6 @@ it("processes the same released File through a standalone Worker without running
       NODE_ENV: "test",
       DATABASE_URL: harness.databaseUrl,
       REDIS_URL: harness.redisUri,
-      AI_ENABLED: "true",
       AUTH_SECRET: TEST_SECRET,
       APP_URL: TEST_BASE_URL,
       FIELD_ENCRYPTION_KEY: TEST_FIELD_ENCRYPTION_KEY,

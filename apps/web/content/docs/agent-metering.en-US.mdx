@@ -5,7 +5,7 @@ icon: ChartColumn
 status: new
 ---
 
-Open `/agent/metering` to inspect quota rules and 30 days of Department usage. The API needs both `AI_ENABLED` and `METERING_ENABLED`. Viewing requires `agent:metering:list`. Creating, editing and deleting rules require `agent:metering:create`, `agent:metering:update` and `agent:metering:delete` respectively.
+Open `/agent/metering` to inspect quota rules and 30 days of Department usage. AI Metering is always available and records usage in enforce mode by default; without a matching quota rule, metering never throttles or blocks a request. Administrators can also set `agent.metering.enforcementMode` in **Agent Settings** to `observe` (record without blocking) or `off` (pause metering). Viewing requires `agent:metering:list`. Creating, editing and deleting rules require `agent:metering:create`, `agent:metering:update` and `agent:metering:delete` respectively.
 
 ## Choose a metric
 

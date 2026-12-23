@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- AI Agent and AI Metering are always mounted. Removed `AI_ENABLED` and `METERING_ENABLED`. Use `agent:*` Permissions for access and `agent.chatEnabled` to pause new chat requests.
+
 - Renamed the project to **Tenson** and moved all workspace packages to `@tenson/*`. The documentation site defaults to `https://tenson.dev`.
 - New installations use Tenson names for Compose projects, databases, storage buckets and browser preferences. The default blind index key derivation also changed. Existing installations using derived keys require a blind index rebuild before reuse. No stored data is migrated automatically.
 

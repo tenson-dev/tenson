@@ -134,14 +134,8 @@ describe("Agent memories in Account Center", () => {
     expect(deleted).toBe(memory.id);
   });
 
-  it("shows the memories tab only when AI is enabled, permitted, and not impersonating", async () => {
+  it("shows the memories tab only with chat Permission outside Impersonation", async () => {
     server.use(
-      api.get("/api/auth-config", ({ response }) =>
-        response(200).json({
-          captcha: { provider: "none", siteKey: null },
-          aiEnabled: true as const,
-        }),
-      ),
       api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
         response(200).json({
           chatReady: true,
@@ -184,19 +178,7 @@ describe("Agent memories in Account Center", () => {
     rerender(<Harness session={baseSession} />);
     expect(screen.queryByRole("tab", { name: en.account.memories })).toBeNull();
 
-    // Hidden when AI_ENABLED=false.
-    cleanup();
-    permissionState.permitted = true;
-    server.use(
-      api.get("/api/auth-config", ({ response }) =>
-        response(200).json({ captcha: { provider: "none", siteKey: null } }),
-      ),
-    );
-    renderWithClient(<Harness />);
-    await waitFor(() =>
-      expect(calls.some((call) => call.url.endsWith("/api/auth-config"))).toBe(true),
-    );
-    expect(screen.queryByRole("tab", { name: en.account.memories })).toBeNull();
+    expect(calls.some((call) => call.url.endsWith("/api/auth-config"))).toBe(false);
   });
 
   it("shows a disabled notice when automatic memory is off while still allowing viewing and deleting saved memories", async () => {

@@ -214,7 +214,6 @@ const it = attachmentTest.extend("provider", async ({ rustfs }, { onCleanup }) =
   const harness = await createApiTestHarness({
     seed: true,
     enableDemoModules: true,
-    agent: {},
     objectStorage: createS3ObjectStorageClient(rustfs.config),
   });
   onCleanup(async () => {
@@ -758,7 +757,7 @@ it("continues local cleanup during a slow delete and retries the original remote
   expect(deletes()[1]).toMatchObject({ key: "Bearer test-gpt-4.1", path: deletes()[0]!.path });
 });
 
-it("settles an independently recorded expiry when AI and object storage are disabled", async ({
+it("settles an independently recorded expiry without object storage", async ({
   onTestFinished,
 }) => {
   const harness = await createApiTestHarness();
@@ -778,7 +777,6 @@ it("settles an independently recorded expiry when AI and object storage are disa
       NODE_ENV: "test",
       DATABASE_URL: harness.databaseUrl,
       REDIS_URL: harness.redisUri,
-      AI_ENABLED: "false",
       AUTH_SECRET: TEST_SECRET,
       APP_URL: TEST_BASE_URL,
       FIELD_ENCRYPTION_KEY: TEST_FIELD_ENCRYPTION_KEY,

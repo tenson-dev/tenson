@@ -158,12 +158,7 @@ export function createTestSession(
 
 export interface ApiTestHarnessOptions extends Pick<
   AppDeps,
-  | "excel"
-  | "permissionCodes"
-  | "identityProviders"
-  | "meteringEnabled"
-  | "modelAllowedHosts"
-  | "ollamaBaseUrl"
+  "excel" | "permissionCodes" | "identityProviders" | "modelAllowedHosts" | "ollamaBaseUrl"
 > {
   agent?: Omit<NonNullable<AppDeps["agent"]>, "adapters"> & {
     adapter?: AnyTextAdapter;
@@ -408,7 +403,6 @@ export async function createApiTestHarness(
           memoryModels: fakeMemoryModels,
         },
       },
-      meteringEnabled: options.meteringEnabled,
       ollamaBaseUrl: options.ollamaBaseUrl,
       modelAllowedHosts: options.modelAllowedHosts,
       appUrl: TEST_BASE_URL,

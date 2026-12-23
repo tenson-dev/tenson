@@ -285,7 +285,7 @@ export function createAgentRoute(runtime: ApiRuntime) {
       { threadId, messageId, runId },
     );
     if (!target) throw DomainError.notFound("errors.notFound");
-    await runtime.evaluations?.enqueue({
+    await runtime.evaluations.enqueue({
       kind: "score",
       score: {
         agentId: c.req.valid("param").agentId,

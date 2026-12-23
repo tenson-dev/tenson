@@ -22,8 +22,6 @@ x-api-image: &api-image
 
 x-api-env: &api-env
   NODE_ENV: production
-  METERING_ENABLED: ${METERING_ENABLED:-true}
-  AI_ENABLED: ${AI_ENABLED:-false}
   OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
   AI_MODEL_ALLOWED_HOSTS: ${AI_MODEL_ALLOWED_HOSTS:-}
   AI_MCP_ALLOWED_HOSTS: ${AI_MCP_ALLOWED_HOSTS:-}

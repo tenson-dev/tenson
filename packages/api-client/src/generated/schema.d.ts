@@ -21181,8 +21181,6 @@ export interface components {
             };
         };
         AuthConfigResponse: {
-            /** @enum {boolean} */
-            aiEnabled?: true;
             captcha: {
                 /** @enum {string} */
                 provider: "none" | "cloudflare-turnstile" | "altcha";

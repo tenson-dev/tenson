@@ -11,10 +11,7 @@ export function createAgentMeter({
   db,
   metering,
   settings,
-}: Pick<ApiRuntime, "db" | "metering"> & Partial<Pick<ApiRuntime, "settings">>):
-  | AgentMeter
-  | undefined {
-  if (!metering) return;
+}: Pick<ApiRuntime, "db" | "metering"> & Partial<Pick<ApiRuntime, "settings">>): AgentMeter {
   async function policies(usage: Usage) {
     const [row] = await db
       .select({

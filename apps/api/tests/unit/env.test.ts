@@ -62,10 +62,16 @@ describe("Profile-scoped startup environment validation", () => {
     }
   });
 
-  it("enables model management before any provider has been configured", () => {
-    expect(parseApiEnv(BASE_API_ENV).AI_ENABLED).toBe(false);
-    const enabled = { ...BASE_API_ENV, AI_ENABLED: "true" };
-    expect(parseApiEnv(enabled).AI_ENABLED).toBe(true);
+  it("accepts API and Worker deployments without model providers or trusted gateways", () => {
+    for (const parse of [parseApiEnv, parseWorkerEnv]) {
+      expect(parse(BASE_API_ENV)).toMatchObject({
+        AI_MODEL_ALLOWED_HOSTS: [],
+        AI_MCP_ALLOWED_HOSTS: [],
+        AI_SKILL_ALLOWED_HOSTS: [],
+        AI_SANDBOX_ALLOWED_HOSTS: [],
+        AI_OBSERVER_ALLOWED_HOSTS: [],
+      });
+    }
   });
 
   it("keeps agent observer settings exclusive to the API", () => {
@@ -76,7 +82,7 @@ describe("Profile-scoped startup environment validation", () => {
       LANGFUSE_SECRET_KEY: "secret-key",
       LANGFUSE_BASE_URL: "https://lf.test/base",
     };
-    const input = { ...BASE_API_ENV, AI_ENABLED: "true", ...observers };
+    const input = { ...BASE_API_ENV, ...observers };
     expect(parseApiEnv(input)).toMatchObject(observers);
     const worker = parseWorkerEnv(input);
     for (const field of Object.keys(observers)) expect(worker).not.toHaveProperty(field);

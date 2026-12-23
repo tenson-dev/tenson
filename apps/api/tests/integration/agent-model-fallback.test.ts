@@ -54,7 +54,7 @@ it("switches in order before content, records only routing metadata and never sp
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   onTestFinished(() => server[Symbol.asyncDispose]());
   const host = "127.0.0.1:" + (server.address() as AddressInfo).port;
-  const h = await createApiTestHarness({ seed: true, agent: {}, modelAllowedHosts: [host] });
+  const h = await createApiTestHarness({ seed: true, modelAllowedHosts: [host] });
   onTestFinished(() => h.dispose());
   const admin = await h.signIn("admin", "Admin123!");
   async function register(name: string) {

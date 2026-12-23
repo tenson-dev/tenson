@@ -111,12 +111,9 @@ jobs:
 
   e2e:
     if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop'
-    name: Playwright Same-Origin E2E Regression (AI ${{ matrix.ai }})
-    strategy:
-      matrix:
-        ai: ["false", "true"]
+    name: Playwright Same-Origin E2E Regression
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     services:
       mailpit:
         image: axllent/mailpit:v1.27.4
@@ -142,7 +139,6 @@ jobs:
       SMTP_PORT: "1025"
       E2E_MAILPIT_URL: http://127.0.0.1:8025
       SYNC_EXPORT_MAX_ROWS: "1"
-      AI_ENABLED: ${{ matrix.ai }}
       E2E_BASE_URL: http://localhost:3000
       E2E_ISOLATED_DATABASE: "true"
       E2E_RUSTFS_REINIT: "1"
@@ -203,17 +199,13 @@ jobs:
           done
           curl -sf http://localhost:3000/readyz
 
-          if [ "$AI_ENABLED" = true ]; then
-            pnpm test:e2e e2e/agent*.spec.ts
-          else
-            pnpm test:e2e
-          fi
+          pnpm test:e2e
 
       - name: Upload Playwright report & traces on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: playwright-e2e-artifacts-${{ matrix.ai }}
+          name: playwright-e2e-artifacts
           path: |
             playwright-report/
             test-results/

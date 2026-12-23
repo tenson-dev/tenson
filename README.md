@@ -94,7 +94,9 @@ Tenson 是独立维护的开源项目。根包名为 `tenson`，各工作区使�
 
 ## 副驾驶与计量
 
-默认 `AI_ENABLED=false`，对话接口和快捷搜索中的副驾驶入口关闭。设置 `AI_ENABLED=true` 并重启 API，在 **AI 智能体 → 模型管理** 中添加服务配置，启用语言模型。打开 **智能体设置 → 场景分配**（`/agent/settings`），选择默认对话模型，按需开启记忆、评估和附件转写。查看需要 `agent:setting:read`，保存需要 `agent:setting:update`。保存后，新请求直接使用这些设置。切换向量模型后，系统在用户下次使用记忆时用原文重新生成向量，可能产生费用。用户可以在对话中明确要求遗忘某条记忆，或在个人中心删除。密钥由 API 加密保存，不要添加到 `VITE_*` 变量。
+AI 智能体与 AI 计量始终挂载。侧栏和快捷搜索按 `agent:*` 权限展示入口。使用副驾驶需要 `agent:chat` 权限，模拟登录期间不可用。关闭 `agent.chatEnabled` 可立即暂停新的对话生成，无需重启 API。默认记录 AI 用量，只有命中显式配置的配额规则才会因超限被拦截。
+
+在 **AI 智能体 → 模型管理** 中添加服务配置，启用语言模型。打开 **智能体设置 → 场景分配**（`/agent/settings`），选择默认对话模型，按需开启记忆、评估和附件转写。查看需要 `agent:setting:read`，保存需要 `agent:setting:update`。保存后，新请求直接使用这些设置。切换向量模型后，系统在用户下次使用记忆时用原文重新生成向量，可能产生费用。用户可以在对话中明确要求遗忘某条记忆，或在个人中心删除。密钥由 API 加密保存，不要添加到 `VITE_*` 变量。
 
 从仓库根目录运行 `pnpm exec intent list`，再用 `pnpm exec intent load @tanstack/ai#ai-core` 读取当前版本的官方指南。新增工具或接入配额时参阅[开发期框架指南](./.agents/skills/agent-tool-metering/SKILL.md)。业务 SOP 位于 `packages/agent/skills/`，随 API 镜像发布。
 
@@ -186,9 +188,7 @@ pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
 
 各工作区的 Vitest 用例放在与 `src` 同级的 `tests`，按业务归档。跨工作区约束在根目录 `tests/architecture`，浏览器流程在 `e2e`。例如，表格渲染归 `packages/ui/tests/blocks/data-table`，按 **User** 保存视图归 `apps/admin/tests/lib`，刷新恢复归 `e2e/table-view-preferences.spec.ts`。
 
-验证副驾驶时，在两个终端分别运行 `AI_ENABLED=true pnpm --filter @tenson/api dev:e2e` 和 `AI_ENABLED=true pnpm test:e2e e2e/agent.spec.ts`，同时保持 Admin 开发服务运行。测试 API 使用 `fakeText()`，无需模型密钥。验证默认回归时，先以 `AI_ENABLED=false` 重启测试 API，再运行 `AI_ENABLED=false pnpm test:e2e`。
-
-运行浏览器测试前，用 `pnpm --filter @tenson/api dev:e2e` 和 `pnpm --filter @tenson/admin dev` 分别启动两个服务。环境变量和服务准备步骤见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
+运行浏览器测试前，用 `pnpm --filter @tenson/api dev:e2e` 和 `pnpm --filter @tenson/admin dev` 分别启动两个服务。测试 API 使用 `fakeText()` 模拟对话，无需模型密钥。运行 `pnpm test:e2e` 验证完整流程，或运行 `pnpm test:e2e e2e/agent.spec.ts` 单独验证副驾驶。环境变量和服务准备步骤见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
 
 在独立的本地 Compose 环境启动后台后，可以验证新桶直传。测试会在上传两份文件后重跑当前项目的 `rustfs-init`，再上传一份文件，逐一核对下载内容和匿名访问限制。仅在测试目标使用当前 Compose 项目的私有桶时开启该测试。
 

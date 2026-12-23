@@ -33,7 +33,7 @@ const requested = (range: AudioRange, waiter: Waiter) =>
 
 async function dispatch(
   deps: Dependencies,
-  meter: AgentMeter | undefined,
+  meter: AgentMeter,
   task: Task,
   waiter: Waiter,
   range: AudioRange,
@@ -69,13 +69,13 @@ async function dispatch(
     metadata: { activity: transcriptionActivityType },
   };
   signal.throwIfAborted();
-  const decision = await meter?.admit(usage);
-  if (decision && decision.status !== 200) throw new TranscriptionFailure("QUOTA_EXCEEDED");
+  const decision = await meter.admit(usage);
+  if (decision.status !== 200) throw new TranscriptionFailure("QUOTA_EXCEEDED");
   signal.throwIfAborted();
-  await meter?.record(usage);
+  await meter.record(usage);
   const result = await transcribeAudio(target, { mime: "audio/wav", data }, hosts, signal);
   const tokens = transcriptionTokenUsage(result.usage);
-  if (tokens) await meter?.record({ ...usage, ...tokens, idempotencyKey: key + "-tokens" });
+  if (tokens) await meter.record({ ...usage, ...tokens, idempotencyKey: key + "-tokens" });
   const text = redactChatText(result.text.trim());
   if (!text) throw new TranscriptionFailure("TRANSCRIPTION_FAILED");
   return text;
@@ -132,7 +132,7 @@ async function authorizedWork(
   }
 }
 
-async function processTask(deps: Dependencies, meter: AgentMeter | undefined, id: string) {
+async function processTask(deps: Dependencies, meter: AgentMeter, id: string) {
   // A stalled or replayed BullMQ job must never repeat a paid dispatch.
   const [task] = await deps.db
     .update(tasks)
@@ -176,7 +176,7 @@ async function processTask(deps: Dependencies, meter: AgentMeter | undefined, id
   }
 }
 
-export function startTranscriptionWorker(deps: Dependencies, meter: AgentMeter | undefined) {
+export function startTranscriptionWorker(deps: Dependencies, meter: AgentMeter) {
   const queueName = QUEUE_NAMES.ATTACHMENT_TRANSCRIPTIONS;
   const worker = new Worker<{ taskId: string }>(
     queueName,

@@ -137,9 +137,7 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
     // Keep the API in the process receiving SIGTERM and any test cleanup signal.
     const child = spawn(process.execPath, ["--import", "tsx", childEntry], {
       cwd: apiDir,
-      env: buildChildEnv(harness, port, rustfs, {
-        AI_ENABLED: "true",
-      }),
+      env: buildChildEnv(harness, port, rustfs, {}),
       stdio: ["ignore", "pipe", "pipe"],
     });
 

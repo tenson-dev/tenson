@@ -10,8 +10,6 @@ import {
 } from "./helpers/agent-attachments";
 import { createRunNamespace, E2EAdminFixtures, E2E_CONFIG, signIn } from "./helpers/fixtures";
 
-test.skip(process.env.AI_ENABLED !== "true", "Image attachments require AI_ENABLED");
-
 const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAMCAIAAADUCbv3AAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFElEQVQYlWP4z8CABzGMSjNQPVgAVuV3iX/EAgUAAAAASUVORK5CYII=";
 const gif =

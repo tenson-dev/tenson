@@ -592,12 +592,6 @@ export default {
     impersonationBlockedDescription: "End impersonation to view or change Agent Settings.",
   },
   moduleTitle: "AI Agent",
-  unavailable: {
-    badge: "Feature disabled",
-    title: "AI Agent is currently unavailable",
-    description:
-      "AI capabilities are not enabled in this environment, so the AI Agent console is unavailable. Contact your administrator to enable them.",
-  },
   workspace: {
     agentUnavailable: "This agent is no longer available.",
     switchAgent: "Switch agent",

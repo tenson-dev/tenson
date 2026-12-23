@@ -393,7 +393,7 @@ export async function runAutomationTurn({
     throw error;
   } finally {
     if (owned)
-      await runtime.agentAudit?.record({
+      await runtime.agentAudit.record({
         agentId: rule.agentSlug,
         userId: rule.userId,
         action: "agent:automation:execute",

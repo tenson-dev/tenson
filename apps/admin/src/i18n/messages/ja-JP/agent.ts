@@ -592,12 +592,6 @@ export default {
       "代理ログインを終了してから、エージェント設定を確認または変更してください。",
   },
   moduleTitle: "AI エージェント",
-  unavailable: {
-    badge: "機能無効",
-    title: "AI エージェントは現在利用できません",
-    description:
-      "この環境では AI 機能が有効になっていないため、AI エージェントコンソールは利用できません。有効化が必要な場合はシステム管理者にお問い合わせください。",
-  },
   workspace: {
     agentUnavailable: "このエージェントは現在利用できません。",
     switchAgent: "エージェントを切り替え",

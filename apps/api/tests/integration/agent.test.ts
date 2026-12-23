@@ -43,6 +43,7 @@ let bob: TestSession;
 beforeAll(async () => {
   h = await createApiTestHarness({
     seed: true,
+    rateLimit: { mutation: { windowMs: 60_000, max: 150 } },
     agent: {
       adapter,
       sampleRate: 0,
@@ -75,20 +76,33 @@ beforeAll(async () => {
 });
 afterAll(async () => h?.dispose());
 
-it("does not mount either track or advertise the assistant by default", async () => {
-  const off = await createApiTestHarness();
-  try {
-    expect((await off.app.request(feedback, { method: "POST" })).status).toBe(404);
-    for (const url of [path, threads, memories])
-      expect((await off.app.request(url)).status).toBe(404);
-    expect(await (await off.app.request("/api/auth-config")).json()).not.toHaveProperty(
-      "aiEnabled",
-    );
-  } finally {
-    await off.dispose();
+it("protects chat and Agent routes without requiring injected adapters", async ({
+  onTestFinished,
+}) => {
+  const standalone = await createApiTestHarness();
+  onTestFinished(standalone.dispose);
+  for (const url of [path, threads, memories]) {
+    expect((await standalone.app.request(url)).status).toBe(401);
   }
-  expect(await (await h.app.request("/api/auth-config")).json()).toMatchObject({ aiEnabled: true });
-  expect((await h.app.request(path)).status).toBe(401);
+  expect((await standalone.app.request(feedback, { method: "POST" })).status).toBe(401);
+  expect(await (await standalone.app.request("/api/auth-config")).json()).toEqual({
+    captcha: { provider: "none", siteKey: null },
+  });
+  expect((await alice.json(path, "POST", {})).status).toBe(400);
+});
+
+it("applies agent.chatEnabled immediately while keeping history and governance accessible", async () => {
+  const settings = "/api/agents/settings/agent";
+  expect((await alice.json(settings, "PATCH", { "agent.chatEnabled": false })).status).toBe(200);
+  try {
+    expect((await alice.json(path, "POST", input("paused", "paused-run"))).status).toBe(503);
+    expect((await alice.request(threads)).status).toBe(200);
+    expect((await alice.request("/api/metering/quotas")).status).toBe(200);
+  } finally {
+    expect(
+      (await alice.json(settings + "/reset", "POST", { keys: ["agent.chatEnabled"] })).status,
+    ).toBe(200);
+  }
   expect((await alice.json(path, "POST", {})).status).toBe(400);
 });
 
@@ -193,7 +207,7 @@ it("accepts feedback only on an owned assistant message and bridges it with the 
 });
 
 it("delivers both scores from an in-flight judge before the last evaluation worker exits", async () => {
-  const app = await createApiTestHarness();
+  const app = await createApiTestHarness({ seed: true });
   const queues = createQueueRegistry();
   const started = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
@@ -206,7 +220,7 @@ it("delivers both scores from an in-flight judge before the last evaluation work
     },
   ]);
   const scores: AgentScore[] = [];
-  const evaluations = createEvaluations(app.db, app.redis, queues, undefined, {
+  const evaluations = createEvaluations(app.db, app.redis, queues, app.metering, {
     loadEvaluationModel: async () => model,
     publishScore: async (score) => {
       scores.push(score);
@@ -218,7 +232,7 @@ it("delivers both scores from an in-flight judge before the last evaluation work
     await evaluations.enqueue({
       kind: "judge",
       run,
-      owner: { userId: crypto.randomUUID(), deptId: null },
+      owner: { userId: app.seeded!.superAdminUserId, deptId: app.seeded!.rootDepartment.id },
       input: { prompt: "Hello", answer: "Hi", tools: [] },
     });
     await started.promise;
@@ -1098,7 +1112,7 @@ it("records extraction and summary usage through the ingestion worker", async ()
   };
   const options = {
     owner,
-    meter: createAgentMeter(h)!,
+    meter: createAgentMeter(h),
     threadId: "report",
     text: "Three disabled Users",
   };

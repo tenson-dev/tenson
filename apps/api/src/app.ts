@@ -39,15 +39,17 @@ import { maxSkillRequestBytes } from "./modules/agent/skills/bundle";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 
+type AgentAppOptions = Omit<AgentConfig, keyof AgentModelSource> & {
+  adapters?: AgentAdapters;
+  skillAllowedHosts?: readonly string[];
+  skillSourceFetch?: typeof fetch;
+};
+
 export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoKeyRing" | "agent"> {
   pool: DbPool;
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
-  agent?: Omit<AgentConfig, keyof AgentModelSource> & {
-    adapters?: AgentAdapters;
-    skillAllowedHosts?: readonly string[];
-    skillSourceFetch?: typeof fetch;
-  };
+  agent?: AgentAppOptions;
   captcha?: CaptchaConfig | null;
   corsAllowedOrigins?: readonly string[];
   trustedProxies?: string[];
@@ -90,19 +92,15 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const adapters = deps.agent?.adapters;
   const staticObservers =
     typeof deps.agent?.observers === "function" ? deps.agent.observers() : deps.agent?.observers;
-  const observabilityController = deps.agent
-    ? createObservabilityController({
-        db,
-        redis: deps.redis,
-        fieldCryptoKeyRing,
-        envObservers: staticObservers,
-      })
-    : undefined;
-  const agentConfig = deps.agent && {
+  const observabilityController = createObservabilityController({
+    db,
+    redis: deps.redis,
+    fieldCryptoKeyRing,
+    envObservers: staticObservers,
+  });
+  const agentConfig: AgentConfig = {
     ...deps.agent,
-    observers: observabilityController
-      ? observabilityController.getObservers
-      : deps.agent.observers,
+    observers: observabilityController.getObservers,
     ...(adapters
       ? {
           loadAttachmentInputs: async (override?: AgentModelOverride) => {
@@ -148,8 +146,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     rateLimit: deps.rateLimit,
     enableDemoModules: deps.enableDemoModules,
     webhooks: deps.webhooks,
-    meteringEnabled: deps.meteringEnabled,
-    agentEnabled: !!deps.agent,
     ollamaBaseUrl: deps.ollamaBaseUrl,
     modelAllowedHosts: deps.modelAllowedHosts,
     agent: agentConfig,
@@ -276,19 +272,13 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
       isDraining: () => draining,
     },
     captchaPublicConfig: deps.captchaPublicConfig,
-    aiEnabled: !!deps.agent,
-    loadAttachmentInputs: agentConfig?.loadAttachmentInputs,
-    meteringEnabled: deps.meteringEnabled !== false,
-    phoenixUrl: observabilityController
-      ? () => observabilityController.getObservers().phoenix?.url
-      : staticObservers?.phoenix?.url,
-    observability: observabilityController
-      ? {
-          observerAllowedHosts: deps.agent?.observerAllowedHosts,
-          envObservers: staticObservers,
-          onUpdated: () => observabilityController.notifyChanged(),
-        }
-      : undefined,
+    loadAttachmentInputs: agentConfig.loadAttachmentInputs,
+    phoenixUrl: () => observabilityController.getObservers().phoenix?.url,
+    observability: {
+      observerAllowedHosts: deps.agent?.observerAllowedHosts,
+      envObservers: staticObservers,
+      onUpdated: () => observabilityController.notifyChanged(),
+    },
     skillSource: {
       allowedHosts: deps.agent?.skillAllowedHosts,
       sourceFetch: deps.agent?.skillSourceFetch,
@@ -303,7 +293,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   });
 
   app.route("/", createQueueBoardRoute(runtime));
-  const agent = agentConfig && mountAgentChat(app, runtime, agentConfig, deps.authSecret);
+  const agent = mountAgentChat(app, runtime, agentConfig, deps.authSecret);
 
   const scrape = metrics?.scrape;
   if (scrape) {
@@ -375,20 +365,20 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     app,
     runtime,
     async startObservability() {
-      await observabilityController?.start();
+      await observabilityController.start();
     },
     markDraining: () => {
       draining = true;
     },
     async drainConnections() {
-      await Promise.all([runtime.eventHub.drainStreams(), agent?.close()]);
+      await Promise.all([runtime.eventHub.drainStreams(), agent.close()]);
     },
     close() {
       closePromise ??= (async () => {
         probeRedis.disconnect();
         try {
-          await observabilityController?.close();
-          await agent?.close();
+          await observabilityController.close();
+          await agent.close();
           await runtime.close();
         } finally {
           await metrics?.close();

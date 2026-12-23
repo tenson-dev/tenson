@@ -124,7 +124,6 @@ const databaseEnvFields = {
 const baseEnvFields = {
   ...databaseEnvFields,
   REDIS_URL: z.url(),
-  METERING_ENABLED: booleanTrueDefaultSchema,
 };
 
 const mailEnvFields = {
@@ -458,7 +457,6 @@ const agentEnvFields = {
   AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
   AI_SKILL_ALLOWED_HOSTS: allowedHostsSchema("AI_SKILL_ALLOWED_HOSTS"),
   AI_OBSERVER_ALLOWED_HOSTS: allowedHostsSchema("AI_OBSERVER_ALLOWED_HOSTS"),
-  AI_ENABLED: booleanFalseDefaultSchema,
   OLLAMA_BASE_URL: httpOriginSchema.default(DEFAULT_OLLAMA_BASE_URL),
   AI_MODEL_ALLOWED_HOSTS: allowedHostsSchema("AI_MODEL_ALLOWED_HOSTS"),
 };

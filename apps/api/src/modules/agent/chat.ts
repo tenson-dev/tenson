@@ -98,8 +98,8 @@ export function createDefinitionRuntime(
   const memory = agentMemory(runtime);
   const agentId = definition.slug;
   const audit = runtime.agentAudit;
-  const auditFor = (slug: string) =>
-    audit && ((event: AgentAuditEvent) => audit.record({ ...event, agentId: slug }));
+  const auditFor = (slug: string) => (event: AgentAuditEvent) =>
+    audit.record({ ...event, agentId: slug });
   const record = auditFor(agentId);
   const { tools, forms } = builtinTools(runtime, agentId);
   const builtinToolNames = new Set(tools.map((entry) => entry.tool.name));
@@ -192,7 +192,7 @@ export function createDefinitionRuntime(
             !automationPolicy && memoryModels
               ? memory.withModels(memoryModels, runPolicy?.memory)
               : undefined,
-          evaluation: runtime.evaluations && {
+          evaluation: {
             enqueue: runtime.evaluations.enqueue,
             sampleRate: evaluationSampleRate,
           },
@@ -267,8 +267,6 @@ export function mountAgentChat(
       mcpService,
       runPolicy,
     });
-    const audit = runtime.agentAudit;
-    const record = audit && ((event: AgentAuditEvent) => audit.record({ ...event, agentId }));
     const response = await agent.handle(
       c.req.raw,
       {
@@ -296,7 +294,8 @@ export function mountAgentChat(
         details?.data && "invalidAttachments" in details.data
           ? details.data.invalidAttachments
           : [];
-      await record?.({
+      await runtime.agentAudit.record({
+        agentId,
         userId: snapshot.userId,
         apiKeyId,
         sessionId: c.get("auth")?.sessionId,

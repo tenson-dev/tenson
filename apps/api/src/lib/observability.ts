@@ -849,12 +849,13 @@ export function bootstrapProcessObservability(
   const obsEnv = parsed.data;
   configureLogger({ level: obsEnv.LOG_LEVEL, serviceName });
 
-  const aiEnabledOnApi =
-    role === "api" && Boolean(z.stringbool().safeParse(rawEnv.AI_ENABLED).data);
-  const observerEnv = aiEnabledOnApi ? agentObserverEnvSchema.safeParse(rawEnv).data : undefined;
+  const enableAgentObservers = role === "api";
+  const observerEnv = enableAgentObservers
+    ? agentObserverEnvSchema.safeParse(rawEnv).data
+    : undefined;
   initTelemetry({
     observers: observerEnv && agentObservers(observerEnv),
-    enableAgentObservers: aiEnabledOnApi,
+    enableAgentObservers,
     serviceName,
     otlpEndpoint: obsEnv.OTEL_EXPORTER_OTLP_ENDPOINT,
     otlpHeaders: obsEnv.OTEL_EXPORTER_OTLP_HEADERS,

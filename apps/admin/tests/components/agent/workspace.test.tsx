@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MessageAttachments } from "@/components/agent/message-attachments";
 import { AgentWorkspace } from "@/components/agent/workspace";
 import en from "@/i18n/messages/en-US";
-import { AgentGate } from "@/routes/_dashboard/agent/route";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
@@ -66,7 +65,7 @@ function renderWithProviders(node: ReactNode, client?: QueryClient) {
   };
 }
 
-describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
+describe("Full-page Agent Workspace (/agent/chat)", () => {
   it("discloses possible original PDF delivery on a follow-up only for visible files", () => {
     const pdf = {
       fileId: 1,
@@ -534,6 +533,12 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
     expect(await screen.findByRole("textbox", { name: copilotLabels.message })).toBeDefined();
   });
 
+  it("reports an unavailable Agent Definition without loading its threads", async () => {
+    renderWithProviders(<AgentWorkspace agentId="retired" />);
+    expect(await screen.findByText(workspaceLabels.agentUnavailable)).toBeDefined();
+    expect(calls.some((call) => call.url.includes("/api/agents/retired/"))).toBe(false);
+  });
+
   it("blocks access cleanly during Impersonation without firing any agent API requests", () => {
     renderWithProviders(<AgentWorkspace impersonated />);
 
@@ -703,22 +708,6 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: workspaceLabels.viewActive }));
     expect(await within(nav).findByText("Weekly audit")).toBeDefined();
-  });
-
-  it("renders the localized unavailable state and prevents agent requests when AI_ENABLED=false", () => {
-    renderWithProviders(
-      <AgentGate aiEnabled={false}>
-        <AgentWorkspace />
-      </AgentGate>,
-    );
-
-    expect(screen.getByText(en.agent.unavailable.badge)).toBeDefined();
-    expect(screen.getByText(en.agent.unavailable.title)).toBeDefined();
-    expect(screen.getByText(en.agent.unavailable.description)).toBeDefined();
-    expect(screen.getByRole("link", { name: en.shell.backToDashboard }).getAttribute("href")).toBe(
-      "/",
-    );
-    expect(calls.some((call) => call.url.includes("/api/agents"))).toBe(false);
   });
 
   it("uses the active Agent name as message author and deduplicates/filters knowledge citations", async () => {

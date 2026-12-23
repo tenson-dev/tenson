@@ -1022,12 +1022,11 @@ describe("Agent Model management", () => {
     expect((await admin.json(path + "/" + id, "DELETE")).status).toBe(200);
   });
 
-  it("mounts all static model contracts only when AI is enabled", async () => {
+  it("matches the default static model contracts at runtime", async () => {
     const doc = (await (await h.app.request("/doc")).json()) as ReturnType<
       typeof createOpenApiDocument
     >;
-    const enabled = createOpenApiDocument({ includeAgents: true });
-    const disabled = createOpenApiDocument();
+    const document = createOpenApiDocument();
     for (const url of [
       path,
       `${path}/{id}`,
@@ -1039,8 +1038,7 @@ describe("Agent Model management", () => {
       path + "/batch",
     ]) {
       expect(doc.paths?.[url]).toBeDefined();
-      expect(doc.paths?.[url]).toEqual(enabled.paths?.[url]);
-      expect(disabled.paths?.[url]).toBeUndefined();
+      expect(doc.paths?.[url]).toEqual(document.paths?.[url]);
     }
   });
 });

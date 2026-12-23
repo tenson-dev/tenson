@@ -30,7 +30,7 @@ export function knowledgeEmbedding(
     name: model,
     inputPricePerMillion,
   }: Pick<typeof schema.agentModels.$inferSelect, "id" | "name" | "inputPricePerMillion">,
-  meter: AgentMeter | undefined,
+  meter: AgentMeter,
 ) {
   const target = access.remote(connection);
   const hosts = access.hostsFor(target);
@@ -48,22 +48,22 @@ export function knowledgeEmbedding(
       quantity: 1n,
       metadata: { activity: "knowledge.embed" },
     };
-    const decision = await meter?.admit(usage);
-    if (decision?.status === 402)
+    const decision = await meter.admit(usage);
+    if (decision.status === 402)
       throw new DomainError(402, ERROR_CODES.RATE_LIMITED, "errors.quotaExceeded");
-    if (decision?.status === 429)
+    if (decision.status === 429)
       throw new DomainError(429, ERROR_CODES.RATE_LIMITED, "errors.quotaRetry", {
         retryAfter: decision.retryAfter,
       });
     signal.throwIfAborted();
-    await meter?.record(usage);
+    await meter.record(usage);
     const raw = await modelRequest(hosts, signal)(
       new Request(endpoint, { method: "POST", headers, body: JSON.stringify({ input, model }) }),
       8 * 1024 * 1024,
     );
     const { data, usage: tokens } = response.parse(raw);
     if (tokens)
-      await meter?.record({
+      await meter.record({
         ...usage,
         metricCode: "ai.tokens",
         quantity: BigInt(tokens.total_tokens),

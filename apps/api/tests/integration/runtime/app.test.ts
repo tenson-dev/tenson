@@ -277,7 +277,6 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       db: harness.db,
       redis: harness.redis,
       fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
-      agentEnabled: true,
       agent: createAgentModelSource(harness),
     });
     const automations = vi.spyOn(runtime.agentAutomations!, "close");
@@ -307,6 +306,9 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       await exportGate.promise;
       await closeExports();
     });
+    const auditClosing = vi.spyOn(runtime.agentAudit, "close");
+    const evaluationsClosing = vi.spyOn(runtime.evaluations, "close");
+    const meteringClosing = vi.spyOn(runtime.metering, "close");
     const jobsClosing = vi.spyOn(runtime.jobsModule, "close");
     const mailClosing = vi.spyOn(runtime.mailQueue, "close");
     const eventsClosing = vi.spyOn(runtime.eventHub, "close");
@@ -326,7 +328,10 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     expect(jobsClosing).toHaveBeenCalledTimes(1);
     expect(eventsClosing).toHaveBeenCalledTimes(1);
     expect(storageClosing).toHaveBeenCalledTimes(1);
-    expect(jobsClosing).toHaveBeenCalledBefore(mailClosing);
+    expect(auditClosing).toHaveBeenCalledBefore(meteringClosing);
+    expect(evaluationsClosing).toHaveBeenCalledBefore(meteringClosing);
+    expect(jobsClosing).toHaveBeenCalledBefore(meteringClosing);
+    expect(meteringClosing).toHaveBeenCalledBefore(mailClosing);
     expect(mailClosing).toHaveBeenCalledBefore(eventsClosing);
     expect(eventsClosing).toHaveBeenCalledBefore(storageClosing);
   });
@@ -356,6 +361,8 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     };
     expect(doc.openapi).toMatch(/^3\.1\./);
     expect(doc.paths["/readyz"]).toBeDefined();
+    expect(doc.paths["/api/agents/models"]).toBeDefined();
+    expect(doc.paths["/api/metering/quotas"]).toBeDefined();
     expect(doc).toEqual(createOpenApiDocument({ includeDemoModules: false }));
     expect(doc.paths["/api/attachment-examples"]).toBeUndefined();
     expect(Object.keys(doc.paths).filter((path) => path.startsWith("/api/projects/"))).toEqual([]);

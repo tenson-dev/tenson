@@ -5,7 +5,7 @@ icon: ChartColumn
 status: new
 ---
 
-`/agent/metering` で上限のルールと直近 30 日間の部門別使用量を確認します。API で `AI_ENABLED` と `METERING_ENABLED` の両方を有効にします。閲覧には `agent:metering:list`、作成、編集、削除にはそれぞれ `agent:metering:create`、`agent:metering:update`、`agent:metering:delete` が必要です。
+`/agent/metering` で上限のルールと直近 30 日間の部門別使用量を確認します。使用量の計測機能は常に利用でき、既定では強制モードで使用量を記録して上限超過時に制限します。適用される上限ルールがなければ、計測によるリクエストの制限や拒否はありません。管理者は **エージェント設定** で `agent.metering.enforcementMode` を `observe`（記録のみで制限しない）または `off`（計測を一時停止）に変更することもできます。閲覧には `agent:metering:list`、作成、編集、削除にはそれぞれ `agent:metering:create`、`agent:metering:update`、`agent:metering:delete` が必要です。
 
 ## 指標を選択する
 

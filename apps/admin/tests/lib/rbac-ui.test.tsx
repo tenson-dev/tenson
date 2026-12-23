@@ -233,18 +233,18 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     ).not.toContain("/system/files");
   });
 
-  it("places AI Agent immediately after System and omits it completely when AI is disabled", async () => {
+  it("places AI Agent after System and limits menus and multilingual search to authorized pages", async () => {
     const superAdmin = makeAuthz({ isSuperAdmin: true });
-    const withAi = filterMenuTree(buildAdminMenuTree(zh, { includeAiModules: true }), superAdmin);
+    const allMenus = filterMenuTree(adminMenu, superAdmin);
     // Generated business groups can follow the built-in navigation.
-    expect(withAi.slice(0, 5).map((item) => item.id)).toEqual([
+    expect(allMenus.slice(0, 5).map((item) => item.id)).toEqual([
       "dashboard",
       "system",
       "agent",
       "logs",
       "monitor",
     ]);
-    const agentChildren = withAi.find((item) => item.id === "agent")?.children ?? [];
+    const agentChildren = allMenus.find((item) => item.id === "agent")?.children ?? [];
     expect(agentChildren.map((child) => child.to)).toEqual([
       "/agent/chat",
       "/agent/definitions",
@@ -270,33 +270,31 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "configure",
     ]);
     expect(
-      withAi.find((item) => item.id === "system")?.children?.map((child) => child.to),
+      allMenus.find((item) => item.id === "system")?.children?.map((child) => child.to),
     ).not.toContain("/system/metering");
 
-    const withoutAi = filterMenuTree(
-      buildAdminMenuTree(zh, { includeAiModules: false }),
-      superAdmin,
+    const noAgentPermissions = makeAuthz({ permissions: [PERMISSIONS.SYSTEM_USER_LIST] });
+    expect(filterMenuTree(adminMenu, noAgentPermissions).map((item) => item.id)).not.toContain(
+      "agent",
     );
-    expect(withoutAi.map((item) => item.id)).not.toContain("agent");
-    expect(withoutAi).toEqual(withAi.toSpliced(2, 1));
 
     const otherCatalogs = await Promise.all([
       loadAdminMessages("en-US"),
       loadAdminMessages("ja-JP"),
     ]);
-    const disabledCommands = [zh, ...otherCatalogs].flatMap((messages) =>
+    const restrictedCommands = [zh, ...otherCatalogs].flatMap((messages) =>
       flattenAuthorizedMenus(
-        buildAdminMenuTree(messages, { includeAiModules: false }),
-        superAdmin,
+        buildAdminMenuTree(messages),
+        noAgentPermissions,
         messages.shell.quickNavigation,
       ),
     );
-    expect(collectMenuSearchTerms(disabledCommands).has("agent-chat")).toBe(false);
-    expect(collectMenuSearchTerms(disabledCommands).has("agent-knowledge")).toBe(false);
-    expect(collectMenuSearchTerms(disabledCommands).has("agent-models")).toBe(false);
-    expect(collectMenuSearchTerms(disabledCommands).has("agent-runs")).toBe(false);
-    expect(collectMenuSearchTerms(disabledCommands).has("agent-metering")).toBe(false);
-    expect(collectMenuSearchTerms(disabledCommands).has("agent-settings")).toBe(false);
+    expect(collectMenuSearchTerms(restrictedCommands).has("agent-chat")).toBe(false);
+    expect(collectMenuSearchTerms(restrictedCommands).has("agent-knowledge")).toBe(false);
+    expect(collectMenuSearchTerms(restrictedCommands).has("agent-models")).toBe(false);
+    expect(collectMenuSearchTerms(restrictedCommands).has("agent-runs")).toBe(false);
+    expect(collectMenuSearchTerms(restrictedCommands).has("agent-metering")).toBe(false);
+    expect(collectMenuSearchTerms(restrictedCommands).has("agent-settings")).toBe(false);
 
     const translate = createAdminTranslator({
       locale: "zh-CN",

@@ -94,7 +94,9 @@ Tenson is an independently maintained open-source project. The root package is `
 
 ## Copilot and metering
 
-Copilot is disabled by default. Set `AI_ENABLED=true` and restart the API. In **AI Agent → Model Management**, add a service configuration and enable a language model. Open **Agent Settings → Model assignments** (`/agent/settings`) to select the default chat model and optionally enable memory, evaluation and attachment transcription. Viewing requires `agent:setting:read` and saving requires `agent:setting:update`. New requests use the saved choices immediately. When the embedding model changes, the next use of memory re-embeds the original text and may incur charges. Users can ask Copilot to forget a memory or delete it in Account Center. The API encrypts model credentials. Keep them out of `VITE_*` variables.
+AI Agent and AI Metering are always mounted. The sidebar and command palette show entries based on `agent:*` Permissions. Copilot requires `agent:chat` and is unavailable during Impersonation. Turn off `agent.chatEnabled` to pause new chat generation without restarting the API. AI usage is recorded by default. Only explicit quota rules can trigger a quota rejection.
+
+In **AI Agent → Model Management**, add a service configuration and enable a language model. Open **Agent Settings → Model assignments** (`/agent/settings`) to select the default chat model and optionally enable memory, evaluation and attachment transcription. Viewing requires `agent:setting:read` and saving requires `agent:setting:update`. New requests use the saved choices immediately. When the embedding model changes, the next use of memory re-embeds the original text and may incur charges. Users can ask Copilot to forget a memory or delete it in Account Center. The API encrypts model credentials. Keep them out of `VITE_*` variables.
 
 Run `pnpm exec intent list` at the repository root, then `pnpm exec intent load @tanstack/ai#ai-core` for the installed SDK guide. Follow the [development guide](./.agents/skills/agent-tool-metering/SKILL.md) for tools and quotas. Runtime SOPs live in `packages/agent/skills/` and ship with the API image.
 
@@ -186,9 +188,7 @@ pnpm openapi:check      # Check the OpenAPI contract and generated SDK for drift
 
 Keep Vitest tests in each workspace’s `tests` directory alongside `src`, grouped by feature. Cross-workspace checks live in `tests/architecture` at the repository root. Browser flows live in `e2e`. For example, table rendering belongs in `packages/ui/tests/blocks/data-table`, view storage for each **User** in `apps/admin/tests/lib`, and persistence across reloads in `e2e/table-view-preferences.spec.ts`.
 
-For Copilot, keep Admin running and use separate terminals for `AI_ENABLED=true pnpm --filter @tenson/api dev:e2e` and `AI_ENABLED=true pnpm test:e2e e2e/agent.spec.ts`. The test API uses `fakeText()` and needs no model credentials. Restart the test API with `AI_ENABLED=false` before running `AI_ENABLED=false pnpm test:e2e` for the default regression suite.
-
-Before running the browser suite, start the services separately with `pnpm --filter @tenson/api dev:e2e` and `pnpm --filter @tenson/admin dev`. See the [CI E2E configuration](./.github/workflows/ci.yml) for environment variables and service setup.
+Before running the browser suite, start the services separately with `pnpm --filter @tenson/api dev:e2e` and `pnpm --filter @tenson/admin dev`. The test API uses `fakeText()` for chat and needs no model credentials. Run `pnpm test:e2e` for the full suite or `pnpm test:e2e e2e/agent.spec.ts` for Copilot alone. See the [CI E2E configuration](./.github/workflows/ci.yml) for environment variables and service setup.
 
 To verify uploads to a fresh bucket, start the admin in an isolated local Compose environment. This test uploads two files, reruns `rustfs-init` for the current Compose project, uploads a third file and checks the downloaded bytes and anonymous access restrictions. Enable it only when the test target uses this project's private bucket.
 

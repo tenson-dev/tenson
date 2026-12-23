@@ -3,8 +3,6 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { attachmentTrigger, selectAttachmentAction } from "./helpers/agent-attachments";
 import { E2E_CONFIG, loginViaUI, signIn } from "./helpers/fixtures";
 
-test.skip(process.env.AI_ENABLED !== "true", "Agent uploads require AI_ENABLED");
-
 async function choose(page: Page, trigger: Locator, name: string, label = "上传本地文件") {
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),

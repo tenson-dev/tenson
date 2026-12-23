@@ -5,8 +5,6 @@ import { expect, type Page, test } from "@playwright/test";
 import { attachmentTrigger, expectSentAttachments } from "./helpers/agent-attachments";
 import { signIn } from "./helpers/fixtures";
 
-test.skip(process.env.AI_ENABLED !== "true", "Chat attachments require AI_ENABLED");
-
 async function openConversation(page: Page, drawer: boolean) {
   if (!drawer) {
     await page.goto("/agent/chat");

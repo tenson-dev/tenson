@@ -95,7 +95,7 @@ API 根据请求的有效 **Locale** 输出 `Content-Language` 与已翻译的 `
 
 ## AI 智能体工作台、记忆与工具源
 
-启用 `AI_ENABLED=true` 后，具备 `agent:chat` 权限的用户可在全屏 **对话工作台**（`/agent/chat`）或任意页面通过快捷命令唤起的右侧副驾驶抽屉中开展多轮对话；两个入口共享线程列表、重命名/删除状态与断点续传。个人 **Agent Memory** 仍仅在个人中心的「我的记忆」标签页（`/account?tab=memories`）管理，`GET /api/agents/memories` 列出从用户消息中提取的事实和偏好，`DELETE /api/agents/memories?id={id}` 仅删除指定记忆而不删除原对话（自动去重、更新，长期保留至用户在对话中明确要求遗忘或在个人中心删除，会话与各 API Key 互不可见，模拟登录期间不可访问）。
+分配对话模型且 `agent.chatEnabled` 开启时，非模拟登录会话中具备 `agent:chat` 权限的用户可在全屏 **对话工作台**（`/agent/chat`）或任意页面通过快捷命令唤起的右侧副驾驶抽屉中开展多轮对话；两个入口共享线程列表、重命名/删除状态与断点续传。个人 **Agent Memory** 仍仅在个人中心的「我的记忆」标签页（`/account?tab=memories`）管理，`GET /api/agents/memories` 列出从用户消息中提取的事实和偏好，`DELETE /api/agents/memories?id={id}` 仅删除指定记忆而不删除原对话（自动去重、更新，长期保留至用户在对话中明确要求遗忘或在个人中心删除，会话与各 API Key 互不可见，模拟登录期间不可访问）。
 
 管理员可按细粒度 `agent:*` 权限在 `/agent/skills` 管理数据库 **Agent Skill**、在 `/agent/mcp` 注册远程 `http`/`sse` **MCP 工具源**（支持连通性测试、工具白名单审批与加密认证头轮换）、在 `/agent/runs` 按 **Data Scope** 审阅 **Agent Run** 与人工审批记录（绝不暴露私人对话正文）、并在 `/agent/metering` 管理纯 AI 配额。
 

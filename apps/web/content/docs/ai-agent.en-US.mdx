@@ -1,5 +1,5 @@
 ---
-title: Enable AI Agent
+title: Configure AI Agent
 description: Configure the model gateway, assign console permissions and verify the first conversation.
 icon: Sparkles
 status: new
@@ -7,16 +7,13 @@ status: new
 
 Start with a regular User who has `agent:chat`. Verify one conversation before granting access to procedures, external tools, run records or quotas. The paths below belong to Admin. The documentation site has no connection to the model or business database.
 
-## Enable the API module
+## Access and chat controls
 
-Set these variables in the root `.env` for [local development](/en-US/docs/getting-started) or in the deployed API environment, then restart the API.
+The API always mounts AI Agent and AI Metering. The sidebar and command palette follow the User’s `agent:*` Permissions. Data Scope limits access to records. Chat and personal memory are unavailable during Impersonation.
 
-```dotenv
-AI_ENABLED=true
-METERING_ENABLED=true
-```
+Assign a chat model under **Agent Settings → Model assignments** to start a conversation. To pause new chat generation, turn off `agent.chatEnabled` in **Agent Settings → Chat policy**. The change takes effect without a restart. Administrators can still manage models and quotas.
 
-Use the same `AI_ENABLED`, `METERING_ENABLED`, `AI_MODEL_ALLOWED_HOSTS` and `OLLAMA_BASE_URL` settings for the API and Worker. For transcription, the Worker needs access to object storage and the selected speech service. Reassignment affects new runs. Disabling the original model or rotating the connection credentials stops pending segments.
+Use the same `AI_MODEL_ALLOWED_HOSTS` and `OLLAMA_BASE_URL` settings for the API and Worker. For transcription, the Worker needs access to object storage and the selected speech service. Reassignment affects new runs. Disabling the original model or rotating the connection credentials stops pending segments.
 
 Administrators enter service credentials and select models in Admin. The API encrypts credentials. Keep them out of `VITE_*` variables.
 
@@ -144,5 +141,5 @@ Current indexing and retrieval scope: keyword search uses PostgreSQL's built-in 
 ## Verify the first conversation
 
 1. In a regular Session, open **AI Agent → Agent Workspace** and ask for a short reply. Refresh and reopen the thread from recent conversations.
-2. Start another thread and follow the [memory exercise](/en-US/docs/agent-chat) to check semantic recall.
-3. If the entire menu is missing, check that the running API loaded `AI_ENABLED=true` and verify Role assignments. The default disabled state hides the group in the sidebar and command palette and leaves the agent routes unmounted. If only Metering is missing, check `METERING_ENABLED` and `agent:metering:list`.
+2. If both memory models are assigned, start another thread and follow the [memory exercise](/en-US/docs/agent-chat) to check semantic recall.
+3. If a menu is missing, check the Role’s Permissions. Agent Workspace requires `agent:chat` and Metering requires `agent:metering:list`. If the workspace opens but chat fails, check `agent.chatEnabled` and the chat Model Assignment.

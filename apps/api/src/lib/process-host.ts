@@ -95,18 +95,15 @@ export async function startApiProcess(
       identityProviders: env.OIDC_PROVIDERS.map((provider) => createOidcProvider(provider)),
       appUrl: env.APP_URL,
       production: env.NODE_ENV === "production",
-      meteringEnabled: env.METERING_ENABLED,
       ...modelAccessConfig(env),
-      agent: env.AI_ENABLED
-        ? {
-            adapters: options.agentAdapter,
-            observers: agentObservers(env),
-            observerAllowedHosts: env.AI_OBSERVER_ALLOWED_HOSTS,
-            sandboxAllowedHosts: env.AI_SANDBOX_ALLOWED_HOSTS,
-            mcpAllowedHosts: env.AI_MCP_ALLOWED_HOSTS,
-            skillAllowedHosts: env.AI_SKILL_ALLOWED_HOSTS,
-          }
-        : undefined,
+      agent: {
+        adapters: options.agentAdapter,
+        observers: agentObservers(env),
+        observerAllowedHosts: env.AI_OBSERVER_ALLOWED_HOSTS,
+        sandboxAllowedHosts: env.AI_SANDBOX_ALLOWED_HOSTS,
+        mcpAllowedHosts: env.AI_MCP_ALLOWED_HOSTS,
+        skillAllowedHosts: env.AI_SKILL_ALLOWED_HOSTS,
+      },
       openapiPublic: env.OPENAPI_PUBLIC,
       metrics: {
         token: env.METRICS_TOKEN,
@@ -136,8 +133,8 @@ export async function startApiProcess(
 
   // Load DB-managed AI observability configuration and subscribe to hot-reload broadcasts.
   await startObservability();
-  // Only the API role runs the evaluation consumer, which needs its observers.
-  await runtime.evaluations?.startWorker()?.waitUntilReady();
+  // Start the evaluation consumer with the API observers even when embedded workers are disabled.
+  await runtime.evaluations.startWorker()?.waitUntilReady();
   const enableEmbeddedWorkers = options.enableEmbeddedWorkers ?? env.ENABLE_EMBEDDED_WORKERS;
   if (enableEmbeddedWorkers) {
     await runtime.startWorkers(env, {
@@ -244,9 +241,16 @@ export async function startWorkerProcess(
     allowDevFallback: !env.storage,
   });
 
+  const canDecryptSecrets = env.NODE_ENV !== "production" || Boolean(env.fieldCryptoKeyRing);
+  if (!canDecryptSecrets) {
+    logger.warn(
+      { scope: logPrefix },
+      `${logPrefix} Encrypted credential workers (webhooks, agent automations, dataset runs) disabled because FIELD_ENCRYPTION_KEY is not configured in production`,
+    );
+  }
+
   const background = createBackgroundRuntime({
-    agentEnabled: env.AI_ENABLED,
-    agent: env.AI_ENABLED
+    agent: canDecryptSecrets
       ? {
           ...createAgentModelSource(
             { db: stores.db, fieldCryptoKeyRing },
@@ -267,18 +271,14 @@ export async function startWorkerProcess(
     authSecret: env.AUTH_SECRET,
     appUrl: env.APP_URL,
     enableDemoModules: env.ENABLE_DEMO_MODULES,
-    meteringEnabled: env.METERING_ENABLED,
     permissionCodes: getPermissionCodes({ includeDemoModules: env.ENABLE_DEMO_MODULES }),
   });
 
-  const canConsumeWebhooks = env.NODE_ENV !== "production" || Boolean(env.fieldCryptoKeyRing);
-  if (!canConsumeWebhooks) {
-    logger.warn(
-      { scope: logPrefix },
-      `${logPrefix} Webhook Deliveries Worker disabled because FIELD_ENCRYPTION_KEY is not configured in production`,
-    );
-  }
-  await background.startWorkers(env, { logPrefix, enableWebhooks: canConsumeWebhooks });
+  await background.startWorkers(env, {
+    logPrefix,
+    enableWebhooks: canDecryptSecrets,
+    enableEvaluations: false,
+  });
   const heartbeat = startServerNodeHeartbeat(stores.redis, "worker");
   logger.info(
     { scope: logPrefix },

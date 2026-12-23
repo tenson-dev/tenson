@@ -20,7 +20,6 @@ let user: TestSession;
 
 beforeAll(async () => {
   rustfs = await startRustFsTestContainer();
-  // Intentionally omit `agent` (AI_ENABLED=false) to prove hard caps remain active without AI/metering.
   h = await createApiTestHarness({
     seed: true,
     objectStorage: rustfs.storage,
@@ -42,8 +41,8 @@ async function updateLimits(values: Partial<Record<string, number>>) {
   expect(res.status).toBe(200);
 }
 
-it("enforces System Settings export row hard caps on sync and async Export Jobs even when AI is disabled", async () => {
-  expect((await user.request("/api/metering/quotas")).status).toBe(404);
+it("enforces System Settings export row hard caps on sync and async Export Jobs independently of AI Metering", async () => {
+  expect((await user.request("/api/metering/quotas")).status).toBe(200);
   const adminId = h.seeded!.superAdminUserId;
   const create = (username: string) =>
     h.createUser({

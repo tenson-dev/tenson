@@ -34,7 +34,6 @@ import {
   hasPermissions,
   PERMISSION_CATALOG,
   PERMISSION_TYPES,
-  PERMISSIONS,
   type PermissionCode,
 } from "@tenson/shared";
 
@@ -172,14 +171,12 @@ function routeKeyToMenuId(routeKey: string): string {
 
 export function buildAdminMenuTree(
   messages: Pick<AdminMessages, "permissions" | "shell">,
-  options?: { readonly includeDemoModules?: boolean; readonly includeAiModules?: boolean },
+  options?: { readonly includeDemoModules?: boolean },
 ): readonly AdminMenuItem[] {
   const includeDemoModules = options?.includeDemoModules ?? isDemoModulesEnabled();
-  const includeAiModules = options?.includeAiModules ?? true;
-  const dirs = PERMISSION_CATALOG.filter(
-    (entry) =>
-      entry.type === PERMISSION_TYPES.DIR && (includeAiModules || entry.code !== PERMISSIONS.AGENT),
-  ).toSorted((a, b) => a.sortOrder - b.sortOrder);
+  const dirs = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.DIR).toSorted(
+    (a, b) => a.sortOrder - b.sortOrder,
+  );
   const menusByParent = Map.groupBy(
     PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.MENU && entry.parentCode),
     (entry) => entry.parentCode!,

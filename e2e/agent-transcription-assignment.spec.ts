@@ -35,7 +35,6 @@ const test = base.extend<{ modelUser: { roleId: number; prefix: string } }>({
   },
 });
 
-test.skip(process.env.AI_ENABLED !== "true", "Model Management requires AI_ENABLED");
 test.describe.configure({ timeout: 90_000 });
 
 test("a User with list Permission cannot edit Model Assignments", async ({

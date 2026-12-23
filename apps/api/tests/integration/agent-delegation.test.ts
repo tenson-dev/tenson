@@ -84,7 +84,6 @@ beforeAll(async () => {
   h = await createApiTestHarness({
     seed: true,
     agent: { mcpAllowedHosts: ["127.0.0.1:1"] },
-    meteringEnabled: true,
     rateLimit: { mutation: { windowMs: 60_000, max: 150 } },
     modelAllowedHosts: [host],
   });

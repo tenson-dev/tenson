@@ -54,7 +54,6 @@ attachmentTest(
     const h = await createApiTestHarness({
       seed: true,
       modelAllowedHosts: ["127.0.0.1:11434"],
-      agent: {},
       objectStorage: createS3ObjectStorageClient(rustfs.config),
     });
     onTestFinished(h.dispose);
@@ -257,12 +256,11 @@ const it = attachmentTest.extend("voice", async ({ rustfs }, { onCleanup }) => {
     connectionId: randomUUID(),
     connectionVersion: 1,
   };
-  const start = async ({ standalone = false, meteringEnabled = true, allowWorker = true } = {}) => {
+  const start = async ({ standalone = false, allowWorker = true } = {}) => {
     const h = await createApiTestHarness({
       seed: true,
       objectStorage: createS3ObjectStorageClient(rustfs.config),
       modelAllowedHosts: [host],
-      meteringEnabled,
       agent: {
         adapter,
         sampleRate: 0,
@@ -299,8 +297,6 @@ const it = attachmentTest.extend("voice", async ({ rustfs }, { onCleanup }) => {
           NODE_ENV: "test",
           DATABASE_URL: h.databaseUrl,
           REDIS_URL: h.redisUri,
-          AI_ENABLED: "true",
-          METERING_ENABLED: String(meteringEnabled),
           AUTH_SECRET: TEST_SECRET,
           APP_URL: TEST_BASE_URL,
           FIELD_ENCRYPTION_KEY: TEST_FIELD_ENCRYPTION_KEY,
@@ -440,7 +436,7 @@ it("uses the standalone Worker for MP4, merges concurrent readers, ignores job r
   voice: { start, requests, adapter, endpoint },
   onTestFinished,
 }) => {
-  const { h, upload, send } = await start({ standalone: true, meteringEnabled: false });
+  const { h, upload, send } = await start({ standalone: true });
   const id = await upload(125, "mp4");
   const gate = Promise.withResolvers<void>();
   onTestFinished(() => gate.resolve());
@@ -465,7 +461,12 @@ it("uses the standalone Worker for MP4, merges concurrent readers, ignores job r
   for (const response of [first, other]) expect(await response.text()).toContain("RUN_FINISHED");
   expect(requests).toHaveLength(3);
   expect(await task()).toBeUndefined();
-  expect(await h.db.$count(schema.usageEvents)).toBe(0);
+  const transcriptionRequests = async () =>
+    (await h.db.select().from(schema.usageEvents)).filter(
+      (row) =>
+        row.metadata?.activity === "attachment.transcription" && row.metricCode === "ai.requests",
+    ).length;
+  await expect.poll(transcriptionRequests, { timeout: 10000 }).toBe(3);
   const cache = schema.agentAttachmentTranscripts;
   await h.db.update(cache).set({ expiresAt: new Date(0) });
   let overview = "",
@@ -498,7 +499,7 @@ it("uses the standalone Worker for MP4, merges concurrent readers, ignores job r
   expect(requests).toHaveLength(4);
   await purgeTranscripts(h.db);
   expect(await h.db.select({ start: cache.startMs }).from(cache)).toEqual([{ start: 60000 }]);
-  expect(await h.db.$count(schema.usageEvents)).toBe(0);
+  await expect.poll(transcriptionRequests, { timeout: 10000 }).toBe(4);
 });
 
 it("rejects a segment over the original User's request quota without charging a chat or dispatching a provider request", async ({
@@ -742,7 +743,7 @@ it("rejects a custom gateway the Worker cannot reach and records no inference", 
   expect(await h.db.$count(schema.usageEvents)).toBe(0);
 });
 
-it("cleans expired encrypted segments after AI and storage are switched off", async ({
+it("cleans expired encrypted segments after object storage is disconnected", async ({
   voice: { start, adapter, requests },
 }) => {
   const { h, upload, send } = await start();
@@ -757,7 +758,6 @@ it("cleans expired encrypted segments after AI and storage are switched off", as
       NODE_ENV: "test",
       DATABASE_URL: h.databaseUrl,
       REDIS_URL: h.redisUri,
-      AI_ENABLED: "false",
       AUTH_SECRET: TEST_SECRET,
       APP_URL: TEST_BASE_URL,
       FIELD_ENCRYPTION_KEY: TEST_FIELD_ENCRYPTION_KEY,

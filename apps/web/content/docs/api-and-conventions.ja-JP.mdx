@@ -95,7 +95,7 @@ API のエラー応答には `X-Request-Id` ヘッダーと JSON ボディが含
 
 ## エージェントワークスペース・メモリ・管理画面
 
-`AI_ENABLED=true` かつ `agent:chat` 権限がある場合、フルページの **エージェントワークスペース**（`/agent/chat`）と右側の Copilot ドロワーの両方で会話でき、スレッドの作成・名前変更・削除・再開状態は常に同期されます。個人の **Agent Memory** 管理は引き続きアカウント設定の「自分のメモリ」タブ（`/account?tab=memories`）に限定され（会話画面には配置しません）、`GET /api/agents/memories` と `DELETE /api/agents/memories?id={id}` で元の会話を残したまま管理できます（抽出した事実や好みは重複を除いて更新し、会話で明示的に削除を依頼するか手動で削除するまで保持、セッション・API Key 間で分離、代理ログイン中は遮断）。
+チャットモデルが割り当てられ、`agent.chatEnabled` がオンの場合、`agent:chat` 権限を持つユーザーは代理ログイン中を除き、フルページの **エージェントワークスペース**（`/agent/chat`）と右側の Copilot ドロワーの両方で会話でき、スレッドの作成・名前変更・削除・再開状態は常に同期されます。個人の **Agent Memory** 管理は引き続きアカウント設定の「自分のメモリ」タブ（`/account?tab=memories`）に限定され（会話画面には配置しません）、`GET /api/agents/memories` と `DELETE /api/agents/memories?id={id}` で元の会話を残したまま管理できます（抽出した事実や好みは重複を除いて更新し、会話で明示的に削除を依頼するか手動で削除するまで保持、セッション・API Key 間で分離、代理ログイン中は遮断）。
 
 権限を持つ管理者は `/agent/skills` でデータベース **Agent Skill**、`/agent/mcp` でリモート `http`/`sse` の **MCP ツールソース**（接続テスト・許可リスト承認・暗号化ヘッダー更新）、`/agent/runs` で **Data Scope** 内の実行履歴と承認差分（会話本文は非表示）、`/agent/metering` で AI 専用上限を管理できます。
 

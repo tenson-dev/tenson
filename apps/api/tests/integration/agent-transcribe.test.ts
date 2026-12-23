@@ -148,7 +148,7 @@ async function createChatUser(
 it("rejects dictation with 503 when attachmentTranscription Model Assignment is not configured", async ({
   onTestFinished,
 }) => {
-  const h = await createApiTestHarness({ seed: true, agent: {} });
+  const h = await createApiTestHarness({ seed: true });
   onTestFinished(h.dispose);
   const admin = await h.signIn("admin", "Admin123!");
 
@@ -164,7 +164,7 @@ it("rejects dictation with 503 when attachmentTranscription Model Assignment is 
 });
 
 it("blocks Impersonation and Users without agent:chat Permission", async ({ onTestFinished }) => {
-  const h = await createApiTestHarness({ seed: true, agent: {} });
+  const h = await createApiTestHarness({ seed: true });
   onTestFinished(h.dispose);
   const admin = await h.signIn("admin", "Admin123!");
 
@@ -211,7 +211,6 @@ it("validates multipart audio MIME allowlist, size limit, and duration limit wit
   onTestFinished(asr.close);
   const h = await createApiTestHarness({
     seed: true,
-    agent: {},
     modelAllowedHosts: [asr.host],
   });
   onTestFinished(h.dispose);
@@ -293,12 +292,10 @@ it("transcribes audio via configured ASR, meters usage, normalizes codecs MIME, 
   onTestFinished(asr.close);
   const h = await createApiTestHarness({
     seed: true,
-    agent: {},
-    meteringEnabled: true,
     modelAllowedHosts: [asr.host],
   });
   onTestFinished(h.dispose);
-  await h.metering!.startWorker().waitUntilReady();
+  await h.metering.startWorker().waitUntilReady();
   const admin = await h.signIn("admin", "Admin123!");
   await configureAsr(admin, asr.host);
 
@@ -359,8 +356,6 @@ it("enforces AI Metering minute rate limit (429 + Retry-After) and monthly quota
   onTestFinished(asr.close);
   const h = await createApiTestHarness({
     seed: true,
-    agent: {},
-    meteringEnabled: true,
     modelAllowedHosts: [asr.host],
   });
   onTestFinished(h.dispose);
@@ -447,7 +442,6 @@ it("redacts upstream ASR errors and never leaks gateway bodies or credentials", 
   onTestFinished(asr.close);
   const h = await createApiTestHarness({
     seed: true,
-    agent: {},
     modelAllowedHosts: [asr.host],
   });
   onTestFinished(h.dispose);

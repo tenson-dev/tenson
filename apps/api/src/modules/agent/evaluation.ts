@@ -37,7 +37,7 @@ export function createEvaluations(
   db: Database,
   redis: Redis,
   queueRegistry: QueueRegistry,
-  metering?: Metering,
+  metering: Metering,
   config?: Pick<AgentConfig, "loadEvaluationModel" | "publishScore" | "observers">,
   settings?: SettingsReader,
 ) {

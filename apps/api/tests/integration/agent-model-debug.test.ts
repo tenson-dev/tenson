@@ -32,7 +32,7 @@ let endpoint: string;
 beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   host = "127.0.0.1:" + (server.address() as AddressInfo).port;
-  h = await createApiTestHarness({ seed: true, agent: {}, modelAllowedHosts: [host] });
+  h = await createApiTestHarness({ seed: true, modelAllowedHosts: [host] });
   admin = await h.signIn("admin", "Admin123!");
   endpoint = await register("demo");
 });

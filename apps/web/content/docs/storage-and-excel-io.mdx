@@ -9,14 +9,14 @@ status: new
 
 ## 导出与存储容量限制
 
-导出行数与受控文件存储容量限制不再占用计量流水，而是由 **System Setting**（`/system/settings` 的「容量与导出限制」分组，采用 `strict-db` 策略直读 PostgreSQL）直接管控，无论 `AI_ENABLED` 是否开启均始终生效（设为 `0` 表示不限制）：
+导出行数与受控文件存储容量限制不再占用计量流水，而是由 **System Setting**（`/system/settings` 的「容量与导出限制」分组，采用 `strict-db` 策略直读 PostgreSQL）直接管控（设为 `0` 表示不限制）：
 
 - `sys.export.maxRows`（单次导出最大行数）：同步导出与异步 **Export Job** 在派发前和后台发布产物前均按该上限校验，超出时直接返回领域校验错误并阻止写入/发布，不写入用量事件。
 - `sys.storage.maxBytes` 按字节限制受控文件的总占用量。申请上传时，系统在同一事务内检查并预留容量。未过期的 `pending` 文件计入占用，确认时重新检查额度，已预留的容量只计算一次。`pending_cleanup` 文件在清理完成并转为 `cleaned` 后释放容量。
 
 ## 通过助手导出部门封禁记录与管理技能
 
-启用 `AI_ENABLED` 后，拥有 `agent:chat`、`system:user:list` 和 `system:user:export` 权限的用户可在 **对话工作台**（`/agent/chat`）或右侧副驾驶抽屉中输入「按部门合规规范查近 7 天已封禁用户并导出 Excel」。默认查询本人所在部门及下级部门，并与当前 **Data Scope** 取交集。只统计过去 168 小时内开始且仍生效的封禁；升级前未记录封禁时间的用户不计入。即使只有一行，也会创建异步 **Export Job** 并受 `sys.export.maxRows` 硬上限约束。任务完成后，可在对话卡片中下载。
+已分配对话模型且 `agent.chatEnabled` 开启时，拥有 `agent:chat`、`system:user:list` 和 `system:user:export` 权限的用户可在 **对话工作台**（`/agent/chat`）或右侧副驾驶抽屉中输入「按部门合规规范查近 7 天已封禁用户并导出 Excel」。默认查询本人所在部门及下级部门，并与当前 **Data Scope** 取交集。只统计过去 168 小时内开始且仍生效的封禁；升级前未记录封禁时间的用户不计入。即使只有一行，也会创建异步 **Export Job** 并受 `sys.export.maxRows` 硬上限约束。任务完成后，可在对话卡片中下载。
 
 内置技能和后台启用的技能共用同一目录。`GET /api/agents/copilot/skills` 返回当前用户权限范围内的可用 **Agent Skill**。管理员可在「AI 智能体 → 智能体技能」（`/agent/skills`，对应细粒度权限 `agent:skill:{list,create,update,delete}`，后端接口 `/api/agents/skills`）管理数据库 Markdown 规范；所配置所需权限不可超出操作者自身的 **Authorization Snapshot**，且不可覆盖内置的 `dept-audit-export`。规范只提供操作说明，不执行本地脚本。
 

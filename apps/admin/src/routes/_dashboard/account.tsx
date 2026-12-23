@@ -261,22 +261,13 @@ export function AccountView({
   const hasChatPermission = useHasPermission(PERMISSIONS.AGENT_CHAT);
   const hasMcpTest = useHasPermission(PERMISSIONS.AGENT_MCP_TEST);
   const mcp = useTranslations("agent.mcp");
-  const canManageMcp = !readOnly && (hasChatPermission || hasMcpTest);
-  const canManageMemories = !readOnly && hasChatPermission;
-  const authConfig = $api.useQuery(
-    "get",
-    "/api/auth-config",
-    {},
-    { enabled: canManageMcp, staleTime: 60_000 },
-  );
-  const showMcp = canManageMcp && authConfig.data?.aiEnabled === true;
-  const showMemories = canManageMemories && authConfig.data?.aiEnabled === true;
-
+  const showMcp = !readOnly && (hasChatPermission || hasMcpTest);
+  const showMemories = !readOnly && hasChatPermission;
   const activeTab: AccountTab =
     searchTab &&
-    !(searchTab === "mcp" && !showMcp && !(canManageMcp && authConfig.isPending)) &&
+    !(searchTab === "mcp" && !showMcp) &&
     !(readOnly && searchTab === "tokens") &&
-    !(searchTab === "memories" && !showMemories && !(canManageMemories && authConfig.isPending))
+    !(searchTab === "memories" && !showMemories)
       ? searchTab
       : "profile";
 

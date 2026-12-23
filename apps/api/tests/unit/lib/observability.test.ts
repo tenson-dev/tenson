@@ -192,6 +192,21 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
     expect(serialized).toContain(`sid=${REDACTED_VALUE} __Host-sid=${REDACTED_VALUE}`);
   });
 
+  it.each(["worker", "api"] as const)(
+    "prepares only the API to load observers from the database without environment exporters (%s)",
+    async (role) => {
+      bootstrapProcessObservability(role, {});
+      try {
+        const span = trace.getTracer("@tenson/agent").startSpan("agent.chat");
+        expect(span.isRecording()).toBe(role === "api");
+        span.end();
+      } finally {
+        await shutdownObservability();
+        trace.disable();
+      }
+    },
+  );
+
   async function startCollector() {
     const requests: string[] = [];
     const payloads: Buffer[] = [];
@@ -215,7 +230,6 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
       const { collector, requests, payloads, url } = await startCollector();
       try {
         bootstrapProcessObservability(role, {
-          AI_ENABLED: "true",
           OTEL_SERVICE_NAME: "custom-service",
           PHOENIX_COLLECTOR_ENDPOINT: url,
           PHOENIX_API_KEY: "px",

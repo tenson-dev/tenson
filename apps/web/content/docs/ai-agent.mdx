@@ -1,22 +1,19 @@
 ---
-title: 启用 AI 智能体
+title: 配置 AI 智能体
 description: 配置模型网关，分配各控制台的权限，并完成首次对话。
 icon: Sparkles
 status: new
 ---
 
-首次启用时，先让一个具备 `agent:chat` 权限的用户完成普通对话，再按职责开放技能、工具源、运行记录和配额管理。下表中的路径属于 Admin，文档站不连接模型或业务数据库。
+首次配置时，先让一个具备 `agent:chat` 权限的用户完成普通对话，再按职责开放技能、工具源、运行记录和配额管理。下表中的路径属于 Admin，文档站不连接模型或业务数据库。
 
-## 启用 AI 智能体
+## 访问权限与对话控制
 
-在[本地环境](/docs/getting-started)的根目录 `.env` 或部署环境的 API 进程中设置以下变量，然后重启 API。
+AI 智能体与 AI 计量的 API 始终挂载。侧栏和快捷搜索根据角色授予的 `agent:*` 权限展示入口，数据访问受数据范围限制。模拟登录期间不可使用对话和个人记忆。
 
-```dotenv
-AI_ENABLED=true
-METERING_ENABLED=true
-```
+在 **智能体设置 → 场景分配** 中指定对话模型后即可开始对话。要暂停新的对话生成，请在 **对话策略** 中关闭 `agent.chatEnabled`。更改立即生效，无需重启 API，管理员仍可管理模型和配额。
 
-API 与 Worker 使用相同的 `AI_ENABLED`、`METERING_ENABLED`、`AI_MODEL_ALLOWED_HOSTS` 和 `OLLAMA_BASE_URL`。配置附件转写时，Worker 必须能访问对象存储和所选语音识别服务。用途改派仅影响新运行，撤销原模型或轮换连接凭据会停止未发出的片段。
+API 与 Worker 使用相同的 `AI_MODEL_ALLOWED_HOSTS` 和 `OLLAMA_BASE_URL`。配置附件转写时，Worker 必须能访问对象存储和所选语音识别服务。用途改派仅影响新运行，撤销原模型或轮换连接凭据会停止未发出的片段。
 
 管理员在后台添加服务配置并选择模型。密钥由 API 加密保存，禁止将其写入 `VITE_*` 变量。
 
@@ -144,5 +141,5 @@ Docker 套接字仅挂载到网关。生产环境请使用专用 Docker 主机�
 ## 首次验收
 
 1. 使用普通登录会话进入 **AI 智能体 → 对话工作台**，发送“请回复连接成功”。刷新后从近期对话打开原线程。
-2. 按[个人记忆示例](/docs/agent-chat)新建另一条对话，验证语义召回。
-3. 若整个菜单缺失，检查 API 进程是否加载了 `AI_ENABLED=true`，再核对角色权限。默认关闭时，侧栏和快捷搜索隐藏该组，API 不挂载智能体路由。只有配额页面缺失时，另查 `METERING_ENABLED` 和 `agent:metering:list`。
+2. 若已配置记忆模型和向量模型，按[个人记忆示例](/docs/agent-chat)新建另一条对话，验证语义召回。
+3. 若菜单缺失，核对角色的页面权限。对话工作台需要 `agent:chat`，配额与用量需要 `agent:metering:list`。若能进入工作台但无法发起对话，检查 `agent.chatEnabled` 与对话模型分配。

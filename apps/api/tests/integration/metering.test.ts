@@ -1,4 +1,3 @@
-import { fakeText } from "@tenson/agent/testing";
 import { schema } from "@tenson/db";
 import { DATA_SCOPES, type DataScope, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
@@ -16,19 +15,17 @@ const usage = "/api/metering/usage";
 const signal = new AbortController().signal;
 
 beforeAll(async () => {
-  h = await createApiTestHarness({ seed: true, agent: { adapter: fakeText() } });
+  h = await createApiTestHarness({ seed: true });
   await h.startWorkers(parseWorkerEnv({ DATABASE_URL: h.databaseUrl, REDIS_URL: h.redisUri }));
 });
 afterAll(async () => {
   await h?.dispose();
 });
 
-it("unmounts /api/metering/* when AI is disabled", async ({ onTestFinished }) => {
-  const disabled = await createApiTestHarness({ seed: true });
-  onTestFinished(() => disabled.dispose());
-  const operator = await disabled.signIn("admin", "Admin123!");
-  expect((await operator.request(path)).status).toBe(404);
-  expect((await operator.request(usage)).status).toBe(404);
+it("requires authentication for AI Metering even without a chat model", async () => {
+  for (const url of [path, usage]) {
+    expect((await h.app.request(url)).status).toBe(401);
+  }
 });
 
 it.each(["api.requests", "export.rows", "storage.bytes"] as const)(

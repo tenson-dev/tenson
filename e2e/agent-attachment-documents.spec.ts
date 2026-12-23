@@ -3,8 +3,6 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { attachmentTrigger, selectAttachmentAction } from "./helpers/agent-attachments";
 import { E2E_CONFIG, signIn } from "./helpers/fixtures";
 
-test.skip(process.env.AI_ENABLED !== "true", "Document analysis requires AI_ENABLED");
-
 async function upload(
   page: Page,
   trigger: Locator,

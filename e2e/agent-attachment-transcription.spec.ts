@@ -10,7 +10,7 @@ import { attachmentTrigger, selectAttachmentAction } from "./helpers/agent-attac
 import { E2E_CONFIG, signIn } from "./helpers/fixtures";
 
 test.skip(
-  process.env.AI_ENABLED !== "true" || process.env.E2E_ISOLATED_DATABASE !== "true",
+  process.env.E2E_ISOLATED_DATABASE !== "true",
   "Audio checks require the isolated ASR fixture",
 );
 

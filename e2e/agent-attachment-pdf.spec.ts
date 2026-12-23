@@ -8,8 +8,6 @@ import {
 } from "./helpers/agent-attachments";
 import { createRunNamespace, E2E_CONFIG, signIn } from "./helpers/fixtures";
 
-test.skip(process.env.AI_ENABLED !== "true", "PDF analysis requires AI_ENABLED");
-
 async function makePdf(page: Page, scansOnly = false) {
   const scan = '<div style="width:1in;height:1in;background:steelblue"></div>';
   const pages = scansOnly ? [scan] : ["REPORT-PAGE-1", scan, "REPORT-PAGE-3"];
