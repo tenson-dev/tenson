@@ -31,6 +31,7 @@ import { Label } from "@tenson/ui/components/label";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -303,7 +304,7 @@ function WebhookDeliveryDetailSheet({
           <SheetTitle>{t("webhooksDeliveriesDetailTitle")}</SheetTitle>
           <SheetDescription>{t("webhooksDeliveriesDetailDescription")}</SheetDescription>
         </SheetHeader>
-        <ScrollArea className="mt-4 h-[calc(100vh-8rem)] pe-3">
+        <SheetBody>
           {detailQuery.isError ? (
             <QueryErrorAlert
               message={t("webhooksDeliveriesDetailLoadFailed")}
@@ -360,7 +361,7 @@ function WebhookDeliveryDetailSheet({
               {detail.lastError ? (
                 <div className="space-y-1">
                   <div className="font-medium">{t("webhooksDeliveriesError")}</div>
-                  <pre className="overflow-x-auto rounded-md bg-destructive/10 p-3 font-mono text-[11px] whitespace-pre-wrap text-destructive">
+                  <pre className="rounded-md bg-destructive/10 p-3 font-mono text-[11px] wrap-anywhere whitespace-pre-wrap text-destructive">
                     {detail.lastError}
                   </pre>
                 </div>
@@ -368,7 +369,7 @@ function WebhookDeliveryDetailSheet({
 
               <div className="space-y-1">
                 <div className="font-medium">{t("webhooksDeliveriesPayload")}</div>
-                <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-[11px] whitespace-pre-wrap">
+                <pre className="rounded-md bg-muted p-3 font-mono text-[11px] wrap-anywhere whitespace-pre-wrap">
                   {JSON.stringify(detail.payload, null, 2)}
                 </pre>
               </div>
@@ -376,14 +377,14 @@ function WebhookDeliveryDetailSheet({
               {detail.responseExcerpt ? (
                 <div className="space-y-1">
                   <div className="font-medium">{t("webhooksDeliveriesResponseBody")}</div>
-                  <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-[11px] whitespace-pre-wrap">
+                  <pre className="rounded-md bg-muted p-3 font-mono text-[11px] wrap-anywhere whitespace-pre-wrap">
                     {detail.responseExcerpt}
                   </pre>
                 </div>
               ) : null}
             </div>
           ) : null}
-        </ScrollArea>
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );
@@ -840,14 +841,16 @@ function WebhooksPage() {
         }}
         open={Boolean(revealedSecret)}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="flex max-h-dvh flex-col sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("webhooksSecretDialogTitle")}</DialogTitle>
             <DialogDescription>{t("webhooksSecretDialogDescription")}</DialogDescription>
           </DialogHeader>
-          <code className="block rounded-md bg-muted p-3 font-mono text-xs break-all select-all">
-            {revealedSecret}
-          </code>
+          <ScrollArea className="min-h-0">
+            <code className="block rounded-md bg-muted p-3 font-mono text-xs break-all select-all">
+              {revealedSecret}
+            </code>
+          </ScrollArea>
           <DialogFooter>
             <Button onClick={() => void copySecret()} type="button" variant="outline">
               {t("webhooksCopySecret")}

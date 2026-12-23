@@ -1,6 +1,44 @@
 export default {
+  chatFileRestriction: {
+    PROBE_PENDING: "检查后可选择",
+    PROBE_FAILED: "检查失败，请重试",
+    NO_TEXT_LAYER: "PDF 没有可提取的文字，当前模型无法读取这些页面",
+    PAGE_LIMIT: "PDF 超过 500 页",
+    CHARACTER_LIMIT: "PDF 文字量超过处理上限",
+    INVALID_DOCUMENT: "PDF 已损坏、受密码保护或格式不符",
+    PIXEL_LIMIT: "图片超过 4000 万像素",
+    INVALID_MEDIA: "音视频损坏或格式不符。",
+    NO_AUDIO_TRACK: "没有可读取的音轨。",
+    DURATION_LIMIT: "音视频时长不能超过 10 分钟。",
+    TRANSCRIPTION_UNAVAILABLE: "尚未配置可用的转写模型，暂时无法发送音视频。",
+    INVALID_IMAGE: "图片损坏或格式不符",
+    MODEL_UNSUPPORTED: "当前模型无法读取此文件",
+    SCAN_PENDING: "正在扫描文件",
+    UNSUPPORTED_FORMAT: "当前对话不支持此文件格式",
+    SIZE_LIMIT: "文件超过当前对话的大小限制",
+  },
+  knowledge: { name: "知识库", document: "文档" },
   attachmentExample: { name: "附件示例", body: "正文", supplements: "补充材料" },
+  agentThreadExport: {
+    untitled: "未命名对话",
+    exportedAt: "导出时间",
+    updatedAt: "最近更新",
+    timeZone: "时区",
+    empty: "_暂无可导出的对话内容。_",
+    roleUser: "用户",
+    roleAssistant: "助手",
+    attachmentsHeading: "附件：",
+    attachmentUnavailable: "附件不可用或已无权访问",
+    sourcesHeading: "来源与产物：",
+    exportSummary: "导出文件：{fileName}（{totalRows} 行）",
+    sourceDocument: "文档来源：文件 #{fileIndex}（{positions}）",
+    sourceDocumentStatus: "文档来源：文件 #{fileIndex}（{status}）",
+    sourceSheet: "工作表 #{sheet}",
+  },
   cacheNamespaces: {
+    agentMemory: { label: "记忆", description: "用户在对话中保存的个人偏好。" },
+    agent: { label: "对话", description: "受保护的对话锁和生成中的回复。" },
+    metering: { label: "用量配额", description: "受保护的用量计数与请求时间窗口。" },
     authz: {
       label: "权限快照",
       description: "用户 RBAC 权限码与五级 Data Scope 快照缓存",
@@ -33,13 +71,29 @@ export default {
       label: "服务器节点心跳",
       description: "API 与 Worker 节点监控快照（只读，内容自动脱敏）",
     },
+    mcpOAuthState: { label: "MCP 授权", description: "等待确认的个人 MCP 授权请求" },
     ssoState: { label: "单点登录请求", description: "等待完成的单点登录请求" },
     sseReplay: {
       label: "实时事件补发缓冲",
       description: "SSE 断线重连 Last-Event-ID 有界事件缓冲（只读受保护，自动脱敏）",
     },
   },
+  automations: {
+    agentEmailUnavailable: "邮件未配置，未发送摘要",
+    agentEmailFailed: "邮件投递失败",
+
+    agentQuota: "你的 AI 配额已用尽",
+    approvalTitle: "待审批 · {tool}",
+    approvalBody: "智能体请求执行「{tool}」，请在 {time} 前前往审批收件箱处理：{link}",
+    accessLost: "用户权限或智能体已不可用，自动化已暂停",
+    failureLimit: "已连续失败 5 次，自动化已暂停",
+    agentFailed: "智能体运行失败",
+    agentCompleted: "智能体运行完成",
+    agentNoticeFailed: "站内通知投递失败",
+  },
   jobLogs: {
+    expiredApprovals: "已取消 {count} 条过期审批",
+    usageRollup: "已汇总 {count} 条用量记录",
     timedOut: "定时任务执行超时（超过 {milliseconds} ms）",
     staleRecovered: "检测到执行节点异常中断，已自动回收超期滞留的运行中任务日志",
     exportCleanup: {
@@ -81,8 +135,17 @@ export default {
       pending: "{label}：待清理 {count} 条",
       deleted: "{label}：删除 {count} 条",
     },
+    agentHistoryCleanup:
+      "AI 历史数据清理完成：删除运行记录 {runs} 条、评测记录 {evaluations} 条、已归档对话 {threads} 条",
+    agentHistoryCleanupDryRun:
+      "[dryRun] AI 历史数据清理预览：待清理运行记录 {runs} 条、评测记录 {evaluations} 条、已归档对话 {threads} 条",
   },
   jobHandlers: {
+    usageRollup: {
+      name: "按日汇总用量",
+      description: "按 UTC 自然日汇总新增用量。",
+      payloadHint: "无需参数。",
+    },
     systemHealthCheck: {
       name: "系统健康巡检",
       description: "检查 PostgreSQL 与 Redis 连通性并输出巡检摘要，适合周期性探活与调度验证",
@@ -100,10 +163,22 @@ export default {
       payloadHint:
         "将 dryRun 设为 true 进行试运行。可选 auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize 和 maxDeletePerTable。",
     },
+    cleanupExpiredApprovals: {
+      name: "取消过期审批",
+      description: "取消过期的写操作审批，终止挂起的运行并记录审计日志。",
+      payloadHint: "无需参数。",
+    },
     cleanupExpiredAuthRecords: {
       name: "清理过期认证记录",
       description: "分批清理过期的会话和密码重置令牌。",
       payloadHint: "将 dryRun 设为 true 预览待清理数量。可选 batchSize 和 maxDeletePerTable。",
+    },
+    cleanupExpiredAgentHistory: {
+      name: "清理过期 AI 历史数据",
+      description:
+        "按留存天数分批清理过期的终态 Agent Run、评测记录以及长期归档对话（跳过运行中或待审批对话）。",
+      payloadHint:
+        "将 dryRun 设为 true 预览待清理数量。可选 runsRetentionDays、evaluationsRetentionDays、archivedThreadsRetentionDays、batchSize 和 maxDeletePerTable。",
     },
   },
 };

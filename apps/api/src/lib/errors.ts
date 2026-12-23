@@ -1,6 +1,7 @@
 import {
   ERROR_CODES,
   type ErrorCode,
+  type ChatRejection,
   type MessageParams,
   type ValidationKey,
 } from "@tenson/shared";
@@ -180,6 +181,7 @@ export function jsonHttpError<Status extends ContentfulStatusCode>(
   code: ErrorCode,
   messageKey: ErrorMessageKey = defaultErrorKeys[code],
   messageParams?: MessageParams,
+  details?: ChatRejection,
 ) {
   const requestId = c.get("requestId");
   return jsonLocalizedError(c, status, (locale) => ({
@@ -188,5 +190,6 @@ export function jsonHttpError<Status extends ContentfulStatusCode>(
     messageKey,
     messageParams,
     requestId,
+    ...details,
   }));
 }

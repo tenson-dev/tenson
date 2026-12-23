@@ -22,6 +22,14 @@ x-api-image: &api-image
 
 x-api-env: &api-env
   NODE_ENV: production
+  METERING_ENABLED: ${METERING_ENABLED:-true}
+  AI_ENABLED: ${AI_ENABLED:-false}
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+  AI_MODEL_ALLOWED_HOSTS: ${AI_MODEL_ALLOWED_HOSTS:-}
+  AI_MCP_ALLOWED_HOSTS: ${AI_MCP_ALLOWED_HOSTS:-}
+  AI_SKILL_ALLOWED_HOSTS: ${AI_SKILL_ALLOWED_HOSTS:-}
+  AI_OBSERVER_ALLOWED_HOSTS: ${AI_OBSERVER_ALLOWED_HOSTS:-}
+  AI_SANDBOX_ALLOWED_HOSTS: ${AI_SANDBOX_ALLOWED_HOSTS:-}
   ENABLE_EMBEDDED_WORKERS: ${ENABLE_EMBEDDED_WORKERS:-false}
   API_HOST: ${API_HOST:-0.0.0.0}
   API_PORT: "3001"
@@ -104,7 +112,7 @@ x-api-dependencies: &api-dependencies
 services:
   postgres:
     <<: *hardening
-    image: postgres:17.12-alpine
+    image: pgvector/pgvector:pg17
     restart: unless-stopped
     # The entrypoint prepares volume permissions before dropping to postgres.
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
@@ -123,6 +131,37 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Optional external or self-hosted Langfuse v6: set LANGFUSE_* on the API.
+  phoenix:
+    <<: *hardening
+    image: arizephoenix/phoenix:version-23.0.0-nonroot
+    profiles: [ai-obs]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 1g
+    environment:
+      PHOENIX_POSTGRES_HOST: postgres
+      PHOENIX_POSTGRES_PORT: "5432"
+      PHOENIX_POSTGRES_USER: ${POSTGRES_USER:-admin}
+      PHOENIX_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+      PHOENIX_POSTGRES_DB: ${POSTGRES_DB:-tenson}
+      PHOENIX_SQL_DATABASE_SCHEMA: phoenix
+      PHOENIX_WORKING_DIR: /tmp/phoenix
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/usr/bin/python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6006/healthz', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   redis:
     <<: *hardening
@@ -238,7 +277,13 @@ services:
     networks:
       default:
         aliases: [api-probes]
-    environment: *api-env
+    environment:
+      <<: *api-env
+      PHOENIX_COLLECTOR_ENDPOINT: ${PHOENIX_COLLECTOR_ENDPOINT:-}
+      PHOENIX_API_KEY: ${PHOENIX_API_KEY:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
     healthcheck:
       test:
         [

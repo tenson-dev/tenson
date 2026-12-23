@@ -25,6 +25,7 @@ export interface RealtimeEventHandlers {
   onConnected?: (payload: RealtimeConnectedPayload) => void;
   onReconnected?: (payload: RealtimeConnectedPayload) => void;
   onSessionRevoked?: (payload: SessionRevokedPayload) => void;
+  onApprovalChanged?: () => void;
   onNoticePublished?: (payload: NoticePublishedPayload) => void;
   onNoticeRevoked?: (payload: NoticeRevokedPayload) => void;
   onExportCompleted?: (payload: ExportCompletedPayload) => void;
@@ -45,6 +46,9 @@ export function dispatchRealtimeEvent(event: RealtimeEvent, handlers: RealtimeEv
       return;
     case REALTIME_EVENT_TYPES.SESSION_REVOKED:
       handlers.onSessionRevoked?.(event.payload);
+      return;
+    case REALTIME_EVENT_TYPES.APPROVAL_CHANGED:
+      handlers.onApprovalChanged?.();
       return;
     case REALTIME_EVENT_TYPES.NOTICE_PUBLISHED:
       handlers.onNoticePublished?.(event.payload);

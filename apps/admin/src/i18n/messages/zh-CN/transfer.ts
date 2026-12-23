@@ -1,4 +1,6 @@
 export default {
+  exportQuota: "本次导出行数超出系统设定的单次导出上限，请缩小筛选范围后重试。",
+  storageQuota: "受控文件存储空间已达上限，请清理冗余文件或调整存储容量上限后重试。",
   httpError: "{message}（HTTP {status}）",
   tryAgain: "{message}，请稍后重试",
   downloadStarted: "已开始下载「{fileName}」",
@@ -12,6 +14,7 @@ export default {
   maxSize: "单个文件最大 {size, number} MB",
   chooseFiles: "选择文件",
   pickFile: "从文件管理选择",
+  loadingFiles: "正在加载文件…",
   searchFiles: "搜索文件名",
   confirmSelection: "确认选择",
   picked: "已选择",

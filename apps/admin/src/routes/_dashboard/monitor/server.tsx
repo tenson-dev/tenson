@@ -1069,85 +1069,74 @@ function ServerMonitorPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {!data || data.disks.length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          className="px-3 py-8 text-center text-muted-foreground"
-                          colSpan={6}
-                        >
-                          {t("noDiskMountsAvailable")}
-                        </TableCell>
-                      </TableRow>
-                    ) : visibleDisks.length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          className="px-3 py-8 text-center text-muted-foreground"
-                          colSpan={6}
-                        >
-                          {t("noMatchingDiskMounts")}
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      visibleDisks.map((disk) => {
-                        const diskSeverity = resolveUsageSeverity(disk.usagePercent);
-                        return (
-                          <TableRow className="hover:bg-muted/30" key={`${disk.mount}:${disk.fs}`}>
-                            <TableCell
-                              className="max-w-[260px] truncate px-3 py-2.5 font-mono font-medium"
-                              title={disk.mount}
-                            >
-                              {disk.mount}
-                            </TableCell>
-                            <TableCell
-                              className="max-w-[200px] truncate px-3 py-2.5 font-mono text-muted-foreground"
-                              title={disk.fs}
-                            >
-                              {disk.fs}
-                            </TableCell>
-                            <TableCell className="px-3 py-2.5 whitespace-nowrap">
-                              <DictBadge variant="secondary">{disk.type}</DictBadge>
-                            </TableCell>
-                            <TableCell className="px-3 py-2.5 text-right font-mono whitespace-nowrap tabular-nums">
-                              <span>{formatBytes(disk.usedBytes)}</span>
-                              <span className="mx-1 text-muted-foreground">/</span>
-                              <span className="text-muted-foreground">
-                                {formatBytes(disk.sizeBytes)}
+                    {visibleDisks.map((disk) => {
+                      const diskSeverity = resolveUsageSeverity(disk.usagePercent);
+                      return (
+                        <TableRow className="hover:bg-muted/30" key={`${disk.mount}:${disk.fs}`}>
+                          <TableCell
+                            className="max-w-[260px] truncate px-3 py-2.5 font-mono font-medium"
+                            title={disk.mount}
+                          >
+                            {disk.mount}
+                          </TableCell>
+                          <TableCell
+                            className="max-w-[200px] truncate px-3 py-2.5 font-mono text-muted-foreground"
+                            title={disk.fs}
+                          >
+                            {disk.fs}
+                          </TableCell>
+                          <TableCell className="px-3 py-2.5 whitespace-nowrap">
+                            <DictBadge variant="secondary">{disk.type}</DictBadge>
+                          </TableCell>
+                          <TableCell className="px-3 py-2.5 text-right font-mono whitespace-nowrap tabular-nums">
+                            <span>{formatBytes(disk.usedBytes)}</span>
+                            <span className="mx-1 text-muted-foreground">/</span>
+                            <span className="text-muted-foreground">
+                              {formatBytes(disk.sizeBytes)}
+                            </span>
+                          </TableCell>
+                          <TableCell className="px-3 py-2.5 text-right font-mono whitespace-nowrap text-muted-foreground tabular-nums">
+                            {formatBytes(disk.availableBytes)}
+                          </TableCell>
+                          <TableCell
+                            aria-label={t("diskUsageValue", {
+                              percent: formatPercent(disk.usagePercent),
+                            })}
+                            className="px-3 py-2.5 whitespace-nowrap"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <Progress
+                                aria-label={t("diskUsageMount", { mount: disk.mount })}
+                                className={cn(
+                                  "w-24 shrink-0 [&_[data-slot=progress-track]]:h-1.5",
+                                  resolveProgressIndicatorClass(diskSeverity),
+                                )}
+                                value={Math.min(100, disk.usagePercent)}
+                              />
+                              <span
+                                className={cn(
+                                  "w-12 text-right font-mono font-medium tabular-nums",
+                                  resolveSeverityTextClass(diskSeverity),
+                                )}
+                              >
+                                {formatPercent(disk.usagePercent)}
                               </span>
-                            </TableCell>
-                            <TableCell className="px-3 py-2.5 text-right font-mono whitespace-nowrap text-muted-foreground tabular-nums">
-                              {formatBytes(disk.availableBytes)}
-                            </TableCell>
-                            <TableCell
-                              aria-label={t("diskUsageValue", {
-                                percent: formatPercent(disk.usagePercent),
-                              })}
-                              className="px-3 py-2.5 whitespace-nowrap"
-                            >
-                              <div className="flex items-center gap-2.5">
-                                <Progress
-                                  aria-label={t("diskUsageMount", { mount: disk.mount })}
-                                  className={cn(
-                                    "w-24 shrink-0 [&_[data-slot=progress-track]]:h-1.5",
-                                    resolveProgressIndicatorClass(diskSeverity),
-                                  )}
-                                  value={Math.min(100, disk.usagePercent)}
-                                />
-                                <span
-                                  className={cn(
-                                    "w-12 text-right font-mono font-medium tabular-nums",
-                                    resolveSeverityTextClass(diskSeverity),
-                                  )}
-                                >
-                                  {formatPercent(disk.usagePercent)}
-                                </span>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })
-                    )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
+                {!data || data.disks.length === 0 ? (
+                  <div className="border-t border-border/70 px-3 py-8 text-center text-xs text-muted-foreground">
+                    {t("noDiskMountsAvailable")}
+                  </div>
+                ) : visibleDisks.length === 0 ? (
+                  <div className="border-t border-border/70 px-3 py-8 text-center text-xs text-muted-foreground">
+                    {t("noMatchingDiskMounts")}
+                  </div>
+                ) : null}
               </ScrollArea>
             </div>
           </section>

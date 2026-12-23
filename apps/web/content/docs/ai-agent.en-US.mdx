@@ -1,0 +1,148 @@
+---
+title: Enable AI Agent
+description: Configure the model gateway, assign console permissions and verify the first conversation.
+icon: Sparkles
+status: new
+---
+
+Start with a regular User who has `agent:chat`. Verify one conversation before granting access to procedures, external tools, run records or quotas. The paths below belong to Admin. The documentation site has no connection to the model or business database.
+
+## Enable the API module
+
+Set these variables in the root `.env` for [local development](/en-US/docs/getting-started) or in the deployed API environment, then restart the API.
+
+```dotenv
+AI_ENABLED=true
+METERING_ENABLED=true
+```
+
+Use the same `AI_ENABLED`, `METERING_ENABLED`, `AI_MODEL_ALLOWED_HOSTS` and `OLLAMA_BASE_URL` settings for the API and Worker. For transcription, the Worker needs access to object storage and the selected speech service. Reassignment affects new runs. Disabling the original model or rotating the connection credentials stops pending segments.
+
+Administrators enter service credentials and select models in Admin. The API encrypts credentials. Keep them out of `VITE_*` variables.
+
+## Manage models and service configurations
+
+Under **AI Agent → Model Management**, select **Add model**. Choose the model type and source in the panel on the right. For **API**, choose **Saved configuration** or **New configuration**. A **Service configuration name** such as “Production” or “Testing” distinguishes sets of credentials for the same provider. Several models can share a configuration.
+
+Select **Fetch models**, search by name or ID, then check the models to add and confirm. Fetching leaves the configuration and saved list unchanged. Confirming saves the selection together. Models already added for this configuration and type are marked **Already added**. You can also select or enter a single model ID. The display name is only a label.
+
+Cloudflare, Vercel and Lovable return public catalogs. Other providers return an account or server catalog. Some services list only model IDs. Test a model to confirm access and support for the selected capability.
+
+For Alibaba Cloud Model Studio (Qwen), Volcengine Ark (Doubao), Zhipu AI (GLM), Moonshot AI (Kimi) and SiliconFlow, enter the provider’s API key before selecting **Fetch models**. The Model Studio and Ark presets use the Beijing region. If you know a model ID that the directory omits, select **Enter manually** and enter the ID.
+
+- **Test connection** sends a fixed sample using the current form values, even before saving. A successful connection confirms that the service returned the expected response format. It does not assess answer quality.
+- Editing a service configuration affects every model that shares it. Saved keys are write-only. Removing or moving the last model using a configuration deletes that configuration and its credential.
+- Use HTTPS for connections with credentials. HTTP requires an explicit entry in the deployment allowlist.
+
+### Test a model
+
+Open **Model test** in **Model Management**, or select **Test** on a model card. Opening the panel sends no request. Sending a message or running a test may incur charges. A/B comparison sends two requests per turn. Both connection and model tests require `agent:model:test`.
+
+- **Chat** lets you set a system prompt, temperature, Top P, maximum output tokens and protocol. Reasoning effort options depend on the model and protocol. Reasoning and text stream as they arrive. Each reply shows time to first output (including reasoning), total time, estimated tokens per second and reported token usage. Only completed prompts and answers carry over to the next turn.
+- With two or more registered language models, use **A/B comparison** to send the same prompt to both models at once. Each side keeps its own history. Stop or clear either side or both. Switching modes or closing the panel clears the conversation.
+- **Single request** tests one message in isolation. Models with **Vision input** enabled also accept a PNG, JPEG or WebP image up to 1 MB.
+- **Embedding** returns a vector or ranks candidates by cosine similarity to a query. Volcengine Ark also accepts images and sends a separate request for the query and each candidate.
+- **Reranking** shows documents in the order returned by the service with their relevance scores. Enter up to 10 candidates for reranking or similarity, one per non-empty line.
+- **Speech recognition** accepts WAV, MP3, M4A or WebM audio up to 1 MB.
+
+For single requests, **Results** shows elapsed time, the response and model-specific metrics. **Request preview** shows inputs and parameters, with only the name, format and size for files. Review and copy results from the last six runs. Switching models or closing the panel clears the history.
+
+### Use local Ollama
+
+Open **Ollama** next to **Add model** to check the service and installed models. Administrators with `agent:model:pull` can download a model by name, such as `qwen2.5:0.5b`. Progress is per layer. The list refreshes on completion. Closing the panel keeps the request running, while leaving Model Management disconnects it.
+
+To register an installed model, select **Add model**, choose a model type and **Ollama**, search for the model and save. No connection name, address or key is required. Downloading alone does not register a model.
+
+Set `OLLAMA_BASE_URL` to the service origin reachable from the API and Worker. It defaults to `http://127.0.0.1:11434`. In containers you can use `http://host.docker.internal:11434` without `/v1`. The Ollama host stores the files. Other internal providers still require `AI_MODEL_ALLOWED_HOSTS` approval.
+
+## Agent Settings
+
+### Model assignments
+
+Open **Agent Settings** (`/agent/settings`) to view the **Model assignments** tab. Viewing assignments and eligible models requires `agent:setting:read`. Saving also requires `agent:setting:update`. Neither action requires `agent:model:list`.
+
+Assign an enabled language model to **Chat** to start conversations. All other assignments are optional and default to **Off**. Multiple assignments can use the same model.
+
+- **Chat** (required) uses a language model that supports tool calls in both the workspace and Copilot. Select **None** if the protocol requires reasoning to be off for tool calls. If the model only supports tools through Responses, select that protocol before saving.
+- **Memory** (optional, off by default) pairs a language model with structured output to extract and reconcile facts with an embedding model for semantic recall via `/embeddings`. Both slots must be set together or cleared together, and they may use different service configurations. When off, the runtime skips extraction and recall while Account Center still lets Users view and delete previously saved memories.
+- **Evaluation** (optional, off by default) uses a language model with structured output. Set **Quality evaluation sampling rate** to a whole percentage from 0 to 100 (default 10%). At 0% or when no evaluation model is assigned, only rule checks and User feedback run and model judging is skipped. Model calls may incur charges.
+- **Attachment transcription** (optional, off by default) uses an enabled speech recognition model for both audio/video attachments and voice dictation in the composer. Transcription processes only the audio track and may incur charges. Leaving it off preserves text chat, memory and evaluation.
+
+For chat, memory and evaluation, add fallback models in priority order and optionally set a timeout in milliseconds per attempt. Each fallback uses its own supported protocol and default reasoning effort. Rate limits, server errors, network failures and timeouts can trigger a switch only before reply content or a tool call begins. Run details show the selected model and reasons for switching. Remove all primary and fallback references before disabling or deleting a model.
+
+Anthropic uses Messages. Gemini supports native streaming and Chat Completions. OpenAI-compatible services offer Responses and Chat Completions. **Reasoning effort** shows only the levels confirmed for the selected provider, model ID and protocol. The field is hidden when there are no known levels. Changing the model or protocol clears an unsupported selection. With **Default** or a hidden field, requests omit the effort parameter.
+
+Saved settings apply to the next chat turn or evaluation without a restart. Before disabling a model, deleting it or changing its type, reassign it or turn the affected optional assignment **Off**. If a new model ID or connection does not support the saved effort, update the affected model assignments first.
+
+Changing the embedding model preserves the original text. The next time a user accesses memory, the new model receives the text to generate new vectors. Charges may apply. Viewing or deleting memories in Account Center does not trigger embedding requests.
+
+### Chat policy
+
+Administrators with `agent:setting:update` can change `agent.allowSessionModelOverride` in **Agent Settings → Chat policy** (`/agent/settings?group=agent`). Enabled by default, it lets Users switch between enabled chat models and supported reasoning effort levels for each turn in Agent Workspace or Copilot.
+
+### Code sandbox
+
+The sandbox is off by default. In **Agent Settings → Code sandbox**, choose a remote sandbox or container gateway, set the service URL, token and resource limits, save, then test the connection. Replace or clear the token when changing the URL. Enable execution on the target agent and grant `agent:code:execute` to the User. Impersonation blocks execution. If the gateway is unavailable, regular chat remains available.
+
+Use the HTTP contract below over HTTPS. List trusted private hosts or host and port pairs in `AI_SANDBOX_ALLOWED_HOSTS`. Each job requires a fresh network-isolated environment with enforced resource limits. Keep the gateway token outside the job. Accept only regular files with canonical relative paths and reject symlinks.
+
+Only downloadable attachments in the current thread are mounted read-only, up to 32 MiB within the disk limit. Results are limited to five files, 5 MiB per file and 10 MiB total. Downloads require content validation and any configured scan. Runs and audits store summaries and file IDs only.
+
+Encode file contents as Base64. Collect files from `outputs/` and return paths relative to that directory. Container gateway requests also include `"network":"none"` at the top level.
+
+```http
+POST /probe
+Authorization: Bearer <token>
+→ {"ok":true,"runtimeVersion":"1.0"}
+
+POST /run
+Content-Type: application/json
+Authorization: Bearer <token>
+
+{"language":"python","network":"none","code":"with open('outputs/result.txt', 'w') as f:\n    f.write('42')\nprint(42, end='')","inputFiles":[{"path":"inputs/1/a.txt","readOnly":true,"content":"YQ=="}],"limits":{"cpuLimit":1,"memoryMb":256,"diskMb":128,"timeoutMs":10000,"maxOutputBytes":16384,"networkEnabled":false}}
+→ {"ok":true,"exitCode":0,"timedOut":false,"stdout":"42","stderr":"","metrics":{"durationMs":50},"outputFiles":[{"path":"result.txt","mimeType":"text/plain","sizeBytes":2,"content":"NDI="}]}
+```
+
+**Self-host a local container gateway**
+
+1. In the repository root `.env`, set a dedicated random `SANDBOX_GATEWAY_TOKEN` and `AI_SANDBOX_ALLOWED_HOSTS=127.0.0.1:8090`. On Linux, set `SANDBOX_DOCKER_GID` to the output of `stat -c %g /var/run/docker.sock`.
+2. Run `docker compose --profile sandbox up -d` and restart the local API to load the allowlist. The first launch builds the Python and Node.js runner image.
+3. In `/agent/settings`, select **Container gateway**, enter `http://127.0.0.1:8090` and the same token, save and test the connection. If you change `SANDBOX_GATEWAY_PORT`, update both the URL and the allowlist.
+
+Only the gateway mounts the Docker socket. In production, use a dedicated Docker host and HTTPS. Register gVisor with Docker before setting `SANDBOX_CONTAINER_RUNTIME=runsc`.
+
+## Assign access by responsibility
+
+| Page                                                 | Admin path           | Permission              |
+| ---------------------------------------------------- | -------------------- | ----------------------- |
+| [Agent Workspace and memory](/en-US/docs/agent-chat) | `/agent/chat`        | `agent:chat`            |
+| Agent Definitions                                    | `/agent/definitions` | `agent:definition:list` |
+| Knowledge Bases                                      | `/agent/knowledge`   | `agent:knowledge:list`  |
+| Model Management                                     | `/agent/models`      | `agent:model:list`      |
+| [Agent Skills](/en-US/docs/agent-skills)             | `/agent/skills`      | `agent:skill:list`      |
+| [MCP Tool Sources](/en-US/docs/agent-mcp)            | `/agent/mcp`         | `agent:mcp:list`        |
+| [Runs and approvals](/en-US/docs/agent-runs)         | `/agent/runs`        | `agent:run:list`        |
+| [Metering](/en-US/docs/agent-metering)               | `/agent/metering`    | `agent:metering:list`   |
+| Agent Settings                                       | `/agent/settings`    | `agent:setting:read`    |
+
+Use `/agent/definitions` to configure instructions, a default chat model, tools, skills, MCP sources and visible roles. Creating, editing and deleting require `agent:definition:create`, `agent:definition:update` and `agent:definition:delete`, respectively. With no roles selected, everyone with chat permission can access the enabled agent. Each run filters its resources by the caller’s permissions. An agent without a model uses the chat assignment. Agent Settings still controls session overrides. Deleting an agent reserves its slug and makes its history inaccessible.
+
+Select active subagents in Agent Definitions. Set the maximum depth from 1 to 5 levels (default 2) and the shared limit from 1 to 20 delegations per Agent Run (default 5). Self-delegation and cycles are prohibited. Subagents perform read-only tasks within the requesting User’s Permissions and Data Scope. AI Metering charges the same User and Department. Agent Workspace and run details show each delegation’s name, status and duration.
+
+These Permissions open the pages. Creating, changing, deleting and testing resources have separate Permissions. Tool execution still respects the current User's [Permissions and Data Scope](/en-US/docs/org-rbac-datascope). Chat users do not need administrative access.
+
+### Knowledge Bases
+
+Choose an owning department and restrict roles within data scope. Creation, maintenance and deletion require `agent:knowledge:create`, `agent:knowledge:update` and `agent:knowledge:delete` respectively. Import checked PDF, DOCX, XLSX, PPTX, Markdown or plain text files with file list and download permissions. Uploading also requires upload permission. Linked originals cannot be deleted and remain in Files after removal from a base. Changing the embedding model blocks old previews. Rebuild the index from Documents.
+
+Open **Test retrieval** in Documents. Minimum similarity filters by cosine similarity. Leave it blank to apply no cutoff. The service combines keyword and vector ranks, runs the configured reranker and returns the top K chunks. If reranking is unavailable, the panel identifies the hybrid ranking.
+
+Agent Definitions can link multiple knowledge bases. Editors need list permission and access within their data scope. Chat searches only ready, linked bases accessible to the current user. Expand a source in Agent Workspace or Copilot to read the excerpt and its location.
+
+Current indexing and retrieval scope: keyword search uses PostgreSQL's built-in `simple` text-search configuration (so CJK queries primarily rely on vector similarity and optional reranking for recall), and ingestion extracts embedded text without running OCR on scanned image-only PDFs (for ad-hoc scanned PDFs, attach them directly in chat with a vision-enabled model).
+
+## Verify the first conversation
+
+1. In a regular Session, open **AI Agent → Agent Workspace** and ask for a short reply. Refresh and reopen the thread from recent conversations.
+2. Start another thread and follow the [memory exercise](/en-US/docs/agent-chat) to check semantic recall.
+3. If the entire menu is missing, check that the running API loaded `AI_ENABLED=true` and verify Role assignments. The default disabled state hides the group in the sidebar and command palette and leaves the agent routes unmounted. If only Metering is missing, check `METERING_ENABLED` and `agent:metering:list`.

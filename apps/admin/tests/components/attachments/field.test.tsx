@@ -384,6 +384,21 @@ async function prepare() {
   return ids;
 }
 
+it("uploads a Business Attachment again if confirmation is lost before scanning begins", async () => {
+  const confirmations: number[] = [];
+  const requests = mockStorage((id, name) => {
+    confirmations.push(id);
+    return confirmations.length === 1 ? Response.error() : confirmed(id, name);
+  });
+  renderField({ maxFiles: 1 });
+  select(textFile("draft.txt"));
+  expect(await prepare()).toBeNull();
+  await click("重试");
+  expect(await prepare()).toEqual([2]);
+  expect(confirmations).toEqual([1, 2]);
+  expect(requests).toEqual(["draft.txt", "draft.txt"]);
+});
+
 it("resumes a confirmed Business Attachment after losing a scan response without a second PUT", async () => {
   const confirmations: number[] = [];
   const requests = mockStorage((id, name) => {
@@ -573,10 +588,8 @@ it("applies a narrower field rule to existing files before confirming a selectio
   render(<Example />, [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
   await click("从文件管理选择");
   await waitForStatus(document.body, "valid.txt");
-  const candidateRows = Array.from(document.querySelectorAll("tbody tr"));
-  expect(candidateRows[0]?.textContent).toContain("已归档");
-  expect(candidateRows[1]?.textContent).not.toContain("已归档");
-  const choices = document.querySelectorAll<HTMLButtonElement>('tbody [role="checkbox"]');
+  expect(document.body.textContent).not.toContain("已归档");
+  const choices = document.querySelectorAll<HTMLButtonElement>('li [role="checkbox"]');
   expect(Array.from(choices, (item) => item.disabled)).toEqual([false, true, true]);
   await act(async () => choices[0]!.click());
   const confirm = Array.from(document.querySelectorAll("button")).find(

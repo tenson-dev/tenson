@@ -43,17 +43,19 @@ const payloadSchema = z.string().transform((raw, context) => {
 });
 
 const jobTextFields = createScheduledJobTextFields("validation.jobNamePrompt");
-const jobFormDraftSchema = z.object({
-  name: jobTextFields.name,
-  jobGroup: jobTextFields.jobGroup,
-  handlerKey: z.string().min(1),
-  cronExpression: jobTextFields.cronExpression,
-  payloadText: payloadSchema,
-  status: z.enum(SCHEDULED_JOB_STATUS_VALUES),
-  retryAttempts: z.number().nullable(),
-  timeoutMs: z.number().nullable(),
-  remark: remarkFieldSchema.trim(),
-});
+const jobFormDraftSchema = z
+  .object({
+    name: jobTextFields.name,
+    jobGroup: jobTextFields.jobGroup,
+    handlerKey: z.string().min(1),
+    cronExpression: jobTextFields.cronExpression,
+    payloadText: payloadSchema,
+    status: z.enum(SCHEDULED_JOB_STATUS_VALUES),
+    retryAttempts: z.number().nullable(),
+    timeoutMs: z.number().nullable(),
+    remark: remarkFieldSchema.trim(),
+  })
+  .transform(({ payloadText, ...values }) => ({ ...values, payload: payloadText }));
 
 type JobFormDraft = z.input<typeof jobFormDraftSchema>;
 
@@ -96,13 +98,7 @@ export function buildJobFormInitialValues(
 export function buildJobSubmitBody(
   draft: JobFormDraft,
 ): ApiComponents["schemas"]["CreateScheduledJobBody"] {
-  const {
-    payloadText: payload,
-    retryAttempts,
-    timeoutMs,
-    remark,
-    ...values
-  } = jobFormDraftSchema.parse(draft);
+  const { payload, retryAttempts, timeoutMs, remark, ...values } = jobFormDraftSchema.parse(draft);
   return {
     ...values,
     payload,

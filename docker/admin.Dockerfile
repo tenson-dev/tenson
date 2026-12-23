@@ -29,12 +29,16 @@ ENV VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE
 ENV VITE_SENTRY_TRACES_SAMPLE_RATE=$VITE_SENTRY_TRACES_SAMPLE_RATE
 
 RUN pnpm --filter @tenson/shared build \
-  && pnpm --filter @tenson/admin build
+  && pnpm --filter @tenson/agent build \
+  && pnpm --filter @tenson/admin build \
+  && find apps/admin/dist/client -name '*.map' -delete
 
 FROM base AS prod-deps
 WORKDIR /app
 COPY --from=pruner /app/out/json/ .
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --prod --ignore-scripts
+# Vite bundles workspace imports. Do not install the Agent's server-side dependency graph.
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm --filter @tenson/admin install --frozen-lockfile --prod --ignore-scripts \
+  && rm -r apps/admin/node_modules/@tenson
 
 FROM node:24.24.0-alpine AS runner
 WORKDIR /app
@@ -48,22 +52,12 @@ RUN apk upgrade --no-cache \
   && addgroup -S -g 1001 nodejs \
   && adduser -S -u 1001 -G nodejs appuser
 
-COPY --from=prod-deps --chown=appuser:nodejs /app/package.json ./package.json
-COPY --from=prod-deps --chown=appuser:nodejs /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
 COPY --from=prod-deps --chown=appuser:nodejs /app/node_modules ./node_modules
-COPY --from=prod-deps --chown=appuser:nodejs /app/packages/shared/node_modules ./packages/shared/node_modules
-COPY --from=prod-deps --chown=appuser:nodejs /app/packages/api-client/node_modules ./packages/api-client/node_modules
-COPY --from=prod-deps --chown=appuser:nodejs /app/packages/ui/node_modules ./packages/ui/node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/apps/admin/node_modules ./apps/admin/node_modules
 
-COPY --from=builder --chown=appuser:nodejs /app/packages/shared/package.json ./packages/shared/package.json
-COPY --from=builder --chown=appuser:nodejs /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder --chown=appuser:nodejs /app/apps/admin/package.json ./apps/admin/package.json
 COPY --from=builder --chown=appuser:nodejs /app/apps/admin/server.mjs ./apps/admin/server.mjs
 COPY --from=builder --chown=appuser:nodejs /app/apps/admin/dist ./apps/admin/dist
-
-# Ensure hidden client SourceMaps are never shipped inside the runtime image
-RUN find ./apps/admin/dist/client -name '*.map' -delete
 
 USER appuser
 EXPOSE 3000

@@ -3,7 +3,6 @@
 import type { RowData } from "@tanstack/react-table";
 import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "cn";
-import { Fragment, useEffect, useMemo, useRef } from "react";
 import type {
   ComponentPropsWithoutRef,
   CSSProperties,
@@ -11,6 +10,7 @@ import type {
   ReactNode,
   TouchEvent,
 } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 
 import { useDataTable } from "./context";
 import {
@@ -201,7 +201,10 @@ const ResizeHandle = <TData extends RowData>({ header }: ResizeHandleProps<TData
     event.stopPropagation();
     const direction = resolveDirection(event.currentTarget);
     if (header.table.options.columnResizeDirection !== direction) {
-      header.table.setOptions((prev) => ({ ...prev, columnResizeDirection: direction }));
+      header.table.setOptions((prev) => ({
+        ...prev,
+        columnResizeDirection: direction,
+      }));
     }
     resizeHandler(event);
   };
@@ -521,17 +524,14 @@ interface StandardBodyProps<TData extends RowData> {
   hasPinning: boolean;
   isResizingEnabled: boolean;
   showInitialSkeleton: boolean;
-  showEmpty: boolean;
   loadingFallback?: ReactNode;
   loadingRows: number;
-  emptyNode: ReactNode;
   renderSubComponent?: (props: { row: DataTableRow<TData> }) => ReactNode;
   onRowClick?: (row: DataTableRow<TData>, event: MouseEvent<HTMLTableRowElement>) => void;
   getRowClassName?: (row: DataTableRow<TData>) => string | undefined;
 }
 
 const DataTableStandardBody = <TData extends RowData>({
-  emptyNode,
   getRowClassName,
   hasPinning,
   isResizingEnabled,
@@ -540,7 +540,6 @@ const DataTableStandardBody = <TData extends RowData>({
   onRowClick,
   renderSubComponent,
   rows,
-  showEmpty,
   showInitialSkeleton,
   startPinnedCount,
   table,
@@ -548,14 +547,6 @@ const DataTableStandardBody = <TData extends RowData>({
 }: StandardBodyProps<TData>) => (
   <TableBody>
     {showInitialSkeleton ? (loadingFallback ?? <DataTableLoading rows={loadingRows} />) : null}
-
-    {showEmpty ? (
-      <tr data-slot="data-table-empty-row">
-        <td className="p-0" colSpan={visibleColumnCount}>
-          {emptyNode}
-        </td>
-      </tr>
-    ) : null}
 
     {rows.map((row) => {
       const isSelected = row.getIsSelected();
@@ -814,7 +805,6 @@ export const DataTableContent = ({
           />
         ) : (
           <DataTableStandardBody
-            emptyNode={emptyNode}
             getRowClassName={getRowClassName}
             hasPinning={hasPinning}
             isResizingEnabled={isResizingEnabled}
@@ -823,7 +813,6 @@ export const DataTableContent = ({
             onRowClick={onRowClick}
             renderSubComponent={renderSubComponent}
             rows={rows}
-            showEmpty={showEmpty}
             showInitialSkeleton={showInitialSkeleton}
             startPinnedCount={startPinnedCount}
             table={table}
@@ -831,6 +820,14 @@ export const DataTableContent = ({
           />
         )}
       </Table>
+      {showEmpty && !useVirtualLayout ? (
+        <div
+          className="sticky inset-s-0 w-full border-t border-border/60"
+          data-slot="data-table-empty-row"
+        >
+          {emptyNode}
+        </div>
+      ) : null}
     </div>
   );
 };

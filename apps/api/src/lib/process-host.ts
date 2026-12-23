@@ -8,8 +8,10 @@ import {
   parseApiEnv,
   parseWorkerEnv,
   resolveFieldCryptoKeyRing,
+  type WorkerEnv,
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
+import { createAgentModelSource, type AgentAdapters } from "../modules/agent/models/runtime";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import { startServerNodeHeartbeat } from "../modules/monitor/server/service";
 import { createOidcProvider } from "../modules/sso/providers";
@@ -22,11 +24,16 @@ import {
   installProcessCrashHandlers,
 } from "./bootstrap";
 import { createMailNotificationAdapterFromEnv } from "./mail";
-import { configureLogger, logger, shutdownObservability } from "./observability";
+import { agentObservers, configureLogger, logger, shutdownObservability } from "./observability";
+
+function modelAccessConfig(env: Pick<WorkerEnv, "OLLAMA_BASE_URL" | "AI_MODEL_ALLOWED_HOSTS">) {
+  return { ollamaBaseUrl: env.OLLAMA_BASE_URL, modelAllowedHosts: env.AI_MODEL_ALLOWED_HOSTS };
+}
 
 export interface StartApiProcessOptions {
   readonly rawEnv?: NodeJS.ProcessEnv;
   readonly rateLimit?: ApiRateLimitConfig;
+  readonly agentAdapter?: AgentAdapters;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly enableEmbeddedWorkers?: boolean;
   readonly enableExports?: boolean;
@@ -57,7 +64,7 @@ export interface RunningWorkerProcess {
 /**
  * Boots the full standalone Hono API process (env, structured logger, PostgreSQL/Redis stores,
  * native Session authentication, S3 object storage, BullMQ Export/Scheduled workers, HTTP listener) and wires the
- * canonical ordered graceful shutdown sequence (`503 draining` -> SSE drain -> HTTP close ->
+ * canonical ordered graceful shutdown sequence (`503 draining` -> SSE drain + HTTP close ->
  * worker drain -> Pub/Sub & storage close -> observability flush -> DB/Redis close -> watchdog).
  */
 export async function startApiProcess(
@@ -79,41 +86,58 @@ export async function startApiProcess(
 
   const objectStorage = createS3ObjectStorageClient(env.storage);
 
-  const { app, runtime, markDraining, close } = createAppWithRuntime({
-    pool: stores.pool,
-    db: stores.db,
-    redis: stores.redis,
-    authSecret: env.AUTH_SECRET,
-    identityProviders: env.OIDC_PROVIDERS.map((provider) => createOidcProvider(provider)),
-    appUrl: env.APP_URL,
-    production: env.NODE_ENV === "production",
-    openapiPublic: env.OPENAPI_PUBLIC,
-    metrics: {
-      token: env.METRICS_TOKEN,
-      serviceName: env.OTEL_SERVICE_NAME,
-      otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
-      otlpHeaders: env.OTEL_EXPORTER_OTLP_HEADERS,
-    },
-    mail: createMailNotificationAdapterFromEnv(env),
-    rateLimit: options.rateLimit,
-    trustedOrigins: env.trustedOrigins,
-    corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
-    captcha: env.captcha.server,
-    captchaPublicConfig: env.captcha.publicConfig,
-    fieldCryptoKeyRing: env.fieldCryptoKeyRing,
-    syncExportMaxRows: env.SYNC_EXPORT_MAX_ROWS,
-    asyncImportThresholdBytes: env.ASYNC_IMPORT_THRESHOLD_BYTES,
-    sseLimits: {
-      maxConnectionsPerUser: env.SSE_MAX_CONNECTIONS_PER_USER,
-      maxGlobalConnections: env.SSE_MAX_GLOBAL_CONNECTIONS,
-    },
-    objectStorage,
-    fileScanner: createClamAvScanner(env),
-    enableDemoModules: env.ENABLE_DEMO_MODULES,
-    ...(options.jobHandlerRegistry ? { jobHandlerRegistry: options.jobHandlerRegistry } : {}),
-    ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
-  });
+  const { app, runtime, startObservability, markDraining, drainConnections, close } =
+    createAppWithRuntime({
+      pool: stores.pool,
+      db: stores.db,
+      redis: stores.redis,
+      authSecret: env.AUTH_SECRET,
+      identityProviders: env.OIDC_PROVIDERS.map((provider) => createOidcProvider(provider)),
+      appUrl: env.APP_URL,
+      production: env.NODE_ENV === "production",
+      meteringEnabled: env.METERING_ENABLED,
+      ...modelAccessConfig(env),
+      agent: env.AI_ENABLED
+        ? {
+            adapters: options.agentAdapter,
+            observers: agentObservers(env),
+            observerAllowedHosts: env.AI_OBSERVER_ALLOWED_HOSTS,
+            sandboxAllowedHosts: env.AI_SANDBOX_ALLOWED_HOSTS,
+            mcpAllowedHosts: env.AI_MCP_ALLOWED_HOSTS,
+            skillAllowedHosts: env.AI_SKILL_ALLOWED_HOSTS,
+          }
+        : undefined,
+      openapiPublic: env.OPENAPI_PUBLIC,
+      metrics: {
+        token: env.METRICS_TOKEN,
+        serviceName: env.OTEL_SERVICE_NAME,
+        otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+        otlpHeaders: env.OTEL_EXPORTER_OTLP_HEADERS,
+      },
+      mail: createMailNotificationAdapterFromEnv(env),
+      rateLimit: options.rateLimit,
+      trustedOrigins: env.trustedOrigins,
+      corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
+      captcha: env.captcha.server,
+      captchaPublicConfig: env.captcha.publicConfig,
+      fieldCryptoKeyRing: env.fieldCryptoKeyRing,
+      syncExportMaxRows: env.SYNC_EXPORT_MAX_ROWS,
+      asyncImportThresholdBytes: env.ASYNC_IMPORT_THRESHOLD_BYTES,
+      sseLimits: {
+        maxConnectionsPerUser: env.SSE_MAX_CONNECTIONS_PER_USER,
+        maxGlobalConnections: env.SSE_MAX_GLOBAL_CONNECTIONS,
+      },
+      objectStorage,
+      fileScanner: createClamAvScanner(env),
+      enableDemoModules: env.ENABLE_DEMO_MODULES,
+      ...(options.jobHandlerRegistry ? { jobHandlerRegistry: options.jobHandlerRegistry } : {}),
+      ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
+    });
 
+  // Load DB-managed AI observability configuration and subscribe to hot-reload broadcasts.
+  await startObservability();
+  // Only the API role runs the evaluation consumer, which needs its observers.
+  await runtime.evaluations?.startWorker()?.waitUntilReady();
   const enableEmbeddedWorkers = options.enableEmbeddedWorkers ?? env.ENABLE_EMBEDDED_WORKERS;
   if (enableEmbeddedWorkers) {
     await runtime.startWorkers(env, {
@@ -160,7 +184,7 @@ export async function startApiProcess(
     server,
     // Notify & drain active SSE HTTP streams so `server.close()` completes without closing Redis Pub/Sub early;
     // in-flight Export Jobs can still publish final `export.completed` events before `close()` runs.
-    drainConnections: () => runtime.eventHub.drainStreams(),
+    drainConnections,
     closeRuntime: async () => {
       try {
         await close();
@@ -221,6 +245,20 @@ export async function startWorkerProcess(
   });
 
   const background = createBackgroundRuntime({
+    agentEnabled: env.AI_ENABLED,
+    agent: env.AI_ENABLED
+      ? {
+          ...createAgentModelSource(
+            { db: stores.db, fieldCryptoKeyRing },
+            env.AI_MODEL_ALLOWED_HOSTS,
+            env.OLLAMA_BASE_URL,
+            objectStorage?.publicEndpoint,
+          ),
+          mcpAllowedHosts: env.AI_MCP_ALLOWED_HOSTS,
+          sandboxAllowedHosts: env.AI_SANDBOX_ALLOWED_HOSTS,
+        }
+      : undefined,
+    ...modelAccessConfig(env),
     db: stores.db,
     redis: stores.redis,
     fieldCryptoKeyRing,
@@ -229,6 +267,7 @@ export async function startWorkerProcess(
     authSecret: env.AUTH_SECRET,
     appUrl: env.APP_URL,
     enableDemoModules: env.ENABLE_DEMO_MODULES,
+    meteringEnabled: env.METERING_ENABLED,
     permissionCodes: getPermissionCodes({ includeDemoModules: env.ENABLE_DEMO_MODULES }),
   });
 

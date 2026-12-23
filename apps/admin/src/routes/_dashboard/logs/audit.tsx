@@ -6,12 +6,14 @@ import {
   DataTableColumnHeader,
   type DataTableColumnDefList,
   DataTableFacetedFilter,
+  DataTableSearchInput,
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
 import { Can } from "../../../components/can";
 import {
   AuditDiffSheet,
@@ -30,6 +32,7 @@ import { useAdminFormat } from "../../../lib/format";
 import {
   booleanStringFilter,
   defineTableSearch,
+  enumFilter,
   intRangeFilter,
   isoDateFilter,
   stringFilter,
@@ -45,8 +48,10 @@ const AUDIT_STATUS_CODES = ["200", "201", "202", "400", "403", "404", "409", "42
 const auditTableSearch = defineTableSearch({
   sortBy: ["createdAt", "durationMs", "statusCode"] as const,
   defaultSortBy: "createdAt",
-  columnFilters: ["action", "statusCode"],
+  columnFilters: ["action", "statusCode", "actorType"],
   filters: {
+    actorType: enumFilter(["user", "agent"]),
+    interruptId: stringFilter,
     keyword: stringFilter,
     action: stringFilter,
     impersonatedOnly: booleanStringFilter,
@@ -79,6 +84,21 @@ function AuditLogsPage() {
       void navigate({ search: update, replace });
     },
   );
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  useRegisterAgentPageContext({
+    pageKey: "logs.audit",
+    title: t("auditLogs"),
+    filters: {
+      keyword: search.keyword,
+      actorType: search.actorType,
+      action: search.action,
+      statusCode: search.statusCode,
+      impersonatedOnly: search.impersonatedOnly,
+      startAt: search.startAt,
+      endAt: search.endAt,
+    },
+    selectedIds,
+  });
 
   const auditQuery = $api.useQuery("get", "/api/logs/audit", {
     params: { query },
@@ -153,6 +173,20 @@ function AuditLogsPage() {
           </div>
         );
       },
+    },
+    {
+      accessorKey: "actorType",
+      header: t("actorType"),
+      enableSorting: false,
+      cell: ({ row }) => t(row.original.actorType === "agent" ? "actorAgent" : "actorUser"),
+    },
+    {
+      accessorKey: "interruptId",
+      header: t("interruptId"),
+      enableSorting: false,
+      cell: ({ row }) => (
+        <span className="font-mono text-xs select-all">{row.original.interruptId ?? "—"}</span>
+      ),
     },
     {
       accessorKey: "action",
@@ -234,6 +268,23 @@ function AuditLogsPage() {
         filters={
           <>
             <DataTableFacetedFilter
+              columnId="actorType"
+              options={[
+                { value: "user", label: t("actorUser") },
+                { value: "agent", label: t("actorAgent") },
+              ]}
+              selectionMode="single"
+              showCounts={false}
+              title={t("actorType")}
+            />
+            <DataTableSearchInput
+              className="w-40"
+              aria-label={t("interruptId")}
+              placeholder={t("interruptId")}
+              value={search.interruptId ?? ""}
+              onValueChange={(value) => updateSearch({ page: 1, interruptId: value || undefined })}
+            />
+            <DataTableFacetedFilter
               columnId="action"
               options={getAuditActionModules({ includeDemoModules: isDemoModulesEnabled() }).map(
                 ({ value }) => ({
@@ -290,6 +341,7 @@ function AuditLogsPage() {
         selection={
           canExport
             ? {
+                onSelectedRowIdsChange: setSelectedIds,
                 selectRowLabel: (item) => t("auditSelectRow", { id: item.id }),
                 actions: (selection) => (
                   <TableExportButton

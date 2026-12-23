@@ -24,6 +24,7 @@ import {
   flattenAuthorizedMenus,
   MENU_LEAF_ICONS,
   MENU_LEAF_KEYWORDS,
+  MENU_LEAF_SECTIONS,
   resolveAdminBreadcrumbs,
 } from "@/lib/menu";
 
@@ -95,6 +96,26 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     for (const routeKey of Object.keys(MENU_LEAF_ICONS)) {
       expect(catalogRouteKeys.has(routeKey)).toBe(true);
     }
+    for (const routeKey of Object.keys(MENU_LEAF_SECTIONS)) {
+      expect(catalogRouteKeys.has(routeKey)).toBe(true);
+    }
+    const agentIcons = new Set(
+      Object.entries(MENU_LEAF_ICONS)
+        .filter(([routeKey]) => routeKey.startsWith("/agent/"))
+        .map(([, icon]) => icon),
+    );
+    expect(agentIcons.size).toBe(
+      catalogMenus.filter((entry) => entry.routeKey?.startsWith("/agent/")).length,
+    );
+    const nonAgentIcons = new Set(
+      Object.entries(MENU_LEAF_ICONS)
+        .filter(([routeKey]) => !routeKey.startsWith("/agent/"))
+        .map(([, icon]) => icon),
+    );
+    for (const icon of agentIcons) {
+      expect(nonAgentIcons.has(icon)).toBe(false);
+    }
+    expect(agentIcons.has(superFlattened[0]!.icon!)).toBe(false);
   });
 
   it("indexes localized menu names and keywords for authorized pages", async () => {
@@ -212,8 +233,96 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     ).not.toContain("/system/files");
   });
 
-  it("includes Scheduled Job and Queue Board prefixes in shared AUDIT_ACTION_MODULES", () => {
+  it("places AI Agent immediately after System and omits it completely when AI is disabled", async () => {
+    const superAdmin = makeAuthz({ isSuperAdmin: true });
+    const withAi = filterMenuTree(buildAdminMenuTree(zh, { includeAiModules: true }), superAdmin);
+    // Generated business groups can follow the built-in navigation.
+    expect(withAi.slice(0, 5).map((item) => item.id)).toEqual([
+      "dashboard",
+      "system",
+      "agent",
+      "logs",
+      "monitor",
+    ]);
+    const agentChildren = withAi.find((item) => item.id === "agent")?.children ?? [];
+    expect(agentChildren.map((child) => child.to)).toEqual([
+      "/agent/chat",
+      "/agent/definitions",
+      "/agent/knowledge",
+      "/agent/skills",
+      "/agent/mcp",
+      "/agent/automations",
+      "/agent/runs",
+      "/agent/metering",
+      "/agent/models",
+      "/agent/settings",
+    ]);
+    expect(agentChildren.map((child) => child.section)).toEqual([
+      "use",
+      "build",
+      "build",
+      "build",
+      "build",
+      "operate",
+      "operate",
+      "operate",
+      "configure",
+      "configure",
+    ]);
+    expect(
+      withAi.find((item) => item.id === "system")?.children?.map((child) => child.to),
+    ).not.toContain("/system/metering");
+
+    const withoutAi = filterMenuTree(
+      buildAdminMenuTree(zh, { includeAiModules: false }),
+      superAdmin,
+    );
+    expect(withoutAi.map((item) => item.id)).not.toContain("agent");
+    expect(withoutAi).toEqual(withAi.toSpliced(2, 1));
+
+    const otherCatalogs = await Promise.all([
+      loadAdminMessages("en-US"),
+      loadAdminMessages("ja-JP"),
+    ]);
+    const disabledCommands = [zh, ...otherCatalogs].flatMap((messages) =>
+      flattenAuthorizedMenus(
+        buildAdminMenuTree(messages, { includeAiModules: false }),
+        superAdmin,
+        messages.shell.quickNavigation,
+      ),
+    );
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-chat")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-knowledge")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-models")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-runs")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-metering")).toBe(false);
+    expect(collectMenuSearchTerms(disabledCommands).has("agent-settings")).toBe(false);
+
+    const translate = createAdminTranslator({
+      locale: "zh-CN",
+      timezone: "Asia/Shanghai",
+      messages: zh,
+    });
+    expect(resolveAdminBreadcrumbs("/agent/chat", adminMenu, [], translate)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "agent", label: zh.permissions[PERMISSIONS.AGENT] },
+      { id: "agent-chat", label: zh.permissions[PERMISSIONS.AGENT_CHAT] },
+    ]);
+    expect(resolveAdminBreadcrumbs("/agent/automations", adminMenu, [], translate)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "agent", label: zh.permissions[PERMISSIONS.AGENT] },
+      { id: "agent-automations", label: zh.permissions[PERMISSIONS.AGENT_AUTOMATION_LIST] },
+    ]);
+    expect(resolveAdminBreadcrumbs("/agent/runs", adminMenu, [], translate)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "agent", label: zh.permissions[PERMISSIONS.AGENT] },
+      { id: "agent-runs", label: zh.permissions[PERMISSIONS.AGENT_RUN_LIST] },
+    ]);
+  });
+
+  it("includes Scheduled Job, Queue Board, and AI Agent prefixes in shared AUDIT_ACTION_MODULES", () => {
     const values = AUDIT_ACTION_MODULES.map((item) => item.value);
+    expect(values).toContain("agent:");
     expect(values).toContain("monitor:job:");
     expect(values).toContain("monitor:queue:");
     expect(values).toContain("system:dict:");
@@ -285,6 +394,20 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       guard({ context: { authz: makeAuthz({ permissions: [PERMISSIONS.SYSTEM_ROLE_LIST] }) } }),
     ).not.toThrow();
   });
+  it("shows Knowledge Bases and Agent Settings only with their own menu Permissions", () => {
+    const menus = (permissions: AuthzMe["permissions"]) =>
+      flattenAuthorizedMenus(adminMenu, makeAuthz({ permissions }), zh.shell.quickNavigation).map(
+        ({ to }) => to,
+      );
+    expect(menus([PERMISSIONS.AGENT_KNOWLEDGE_LIST])).toContain("/agent/knowledge");
+    expect(menus([PERMISSIONS.AGENT_KNOWLEDGE_UPDATE])).not.toContain("/agent/knowledge");
+    expect(menus([PERMISSIONS.AGENT_SETTING_READ])).toContain("/agent/settings");
+    expect(menus([PERMISSIONS.AGENT_SETTING_READ])).not.toContain("/system/settings");
+    expect(
+      menus([PERMISSIONS.SYSTEM_SETTING_READ, PERMISSIONS.AGENT_SETTING_UPDATE]),
+    ).not.toContain("/agent/settings");
+  });
+
   it("authorizes System Settings independently from System Config permissions", () => {
     const settingsReader = makeAuthz({ permissions: [PERMISSIONS.SYSTEM_SETTING_READ] });
     const systemMenu = filterMenuTree(adminMenu, settingsReader).find(({ id }) => id === "system");

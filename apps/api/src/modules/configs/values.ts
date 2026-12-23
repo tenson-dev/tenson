@@ -1,6 +1,10 @@
 import { type Database, schema } from "@tenson/db";
-import { type PublicSettings, publicSettingsSchema, systemSettings } from "@tenson/shared/settings";
-import { eq } from "drizzle-orm";
+import {
+  type PublicSettings,
+  publicSettingsSchema,
+  managedSettings,
+} from "@tenson/shared/settings";
+import { eq, inArray } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
@@ -28,7 +32,7 @@ export function createConfigValues(db: Database, redis: Redis) {
     defaultTtlSeconds: CONFIG_CACHE_TTL_SECONDS,
     normalizeId: (key) => key.trim(),
     isValid(value, expectedKey): value is ConfigValue | typeof MISSING_MANAGED_CONFIG {
-      if (value === MISSING_MANAGED_CONFIG) return systemSettings.get(expectedKey) !== undefined;
+      if (value === MISSING_MANAGED_CONFIG) return managedSettings.get(expectedKey) !== undefined;
       const parsed = configValueSchema.safeParse(value);
       return parsed.success && parsed.data.configKey === expectedKey;
     },
@@ -56,13 +60,27 @@ export function createConfigValues(db: Database, redis: Redis) {
     return row ?? null;
   }
 
+  async function queryValues(keys: readonly string[]): Promise<Map<string, ConfigValue>> {
+    if (keys.length === 0) return new Map();
+    const rows = await db
+      .select({
+        configKey: schema.sysConfigs.configKey,
+        name: schema.sysConfigs.name,
+        configValue: schema.sysConfigs.configValue,
+        isBuiltin: schema.sysConfigs.isBuiltin,
+      })
+      .from(schema.sysConfigs)
+      .where(inArray(schema.sysConfigs.configKey, [...new Set(keys)]));
+    return new Map(rows.map((row) => [row.configKey, row]));
+  }
+
   async function getByKey(key: string): Promise<ConfigValue | null> {
     const cached = await cache.getOrLoad(key, async (normalizedKey) => {
       const value = await queryValue(normalizedKey);
       if (value) return { value };
       // Unconfigured System Settings are routinely read on API requests. The registry bounds
       // these cache entries, and creating an override invalidates the cached absence.
-      return systemSettings.get(normalizedKey)
+      return managedSettings.get(normalizedKey)
         ? { value: MISSING_MANAGED_CONFIG }
         : { value: null, cache: false };
     });
@@ -72,10 +90,11 @@ export function createConfigValues(db: Database, redis: Redis) {
   return {
     getByKey,
     queryValue,
+    queryValues,
     getPublic: (load: () => Promise<PublicSettings>) =>
       publicCache.getOrLoad(CONFIG_PUBLIC_SETTINGS_CACHE_ID, async () => ({ value: await load() })),
     invalidate(...keys: string[]) {
-      const publicChanged = keys.some((key) => systemSettings.get(key)?.visibility === "public");
+      const publicChanged = keys.some((key) => managedSettings.get(key)?.visibility === "public");
       return cache.invalidate(...keys, ...(publicChanged ? [CONFIG_PUBLIC_SETTINGS_CACHE_ID] : []));
     },
     flush: cache.flushPrefix,

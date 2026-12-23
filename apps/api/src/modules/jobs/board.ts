@@ -51,10 +51,11 @@ export function createQueueBoardRoute(runtime: ApiRuntime) {
   });
 
   const ensureDefaultQueue = createMiddleware<AppBindings>(async (_c, next) => {
-    // Lazily ensure the primary scheduled-jobs and export-jobs queues are registered on first
-    // authorized access without ever opening Redis sockets during static OpenAPI schema export.
+    // A standalone HTTP process may not have produced any jobs yet. Register the queues
+    // on authorized access so static OpenAPI export never opens a Redis connection.
     jobsModule.scheduledJobsQueue.getQueue();
     runtime.exportsModule.queue.getQueue();
+    runtime.agentAutomations?.getQueue();
     await next();
   });
 

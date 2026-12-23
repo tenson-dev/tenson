@@ -289,6 +289,22 @@ async function findUserIdsInDeptSubtree(
     );
 }
 
+export async function withUserSnapshots<
+  T extends Pick<AuthzSnapshot, "deptId" | "deptPath" | "deptName"> & { id: string },
+>(db: DbSelectable, records: T[]) {
+  const assigned = await loadAssignedRoles(
+    db,
+    records.map(({ id }) => id),
+  );
+  const rolesByUser = Map.groupBy(assigned, (role) => role.userId);
+  const bindings = await loadActiveRoleBindings(db, assigned);
+  return records.map((user) => {
+    const roles = rolesByUser.get(user.id) ?? [];
+    const snapshot = buildUserAuthzSnapshot(user.id, user, roles, bindings);
+    return { ...user, roles, snapshot };
+  });
+}
+
 /** Checks existence, Data Scope and authority with one target User lookup. */
 export async function verifyTargetUserGovernable(
   db: DbSelectable,
@@ -308,14 +324,7 @@ export async function verifyTargetUsersGovernable(
 ) {
   const ids = [...new Set(targetUserIds)];
   const records = await loadUserRecords(db, ids, { actor, lock: options.lock });
-  const assigned = await loadAssignedRoles(db, ids);
-  const rolesByUser = Map.groupBy(assigned, (role) => role.userId);
-  const bindings = await loadActiveRoleBindings(db, assigned);
-  const targets = records.map((user) => {
-    const roles = rolesByUser.get(user.id) ?? [];
-    const snapshot = buildUserAuthzSnapshot(user.id, user, roles, bindings);
-    return { ...user, roles, snapshot };
-  });
+  const targets = await withUserSnapshots(db, records);
   await assertCanGovernTargetUsers(
     db,
     actor,
@@ -423,21 +432,34 @@ export function createAuthzService(
       }));
     },
 
-    async getLockedSnapshot(tx: DatabaseTransaction, userId: string) {
+    async getLockedSnapshot(
+      tx: DatabaseTransaction,
+      userId: string,
+      options?: { personalAutomation: true },
+    ) {
       // User edits lock the User before replacing Role assignments. Role edits lock each
       // Role before changing its Permissions or Data Scope. Read the snapshot after both.
       const [user] = await tx
-        .select({ deptId: users.deptId, banned: users.banned, deletedAt: users.deletedAt })
+        .select({
+          deptId: users.deptId,
+          banned: users.banned,
+          deletedAt: users.deletedAt,
+          serviceAccount: users.serviceAccount,
+        })
         .from(users)
         .where(eq(users.id, userId))
         .for("share");
-      if (!user || user.banned || user.deletedAt !== null || user.deptId === null) return;
-      const [department] = await tx
-        .select({ status: departments.status })
-        .from(departments)
-        .where(eq(departments.id, user.deptId))
-        .for("share");
-      if (department?.status !== "active") return;
+      if (!user || user.banned || user.deletedAt !== null) return;
+      // Personal automations belong to a human User even when no Department is assigned.
+      if (options?.personalAutomation ? user.serviceAccount : user.deptId === null) return;
+      if (user.deptId !== null) {
+        const [department] = await tx
+          .select({ status: departments.status })
+          .from(departments)
+          .where(eq(departments.id, user.deptId))
+          .for("share");
+        if (department?.status !== "active") return;
+      }
       const assigned = await loadAssignedRoles(tx, [userId]);
       await tx
         .select({ id: schema.sysRoles.id })

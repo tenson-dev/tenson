@@ -234,6 +234,7 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
 
   let subscriber: Redis | null = null;
   let subscriberInitPromise: Promise<Redis> | null = null;
+  let draining = false;
   let closed = false;
 
   const listenersByChannel = new Map<string, Set<RealtimeEventListener>>();
@@ -254,7 +255,7 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
   async function acquireConnectionSlot(
     userId: string,
   ): Promise<AcquireRealtimeConnectionSlotResult> {
-    if (closed) {
+    if (draining || closed) {
       return { ok: false, reason: "global_limit" };
     }
     const connId = randomUUID();
@@ -610,16 +611,16 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
 
     async attachStream(stream, streamOptions) {
       let ownedSlot = streamOptions.slot ?? null;
-      if (streamOptions.signal.aborted || closed) {
-        await ownedSlot?.release();
-        return;
-      }
       if (!ownedSlot) {
         const acquired = await acquireConnectionSlot(streamOptions.userId);
         if (!acquired.ok) {
           return;
         }
         ownedSlot = acquired.slot;
+      }
+      if (streamOptions.signal.aborted || draining || closed) {
+        await ownedSlot.release();
+        return;
       }
 
       const heartbeatMs = streamOptions.heartbeatMs ?? DEFAULT_SSE_HEARTBEAT_MS;
@@ -901,6 +902,7 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
     },
 
     async drainStreams() {
+      draining = true;
       const closeHandlers = Array.from(activeConnections);
       activeConnections.clear();
       await Promise.allSettled(closeHandlers.map((handler) => Promise.resolve().then(handler)));

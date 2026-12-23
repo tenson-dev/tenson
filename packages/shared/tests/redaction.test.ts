@@ -3,12 +3,11 @@ import {
   isValidPhoneNumber,
   maskPhone,
   normalizePhoneNumber,
-  PINO_REDACT_PATHS,
   REDACTED_VALUE,
   redactSensitiveData,
   redactSensitiveText,
-  SENSITIVE_LOG_FIELDS,
 } from "@tenson/shared";
+import { PINO_REDACT_PATHS, SENSITIVE_LOG_FIELDS } from "@tenson/shared/log-redaction";
 import { describe, expect, it } from "vitest";
 
 describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking", () => {

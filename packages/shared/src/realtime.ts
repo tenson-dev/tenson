@@ -5,6 +5,7 @@ import { NOTICE_TYPE_VALUES } from "./system";
 export const REALTIME_EVENT_TYPES = {
   CONNECTED: "connected",
   SESSION_REVOKED: "session.revoked",
+  APPROVAL_CHANGED: "agent.approval.changed",
   NOTICE_PUBLISHED: "notice.published",
   NOTICE_REVOKED: "notice.revoked",
   EXPORT_COMPLETED: "export.completed",
@@ -18,6 +19,7 @@ export type RealtimeEventType = (typeof REALTIME_EVENT_TYPES)[keyof typeof REALT
 export const REALTIME_EVENT_TYPE_VALUES = [
   REALTIME_EVENT_TYPES.CONNECTED,
   REALTIME_EVENT_TYPES.SESSION_REVOKED,
+  REALTIME_EVENT_TYPES.APPROVAL_CHANGED,
   REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
   REALTIME_EVENT_TYPES.NOTICE_REVOKED,
   REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
@@ -151,6 +153,7 @@ export const serverShutdownPayloadSchema = z.object({
 });
 
 const commonRealtimeEventSchemas = [
+  z.object({ type: z.literal(REALTIME_EVENT_TYPES.APPROVAL_CHANGED), payload: z.strictObject({}) }),
   z.object({
     type: z.literal(REALTIME_EVENT_TYPES.CONNECTED),
     payload: realtimeConnectedPayloadSchema,

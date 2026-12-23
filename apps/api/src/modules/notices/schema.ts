@@ -68,6 +68,7 @@ export const noticeInboxItemSchema = z
     id: z.number().int(),
     title: z.string(),
     noticeType: z.enum(NOTICE_TYPE_VALUES),
+    actionUrl: z.string().nullable(),
     excerpt: z.string(),
     publicationNumber: publicationNumberSchema,
     publishedAt: z.string().nullable(),

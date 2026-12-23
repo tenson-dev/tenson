@@ -1,4 +1,4 @@
-import { systemSettings } from "@tenson/shared/settings";
+import { managedSettings } from "@tenson/shared/settings";
 import { sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
@@ -14,7 +14,7 @@ export function lockSettingsGroup(tx: DatabaseTransaction, group: string) {
 }
 
 export function validateConfigValue(key: string, value: string): string {
-  const definition = systemSettings.get(key);
+  const definition = managedSettings.get(key);
   if (!definition) return value;
   const result = definition.parseStored(value);
   if (!result.success) throw DomainError.badRequest("errors.managedConfigInvalidValue", { key });

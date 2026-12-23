@@ -29,6 +29,7 @@
     "./lib/*": "./src/lib/*.ts",
     "./components/*": "./src/components/*.tsx",
     "./blocks/*": "./src/blocks/*.tsx",
+    "./ai-elements/*": "./src/ai-elements/*.tsx",
     "./hooks/*": "./src/hooks/*.ts"
   },
   "scripts": {
@@ -63,8 +64,8 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "echarts": "^6.1.0",
-    "papaparse": "^5.7.1",
-    "pdfjs-dist": "^6.5.438",
+    "papaparse": "catalog:",
+    "pdfjs-dist": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-phone-number-input": "^3.4.18",
@@ -78,7 +79,7 @@
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
-    "@types/papaparse": "^5.5.2",
+    "@types/papaparse": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "happy-dom": "catalog:",

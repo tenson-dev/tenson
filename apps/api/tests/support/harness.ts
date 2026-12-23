@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
+import type { AnyTextAdapter, AttachmentInputs } from "@tenson/agent/server";
+import { fakeMemoryModels } from "@tenson/agent/testing";
 import {
   createDbPool,
   createFieldCryptoKeyRing,
@@ -156,8 +158,18 @@ export function createTestSession(
 
 export interface ApiTestHarnessOptions extends Pick<
   AppDeps,
-  "excel" | "permissionCodes" | "identityProviders"
+  | "excel"
+  | "permissionCodes"
+  | "identityProviders"
+  | "meteringEnabled"
+  | "modelAllowedHosts"
+  | "ollamaBaseUrl"
 > {
+  agent?: Omit<NonNullable<AppDeps["agent"]>, "adapters"> & {
+    adapter?: AnyTextAdapter;
+    sampleRate?: number;
+    attachmentInputs?: AttachmentInputs;
+  };
   /** Whether to clone/apply DB migrations. Defaults to true. */
   migrate?: boolean;
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
@@ -215,15 +227,19 @@ export interface ApiTestHarness {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
   jobsModule: JobsModule;
+  agentAutomations: ReturnType<typeof createAppWithRuntime>["runtime"]["agentAutomations"];
   exportsModule: ExportsModule;
   importsModule: ImportsModule;
   webhooksModule: WebhooksModule;
   objectStorage: ObjectStorageClient;
+  fileStorage: ReturnType<typeof createAppWithRuntime>["runtime"]["fileStorage"];
   startWorkers: ReturnType<typeof createAppWithRuntime>["runtime"]["startWorkers"];
+  drainConnections: ReturnType<typeof createAppWithRuntime>["drainConnections"];
   app: ReturnType<typeof createAppWithRuntime>["app"];
   seeded: SeedSystemResult | null;
   protect: ReturnType<typeof createAppWithRuntime>["runtime"]["protect"];
   mailQueue: ReturnType<typeof createAppWithRuntime>["runtime"]["mailQueue"];
+  metering: ReturnType<typeof createAppWithRuntime>["runtime"]["metering"];
   createUser: (input: TestUserInput) => Promise<{ id: string }>;
   signIn: (username: string, password: string, options?: { ip?: string }) => Promise<TestSession>;
   dispose: () => Promise<void>;
@@ -383,6 +399,18 @@ export async function createApiTestHarness(
       redis,
       authSecret,
       identityProviders: options.identityProviders,
+      agent: options.agent && {
+        ...options.agent,
+        adapters: options.agent.adapter && {
+          adapter: options.agent.adapter,
+          evaluationSampleRate: options.agent.sampleRate ?? 0,
+          attachmentInputs: options.agent.attachmentInputs,
+          memoryModels: fakeMemoryModels,
+        },
+      },
+      meteringEnabled: options.meteringEnabled,
+      ollamaBaseUrl: options.ollamaBaseUrl,
+      modelAllowedHosts: options.modelAllowedHosts,
       appUrl: TEST_BASE_URL,
       mail,
       trustedOrigins,
@@ -460,15 +488,19 @@ export async function createApiTestHarness(
       fieldCryptoKeyRing,
       eventHub: runtime.eventHub,
       jobsModule: runtime.jobsModule,
+      agentAutomations: runtime.agentAutomations,
       exportsModule: runtime.exportsModule,
       importsModule: runtime.importsModule,
       webhooksModule: runtime.webhooksModule,
       objectStorage: runtime.objectStorage,
+      fileStorage: runtime.fileStorage,
       startWorkers: runtime.startWorkers,
+      drainConnections: appInstance.drainConnections,
       app,
       seeded,
       protect: runtime.protect,
       mailQueue: runtime.mailQueue,
+      metering: runtime.metering,
       createUser,
       signIn,
       dispose,

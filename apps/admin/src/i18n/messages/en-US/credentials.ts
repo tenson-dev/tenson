@@ -29,6 +29,9 @@ export default {
   revoked: "Revoked",
   revoke: "Revoke key",
   confirmRevoke: "Revoke {name}? Requests using this key will stop working immediately.",
+  confirmRevokeWithMemories:
+    "Revoke {name}? Requests using this key will stop working immediately, and any personal memories saved under this key will be permanently deleted.",
+  keyRevoked: "API key revoked",
   keyCreated: "API key created",
   copyNow: "Copy this key now. It is shown only once.",
   copyKey: "Copy key",

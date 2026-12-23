@@ -1,5 +1,6 @@
 import { type Database, schema, matchesKeyword } from "@tenson/db";
 import {
+  type AuthzSnapshot,
   isBuiltinLogCleanupJob,
   JOB_LOG_STATUSES,
   JOB_TRIGGER_TYPES,
@@ -12,18 +13,18 @@ import { defaultLocaleSetting } from "@tenson/shared/settings";
 import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import {
+  assertValidCronExpression,
+  computeNextRunAt,
+  previewCronExpression,
+  validateCronExpression,
+} from "../../lib/cron";
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
 import { timestampParam } from "../../lib/timestamp";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { SettingsReader } from "../settings/reader";
-import {
-  assertValidCronExpression,
-  computeNextRunAt,
-  previewCronExpression,
-  validateCronExpression,
-} from "./cron";
 import type { ScheduledJobsQueueHandle } from "./queue";
 import type { JobHandlerRegistry } from "./registry";
 import type {
@@ -308,7 +309,7 @@ export function createScheduledJobService(deps: {
 
     async createJob(
       input: CreateScheduledJobInput,
-      actorUserId: string,
+      actor: AuthzSnapshot,
       locale: Locale,
     ): Promise<ScheduledJobItemDto> {
       const normalizedCron = assertValidCronExpression(input.cronExpression);
@@ -328,7 +329,7 @@ export function createScheduledJobService(deps: {
             retryAttempts: input.retryAttempts,
             timeoutMs: input.timeoutMs ?? null,
             remark: input.remark ?? null,
-            createdBy: actorUserId,
+            createdBy: actor.userId,
           })
           .returning();
       } catch (error) {

@@ -1,5 +1,6 @@
 import { isPlainRecord } from "@tenson/shared";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
   SheetBody,
@@ -299,18 +300,22 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
               {payload?.request !== undefined ? (
                 <section className="space-y-1.5">
                   <h3 className="text-sm font-medium">{t("requestDataRedacted")}</h3>
-                  <pre className="max-h-56 overflow-auto rounded-lg border border-border/70 bg-muted/30 p-3 font-mono text-[11px] leading-relaxed">
-                    {JSON.stringify(payload.request, null, 2)}
-                  </pre>
+                  <ScrollArea className="max-h-56 rounded-lg border border-border/70 bg-muted/30">
+                    <pre className="p-3 font-mono text-[11px] leading-relaxed wrap-anywhere whitespace-pre-wrap">
+                      {JSON.stringify(payload.request, null, 2)}
+                    </pre>
+                  </ScrollArea>
                 </section>
               ) : null}
 
               {payload?.meta && Object.keys(payload.meta).length > 0 ? (
                 <section className="space-y-1.5">
                   <h3 className="text-sm font-medium">{t("auditMeta")}</h3>
-                  <pre className="max-h-40 overflow-auto rounded-lg border border-border/70 bg-muted/30 p-3 font-mono text-[11px] leading-relaxed">
-                    {JSON.stringify(payload.meta, null, 2)}
-                  </pre>
+                  <ScrollArea className="max-h-40 rounded-lg border border-border/70 bg-muted/30">
+                    <pre className="p-3 font-mono text-[11px] leading-relaxed wrap-anywhere whitespace-pre-wrap">
+                      {JSON.stringify(payload.meta, null, 2)}
+                    </pre>
+                  </ScrollArea>
                 </section>
               ) : null}
             </>

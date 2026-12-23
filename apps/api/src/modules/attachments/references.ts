@@ -1,17 +1,26 @@
 import { type DbSelectable, schema } from "@tenson/db";
 import type { AuthzSnapshot } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
-import { and, eq, exists, inArray, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
 
+import { knowledgeReference } from "../agent/knowledge/access";
 import { attachmentExample } from "../attachment-examples/definition";
 
 const { sysAttachments: links } = schema;
+
+export const chatAttachmentField = { entityType: "agent_message", field: "attachments" } as const;
+export const inChat = and(
+  eq(links.entityType, chatAttachmentField.entityType),
+  eq(links.field, chatAttachmentField.field),
+)!;
+export const referenceThread = sql<string>`split_part(${links.entityId}, ':', 1)`;
 
 export interface AttachmentEntityRegistration {
   readonly entityType: string;
   readonly detailPath: string;
   readonly fields: Readonly<Record<string, unknown>>;
   readonly demoOnly?: boolean;
+  readonly visibleFields?: (actor: AuthzSnapshot, field: typeof links.field) => SQL;
   readonly visibleRecords: (
     db: DbSelectable,
     actor: AuthzSnapshot,
@@ -27,7 +36,7 @@ export interface AttachmentEntityRegistration {
 }
 
 // Register each business module once. Both SQL visibility and presentation use this declaration.
-export const entities: AttachmentEntityRegistration[] = [attachmentExample];
+export const entities: AttachmentEntityRegistration[] = [attachmentExample, knowledgeReference];
 
 // Keep recordNo separate so the router can preserve numeric-looking strings in search.
 export const ATTACHMENT_DETAIL_PATHS = entities.map((entity) => entity.detailPath);
@@ -36,6 +45,18 @@ export const ATTACHMENT_DETAIL_PATHS = entities.map((entity) => entity.detailPat
 export function hasAttachmentReference(db: DbSelectable) {
   return exists(
     db.select({ id: links.fileId }).from(links).where(eq(links.fileId, schema.sysFiles.id)),
+  );
+}
+
+export function hasChatReference(
+  db: DbSelectable,
+  fileId: typeof schema.sysFiles.id | typeof schema.agentAttachmentDerivatives.fileId,
+) {
+  return exists(
+    db
+      .select({ id: links.fileId })
+      .from(links)
+      .where(and(inChat, eq(links.fileId, fileId))),
   );
 }
 
@@ -50,10 +71,13 @@ export function visibleAttachmentReferences(
   db: DbSelectable,
   actor: AuthzSnapshot,
   enableDemoModules = false,
+  fileIds?: number[],
 ) {
-  const activeEntities = enableDemoModules
-    ? entities
-    : entities.filter((entity) => !entity.demoOnly);
+  const activeEntities = entities.filter(
+    (entity) =>
+      entity.entityType !== chatAttachmentField.entityType &&
+      (enableDemoModules || !entity.demoOnly),
+  );
   if (activeEntities.length === 0) {
     return db
       .select({
@@ -84,6 +108,8 @@ export function visibleAttachmentReferences(
           and(
             eq(links.entityType, entity.entityType),
             inArray(links.field, Object.keys(entity.fields)),
+            entity.visibleFields?.(actor, links.field),
+            fileIds && inArray(links.fileId, fileIds),
           ),
         )
         .$dynamic();

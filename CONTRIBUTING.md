@@ -29,6 +29,7 @@ pnpm dev
 
 ## Development Conventions
 
+- **Foundation Scope**: **Tenson** is a business-agnostic, general-purpose foundation; upstream pull requests should contribute reusable infrastructure, governance, or declarative extension points rather than vertical business modules or hard-wired external channel stacks (see [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md)).
 - **Domain Glossary**: Follow the canonical terminology in [GLOSSARY.md](./GLOSSARY.md) (**User**, **Session**, **Department**, **Data Scope**, **Authorization Snapshot**, **Scheduled Job**, **Job Log**, etc.).
 - **Architecture Decisions**: Review relevant records in [docs/adr/](./docs/adr/) before changing architectural boundaries.
 - **Branch Naming**: For repository branches other than `main` and `develop`, use `<type>/<short-description>` (for example `feat/audit-export` or `fix/session-timeout`). External fork pull requests using default or web-editor `patch-*` branches are accepted by CI.

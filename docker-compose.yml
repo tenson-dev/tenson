@@ -1,8 +1,43 @@
 name: tenson
 
 services:
+  # A one-shot build target keeps the runner image local to the same daemon.
+  sandbox-runner:
+    profiles: [sandbox]
+    image: ${SANDBOX_RUNNER_IMAGE:-tenson-sandbox-runner:local}
+    build:
+      context: ./services/sandbox-gateway
+      dockerfile: Dockerfile.runner
+    pull_policy: never
+    entrypoint: ["node", "--version"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+
+  # Docker socket access grants host control. Only this isolated gateway
+  # receives it, never the API, Worker or an execution container.
+  sandbox-gateway:
+    profiles: [sandbox]
+    build: ./services/sandbox-gateway
+    depends_on:
+      sandbox-runner:
+        condition: service_completed_successfully
+    ports: ["127.0.0.1:${SANDBOX_GATEWAY_PORT:-8090}:8090"]
+    group_add: ["${SANDBOX_DOCKER_GID:-0}"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      SANDBOX_GATEWAY_TOKEN: ${SANDBOX_GATEWAY_TOKEN:-}
+      SANDBOX_RUNNER_IMAGE: ${SANDBOX_RUNNER_IMAGE:-tenson-sandbox-runner:local}
+      SANDBOX_CONTAINER_RUNTIME: ${SANDBOX_CONTAINER_RUNTIME:-}
+      SANDBOX_JOBS_VOLUME: ${COMPOSE_PROJECT_NAME:-tenson}_sandbox_jobs
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - sandbox_jobs:/jobs
+
   postgres:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:pg17
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-admin}
@@ -17,6 +52,38 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Optional external or self-hosted Langfuse v6: set LANGFUSE_* on the API.
+  phoenix:
+    image: arizephoenix/phoenix:version-23.0.0-nonroot
+    profiles: [ai-obs]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["127.0.0.1:6006:6006"]
+    environment:
+      # Local dev binds only to 127.0.0.1:6006; disable Phoenix non-loopback auth.
+      PHOENIX_ENABLE_AUTH: "false"
+      PHOENIX_POSTGRES_HOST: postgres
+      PHOENIX_POSTGRES_PORT: "5432"
+      PHOENIX_POSTGRES_USER: ${POSTGRES_USER:-admin}
+      PHOENIX_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin_dev_password}
+      PHOENIX_POSTGRES_DB: ${POSTGRES_DB:-tenson}
+      PHOENIX_SQL_DATABASE_SCHEMA: phoenix
+      PHOENIX_WORKING_DIR: /tmp/phoenix
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/usr/bin/python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6006/healthz', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   redis:
     image: redis:7-alpine
@@ -95,6 +162,7 @@ services:
         fi
 
 volumes:
+  sandbox_jobs:
   pg_data:
   redis_data:
   rustfs_data:

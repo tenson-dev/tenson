@@ -1,0 +1,158 @@
+import { Link } from "@tanstack/react-router";
+import type { InterruptProps, ToolProps } from "@tenson/agent/ui";
+import { PERMISSIONS } from "@tenson/shared";
+import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
+import { FormInterrupt, FormInterruptChoice } from "@tenson/ui/ai-elements/form-interrupt";
+import { Field, FieldLabel } from "@tenson/ui/components/field";
+import { Input } from "@tenson/ui/components/input";
+import { useId, useState } from "react";
+import { useTranslations } from "use-intl";
+
+import type { copilotClient } from "../../lib/agent-client";
+import { useHasPermission } from "../../lib/authz";
+
+type CopilotOptions = ReturnType<typeof copilotClient>;
+
+function StatusChoice({
+  banned,
+  setBanned,
+  disabled,
+  segmented,
+}: {
+  segmented?: boolean;
+  banned: boolean | null;
+  setBanned: (next: boolean) => void;
+  disabled: boolean;
+}) {
+  const t = useTranslations("shell.copilot");
+  return (
+    <FormInterruptChoice
+      label={t("status")}
+      items={[
+        { value: "enable", label: t("enable") },
+        { value: "disable", label: t("disable") },
+      ]}
+      value={banned === null ? null : banned ? "disable" : "enable"}
+      onChange={(value) => setBanned(value === "disable")}
+      disabled={disabled}
+      segmented={segmented}
+    />
+  );
+}
+
+export function UserStatusScope({ interrupt }: InterruptProps<CopilotOptions, "userStatusScope">) {
+  const t = useTranslations("shell.copilot");
+  const users = interrupt.payload?.users ?? [];
+  const [id, setId] = useState(users.length === 1 ? users[0]!.id : null);
+  const [banned, setBanned] = useState<boolean | null>(null);
+  const disabled = !interrupt.canResolve || !["pending", "error"].includes(interrupt.status);
+  return (
+    <FormInterrupt
+      title={t("scope")}
+      submitLabel={t("next")}
+      cancelLabel={t("cancel")}
+      disabled={disabled}
+      invalid={!id || banned === null}
+      onCancel={interrupt.cancel}
+      onSubmit={() => {
+        if (id && banned !== null) interrupt.resolveInterrupt({ id, banned });
+      }}
+    >
+      <FormInterruptChoice
+        label={t("user")}
+        items={users.map((user) => ({ value: user.id, label: `${user.name} (@${user.username})` }))}
+        value={id}
+        onChange={setId}
+        disabled={disabled}
+      />
+      <StatusChoice banned={banned} setBanned={setBanned} disabled={disabled} />
+    </FormInterrupt>
+  );
+}
+
+export function UserStatusApproval({
+  interrupt,
+}: InterruptProps<CopilotOptions, "updateUserStatus">) {
+  const t = useTranslations("shell.copilot");
+  const reasonId = useId();
+  const original = interrupt.originalArgs;
+  const [banned, setBanned] = useState(original.banned);
+  const [reason, setReason] = useState(original.banReason ?? "");
+  const disabled = !interrupt.canResolve || !["pending", "error"].includes(interrupt.status);
+  const banReason = banned ? reason.trim() : "";
+  const changed = banned !== original.banned || banReason !== (original.banReason ?? "");
+  return (
+    <Confirmation
+      title={t("review")}
+      submitLabel={t("approve")}
+      cancelLabel={t("reject")}
+      disabled={disabled}
+      changes={[
+        {
+          label: t("status"),
+          before: t(original.banned ? "disable" : "enable"),
+          after: t(banned ? "disable" : "enable"),
+        },
+        { label: t("reason"), before: original.banReason ?? "", after: banReason },
+      ]}
+      onCancel={() => interrupt.resolveInterrupt(false, { payload: {} })}
+      onSubmit={() =>
+        interrupt.resolveInterrupt(true, {
+          payload: {},
+          ...(changed && { editedArgs: { ...original, banned, banReason } }),
+        })
+      }
+    >
+      <p className="wrap-anywhere">
+        {t("user")}: @{original.username}
+      </p>
+      <StatusChoice banned={banned} setBanned={setBanned} disabled={disabled} segmented />
+      {banned && (
+        <Field>
+          <FieldLabel htmlFor={reasonId}>{t("reason")}</FieldLabel>
+          <Input
+            id={reasonId}
+            disabled={disabled}
+            maxLength={200}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">{t("warning")}</p>
+        </Field>
+      )}
+      <p className="text-xs wrap-anywhere text-muted-foreground select-all">
+        {t("approvalId", { id: interrupt.id })}
+      </p>
+    </Confirmation>
+  );
+}
+
+export function UserStatusResult({
+  result,
+}: {
+  result: NonNullable<ToolProps<CopilotOptions, "updateUserStatus">["result"]>;
+}) {
+  const t = useTranslations("shell.copilot");
+  const canTrace = useHasPermission(PERMISSIONS.LOG_AUDIT_LIST);
+  const id = result.metadata?.interruptId;
+  if (result.outcome === "denied") return <p>{t("declined")}</p>;
+  if (typeof id !== "string") return <p>{t("failed")}</p>;
+  return (
+    <p>
+      {t("changed")}{" "}
+      <span className="block text-xs wrap-anywhere text-muted-foreground select-all">
+        {canTrace ? (
+          <Link
+            className="underline"
+            to="/logs/audit"
+            search={{ actorType: "agent", interruptId: id }}
+          >
+            {t("approvalId", { id })}
+          </Link>
+        ) : (
+          t("approvalId", { id })
+        )}
+      </span>
+    </p>
+  );
+}

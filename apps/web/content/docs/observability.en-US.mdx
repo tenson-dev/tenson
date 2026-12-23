@@ -11,7 +11,7 @@ The API and Admin use environment variables to configure logging, tracing and al
 `apps/api` uses `hono-pino` to log each HTTP request as JSON. Match the `X-Request-Id` response header to the corresponding log entry.
 
 - **Context** includes `requestId`, `userId`, `method`, `path`, `status` and `durationMs`. Impersonation adds `impersonatedBy`. OpenTelemetry adds `traceId` and `spanId` when enabled.
-- **Redaction** uses `PINO_REDACT_PATHS`, `redactSensitiveData` and `redactSensitiveText` from `@tenson/shared` to mask passwords, tokens, `Authorization`, `Cookie`, encryption keys and phone numbers.
+- **Redaction** uses `PINO_REDACT_PATHS` from `@tenson/shared/log-redaction` and `redactSensitiveData` and `redactSensitiveText` from `@tenson/shared` to mask passwords, tokens, `Authorization`, `Cookie`, encryption keys and phone numbers.
 - **Log level** is shared by API, Worker and shutdown diagnostics. Set `LOG_LEVEL` to override the default `info`.
 
 ## 2. OpenTelemetry and slow SQL
@@ -24,6 +24,18 @@ An ESM instrumentation hook initializes `@opentelemetry/sdk-node` in the API and
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Empty                          | OTLP HTTP collector, e.g. `http://otel-collector:4318`. Leave empty to disable export.                             |
 | `OTEL_EXPORTER_OTLP_HEADERS`  | Empty                          | Optional headers in `k1=v1,k2=v2` format.                                                                          |
 | `SLOW_SQL_THRESHOLD_MS`       | `500`                          | Queries above this duration in milliseconds set `db.slow=true` on the PostgreSQL span and emit a redacted warning. |
+
+## Copilot evaluations and feedback
+
+With `AI_ENABLED` on, a dedicated BullMQ worker in the API process scores Permission, Skill, redaction and Data Scope checks, approval decisions and terminal Export Job outcomes. Standalone Workers publish Export Job outcomes and use saved Model Connections for enabled audio transcription. Set the sampling rate under **Agent Settings → Model assignments → Evaluation**. Each turn uses the rate in effect when it starts (default 10%). The judge checks relevance and tool choice, with usage recorded under `eval.judge`. At 0%, new turns run only rule checks. Queued evaluations still run.
+
+With tracing enabled, `agent.transcription.first_activity` marks the first transcription update and `agent.model.first_text` marks the first text from the model. An unchanged progress snapshot repeats every 15 seconds. The Worker records `ai.requests` for dispatched segments and `ai.tokens` from provider-reported usage.
+
+- Run `docker compose --profile ai-obs up -d phoenix`, set `PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006` and restart the API. Local Compose binds only to `127.0.0.1:6006` and sets `PHOENIX_ENABLE_AUTH=false` so no key is needed locally. Phoenix uses the `phoenix` schema on the existing PostgreSQL instance. In production, enable the same profile and use `http://phoenix:6006` internally without publishing the port. Authentication remains enabled by default, so sign in as the built-in user `admin@localhost`, generate a key and set `PHOENIX_API_KEY`.
+- For Langfuse, set `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` together. Both destinations receive agent spans, Skill attribution and scores, not full conversations. Users can rate assistant replies in their own conversations and add issue tags and a short comment.
+- Administrators with `agent:setting:update` can also configure Phoenix and Langfuse with encrypted credentials in **Agent Settings → Observability** (`/agent/settings?group=observability`). Changes hot-reload across API replicas without restarting; allowlist internal HTTP collector hosts in `AI_OBSERVER_ALLOWED_HOSTS`.
+- Administrators holding `agent:run:list` can inspect **Agent Runs** and human-in-the-loop approval argument diffs within **Data Scope** at `/agent/runs`, copy `traceId`, jump to Phoenix when configured, or open correlated **Audit Logs** (`/logs/audit?actorType=agent&interruptId=...`) without ever exposing raw conversation transcripts.
+- Without a destination, scores and redacted feedback go to structured logs only. Existing API tracing and metrics remain independent.
 
 ## Prometheus and OTLP metrics
 

@@ -132,10 +132,21 @@ export async function assertCanGovernTargetUsers(
   targets: readonly AuthzSnapshot[],
   options: { isImpersonation?: boolean } = {},
 ): Promise<void> {
-  const deptIds = new Set<number>();
   for (const target of targets) {
     assertCanMutateTargetUser(actor, target.isSuperAdmin, options);
     assertPermissionsWithinActorScope(actor, target.permissions);
+  }
+  const allowed = await allowedTargetDepartments(db, actor, targets);
+  for (const target of targets) assertTargetDataScope(allowed, actor, target);
+}
+
+export async function allowedTargetDepartments(
+  db: DbSelectable,
+  actor: AuthzSnapshot,
+  targets: readonly AuthzSnapshot[],
+) {
+  const deptIds = new Set<number>();
+  for (const target of targets) {
     if (target.deptId !== null) deptIds.add(target.deptId);
     for (const rule of target.dataScopes) {
       for (const id of rule.customDeptIds) deptIds.add(id);
@@ -143,14 +154,19 @@ export async function assertCanGovernTargetUsers(
   }
 
   // 只合并 Department 查询。每个 User 的 Data Scope 仍以自身的组织位置和身份为准。
-  const allowed = await filterDeptIdsInDataScope(db, actor, [...deptIds]);
-  for (const target of targets) {
-    for (const rule of target.dataScopes) {
-      assertDataScopeWithinActorScope(allowed, actor, rule.dataScope, rule.customDeptIds, {
-        targetDeptId: target.deptId,
-        targetDeptPath: target.deptPath,
-        targetUserId: target.userId,
-      });
-    }
+  return filterDeptIdsInDataScope(db, actor, [...deptIds]);
+}
+
+export function assertTargetDataScope(
+  allowed: ReadonlySet<number>,
+  actor: AuthzSnapshot,
+  target: AuthzSnapshot,
+) {
+  for (const rule of target.dataScopes) {
+    assertDataScopeWithinActorScope(allowed, actor, rule.dataScope, rule.customDeptIds, {
+      targetDeptId: target.deptId,
+      targetDeptPath: target.deptPath,
+      targetUserId: target.userId,
+    });
   }
 }

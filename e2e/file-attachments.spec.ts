@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { createRunNamespace, signIn, waitForTableReady } from "./helpers/fixtures";
+import { confirmDiscard, createRunNamespace, signIn, waitForTableReady } from "./helpers/fixtures";
 
 async function openExample(page: Page) {
   const connected = page.waitForResponse(
@@ -176,10 +176,7 @@ test("附件按字段保存并可从文件管理追溯，只有成功保存才�
       });
       await expect(undo).toBeDisabled();
       await dialog.getByRole("button", { name: "取消", exact: true }).click();
-      await page
-        .getByRole("alertdialog")
-        .getByRole("button", { name: "放弃改动", exact: true })
-        .click();
+      await confirmDiscard(page);
       await expect(dialog).toBeHidden();
       await page.reload();
       await expect(heading).toBeVisible();
@@ -270,10 +267,7 @@ test("从表单调整补充材料顺序，取消时恢复，保存后按新顺�
     await field.getByRole("button", { name: "上移 B.txt" }).press("Enter");
     await expect(draft).toContainText([b.name, a.name]);
     await dialog.getByRole("button", { name: "取消", exact: true }).click();
-    await page
-      .getByRole("alertdialog")
-      .getByRole("button", { name: "放弃改动", exact: true })
-      .click();
+    await confirmDiscard(page);
     await expect(dialog).toBeHidden();
     await edit.click();
     await expect(draft).toContainText([a.name, b.name]);
@@ -320,9 +314,12 @@ test("同一字段的旧编辑窗口不能覆盖另一窗口刚追加的文件",
     await page.getByRole("button", { name: "保存修改" }).click();
     await expect(page.getByRole("dialog")).toBeHidden();
     await other.getByRole("button", { name: "保存修改" }).click();
-    await expect(other.getByText(/此栏附件已被修改/)).toBeVisible();
+    await expect(
+      other.getByRole("region", { name: "通知" }).getByText(/此栏附件已被修改/),
+    ).toBeVisible();
     await expect(other.getByRole("dialog")).toBeVisible();
     await other.getByRole("button", { name: "取消", exact: true }).click();
+    await confirmDiscard(other);
     await other.getByRole("button", { name: "编辑", exact: true }).click();
     await expect(other.getByRole("dialog")).toContainText("甲.txt");
     const current = await page.request.get(path);

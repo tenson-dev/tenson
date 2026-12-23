@@ -9,6 +9,7 @@ import {
   normalizePhoneNumber,
   optionalPhoneInputSchema,
   USER_STATUS_VALUES,
+  userStatusChangeSchema,
   validationMessage,
 } from "@tenson/shared";
 import { getTableName } from "drizzle-orm";
@@ -106,6 +107,8 @@ export const userExportQuerySchema = z.strictObject({
     .optional(),
   deptId: z.number().int().positive().optional(),
   status: userStatusFilterSchema.optional(),
+  bannedSince: z.iso.datetime().optional(),
+  bannedThrough: z.iso.datetime().optional(),
   startAt: z.iso.datetime().optional(),
   endAt: z.iso.datetime().optional(),
   endBefore: z.iso.datetime({ offset: true }).optional(),
@@ -169,10 +172,7 @@ export const updateUserBodySchema = z
   .openapi("UpdateUserBody");
 
 export const updateUserStatusBodySchema = z
-  .object({
-    banned: z.boolean(),
-    banReason: z.string().trim().max(200).optional(),
-  })
+  .object(userStatusChangeSchema.shape)
   .openapi("UpdateUserStatusBody");
 
 export const batchUserStatusBodySchema = z

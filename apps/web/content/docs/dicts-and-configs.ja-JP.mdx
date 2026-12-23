@@ -55,7 +55,7 @@ import { DictSelect, DictTag } from "@/components/dict-tag";
 
 1. `packages/shared/src/settings/` の `defineSetting` でキー、グループ、Zod 検証、既定値、`name`、`labelKey`、`descriptionKey` を指定し、3 言語の訳を追加します。型は `string`、`integer`、`boolean`、`enum` です。タイムゾーンには `widget: "timezone"` を指定できます。
 2. `defineSettingGroup` と `defineSettingsRegistry` に登録します。公開設定には一意の `publicName`、機密設定には内部限定と `sensitive: true` が必要です。公開項目を変更したら `pnpm openapi:sync` と `pnpm openapi:check` を実行します。
-3. `SettingsReader` の `settings.get(definition)` で値を、`settings.resolve(definition)` で設定元を確認します。エクスポートの `cached-fallback` は Redis、PostgreSQL、登録値の順に参照し、世代管理で古い値の再登録を防ぎます。[ログの保存期間](/ja-JP/docs/audit-and-crypto#ログの保存期間)では `strict-db` で `default`、`config`、`invalid` を区別します。
+3. `SettingsReader` の `settings.get(definition)` で値を、`settings.resolve(definition)` で設定元を確認します。エクスポートの `cached-fallback` は Redis、PostgreSQL、登録値の順に参照し、世代管理で古い値の再登録を防ぎます。[ログの保存期間](/ja-JP/docs/audit-and-crypto#ログの保存期間)と `limits` グループ（`sys.export.maxRows`・`sys.storage.maxBytes`）では `strict-db` で `default`、`config`、`invalid` を区別します。
 
 ## システムパラメーター
 

@@ -6,7 +6,6 @@ import {
   PERMISSIONS,
   SUPER_ADMIN_ROLE_CODE,
   USER_EXPORT_COLUMNS,
-  USER_STATUS_VALUES,
 } from "@tenson/shared";
 import {
   createActionsColumn,
@@ -16,12 +15,14 @@ import {
 } from "@tenson/ui/blocks/data-table";
 import type { DeptTreeNode } from "@tenson/ui/blocks/dept-tree-select";
 import { Button } from "@tenson/ui/components/button";
-import { Dialog, DialogContent, DialogTitle } from "@tenson/ui/components/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@tenson/ui/components/dialog";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { memo, type Ref, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ApiKeysPanel } from "../../../components/account/api-keys-panel";
 import { preloadPhoneInput } from "../../../components/admin-form";
+import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
@@ -59,32 +60,9 @@ import { useConfirmAction } from "../../../lib/confirm-action";
 import { useAdminDateTime } from "../../../lib/date";
 import { useBinaryDownload } from "../../../lib/file-transfer";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import {
-  defineTableSearch,
-  isoDateFilter,
-  enumFilter,
-  positiveIntFilter,
-  stringFilter,
-} from "../../../lib/table-search";
+import { usersTableSearch } from "../../../lib/users-table-search";
 
 const EMPTY_ROLES: AssignableRole[] = [];
-
-const userStatusFilter = enumFilter(USER_STATUS_VALUES);
-
-const usersTableSearch = defineTableSearch({
-  sortBy: ["name", "username", "createdAt"] as const,
-  defaultSortBy: "createdAt",
-  columnFilters: ["status"],
-  filters: {
-    keyword: stringFilter,
-    phone: stringFilter,
-    deptId: positiveIntFilter,
-    status: userStatusFilter,
-    startAt: isoDateFilter,
-    endAt: isoDateFilter,
-    endBefore: isoDateFilter,
-  },
-});
 
 type UserExportRequest =
   ApiPaths["/api/users/export"]["post"]["requestBody"]["content"]["application/json"];
@@ -145,6 +123,19 @@ const UserList = memo(function UserList({
   const canChangeStatus = (user: UserItem) =>
     canUpdateUser && canMutate(user) && authz?.userId !== user.id;
   const { search, query, tableState, updateSearch } = controls;
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  useRegisterAgentPageContext({
+    pageKey: "system.users",
+    title: tSystem("users.title"),
+    filters: {
+      keyword: search.keyword,
+      deptId: search.deptId,
+      status: search.status,
+      startAt: search.startAt,
+      endAt: search.endAt,
+    },
+    selectedIds,
+  });
   const usersQuery = $api.useQuery("get", "/api/users", {
     params: { query },
   });
@@ -418,6 +409,7 @@ const UserList = memo(function UserList({
           canExport || canUpdateUser
             ? {
                 ref: selectionRef,
+                onSelectedRowIdsChange: setSelectedIds,
                 canSelect: (user) => canExport || canChangeStatus(user),
                 selectRowLabel: (user) => tSystem("users.selectRow", { name: user.username }),
                 actions: (selection) => (
@@ -554,9 +546,13 @@ function UsersPage() {
       />
 
       <Dialog open={keyTarget !== null} onOpenChange={(open) => !open && setKeyTarget(null)}>
-        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
-          <DialogTitle>{keyTarget?.name}</DialogTitle>
-          {keyTarget && <ApiKeysPanel userId={keyTarget.id} />}
+        <DialogContent className="flex max-h-dvh flex-col sm:max-w-2xl">
+          <DialogHeader className="pr-8">
+            <DialogTitle>{keyTarget?.name}</DialogTitle>
+          </DialogHeader>
+          <ScrollArea className="min-h-0">
+            {keyTarget && <ApiKeysPanel userId={keyTarget.id} />}
+          </ScrollArea>
         </DialogContent>
       </Dialog>
 

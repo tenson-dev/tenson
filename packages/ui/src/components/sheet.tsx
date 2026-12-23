@@ -3,6 +3,7 @@
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@tenson/ui/components/button";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import * as SheetPrimitive from "@ui-sdk/react/dialog";
 import { cn } from "cn";
 import * as React from "react";
@@ -75,7 +76,7 @@ function SheetContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-4 right-4 bg-secondary"
+                className="absolute top-3 right-4 bg-secondary"
                 size="icon-sm"
               />
             }
@@ -94,7 +95,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-header"
       className={cn(
-        "flex shrink-0 flex-col gap-1.5 border-b border-border/70 p-6 pr-16",
+        "flex shrink-0 flex-col gap-1.5 border-b border-border/70 py-4 pr-16 pl-6",
         className,
       )}
       {...props}
@@ -104,11 +105,9 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 
 function SheetBody({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div
-      data-slot="sheet-body"
-      className={cn("min-h-0 flex-1 overflow-y-auto p-6", className)}
-      {...props}
-    />
+    <ScrollArea className="min-h-0 flex-1">
+      <div data-slot="sheet-body" className={cn("p-6", className)} {...props} />
+    </ScrollArea>
   );
 }
 

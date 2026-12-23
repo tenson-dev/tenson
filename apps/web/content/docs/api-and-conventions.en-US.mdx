@@ -93,6 +93,14 @@ In the [attachment example](/en-US/docs/storage-and-excel-io#run-the-attachment-
 
 The [Excel integration guide](/en-US/docs/storage-and-excel-io#add-excel-to-a-business-list) illustrates when to use a Match Key. User management rejects the batch if an email address is already in use. The project example matches records by project code so authorized Users can skip or update them.
 
+## Agent Workspace, memories and governance consoles
+
+With `AI_ENABLED=true` and `agent:chat` Permission, Users can converse in either the full-page **Agent Workspace** (`/agent/chat`) or the global right-hand Copilot drawer; both surfaces share the same threads, mutations, and active run resumption. Personal **Agent Memory** management remains exclusively in Account Center (`/account?tab=memories`, never duplicated in chat surfaces): `GET /api/agents/memories` lists extracted facts and preferences and `DELETE /api/agents/memories?id={id}` removes a memory without deleting the thread (deduplicated and updated automatically, retained until the User explicitly requests removal in chat or deletes the memory in Account Center, isolated across Sessions and API Keys, blocked during Impersonation).
+
+Authorized administrators use `/agent/skills` for database **Agent Skills**, `/agent/mcp` for remote `http`/`sse` **MCP Tool Sources** (with connectivity testing, allowlist approval, and encrypted header rotation), `/agent/runs` for **Data Scope**-filtered **Agent Runs** and HITL approval diffs (excluding raw conversation text), and `/agent/metering` for AI-only quotas.
+
+Tell the copilot your usual Department ID, start a new conversation and ask to see disabled Users there. Opening the filtered list requires the User list Permission. Long conversations are shortened only for the model; refreshing restores the full history.
+
 ## Tests and quality checks
 
 | Command from the repository root | What it checks                                                                            | Prerequisites                                                                                  |

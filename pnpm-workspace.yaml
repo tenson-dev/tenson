@@ -13,10 +13,30 @@ catalog:
   drizzle-orm: ^0.45.4
   content-disposition: ^3.1.0
   exceljs: ^4.4.0
+  openai: 7.76.0
+  "@napi-rs/canvas": 1.2.1
+  pdfjs-dist: 6.5.438
+  papaparse: ^5.7.1
+  "@types/papaparse": ^5.5.2
+  saxes: 5.0.1
   openid-client: ^6.8.1
   ioredis: ^6.1.1
+  rate-limiter-flexible: ^11.8.0
   react: ^19.3.1
   react-dom: ^19.3.1
+  "@opentelemetry/api": ^1.10.0
+  "@tanstack/ai": 1.15.0
+  "@tanstack/ai-client": 1.6.0
+  "@tanstack/ai-compaction": ^1.1.2
+  "@tanstack/ai-anthropic": 1.4.1
+  "@tanstack/ai-gemini": 1.7.0
+  "@tanstack/ai-mcp": 1.5.0
+  "@tanstack/ai-memory": ^1.1.0
+  "@tanstack/ai-openai": 1.5.0
+  "@tanstack/ai-persistence": 1.2.0
+  "@tanstack/ai-react": 1.5.0
+  "@tanstack/ai-skills": ^1.0.8
+  "@tanstack/react-ai-devtools": 1.0.2
   "@tanstack/pacer-lite": ^0.1.1
   "@tanstack/react-query": ^5.108.4
   "@tanstack/react-router": 1.170.46
@@ -37,6 +57,7 @@ catalog:
   "@opentelemetry/exporter-metrics-otlp-http": ^0.302.0
   "@opentelemetry/exporter-prometheus": ^0.302.0
   "@opentelemetry/sdk-metrics": ^2.12.0
+  "@opentelemetry/sdk-trace-base": ^2.12.0
   "@testcontainers/postgresql": ^12.2.2
   "@testcontainers/redis": ^12.2.2
   testcontainers: ^12.2.2
@@ -50,8 +71,11 @@ catalog:
   happy-dom: ^21.0.4
   esbuild: ^0.28.2
   remark: ^15.0.1
+  sharp: 0.35.6
 
 overrides:
+  # pnpm otherwise auto-installs even these optional peers of the workspace project.
+  "@tenson/agent>@tanstack/ai-code-mode": "-"
   browserslist: ">=4.28.7"
   unzipper: ">=0.12.5"
 
@@ -61,10 +85,12 @@ allowBuilds:
   unrs-resolver: true
   lefthook: true
   msw: false
+  sharp: false
   cpu-features: false
   protobufjs: false
   ssh2: false
   msgpackr-extract: false
+  "@google/genai": false
 
 minimumReleaseAgeExclude:
   - lefthook-android-arm64@2.3.1

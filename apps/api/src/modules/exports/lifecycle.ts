@@ -1,3 +1,4 @@
+import { agentRunSchema, type AgentRun } from "@tenson/agent/server";
 import { type Database, schema } from "@tenson/db";
 import { EXPORT_JOB_STATUSES, type ExportJobStatus } from "@tenson/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
@@ -15,13 +16,32 @@ export const ACTIVE_EXPORT_JOB_STATUSES = [
 const jobs = schema.sysExportJobs;
 const RECONCILE_BATCH_SIZE = 64;
 
-export function createExportJobLifecycle(db: Database, queue: ExportJobsQueueHandle) {
+export type AgentExportJobListener = (
+  run: AgentRun,
+  jobId: number,
+  status: "completed" | "failed",
+) => Promise<void>;
+
+export function createExportJobLifecycle(
+  db: Database,
+  queue: ExportJobsQueueHandle,
+  onAgentExportJob?: AgentExportJobListener,
+) {
+  async function notify(
+    id: number,
+    params: schema.ExportJobRow["queryParams"],
+    status: "completed" | "failed",
+  ) {
+    if (!params.agentRun || !onAgentExportJob) return;
+    const run = agentRunSchema.safeParse(params.agentRun);
+    if (run.success) await onAgentExportJob(run.data, id, status);
+  }
   async function fail(
     id: number,
     reason: string,
     { expected, errorCode = null }: { expected?: ExportJobStatus; errorCode?: string | null } = {},
   ): Promise<void> {
-    await db
+    const [failed] = await db
       .update(jobs)
       .set({
         status: EXPORT_JOB_STATUSES.FAILED,
@@ -34,7 +54,12 @@ export function createExportJobLifecycle(db: Database, queue: ExportJobsQueueHan
           eq(jobs.id, id),
           expected ? eq(jobs.status, expected) : inArray(jobs.status, ACTIVE_EXPORT_JOB_STATUSES),
         ),
-      );
+      )
+      .returning({
+        params: jobs.queryParams,
+      });
+    if (!failed) return;
+    await notify(id, failed.params, "failed");
   }
 
   return {
@@ -55,7 +80,11 @@ export function createExportJobLifecycle(db: Database, queue: ExportJobsQueueHan
     async beginAttempt(id: number): Promise<schema.ExportJobRow | undefined> {
       const [row] = await db
         .update(jobs)
-        .set({ status: EXPORT_JOB_STATUSES.PROCESSING, errorMessage: null, finishedAt: null })
+        .set({
+          status: EXPORT_JOB_STATUSES.PROCESSING,
+          errorMessage: null,
+          finishedAt: null,
+        })
         .where(
           and(
             eq(jobs.id, id),
@@ -87,6 +116,7 @@ export function createExportJobLifecycle(db: Database, queue: ExportJobsQueueHan
     },
 
     fail,
+    notify,
 
     async reconcile(signal: AbortSignal): Promise<void> {
       let lastId = 0;

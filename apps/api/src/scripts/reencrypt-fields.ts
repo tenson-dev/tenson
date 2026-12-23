@@ -4,6 +4,10 @@ import { createDb, createDbPool, FieldCryptoError } from "@tenson/db";
 import { z } from "zod";
 
 import { loadAndParseFieldRotationEnv } from "../env";
+import { rotateMcpAuthHeaders } from "../modules/agent/mcp/service";
+import { rotateModelCredentials } from "../modules/agent/models/credentials";
+import { rotateObservabilityCredentials } from "../modules/agent/observability/config";
+import { rotateSandboxCredential } from "../modules/agent/sandbox/config";
 import { rotateUserPhones } from "../modules/users/rotate-phone";
 import { rotateWebhookSecrets } from "../modules/webhooks/signing";
 
@@ -19,7 +23,7 @@ async function main() {
   });
   if (values.help) {
     console.info(
-      "db:reencrypt [--dry-run] [--batch-size <1-1000>] [--max-batches <n>] [--after-id <User ID>]",
+      "db:reencrypt [--dry-run] [--batch-size <1-1000>] [--max-batches <n>] [--after-id <cursor>]",
     );
     return;
   }
@@ -43,15 +47,34 @@ async function main() {
       dryRun: values["dry-run"] ?? false,
     };
     const db = createDb(pool);
-    let phonesComplete = true;
-    for await (const progress of rotateUserPhones(db, fieldCryptoKeyRing, options)) {
-      phonesComplete = progress.complete;
-      console.info(JSON.stringify(progress));
-    }
-    if (phonesComplete) {
-      for await (const progress of rotateWebhookSecrets(db, fieldCryptoKeyRing, options)) {
-        console.info(JSON.stringify(progress));
+    // User IDs and connection IDs can both be UUIDs. A User checkpoint must
+    // never exclude unrelated credentials from the first connection batch.
+    const modelPrefix = "agent_model_connections:";
+    const modelCursor = afterId?.startsWith(modelPrefix)
+      ? z.uuid().parse(afterId.slice(modelPrefix.length))
+      : undefined;
+    if (!modelCursor) {
+      for (const rotate of [rotateUserPhones, rotateWebhookSecrets, rotateMcpAuthHeaders]) {
+        let complete = true;
+        let started = false;
+        for await (const progress of rotate(db, fieldCryptoKeyRing, options)) {
+          complete = progress.complete;
+          if (!started && "target" in progress && !progress.scanned) continue;
+          console.info(JSON.stringify(progress));
+          started = true;
+        }
+        if (!complete) return;
       }
+    }
+    for await (const progress of rotateSandboxCredential(db, fieldCryptoKeyRing, options))
+      console.info(JSON.stringify(progress));
+    for await (const progress of rotateObservabilityCredentials(db, fieldCryptoKeyRing, options))
+      console.info(JSON.stringify(progress));
+    for await (const progress of rotateModelCredentials(db, fieldCryptoKeyRing, {
+      ...options,
+      afterId: modelCursor,
+    })) {
+      console.info(JSON.stringify({ ...progress, afterId: modelPrefix + progress.afterId }));
     }
   } finally {
     await pool.end();

@@ -59,6 +59,7 @@ export const exportJobIdParamSchema = z.object({
 });
 
 export const listExportJobsQuerySchema = z.object({
+  jobId: z.coerce.number().int().positive().optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
   status: z.enum(EXPORT_JOB_STATUS_VALUES).optional(),
@@ -111,6 +112,7 @@ export const exportDownloadUrlResponseSchema = z
   .openapi("ExportDownloadUrlResponse");
 
 type ExportSchemas = ReturnType<typeof createExportSchemas>;
+export type ListExportJobsQuery = z.output<typeof listExportJobsQuerySchema>;
 export type ExportJobItemDto = z.infer<ExportSchemas["exportJobItemSchema"]>;
 export type ExportJobListResponseDto = z.infer<ExportSchemas["listExportJobsResponseSchema"]>;
 export type ExportDownloadUrlResponseDto = z.infer<typeof exportDownloadUrlResponseSchema>;

@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { type Context, isSpanContextValid, trace } from "@opentelemetry/api";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
+import { OTLPTraceExporter as ProtobufTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { HttpInstrumentation } from "@opentelemetry/instrumentation-http";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { PgInstrumentation } from "@opentelemetry/instrumentation-pg";
@@ -24,15 +25,16 @@ import {
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 import * as Sentry from "@sentry/node";
 import type { ErrorEvent, NodeOptions } from "@sentry/node";
+import type { Observers } from "@tenson/agent/server";
 import type { SlowQueryEvent } from "@tenson/db";
 import {
   createSentryClient,
-  PINO_REDACT_PATHS,
   REDACTED_VALUE,
   redactSensitiveData,
   redactSensitiveText,
   type SentryClientHandle,
 } from "@tenson/shared";
+import { PINO_REDACT_PATHS } from "@tenson/shared/log-redaction";
 import pino, { type DestinationStream, type Logger, type LoggerOptions } from "pino";
 import { z } from "zod";
 
@@ -59,6 +61,13 @@ export interface CreateLoggerOptions {
 }
 
 export interface TelemetryOptions {
+  readonly observers?: Observers;
+  /**
+   * When true, registers a hot-reloadable agent span processor even if no static
+   * observers are set at boot so runtime DB configuration can activate collectors
+   * without restarting the process.
+   */
+  readonly enableAgentObservers?: boolean;
   readonly serviceName?: string;
   readonly otlpEndpoint?: string;
   readonly otlpHeaders?: string;
@@ -152,6 +161,45 @@ export const observabilityEnvFields = {
 };
 
 const observabilityEnvSchema = z.object(observabilityEnvFields);
+
+const collectorUrlSchema = z.preprocess(
+  emptyStringToUndefined,
+  z
+    .url({ protocol: /^https?$/ })
+    .refine((value) => {
+      const url = URL.parse(value);
+      return url && url.href === url.origin + url.pathname;
+    }, "Expected an HTTP(S) URL without credentials, query or fragment")
+    .optional(),
+);
+
+export const agentObserverEnvFields = {
+  PHOENIX_COLLECTOR_ENDPOINT: collectorUrlSchema,
+  PHOENIX_API_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  LANGFUSE_PUBLIC_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  LANGFUSE_SECRET_KEY: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  LANGFUSE_BASE_URL: collectorUrlSchema,
+};
+const agentObserverEnvSchema = z.object(agentObserverEnvFields);
+
+export function agentObservers(env: z.output<typeof agentObserverEnvSchema>): Observers {
+  const observers: Observers = {};
+  if (env.PHOENIX_COLLECTOR_ENDPOINT)
+    observers.phoenix = {
+      url: env.PHOENIX_COLLECTOR_ENDPOINT.replace(/\/+$/, "").replace(/\/v1\/traces$/, ""),
+      authorization: env.PHOENIX_API_KEY && `Bearer ${env.PHOENIX_API_KEY}`,
+    };
+  if (env.LANGFUSE_PUBLIC_KEY && env.LANGFUSE_SECRET_KEY && env.LANGFUSE_BASE_URL) {
+    const credentials = Buffer.from(
+      `${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`,
+    ).toString("base64");
+    observers.langfuse = {
+      url: env.LANGFUSE_BASE_URL.replace(/\/+$/, ""),
+      authorization: `Basic ${credentials}`,
+    };
+  }
+  return observers;
+}
 
 // ---------------------------------------------------------------------------
 // Workspace `.env` discovery (pre-boot safe: imports only `node:fs` & `node:path`)
@@ -355,7 +403,14 @@ export function createLogger(options: CreateLoggerOptions = {}): Logger {
     base: { service: serviceName },
     timestamp: pino.stdTimeFunctions.isoTime,
     redact: {
-      paths: [...PINO_REDACT_PATHS],
+      paths: [
+        ...PINO_REDACT_PATHS,
+        ...["PHOENIX_API_KEY", "LANGFUSE_SECRET_KEY"].flatMap((key) => [
+          key,
+          `*.${key}`,
+          `*.*.${key}`,
+        ]),
+      ],
       censor: REDACTED_VALUE,
     },
     mixin() {
@@ -458,6 +513,77 @@ export function createSlowQueryHandler(
 
 let esmHookRegistered = false;
 let activeTelemetryHandle: TelemetryHandle | null = null;
+let activeAgentSpanProcessor: DynamicAgentSpanProcessor | null = null;
+
+function buildAgentObserverProcessors(observers: Observers | undefined): BatchSpanProcessor[] {
+  const { phoenix, langfuse } = observers ?? {};
+  const result: BatchSpanProcessor[] = [];
+  for (const [target, path] of [
+    [phoenix, "/v1/traces"],
+    [langfuse, "/api/public/otel/v1/traces"],
+  ] as const) {
+    if (!target) continue;
+    // Phoenix requires binary OTLP over HTTP; keep the existing API exporter on JSON.
+    result.push(
+      new BatchSpanProcessor(
+        new ProtobufTraceExporter({
+          url: target.url + path,
+          headers: target.authorization ? { Authorization: target.authorization } : {},
+        }),
+        { scheduledDelayMillis: 500 },
+      ),
+    );
+  }
+  return result;
+}
+
+/**
+ * Hot-reloadable SpanProcessor for `@tenson/agent` OpenInference spans.
+ * Atomically swaps underlying OTLP batch processors when Admin observability
+ * configuration changes, flushing and shutting down the previous exporters.
+ */
+export class DynamicAgentSpanProcessor implements SpanProcessor {
+  private processors: BatchSpanProcessor[];
+
+  constructor(observers?: Observers) {
+    this.processors = buildAgentObserverProcessors(observers);
+  }
+
+  onStart(_span: Span, _parentContext: Context): void {}
+
+  onEnd(span: ReadableSpan): void {
+    if (
+      span.instrumentationScope.name !== "@tenson/agent" ||
+      !span.attributes["openinference.span.kind"]
+    ) {
+      return;
+    }
+    for (const processor of this.processors) {
+      processor.onEnd(span);
+    }
+  }
+
+  async reload(observers: Observers): Promise<void> {
+    const next = buildAgentObserverProcessors(observers);
+    const previous = this.processors;
+    this.processors = next;
+    await Promise.allSettled(previous.map((processor) => processor.shutdown()));
+  }
+
+  async forceFlush(): Promise<void> {
+    await Promise.all(this.processors.map((processor) => processor.forceFlush()));
+  }
+
+  async shutdown(): Promise<void> {
+    const previous = this.processors;
+    this.processors = [];
+    await Promise.all(previous.map((processor) => processor.shutdown()));
+  }
+}
+
+export async function reloadAgentTelemetryObservers(observers: Observers): Promise<void> {
+  await activeAgentSpanProcessor?.reload(observers);
+}
 
 export function parseOtlpHeaders(raw?: string): Record<string, string> | undefined {
   if (!raw?.trim()) {
@@ -537,9 +663,9 @@ class SlowSqlSpanProcessor implements SpanProcessor {
 
 export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
   const otlpEndpoint = options.otlpEndpoint?.trim();
-  const hasTestExporter = options.spanExporter !== undefined;
-
-  if (!otlpEndpoint && !hasTestExporter) {
+  const { phoenix, langfuse } = options.observers ?? {};
+  const hasAgentObservers = Boolean(phoenix || langfuse || options.enableAgentObservers);
+  if (!otlpEndpoint && !options.spanExporter && !hasAgentObservers) {
     return {
       enabled: false,
       flush: async () => {},
@@ -555,16 +681,24 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
   const serviceName = options.serviceName?.trim() || "tenson-api";
   const slowSqlThresholdMs = options.slowSqlThresholdMs ?? DEFAULT_SLOW_SQL_THRESHOLD_MS;
 
-  const exporter: SpanExporter = options.spanExporter
-    ? options.spanExporter
-    : new OTLPTraceExporter({
-        url: resolveOtlpTracesUrl(otlpEndpoint ?? ""),
-        headers: parseOtlpHeaders(options.otlpHeaders),
-      });
-
-  const exportProcessor = options.spanExporter
-    ? new SimpleSpanProcessor(exporter)
-    : new BatchSpanProcessor(exporter);
+  const processors: SpanProcessor[] = [];
+  if (options.spanExporter) processors.push(new SimpleSpanProcessor(options.spanExporter));
+  else if (otlpEndpoint)
+    processors.push(
+      new BatchSpanProcessor(
+        new OTLPTraceExporter({
+          url: resolveOtlpTracesUrl(otlpEndpoint),
+          headers: parseOtlpHeaders(options.otlpHeaders),
+        }),
+      ),
+    );
+  const agentProcessor = hasAgentObservers
+    ? new DynamicAgentSpanProcessor(options.observers)
+    : null;
+  if (agentProcessor) {
+    processors.push(agentProcessor);
+    activeAgentSpanProcessor = agentProcessor;
+  }
 
   const slowSqlProcessor = new SlowSqlSpanProcessor(slowSqlThresholdMs);
 
@@ -574,7 +708,7 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
       [ATTR_SERVICE_NAME]: serviceName,
       "service.instance.id": randomUUID(),
     }),
-    spanProcessors: [slowSqlProcessor, exportProcessor],
+    spanProcessors: [slowSqlProcessor, ...processors],
     metricReaders: metricReader ? [metricReader] : [],
     logRecordProcessors: [],
     instrumentations: [
@@ -591,11 +725,14 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
   const handle: TelemetryHandle = {
     enabled: true,
     async flush() {
-      await exportProcessor.forceFlush();
+      await Promise.all(processors.map((processor) => processor.forceFlush()));
     },
     async shutdown() {
       if (activeTelemetryHandle === handle) {
         activeTelemetryHandle = null;
+      }
+      if (agentProcessor && activeAgentSpanProcessor === agentProcessor) {
+        activeAgentSpanProcessor = null;
       }
       await sdk.shutdown();
     },
@@ -691,34 +828,34 @@ export function closeApiSentry(timeoutMs = 2_000): Promise<boolean> {
  * OpenTelemetry instrumentation hook wraps `pg`, `ioredis`, and `node:http`.
  */
 export function bootstrapProcessObservability(
-  defaultServiceName: string,
+  role: "api" | "worker",
   rawEnv: NodeJS.ProcessEnv = process.env,
 ): void {
   loadWorkspaceEnvFile();
 
-  const parsed = observabilityEnvSchema.safeParse({
-    ...rawEnv,
-    OTEL_SERVICE_NAME: rawEnv.OTEL_SERVICE_NAME?.trim() || defaultServiceName,
-  });
+  const serviceName = rawEnv.OTEL_SERVICE_NAME?.trim() || `tenson-${role}`;
+  const parsed = observabilityEnvSchema.safeParse(rawEnv);
 
   if (!parsed.success) {
     // Defer hard validation errors to full `parseApiEnv`/`parseWorkerEnv` so all env issues
     // are reported together; keep logger minimally configured in the meantime.
     configureLogger({
       level: resolveDefaultLogLevel(rawEnv.LOG_LEVEL),
-      serviceName: rawEnv.OTEL_SERVICE_NAME?.trim() || defaultServiceName,
+      serviceName,
     });
     return;
   }
 
   const obsEnv = parsed.data;
-  configureLogger({
-    level: obsEnv.LOG_LEVEL,
-    serviceName: obsEnv.OTEL_SERVICE_NAME,
-  });
+  configureLogger({ level: obsEnv.LOG_LEVEL, serviceName });
 
+  const aiEnabledOnApi =
+    role === "api" && Boolean(z.stringbool().safeParse(rawEnv.AI_ENABLED).data);
+  const observerEnv = aiEnabledOnApi ? agentObserverEnvSchema.safeParse(rawEnv).data : undefined;
   initTelemetry({
-    serviceName: obsEnv.OTEL_SERVICE_NAME,
+    observers: observerEnv && agentObservers(observerEnv),
+    enableAgentObservers: aiEnabledOnApi,
+    serviceName,
     otlpEndpoint: obsEnv.OTEL_EXPORTER_OTLP_ENDPOINT,
     otlpHeaders: obsEnv.OTEL_EXPORTER_OTLP_HEADERS,
     slowSqlThresholdMs: obsEnv.SLOW_SQL_THRESHOLD_MS,

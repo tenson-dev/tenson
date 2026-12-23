@@ -1,6 +1,6 @@
 import { type CronExpression, CronExpressionParser } from "cron-parser";
 
-import { DomainError, type ErrorMessageKey } from "../../lib/errors";
+import { DomainError, type ErrorMessageKey } from "./errors";
 
 export type CronValidationResult =
   | { valid: true; normalized: string }
@@ -71,7 +71,7 @@ export function assertValidCronExpression(raw: string): string {
 export function computeNextRunAt(
   expression: string,
   currentDate = new Date(),
-  tz = DEFAULT_JOB_TIMEZONE,
+  tz: string = DEFAULT_JOB_TIMEZONE,
 ): Date {
   const attempt = parseCronOnce(expression, { currentDate, tz });
   if (!attempt.valid) {
@@ -88,7 +88,7 @@ export function previewNextRuns(
   expression: string,
   count = 5,
   currentDate = new Date(),
-  tz = DEFAULT_JOB_TIMEZONE,
+  tz: string = DEFAULT_JOB_TIMEZONE,
 ): string[] {
   const preview = previewCronExpression(expression, count, currentDate, tz);
   if (preview.error) {
@@ -101,7 +101,7 @@ export function previewCronExpression(
   expression: string,
   count = 5,
   currentDate = new Date(),
-  tz = DEFAULT_JOB_TIMEZONE,
+  tz: string = DEFAULT_JOB_TIMEZONE,
 ): {
   valid: boolean;
   normalized: string | null;

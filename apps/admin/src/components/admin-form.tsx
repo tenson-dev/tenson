@@ -32,6 +32,7 @@ import { DeptTreeSelect, type DeptTreeSelectProps } from "@tenson/ui/blocks/dept
 import { JsonEditor as UiJsonEditor, type JsonEditorProps } from "@tenson/ui/blocks/json-editor";
 import type { PhoneInputProps } from "@tenson/ui/blocks/phone-input";
 import type { JSONContent, RichTextEditorProps } from "@tenson/ui/blocks/rich-text-editor";
+import { Button } from "@tenson/ui/components/button";
 import { Checkbox } from "@tenson/ui/components/checkbox";
 import {
   Combobox as UiCombobox,
@@ -73,9 +74,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@tenson/ui/components/select";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@tenson/ui/components/sheet";
 import { Skeleton } from "@tenson/ui/components/skeleton";
 import { Switch } from "@tenson/ui/components/switch";
 import { Textarea } from "@tenson/ui/components/textarea";
+import { useUiLabels } from "@tenson/ui/lib/labels";
 import { cn } from "@tenson/ui/lib/utils";
 import diff from "microdiff";
 import { type ComponentProps, type ReactNode, Suspense, useEffect, useId, useRef } from "react";
@@ -90,7 +100,7 @@ import {
 import { AttachmentField, type AttachmentValue, type useAttachmentField } from "./attachment-field";
 import type { FilePickerQuery } from "./file-picker";
 import { FormDialog, type FormDialogProps } from "./form-dialog";
-import { useUnsavedChanges } from "./unsaved-changes";
+import { useDiscardConfirmDialog, useUnsavedChanges } from "./unsaved-changes";
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts();
 
@@ -115,6 +125,8 @@ interface ControlAttributes {
 interface ControlProps extends FieldPresentation {
   group?: boolean;
   horizontal?: boolean;
+  layout?: "stacked" | "split";
+  meta?: ReactNode;
   children: (attrs: ControlAttributes) => ReactNode;
 }
 
@@ -129,6 +141,8 @@ function Control({
   labelClassName,
   group,
   horizontal,
+  layout = "stacked",
+  meta: metaContent,
   children,
 }: ControlProps) {
   const field = useFieldContext<unknown>();
@@ -175,13 +189,21 @@ function Control({
     </FieldDescription>
   ) : null;
 
+  const isSplit = layout === "split" && !horizontal;
+
   return (
     <Field
       orientation={horizontal ? "horizontal" : undefined}
       aria-describedby={group ? describedBy : undefined}
       aria-invalid={group ? attributes["aria-invalid"] : undefined}
       aria-labelledby={group ? labelId : undefined}
-      className={cn("gap-1.5", fieldClassName)}
+      className={cn(
+        isSplit
+          ? "grid gap-3 sm:grid-cols-[minmax(0,1fr)_17rem] sm:items-start sm:gap-x-8"
+          : "gap-1.5",
+        horizontal && (descriptionNode || metaContent) ? "items-start gap-4" : undefined,
+        fieldClassName,
+      )}
       data-invalid={attributes["aria-invalid"]}
       onBlur={(event) => {
         // Tabbing between a composite control's buttons does not leave the field.
@@ -209,22 +231,58 @@ function Control({
         source.ownerDocument.addEventListener("pointercancel", finishBlur, options);
       }}
     >
-      {horizontal ? (
-        <div className="flex-1 space-y-1">
-          {caption}
-          {descriptionNode}
-        </div>
-      ) : labelAction ? (
-        <div className="flex items-center justify-between gap-2">
-          {caption}
-          {labelAction}
-        </div>
+      {isSplit ? (
+        <>
+          <div className="min-w-0 space-y-1.5">
+            {labelAction ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {caption}
+                {labelAction}
+              </div>
+            ) : (
+              caption
+            )}
+            {descriptionNode}
+            {metaContent}
+          </div>
+          <div className="min-w-0 space-y-1.5">
+            {children(attributes)}
+            {errorId ? <FieldError className="text-xs" id={errorId} errors={errors} /> : null}
+          </div>
+        </>
+      ) : horizontal ? (
+        <>
+          <div className="min-w-0 flex-1 space-y-1">
+            {labelAction ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {caption}
+                {labelAction}
+              </div>
+            ) : (
+              caption
+            )}
+            {descriptionNode}
+            {metaContent}
+            {errorId ? <FieldError className="text-xs" id={errorId} errors={errors} /> : null}
+          </div>
+          <div className="shrink-0 pt-0.5">{children(attributes)}</div>
+        </>
       ) : (
-        caption
+        <>
+          {labelAction ? (
+            <div className="flex items-center justify-between gap-2">
+              {caption}
+              {labelAction}
+            </div>
+          ) : (
+            caption
+          )}
+          {children(attributes)}
+          {descriptionNode}
+          {metaContent}
+          {errorId ? <FieldError className="text-xs" id={errorId} errors={errors} /> : null}
+        </>
       )}
-      {children(attributes)}
-      {!horizontal && descriptionNode}
-      {errorId ? <FieldError className="text-xs" id={errorId} errors={errors} /> : null}
     </Field>
   );
 }
@@ -494,6 +552,7 @@ function Segmented<T extends string>({
 
 function Numeric({
   controls,
+  disabled,
   format,
   max,
   min,
@@ -505,7 +564,15 @@ function Numeric({
 }: FieldPresentation &
   Pick<
     NumberInputProps,
-    "controls" | "format" | "max" | "min" | "size" | "smallStep" | "step" | "placeholder"
+    | "controls"
+    | "disabled"
+    | "format"
+    | "max"
+    | "min"
+    | "size"
+    | "smallStep"
+    | "step"
+    | "placeholder"
   >) {
   const field = useFieldContext<number | null>();
   return (
@@ -514,6 +581,7 @@ function Numeric({
         <NumberInput
           {...attrs}
           controls={controls}
+          disabled={disabled}
           format={format}
           inputId={id}
           max={max}
@@ -524,7 +592,7 @@ function Numeric({
           size={size}
           smallStep={smallStep}
           step={step}
-          value={field.state.value}
+          value={field.state.value ?? null}
         />
       )}
     </Control>
@@ -1156,7 +1224,91 @@ function BoundDialog(props: Omit<FormDialogProps, "onSubmit" | "pending" | "isDi
   );
 }
 
-export const { useAppForm: useAdminForm } = createFormHook({
+function BoundSheet({
+  title,
+  onClose,
+  submitLabel,
+  submitPendingLabel,
+  submitDisabled,
+  footerAction,
+  footerNote,
+  children,
+}: Pick<FormDialogProps, "title" | "submitLabel" | "submitPendingLabel" | "children"> & {
+  onClose: () => void;
+  footerAction?: ReactNode;
+  footerNote?: ReactNode;
+  submitDisabled?: boolean;
+}) {
+  const form = useFormContext();
+  const pending = useSelector(form.store, (state) => state.isSubmitting);
+  const attempts = useSelector(form.store, (state) => state.submissionAttempts);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // 密码框等复合控件的容器也带错误标记。聚焦实际控件，才能把视口外的错误带回侧栏。
+    if (attempts && !pending) {
+      body.current
+        ?.querySelector<HTMLElement>(
+          ':is(input, textarea, select, button, [tabindex])[aria-invalid="true"]:not(:disabled)',
+        )
+        ?.focus();
+    }
+  }, [attempts, pending]);
+  const text = useUiLabels("form", {});
+  const { confirmDiscard, dialog } = useDiscardConfirmDialog();
+  async function requestClose() {
+    if (form.state.isSubmitting) return;
+    if (form.state.isDefaultValue || (await confirmDiscard())) onClose();
+  }
+  return (
+    <>
+      <Sheet
+        open
+        onOpenChange={(open) => {
+          if (!open) void requestClose();
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+        >
+          <SheetHeader>
+            <SheetTitle>{title}</SheetTitle>
+          </SheetHeader>
+          <BoundForm
+            blocked={submitDisabled}
+            protectUnsaved
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <SheetBody ref={body} className="space-y-5 px-4 sm:px-6">
+              {children}
+            </SheetBody>
+            <SheetFooter className="px-4 sm:px-6">
+              {footerNote}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {footerAction}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={requestClose}
+                >
+                  {text.cancel}
+                </Button>
+                <Button type="submit" size="sm" disabled={pending || submitDisabled}>
+                  {pending ? (submitPendingLabel ?? text.saving) : submitLabel}
+                </Button>
+              </div>
+            </SheetFooter>
+          </BoundForm>
+        </SheetContent>
+      </Sheet>
+      {dialog}
+    </>
+  );
+}
+
+export const { useAppForm: useAdminForm, withFieldGroup: withAdminFieldGroup } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: {
@@ -1182,7 +1334,7 @@ export const { useAppForm: useAdminForm } = createFormHook({
     Text,
     Textarea: TextArea,
   },
-  formComponents: { Dialog: BoundDialog, Form: BoundForm },
+  formComponents: { Dialog: BoundDialog, Form: BoundForm, Sheet: BoundSheet },
 });
 
 const validateOnBlur = revalidateLogic({ mode: "blur", modeAfterSubmission: "blur" });

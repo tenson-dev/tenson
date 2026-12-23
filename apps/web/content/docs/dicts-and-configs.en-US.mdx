@@ -55,7 +55,7 @@ Saving creates overrides in `sys_configs`. Resetting deletes the relevant rows. 
 
 1. Use `defineSetting` in `packages/shared/src/settings/` with a unique key, group, Zod validator, default, `name`, `labelKey` and `descriptionKey`. Add three translations. Types are `string`, `integer`, `boolean` and `enum`. A time zone can use `widget: "timezone"`.
 2. Register with `defineSettingGroup` and `defineSettingsRegistry`. Public settings require a unique `publicName`. Sensitive settings require internal visibility and `sensitive: true`. Run `pnpm openapi:sync` and `pnpm openapi:check` when the public projection changes.
-3. Read through `SettingsReader` with `settings.get(definition)` or inspect the source with `settings.resolve(definition)`. Export retention uses `cached-fallback` with Redis, PostgreSQL and registry defaults. Generation changes prevent stale refills. [Log retention](/en-US/docs/audit-and-crypto#log-retention) uses `strict-db`, distinguishing `default`, `config` and `invalid`.
+3. Read through `SettingsReader` with `settings.get(definition)` or inspect the source with `settings.resolve(definition)`. Export retention uses `cached-fallback` with Redis, PostgreSQL and registry defaults. Generation changes prevent stale refills. [Log retention](/en-US/docs/audit-and-crypto#log-retention) and the `limits` group (`sys.export.maxRows`, `sys.storage.maxBytes`) use `strict-db`, distinguishing `default`, `config` and `invalid`.
 
 ## System Config
 

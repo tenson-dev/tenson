@@ -79,6 +79,7 @@ interface IdempotencyRedis extends Redis {
 
 export interface CreateIdempotencyMiddlewareOptions {
   redis: Redis;
+  maxRequestBytes?: number;
   pendingTtlSeconds?: number;
   completedTtlSeconds?: number;
 }
@@ -140,6 +141,7 @@ async function readBoundedBodyHash(
 export function createIdempotencyMiddleware(
   options: CreateIdempotencyMiddlewareOptions,
 ): MiddlewareHandler<AppBindings> {
+  const maxRequestBytes = options.maxRequestBytes ?? MAX_IDEMPOTENCY_REQUEST_BYTES;
   const pendingTtlSeconds = Math.max(5, options.pendingTtlSeconds ?? 30);
   const completedTtlSeconds = Math.max(10, options.completedTtlSeconds ?? 300);
   const cmdRedis = options.redis as IdempotencyRedis;
@@ -188,7 +190,7 @@ export function createIdempotencyMiddleware(
     const rawLength = c.req.header("content-length");
     if (rawLength) {
       const parsedLength = Number.parseInt(rawLength, 10);
-      if (Number.isFinite(parsedLength) && parsedLength > MAX_IDEMPOTENCY_REQUEST_BYTES) {
+      if (Number.isFinite(parsedLength) && parsedLength > maxRequestBytes) {
         return jsonHttpError(
           c,
           400,
@@ -210,7 +212,7 @@ export function createIdempotencyMiddleware(
       );
     }
 
-    const hashedBody = await readBoundedBodyHash(clonedRequest, MAX_IDEMPOTENCY_REQUEST_BYTES);
+    const hashedBody = await readBoundedBodyHash(clonedRequest, maxRequestBytes);
     if (!hashedBody.ok) {
       return jsonHttpError(
         c,
@@ -318,7 +320,8 @@ export function createIdempotencyMiddleware(
     }
 
     const status = c.res.status;
-    if (status >= 500) {
+    // A throttled request has no committed result. Allow the same key after Retry-After.
+    if (status === 429 || status >= 500) {
       await releaseOwnedLock(redisKey, pendingJson);
       return undefined;
     }
@@ -329,7 +332,8 @@ export function createIdempotencyMiddleware(
     const isNoBodyStatus = status === 204 || status === 205 || status === 304;
     const isTextLikeContentType =
       normalizedContentType === "" ||
-      normalizedContentType.startsWith("text/") ||
+      (normalizedContentType.startsWith("text/") &&
+        normalizedContentType !== "text/event-stream") ||
       normalizedContentType === "application/json" ||
       normalizedContentType.endsWith("+json") ||
       normalizedContentType === "application/xml" ||

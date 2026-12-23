@@ -371,7 +371,9 @@ export function createDepartmentService(
               }
               if (
                 constraint.includes("example_attachment_records") ||
-                constraint.includes("sys_import_jobs")
+                constraint.includes("sys_import_jobs") ||
+                constraint.startsWith("usage_events_") ||
+                constraint.startsWith("usage_daily_rollups_")
               ) {
                 throw DomainError.conflict("errors.departmentHasRecords");
               }

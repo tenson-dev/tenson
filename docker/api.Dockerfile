@@ -21,6 +21,9 @@ COPY --from=pruner /app/out/full/ .
 ARG SENTRY_RELEASE=""
 RUN pnpm --filter @tenson/shared build \
   && pnpm --filter @tenson/db build \
+  && pnpm --filter @tenson/metering build \
+  && pnpm --filter @tenson/agent build \
+  && rm -r packages/agent/dist/testing \
   && pnpm --filter @tenson/api build \
   && if [ -n "$SENTRY_RELEASE" ]; then pnpm exec sentry-cli sourcemaps inject apps/api/dist; fi
 
@@ -35,6 +38,7 @@ ENV NODE_ENV=production
 ENV API_PORT=3001
 
 RUN apk upgrade --no-cache \
+  && apk add --no-cache ffmpeg \
   && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn* \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
   && addgroup -S -g 1001 nodejs \
@@ -45,6 +49,12 @@ COPY --from=prod-deps --chown=appuser:nodejs /app/pnpm-workspace.yaml ./pnpm-wor
 COPY --from=prod-deps --chown=appuser:nodejs /app/node_modules ./node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/packages/shared/node_modules ./packages/shared/node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/packages/db/node_modules ./packages/db/node_modules
+COPY --from=prod-deps --chown=appuser:nodejs /app/packages/agent/node_modules ./packages/agent/node_modules
+COPY --from=builder --chown=appuser:nodejs /app/packages/agent/package.json ./packages/agent/package.json
+COPY --from=builder --chown=appuser:nodejs /app/packages/agent/dist ./packages/agent/dist
+COPY --from=prod-deps --chown=appuser:nodejs /app/packages/metering/node_modules ./packages/metering/node_modules
+COPY --from=builder --chown=appuser:nodejs /app/packages/metering/package.json ./packages/metering/package.json
+COPY --from=builder --chown=appuser:nodejs /app/packages/metering/dist ./packages/metering/dist
 COPY --from=prod-deps --chown=appuser:nodejs /app/apps/api/node_modules ./apps/api/node_modules
 
 COPY --from=builder --chown=appuser:nodejs /app/packages/shared/package.json ./packages/shared/package.json
@@ -56,6 +66,9 @@ COPY --from=builder --chown=appuser:nodejs /app/apps/api/package.json ./apps/api
 COPY --from=builder --chown=appuser:nodejs /app/apps/api/dist ./apps/api/dist
 
 USER appuser
+RUN test -s packages/agent/dist/skills/dept-audit-export/SKILL.md \
+  && cd apps/api \
+  && node --conditions=production --input-type=module -e 'await import("@tenson/agent/server"); await import("@tenson/metering")'
 EXPOSE 3001
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \

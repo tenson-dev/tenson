@@ -22,6 +22,43 @@ export default {
     invalidValue: "Current invalid value",
     sensitiveConfigured: "Configured. Leave blank to keep the current value.",
     sensitiveEmpty: "Enter a new value",
+    modifiedCount: "{count} modified",
+    invalidCount: "{count} invalid",
+    unsavedChanges: "Unsaved changes",
+    groupDescriptions: {
+      general: "Configure the site name and default language and time zone.",
+      branding:
+        "Customize visual identity, primary color, and corner radius across sign-in and dashboard.",
+      security: "Manage password complexity, rotation rules, and multi-factor authentication.",
+      retention:
+        "Set retention periods for logs, export artifacts, and agent history, plus cold archive options.",
+      limits: "Control per-export row caps and total managed file storage limits.",
+      agent:
+        "Manage chat availability, approval timeouts, tool caching, and context compaction rules.",
+      memory:
+        "Control personal memory recall count, relevance threshold, recency decay, and per-owner cap.",
+      media: "Control attachment count, document/PDF/audio budgets, and voice dictation limits.",
+      governance:
+        "Manage automation quotas, failure circuit breakers, evaluation criteria, and AI Metering mode.",
+    },
+    sections: {
+      brandingIdentity: "Brand identity",
+      brandingLogin: "Sign-in page",
+      brandingTheme: "Theme",
+      securityPassword: "Password policy",
+      securityMfa: "Multi-factor authentication",
+      retentionPeriods: "Retention periods",
+      retentionAgent: "Agent history retention",
+      retentionArchive: "Log cold archive",
+      agentChat: "Chat & interaction",
+      agentExecution: "Execution & approvals",
+      agentContext: "Context compaction",
+      agentAttachments: "Chat attachments",
+      agentDictation: "Voice dictation",
+      agentAutomations: "Automation governance",
+      agentEvaluation: "Quality evaluation",
+      agentMetering: "Metering & quotas",
+    },
   },
   common: {
     save: "Save",
@@ -378,6 +415,7 @@ export default {
     itemListTitle: "Dictionary items",
   },
   configs: {
+    managedByAgent: "Managed by Agent Settings",
     managed: "Managed by System Settings",
     openSettings: "Open settings",
     sensitiveValue: "Sensitive value hidden",

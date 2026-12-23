@@ -1,4 +1,8 @@
 export default {
+  exportQuota:
+    "1 回あたりのエクスポート行数上限を超えています。条件を絞り込んで再試行してください。",
+  storageQuota:
+    "管理対象ファイルのストレージ上限に達しました。不要なファイルを削除するか、システム設定で容量上限を引き上げてから再試行してください。",
   httpError: "{message}（HTTP {status}）",
   tryAgain: "{message}。しばらく経ってから再試行してください。",
   downloadStarted: "「{fileName}」のダウンロードを開始しました",
@@ -12,6 +16,7 @@ export default {
   maxSize: "1 ファイルの最大サイズは {size, number} MB です",
   chooseFiles: "ファイルを選択",
   pickFile: "ファイル管理から選択",
+  loadingFiles: "ファイルを読み込んでいます…",
   searchFiles: "ファイル名で検索",
   confirmSelection: "選択を確定",
   picked: "選択済み",

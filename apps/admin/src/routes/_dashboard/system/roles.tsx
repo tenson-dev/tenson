@@ -9,6 +9,7 @@ import { Button } from "@tenson/ui/components/button";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
@@ -63,6 +64,14 @@ function RolesPage() {
   const canDeleteRole = useHasPermission(PERMISSIONS.SYSTEM_ROLE_DELETE);
   const { query, tableState } = rolesTableSearch.createControls(rawSearch, (update, replace) => {
     void navigate({ search: update, replace });
+  });
+  useRegisterAgentPageContext({
+    pageKey: "system.roles",
+    title: tSystem("roles.title"),
+    filters: {
+      keyword: rawSearch.keyword,
+      status: rawSearch.status,
+    },
   });
 
   const rolesQuery = $api.useQuery("get", "/api/roles", {

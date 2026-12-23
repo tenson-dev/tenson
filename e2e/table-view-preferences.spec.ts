@@ -10,7 +10,16 @@ import {
 const usersPath = "/system/users";
 const storagePrefix = "tenson:table-view:";
 const superAdmin = { username: E2E_CONFIG.adminUsername, password: E2E_CONFIG.adminPassword };
-const defaultHeaders = ["用户名", "姓名", "手机号", "所属部门", "角色", "状态", "创建时间", "操作"];
+const defaultHeaders = [
+  "用户名",
+  "姓名",
+  "脱敏手机号",
+  "所属部门",
+  "角色",
+  "状态",
+  "创建时间",
+  "操作",
+];
 
 function mainTable(page: Page) {
   return page.getByRole("main").getByRole("table");
@@ -168,7 +177,7 @@ test.describe("表格视图偏好", () => {
     await expect.poll(() => height(userRow)).toBeGreaterThan(defaultRowHeight);
 
     await expect(options.getByRole("checkbox", { name: "操作", exact: true })).toHaveCount(0);
-    await options.getByRole("checkbox", { name: "手机号", exact: true }).click();
+    await options.getByRole("checkbox", { name: "脱敏手机号", exact: true }).click();
     await expect(table.getByRole("columnheader", { name: /手机号/ })).toHaveCount(0);
     await options.getByRole("button", { name: "上移「姓名」列", exact: true }).click();
     await expect(headers.first()).toHaveText("姓名");

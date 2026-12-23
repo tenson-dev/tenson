@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 
 import { type Database, schema } from "@tenson/db";
-import { asc, inArray, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, isNull, asc, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { parse, serialize } from "hono/utils/cookie";
 
@@ -35,6 +35,24 @@ export function activeSession(
     ${sessions.impersonatedBy} IS NOT NULL
     OR ${sessions.createdAt} > clock_timestamp() - ${SESSION_MAX_AGE_HOURS}::int * interval '1 hour'
   ))`;
+}
+
+/** Background work carries only the Session ID; it must never renew a Session. */
+export async function hasActiveUserSession(tx: DatabaseTransaction, userId: string, id: string) {
+  const sessions = schema.sysSessions;
+  const [session] = await tx
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(
+      and(
+        eq(sessions.userId, userId),
+        eq(sessions.id, id),
+        isNull(sessions.impersonatedBy),
+        activeSession(),
+      ),
+    )
+    .for("share");
+  return !!session;
 }
 
 export function regularSessionExpiry(now: Date, createdAt: Date): Date {
@@ -124,6 +142,7 @@ export async function deleteSessions(tx: DatabaseTransaction, condition: SQL) {
 
 type TokenPurpose =
   | "api-key"
+  | "agent-message"
   | "sso-state"
   | "session"
   | "password-reset"

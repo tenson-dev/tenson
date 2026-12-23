@@ -50,7 +50,7 @@ describe("@tenson/db standalone production migration CLI", () => {
   let databaseUrl: string;
 
   beforeAll(async () => {
-    pgContainer = await new PostgreSqlContainer("postgres:17-alpine").start();
+    pgContainer = await new PostgreSqlContainer("pgvector/pgvector:pg17").start();
     databaseUrl = pgContainer.getConnectionUri();
   }, 120_000);
 
@@ -76,6 +76,277 @@ describe("@tenson/db standalone production migration CLI", () => {
       expect(Number(result.rows[0]?.count ?? 0)).toBeGreaterThan(0);
     } finally {
       await pool.end();
+    }
+  });
+
+  it("defaults Agent Definition delegation to empty and enforces both limits", async () => {
+    await runDatabaseMigrations(databaseUrl);
+    const pool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      const { rows } = await pool.query(
+        "INSERT INTO agent_definitions (slug, name, tools) VALUES ('report', 'Report', '{}') RETURNING delegate_agent_slugs, max_delegation_depth, max_delegations_per_run",
+      );
+      expect(rows).toEqual([
+        { delegate_agent_slugs: [], max_delegation_depth: 2, max_delegations_per_run: 5 },
+      ]);
+      for (const [depth, count] of [
+        [0, 1],
+        [6, 1],
+        [1, 0],
+        [1, 21],
+      ]) {
+        await expect(
+          pool.query(
+            "UPDATE agent_definitions SET max_delegation_depth=$1, max_delegations_per_run=$2 WHERE slug='report'",
+            [depth, count],
+          ),
+        ).rejects.toMatchObject({ code: "23514" });
+      }
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("installs vector and indexes both search representations of Knowledge Chunks", async () => {
+    await runDatabaseMigrations(databaseUrl);
+    const pool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      const { rows } = await pool.query(
+        "SELECT indexdef FROM pg_indexes WHERE tablename = 'agent_knowledge_chunks'",
+      );
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          { indexdef: expect.stringContaining("USING gin") },
+          { indexdef: expect.stringContaining("USING hnsw") },
+        ]),
+      );
+      expect((await pool.query("SELECT vector_dims('[1,2,3]'::vector) AS dims")).rows).toEqual([
+        { dims: 3 },
+      ]);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("upgrades the develop database and enforces private Agent Automation ownership", async () => {
+    const pool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await pool.query("CREATE DATABASE automation_upgrade");
+    } finally {
+      await pool.end();
+    }
+    const url = new URL("/automation_upgrade", databaseUrl);
+    const upgrade = createDbPool(url.href, { max: 1 });
+    const db = createDb(upgrade);
+    try {
+      await migrateTestDatabaseThrough(db, 35);
+      await upgrade.query(`
+        INSERT INTO sys_users (id, username, name, email, service_account)
+        VALUES ('owner', 'owner', 'Owner', 'owner@example.test', false);
+      `);
+      await runDatabaseMigrations(url.href);
+      expect((await upgrade.query("SELECT name FROM sys_users WHERE id='owner'")).rows).toEqual([
+        { name: "Owner" },
+      ]);
+      const definitions = await upgrade.query(
+        "SELECT slug, tools FROM agent_definitions WHERE is_builtin",
+      );
+      expect(definitions.rows).toEqual([
+        {
+          slug: "copilot",
+          tools: expect.arrayContaining([
+            "reviewDepartmentAudit",
+            "listMyAutomations",
+            "createMyAutomation",
+            "updateMyAutomationStatus",
+          ]),
+        },
+      ]);
+      await upgrade.query(`
+        INSERT INTO agent_definitions (slug, name, tools) VALUES ('reports','Reports','{}');
+        INSERT INTO agent_automations (name, user_id, agent_slug, cron_expression, timezone, prompt, delivery)
+        VALUES ('Daily', 'owner', 'reports', '0 9 * * *', 'UTC', 'Briefing',
+          '{"notice":{"enabled":true,"title":"Report"},"email":{"enabled":true}}');
+      `);
+      await expect(
+        upgrade.query("UPDATE agent_automations SET trigger_type='once'"),
+      ).rejects.toMatchObject({ code: "23514" });
+      await expect(
+        upgrade.query("UPDATE agent_automations SET approval_timeout_minutes=10081"),
+      ).rejects.toMatchObject({ code: "23514" });
+      const [rule] = await db.select().from(schema.agentAutomations);
+      expect(rule).toMatchObject({
+        userId: "owner",
+        accessLevel: "confirm",
+        triggerType: "cron",
+        approvalTimeoutMinutes: 1440,
+        consecutiveFailures: 0,
+        carryLastResult: false,
+      });
+      await db
+        .insert(schema.agentAutomationGrants)
+        .values({ automationId: rule!.id, userId: "owner", toolName: "createNoticeDraft" });
+      expect(rule?.delivery).toEqual({
+        notice: { enabled: true, title: "Report" },
+        email: { enabled: true },
+      });
+      await expect(
+        upgrade.query("UPDATE agent_automations SET user_id = NULL"),
+      ).rejects.toMatchObject({ code: "23502" });
+      await upgrade.query("DELETE FROM sys_users WHERE id='owner'");
+      expect(await db.$count(schema.agentAutomations)).toBe(0);
+      expect(await db.$count(schema.agentAutomationGrants)).toBe(0);
+    } finally {
+      await upgrade.end();
+    }
+  });
+
+  it("enforces Model Assignment types, sampling and optional fallback after migration", async () => {
+    const pool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await pool.query("CREATE DATABASE attachment_assignment_upgrade");
+    } finally {
+      await pool.end();
+    }
+    const url = new URL(databaseUrl);
+    url.pathname = "/attachment_assignment_upgrade";
+    const upgradePool = createDbPool(url.href, { max: 1 });
+    const db = createDb(upgradePool);
+    const assignments = schema.agentModelAssignments;
+    try {
+      await runDatabaseMigrations(url.href);
+      await db.execute(sql`
+        INSERT INTO agent_model_connections (id, name, provider, base_url, account_id, gateway_id)
+          VALUES ('gateway', 'Gateway', 'custom', 'https://example.test/v1', '', '');
+        INSERT INTO agent_models (id, connection_id, name, display_name, type, enabled, supports_vision)
+          VALUES ('llm', 'gateway', 'llm', '', 'llm', true, false),
+                 ('vlm', 'gateway', 'vlm', '', 'llm', true, true),
+                 ('vectors', 'gateway', 'vectors', '', 'embedding', true, false),
+                 ('speech', 'gateway', 'speech', '', 'asr', true, false);
+        INSERT INTO agent_model_assignments (slot, model_id, api, reasoning_effort, sample_percent)
+          VALUES ('chat', 'llm', 'responses', 'medium', NULL),
+                 ('memory', 'llm', 'chat-completions', NULL, NULL),
+                 ('memoryEmbedding', 'vectors', NULL, NULL, NULL),
+                 ('evaluation', 'llm', 'responses', NULL, 10);
+      `);
+      expect(await db.select().from(assignments).orderBy(assignments.slot)).toEqual([
+        {
+          slot: "chat",
+          modelId: "llm",
+          api: "responses",
+          reasoningEffort: "medium",
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+          samplePercent: null,
+        },
+        {
+          slot: "evaluation",
+          modelId: "llm",
+          api: "responses",
+          reasoningEffort: null,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+          samplePercent: 10,
+        },
+        {
+          slot: "memory",
+          modelId: "llm",
+          api: "chat-completions",
+          reasoningEffort: null,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+          samplePercent: null,
+        },
+        {
+          slot: "memoryEmbedding",
+          modelId: "vectors",
+          api: null,
+          reasoningEffort: null,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+          samplePercent: null,
+        },
+      ]);
+      expect(
+        await db
+          .select({
+            id: schema.agentModels.id,
+            type: schema.agentModels.type,
+            supportsVision: schema.agentModels.supportsVision,
+          })
+          .from(schema.agentModels)
+          .orderBy(schema.agentModels.id),
+      ).toEqual([
+        { id: "llm", type: "llm", supportsVision: false },
+        { id: "speech", type: "asr", supportsVision: false },
+        { id: "vectors", type: "embedding", supportsVision: false },
+        { id: "vlm", type: "llm", supportsVision: true },
+      ]);
+      await expect(
+        db.execute(sql`UPDATE agent_models SET type = 'vision' WHERE id = 'llm'`),
+      ).rejects.toMatchObject({
+        cause: { constraint: "agent_models_type_check" },
+      });
+      await expect(
+        db.execute(sql`UPDATE agent_models SET supports_vision = true WHERE id = 'vectors'`),
+      ).rejects.toMatchObject({
+        cause: { constraint: "agent_models_vision_check" },
+      });
+      await db.execute(
+        sql`UPDATE agent_models SET context_window = 4096, input_price_per_million = 0 WHERE id = 'llm'`,
+      );
+      for (const [field, value, constraint] of [
+        ["context_window", 0, "agent_models_window_check"],
+        ["input_price_per_million", -1, "agent_models_input_price_check"],
+        ["output_price_per_million", -1, "agent_models_output_price_check"],
+      ] as const) {
+        await expect(
+          db.execute(
+            sql`UPDATE agent_models SET ${sql.identifier(field)} = ${value} WHERE id = 'llm'`,
+          ),
+        ).rejects.toMatchObject({ cause: { constraint } });
+      }
+      for (const [slot, percent] of [
+        ["chat", 10],
+        ["evaluation", null],
+        ["evaluation", -1],
+        ["evaluation", 101],
+      ] as const) {
+        await expect(
+          db.execute(
+            sql`UPDATE agent_model_assignments SET sample_percent = ${percent} WHERE slot = ${slot}`,
+          ),
+        ).rejects.toMatchObject({
+          cause: { constraint: "agent_model_assignments_sample_percent_check" },
+        });
+      }
+      const speech = { slot: "attachmentTranscription", modelId: "speech" } as const;
+      for (const invalid of [{ api: "responses" }, { reasoningEffort: "low" }] as const) {
+        await expect(
+          db.insert(assignments).values({ ...speech, ...invalid }),
+        ).rejects.toMatchObject({
+          cause: { constraint: "agent_model_assignments_api_check" },
+        });
+      }
+      for (const invalid of [{ fallbackModelIds: ["llm"] }, { attemptTimeoutMs: 1000 }]) {
+        await expect(
+          db.insert(assignments).values({ ...speech, ...invalid }),
+        ).rejects.toMatchObject({
+          cause: { constraint: "agent_model_assignments_fallback_check" },
+        });
+      }
+      expect(await db.insert(assignments).values(speech).returning()).toEqual([
+        {
+          ...speech,
+          api: null,
+          reasoningEffort: null,
+          samplePercent: null,
+          fallbackModelIds: [],
+          attemptTimeoutMs: null,
+        },
+      ]);
+    } finally {
+      await upgradePool.end();
     }
   });
 

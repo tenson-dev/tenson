@@ -16,6 +16,7 @@ import {
   wrapManagedWorker,
 } from "../../lib/bullmq";
 import { logger } from "../../lib/observability";
+import { probeReleasedDraft } from "./probes";
 import type { ObjectStorageClient } from "./s3";
 import { releasedUploadState, UPLOAD_TTL_MS } from "./service";
 
@@ -59,10 +60,12 @@ async function scanFile({ db, storage, scanner }: ScanDependencies, id: number) 
     if (!current) return;
     if (verdict === "clean") {
       if (current.status !== FILE_STATUSES.PENDING_SCAN) return;
-      await tx
+      const [released] = await tx
         .update(files)
         .set(releasedUploadState(current))
-        .where(and(eq(files.id, id), gt(files.expiresAt, sql`statement_timestamp()`)));
+        .where(and(eq(files.id, id), gt(files.expiresAt, sql`statement_timestamp()`)))
+        .returning();
+      if (released) await probeReleasedDraft(tx, released);
       return;
     }
 

@@ -29,6 +29,9 @@ export default {
   revoked: "已吊销",
   revoke: "吊销令牌",
   confirmRevoke: "吊销 {name} 后，使用它的请求将立即失效。",
+  confirmRevokeWithMemories:
+    "吊销 {name} 后，使用它的请求将立即失效，并同时清除该令牌下保存的个人记忆。",
+  keyRevoked: "API Key 已吊销",
   keyCreated: "API Key 已创建",
   copyNow: "请现在复制令牌。明文只显示一次。",
   copyKey: "复制令牌",

@@ -16,6 +16,7 @@ import {
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Button } from "@tenson/ui/components/button";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
   SheetBody,
@@ -25,7 +26,6 @@ import {
   SheetTitle,
 } from "@tenson/ui/components/sheet";
 import { toast } from "@tenson/ui/components/toast";
-import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
@@ -54,6 +54,7 @@ const jobLogsTableSearch = defineTableSearch({
   columnFilters: ["jobId", "status", "triggerType"],
   filters: {
     keyword: stringFilter,
+    logId: positiveIntFilter,
     jobId: positiveIntFilter,
     handlerKey: stringFilter,
     status: enumFilter(JOB_LOG_STATUS_VALUES),
@@ -100,39 +101,32 @@ function JobLogsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const canListJobs = useHasPermission(PERMISSIONS.MONITOR_JOB_LIST);
-  const { search, query, tableState, updateSearch } = jobLogsTableSearch.createControls(
-    rawSearch,
-    (update, replace) => {
-      void navigate({ search: update, replace });
-    },
-  );
-
-  const [detailLogId, setDetailLogId] = useState<number | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const {
+    search,
+    query: { logId, ...query },
+    tableState,
+    updateSearch,
+  } = jobLogsTableSearch.createControls(rawSearch, (update, replace) => {
+    void navigate({ search: update, replace });
+  });
 
   const jobsDirectoryQuery = $api.useQuery("get", "/api/monitor/jobs/options", undefined, {
     enabled: canListJobs,
   });
 
-  const jobFilterOptions = useMemo(() => {
-    const options: DataTableFacetedFilterOption[] = [];
-    const seen = new Set<number>();
-    for (const job of jobsDirectoryQuery.data?.items ?? []) {
-      seen.add(job.id);
-      options.push({
-        value: String(job.id),
-        label: job.name,
-        group: job.jobGroup,
-      });
-    }
-    if (search.jobId !== undefined && !seen.has(search.jobId)) {
-      options.push({
-        value: String(search.jobId),
-        label: t("jobId", { id: search.jobId }),
-      });
-    }
-    return options;
-  }, [jobsDirectoryQuery.data?.items, search.jobId, t]);
+  const jobFilterOptions: DataTableFacetedFilterOption[] = (
+    jobsDirectoryQuery.data?.items ?? []
+  ).map((job) => ({
+    value: String(job.id),
+    label: job.name,
+    group: job.jobGroup,
+  }));
+  if (
+    search.jobId !== undefined &&
+    !jobFilterOptions.some((option) => option.value === String(search.jobId))
+  ) {
+    jobFilterOptions.push({ value: String(search.jobId), label: t("jobId", { id: search.jobId }) });
+  }
 
   const logsQuery = $api.useQuery("get", "/api/monitor/job-logs", {
     params: { query },
@@ -142,10 +136,10 @@ function JobLogsPage() {
     "get",
     "/api/monitor/job-logs/{id}",
     {
-      params: { path: { id: detailLogId ?? 1 } },
+      params: { path: { id: logId ?? 1 } },
     },
     {
-      enabled: sheetOpen && detailLogId !== null,
+      enabled: logId !== undefined,
     },
   );
 
@@ -252,8 +246,7 @@ function JobLogsPage() {
           id: "detail",
           label: t("viewDetails"),
           onSelect: (targetRow) => {
-            setDetailLogId(targetRow.original.id);
-            setSheetOpen(true);
+            updateSearch({ logId: targetRow.original.id });
           },
         },
       ],
@@ -334,7 +327,12 @@ function JobLogsPage() {
         total={logsQuery.data?.total}
       />
 
-      <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
+      <Sheet
+        onOpenChange={(open) => {
+          if (!open) updateSearch({ logId: undefined });
+        }}
+        open={logId !== undefined}
+      >
         <SheetContent className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>
@@ -392,9 +390,11 @@ function JobLogsPage() {
 
                 <div className="space-y-2">
                   <div className="text-sm font-medium">{t("outputSummary")}</div>
-                  <pre className="max-h-48 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all whitespace-pre-wrap">
-                    {detail.resultSummary ?? t("noOutputSummary")}
-                  </pre>
+                  <ScrollArea className="max-h-48 rounded-lg border bg-muted/40">
+                    <pre className="p-3 font-mono text-xs break-all whitespace-pre-wrap">
+                      {detail.resultSummary ?? t("noOutputSummary")}
+                    </pre>
+                  </ScrollArea>
                 </div>
 
                 {detail.errorStack ? (
@@ -412,9 +412,11 @@ function JobLogsPage() {
                         {t("copyStack")}
                       </Button>
                     </div>
-                    <pre className="max-h-96 overflow-auto rounded-lg border border-destructive/30 bg-destructive/5 p-3 font-mono text-xs break-all whitespace-pre-wrap text-destructive">
-                      {detail.errorStack}
-                    </pre>
+                    <ScrollArea className="max-h-96 rounded-lg border border-destructive/30 bg-destructive/5">
+                      <pre className="p-3 font-mono text-xs break-all whitespace-pre-wrap text-destructive">
+                        {detail.errorStack}
+                      </pre>
+                    </ScrollArea>
                   </div>
                 ) : null}
               </>

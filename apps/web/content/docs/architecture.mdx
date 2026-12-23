@@ -22,6 +22,7 @@ Tenson 将每一项关键架构边界都记录在仓库根目录的 `docs/adr/` 
 
 生产部署：
   Browser ─► Caddy 边缘网关 (TLS / Same-Origin)
+                ├── /api/agents/*/chat* ──► api:3001 (POST / GET SSE, flush_interval -1, read_timeout 300s)
                 ├── /api/events/stream* ──► api:3001 (flush_interval -1, SSE 无缓冲)
                 ├── /api/*, /doc, /reference ──► api:3001
                 └── 其余路径 ──────────────► admin:3000
@@ -34,6 +35,20 @@ Tenson 将每一项关键架构边界都记录在仓库根目录的 `docs/adr/` 
 1. **后台工作台**通过同源代理和 `@tenson/api-client` 调用认证与业务 API。SSR 通过 HTTP 转发 **Session** Cookie，API 通过 PostgreSQL 校验与续期会话。SSR 会将续期 Cookie 返回给浏览器。
 2. **Hono OpenAPI 认证边界**显式注册登录、登出与找回密码路由。Hono 统一执行来源校验、限流和人机验证。`modules/sessions` 使用 Node.js 原生 Argon2id 校验密码，Redis 则承担 Authorization Snapshot、限流、幂等、队列和实时事件分发。
 3. **官网与文档站**独立构建，使用 `fumadocs-ui` 和 Tailwind CSS v4。文档中的 API 参考入口指向 `apps/api` 的 Scalar 页面。
+
+## AI 智能体控制台、动态 MCP 与 AI 计量
+
+配置与操作步骤见[启用 AI 智能体](/docs/ai-agent)。
+
+**AI 智能体**是紧随「系统管理」之后的独立一级模块（`/agent/*`，权限命名空间 `agent:*`），整合七个页面：**对话工作台**（`/agent/chat`，与全局右侧副驾驶抽屉共享线程和状态）、**模型管理**（`/agent/models`）、**智能体设置**（`/agent/settings`）、**智能体技能**（`/agent/skills`）、**MCP 工具源**（`/agent/mcp`）、**运行与审批**（`/agent/runs`）与 **配额与用量**（`/agent/metering`）。个人 **Agent Memory** 管理按 ADR-0023 仅保留在个人中心（`/account?tab=memories`）。
+
+`AI_ENABLED=false` 时，侧边栏和快捷搜索自动隐藏整个 **AI 智能体** 菜单分组，`/agent/*` 路由显示不可用提示，API 不挂载 `/api/agents/*` 与 `/api/metering/*`。启用后，由管理员在 **智能体设置 → 场景分配** 分配必需的对话模型，并按需启用可选的记忆、评估和附件转写模型（ADR-0027）。密钥由 API 加密保存，模型与观测密钥不得写入 `VITE_*`。非 AI 的导出行数和受控文件存储容量硬上限由 **System Setting**（`/system/settings`）独立控制，不受 `AI_ENABLED` 影响。
+
+Admin 只用 `@tenson/agent/client` 和 `@tenson/agent/ui`，严禁引入 `@tenson/agent/mcp` 或 `@tanstack/ai-mcp`。API 通过 `defineAgentTool` 声明内置工具权限和风险等级，并可通过 `@tenson/agent/mcp` 动态接入受管远程 MCP 服务（仅允许 `http` / `sse`，禁用 `stdio`，默认执行 SSRF 拦截并支持 `AI_MCP_ALLOWED_HOSTS` 白名单、记录绑定字段加密认证头、管理员审批工具白名单与写入工具人工审批）。查询复用当前 **User** 的 **Data Scope**；变更状态或执行写入型 MCP 工具时先经人工审批，可在 `/agent/runs` 按 **Data Scope** 审阅审批决策与参数差异并跳转 **Audit Log**（不含私人对话正文）。
+
+刷新页面后，`GET /api/agents/copilot/chat` 按 `threadId` 恢复历史，活跃流按 `runId` 和偏移量续传。收到 SIGTERM 后，`/readyz` 返回 503。等待 `SHUTDOWN_DRAIN_DELAY_MS` 后，API 关闭 SSE，再排空后台任务与队列，最后断开 Redis 和 PostgreSQL。`SHUTDOWN_TIMEOUT_MS` 包含摘流等待时间，容器宽限期应长于总超时。
+
+开发时在仓库根目录执行 `pnpm exec intent list` 和 `pnpm exec intent load @tanstack/ai#ai-core`。工具与计量接入见 `.agents/skills/agent-tool-metering/SKILL.md`。运行时同时加载 `packages/agent/skills/` 中的内置技能和 `/agent/skills` 中已启用的技能，按智能体和用户权限筛选。
 
 ## 全栈国际化与用户时区
 
@@ -63,5 +78,11 @@ Tenson 将每一项关键架构边界都记录在仓库根目录的 `docs/adr/` 
 | **ADR-0017** | <span id="adr-0017">文件和记录分别授权</span>          | 读取记录不会扩大独立文件的数据范围。只展示可读记录的引用，隐藏引用同样阻止删除原件。                                           |
 | **ADR-0018** | <span id="adr-0018">Cookie 会话来源与可选 CORS</span>  | 后台保持同源。跨域访问和使用 Cookie 的写请求分别校验来源。                                                                     |
 | **ADR-0018** | <span id="adr-0018-upload">直传文件的校验与放行</span> | 启用扫描后，确认上传的文件先隔离。检查通过后才能下载、预览和关联。                                                             |
+| **ADR-0023** | 个人中心独立管理 Agent Memory                          | 个人 **Agent Memory** 管理仅保留在个人中心（`/account?tab=memories`），模拟登录期间禁用。                                      |
+| **ADR-0024** | AI 智能体独立模块与控制台架构                          | 拆分独立 `agent:*` 模块与 `/agent/*` 控制台、仅支持远程 `http`/`sse` MCP 工具源、并将配额收敛为 AI 专用计量。                  |
+| **ADR-0025** | 受管模型连接与服务配置                                 | 服务商凭证加密存储在数据库并支持多模型共享连接，出站调用执行 SSRF 防护与允许列表校验。                                         |
+| **ADR-0026** | 按场景原子快照分配智能体模型                           | 单次运行从单一数据库快照解析场景模型分配，热切换只作用于新运行。                                                               |
+| **ADR-0027** | 面向首聊启动的可选场景模型分配                         | 仅 **对话** 场景为必填，记忆（对话+向量成对）、评估与附件转写均可选且优雅降级，并通过 `/capabilities` 向前端暴露运行时能力。   |
+| **ADR-0028** | 业务无关的通用型开发底座边界                           | 核心仓库仅承载跨业务基础设施、权限/治理底座与声明式扩展点，不内置垂直行业业务逻辑、硬绑定外部渠道或重型垂直工作流引擎。        |
 
 用[业务附件示例](/docs/storage-and-excel-io#运行业务附件示例)验证这三项决策。两名用户分别上传和引用同一份文件，再解除引用，观察各自能看到的记录和原件的留存状态。

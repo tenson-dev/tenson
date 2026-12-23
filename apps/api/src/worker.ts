@@ -1,5 +1,5 @@
 import { bootstrapProcessObservability } from "./lib/observability";
 
-bootstrapProcessObservability("tenson-worker");
+bootstrapProcessObservability("worker");
 
 await import("./worker-main");

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { projectJob } from "../../../../../tests/support/project-exports";
 import type { ExportJobItemDto, ExportJobListResponseDto } from "../../../src/modules/exports";
+import type { SettingsReader } from "../../../src/modules/settings/reader";
 import {
   createS3ObjectStorageClient,
   createFileStorageService,
@@ -415,7 +416,13 @@ describe.each(["import", "export", "both"] as const)("Project Excel routes (%s)"
       );
       expect(create.status).toBe(201);
       const [file] = await db.select().from(schema.sysFiles).where(eq(schema.sysFiles.id, id));
-      const files = createFileStorageService({ db, storage: rustfs.storage });
+      const files = createFileStorageService({
+        db,
+        storage: rustfs.storage,
+        settings: {
+          resolve: async () => ({ source: "default", value: 0 }),
+        } as unknown as SettingsReader,
+      });
       const sweep = () => files.purgeExpiredFiles({ now: new Date(), exportCutoff: new Date(0) });
       await sweep();
       const record = "/api/attachment-examples/" + recordNo;

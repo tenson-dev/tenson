@@ -1,3 +1,4 @@
+import { fakeText } from "@tenson/agent/testing";
 import { schema } from "@tenson/db";
 import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
@@ -21,7 +22,7 @@ describe("Spec 07-04 — Super Admin-only @bull-board/hono dashboard & scoped CS
   let harness: ApiTestHarness;
 
   beforeAll(async () => {
-    harness = await createApiTestHarness({ seed: true });
+    harness = await createApiTestHarness({ seed: true, agent: { adapter: fakeText() } });
   }, 120_000);
 
   afterAll(async () => {
@@ -137,6 +138,8 @@ describe("Spec 07-04 — Super Admin-only @bull-board/hono dashboard & scoped CS
       queues: Array<{ name: string }>;
     };
     expect(queuesBody.queues.some((q) => q.name === QUEUE_NAMES.SCHEDULED_JOBS)).toBe(true);
+
+    expect(queuesBody.queues.some((q) => q.name === QUEUE_NAMES.AGENT_AUTOMATIONS)).toBe(true);
 
     createBullMQQueue(harness.redis, "export-jobs", {
       queueRegistry: harness.jobsModule.queueRegistry,

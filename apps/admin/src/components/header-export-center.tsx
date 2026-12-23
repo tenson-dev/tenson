@@ -2,9 +2,9 @@ import { FileExportIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Button } from "@tenson/ui/components/button";
-import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -143,79 +143,77 @@ export function HeaderExportCenter() {
             <SheetDescription>{t("description")}</SheetDescription>
           </SheetHeader>
 
-          <ScrollArea className="min-h-0 flex-1" key={page}>
-            <div className="space-y-2.5 px-6 py-4">
-              {exportsQuery.isPending || correcting ? (
-                <div className="space-y-2">
-                  <div className="h-20 animate-pulse rounded-lg bg-muted" />
-                  <div className="h-20 animate-pulse rounded-lg bg-muted" />
-                </div>
-              ) : exportsQuery.isError ? (
-                <QueryErrorAlert
-                  className="px-3 py-2.5 text-sm"
-                  message={t("loadFailed")}
-                  onRetry={() => void exportsQuery.refetch()}
-                />
-              ) : items.length === 0 ? (
-                <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                  {t("empty", { count: exportsQuery.data.syncExportMaxRows })}
-                </div>
-              ) : (
-                items.map((job) => {
-                  const view = resolveExportJobViewState(job, t, nowMs);
+          <SheetBody className="space-y-2.5 py-4" key={page}>
+            {exportsQuery.isPending || correcting ? (
+              <div className="space-y-2">
+                <div className="h-20 animate-pulse rounded-lg bg-muted" />
+                <div className="h-20 animate-pulse rounded-lg bg-muted" />
+              </div>
+            ) : exportsQuery.isError ? (
+              <QueryErrorAlert
+                className="px-3 py-2.5 text-sm"
+                message={t("loadFailed")}
+                onRetry={() => void exportsQuery.refetch()}
+              />
+            ) : items.length === 0 ? (
+              <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
+                {t("empty", { count: exportsQuery.data.syncExportMaxRows })}
+              </div>
+            ) : (
+              items.map((job) => {
+                const view = resolveExportJobViewState(job, t, nowMs);
 
-                  return (
-                    <div
-                      className="space-y-2 rounded-lg border border-border/70 p-3 text-xs"
-                      data-testid={`export-job-${job.id}`}
-                      key={job.id}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-0.5">
-                          <div
-                            className="truncate text-sm font-medium text-foreground"
-                            title={job.fileName}
-                          >
-                            {job.fileName}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {t("rowCount", { type: view.bizTypeLabel, count: job.totalRows })}
-                          </div>
+                return (
+                  <div
+                    className="space-y-2 rounded-lg border border-border/70 p-3 text-xs"
+                    data-testid={`export-job-${job.id}`}
+                    key={job.id}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-0.5">
+                        <div
+                          className="truncate text-sm font-medium text-foreground"
+                          title={job.fileName}
+                        >
+                          {job.fileName}
                         </div>
-                        <DictBadge variant={view.badge.variant}>{view.badge.label}</DictBadge>
+                        <div className="text-[11px] text-muted-foreground">
+                          {t("rowCount", { type: view.bizTypeLabel, count: job.totalRows })}
+                        </div>
                       </div>
+                      <DictBadge variant={view.badge.variant}>{view.badge.label}</DictBadge>
+                    </div>
 
-                      {view.errorMessage ? (
-                        <div className="rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
-                          {view.errorMessage}
-                        </div>
-                      ) : null}
+                    {view.errorMessage ? (
+                      <div className="rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+                        {view.errorMessage}
+                      </div>
+                    ) : null}
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-muted-foreground">
-                        <div className="space-y-0.5">
-                          <div>{t("createdAt", { date: formatDateTime(job.createdAt) })}</div>
-                          {job.expiresAt ? (
-                            <div>{t("expiresIn", { countdown: view.countdown })}</div>
-                          ) : null}
-                        </div>
-
-                        {view.downloadable ? (
-                          <DownloadButton
-                            disabled={controlledDownload.pending}
-                            onDownload={() => handleDownload(job.id)}
-                          >
-                            {controlledDownload.isDownloading(job.id)
-                              ? tTransfer("gettingDownloadLink")
-                              : tTransfer("controlledDownload")}
-                          </DownloadButton>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-muted-foreground">
+                      <div className="space-y-0.5">
+                        <div>{t("createdAt", { date: formatDateTime(job.createdAt) })}</div>
+                        {job.expiresAt ? (
+                          <div>{t("expiresIn", { countdown: view.countdown })}</div>
                         ) : null}
                       </div>
+
+                      {view.downloadable ? (
+                        <DownloadButton
+                          disabled={controlledDownload.pending}
+                          onDownload={() => handleDownload(job.id)}
+                        >
+                          {controlledDownload.isDownloading(job.id)
+                            ? tTransfer("gettingDownloadLink")
+                            : tTransfer("controlledDownload")}
+                        </DownloadButton>
+                      ) : null}
                     </div>
-                  );
-                })
-              )}
-            </div>
-          </ScrollArea>
+                  </div>
+                );
+              })
+            )}
+          </SheetBody>
           {totalPages > 1 && !correcting ? (
             <SheetFooter className="flex-row items-center justify-between">
               <span className="text-xs text-muted-foreground tabular-nums">

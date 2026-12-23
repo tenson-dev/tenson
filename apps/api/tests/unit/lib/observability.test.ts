@@ -1,7 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
+import { buffer } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { trace } from "@opentelemetry/api";
@@ -10,14 +12,17 @@ import { REDACTED_VALUE } from "@tenson/shared";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  bootstrapProcessObservability,
   createLogger,
   findWorkspaceEnvFile,
   getRequestLogContext,
   initTelemetry,
   loadWorkspaceEnvFile,
   parseOtlpHeaders,
+  reloadAgentTelemetryObservers,
   runWithRequestLogContext,
   setRequestLogActor,
+  shutdownObservability,
 } from "../../../src/lib/observability";
 
 function createMemoryLogStream() {
@@ -80,6 +85,15 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
       if (previousKeep === undefined) delete process.env.TEST_ENV_DISCOVERY_KEEP;
       else process.env.TEST_ENV_DISCOVERY_KEEP = previousKeep;
     }
+  });
+
+  it("redacts observer credentials from structured logs", () => {
+    const sink = createMemoryLogStream();
+    const log = createLogger({ destination: sink.stream });
+    log.info({ PHOENIX_API_KEY: "private-px", env: { LANGFUSE_SECRET_KEY: "private-lf" } });
+    expect(sink.readRecords()).toMatchObject([
+      { PHOENIX_API_KEY: REDACTED_VALUE, env: { LANGFUSE_SECRET_KEY: REDACTED_VALUE } },
+    ]);
   });
 
   it("redacts standard fields, dynamic sensitive keys, and error messages/stacks while injecting RequestLogContext", () => {
@@ -178,9 +192,68 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
     expect(serialized).toContain(`sid=${REDACTED_VALUE} __Host-sid=${REDACTED_VALUE}`);
   });
 
+  async function startCollector() {
+    const requests: string[] = [];
+    const payloads: Buffer[] = [];
+    const collector = createServer((req, res) => {
+      requests.push(`${req.url} ${req.headers.authorization} ${req.headers["content-type"]}`);
+      void buffer(req).then((payload) => {
+        payloads.push(payload);
+        res.setHeader("Content-Type", "application/x-protobuf");
+        res.end();
+      });
+    });
+    await new Promise<void>((resolve) => collector.listen(0, "127.0.0.1", resolve));
+    const address = collector.address();
+    if (!address || typeof address === "string") throw new Error("Missing collector port");
+    return { collector, requests, payloads, url: `http://127.0.0.1:${address.port}` };
+  }
+
+  it.each(["worker", "api"] as const)(
+    "enables agent collectors only on the API (%s)",
+    async (role) => {
+      const { collector, requests, payloads, url } = await startCollector();
+      try {
+        bootstrapProcessObservability(role, {
+          AI_ENABLED: "true",
+          OTEL_SERVICE_NAME: "custom-service",
+          PHOENIX_COLLECTOR_ENDPOINT: url,
+          PHOENIX_API_KEY: "px",
+          LANGFUSE_BASE_URL: url,
+          LANGFUSE_PUBLIC_KEY: "pk",
+          LANGFUSE_SECRET_KEY: "sk",
+        });
+        const span = trace.getTracer("@tenson/agent").startSpan("agent.chat", {
+          attributes: { "openinference.span.kind": "AGENT" },
+        });
+        expect(span.isRecording()).toBe(role === "api");
+        span.end();
+      } finally {
+        await shutdownObservability();
+        trace.disable();
+        collector.close();
+      }
+      expect(payloads).toHaveLength(requests.length);
+      for (const payload of payloads) expect(payload.includes("agent.chat")).toBe(true);
+      expect(requests.sort()).toEqual(
+        role === "api"
+          ? [
+              "/api/public/otel/v1/traces Basic cGs6c2s= application/x-protobuf",
+              "/v1/traces Bearer px application/x-protobuf",
+            ]
+          : [],
+      );
+    },
+  );
+
   it("injects traceId/spanId into logs and tags slow PostgreSQL spans through initTelemetry", async () => {
     const exporter = new InMemorySpanExporter();
+    const { collector, requests, url } = await startCollector();
     const handle = initTelemetry({
+      observers: {
+        phoenix: { url, authorization: "Bearer px" },
+        langfuse: { url, authorization: "Basic lf" },
+      },
       serviceName: "trace-unit-test",
       spanExporter: exporter,
       slowSqlThresholdMs: 25,
@@ -219,9 +292,21 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
       slowRedis.end();
 
       await handle.flush();
+      expect(requests).toEqual([]);
+      trace
+        .getTracer("@tenson/agent")
+        .startSpan("agent.chat", { attributes: { "openinference.span.kind": "AGENT" } })
+        .end();
+      await handle.flush();
+      expect(requests.sort()).toEqual([
+        "/api/public/otel/v1/traces Basic lf application/x-protobuf",
+        "/v1/traces Bearer px application/x-protobuf",
+      ]);
       spans = [...exporter.getFinishedSpans()];
     } finally {
       await handle.shutdown();
+      trace.disable();
+      collector.close();
     }
 
     const [record] = sink.readRecords();
@@ -255,5 +340,56 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
     expect(handle.enabled).toBe(false);
     await expect(handle.flush()).resolves.toBeUndefined();
     await expect(handle.shutdown()).resolves.toBeUndefined();
+  });
+
+  it("hot-reloads agent collectors through DynamicAgentSpanProcessor without restarting telemetry", async () => {
+    const first = await startCollector();
+    const second = await startCollector();
+    const handle = initTelemetry({
+      enableAgentObservers: true,
+      serviceName: "hot-reload-test",
+      registerEsmHook: false,
+    });
+    try {
+      // Initially no collectors configured: spans are dropped without error.
+      trace
+        .getTracer("@tenson/agent")
+        .startSpan("agent.before", { attributes: { "openinference.span.kind": "AGENT" } })
+        .end();
+      await handle.flush();
+      expect(first.requests).toEqual([]);
+      expect(second.requests).toEqual([]);
+
+      // Activate first collector dynamically.
+      await reloadAgentTelemetryObservers({
+        phoenix: { url: first.url, authorization: "Bearer token-a" },
+      });
+      trace
+        .getTracer("@tenson/agent")
+        .startSpan("agent.first", { attributes: { "openinference.span.kind": "AGENT" } })
+        .end();
+      await handle.flush();
+      expect(first.requests).toEqual(["/v1/traces Bearer token-a application/x-protobuf"]);
+      expect(second.requests).toEqual([]);
+
+      // Switch to second collector dynamically.
+      await reloadAgentTelemetryObservers({
+        langfuse: { url: second.url, authorization: "Basic dGVzdA==" },
+      });
+      trace
+        .getTracer("@tenson/agent")
+        .startSpan("agent.second", { attributes: { "openinference.span.kind": "AGENT" } })
+        .end();
+      await handle.flush();
+      expect(first.requests).toHaveLength(1);
+      expect(second.requests).toEqual([
+        "/api/public/otel/v1/traces Basic dGVzdA== application/x-protobuf",
+      ]);
+    } finally {
+      await handle.shutdown();
+      trace.disable();
+      first.collector.close();
+      second.collector.close();
+    }
   });
 });

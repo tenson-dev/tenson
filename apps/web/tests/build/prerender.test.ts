@@ -106,6 +106,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     const docsHomeHtml = readOutput("docs/index.html");
     expect(docsHomeHtml).toContain("快速上手");
     expect(docsHomeHtml).toContain("身份、权限与安全");
+    expect(docsHomeHtml).toContain("AI 智能体");
     expect(docsHomeHtml).toContain("核心业务与运维");
     expect(docsHomeHtml).toContain("工程规范与部署");
     expect(docsHomeHtml).not.toContain(">On this page<");

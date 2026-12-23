@@ -19,8 +19,14 @@ import { DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES, USER_PASSWORD_MAX_LENGTH } from "@t
 import { z } from "zod";
 
 import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
-import { loadWorkspaceEnvFile, observabilityEnvFields } from "./lib/observability";
+import {
+  agentObserverEnvFields,
+  loadWorkspaceEnvFile,
+  observabilityEnvFields,
+} from "./lib/observability";
+import { isValidAllowedHostEntry } from "./lib/ssrf";
 import type { CaptchaConfig } from "./middlewares/captcha";
+import { DEFAULT_OLLAMA_BASE_URL } from "./modules/agent/models/providers";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { oidcProvidersSchema } from "./modules/sso/providers";
 import type { ObjectStorageConfig } from "./modules/storage/s3";
@@ -51,8 +57,24 @@ function splitCommaSeparated(value: string): string[] {
     .filter(Boolean);
 }
 
+function allowedHostsSchema(variable: string) {
+  return z
+    .string()
+    .default("")
+    .transform(splitCommaSeparated)
+    .superRefine((entries, ctx) => {
+      const invalid = entries.filter((entry) => !isValidAllowedHostEntry(entry));
+      if (invalid.length > 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Invalid ${variable} entries: ${invalid.join(", ")}`,
+        });
+      }
+    });
+}
+
 const httpUrlSchema = z.url({ protocol: /^https?$/ });
-const corsOriginSchema = httpUrlSchema
+const httpOriginSchema = httpUrlSchema
   .transform((value) => new URL(value))
   .refine(
     (url) => url.href === `${url.origin}/` && !url.hostname.includes("*"),
@@ -99,7 +121,11 @@ const databaseEnvFields = {
   DB_SSL_REJECT_UNAUTHORIZED: z.string().optional(),
   ENABLE_DEMO_MODULES: booleanFalseDefaultSchema,
 };
-const baseEnvFields = { ...databaseEnvFields, REDIS_URL: z.url() };
+const baseEnvFields = {
+  ...databaseEnvFields,
+  REDIS_URL: z.url(),
+  METERING_ENABLED: booleanTrueDefaultSchema,
+};
 
 const mailEnvFields = {
   MAIL_PROVIDER: z.preprocess(
@@ -129,7 +155,7 @@ const apiHttpEnvFields = {
     .string()
     .default("")
     .transform(splitCommaSeparated)
-    .pipe(z.array(corsOriginSchema)),
+    .pipe(z.array(httpOriginSchema)),
   TRUSTED_ORIGINS: z
     .string()
     .default("")
@@ -427,9 +453,20 @@ function validateFieldCryptoConfig(
   }
 }
 
+const agentEnvFields = {
+  AI_SANDBOX_ALLOWED_HOSTS: allowedHostsSchema("AI_SANDBOX_ALLOWED_HOSTS"),
+  AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
+  AI_SKILL_ALLOWED_HOSTS: allowedHostsSchema("AI_SKILL_ALLOWED_HOSTS"),
+  AI_OBSERVER_ALLOWED_HOSTS: allowedHostsSchema("AI_OBSERVER_ALLOWED_HOSTS"),
+  AI_ENABLED: booleanFalseDefaultSchema,
+  OLLAMA_BASE_URL: httpOriginSchema.default(DEFAULT_OLLAMA_BASE_URL),
+  AI_MODEL_ALLOWED_HOSTS: allowedHostsSchema("AI_MODEL_ALLOWED_HOSTS"),
+};
+
 export const workerEnvSchema = z
   .object({
     ...baseEnvFields,
+    ...agentEnvFields,
     ...observabilityEnvFields,
     OTEL_SERVICE_NAME: z.preprocess(
       emptyStringToUndefined,
@@ -516,12 +553,14 @@ export const envSchema = z
   .object({
     ...baseEnvFields,
     ...observabilityEnvFields,
+    ...agentObserverEnvFields,
     ...apiHttpEnvFields,
     ...authCoreEnvFields,
     ...cryptoEnvFields,
     ...storageEnvFields,
     ...scanEnvFields,
     ...mailEnvFields,
+    ...agentEnvFields,
     OIDC_PROVIDERS: z
       .string()
       .default("[]")

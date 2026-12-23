@@ -1,4 +1,17 @@
 export default {
+  skillUnsafePath: "The skill contains an unsafe path, duplicate file or link.",
+  skillBundleLimit:
+    "Skill limits exceeded. Upload up to 10 MiB, with at most 256 files, 5 MiB each and 20 MiB total after extraction.",
+  skillAmbiguous: "Ambiguous source. Use @owner/slug for ClawHub or paste the full repository URL.",
+  skillFetch: "Could not download the skill. Check that the source allows anonymous access.",
+  skillBlocked: "The skill source is unavailable or uses a blocked redirect.",
+  skillListingUnavailable:
+    "ClawHub could not find this skills.sh listing. Use the GitHub folder URL instead.",
+  skillNoSource: "This skill has no remote source to sync from.",
+  skillSourceMismatch: "The source now contains a different skill. Sync canceled.",
+  skillArchive: "Upload a valid, complete ZIP skill archive.",
+  skillInvalidDocument: "Check the name, description and instructions in SKILL.md.",
+  skillMissingDocument: "SKILL.md is missing from the root of the skill.",
   apiKeyExpiry: "Choose a future expiry date.",
   apiKeyNotFound: "API key not found.",
   serviceAccountRequired: "Select a Service Account.",
@@ -54,6 +67,14 @@ export default {
   notFound: "The requested resource was not found.",
   routeNotFound: "The requested endpoint was not found.",
   conflict: "The current data conflicts with this operation.",
+  quotaExceeded: "Monthly quota exhausted.",
+  exportQuotaExceeded:
+    "This export has {rows, number} rows, which exceeds the single-export limit of {maxRows, number} rows. Narrow your filters and try again.",
+  storageQuotaExceeded:
+    "Managed file storage capacity has been reached. Remove unused files or raise the storage limit in System Settings, then try again.",
+  quotaRetry:
+    "Too many requests. Try again in {retryAfter, plural, one {# second} other {# seconds}}.",
+  duplicateQuota: "A quota already exists for this target, metric and period.",
   rateLimited: "Too many requests. Try again later.",
   internal: "An unexpected error occurred.",
   unavailable: "The service is temporarily unavailable. Try again later.",
@@ -131,7 +152,7 @@ export default {
   dictionaryValueExists: "The value {value} already exists in this dictionary.",
   dictionaryItemNotFound: "Dictionary item not found.",
   configKeyNotFound: "System Config {key} was not found.",
-  settingsGroupNotFound: "System Setting group not found",
+  settingsGroupNotFound: "Settings group not found",
   configSensitiveRenameRequiresValue:
     "Enter a new value when renaming a sensitive System Config to a non-sensitive key",
   managedConfigInvalidValue: "Invalid value for setting {key}",
@@ -177,6 +198,15 @@ export default {
   revokeUserWithCurrentSession:
     "You cannot revoke a user’s sessions when they include the current session.",
   auditLogNotFound: "Audit log entry not found.",
+  agentDelegationCycle: "Delegation would create a cycle.",
+  agentDelegationUnavailable: "Select only active agents for delegation.",
+  approvalExpired: "This approval has expired.",
+  approvalHandled: "This approval has already been handled.",
+  automationBusy: "The previous run is still active.",
+  agentAutomationInUse:
+    "This agent is used by an automation. Edit or delete that automation first.",
+  automationNameExists: "You already have an automation with this name",
+  agentRunNotFound: "Agent run not found.",
   webhookNotFound: "Webhook subscription not found.",
   webhookDeliveryNotFound: "Webhook delivery record not found.",
   webhookUrlInvalid:
@@ -185,6 +215,48 @@ export default {
     "Webhook target URL resolves to a blocked private, loopback, or link-local address.",
   webhookReplayInvalidStatus: "Only failed or dead-letter deliveries can be replayed.",
   webhookSubscriptionDisabled: "This webhook subscription is disabled and cannot send test events.",
+  agentModelNotFound: "Model not found.",
+  agentModelConnectionNotFound: "Service configuration not found.",
+  agentModelConnectionInvalid:
+    "Check the provider, endpoint, account details and allowed hosts. Connections with API keys require HTTPS or an HTTP endpoint explicitly allowed by the deployment.",
+  agentModelConnectionExists:
+    "A service configuration with this name already exists. Select it or use another name.",
+  agentModelSceneInvalid: "Choose an enabled model that supports this use.",
+  agentModelEffortUnsupported:
+    "The selected reasoning effort is unavailable for this provider, model and API.",
+  agentModelEffortInUse:
+    "This model does not support the saved reasoning effort. Update the assignment in Agent Settings first.",
+  knowledgeModelInUse: "Reassign this model in Knowledge Bases first.",
+  knowledgeInvalid: "Check the department, roles and model selections.",
+  knowledgeState: "This action is unavailable in the current indexing state.",
+  knowledgeFile: "Check file formats, availability and duplicates before importing.",
+  agentModelInUse:
+    "This model is in use. Reassign it, remove it from the fallback list or turn off the relevant assignment in Agent Settings first.",
+  agentModelProtocolUnsupported: "This model does not support the selected protocol.",
+  agentModelTypeUnsupported: "This provider does not support the selected model type.",
+  agentModelCredentialRequired: "This provider requires an API key.",
+  agentModelCredentialReplace:
+    "Re-enter the API key when changing the endpoint or gateway details.",
+  agentModelProviderLocked: "You cannot change the provider of an existing service configuration.",
+  ollamaPullFailed: "Could not download the model. Check the model name and Ollama service.",
+  agentModelDiscoveryFailed:
+    "Could not retrieve models. Check the endpoint, API key and catalog access.",
+  agentModelAlreadyAdded:
+    "A selected model already exists for this configuration and type. Refresh the list and select again.",
+  agentModelProbeFailed:
+    "Model connection test failed. Check the model name, service configuration and API key.",
+  mcpPromptArguments: "Supply the arguments declared by the prompt.",
+  mcpPromptFailed: "Could not load the prompt. Check the connection and authorization.",
+  mcpUnsafeMetadata: "The server returned credentials in its response. The content was blocked.",
+  mcpOAuthFailed: "Authorization failed or expired. Authorize again.",
+  mcpOAuthRequired: "Authorize this MCP connection in Account Center first.",
+  mcpServerNotFound: "MCP tool source not found.",
+  mcpServerSlugExists: "An MCP tool source with slug {slug} already exists.",
+  mcpUrlInvalid:
+    "MCP tool source URL must be a valid HTTP or HTTPS address without embedded credentials.",
+  mcpUrlBlocked:
+    "MCP tool source URL resolves to a blocked private, loopback, link-local, or internal address.",
+  mcpConnectionFailed: "Could not connect to the MCP tool source: {reason}",
   cacheHandleInvalid: "The cache key handle is invalid.",
   cacheKeyNotAllowed: "The cache key is outside the managed namespaces.",
   cacheNamespaceUnknown: "Unknown cache namespace.",
@@ -200,7 +272,8 @@ export default {
   jobPayloadObject: "Enter the job parameters as a JSON object, or leave them blank.",
   jobPayloadInvalid: "The job parameters are invalid.",
   cronRequired: "Enter a Cron expression.",
-  cronFields: "Enter a Cron expression with five fields or six fields including seconds.",
+  cronFields:
+    "Use five Cron fields for personal automations. System jobs also accept six fields including seconds.",
   cronInvalid: "The Cron expression is invalid.",
   cronNextRunUnavailable: "The next scheduled run could not be calculated.",
   cronPreviewUnavailable: "The upcoming run times could not be calculated.",
@@ -224,6 +297,16 @@ export default {
   uploadDepartmentRequired: "You must belong to a department to upload files.",
   invalidAttachmentSelection:
     "Check the attachment count and select each file only once per field.",
+  attachmentTranscriptionMissing: "A transcription model is required to send audio and video.",
+  voiceDictationAudioRequired: "Provide an audio recording to transcribe.",
+  voiceDictationUnsupportedFormat:
+    "Unsupported audio format. Use WebM, MP4, MP3, WAV, or OGG audio.",
+  voiceDictationFileTooLarge:
+    "The audio recording exceeds the {maxMb} MiB limit. Record a shorter clip and try again.",
+  voiceDictationInvalidDuration: "The audio duration value is invalid.",
+  voiceDictationDurationLimit: "A single voice recording cannot exceed {maxSeconds} seconds.",
+  voiceDictationFailed: "Voice transcription failed. Try again later.",
+  attachmentModelUnsupported: "The current model cannot read this file.",
   attachmentFormat: "This field does not support the selected file format.",
   attachmentSelectionChanged:
     "These attachments have changed. Close and reopen the editor to review the latest files before saving.",
@@ -254,6 +337,7 @@ export default {
   importPolicyUnsupported: "This import does not support the selected conflict policy.",
   importFileRequired: "Select an .xlsx file to import (field name: file).",
   importReportNotFound: "The import error report was not found.",
+  excelArchiveTooLarge: "The workbook archive exceeds the size limit.",
   excelArchiveIncomplete: "The Excel file is incomplete.",
   excelArchiveDamaged: "The Excel file is damaged and cannot be opened safely.",
   excelUnzipFailed: "The Excel file could not be opened and may be damaged.",

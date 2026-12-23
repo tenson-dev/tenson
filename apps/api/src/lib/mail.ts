@@ -36,7 +36,7 @@ export interface MailNotificationAdapter {
   readonly degraded: boolean;
   readonly degradedReason?: string;
   /** Non-throwing delivery seam: always returns a `MailSendResult` and isolates transport failures. */
-  sendMail: (message: MailMessage) => Promise<MailSendResult>;
+  sendMail: (message: MailMessage, signal?: AbortSignal) => Promise<MailSendResult>;
 }
 
 export interface MailNotificationConfig {
@@ -178,7 +178,7 @@ function createTransportMailAdapter(params: {
   return {
     provider,
     degraded: false,
-    async sendMail(message: MailMessage): Promise<MailSendResult> {
+    async sendMail(message: MailMessage, parentSignal?: AbortSignal): Promise<MailSendResult> {
       if (message.to.length === 0) {
         return emitDegradedMailLog({
           logger,
@@ -192,7 +192,8 @@ function createTransportMailAdapter(params: {
       try {
         const outcome = await withTimeout(
           timeoutMs,
-          (signal) => dispatch(message, signal),
+          (signal) =>
+            dispatch(message, parentSignal ? AbortSignal.any([signal, parentSignal]) : signal),
           (ms) => new Error(`邮件发送超时（超过 ${ms} ms）`),
         );
         if (!outcome.ok) {

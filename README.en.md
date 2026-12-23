@@ -18,7 +18,7 @@
 
 ---
 
-**Tenson** is an enterprise RBAC admin platform for midsize and large teams. It provides a **hierarchical organization tree**, **dynamic role-based permissions**, **five-level row-level Data Scope isolation**, and **Session governance**, with a static OpenAPI contract between the admin console and the API.
+**Tenson** is a **business-agnostic, general-purpose enterprise admin and AI Agent development foundation**. It provides a **hierarchical organization tree**, **dynamic role-based permissions**, **five-level row-level Data Scope isolation**, **Session governance**, and an **extensible AI Agent runtime**, connected through a static OpenAPI contract so teams can build any vertical business application on top without core drift.
 
 ## Key Features
 
@@ -69,6 +69,7 @@ flowchart LR
 
 - **Same-Origin Boundary**: `apps/admin` talks to `apps/api` through a same-origin `/api` proxy, avoiding cross-site cookie complexity (see [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md)).
 - **Single-Tenant First**: The core platform keeps a clean single-tenant data model before evolving into a multi-tenant SaaS edition as a dedicated phase (see [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md)).
+- **Business-Agnostic Foundation Boundary**: Core stays focused on cross-cutting infrastructure, governance, and declarative extension points rather than vertical business logic or hard-wired external channels (see [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md)).
 
 ## Workspace Layout
 
@@ -83,11 +84,19 @@ Tenson is an independently maintained open-source project. The root package is `
 | `packages/db`         | —      | Drizzle ORM schema, migrations, PostgreSQL `ltree`/`jsonb`, AES-256-GCM encryption, and Data Scope helpers                 |
 | `packages/api-client` | —      | Statically generated `openapi-fetch` + React Query SDK from OpenAPI 3.1                                                    |
 | `packages/ui`         | —      | Shared shadcn/ui and Tiptap 3 component library for `apps/admin`                                                           |
+| `packages/metering`   | —      | Server-side quota guard and usage event contracts                                                                          |
+| `packages/agent`      | —      | Agent runtime, client and UI entry points, and built-in SOPs                                                               |
 | `tooling/plop`        | —      | Full-stack module generator                                                                                                |
 | `tooling/tsconfig`    | —      | Shared TypeScript configuration                                                                                            |
 | `docker/`             | —      | PostgreSQL init scripts and production Caddyfile                                                                           |
 | `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0017)                                                                        |
 | `GLOSSARY.md`         | —      | Shared domain terminology glossary                                                                                         |
+
+## Copilot and metering
+
+Copilot is disabled by default. Set `AI_ENABLED=true` and restart the API. In **AI Agent → Model Management**, add a service configuration and enable a language model. Open **Agent Settings → Model assignments** (`/agent/settings`) to select the default chat model and optionally enable memory, evaluation and attachment transcription. Viewing requires `agent:setting:read` and saving requires `agent:setting:update`. New requests use the saved choices immediately. When the embedding model changes, the next use of memory re-embeds the original text and may incur charges. Users can ask Copilot to forget a memory or delete it in Account Center. The API encrypts model credentials. Keep them out of `VITE_*` variables.
+
+Run `pnpm exec intent list` at the repository root, then `pnpm exec intent load @tanstack/ai#ai-core` for the installed SDK guide. Follow the [development guide](./.agents/skills/agent-tool-metering/SKILL.md) for tools and quotas. Runtime SOPs live in `packages/agent/skills/` and ship with the API image.
 
 ## Quick Start
 
@@ -96,6 +105,7 @@ Tenson is an independently maintained open-source project. The root package is `
 - **Node.js** 24 LTS (`>= 24.10.0`)
 - **pnpm** `11.25.0` (Corepack recommended)
 - **Docker** (for PostgreSQL 17, Redis 7, and RustFS)
+- **FFmpeg** Put `ffmpeg` and `ffprobe` on the local Worker’s PATH for audio and video processing and related integration and browser tests. The release image includes both.
 
 ### Local Development
 
@@ -175,6 +185,8 @@ pnpm openapi:check      # Check the OpenAPI contract and generated SDK for drift
 | `pnpm test:scaffold-e2e`         | Generate modules and check compilation, translations, tests and architecture              | Run in isolation. The generator temporarily changes the working tree and restores it afterward |
 
 Keep Vitest tests in each workspace’s `tests` directory alongside `src`, grouped by feature. Cross-workspace checks live in `tests/architecture` at the repository root. Browser flows live in `e2e`. For example, table rendering belongs in `packages/ui/tests/blocks/data-table`, view storage for each **User** in `apps/admin/tests/lib`, and persistence across reloads in `e2e/table-view-preferences.spec.ts`.
+
+For Copilot, keep Admin running and use separate terminals for `AI_ENABLED=true pnpm --filter @tenson/api dev:e2e` and `AI_ENABLED=true pnpm test:e2e e2e/agent.spec.ts`. The test API uses `fakeText()` and needs no model credentials. Restart the test API with `AI_ENABLED=false` before running `AI_ENABLED=false pnpm test:e2e` for the default regression suite.
 
 Before running the browser suite, start the services separately with `pnpm --filter @tenson/api dev:e2e` and `pnpm --filter @tenson/admin dev`. See the [CI E2E configuration](./.github/workflows/ci.yml) for environment variables and service setup.
 

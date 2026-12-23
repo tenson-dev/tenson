@@ -8,10 +8,11 @@ test("用户在个人中心创建、使用并吊销 API Key", async ({ page, req
     username: E2E_CONFIG.adminUsername,
     password: E2E_CONFIG.adminPassword,
   });
-  await page.goto("/account?tab=credentials");
+  await page.goto("/account?tab=tokens");
   await page.getByRole("button", { name: "创建令牌", exact: true }).click();
   const form = page.getByRole("dialog", { name: "创建令牌", exact: true });
   await form.getByRole("textbox", { name: "令牌名称" }).fill(prefix);
+  await form.getByRole("radio", { name: "自定义" }).click();
   await form.getByRole("textbox", { name: /过期时间/ }).fill("2099-01-01 12:00:00");
   await form.getByRole("checkbox", { name: "系统参数", exact: true }).check();
   const result = page.waitForResponse(

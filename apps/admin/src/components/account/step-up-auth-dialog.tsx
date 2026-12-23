@@ -10,6 +10,7 @@ import {
 } from "@tenson/ui/components/dialog";
 import { FieldLabel } from "@tenson/ui/components/field";
 import { PasswordInput } from "@tenson/ui/components/password-input";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { type ReactNode, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -106,37 +107,39 @@ function StepUpAuthDialogBody({
   const hasPassword = account.hasPassword;
 
   return (
-    <DialogContent>
+    <DialogContent className="flex max-h-dvh flex-col">
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <form
-        className="space-y-4"
+        className="grid min-h-0 min-w-0 gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           void onConfirm(hasPassword ? { currentPassword } : {});
         }}
       >
-        {extraFields}
-        {hasPassword ? (
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="step-up-current-password" required>
-              {accountT("currentPassword")}
-            </FieldLabel>
-            <PasswordInput
-              autoComplete="current-password"
-              disabled={pending}
-              inputId="step-up-current-password"
-              onValueChange={setCurrentPassword}
-              placeholder={accountT("mfaCurrentPasswordRequired")}
-              required
-              value={currentPassword}
-            />
-          </div>
-        ) : (
-          <SsoReauthentication account={account} fromSetup={fromSetup} />
-        )}
+        <ScrollArea className="-m-1 min-h-0" viewportRender={<div className="space-y-4 p-1" />}>
+          {extraFields}
+          {hasPassword ? (
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="step-up-current-password" required>
+                {accountT("currentPassword")}
+              </FieldLabel>
+              <PasswordInput
+                autoComplete="current-password"
+                disabled={pending}
+                inputId="step-up-current-password"
+                onValueChange={setCurrentPassword}
+                placeholder={accountT("mfaCurrentPasswordRequired")}
+                required
+                value={currentPassword}
+              />
+            </div>
+          ) : (
+            <SsoReauthentication account={account} fromSetup={fromSetup} />
+          )}
+        </ScrollArea>
         <DialogFooter>
           <Button
             disabled={pending}

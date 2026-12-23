@@ -47,10 +47,28 @@ export const BUILTIN_EXPORT_CLEANUP_JOB = {
   builtinKey: EXPORT_CLEANUP_BUILTIN_KEY,
 } as const;
 
+export const BUILTIN_USAGE_ROLLUP_JOB = {
+  name: "按日汇总用量",
+  jobGroup: "system",
+  handlerKey: "rollup-daily-usage",
+} as const;
+
+export const BUILTIN_APPROVAL_CLEANUP_JOB = {
+  name: "取消过期的智能体审批",
+  jobGroup: "system",
+  handlerKey: "cleanup-expired-agent-approvals",
+} as const;
+
 export const BUILTIN_AUTH_RECORDS_CLEANUP_JOB = {
   name: "清理过期认证记录",
   jobGroup: "system",
   handlerKey: "cleanup-expired-auth-records",
+} as const;
+
+export const BUILTIN_AGENT_HISTORY_CLEANUP_JOB = {
+  name: "清理过期智能体历史数据",
+  jobGroup: "system",
+  handlerKey: "cleanup-expired-agent-history",
 } as const;
 
 export const DEFAULT_JOB_GROUP = "default" as const;

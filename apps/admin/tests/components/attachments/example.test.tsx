@@ -695,7 +695,9 @@ it("selects a standalone main document without upload Permission and discards un
   async function open() {
     await act(async () => trigger.click());
     await waitFor(() => expect(pickerDialog()?.textContent).toContain("手册.pdf"));
-    expect(pickerDialog()?.textContent).toMatch(/PDF.*1.00 KB.*李明/);
+    expect(pickerDialog()?.textContent).toContain("1.00 KB");
+    expect(pickerDialog()?.textContent).not.toContain("李明");
+    expect(pickerDialog()?.querySelector("table")).toBeNull();
     expect(pickerDialog()?.textContent).toContain("5.00 MB");
     const searchInput = pickerDialog()?.querySelector<HTMLInputElement>(
       'input[placeholder="搜索文件名"]',
@@ -767,12 +769,12 @@ function csvCandidate(id: number, originalName = "报价.csv") {
 
 const pickerDialog = () => screen.queryAllByRole("dialog", { hidden: true })[1];
 
-function candidateCheckbox(name: string) {
-  const row = Array.from(pickerDialog()!.querySelectorAll("tr")).find((item) =>
-    Array.from(item.cells).some((cell) => cell.textContent === name),
+function candidateCheckbox(size: string) {
+  const tile = Array.from(pickerDialog()!.querySelectorAll("li")).find((item) =>
+    item.textContent?.includes(size),
   );
-  const checkbox = row?.querySelector<HTMLButtonElement>('[role="checkbox"]');
-  expect(checkbox, name).toBeTruthy();
+  const checkbox = tile?.querySelector<HTMLButtonElement>('[role="checkbox"]');
+  expect(checkbox, size).toBeTruthy();
   return checkbox!;
 }
 
@@ -817,17 +819,17 @@ it.each([
       await act(async () => trigger.click());
       await waitFor(() => expect(pickerDialog()?.textContent).toContain("报价.csv"));
       const dialog = pickerDialog()!;
-      expect(dialog.textContent).toContain(".csv");
+      expect(dialog.textContent).not.toContain("支持的文件格式");
       expect(dialog.textContent).toContain("10.00 MB");
       expect(dialog.querySelector<HTMLInputElement>("input[placeholder]")?.form).toBeNull();
-      const first = candidateCheckbox("User 1");
+      const first = candidateCheckbox("101 B");
       expect(first.getAttribute("aria-checked")).toBe("false");
       await act(async () => {
         first.focus();
         first.click();
       });
       expect(first.getAttribute("aria-checked")).toBe("true");
-      expect(document.activeElement === candidateCheckbox("User 1")).toBe(true);
+      expect(document.activeElement === candidateCheckbox("101 B")).toBe(true);
       expect(dialog.textContent).toContain(remaining);
       await act(async () => {
         if (dismiss === "Escape") {
@@ -894,12 +896,12 @@ it("keeps same-name selections across pages, keyword and type without duplicates
   };
   const choose = async (name: string) => act(async () => candidateCheckbox(name).click());
   await open();
-  await choose("User 1");
+  await choose("101 B");
   await act(async () =>
     pickerDialog()!.querySelector<HTMLButtonElement>('[aria-label="下一页"]')!.click(),
   );
-  await waitFor(() => expect(pickerDialog()?.textContent).toContain("User 11"));
-  await choose("User 11");
+  await waitFor(() => expect(pickerDialog()?.textContent).toContain("111 B"));
+  await choose("111 B");
   await user.type(within(pickerDialog()!).getByPlaceholderText("搜索文件名"), "报价{Enter}");
   await waitFor(() => expect(queries.at(-1)?.get("keyword")).toBe("报价"));
   await press("文件类型");
@@ -911,26 +913,26 @@ it("keeps same-name selections across pages, keyword and type without duplicates
       page: "1",
       pageSize: "10",
     });
-    expect(candidateCheckbox("User 1").getAttribute("aria-checked")).toBe("true");
-    expect(candidateCheckbox("User 11").getAttribute("aria-checked")).toBe("true");
+    expect(candidateCheckbox("101 B").getAttribute("aria-checked")).toBe("true");
+    expect(candidateCheckbox("111 B").getAttribute("aria-checked")).toBe("true");
   });
   expect(writes).toEqual([]);
-  await choose("User 1");
-  await choose("User 1");
+  await choose("101 B");
+  await choose("101 B");
   await press("确认选择");
   await waitFor(() => expect(document.activeElement).toBe(trigger));
   expect(form.textContent).toContain("2 / 5");
   await open();
-  expect(candidateCheckbox("User 1").disabled).toBe(true);
+  expect(candidateCheckbox("101 B").disabled).toBe(true);
   expect(pickerDialog()?.textContent).toContain("还可选择 3 个文件");
-  await choose("User 2");
-  await choose("User 3");
-  await choose("User 4");
+  await choose("102 B");
+  await choose("103 B");
+  await choose("104 B");
   expect(pickerDialog()?.textContent).toContain("还可选择 0 个文件");
-  expect(candidateCheckbox("User 5").disabled).toBe(true);
-  await choose("User 3");
-  expect(candidateCheckbox("User 5").disabled).toBe(false);
-  await choose("User 5");
+  expect(candidateCheckbox("105 B").disabled).toBe(true);
+  await choose("103 B");
+  expect(candidateCheckbox("105 B").disabled).toBe(false);
+  await choose("105 B");
   await press("确认选择");
   await press("保存");
   await waitFor(() =>
@@ -1022,10 +1024,10 @@ it("retries a mixed edit without replacing saved attachments, re-uploading confi
     );
   selectFile();
   await open(2);
-  expect(candidateCheckbox("User 21").disabled).toBe(true);
-  await act(async () => candidateCheckbox("User 31").click());
-  await act(async () => candidateCheckbox("User 32").click());
-  expect(candidateCheckbox("User 33").disabled).toBe(true);
+  expect(candidateCheckbox("121 B").disabled).toBe(true);
+  await act(async () => candidateCheckbox("131 B").click());
+  await act(async () => candidateCheckbox("132 B").click());
+  expect(candidateCheckbox("133 B").disabled).toBe(true);
   await press("确认选择");
   selectFile("overflow.txt");
   expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("最多可选择 5 个文件");
@@ -1037,7 +1039,7 @@ it("retries a mixed edit without replacing saved attachments, re-uploading confi
   await waitFor(() => expect(dialog.textContent).toContain("上传失败，请重试"));
   expect(writes).toEqual([]);
   await open(0);
-  expect(candidateCheckbox("User 33").disabled).toBe(true);
+  expect(candidateCheckbox("133 B").disabled).toBe(true);
   await act(async () =>
     Array.from(pickerDialog()!.querySelectorAll("button"))
       .find((button) => button.textContent === "取消")!
@@ -1053,8 +1055,8 @@ it("retries a mixed edit without replacing saved attachments, re-uploading confi
   await click("移除 原件.csv");
   await click("移除 失效.csv");
   await open(2);
-  await act(async () => candidateCheckbox("User 21").click());
-  await act(async () => candidateCheckbox("User 33").click());
+  await act(async () => candidateCheckbox("121 B").click());
+  await act(async () => candidateCheckbox("133 B").click());
   await press("确认选择");
   expect(dialog.textContent).toMatch(/原件\.csv.*保留\.csv.*报价\.csv.*quote\.txt.*新版\.csv/);
   await click("下载 原件.csv");

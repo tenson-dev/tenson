@@ -1,6 +1,47 @@
 export default {
+  chatFileRestriction: {
+    PROBE_PENDING: "確認後に選択できます",
+    PROBE_FAILED: "確認できませんでした。もう一度お試しください",
+    NO_TEXT_LAYER: "PDF から文字を抽出できず、現在のモデルではページを読み取れません",
+    PAGE_LIMIT: "PDF が 500 ページを超えています",
+    CHARACTER_LIMIT: "PDF の文字数が上限を超えています",
+    INVALID_DOCUMENT: "PDF が破損しているか、パスワードで保護されているか、形式が正しくありません",
+    PIXEL_LIMIT: "画像が 4,000 万画素を超えています",
+    INVALID_MEDIA: "音声または動画ファイルが破損しているか、形式が異なります。",
+    NO_AUDIO_TRACK: "読み取れる音声トラックがありません。",
+    DURATION_LIMIT: "音声と動画は 10 分以内にしてください。",
+    TRANSCRIPTION_UNAVAILABLE: "文字起こしモデルが未設定のため、音声や動画は送信できません。",
+    INVALID_IMAGE: "画像が壊れているか形式が正しくありません",
+    MODEL_UNSUPPORTED: "現在のモデルはこのファイルを読み取れません",
+    SCAN_PENDING: "ファイルをスキャン中です",
+    UNSUPPORTED_FORMAT: "このチャットではこのファイル形式は使えません",
+    SIZE_LIMIT: "このチャットのファイルサイズの上限を超えています",
+  },
+  knowledge: { name: "ナレッジベース", document: "ドキュメント" },
   attachmentExample: { name: "添付ファイルのサンプル", body: "本文", supplements: "補足資料" },
+  agentThreadExport: {
+    untitled: "無題の会話",
+    exportedAt: "エクスポート日時",
+    updatedAt: "最終更新",
+    timeZone: "タイムゾーン",
+    empty: "_エクスポート可能な会話内容はありません。_",
+    roleUser: "ユーザー",
+    roleAssistant: "アシスタント",
+    attachmentsHeading: "添付ファイル：",
+    attachmentUnavailable: "添付ファイルは利用できないかアクセス権がありません",
+    sourcesHeading: "参照元・出力：",
+    exportSummary: "エクスポートファイル：{fileName}（{totalRows} 行）",
+    sourceDocument: "文書参照：ファイル #{fileIndex}（{positions}）",
+    sourceDocumentStatus: "文書参照：ファイル #{fileIndex}（{status}）",
+    sourceSheet: "シート #{sheet}",
+  },
   cacheNamespaces: {
+    agentMemory: { label: "メモリ", description: "会話で保存した個人の設定。" },
+    agent: { label: "会話", description: "保護された会話ロックと生成中の応答。" },
+    metering: {
+      label: "使用量の上限",
+      description: "保護された使用量カウンターとリクエスト期間。",
+    },
     authz: {
       label: "権限スナップショット",
       description: "権限コードとデータ範囲のスナップショットのキャッシュです。",
@@ -35,6 +76,7 @@ export default {
       label: "サーバーノードのハートビート",
       description: "API と Worker の監視情報（読み取り専用、内容はマスク）",
     },
+    mcpOAuthState: { label: "MCP 認可", description: "確認待ちの個人用 MCP 認可リクエスト" },
     ssoState: { label: "SSO リクエスト", description: "処理待ちのシングルサインオン要求" },
     sseReplay: {
       label: "リアルタイムイベント再送バッファ",
@@ -42,7 +84,23 @@ export default {
         "Last-Event-ID 再接続用の有界イベントバッファです。読み取り専用で保護され、機密情報はマスクされます。",
     },
   },
+  automations: {
+    agentEmailUnavailable: "メールが未設定のため、要約を送信できませんでした",
+    agentEmailFailed: "メール配信に失敗しました",
+
+    agentQuota: "AI の利用上限に達しました",
+    approvalTitle: "承認待ち · {tool}",
+    approvalBody:
+      "エージェントが「{tool}」の実行承認を求めています。{time} までに承認受信箱で確認してください：{link}",
+    accessLost: "ユーザーの権限またはエージェントが無効のため、自動化を一時停止しました。",
+    failureLimit: "5 回連続で失敗したため、自動化を一時停止しました。",
+    agentFailed: "エージェントの実行に失敗しました",
+    agentCompleted: "実行が完了しました",
+    agentNoticeFailed: "通知を配信できませんでした",
+  },
   jobLogs: {
+    expiredApprovals: "期限切れの申請を {count} 件取り消しました。",
+    usageRollup: "使用量を {count} 件集計しました",
     timedOut: "定期ジョブがタイムアウトしました（{milliseconds} ms を超過）",
     staleRecovered:
       "ワーカー異常終了により滞留した実行中ジョブログを自動的に失敗として回収しました",
@@ -88,8 +146,17 @@ export default {
       pending: "{label}：クリーンアップ待ち {count} 件",
       deleted: "{label}：削除 {count} 件",
     },
+    agentHistoryCleanup:
+      "AI 履歴データのクリーンアップが完了しました：実行記録 {runs} 件、評価記録 {evaluations} 件、アーカイブ済み会話 {threads} 件を削除しました。",
+    agentHistoryCleanupDryRun:
+      "[dryRun] AI 履歴データのクリーンアップ試行：実行記録 {runs} 件、評価記録 {evaluations} 件、アーカイブ済み会話 {threads} 件が対象です。",
   },
   jobHandlers: {
+    usageRollup: {
+      name: "使用量の日次集計",
+      description: "新たな使用量を UTC の日付別に集計します。",
+      payloadHint: "パラメーターは不要です。",
+    },
     systemHealthCheck: {
       name: "システムヘルスチェック",
       description: "PostgreSQL と Redis の接続を確認し、ヘルスチェックの概要を返します。",
@@ -109,11 +176,23 @@ export default {
       payloadHint:
         "dryRun を true にすると試行できます。auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize、maxDeletePerTable は省略できます。",
     },
+    cleanupExpiredApprovals: {
+      name: "期限切れの承認申請を取り消す",
+      description: "期限切れの書き込み申請を取り消し、保留中の実行を停止して監査ログに記録します。",
+      payloadHint: "パラメーターは不要です。",
+    },
     cleanupExpiredAuthRecords: {
       name: "期限切れ認証レコードのクリーンアップ",
       description: "期限切れのセッションとパスワード再設定トークンをバッチで削除します。",
       payloadHint:
         "dryRun を true にすると削除対象の件数を確認できます。batchSize と maxDeletePerTable は省略できます。",
+    },
+    cleanupExpiredAgentHistory: {
+      name: "期限切れ AI 履歴データのクリーンアップ",
+      description:
+        "保持期間を過ぎた終了済みエージェント実行記録、評価記録、アーカイブ済み会話をバッチで削除します。",
+      payloadHint:
+        "dryRun を true にすると対象件数を確認できます。runsRetentionDays、evaluationsRetentionDays、archivedThreadsRetentionDays、batchSize、maxDeletePerTable は省略できます。",
     },
   },
 };

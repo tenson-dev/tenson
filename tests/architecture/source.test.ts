@@ -118,6 +118,23 @@ describe("Standard library and test utilities", () => {
 });
 
 describe("Workspace source boundaries", () => {
+  it("allows Agent activities and MCP in API but not in the browser", () => {
+    const activities = 'import { summarize } from "@tenson/agent/activities"';
+    expect(checkSource("apps/api/src/job.ts", activities)).toEqual([]);
+    expect(checkSource("apps/admin/src/page.tsx", activities)).toEqual([
+      expect.stringContaining("client 和 ui"),
+    ]);
+
+    const mcp = 'import { discoverMcpTools } from "@tenson/agent/mcp"';
+    expect(checkSource("apps/api/src/mcp.ts", mcp)).toEqual([]);
+    expect(checkSource("apps/admin/src/page.tsx", mcp)).toEqual([
+      expect.stringContaining("client 和 ui"),
+    ]);
+    expect(checkSource("apps/admin/src/page.tsx", 'import "@tanstack/ai-mcp"')).toEqual([
+      expect.stringContaining("packages/agent"),
+    ]);
+  });
+
   it("enforces library ownership on imports including subpaths and tooling", () => {
     const mocks = 'import "msw/node"; import("@testing-library/react");';
     expect(checkSource("apps/admin/src/probe.ts", mocks)).toHaveLength(2);

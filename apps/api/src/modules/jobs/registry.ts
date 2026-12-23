@@ -1,7 +1,11 @@
 import type { Database } from "@tenson/db";
 import {
+  isValidationKey,
+  BUILTIN_AGENT_HISTORY_CLEANUP_JOB,
+  BUILTIN_APPROVAL_CLEANUP_JOB,
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
   BUILTIN_LOG_CLEANUP_JOB,
+  BUILTIN_USAGE_ROLLUP_JOB,
   type JobTriggerType,
 } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
@@ -13,8 +17,14 @@ import { z } from "zod";
 import type operations from "../../i18n/messages/zh-CN/operations";
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
+import { expireApprovals } from "../agent/approvals/cleanup";
+import {
+  cleanupExpiredAgentHistoryPayloadSchema,
+  executeExpiredAgentHistoryCleanup,
+} from "../agent/cleanup";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
 import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
+import { rollupUsage } from "../metering/rollup";
 import {
   cleanupExpiredAuthRecordsPayloadSchema,
   executeExpiredAuthRecordsCleanup,
@@ -27,13 +37,17 @@ const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
 
 export const BUILTIN_JOB_HANDLER_KEYS = {
   SYSTEM_HEALTH_CHECK: "system.health-check",
+  USAGE_ROLLUP: BUILTIN_USAGE_ROLLUP_JOB.handlerKey,
   CLEANUP_EXPIRED_EXPORTS: "cleanup-expired-exports",
   CLEANUP_EXPIRED_LOGS: BUILTIN_LOG_CLEANUP_JOB.handlerKey,
+  CLEANUP_EXPIRED_APPROVALS: BUILTIN_APPROVAL_CLEANUP_JOB.handlerKey,
   CLEANUP_EXPIRED_AUTH_RECORDS: BUILTIN_AUTH_RECORDS_CLEANUP_JOB.handlerKey,
+  CLEANUP_EXPIRED_AGENT_HISTORY: BUILTIN_AGENT_HISTORY_CLEANUP_JOB.handlerKey,
 } as const;
 
 export interface JobHandlerContext {
   readonly signal: AbortSignal;
+  readonly logId: number;
   readonly jobId: number;
   readonly jobName: string;
   readonly triggerType: JobTriggerType;
@@ -161,7 +175,10 @@ export function createJobHandlerRegistry(
       const candidate = rawPayload === null || rawPayload === undefined ? {} : rawPayload;
       const parsed = handler.payloadSchema.safeParse(candidate);
       if (!parsed.success) {
-        throw DomainError.badRequest("errors.jobPayloadInvalid");
+        const message = parsed.error.issues[0]?.message;
+        throw DomainError.badRequest(
+          message && isValidationKey(message) ? message : "errors.jobPayloadInvalid",
+        );
       }
 
       return parsed.data;
@@ -185,6 +202,16 @@ const cleanupExpiredExportsPayloadSchema = z
 
 export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
   return createJobHandlerRegistry([
+    defineJobHandler({
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.USAGE_ROLLUP,
+      metadataKey: "usageRollup",
+      payloadSchema: z.strictObject({}),
+      defaultPayload: {},
+      async execute(_, { db, signal, locale }) {
+        const count = await rollupUsage(db, signal);
+        return { summary: createApiTranslator(locale)("jobLogs.usageRollup", { count }) };
+      },
+    }),
     defineJobHandler({
       handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
       metadataKey: "systemHealthCheck",
@@ -246,6 +273,16 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
       },
     }),
     defineJobHandler({
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_APPROVALS,
+      metadataKey: "cleanupExpiredApprovals",
+      payloadSchema: z.strictObject({}),
+      defaultPayload: {},
+      async execute(_payload, { db, signal, locale }) {
+        const count = await expireApprovals(db, signal);
+        return { summary: createApiTranslator(locale)("jobLogs.expiredApprovals", { count }) };
+      },
+    }),
+    defineJobHandler({
       handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_AUTH_RECORDS,
       metadataKey: "cleanupExpiredAuthRecords",
       payloadSchema: cleanupExpiredAuthRecordsPayloadSchema,
@@ -256,6 +293,23 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
           locale,
           payload,
           signal,
+          registerTimeoutSummary,
+        });
+      },
+    }),
+    defineJobHandler({
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_AGENT_HISTORY,
+      metadataKey: "cleanupExpiredAgentHistory",
+      payloadSchema: cleanupExpiredAgentHistoryPayloadSchema,
+      defaultPayload: { dryRun: false },
+      execute(payload, { db, locale, settings, objectStorage, signal, registerTimeoutSummary }) {
+        return executeExpiredAgentHistoryCleanup({
+          db,
+          settings,
+          objectStorage,
+          locale,
+          signal,
+          payload,
           registerTimeoutSummary,
         });
       },

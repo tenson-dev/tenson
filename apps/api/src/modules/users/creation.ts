@@ -111,6 +111,7 @@ export function createUserCreation(authz: AuthzService, fieldCryptoKeyRing: Fiel
           password: input.password,
           serviceAccount: input.password === null,
           banned: input.banned,
+          bannedAt: input.banned ? new Date() : null,
           mustChangePassword: input.mustChangePassword,
           deptId: input.deptId,
           createdBy: actor.userId,

@@ -1,4 +1,18 @@
 export default {
+  skillUnsafePath: "スキルに安全でないパス、重複ファイル、またはリンクが含まれています。",
+  skillBundleLimit:
+    "上限を超えています。アップロードは 10 MiB、展開後は 256 ファイル、各 5 MiB、合計 20 MiB までです。",
+  skillAmbiguous:
+    "取得元を特定できません。ClawHub は @owner/slug、それ以外はリポジトリの完全な URL を入力してください。",
+  skillFetch: "スキルをダウンロードできません。匿名でアクセスできるか確認してください。",
+  skillBlocked: "スキルの取得元にアクセスできないか、許可されていないリダイレクトがあります。",
+  skillListingUnavailable:
+    "ClawHub にこの skills.sh スキルが見つかりません。GitHub のフォルダー URL を使用してください。",
+  skillNoSource: "このスキルには同期できる取得元がありません。",
+  skillSourceMismatch: "取得元のスキル識別子が変わったため同期できません。",
+  skillArchive: "有効な ZIP スキルパッケージをアップロードしてください。",
+  skillInvalidDocument: "SKILL.md の名前、説明、本文を確認してください。",
+  skillMissingDocument: "スキルのルートに SKILL.md がありません。",
   apiKeyExpiry: "将来の有効期限を指定してください。",
   apiKeyNotFound: "API キーが見つかりません。",
   serviceAccountRequired: "サービスアカウントを選択してください。",
@@ -57,6 +71,13 @@ export default {
   notFound: "指定されたリソースが見つかりません。",
   routeNotFound: "要求されたエンドポイントが見つかりません。",
   conflict: "現在のデータの状態ではこの操作を実行できません。",
+  quotaExceeded: "今月の上限に達しました。",
+  exportQuotaExceeded:
+    "エクスポート対象は {rows, number} 行で、1 回あたりの上限（{maxRows, number} 行）を超えています。条件を絞り込んで再試行してください。",
+  storageQuotaExceeded:
+    "管理対象ファイルのストレージ上限に達しました。不要なファイルを削除するか、システム設定で容量上限を引き上げてから再試行してください。",
+  quotaRetry: "リクエストが多すぎます。{retryAfter, plural, other {# 秒}}後に再試行してください。",
+  duplicateQuota: "この対象、指標、期間には既に上限が設定されています。",
   rateLimited: "リクエストが多すぎます。しばらくしてから再試行してください。",
   internal: "処理中に予期しないエラーが発生しました。",
   unavailable: "サービスは一時的に利用できません。しばらくしてから再試行してください。",
@@ -129,7 +150,7 @@ export default {
   dictionaryValueExists: "値「{value}」はこの辞書に既に存在します。",
   dictionaryItemNotFound: "辞書項目が見つかりません。",
   configKeyNotFound: "システム設定「{key}」が見つかりません。",
-  settingsGroupNotFound: "システム設定グループが見つかりません",
+  settingsGroupNotFound: "設定グループが見つかりません",
   configSensitiveRenameRequiresValue:
     "機密パラメーターを非機密キーに変更する場合は、新しい値を入力してください",
   managedConfigInvalidValue: "設定 {key} の値が無効です",
@@ -173,6 +194,14 @@ export default {
   revokeUserWithCurrentSession:
     "現在使用しているセッションを含むユーザーのセッションは強制終了できません。",
   auditLogNotFound: "監査ログが見つかりません。",
+  agentDelegationCycle: "委任関係が循環しています。",
+  agentDelegationUnavailable: "委任先には有効なエージェントを選択してください。",
+  approvalExpired: "承認期限が切れています。",
+  approvalHandled: "この申請は処理済みです。",
+  automationBusy: "前回の実行が進行中です。",
+  agentAutomationInUse: "このエージェントを使用する自動化を先に変更または削除してください。",
+  automationNameExists: "同じ名前の自動化がすでにあります",
+  agentRunNotFound: "エージェント実行記録が見つかりません。",
   webhookNotFound: "Webhook 購読が見つかりません。",
   webhookDeliveryNotFound: "Webhook 配信ログが見つかりません。",
   webhookUrlInvalid:
@@ -182,6 +211,48 @@ export default {
   webhookReplayInvalidStatus: "再送できるのは失敗またはデッドレター状態の配信ログのみです。",
   webhookSubscriptionDisabled:
     "この Webhook 購読は無効化されているため、テストイベントを送信できません。",
+  agentModelNotFound: "モデルが見つかりません。",
+  agentModelConnectionNotFound: "サービス設定が見つかりません。",
+  agentModelConnectionInvalid:
+    "プロバイダー、接続先 URL、アカウント情報とホストの許可設定を確認してください。API キーを送信する場合は HTTPS、または配置時に明示的に許可された HTTP 接続先が必要です。",
+  agentModelConnectionExists:
+    "同名のサービス設定があります。既存の設定を選ぶか、別の名前を入力してください。",
+  agentModelSceneInvalid: "この用途に対応する有効なモデルを選択してください。",
+  agentModelEffortUnsupported:
+    "このプロバイダー、モデル、API の組み合わせでは、選択した推論の強度を使用できません。",
+  agentModelEffortInUse:
+    "変更後のモデルでは設定済みの推論の強度を使用できません。先にエージェント設定の「用途別設定」を変更してください。",
+  knowledgeModelInUse: "ナレッジベースのモデルを先に変更してください。",
+  knowledgeInvalid: "部署、ロールとモデルの選択を確認してください。",
+  knowledgeState: "現在の索引状態では実行できません。",
+  knowledgeFile: "ファイルの種類、利用状況と重複を確認してください。",
+  agentModelInUse:
+    "このモデルは使用中です。先にエージェント設定でモデルを変更するか、代替モデル一覧から削除するか、該当する割り当てを無効にしてください。",
+  agentModelProtocolUnsupported: "このモデルは選択したプロトコルに対応していません。",
+  agentModelTypeUnsupported: "このプロバイダーは選択したモデルタイプに対応していません。",
+  agentModelCredentialRequired: "このプロバイダーには API キーが必要です。",
+  agentModelCredentialReplace:
+    "接続先 URL またはゲートウェイ情報を変更する場合は、API キーを再入力してください。",
+  agentModelProviderLocked: "既存のサービス設定のプロバイダーは変更できません。",
+  ollamaPullFailed: "モデル名と Ollama サービスを確認してください。",
+  agentModelDiscoveryFailed:
+    "モデル一覧を取得できませんでした。接続先、API キー、カタログへのアクセス権を確認してください。",
+  agentModelAlreadyAdded:
+    "選択したモデルはこの設定と種類に追加済みです。一覧を更新して選択し直してください。",
+  agentModelProbeFailed:
+    "モデルの接続テストに失敗しました。モデル名、サービス設定、API キーを確認してください。",
+  mcpPromptArguments: "テンプレートに沿って引数を入力してください",
+  mcpPromptFailed: "接続と認可を確認してください。プロンプトを取得できませんでした。",
+  mcpUnsafeMetadata: "応答に認証情報が含まれていたため、表示を中止しました。",
+  mcpOAuthFailed: "認可が無効または期限切れです。再度認可してください",
+  mcpOAuthRequired: "アカウントセンターでこの MCP 接続を認可してください",
+  mcpServerNotFound: "MCP ツールソースが見つかりません。",
+  mcpServerSlugExists: "スラッグ「{slug}」の MCP ツールソースは既に存在します。",
+  mcpUrlInvalid:
+    "MCP ツールソースの URL は認証情報を含まない有効な HTTP または HTTPS アドレスである必要があります。",
+  mcpUrlBlocked:
+    "MCP ツールソースの URL がプライベート・ループバック・リンクローカルまたは内部アドレスを指しているためブロックしました。",
+  mcpConnectionFailed: "MCP ツールソースへの接続に失敗しました：{reason}",
   cacheHandleInvalid: "キャッシュキーのハンドルが無効です。",
   cacheKeyNotAllowed: "対象キャッシュキーは管理対象の名前空間に含まれていません。",
   cacheNamespaceUnknown: "不明なキャッシュ名前空間です。",
@@ -197,7 +268,8 @@ export default {
   jobPayloadObject: "ジョブパラメーターは JSON オブジェクトで指定するか、空欄にしてください。",
   jobPayloadInvalid: "ジョブパラメーターが無効です。",
   cronRequired: "Cron 式を入力してください。",
-  cronFields: "Cron 式は 5 フィールド、または秒を含む 6 フィールドで指定してください。",
+  cronFields:
+    "個人の自動化には 5 フィールドの Cron 式を指定してください。システムの定期ジョブでは秒を含む 6 フィールドも使用できます。",
   cronInvalid: "Cron 式が無効です。",
   cronNextRunUnavailable: "次回実行日時を計算できませんでした。",
   cronPreviewUnavailable: "実行予定日時を計算できませんでした。",
@@ -223,6 +295,16 @@ export default {
   uploadDepartmentRequired: "ファイルをアップロードするには部門への所属が必要です。",
   invalidAttachmentSelection:
     "添付ファイル数を確認してください。同じ項目で同じファイルを複数回選択できません。",
+  attachmentTranscriptionMissing: "文字起こしモデルが未設定のため、音声や動画は送信できません。",
+  voiceDictationAudioRequired: "文字起こしする音声ファイルを指定してください。",
+  voiceDictationUnsupportedFormat:
+    "非対応の音声形式です。WebM、MP4、MP3、WAV、または OGG を使用してください。",
+  voiceDictationFileTooLarge:
+    "音声ファイルが上限の {maxMb} MiB を超えています。短く録音し直してください。",
+  voiceDictationInvalidDuration: "録音時間のパラメーターが無効です。",
+  voiceDictationDurationLimit: "1 回の音声録音は {maxSeconds} 秒以内にしてください。",
+  voiceDictationFailed: "音声の文字起こしに失敗しました。しばらくしてから再試行してください。",
+  attachmentModelUnsupported: "現在のモデルはこのファイルを読み取れません。",
   attachmentFormat: "この項目では選択したファイル形式を使用できません。",
   attachmentSelectionChanged:
     "この項目の添付ファイルが変更されました。編集画面を開き直し、最新のファイルを確認してから保存してください。",
@@ -255,6 +337,7 @@ export default {
   importPolicyUnsupported: "このインポートでは選択した重複時の処理方法は使えません。",
   importFileRequired: "インポートする .xlsx ファイルを選択してください（フィールド名: file）。",
   importReportNotFound: "インポートのエラーレポートが見つかりません。",
+  excelArchiveTooLarge: "ブックのアーカイブがサイズ制限を超えています。",
   excelArchiveIncomplete: "Excel ファイルの構造が不完全です。",
   excelArchiveDamaged: "Excel ファイルが破損しているため、安全に開けません。",
   excelUnzipFailed: "Excel ファイルを開けませんでした。ファイルが破損している可能性があります。",

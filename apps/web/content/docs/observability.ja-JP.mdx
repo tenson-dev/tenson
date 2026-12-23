@@ -11,7 +11,7 @@ API と管理画面では、ログ、トレース、アラートを環境変数�
 `apps/api` は `hono-pino` を使って HTTP リクエストごとに JSON ログを出力します。応答ヘッダー `X-Request-Id` から該当するログを特定できます。
 
 - **関連情報**には `requestId`、`userId`、`method`、`path`、`status`、`durationMs` が含まれます。代理ログイン時は `impersonatedBy`、OpenTelemetry の有効時は `traceId` と `spanId` が追加されます。
-- **マスキング**には `@tenson/shared` の `PINO_REDACT_PATHS`、`redactSensitiveData`、`redactSensitiveText` を使い、パスワード、トークン、`Authorization`、`Cookie`、暗号鍵、電話番号を隠します。
+- **マスキング**には `@tenson/shared/log-redaction` の `PINO_REDACT_PATHS` と `@tenson/shared` の `redactSensitiveData`、`redactSensitiveText` を使い、パスワード、トークン、`Authorization`、`Cookie`、暗号鍵、電話番号を隠します。
 - **ログレベル**は API、Worker、終了時の診断で共通です。`LOG_LEVEL` の既定値は `info` です。
 
 ## 2. OpenTelemetry と低速 SQL
@@ -24,6 +24,18 @@ API と Worker は `pg`、`ioredis`、`node:http` を読み込む前に ESM フ�
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | 空                             | OTLP HTTP の送信先（例 `http://otel-collector:4318`）。空の場合は送信しません。                                   |
 | `OTEL_EXPORTER_OTLP_HEADERS`  | 空                             | `k1=v1,k2=v2` 形式の任意の認証ヘッダー。                                                                          |
 | `SLOW_SQL_THRESHOLD_MS`       | `500`                          | この時間（ミリ秒）を超える SQL は PostgreSQL スパンに `db.slow=true` を設定し、マスキング済みの警告を記録します。 |
+
+## コパイロットの評価とフィードバック
+
+`AI_ENABLED` が有効な場合、API プロセス内の専用 BullMQ ワーカーが権限、スキル、マスキング、データ範囲の確認結果と承認判断、エクスポートの最終結果を評価します。独立ワーカーはエクスポート結果を送信し、文字起こしが有効な場合は保存済みのモデル接続で音声を処理します。「エージェント設定 → 用途別設定 → 評価」でサンプリング率を設定します。各ターンの開始時に設定値（既定は 10%）を読み取ります。モデルは回答の関連性とツール選択を評価し、使用量を `eval.judge` に記録します。0% にすると新しいターンではルールだけで評価し、キューに登録済みの評価は引き続き実行します。
+
+トレースでは `agent.transcription.first_activity` が最初の進捗、`agent.model.first_text` がモデルの最初のテキストを示します。進捗に変化がないときは 15 秒ごとに同じ状態を再送します。ワーカーは実際に送信した区間を `ai.requests`、サービスから報告されたトークンを `ai.tokens` に記録します。
+
+- `docker compose --profile ai-obs up -d phoenix` を実行し、`PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006` を設定して API を再起動します。ローカル開発では `127.0.0.1:6006` のみにバインドし `PHOENIX_ENABLE_AUTH=false` を設定しているため、認証なしで接続できます。Phoenix は既存 PostgreSQL の `phoenix` スキーマを使用します。本番環境では同じプロファイルを有効にし、ポートを公開せず内部の `http://phoenix:6006` を使用します。本番では認証が既定で有効になるため、組み込みユーザー `admin@localhost` で発行したキーを `PHOENIX_API_KEY` に設定してください。
+- Langfuse には `LANGFUSE_BASE_URL`、`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY` を設定します。両サービスには会話全文ではなく、エージェントのスパン、使用したスキル、評価結果を送信します。ユーザーは自分の会話の回答に評価、問題の種類、短いコメントを送信できます。
+- `agent:setting:update` 権限を持つ管理者は「エージェント設定 → 可観測性」（`/agent/settings?group=observability`）から Phoenix / Langfuse の接続先と暗号化認証情報を設定することもできます。保存すると API を再起動せずに即時反映されます。内部 HTTP ホストを利用する場合は `AI_OBSERVER_ALLOWED_HOSTS` に許可ホストを登録してください。
+- `agent:run:list` 権限を持つ管理者は「AI エージェント → 実行と承認」（`/agent/runs`）でデータ範囲内の実行履歴・承認差分を確認し、`traceId` のコピーや Phoenix への遷移、関連する監査ログ（`/logs/audit?actorType=agent&interruptId=...`）への移動ができます（会話本文は表示しません）。
+- 送信先がない場合、評価結果とマスキング済みのフィードバックは構造化ログにのみ記録され、既存の追跡と指標に影響しません。
 
 ## Prometheus と OTLP の指標
 

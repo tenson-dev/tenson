@@ -115,13 +115,17 @@ test("文件预览使用私有原件，切换格式和查看附件不触发下�
       .getByRole("button", { name: "从文件管理选择" })
       .click();
     const picker = page.getByRole("dialog", { name: "从文件管理选择" });
-    const candidate = picker.getByRole("row").filter({ hasText: note.name });
+    const candidate = picker.getByRole("listitem").filter({ hasText: note.name });
     await candidate.getByRole("button", { name: "预览" }).click();
     await expect(dialog(note.name).getByText("Project description")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(candidate.getByRole("checkbox")).not.toBeChecked();
     await candidate.getByRole("checkbox").click();
-    await picker.getByRole("row").filter({ hasText: table.name }).getByRole("checkbox").click();
+    await picker
+      .getByRole("listitem")
+      .filter({ hasText: table.name })
+      .getByRole("checkbox")
+      .click();
     await picker.getByRole("button", { name: "确认选择" }).click();
     await form.getByRole("button", { name: "保存", exact: true }).click();
     await expect(page.getByRole("heading", { name: recordNo })).toBeVisible();

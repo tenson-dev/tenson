@@ -48,12 +48,15 @@ interface PreviewSource {
 
 export function storedPreview(
   file: Attachment,
-  access: FileAccess = managedFileAccess,
+  access: Pick<FileAccess, "requestPreview"> &
+    Partial<Pick<FileAccess, "requestDownload">> = managedFileAccess,
+  key: PreviewSource["id"] = file.id,
 ): PreviewSource | undefined {
   const kind = filePreviewKind(file.mimeType);
+  const { requestDownload } = access;
   if (!kind) return;
   return {
-    id: file.id,
+    id: key,
     name: file.originalName,
     sizeBytes: file.sizeBytes,
     kind,
@@ -68,7 +71,7 @@ export function storedPreview(
       if (!response.ok) throw await ApiHttpError.fromResponse(response);
       return response.blob();
     },
-    download: () => access.requestDownload(file.id),
+    download: requestDownload && (() => requestDownload(file.id)),
   };
 }
 
@@ -205,7 +208,7 @@ function PreviewSession({
               className="h-auto w-full cursor-zoom-in p-0"
               onClick={onOpen}
             >
-              <Thumbnail content={content} name={file.name} onError={() => setBroken(content)} />
+              <PreviewImage content={content} name={file.name} onError={() => setBroken(content)} />
             </Button>
           ) : (
             <output>{labels.loading}</output>
@@ -230,11 +233,13 @@ function PreviewSession({
   );
 }
 
-function Thumbnail({
+export function PreviewImage({
+  className = "max-h-[min(216px,30dvh)] w-full object-contain",
   content,
   name,
   onError,
 }: {
+  className?: string;
   content: Blob;
   name: string;
   onError: () => void;
@@ -248,12 +253,5 @@ function Thumbnail({
     },
     [content],
   );
-  return (
-    <img
-      className="max-h-[min(216px,30dvh)] w-full object-contain"
-      alt={name}
-      ref={attach}
-      onError={onError}
-    />
-  );
+  return <img className={className} alt={name} ref={attach} onError={onError} />;
 }

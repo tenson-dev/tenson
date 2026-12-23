@@ -5,7 +5,7 @@ import {
   FILE_STATUSES,
 } from "@tenson/shared";
 import { sql } from "drizzle-orm";
-import { bigint, check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
@@ -18,6 +18,7 @@ export const sysFiles = pgTable(
     originalName: text("original_name").notNull(),
     mimeType: text("mime_type").notNull(),
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    storageMetered: boolean("storage_metered").notNull().default(false),
     bizType: text("biz_type", { enum: FILE_BIZ_TYPE_VALUES })
       .notNull()
       .default(FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
@@ -35,13 +36,19 @@ export const sysFiles = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    index("sys_files_storage_metered_idx")
+      .on(table.deptId, table.createdBy, table.sizeBytes)
+      .where(sql`${table.storageMetered} AND ${table.status} <> 'cleaned'`),
+    index("sys_files_available_by_date_idx")
+      .on(table.createdAt, table.id)
+      .where(sql`${table.status} = 'ready' AND ${table.expiresAt} IS NULL`),
     index("sys_files_status_expires_at_idx").on(table.status, table.expiresAt),
     index("sys_files_dept_id_idx").on(table.deptId),
     index("sys_files_created_by_idx").on(table.createdBy),
     index("sys_files_biz_type_created_at_idx").on(table.bizType, table.createdAt),
     check(
       "sys_files_biz_type_chk",
-      sql`${table.bizType} IN ('general_attachment', 'standalone', 'user_avatar', 'export_artifact', 'import_error_report', 'import_source')`,
+      sql`${table.bizType} IN ('general_attachment', 'agent_attachment', 'standalone', 'user_avatar', 'export_artifact', 'import_error_report', 'import_source')`,
     ),
     check(
       "sys_files_status_chk",
@@ -52,3 +59,14 @@ export const sysFiles = pgTable(
 
 export type FileRow = typeof sysFiles.$inferSelect;
 export type NewFileRow = typeof sysFiles.$inferInsert;
+
+// A draft may precede the first message, so its target cannot require an existing thread.
+// This scope disappears on first binding or retirement. It never grants access to a message.
+export const agentAttachmentDrafts = pgTable("agent_attachment_drafts", {
+  fileId: bigint("file_id", { mode: "number" })
+    .primaryKey()
+    .references(() => sysFiles.id, { onDelete: "cascade" }),
+  agentId: text("agent_id").notNull(),
+  threadId: text("thread_id").notNull(),
+  apiKeyId: text("api_key_id"),
+});

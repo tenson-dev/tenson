@@ -47,7 +47,12 @@ import {
   visibleAttachmentReferences,
 } from "../attachments/references";
 import type { DatabaseTransaction } from "../authz/service";
-import { matchesUploadContent } from "./content";
+import type { SettingsReader } from "../settings/reader";
+import { agentDraftFilter, type AgentDraftScope } from "./agent-draft";
+import { matchesUploadContent, uploadLimits } from "./content";
+import { hasDerivatives, purgeDerivatives } from "./derivatives";
+import { probeReleasedDraft, needsProbe } from "./probes";
+import { assertStorageHasCapacity } from "./quota";
 import {
   DELETE_OBJECTS_BATCH_SIZE,
   generateObjectKey,
@@ -62,6 +67,7 @@ import type {
   PresignUploadResponseDto,
 } from "./schema";
 
+// Chat drafts retain the original upload deadline until first use (ADR-0016).
 export const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 
 // Both immediate confirmation and a clean scan start the same source-based retention policy.
@@ -87,7 +93,14 @@ async function uploadManagedObject(storage: ObjectStorageClient, request: Upload
   }
 }
 
-export type CreatePresignedUploadInput = Readonly<PresignUploadBody>;
+export type CreatePresignedUploadInput =
+  | Readonly<PresignUploadBody>
+  | Readonly<
+      Omit<PresignUploadBody, "bizType"> & {
+        bizType: typeof FILE_BIZ_TYPES.AGENT_ATTACHMENT;
+        draft: AgentDraftScope;
+      }
+    >;
 
 export type CreateManagedFileFromStreamInput = {
   readonly originalName: string;
@@ -106,6 +119,7 @@ export type CreateManagedFileFromStreamInput = {
 export interface FileStorageServiceOptions {
   readonly db: Database;
   readonly storage: ObjectStorageClient;
+  readonly settings: SettingsReader;
   readonly scanUploads?: boolean;
   readonly enableDemoModules?: boolean;
   readonly maxUploadSizeBytes?: number;
@@ -124,6 +138,13 @@ function fileMetadata(row: schema.FileRow) {
     createdBy: row.createdBy,
     expiresAt: row.expiresAt?.toISOString() ?? null,
   };
+}
+
+function uploadAuditMetadata(file: schema.FileRow) {
+  if (file.bizType !== FILE_BIZ_TYPES.AGENT_ATTACHMENT) return fileMetadata(file);
+  // A private filename can itself contain sensitive text. Only the owner sees it in the UI.
+  const { id, bizType, sizeBytes, status } = file;
+  return { id, bizType, sizeBytes, status };
 }
 
 function toFileItemDto(row: schema.FileRow): FileItemDto {
@@ -310,20 +331,21 @@ export interface PurgeExpiredFilesResult {
 }
 
 export function createFileStorageService(options: FileStorageServiceOptions) {
-  const { db, storage } = options;
+  const { db, storage, settings } = options;
   const enableDemoModules = Boolean(options.enableDemoModules);
   const maxUploadSizeBytes = options.maxUploadSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
   const presignedUrlTtlSeconds =
     options.presignedUrlTtlSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS;
 
-  async function readUpload(fileId: number, actor: AuthzSnapshot) {
+  async function readUpload(fileId: number, actor: AuthzSnapshot, draft?: AgentDraftScope) {
     const [existing] = await db
       .select()
       .from(schema.sysFiles)
-      .where(eq(schema.sysFiles.id, fileId))
+      .where(and(eq(schema.sysFiles.id, fileId), draft && agentDraftFilter(db, actor, draft)))
       .limit(1);
 
-    if (!existing || !isClientUpload(existing.bizType)) {
+    if (draft && !existing) throw DomainError.forbidden("errors.attachmentUnavailable");
+    if (!existing || (!draft && !isClientUpload(existing.bizType))) {
       throw DomainError.notFound("errors.fileRecordNotFound");
     }
 
@@ -395,55 +417,80 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
     };
   }
 
+  async function reserveUpload(input: CreatePresignedUploadInput, actor: AuthzSnapshot) {
+    requireUploadAccess(input.bizType, actor);
+    const validation = validateUploadFileMeta({
+      fileName: input.fileName,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      ...uploadLimits(input.bizType, maxUploadSizeBytes),
+    });
+
+    if (!validation.ok) {
+      throw DomainError.badRequest(validation.messageKey, validation.messageParams);
+    }
+
+    if (actor.deptId === null) {
+      throw DomainError.forbidden("errors.uploadDepartmentRequired");
+    }
+
+    const objectKey = generateObjectKey({
+      bizType: input.bizType,
+      extension: validation.extension,
+    });
+    const pendingExpiresAt = new Date(Date.now() + UPLOAD_TTL_MS);
+
+    const reservation = {
+      objectKey,
+      originalName: validation.normalizedFileName,
+      mimeType: validation.normalizedMimeType,
+      sizeBytes: input.sizeBytes,
+      bizType: input.bizType,
+      status: FILE_STATUSES.PENDING,
+      deptId: actor.deptId,
+      createdBy: actor.userId,
+      expiresAt: pendingExpiresAt,
+    };
+    // The quota lock covers both the reservation and its credential boundary.
+    return db.transaction(async (tx) => {
+      await assertStorageHasCapacity(tx, settings, input.sizeBytes, { lock: true });
+      const [file] = await tx.insert(schema.sysFiles).values(reservation).returning();
+      if (!file) throw new Error("Failed to insert sys_files record");
+      if (input.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT) {
+        await tx.insert(schema.agentAttachmentDrafts).values({ ...input.draft, fileId: file.id });
+      }
+      return file;
+    });
+  }
   return {
+    // Server-produced attachments have no public PUT URL. The reservation keeps
+    // the same cleanup deadline, quota accounting and scan policy as a chat upload.
+    async storeAgentDraft(
+      input: Extract<CreatePresignedUploadInput, { draft: AgentDraftScope }>,
+      actor: AuthzSnapshot,
+      body: Uint8Array,
+      signal: AbortSignal,
+    ) {
+      const created = await reserveUpload(input, actor);
+      await storage.putObject({
+        key: created.objectKey,
+        contentType: created.mimeType,
+        body,
+        signal,
+      });
+      return this.confirmUpload(created.id, actor, input.draft);
+    },
     get isConfigured(): boolean {
       return storage.isConfigured;
+    },
+    get maxUploadSizeBytes() {
+      return maxUploadSizeBytes;
     },
     async createPresignedUpload(
       input: CreatePresignedUploadInput,
       actor: AuthzSnapshot,
     ): Promise<PresignUploadResponseDto> {
-      requireUploadAccess(input.bizType, actor);
-      const validation = validateUploadFileMeta({
-        fileName: input.fileName,
-        mimeType: input.mimeType,
-        sizeBytes: input.sizeBytes,
-        maxSizeBytes: maxUploadSizeBytes,
-      });
-
-      if (!validation.ok) {
-        throw DomainError.badRequest(validation.messageKey, validation.messageParams);
-      }
-
-      if (actor.deptId === null) {
-        throw DomainError.forbidden("errors.uploadDepartmentRequired");
-      }
-
-      const objectKey = generateObjectKey({
-        bizType: input.bizType,
-        extension: validation.extension,
-      });
-      const pendingExpiresAt = new Date(Date.now() + UPLOAD_TTL_MS);
-
-      const [created] = await db
-        .insert(schema.sysFiles)
-        .values({
-          objectKey,
-          originalName: validation.normalizedFileName,
-          mimeType: validation.normalizedMimeType,
-          sizeBytes: input.sizeBytes,
-          bizType: input.bizType,
-          status: FILE_STATUSES.PENDING,
-          deptId: actor.deptId,
-          createdBy: actor.userId,
-          expiresAt: pendingExpiresAt,
-        })
-        .returning();
-
-      if (!created) {
-        throw new Error("Failed to insert sys_files record");
-      }
-
+      const created = await reserveUpload(input, actor);
       const uploadUrl = await storage.createPresignedUploadUrl({
         key: created.objectKey,
         contentType: created.mimeType,
@@ -451,7 +498,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         expiresInSeconds: presignedUrlTtlSeconds,
       });
 
-      recordAuditDiff({ before: null, after: fileMetadata(created) });
+      recordAuditDiff({ before: null, after: uploadAuditMetadata(created) });
 
       return {
         fileId: created.id,
@@ -466,13 +513,36 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       };
     },
 
-    async getUploadStatus(fileId: number, actor: AuthzSnapshot): Promise<FileItemDto> {
-      return toFileItemDto(await readUpload(fileId, actor));
+    async getUploadStatus(
+      fileId: number,
+      actor: AuthzSnapshot,
+      draft?: AgentDraftScope,
+    ): Promise<FileItemDto> {
+      return toFileItemDto(await readUpload(fileId, actor, draft));
     },
 
-    async confirmUpload(fileId: number, actor: AuthzSnapshot): Promise<FileItemDto> {
-      const existing = await readUpload(fileId, actor);
+    async confirmUpload(
+      fileId: number,
+      actor: AuthzSnapshot,
+      draft?: AgentDraftScope,
+    ): Promise<FileItemDto> {
+      const existing = await readUpload(fileId, actor, draft);
       if (existing.status !== FILE_STATUSES.PENDING) {
+        if (draft && existing.status === FILE_STATUSES.READY && needsProbe(existing.mimeType)) {
+          // An explicit retry only requeues failed inspections. Never issue a
+          // second upload or resurrect an expired or already bound draft.
+          await db.transaction(async (tx) => {
+            const files = schema.sysFiles;
+            const [current] = await tx
+              .select()
+              .from(files)
+              .where(and(eq(files.id, fileId), agentDraftFilter(tx, actor, draft)))
+              .for("share");
+            if (!current) throw DomainError.forbidden("errors.attachmentUnavailable");
+            assertConfirmable(current);
+            await probeReleasedDraft(tx, current);
+          });
+        }
         return toFileItemDto(existing);
       }
 
@@ -496,7 +566,10 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           )
           .returning();
         if (retired) {
-          recordAuditDiff({ before: fileMetadata(existing), after: fileMetadata(retired) });
+          recordAuditDiff({
+            before: uploadAuditMetadata(existing),
+            after: uploadAuditMetadata(retired),
+          });
         }
         throw error;
       }
@@ -505,10 +578,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         const [locked] = await tx
           .select()
           .from(schema.sysFiles)
-          .where(eq(schema.sysFiles.id, fileId))
+          .where(and(eq(schema.sysFiles.id, fileId), draft && agentDraftFilter(tx, actor, draft)))
           .for("update")
           .limit(1);
 
+        if (draft && !locked) throw DomainError.forbidden("errors.attachmentUnavailable");
         if (!locked) {
           throw DomainError.notFound("errors.fileRecordNotFound");
         }
@@ -518,25 +592,30 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           return { before: null, updated: locked };
         }
 
+        // The unexpired reservation already occupies the verified object size.
+        await assertStorageHasCapacity(tx, settings, 0, { lock: true });
+        // The global capacity lock may have taken us past the confirmation deadline.
+        assertConfirmable(locked);
         const [saved] = await tx
           .update(schema.sysFiles)
           // Awaiting a verdict preserves the upload deadline for both sources.
-          .set(
-            options.scanUploads
+          .set({
+            ...(options.scanUploads
               ? { status: FILE_STATUSES.PENDING_SCAN }
-              : releasedUploadState(locked),
-          )
+              : releasedUploadState(locked)),
+          })
           .where(eq(schema.sysFiles.id, locked.id))
           .returning();
 
         if (!saved) {
           throw DomainError.notFound("errors.fileRecordNotFound");
         }
-        return { before: fileMetadata(locked), updated: saved };
+        await probeReleasedDraft(tx, saved);
+        return { before: uploadAuditMetadata(locked), updated: saved };
       });
 
       if (before) {
-        recordAuditDiff({ before, after: fileMetadata(updated) });
+        recordAuditDiff({ before, after: uploadAuditMetadata(updated) });
       }
 
       return toFileItemDto(updated);
@@ -651,10 +730,10 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           if (!file) throw new Error("Managed file reservation is no longer pending");
           return toFileItemDto(file);
         };
-        if (!link) return await markReady(db);
         return await db.transaction(async (tx) => {
+          await assertStorageHasCapacity(tx, settings, sizeBytes, { lock: true });
           const file = await markReady(tx);
-          await link(tx, file);
+          if (link) await link(tx, file);
           return file;
         });
       } catch (error) {
@@ -703,6 +782,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           and(
             inArray(files.bizType, [
               FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+              FILE_BIZ_TYPES.AGENT_ATTACHMENT,
               FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
               FILE_BIZ_TYPES.IMPORT_SOURCE,
             ]),
@@ -742,6 +822,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         return progress;
       }
 
+      await purgeDerivatives(db, storage, input.now, input.signal);
       // Visit each candidate once per run, even if the object store rejects its deletion.
       let lastId = 0;
       while (true) {
@@ -775,7 +856,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           if (!lockedIds.length) return [];
           input.signal?.throwIfAborted();
           // A reference may commit while acquiring the locks. Recheck in a fresh snapshot.
-          return tx
+          const retired = await tx
             .update(files)
             .set({ status: FILE_STATUSES.PENDING_CLEANUP })
             .where(
@@ -785,9 +866,27 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
                   lockedIds.map(({ id }) => id),
                 ),
                 not(hasAttachmentReference(tx)),
+                not(hasDerivatives(tx)),
               ),
             )
-            .returning({ id: files.id, objectKey: files.objectKey });
+            .returning({ id: files.id, objectKey: files.objectKey, bizType: files.bizType });
+          if (retired.length) {
+            const probes = schema.agentAttachmentProbes;
+            await tx.delete(probes).where(
+              inArray(
+                probes.fileId,
+                retired.map(({ id }) => id),
+              ),
+            );
+          }
+          const draftIds = retired
+            .filter((file) => file.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT)
+            .map(({ id }) => id);
+          if (draftIds.length) {
+            const drafts = schema.agentAttachmentDrafts;
+            await tx.delete(drafts).where(inArray(drafts.fileId, draftIds));
+          }
+          return retired;
         });
         progress.skippedFileCount += candidates.length - batch.length;
         if (batch.length) {

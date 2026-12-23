@@ -4,10 +4,18 @@ import {
   defineSetting,
   defineSettingGroup,
   defineSettingsRegistry,
+  type SettingGroup,
+  allowSessionModelOverrideSetting,
+  agentSettings,
+  agentSettingsRegistry,
+  managedSettings,
+  systemSettings,
+  exportMaxRowsSetting,
   passwordMinLengthSetting,
   publicSettingsDefaults,
   publicSettingsSchema,
   siteNameSetting,
+  storageMaxBytesSetting,
 } from "@tenson/shared/settings";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
@@ -160,5 +168,91 @@ describe("System Setting registry", () => {
       data: "paused",
     });
     expect(status.parseStored("missing").success).toBe(false);
+  });
+
+  it("declares strict-db non-negative integer settings for export rows and storage capacity caps", () => {
+    expect(exportMaxRowsSetting.readPolicy).toBe("strict-db");
+    expect(exportMaxRowsSetting.defaultValue).toBe(0);
+    expect(exportMaxRowsSetting.parseStored("0")).toEqual({ success: true, data: 0 });
+    expect(exportMaxRowsSetting.parseStored("50000")).toEqual({ success: true, data: 50000 });
+    expect(exportMaxRowsSetting.parseStored("-1").success).toBe(false);
+
+    expect(storageMaxBytesSetting.readPolicy).toBe("strict-db");
+    expect(storageMaxBytesSetting.defaultValue).toBe(0);
+    expect(storageMaxBytesSetting.parseStored("0")).toEqual({ success: true, data: 0 });
+    expect(storageMaxBytesSetting.parseStored("1073741824")).toEqual({
+      success: true,
+      data: 1073741824,
+    });
+    expect(storageMaxBytesSetting.parseStored("-1").success).toBe(false);
+  });
+
+  it("declares strict-db boolean setting for session-level Agent Model override", () => {
+    const { key } = allowSessionModelOverrideSetting;
+    expect(systemSettings.getGroup("agent")).toBeUndefined();
+    expect(systemSettings.get(key)).toBeUndefined();
+    expect(agentSettingsRegistry.getGroup("agent")).toBe(agentSettings);
+    expect(agentSettingsRegistry.get(key)).toBe(allowSessionModelOverrideSetting);
+    expect(agentSettingsRegistry.get(siteNameSetting.key)).toBeUndefined();
+    expect(managedSettings.get(key)).toBe(allowSessionModelOverrideSetting);
+    expect(managedSettings.get(siteNameSetting.key)).toBe(siteNameSetting);
+    expect(agentSettings.id).toBe("agent");
+    expect(allowSessionModelOverrideSetting.key).toBe("agent.allowSessionModelOverride");
+    expect(allowSessionModelOverrideSetting.readPolicy).toBe("strict-db");
+    expect(allowSessionModelOverrideSetting.defaultValue).toBe(true);
+    expect(allowSessionModelOverrideSetting.visibility).toBe("internal");
+    expect(allowSessionModelOverrideSetting.parseStored("true")).toEqual({
+      success: true,
+      data: true,
+    });
+    expect(allowSessionModelOverrideSetting.parseStored("false")).toEqual({
+      success: true,
+      data: false,
+    });
+    expect(allowSessionModelOverrideSetting.parseStored("yes").success).toBe(false);
+  });
+
+  it("registers all four declarative Agent Settings groups and Agent retention settings cleanly", () => {
+    expect(agentSettingsRegistry.groups.map((g) => g.id)).toEqual([
+      "agent",
+      "memory",
+      "media",
+      "governance",
+    ]);
+
+    const allGroups: readonly SettingGroup[] = [
+      ...systemSettings.groups,
+      ...agentSettingsRegistry.groups,
+    ];
+    for (const group of allGroups) {
+      const keys = new Set(group.settings.map((s) => s.key));
+      for (const section of group.sections ?? []) {
+        for (const key of section.keys) {
+          expect(keys.has(key)).toBe(true);
+        }
+      }
+      for (const setting of group.settings) {
+        if (setting.dependsOn) {
+          expect(keys.has(setting.dependsOn.key)).toBe(true);
+        }
+      }
+    }
+
+    const meteringMode = agentSettingsRegistry.get("agent.metering.enforcementMode");
+    expect(meteringMode?.group).toBe("governance");
+    expect(meteringMode?.defaultValue).toBe("enforce");
+    expect(meteringMode?.parseStored("observe")).toEqual({ success: true, data: "observe" });
+    expect(meteringMode?.parseStored("invalid").success).toBe(false);
+
+    for (const key of [
+      "agent.retention.runsDays",
+      "agent.retention.evaluationsDays",
+      "agent.retention.archivedThreadsDays",
+    ]) {
+      const setting = systemSettings.get(key);
+      expect(setting?.group).toBe("retention");
+      expect(setting?.readPolicy).toBe("strict-db");
+      expect(setting?.defaultValue).toBe(0);
+    }
   });
 });

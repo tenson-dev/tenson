@@ -11,6 +11,7 @@ icon: Rocket
 - **Node.js** 24 LTS, ≥ 24.10.0
 - **pnpm** 11.25.0
 - **Docker** With Docker Compose
+- **FFmpeg** Put `ffmpeg` and `ffprobe` on the local Worker’s PATH for audio and video processing and related integration and browser tests. The release image includes both.
 
 </Requirements>
 
@@ -40,7 +41,7 @@ pnpm install
 
 ## 2. Start services and initialize the database
 
-Start PostgreSQL 17 with `ltree`, Redis 7 and RustFS with its default bucket. Apply the Drizzle migrations and run the seed script.
+Start PostgreSQL 17 with `ltree` and `vector`, Redis 7 and RustFS with its default bucket. Apply the Drizzle migrations and run the seed script.
 
 ```bash
 pnpm infra:up

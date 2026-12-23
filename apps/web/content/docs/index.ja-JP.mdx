@@ -4,7 +4,7 @@ description: 主要機能、リポジトリの構成、今後の開発方針を�
 icon: BookOpen
 ---
 
-**Tenson** は、階層型の部門、ロールによる権限管理、5 種類の行単位のデータ範囲、取り消し可能なセッションを備えた企業向け管理基盤です。TypeScript のモノレポで開発します。
+**Tenson** は、**特定業務に依存しない汎用型の企業向け管理画面・AI エージェント開発基盤**の TypeScript モノレポです。階層型の部門、ロールによる権限管理、5 種類の行単位のデータ範囲、取り消し可能なセッション、拡張可能な AI エージェント実行基盤を備え、コアリポジトリは共通インフラと宣言的な拡張ポイントに専念します（**ADR-0028**）。
 
 ## 技術構成
 
@@ -29,6 +29,8 @@ tenson/
 │   ├── shared/      # Zod, PERMISSION_CATALOG, Tiptap AST
 │   ├── db/          # Drizzle, ltree, AES-256-GCM, Data Scope
 │   ├── api-client/  # OpenAPI 3.1 SDK
+│   ├── agent/          # エージェント実行環境、ツール、メモリ
+│   ├── metering/       # 使用量と上限
 │   └── ui/          # shadcn/ui, Tiptap 3
 ├── docker/          # PostgreSQL, Caddyfile
 ├── docs/adr/
@@ -57,6 +59,16 @@ ADR-0006 では、シングルテナント版と将来の SaaS 版を分けて�
 - [部門ツリーと RBAC](/ja-JP/docs/org-rbac-datascope)
 - [監査ログとフィールド暗号化](/ja-JP/docs/audit-and-crypto)
 - [API セキュリティと冪等性](/ja-JP/docs/api-security)
+
+</Card>
+<Card title="AI エージェント">
+
+- [AI エージェントの有効化](/ja-JP/docs/ai-agent)
+- [ワークスペースと個人メモリ](/ja-JP/docs/agent-chat)
+- [エージェントスキル](/ja-JP/docs/agent-skills)
+- [MCP ツールソース](/ja-JP/docs/agent-mcp)
+- [実行と承認](/ja-JP/docs/agent-runs)
+- [上限と使用量](/ja-JP/docs/agent-metering)
 
 </Card>
 <Card title="業務と運用">

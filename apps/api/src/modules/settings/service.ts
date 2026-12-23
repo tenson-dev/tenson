@@ -4,6 +4,7 @@ import {
   isSensitiveConfigKey,
   type SettingDefinition,
   type SettingGroup,
+  type SettingsRegistry,
   type SettingValue,
   systemSettings,
 } from "@tenson/shared/settings";
@@ -22,12 +23,6 @@ type SettingRow = Pick<schema.SystemConfigRow, "configKey" | "configValue" | "up
 };
 
 const configs = schema.sysConfigs;
-
-export function requireSettingsGroup(id: string): SettingGroup {
-  const group = systemSettings.getGroup(id);
-  if (!group) throw DomainError.notFound("errors.settingsGroupNotFound");
-  return group;
-}
 
 function toSettingItem(definition: SettingDefinition, row?: SettingRow): SettingItemDto {
   const { key, defaultValue } = definition;
@@ -53,7 +48,17 @@ export function toSettingAuditValue(definition: SettingDefinition, raw: string):
   return parsed.success ? parsed.data : raw;
 }
 
-export function createSettingsService(db: Database, values: ConfigValues) {
+export function createSettingsService(
+  db: Database,
+  values: ConfigValues,
+  registry: SettingsRegistry = systemSettings,
+) {
+  function requireSettingsGroup(id: string): SettingGroup {
+    const group = registry.getGroup(id);
+    if (!group) throw DomainError.notFound("errors.settingsGroupNotFound");
+    return group;
+  }
+
   const write = createConfigWriter(values);
 
   async function queryRows(keys: readonly string[]) {
@@ -91,7 +96,7 @@ export function createSettingsService(db: Database, values: ConfigValues) {
 
   return {
     async list() {
-      const groups = systemSettings.groups;
+      const groups = registry.groups;
       const rows = await queryRows(groups.flatMap((group) => group.settings.map(({ key }) => key)));
       return { groups: groups.map((group) => toGroup(group, rows)) };
     },
@@ -102,7 +107,7 @@ export function createSettingsService(db: Database, values: ConfigValues) {
       const entries: Array<{ definition: SettingDefinition; raw: string }> = [];
       const allowRequestFields: string[] = [];
       for (const [key, input] of Object.entries(patch)) {
-        const definition = systemSettings.get(key);
+        const definition = registry.get(key);
         if (definition?.group !== group.id) {
           issues.push({
             code: "custom",

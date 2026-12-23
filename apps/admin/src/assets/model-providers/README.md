@@ -1,0 +1,30 @@
+# 模型服务商标识来源
+
+模型管理使用各服务商发布的标识。Ollama 参照下方两份原图重绘为[居中的单色 SVG](./ollama.svg)，深色模式反转颜色。图标仅用于标识服务，权利归各品牌所有。资源随 Admin 构建发布，打开模型列表时无需访问服务商网站。
+
+有独立深色版本时，按 Admin 主题切换。硅基流动的控制台以 `.ico` 路径提供 PNG，仓库按文件实际格式保存。更新时请核对控制台或品牌页的最新图形。
+
+| 官方来源                  | 本地文件                                     | 原始资源                                                                                                                                                                |
+| ------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 百炼控制台                | [bailian.png](./bailian.png)                 | [img.alicdn.com](https://img.alicdn.com/imgextra/i1/O1CN01Es0c28049TL083Vo_!!6000000002263-2-tps-64-64.png)                                                             |
+| 火山方舟控制台            | [ark.svg](./ark.svg)                         | [res.gcloudcache.com](https://res.gcloudcache.com/volc-fe/console-ark/ark-new-main/arkIcon.svg)                                                                         |
+| 智谱开放平台              | [zhipu.png](./zhipu.png)                     | [open.bigmodel.cn](https://open.bigmodel.cn/static/images/favicon.png)                                                                                                  |
+| Kimi 开放平台文档         | [moonshot.png](./moonshot.png)               | [platform.kimi.com](https://platform.kimi.com/docs/mintlify-assets/_mintlify/favicons/moonshotcn/T8-4VFDdIJ9zZmvG/_generated/favicon/android-chrome-192x192.png)        |
+| Kimi 开放平台文档（深色） | [moonshot-dark.png](./moonshot-dark.png)     | [platform.kimi.com](https://platform.kimi.com/docs/mintlify-assets/_mintlify/favicons/moonshotcn/T8-4VFDdIJ9zZmvG/_generated/favicon-dark/android-chrome-192x192.png)   |
+| 硅基流动控制台            | [siliconflow.png](./siliconflow.png)         | [cloud.siliconflow.cn](https://cloud.siliconflow.cn/favicon.ico)                                                                                                        |
+| OpenAI Platform           | [openai.svg](./openai.svg)                   | [platform.openai.com](https://platform.openai.com/favicon-platform.svg)                                                                                                 |
+| Anthropic                 | [anthropic.png](./anthropic.png)             | [www.anthropic.com](https://www.anthropic.com/images/icons/apple-touch-icon.png)                                                                                        |
+| Google Gemini             | [gemini.svg](./gemini.svg)                   | [www.gstatic.com](https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg)                                                                 |
+| DeepSeek 开放平台文档     | [deepseek.svg](./deepseek.svg)               | [api-docs.deepseek.com](https://api-docs.deepseek.com/img/favicon.svg)                                                                                                  |
+| OpenRouter                | [openrouter.svg](./openrouter.svg)           | [openrouter.ai](https://openrouter.ai/brand/logos/transparent/glyph/svg/glyph-grape.svg)                                                                                |
+| OpenRouter（深色）        | [openrouter-dark.svg](./openrouter-dark.svg) | [openrouter.ai](https://openrouter.ai/brand/logos/transparent/glyph/svg/glyph-cloud.svg)                                                                                |
+| Vercel                    | [vercel.svg](./vercel.svg)                   | [vercel.com](https://vercel.com/geist/brands/assets/vercel-symbol-black.svg)                                                                                            |
+| Vercel（深色）            | [vercel-dark.svg](./vercel-dark.svg)         | [vercel.com](https://vercel.com/geist/brands/assets/vercel-symbol-white.svg)                                                                                            |
+| Cloudflare                | [cloudflare.svg](./cloudflare.svg)           | [www.cloudflare.com](https://www.cloudflare.com/favicon.svg)                                                                                                            |
+| Lovable                   | [lovable.svg](./lovable.svg)                 | [lovable.dev](https://lovable.dev/img/logo/lovable-logo-icon.svg)                                                                                                       |
+| LLM Gateway               | [llmgateway.svg](./llmgateway.svg)           | [llmgateway.io](https://llmgateway.io/brand/logo-black.svg)                                                                                                             |
+| LLM Gateway（深色）       | [llmgateway-dark.svg](./llmgateway-dark.svg) | [llmgateway.io](https://llmgateway.io/brand/logo-white.svg)                                                                                                             |
+| Neon                      | [neon.svg](./neon.svg)                       | [neon.com](https://neon.com/brand/neon-logomark-light-color.svg)                                                                                                        |
+| Neon（深色）              | [neon-dark.svg](./neon-dark.svg)             | [neon.com](https://neon.com/brand/neon-logomark-dark-color.svg)                                                                                                         |
+| Ollama 文档               | [ollama.png](./ollama.png)                   | [mintcdn.com](https://mintcdn.com/ollama-9269c548/XefrxzvUktkk84RL/images/logo.png?fit=max&auto=format&n=XefrxzvUktkk84RL&q=85&s=03a38b5749aa7f530044e9b251dc10d8)      |
+| Ollama 文档（深色）       | [ollama-dark.png](./ollama-dark.png)         | [mintcdn.com](https://mintcdn.com/ollama-9269c548/XefrxzvUktkk84RL/images/logo-dark.png?fit=max&auto=format&n=XefrxzvUktkk84RL&q=85&s=c214b467f5623414c31d4e05c66110fb) |

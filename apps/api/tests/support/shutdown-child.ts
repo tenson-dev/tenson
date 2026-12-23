@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
+import { fakeText, fakeMemoryModels } from "@tenson/agent/testing";
 import { z } from "zod";
 
 import { startApiProcess } from "../../src/lib/process-host";
@@ -24,7 +25,19 @@ jobHandlerRegistry.register(
   }),
 );
 
+const adapter = fakeText();
+adapter.setResponses([
+  async ({ request }) => {
+    await new Promise<void>((resolve) =>
+      request.request!.signal!.addEventListener("abort", () => resolve(), { once: true }),
+    );
+    process.stdout.write("__PROVIDER_ABORTED__\n");
+    return { text: "cancelled" };
+  },
+]);
+
 await startApiProcess({
+  agentAdapter: { evaluationSampleRate: 0, adapter, memoryModels: fakeMemoryModels },
   jobHandlerRegistry,
   enableExports: false,
   logPrefix: "[shutdown-child]",

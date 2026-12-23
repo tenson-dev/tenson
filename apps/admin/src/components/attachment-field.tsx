@@ -12,6 +12,7 @@ import {
   ALLOWED_UPLOAD_EXTENSIONS,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
+  FILE_SELECTION_PERMISSIONS,
   PERMISSIONS,
   validateUploadFileMeta,
 } from "@tenson/shared";
@@ -30,19 +31,18 @@ import { useTranslations } from "use-intl";
 
 import { formatApiErrorMessage } from "../lib/api-error";
 import {
-  confirmControlledUpload,
   progressUploadTransport,
   requestFileDownload,
-  UploadConfirmationError,
-  uploadControlledFile,
+  uploadQueuedFile,
   useControlledDownload,
   type ControlledDownloadResult,
   type DirectUploadProgress,
   type UploadedFileItem,
 } from "../lib/file-transfer";
 import { useAdminFormat } from "../lib/format";
+import { enumFilter } from "../lib/table-search";
 import { Can } from "./can";
-import { FilePicker, type FilePickerQuery } from "./file-picker";
+import { FilePicker, type FilePickerQuery, type FilePickerFilters } from "./file-picker";
 import {
   type FileAccess,
   localPreview,
@@ -55,6 +55,7 @@ import {
 export type AttachmentValue = (number | File)[] | null;
 
 interface AttachmentOptions {
+  readonly uploadSource?: "standalone" | "general_attachment";
   readonly onValueChange?: (value: AttachmentValue) => void;
   readonly saved?: FileAccess & {
     readonly files: readonly ApiComponents["schemas"]["AttachmentItem"][];
@@ -125,6 +126,7 @@ export function useStandaloneUploadQueue(onUploaded: () => void) {
 function useFileQueue(
   {
     saved: initial,
+    uploadSource = FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
     onValueChange,
     maxFiles,
     allowedExtensions,
@@ -292,41 +294,31 @@ function useFileQueue(
       const item = live.current.find((entry) => entry.id === id);
       if (item?.status === "uploading" && item.progress !== progress) finish({ ...item, progress });
     }
-    // A scan starts only after confirmation. Losing a poll must not enqueue a second upload.
-    let reuseReservation = !!standalone || confirmationId !== undefined;
-    function onScanning() {
-      reuseReservation = true;
-      onProgress("scanning");
-    }
-    const transport = standalone && progressUploadTransport(onProgress);
-    // A lost response can hide a committed standalone file. Retrying the PUT
-    // with a new reservation would leave a second permanent original.
-    const transfer =
-      confirmationId !== undefined
-        ? confirmControlledUpload(confirmationId, undefined, onScanning)
-        : uploadControlledFile({
-            file,
-            bizType: standalone ? FILE_BIZ_TYPES.STANDALONE : FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
-            transport,
-            onScanning,
-            translateValidation,
-            maxSizeBytes: sizeLimit,
-          });
-    const pending = transfer.then(
-      (confirmed) => {
-        finish({ file, id, status: "uploaded", confirmed });
+    const pending = uploadQueuedFile({
+      file,
+      confirmationId,
+      bizType: standalone ? FILE_BIZ_TYPES.STANDALONE : uploadSource,
+      transport: standalone && progressUploadTransport(onProgress),
+      onScanning: () => onProgress("scanning"),
+      translateValidation,
+      maxSizeBytes: sizeLimit,
+    }).then((result) => {
+      if (result.ok) {
+        finish({ file, id, status: "uploaded", confirmed: result.confirmed });
         standalone?.onUploaded();
-      },
-      (error) =>
+      } else {
         finish({
           file,
           id,
           status: "failed",
-          confirmationId:
-            reuseReservation && error instanceof UploadConfirmationError ? error.fileId : undefined,
-          error: formatApiErrorMessage(error, t("uploadFailedWithName", { fileName: file.name })),
-        }),
-    );
+          confirmationId: result.confirmationId,
+          error: formatApiErrorMessage(
+            result.error,
+            t("uploadFailedWithName", { fileName: file.name }),
+          ),
+        });
+      }
+    });
     return {
       file,
       id,
@@ -440,6 +432,13 @@ const statusVariants = {
   failed: "destructive",
 } as const;
 
+// The business endpoint accepts standalone file formats only. Chat-only formats and source
+// filters belong to the conversation endpoint, even though both use the same picker.
+const standaloneType = enumFilter(ALLOWED_UPLOAD_EXTENSIONS);
+function standaloneFilters({ page, pageSize, keyword, fileType }: FilePickerFilters) {
+  return { page, pageSize, keyword, fileType: standaloneType.parse(fileType) };
+}
+
 export function AttachmentField<TKey extends QueryKey>({
   field,
   disabled,
@@ -451,7 +450,7 @@ export function AttachmentField<TKey extends QueryKey>({
 }: {
   field: ReturnType<typeof useAttachmentField>;
   disabled?: boolean;
-  queryCandidates?: FilePickerQuery<TKey>;
+  queryCandidates?: FilePickerQuery<TKey, ReturnType<typeof standaloneFilters>>;
   id?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
@@ -533,7 +532,8 @@ export function AttachmentField<TKey extends QueryKey>({
       </Can>
       {queryCandidates && (
         <FilePicker
-          queryOptions={queryCandidates}
+          permission={FILE_SELECTION_PERMISSIONS}
+          queryOptions={(filters) => queryCandidates(standaloneFilters(filters))}
           disabled={disabled}
           sizeLimit={field.sizeLimit}
           extensions={field.extensions}

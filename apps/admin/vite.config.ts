@@ -65,7 +65,18 @@ export default defineConfig(({ mode }) => {
   return {
     // CSV 解析器只由预览 Worker 引用。预先优化，避免首次打开 CSV 时开发服务器刷新整个页面。
     optimizeDeps: { include: ["@tenson/ui > papaparse"] },
-    resolve: { tsconfigPaths: true },
+    resolve: {
+      tsconfigPaths: true,
+      alias:
+        mode === "production"
+          ? {
+              "@tanstack/ai-client/devtools": resolve(
+                import.meta.dirname,
+                "src/lib/ai-production.ts",
+              ),
+            }
+          : undefined,
+    },
     ssr: { noExternal: ssrBundledDeps },
     environments: {
       ssr: { optimizeDeps: { include: ssrBundledDeps }, build: { target: "node24" } },

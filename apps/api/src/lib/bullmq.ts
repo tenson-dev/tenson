@@ -16,7 +16,16 @@ export const QUEUE_NAMES = {
   EXPORT_JOBS: "export-jobs",
   IMPORT_JOBS: "import-jobs",
   FILE_SCANS: "file-scans",
+  ATTACHMENT_PROBES: "attachment-probes",
+  ATTACHMENT_TRANSCRIPTIONS: "attachment-transcriptions",
   MAIL: "mail",
+  METERING_INGEST: "metering-ingest",
+  KNOWLEDGE: "knowledge-index",
+  AGENT_AUTOMATIONS: "agent-automations",
+  AGENT_APPROVALS: "agent-approvals",
+  AGENT_AUDIT: "agent-audit",
+  AGENT_EVAL_DATASET_RUNS: "agent-eval-dataset-runs",
+  AGENT_EVALUATION: "agent-evaluation",
   WEBHOOK_DELIVERIES: "webhook-deliveries",
 } as const;
 

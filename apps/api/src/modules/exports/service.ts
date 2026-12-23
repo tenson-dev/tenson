@@ -1,12 +1,12 @@
 import type { PassThrough } from "node:stream";
 
+import type { AgentRun } from "@tenson/agent/server";
 import { type Database, schema } from "@tenson/db";
 import {
   type AuthzSnapshot,
   DEFAULT_SYNC_EXPORT_MAX_ROWS,
   EXPORT_JOB_STATUSES,
   type ExportBizType,
-  type ExportJobStatus,
   FILE_BIZ_TYPES,
   hasPermissions,
 } from "@tenson/shared";
@@ -16,8 +16,10 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { createExcelPassThroughStream, loadExcelDictTranslatorFromDb } from "../excel";
+import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import { ACTIVE_EXPORT_JOB_STATUSES, type ExportJobLifecycle } from "./lifecycle";
+import { assertExportRowsWithinLimit, resolveExportMaxRows } from "./quota";
 import {
   type ExportDefinitionRegistry,
   type ExportRow,
@@ -29,6 +31,7 @@ import type {
   ExportJobItemDto,
   ExportJobListResponseDto,
   ExportRequest,
+  ListExportJobsQuery,
 } from "./schema";
 
 export function toExportJobItemDto(row: schema.ExportJobRow): ExportJobItemDto {
@@ -64,11 +67,12 @@ export interface ExportJobsServiceOptions {
   readonly fileStorage: FileStorageService;
   readonly lifecycle: ExportJobLifecycle;
   readonly registry: ExportDefinitionRegistry;
+  readonly settings: SettingsReader;
   readonly syncExportMaxRows?: number;
 }
 
 export function createExportJobsService(options: ExportJobsServiceOptions) {
-  const { db, fileStorage, lifecycle, registry } = options;
+  const { db, fileStorage, lifecycle, registry, settings } = options;
   const syncExportMaxRows = options.syncExportMaxRows ?? DEFAULT_SYNC_EXPORT_MAX_ROWS;
 
   return {
@@ -78,6 +82,8 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       request: ExportRequest<Record<string, unknown>>,
       actor: AuthzSnapshot,
       preferences: RegionalPreferences,
+      delivery: "auto" | "async" = "auto",
+      agentRun?: AgentRun,
     ): Promise<ExecuteExportResult> {
       const definition = registry.get(bizType);
       if (!definition) {
@@ -93,15 +99,35 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       });
       const presentation = resolveExportPresentation(definition, preferences, request.columns);
       const reader = createExportReader(definition, request, actor);
-      const total = await reader.count();
+      const maxExportRows = await resolveExportMaxRows(settings);
+      let total = await reader.count();
       const fileName = presentation.buildFileName();
+      const batches = reader.batches();
+      // A filtered result can change after count(). When a hard export row cap is active,
+      // determine the exact synchronous row count before sending headers, stopping at the sync threshold.
+      let buffered: ExportRow[] | undefined;
+      if (
+        delivery === "auto" &&
+        total <= syncExportMaxRows &&
+        (request.rows.kind === "selected" || maxExportRows > 0)
+      ) {
+        buffered = [];
+        for await (const batch of batches) {
+          buffered.push(...batch);
+          if (buffered.length > syncExportMaxRows) break;
+        }
+        total = buffered.length;
+        if (total <= syncExportMaxRows) reader.assertComplete(total);
+      }
 
-      if (total > syncExportMaxRows) {
+      assertExportRowsWithinLimit(total, maxExportRows);
+
+      if (delivery === "async" || total > syncExportMaxRows) {
         if (actor.deptId === null) throw DomainError.forbidden("errors.exportDepartmentRequired");
         const job = toExportJobItemDto(
           await lifecycle.accept({
             bizType,
-            queryParams: request,
+            queryParams: agentRun ? { ...request, agentRun } : request,
             fileName,
             totalRows: total,
             createdBy: actor.userId,
@@ -122,13 +148,6 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         return { mode: "async", job };
       }
 
-      // 只有已选导出有独立上限。发送响应头前读完并复用这一批行，避免校验后再次查询。
-      const batches = reader.batches();
-      const buffered: ExportRow[] | undefined = request.rows.kind === "selected" ? [] : undefined;
-      if (buffered) {
-        for await (const batch of batches) buffered.push(...batch);
-        reader.assertComplete(buffered.length);
-      }
       const dictTranslator = await loadExcelDictTranslatorFromDb(
         db,
         definition.dictCodes,
@@ -160,14 +179,11 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
     },
 
     async listMyExports(
-      input: {
-        readonly page: number;
-        readonly pageSize: number;
-        readonly status?: ExportJobStatus;
-      },
+      input: ListExportJobsQuery,
       actorUserId: string,
     ): Promise<ExportJobListResponseDto> {
       const conditions = [eq(schema.sysExportJobs.createdBy, actorUserId)];
+      if (input.jobId) conditions.push(eq(schema.sysExportJobs.id, input.jobId));
       if (input.status) {
         conditions.push(eq(schema.sysExportJobs.status, input.status));
       }

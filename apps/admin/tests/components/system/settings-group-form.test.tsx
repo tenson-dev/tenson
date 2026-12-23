@@ -103,7 +103,12 @@ async function renderGroup(
     <QueryClientProvider client={queryClient}>
       <RouterContextProvider router={router}>
         <IntlProvider locale="en-US" messages={messages}>
-          <SettingsGroupForm canUpdate={canUpdate} group={definition} items={currentItems} />
+          <SettingsGroupForm
+            scope="system"
+            canUpdate={canUpdate}
+            group={definition}
+            items={currentItems}
+          />
         </IntlProvider>
       </RouterContextProvider>
     </QueryClientProvider>
@@ -350,7 +355,12 @@ describe("System Settings group form", () => {
         <QueryClientProvider client={queryClient}>
           <IntlProvider locale={locale} messages={messages} timeZone="UTC">
             <RouterContextProvider router={router}>
-              <SettingsGroupForm canUpdate={false} group={group} items={settingItems} />
+              <SettingsGroupForm
+                scope="system"
+                canUpdate={false}
+                group={group}
+                items={settingItems}
+              />
             </RouterContextProvider>
           </IntlProvider>
         </QueryClientProvider>,
@@ -367,4 +377,79 @@ describe("System Settings group form", () => {
       }
     },
   );
+
+  it("renders declarative sections, textarea widgets, and disables subordinate fields via dependsOn", async () => {
+    const parentToggle = defineSetting({
+      key: "example.parentToggle",
+      name: "Parent toggle",
+      group: "general",
+      type: "boolean",
+      schema: z.boolean(),
+      defaultValue: false,
+      labelKey: "settings.fields.siteName.label",
+      descriptionKey: "settings.fields.siteName.description",
+    });
+    const childNote = defineSetting({
+      key: "example.childNote",
+      name: "Child note",
+      group: "general",
+      type: "string",
+      schema: z.string().max(200),
+      defaultValue: "",
+      widget: "textarea",
+      dependsOn: { key: parentToggle.key, equals: true },
+      labelKey: "settings.fields.siteName.label",
+      descriptionKey: "settings.fields.siteName.description",
+    });
+    const declarativeGroup = defineSettingGroup({
+      id: "general",
+      labelKey: "settings.groups.general",
+      sections: [
+        {
+          id: "section-a",
+          titleKey: "system.settings.sections.agentChat",
+          keys: [parentToggle.key, childNote.key],
+        },
+      ],
+      settings: [parentToggle, childNote],
+    });
+    const declarativeItems: ComponentProps<typeof SettingsGroupForm>["items"] = [
+      {
+        ...editMetadata,
+        key: parentToggle.key,
+        source: "default",
+        value: false,
+        defaultValue: false,
+        configured: false,
+        sensitive: false,
+      },
+      {
+        ...editMetadata,
+        key: childNote.key,
+        source: "default",
+        value: "",
+        defaultValue: "",
+        configured: false,
+        sensitive: false,
+      },
+    ];
+
+    const view = await renderGroup(true, declarativeItems, declarativeGroup);
+    try {
+      const textarea = view.container.querySelector<HTMLTextAreaElement>(
+        `#${CSS.escape("setting-" + childNote.key)}`,
+      );
+      expect(textarea?.tagName).toBe("TEXTAREA");
+      const childRow = textarea?.closest(".transition-opacity");
+      expect(childRow?.className).toContain("opacity-60");
+
+      const toggle = view.container.querySelector<HTMLButtonElement>(
+        `#${CSS.escape("setting-" + parentToggle.key)}`,
+      );
+      await act(async () => toggle?.click());
+      expect(childRow?.className).not.toContain("opacity-60");
+    } finally {
+      view.close();
+    }
+  });
 });

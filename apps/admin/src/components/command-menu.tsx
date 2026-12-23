@@ -8,6 +8,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "@tanstack/react-router";
+import { PERMISSIONS } from "@tenson/shared";
 import { SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 import { Button } from "@tenson/ui/components/button";
 import {
@@ -24,12 +25,13 @@ import { Kbd, KbdGroup } from "@tenson/ui/components/kbd";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { usePreference } from "@ui-sdk/react/preferences";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ADMIN_LOCALE_OPTIONS, type AdminMessages, loadAdminMessages } from "../i18n/messages";
 import { useAdminPreferences } from "../i18n/preferences-provider";
-import { useAuthz } from "../lib/authz";
+import { $api } from "../lib/api";
+import { useAuthz, useHasPermission } from "../lib/authz";
 import { useAdminColorScheme } from "../lib/color-scheme";
 import { useCommandEntitySearch } from "../lib/command-entity-search";
 import {
@@ -140,11 +142,21 @@ function QuickActions({
   );
 }
 
+const Copilot = lazy(() => import("./agent/copilot"));
+
 export function CommandMenu({
+  aiEnabled,
+  copilotSessionId,
+  copilotOpen,
+  onCopilotOpenChange,
   menuTree,
   onSignOut,
   signingOut,
 }: {
+  aiEnabled?: boolean;
+  copilotSessionId?: string;
+  copilotOpen?: boolean;
+  onCopilotOpenChange?: (open: boolean) => void;
   menuTree: readonly AdminMenuItem[];
   onSignOut: () => Promise<void>;
   signingOut: boolean;
@@ -157,12 +169,52 @@ export function CommandMenu({
   const [searchCatalogs, setSearchCatalogs] = useState<AdminMessages[]>([]);
   const shortcutHint = useShortcutHint("mod+k");
   const entities = useCommandEntitySearch(query, open);
+  const permitted = useHasPermission(PERMISSIONS.AGENT_CHAT) && !!copilotSessionId;
+  const config = $api.useQuery(
+    "get",
+    "/api/auth-config",
+    {},
+    { enabled: aiEnabled === undefined && permitted, staleTime: 60_000 },
+  );
+  const effectiveAiEnabled = aiEnabled ?? config.data?.aiEnabled === true;
+  const enabled = permitted && effectiveAiEnabled;
+  const storageKey = `copilot.open.${copilotSessionId}`;
+  const [internalCopilot, setInternalCopilot] = useState(false);
+  const copilot = copilotOpen ?? internalCopilot;
+  const setCopilotState = onCopilotOpenChange ?? setInternalCopilot;
+  useEffect(() => {
+    let restore = false;
+    try {
+      restore = permitted && sessionStorage.getItem(storageKey) === "1";
+    } catch {
+      /* Leave Copilot closed when browser storage is unavailable. */
+    }
+    // oxlint-disable-next-line react/set-state-in-effect -- Restore browser storage only after the closed menu hydrates.
+    setCopilotState(restore);
+  }, [permitted, setCopilotState, storageKey]);
+  function showCopilot(next: boolean) {
+    changeOpen(false);
+    setCopilotState(next);
+    try {
+      if (next) sessionStorage.setItem(storageKey, "1");
+      else sessionStorage.removeItem(storageKey);
+    } catch {
+      /* Storage is optional; the transcript lives on the server. */
+    }
+  }
 
   const rootGroup = t("quickNavigation");
   const accountLabel = t("account");
+  const filteredMenuTree = useMemo(
+    () =>
+      effectiveAiEnabled
+        ? menuTree
+        : menuTree.filter((item) => item.pathPrefix !== "/agent" && !item.to?.startsWith("/agent")),
+    [effectiveAiEnabled, menuTree],
+  );
   const items = useMemo(
     () => [
-      ...flattenAuthorizedMenus(menuTree, authz, rootGroup),
+      ...flattenAuthorizedMenus(filteredMenuTree, authz, rootGroup),
       {
         id: "account",
         to: "/account" as const,
@@ -172,7 +224,7 @@ export function CommandMenu({
         keywords: [],
       },
     ],
-    [accountLabel, authz, menuTree, rootGroup],
+    [accountLabel, authz, filteredMenuTree, rootGroup],
   );
   const searchTerms = useMemo(
     () =>
@@ -180,7 +232,7 @@ export function CommandMenu({
         ...items,
         ...searchCatalogs.flatMap((messages) => [
           ...flattenAuthorizedMenus(
-            buildAdminMenuTree(messages),
+            buildAdminMenuTree(messages, { includeAiModules: effectiveAiEnabled }),
             authz,
             messages.shell.quickNavigation,
           ),
@@ -193,7 +245,7 @@ export function CommandMenu({
           },
         ]),
       ]),
-    [authz, items, searchCatalogs],
+    [authz, effectiveAiEnabled, items, searchCatalogs],
   );
 
   useEffect(() => {
@@ -272,9 +324,21 @@ export function CommandMenu({
           </div>
           {/* 方向键由搜索框处理，列表共用滚动视口且不参与 Tab 顺序。 */}
           <ScrollArea
-            className="max-h-[min(24.5rem,100dvh-6rem)] **:data-[slot=scroll-area-scrollbar]:w-2 sm:max-h-[min(25.5rem,100dvh-9rem)]"
+            className="max-h-[min(24.5rem,100dvh-6rem)] sm:max-h-[min(25.5rem,100dvh-9rem)]"
             viewportRender={<CommandList className="overscroll-contain py-1" tabIndex={-1} />}
           >
+            {enabled && (
+              <CommandGroup heading={t("copilot.title")} className="px-2 py-1">
+                <CommandItem
+                  label={t("copilot.open")}
+                  value="action-copilot"
+                  keywords={["AI", "Copilot"]}
+                  onSelect={() => showCopilot(true)}
+                >
+                  {t("copilot.open")}
+                </CommandItem>
+              </CommandGroup>
+            )}
             {grouped.map(([groupName, groupItems]) => (
               <CommandGroup className="px-2 py-1" heading={groupName} key={groupName}>
                 {groupItems.map((item) => (
@@ -350,6 +414,11 @@ export function CommandMenu({
           <CommandMenuHints />
         </Command>
       </CommandDialog>
+      {enabled && copilot && (
+        <Suspense fallback={null}>
+          <Copilot onClose={() => showCopilot(false)} />
+        </Suspense>
+      )}
     </>
   );
 }

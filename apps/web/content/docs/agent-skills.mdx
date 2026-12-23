@@ -1,0 +1,38 @@
+---
+title: 智能体技能
+description: 在目录中导入技能包，关联智能体并设置使用权限。
+icon: BookOpen
+status: new
+---
+
+智能体技能用 Markdown 描述业务步骤。例如，团队可约定先统计部门内受影响的用户，再根据明确的导出请求生成 Excel。技能不能授予工具权限。
+
+## 可用技能
+
+管理页 `/agent/skills` 按权限展示内置只读技能和已安装技能，包括停用项。
+
+## 发布一条部门周报流程
+
+将以下示例保存为 `SKILL.md`。
+
+```md
+---
+name: dept-weekly-review
+description: 按部门和周期汇总周报。
+---
+
+# 部门周报
+
+1. 先确认目标部门和统计周期。
+2. 仅汇总当前用户有权查看的数据。
+3. 明确说明统计范围。没有匹配记录时停止，不扩大查询范围。
+```
+
+1. 使用 `agent:skill:list` 和 `agent:skill:create` 打开 **智能体技能 → 新增技能**。拖入文件或根目录含有该文件的 `.zip` 技能包。脚本只保存，不执行。
+2. 核对预览，使用 `agent:skill:update` 勾选智能体、设置所需权限并启用。关闭预览会保留停用的新技能。确认覆盖时会保留原有配置，已启用的技能会立即更新。删除需要 `agent:skill:delete`。
+
+## 排查技能不可见
+
+对比管理列表 `GET /api/agents/skills` 和当前用户的可用列表 `GET /api/agents/copilot/skills`。对于后台添加的技能，核对启用状态、目标智能体和所需权限。
+
+内置标识 `dept-audit-export` 不能覆盖。它需要 `system:user:list` 和 `system:user:export`，统计过去 168 小时内开始封禁且当前仍被封禁的用户。没有封禁起始时间的记录不计入。需要文件时请明确提出导出请求。

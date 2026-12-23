@@ -1,4 +1,8 @@
 export default {
+  exportQuota:
+    "This export exceeds the single-export row limit configured in System Settings. Narrow your filters and try again.",
+  storageQuota:
+    "Managed file storage capacity has been reached. Remove unused files or raise the storage limit in System Settings, then retry.",
   httpError: "{message} (HTTP {status})",
   tryAgain: "{message}. Try again in a moment.",
   downloadStarted: "Downloading “{fileName}”",
@@ -12,6 +16,7 @@ export default {
   maxSize: "Maximum file size: {size, number} MB",
   chooseFiles: "Choose files",
   pickFile: "Choose from file management",
+  loadingFiles: "Loading files…",
   searchFiles: "Search files",
   confirmSelection: "Confirm selection",
   picked: "Selected",

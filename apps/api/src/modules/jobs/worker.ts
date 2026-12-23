@@ -204,6 +204,7 @@ export function createScheduledJobsWorker(
             (signal) =>
               handler.execute(validatedPayload, {
                 signal,
+                logId,
                 jobId,
                 jobName,
                 triggerType,

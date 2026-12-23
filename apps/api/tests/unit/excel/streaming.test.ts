@@ -1,9 +1,14 @@
+import { mkdtempDisposable, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { buffer } from "node:stream/consumers";
 
 import ExcelJS from "exceljs";
+import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
+import { reorderZipArchiveFileForStreaming } from "../../../src/modules/excel/import";
 import {
   buildExcelImportTemplateBuffer,
   createExcelDictTranslator,
@@ -16,6 +21,61 @@ import {
   validateXlsxUploadBuffer,
   XLSX_MIME_TYPE,
 } from "../../../src/modules/excel/index";
+
+describe("on-disk workbook reordering", () => {
+  function archive() {
+    const bytes = Buffer.from(zipSync({ a: Buffer.alloc(1024), b: Buffer.from("b") }));
+    const first = bytes.readUInt32LE(bytes.length - 6);
+    const second = first + 46 + 1;
+    return { bytes, first, second };
+  }
+
+  async function reorder(
+    bytes: Buffer,
+    options?: Parameters<typeof reorderZipArchiveFileForStreaming>[2],
+  ) {
+    await using dir = await mkdtempDisposable(join(tmpdir(), "excel-reorder-"));
+    const source = join(dir.path, "source");
+    await writeFile(source, bytes);
+    await reorderZipArchiveFileForStreaming(source, join(dir.path, "ordered"), options);
+  }
+
+  it.each(["duplicate", "overlap"])("rejects %s local ranges", async (kind) => {
+    const { bytes, first, second } = archive();
+    if (kind === "duplicate") bytes.writeUInt32LE(0, second + 42);
+    else bytes.writeUInt32LE(bytes.readUInt32LE(first + 20) + 1, first + 20);
+    await expect(reorder(bytes)).rejects.toMatchObject({ code: "MALFORMED_WORKBOOK" });
+  });
+
+  it("checks entry and byte budgets, including real expansion after rewriting", async () => {
+    const { bytes, first } = archive();
+    await expect(
+      reorder(bytes, { maxZipEntries: 2, maxUncompressedBytes: 1025 }),
+    ).resolves.toBeUndefined();
+    await expect(reorder(bytes, { maxZipEntries: 1 })).rejects.toMatchObject({
+      code: "ZIP_BOMB_LIMIT",
+      messageKey: "errors.excelArchiveEntriesExceeded",
+    });
+    await expect(reorder(bytes, { maxUncompressedBytes: 100 })).rejects.toMatchObject({
+      code: "ZIP_BOMB_LIMIT",
+      messageKey: "errors.excelArchiveTooLarge",
+    });
+    bytes.writeUInt32LE(1, first + 24);
+    await expect(reorder(bytes, { maxUncompressedBytes: 100 })).rejects.toMatchObject({
+      code: "ZIP_BOMB_LIMIT",
+      messageKey: "errors.excelExpandedSizeExceeded",
+    });
+    bytes.writeUInt32LE(bytes.length + 1, first + 20);
+    await expect(reorder(bytes)).rejects.toMatchObject({
+      messageKey: "errors.excelArchiveTooLarge",
+    });
+  });
+
+  it("propagates cancellation before reordering", async () => {
+    const signal = AbortSignal.abort();
+    await expect(reorder(archive().bytes, { signal })).rejects.toBe(signal.reason);
+  });
+});
 
 async function collectStreamToBuffer(
   writeFn: (stream: PassThrough) => Promise<unknown>,

@@ -34,6 +34,7 @@ import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import type { ExportJobLifecycle } from "./lifecycle";
 import type { ExportJobQueuePayload } from "./queue";
+import { assertExportRowsWithinLimit, resolveExportMaxRows } from "./quota";
 import { type ExportDefinitionRegistry, resolveExportPresentation } from "./registry";
 import { createExportReader } from "./rows";
 
@@ -112,7 +113,8 @@ export function createExportJobsWorker(
           return;
         }
 
-        const request = definition.requestSchema.safeParse(row.queryParams);
+        const { agentRun: _agentRun, ...query } = row.queryParams;
+        const request = definition.requestSchema.safeParse(query);
         if (!request.success) {
           await lifecycle.fail(row.id, t("excel.jobFiltersInvalid"));
           return;
@@ -160,6 +162,8 @@ export function createExportJobsWorker(
             async (tx, file) => {
               const { totalRows } = await completion;
               reader.assertComplete(totalRows);
+              const maxExportRows = await resolveExportMaxRows(settings);
+              assertExportRowsWithinLimit(totalRows, maxExportRows);
               finishedAt = new Date();
               await lifecycle.complete(tx, exportJobId, {
                 fileId: file.id,
@@ -174,6 +178,7 @@ export function createExportJobsWorker(
           throw error;
         }
 
+        await lifecycle.notify(exportJobId, row.queryParams, "completed");
         await eventHub.publishToUser(row.createdBy, {
           type: REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
           payload: {
@@ -184,6 +189,14 @@ export function createExportJobsWorker(
           },
         });
       } catch (error) {
+        if (
+          error instanceof DomainError &&
+          (error.messageKey === "errors.exportQuotaExceeded" ||
+            error.messageKey === "errors.storageQuotaExceeded")
+        ) {
+          await lifecycle.fail(exportJobId, t(error.messageKey, error.messageParams));
+          return;
+        }
         if (error instanceof DomainError && error.messageKey === "errors.exportSelectionChanged") {
           // 选中范围已失效，只有重新选择才可以发起下一次导出。
           await lifecycle.fail(exportJobId, t(error.messageKey), {

@@ -29,6 +29,9 @@ export default {
   revoked: "失効済み",
   revoke: "キーを失効",
   confirmRevoke: "{name} を失効しますか？このキーを使うリクエストは直ちに拒否されます。",
+  confirmRevokeWithMemories:
+    "{name} を失効しますか？このキーを使うリクエストは直ちに拒否され、このキーに紐づく個人メモリも完全に削除されます。",
+  keyRevoked: "API キーを失効しました",
   keyCreated: "API キーを作成しました",
   copyNow: "今すぐキーをコピーしてください。表示は一度だけです。",
   copyKey: "キーをコピー",

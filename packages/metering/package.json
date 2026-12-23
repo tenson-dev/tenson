@@ -1,0 +1,48 @@
+{
+  "name": "@tenson/metering",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Server-side resource quotas and usage metering for Tenson",
+  "keywords": [
+    "metering",
+    "quotas",
+    "redis",
+    "typescript"
+  ],
+  "homepage": "https://github.com/huanancaoo/tenson#readme",
+  "bugs": {
+    "url": "https://github.com/huanancaoo/tenson/issues"
+  },
+  "license": "MIT",
+  "author": "Alan Cao <huanan.caoo@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huanancaoo/tenson.git",
+    "directory": "packages/metering"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "production": "./dist/index.js",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "ioredis": "catalog:",
+    "rate-limiter-flexible": "catalog:"
+  },
+  "devDependencies": {
+    "@tenson/tsconfig": "workspace:*",
+    "@testcontainers/redis": "catalog:",
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

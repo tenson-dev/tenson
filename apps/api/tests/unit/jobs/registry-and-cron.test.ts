@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { computeNextRunAt, previewNextRuns, validateCronExpression } from "../../../src/lib/cron";
 import { DomainError } from "../../../src/lib/errors";
-import {
-  computeNextRunAt,
-  previewNextRuns,
-  validateCronExpression,
-} from "../../../src/modules/jobs/cron";
 import {
   BUILTIN_JOB_HANDLER_KEYS,
   createBuiltinJobHandlerRegistry,

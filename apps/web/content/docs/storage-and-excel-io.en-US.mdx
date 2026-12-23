@@ -5,6 +5,19 @@ icon: HardDrive
 status: new
 ---
 
+## Export and storage limits
+
+Export row caps and managed file storage capacity caps are enforced directly via `strict-db` **System Settings** under **System → System Settings** (`/system/settings`, **Export & storage limits** group) rather than metering ledgers, so they stay active regardless of whether `AI_ENABLED` is `true` or `false` (`0` means unlimited):
+
+- `sys.export.maxRows`: Caps the maximum rows per synchronous export or asynchronous **Export Job**, checked both before dispatch and inside the worker before artifact publication.
+- `sys.storage.maxBytes` Limits total managed storage in bytes. Each upload request checks and reserves capacity in one transaction. Unexpired `pending` files count toward the limit. Confirmation rechecks the limit and counts each reservation once. Files in `pending_cleanup` occupy space until cleanup marks them `cleaned`.
+
+## Export a Department ban report & manage Agent Skills
+
+With `AI_ENABLED` on, Users holding `agent:chat`, `system:user:list`, and `system:user:export` can ask in **Agent Workspace** (`/agent/chat`) or the Copilot drawer: “Follow the Department compliance procedure and export Users banned in the last seven days to Excel.” The default search covers the current Department and descendants within Data Scope. Only active bans that began in the last 168 hours count; bans without a recorded start time from before the upgrade are excluded. Even a single row creates an Export Job subject to `sys.export.maxRows`. Download the workbook from the conversation when it is ready.
+
+Packaged and enabled database skills share one catalog. `GET /api/agents/copilot/skills` lists available procedures for the current User. Administrators manage database **Agent Skills** in **AI Agent → Agent Skills** (`/agent/skills`, backed by `/api/agents/skills` and granular `agent:skill:{list,create,update,delete}` Permissions). Skills cannot require Permissions outside the editor's **Authorization Snapshot**, cannot override the built-in `dept-audit-export`, and provide Markdown instructions only without executing local scripts.
+
 ## Private uploads and downloads
 
 AWS SDK v3 connects to a private bucket. Local Compose runs RustFS. Configure `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_FORCE_PATH_STYLE` for S3, OSS or R2. `sys_files` records `biz_type/YYYY/MM/DD/<uuid>.<ext>`, original name, MIME, size, status, `dept_id`, `created_by` and optional `expires_at`.
@@ -22,6 +35,8 @@ File Management accepts Word (DOC, DOCX), Excel (XLS, XLSX) and PowerPoint (PPT,
 ### File source and retention
 
 **Link status** is either **Linked** or **Unlinked**. Any reference counts, including one the current User cannot read. Deleted and expired files leave the list, search results and totals immediately. Their details return 404 even while storage cleanup is still running.
+
+A [chat](/en-US/docs/agent-chat) reference prevents deletion of a Standalone File. File management keeps thread details private. Removing the last business reference to a Business Attachment also removes its dependent chat references. Direct chat uploads are accessible only through chat. Images, PDFs, audio and video need an additional check before sending.
 
 Two files marked **Unlinked** can have different lifetimes. Under [ADR-0016](/en-US/docs/architecture#adr-0016), check the [file source](/en-US/docs/api-and-conventions#files-and-attachments), references and expiry together. A `ready` status confirms that all required checks passed without specifying how long the file will be kept.
 

@@ -135,4 +135,17 @@ export default {
   mfaConfirmAction: "確認",
   mfaSaveName: "名前を保存",
   mfaWorking: "処理中…",
+  memories: "自分のメモリ",
+  memoryCount: "{count, number} 件",
+  memoriesDescription:
+    "アシスタントは会話をまたいで事実や好みを記憶し、重複を避けて変更を反映します。特定のメモリを忘れるよう会話で依頼するか、ここで削除できます。メモリを削除しても元の会話は残ります。",
+  memoriesDisabledNotice:
+    "自動メモリは現在オフになっています。新しい会話からはメモリを保存しませんが、保存済みのメモリは以下で確認・削除できます。",
+  loadingMemories: "メモリを読み込み中…",
+  noMemories: "保存されたメモリはありません。",
+  memoriesFailed: "メモリを読み込めませんでした。",
+  forget: "メモリを削除：{text}",
+  forgetTitle: "このメモリを削除しますか？",
+  memoryDeleted: "メモリを削除しました",
+  forgetFailed: "メモリを削除できませんでした。",
 };

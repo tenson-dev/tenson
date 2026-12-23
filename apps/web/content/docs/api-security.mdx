@@ -53,6 +53,14 @@ Request
 
 每次响应均返回标准 `RateLimit-Limit`、`RateLimit-Remaining`、`RateLimit-Reset` 响应头；超限返回 HTTP `429`（`code: "RATE_LIMITED"`）与 `Retry-After`。
 
+### AI 配额与用量（AI Metering）
+
+Bearer **API Key** 请求直接复用上述 Redis 分级限流中间件，不再触发计量配额查询或写入用量流水，保持非 AI 接口热路径轻量。
+
+执行数据库迁移并同步权限种子后，在启用 `AI_ENABLED=true` 且未关闭 `METERING_ENABLED` 时，可在「AI 智能体 → 配额与用量」（`/agent/metering`，权限 `agent:metering:*`）管理纯 AI 指标配额：`ai.requests`（AI 请求次数）、`ai.tokens`（模型实际报告的词元数）与 `eval.judge`（评测模型词元数）。请求须同时满足所有适用的全局、部门、用户与智能体策略。最近 60 秒或 24 小时的窗口超限时返回 `429` 与 `Retry-After`；月度用量或预算耗尽返回 `402`，并于每月 1 日 00:00（UTC）重置。编辑上限不会清空已用额度。
+
+`metering-ingest` 队列异步写入用量记录，定时任务 `rollup-daily-usage` 默认每 5 分钟按 UTC 自然日汇总新增记录。统计查询先应用 **Data Scope**，再按部门分组；全局和智能体策略要求全部数据范围。非 AI 的导出行数与受控文件存储容量硬上限见[导出与存储容量限制](/docs/storage-and-excel-io#导出与存储容量限制)。
+
 ## 3. 基于 Redis 原子 `SET NX EX` 的防重提交（`Idempotency-Key`）
 
 `apps/api/src/middlewares/idempotency.ts` 为所有携带 `Idempotency-Key` 请求头（1–128 位可见 ASCII）的写请求提供并发幂等保护：

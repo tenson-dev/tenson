@@ -3,7 +3,7 @@ import { Add01Icon, Copy01Icon, Key02Icon, Search01Icon } from "@hugeicons/core-
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { ApiComponents } from "@tenson/api-client";
-import type { AuditActionModuleValue, PermissionCode } from "@tenson/shared";
+import { PERMISSIONS, type AuditActionModuleValue, type PermissionCode } from "@tenson/shared";
 import { DEFAULT_TIMEZONE } from "@tenson/shared/i18n";
 import { DateTimePicker } from "@tenson/ui/blocks/datetime-picker";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
@@ -231,7 +231,11 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
       <ConfirmActionDialog
         controller={revocation}
         title={t("revoke")}
-        description={(key) => t("confirmRevoke", { name: key.name })}
+        description={(key) =>
+          key.permissions.includes(PERMISSIONS.AGENT_CHAT)
+            ? t("confirmRevokeWithMemories", { name: key.name })
+            : t("confirmRevoke", { name: key.name })
+        }
         confirmText={t("revoke")}
         variant="destructive"
         onConfirm={(key, run) =>
@@ -242,26 +246,32 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
                     params: { path: { id: userId, keyId: key.id } },
                   })
                 : api.DELETE("/api/me/api-keys/{keyId}", { params: { path: { keyId: key.id } } }),
-            { fallbackError: t("changeFailed"), invalidateKeys: INVALIDATE_SCOPES.apiKeys },
+            {
+              fallbackError: t("changeFailed"),
+              successMessage: t("keyRevoked"),
+              invalidateKeys: INVALIDATE_SCOPES.apiKeys,
+            },
           )
         }
       />
       <Dialog open={revealed !== null} onOpenChange={(open) => !open && setRevealed(null)}>
-        <DialogContent>
+        <DialogContent className="flex max-h-dvh flex-col">
           <DialogHeader>
             <DialogTitle>{t("keyCreated")}</DialogTitle>
             <DialogDescription>{t("copyNow")}</DialogDescription>
           </DialogHeader>
-          {revealed ? (
-            <div className="space-y-3">
-              <Alert>
-                <AlertDescription>{t("copyNow")}</AlertDescription>
-              </Alert>
-              <code className="block rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all select-all">
-                {revealed}
-              </code>
-            </div>
-          ) : null}
+          <ScrollArea className="min-h-0">
+            {revealed ? (
+              <div className="space-y-3">
+                <Alert>
+                  <AlertDescription>{t("copyNow")}</AlertDescription>
+                </Alert>
+                <code className="block rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all select-all">
+                  {revealed}
+                </code>
+              </div>
+            ) : null}
+          </ScrollArea>
           <DialogFooter>
             {revealed ? (
               <Button

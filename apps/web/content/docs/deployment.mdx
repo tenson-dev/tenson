@@ -65,10 +65,12 @@ server {
 
 API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --docker` 裁剪依赖：
 
-- **`docker/api.Dockerfile`** 裁剪并构建 `@tenson/shared`、`@tenson/db` 与 `apps/api`。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/readyz` 探针。
-- **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@tenson/shared`、`@tenson/api-client` 与 `@tenson/ui`，构建 SSR 和客户端静态产物并剥离隐藏的 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
+- **`docker/api.Dockerfile`** 裁剪并构建 `@tenson/shared`、`@tenson/db`、`@tenson/metering`、`@tenson/agent` 与 `apps/api`。内置 SOP 随镜像发布到 `packages/agent/dist/skills/`，测试适配器不进入运行时镜像。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/readyz` 探针。
+- **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@tenson/shared`、`@tenson/api-client`、`@tenson/ui` 与 Agent 客户端入口，构建 SSR 和客户端静态产物。运行时镜像不含 Agent 服务端依赖和客户端 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
 
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
+
+迁移 `0057` 前，确认 PostgreSQL 17 已安装 pgvector，迁移账户可创建 `vector` 扩展。两个 Compose 配置均使用 `pgvector/pgvector:pg17`。已有数据库请先备份并验证卷权限和排序规则。迁移后同步权限种子，启动使用相同存储、加密密钥和模型网络配置的 API 与 Worker。
 
 <Callout type="warning">
 
@@ -140,6 +142,8 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 
 - 将 `APP_DOMAIN` 指向 Caddy，`APP_URL` 填同一公开 HTTPS 来源。只有 Caddy 公开 80/443。Caddy 覆写代理来源头，Admin 校验公开来源及单个客户端 IP 后再转给 SSR。仅在 Admin 入口隔离于受信任代理后时启用 `ADMIN_TRUST_PROXY=true`。
 - 默认使用外部 S3。启用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs`、`S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为与 Admin 不同的 HTTPS 域名，两个域名都指向 Caddy。Caddy 自动为对象存储启用独立站点，保留签名的 Host、路径和查询参数。初始化器使用 `APP_URL` 配置桶 CORS。
+- 配置 `S3_PUBLIC_ENDPOINT` 后，API 向视觉模型发送处理图的短期签名 URL。请确保浏览器和模型服务都能访问该地址。留空时，浏览器使用 `S3_ENDPOINT`，API 将处理图直接嵌入模型请求。320 像素缩略图和通过短链投递的模型图计入存储上限，消息解除最后一个引用后由 Worker 清理。
+- 生产镜像中的 `ffprobe` 检查音轨与时长，`ffmpeg` 提取最长 60 秒的单声道 WAV。独立和嵌入式 Worker 均须有可写的私有临时目录，每个并发任务预留原件上限加约 2 MiB。两种进程使用相同的模型主机许可和字段密钥环。关闭 AI 可停止新的推理，Worker 仍会清理过期转写。
 - `POSTGRES_PASSWORD`、`REDIS_PASSWORD` 必填。内置服务的连接 URL 使用 URL 安全的随机密码。使用其他字符时，通过 `DATABASE_URL`、`REDIS_URL` 显式传入正确编码的凭据。API 与独立 Worker 共享 Redis、PostgreSQL、S3 和加密配置。Compose 默认 `ENABLE_EMBEDDED_WORKERS=false`。字段加密和盲索引的变更顺序见[轮换指南](./audit-and-crypto)。
 - `/livez` 检查进程存活。将 `/readyz` 用于接流量前的检查，它要求 PostgreSQL、Redis、对象桶可读且 API 未排水。两条探针都限制请求频率，依赖异常只公开状态与延迟。S3 凭据需要对桶执行 `HeadBucket` 的权限。
 
@@ -171,10 +175,10 @@ pnpm prod:up
 滚动发版向 `apps/api` 容器发送 `SIGTERM` / `SIGINT` 时，生命周期管理器按严格顺序排空资源（Compose 已配置 `stop_grace_period: 35s`）：
 
 1. 将 `/readyz` 切换为 `503` 及 `status: "draining"`，等待 `SHUTDOWN_DRAIN_DELAY_MS`（生产默认 `2000ms`）供边缘反代摘除流量。
-2. 停止接收新 HTTP 连接，向所有活跃 SSE 流广播 `server.shutdown` 事件并关闭流（管理端识别后静默重连，不误弹强退提示）。
-3. 等待正在执行的 BullMQ **Export Job** 与 **Scheduled Job** 完整执行并持久化结果日志。
+2. 开始排空 SSE 并停止接收新 HTTP 连接。API 向实时通知流发送 `server.shutdown`，中止本机 Agent 生成并关闭 POST 对话流和 GET 续传流。关闭续传流不会取消其他副本上的生成任务。
+3. 等待正在执行的 BullMQ **Export Job** 与 **Scheduled Job** 持久化结果。排空 Agent 审计和评测任务后再关闭计量队列，确保最后一次评测仍可入账。
 4. 刷新 OpenTelemetry、Sentry 与 Pino 缓冲。
-5. 依次关闭 Redis 与 PostgreSQL 连接池，最终以退出码 `0` 退出（超 `SHUTDOWN_TIMEOUT_MS` 触发全局保底看门狗输出阶段诊断并强制退出）。
+5. 关闭 Redis 与 PostgreSQL 连接池，最终以退出码 `0` 退出（超 `SHUTDOWN_TIMEOUT_MS` 触发全局保底看门狗输出阶段诊断并强制退出）。
 
 Admin 收到同样的信号后，`/healthz` 和新进来的页面请求先返回 503，已开始的 SSR 请求继续完成。延迟结束后关闭 HTTP 监听。部署中应让 `SHUTDOWN_GRACE_PERIOD` 大于 `SHUTDOWN_TIMEOUT_MS`。
 
@@ -230,7 +234,9 @@ helm upgrade --install tenson "$chart" -n admin -f values.production.yaml
 
 直接推送到 `develop` 时只运行 `quality-gates`，其中用 `pnpm architecture:check` 验证架构，跳过脚手架端到端测试。
 
-每次提交 PR 或推送到 `main` 时，`.github/workflows/ci.yml` 会并行启动四个作业。构建和测试使用 Node.js 24。
+CI 和 Security 只检查目标为 `main` 或 `develop` 的 PR。草稿 PR 跳过所有作业，转为可评审时自动运行。功能分支之间的 PR 不触发这两个工作流。
+
+符合条件的正式 PR 在创建、重新打开或推送新提交时，以及直接推送到 `main` 时，`.github/workflows/ci.yml` 会并行启动四个作业。构建和测试使用 Node.js 24。
 
 - `quality-gates` 检查分支名、格式、类型感知 Lint、OpenAPI 契约、类型和三语词条，再独立运行 `pnpm test:scaffold-e2e` 验证生成后的模块。
 - `unit-and-integration-tests` 先运行 `pnpm build`，再执行 `pnpm test:build --concurrency=1` 验证 Admin 和 Web 产物。随后通过 `pnpm test --concurrency=1` 串行运行各工作区、仓库架构和工具测试，包含真实容器、优雅停机和迁移 CLI 验证。

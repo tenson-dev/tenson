@@ -1,0 +1,549 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { PERMISSIONS } from "@tenson/shared";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { type ReactNode, useState } from "react";
+import { IntlProvider } from "use-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Dataset } from "@/components/agent/evaluation-forms";
+import en from "@/i18n/messages/en-US";
+import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+import {
+  AgentRunsConsole,
+  type AgentRunsSearch,
+  agentRunsTableSearch,
+} from "@/routes/_dashboard/agent/runs";
+
+import { bindTestRegionalPreferences } from "../../support/regional-preferences";
+import { SAMPLE_RUN_ITEM, SAMPLE_RUN_DETAIL } from "./run-fixtures";
+
+const { api, server } = await vi.hoisted(() => import("../../support/api-server"));
+
+vi.mock("@tanstack/react-router", async () => {
+  const actual = await vi.importActual<Record<string, unknown>>("@tanstack/react-router");
+  return {
+    ...actual,
+    Link: ({
+      children,
+      to,
+      search,
+      className,
+    }: {
+      children: ReactNode;
+      to: string;
+      search?: Record<string, string>;
+      className?: string;
+    }) => {
+      const qs = search ? `?${new URLSearchParams(search).toString()}` : "";
+      return (
+        <a className={className} href={`${to}${qs}`}>
+          {children}
+        </a>
+      );
+    },
+  };
+});
+
+const labels = en.agent.runs;
+
+function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
+  return {
+    userId: "user_1",
+    deptId: 1,
+    deptPath: "1",
+    deptName: "HQ",
+    isSuperAdmin: false,
+    roleCodes: ["ops_reviewer"],
+    permissions: [
+      PERMISSIONS.AGENT_AUTOMATION_LIST,
+      PERMISSIONS.AGENT_RUN_LIST,
+      PERMISSIONS.LOG_AUDIT_LIST,
+    ],
+    dataScopes: [],
+    ...overrides,
+  };
+}
+
+let unbind: () => void;
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  unbind = bindTestRegionalPreferences();
+  server.use(
+    api.get("/api/agents/approvals", ({ response }) =>
+      response(200).json({ items: [], total: 0, page: 1, pageSize: 20 }),
+    ),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  unbind();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function ConsoleHarness({
+  authz = makeAuthz(),
+  impersonated,
+}: {
+  authz?: AuthzMe;
+  impersonated?: boolean;
+}) {
+  const [search, setSearch] = useState<AgentRunsSearch>(() =>
+    agentRunsTableSearch.validateSearch({}),
+  );
+  const [queryClient] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  return (
+    <QueryClientProvider client={queryClient}>
+      <IntlProvider locale="en-US" messages={en} timeZone="UTC">
+        <AuthzProvider initialAuthz={authz}>
+          <AgentRunsConsole
+            impersonated={impersonated}
+            onNavigate={(update) => setSearch((prev) => update(prev))}
+            rawSearch={search}
+          />
+        </AuthzProvider>
+      </IntlProvider>
+    </QueryClientProvider>
+  );
+}
+
+describe("Agent Runs & Approvals Console (/agent/runs)", () => {
+  it("lists runs with status, actor, department, interrupt summary, and opens detail sheet with diff, trace link, and audit link", async () => {
+    const requestedQueries: string[] = [];
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    server.use(
+      api.get("/api/agent/runs", ({ request, response }) => {
+        requestedQueries.push(new URL(request.url).search);
+        return response(200).json({
+          items: [SAMPLE_RUN_ITEM],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        });
+      }),
+      api.get("/api/agent/runs/{runId}", ({ response }) => response(200).json(SAMPLE_RUN_DETAIL)),
+    );
+
+    render(<ConsoleHarness />);
+
+    expect(await screen.findByText("Department cleanup review")).toBeDefined();
+    expect(screen.getByText("Alice Chen")).toBeDefined();
+    expect(screen.getByText("Operations")).toBeDefined();
+    expect(screen.getByText("1 interrupt")).toBeDefined();
+    expect(screen.getByText("1 approved")).toBeDefined();
+
+    // Open detail sheet by clicking the thread title.
+    fireEvent.click(screen.getByRole("button", { name: "Department cleanup review" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
+    expect(within(dialog).getByText("Python")).toBeTruthy();
+    expect(within(dialog).getByText("weekly-report")).toBeTruthy();
+    expect(within(dialog).getByText("scripts/weekly.py")).toBeTruthy();
+    expect(within(dialog).getByText(/Exit code 0/)).toBeTruthy();
+
+    for (const text of [
+      "Specialist",
+      "review",
+      "Blocked",
+      "120 ms",
+      en.agent.delegation.DELEGATION_DEPTH_EXCEEDED,
+      "hit-id",
+      "Claude",
+      "conn-id",
+      "Anthropic Messages",
+      "primary-id",
+      "Rate limited",
+    ]) {
+      expect(within(dialog).getByText(text)).toBeDefined();
+    }
+
+    // Copy traceId button works.
+    fireEvent.click(within(dialog).getByRole("button", { name: labels.copyTraceId }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith("trace-abc-123");
+    });
+
+    // External Phoenix link is rendered.
+    const phoenixLink = within(dialog).getByRole("link", { name: labels.openPhoenixTrace });
+    expect(phoenixLink.getAttribute("href")).toBe(
+      "https://phoenix.example.test/traces/trace-abc-123",
+    );
+
+    // Argument diff shows edited field difference and approver metadata.
+    expect(within(dialog).getByText("updateUserStatus")).toBeDefined();
+    expect(within(dialog).getByText("Bob Lin")).toBeDefined();
+    expect(within(dialog).getByText("Confirmed with department manager")).toBeDefined();
+    expect(within(dialog).getByText(labels.argsDiffTitle)).toBeDefined();
+    expect(within(dialog).getByText(/Initial check/)).toBeDefined();
+    expect(within(dialog).getByText(/Verified inactive/)).toBeDefined();
+
+    expect(within(dialog).queryByRole("link", { name: "Daily report" })).toBeNull();
+    expect(within(dialog).getByText("Daily report")).toBeDefined();
+    expect(within(dialog).queryByText(en.agent.automations.history)).toBeNull();
+    expect(within(dialog).getByText("Notice · Sent")).toBeDefined();
+    // Audit Log deep link is shown when user holds log:audit:list.
+    const auditLink = within(dialog).getByRole("link", { name: labels.viewAuditLog });
+    expect(auditLink.getAttribute("href")).toBe("/logs/audit?actorType=agent&interruptId=int_01");
+    expect(requestedQueries.length).toBeGreaterThan(0);
+  });
+
+  it("hides the Audit Log deep link when the operator lacks log:audit:list", async () => {
+    server.use(
+      api.get("/api/agent/runs", ({ response }) =>
+        response(200).json({
+          items: [SAMPLE_RUN_ITEM],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        }),
+      ),
+      api.get("/api/agent/runs/{runId}", ({ response }) =>
+        response(200).json({ ...SAMPLE_RUN_DETAIL, traceUrl: null }),
+      ),
+    );
+
+    render(
+      <ConsoleHarness
+        authz={makeAuthz({
+          permissions: [PERMISSIONS.AGENT_RUN_LIST],
+        })}
+      />,
+    );
+
+    expect(await screen.findByText("Department cleanup review")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Department cleanup review" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("updateUserStatus")).toBeDefined();
+    expect(within(dialog).queryByRole("link", { name: labels.viewAuditLog })).toBeNull();
+    expect(within(dialog).queryByRole("link", { name: labels.openPhoenixTrace })).toBeNull();
+  });
+
+  it("opens the Run detail Sheet when clicking a non-interactive table row cell", async () => {
+    server.use(
+      api.get("/api/agent/runs", ({ response }) =>
+        response(200).json({
+          items: [SAMPLE_RUN_ITEM],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        }),
+      ),
+      api.get("/api/agent/runs/{runId}", ({ response }) => response(200).json(SAMPLE_RUN_DETAIL)),
+    );
+
+    render(<ConsoleHarness />);
+
+    const actorCell = await screen.findByText("Alice Chen");
+    fireEvent.click(actorCell);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
+  });
+});
+
+const evaluationLabels = en.agent.evaluations;
+const emptyRuns = api.get("/api/agent/runs", ({ response }) =>
+  response(200).json({ items: [], total: 0, page: 1, pageSize: 20 }),
+);
+it("renders scoped quality trends and opens the Agent Run drawer from negative feedback", async () => {
+  const metrics = { approvalRate: 0.75, rulePassRate: 1, avgJudgeScore: 0.8 };
+  const group = { ...metrics, totalCount: 6 };
+  server.use(
+    emptyRuns,
+    api.get("/api/agents/evaluations/overview", ({ response }) =>
+      response(200).json({
+        summary: { ...metrics, feedbackCount: 4, ruleCount: 1, judgeCount: 1 },
+        trend: [{ ...group, date: "2026-12-18" }],
+        byAgent: [{ ...group, agentId: "copilot" }],
+        byModel: [{ ...group, modelId: "m1", modelName: "Example model" }],
+      }),
+    ),
+    api.get("/api/agents/evaluations/low-scores", ({ response }) =>
+      response(200).json({
+        page: 1,
+        pageSize: 20,
+        total: 1,
+        items: [
+          {
+            id: "low",
+            agentId: "copilot",
+            runId: "run_01",
+            source: "feedback",
+            name: "feedback",
+            modelId: "m1",
+            modelName: "Example model",
+            score: 0,
+            comment: "Wrong date",
+            tags: ["incorrect"],
+            userName: "Alice",
+            deptName: "Operations",
+            createdAt: SAMPLE_RUN_ITEM.startedAt,
+          },
+        ],
+      }),
+    ),
+    api.get("/api/agent/runs/{runId}", ({ params, response }) => {
+      expect(params.runId).toBe("run_01");
+      return response(200).json(SAMPLE_RUN_DETAIL);
+    }),
+  );
+  render(<ConsoleHarness />);
+  expect(screen.queryByRole("tab", { name: evaluationLabels.datasets })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: evaluationLabels.quality }));
+  expect(await screen.findByText("2026-12-18")).toBeDefined();
+  expect(screen.getAllByText("75%")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("tab", { name: evaluationLabels.byModel }));
+  await waitFor(() => expect(screen.getAllByText("Example model").length).toBeGreaterThan(1));
+  fireEvent.click(await screen.findByText(/Wrong date/));
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
+});
+
+it("creates and edits an Evaluation Dataset, runs a candidate, compares results and confirms deletion", async () => {
+  const t = evaluationLabels;
+  const common = en.system.common;
+  const createdAt = SAMPLE_RUN_ITEM.startedAt;
+  let rows: Dataset[] = [];
+  const base = {
+    id: "base",
+    datasetId: "ds",
+    agentSlug: "copilot",
+    modelId: null,
+    modelName: "Original",
+    status: "completed" as const,
+    createdAt,
+    startedAt: createdAt,
+    finishedAt: createdAt,
+    totalCases: 1,
+    completedCases: 1,
+    passedCases: 0,
+    passRate: 0,
+    avgRuleScore: 0,
+    avgJudgeScore: null,
+    errorMessage: null,
+  };
+  const target = {
+    ...base,
+    id: "target",
+    modelId: "new",
+    modelName: "Candidate",
+    createdAt: SAMPLE_RUN_ITEM.finishedAt!,
+    passedCases: 1,
+    passRate: 1,
+    avgRuleScore: 1,
+  };
+  const item = {
+    id: "item",
+    caseId: "capital",
+    caseName: "Capital",
+    prompt: "Capital?",
+    actualOutput: "Berlin",
+    rulePassed: false,
+    ruleScore: 0,
+    judgeScore: null,
+    judgeReason: null,
+    latencyMs: 5,
+    status: "completed" as const,
+    errorMessage: null,
+    createdAt,
+  };
+  let started = false;
+  server.use(
+    emptyRuns,
+    api.get("/api/agents/evaluations/datasets", ({ response }) =>
+      response(200).json({
+        items: rows,
+        agents: [{ slug: "copilot", name: "Copilot" }],
+        models: [{ id: "new", displayName: "Candidate" }],
+      }),
+    ),
+    api.post("/api/agents/evaluations/datasets", async ({ request, response }) => {
+      const row = {
+        description: "",
+        agentSlug: null,
+        ...(await request.json()),
+        id: "ds",
+        createdAt,
+        updatedAt: createdAt,
+      };
+      rows = [row];
+      return response(201).json(row);
+    }),
+    api.put("/api/agents/evaluations/datasets/{id}", async ({ request, response }) => {
+      const row = { ...rows[0]!, ...(await request.json()) };
+      rows = [row];
+      return response(200).json(row);
+    }),
+    api.delete("/api/agents/evaluations/datasets/{id}", ({ response }) => {
+      rows = [];
+      return response(200).json({ deleted: true });
+    }),
+    api.get("/api/agents/evaluations/datasets/{id}/runs", ({ response }) =>
+      response(200).json(started ? [base, target] : [base]),
+    ),
+    api.post("/api/agents/evaluations/datasets/{id}/runs", async ({ request, response }) => {
+      expect(await request.json()).toEqual({ agentSlug: "copilot", modelId: "new" });
+      started = true;
+      return response(202).json(target);
+    }),
+    api.get("/api/agents/evaluations/runs/compare", ({ request, response }) => {
+      const params = new URL(request.url).searchParams;
+      expect(params.get("baseRunId")).toBe("base");
+      expect(params.get("targetRunId")).toBe("target");
+      return response(200).json({
+        base,
+        target,
+        deltas: { passRate: 1, avgRuleScore: 1, avgJudgeScore: null },
+        items: [
+          {
+            caseId: "capital",
+            base: item,
+            target: { ...item, actualOutput: "Paris", ruleScore: 1, rulePassed: true },
+            ruleDelta: 1,
+            judgeDelta: null,
+          },
+        ],
+      });
+    }),
+  );
+  render(<ConsoleHarness authz={makeAuthz({ isSuperAdmin: true })} />);
+  fireEvent.click(screen.getByRole("tab", { name: t.datasets }));
+  const create = await screen.findByRole("button", { name: t.create });
+  await waitFor(() => expect(create.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(create);
+  const sheet = within(await screen.findByRole("dialog"));
+  for (const [name, value] of [
+    [/Dataset name/, "Cities"],
+    [/Case name/, "Capital"],
+    [/Test prompt/, "Capital?"],
+    [/Required keywords/, "Paris\nFrance"],
+  ] as const)
+    fireEvent.change(sheet.getByLabelText(name), { target: { value } });
+  fireEvent.click(sheet.getByRole("combobox", { name: t.defaultAgent }));
+  fireEvent.click(await screen.findByRole("option", { name: "Copilot" }));
+  fireEvent.click(sheet.getByRole("button", { name: common.save }));
+  await screen.findByText("Cities");
+  expect(rows[0]?.cases[0]?.expectedKeywords).toEqual(["Paris", "France"]);
+  const caseId = rows[0]?.cases[0]?.id;
+  fireEvent.click(screen.getByRole("button", { name: /row actions/i }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: common.edit }));
+  const edit = within(await screen.findByRole("dialog"));
+  fireEvent.change(edit.getByLabelText(/Dataset name/), { target: { value: "Cities v2" } });
+  fireEvent.click(edit.getByRole("button", { name: common.save }));
+  await screen.findByText("Cities v2");
+  expect(rows[0]?.cases[0]?.id).toBe(caseId);
+  fireEvent.click(screen.getByRole("button", { name: t.trigger }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("combobox", { name: t.candidate }));
+  fireEvent.click(await screen.findByRole("option", { name: "Candidate" }));
+  fireEvent.click(dialog.getByRole("button", { name: t.start }));
+  await waitFor(() =>
+    expect(screen.getAllByRole("checkbox", { name: /Select run from/ })).toHaveLength(2),
+  );
+  const checks = screen.getAllByRole("checkbox", { name: /Select run from/ });
+  fireEvent.click(checks[0]!);
+  await screen.findByRole("checkbox", { name: t.base });
+  fireEvent.click(screen.getByRole("checkbox", { name: /Select run from/ }));
+  await screen.findByRole("checkbox", { name: t.target });
+  fireEvent.click(screen.getByRole("button", { name: t.compare }));
+  expect(await screen.findByText("Paris")).toBeDefined();
+  expect(screen.getByText("Berlin")).toBeDefined();
+  expect(screen.getByText("+100")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: t.back }));
+  fireEvent.click(screen.getByRole("button", { name: /row actions/i }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: common.delete }));
+  fireEvent.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", {
+      name: common.deleteConfirm,
+    }),
+  );
+  await waitFor(() => expect(screen.queryByText("Cities v2")).toBeNull());
+  expect(rows).toEqual([]);
+});
+
+const approval = {
+  interruptId: "write-1",
+  threadId: "thread-1",
+  runId: "run_01",
+  toolName: "createNoticeDraft",
+  agentId: "copilot",
+  automationId: 5,
+  status: "pending" as const,
+  originalArgs: { title: "Draft" },
+  decision: null,
+  decisionReason: null,
+  approverName: null,
+  requestedAt: "2026-12-18T08:00:01.000Z",
+  notifiedAt: null,
+  decidedAt: null,
+  expiresAt: "2099-12-18T08:00:01.000Z",
+};
+function mockInbox() {
+  server.use(
+    emptyRuns,
+    api.get("/api/agents/approvals", ({ request, response }) => {
+      const expired = new URL(request.url).searchParams.get("status") === "expired";
+      return response(200).json({
+        items: expired ? [] : [approval],
+        total: expired ? 0 : 1,
+        page: 1,
+        pageSize: 20,
+      });
+    }),
+    api.get("/api/agents/approvals/{interruptId}", ({ response }) => response(200).json(approval)),
+  );
+}
+it("filters approvals and sends reviewed arguments and a reason from the drawer", async () => {
+  mockInbox();
+  let body: unknown;
+  server.use(
+    api.post("/api/agents/approvals/{interruptId}/decide", async ({ request, response }) => {
+      body = await request.json();
+      return response(202).json({ accepted: true });
+    }),
+  );
+  render(<ConsoleHarness />);
+  fireEvent.click(await screen.findByRole("tab", { name: /Approval inbox.*1/ }));
+  expect(await screen.findByText("createNoticeDraft")).toBeTruthy();
+  fireEvent.click(screen.getByText("Expired"));
+  await waitFor(() => expect(screen.queryByText("createNoticeDraft")).toBeNull());
+  fireEvent.click(screen.getByText("All"));
+  fireEvent.click(await screen.findByText("createNoticeDraft"));
+  const drawer = within(await screen.findByRole("dialog"));
+  fireEvent.change(await drawer.findByLabelText("Arguments (JSON)"), {
+    target: { value: '{"title":"Edited"}' },
+  });
+  expect(drawer.getByText("Draft")).toBeTruthy();
+  fireEvent.change(drawer.getByLabelText("Reason"), { target: { value: "Verified" } });
+  fireEvent.click(drawer.getByRole("button", { name: "Approve" }));
+  await waitFor(() =>
+    expect(body).toEqual({
+      decision: "approve",
+      editedArgs: { title: "Edited" },
+      reason: "Verified",
+    }),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("keeps the approval inbox read-only during impersonation", async () => {
+  mockInbox();
+  render(<ConsoleHarness impersonated />);
+  fireEvent.click(await screen.findByRole("tab", { name: /Approval inbox/ }));
+  fireEvent.click(await screen.findByText("createNoticeDraft"));
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(await drawer.findByText("Approvals are read-only during impersonation.")).toBeTruthy();
+  for (const name of ["Approve", "Reject"])
+    expect(drawer.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
+});

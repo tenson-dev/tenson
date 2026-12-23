@@ -1,3 +1,37 @@
+export {
+  agentDefinitions,
+  agentEvaluations,
+  agentEvalDatasets,
+  agentEvalRuns,
+  agentEvalRunItems,
+  agentInterrupts,
+  agentMcpServers,
+  agentMcpUserTokens,
+  agentMemories,
+  agentMemoryOwners,
+  agentMessages,
+  agentModelApis,
+  agentModelAssignments,
+  agentModelConnections,
+  agentModels,
+  agentModelTypes,
+  agentReasoningEfforts,
+  agentAutomations,
+  agentAutomationGrants,
+  agentRuns,
+  agentObservabilityConfig,
+  agentSandboxConfig,
+  sandboxModes,
+  agentSkillFiles,
+  agentSkills,
+  skillSourceKinds,
+  agentThreads,
+  type AgentMcpServerRow,
+  type McpToolPolicyEntry,
+  type McpResourcePolicyEntry,
+  type McpPromptPolicyEntry,
+  type NewAgentMcpServerRow,
+} from "./agent";
 export { sysAttachments } from "./attachments";
 export {
   sysAuditLogs,
@@ -35,7 +69,14 @@ export {
   type NewExportBizTypeRow,
   type NewExportJobRow,
 } from "./exports";
-export { sysFiles, type FileRow, type NewFileRow } from "./files";
+export {
+  agentAttachmentProbes,
+  agentAttachmentDerivatives,
+  agentAttachmentProviderHandles,
+  agentAttachmentTranscripts,
+  agentAttachmentTranscriptionTasks,
+} from "./attachment-media";
+export { agentAttachmentDrafts, sysFiles, type FileRow, type NewFileRow } from "./files";
 export { sysImportJobs, type ImportJobRow, type NewImportJobRow } from "./imports";
 export {
   sysJobLogs,
@@ -64,6 +105,7 @@ export {
   type PermissionRow,
   type RoleRow,
 } from "./rbac";
+export { usageQuotas, usageEvents, usageDailyRollups } from "./metering";
 export { sysTranslations } from "./translations";
 export {
   sysWebhookDeliveries,
@@ -73,3 +115,9 @@ export {
   type WebhookDeliveryRow,
   type WebhookSubscriptionRow,
 } from "./webhooks";
+export {
+  agentDefinitionKnowledgeBases,
+  agentKnowledgeBases,
+  agentKnowledgeDocuments,
+  agentKnowledgeChunks,
+} from "./knowledge";

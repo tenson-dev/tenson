@@ -18,7 +18,7 @@
 
 ---
 
-**Tenson** 是面向中大型团队的企业级后台管理底座，提供**层级组织树**、**动态角色权限**、**五级行级数据隔离（Data Scope）**和 **Session 治理**，并通过 OpenAPI 静态契约连接前后台。
+**Tenson** 是一个**业务无关的通用型企业级后台与 AI 智能体开发底座**，提供**层级组织树**、**动态角色权限**、**五级行级数据隔离（Data Scope）**、**Session 治理**与**可扩展 AI Agent 运行时**，并通过 OpenAPI 静态契约连接前后台，供团队在其上自由构建任意垂直业务系统。
 
 ## 核心特性
 
@@ -69,6 +69,7 @@ flowchart LR
 
 - **同源边界**：`apps/admin` 通过同源 `/api` 代理访问 `apps/api`，天然规避跨站 Cookie 复杂度（见 [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md)）。
 - **单租户优先演进**：核心底座坚持清晰的单租户数据模型，待业务读写全面收口后再作为独立阶段演进多租户 SaaS（见 [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md)）。
+- **业务无关的通用底座边界**：核心仓库只沉淀跨业务通用基础设施、治理能力与声明式扩展点，不内置垂直行业业务逻辑或特定外部渠道硬绑定（见 [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md)）。
 
 ## 工作区结构
 
@@ -83,11 +84,19 @@ Tenson 是独立维护的开源项目。根包名为 `tenson`，各工作区使�
 | `packages/db`         | —      | Drizzle ORM Schema、迁移、PostgreSQL `ltree`/`jsonb`、AES-256-GCM 加解密与 Data Scope   |
 | `packages/api-client` | —      | 基于 OpenAPI 3.1 静态生成的强类型 `openapi-fetch` + React Query SDK                     |
 | `packages/ui`         | —      | `apps/admin` 专用的 shadcn/ui 与 Tiptap 3 共享组件库                                    |
+| `packages/metering`   | —      | 服务端配额守卫与用量事件契约                                                            |
+| `packages/agent`      | —      | Agent 服务端运行时、客户端与 UI 入口、内置 SOP                                          |
 | `tooling/plop`        | —      | 全栈业务模块生成器                                                                      |
 | `tooling/tsconfig`    | —      | 共享 TypeScript 配置                                                                    |
 | `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                   |
 | `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0017）                                                 |
 | `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                      |
+
+## 副驾驶与计量
+
+默认 `AI_ENABLED=false`，对话接口和快捷搜索中的副驾驶入口关闭。设置 `AI_ENABLED=true` 并重启 API，在 **AI 智能体 → 模型管理** 中添加服务配置，启用语言模型。打开 **智能体设置 → 场景分配**（`/agent/settings`），选择默认对话模型，按需开启记忆、评估和附件转写。查看需要 `agent:setting:read`，保存需要 `agent:setting:update`。保存后，新请求直接使用这些设置。切换向量模型后，系统在用户下次使用记忆时用原文重新生成向量，可能产生费用。用户可以在对话中明确要求遗忘某条记忆，或在个人中心删除。密钥由 API 加密保存，不要添加到 `VITE_*` 变量。
+
+从仓库根目录运行 `pnpm exec intent list`，再用 `pnpm exec intent load @tanstack/ai#ai-core` 读取当前版本的官方指南。新增工具或接入配额时参阅[开发期框架指南](./.agents/skills/agent-tool-metering/SKILL.md)。业务 SOP 位于 `packages/agent/skills/`，随 API 镜像发布。
 
 ## 快速开始
 
@@ -96,6 +105,7 @@ Tenson 是独立维护的开源项目。根包名为 `tenson`，各工作区使�
 - **Node.js** 24 LTS (`>= 24.10.0`)
 - **pnpm** `11.25.0`（推荐通过 Corepack 管理）
 - **Docker**（用于启动 PostgreSQL 17、Redis 7 与 RustFS）
+- **FFmpeg** 本地 Worker 处理音视频及相关集成测试和浏览器测试需要 `ffmpeg` 和 `ffprobe`。发行镜像已包含这两个命令。
 
 ### 本地启动
 
@@ -175,6 +185,8 @@ pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
 | `pnpm test:scaffold-e2e` | 实际生成业务模块并复核编译、词条、测试和架构约束         | 单独运行。生成期间会临时改写当前工作树，结束后恢复                                  |
 
 各工作区的 Vitest 用例放在与 `src` 同级的 `tests`，按业务归档。跨工作区约束在根目录 `tests/architecture`，浏览器流程在 `e2e`。例如，表格渲染归 `packages/ui/tests/blocks/data-table`，按 **User** 保存视图归 `apps/admin/tests/lib`，刷新恢复归 `e2e/table-view-preferences.spec.ts`。
+
+验证副驾驶时，在两个终端分别运行 `AI_ENABLED=true pnpm --filter @tenson/api dev:e2e` 和 `AI_ENABLED=true pnpm test:e2e e2e/agent.spec.ts`，同时保持 Admin 开发服务运行。测试 API 使用 `fakeText()`，无需模型密钥。验证默认回归时，先以 `AI_ENABLED=false` 重启测试 API，再运行 `AI_ENABLED=false pnpm test:e2e`。
 
 运行浏览器测试前，用 `pnpm --filter @tenson/api dev:e2e` 和 `pnpm --filter @tenson/admin dev` 分别启动两个服务。环境变量和服务准备步骤见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
 

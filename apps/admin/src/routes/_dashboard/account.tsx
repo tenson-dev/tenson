@@ -1,6 +1,8 @@
 import {
+  AiBrain01Icon,
   Key02Icon,
   LaptopIcon,
+  Link01Icon,
   Shield01Icon,
   SlidersHorizontalIcon,
   User02Icon,
@@ -8,14 +10,17 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { PERMISSIONS } from "@tenson/shared";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Card, CardContent } from "@tenson/ui/components/card";
 import { Skeleton } from "@tenson/ui/components/skeleton";
-import { cn } from "@tenson/ui/lib/utils";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
+import { useIsMobile } from "@tenson/ui/hooks/use-mobile";
 import { useTranslations } from "use-intl";
 
+import { AgentMemoriesPanel } from "../../components/account/agent-memories-panel";
 import { ApiKeysPanel } from "../../components/account/api-keys-panel";
 import { ChangePasswordPanel } from "../../components/account/change-password";
 import {
@@ -23,6 +28,7 @@ import {
   useIdentityAccount,
 } from "../../components/account/external-identities";
 import { LoginDevicesPanel } from "../../components/account/login-devices";
+import { McpAuthorizationsPanel } from "../../components/account/mcp-authorizations-panel";
 import { MfaSecurityPanel } from "../../components/account/mfa-security-panel";
 import { PreferencesPanel } from "../../components/account/preferences";
 import { ProfilePanel } from "../../components/account/profile";
@@ -31,9 +37,17 @@ import { useConfirmLeave } from "../../components/unsaved-changes";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { $api } from "../../lib/api";
 import type { DashboardSession } from "../../lib/auth-bootstrap";
+import { useHasPermission } from "../../lib/authz";
 import { useAdminDateTime } from "../../lib/date";
 
-type AccountTab = "profile" | "security" | "devices" | "tokens" | "preferences";
+type AccountTab =
+  | "profile"
+  | "security"
+  | "devices"
+  | "tokens"
+  | "preferences"
+  | "memories"
+  | "mcp";
 
 function normalizeAccountTab(raw: unknown): AccountTab | undefined {
   if (
@@ -41,7 +55,9 @@ function normalizeAccountTab(raw: unknown): AccountTab | undefined {
     raw === "security" ||
     raw === "devices" ||
     raw === "tokens" ||
-    raw === "preferences"
+    raw === "preferences" ||
+    raw === "mcp" ||
+    raw === "memories"
   ) {
     return raw;
   }
@@ -227,17 +243,42 @@ interface NavItem {
   icon: IconSvgElement;
 }
 
-function AccountPage() {
+export function AccountView({
+  session,
+  publicSettings,
+  searchTab,
+  onSelectTab,
+}: {
+  session: DashboardSession;
+  publicSettings: { passwordMinLength: number };
+  searchTab?: AccountTab;
+  onSelectTab: (next: AccountTab) => void;
+}) {
   const t = useTranslations("account");
   const preferences = useTranslations("preferences");
-  const { session, publicSettings } = Route.useRouteContext();
-  const { tab: searchTab } = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
+  const isMobile = useIsMobile();
   const readOnly = session.impersonatedBy !== null;
-  const confirmLeave = useConfirmLeave();
+  const hasChatPermission = useHasPermission(PERMISSIONS.AGENT_CHAT);
+  const hasMcpTest = useHasPermission(PERMISSIONS.AGENT_MCP_TEST);
+  const mcp = useTranslations("agent.mcp");
+  const canManageMcp = !readOnly && (hasChatPermission || hasMcpTest);
+  const canManageMemories = !readOnly && hasChatPermission;
+  const authConfig = $api.useQuery(
+    "get",
+    "/api/auth-config",
+    {},
+    { enabled: canManageMcp, staleTime: 60_000 },
+  );
+  const showMcp = canManageMcp && authConfig.data?.aiEnabled === true;
+  const showMemories = canManageMemories && authConfig.data?.aiEnabled === true;
 
   const activeTab: AccountTab =
-    searchTab && !(readOnly && searchTab === "tokens") ? searchTab : "profile";
+    searchTab &&
+    !(searchTab === "mcp" && !showMcp && !(canManageMcp && authConfig.isPending)) &&
+    !(readOnly && searchTab === "tokens") &&
+    !(searchTab === "memories" && !showMemories && !(canManageMemories && authConfig.isPending))
+      ? searchTab
+      : "profile";
 
   const navItems: NavItem[] = [
     { id: "profile", label: t("profile"), icon: User02Icon },
@@ -245,15 +286,19 @@ function AccountPage() {
     { id: "devices", label: t("devices"), icon: LaptopIcon },
     ...(!readOnly ? [{ id: "tokens" as const, label: t("tokens"), icon: Key02Icon }] : []),
     { id: "preferences", label: preferences("title"), icon: SlidersHorizontalIcon },
+    ...(showMcp ? [{ id: "mcp" as const, label: mcp("accountTitle"), icon: Link01Icon }] : []),
+    ...(showMemories
+      ? [{ id: "memories" as const, label: t("memories"), icon: AiBrain01Icon }]
+      : []),
   ];
 
-  const selectTab = async (next: AccountTab) => {
-    if (next === activeTab || !(await confirmLeave())) return;
-    void navigate({
-      search: next === "profile" ? {} : { tab: next },
-      replace: true,
-    });
+  const selectTab = (next: AccountTab) => {
+    if (next === activeTab) return;
+    onSelectTab(next);
   };
+
+  const triggerClassName =
+    "flex-none group-data-vertical/tabs:h-auto group-data-vertical/tabs:rounded-none group-data-vertical/tabs:px-3 group-data-vertical/tabs:py-2 group-data-vertical/tabs:pe-4";
 
   return (
     <AdminPage title={t("title")}>
@@ -268,41 +313,33 @@ function AccountPage() {
 
       <AccountSummaryBanner profile={session} readOnly={readOnly} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <nav
+      <Tabs
+        className="data-horizontal:gap-5 data-vertical:items-start data-vertical:gap-8"
+        orientation={isMobile ? "horizontal" : "vertical"}
+        value={activeTab}
+        onValueChange={(next) => {
+          const item = navItems.find(({ id }) => id === next);
+          if (item) selectTab(item.id);
+        }}
+      >
+        <TabsList
           aria-label={t("settings")}
-          className="flex gap-1.5 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0"
+          className="group-data-horizontal/tabs:w-full group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:border-b group-data-vertical/tabs:sticky group-data-vertical/tabs:top-6 group-data-vertical/tabs:w-56 group-data-vertical/tabs:shrink-0 group-data-vertical/tabs:items-stretch group-data-vertical/tabs:border-r group-data-vertical/tabs:p-0"
+          variant="line"
         >
-          {navItems.map(({ id, label, icon }) => {
-            const active = id === activeTab;
-            return (
-              <button
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-start text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                  active
-                    ? "bg-muted text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-                )}
-                key={id}
-                onClick={() => void selectTab(id)}
-                type="button"
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  className={cn(
-                    "size-4 shrink-0",
-                    active ? "text-foreground" : "text-muted-foreground",
-                  )}
-                  icon={icon}
-                />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </nav>
+          {navItems.map(({ id, label, icon }) => (
+            <TabsTrigger className={triggerClassName} key={id} value={id}>
+              <HugeiconsIcon aria-hidden="true" className="size-4 shrink-0" icon={icon} />
+              <span>{label}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-        <div className="max-w-3xl min-w-0 space-y-5">
+        <TabsContent
+          className="w-full max-w-3xl min-w-0 space-y-5"
+          key={activeTab}
+          value={activeTab}
+        >
           {activeTab === "profile" ? <ProfilePanel profile={session} readOnly={readOnly} /> : null}
           {activeTab === "security" ? (
             <SecuritySection
@@ -313,8 +350,34 @@ function AccountPage() {
           {activeTab === "devices" ? <LoginDevicesPanel readOnly={readOnly} /> : null}
           {activeTab === "tokens" && !readOnly ? <ApiKeysPanel /> : null}
           {activeTab === "preferences" ? <PreferencesPanel /> : null}
-        </div>
-      </div>
+          {activeTab === "mcp" && showMcp ? <McpAuthorizationsPanel /> : null}
+          {activeTab === "memories" && showMemories ? <AgentMemoriesPanel /> : null}
+        </TabsContent>
+      </Tabs>
     </AdminPage>
+  );
+}
+
+export function AccountPage() {
+  const { session, publicSettings } = Route.useRouteContext();
+  const { tab: searchTab } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const confirmLeave = useConfirmLeave();
+
+  const selectTab = async (next: AccountTab) => {
+    if (!(await confirmLeave())) return;
+    void navigate({
+      search: next === "profile" ? {} : { tab: next },
+      replace: true,
+    });
+  };
+
+  return (
+    <AccountView
+      onSelectTab={(next) => void selectTab(next)}
+      publicSettings={publicSettings}
+      searchTab={searchTab}
+      session={session}
+    />
   );
 }

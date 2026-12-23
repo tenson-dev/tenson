@@ -16,6 +16,88 @@ const BASE_API_ENV = {
 };
 
 describe("Profile-scoped startup environment validation", () => {
+  it.each([parseApiEnv, parseWorkerEnv])(
+    "uses one HTTP origin for Ollama without credentials or a provider API suffix",
+    (parse) => {
+      expect(parse(BASE_API_ENV).OLLAMA_BASE_URL).toBe("http://127.0.0.1:11434");
+      expect(
+        parse({ ...BASE_API_ENV, OLLAMA_BASE_URL: "http://host.docker.internal:11434/" })
+          .OLLAMA_BASE_URL,
+      ).toBe("http://host.docker.internal:11434");
+      for (const address of [
+        "http://user:pass@localhost:11434",
+        "http://localhost:11434/v1",
+        "http://localhost:11434?key=demo",
+      ]) {
+        expect(() => parse({ ...BASE_API_ENV, OLLAMA_BASE_URL: address })).toThrow(
+          /OLLAMA_BASE_URL/,
+        );
+      }
+    },
+  );
+
+  it("keeps Worker model and MCP allowlists separate while ignoring HTTP server settings", () => {
+    const env = { ...BASE_API_ENV, AI_MODEL_ALLOWED_HOSTS: "models.internal, 127.0.0.1:11434" };
+    expect(parseApiEnv(env)).toMatchObject({
+      AI_MODEL_ALLOWED_HOSTS: ["models.internal", "127.0.0.1:11434"],
+      AI_MCP_ALLOWED_HOSTS: [],
+    });
+    const worker = parseWorkerEnv({
+      ...env,
+      API_PORT: "invalid",
+      AI_MCP_ALLOWED_HOSTS: "tools.internal",
+    });
+    expect(worker.AI_MODEL_ALLOWED_HOSTS).toEqual(["models.internal", "127.0.0.1:11434"]);
+    expect(worker).not.toHaveProperty("API_PORT");
+    expect(worker.AI_MCP_ALLOWED_HOSTS).toEqual(["tools.internal"]);
+    expect(() =>
+      parseWorkerEnv({ ...env, AI_MCP_ALLOWED_HOSTS: "https://tools.internal/mcp" }),
+    ).toThrow(/AI_MCP_ALLOWED_HOSTS/);
+    expect(parseSeedEnv(env)).not.toHaveProperty("OLLAMA_BASE_URL");
+    expect(parseSeedEnv(env)).not.toHaveProperty("AI_MODEL_ALLOWED_HOSTS");
+    for (const parse of [parseApiEnv, parseWorkerEnv]) {
+      expect(() => parse({ ...env, AI_MODEL_ALLOWED_HOSTS: "https://gateway.invalid/v1" })).toThrow(
+        /AI_MODEL_ALLOWED_HOSTS/,
+      );
+    }
+  });
+
+  it("enables model management before any provider has been configured", () => {
+    expect(parseApiEnv(BASE_API_ENV).AI_ENABLED).toBe(false);
+    const enabled = { ...BASE_API_ENV, AI_ENABLED: "true" };
+    expect(parseApiEnv(enabled).AI_ENABLED).toBe(true);
+  });
+
+  it("keeps agent observer settings exclusive to the API", () => {
+    const observers = {
+      PHOENIX_COLLECTOR_ENDPOINT: "https://px.test/otel/v1/traces",
+      PHOENIX_API_KEY: "px-key",
+      LANGFUSE_PUBLIC_KEY: "public-key",
+      LANGFUSE_SECRET_KEY: "secret-key",
+      LANGFUSE_BASE_URL: "https://lf.test/base",
+    };
+    const input = { ...BASE_API_ENV, AI_ENABLED: "true", ...observers };
+    expect(parseApiEnv(input)).toMatchObject(observers);
+    const worker = parseWorkerEnv(input);
+    for (const field of Object.keys(observers)) expect(worker).not.toHaveProperty(field);
+  });
+
+  it.each(["PHOENIX_COLLECTOR_ENDPOINT", "LANGFUSE_BASE_URL"])(
+    "rejects credentials, queries and fragments in %s only for the API",
+    (field) => {
+      for (const url of [
+        "https://user@obs.test",
+        "https://:pass@obs.test",
+        "https://obs.test/path?key=1",
+        "https://obs.test/#fragment",
+      ]) {
+        const input = { ...BASE_API_ENV, [field]: url };
+        expect(() => parseApiEnv(input)).toThrow(field);
+        expect(parseWorkerEnv(input)).not.toHaveProperty(field);
+      }
+    },
+  );
+
   it("validates both blind index versions and redacts a malformed secondary secret", () => {
     const input = {
       ...BASE_API_ENV,

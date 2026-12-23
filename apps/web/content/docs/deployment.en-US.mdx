@@ -59,10 +59,12 @@ server {
 
 Both builds use `node:24-alpine` and `turbo prune --docker`.
 
-- `docker/api.Dockerfile` builds `@tenson/shared`, `@tenson/db` and `apps/api`. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/readyz`.
-- `docker/admin.Dockerfile` builds `apps/admin` with `@tenson/shared`, `@tenson/api-client` and `@tenson/ui` for SSR and the browser. The image excludes hidden `.map` files. A non-root user runs `apps/admin/server.mjs` with `/healthz` and graceful `SIGTERM` handling.
+- `docker/api.Dockerfile` builds `@tenson/shared`, `@tenson/db`, `@tenson/metering`, `@tenson/agent` and `apps/api`. It ships built-in SOPs in `packages/agent/dist/skills/` and excludes the test adapter. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/readyz`.
+- `docker/admin.Dockerfile` builds `apps/admin` with `@tenson/shared`, `@tenson/api-client`, `@tenson/ui` and the Agent client entry points for SSR and the browser. The image excludes Agent server dependencies and browser `.map` files. A non-root user runs `apps/admin/server.mjs` with `/healthz` and graceful `SIGTERM` handling.
 
 ### Pre-release migrations
+
+Before migration `0057`, install pgvector on PostgreSQL 17 and allow the migration role to create the `vector` extension. Both Compose stacks use `pgvector/pgvector:pg17`. Back up existing databases and check volume permissions and collations. Refresh permission seeds after migrating and run the API and Worker with matching storage, encryption keys and model network settings.
 
 <Callout type="warning">
   Run migrations once before a release. API and Worker startup must never run them automatically,
@@ -139,6 +141,8 @@ Production commands read `.env.production` and `docker-compose.prod.yml`. Copy `
 
 - Point `APP_DOMAIN` at Caddy and set `APP_URL` to the same public HTTPS origin. Only Caddy publishes ports 80 and 443. Caddy replaces client forwarding headers and Admin validates the public origin and single client IP before passing them to SSR. Enable `ADMIN_TRUST_PROXY=true` only on a listener reachable by trusted proxies.
 - Use external S3 by default. To run bundled RustFS, set `COMPOSE_PROFILES=rustfs` and `S3_ENDPOINT=http://rustfs:9000`. Set `S3_PUBLIC_ENDPOINT` to a separate HTTPS hostname and point both hostnames at Caddy. Caddy serves the dedicated object storage site and preserves the signed Host, path and query. The initializer configures bucket CORS for `APP_URL`.
+- When you set `S3_PUBLIC_ENDPOINT`, the API sends vision models a short-lived signed URL for the processed image. Both browsers and model services must be able to reach this endpoint. If you leave it empty, browsers use `S3_ENDPOINT` and the API sends processed images inline. Thumbnails up to 320 pixels and model images delivered by signed URL count toward storage until the Worker removes them after the last chat reference is released.
+- The release image uses `ffprobe` to check audio tracks and duration and `ffmpeg` to extract mono WAV segments of up to 60 seconds. Both embedded and standalone Workers need a private writable temporary directory with room for the largest original plus about 2 MiB per concurrent task. Use the same model host permissions and field key ring in both processes. Disabling AI stops new inference and keeps expired transcript cleanup running.
 - Both `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are required. Use URL-safe random passwords for the generated connection URLs. For other characters supply percent-encoded credentials in `DATABASE_URL` and `REDIS_URL`. API and Worker share PostgreSQL, Redis, S3 and encryption settings. Compose defaults to `ENABLE_EMBEDDED_WORKERS=false`. See the [rotation guide](./audit-and-crypto) for the field encryption and blind index cutover sequence.
 - `/livez` checks that the process responds. Use `/readyz` to admit traffic. It checks PostgreSQL, Redis, bucket access, and drain state. Both endpoints are rate-limited and dependency failures report sanitized status and latency. The S3 credential needs permission to call `HeadBucket`.
 
@@ -170,10 +174,10 @@ pnpm prod:up
 On `SIGTERM` or `SIGINT`, the API drains in order. Compose sets `stop_grace_period: 35s`.
 
 1. Return `503` and `status: "draining"` at `/readyz`. Wait `SHUTDOWN_DRAIN_DELAY_MS` (production default `2000ms`) for the proxy to remove traffic.
-2. Stop accepting connections, broadcast `server.shutdown` and close SSE streams. Admin reconnects silently.
-3. Wait for active Export Jobs and Scheduled Jobs to persist their results.
+2. Stop accepting new HTTP connections as SSE draining starts. Send `server.shutdown` to notification streams, abort local Agent generation and close POST chat and GET replay streams. Detaching a replay does not cancel generation on another replica.
+3. Wait for active Export Jobs and Scheduled Jobs to persist their results. Drain Agent audit and evaluation work before closing the metering queue so the last evaluation can still record usage.
 4. Flush OpenTelemetry, Sentry and Pino buffers.
-5. Close Redis and PostgreSQL in order and exit with code `0`. If `SHUTDOWN_TIMEOUT_MS` elapses, the watchdog logs the current phase and forces termination.
+5. Close Redis and PostgreSQL and exit with code `0`. If `SHUTDOWN_TIMEOUT_MS` elapses, the watchdog logs the current phase and forces termination.
 
 On the same signals, Admin immediately returns 503 at `/healthz` and for new page requests while allowing in-flight SSR to finish. It closes the listener after the configured drain delay. Set `SHUTDOWN_GRACE_PERIOD` above `SHUTDOWN_TIMEOUT_MS`.
 
@@ -226,7 +230,9 @@ Wait for the migration Job to succeed before running the upgrade command. For ro
 
 Direct pushes to `develop` run only `quality-gates`. This job runs `pnpm architecture:check` and skips the scaffold end-to-end test.
 
-`.github/workflows/ci.yml` starts four jobs in parallel for pull requests and pushes to `main`. Builds and tests use Node.js 24.
+CI and Security check only pull requests targeting `main` or `develop`. Drafts skip all jobs until marked ready for review. Pull requests between feature branches trigger neither workflow.
+
+`.github/workflows/ci.yml` starts four jobs in parallel when an eligible pull request is opened, reopened, marked ready for review, or updated with new commits. Pushes to `main` run the same jobs. Builds and tests use Node.js 24.
 
 - `quality-gates` checks the branch name, formatting, type-aware lint, OpenAPI drift, types and translation catalogs. It then runs `pnpm test:scaffold-e2e` in isolation to verify the generated modules.
 - `unit-and-integration-tests` runs `pnpm build`, then `pnpm test:build --concurrency=1` against the Admin and Web artifacts. It runs workspace, repository and tooling tests with `pnpm test --concurrency=1`, including Testcontainers, graceful shutdown and migration CLI checks.

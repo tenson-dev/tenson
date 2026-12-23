@@ -65,8 +65,22 @@ function importError(file: string, dir: string, specifier: string) {
     const reason = dependencyError(dir, name, usage);
     if (reason) return reason;
   }
-  if (!test && specifier === "@tenson/db/testing") {
+  if (!test && (specifier === "@tenson/db/testing" || specifier === "@tenson/agent/testing")) {
     return "测试工具只能由 tests 引用";
+  }
+  if (name === "@tenson/agent" && !test) {
+    if (dir === "apps/admin" && !["@tenson/agent/client", "@tenson/agent/ui"].includes(specifier))
+      return "Admin 只能使用 Agent 的 client 和 ui 入口";
+    if (
+      dir === "apps/api" &&
+      ![
+        "@tenson/agent/server",
+        "@tenson/agent/activities",
+        "@tenson/agent/mcp",
+        "@tenson/agent/code-mode",
+      ].includes(specifier)
+    )
+      return "API 只能使用 Agent 的 server、activities、mcp 和 code-mode 入口";
   }
   if (target) {
     const subpath = "." + specifier.slice(name.length);

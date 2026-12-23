@@ -105,6 +105,12 @@ const updateJobRoute = createRoute({
   },
 });
 
+const replaceJobRoute = createRoute({
+  ...updateJobRoute,
+  method: "put",
+  request: { params: jobIdParamSchema, body: requiredJsonBody(createScheduledJobBodySchema) },
+});
+
 const toggleJobStatusRoute = createRoute({
   method: "patch",
   path: "/api/monitor/jobs/{id}/status",
@@ -172,6 +178,7 @@ export const jobsRouteContracts = [
   listHandlersRoute,
   previewCronRoute,
   listScheduledJobOptionsRoute,
+  replaceJobRoute,
   listJobsRoute,
   createJobRoute,
   updateJobRoute,
@@ -232,14 +239,37 @@ export function createJobsRoute(runtime: ApiRuntime) {
       ...createJobRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.MONITOR_JOB_CREATE,
-        audit: "monitor:job:create",
+        blockImpersonation: true,
+        audit: { action: "monitor:job:create", failClosedRequestFields: ["payload"] },
       }),
     },
     async (c) => {
       const auth = requireAuthzContext(c);
       const body = c.req.valid("json");
-      const created = await service.createJob(body, auth.userId, getRequestPreferences(c).locale);
+      const created = await service.createJob(body, auth, getRequestPreferences(c).locale);
       return c.json(created, 201);
+    },
+  );
+
+  router.openapi(
+    {
+      ...replaceJobRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.MONITOR_JOB_UPDATE,
+        blockImpersonation: true,
+        audit: { action: "monitor:job:update", failClosedRequestFields: ["payload"] },
+      }),
+    },
+    async (c) => {
+      const body = c.req.valid("json");
+      return c.json(
+        await service.updateJob(
+          c.req.valid("param").id,
+          { timeoutMs: null, remark: null, payload: null, ...body },
+          getRequestPreferences(c).locale,
+        ),
+        200,
+      );
     },
   );
 
@@ -248,7 +278,8 @@ export function createJobsRoute(runtime: ApiRuntime) {
       ...updateJobRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.MONITOR_JOB_UPDATE,
-        audit: "monitor:job:update",
+        blockImpersonation: true,
+        audit: { action: "monitor:job:update", failClosedRequestFields: ["payload"] },
       }),
     },
     async (c) => {
@@ -264,6 +295,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
       ...toggleJobStatusRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.MONITOR_JOB_UPDATE,
+        blockImpersonation: true,
         audit: "monitor:job:status",
       }),
     },
@@ -281,6 +313,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
       middleware: runtime.protect({
         permission: PERMISSIONS.MONITOR_JOB_DELETE,
         rateTier: "sensitive",
+        blockImpersonation: true,
         audit: "monitor:job:delete",
       }),
     },
@@ -297,6 +330,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
       middleware: runtime.protect({
         permission: PERMISSIONS.MONITOR_JOB_RUN,
         rateTier: "sensitive",
+        blockImpersonation: true,
         audit: "monitor:job:run",
       }),
     },

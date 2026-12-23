@@ -6,6 +6,7 @@ import {
   DataTableContent,
   type DataTableDensity,
   DataTablePagination,
+  type DataTableProps,
   DataTableSearch,
   DataTableSelectionBar,
   DataTableToolbar,
@@ -15,7 +16,15 @@ import {
   type RowSelectionState,
 } from "@tenson/ui/blocks/data-table";
 import { cn } from "@tenson/ui/lib/utils";
-import { type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { TableSearchTableState } from "../lib/table-search";
 import { usePageBounds } from "../lib/use-page-bounds";
@@ -63,6 +72,7 @@ interface SelectionOptions<TData> {
   ref?: Ref<ServerTableSelectionHandle>;
   canSelect?: (row: TData) => boolean;
   selectRowLabel?: (row: TData) => string;
+  onSelectedRowIdsChange?: (ids: string[]) => void;
   actions: (selection: ServerTableSelection<TData>) => ReactNode;
 }
 
@@ -89,6 +99,8 @@ export type ServerDataTableProps<TData extends object> = {
   toolbarActions?: ReactNode;
   showViewOptions?: boolean;
   pageSizeOptions?: number[];
+  empty?: ReactNode;
+  onRowClick?: DataTableProps<TData>["onRowClick"];
   className?: string;
 } & (
   | { selection?: undefined; getRowId?: (row: TData) => string }
@@ -133,6 +145,15 @@ function useServerTableSelection<TData extends object>(props: ServerDataTablePro
     }
     if (refreshed) setState({ filterKey, rows: refreshed });
   }
+
+  const selectedIdsKey = selection ? [...rows.keys()].sort().join("\0") : "";
+  const onSelectedRowIdsChangeRef = useRef(selection?.onSelectedRowIdsChange);
+  useEffect(() => {
+    onSelectedRowIdsChangeRef.current = selection?.onSelectedRowIdsChange;
+  }, [selection?.onSelectedRowIdsChange]);
+  useEffect(() => {
+    onSelectedRowIdsChangeRef.current?.(selectedIdsKey ? selectedIdsKey.split("\0") : []);
+  }, [selectedIdsKey]);
 
   const rowSelection = useMemo<RowSelectionState>(
     () => Object.fromEntries(Array.from(rows.keys(), (id) => [id, true])),
@@ -220,6 +241,8 @@ function ServerTableBody<TData extends object>({
     toolbarActions,
     showViewOptions = true,
     pageSizeOptions,
+    empty,
+    onRowClick,
     className,
   } = props;
   const { pageIndex, pageSize } = tableState.pagination;
@@ -250,6 +273,7 @@ function ServerTableBody<TData extends object>({
         manualFiltering
         manualPagination
         manualSorting
+        onRowClick={onRowClick}
         rowCount={total ?? 0}
       >
         <DataTableToolbar>
@@ -275,7 +299,7 @@ function ServerTableBody<TData extends object>({
         {selection ? <DataTableSelectionBar>{actions}</DataTableSelectionBar> : null}
         {(!isError || Boolean(data?.length)) && (
           <>
-            <DataTableContent />
+            <DataTableContent empty={empty} />
             <DataTablePagination
               pageSizeOptions={pageSizeOptions}
               showSummary={!loading && !correcting}

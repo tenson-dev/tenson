@@ -253,6 +253,20 @@
       "when": 1797345900000,
       "tag": "0035_add_outbound_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797997424940,
+      "tag": "0036_agent_platform",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798043226462,
+      "tag": "0037_agent_configurable_policies",
+      "breakpoints": true
     }
   ]
 }

@@ -34,8 +34,10 @@ export const packages = new Map(manifests.map(({ dir, pkg }) => [pkg.name, { dir
 
 // 同一张表约束清单和实际导入。tsconfig 是开发工具，不属于运行时依赖图。
 export const allowedPackages: Record<string, readonly string[]> = {
-  "apps/admin": ["@tenson/api-client", "@tenson/shared", "@tenson/ui"],
-  "apps/api": ["@tenson/db", "@tenson/shared"],
+  "apps/admin": ["@tenson/agent", "@tenson/api-client", "@tenson/shared", "@tenson/ui"],
+  "packages/agent": ["@tenson/db", "@tenson/metering", "@tenson/shared"],
+  "apps/api": ["@tenson/agent", "@tenson/db", "@tenson/metering", "@tenson/shared"],
+  "packages/metering": [],
   "apps/web": [],
   "packages/api-client": [],
   "packages/db": ["@tenson/shared"],
@@ -74,14 +76,19 @@ export function dependencyError(
     return "测试工具仅供 tests 使用，依赖放入 devDependencies";
   if (dir !== "packages/db" && (name === "pg" || name === "drizzle-kit"))
     return "数据库驱动与迁移工具归 packages/db";
+  if (dir !== "packages/agent" && name === "@tanstack/ai-mcp")
+    return "MCP 客户端依赖仅归 packages/agent，业务服务端经 @tenson/agent/mcp 使用";
   const allowed = allowedPackages[dir];
   if (!allowed) return;
   if (usage !== "runtime" && name === "@tenson/tsconfig") return;
   if (name.startsWith("@tenson/") || packages.has(name)) {
     if (!allowed.includes(name)) return `内部依赖只允许 ${allowed.join(", ") || "当前包"}`;
   }
-  if (!["apps/api", "packages/db"].includes(dir) && ["drizzle-orm", "ioredis"].includes(name)) {
-    return "数据库和缓存依赖归 apps/api 与 packages/db";
+  if (
+    !["apps/api", "packages/db", "packages/agent", "packages/metering"].includes(dir) &&
+    ["drizzle-orm", "ioredis"].includes(name)
+  ) {
+    return "数据库和缓存依赖归 apps/api、packages/db、packages/agent 与 packages/metering";
   }
   if (dir === "packages/shared" && usage === "runtime" && name !== "zod")
     return "同构工具只依赖 zod";

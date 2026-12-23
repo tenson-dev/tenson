@@ -32,7 +32,11 @@ The component showcase (`/components`), attachment example page (`/examples/atta
 1. **Keep custom modules isolated**:
    - Modules generated with `pnpm gen:module` live in dedicated files (`packages/shared/src/permissions/<module>.ts`, `packages/db/src/schema/<module>.ts`, `apps/api/src/modules/<module>/`) so core system modules stay clean.
    - Touch only thin registration entrypoints (`packages/shared/src/permissions/index.ts`, `apps/api/src/app-routes.ts`, `apps/admin/src/lib/menu.ts`).
-2. **Track and merge upstream**:
+2. **Register custom business Agent tools, forms, and skills**:
+   - Define domain tools inside your module directory with `defineAgentTool` (`@tenson/agent/server`), export a `CustomAgentToolProvider`, and append a single entry to `customToolProviders` in `apps/api/src/modules/agent/custom-tools.ts` instead of editing `builtins.ts` or `chat.ts`. Registered tools automatically participate in Agent Definition tool choices, permission governance, chat, delegation, automations, and approval-resume runtimes.
+   - For browser-side client tools, register the client handler in `apps/admin/src/lib/agent-client.ts` (and optionally add a custom card renderer in `apps/admin/src/components/agent/tool-replies.tsx`).
+   - Prefer database-managed **Agent Skills** (`/agent/skills`) and remote **MCP Tool Sources** (`/agent/mcp`) for zero-conflict runtime extensions. Follow `.agents/skills/agent-tool-metering/SKILL.md` for Data Scope, approval, and metering requirements.
+3. **Track and merge upstream**:
 
 ```bash
 git remote add upstream <upstream-repo-url>
@@ -41,8 +45,15 @@ git checkout -b chore/sync-upstream
 git merge upstream/main
 ```
 
-3. **Run verification gates after every sync**:
+4. **Run verification gates after every sync**:
 
 ```bash
 pnpm check && pnpm openapi:check && pnpm architecture:check
 ```
+
+## 4. Customizing AI Coding Guidance
+
+The business-agnostic foundation boundary in the root `AGENTS.md` (**ADR-0028**) protects upstream core and shared generic layers (`packages/*` and built-in system modules) from vertical coupling—it **does not restrict downstream teams from building domain features**:
+
+1. **Build vertical modules freely**: When using AI coding agents for domain work (such as orders, CRM, custom approvals, or external IM channel adapters), place business code in isolated module directories (for example via `pnpm gen:module`) and declarative extension entrypoints rather than modifying generic core packages.
+2. **Add your own domain context**: Create a dedicated business context file (for example `docs/business.md`), add a single pointer line to it in the root `AGENTS.md`, and append your domain terms to `GLOSSARY.md`. This gives AI agents clear product context while minimizing merge conflicts on future upstream syncs.

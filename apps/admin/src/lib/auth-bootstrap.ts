@@ -124,6 +124,7 @@ const bootstrapSchema = z
   .refine(({ userId, authz }) => authz.userId === userId) satisfies z.ZodType<AdminBootstrap>;
 
 const authConfigSchema = z.object({
+  aiEnabled: z.literal(true).optional(),
   captcha: z.object({
     provider: z.enum(["none", "cloudflare-turnstile", "altcha"]),
     siteKey: z.string().nullable(),

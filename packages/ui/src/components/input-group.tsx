@@ -59,7 +59,7 @@ function InputGroupAddon({
           return;
         }
         e.preventDefault();
-        e.currentTarget.parentElement?.querySelector("input")?.focus();
+        e.currentTarget.parentElement?.querySelector<HTMLElement>("input, textarea")?.focus();
       }}
       {...props}
     />

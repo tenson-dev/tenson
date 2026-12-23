@@ -17,14 +17,43 @@ import {
 } from "../../src/permissions";
 
 describe("modular permission registry", () => {
+  it("keeps model administration independent of chat and separates testing from writes", () => {
+    const menu = PERMISSION_CATALOG.find((entry) => entry.routeKey === "/agent/models");
+    expect(menu).toMatchObject({
+      code: "agent:model:list",
+      parentCode: "agent",
+      type: PERMISSION_TYPES.MENU,
+    });
+    expect(
+      PERMISSION_CATALOG.filter((entry) => entry.parentCode === menu?.code)
+        .map((entry) => entry.code)
+        .sort(),
+    ).toEqual([
+      "agent:model:create",
+      "agent:model:delete",
+      "agent:model:pull",
+      "agent:model:test",
+      "agent:model:update",
+    ]);
+  });
+
   it("excludes optional demo/example permissions and audit prefixes from production defaults", () => {
     const coreCodes = new Set(PERMISSION_CATALOG.map((entry) => entry.code));
     expect(coreCodes.has(PERMISSIONS.SYSTEM)).toBe(true);
     expect(coreCodes.has(PERMISSIONS.SYSTEM_USER_LIST)).toBe(true);
+    expect(coreCodes.has(PERMISSIONS.AGENT)).toBe(true);
+    expect(coreCodes.has(PERMISSIONS.AGENT_CHAT)).toBe(true);
+    expect(coreCodes.has(PERMISSIONS.AGENT_SKILL_LIST)).toBe(true);
+    expect(coreCodes.has(PERMISSIONS.AGENT_SKILL_CREATE)).toBe(true);
+    expect(coreCodes.has(PERMISSIONS.AGENT_SKILL_UPDATE)).toBe(true);
+    expect(coreCodes.has(PERMISSIONS.AGENT_SKILL_DELETE)).toBe(true);
     expect(coreCodes.has(EXAMPLE_PERMISSIONS.EXAMPLE_ATTACHMENT_READ as never)).toBe(false);
 
     const coreAuditValues = AUDIT_ACTION_MODULES.map((entry) => entry.value);
     expect(coreAuditValues).toContain("system:user:");
+    expect(coreAuditValues).toContain("agent:");
+    expect(coreAuditValues).not.toContain("system:agent:");
+    expect(coreAuditValues).not.toContain("system:metering:");
     expect(coreAuditValues).toContain("monitor:queue:");
     expect(coreAuditValues).not.toContain("example:attachment:");
   });

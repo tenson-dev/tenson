@@ -54,6 +54,10 @@ function SystemConfigsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const canUpdateConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_UPDATE);
   const canDeleteConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_DELETE);
+  const { authConfig, session } = Route.useRouteContext();
+  const agentReader = useHasPermission(PERMISSIONS.AGENT_SETTING_READ);
+  const canReadAgentSettings =
+    agentReader && authConfig.aiEnabled === true && session.impersonatedBy === null;
   const canReadSettings = useHasPermission(PERMISSIONS.SYSTEM_SETTING_READ);
   const { query, tableState } = configsTableSearch.createControls(rawSearch, (update, replace) => {
     void navigate({ search: update, replace });
@@ -103,7 +107,13 @@ function SystemConfigsPage() {
         <DataTableColumnHeader column={column} title={tSystem("configs.key")} />
       ),
       meta: { label: tSystem("configs.key") },
-      cell: ({ row }) => <ConfigKeyCell config={row.original} canReadSettings={canReadSettings} />,
+      cell: ({ row }) => (
+        <ConfigKeyCell
+          config={row.original}
+          canReadSettings={canReadSettings}
+          canReadAgentSettings={canReadAgentSettings}
+        />
+      ),
     },
     {
       accessorKey: "configValue",

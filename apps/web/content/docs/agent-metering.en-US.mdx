@@ -1,0 +1,37 @@
+---
+title: Metering
+description: Track requests and tokens by Department, set limits and diagnose 402 and 429 responses.
+icon: ChartColumn
+status: new
+---
+
+Open `/agent/metering` to inspect quota rules and 30 days of Department usage. The API needs both `AI_ENABLED` and `METERING_ENABLED`. Viewing requires `agent:metering:list`. Creating, editing and deleting rules require `agent:metering:create`, `agent:metering:update` and `agent:metering:delete` respectively.
+
+## Choose a metric
+
+| Metric        | What it measures                                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `ai.requests` | Model requests. One turn can include extraction, embedding and memory decisions                                          |
+| `ai.tokens`   | Tokens used by ordinary model requests, including memory operations                                                      |
+| `eval.judge`  | Tokens used by the judge. Set the sampling rate to 0% in Agent Settings → Model assignments to disable paid evaluations. |
+
+## Estimate costs and set the context window
+
+In Model Management, enter micro-USD per million tokens. For example, enter 2,500,000 for $2.50 per million. Language models have separate input and output rates. Embedding models use the input rate only. Each call uses the selected model’s rates and counts missing rates as zero. The combined amount rounds up once to a whole micro-USD. Rate changes apply to future runs.
+
+The cost card covers 30 days within your Data Scope. Choose **Estimated cost** to see daily costs by Department for chat, summaries, memory and evaluation. Monthly budgets continue to use provider-reported costs.
+
+Override a language model’s context window in tokens, or clear it to use the catalog preset. Unlisted models default to 16,384 tokens. After reserving space for output, instructions, tools and attachments, the runtime summarizes older turns as the window fills. It preserves the active turn and approval call/result pairs.
+
+## Set a Department limit
+
+Create a quota, choose the Department scope and target, select `ai.requests` and the last 60 seconds, then save the allowed request count. Every applicable global, Department, User and agent rule must pass. Raising a limit preserves accumulated usage.
+
+Rolling windows cover the last 60 seconds or 24 hours. Monthly usage and budgets reset at 00:00 UTC on the first day of each month. Budgets use microdollars. One US dollar equals 1,000,000 microdollars.
+
+## Diagnose a rejection
+
+- `429` means a short window reached its limit. Check `Retry-After` and all applicable rules.
+- `402` means a monthly usage limit or budget was reached. Verify the metric, target and monthly totals.
+
+The Department chart aggregates by UTC day and refreshes every five minutes. Query `GET /api/metering/usage` for usage and `GET /api/metering/quotas` for rules. Export row and file storage limits live in System Settings.

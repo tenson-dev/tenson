@@ -21,6 +21,12 @@ Ordinary records follow response creation. For committed changes, `recordCommitt
 
 For `PATCH /api/configs/{id}` the service reports sensitivity after reading the row. Without `configKey` the audit layer masks `configValue` even on 400 and 409 responses.
 
+### Trace a User status change made by the assistant
+
+Choose the User and action in the copilot, then review or edit the proposal before approving it. The server rechecks Permission and Data Scope at approval time. Approval is blocked during Impersonation. Each resume request requires an `Idempotency-Key`; an approval cannot execute twice.
+
+In Audit Logs, select **Assistant** and enter the approval ID from the card. Both list and export accept the exact filters `actorType=agent` and `interruptId`. The redacted change is recorded asynchronously with the approver as `user_id`. Existing rows default to `actor_type=user`.
+
 ### Read-only queries
 
 | GET                    | Permission       | Results                                                                |
@@ -69,3 +75,5 @@ pnpm --filter @tenson/api db:reencrypt --batch-size 200 --after-id '<committed a
 ```
 
 In the API image, run `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run` with the service's database and key configuration. The CLI scans all **Users** with ciphertext, including archived records. Each committed batch reports `afterId`, `scanned`, `changed`, `unchanged` and `complete`. A decryption error rolls back the batch. Fix the configuration and resume from the last committed `afterId`. Rerunning leaves current rows untouched. PostgreSQL advances `updated_at` for rows that are rewritten.
+
+Temporary transcription segments use record-bound encryption and expire 24 hours after creation. Keep the previous field key available for reads on the API and Worker for at least 24 hours after the last Worker switches its write key. The Worker expires these segments independently of the batch rewrite.

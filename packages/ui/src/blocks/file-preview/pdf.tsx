@@ -7,6 +7,7 @@ import {
   ZoomOutIcon,
 } from "@hugeicons/core-free-icons";
 import { Input } from "@tenson/ui/components/input";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { AnnotationMode, getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import {
   EventBus,
@@ -147,9 +148,13 @@ export default function PdfPreview({ content, labels, onError }: RendererProps) 
         {!pages && (
           <output className="absolute inset-0 grid place-items-center">{labels.loading}</output>
         )}
-        <div ref={container} className="absolute inset-0 overflow-auto">
+        {/* PDF.js 必须直接监听绝对定位的滚动视口，才能正确计算页码和缩放。 */}
+        <ScrollArea
+          className="h-full"
+          viewportRender={<div ref={container} className="absolute inset-0" />}
+        >
           <div className="pdfViewer" />
-        </div>
+        </ScrollArea>
       </div>
       <PreviewControls>
         <div className="flex items-center gap-1">

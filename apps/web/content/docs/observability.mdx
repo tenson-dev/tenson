@@ -11,7 +11,7 @@ icon: Activity
 `apps/api` 使用 `hono-pino`（Pino）为每个 HTTP 请求输出 JSON 结构化日志，并在响应头回传 `X-Request-Id` 便于前后端报错串联：
 
 - **自动关联字段**：每条请求日志包含 `requestId`、`userId`、可选 `impersonatedBy`（**Impersonation** 场景）、`method`、`path`、`status` 与 `durationMs`；当 OpenTelemetry 激活时自动注入 `traceId` 与 `spanId`。
-- **统一敏感脱敏**：直接复用 `@tenson/shared` 中 Spec 05 的敏感字段目录（`PINO_REDACT_PATHS` 与 `redactSensitiveData` / `redactSensitiveText`），自动脱敏密码、令牌、`Authorization`、`Cookie`、加密密钥与明文手机号。
+- **敏感数据脱敏**：API 从 `@tenson/shared/log-redaction` 导入 `PINO_REDACT_PATHS`，配合 `@tenson/shared` 的 `redactSensitiveData` 和 `redactSensitiveText`，自动脱敏密码、令牌、`Authorization`、`Cookie`、加密密钥与明文手机号。
 - **全进程统一日志**：API 服务、独立 Worker 进程与停机诊断日志统一收口至结构化 logger，可通过 `LOG_LEVEL`（默认 `info`）调节输出级别。
 
 ## 2. OpenTelemetry 全链路追踪与慢 SQL 标记
@@ -24,6 +24,18 @@ icon: Activity
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | 空（禁用）                     | OTLP HTTP 采集端点（如 Grafana Tempo / OTel Collector `http://otel-collector:4318`），留空静默关闭 |
 | `OTEL_EXPORTER_OTLP_HEADERS`  | 空                             | 可选认证头（`k1=v1,k2=v2` 格式）                                                                   |
 | `SLOW_SQL_THRESHOLD_MS`       | `500`                          | 慢 SQL 阈值（毫秒），超阈值查询在 PostgreSQL Span 标记 `db.slow=true` 并输出脱敏结构化告警日志     |
+
+## 副驾驶评测与反馈
+
+启用 `AI_ENABLED` 后，API 进程内的专用 BullMQ Worker 评测每轮对话的权限、技能、脱敏和数据范围检查，并记录审批决定与导出任务终态。独立 Worker 投递导出结果，并在启用附件转写时通过已保存的模型连接处理音轨。在「智能体设置 → 场景分配 → 评估」设置采样率，默认 10%。每轮对话开始时读取该比例。评估模型检查回复相关性和工具选择，消耗计入 `eval.judge`。设为 0% 后，新轮次只运行规则评估，已入队的评估继续执行。
+
+启用追踪后，`agent.transcription.first_activity` 标记首次转写进度，`agent.model.first_text` 标记模型首次返回文字。等待期间每 15 秒没有进度变化会重发当前活动。Worker 只为实际发出的分段请求记录 `ai.requests`，按服务商返回的用量记录 `ai.tokens`。
+
+- 本地执行 `docker compose --profile ai-obs up -d phoenix`，设置 `PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006` 后重启 API 即可免密直连（本地编排仅绑定 `127.0.0.1:6006` 且预设 `PHOENIX_ENABLE_AUTH=false`）。Phoenix 复用现有 PostgreSQL 的 `phoenix` 模式。生产环境启用相同配置组时使用内部地址 `http://phoenix:6006` 且默认开启鉴权，不公开端口。首次以 Phoenix 内置用户 `admin@localhost` 登录后，签发密钥并将其写入环境变量 `PHOENIX_API_KEY`。
+- 接入 Langfuse 时同时配置 `LANGFUSE_BASE_URL`、`LANGFUSE_PUBLIC_KEY` 和 `LANGFUSE_SECRET_KEY`。两个平台都只接收对话跨度、技能归因和评分，不接收完整对话。用户可通过回复下方的赞、踩按钮提交问题标签和简短说明；API 仅接受本人会话中的助手回复。
+- 拥有 `agent:setting:update` 权限的管理员也可在「智能体设置 → 可观测性」（`/agent/settings?group=observability`）加密保存 Phoenix / Langfuse 接入参数，保存后通过动态 OpenTelemetry 处理器即时热生效，无需重启 API；如使用内网 HTTP 地址，请在环境变量 `AI_OBSERVER_ALLOWED_HOSTS` 中放行对应主机名。
+- 拥有 `agent:run:list` 权限的管理员可在「AI 智能体 → 运行与审批」（`/agent/runs`）按 **Data Scope** 检索 **Agent Run** 状态、耗时与人工审批参数对比，复制 `traceId` 或一键跳转 Phoenix 链路以及关联 **Audit Log**（`/logs/audit?actorType=agent&interruptId=...`），全程不暴露私人对话正文。
+- 未配置平台时，评分和脱敏后的反馈只写入结构化日志，不影响现有 API 追踪与指标。
 
 ## Prometheus 与 OTLP 指标
 

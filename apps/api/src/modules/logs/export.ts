@@ -69,6 +69,18 @@ function createAuditLogExportPresentation({ locale, timezone }: RegionalPreferen
       value: (row) => row.username ?? "",
     },
     {
+      key: "actorType",
+      header: t("excel.actorType"),
+      width: 16,
+      value: (row) => t(row.actorType === "agent" ? "excel.actorAgent" : "excel.actorUser"),
+    },
+    {
+      key: "interruptId",
+      header: t("excel.interruptId"),
+      width: 40,
+      value: (row) => row.interruptId ?? "",
+    },
+    {
       key: "action",
       header: t("excel.action"),
       width: 28,

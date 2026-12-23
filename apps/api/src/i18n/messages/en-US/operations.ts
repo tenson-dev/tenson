@@ -1,10 +1,54 @@
 export default {
+  chatFileRestriction: {
+    PROBE_PENDING: "Check before selecting",
+    PROBE_FAILED: "Check failed. Try again.",
+    NO_TEXT_LAYER: "This PDF has no extractable text. The current model cannot read the pages.",
+    PAGE_LIMIT: "This PDF exceeds 500 pages",
+    CHARACTER_LIMIT: "This PDF exceeds the text limit",
+    INVALID_DOCUMENT: "The PDF is damaged, password-protected or invalid",
+    PIXEL_LIMIT: "Image exceeds 40 megapixels",
+    INVALID_MEDIA: "The recording is damaged or has the wrong format.",
+    NO_AUDIO_TRACK: "No readable audio track was found.",
+    DURATION_LIMIT: "Audio and video must be 10 minutes or shorter.",
+    TRANSCRIPTION_UNAVAILABLE: "A transcription model is required to send audio and video.",
+    INVALID_IMAGE: "The image is damaged or has an invalid format",
+    MODEL_UNSUPPORTED: "This model cannot read this file",
+    SCAN_PENDING: "Scanning file",
+    UNSUPPORTED_FORMAT: "This file format is unavailable in this chat",
+    SIZE_LIMIT: "This file exceeds the size limit for this chat",
+  },
+  knowledge: { name: "Knowledge Bases", document: "Documents" },
   attachmentExample: {
     name: "Attachment example",
     body: "Main document",
     supplements: "Supporting materials",
   },
+  agentThreadExport: {
+    untitled: "Untitled conversation",
+    exportedAt: "Exported at",
+    updatedAt: "Last updated",
+    timeZone: "Time Zone",
+    empty: "_No exportable conversation content._",
+    roleUser: "User",
+    roleAssistant: "Assistant",
+    attachmentsHeading: "Attachments:",
+    attachmentUnavailable: "Attachment unavailable or no longer accessible",
+    sourcesHeading: "Sources & artifacts:",
+    exportSummary: "Export file: {fileName} ({totalRows} rows)",
+    sourceDocument: "Document source: File #{fileIndex} ({positions})",
+    sourceDocumentStatus: "Document source: File #{fileIndex} ({status})",
+    sourceSheet: "Sheet #{sheet}",
+  },
   cacheNamespaces: {
+    agentMemory: { label: "Memories", description: "Private conversation preferences." },
+    agent: {
+      label: "Conversations",
+      description: "Protected conversation locks and active responses.",
+    },
+    metering: {
+      label: "Usage quotas",
+      description: "Protected usage counters and request windows.",
+    },
     authz: {
       label: "Authorization Snapshot",
       description: "Cached permission codes and Data Scope snapshots.",
@@ -38,6 +82,10 @@ export default {
       label: "Server node heartbeats",
       description: "Read-only, redacted API and Worker telemetry snapshots",
     },
+    mcpOAuthState: {
+      label: "MCP authorizations",
+      description: "Pending personal MCP authorization requests",
+    },
     ssoState: { label: "SSO requests", description: "Pending single sign-on requests" },
     sseReplay: {
       label: "Realtime event replay buffer",
@@ -45,7 +93,23 @@ export default {
         "Protected, read-only bounded event replay buffers for Last-Event-ID reconnection.",
     },
   },
+  automations: {
+    agentEmailUnavailable: "Email is not configured. Summary not sent.",
+    agentEmailFailed: "Email delivery failed",
+
+    agentQuota: "Your AI quota has been exhausted",
+    approvalTitle: "Approval needed for {tool}",
+    approvalBody:
+      "An agent requested approval to run {tool}. Review by {time} in the approval inbox: {link}",
+    accessLost: "Automation paused because the User or agent no longer has access.",
+    failureLimit: "Automation paused after five consecutive failures.",
+    agentFailed: "Agent run failed",
+    agentCompleted: "Agent run completed",
+    agentNoticeFailed: "Notice delivery failed",
+  },
   jobLogs: {
+    expiredApprovals: "Expired approvals cancelled: {count}",
+    usageRollup: "Usage records aggregated: {count}",
     timedOut: "Scheduled Job timed out after {milliseconds} ms",
     staleRecovered:
       "Automatically recovered stale running Job Log after worker process interruption",
@@ -91,8 +155,17 @@ export default {
       pending: "{label} pending cleanup: {count}",
       deleted: "{label} deleted: {count}",
     },
+    agentHistoryCleanup:
+      "AI history cleanup completed: deleted {runs} Agent Runs, {evaluations} evaluations, and {threads} archived threads.",
+    agentHistoryCleanupDryRun:
+      "[dryRun] AI history cleanup preview: {runs} Agent Runs, {evaluations} evaluations, and {threads} archived threads pending cleanup.",
   },
   jobHandlers: {
+    usageRollup: {
+      name: "Aggregate daily usage",
+      description: "Add newly received usage to daily totals by UTC date.",
+      payloadHint: "No parameters required.",
+    },
     systemHealthCheck: {
       name: "System health check",
       description: "Checks PostgreSQL and Redis connectivity and returns a health summary.",
@@ -112,11 +185,24 @@ export default {
       payloadHint:
         "Set dryRun to true to preview the cleanup. Optional fields are auditRetentionDays, loginRetentionDays, jobRetentionDays, batchSize, and maxDeletePerTable.",
     },
+    cleanupExpiredApprovals: {
+      name: "Cancel expired approvals",
+      description:
+        "Cancel expired write approvals, stop suspended runs and record the outcome in the audit log.",
+      payloadHint: "No parameters required.",
+    },
     cleanupExpiredAuthRecords: {
       name: "Clean up expired authentication records",
       description: "Deletes expired Sessions and password reset tokens in batches.",
       payloadHint:
         "Set dryRun to true to preview the cleanup. batchSize and maxDeletePerTable are optional.",
+    },
+    cleanupExpiredAgentHistory: {
+      name: "Clean up expired AI history",
+      description:
+        "Deletes expired terminal Agent Runs, evaluations, and archived threads in batches according to their retention settings.",
+      payloadHint:
+        "Set dryRun to true to preview the cleanup. Optional fields are runsRetentionDays, evaluationsRetentionDays, archivedThreadsRetentionDays, batchSize, and maxDeletePerTable.",
     },
   },
 };

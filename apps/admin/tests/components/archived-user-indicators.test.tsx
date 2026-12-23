@@ -124,6 +124,8 @@ describe("Archived User indicators and soft-delete confirmation copy", () => {
 
   it("renders archived badges for both the actor User and impersonating actor in AuditDiffSheet", async () => {
     const detail: ApiComponents["schemas"]["AuditLogDetail"] = {
+      actorType: "user",
+      interruptId: null,
       id: 77,
       userId: "archived-target",
       username: "review03history",

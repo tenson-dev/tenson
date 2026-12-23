@@ -4,6 +4,32 @@ import { type ExcelModules, productionExcel } from "./lib/excel-modules";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
+import { approvalRouteContracts, createApprovalRoute } from "./modules/agent/approvals/route";
+import {
+  agentAttachmentRouteContracts,
+  createAgentAttachmentRoute,
+} from "./modules/agent/attachments/route";
+import { automationRouteContracts, createAutomationRoute } from "./modules/agent/automations/route";
+import type { AgentConfig } from "./modules/agent/chat";
+import { createDefinitionRoute, definitionRouteContracts } from "./modules/agent/definitions/route";
+import { createEvaluationRoute, evaluationRouteContracts } from "./modules/agent/evaluations/route";
+import { createKnowledgeRoute, knowledgeRouteContracts } from "./modules/agent/knowledge/route";
+import { createMcpServerRoute, mcpServerRouteContracts } from "./modules/agent/mcp/route";
+import { agentModelRouteContracts, createAgentModelRoute } from "./modules/agent/models/route";
+import type { ObservabilityOptions } from "./modules/agent/observability/config";
+import {
+  createObservabilityRoute,
+  observabilityRouteContracts,
+} from "./modules/agent/observability/route";
+import { agentRouteContracts, createAgentRoute } from "./modules/agent/route";
+import { agentRunsRouteContracts, createAgentRunsRoute } from "./modules/agent/runs/route";
+import { sandboxRouteContracts, createSandboxRoute } from "./modules/agent/sandbox/route";
+import {
+  agentSettingsRouteContracts,
+  createAgentSettingsRoute,
+} from "./modules/agent/settings/route";
+import { createSkillRoute, skillRouteContracts } from "./modules/agent/skills/route";
+import type { SkillSourceOptions } from "./modules/agent/skills/source";
 import { apiKeyRouteContracts, createApiKeyRoute } from "./modules/api-keys/route";
 import {
   attachmentExampleRouteContracts,
@@ -27,6 +53,7 @@ import {
 import { createJobsRoute, jobsRouteContracts } from "./modules/jobs/route";
 import { createLogsRoute, logsRouteContracts } from "./modules/logs/route";
 import { createMeRoute, meRouteContracts } from "./modules/me/route";
+import { createMeteringRoute, meteringRouteContracts } from "./modules/metering/route";
 import { createCacheMonitorRoute, cacheMonitorRouteContracts } from "./modules/monitor/cache/route";
 import {
   createOnlineMonitorRoute,
@@ -57,6 +84,15 @@ interface MountOptions {
   sseHeartbeatMs?: number;
   sseSessionCheckIntervalMs?: number;
   enableDemoModules?: boolean;
+  aiEnabled?: boolean;
+  meteringEnabled?: boolean;
+  loadAttachmentInputs?: AgentConfig["loadAttachmentInputs"];
+  phoenixUrl?: string | (() => string | undefined);
+  observability?: ObservabilityOptions;
+  skillSource: SkillSourceOptions;
+  sandboxRunner?: AgentConfig["sandboxRunner"];
+  sandboxAllowedHosts?: readonly string[];
+  mcpAllowedHosts?: readonly string[];
 }
 
 interface RouteGroup {
@@ -68,7 +104,7 @@ const routeGroups = [
   { contracts: healthRouteContracts, bind: (_, options) => createHealthRoute(options.healthDeps) },
   {
     contracts: authConfigRouteContracts,
-    bind: (_, options) => createAuthConfigRoute(options.captchaPublicConfig),
+    bind: (_, options) => createAuthConfigRoute(options.captchaPublicConfig, options.aiEnabled),
   },
   {
     contracts: credentialAuthRouteContracts,
@@ -103,14 +139,60 @@ const routeGroups = [
   },
 ] satisfies readonly RouteGroup[];
 
+const aiRouteGroups = [
+  { contracts: automationRouteContracts, bind: createAutomationRoute },
+  { contracts: knowledgeRouteContracts, bind: createKnowledgeRoute },
+  { contracts: definitionRouteContracts, bind: createDefinitionRoute },
+  { contracts: evaluationRouteContracts, bind: createEvaluationRoute },
+  { contracts: approvalRouteContracts, bind: createApprovalRoute },
+  { contracts: agentRouteContracts, bind: createAgentRoute },
+  {
+    contracts: agentAttachmentRouteContracts,
+    bind: (runtime, opts) => createAgentAttachmentRoute(runtime, opts.loadAttachmentInputs!),
+  },
+  { contracts: agentModelRouteContracts, bind: createAgentModelRoute },
+  { contracts: sandboxRouteContracts, bind: createSandboxRoute },
+  {
+    contracts: observabilityRouteContracts,
+    bind: (runtime, options) => createObservabilityRoute(runtime, options.observability),
+  },
+  { contracts: agentSettingsRouteContracts, bind: createAgentSettingsRoute },
+  {
+    contracts: skillRouteContracts,
+    bind: (runtime, options) => createSkillRoute(runtime, options.skillSource),
+  },
+  {
+    contracts: agentRunsRouteContracts,
+    bind: (runtime, options) => createAgentRunsRoute(runtime, { phoenixUrl: options.phoenixUrl }),
+  },
+  {
+    contracts: mcpServerRouteContracts,
+    bind: (runtime, options) =>
+      createMcpServerRoute(runtime, { allowedHosts: options.mcpAllowedHosts }),
+  },
+] satisfies readonly RouteGroup[];
+
 const demoRouteGroups = [
   { contracts: attachmentExampleRouteContracts, bind: createAttachmentExampleRoute },
 ] satisfies readonly RouteGroup[];
 
-function getRouteGroups(excel: ExcelModules, enableDemoModules = false): readonly RouteGroup[] {
+function getRouteGroups(
+  excel: ExcelModules,
+  enableDemoModules = false,
+  aiEnabled = false,
+  meteringEnabled = true,
+): readonly RouteGroup[] {
   return [
     ...excel.imports,
     ...routeGroups,
+    ...(aiEnabled
+      ? [
+          ...aiRouteGroups,
+          ...(meteringEnabled
+            ? [{ contracts: meteringRouteContracts, bind: createMeteringRoute }]
+            : []),
+        ]
+      : []),
     ...(enableDemoModules ? demoRouteGroups : []),
     excel.exports,
   ];
@@ -121,15 +203,31 @@ export function mountOpenApiRoutes(
   runtime: ApiRuntime,
   options: MountOptions,
 ) {
-  for (const { bind } of getRouteGroups(options.excel, options.enableDemoModules ?? false)) {
+  for (const { bind } of getRouteGroups(
+    options.excel,
+    options.enableDemoModules,
+    options.aiEnabled,
+    options.meteringEnabled,
+  )) {
     app.route("/", bind(runtime, options));
   }
 }
 
-export function createOpenApiDocument(options: { readonly includeDemoModules?: boolean } = {}) {
+export function createOpenApiDocument(
+  options: {
+    readonly includeDemoModules?: boolean;
+    readonly includeAgents?: boolean;
+    readonly includeMetering?: boolean;
+  } = {},
+) {
   const app = createOpenAPIApp();
   // The CLI needs only schemas. Constructing routers here would also construct their services.
-  for (const { contracts } of getRouteGroups(productionExcel, options.includeDemoModules ?? true)) {
+  for (const { contracts } of getRouteGroups(
+    productionExcel,
+    options.includeDemoModules ?? true,
+    options.includeAgents,
+    options.includeMetering ?? true,
+  )) {
     for (const contract of contracts) app.openAPIRegistry.registerPath(contract);
   }
   return app.getOpenAPI31Document(OPENAPI_DOCUMENT_CONFIG);

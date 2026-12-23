@@ -32,8 +32,10 @@ export function createBearerUsageMiddleware(
 ) {
   return createMiddleware<AppBindings>(async (c, next) => {
     const id = c.get("apiKeyId");
+    if (!id) return next();
     // Check the credential again after rate limiting in case revocation won the race.
-    if (id && !(await apiKeys.recordUse(id, resolveRequestClientIp(c)))) {
+    const active = await apiKeys.recordUse(id, resolveRequestClientIp(c));
+    if (!active) {
       c.header("WWW-Authenticate", 'Bearer realm="api"');
       return jsonHttpError(c, 401, ERROR_CODES.UNAUTHORIZED, "errors.unauthorized");
     }

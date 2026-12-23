@@ -78,7 +78,13 @@ export interface FileTransferPorts {
 }
 
 export type ExcelTemplatePath = Extract<keyof ApiPaths, `${string}/import/template`>;
-type ExcelExportPath = Extract<keyof ApiPaths, `${string}/export`>;
+type ExcelExportPath = {
+  [P in keyof ApiPaths]: P extends `${string}/export`
+    ? ApiPaths[P] extends { post: unknown }
+      ? P
+      : never
+    : never;
+}[keyof ApiPaths];
 type ExcelExport = {
   [Path in ExcelExportPath]: {
     readonly url: Path;
@@ -94,6 +100,7 @@ export type ExecuteBinaryDownloadOptions = {
 
 function exportErrorMessage(status: number, error: ErrorResponse) {
   const { translate: t } = getBrowserPresentation();
+  if (error.messageKey === "errors.exportQuotaExceeded") return t("transfer.exportQuota");
   if (status === 400 && error.code === ERROR_CODES.VALIDATION_ERROR) {
     if (error.messageKey === "errors.exportSelectionLimit") {
       return t("exports.selectionLimit", { maxSelectedIds: MAX_EXPORT_SELECTED_IDS });
@@ -232,12 +239,17 @@ export type DirectUploadProgress = number | "accepted" | "scanning";
 
 export function progressUploadTransport(
   onProgress: (progress: DirectUploadProgress) => void,
+  signal?: AbortSignal,
 ): DirectUploadTransport {
   const { translate: t } = getBrowserPresentation();
   return {
     putObject: ({ url, headers, file }) =>
       new Promise<void>((resolve, reject) => {
+        signal?.throwIfAborted();
         const request = new XMLHttpRequest();
+        const abort = () => request.abort();
+        signal?.addEventListener("abort", abort, { once: true });
+        request.onloadend = () => signal?.removeEventListener("abort", abort);
         request.upload.onprogress = ({ loaded }) =>
           onProgress(Math.floor((loaded / file.size) * 100));
         request.onerror = request.onabort = () =>
@@ -362,7 +374,35 @@ export async function uploadControlledFile(
   return confirmControlledUpload(presignResult.data.fileId, api, options.onScanning);
 }
 
-export class UploadConfirmationError extends Error {
+// A lost confirmation can hide a permanent standalone file. For a Business Attachment,
+// retry the PUT until the client has seen PENDING_SCAN and can resume confirmation.
+export async function uploadQueuedFile({
+  confirmationId,
+  ...options
+}: UploadControlledFileOptions & { confirmationId?: number }) {
+  let reuseReservation =
+    confirmationId !== undefined || options.bizType === FILE_BIZ_TYPES.STANDALONE;
+  function onScanning() {
+    reuseReservation = true;
+    options.onScanning?.();
+  }
+  try {
+    const confirmed =
+      confirmationId === undefined
+        ? await uploadControlledFile({ ...options, onScanning })
+        : await confirmControlledUpload(confirmationId, options.api, onScanning);
+    return { ok: true as const, confirmed };
+  } catch (error) {
+    return {
+      ok: false as const,
+      error,
+      confirmationId:
+        reuseReservation && error instanceof UploadConfirmationError ? error.fileId : undefined,
+    };
+  }
+}
+
+class UploadConfirmationError extends Error {
   constructor(
     readonly fileId: number,
     message: string,
@@ -402,8 +442,11 @@ export async function confirmControlledUpload(
       );
     }
     if (result.error || !result.data) {
-      const message = formatApiErrorMessage(result.error, uploadConfirmationError, presentation);
       const key = result.error?.messageKey;
+      const message =
+        key === "errors.storageQuotaExceeded"
+          ? presentation.translate("transfer.storageQuota")
+          : formatApiErrorMessage(result.error, uploadConfirmationError, presentation);
       if (key && (rejectedUploadKeys.has(key) || key === "errors.uploadQuarantined")) {
         throw new Error(message);
       }

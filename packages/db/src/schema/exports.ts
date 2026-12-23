@@ -38,6 +38,11 @@ export const sysExportJobs = pgTable(
     fileName: text("file_name").notNull(),
     queryParams: jsonb("query_params").$type<Record<string, unknown>>().notNull().default({}),
     preferences: jsonb("preferences").$type<RegionalPreferences>(),
+    quotaReservation: jsonb("quota_reservation").$type<{
+      deptId: number;
+      budgetAt: number;
+      quotaIds: number[];
+    }>(),
     status: text("status", { enum: EXPORT_JOB_STATUS_VALUES })
       .notNull()
       .default(EXPORT_JOB_STATUSES.PENDING),

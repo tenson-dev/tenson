@@ -1,6 +1,6 @@
 # Tenson
 
-Tenson is an independently maintained, open-source enterprise RBAC back-office platform providing hierarchical organization management, dynamic role-based permissions, five-level row-level data isolation, auditing, background scheduling, and operational monitoring.
+Tenson is an independently maintained, open-source, business-agnostic general-purpose enterprise back-office and AI Agent development foundation providing hierarchical organization management, dynamic role-based permissions, five-level row-level data isolation, auditing, background scheduling, operational monitoring, and extensible AI Agent governance.
 
 ## Language
 
@@ -126,11 +126,11 @@ A **File** uploaded through file management for reuse across records. Once relea
 _Avoid_: Unlinked file, public file
 
 **Business Attachment**:
-A **File** uploaded directly from a business form. Its retention depends on the temporary upload period and its **Attachment References**.
+A **File** uploaded directly from a business form. Its retention depends on the temporary upload period and its business **Attachment References**. A chat message can reference it only while a business record still does.
 _Avoid_: Linked file, selected file
 
 **Attachment Field**:
-A named part of a business record that defines the number, formats and sizes of **Files** it accepts and whether it allows **Standalone Files**.
+A named part of a record that defines which **Files** it accepts, including their count, format, size and source. A chat message has its own ordered field.
 _Avoid_: Upload control, file picker
 
 **Attachment Reference**:
@@ -196,3 +196,65 @@ _Avoid_: TZ, UTC offset, local time
 **Entity Translation**:
 A per-**Locale** localized field override attached to a registered database record (such as a **Dictionary** or **Dictionary Item**), falling back to the record's default-locale text when absent.
 _Avoid_: I18n field, localized column, message catalog
+
+### AI Agent
+
+**Agent Memory**:
+A durable fact or preference extracted from a **User**'s own messages and retained across threads, updated when the **User** corrects it and removed on explicit request in chat or Account Center. It is strictly isolated per owning **User**, **Session**, and **API Key** boundary. Deleting an **Agent Memory** leaves original conversation threads intact, and **Impersonation** **Sessions** cannot view or delete the target **User**'s **Agent Memories**.
+_Avoid_: Chat history, prompt cache, user profile notes
+
+**Agent Definition**:
+The managed identity of an agent, addressed by an immutable slug. It sets the instructions, optional chat **Model Assignment**, enabled status, visible **Roles**, built-in tools, **Agent Skills**, **MCP Tool Sources** and **Knowledge Bases**. A definition cannot grant **Permissions** to its caller.
+
+**Knowledge Base**:
+A collection of indexed documents owned by a **Department**. Its role policy narrows **Data Scope**. It binds an embedding **Agent Model** and optionally a reranking model.
+
+**Knowledge Document**:
+A **Standalone File** imported into one **Knowledge Base** with an **Attachment Reference**. Each indexing attempt tracks its status, chunk count and embedding space.
+
+**Knowledge Chunk**:
+A numbered text span from a **Knowledge Document**, with a source location, search terms and an embedding. Only completed documents in the current embedding space can publish chunks.
+
+**Agent Workspace**:
+The dedicated full-page multi-thread conversation view (`/agent/chat`) under the **AI Agent** module that switches between visible agents. Only the `copilot` threads and runtime state are shared with the global right-hand Copilot drawer.
+_Avoid_: Chatbot tab, AI page
+
+**Model Connection**:
+A named provider or gateway endpoint with a write-only credential shared by one or more **Agent Models**. Changing its credential affects every model using the connection. Removing its last reference retires the connection.
+
+**Agent Model**:
+A model ID on a **Model Connection** registered for one model type (`llm`, `embedding`, `rerank`, or `asr`). A language model (`llm`) can additionally enable vision input (`supportsVision`) for images and scanned PDFs. Its display name and enabled state belong to the catalog. Registration alone does not select a model for an **Agent Run**.
+
+**Model Assignment**:
+The selection of an enabled **Agent Model** for a specific purpose. Conversation (`chat`) is required. Memory extraction and reconciliation (`memory`) paired with memory embeddings (`memoryEmbedding`), evaluation (`evaluation`), and attachment transcription (`attachmentTranscription`) are optional and degrade cleanly when absent. Only language model assignments specify an API protocol, optional reasoning effort, an optional **Model Fallback Chain** and an optional timeout per attempt. When enabled, the evaluation assignment also sets the percentage of eligible replies sampled for model evaluation.
+
+**Model Fallback Chain**:
+An ordered list of distinct, enabled language models excluding the primary **Agent Model**. A retryable upstream failure can advance the chain only before the first reply content or tool call. The **Agent Run** records the selected model and the reasons for switching.
+
+**Agent Skill**:
+A permission-scoped Markdown procedure (either packaged in code or managed in PostgreSQL via `/agent/skills`) loaded on demand by an agent to guide multi-step operational workflows without granting **Permissions** beyond the acting **User**'s **Authorization Snapshot**.
+_Avoid_: Prompt template, bot script, plugin
+
+**MCP Tool Source**:
+A remote Model Context Protocol server (`http` Streamable HTTP or `sse`, never `stdio`) registered in Admin (`/agent/mcp`) with encrypted credentials, SSRF validation, an administrator-approved tool allowlist, and explicit RBAC **Permission** and human-in-the-loop approval policies.
+_Avoid_: External plugin, raw tool endpoint
+
+**Agent Automation**:
+A private workflow owned by one **User**. A recurring or one-time trigger starts a separate conversation under the owner's current **Authorization Snapshot**, **Data Scope** and **AI Metering** quota. Read-only mode excludes writes. Confirmation mode requires approval for each ungranted write. Automatic writes still require approval for ungranted destructive actions. **Impersonation** cannot access automations. Only the owner can open briefings and follow up in the conversation.
+
+**Agent Automation Grant**:
+An ongoing approval from the owner of one **Agent Automation** for a previously approved tool. Revoking it restores the automation's approval policy. A grant confers no **Permission** and cannot override read-only mode or enable automation management.
+
+**Notification Center**:
+The current **User**'s pending, unexpired approval requests and historical **Notices**. Resolving a request removes it from the pending count. Failures and automatic pauses always produce a private **Notice**. Success delivery follows the owner's settings and is skipped for test runs.
+
+**Agent Run**:
+One server-side execution of an agent loop within a thread (`agent_runs`), linked to any human-in-the-loop approval or form interrupts (`agent_interrupts`) and OpenTelemetry `traceId`. The operational console (`/agent/runs`) exposes run and approval metadata within **Data Scope** without revealing raw conversation transcripts or duplicating the compliance **Audit Log**.
+_Avoid_: AI log, execution trace table
+
+**Evaluation Dataset**:
+A named set of synthetic prompts, keyword rules and optional reference answers for comparing an **Agent Definition** across offline runs. Offline runs use **AI Metering** and have no access to conversation history or business tools.
+
+**AI Metering**:
+Usage accounting and quota enforcement scoped strictly to AI consumption (`ai.requests`, `ai.tokens`, `eval.judge`) under `/agent/metering`. Non-AI controls—such as **API Key** request throttling, **Export Job** row caps, and file storage limits—belong to standard rate limiting and **System Settings** rather than metering ledgers.
+_Avoid_: Global billing, API quota ledger
