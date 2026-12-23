@@ -7,12 +7,7 @@ import {
   type Observers,
 } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
-import {
-  chatRejectionSchema,
-  ERROR_CODES,
-  PERMISSIONS,
-  type AgentAutomationInput,
-} from "@tenson/shared";
+import { chatRejectionSchema, ERROR_CODES, type AgentAutomationInput } from "@tenson/shared";
 import { and, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 
@@ -29,6 +24,7 @@ import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { createAttachmentOperations } from "./attachments/runtime";
+import { canRunAutomation } from "./automations/access";
 import { builtinTools } from "./builtins";
 import { resolveAgent, visibleTo } from "./definitions/access";
 import { chatConfig } from "./definitions/service";
@@ -41,6 +37,7 @@ import { agentPrincipal } from "./principal";
 import { agentMemory, chatPolicy, reportAgentStoreError } from "./route";
 import type { SandboxOptions } from "./sandbox/config";
 import { sandboxTools } from "./sandbox/tool";
+import { bindSkills } from "./skills/builtins";
 
 export type AgentConfig = AgentModelSource &
   SandboxOptions & {
@@ -133,12 +130,10 @@ export function createDefinitionRuntime(
               if (
                 !agent ||
                 !current ||
-                ![
-                  PERMISSIONS.AGENT_CHAT,
-                  PERMISSIONS.AGENT_AUTOMATION_RUN,
-                  entry.permission,
-                  ...(entry.additionalPermissions ?? []),
-                ].every((code) => current.permissions.includes(code)) ||
+                !canRunAutomation(current) ||
+                ![entry.permission, ...(entry.additionalPermissions ?? [])].every((code) =>
+                  current.permissions.includes(code),
+                ) ||
                 (tools.some((item) => item.tool.name === tool.name) &&
                   !agent.tools.includes(tool.name))
               ) {
@@ -175,12 +170,12 @@ export function createDefinitionRuntime(
       storage: runtime.objectStorage,
       attachments,
       allowedAttachmentTools: definition.tools,
-      departmentAuditSkill: definition.departmentAuditSkill,
-      scheduleSkill: !automationPolicy && definition.tools.includes("createMyAutomation"),
+      builtinSkills: bindSkills(definition, automationPolicy ? "automation" : "chat"),
       agentId,
       projectHistory: knowledgeHistory(runtime, snapshot, definition.id),
       delegation: {
         root: definition,
+        builtinSkills: (target) => bindSkills(target, "delegation"),
         visible: (slugs, auth) =>
           runtime.db
             .select()

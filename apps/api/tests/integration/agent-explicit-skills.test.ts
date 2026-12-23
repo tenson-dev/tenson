@@ -1,8 +1,8 @@
-import { departmentAuditSkill } from "@tenson/agent/server";
 import { fakeText } from "@tenson/agent/testing";
 import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
+import { departmentAudit } from "../../src/modules/agent/skills/builtins";
 import { agentTurn } from "../support/agent-turn";
 import {
   type ApiTestHarness,
@@ -171,18 +171,18 @@ it("loads the built-in dept-audit-export skill when authorized and rejects when 
 
   const okRes = await analyst.json(chatPath, "POST", {
     ...agentTurn("builtin-skill-ok", "builtin-run-1"),
-    forwardedProps: { skillName: departmentAuditSkill },
+    forwardedProps: { skillName: departmentAudit.slug },
   });
   expect(okRes.status).toBe(200);
   expect(await okRes.text()).toContain("RUN_FINISHED");
-  expect(analystPrompts).toContain(departmentAuditSkill);
+  expect(analystPrompts).toContain(departmentAudit.slug);
   expect(analystPrompts).toContain("<explicit_skill");
   expect(analystPrompts).toContain("countBannedUsers");
 
   const callsBefore = adapter.state.callCount;
   const deniedRes = await limitedUser.json(chatPath, "POST", {
     ...agentTurn("builtin-skill-denied", "builtin-run-2"),
-    forwardedProps: { skillName: departmentAuditSkill },
+    forwardedProps: { skillName: departmentAudit.slug },
   });
   expect(deniedRes.status).toBe(403);
   expect(await deniedRes.json()).toMatchObject({ reasonCode: "SKILL_UNAVAILABLE" });

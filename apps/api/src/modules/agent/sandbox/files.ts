@@ -30,6 +30,7 @@ import { messageRecordId, metadata, currentAttachmentActor } from "../attachment
 import type { AgentServices } from "../chat";
 import { visibleTo } from "../definitions/access";
 import { agentPrincipal } from "../principal";
+import { builtinSkills } from "../skills/builtins";
 
 const {
   sysFiles: files,
@@ -64,7 +65,12 @@ async function skillInputs(
     .select({ path: files.path, kind: files.kind, content: files.content })
     .from(files)
     .innerJoin(skills, eq(files.skillId, skills.id))
-    .where(and(runtimeSkillFilter(agentId, actor.permissions), eq(skills.slug, skillSlug)));
+    .where(
+      and(
+        runtimeSkillFilter(agentId, actor.permissions, builtinSkills),
+        eq(skills.slug, skillSlug),
+      ),
+    );
   if (!bundle.some((file) => file.kind === "script" && file.path === scriptPath))
     throw new Error("FORBIDDEN");
   return bundle.map(({ path, content }) => ({

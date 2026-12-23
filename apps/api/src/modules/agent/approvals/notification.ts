@@ -1,7 +1,7 @@
 import { redactChatText } from "@tenson/agent/server";
 import { schema, withDataScope } from "@tenson/db";
 import { PERMISSIONS, REALTIME_EVENT_TYPES } from "@tenson/shared";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import {
@@ -13,6 +13,7 @@ import type { MailNotificationAdapter } from "../../../lib/mail";
 import { logger } from "../../../lib/observability";
 import { withUserSnapshots } from "../../authz/service";
 import type { AgentConfig, AgentServices } from "../chat";
+import { awaitingDecision } from "./batch";
 import { assertApprovalTool } from "./decision";
 import { approvalRows } from "./service";
 
@@ -34,11 +35,8 @@ export async function notifyApproval(
   const { db } = runtime;
   const pending = and(
     eq(interrupts.interruptId, id),
-    eq(interrupts.kind, "tool-approval"),
+    awaitingDecision,
     isNull(interrupts.notifiedAt),
-    isNull(interrupts.decidedAt),
-    eq(interrupts.status, "pending"),
-    gt(interrupts.expiresAt, sql`clock_timestamp()`),
   );
   const [row] = await approvalRows(db).where(pending);
   if (!row) return;

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { schema, type Database } from "@tenson/db";
 import { Worker } from "bullmq";
-import { and, eq, exists, gt, or, sql } from "drizzle-orm";
+import { and, eq, exists, or, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import {
@@ -17,6 +17,7 @@ import { DomainError } from "../../../lib/errors";
 import type { MailNotificationAdapter } from "../../../lib/mail";
 import { logger } from "../../../lib/observability";
 import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
+import { activeInterrupt } from "../approvals/batch";
 import type { AgentConfig, AgentServices } from "../chat";
 import { executeAutomation } from "./execution";
 
@@ -138,13 +139,7 @@ export function createAutomationQueue(
                 db
                   .select({ id: interrupts.interruptId })
                   .from(interrupts)
-                  .where(
-                    and(
-                      eq(interrupts.runId, runs.runId),
-                      eq(interrupts.status, "pending"),
-                      gt(interrupts.expiresAt, sql`now()`),
-                    ),
-                  ),
+                  .where(and(eq(interrupts.runId, runs.runId), activeInterrupt)),
               ),
             ),
           ),

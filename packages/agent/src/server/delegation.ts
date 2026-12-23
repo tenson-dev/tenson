@@ -20,13 +20,14 @@ import {
   type AgentToolEntry,
 } from "./registry";
 import type { DynamicToolsResult } from "./runtime";
-import { createSkillSource } from "./skills";
+import { type BoundSkill, createSkillSource } from "./skills";
 
 type Definition = typeof schema.agentDefinitions.$inferSelect;
 type Reason = NonNullable<DelegationTrace["reason"]>;
 type Limits = Pick<Definition, "maxDelegationDepth" | "maxDelegationsPerRun">;
 export interface DelegationOptions {
   root: Definition;
+  builtinSkills: (target: Definition) => readonly BoundSkill[];
   visible: (slugs: string[], auth: AgentAuthContext) => Promise<Definition[]>;
   model: (target: Definition) => Promise<RunAdapter>;
   tools: (
@@ -172,7 +173,7 @@ export async function createDelegation(
           db,
           current.slug,
           context.permissions,
-          current.departmentAuditSkill,
+          options.builtinSkills(current),
         );
         const skills = { available: new Set<string>(), loaded: new Set<string>() };
         const controller = new AbortController();

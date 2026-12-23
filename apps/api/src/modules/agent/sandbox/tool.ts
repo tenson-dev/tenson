@@ -20,6 +20,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { AgentServices } from "../chat";
+import { builtinSkills } from "../skills/builtins";
 import { connectSandbox, type SandboxOptions } from "./config";
 import { executionInputs, scriptInput, storeOutputs, bindOutputs } from "./files";
 
@@ -156,7 +157,12 @@ export async function sandboxTools(
   const [available] = await runtime.db
     .select({ id: skills.id })
     .from(skills)
-    .where(and(runtimeSkillFilter(definition.slug, auth.permissions), eq(skills.hasScripts, true)))
+    .where(
+      and(
+        runtimeSkillFilter(definition.slug, auth.permissions, builtinSkills),
+        eq(skills.hasScripts, true),
+      ),
+    )
     .limit(1);
   if (!available) return tools;
   const runSkillScript = defineAgentTool({

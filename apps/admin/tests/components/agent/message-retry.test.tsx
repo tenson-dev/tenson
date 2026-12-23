@@ -425,6 +425,8 @@ it.each(["workspace", "drawer"] as const)(
       api.untyped.get(chatPath, () =>
         Response.json({
           messages: [
+            { role: "user", id: "prior", parts: [{ type: "text", content: "Prior question" }] },
+            { role: "assistant", id: "approved", metadata: { approvalBoundary: true }, parts: [] },
             { role: "user", id: "question", parts: [{ type: "text", content: "Question" }] },
             {
               role: "assistant",
@@ -460,6 +462,7 @@ it.each(["workspace", "drawer"] as const)(
                 { type: "tool-result", toolCallId: "lookup", state: "complete", content: "{}" },
               ],
             },
+            { role: "assistant", id: "hidden", parts: [{ type: "text", content: "  " }] },
           ],
           activeRun: null,
           interrupts: null,
@@ -468,7 +471,10 @@ it.each(["workspace", "drawer"] as const)(
     );
     renderConversation("kb-citation", layout);
     const source = await screen.findByRole("button", { name: /Policy.pdf.*Page 5–6/ });
+    const edits = screen.getAllByRole("button", { name: labels.editMessage });
+    expect(edits.map((button) => button.hasAttribute("disabled"))).toEqual([true, false]);
     const regenerate = screen.getByRole("button", { name: labels.regenerate });
+    expect(regenerate.hasAttribute("disabled")).toBe(false);
     expect(regenerate.closest('[data-slot="message-content"]')?.contains(source)).toBe(true);
     expect(screen.queryByText("Staff entitlement")).toBeNull();
     fireEvent.click(source);

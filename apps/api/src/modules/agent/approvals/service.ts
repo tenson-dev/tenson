@@ -7,6 +7,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { DomainError } from "../../../lib/errors";
 import type { AgentServices } from "../chat";
 import { redactArguments } from "../runs/service";
+import { inboxStatus as status } from "./batch";
 import type { ApprovalQuery, ApprovalItem } from "./schema";
 
 const {
@@ -17,11 +18,6 @@ const {
   sysUsers: usersTable,
 } = schema;
 const approver = alias(usersTable, "approver");
-const status = sql<ApprovalItem["status"]>`case
- when ${interrupts.decision}='expired' or (${interrupts.status}='pending' and ${interrupts.decidedAt} is null and ${interrupts.expiresAt}<=now()) then 'expired'
- when ${interrupts.status}='pending' and ${interrupts.decidedAt} is not null then 'resolved'
- else ${interrupts.status} end`;
-
 export function approvalScope(actor: AuthzSnapshot) {
   return withDataScope(
     { deptId: threads.deptId, createdBy: threads.userId },

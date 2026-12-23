@@ -778,6 +778,56 @@ it("resumes confirmed writes with delivery and limits grants to the owner's appr
   expect((await history(id))[0]?.status).toBe("interrupted");
   await admin.json(path(id), "DELETE");
 });
+it.each(["initial", "resumed"] as const)(
+  "audits a failed briefing commit on the %s turn without repeating a write",
+  async (phase) => {
+    const id = await create("Briefing " + phase, { status: "enabled" });
+    // Reject just this briefing in the isolated database, after the Agent Run has completed.
+    await h.pool.query(`ALTER TABLE agent_runs ADD CONSTRAINT reject_briefing
+      CHECK (automation_id <> ${id} OR NOT (details ? 'summary'))`);
+    try {
+      const title = "One approved action";
+      if (phase === "resumed") {
+        adapter.setResponses([
+          { toolCalls: [{ ...draftCall, input: { ...draftCall.input, title } }] },
+        ]);
+        await tick(id, "completed");
+        await approve((await finished(id)).runId);
+      } else {
+        adapter.setResponses([{ text: "Ready" }]);
+        await tick(id, "failed");
+      }
+      await waitForCondition(async () => {
+        const data = (await (await admin.request(path(id))).json()) as {
+          consecutiveFailures: number;
+        };
+        return data.consecutiveFailures === 1;
+      });
+      const run = await finished(id);
+      expect(run.status).toBe("completed");
+      const { rows } = await h.pool.query(
+        "select details ? 'summary' as saved from agent_runs where run_id=$1",
+        [run.runId],
+      );
+      expect(rows).toEqual([{ saved: false }]);
+      if (phase === "resumed")
+        expect(
+          await (await admin.request("/api/notices?keyword=One%20approved%20action")).json(),
+        ).toMatchObject({ total: 1 });
+      await waitForCondition(async () => {
+        const { rows: audits } = await h.pool.query(
+          "select status_code from sys_audit_logs where action='agent:automation:execute' and payload->'meta'->>'runId'=$1",
+          [run.runId],
+        );
+        return audits.length === 1 && audits[0].status_code === 500;
+      });
+    } finally {
+      await h.pool.query("ALTER TABLE agent_runs DROP CONSTRAINT reject_briefing");
+      await admin.json(path(id), "DELETE");
+    }
+  },
+);
+
 it("auto-writes without exposing automation mutations to the model", async () => {
   const id = await create("Auto", {
     status: "enabled",

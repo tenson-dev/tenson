@@ -1036,8 +1036,16 @@ it("retains more than 50 extracted memories without expiry and recalls related C
     await h.db.$count(schema.agentMemories, eq(schema.agentMemories.tenantId, auth.tenantId)),
   ).toBe(51);
   expect(await memory.list({ ...auth, tenantId: "different" })).toEqual([]);
-  expect(await memory.list({ ...auth, apiKeyId: "different" })).toEqual([]);
-  expect(await memory.delete({ ...auth, apiKeyId: "different" }, target.id)).toBe(false);
+  // A missing API Key fails the revocation check before memory isolation is evaluated.
+  const issued = await alice.json("/api/me/api-keys", "POST", {
+    name: "Memory isolation",
+    permissions: [PERMISSIONS.AGENT_CHAT],
+    expiresAt: "2099-01-01T00:00:00.000Z",
+  });
+  expect(issued.status).toBe(201);
+  const { id: apiKeyId } = (await issued.json()) as { id: string };
+  expect(await memory.list({ ...auth, apiKeyId })).toEqual([]);
+  expect(await memory.delete({ ...auth, apiKeyId }, target.id)).toBe(false);
   const recall = await send("早餐要喝什么");
   expect(recall).toContain(preference);
   expect(recall).not.toContain("偏好49");

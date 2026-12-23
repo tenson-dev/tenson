@@ -3,16 +3,18 @@ import { randomUUID } from "node:crypto";
 import { redactChatText, ResumeError, validateWriteApproval } from "@tenson/agent/server";
 import { schema, type DatabaseTransaction } from "@tenson/db";
 import { PERMISSIONS, REALTIME_EVENT_TYPES } from "@tenson/shared";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff } from "../../../middlewares/audit";
+import { canRunAutomation } from "../automations/access";
 import { builtinTools } from "../builtins";
 import type { AgentServices } from "../chat";
 import { resolveAgent } from "../definitions/access";
 import { createMcpServerService } from "../mcp/service";
 import { agentPrincipal } from "../principal";
+import { awaitingDecision, queuedKey } from "./batch";
 import type { Decision } from "./schema";
 import { approvalRows, approvalScope, type ApprovalRow } from "./service";
 
@@ -35,7 +37,7 @@ export async function checkApprover(
   if (!row) throw DomainError.notFound("errors.notFound");
   if (
     row.rule
-      ? !actor.permissions.includes(PERMISSIONS.AGENT_AUTOMATION_RUN)
+      ? !canRunAutomation(actor)
       : actor.deptId === null || !actor.permissions.includes(PERMISSIONS.AGENT_RUN_LIST)
   )
     throw DomainError.forbidden("errors.forbidden");
@@ -55,8 +57,10 @@ export async function executionPrincipal(
   };
   const owner = await runtime.db.transaction((tx) => agentPrincipal(tx, runtime, identity));
   if (
-    !owner?.permissions.includes(PERMISSIONS.AGENT_CHAT) ||
-    (row.automationId !== null && !owner.permissions.includes(PERMISSIONS.AGENT_AUTOMATION_RUN))
+    !owner ||
+    (row.automationId !== null
+      ? !canRunAutomation(owner)
+      : !owner.permissions.includes(PERMISSIONS.AGENT_CHAT))
   )
     throw DomainError.forbidden("errors.forbidden");
   return { ...owner, ...identity, sessionId: apiKeyId ? undefined : sessionId };
@@ -135,14 +139,7 @@ export async function decideApproval(
         decidedAt: now,
         idempotencyKey: queuedKey(key),
       })
-      .where(
-        and(
-          eq(interrupts.interruptId, id),
-          eq(interrupts.status, "pending"),
-          isNull(interrupts.decidedAt),
-          gt(interrupts.expiresAt, sql`clock_timestamp()`),
-        ),
-      )
+      .where(and(eq(interrupts.interruptId, id), awaitingDecision))
       .returning({ id: interrupts.interruptId });
     if (!claimed) throw DomainError.conflict("errors.approvalHandled");
     await queue.resume(id, key, sessionId);
@@ -161,6 +158,3 @@ export async function decideApproval(
     },
   });
 }
-
-// A space is outside the interactive Idempotency-Key alphabet.
-export const queuedKey = (key: string) => "queued " + key;

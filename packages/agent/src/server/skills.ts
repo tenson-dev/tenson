@@ -3,22 +3,21 @@ import { readFile } from "node:fs/promises";
 
 import { assertSafeResourcePath, parseSkill, type SkillSource } from "@tanstack/ai-skills";
 import { type Database, schema } from "@tenson/db";
-import { skillScriptLanguage, PERMISSIONS, type PermissionCode } from "@tenson/shared";
-import { and, arrayContained, arrayContains, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { skillScriptLanguage, type PermissionCode } from "@tenson/shared";
+import {
+  and,
+  arrayContained,
+  arrayContains,
+  eq,
+  inArray,
+  notInArray,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
-export const scheduleSkill = "schedule";
-export const departmentAuditSkill = "dept-audit-export";
-export const departmentAuditPermissions = [
-  PERMISSIONS.SYSTEM_USER_LIST,
-  PERMISSIONS.SYSTEM_USER_EXPORT,
-] as const;
 const skills = schema.agentSkills;
 const files = schema.agentSkillFiles;
 
-// Only the packaged document is addressable. No model-supplied paths, resources or scripts.
-export async function readDepartmentAuditFile() {
-  return packagedFile(new URL(import.meta.resolve("#skills/dept-audit-export/SKILL.md")));
-}
 async function packagedFile(url: URL) {
   const content = await readFile(url);
   return {
@@ -31,39 +30,23 @@ async function packagedFile(url: URL) {
   } as const;
 }
 
-export async function readDepartmentAuditSkill() {
-  const file = await readDepartmentAuditFile();
-  const raw = file.content.toString("utf8");
-  const { metadata } = parseSkill(raw, { dirName: departmentAuditSkill, strict: true });
-  return { raw, metadata, file };
-}
-
-export async function readScheduleSkill() {
-  const file = await packagedFile(new URL(import.meta.resolve("#skills/schedule/SKILL.md")));
-  const raw = file.content.toString("utf8");
-  const { metadata } = parseSkill(raw, { dirName: scheduleSkill, strict: true });
-  return { file, raw, metadata };
-}
-function codeSource(
-  enabled: boolean,
-  permissions: PermissionCode[],
-  schedule: boolean,
-): SkillSource {
-  const allowed = () =>
-    enabled && departmentAuditPermissions.every((code) => permissions.includes(code));
+// Only a registered slug selects a packaged document. Model input never forms a file path.
+export function packagedSkill(slug: string, requiredPermissions: readonly PermissionCode[]) {
   return {
-    async list() {
-      const items = allowed() ? [(await readDepartmentAuditSkill()).metadata] : [];
-      if (schedule) items.push((await readScheduleSkill()).metadata);
-      return items;
-    },
-    async load(name) {
-      if (name === scheduleSkill && schedule) return (await readScheduleSkill()).raw;
-      if (name !== departmentAuditSkill || !allowed()) throw new Error("FORBIDDEN");
-      return (await readDepartmentAuditSkill()).raw;
+    slug,
+    requiredPermissions,
+    allowed: (permissions: readonly PermissionCode[]) =>
+      requiredPermissions.every((code) => permissions.includes(code)),
+    async read() {
+      const file = await packagedFile(new URL(import.meta.resolve(`#skills/${slug}/SKILL.md`)));
+      const raw = file.content.toString("utf8");
+      const { metadata } = parseSkill(raw, { dirName: slug, strict: true });
+      return { file, raw, metadata };
     },
   };
 }
+
+export type BoundSkill = ReturnType<typeof packagedSkill> & { enabled: boolean };
 
 export function skillPermissionFilter(permissions: PermissionCode[]) {
   return permissions.length ? arrayContained(skills.requiredPermissions, permissions) : sql`false`;
@@ -80,23 +63,36 @@ export type RuntimeSkillSource = Omit<SkillSource, "listScripts"> & {
   >;
 };
 
-export function runtimeSkillFilter(agentId: string, permissions: PermissionCode[]) {
+export function storedSkillFilter(
+  permissions: PermissionCode[],
+  builtins: readonly { slug: string }[],
+) {
+  return and(
+    skillPermissionFilter(permissions),
+    notInArray(
+      skills.slug,
+      builtins.map(({ slug }) => slug),
+    ),
+  );
+}
+
+export function runtimeSkillFilter(
+  agentId: string,
+  permissions: PermissionCode[],
+  builtins: readonly { slug: string }[],
+) {
   return and(
     eq(skills.status, "active"),
-    ne(skills.slug, departmentAuditSkill),
-    ne(skills.slug, scheduleSkill),
+    storedSkillFilter(permissions, builtins),
     arrayContains(skills.agentIds, [agentId]),
-    skillPermissionFilter(permissions),
   );
 }
 
 function dbSource(
   db: Database,
-  agentId: string,
-  permissions: PermissionCode[],
+  visible: SQL | undefined,
   scriptsEnabled: boolean,
 ): RuntimeSkillSource {
-  const visible = runtimeSkillFilter(agentId, permissions);
   const resources = inArray(files.kind, ["reference", "asset"]);
   const scripts = eq(files.kind, "script");
   const accessible = (name: string, kind: SQL) => and(visible, eq(skills.slug, name), kind);
@@ -170,23 +166,25 @@ export function createSkillSource(
   db: Database,
   agentId: string,
   permissions: PermissionCode[],
-  includeDepartmentAudit = false,
+  builtins: readonly BoundSkill[] = [],
   scriptsEnabled = false,
-  includeSchedule = false,
 ): RuntimeSkillSource {
-  const code = codeSource(
-    includeDepartmentAudit,
-    permissions,
-    includeSchedule && permissions.includes(PERMISSIONS.AGENT_AUTOMATION_CREATE),
-  );
-  const stored = dbSource(db, agentId, permissions, scriptsEnabled);
+  // Even an unbound or forbidden built-in reserves its name across all stored files.
+  const stored = dbSource(db, runtimeSkillFilter(agentId, permissions, builtins), scriptsEnabled);
+  const available = builtins.filter((skill) => skill.enabled && skill.allowed(permissions));
   return {
     ...stored,
     async list() {
-      return (await Promise.all([code.list(), stored.list()])).flat();
+      const [code, rows] = await Promise.all([
+        Promise.all(available.map(async (skill) => (await skill.read()).metadata)),
+        stored.list(),
+      ]);
+      return [...code, ...rows];
     },
-    load: (name) =>
-      (name === departmentAuditSkill || name === scheduleSkill ? code : stored).load(name),
+    async load(name) {
+      const skill = available.find((item) => item.slug === name);
+      return skill ? (await skill.read()).raw : stored.load(name);
+    },
   };
 }
 

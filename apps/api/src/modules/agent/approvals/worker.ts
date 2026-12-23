@@ -1,8 +1,8 @@
 import type { QueuedApproval } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
-import { automationRunContext } from "@tenson/shared";
+import type { AutomationRunContext } from "@tenson/shared";
 import { Worker } from "bullmq";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import {
@@ -13,14 +13,14 @@ import {
   type QueueRegistry,
   wrapManagedWorker,
 } from "../../../lib/bullmq";
-import { DomainError } from "../../../lib/errors";
 import { getSystemRegionalPreferences } from "../../../lib/i18n";
 import type { MailNotificationAdapter } from "../../../lib/mail";
 import { logger } from "../../../lib/observability";
-import { automationOptions, completeAutomation, failAutomation } from "../automations/execution";
+import { runAutomationTurn, type AutomationOptionsLoader } from "../automations/execution";
 import { createDefinitionRuntime, type AgentConfig, type AgentServices } from "../chat";
 import { resolveAgent } from "../definitions/access";
-import { checkApprover, executionPrincipal, queuedKey } from "./decision";
+import { queuedBatch } from "./batch";
+import { checkApprover, executionPrincipal } from "./decision";
 import { notifyApproval, type NotifyJob } from "./notification";
 import { approvalRows } from "./service";
 
@@ -42,37 +42,16 @@ async function resume(
   if (
     !row ||
     (row.automation &&
-      (!row.rule || row.rule.userId !== row.userId || row.rule.agentSlug !== row.agentId)) ||
-    row.interrupt.idempotencyKey !== queuedKey(key) ||
-    row.interrupt.status !== "pending"
+      (!row.rule || row.rule.userId !== row.userId || row.rule.agentSlug !== row.agentId))
   )
     return;
-  // The SDK consumes a generation as one batch. Earlier decisions remain reserved until the last sibling arrives.
-  const siblings = await db
-    .select({
-      interruptId: interrupts.interruptId,
-      approverId: interrupts.approverId,
-      idempotencyKey: interrupts.idempotencyKey,
-      decision: interrupts.decision,
-      decisionReason: interrupts.decisionReason,
-      editedArgs: interrupts.editedArgs,
-    })
-    .from(interrupts)
-    .where(
-      and(
-        eq(interrupts.runId, row.interrupt.runId),
-        eq(interrupts.threadId, row.interrupt.threadId),
-        eq(interrupts.kind, "tool-approval"),
-        eq(interrupts.status, "pending"),
-      ),
-    );
-  if (!siblings.length || siblings.some((s) => !s.idempotencyKey?.startsWith(queuedKey(""))))
-    return;
+  const batch = await queuedBatch(db, row.interrupt, key);
+  if (!batch) return;
+  const { siblings, release } = batch;
   const rule = row.rule;
   const preferences = await getSystemRegionalPreferences(runtime.settings);
-  let accessLost = false;
-  let resumedRun: string | undefined;
-  try {
+  const stop = AbortSignal.any([signal, AbortSignal.timeout(rule?.timeoutMs ?? 300000)]);
+  const run = async (options?: AutomationOptionsLoader, automation?: AutomationRunContext) => {
     const inbox = new Map<string, QueuedApproval>();
     for (const s of siblings) {
       const { actor } = await db.transaction((tx) =>
@@ -88,20 +67,14 @@ async function resume(
     }
     const owner = await executionPrincipal(runtime, row, sessionId);
     const definition = await resolveAgent(db, owner, row.agentId);
-    const automation = rule ? automationRunContext.parse(row.automation) : undefined;
     const agent = createDefinitionRuntime(
       runtime,
       config,
       owner,
       definition,
-      rule && automation
-        ? await automationOptions(runtime, rule, automation, () => {
-            accessLost = true;
-          })
-        : {},
+      options ? await options() : {},
     );
-    const stop = AbortSignal.any([signal, AbortSignal.timeout(rule?.timeoutMs ?? 300000)]);
-    const result = await agent.runBackground(
+    return agent.runBackground(
       { threadId: row.interrupt.threadId, inbox, signal: stop, automation },
       {
         ...owner,
@@ -109,48 +82,25 @@ async function resume(
         requestedAt: Date.now(),
       },
     );
-    resumedRun = result.runId;
-    if ("rejected" in result) {
-      accessLost ||= result.rejected === 403;
-      throw new Error("Approval resume rejected: " + result.rejected);
-    }
-    if (accessLost || (result.status !== "completed" && result.status !== "interrupted"))
+  };
+  if (rule) {
+    return runAutomationTurn({
+      runtime,
+      rule,
+      mailer,
+      signal: stop,
+      locale: preferences.locale,
+      run,
+      resume: { context: row.automation, parentRunId: row.interrupt.runId, release },
+    });
+  }
+  try {
+    const result = await run();
+    if ("rejected" in result) throw new Error("Approval resume rejected: " + result.rejected);
+    if (result.status !== "completed" && result.status !== "interrupted")
       throw new Error("Approval resume failed");
-    if (rule && automation && result.status === "completed")
-      await completeAutomation(runtime, mailer, rule, automation, result, preferences.locale, stop);
   } catch (error) {
-    // A dispatch exchanges these tokens atomically in reserveRun. Never reopen a dispatched write.
-    const released = await db
-      .update(interrupts)
-      .set({
-        decision: null,
-        decisionReason: null,
-        approverId: null,
-        decidedAt: null,
-        editedArgs: null,
-        idempotencyKey: null,
-      })
-      .where(
-        and(
-          eq(interrupts.status, "pending"),
-          inArray(
-            interrupts.idempotencyKey,
-            siblings.map((s) => s.idempotencyKey!),
-          ),
-        ),
-      )
-      .returning({ id: interrupts.interruptId });
-    // Competing sibling jobs can lose the same reservation. Only its owner records failure.
-    if (rule && (resumedRun || released.length)) {
-      accessLost ||= error instanceof DomainError && (error.status === 403 || error.status === 404);
-      await failAutomation(
-        runtime,
-        rule,
-        preferences.locale,
-        accessLost,
-        resumedRun ?? row.interrupt.runId,
-      );
-    }
+    await release();
     throw error;
   }
 }

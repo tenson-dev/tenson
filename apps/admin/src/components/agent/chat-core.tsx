@@ -42,6 +42,7 @@ import { useAgentId } from "./agent-context";
 import { AgentAttachmentComposer } from "./attachment-composer";
 import { AutomationApproval } from "./automation-tools";
 import { selectAgentSuggestionKeys } from "./chat-suggestions";
+import { conversationMessages } from "./conversation-messages";
 import { DocumentSources } from "./document-location";
 import { FeedbackThread, ReplyFeedback } from "./feedback";
 import { NoticeDraftApproval, ScheduledJobRunApproval } from "./job-notice-tools";
@@ -55,7 +56,7 @@ import {
 } from "./model-override";
 import { ScheduleLaunch } from "./schedule-launch";
 import { useSubmissionResult } from "./submission";
-import { isVisibleAssistantMessage, toolsComponents, userPreview } from "./tool-replies";
+import { toolsComponents, userPreview } from "./tool-replies";
 import { UserStatusApproval, UserStatusScope } from "./user-status";
 
 export type AgentThread = ApiComponents["schemas"]["AgentThread"];
@@ -67,47 +68,21 @@ const CopilotStreamingContext = createContext(false);
 const ConversationLayoutContext = createContext<"drawer" | "workspace">("drawer");
 
 interface RetryContextValue {
-  messageIndexById: ReadonlyMap<string, number>;
-  continuedAssistantIds: ReadonlySet<string>;
+  forMessage: ReturnType<typeof conversationMessages>["forMessage"];
   disabled: boolean;
   editingMessageId: string | null;
   setEditingMessageId: (id: string | null) => void;
-  lastApprovalBoundaryIndex: number;
-  lastUserIndex: number;
-  latestAssistantMessageId: string | null;
   onRegenerate: () => void;
   onEditSubmit: (messageId: string, content: string) => void;
 }
 
-const ConversationRetryContext = createContext<RetryContextValue>({
-  messageIndexById: new Map(),
-  continuedAssistantIds: new Set(),
-  disabled: true,
-  editingMessageId: null,
-  setEditingMessageId: () => {},
-  lastApprovalBoundaryIndex: -1,
-  lastUserIndex: -1,
-  latestAssistantMessageId: null,
-  onRegenerate: () => {},
-  onEditSubmit: () => {},
-});
+const ConversationRetryContext = createContext<RetryContextValue | null>(null);
 
 function getMessageText(message: Pick<UIMessage, "parts">): string {
   return message.parts
     .filter((part) => part.type === "text")
     .map((part) => part.content)
     .join("");
-}
-
-function isApprovalBoundaryMessage(message: UIMessage): boolean {
-  if (message.metadata?.approvalBoundary === true) return true;
-  if (message.role !== "assistant") return false;
-  return message.parts.some(
-    (part) =>
-      part.type === "tool-call" &&
-      (part.state === "approval-requested" ||
-        (part.approval?.needsApproval === true && part.approval.approved !== false)),
-  );
 }
 
 function InlineMessageEditor({
@@ -194,11 +169,11 @@ function bindChat(router: RegisteredRouter, agentId: string) {
         const t = useTranslations("shell.copilot");
         const layout = useContext(ConversationLayoutContext);
         const { threadId, pendingId } = useContext(ConversationThreadContext);
-        const retry = useContext(ConversationRetryContext);
-        const sources = useContext(DocumentSources);
+        const retry = useContext(ConversationRetryContext)!;
         if (message.role === "activity") return <Parts />;
+        const state = retry.forMessage(message.id);
+        if (!state) return null;
         const user = message.role === "user";
-        if (!user && !isVisibleAssistantMessage(message, sources)) return null;
         const replyText =
           message.role === "assistant"
             ? message.parts
@@ -207,15 +182,9 @@ function bindChat(router: RegisteredRouter, agentId: string) {
                 .join("\n")
                 .trim()
             : "";
-        const messageIndex = retry.messageIndexById.get(message.id) ?? -1;
+        const { editBlocked, isLatestAssistant, regenerateBlocked } = state;
         const isEditing = user && retry.editingMessageId === message.id;
-        const editBlocked =
-          retry.lastApprovalBoundaryIndex !== -1 && messageIndex <= retry.lastApprovalBoundaryIndex;
-        const canShowEdit = user && message.id !== pendingId && messageIndex >= 0 && !isEditing;
-        const isLatestAssistant = !user && retry.latestAssistantMessageId === message.id;
-        const regenerateBlocked =
-          retry.lastApprovalBoundaryIndex !== -1 &&
-          retry.lastUserIndex <= retry.lastApprovalBoundaryIndex;
+        const canShowEdit = user && message.id !== pendingId && !isEditing;
         const actions =
           replyText || isLatestAssistant || canShowEdit ? (
             <>
@@ -258,7 +227,7 @@ function bindChat(router: RegisteredRouter, agentId: string) {
             user={user}
             author={t(user ? "you" : "title")}
             variant={layout === "workspace" ? "workspace" : "compact"}
-            continued={!user && retry.continuedAssistantIds.has(message.id)}
+            continued={state.continued}
             actions={actions}
           >
             {/* The SDK inserts an optimistic message before the server binds its files. */}
@@ -496,44 +465,10 @@ function AgentConversationSession({
     sendSchedule(request.text);
   }, [launch, threadId, chat.isHydrating, busy]);
   const retryDisabled = streaming || chat.isHydrating || chat.hasPendingInterrupts || chat.resuming;
-  const messageIndexById = new Map(chat.messages.map((message, index) => [message.id, index]));
-  let lastApprovalBoundaryIndex = -1;
-  let lastUserIndex = -1;
-  for (let index = 0; index < chat.messages.length; index += 1) {
-    const message = chat.messages[index]!;
-    if (isApprovalBoundaryMessage(message)) lastApprovalBoundaryIndex = index;
-    if (message.role === "user") lastUserIndex = index;
-  }
-  const sources = {
-    canRead: useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD),
-    filesByMessage: new Map(
-      chat.messages.flatMap((message) =>
-        message.role === "user" && message.metadata?.attachments
-          ? [[message.id, message.metadata.attachments] as const]
-          : [],
-      ),
-    ),
-  };
-  let latestAssistantMessageId: string | null = null;
-  if (lastUserIndex >= 0) {
-    for (let index = chat.messages.length - 1; index > lastUserIndex; index -= 1) {
-      const message = chat.messages[index]!;
-      if (isVisibleAssistantMessage(message, sources)) {
-        latestAssistantMessageId = message.id;
-        break;
-      }
-    }
-  }
-  const continuedAssistantIds = new Set<string>();
-  let previousVisibleRole: "user" | "assistant" | null = null;
-  for (const message of chat.messages) {
-    if (message.role === "user") {
-      previousVisibleRole = "user";
-    } else if (message.role === "assistant" && isVisibleAssistantMessage(message, sources)) {
-      if (previousVisibleRole === "assistant") continuedAssistantIds.add(message.id);
-      previousVisibleRole = "assistant";
-    }
-  }
+  const conversation = conversationMessages(
+    chat.messages,
+    useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD),
+  );
   async function runRetry(action: "regenerate" | "edit", targetIndex: number, content: string) {
     const prevMessages = chat.messages;
     const targetUserMessage = prevMessages[targetIndex];
@@ -562,23 +497,18 @@ function AgentConversationSession({
     setSubmissionError(submissionResult(receipt, "retry").error);
   }
   const retryContext: RetryContextValue = {
-    messageIndexById,
-    continuedAssistantIds,
+    forMessage: conversation.forMessage,
     disabled: retryDisabled,
     editingMessageId,
     setEditingMessageId,
-    lastApprovalBoundaryIndex,
-    lastUserIndex,
-    latestAssistantMessageId,
     onRegenerate: () => {
-      if (retryDisabled || lastUserIndex < 0) return;
-      const target = chat.messages[lastUserIndex]!;
-      void runRetry("regenerate", lastUserIndex, getMessageText(target));
+      const index = conversation.regenerateTarget();
+      if (retryDisabled || index === undefined) return;
+      void runRetry("regenerate", index, getMessageText(chat.messages[index]!));
     },
     onEditSubmit: (messageId, content) => {
-      if (retryDisabled) return;
-      const targetIndex = messageIndexById.get(messageId) ?? -1;
-      if (targetIndex < 0) return;
+      const targetIndex = conversation.editTarget(messageId);
+      if (retryDisabled || targetIndex === undefined) return;
       void runRetry("edit", targetIndex, content);
     },
   };
@@ -623,7 +553,7 @@ function AgentConversationSession({
             <FeedbackThread value={streaming || chat.isHydrating ? null : threadId}>
               <ConversationThreadContext value={{ threadId, pendingId: pending?.id }}>
                 <ConversationRetryContext value={retryContext}>
-                  <DocumentSources value={sources}>
+                  <DocumentSources value={conversation.sources}>
                     <chat.AppChat />
                   </DocumentSources>
                 </ConversationRetryContext>

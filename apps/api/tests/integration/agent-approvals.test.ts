@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
 import type { MailMessage } from "../../src/lib/mail";
+import { expireApprovals } from "../../src/modules/agent/approvals/cleanup";
 import { agentTurn } from "../support/agent-turn";
 import {
   createApiTestHarness,
@@ -242,18 +243,18 @@ it("isolates interactive approvals, blocks impersonation and rechecks live Permi
   expect((await reject(owner)).status).toBe(409);
 });
 
-it("resumes a batch once all writes have individual decisions", async () => {
-  const runId = "batch";
+it.each(["expire", "resume"])("keeps a partial batch pending until %s", async (outcome) => {
+  const runId = "batch-" + outcome;
   adapter.setResponses([
     {
       toolCalls: ["first", "second"].map((id) => ({
-        id,
+        id: runId + "-" + id,
         name: "createNoticeDraft",
-        input: { ...draft, title: "Batch " + id },
+        input: { ...draft, title: runId + " " + id },
       })),
     },
   ]);
-  const response = await admin.json(chat, "POST", agentTurn("thread-batch", runId));
+  const response = await admin.json(chat, "POST", agentTurn("thread-" + runId, runId));
   await response.text();
   const run = async () =>
     (await (await admin.request("/api/agent/runs/" + runId)).json()) as {
@@ -262,15 +263,41 @@ it("resumes a batch once all writes have individual decisions", async () => {
     };
   const { interrupts } = await run();
   expect(interrupts).toHaveLength(2);
-  for (const item of interrupts) {
-    const decision = item.originalArgs.title === "Batch first" ? "approve" : "reject";
+  const decide = async (name: string, decision: "approve" | "reject") => {
+    const item = interrupts.find((entry) => entry.originalArgs.title === runId + " " + name)!;
     expect(
       (await admin.json(path + "/" + item.interruptId + "/decide", "POST", { decision })).status,
     ).toBe(202);
+  };
+  const drafts = async () => (await admin.request("/api/notices?keyword=" + runId)).json();
+  await decide("first", "approve");
+  const mine = (await (await admin.request("/api/agent/approvals/pending-mine")).json()) as {
+    items: { runId: string }[];
+  };
+  expect(mine.items.filter((entry) => entry.runId === runId)).toHaveLength(1);
+  expect((await run()).pendingInterruptCount).toBe(2);
+  expect(await drafts()).toMatchObject({ total: 0 });
+  if (outcome === "expire") {
+    await h.db
+      .update(schema.agentInterrupts)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(schema.agentInterrupts.runId, runId));
+    await expireApprovals(h.db, new AbortController().signal);
+    expect(await run()).toMatchObject({
+      status: "aborted",
+      pendingInterruptCount: 0,
+      interrupts: [
+        { status: "cancelled", decision: "expired" },
+        { status: "cancelled", decision: "expired" },
+      ],
+    });
+    expect(await drafts()).toMatchObject({ total: 0 });
+    return;
   }
+  await decide("second", "reject");
   await waitForCondition(async () => (await run()).pendingInterruptCount === 0);
-  expect(await (await admin.request("/api/notices?keyword=Batch")).json()).toMatchObject({
+  expect(await drafts()).toMatchObject({
     total: 1,
-    items: [{ title: "Batch first" }],
+    items: [{ title: runId + " first" }],
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseChatInbound } from "../src/server/attachments";
-import { departmentAuditSkill, formatExplicitSkillSupplement } from "../src/server/skills";
+import { formatExplicitSkillSupplement } from "../src/server/skills";
 
 function envelope(forwardedProps?: unknown, resume?: unknown[]) {
   return {
@@ -17,8 +17,8 @@ function envelope(forwardedProps?: unknown, resume?: unknown[]) {
 
 describe("parseChatInbound skillName validation", () => {
   it("accepts a valid skillName slug inside forwardedProps", () => {
-    expect(parseChatInbound(envelope({ skillName: departmentAuditSkill })).skillName).toBe(
-      departmentAuditSkill,
+    expect(parseChatInbound(envelope({ skillName: "example-skill" })).skillName).toBe(
+      "example-skill",
     );
     expect(parseChatInbound(envelope({ skillName: "team-sop-2" })).skillName).toBe("team-sop-2");
   });
@@ -49,8 +49,8 @@ describe("parseChatInbound skillName validation", () => {
 
   it("rejects skillName on resume and regenerate requests with 400", () => {
     for (const payload of [
-      envelope({ skillName: departmentAuditSkill }, [{ id: "int-1" }]),
-      envelope({ skillName: departmentAuditSkill, action: "regenerate" }),
+      envelope({ skillName: "example-skill" }, [{ id: "int-1" }]),
+      envelope({ skillName: "example-skill", action: "regenerate" }),
     ]) {
       let caught: unknown;
       try {

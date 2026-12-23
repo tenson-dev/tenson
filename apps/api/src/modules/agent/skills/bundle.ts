@@ -2,11 +2,11 @@ import { isUtf8 } from "node:buffer";
 import { hash } from "node:crypto";
 
 import { assertSafeResourcePath, parseSkill, validateSkill } from "@tanstack/ai-skills";
-import { departmentAuditSkill, scheduleSkill } from "@tenson/agent/server";
 import type { schema } from "@tenson/db";
 import { Unzip, UnzipInflate, unzipSync } from "fflate";
 
 import { DomainError } from "../../../lib/errors";
+import { builtinSkill } from "./builtins";
 
 function classify(path: string): (typeof schema.agentSkillFiles.$inferInsert)["kind"] {
   if (path === "SKILL.md") return "skill";
@@ -155,8 +155,7 @@ export function parseSkillBundle(
     throw DomainError.badRequest("errors.skillInvalidDocument");
   }
   const { metadata, body } = parsed;
-  if (metadata.name === departmentAuditSkill || metadata.name === scheduleSkill)
-    throw DomainError.badRequest("validation.reservedSkillSlug");
+  if (builtinSkill(metadata.name)) throw DomainError.badRequest("validation.reservedSkillSlug");
   if (
     !validateSkill(metadata).ok ||
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(metadata.name) ||

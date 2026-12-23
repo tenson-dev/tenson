@@ -21,14 +21,11 @@ export {
 } from "@tanstack/ai";
 export {
   createSkillSource,
-  departmentAuditSkill,
-  readDepartmentAuditSkill,
-  readScheduleSkill,
-  scheduleSkill,
-  readDepartmentAuditFile,
-  departmentAuditPermissions,
+  packagedSkill,
+  type BoundSkill,
   formatExplicitSkillSupplement,
   skillPermissionFilter,
+  storedSkillFilter,
   runtimeSkillFilter,
 } from "./skills";
 export {

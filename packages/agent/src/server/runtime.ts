@@ -56,7 +56,7 @@ import {
   requireIdleThread,
   reserveRun,
 } from "./runs";
-import { createSkillSource, formatExplicitSkillSupplement } from "./skills";
+import { type BoundSkill, createSkillSource, formatExplicitSkillSupplement } from "./skills";
 import { scopedToolCache } from "./tool-cache";
 
 const MAX_AUTO_THREAD_TITLE_LENGTH = 40;
@@ -109,8 +109,7 @@ export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId" |
   onApproval?: (id: string, delay: number) => Promise<void>;
   agentId: string;
   delegation?: DelegationOptions;
-  departmentAuditSkill?: boolean;
-  scheduleSkill?: boolean;
+  builtinSkills?: readonly BoundSkill[];
   allowedAttachmentTools?: readonly string[];
   attachments?: AttachmentOperations;
   loadRun(
@@ -333,9 +332,8 @@ export function createAgentRuntime(
                 db,
                 agentId,
                 auth.permissions,
-                options.departmentAuditSkill,
+                options.builtinSkills,
                 scriptsEnabled,
-                options.scheduleSkill,
               );
             let explicitSkillBody: string | undefined;
             if (skillName) {

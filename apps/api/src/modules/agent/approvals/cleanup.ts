@@ -1,6 +1,7 @@
 import { schema, type Database } from "@tenson/db";
-import { and, eq, inArray, isNull, like, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
+import { expirableApproval } from "./batch";
 const { agentInterrupts: interrupts, agentRuns: runs } = schema;
 export async function expireApprovals(db: Database, signal: AbortSignal) {
   let count = 0;
@@ -8,18 +9,10 @@ export async function expireApprovals(db: Database, signal: AbortSignal) {
   while (true) {
     signal.throwIfAborted();
     const size = await db.transaction(async (tx) => {
-      // Never cancel a claim that has crossed the runtime's dispatch boundary.
       const due = await tx
         .select({ id: interrupts.interruptId })
         .from(interrupts)
-        .where(
-          and(
-            eq(interrupts.kind, "tool-approval"),
-            eq(interrupts.status, "pending"),
-            lte(interrupts.expiresAt, sql`now()`),
-            or(isNull(interrupts.decidedAt), like(interrupts.idempotencyKey, "queued %")),
-          ),
-        )
+        .where(expirableApproval)
         .orderBy(interrupts.expiresAt, interrupts.interruptId)
         .limit(limit)
         .for("update", { skipLocked: true });

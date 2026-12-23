@@ -1,4 +1,3 @@
-import { departmentAuditPermissions } from "@tenson/agent/server";
 import { schema, type DatabaseTransaction } from "@tenson/db";
 import {
   hasPermissions,
@@ -19,6 +18,7 @@ import { reviewPolicy } from "../department-audit";
 import { knowledgeScope } from "../knowledge/access";
 import { loadSceneSettings, validateAssignments } from "../models/scenes";
 import { readConfig } from "../sandbox/config";
+import { departmentAudit } from "../skills/builtins";
 import { allowsRole, registeredFor, visibleTo } from "./access";
 import type { DefinitionFields } from "./route";
 
@@ -227,7 +227,7 @@ export function createDefinitionService(runtime: ApiRuntime) {
       return [...required];
     });
     if (input.codeModeEnabled) codes.push(PERMISSIONS.AGENT_CODE_EXECUTE);
-    if (input.departmentAuditSkill) codes.push(...departmentAuditPermissions);
+    if (departmentAudit.bound(input)) codes.push(...departmentAudit.requiredPermissions);
     return codes;
   }
 
@@ -363,7 +363,7 @@ export function createDefinitionService(runtime: ApiRuntime) {
         .map(([name]) => name),
       sandboxEnabled: (await readConfig(db)).mode !== "disabled",
       codeModeEnabled: allowed([PERMISSIONS.AGENT_CODE_EXECUTE]),
-      departmentAuditSkill: allowed(departmentAuditPermissions),
+      departmentAuditSkill: allowed(departmentAudit.requiredPermissions),
       models: catalog.models
         .filter((m) => m.type === "llm")
         .map(({ id, name, displayName, provider }) => ({ id, name, displayName, provider })),

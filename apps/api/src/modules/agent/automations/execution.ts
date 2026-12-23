@@ -1,7 +1,7 @@
 import { redactChatText } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
 import {
-  PERMISSIONS,
+  automationRunContext,
   type AutomationRunContext,
   type automationDeliveryResult,
 } from "@tenson/shared";
@@ -18,6 +18,7 @@ import { createNoticeService } from "../../notices/service";
 import { createDefinitionRuntime, type AgentServices, type AgentConfig } from "../chat";
 import { resolveAgent } from "../definitions/access";
 import { agentPrincipal } from "../principal";
+import { canRunAutomation } from "./access";
 
 type Rule = typeof schema.agentAutomations.$inferSelect;
 type ChannelResult = z.output<typeof automationDeliveryResult>;
@@ -31,7 +32,7 @@ const {
   agentAutomations: rules,
   agentAutomationGrants: grants,
 } = schema;
-export async function automationOptions(
+async function automationOptions(
   runtime: AgentServices,
   rule: Rule,
   context: AutomationRunContext,
@@ -90,7 +91,7 @@ function actionUrl(id: number, runId?: string) {
   return "/agent/automations?" + query.toString();
 }
 
-export async function failAutomation(
+async function failAutomation(
   runtime: AgentServices,
   rule: Rule,
   locale: Locale,
@@ -137,7 +138,7 @@ export async function failAutomation(
     await runtime.agentAutomations?.sync(rule.id);
   }
 }
-export async function completeAutomation(
+async function completeAutomation(
   runtime: AgentServices,
   mailer: MailNotificationAdapter | undefined,
   rule: Rule,
@@ -255,7 +256,6 @@ export async function executeAutomation(
   const userId = rule.userId;
   const now = new Date();
   const locale = await runtime.settings.get(defaultLocaleSetting);
-  const t = createApiTranslator(locale);
   const context: AutomationRunContext = {
     automationName: rule.name,
     timezone: rule.timezone,
@@ -275,69 +275,129 @@ export async function executeAutomation(
     /{{(now|last_run_at|last_success_at|automation_name)}}/g,
     (_, key: string) => variables[key]!,
   );
+  return runAutomationTurn({
+    runtime,
+    rule,
+    mailer,
+    locale,
+    signal,
+    context,
+    async run(options) {
+      const actor = await db.transaction((tx) =>
+        agentPrincipal(tx, runtime, { userId, automationId }),
+      );
+      if (!actor || !canRunAutomation(actor)) throw DomainError.forbidden("errors.forbidden");
+      const definition = await resolveAgent(db, actor, rule.agentSlug);
+      const agent = createDefinitionRuntime(runtime, config, actor, definition, await options());
+      return agent.runBackground(
+        { prompt, automation: context, signal },
+        {
+          ...actor,
+          automationId,
+          requestedAt: now.getTime(),
+          preferences: { locale, timezone: rule.timezone },
+        },
+      );
+    },
+  });
+}
+
+export type AutomationOptionsLoader = () => ReturnType<typeof automationOptions>;
+export async function runAutomationTurn({
+  runtime,
+  mailer,
+  rule,
+  locale,
+  signal,
+  run,
+  ...turn
+}: {
+  runtime: AgentServices;
+  mailer: MailNotificationAdapter | undefined;
+  rule: Rule;
+  locale: Locale;
+  signal: AbortSignal;
+  run: (
+    options: AutomationOptionsLoader,
+    context: AutomationRunContext,
+  ) => Promise<BackgroundResult>;
+} & (
+  | { context: AutomationRunContext }
+  | { resume: { context: unknown; parentRunId: string; release: () => Promise<boolean> } }
+)) {
+  const started = Date.now();
+  const t = createApiTranslator(locale);
+  const resume = "resume" in turn ? turn.resume : undefined;
   let statusCode = 500;
   let runId: string | undefined;
+  let accessLost = false;
+  let owned = !resume;
+  let context: AutomationRunContext | undefined;
   try {
-    const actor = await db.transaction((tx) =>
-      agentPrincipal(tx, runtime, { userId, automationId }),
-    );
-    if (
-      !actor?.permissions.includes(PERMISSIONS.AGENT_CHAT) ||
-      !actor.permissions.includes(PERMISSIONS.AGENT_AUTOMATION_RUN)
-    ) {
-      statusCode = 403;
-      throw new Error(t("errors.forbidden"));
-    }
-    const definition = await resolveAgent(db, actor, rule.agentSlug);
-    const agent = createDefinitionRuntime(
-      runtime,
-      config,
-      actor,
-      definition,
-      await automationOptions(runtime, rule, context, () => {
-        statusCode = 403;
-      }),
-    );
-    const result = await agent.runBackground(
-      { prompt, automation: context, signal },
-      {
-        ...actor,
-        automationId,
-        requestedAt: now.getTime(),
-        preferences: { locale, timezone: rule.timezone },
-      },
+    context = "context" in turn ? turn.context : automationRunContext.parse(turn.resume.context);
+    const automation = context;
+    const result = await run(
+      () =>
+        automationOptions(runtime, rule, automation, () => {
+          accessLost = true;
+        }),
+      context,
     );
     runId = result.runId;
-    if (statusCode === 403) throw DomainError.forbidden("errors.forbidden");
+    if (accessLost) throw DomainError.forbidden("errors.forbidden");
     if ("rejected" in result) {
       statusCode = result.rejected;
       throw new Error(
         t(
-          result.rejected === 402 || result.rejected === 429
+          statusCode === 402 || statusCode === 429
             ? "automations.agentQuota"
             : "automations.agentFailed",
         ),
       );
     }
+    owned = true;
     if (result.status === "interrupted") {
       statusCode = 202;
       return;
     }
     if (result.status !== "completed") throw new Error(t("automations.agentFailed"));
-    statusCode = 200;
+    // A completed Agent Run can still lose its briefing transaction. Delivery
+    // errors are recorded per channel and do not invalidate a committed briefing.
     await completeAutomation(runtime, mailer, rule, context, result, locale, signal);
+    statusCode = 200;
   } catch (error) {
+    if (resume) {
+      // Only the reservation owner or the worker that released the queued batch
+      // accounts for this failure. Concurrent siblings must not count it again.
+      const released = await resume.release();
+      owned = !!runId || released;
+    }
     if (error instanceof DomainError) statusCode = error.status;
-    await failAutomation(runtime, rule, locale, statusCode === 403 || statusCode === 404, runId);
+    if (owned)
+      await failAutomation(
+        runtime,
+        rule,
+        locale,
+        accessLost || statusCode === 403 || statusCode === 404,
+        runId ?? resume?.parentRunId,
+      );
     throw error;
   } finally {
-    await runtime.agentAudit?.record({
-      agentId: rule.agentSlug,
-      userId,
-      action: "agent:automation:execute",
-      statusCode,
-      durationMs: Date.now() - now.getTime(),
-      payload: { meta: { automationId, triggerType, skipDelivery, runId } },
-    });
+    if (owned)
+      await runtime.agentAudit?.record({
+        agentId: rule.agentSlug,
+        userId: rule.userId,
+        action: "agent:automation:execute",
+        statusCode,
+        durationMs: Date.now() - started,
+        payload: {
+          meta: {
+            automationId: rule.id,
+            triggerType: context?.triggerType,
+            skipDelivery: context?.skipDelivery,
+            runId: runId ?? resume?.parentRunId,
+          },
+        },
+      });
   }
 }

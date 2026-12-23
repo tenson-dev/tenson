@@ -639,21 +639,29 @@ it("installs a disabled bundle and exposes only metadata in the managed catalog 
   expect(JSON.stringify([preview, logs])).not.toMatch(/PRIVATE_GUIDE|PRIVATE_SCRIPT/);
 });
 
-it("lists the built-in Skill with its actual bindings and rejects changes to its reserved slug", async () => {
-  const slug = "dept-audit-export";
-  expect(await (await owner.request(management)).json()).toContainEqual(
-    expect.objectContaining({
-      slug,
-      isBuiltin: true,
-      agentIds: expect.arrayContaining(["copilot"]),
-    }),
-  );
-  expect((await upload(owner, slug)).status).toBe(400);
-  expect((await owner.json(management + "/" + slug, "DELETE")).status).toBe(400);
-  expect((await owner.json(management + "/" + slug, "PATCH", { status: "disabled" })).status).toBe(
-    400,
-  );
-});
+it.each(["dept-audit-export", "schedule"])(
+  "keeps %s consistent across both catalogs, files and reserved names",
+  async (slug) => {
+    expect(await (await owner.request(catalog)).json()).toContainEqual(
+      expect.objectContaining({ name: slug }),
+    );
+    expect(await (await owner.request(management + "/" + slug + "/files")).json()).toMatchObject({
+      files: [{ path: "SKILL.md" }],
+    });
+    expect(await (await owner.request(management)).json()).toContainEqual(
+      expect.objectContaining({
+        slug,
+        isBuiltin: true,
+        agentIds: expect.arrayContaining(["copilot"]),
+      }),
+    );
+    expect((await upload(owner, slug)).status).toBe(400);
+    expect((await owner.json(management + "/" + slug, "DELETE")).status).toBe(400);
+    expect(
+      (await owner.json(management + "/" + slug, "PATCH", { status: "disabled" })).status,
+    ).toBe(400);
+  },
+);
 
 it("only overwrites on confirmation, preserving bindings, status and Permission requirements", async () => {
   const slug = "review-package";

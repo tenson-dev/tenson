@@ -10,6 +10,7 @@ import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from "drizzl
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../../lib/errors";
+import { pendingInterrupt } from "../approvals/batch";
 import {
   agentRunStatusSchema,
   runModelSchema,
@@ -134,10 +135,9 @@ export function createAgentRunsService(
     .select({
       runId: interrupts.runId,
       interruptCount: sql<number>`count(*)::int`.as("interrupt_count"),
-      pendingInterruptCount:
-        sql<number>`count(*) filter (where ${interrupts.status} = 'pending')::int`.as(
-          "pending_interrupt_count",
-        ),
+      pendingInterruptCount: sql<number>`count(*) filter (where ${pendingInterrupt})::int`.as(
+        "pending_interrupt_count",
+      ),
       approvedInterruptCount:
         sql<number>`count(*) filter (where ${interrupts.decision} = 'approved')::int`.as(
           "approved_interrupt_count",

@@ -1,13 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import {
-  createSkillSource,
-  departmentAuditPermissions,
-  readDepartmentAuditSkill,
-  readScheduleSkill,
-  scheduleSkill,
-  departmentAuditSkill,
-  skillPermissionFilter,
-} from "@tenson/agent/server";
+import { createSkillSource, skillPermissionFilter, storedSkillFilter } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
 import {
   hasPermissions,
@@ -15,7 +7,7 @@ import {
   PERMISSIONS,
   validationMessage,
 } from "@tenson/shared";
-import { and, arrayContains, eq, getTableColumns, isNull } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import {
@@ -31,6 +23,7 @@ import { createRoleService } from "../../roles/service";
 import { registeredFor, resolveAgent, agentSlug, agentIds } from "../definitions/access";
 import { chatPolicy } from "../route";
 import { readConfig } from "../sandbox/config";
+import { bindSkills, builtinSkill, builtinSkills } from "./builtins";
 import { bundleDigest, parseSkillBundle, maxSkillRequestBytes } from "./bundle";
 import { exportSkill } from "./export";
 import { listSkillFiles, readSkillFiles } from "./files";
@@ -46,7 +39,7 @@ const readSlug = z
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, validationMessage("validation.skillSlugFormat"));
 const readParams = z.object({ slug: readSlug });
 const slug = readSlug.refine(
-  (value) => value !== departmentAuditSkill && value !== scheduleSkill,
+  (value) => !builtinSkill(value),
   validationMessage("validation.reservedSkillSlug"),
 );
 const params = z.object({ slug });
@@ -352,14 +345,7 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
   router.openapi({ ...catalog, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const actor = requireAuthzContext(c);
     const agent = await resolveAgent(db, actor, c.req.valid("param").agentId);
-    const source = createSkillSource(
-      db,
-      agent.slug,
-      actor.permissions,
-      agent.departmentAuditSkill,
-      false,
-      agent.tools.includes("createMyAutomation"),
-    );
+    const source = createSkillSource(db, agent.slug, actor.permissions, bindSkills(agent, "chat"));
     return c.json(
       (await source.list()).map(({ name, description }) => ({ name, description })),
       200,
@@ -370,40 +356,33 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
     const rows = await db
       .select(columns)
       .from(table)
-      .where(skillPermissionFilter(actor.permissions))
+      .where(storedSkillFilter(actor.permissions, builtinSkills))
       .orderBy(table.slug);
     const items = rows.map(dto);
-    for (const builtin of [departmentAuditSkill, scheduleSkill]) {
-      const schedule = builtin === scheduleSkill;
-      const requiredPermissions = schedule
-        ? [PERMISSIONS.AGENT_AUTOMATION_CREATE]
-        : departmentAuditPermissions;
-      if (!requiredPermissions.every((code) => actor.permissions.includes(code))) continue;
-      const agents = schema.agentDefinitions;
-      const [{ file, metadata }, bindings] = await Promise.all([
-        schedule ? readScheduleSkill() : readDepartmentAuditSkill(),
-        db
-          .select({ slug: agents.slug })
-          .from(agents)
-          .where(
-            and(
-              isNull(agents.deletedAt),
-              schedule
-                ? arrayContains(agents.tools, ["createMyAutomation"])
-                : eq(agents.departmentAuditSkill, true),
-            ),
-          )
-          .orderBy(agents.slug),
-      ]);
+    const agents = schema.agentDefinitions;
+    const bindings = await db
+      .select({
+        slug: agents.slug,
+        tools: agents.tools,
+        departmentAuditSkill: agents.departmentAuditSkill,
+      })
+      .from(agents)
+      .where(isNull(agents.deletedAt))
+      .orderBy(agents.slug);
+    for (const builtin of builtinSkills) {
+      if (!builtin.allowed(actor.permissions)) continue;
+      const { file, metadata } = await builtin.read();
       items.unshift(
         skill.parse({
           id: null,
           isBuiltin: true,
-          slug: builtin,
+          slug: builtin.slug,
           name: metadata.name,
           description: metadata.description,
-          requiredPermissions,
-          agentIds: bindings.map((item) => item.slug),
+          requiredPermissions: builtin.requiredPermissions,
+          agentIds: bindings
+            .filter((agent) => builtin.bound(agent, "chat"))
+            .map((item) => item.slug),
           status: "active",
           version: metadata.metadata?.version ?? null,
           license: metadata.license ?? null,

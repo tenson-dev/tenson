@@ -7,6 +7,14 @@ import { visibleTo } from "../definitions/access";
 
 const { sysUsers: users, agentDefinitions: definitions } = schema;
 
+// The caller must supply a fresh snapshot at each check, including after inference.
+export function canRunAutomation(actor: AuthzSnapshot) {
+  return (
+    actor.permissions.includes(PERMISSIONS.AGENT_CHAT) &&
+    actor.permissions.includes(PERMISSIONS.AGENT_AUTOMATION_RUN)
+  );
+}
+
 export async function agentAutomationOptions(db: DbSelectable, actor: AuthzSnapshot) {
   const [agents, [user]] = await Promise.all([
     db
