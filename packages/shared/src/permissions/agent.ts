@@ -81,7 +81,7 @@ export const agentPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/agent/models",
       icon: "cpu",
-      sortOrder: 15,
+      sortOrder: 90,
       menuKeywordKey: "kwAgentModels",
     },
     {
@@ -129,8 +129,8 @@ export const agentPermissionModule = definePermissionModule({
       parentCode: AGENT_PERMISSIONS.AGENT,
       type: PERMISSION_TYPES.MENU,
       routeKey: "/agent/definitions",
-      icon: "sparkles",
-      sortOrder: 12,
+      icon: "bot",
+      sortOrder: 20,
       menuKeywordKey: "kwAgentDefinitions",
     },
     {
@@ -162,8 +162,8 @@ export const agentPermissionModule = definePermissionModule({
       parentCode: AGENT_PERMISSIONS.AGENT,
       type: PERMISSION_TYPES.MENU,
       routeKey: "/agent/knowledge",
-      icon: "book-open",
-      sortOrder: 13,
+      icon: "folder-library",
+      sortOrder: 30,
       menuKeywordKey: "kwAgentKnowledge",
     },
     {
@@ -195,8 +195,8 @@ export const agentPermissionModule = definePermissionModule({
       parentCode: AGENT_PERMISSIONS.AGENT,
       type: PERMISSION_TYPES.MENU,
       routeKey: "/agent/skills",
-      icon: "book-open",
-      sortOrder: 20,
+      icon: "puzzle",
+      sortOrder: 40,
       menuKeywordKey: "kwAgentSkills",
     },
     {
@@ -229,7 +229,7 @@ export const agentPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/agent/mcp",
       icon: "plug",
-      sortOrder: 30,
+      sortOrder: 50,
       menuKeywordKey: "kwAgentMcp",
     },
     {
@@ -269,8 +269,8 @@ export const agentPermissionModule = definePermissionModule({
       parentCode: AGENT_PERMISSIONS.AGENT,
       type: PERMISSION_TYPES.MENU,
       routeKey: "/agent/automations",
-      icon: "clock",
-      sortOrder: 35,
+      icon: "workflow",
+      sortOrder: 60,
       menuKeywordKey: "kwAgentAutomations",
     },
     {
@@ -311,7 +311,7 @@ export const agentPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/agent/runs",
       icon: "activity",
-      sortOrder: 40,
+      sortOrder: 70,
       menuKeywordKey: "kwAgentRuns",
     },
     {
@@ -359,8 +359,8 @@ export const agentPermissionModule = definePermissionModule({
       parentCode: AGENT_PERMISSIONS.AGENT,
       type: PERMISSION_TYPES.MENU,
       routeKey: "/agent/metering",
-      icon: "chart",
-      sortOrder: 50,
+      icon: "gauge",
+      sortOrder: 80,
       menuKeywordKey: "kwMetering",
     },
     {
@@ -393,7 +393,7 @@ export const agentPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/agent/settings",
       icon: "settings",
-      sortOrder: 60,
+      sortOrder: 100,
       menuKeywordKey: "kwAgentSettings",
     },
     {

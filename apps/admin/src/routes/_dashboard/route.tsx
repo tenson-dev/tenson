@@ -1,4 +1,9 @@
-import { AiSparklesIcon, Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import {
+  AiSparklesIcon,
+  ArrowDown01Icon,
+  Menu01Icon,
+  SidebarLeftIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -20,6 +25,11 @@ import {
   BreadcrumbSeparator,
 } from "@tenson/ui/components/breadcrumb";
 import { Button } from "@tenson/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@tenson/ui/components/collapsible";
 import { Kbd } from "@tenson/ui/components/kbd";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { Separator } from "@tenson/ui/components/separator";
@@ -65,7 +75,10 @@ import {
 } from "../../lib/menu";
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "admin.sidebar.collapsed";
+const SIDEBAR_COLLAPSED_GROUPS_STORAGE_KEY = "admin.sidebar.collapsedGroups";
+const EMPTY_COLLAPSED_GROUPS_RAW = "[]";
 const sidebarListeners = new Set<() => void>();
+const sidebarGroupListeners = new Set<() => void>();
 
 function readSidebarCollapsed(): boolean {
   try {
@@ -98,6 +111,69 @@ function writeSidebarCollapsed(next: boolean): void {
   for (const listener of sidebarListeners) {
     listener();
   }
+}
+
+function readCollapsedGroupsRaw(): string {
+  try {
+    return (
+      window.localStorage.getItem(SIDEBAR_COLLAPSED_GROUPS_STORAGE_KEY) ??
+      EMPTY_COLLAPSED_GROUPS_RAW
+    );
+  } catch {
+    return EMPTY_COLLAPSED_GROUPS_RAW;
+  }
+}
+
+function parseCollapsedGroups(raw: string): ReadonlySet<string> {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.filter((entry): entry is string => typeof entry === "string"));
+    }
+  } catch {
+    // Ignore malformed storage values.
+  }
+  return new Set();
+}
+
+function subscribeCollapsedGroups(listener: () => void): () => void {
+  sidebarGroupListeners.add(listener);
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === SIDEBAR_COLLAPSED_GROUPS_STORAGE_KEY) {
+      listener();
+    }
+  };
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    sidebarGroupListeners.delete(listener);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
+function toggleCollapsedGroup(groupId: string): void {
+  const next = new Set(parseCollapsedGroups(readCollapsedGroupsRaw()));
+  if (next.has(groupId)) next.delete(groupId);
+  else next.add(groupId);
+  try {
+    window.localStorage.setItem(
+      SIDEBAR_COLLAPSED_GROUPS_STORAGE_KEY,
+      JSON.stringify([...next].toSorted()),
+    );
+  } catch {
+    // Ignore storage write failures.
+  }
+  for (const listener of sidebarGroupListeners) {
+    listener();
+  }
+}
+
+function hasActiveDescendant(item: AdminMenuItem, pathname: string): boolean {
+  if (item.to) {
+    return item.to === "/"
+      ? pathname === "/"
+      : pathname === item.to || pathname.startsWith(`${item.to}/`);
+  }
+  return item.children?.some((child) => hasActiveDescendant(child, pathname)) ?? false;
 }
 
 export const Route = createFileRoute("/_dashboard")({
@@ -137,45 +213,82 @@ function SidebarNav({
   className,
   items,
   collapsed = false,
+  collapsedGroups,
+  onToggleGroup,
   tooltip,
   onNavigate,
 }: {
   className?: string;
   items: readonly AdminMenuItem[];
   collapsed?: boolean;
+  collapsedGroups: ReadonlySet<string>;
+  onToggleGroup: (groupId: string) => void;
   tooltip?: TooltipController<string>;
   onNavigate?: () => void;
 }) {
   const t = useTranslations("shell");
+  const pathname = useLocation({ select: (location) => location.pathname });
 
   const renderItem = (item: AdminMenuItem, index: number) => {
     if (item.children && item.children.length > 0) {
+      const isGroupOpen = collapsed || !collapsedGroups.has(item.id);
+      const isActiveGroup = hasActiveDescendant(item, pathname);
+      const children = item.children;
+
       return (
-        <div className="space-y-1" key={item.id}>
-          <div className="relative flex h-8 items-center overflow-hidden px-3">
-            <span
-              aria-hidden={collapsed}
-              className={cn(
-                "truncate text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase transition-opacity duration-150 motion-reduce:transition-none",
-                collapsed ? "opacity-0" : "opacity-100",
-              )}
-            >
-              {item.label}
-            </span>
-            {index > 0 ? (
-              <span
-                aria-hidden
-                className={cn(
-                  "pointer-events-none absolute inset-x-2 top-1/2 h-px -translate-y-1/2 bg-border/80 transition-opacity duration-150 motion-reduce:transition-none",
-                  collapsed ? "opacity-100" : "opacity-0",
-                )}
-              />
-            ) : null}
+        <Collapsible
+          className="space-y-1"
+          key={item.id}
+          onOpenChange={() => {
+            if (!collapsed) onToggleGroup(item.id);
+          }}
+          open={isGroupOpen}
+        >
+          <div className="relative flex h-8 items-center overflow-hidden">
+            {collapsed ? (
+              index > 0 ? (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-2 top-1/2 h-px -translate-y-1/2 bg-border/80"
+                />
+              ) : null
+            ) : (
+              <CollapsibleTrigger className="group flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
+                <span className="truncate">{item.label}</span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {!isGroupOpen && isActiveGroup ? (
+                    <span aria-hidden className="size-1.5 rounded-full bg-primary" />
+                  ) : null}
+                  <HugeiconsIcon
+                    aria-hidden
+                    className="size-3.5 -rotate-90 text-muted-foreground/70 transition-transform duration-150 group-aria-expanded:rotate-0 motion-reduce:transition-none"
+                    icon={ArrowDown01Icon}
+                    strokeWidth={2}
+                  />
+                </span>
+              </CollapsibleTrigger>
+            )}
           </div>
-          <div className="space-y-0.5">
-            {item.children.map((child, childIndex) => renderItem(child, childIndex))}
-          </div>
-        </div>
+          <CollapsibleContent className="space-y-0.5">
+            {children.map((child, childIndex) => {
+              const previous = children[childIndex - 1];
+              const showSectionDivider =
+                !collapsed &&
+                childIndex > 0 &&
+                (previous?.section !== undefined || child.section !== undefined) &&
+                previous?.section !== child.section;
+
+              return (
+                <Fragment key={child.id}>
+                  {showSectionDivider ? (
+                    <div aria-hidden className="mx-3 my-1.5 h-px bg-border/60" />
+                  ) : null}
+                  {renderItem(child, childIndex)}
+                </Fragment>
+              );
+            })}
+          </CollapsibleContent>
+        </Collapsible>
       );
     }
 
@@ -263,10 +376,14 @@ function HeaderBreadcrumb({ menuTree }: { menuTree: readonly AdminMenuItem[] }) 
 
 function MobileNavigation({
   items,
+  collapsedGroups,
+  onToggleGroup,
   siteName,
   logoUrl,
 }: {
   items: readonly AdminMenuItem[];
+  collapsedGroups: ReadonlySet<string>;
+  onToggleGroup: (groupId: string) => void;
   siteName: string;
   logoUrl: string;
 }) {
@@ -288,7 +405,12 @@ function MobileNavigation({
           <SheetTitle className="truncate">{siteName}</SheetTitle>
         </SheetHeader>
         <SheetBody className="p-0">
-          <SidebarNav items={items} onNavigate={() => setOpen(false)} />
+          <SidebarNav
+            collapsedGroups={collapsedGroups}
+            items={items}
+            onNavigate={() => setOpen(false)}
+            onToggleGroup={onToggleGroup}
+          />
         </SheetBody>
       </SheetContent>
     </Sheet>
@@ -306,6 +428,15 @@ function DashboardShell() {
     subscribeSidebarCollapsed,
     readSidebarCollapsed,
     () => false,
+  );
+  const collapsedGroupsRaw = useSyncExternalStore(
+    subscribeCollapsedGroups,
+    readCollapsedGroupsRaw,
+    () => EMPTY_COLLAPSED_GROUPS_RAW,
+  );
+  const collapsedGroups = useMemo(
+    () => parseCollapsedGroups(collapsedGroupsRaw),
+    [collapsedGroupsRaw],
   );
   const sidebarShortcutHint = useShortcutHint("mod+b");
   // 导航共用一个常驻提示框。切换时卸载它会重建触发链接，导致快捷键操作丢失焦点。
@@ -456,7 +587,9 @@ function DashboardShell() {
             <SidebarNav
               className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
               collapsed={sidebarCollapsed}
+              collapsedGroups={collapsedGroups}
               items={visibleMenus}
+              onToggleGroup={toggleCollapsedGroup}
               tooltip={sidebarTooltip}
             />
             <Tooltip controller={sidebarTooltip} disabled={!sidebarCollapsed}>
@@ -472,8 +605,10 @@ function DashboardShell() {
                 <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
                   <MobileNavigation
                     key={isMobile ? "mobile" : "desktop"}
+                    collapsedGroups={collapsedGroups}
                     items={visibleMenus}
                     logoUrl={publicSettings.logoUrl}
+                    onToggleGroup={toggleCollapsedGroup}
                     siteName={publicSettings.siteName}
                   />
                   <Tooltip>

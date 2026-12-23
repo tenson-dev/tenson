@@ -24,6 +24,7 @@ import {
   flattenAuthorizedMenus,
   MENU_LEAF_ICONS,
   MENU_LEAF_KEYWORDS,
+  MENU_LEAF_SECTIONS,
   resolveAdminBreadcrumbs,
 } from "@/lib/menu";
 
@@ -95,6 +96,26 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     for (const routeKey of Object.keys(MENU_LEAF_ICONS)) {
       expect(catalogRouteKeys.has(routeKey)).toBe(true);
     }
+    for (const routeKey of Object.keys(MENU_LEAF_SECTIONS)) {
+      expect(catalogRouteKeys.has(routeKey)).toBe(true);
+    }
+    const agentIcons = new Set(
+      Object.entries(MENU_LEAF_ICONS)
+        .filter(([routeKey]) => routeKey.startsWith("/agent/"))
+        .map(([, icon]) => icon),
+    );
+    expect(agentIcons.size).toBe(
+      catalogMenus.filter((entry) => entry.routeKey?.startsWith("/agent/")).length,
+    );
+    const nonAgentIcons = new Set(
+      Object.entries(MENU_LEAF_ICONS)
+        .filter(([routeKey]) => !routeKey.startsWith("/agent/"))
+        .map(([, icon]) => icon),
+    );
+    for (const icon of agentIcons) {
+      expect(nonAgentIcons.has(icon)).toBe(false);
+    }
+    expect(agentIcons.has(superFlattened[0]!.icon!)).toBe(false);
   });
 
   it("indexes localized menu names and keywords for authorized pages", async () => {
@@ -223,17 +244,30 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "logs",
       "monitor",
     ]);
-    expect(withAi.find((item) => item.id === "agent")?.children?.map((child) => child.to)).toEqual([
+    const agentChildren = withAi.find((item) => item.id === "agent")?.children ?? [];
+    expect(agentChildren.map((child) => child.to)).toEqual([
       "/agent/chat",
       "/agent/definitions",
       "/agent/knowledge",
-      "/agent/models",
       "/agent/skills",
       "/agent/mcp",
       "/agent/automations",
       "/agent/runs",
       "/agent/metering",
+      "/agent/models",
       "/agent/settings",
+    ]);
+    expect(agentChildren.map((child) => child.section)).toEqual([
+      "use",
+      "build",
+      "build",
+      "build",
+      "build",
+      "operate",
+      "operate",
+      "operate",
+      "configure",
+      "configure",
     ]);
     expect(
       withAi.find((item) => item.id === "system")?.children?.map((child) => child.to),

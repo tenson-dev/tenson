@@ -1,17 +1,23 @@
 import {
   Activity01Icon,
   AiChipIcon,
+  AiSettingIcon,
   AiSparklesIcon,
   ApiGatewayIcon,
   Audit01Icon,
   BookBookmark01Icon,
+  BotIcon,
   ComponentIcon,
   DashboardSquare01Icon,
   DatabaseLightningIcon,
   FileClockIcon,
   Folder01Icon,
+  FolderLibraryIcon,
+  GaugeIcon,
   Login02Icon,
   Megaphone01Icon,
+  PlugSocketIcon,
+  PuzzleIcon,
   ServerStack01Icon,
   Settings01Icon,
   ShieldUserIcon,
@@ -20,6 +26,7 @@ import {
   TimeScheduleIcon,
   UserGroupIcon,
   UserStatusIcon,
+  WorkflowSquare03Icon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { StaticDataRouteOption } from "@tanstack/react-router";
@@ -45,6 +52,7 @@ export interface AdminMenuItem {
   to?: AdminRoutePath;
   pathPrefix?: string;
   icon?: AdminMenuIcon;
+  section?: string;
   keywords?: readonly string[];
   requiredPermission?: PermissionCode | readonly PermissionCode[];
   children?: readonly AdminMenuItem[];
@@ -119,14 +127,14 @@ export const MENU_LEAF_ICONS = {
   "/system/webhooks": ApiGatewayIcon,
   "/agent/chat": AiSparklesIcon,
   "/agent/models": AiChipIcon,
-  "/agent/knowledge": BookBookmark01Icon,
-  "/agent/definitions": ComponentIcon,
-  "/agent/skills": BookBookmark01Icon,
-  "/agent/mcp": ApiGatewayIcon,
-  "/agent/automations": TimeScheduleIcon,
+  "/agent/knowledge": FolderLibraryIcon,
+  "/agent/definitions": BotIcon,
+  "/agent/skills": PuzzleIcon,
+  "/agent/mcp": PlugSocketIcon,
+  "/agent/automations": WorkflowSquare03Icon,
   "/agent/runs": Activity01Icon,
-  "/agent/metering": DashboardSquare01Icon,
-  "/agent/settings": Settings01Icon,
+  "/agent/metering": GaugeIcon,
+  "/agent/settings": AiSettingIcon,
   "/logs/audit": Audit01Icon,
   "/logs/login": Login02Icon,
   "/monitor/online": UserStatusIcon,
@@ -135,6 +143,24 @@ export const MENU_LEAF_ICONS = {
   "/monitor/jobs": TimeScheduleIcon,
   "/monitor/job-logs": FileClockIcon,
 } as const satisfies Record<MenuLeafRoutePath, AdminMenuIcon>;
+
+/**
+ * Optional visual section keys for leaf menus within a parent directory.
+ * Adjacent visible leaves with different section keys are separated by a subtle
+ * divider in the expanded sidebar without altering permissions, breadcrumbs, or Cmd+K.
+ */
+export const MENU_LEAF_SECTIONS = {
+  "/agent/chat": "use",
+  "/agent/definitions": "build",
+  "/agent/knowledge": "build",
+  "/agent/skills": "build",
+  "/agent/mcp": "build",
+  "/agent/automations": "operate",
+  "/agent/runs": "operate",
+  "/agent/metering": "operate",
+  "/agent/models": "configure",
+  "/agent/settings": "configure",
+} as const satisfies Partial<Record<MenuLeafRoutePath, string>>;
 
 function isMenuLeafRoutePath(routeKey: string | null): routeKey is MenuLeafRoutePath {
   return routeKey !== null && Object.hasOwn(MENU_LEAF_KEYWORDS, routeKey);
@@ -168,11 +194,15 @@ export function buildAdminMenuTree(
             `PERMISSION_CATALOG menu "${menu.code}" has unregistered routeKey "${String(menu.routeKey)}" in MENU_LEAF_KEYWORDS`,
           );
         }
+        const section = Object.hasOwn(MENU_LEAF_SECTIONS, menu.routeKey)
+          ? MENU_LEAF_SECTIONS[menu.routeKey as keyof typeof MENU_LEAF_SECTIONS]
+          : undefined;
         return {
           id: routeKeyToMenuId(menu.routeKey),
           label: messages.permissions[menu.code],
           to: menu.routeKey,
           icon: MENU_LEAF_ICONS[menu.routeKey],
+          ...(section ? { section } : {}),
           requiredPermission: menu.code,
           keywords: messages.shell[MENU_LEAF_KEYWORDS[menu.routeKey]].split(", "),
         };
