@@ -1,5 +1,6 @@
 ## 全局不变量
 
+- **分层边界（通用底座 vs 业务扩展）** `packages/*`、通用运行时与核心系统模块始终保持业务无关，仅承载基础设施、权限/治理能力与声明式扩展点。下游基于 Tenson 二次开发时，可在独立业务目录（如 `pnpm gen:module`）与声明式扩展入口自由开发垂直业务、业务工具或外部渠道适配，勿侵入通用层；维护上游 Tenson 底座时，核心仓库不收录垂直行业业务或特定渠道硬绑定（详见 `docs/adr/0028-business-agnostic-foundation-boundary.md`）。
 - **分支命名** 除 `main`、`develop` 外，创建和重命名分支均使用 `<类型>/<简短描述>`。类型见 `tooling/check-branch.ts`，移除工具自动添加的 Agent 前缀。
 - **领域词汇**：所有命名、注释、接口与测试术语严格遵循 `GLOSSARY.md`（使用 **User**、**Session**、**Department**、**Data Scope**、**Authorization Snapshot** 等规范词，避免同义词漂移）。
 - **标准库与既有生态优先**：新增工具函数或通用能力前，优先使用 Node/Web/ES2024 标准库（`Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers`）及 `pnpm-workspace.yaml` 已选型生态依赖，避免同类库并存或手写协议/安全解析器。

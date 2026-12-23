@@ -18,7 +18,7 @@
 
 ---
 
-**Tenson** is an enterprise RBAC admin platform for midsize and large teams. It provides a **hierarchical organization tree**, **dynamic role-based permissions**, **five-level row-level Data Scope isolation**, and **Session governance**, with a static OpenAPI contract between the admin console and the API.
+**Tenson** is a **business-agnostic, general-purpose enterprise admin and AI Agent development foundation**. It provides a **hierarchical organization tree**, **dynamic role-based permissions**, **five-level row-level Data Scope isolation**, **Session governance**, and an **extensible AI Agent runtime**, connected through a static OpenAPI contract so teams can build any vertical business application on top without core drift.
 
 ## Key Features
 
@@ -69,6 +69,7 @@ flowchart LR
 
 - **Same-Origin Boundary**: `apps/admin` talks to `apps/api` through a same-origin `/api` proxy, avoiding cross-site cookie complexity (see [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md)).
 - **Single-Tenant First**: The core platform keeps a clean single-tenant data model before evolving into a multi-tenant SaaS edition as a dedicated phase (see [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md)).
+- **Business-Agnostic Foundation Boundary**: Core stays focused on cross-cutting infrastructure, governance, and declarative extension points rather than vertical business logic or hard-wired external channels (see [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md)).
 
 ## Workspace Layout
 

@@ -46,3 +46,10 @@ git merge upstream/main
 ```bash
 pnpm check && pnpm openapi:check && pnpm architecture:check
 ```
+
+## 4. AI 编码协作定制
+
+根目录 `AGENTS.md` 中的通用底座边界（**ADR-0028**）用于防止上游核心与通用层（`packages/*` 及内置系统模块）耦合垂直业务，**并不限制下游团队在自己的项目中开发业务功能**：
+
+1. **放心开发业务模块**：下游使用 AI 编程助手开发垂直业务（如订单、审批、CRM、外部 IM 渠道适配等）时，将代码落在独立业务模块目录（如 `pnpm gen:module` 生成目录）与声明式扩展入口即可，避免直接修改通用包内部逻辑。
+2. **补充自有业务上下文**：建议在下游仓库新增业务领域说明文档（例如 `docs/business.md`），并在根目录 `AGENTS.md` 中添加一行指向该文档的指针，同时在 `GLOSSARY.md` 末尾补充团队业务术语，既能让 AI 准确理解你们的业务需求，又能最大程度降低后续合并上游 `AGENTS.md` 时的冲突。

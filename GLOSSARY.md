@@ -1,6 +1,6 @@
 # Tenson
 
-Tenson is an independently maintained, open-source enterprise RBAC back-office platform providing hierarchical organization management, dynamic role-based permissions, five-level row-level data isolation, auditing, background scheduling, and operational monitoring.
+Tenson is an independently maintained, open-source, business-agnostic general-purpose enterprise back-office and AI Agent development foundation providing hierarchical organization management, dynamic role-based permissions, five-level row-level data isolation, auditing, background scheduling, operational monitoring, and extensible AI Agent governance.
 
 ## Language
 

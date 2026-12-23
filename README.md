@@ -18,7 +18,7 @@
 
 ---
 
-**Tenson** 是面向中大型团队的企业级后台管理底座，提供**层级组织树**、**动态角色权限**、**五级行级数据隔离（Data Scope）**和 **Session 治理**，并通过 OpenAPI 静态契约连接前后台。
+**Tenson** 是一个**业务无关的通用型企业级后台与 AI 智能体开发底座**，提供**层级组织树**、**动态角色权限**、**五级行级数据隔离（Data Scope）**、**Session 治理**与**可扩展 AI Agent 运行时**，并通过 OpenAPI 静态契约连接前后台，供团队在其上自由构建任意垂直业务系统。
 
 ## 核心特性
 
@@ -69,6 +69,7 @@ flowchart LR
 
 - **同源边界**：`apps/admin` 通过同源 `/api` 代理访问 `apps/api`，天然规避跨站 Cookie 复杂度（见 [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md)）。
 - **单租户优先演进**：核心底座坚持清晰的单租户数据模型，待业务读写全面收口后再作为独立阶段演进多租户 SaaS（见 [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md)）。
+- **业务无关的通用底座边界**：核心仓库只沉淀跨业务通用基础设施、治理能力与声明式扩展点，不内置垂直行业业务逻辑或特定外部渠道硬绑定（见 [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md)）。
 
 ## 工作区结构
 

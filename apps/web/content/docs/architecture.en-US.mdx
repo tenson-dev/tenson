@@ -77,5 +77,6 @@ Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use t
 | 0025 | Store encrypted **Model Connections** in PostgreSQL, allow multiple models per connection, and guard outbound calls with SSRF allowlists.            |
 | 0026 | Resolve **Model Assignments** from a single database snapshot per run so hot reassignments apply cleanly to subsequent runs only.                    |
 | 0027 | Require only the `chat` **Model Assignment** for chat-first startup; make `memory` (paired), `evaluation`, and `attachmentTranscription` optional.   |
+| 0028 | Keep **Tenson** a business-agnostic general-purpose foundation: core owns cross-cutting infrastructure and extension seams, not vertical domains.    |
 
 [Run the attachment example](/en-US/docs/storage-and-excel-io#run-the-attachment-example) with two Users. Have one upload a file and the other link it to two records. Compare what each User can see and which files remain after both records are deleted.
