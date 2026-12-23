@@ -345,6 +345,26 @@ export default {
     next: "Next page",
     prev: "Previous page",
     close: "Close preview",
+    settings: "Settings",
+    rerankSummary: "Rerank: {name}",
+    chunkSummary: "Chunk {size} / {overlap}",
+    statsSummary: "{docs} docs · {chunks} chunks",
+    rebuildBanner:
+      "Retrieval model or chunking settings changed. Rebuild the index to resume importing, previewing, and retrieval.",
+    emptyDocumentsTitle: "No documents yet",
+    emptyDocumentsDescription:
+      "Import PDF, Markdown, Office, or text files to build the searchable index for this knowledge base.",
+    importFirst: "Import first document",
+    indexingProgress: "Indexing {count}…",
+    retrievalPipelineHybrid: "Hybrid keyword + vector ranking",
+    retrievalPipelineRerank: "Hybrid + Rerank ({name})",
+    retrievalEmptyTitle: "Run a test query",
+    retrievalEmptyDescription:
+      "Enter a real user question on the left to inspect matched chunks, hybrid/rerank scores, and jump directly to the source document.",
+    matchCount: "{count} matches",
+    viewInDocument: "View in document",
+    charCount: "{count} chars",
+    noChunks: "No chunks available for this document.",
     errors: {
       parse: "Could not extract text. Check the file contents and size.",
       embedding: "Embedding failed. Check the model and available quota.",

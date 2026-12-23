@@ -113,3 +113,14 @@ describe("formatPageContextSupplement", () => {
     expect(output).toContain("\\u003c/untrusted_page_context\\u003e");
   });
 });
+
+describe("redactChatText phone boundary safety", () => {
+  it("masks standalone phone numbers while preserving alphanumeric codes and dates", () => {
+    expect(redactChatText("联系 13812348888 或 +86 138-1234-8888")).toBe(
+      "联系 138****8888 或 +86138****8888",
+    );
+    expect(redactChatText("税号：91310115MA1K4X892B，单号 ORD20261223，日期 2026-12-23")).toBe(
+      "税号：91310115MA1K4X892B，单号 ORD20261223，日期 2026-12-23",
+    );
+  });
+});

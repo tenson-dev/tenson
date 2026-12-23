@@ -57,7 +57,32 @@ export function KnowledgeConsole({
   const confirm = useConfirmAction<Base>();
   if (impersonated) return <AdminPage title={t("title")}>{labels("blocked")}</AdminPage>;
   const active = list.data?.find((row) => String(row.id) === recordNo);
-  if (active) return <KnowledgeDocuments base={active} back={() => onOpen()} />;
+  if (active) {
+    const meta = {
+      departmentName: options.data?.departments.find((d) => d.id === active.deptId)?.name,
+      embeddingModelName: options.data?.models.find((m) => m.id === active.embeddingModelId)?.name,
+      rerankModelName: active.rerankModelId
+        ? options.data?.models.find((m) => m.id === active.rerankModelId)?.name
+        : undefined,
+    };
+    return (
+      <>
+        <KnowledgeDocuments
+          base={active}
+          meta={meta}
+          onEdit={update && options.data ? () => setEditing(active) : undefined}
+          back={() => onOpen()}
+        />
+        {editing && options.data && (
+          <KnowledgeSheet
+            editing={editing === "create" ? null : editing}
+            options={options.data}
+            close={() => setEditing(null)}
+          />
+        )}
+      </>
+    );
+  }
   const columns: DataTableColumnDefList<Base> = [
     {
       id: "name",

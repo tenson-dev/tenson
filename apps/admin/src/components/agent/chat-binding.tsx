@@ -13,8 +13,13 @@ import { createContext, useContext, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { copilotClient } from "../../lib/agent-client";
+import { useAgentName } from "./agent-context";
 import { AutomationApproval } from "./automation-tools";
 import type { conversationMessages } from "./conversation-messages";
+import {
+  aggregateMessageKnowledgeSources,
+  MessageKnowledgeSourcesContext,
+} from "./document-location";
 import { ReplyFeedback } from "./feedback";
 import { NoticeDraftApproval, ScheduledJobRunApproval } from "./job-notice-tools";
 import { GenericMcpApproval, isMcpToolName } from "./mcp-tool-cards";
@@ -131,11 +136,13 @@ export function bindChat(router: RegisteredRouter, agentId: string) {
       ),
       message: function Message({ message, Parts }) {
         const t = useTranslations("shell.copilot");
+        const agentName = useAgentName();
         const { layout, threadId, pendingId, retry } = useContext(ConversationViewContext)!;
         if (message.role === "activity") return <Parts />;
         const state = retry.forMessage(message.id);
         if (!state) return null;
         const user = message.role === "user";
+        const knowledgeSources = user ? null : aggregateMessageKnowledgeSources(message.parts);
         const replyText =
           message.role === "assistant"
             ? message.parts
@@ -187,7 +194,7 @@ export function bindChat(router: RegisteredRouter, agentId: string) {
         return (
           <ChatMessage
             user={user}
-            author={t(user ? "you" : "title")}
+            author={user ? t("you") : (agentName ?? t("title"))}
             variant={layout === "workspace" ? "workspace" : "compact"}
             continued={state.continued}
             actions={actions}
@@ -208,7 +215,9 @@ export function bindChat(router: RegisteredRouter, agentId: string) {
                 onSubmit={(content) => retry.onEditSubmit(message.id, content)}
               />
             ) : (
-              <Parts />
+              <MessageKnowledgeSourcesContext value={knowledgeSources}>
+                <Parts />
+              </MessageKnowledgeSourcesContext>
             )}
           </ChatMessage>
         );

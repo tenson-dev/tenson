@@ -30,7 +30,7 @@ import { useTranslations } from "use-intl";
 import { $api } from "../../lib/api";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
-import { AgentIdContext } from "./agent-context";
+import { AgentIdContext, AgentNameContext } from "./agent-context";
 import { AgentConversationView, type AgentThread, useAgentThreadsQuery } from "./chat-core";
 import { RenameThreadDialog, ThreadSidebarContent, type ThreadView } from "./thread-sidebar";
 import { useThreadSearch, useWorkspaceThreads } from "./use-thread-actions";
@@ -307,6 +307,7 @@ export function AgentWorkspace({
       </Alert>
     );
   const agentId = selection;
+  const agentName = available.data.find((agent) => agent.slug === agentId)?.name;
   const switcher = (
     <Select
       items={items}
@@ -330,11 +331,13 @@ export function AgentWorkspace({
   // Reset drafts, searches and pending approvals together when the target changes.
   return (
     <AgentIdContext value={agentId}>
-      <WorkspaceThreads
-        key={agentId}
-        initialThreadId={agentId === initialAgentId ? threadId : undefined}
-        switcher={switcher}
-      />
+      <AgentNameContext value={agentName}>
+        <WorkspaceThreads
+          key={agentId}
+          initialThreadId={agentId === initialAgentId ? threadId : undefined}
+          switcher={switcher}
+        />
+      </AgentNameContext>
     </AgentIdContext>
   );
 }

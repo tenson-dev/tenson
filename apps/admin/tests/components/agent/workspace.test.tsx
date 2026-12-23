@@ -720,4 +720,91 @@ describe("Full-page Agent Workspace (/agent/chat) & AI gate", () => {
     );
     expect(calls.some((call) => call.url.includes("/api/agents"))).toBe(false);
   });
+
+  it("uses the active Agent name as message author and deduplicates/filters knowledge citations", async () => {
+    const travelHit = {
+      knowledgeBaseId: 1,
+      documentId: 10,
+      documentName: "travel-policy.md",
+      ordinal: 2,
+      location: { unit: "line" as const, start: 18, end: 35 },
+      hybridScore: 0.016,
+      rerankScore: 0.81,
+      rerankStatus: "applied" as const,
+      excerpt: "Shanghai hotel limit is 680 RMB/night.",
+    };
+    const lowNoiseHit = {
+      knowledgeBaseId: 1,
+      documentId: 11,
+      documentName: "it-policy.md",
+      ordinal: 1,
+      location: { unit: "line" as const, start: 1, end: 15 },
+      hybridScore: 0.015,
+      rerankScore: 0.0004,
+      rerankStatus: "applied" as const,
+      excerpt: "Unrelated IT policy chunk.",
+    };
+    server.use(
+      api.get("/api/agents/available", ({ response }) =>
+        response(200).json([
+          { slug: "copilot", name: "Copilot", description: "" },
+          { slug: "policy-helper", name: "Policy Helper", description: "Company policies" },
+        ]),
+      ),
+      api.get("/api/agents/{agentId}/threads", ({ response }) =>
+        response(200).json([
+          {
+            id: "policy-thread",
+            title: "Travel question",
+            updatedAt: "2026-12-23T01:00:00.000Z",
+            pinnedAt: null,
+            archivedAt: null,
+          },
+        ]),
+      ),
+      api.untyped.get(location.origin + "/api/agents/policy-helper/chat", () =>
+        Response.json({
+          messages: [
+            {
+              role: "assistant",
+              id: "ans-1",
+              parts: [
+                {
+                  type: "tool-call",
+                  name: "searchKnowledgeBase",
+                  id: "kb-1",
+                  state: "complete",
+                  arguments: '{"query":"hotel"}',
+                  resultMetadata: { sources: [travelHit, lowNoiseHit] },
+                },
+                {
+                  type: "tool-call",
+                  name: "searchKnowledgeBase",
+                  id: "kb-2",
+                  state: "complete",
+                  arguments: '{"query":"shanghai"}',
+                  resultMetadata: { sources: [travelHit, lowNoiseHit] },
+                },
+                {
+                  type: "text",
+                  content: "Hotel limit is 680 RMB/night.",
+                },
+              ],
+            },
+          ],
+          activeRun: null,
+          interrupts: null,
+        }),
+      ),
+    );
+
+    renderWithProviders(<AgentWorkspace agentId="policy-helper" />);
+    await screen.findByText("Hotel limit is 680 RMB/night.");
+    expect(screen.getAllByText("Policy Helper").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(copilotLabels.title)).toBeNull();
+    const sourceGroups = screen.getAllByRole("group", { name: en.agent.knowledge.sources });
+    expect(sourceGroups).toHaveLength(1);
+    expect(within(sourceGroups[0]!).getAllByText("travel-policy.md")).toHaveLength(1);
+    expect(within(sourceGroups[0]!).queryByText("it-policy.md")).toBeNull();
+  });
 });

@@ -18,6 +18,8 @@ import {
   DocumentLocation,
   DocumentSources,
   KnowledgeSources,
+  MessageKnowledgeSourcesContext,
+  normalizeKnowledgeSources,
   resolveDocumentLocation,
 } from "./document-location";
 import { ExportCard } from "./export-card";
@@ -85,6 +87,23 @@ const sandboxReply = toolReply(({ part, result }) => (
   <SandboxCard metadata={part.resultMetadata} finished={!!result && result.state !== "streaming"} />
 ));
 
+const searchKnowledgeReply = (() => {
+  function renderReply({ part }: ReplyProps) {
+    const raw = knowledgeSourcesSchema.safeParse(part.resultMetadata).data?.sources;
+    const sources = raw ? normalizeKnowledgeSources(raw) : [];
+    return sources.length ? <KnowledgeSources sources={sources} /> : null;
+  }
+  function ToolReply(props: ReplyProps) {
+    const aggregated = useContext(MessageKnowledgeSourcesContext);
+    if (aggregated) {
+      if (props.part.id !== aggregated.anchorToolCallId || !aggregated.sources.length) return null;
+      return <KnowledgeSources sources={aggregated.sources} />;
+    }
+    return renderReply(props);
+  }
+  return Object.assign(ToolReply, { renderReply });
+})();
+
 const staticReplies = {
   createMyAutomation: completedReply((result) => <AutomationResult result={result} />),
   updateMyAutomationStatus: completedReply((result) => <AutomationResult result={result} />),
@@ -92,10 +111,7 @@ const staticReplies = {
   runSkillScript: sandboxReply,
   listAttachments: documentReply,
   readAttachment: documentReply,
-  searchKnowledgeBase: toolReply(({ part }) => {
-    const sources = knowledgeSourcesSchema.safeParse(part.resultMetadata).data?.sources;
-    return sources?.length ? <KnowledgeSources sources={sources} /> : null;
-  }),
+  searchKnowledgeBase: searchKnowledgeReply,
   exportBannedUsers: toolReply(({ part }) => {
     const card = exportCardSchema.safeParse(part.resultMetadata).data;
     return card ? <ExportCard {...card} /> : null;

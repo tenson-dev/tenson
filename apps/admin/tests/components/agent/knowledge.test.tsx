@@ -224,9 +224,11 @@ it("hides mutations from read-only users and flags stale indexes", async () => {
   await screen.findByText(t.needs_reindex);
   expect(screen.queryByRole("button", { name: t.create })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: t.documents }));
-  await screen.findByText("No results found");
+  await screen.findByText(t.emptyDocumentsTitle);
+  expect(screen.getByText(t.rebuildBanner)).toBeDefined();
   expect(screen.queryByRole("button", { name: t.rebuild })).toBeNull();
   expect(screen.queryByRole("button", { name: t.importFiles })).toBeNull();
+  expect(screen.queryByRole("button", { name: t.settings })).toBeNull();
 });
 
 it("imports confirmed Standalone Files and requests a rebuild only after confirmation", async () => {
@@ -285,10 +287,34 @@ it("imports confirmed Standalone Files and requests a rebuild only after confirm
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 });
 
-it("tests recall with an optional similarity threshold, scores and a clear degraded state", async () => {
+it("tests recall in the retrieval tab with scores, degraded state, and chunk jump", async () => {
   let submitted: unknown;
   server.use(
-    api.get(docs, ({ response }) => response(200).json([])),
+    api.get(docs, ({ response }) =>
+      response(200).json([
+        {
+          id: 3,
+          name: "guide.pdf",
+          fileId: 9,
+          status: "ready",
+          error: null,
+          chunkCount: 2,
+          embeddingFingerprint: null,
+        },
+      ]),
+    ),
+    api.get("/api/agents/knowledge/{id}/documents/{documentId}/chunks", ({ response }) =>
+      response(200).json({
+        total: 2,
+        items: [
+          {
+            ordinal: 2,
+            content: "Vacation allowance full text",
+            location: { unit: "page", start: 4, end: 5 },
+          },
+        ],
+      }),
+    ),
     api.post("/api/agents/knowledge/{id}/search", async ({ request, response }) => {
       const body = await request.json();
       submitted = body;
@@ -312,23 +338,27 @@ it("tests recall with an optional similarity threshold, scores and a clear degra
   );
   renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_KNOWLEDGE_LIST] }) });
   fireEvent.click(await screen.findByRole("button", { name: t.documents }));
-  fireEvent.click(await screen.findByRole("button", { name: "Test retrieval" }));
-  const panel = within(await screen.findByRole("dialog"));
+  fireEvent.click(await screen.findByRole("tab", { name: t.recall }));
+  const panel = within(await screen.findByRole("tabpanel"));
   const query = panel.getByLabelText(/Question/);
   fireEvent.change(query, { target: { value: "Vacation" } });
   fireEvent.input(panel.getByRole("textbox", { name: /Top-K/ }), { target: { value: "3" } });
   fireEvent.input(panel.getByRole("textbox", { name: /Minimum similarity/ }), {
     target: { value: "0.6" },
   });
-  fireEvent.click(panel.getByRole("button", { name: "Search" }));
+  fireEvent.click(panel.getByRole("button", { name: t.runSearch }));
   await panel.findByText("Vacation allowance");
   expect(submitted).toEqual({ query: "Vacation", topK: 3, minScore: 0.6 });
   expect(panel.getByText(/guide.pdf/)).toBeDefined();
   expect(panel.getByText(/Page 4–5/)).toBeDefined();
   expect(panel.getByText(/0.0325/)).toBeDefined();
   expect(panel.getByText(/0.981/)).toBeDefined();
+  fireEvent.click(panel.getByRole("button", { name: t.viewInDocument }));
+  const preview = within(await screen.findByRole("dialog"));
+  await preview.findByText("Vacation allowance full text");
+  fireEvent.click(preview.getByRole("button", { name: t.close }));
   fireEvent.change(query, { target: { value: "offline" } });
-  fireEvent.click(panel.getByRole("button", { name: "Search" }));
+  fireEvent.click(panel.getByRole("button", { name: t.runSearch }));
   await panel.findByText(/Rerank unavailable/);
   expect(panel.queryByText(/0.981/)).toBeNull();
 });

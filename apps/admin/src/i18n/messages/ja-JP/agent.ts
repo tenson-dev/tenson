@@ -342,6 +342,26 @@ export default {
     next: "次へ",
     prev: "前へ",
     close: "プレビューを閉じる",
+    settings: "設定",
+    rerankSummary: "再順位付け: {name}",
+    chunkSummary: "チャンク {size} / {overlap}",
+    statsSummary: "{docs} 件 · {chunks} チャンク",
+    rebuildBanner:
+      "検索モデルまたはチャンク設定が変更されました。取り込み・プレビュー・検索を再開するには索引を再構築してください。",
+    emptyDocumentsTitle: "ドキュメントはまだありません",
+    emptyDocumentsDescription:
+      "PDF・Markdown・Office・テキストファイルを取り込むと、検索可能な索引が自動作成されます。",
+    importFirst: "最初のドキュメントを取り込む",
+    indexingProgress: "{count} 件を索引作成中…",
+    retrievalPipelineHybrid: "全文＋ベクトルハイブリッド検索",
+    retrievalPipelineRerank: "ハイブリッド＋再順位付け（{name}）",
+    retrievalEmptyTitle: "質問を入力して検索テストを実行",
+    retrievalEmptyDescription:
+      "左側に質問を入力すると、一致したチャンクとスコアを確認でき、元のドキュメント位置へ移動できます。",
+    matchCount: "{count} 件一致",
+    viewInDocument: "ドキュメントで確認",
+    charCount: "{count} 文字",
+    noChunks: "このドキュメントに表示可能なチャンクはありません。",
     errors: {
       parse: "文字を抽出できません。ファイルの内容とサイズを確認してください。",
       embedding: "埋め込みに失敗しました。モデルと利用枠を確認してください。",

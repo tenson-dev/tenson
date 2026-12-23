@@ -63,9 +63,31 @@ export async function knowledgeTools(
         ),
       );
       // Rank positions are comparable across collections, provider scores are not.
-      const sources = results
-        .flatMap(({ hits, rerankStatus }) =>
-          hits.map(({ content, ...hit }, rank) => ({
+      // When rerank ran, drop near-zero tail noise so unrelated chunks do not pollute answers or citations.
+      const deduped = new Map<
+        string,
+        {
+          rank: number;
+          source: {
+            knowledgeBaseId: number;
+            documentId: number;
+            documentName: string;
+            ordinal: number;
+            location: (typeof results)[number]["hits"][number]["location"];
+            hybridScore: number;
+            rerankScore: number | null;
+            rerankStatus: (typeof results)[number]["rerankStatus"];
+            excerpt: string;
+          };
+        }
+      >();
+      for (const { hits, rerankStatus } of results) {
+        for (const [rank, { content, ...hit }] of hits.entries()) {
+          if (rerankStatus === "applied" && hit.rerankScore !== null && hit.rerankScore < 0.05) {
+            continue;
+          }
+          const key = `${hit.documentId}:${hit.ordinal}`;
+          const candidate = {
             rank,
             source: {
               ...hit,
@@ -73,8 +95,19 @@ export async function knowledgeTools(
               rerankStatus,
               excerpt: redactChatText(Array.from(content).slice(0, 800).join("")),
             },
-          })),
-        )
+          };
+          const existing = deduped.get(key);
+          if (
+            !existing ||
+            candidate.rank < existing.rank ||
+            (candidate.rank === existing.rank &&
+              candidate.source.hybridScore > existing.source.hybridScore)
+          ) {
+            deduped.set(key, candidate);
+          }
+        }
+      }
+      const sources = [...deduped.values()]
         .sort((a, b) => a.rank - b.rank || b.source.hybridScore - a.source.hybridScore)
         .slice(0, 5)
         .map((row) => row.source);
