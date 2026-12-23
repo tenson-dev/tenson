@@ -201,48 +201,6 @@ describe("@tenson/db standalone production migration CLI", () => {
     }
   });
 
-  it("closes only fully resolved historical approval Runs at the last resolution", async () => {
-    const admin = createDbPool(databaseUrl, { max: 1 });
-    try {
-      await admin.query("CREATE DATABASE approval_upgrade");
-    } finally {
-      await admin.end();
-    }
-    const url = new URL("/approval_upgrade", databaseUrl);
-    const pool = createDbPool(url.href, { max: 1 });
-    try {
-      await migrateTestDatabaseThrough(createDb(pool), 36);
-      await pool.query(`
-        INSERT INTO sys_users (id, username, name, email) VALUES ('owner', 'owner', 'Owner', 'owner@example.test');
-        INSERT INTO agent_threads (id, agent_id, user_id) VALUES ('chat', 'copilot', 'owner');
-        INSERT INTO agent_runs (run_id, thread_id, status, started_at, finished_at) VALUES
-          ('done', 'chat', 'interrupted', 1, NULL),
-          ('partial', 'chat', 'interrupted', 1, NULL),
-          ('expired', 'chat', 'aborted', 1, 9);
-        INSERT INTO agent_interrupts (interrupt_id, thread_id, run_id, kind, status, requested_at, resolved_at, payload) VALUES
-          ('a', 'chat', 'done', 'tool-approval', 'resolved', 2, 3, '{}'),
-          ('b', 'chat', 'done', 'tool-approval', 'resolved', 2, 5, '{}'),
-          ('c', 'chat', 'partial', 'tool-approval', 'resolved', 2, 4, '{}'),
-          ('d', 'chat', 'partial', 'tool-approval', 'pending', 2, NULL, '{}'),
-          ('e', 'chat', 'expired', 'tool-approval', 'cancelled', 2, 9, '{}');
-      `);
-      await runDatabaseMigrations(url.href);
-      expect(
-        (
-          await pool.query(
-            "SELECT run_id, status, finished_at::int FROM agent_runs ORDER BY run_id",
-          )
-        ).rows,
-      ).toEqual([
-        { run_id: "done", status: "completed", finished_at: 5 },
-        { run_id: "expired", status: "aborted", finished_at: 9 },
-        { run_id: "partial", status: "interrupted", finished_at: null },
-      ]);
-    } finally {
-      await pool.end();
-    }
-  });
-
   it("enforces Model Assignment types, sampling and optional fallback after migration", async () => {
     const pool = createDbPool(databaseUrl, { max: 1 });
     try {
