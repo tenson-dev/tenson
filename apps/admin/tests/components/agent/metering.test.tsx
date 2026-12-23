@@ -142,7 +142,7 @@ it("changes a Department AI quota without allowing its target to be reassigned",
   expect(body).toEqual({ limit: 25 });
 });
 
-it("switches 30-day Department trends exclusively across AI metrics", async () => {
+it("switches 30-day Department trends via the 4-card KPI strip exclusively across AI metrics", async () => {
   const user = userEvent.setup();
   server.use(
     api.get("/api/metering/usage", ({ request, response }) => {
@@ -173,25 +173,34 @@ it("switches 30-day Department trends exclusively across AI metrics", async () =
       <DepartmentUsage initChart={() => ({ setOption, resize: vi.fn(), dispose: vi.fn() })} />
     </AdminColorSchemeContext>,
   );
+
   expect(await screen.findByRole("img", { name: "Sales: 42 requests" })).toBeDefined();
   expect(await screen.findByText("$1.234567")).toBeDefined();
-  expect(screen.getByText("Total: 42 requests")).toBeDefined();
-  const select = screen.getByRole("combobox", { name: "Metric" });
-  expect(
-    createAgent()
-      .snapshot()
-      .some((item) => item.label === "Metric"),
-  ).toBe(true);
-  await user.click(select);
-  expect(screen.queryByRole("option", { name: "API Key requests" })).toBeNull();
-  await user.click(await screen.findByRole("option", { name: "AI tokens" }));
-  expect(await screen.findByText("Total: 12,500 tokens")).toBeDefined();
-  await user.click(select);
-  await user.click(await screen.findByRole("option", { name: "Evaluation tokens" }));
+  expect(await screen.findByText("42")).toBeDefined();
+  expect(await screen.findByText("12,500")).toBeDefined();
+  expect(await screen.findByText("300")).toBeDefined();
+  expect(screen.queryByRole("combobox", { name: "Metric" })).toBeNull();
+  expect(screen.queryByText(/Total:/)).toBeNull();
+  expect(screen.queryByRole("radio", { name: /API Key requests/i })).toBeNull();
+
+  const requestsCard = screen.getByRole("radio", { name: /AI requests/i });
+  const tokensCard = screen.getByRole("radio", { name: /AI tokens/i });
+  const judgeCard = screen.getByRole("radio", { name: /Evaluation tokens/i });
+  const costCard = screen.getByRole("radio", { name: /Estimated cost/i });
+  expect(requestsCard.getAttribute("aria-checked")).toBe("true");
+
+  await user.click(tokensCard);
+  expect(tokensCard.getAttribute("aria-checked")).toBe("true");
+  expect(await screen.findByRole("img", { name: "Sales: 12,500 tokens" })).toBeDefined();
+
+  await user.keyboard("{ArrowRight}");
+  expect(judgeCard.getAttribute("aria-checked")).toBe("true");
+  expect(document.activeElement).toBe(judgeCard);
   expect(await screen.findByRole("img", { name: "Sales: 300 tokens" })).toBeDefined();
   expect(setOption.mock.calls.at(-1)?.[0].series[0].data.slice(-3)).toEqual([0, 300, 0]);
-  await user.click(select);
-  await user.click(await screen.findByRole("option", { name: "Estimated cost" }));
+
+  await user.click(costCard);
+  expect(costCard.getAttribute("aria-checked")).toBe("true");
   expect(await screen.findByRole("img", { name: "Sales: $1.234567" })).toBeDefined();
   const chart = setOption.mock.calls.at(-1)?.[0];
   expect(chart.series[0].data).toHaveLength(30);
