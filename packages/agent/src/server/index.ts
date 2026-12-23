@@ -9,6 +9,7 @@ export {
   type Observers,
 } from "./observability/score-bridge";
 export { defineFormInterrupt } from "../interrupts";
+export type { AgentForm } from "./forms";
 export type { AgentAuditEvent } from "./approval";
 export { createOpenaiChat, OPENAI_CHAT_MODELS } from "@tanstack/ai-openai";
 export { openaiCompatibleText, type CompatibleApi } from "@tanstack/ai-openai/compatible";

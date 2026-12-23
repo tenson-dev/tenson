@@ -32,7 +32,11 @@ status: new
 1. **保持核心与业务分层**：
    - 使用 `pnpm gen:module` 生成的新业务模块会自动创建独立的 `packages/shared/src/permissions/<module>.ts`、`packages/db/src/schema/<module>.ts` 与 `apps/api/src/modules/<module>/`，避免直接修改核心系统模块内部逻辑。
    - 仅在 `packages/shared/src/permissions/index.ts`、`apps/api/src/app-routes.ts`、`apps/admin/src/lib/menu.ts` 等少量注册入口追加一行声明。
-2. **配置上游追踪分支**：
+2. **接入自定义业务 Agent 工具、表单与技能**：
+   - 业务后端工具在对应业务模块目录下通过 `defineAgentTool`（`@tenson/agent/server`）声明权限、风险等级与 **Data Scope** 校验，导出 `CustomAgentToolProvider`，并在 `apps/api/src/modules/agent/custom-tools.ts` 的 `customToolProviders` 中追加一行注册（无需改动 `builtins.ts` 或 `chat.ts`）。注册后的工具会自动接入智能体定义可选列表、权限治理、对话、子智能体委派、自动化与审批恢复链路。
+   - 若工具需要在浏览器端执行交互动作，在 `apps/admin/src/lib/agent-client.ts` 注册客户端处理函数，并可按需在 `apps/admin/src/components/agent/tool-replies.tsx` 定制展示卡片。
+   - 业务 SOP 与外部系统集成优先使用后台管理的 **Agent Skill**（`/agent/skills`）与 **MCP Tool Source**（`/agent/mcp`），实现零代码冲突扩展；完整安全、审批与计量规范见 `.agents/skills/agent-tool-metering/SKILL.md`。
+3. **配置上游追踪分支**：
 
 ```bash
 git remote add upstream <上游仓库地址>
@@ -41,7 +45,7 @@ git checkout -b chore/sync-upstream
 git merge upstream/main
 ```
 
-3. **合并后门禁校验**：每次同步上游后运行全仓校验，确保 OpenAPI 契约、权限注册器、数据库迁移与三语译文无漂移：
+4. **合并后门禁校验**：每次同步上游后运行全仓校验，确保 OpenAPI 契约、权限注册器、数据库迁移与三语译文无漂移：
 
 ```bash
 pnpm check && pnpm openapi:check && pnpm architecture:check

@@ -32,7 +32,11 @@ status: new
 1. **コアと業務モジュールの分離を維持**:
    - `pnpm gen:module` で生成したモジュールは独立ファイル（`packages/shared/src/permissions/<module>.ts`、`packages/db/src/schema/<module>.ts`、`apps/api/src/modules/<module>/`）に配置され、コア実装との競合を防ぎます。
    - 登録入口（`packages/shared/src/permissions/index.ts`、`apps/api/src/app-routes.ts`、`apps/admin/src/lib/menu.ts`）のみ最小限の追記に留めます。
-2. **アップストリームの取り込み**:
+2. **業務向けカスタム Agent ツール・フォーム・スキルの登録**:
+   - 業務ツールの実装は対象モジュール内に配置し、`@tenson/agent/server` の `defineAgentTool` で権限・リスク水準・**Data Scope** 検証を定義したうえで `CustomAgentToolProvider` をエクスポートし、`builtins.ts` や `chat.ts` ではなく `apps/api/src/modules/agent/custom-tools.ts` の `customToolProviders` に 1 行追加します。登録したツールはエージェント定義の候補一覧、権限ガバナンス、チャット、サブエージェント委任、自動化、承認再開ランタイムに自動で組み込まれます。
+   - ブラウザ側アクションが必要なクライアントツールは `apps/admin/src/lib/agent-client.ts` にハンドラーを登録し、必要に応じて `apps/admin/src/components/agent/tool-replies.tsx` で結果カードの表示を追加します。
+   - 業務手順や外部システム連携は、コード競合のない管理画面の **Agent Skill**（`/agent/skills`）や **MCP Tool Source**（`/agent/mcp`）の利用を推奨します。詳細なセキュリティ・承認・課金ガイドは `.agents/skills/agent-tool-metering/SKILL.md` を参照してください。
+3. **アップストリームの取り込み**:
 
 ```bash
 git remote add upstream <アップストリームのリポジトリURL>
@@ -41,7 +45,7 @@ git checkout -b chore/sync-upstream
 git merge upstream/main
 ```
 
-3. **同期後の検証ゲート**:
+4. **同期後の検証ゲート**:
 
 ```bash
 pnpm check && pnpm openapi:check && pnpm architecture:check

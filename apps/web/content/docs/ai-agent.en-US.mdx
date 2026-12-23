@@ -139,6 +139,8 @@ Open **Test retrieval** in Documents. Minimum similarity filters by cosine simil
 
 Agent Definitions can link multiple knowledge bases. Editors need list permission and access within their data scope. Chat searches only ready, linked bases accessible to the current user. Expand a source in Agent Workspace or Copilot to read the excerpt and its location.
 
+Current indexing and retrieval scope: keyword search uses PostgreSQL's built-in `simple` text-search configuration (so CJK queries primarily rely on vector similarity and optional reranking for recall), and ingestion extracts embedded text without running OCR on scanned image-only PDFs (for ad-hoc scanned PDFs, attach them directly in chat with a vision-enabled model).
+
 ## Verify the first conversation
 
 1. In a regular Session, open **AI Agent → Agent Workspace** and ask for a short reply. Refresh and reopen the thread from recent conversations.

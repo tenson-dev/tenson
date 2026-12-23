@@ -2,6 +2,7 @@ import {
   defineAgentTool,
   threadOwner,
   attachmentToolPolicy,
+  type AgentForm,
   type AgentToolEntry,
 } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
@@ -10,12 +11,35 @@ import { z } from "zod";
 
 import { automationTools } from "./automations/tools";
 import type { AgentServices } from "./chat";
+import { customToolProviders, loadCustomTools, type CustomAgentToolProvider } from "./custom-tools";
 import { departmentAudit, reviewPolicy } from "./department-audit";
 import { jobNoticeTools } from "./job-notice-tools";
 import { systemReadonlyTools } from "./system-tools";
 import { userStatusTools } from "./user-status";
 
-export function builtinTools(runtime: AgentServices, agentId: string) {
+const reservedToolNames = new Set<string>([...attachmentToolPolicy.names, reviewPolicy.name]);
+
+export function mergeAgentToolBundles(
+  core: { tools: readonly AgentToolEntry[]; forms: readonly AgentForm[] },
+  custom: { tools: readonly AgentToolEntry[]; forms: readonly AgentForm[] },
+): { tools: AgentToolEntry[]; forms: AgentForm[] } {
+  const seen = new Set<string>();
+  const tools: AgentToolEntry[] = [];
+  for (const entry of [...core.tools, ...custom.tools]) {
+    if (seen.has(entry.tool.name) || reservedToolNames.has(entry.tool.name)) {
+      throw new Error(`Duplicate or reserved agent tool name: ${entry.tool.name}`);
+    }
+    seen.add(entry.tool.name);
+    tools.push(entry);
+  }
+  return { tools, forms: [...core.forms, ...custom.forms] };
+}
+
+export function builtinTools(
+  runtime: AgentServices,
+  agentId: string,
+  providers: readonly CustomAgentToolProvider[] = customToolProviders,
+) {
   const countMyConversations = defineAgentTool({
     name: "countMyConversations",
     description: "Count the current User's conversations with this agent, including this one.",
@@ -35,7 +59,7 @@ export function builtinTools(runtime: AgentServices, agentId: string) {
     riskLevel: "read",
   }).client();
 
-  const tools: AgentToolEntry[] = [
+  const coreTools: AgentToolEntry[] = [
     countMyConversations,
     openUsers,
     ...status.tools,
@@ -44,11 +68,17 @@ export function builtinTools(runtime: AgentServices, agentId: string) {
     ...departmentAudit(runtime),
     ...systemTools.tools,
   ];
-  return { tools, forms: status.forms };
+  return mergeAgentToolBundles(
+    { tools: coreTools, forms: status.forms },
+    loadCustomTools(runtime, agentId, providers),
+  );
 }
 
-export function builtinPolicies(runtime: AgentServices) {
-  const { tools } = builtinTools(runtime, "copilot");
+export function builtinPolicies(
+  runtime: AgentServices,
+  providers: readonly CustomAgentToolProvider[] = customToolProviders,
+) {
+  const { tools } = builtinTools(runtime, "copilot", providers);
   return new Map([
     ...tools.map(
       (entry) =>

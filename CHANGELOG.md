@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **AI Agent platform (`@tenson/agent`, `apps/api`, `apps/admin`)**:
+  - Multi-agent management (**Agent Definitions** at `/agent/definitions`) with per-agent prompts, model overrides, tool/skill/MCP/knowledge bindings, role visibility, and bounded read-only subagent delegation.
+  - Dedicated **Agent Workspace** (`/agent/chat`) and global Copilot drawer with durable SSE replay (`Last-Event-ID`), thread pinning/archiving/redacted Markdown export, multimodal chat attachments (documents, images, vision PDFs, audio/video transcription, voice dictation), and context compaction.
+  - **Model Management** (`/agent/models`) supporting **Model Connections**, **Agent Models** (`llm`, `embedding`, `rerank`, `asr`), local Ollama pull/discovery, interactive Model Test & A/B comparison, and **Model Assignments** with ordered **Model Fallback Chains** and configurable runtime policies (`/agent/settings`).
+  - **Knowledge Bases** (`/agent/knowledge`) backed by PostgreSQL `pgvector` + full-text hybrid retrieval, optional reranking, **Department** **Data Scope** & role isolation, document indexing workers, chunk previews, and retrieval testing.
+  - **Agent Skills** (`/agent/skills`) supporting multi-source import (upload, GitHub, GitLab, registries, URL, inline), file browsing/export, on-demand resource reading, and sandboxed script execution.
+  - **MCP Tool Sources** (`/agent/mcp`) for remote Streamable HTTP / SSE servers with SSRF allowlisting, encrypted credentials, per-user OAuth 2.1, administrator-approved tool/resource/prompt allowlists, and JSON import/redacted manifest export.
+  - Isolated code execution protocol (`@tenson/agent/code-mode`) and self-hosted offline container sandbox gateway (`services/sandbox-gateway`, `docker compose --profile sandbox`) with managed output file artifacts.
+  - Personal **Agent Memory** persisted in PostgreSQL with semantic recall, automatic reconciliation, and self-service review/deletion in Account Center.
+  - Personal **Agent Automations** (`/agent/automations` & Copilot `/schedule`), governed **Service Account** scheduled agent jobs, asynchronous human-in-the-loop approval inbox in **Notification Center** with expiry cleanup, and operational console (`/agent/runs`) linked to **Audit Logs**, Phoenix/Langfuse observability, quality overview, and offline **Evaluation Datasets**.
+  - **AI Metering** (`@tenson/metering`, `/agent/metering`) with idempotent usage accounting, daily rollups, cost estimation, and four-scope (`global`, `dept`, `user`, `agent`) quota enforcement for `ai.requests`, `ai.tokens`, and `eval.judge`.
+  - Declarative downstream Agent extension entrypoint (`apps/api/src/modules/agent/custom-tools.ts`) with duplicate/reserved tool name validation, plus **ADR-0028** documenting the business-agnostic foundation boundary and downstream customization guides.
 - Open-source governance and community files (`LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, GitHub Issue/PR templates, `CODEOWNERS`, and Dependabot configuration).
 - Automated security workflows (dependency audit, Gitleaks secret scanning, CodeQL SAST, and Trivy container image scanning) and tag-driven release workflow (GitHub Release, multi-arch GHCR container images, and static docs build/deploy).
 - Repository architecture guards verifying open-source baseline files, workspace package metadata consistency, ignore hygiene, README link integrity, and pinned GitHub Actions SHAs.

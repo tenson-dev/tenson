@@ -31,7 +31,7 @@ Search by thread title, User, Department or run ID. Narrow the list by date, sta
 
 For a User status change, verify the target and operation in the original conversation. Complete any clarification form first. Review the proposed arguments, edit permitted fields and approve or reject the request.
 
-Open the run detail to compare original and edited arguments, approver, decision, reason and timestamps. `resolved` means the interrupt was handled. Check the decision for approval and the business result for successful execution.
+Open the run detail to compare original and edited arguments, approver, decision, reason and timestamps. `resolved` means the interrupt was handled. Check the decision for approval and the business result for successful execution. Tool approvals in this release are scoped to confirmation by the initiating User or automation owner (in live chat or asynchronously via the Notification Center); cross-user or multi-stage approval routing is left to downstream business workflows or future releases.
 
 ## Follow the evidence
 
@@ -43,4 +43,4 @@ Quality overview uses `agent:run:list` and Data Scope. Filter by date, agent or 
 
 Viewing an Evaluation Dataset requires `agent:evaluation:list`. The same Permission group has separate `create`, `update`, `delete` and `run` actions. Use synthetic prompts. Enter one keyword per line. Every required keyword must occur and every forbidden keyword must be absent. When judging is enabled and both a reference and an evaluation model are available, the judge must also pass the answer.
 
-Choose an agent and optionally a candidate model. AI Metering attributes usage to the initiating User. Offline runs have no business tools or private conversations. Select a baseline first, then a target. Changes are target minus baseline. Edit a case in place to preserve its ID across runs. Recreating it assigns a new ID.
+Choose an agent and optionally a candidate model. AI Metering attributes usage to the initiating User. Offline runs execute isolated single-turn text prompts without business tools, Knowledge Base retrieval, delegation, memory or private conversations, focusing on prompt and model output regression comparison. Select a baseline first, then a target. Changes are target minus baseline. Edit a case in place to preserve its ID across runs. Recreating it assigns a new ID.
