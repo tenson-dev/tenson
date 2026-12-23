@@ -10,6 +10,7 @@ import { useSearchContext } from "fumadocs-ui/contexts/search";
 import { useTheme } from "fumadocs-ui/provider/base";
 import { ArrowUpRight, Check, Languages, Menu, Moon, Search, Sun } from "lucide-react";
 import { useRef, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 import { useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
@@ -140,7 +141,33 @@ export function SiteHeader() {
             type="button"
             className="ico theme-toggle"
             aria-label={labels["Toggle Theme(theme switcher)(aria-label)"]}
-            onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+            onClick={(event) => {
+              const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
+              if (
+                !document.startViewTransition ||
+                window.matchMedia("(prefers-reduced-motion: reduce)").matches
+              ) {
+                setTheme(nextTheme);
+                return;
+              }
+
+              const { x, y, width, height } = event.currentTarget.getBoundingClientRect();
+              const centerX = x + width / 2;
+              const centerY = y + height / 2;
+              // 扩散半径需要覆盖距离按钮中心最远的视口角落。
+              const radius = Math.hypot(
+                Math.max(centerX, window.innerWidth - centerX),
+                Math.max(centerY, window.innerHeight - centerY),
+              );
+              const { style } = document.documentElement;
+              style.setProperty("--theme-reveal-origin", `${centerX}px ${centerY}px`);
+              style.setProperty("--theme-reveal-radius", `${radius}px`);
+
+              document.startViewTransition({
+                types: ["theme-reveal"],
+                update: () => flushSync(() => setTheme(nextTheme)),
+              });
+            }}
           >
             <Moon aria-hidden />
             <Sun aria-hidden />
