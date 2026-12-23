@@ -79,6 +79,8 @@ API 从 `S3_ENDPOINT` 访问私有桶。浏览器上传、下载和预览使用 
 
 ### 分开授予业务权限和文件权限
 
+本地示例默认关闭。先在 `.env` 同时设置 `ENABLE_DEMO_MODULES=true` 和 `VITE_ENABLE_DEMO_MODULES=true`，依次执行 `pnpm db:migrate`、`pnpm db:seed`，重启 API、Worker 和 Admin。生产镜像默认不提供示例页。
+
 准备分属两个 **Department** 的普通 **User**。两人都授予 `system:file:list`、`system:file:upload`、`system:file:download` 和 `example:attachment:read`，分别用两个浏览器上下文登录。
 
 | 操作者         | Data Scope             | 额外权限                                                                              |
@@ -387,6 +389,8 @@ pnpm check
 2. **解压前 Zip Bomb 与上限拦截（`POST /api/users/import`）**：校验 `.xlsx` 后缀、MIME 与 ZIP 魔数，基于 `fflate` 在解压前检查中央目录条目数与总字节上限，并在流式逐行读取时施加行数上限（5,000 行）与单格/全表字符上限。
 3. **批量预检**。批量加载 **Dictionary**、**Department**、**Role** 和查重数据。任一行出错，整批不写入。HTTP 422 分别返回失败行数、错误总数和前 200 条明细，按原表行号定位错误。
 4. **事务落库**。单条创建与 Excel 导入共用 **User** 创建模块。它在写入事务内复核 **Department** 和 **Role**，分批写入 `sys_users` 与 `sys_user_roles`，并记录脱敏的 **Audit Log**。Argon2id 密码摘要和手机号加密在事务开始前准备。
+
+收到 `202` 后，即使刷新页面或重新登录，也可在「导入用户」查看本人的异步导入记录、进度、结果和有效期内的错误报告。`GET /api/users/import/jobs` 支持 `page` 和 `pageSize`，单条详情使用 `GET /api/users/import/jobs/{jobId}`。两者都要求当前用户具有 `system:user:import` 权限。
 
 用户导入只支持新增。通过 `POST /api/users/import` 直接提交单个 `file`，`conflictPolicy` 可省略或填 `error`。文件最大 10 MiB，整个请求最大 11 MiB。首表第 1 行用字段标识或中英日列名，可调序。辅助列不计入数据，仍受字符限制。最多填写 5,000 条数据，并清理第 10,001 行之后的所有行，包括仅设置了格式的空行。用户名或邮箱重复时整批不写入。成功后弹窗分别显示新增、更新和跳过数量。
 

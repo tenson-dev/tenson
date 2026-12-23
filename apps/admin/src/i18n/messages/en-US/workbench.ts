@@ -1,4 +1,10 @@
 export default {
+  setupTitle: "Getting started",
+  setupRole: "Create a role and assign menu permissions and data scope",
+  setupEmail: "Set your administrator email in Users",
+  setupMail:
+    "To enable password recovery and email notifications, configure MAIL_PROVIDER, MAIL_FROM and SMTP or Resend credentials, then restart the API and Worker.",
+
   ok: "Healthy",
   degraded: "Degraded",
   checkPassed: "Service health check passed",

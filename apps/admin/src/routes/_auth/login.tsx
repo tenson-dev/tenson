@@ -70,7 +70,7 @@ function LoginPage() {
   const t = useTranslations("auth");
   const locale = useLocale();
   const search = Route.useSearch();
-  const { captcha } = Route.useLoaderData();
+  const { captcha, mailConfigured } = Route.useLoaderData();
   const { publicSettings } = Route.useRouteContext();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -392,12 +392,18 @@ function LoginPage() {
                       id="login-password"
                       label={t("password")}
                       labelAction={
-                        <Link
-                          className="text-xs font-medium text-primary hover:underline"
-                          to="/forgot-password"
-                        >
-                          {t("forgotLink")}
-                        </Link>
+                        mailConfigured ? (
+                          <Link
+                            className="text-xs font-medium text-primary hover:underline"
+                            to="/forgot-password"
+                          >
+                            {t("forgotLink")}
+                          </Link>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            {t("contactForReset")}
+                          </span>
+                        )
                       }
                       placeholder={t("passwordPlaceholder")}
                       required

@@ -102,7 +102,8 @@ const routeGroups = [
   { contracts: healthRouteContracts, bind: (_, options) => createHealthRoute(options.healthDeps) },
   {
     contracts: authConfigRouteContracts,
-    bind: (_, options) => createAuthConfigRoute(options.captchaPublicConfig),
+    bind: (runtime, options) =>
+      createAuthConfigRoute(runtime.mailConfigured, options.captchaPublicConfig),
   },
   {
     contracts: credentialAuthRouteContracts,

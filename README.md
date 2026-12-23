@@ -129,6 +129,10 @@ pnpm dev
 
 `pnpm infra:up` 在本地 RustFS 创建私有桶，允许 `APP_URL` 来源使用预签名 `PUT` 上传和 `GET` 预览。API 使用 `S3_ENDPOINT` 读写，浏览器使用 `S3_PUBLIC_ENDPOINT`（留空时使用 `S3_ENDPOINT`）。更改后台地址后，重新运行 `pnpm infra:up` 会重设本地桶的跨域规则，保留已有对象。
 
+`pnpm infra:up` 启动 [Mailpit 收件箱](http://127.0.0.1:18025)。新建的开发环境通过 `127.0.0.1:11025` 发送测试邮件，邮件只保存在本机。已有环境按 `.env.example` 更新邮件配置后重启 API 和 Worker。
+
+本地示例默认关闭。先在 `.env` 同时设置 `ENABLE_DEMO_MODULES=true` 和 `VITE_ENABLE_DEMO_MODULES=true`，依次执行 `pnpm db:migrate`、`pnpm db:seed`，重启 API、Worker 和 Admin。生产镜像默认不提供示例页。
+
 登录后从 `/components` 打开「业务附件示例」(`/examples/attachments`)，在 `/system/files` 按单号追溯。参见[业务附件接入指南](./apps/web/content/docs/storage-and-excel-io.mdx#运行业务附件示例)，了解字段规则、权限、事务内保存和回收验证。
 
 > [!TIP]
@@ -239,7 +243,7 @@ API 启动前先运行独立迁移服务。全新部署直接运行单步迁移�
 ```bash
 pnpm prod:config --quiet
 docker compose --env-file .env.production -f docker-compose.prod.yml build api admin
-# 全新部署（单步执行 0000 → 0029）
+# 全新部署（单步执行 0000 → 当前版本的最后一个迁移）
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 # 存量 0024 零停机滚动升级：先执行 Expand（停在 0028），完成第 4 步滚动切新后再执行 Contract（0029）
 # DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
@@ -247,13 +251,21 @@ docker compose --env-file .env.production -f docker-compose.prod.yml run --rm mi
 
 ### 3. 初始化首个 Super Admin
 
-首次部署时，在执行命令的 Shell 环境中提供 `SEED_SUPER_ADMIN_PASSWORD`。Seed 会创建根 **Department**、同步 **Permission** 目录并初始化 Super Admin，默认登录用户名为 `admin`。发布涉及 `PERMISSION_CATALOG` 变更时，也运行此命令同步目录。
+首次部署前，在当前 Shell 导出管理员的真实邮箱 `SEED_SUPER_ADMIN_EMAIL` 和强密码 `SEED_SUPER_ADMIN_PASSWORD`。默认用户名为 `admin`。权限目录变化后重跑 Seed，不会覆盖已有密码。
 
 ```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
-  --env SEED_SUPER_ADMIN_PASSWORD \
+  --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
   api node --conditions=production --enable-source-maps apps/api/dist/scripts/seed.js
 ```
+
+生产环境在 `.env.production` 配置 SMTP 或 Resend 后重启 API 和 Worker。未配置时，普通用户请联系管理员重置密码。超级管理员可在服务器的私密交互终端运行下方命令，将末尾的 `admin` 替换为实际用户名。打开输出的一次性链接，在 30 分钟内完成重置。链接等同于凭据，勿转发或记录。重置会撤销已有会话，保留 MFA。
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps api node --conditions=production apps/api/dist/scripts/recover-admin.js admin
+```
+
+自定义 HTTPS 端口时，`APP_DOMAIN` 仅填主机名，`APP_URL` 和 `S3_PUBLIC_ENDPOINT` 均包含 `CADDY_HTTPS_PORT` 的对外端口。Caddy 容器内监听 443。更改来源后重跑 `rustfs-init` 更新桶的 CORS。
 
 ### 4. 启动并验证服务
 

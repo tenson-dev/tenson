@@ -195,6 +195,13 @@ describe("Self-hosted ALTCHA", () => {
   it("accepts signed work on both credential routes exactly once and rejects a changed proof", async () => {
     const h = await createApiTestHarness({
       seed: true,
+      mail: {
+        provider: "smtp",
+        degraded: false,
+        async sendMail() {
+          throw new Error("An unknown email must not trigger delivery");
+        },
+      },
       captcha: { provider: "altcha", hmacKey: "a".repeat(32) },
       captchaPublicConfig: { provider: "altcha", siteKey: null },
     });

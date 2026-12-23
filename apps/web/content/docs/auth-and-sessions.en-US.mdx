@@ -8,14 +8,14 @@ icon: KeyRound
 
 Admin calls Hono through `@tenson/api-client` and a same-origin proxy. See Scalar at `/reference` for the schemas. Under ADR-0011, `modules/sessions` uses Node.js Argon2id for passwords. RBAC, Data Scopes and Authorization Snapshots govern access.
 
-| Endpoint                         | Behavior                                                                              |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| `GET /api/auth-config`           | Public CAPTCHA provider and site key                                                  |
-| `POST /api/auth/sign-in`         | Verify `username` and `password` in JSON. Return the User and set an HttpOnly cookie. |
-| `POST /api/auth/sign-out`        | Revoke the Session and clear the cookie, even if the Session expired.                 |
-| `POST /api/auth/forgot-password` | Apply rate limits and CAPTCHA, then give a uniform response to recovery requests.     |
-| `POST /api/auth/reset-password`  | Consume the one-time credential and revoke existing Sessions.                         |
-| `GET /api/me`                    | Read the User, Session, Authorization Snapshot, `locale` and `timezone`.              |
+| Endpoint                         | Behavior                                                                                                        |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `GET /api/auth-config`           | Public CAPTCHA provider, site key and `mailConfigured` status                                                   |
+| `POST /api/auth/sign-in`         | Verify `username` and `password` in JSON. Return the User and set an HttpOnly cookie.                           |
+| `POST /api/auth/sign-out`        | Revoke the Session and clear the cookie, even if the Session expired.                                           |
+| `POST /api/auth/forgot-password` | After rate limits and CAPTCHA, return 503 if email is not configured. Never disclose whether an address exists. |
+| `POST /api/auth/reset-password`  | Consume the one-time credential and revoke existing Sessions.                                                   |
+| `GET /api/me`                    | Read the User, Session, Authorization Snapshot, `locale` and `timezone`.                                        |
 
 Administrative changes require Permission and Data Scope checks. Disabling a User or resetting a password revokes Sessions in the same transaction. SSE notifies browsers after commit.
 

@@ -17,7 +17,7 @@ pnpm gen:module
 也可以通过命令行参数以非交互方式运行（适合脚本化或 CI 回归验证）：
 
 ```bash
-pnpm gen:module -- \
+pnpm gen:module \
   --name projects \
   --label 项目 \
   --labelEn Project \
@@ -57,6 +57,8 @@ pnpm gen:module -- \
 # 1. 若生成了新表，创建并执行数据库迁移
 pnpm db:generate
 pnpm db:migrate
+# 同步权限目录，角色管理才能分配新权限
+pnpm db:seed
 
 # 2. 同步静态 OpenAPI 契约与前端 SDK（ADR-0002）
 pnpm openapi:sync

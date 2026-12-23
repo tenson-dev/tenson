@@ -12,10 +12,10 @@ icon: KeyRound
 
 | 方法与路径                       | 行为                                                                                                                |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/auth-config`           | 读取公开的 CAPTCHA 提供商及站点公钥                                                                                 |
+| `GET /api/auth-config`           | 读取 CAPTCHA 提供商、站点公钥和邮件配置状态 `mailConfigured`                                                        |
 | `POST /api/auth/sign-in`         | 校验 JSON 请求中的 `username` 与 `password`，成功返回用户身份并通过 `Set-Cookie` 签发 `HttpOnly` **Session** Cookie |
 | `POST /api/auth/sign-out`        | 吊销当前 **Session** 并通过 `Set-Cookie` 清除 Cookie。已有 **Session** 和已失效 **Session** 均可完成登出            |
-| `POST /api/auth/forgot-password` | 通过绑定邮箱申请重置密码，通过限流和 CAPTCHA 校验后统一响应                                                         |
+| `POST /api/auth/forgot-password` | 通过限流和 CAPTCHA 校验后，邮件未配置时统一返回 503。已配置时不透露邮箱是否存在。                                   |
 | `POST /api/auth/reset-password`  | 使用一次性凭证设置新密码并吊销既有 **Session**                                                                      |
 | `GET /api/me`                    | 读取当前用户资料、**Session** 与 **Authorization Snapshot**                                                         |
 

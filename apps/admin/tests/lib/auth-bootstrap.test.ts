@@ -194,6 +194,7 @@ describe("Admin auth bootstrap & protected route guards", () => {
       expect(request.headers.get("x-timezone")).toBe("Europe/London");
       expect(request.headers.has("accept-language")).toBe(false);
       return Response.json({
+        mailConfigured: true,
         captcha: { provider: "cloudflare-turnstile", siteKey: "public-key" },
       });
     });
@@ -213,6 +214,7 @@ describe("Admin auth bootstrap & protected route guards", () => {
     await expect(bootstrap.refreshAuthz()).resolves.toEqual({ status: "unauthenticated" });
     expect(fetch).not.toHaveBeenCalled();
     await expect(bootstrap.getAuthConfig()).resolves.toEqual({
+      mailConfigured: true,
       captcha: { provider: "cloudflare-turnstile", siteKey: "public-key" },
     });
     expect(fetch).toHaveBeenCalledOnce();
@@ -339,6 +341,7 @@ describe("Admin auth bootstrap & protected route guards", () => {
       baseUrl: "https://admin.example",
     });
     await expect(bootstrap.getAuthConfig()).resolves.toEqual({
+      mailConfigured: false,
       captcha: { provider: "none", siteKey: null },
     });
   });

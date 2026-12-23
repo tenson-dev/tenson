@@ -167,6 +167,18 @@ describe("Async streaming BullMQ Excel import pipeline", () => {
         importedCount: 5,
       });
 
+      expect(await (await admin.request("/api/users/import/jobs?pageSize=1")).json()).toMatchObject(
+        {
+          items: [{ jobId: accepted.jobId, status: "completed", createdCount: 5 }],
+          total: 1,
+          pageSize: 1,
+        },
+      );
+      expect(await (await other.request("/api/users/import/jobs")).json()).toMatchObject({
+        items: [],
+        total: 0,
+      });
+
       // Verify all 5 Users were persisted in PostgreSQL.
       const createdUsers = await harness.db
         .select({ username: schema.sysUsers.username })

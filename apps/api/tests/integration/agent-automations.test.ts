@@ -15,7 +15,7 @@ import {
 
 const adapter = fakeText();
 const emails: string[] = [];
-let acceptMail = false;
+let acceptMail = true;
 const mail: MailNotificationAdapter = {
   provider: "smtp",
   get degraded() {
@@ -63,11 +63,46 @@ async function role(code: string, permissionCodes: string[]) {
 beforeAll(async () => {
   h = await createApiTestHarness({
     seed: true,
+    modelAllowedHosts: ["review-model:9090"],
     rateLimit: { mutation: { max: 120, windowMs: 60000 } },
     mail,
     agent: { adapter },
   });
   admin = await h.signIn("admin", "Admin123!");
+  const missing = await admin.json(base, "POST", {
+    ...rule,
+    ...payload(),
+    name: "No model",
+    status: "enabled",
+  });
+  expect(missing.status).toBe(409);
+  const model = await admin.json("/api/agents/models", "POST", {
+    name: "test-chat",
+    displayName: "Test",
+    type: "llm",
+    enabled: true,
+    supportsVision: false,
+    connection: {
+      name: "Test",
+      provider: "custom",
+      baseUrl: "http://review-model:9090/v1",
+      accountId: "",
+      gatewayId: "",
+      apiKey: "test-only",
+    },
+  });
+  expect(model.status, await model.clone().text()).toBe(201);
+  const { id: modelId } = (await model.json()) as { id: string };
+  expect(
+    (
+      await admin.json("/api/agents/settings/scenes", "PUT", {
+        chat: { modelId, api: "chat-completions", reasoningEffort: null },
+        memory: null,
+        evaluation: null,
+        attachmentTranscriptionModelId: null,
+      })
+    ).status,
+  ).toBe(200);
   user = await h.createUser({
     username: "scheduler",
     name: "Scheduler",
@@ -207,6 +242,25 @@ async function tick(id: number, expected: "completed" | "failed") {
   );
   await waitForCondition(async () => (await job.getState()) === expected, 10000);
 }
+it("keeps a failed briefing when chat is paused after scheduling", async () => {
+  const id = await create("Paused after scheduling", { status: "enabled" });
+  const settings = "/api/agents/settings/agent";
+  try {
+    expect((await admin.json(settings, "PATCH", { "agent.chatEnabled": false })).status).toBe(200);
+    expect((await admin.json(path(id) + "/run", "POST")).status).toBe(409);
+    await tick(id, "failed");
+    const response = await admin.request(path(id) + "/runs");
+    expect(await response.json()).toMatchObject({
+      total: 1,
+      items: [
+        { status: "failed", triggerType: "scheduled", failure: expect.stringContaining("AI") },
+      ],
+    });
+  } finally {
+    await admin.json(settings + "/reset", "POST", { keys: ["agent.chatEnabled"] });
+    await admin.json(path(id), "DELETE");
+  }
+});
 it("blocks a previously scheduled execution after banning its owner", async () => {
   const created = await operator.json(base, "POST", {
     ...rule,
@@ -248,6 +302,7 @@ it("isolates every personal route even from Super Admin and blocks Impersonation
     defaultApprovalTimeoutMinutes: 1440,
     agents: [{ slug: "copilot", name: expect.any(String) }],
     userEmail: "scheduler@example.test",
+    mailConfigured: true,
   });
   const input = { ...rule, ...payload(), name: "Personal" };
   const created = await operator.json(base, "POST", input);
@@ -533,7 +588,7 @@ it("starts independent threads with local and ISO context, skips all delivery on
       404,
     );
   } finally {
-    acceptMail = false;
+    acceptMail = true;
   }
 });
 
@@ -565,6 +620,7 @@ it("schedules a private briefing and records unavailable mail independently", as
     delivery: { email: { enabled: true } },
   });
   try {
+    acceptMail = false;
     await tick(id, "completed");
     expect(await finished(id, 1)).toMatchObject({
       triggerType: "scheduled",
@@ -572,6 +628,7 @@ it("schedules a private briefing and records unavailable mail independently", as
       deliveryResults: [{ channel: "email", status: "failed", error: expect.any(String) }],
     });
   } finally {
+    acceptMail = true;
     await admin.json(path(id), "DELETE");
   }
 });

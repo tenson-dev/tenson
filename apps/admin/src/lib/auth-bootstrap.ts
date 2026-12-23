@@ -82,6 +82,7 @@ const SSR_FETCH_TIMEOUT_MS = 5000;
 const setBootstrapHttpStatus = createIsomorphicFn().server(setResponseStatus);
 
 const DEFAULT_AUTH_CONFIG: AuthConfig = {
+  mailConfigured: false,
   captcha: { provider: "none", siteKey: null },
 };
 
@@ -124,6 +125,7 @@ const bootstrapSchema = z
   .refine(({ userId, authz }) => authz.userId === userId) satisfies z.ZodType<AdminBootstrap>;
 
 const authConfigSchema = z.object({
+  mailConfigured: z.boolean(),
   captcha: z.object({
     provider: z.enum(["none", "cloudflare-turnstile", "altcha"]),
     siteKey: z.string().nullable(),

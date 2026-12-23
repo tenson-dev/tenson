@@ -1,4 +1,6 @@
 export default {
+  contactForReset: "忘记密码请联系管理员重置",
+
   requiredPasswordTitle: "修改密码后继续",
   requiredStopImpersonation: "需要修改密码。模拟登录期间无法改密，请先结束模拟，恢复原会话。",
   requiredPasswordDescription: "修改当前密码后即可使用后台。",

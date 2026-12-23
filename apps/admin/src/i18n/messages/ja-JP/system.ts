@@ -279,6 +279,15 @@ export default {
     },
   },
   imports: {
+    history: "自分の非同期インポート履歴",
+    queued: "待機中",
+    historyProcessing: "処理中、{processed, number} 行処理済み",
+    historyProgress: "全 {total, number} 行のうち {processed, number} 行処理済み",
+    previous: "前へ",
+    next: "次へ",
+    historyNoReport: "レポートの期限切れまたは生成失敗です。",
+    retryHistory: "履歴を再読み込み",
+
     fileTemplate: "ユーザーインポート用テンプレート.xlsx",
     templateFailed: "インポート用テンプレートをダウンロードできませんでした。",
     templateDownloaded: "テンプレート「{fileName}」をダウンロードしました。",

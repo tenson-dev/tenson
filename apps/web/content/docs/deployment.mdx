@@ -93,23 +93,19 @@ node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.j
 
 迁移 `0017` 保留 **User**、角色关联与业务数据，并使旧密码、会话和密码重置链接失效。迁移前请为缺少 `username` 的旧记录补齐登录用户名。迁移后通过邮件找回密码，或由恢复访问的管理员重置密码。`pnpm db:seed` 保留已有管理员的密码。
 
-启动新版 API 前，在已有 `.env` 中设置至少 32 个字符的 `AUTH_SECRET`，并确认 `APP_URL` 为浏览器访问的后台地址。若需通过邮件找回管理员密码，请启用本地 SMTP。`MAIL_PROVIDER=none` 时可在另一个终端启动 Mailpit。
+启动新版 API 前，请确认 `AUTH_SECRET` 至少 32 个字符，`APP_URL` 与浏览器访问的地址一致。
 
-```bash
-docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.27.4
-```
-
-为本地 API 设置以下环境变量：
+`pnpm infra:up` 启动 [Mailpit 收件箱](http://127.0.0.1:18025)。新建的开发环境通过 `127.0.0.1:11025` 发送测试邮件，邮件只保存在本机。已有环境按 `.env.example` 更新邮件配置后重启 API 和 Worker。
 
 ```dotenv
 MAIL_PROVIDER=smtp
-MAIL_FROM=tenson@example.com
+MAIL_FROM=tenson@example.test
 SMTP_HOST=127.0.0.1
-SMTP_PORT=1025
+SMTP_PORT=11025
 SMTP_SECURE=false
 ```
 
-启动 API 后，在登录页使用旧库中已有管理员的邮箱申请重置密码，从 [Mailpit 收件箱](http://127.0.0.1:8025) 打开邮件链接并设置新密码。
+启动 API 后，在登录页使用旧库中已有管理员的邮箱申请重置密码，从 [Mailpit 收件箱](http://127.0.0.1:18025) 打开邮件链接并设置新密码。
 
 #### `0024 → 0029` 存量零停机滚动升级与前置只读核查
 
@@ -117,7 +113,7 @@ SMTP_SECURE=false
 
 1. **前置只读核查 → Expand 阶段（`DB_MIGRATION_PHASE=expand` 执行 `0025 → 0028`）**：旧版 API 副本运行期间，`sys_audit_logs.ip` 保持 `inet`（旧版 `host(ip)` 关键词搜索零中断），`sys_login_logs.ip` 与 `sys_sessions.ip_address` 保持 `text` 零重写（旧版 `ILIKE` 与 **Session** 校验零中断），`sys_users_username_unique` 与 `sys_users_email_unique` 保持生效（防止混跑期旧副本查重异常）；`validate_inet_ip_text` 兼容标准 `inet` 与 RFC 4007 带作用域 IPv6（如 `fe80::1%eth0`、`fe80::1%eth0:1`），`sys_sessions_block_archived_user_trg` 与 `sys_users_protect_archived_delete_trg` 分别阻止向已归档 **User** 签发 **Session** 及旧副本硬删除已归档 **User**。
 2. **滚动替换新版 API 与 Worker**：新版 API 统一将 IPv6 规范为 RFC 5952 压缩格式并在 **Audit Log** 搜索中统一归一化 `/32`、`/128` 满掩码，使 `0028`（`inet`）与 `0029`（`text`）跨阶段搜索结果完全一致；新版归档 **User** 同步置位 `deleted_at` 与 `banned = true`，混跑期归档安全且不破坏历史外键；归档后的登录名/邮箱复用在下一阶段 Contract 移除旧唯一约束后自动开放。
-3. **Contract 阶段（`DB_MIGRATION_PHASE=contract` 执行 `0029`）**：待全部旧副本下线后执行，先核验并移除旧 `sys_users_{username,email}_unique` 约束（正式开放归档标识复用），再通过「新增 `ip_text` 列 → 同步触发器 → 5,000 行分批回填 → 亚毫秒元数据列交换」将 `sys_audit_logs.ip` 在线平滑统一为 `text`（大表不触发全表重写、不改变 `pg_relation_filenode`、不阻塞读写）。全新空库直接运行一次默认 `migrate` 即可完成 `0000 → 0029`。
+3. **Contract 阶段（`DB_MIGRATION_PHASE=contract` 执行 `0029`）**：待全部旧副本下线后执行，先核验并移除旧 `sys_users_{username,email}_unique` 约束（正式开放归档标识复用），再通过「新增 `ip_text` 列 → 同步触发器 → 5,000 行分批回填 → 亚毫秒元数据列交换」将 `sys_audit_logs.ip` 在线平滑统一为 `text`（大表不触发全表重写、不改变 `pg_relation_filenode`、不阻塞读写）。全新空库直接运行一次默认 `migrate` 即可完成 `0000 → 当前版本的最后一个迁移`。
 
 ```bash
 # 1. Expand（停在 0028，旧副本持续服务）
@@ -161,13 +157,26 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 
 校验、执行发版前迁移并启动生产编排（存量 `0024` 升级请按上节顺序先传 `DB_MIGRATION_PHASE=expand`，切换完成后再执行 `DB_MIGRATION_PHASE=contract`）：
 
+自定义 HTTPS 端口时，`APP_DOMAIN` 仅填主机名，`APP_URL` 和 `S3_PUBLIC_ENDPOINT` 均包含 `CADDY_HTTPS_PORT` 的对外端口。Caddy 容器内监听 443。更改来源后重跑 `rustfs-init` 更新桶的 CORS。
+
+首次部署前，在当前 Shell 导出管理员的真实邮箱 `SEED_SUPER_ADMIN_EMAIL` 和强密码 `SEED_SUPER_ADMIN_PASSWORD`。默认用户名为 `admin`。权限目录变化后重跑 Seed，不会覆盖已有密码。
+
 ```bash
 pnpm prod:config
-# 全新环境：单步执行 0000 → 0029；存量 0024 滚动升级请改为 DB_MIGRATION_PHASE=expand
+# 全新环境：单步执行 0000 → 当前版本的最后一个迁移；存量 0024 滚动升级请改为 DB_MIGRATION_PHASE=expand
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
+  --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
+  api node --conditions=production apps/api/dist/scripts/seed.js
 pnpm prod:up
 # 存量 0024 滚动升级待旧副本全部下线后补跑 Contract（0029）：
 # DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+```
+
+生产环境在 `.env.production` 配置 SMTP 或 Resend 后重启 API 和 Worker。未配置时，普通用户请联系管理员重置密码。超级管理员可在服务器的私密交互终端运行下方命令，将末尾的 `admin` 替换为实际用户名。打开输出的一次性链接，在 30 分钟内完成重置。链接等同于凭据，勿转发或记录。重置会撤销已有会话，保留 MFA。
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps api node --conditions=production apps/api/dist/scripts/recover-admin.js admin
 ```
 
 ### 4. `SIGTERM` 优雅停机与零中断发版

@@ -92,23 +92,19 @@ node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.j
 
 Migration `0017` preserves Users, Role assignments and business data. It invalidates legacy passwords, Sessions and password reset links. Fill in missing `username` values before migrating. Afterwards, recover passwords by email or have an administrator with access reset them. `pnpm db:seed` preserves existing administrator passwords.
 
-Before starting the new API, set `AUTH_SECRET` to at least 32 characters in `.env` and check that `APP_URL` matches the address used by the browser. For local recovery by email when `MAIL_PROVIDER=none`, start Mailpit in another terminal.
+Before starting the API, set `AUTH_SECRET` to at least 32 characters and match `APP_URL` to the browser address.
 
-```bash
-docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.27.4
-```
-
-Set these variables for the local API.
+`pnpm infra:up` starts the [Mailpit inbox](http://127.0.0.1:18025). New development environments use SMTP at `127.0.0.1:11025`. Messages stay local. For an existing setup copy the mail settings from `.env.example` and restart API and Worker.
 
 ```dotenv
 MAIL_PROVIDER=smtp
-MAIL_FROM=tenson@example.com
+MAIL_FROM=tenson@example.test
 SMTP_HOST=127.0.0.1
-SMTP_PORT=1025
+SMTP_PORT=11025
 SMTP_SECURE=false
 ```
 
-Start the API and request a reset on the sign-in page with the administrator's existing email address. Open the link in the [Mailpit inbox](http://127.0.0.1:8025) and set a new password.
+Start the API and request a reset on the sign-in page with the administrator's existing email address. Open the link in the [Mailpit inbox](http://127.0.0.1:18025) and set a new password.
 
 ### Upgrading from `0024` to `0029` (zero-downtime expand/contract rollout)
 
@@ -116,7 +112,7 @@ Migrations `0025` through `0029` follow a standard **Expand / Contract online ro
 
 1. **Read-only pre-checks → Expand phase (`DB_MIGRATION_PHASE=expand`, applies `0025 → 0028`)**: While pre-0025 API replicas remain live, `sys_audit_logs.ip` stays `inet` (keeping legacy `host(ip)` keyword searches uninterrupted), `sys_login_logs.ip` / `sys_sessions.ip_address` stay `text` without rewrites (keeping legacy `ILIKE` and **Session** lookups uninterrupted), and legacy `sys_users_{username,email}_unique` constraints remain intact until Contract. `validate_inet_ip_text` accepts standard PostgreSQL `inet` and RFC 4007 zoned IPv6 (`fe80::1%eth0`, `fe80::1%eth0:1`), while `sys_sessions_block_archived_user_trg` and `sys_users_protect_archived_delete_trg` block issuing **Sessions** for or hard-deleting archived **Users** at the database layer.
 2. **Roll out new API and Worker replicas**: New API replicas canonicalize IPv6 addresses to RFC 5952 form and normalize full host masks (`/32`, `/128`) in **Audit Log** searches so results remain identical across `0028` (`inet`) and `0029` (`text`). Archiving a **User** sets both `deleted_at` and `banned = true`, keeping mixed-version archival safe while archived username/email reuse unlocks automatically in Contract once legacy replicas exit.
-3. **Contract phase (`DB_MIGRATION_PHASE=contract`, applies `0029`)**: Run after all legacy replicas exit to retire legacy `sys_users_{username,email}_unique` constraints (enabling archived username/email reuse) and unify `sys_audit_logs.ip` to `text` via a zero-rewrite online column swap (add `ip_text`, sync trigger, committed 5,000-row batched backfill, and sub-millisecond metadata column swap preserving `pg_relation_filenode` without blocking reads/writes). Fresh databases run `0000 → 0029` in a single default `migrate` command.
+3. **Contract phase (`DB_MIGRATION_PHASE=contract`, applies `0029`)**: Run after all legacy replicas exit to retire legacy `sys_users_{username,email}_unique` constraints (enabling archived username/email reuse) and unify `sys_audit_logs.ip` to `text` via a zero-rewrite online column swap (add `ip_text`, sync trigger, committed 5,000-row batched backfill, and sub-millisecond metadata column swap preserving `pg_relation_filenode` without blocking reads/writes). Fresh databases run `0000 through the latest migration in the release` in a single default `migrate` command.
 
 ```bash
 # 1. Expand (stops at 0028 while legacy replicas remain live)
@@ -160,13 +156,26 @@ Set the global Locale and Time Zone under **System settings → Basic settings**
 
 Validate the configuration, migrate and start the stack (for existing `0024` rolling upgrades, pass `DB_MIGRATION_PHASE=expand` before rollout and run `DB_MIGRATION_PHASE=contract` once legacy replicas exit).
 
+For a custom HTTPS port keep `APP_DOMAIN` hostname-only. Include the published `CADDY_HTTPS_PORT` in both `APP_URL` and `S3_PUBLIC_ENDPOINT`. Caddy listens on 443 internally. Rerun `rustfs-init` to update bucket CORS after changing origins.
+
+Before initial setup export a real administrator address in `SEED_SUPER_ADMIN_EMAIL` and a strong password in `SEED_SUPER_ADMIN_PASSWORD`. The default username is `admin`. Rerun Seed when permissions change. Existing passwords are preserved.
+
 ```bash
 pnpm prod:config
-# Fresh DB: applies 0000 -> 0029; existing 0024 rolling upgrade: prepend DB_MIGRATION_PHASE=expand
+# Fresh DB: applies 0000 through the latest migration in the release; existing 0024 rolling upgrade: prepend DB_MIGRATION_PHASE=expand
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
+  --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
+  api node --conditions=production apps/api/dist/scripts/seed.js
 pnpm prod:up
 # Existing 0024 rolling upgrade (after all legacy replicas exit):
 # DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+```
+
+Configure SMTP or Resend in `.env.production` and restart the API and Worker. Without email, users can ask an administrator to reset their password. For a Super Admin, run this command in a private interactive terminal on the server, replacing `admin` with the username. Open the single-use link within 30 minutes. Never share or log it. A reset revokes existing sessions and preserves MFA.
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps api node --conditions=production apps/api/dist/scripts/recover-admin.js admin
 ```
 
 ### Graceful shutdown

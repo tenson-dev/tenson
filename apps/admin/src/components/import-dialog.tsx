@@ -32,7 +32,7 @@ import {
   TableRow,
 } from "@tenson/ui/components/table";
 import { toast } from "@tenson/ui/components/toast";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import {
@@ -50,6 +50,7 @@ import { FormDialog } from "./form-dialog";
 const MAX_IMPORT_MB = Math.max(1, Math.round(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024)));
 
 export interface ImportDialogProps {
+  readonly history?: ReactNode;
   readonly templateUrl: ExcelTemplatePath;
   readonly requestImport: ImportControllerPorts["requestImport"];
   readonly requestJobStatus?: ImportControllerPorts["requestJobStatus"];
@@ -73,6 +74,7 @@ export function ImportDialog(props: ImportDialogProps) {
 function ImportDialogBody({
   open,
   onOpenChange,
+  history,
   templateUrl,
   requestImport,
   requestJobStatus,
@@ -371,6 +373,7 @@ function ImportDialogBody({
             ) : null}
           </div>
         ) : null}
+        {!controller.files.length && history}
       </div>
     </FormDialog>
   );

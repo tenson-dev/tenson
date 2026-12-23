@@ -286,6 +286,15 @@ export default {
     },
   },
   imports: {
+    history: "My asynchronous imports",
+    queued: "Queued",
+    historyProcessing: "Processing, {processed, number} rows so far",
+    historyProgress: "Processing {processed, number} of {total, number} rows",
+    previous: "Previous",
+    next: "Next",
+    historyNoReport: "Report expired or could not be generated.",
+    retryHistory: "Retry loading import history",
+
     fileTemplate: "User import template.xlsx",
     templateFailed: "Could not download the import template.",
     templateDownloaded: "Template {fileName} downloaded.",

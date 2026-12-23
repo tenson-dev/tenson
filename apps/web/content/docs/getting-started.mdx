@@ -34,7 +34,9 @@ pnpm install
 - `APP_URL=http://localhost:3000`（本地由 Vite 同源代理 `/api` 至 `http://localhost:3001`）
 - `AUTH_SECRET` 用于派生会话和密码重置凭证摘要。
 - `ADMIN_PORT=3000`、`API_PORT=3001`
-- `CAPTCHA_PROVIDER=turnstile`（本地当 `TURNSTILE_SECRET_KEY` 留空时自动跳过人机校验，便于开发联调）
+- `CAPTCHA_PROVIDER=none`
+
+`pnpm infra:up` 启动 [Mailpit 收件箱](http://127.0.0.1:18025)。新建的开发环境通过 `127.0.0.1:11025` 发送测试邮件，邮件只保存在本机。已有环境按 `.env.example` 更新邮件配置后重启 API 和 Worker。
 
 </Step>
 <Step>

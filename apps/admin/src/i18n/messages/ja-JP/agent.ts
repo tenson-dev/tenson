@@ -1,5 +1,7 @@
 export default {
   automations: {
+    mailUnavailable: "メールサービスが未設定です。管理者にお問い合わせください。",
+
     variables: "変数を挿入",
     varHints: {
       now: "現在の実行日時",

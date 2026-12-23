@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 
-import { type Database, schema } from "@tenson/db";
+import { type Database, type DatabaseTransaction, schema } from "@tenson/db";
 import type { RegionalPreferences } from "@tenson/shared/i18n";
 import { siteNameSetting } from "@tenson/shared/settings";
 import { and, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
@@ -45,17 +45,34 @@ export async function preparePasswordReset(
       )
       .for("update");
     if (!user || user.banned) return undefined;
-    const id = randomUUID();
-    const now = new Date();
-    await tx.insert(resetTokens).values({
-      id,
-      userId: user.id,
-      tokenHash: hashToken(secret, "password-reset", recoveryToken(secret, id)),
-      createdAt: now,
-      expiresAt: new Date(now.getTime() + PASSWORD_RESET_TTL_MS),
-    });
-    return { id, userId: user.id, preferences };
+    return issuePasswordReset(tx, secret, user.id, preferences);
   });
+}
+
+// Both callers hold the User lock through token issuance, as does token consumption.
+export async function issuePasswordReset(
+  tx: DatabaseTransaction,
+  secret: string,
+  userId: string,
+  preferences: RegionalPreferences,
+) {
+  const id = randomUUID();
+  const now = new Date();
+  await tx.insert(resetTokens).values({
+    id,
+    userId,
+    tokenHash: hashToken(secret, "password-reset", recoveryToken(secret, id)),
+    createdAt: now,
+    expiresAt: new Date(now.getTime() + PASSWORD_RESET_TTL_MS),
+  });
+  return { id, userId, preferences };
+}
+
+export function passwordResetUrl(appUrl: string, secret: string, id: string) {
+  const url = new URL("/reset-password", appUrl);
+  // Fragments keep the credential out of page requests, proxy logs and referrers.
+  url.hash = new URLSearchParams({ token: recoveryToken(secret, id) }).toString();
+  return url.href;
 }
 
 export async function deliverPasswordReset(
@@ -94,14 +111,11 @@ export async function deliverPasswordReset(
     throw new Error("Password reset delivery does not match the configured AUTH_SECRET");
   }
   const t = createApiTranslator(preferences.locale);
-  const url = new URL("/reset-password", appUrl);
-  // Fragments keep the credential out of page requests, proxy logs and referrers.
-  url.hash = new URLSearchParams({ token }).toString();
   const result = await mail.sendMail({
     to: [issued.email],
     subject: t("mail.resetSubject", { siteName: await settings.get(siteNameSetting) }),
     text: t("mail.resetBody", {
-      url: url.href,
+      url: passwordResetUrl(appUrl, secret, id),
       expiresAt: createApiFormatter(preferences).dateTime(issued.expiresAt, {
         dateStyle: "medium",
         timeStyle: "short",

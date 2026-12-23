@@ -45,6 +45,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 const options: AutomationOptions = {
   agents: [{ slug: "copilot", name: "Copilot" }],
+  mailConfigured: true,
   userEmail: "alice@example.test",
   defaultTimezone: "Asia/Shanghai",
 };
@@ -80,6 +81,17 @@ let unbind: () => void;
 beforeEach(() => {
   unbind = bindTestRegionalPreferences();
   server.use(
+    api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
+      response(200).json({
+        chatReady: true,
+        chatEnabled: true,
+        allowSessionModelOverride: false,
+        defaultChat: null,
+        models: [],
+        memoryEnabled: false,
+        transcriptionEnabled: false,
+      }),
+    ),
     api.get("/api/agent/automations/{id}/grants", ({ response }) =>
       response(200).json({ grants: [], candidates: [] }),
     ),
@@ -147,10 +159,28 @@ it("shows the personal email and previews the next run without setup", async () 
   expect(screen.getByText(en.agent.automations.privateHint)).toBeDefined();
   expect(screen.queryByText(/Service Account|Webhook|Recipients/i)).toBeNull();
   expect(await screen.findByText(/9:00:00 AM/)).toBeDefined();
-  expect(Object.fromEntries(new URL(calls[0]!.url).searchParams)).toMatchObject({
+  expect(
+    Object.fromEntries(
+      new URL(calls.find((call) => call.url.includes("/cron-preview"))!.url).searchParams,
+    ),
+  ).toMatchObject({
     expression: "0 9 * * *",
     timezone: "Asia/Shanghai",
   });
+});
+it("disables email delivery when mail is not configured", async () => {
+  show(
+    <AutomationEditorDialog
+      editing={null}
+      options={{ ...options, mailConfigured: false }}
+      onClose={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "Run & notify" }));
+  expect(screen.getByText(en.agent.automations.mailUnavailable)).toBeDefined();
+  expect(
+    screen.getByRole("switch", { name: en.agent.automations.email }).hasAttribute("disabled"),
+  ).toBe(true);
 });
 it("creates a daily automation with personal settings only", async () => {
   let body: unknown;
@@ -312,6 +342,7 @@ it("opens personal briefings, links the exact Thread and switches the selected a
                 triggerType: "scheduled" as const,
                 status: "completed" as const,
                 skipDelivery: false,
+                failure: null,
                 summary: "Morning findings",
                 deliveryResults: [{ channel: "notice" as const, status: "sent" as const }],
                 modelId: "model",

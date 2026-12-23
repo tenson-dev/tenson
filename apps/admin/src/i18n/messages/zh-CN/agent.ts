@@ -1,5 +1,7 @@
 export default {
   automations: {
+    mailUnavailable: "邮件服务未配置，请联系管理员。",
+
     variables: "插入变量",
     varHints: {
       now: "当前触发时间",

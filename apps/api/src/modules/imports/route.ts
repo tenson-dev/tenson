@@ -12,6 +12,7 @@ import { every } from "hono/combine";
 
 import { DomainError } from "../../lib/errors";
 import { getRequestPreferences } from "../../lib/i18n";
+import { paginationQueryFields } from "../../lib/list-query";
 import { createOpenAPIApp, errorResponses, jsonResponse } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
@@ -76,6 +77,42 @@ export function createImportContracts({
       ...errorResponses(400, 401, 403, 409, 413, 503),
     },
   });
+  const history = createRoute({
+    method: "get",
+    path: `${path}/jobs`,
+    tags,
+    summary: "List the current User's asynchronous imports",
+    request: { query: z.object(paginationQueryFields()) },
+    responses: {
+      200: jsonResponse(
+        "Import history",
+        z.object({
+          items: z.array(
+            importJobStatusSchema.pick({
+              jobId: true,
+              fileName: true,
+              status: true,
+              createdAt: true,
+              totalRows: true,
+              processedRows: true,
+              errorMessage: true,
+              failedRowCount: true,
+              errorCount: true,
+              createdCount: true,
+              updatedCount: true,
+              skippedCount: true,
+              errorReportFileId: true,
+              errorReportUploadFailed: true,
+            }),
+          ),
+          total: z.int(),
+          page: z.int(),
+          pageSize: z.int(),
+        }),
+      ),
+      ...errorResponses(400, 401, 403),
+    },
+  });
   const status = createRoute({
     method: "get",
     path: `${path}/jobs/{jobId}`,
@@ -101,10 +138,11 @@ export function createImportContracts({
   return {
     template,
     submit,
+    history,
     status,
     report,
     conflictPolicy,
-    contracts: [template, submit, status, report] as const,
+    contracts: [template, submit, history, status, report] as const,
   };
 }
 
@@ -112,7 +150,7 @@ export function createImportRoutes<Key extends string, Input, Target extends Imp
   definition: ImportDefinition<Key, Input, Target>,
 ) {
   const { permission } = definition;
-  const { template, submit, status, report, conflictPolicy, contracts } =
+  const { template, submit, history, status, report, conflictPolicy, contracts } =
     createImportContracts(definition);
   return {
     definition: definition as AnyImportDefinition,
@@ -177,6 +215,10 @@ export function createImportRoutes<Key extends string, Input, Target extends Imp
           }
         },
       );
+      router.openapi({ ...history, middleware: runtime.protect({ permission }) }, async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        return c.json(await service.history(requireAuthzContext(c), c.req.valid("query")), 200);
+      });
       router.openapi(
         {
           ...status,

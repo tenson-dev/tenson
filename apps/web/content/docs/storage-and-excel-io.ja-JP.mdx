@@ -77,6 +77,8 @@ API は `S3_ENDPOINT` で非公開バケットに接続します。ブラウザ�
 
 ### 業務権限とファイル権限を分ける
 
+サンプルは既定で無効です。ローカルの `.env` で `ENABLE_DEMO_MODULES=true` と `VITE_ENABLE_DEMO_MODULES=true` を設定し、`pnpm db:migrate`、`pnpm db:seed` の順に実行して API、Worker、Admin を再起動します。本番イメージでは既定で無効です。
+
 異なる部署に所属する一般ユーザー 2 人に `system:file:list`、`system:file:upload`、`system:file:download` と `example:attachment:read` を付与し、別々のブラウザーコンテキストでログインします。
 
 | 操作者     | データ範囲             | 追加権限                                                                              |
@@ -380,6 +382,8 @@ pnpm check
 2. `POST /api/users/import` で XLSX の拡張子、MIME、ZIP 署名を検証します。展開前に `fflate` でエントリー数とバイト数、読取中に 5000 行の上限とセル・全体の文字数を確認します。
 3. 辞書、部門、ロール、重複の照合結果を一括で再利用します。エラーが 1 行でもあれば全件を取り消します。HTTP 422 でエラーのある行数、エラーの総数、先頭 200 件の詳細と元の行番号を返します。
 4. Argon2id と電話番号の暗号化を先に済ませます。ユーザー作成サービスがトランザクション内で部門とロールを再確認し、`sys_users`、`sys_user_roles`、監査ログを書き込みます。
+
+`202` の後、再ログインしてもユーザーのインポート画面で自分の非同期処理の進捗、結果、有効期限内のレポートを確認できます。一覧は `GET /api/users/import/jobs` の `page` と `pageSize`、詳細は `GET /api/users/import/jobs/{jobId}` を使います。いずれも本人のジョブのみが対象で、`system:user:import` 権限が必要です。
 
 ユーザーのインポートは新規追加のみです。`POST /api/users/import` に `file` を 1 件送信します。`conflictPolicy` は省略するか `error` を指定します。ファイルは 10 MiB、リクエスト全体は 11 MiB が上限です。先頭シートの 1 行目には項目 ID または日中英の見出しを任意の順序で記入できます。補助列も文字数制限の対象です。データは最大 5,000 件で、10,001 行目より後の行は書式のみの空行も削除してください。ユーザー名やメールアドレスの重複があると全件を取り消します。完了後は新規追加、更新、スキップした件数を表示します。
 

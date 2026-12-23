@@ -27,11 +27,11 @@ import { QUEUE_NAMES } from "../../../src/lib/bullmq";
 import type { MailMessage } from "../../../src/lib/mail";
 import { createAgentModelSource } from "../../../src/modules/agent/models/runtime";
 import { entities as attachmentEntities } from "../../../src/modules/attachments/references";
+import { preparePasswordReset } from "../../../src/modules/sessions/reset-mail";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import {
   type ApiTestHarness,
   createApiTestHarness,
-  createTestSession,
   TEST_BASE_URL,
   TEST_SECRET,
   waitForCondition,
@@ -252,12 +252,12 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       await runtime.startWorkers(env);
       const email = "recovery@example.com";
       await harness.createUser({ username: "recovery", name: "User", password: "Test123!", email });
-      const request = await createTestSession(harness.app).json(
-        "/api/auth/forgot-password",
-        "POST",
-        { email },
-      );
-      expect(request.status).toBe(200);
+      // A separate Worker may lack the public URL even when the issuing API is configured.
+      const delivery = await preparePasswordReset(harness.db, TEST_SECRET, email, {
+        locale: "zh-CN",
+        timezone: "UTC",
+      });
+      await harness.mailQueue.addPasswordReset(delivery!);
       const queue = harness.jobsModule.queueRegistry.get(QUEUE_NAMES.MAIL)!;
       await waitForCondition(async () => (await queue.getFailedCount()) === 1);
       const [failed] = await queue.getFailed();

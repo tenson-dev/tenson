@@ -14,7 +14,10 @@ import { bindTestRegionalPreferences } from "../../support/regional-preferences"
 
 vi.mock("@/lib/api", async () => {
   const { createExcelTestClient } = await import("../../support/excel-client");
-  return { apiFetchClient: createExcelTestClient((request) => globalThis.fetch(request)) };
+  return {
+    $api: { useQuery: () => ({ data: { items: [], total: 0 } }) },
+    apiFetchClient: createExcelTestClient((request) => globalThis.fetch(request)),
+  };
 });
 
 type Failure =

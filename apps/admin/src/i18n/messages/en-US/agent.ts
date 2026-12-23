@@ -1,5 +1,7 @@
 export default {
   automations: {
+    mailUnavailable: "Email is not configured. Contact your administrator.",
+
     variables: "Insert variable",
     varHints: {
       now: "Current trigger time",

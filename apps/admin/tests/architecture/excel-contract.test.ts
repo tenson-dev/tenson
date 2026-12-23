@@ -3,7 +3,6 @@ import type {
   ExportBizType,
   ImportSuccess,
   ImportValidationFailure,
-  PermissionCode,
   USER_EXPORT_COLUMNS,
   XLSX_MIME_TYPE,
 } from "@tenson/shared";
@@ -44,7 +43,11 @@ it("keeps the generated Excel client specific to the registered production modul
   expectTypeOf<Job["errorCode"]>().toEqualTypeOf<string | null>();
   expectTypeOf<Job["errorMessage"]>().toEqualTypeOf<string | null>();
   expectTypeOf<Job["bizType"]>().toEqualTypeOf<ExportBizType>();
-  expectTypeOf<"projects">().not.toExtend<ExportBizType>();
-  expectTypeOf<"example:project:export">().not.toExtend<PermissionCode>();
-  expectTypeOf<Extract<keyof ApiPaths, `/api/projects/${string}`>>().toBeNever();
+  type RegisteredExports = {
+    users: "/api/users/export";
+    audit_logs: "/api/logs/audit/export";
+    login_logs: "/api/logs/login/export";
+  };
+  expectTypeOf<keyof RegisteredExports>().toEqualTypeOf<ExportBizType>();
+  expectTypeOf<RegisteredExports[ExportBizType]>().toExtend<keyof ApiPaths>();
 });

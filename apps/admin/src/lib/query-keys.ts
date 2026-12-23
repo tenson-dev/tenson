@@ -127,6 +127,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/users/{id}/api-keys"],
   ],
   identities: [["get", "/api/me/identities"]],
+  userImportHistory: [["get", "/api/users/import/jobs"]],
   users: [
     ["get", "/api/agent/automations/options"],
     ["get", "/api/users"],

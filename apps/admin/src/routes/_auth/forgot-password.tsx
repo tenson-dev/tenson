@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_auth/forgot-password")({
 
 function ForgotPasswordPage() {
   const t = useTranslations("auth");
-  const { captcha } = Route.useLoaderData();
+  const { captcha, mailConfigured } = Route.useLoaderData();
   const requireCaptcha = captchaRequired(captcha);
   const action = useApiAction();
   const [submitted, setSubmitted] = useState(false);
@@ -62,10 +62,10 @@ function ForgotPasswordPage() {
     <>
       <AuthPageHeading
         title={t("forgotPasswordTitle")}
-        description={t("forgotPasswordDescription")}
+        description={mailConfigured ? t("forgotPasswordDescription") : t("contactForReset")}
       />
       <section className="space-y-4 rounded-xl border bg-card p-6 shadow-xs">
-        {submitted ? (
+        {!mailConfigured ? null : submitted ? (
           <output className="block text-sm text-muted-foreground">{t("recoverySubmitted")}</output>
         ) : (
           <form.AppForm>

@@ -129,6 +129,10 @@ pnpm dev
 
 `pnpm infra:up` creates a private local RustFS bucket and configures CORS for presigned uploads (`PUT`) and previews (`GET`) from the `APP_URL` origin. The API uses `S3_ENDPOINT`. Browser URLs use `S3_PUBLIC_ENDPOINT` when set and `S3_ENDPOINT` otherwise. After changing the admin URL, rerun `pnpm infra:up` to replace the local bucket's CORS rules while keeping its objects.
 
+`pnpm infra:up` starts the [Mailpit inbox](http://127.0.0.1:18025). New development environments use SMTP at `127.0.0.1:11025`. Messages stay local. For an existing setup copy the mail settings from `.env.example` and restart API and Worker.
+
+Examples are off by default. Set both `ENABLE_DEMO_MODULES=true` and `VITE_ENABLE_DEMO_MODULES=true` in the local `.env`, run `pnpm db:migrate` and `pnpm db:seed` in order, then restart API, Worker and Admin. Production images omit the examples by default.
+
 After signing in, open **Record attachments example** (`/examples/attachments`) from `/components`. Search for the record number in `/system/files`. See the [attachment guide](./apps/web/content/docs/storage-and-excel-io.en-US.mdx#run-the-attachment-example) for field rules, permissions, transactional saves and cleanup checks.
 
 > [!TIP]
@@ -239,7 +243,7 @@ Run the standalone migration service before starting the API. Fresh deployments 
 ```bash
 pnpm prod:config --quiet
 docker compose --env-file .env.production -f docker-compose.prod.yml build api admin
-# Fresh deployment (single-pass 0000 -> 0029)
+# Fresh deployment (single-pass 0000 through the latest migration in the release)
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 # Existing 0024 zero-downtime rolling upgrade: run expand first (stops at 0028), roll out in Step 4, then run contract (0029)
 # DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
@@ -247,13 +251,21 @@ docker compose --env-file .env.production -f docker-compose.prod.yml run --rm mi
 
 ### 3. Initialize the first Super Admin
 
-For a fresh deployment, export `SEED_SUPER_ADMIN_PASSWORD` in the shell that runs the command. The seed script creates the root **Department**, syncs the **Permission** catalog, and provisions the Super Admin with the default username `admin`. Run it when a release changes `PERMISSION_CATALOG` as well.
+Before initial setup export a real administrator address in `SEED_SUPER_ADMIN_EMAIL` and a strong password in `SEED_SUPER_ADMIN_PASSWORD`. The default username is `admin`. Rerun Seed when permissions change. Existing passwords are preserved.
 
 ```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
-  --env SEED_SUPER_ADMIN_PASSWORD \
+  --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
   api node --conditions=production --enable-source-maps apps/api/dist/scripts/seed.js
 ```
+
+Configure SMTP or Resend in `.env.production` and restart the API and Worker. Without email, users can ask an administrator to reset their password. For a Super Admin, run this command in a private interactive terminal on the server, replacing `admin` with the username. Open the single-use link within 30 minutes. Never share or log it. A reset revokes existing sessions and preserves MFA.
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps api node --conditions=production apps/api/dist/scripts/recover-admin.js admin
+```
+
+For a custom HTTPS port keep `APP_DOMAIN` hostname-only. Include the published `CADDY_HTTPS_PORT` in both `APP_URL` and `S3_PUBLIC_ENDPOINT`. Caddy listens on 443 internally. Rerun `rustfs-init` to update bucket CORS after changing origins.
 
 ### 4. Start and verify the stack
 

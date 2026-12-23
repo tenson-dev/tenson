@@ -2,7 +2,7 @@ import { ArrowRight01Icon, ArrowUpRight01Icon, RefreshIcon } from "@hugeicons/co
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
-import { PERMISSIONS } from "@tenson/shared";
+import { PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@tenson/shared";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Avatar, AvatarFallback } from "@tenson/ui/components/avatar";
 import { Button, buttonVariants } from "@tenson/ui/components/button";
@@ -11,6 +11,8 @@ import { toast } from "@tenson/ui/components/toast";
 import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
+import { useAgentCapabilitiesQuery } from "../../components/agent/capabilities";
+import { ChatSetup } from "../../components/agent/chat-setup";
 import { Can } from "../../components/can";
 import { QueryErrorAlert } from "../../components/query-error-alert";
 import { getUserInitials } from "../../components/user-menu";
@@ -160,6 +162,7 @@ function DashboardHomePage() {
         </div>
       </header>
 
+      {authz?.isSuperAdmin && !session.impersonatedBy && <SetupGuide email={session.email} />}
       <div className="grid items-start gap-6 xl:grid-cols-12">
         <div className="min-w-0 xl:col-span-8">
           <NoticeInboxCard />
@@ -285,5 +288,41 @@ function DashboardHomePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function SetupGuide({ email }: { email: string | null }) {
+  const t = useTranslations("workbench");
+  const roles = $api.useQuery("get", "/api/roles", {
+    params: { query: { pageSize: 2, status: "active" } },
+  });
+  const config = $api.useQuery("get", "/api/auth-config");
+  const chat = useAgentCapabilitiesQuery();
+  const needRole =
+    roles.data && !roles.data.items.some((role) => role.code !== SUPER_ADMIN_ROLE_CODE);
+  const needMail = config.data && !config.data.mailConfigured;
+  const needEmail = !email || email === "admin@example.com";
+  if (!needRole && !needMail && !needEmail && !chat.isError && chat.data?.chatReady !== false)
+    return null;
+  return (
+    <section className="space-y-3 rounded-xl border bg-card p-5 text-sm shadow-xs">
+      <h2 className="font-semibold">{t("setupTitle")}</h2>
+      {needRole && (
+        <p>
+          <Link className="text-primary underline underline-offset-4" to="/system/roles">
+            {t("setupRole")}
+          </Link>
+        </p>
+      )}
+      {needEmail && (
+        <p>
+          <Link className="text-primary underline underline-offset-4" to="/system/users">
+            {t("setupEmail")}
+          </Link>
+        </p>
+      )}
+      {needMail && <p className="text-muted-foreground">{t("setupMail")}</p>}
+      <ChatSetup data={chat.data} failed={chat.isError} />
+    </section>
   );
 }

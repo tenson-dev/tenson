@@ -1,4 +1,6 @@
 export default {
+  contactForReset: "パスワードの再設定は管理者にご依頼ください。",
+
   requiredPasswordTitle: "パスワードを変更して続行",
   requiredStopImpersonation:
     "パスワードの変更が必要です。代理ログイン中は変更できません。代理ログインを終了し、元のセッションに戻ってください。",

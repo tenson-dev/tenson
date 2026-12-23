@@ -20,7 +20,7 @@ import {
   validateXlsxFileMeta,
 } from "@tenson/shared";
 import { type Locale, type RegionalPreferences, SUPPORTED_LOCALES } from "@tenson/shared/i18n";
-import { and, eq } from "drizzle-orm";
+import { and, eq, desc, gt, or, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
@@ -591,6 +591,51 @@ export function createImportService<Key extends string, Input, Target extends Im
         status: IMPORT_JOB_STATUSES.PENDING,
         fileName,
         policy,
+      };
+    },
+
+    async history(actor: AuthzSnapshot, { page, pageSize }: { page: number; pageSize: number }) {
+      const { sysImportJobs: jobs, sysFiles: files } = schema;
+      const owned = and(eq(jobs.module, definition.module), eq(jobs.createdBy, actor.userId));
+      // Expired reports must not turn an otherwise valid historical result into a broken link.
+      const [rows, total] = await Promise.all([
+        runtime.db
+          .select({
+            jobId: jobs.id,
+            fileName: jobs.fileName,
+            status: jobs.status,
+            createdAt: jobs.createdAt,
+            totalRows: jobs.totalRows,
+            processedRows: jobs.processedRows,
+            errorMessage: jobs.errorMessage,
+            failedRowCount: jobs.failedRowCount,
+            errorCount: jobs.errorCount,
+            createdCount: jobs.createdCount,
+            updatedCount: jobs.updatedCount,
+            skippedCount: jobs.skippedCount,
+            errorReportFileId: files.id,
+            errorReportUploadFailed: jobs.errorReportUploadFailed,
+          })
+          .from(jobs)
+          .leftJoin(
+            files,
+            and(
+              eq(files.id, jobs.errorReportFileId),
+              eq(files.status, FILE_STATUSES.READY),
+              or(isNull(files.expiresAt), gt(files.expiresAt, sql`clock_timestamp()`)),
+            ),
+          )
+          .where(owned)
+          .orderBy(desc(jobs.id))
+          .limit(pageSize)
+          .offset((page - 1) * pageSize),
+        runtime.db.$count(jobs, owned),
+      ]);
+      return {
+        items: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+        total,
+        page,
+        pageSize,
       };
     },
 

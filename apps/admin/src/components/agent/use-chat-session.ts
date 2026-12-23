@@ -136,6 +136,7 @@ export function useChatSession({
   }
 
   async function sendText(text: string, options?: { skillName?: AgentSkillRef }) {
+    if (!capabilities.data?.chatReady) return { accepted: false, clearSkill: false };
     const id = crypto.randomUUID();
     const body = composeBody(options);
     const receipt = await submitTurn(() =>
@@ -155,6 +156,7 @@ export function useChatSession({
   useEffect(() => {
     const request = launch?.request;
     if (
+      !capabilities.data?.chatReady ||
       !request ||
       request.threadId !== threadId ||
       sent.current === threadId ||
@@ -165,9 +167,14 @@ export function useChatSession({
     sent.current = threadId;
     launch.consumed();
     sendSchedule(request.text);
-  }, [launch, threadId, chat.isHydrating, busy]);
+  }, [launch, threadId, chat.isHydrating, busy, capabilities.data?.chatReady]);
 
-  const retryDisabled = streaming || chat.isHydrating || chat.hasPendingInterrupts || chat.resuming;
+  const retryDisabled =
+    !capabilities.data?.chatReady ||
+    streaming ||
+    chat.isHydrating ||
+    chat.hasPendingInterrupts ||
+    chat.resuming;
   const conversation = conversationMessages(
     chat.messages,
     useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD),
@@ -223,6 +230,7 @@ export function useChatSession({
     files: MessageAttachment[],
     options?: { skillName?: AgentSkillRef },
   ) {
+    if (!capabilities.data?.chatReady) return { accepted: false as const };
     const attachmentIds = files.map(({ fileId }) => fileId);
     const key = attachmentSubmissionKey(content, attachmentIds, {
       ...overrideProps,

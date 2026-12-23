@@ -77,6 +77,8 @@ The API uses `S3_ENDPOINT` for private storage. Browser PUT, download and previe
 
 ### Grant record and file permissions separately
 
+Examples are off by default. Set both `ENABLE_DEMO_MODULES=true` and `VITE_ENABLE_DEMO_MODULES=true` in the local `.env`, run `pnpm db:migrate` and `pnpm db:seed` in order, then restart API, Worker and Admin. Production images omit the examples by default.
+
 Sign in as two ordinary Users in different Departments using separate browser contexts. Grant both `system:file:list`, `system:file:upload`, `system:file:download` and `example:attachment:read`.
 
 | User     | Data Scope                         | Additional permissions                                                                |
@@ -380,6 +382,8 @@ The notification uses `GET /api/exports/{id}/download`, which redirects with HTT
 2. `POST /api/users/import` checks XLSX extension, MIME and ZIP signature. `fflate` checks directory entries and byte limits before extraction. Streaming checks the 5,000-row limit and cell and workbook text limits.
 3. Bulk checks reuse Dictionary, Department, Role and duplicate lookups. A bad row rejects the batch. HTTP 422 returns the failed row count, total error count and first 200 errors with their original row numbers.
 4. Prepare Argon2id digests and encrypted phones first. The User creation service rechecks Departments and Roles inside the transaction, then writes `sys_users`, `sys_user_roles` and an Audit Log.
+
+After a `202`, reopen Import users to see your asynchronous jobs, progress, results and unexpired reports, even after signing in again. Use `GET /api/users/import/jobs` with `page` and `pageSize`, or `GET /api/users/import/jobs/{jobId}` for details. Both require `system:user:import` and only return your own jobs.
 
 User imports only create records. Submit one `file` directly to `POST /api/users/import`. Omit `conflictPolicy` or set it to `error`. The file limit is 10 MiB and the request limit is 11 MiB. Row 1 accepts field identifiers and Chinese, English or Japanese headers in any order. Helper columns count toward character limits only. Enter up to 5,000 data rows and remove all rows after row 10,001, including formatted blank rows. Duplicate usernames or email addresses reject the batch. The dialog shows separate counts for created, updated and skipped records.
 

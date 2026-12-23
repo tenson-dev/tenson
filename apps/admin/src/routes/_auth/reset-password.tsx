@@ -14,9 +14,11 @@ import { formValidation, useAdminForm } from "../../components/admin-form";
 import { AuthPageHeading } from "../../components/auth-page-heading";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { useApiAction } from "../../lib/api-action";
+import { adminAuth } from "../../lib/auth-bootstrap";
 import { createResetPasswordFormSchema } from "../../lib/password-form";
 
 export const Route = createFileRoute("/_auth/reset-password")({
+  loader: () => adminAuth.getAuthConfig(),
   head: ({ match }) => ({
     meta: [{ title: getAdminDocumentTitle(match.context, "auth.resetPasswordTitle") }],
   }),
@@ -90,6 +92,7 @@ function ResetPasswordForm({
 function ResetPasswordPage() {
   const t = useTranslations("auth");
   const { publicSettings } = Route.useRouteContext();
+  const { mailConfigured } = Route.useLoaderData();
   const hydrated = useHydrated();
   const fragment = useLocation({ select: (location) => location.hash });
   const token = new URLSearchParams(fragment.replace(/^#/, "")).get("token");
@@ -109,9 +112,9 @@ function ResetPasswordPage() {
           ))}
         <Link
           className="block text-center text-sm font-medium text-primary hover:underline"
-          to="/forgot-password"
+          to={mailConfigured ? "/forgot-password" : "/login"}
         >
-          {t("requestNewLink")}
+          {t(mailConfigured ? "requestNewLink" : "backToLogin")}
         </Link>
       </section>
     </>

@@ -111,6 +111,7 @@ export interface BackgroundRuntime {
   readonly exportsModule: ExportsModule;
   readonly importsModule: ImportsModule;
   readonly webhooksModule: WebhooksModule;
+  readonly mailConfigured: boolean;
   readonly mailQueue: ReturnType<typeof createMailQueue>;
   readonly metering: ReturnType<typeof createMetering>;
   readonly datasetRuns?: ReturnType<typeof createDatasetWorker>;
@@ -353,6 +354,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     datasetRuns,
     evaluations,
     metering,
+    get mailConfigured() {
+      return mailer?.degraded === false;
+    },
     mailQueue,
     enableDemoModules,
     async startWorkers(

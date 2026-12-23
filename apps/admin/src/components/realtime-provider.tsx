@@ -82,6 +82,11 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
   });
   const onImportCompleted = useEffectEvent((payload: ImportCompletedPayload) => {
     emitImportRealtimeEvent({ type: "completed", payload });
+    if (payload.module === "users") {
+      void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.userImportHistory);
+      if (payload.status === "completed")
+        void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.users);
+    }
   });
   const onReconnected = useEffectEvent(() => {
     void Promise.all([

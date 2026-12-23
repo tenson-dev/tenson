@@ -54,6 +54,7 @@ export type AgentServices = Pick<
   | "redis"
   | "authzService"
   | "fieldCryptoKeyRing"
+  | "mailConfigured"
   | "modelAccess"
   | "agentAutomations"
   | "approvals"

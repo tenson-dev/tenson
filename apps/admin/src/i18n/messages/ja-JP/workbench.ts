@@ -1,4 +1,10 @@
 export default {
+  setupTitle: "初期設定",
+  setupRole: "一般ロールを作成し、メニュー権限とデータ範囲を設定",
+  setupEmail: "ユーザー管理で管理者のメールアドレスを設定",
+  setupMail:
+    "パスワード再設定とメール通知を有効にするには、MAIL_PROVIDER、MAIL_FROM と SMTP または Resend の認証情報を設定し、API と Worker を再起動します。",
+
   ok: "正常",
   degraded: "異常",
   checkPassed: "サービスは正常です",

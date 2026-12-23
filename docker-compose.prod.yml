@@ -360,6 +360,9 @@ services:
         caddy_config=/etc/caddy/Caddyfile
         if [ "$${S3_ENDPOINT%/}" = http://rustfs:9000 ]; then
           : "$${S3_PUBLIC_ENDPOINT:?Set the dedicated RustFS browser origin}"
+          # The published port belongs to the signed URL. Caddy listens on container port 443.
+          origin=$${S3_PUBLIC_ENDPOINT#https://}
+          export RUSTFS_HOST=$${origin%%:*}
           cat "$$caddy_config" /etc/caddy/Caddyfile.rustfs > /tmp/Caddyfile
           caddy_config=/tmp/Caddyfile
         fi

@@ -311,6 +311,8 @@ export function createCredentialAuthRoute(
       ],
     },
     async (c) => {
+      if (!runtime.mailConfigured)
+        throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.mailUnavailable");
       await runtime.sessionGovernance.requestPasswordReset(
         c.req.valid("json").email.toLowerCase(),
         getRequestPreferences(c),

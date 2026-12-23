@@ -1,4 +1,4 @@
-import { schema, type Database, type DatabaseTransaction } from "@tenson/db";
+import { schema, type Database, type DbSelectable, type DatabaseTransaction } from "@tenson/db";
 import {
   allowSessionModelOverrideSetting,
   attachmentMaxFilesSetting,
@@ -183,7 +183,7 @@ export function validateMemorySlots(
 }
 
 export async function loadAgentCapabilities(
-  db: Database,
+  db: DbSelectable,
   settings: SettingsReader,
   access: ModelAccess,
   config?: AgentModelScenes["chat"] | null,

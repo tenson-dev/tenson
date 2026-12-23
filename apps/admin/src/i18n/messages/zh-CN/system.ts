@@ -267,6 +267,15 @@ export default {
     },
   },
   imports: {
+    history: "我的异步导入记录",
+    queued: "排队中",
+    historyProcessing: "处理中，已处理 {processed, number} 行",
+    historyProgress: "处理中，已处理 {processed, number} / {total, number} 行",
+    previous: "上一页",
+    next: "下一页",
+    historyNoReport: "错误报告已过期或生成失败。",
+    retryHistory: "重新加载导入记录",
+
     fileTemplate: "用户导入模板.xlsx",
     templateFailed: "下载导入模板失败",
     templateDownloaded: "已下载模板「{fileName}」",

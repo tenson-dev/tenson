@@ -34,7 +34,9 @@ pnpm install
 - `APP_URL=http://localhost:3000` lets Vite proxy `/api` to `http://localhost:3001` on the same origin.
 - `AUTH_SECRET` derives digests for Session and password reset credentials.
 - `ADMIN_PORT=3000`, `API_PORT=3001`
-- With `CAPTCHA_PROVIDER=turnstile`, local development skips verification when `TURNSTILE_SECRET_KEY` is empty.
+- `CAPTCHA_PROVIDER=none`
+
+`pnpm infra:up` starts the [Mailpit inbox](http://127.0.0.1:18025). New development environments use SMTP at `127.0.0.1:11025`. Messages stay local. For an existing setup copy the mail settings from `.env.example` and restart API and Worker.
 
 </Step>
 <Step>

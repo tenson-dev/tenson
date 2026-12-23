@@ -10,6 +10,7 @@ import { useTranslations } from "use-intl";
 import { useAuthz } from "../../lib/authz";
 import { AgentAttachmentComposer } from "./attachment-composer";
 import { ConversationViewContext } from "./chat-binding";
+import { ChatSetup } from "./chat-setup";
 import { selectAgentSuggestionKeys } from "./chat-suggestions";
 import { DocumentSources } from "./document-location";
 import { FeedbackThread } from "./feedback";
@@ -79,6 +80,8 @@ function AgentConversationSession({
     pageContext?.pageKey,
   );
   const suggestions = suggestionKeys.map((key) => t(`suggestions.${key}`));
+  const ready = capabilities.data?.chatReady === true;
+  const setup = <ChatSetup data={capabilities.data} failed={capabilities.isError} />;
   const showEmpty = !chat.isHydrating && chat.messages.length === 0 && !chat.hasPendingInterrupts;
 
   return (
@@ -99,7 +102,7 @@ function AgentConversationSession({
             : undefined)
         }
         emptyState={
-          showEmpty ? (
+          showEmpty && ready ? (
             <SuggestionEmptyState
               title={t("emptyTitle")}
               description={t("emptyDescription")}
@@ -113,6 +116,10 @@ function AgentConversationSession({
               }}
               variant={isWorkspace ? "plain" : "card"}
             />
+          ) : showEmpty && !ready ? (
+            <div className="mx-auto flex min-h-[45cqh] max-w-md flex-col items-center justify-center gap-3 text-center">
+              {setup}
+            </div>
           ) : undefined
         }
       >
@@ -126,6 +133,7 @@ function AgentConversationSession({
           </FeedbackThread>
         </ConversationViewContext>
       </ChatStream>
+      {!showEmpty && !chat.isHydrating && setup}
       {composerHeader}
       {capabilities.data?.mcpAuthNeeded?.length ? (
         <div
@@ -146,35 +154,37 @@ function AgentConversationSession({
           ))}
         </div>
       ) : null}
-      <AgentAttachmentComposer
-        key={JSON.stringify([userId, threadId])}
-        agentId={agentId}
-        modelOverride={overrideProps}
-        threadId={threadId}
-        contentClassName={isWorkspace ? "mx-auto w-full max-w-3xl" : undefined}
-        toolbar={
-          <ModelOverrideBar
-            capabilities={capabilities.data}
-            disabled={busy || chat.hasPendingInterrupts || chat.resuming}
-            onChange={setModelOverride}
-            value={modelOverride}
-          />
-        }
-        labels={{
-          message: t("message"),
-          send: t("send"),
-          stop: t("stop"),
-          placeholder: t("placeholder"),
-          hint: t("hint"),
-        }}
-        layout={layout}
-        streaming={streaming}
-        loading={chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
-        onDictationBusyChange={setDictationBusy}
-        onSend={sendText}
-        onSendAttachments={sendAttachments}
-        onStop={stop}
-      />
+      {(ready || streaming) && (
+        <AgentAttachmentComposer
+          key={JSON.stringify([userId, threadId])}
+          agentId={agentId}
+          modelOverride={overrideProps}
+          threadId={threadId}
+          contentClassName={isWorkspace ? "mx-auto w-full max-w-3xl" : undefined}
+          toolbar={
+            <ModelOverrideBar
+              capabilities={capabilities.data}
+              disabled={!ready || busy || chat.hasPendingInterrupts || chat.resuming}
+              onChange={setModelOverride}
+              value={modelOverride}
+            />
+          }
+          labels={{
+            message: t("message"),
+            send: t("send"),
+            stop: t("stop"),
+            placeholder: t("placeholder"),
+            hint: t("hint"),
+          }}
+          layout={layout}
+          streaming={streaming}
+          loading={!ready || chat.isHydrating || chat.hasPendingInterrupts || chat.resuming}
+          onDictationBusyChange={setDictationBusy}
+          onSend={sendText}
+          onSendAttachments={sendAttachments}
+          onStop={stop}
+        />
+      )}
       {import.meta.env.DEV &&
         AgentDevtools &&
         typeof location !== "undefined" &&

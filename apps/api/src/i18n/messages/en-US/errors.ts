@@ -205,6 +205,9 @@ export default {
   automationBusy: "The previous run is still active.",
   agentAutomationInUse:
     "This agent is used by an automation. Edit or delete that automation first.",
+  mailUnavailable: "Email is not configured. Contact your administrator.",
+  chatPaused: "An administrator paused AI chat.",
+  chatUnconfigured: "Configure a chat model for the selected agent first.",
   automationNameExists: "You already have an automation with this name",
   agentRunNotFound: "Agent run not found.",
   webhookNotFound: "Webhook subscription not found.",

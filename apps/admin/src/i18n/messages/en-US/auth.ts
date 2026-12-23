@@ -1,4 +1,6 @@
 export default {
+  contactForReset: "Contact your administrator to reset your password.",
+
   requiredPasswordTitle: "Change your password to continue",
   requiredStopImpersonation:
     "A password change is required. End impersonation to restore your own session.",

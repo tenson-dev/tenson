@@ -34,7 +34,9 @@ pnpm install
 - `APP_URL=http://localhost:3000` では Vite が同一オリジンの `/api` を `http://localhost:3001` に転送します。
 - `AUTH_SECRET` を使ってセッションとパスワード再設定用の認証情報のダイジェストを生成します。
 - `ADMIN_PORT=3000`, `API_PORT=3001`
-- `CAPTCHA_PROVIDER=turnstile` の場合、ローカル開発時に `TURNSTILE_SECRET_KEY` が空なら検証を省略します。
+- `CAPTCHA_PROVIDER=none`
+
+`pnpm infra:up` で [Mailpit 受信箱](http://127.0.0.1:18025) を起動します。開発用 SMTP は `127.0.0.1:11025` です。メールはローカルにのみ保存されます。既存環境では `.env.example` のメール設定を反映して API と Worker を再起動します。
 
 </Step>
 <Step>

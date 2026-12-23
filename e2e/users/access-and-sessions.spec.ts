@@ -101,11 +101,11 @@ test.describe.serial("Core E2E Regression Suite", () => {
     await expect(sidebarNav.getByRole("link", { name: "在线用户" })).toBeVisible();
 
     await expect(users).toHaveAccessibleDescription("");
-    await page.getByRole("button", { name: "收起侧边栏" }).click();
+    await page.getByRole("button", { name: "收起侧边栏", expanded: true }).click();
     await users.hover();
     await expect(page.getByRole("tooltip", { name: "用户管理" })).toBeVisible();
     await users.press("ControlOrMeta+b");
-    await expect(page.getByRole("button", { name: "收起侧边栏" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "收起侧边栏", expanded: true })).toBeVisible();
     await expect(users).toBeFocused();
     await expect(users).toHaveAccessibleDescription("");
 

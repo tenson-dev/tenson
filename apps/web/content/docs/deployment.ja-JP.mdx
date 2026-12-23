@@ -92,23 +92,19 @@ node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.j
 
 マイグレーション `0017` はユーザー、ロールの割り当て、業務データを保持し、古いパスワード、セッション、再設定リンクを無効にします。移行前に未設定の `username` を補います。移行後はメールで復旧するか、アクセスを回復した管理者に再設定を依頼します。`pnpm db:seed` は既存の管理者パスワードを保持します。
 
-新しい API の起動前に `.env` の `AUTH_SECRET` を 32 文字以上に設定し、`APP_URL` がブラウザーのアクセス先と一致することを確認します。`MAIL_PROVIDER=none` のローカル環境でメールによる復旧を行う場合は、別のターミナルで Mailpit を起動します。
+API 起動前に `AUTH_SECRET` を 32 文字以上に設定し、`APP_URL` がブラウザーのアクセス先と一致することを確認します。
 
-```bash
-docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.27.4
-```
-
-ローカル API に次の変数を設定します。
+`pnpm infra:up` で [Mailpit 受信箱](http://127.0.0.1:18025) を起動します。開発用 SMTP は `127.0.0.1:11025` です。メールはローカルにのみ保存されます。既存環境では `.env.example` のメール設定を反映して API と Worker を再起動します。
 
 ```dotenv
 MAIL_PROVIDER=smtp
-MAIL_FROM=tenson@example.com
+MAIL_FROM=tenson@example.test
 SMTP_HOST=127.0.0.1
-SMTP_PORT=1025
+SMTP_PORT=11025
 SMTP_SECURE=false
 ```
 
-API を起動し、ログイン画面で既存の管理者のメールアドレスを使ってパスワードの再設定を申請します。[Mailpit の受信箱](http://127.0.0.1:8025)でリンクを開き、新しいパスワードを設定します。
+API を起動し、ログイン画面で既存の管理者のメールアドレスを使ってパスワードの再設定を申請します。[Mailpit の受信箱](http://127.0.0.1:18025)でリンクを開き、新しいパスワードを設定します。
 
 ### `0024` から `0029` への無停止 Expand / Contract ローリング移行
 
@@ -116,7 +112,7 @@ API を起動し、ログイン画面で既存の管理者のメールアドレ�
 
 1. **事前データ確認 → Expand 段階（`DB_MIGRATION_PHASE=expand` で `0025 → 0028` を適用）**：旧 API レプリカの稼働中は `sys_audit_logs.ip` を `inet` のまま維持し（旧版 `host(ip)` 検索を継続可能）、`sys_login_logs.ip` と `sys_sessions.ip_address` も再構築せず `text` を維持し、旧 `sys_users_{username,email}_unique` 制約も Contract まで保持します。`validate_inet_ip_text` は標準 `inet` と RFC 4007 IPv6 zone（`fe80::1%eth0`、`fe80::1%eth0:1`）を許容し、`sys_sessions_block_archived_user_trg` と `sys_users_protect_archived_delete_trg` がアーカイブ済み **User** への **Session** 発行および旧レプリカからの物理削除をデータベース層で阻止します。
 2. **新 API・Worker へのローリング更新**：新 API は IPv6 を RFC 5952 圧縮形式に正規化し、**Audit Log** キーワード検索で `/32`・`/128` のフルマスク表記を揃えることで `0028`（`inet`）と `0029`（`text`）で同一の検索結果を返します。また **User** アーカイブ時に `deleted_at` と `banned = true` を同時設定するため混在稼働中も安全で、退職ユーザー名・メールの再利用は Contract 完了後に解放されます。
-3. **Contract 段階（`DB_MIGRATION_PHASE=contract` で `0029` を適用）**：全旧レプリカの終了後に実行し、旧 `sys_users_{username,email}_unique` 制約を廃止して識別子再利用を解放するとともに、`ip_text` 列追加 → 同期トリガー → 5,000 件単位のコミット付きバックフィル → サブミリ秒のメタデータ列切替で `sys_audit_logs.ip` をテーブル再構築なしで `text` へ統一します。新規環境は既定の `migrate` 1 回で `0000 → 0029` を完了します。
+3. **Contract 段階（`DB_MIGRATION_PHASE=contract` で `0029` を適用）**：全旧レプリカの終了後に実行し、旧 `sys_users_{username,email}_unique` 制約を廃止して識別子再利用を解放するとともに、`ip_text` 列追加 → 同期トリガー → 5,000 件単位のコミット付きバックフィル → サブミリ秒のメタデータ列切替で `sys_audit_logs.ip` をテーブル再構築なしで `text` へ統一します。新規環境は既定の `migrate` 1 回で `0000 からリリースの最新マイグレーションまで` を完了します。
 
 ```bash
 # 1. Expand（0028 で停止し旧レプリカの稼働を維持）
@@ -160,13 +156,26 @@ Redis のハッシュタグ付きキーに移行する際は、新規投入を�
 
 構成を検証して移行し、サービスを起動します（既存 `0024` からの無停止移行では事前に `DB_MIGRATION_PHASE=expand`、旧レプリカ終了後に `DB_MIGRATION_PHASE=contract` を指定します）。
 
+HTTPS ポートを変更する場合は `APP_DOMAIN` にホスト名のみを指定し、`APP_URL` と `S3_PUBLIC_ENDPOINT` に `CADDY_HTTPS_PORT` の公開ポートを含めます。内部ポートは 443 です。オリジン変更後は `rustfs-init` を再実行してください。
+
+初回は管理者の実際のメールアドレスを `SEED_SUPER_ADMIN_EMAIL`、強力なパスワードを `SEED_SUPER_ADMIN_PASSWORD` としてシェルで export します。初期ユーザー名は `admin` です。権限変更後も Seed を実行します。既存のパスワードは変更されません。
+
 ```bash
 pnpm prod:config
-# 新規環境は 0000 → 0029 を一括実行。既存 0024 ローリング移行では DB_MIGRATION_PHASE=expand を付与
+# 新規環境は 0000 からリリースの最新マイグレーションまで を一括実行。既存 0024 ローリング移行では DB_MIGRATION_PHASE=expand を付与
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
+  --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
+  api node --conditions=production apps/api/dist/scripts/seed.js
 pnpm prod:up
 # 既存 0024 ローリング移行で全旧レプリカ終了後に Contract（0029）を実行：
 # DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+```
+
+本番では `.env.production` に SMTP または Resend を設定し、API と Worker を再起動します。未設定の場合は管理者に再設定を依頼します。スーパー管理者はサーバーの非公開端末で末尾の `admin` をユーザー名に置き換えて実行し、30 分以内に使い捨てリンクを開きます。リンクの共有や記録は禁止です。再設定でセッションが失効し、MFA は維持されます。
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps api node --conditions=production apps/api/dist/scripts/recover-admin.js admin
 ```
 
 ### 正常終了

@@ -41,6 +41,8 @@ import {
   type Automation,
   type AutomationOptions,
 } from "./automation-schedule";
+import { useAgentCapabilitiesQuery } from "./capabilities";
+import { ChatSetup } from "./chat-setup";
 
 export interface AutomationPreset {
   name: string;
@@ -204,6 +206,10 @@ export function AutomationEditorDialog({
   const expression = useSelector(form.store, (s) => buildCron(s.values));
   const timezone = useSelector(form.store, (s) => s.values.timezone);
   const slug = useSelector(form.store, (s) => s.values.agentSlug);
+  const enabled = useSelector(form.store, (s) => s.values.status === "enabled");
+  const capabilities = useAgentCapabilitiesQuery({ agentId: slug, enabled: !!slug && enabled });
+  const missingMail =
+    useSelector(form.store, (s) => s.values.delivery.email.enabled) && !options.mailConfigured;
   const pending = useSelector(form.store, (s) => s.isSubmitting);
   const access = useSelector(form.store, (s) => s.values.accessLevel);
   const runAt = useSelector(form.store, (s) => s.values.runAt);
@@ -258,6 +264,8 @@ export function AutomationEditorDialog({
       Date.parse(nextRun) <= openedAt ||
       formatDateTime(nextRun, { locale, timezone }, DATE_TIME_INPUT_PATTERN) !== runAt);
   const disabled =
+    (enabled && !capabilities.data?.chatReady) ||
+    missingMail ||
     pending ||
     !current ||
     (once ? invalidDate : !expression || preview.isFetching || preview.isError);
@@ -280,6 +288,8 @@ export function AutomationEditorDialog({
           <DialogHeader className="px-6 pe-12 pt-5 pb-3">
             <DialogTitle>{t(editing ? "editTitle" : "create")}</DialogTitle>
             <DialogDescription>{t("privateHint")}</DialogDescription>
+            {enabled && <ChatSetup data={capabilities.data} failed={capabilities.isError} />}
+            {missingMail && <output>{t("mailUnavailable")}</output>}
           </DialogHeader>
           <form.Form
             protectUnsaved
@@ -602,7 +612,18 @@ export function AutomationEditorDialog({
                             <div className="space-y-2.5">
                               <field.Switch
                                 label={t(channel)}
-                                description={channel === "email" ? options.userEmail : undefined}
+                                disabled={
+                                  channel === "email" &&
+                                  !options.mailConfigured &&
+                                  !field.state.value
+                                }
+                                description={
+                                  channel === "email"
+                                    ? options.mailConfigured
+                                      ? options.userEmail
+                                      : t("mailUnavailable")
+                                    : undefined
+                                }
                               />
                               {field.state.value &&
                                 (channel === "notice" ? (

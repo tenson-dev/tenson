@@ -9,7 +9,7 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../../middlewares/audit";
 import { loadAgentAutomationPolicy } from "../policy";
 import { agentRunStatusSchema } from "../runs/schema";
-import { authorizeAutomation, agentAutomationOptions } from "./access";
+import { authorizeAutomation, agentAutomationOptions, requireAutomationModel } from "./access";
 import { briefing, type AutomationQuery, type AutomationPatch, type HistoryQuery } from "./schema";
 
 const {
@@ -66,7 +66,17 @@ export function createAutomationService({
   db,
   settings,
   agentAutomations,
-}: Pick<ApiRuntime, "db" | "settings" | "agentAutomations">) {
+  mailConfigured,
+  modelAccess,
+}: Pick<ApiRuntime, "db" | "settings" | "agentAutomations" | "mailConfigured" | "modelAccess">) {
+  async function checkDependencies(
+    tx: DatabaseTransaction,
+    definition: typeof agents.$inferSelect,
+    email: boolean,
+  ) {
+    await requireAutomationModel(tx, { settings, modelAccess }, definition);
+    if (email && !mailConfigured) throw DomainError.conflict("errors.mailUnavailable");
+  }
   const latest = db
     .select({ runId: runs.runId, status: runs.status, startedAt: runs.startedAt })
     .from(runs)
@@ -143,7 +153,11 @@ export function createAutomationService({
           if (!runAt || (input.status === "enabled" && runAt.getTime() <= Date.now()))
             throw DomainError.badRequest("validation.agentAutomationTime");
         } else computeNextRunAt(cronExpression, new Date(), input.timezone);
-        await authorizeAutomation(tx, actor, input.agentSlug);
+        const definition = await authorizeAutomation(tx, actor, input.agentSlug);
+        if (input.status === "enabled")
+          await checkDependencies(tx, definition, !!input.delivery.email?.enabled);
+        else if (change.input.delivery?.email?.enabled && !mailConfigured)
+          throw DomainError.conflict("errors.mailUnavailable");
         if (!previous) {
           // Concurrent creates for one User must observe each other's committed counts.
           await tx.execute(
@@ -212,6 +226,7 @@ export function createAutomationService({
           finishedAt: runs.finishedAt,
           triggerType: sql<string>`${runs.details}->'automation'->>'triggerType'`,
           skipDelivery: sql<boolean>`(${runs.details}->'automation'->>'skipDelivery')::boolean`,
+          failure: sql<string | null>`${runs.details}->>'failure'`,
           summary: sql<string>`coalesce(${runs.details}->>'summary','')`,
           deliveryResults: sql<unknown>`coalesce(${runs.details}->'deliveryResults','[]'::jsonb)`,
           modelId: sql<string | null>`${runs.details}->>'modelId'`,
@@ -259,6 +274,7 @@ export function createAutomationService({
       ]);
       return {
         ...base,
+        mailConfigured,
         defaultTimezone,
         defaultTimeoutMs: policy.defaultTimeoutMs,
         defaultApprovalTimeoutMinutes: policy.defaultApprovalTimeoutMinutes,
@@ -294,7 +310,8 @@ export function createAutomationService({
     async run(actor: AuthzSnapshot, id: number, skipDelivery: boolean) {
       const rule = await db.transaction(async (tx) => {
         const current = await locked(tx, actor, id);
-        await authorizeAutomation(tx, actor, current.agentSlug);
+        const definition = await authorizeAutomation(tx, actor, current.agentSlug);
+        await checkDependencies(tx, definition, !skipDelivery && !!current.delivery.email?.enabled);
         return current;
       });
       await agentAutomations!.trigger(rule, skipDelivery);

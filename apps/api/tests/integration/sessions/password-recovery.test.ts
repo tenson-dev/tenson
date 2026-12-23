@@ -352,7 +352,7 @@ describe("邮件重置密码", () => {
     await harness.signIn("expired_recovery", "Original123!");
   });
 
-  it("启用 CAPTCHA 时必须验证，未配置邮件服务时只写脱敏日志", async () => {
+  it("启用 CAPTCHA 时必须验证，未配置邮件服务时拒绝创建重置请求", async () => {
     const turnstile = createServer((_req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" }).end('{"success":true}');
     });
@@ -384,12 +384,10 @@ describe("邮件重置密码", () => {
         expect(log).toHaveLength(0);
         const headers = { "x-captcha-response": "test-captcha" };
         expect((await anonymous.json(path, "POST", { email: user!.email }, headers)).status).toBe(
-          200,
+          503,
         );
-        await waitForCondition(() => log.length === 1);
-        expect(log).toEqual([
-          expect.objectContaining({ event: "mail.degraded", text: REDACTED_VALUE }),
-        ]);
+        expect(log).toHaveLength(0);
+        expect(await protectedHarness.db.$count(schema.sysPasswordResetTokens)).toBe(0);
         expect((await anonymous.json(path, "POST", { email: user!.email }, headers)).status).toBe(
           429,
         );

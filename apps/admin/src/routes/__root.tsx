@@ -30,8 +30,9 @@ import { createQueryClient } from "../lib/query-client";
 import { sanitizeRedirectTarget } from "../lib/redirect";
 import { connectBrowserSession } from "../lib/session-sync";
 
-import brandingCss from "../branding.css?url";
-import appCss from "@tenson/ui/globals.css?url";
+// Let Start resolve both styles from the client manifest during SSR.
+import "@tenson/ui/globals.css";
+import "../branding.css";
 
 const loadColorScheme = createIsomorphicFn()
   .server(() => readAdminColorScheme(getRequestHeader("cookie")))
@@ -69,8 +70,6 @@ export const Route = createRootRouteWithContext<RootRouteContext>()({
       { title: getAdminDocumentTitle(match.context) },
     ],
     links: [
-      { rel: "stylesheet", href: appCss },
-      { rel: "stylesheet", href: brandingCss },
       {
         rel: "icon",
         href: match.context.publicSettings.faviconUrl || `${import.meta.env.BASE_URL}favicon.svg`,

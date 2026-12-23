@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { redactChatText } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
 import {
@@ -19,7 +21,7 @@ import { createDefinitionRuntime, type AgentServices, type AgentConfig } from ".
 import { resolveAgent } from "../definitions/access";
 import { loadAgentAutomationPolicy, loadAgentRunPolicy } from "../policy";
 import { agentPrincipal } from "../principal";
-import { canRunAutomation } from "./access";
+import { canRunAutomation, requireAutomationModel } from "./access";
 
 type Rule = typeof schema.agentAutomations.$inferSelect;
 type ChannelResult = z.output<typeof automationDeliveryResult>;
@@ -97,6 +99,7 @@ async function failAutomation(
   rule: Rule,
   locale: Locale,
   accessLost: boolean,
+  failure: string,
   runId?: string,
 ) {
   const t = createApiTranslator(locale);
@@ -124,7 +127,7 @@ async function failAutomation(
     rule.userId,
     [rule.userId],
     redactChatText(rule.name),
-    t("automations.agentFailed"),
+    failure,
     undefined,
     actionUrl(rule.id, runId),
   );
@@ -293,6 +296,7 @@ export async function executeAutomation(
       const [opts, runPolicy] = await Promise.all([
         options(),
         loadAgentRunPolicy(runtime.settings),
+        requireAutomationModel(db, runtime, definition),
       ]);
       const agent = createDefinitionRuntime(runtime, config, actor, definition, {
         ...opts,
@@ -382,14 +386,55 @@ export async function runAutomationTurn({
       owned = !!runId || released;
     }
     if (error instanceof DomainError) statusCode = error.status;
+    const denied = accessLost || statusCode === 403 || statusCode === 404;
+    const failure = denied
+      ? t("automations.accessLost")
+      : statusCode === 402 || statusCode === 429
+        ? t("automations.agentQuota")
+        : error instanceof DomainError &&
+            (error.messageKey === "errors.chatPaused" ||
+              error.messageKey === "errors.chatUnconfigured")
+          ? t(error.messageKey)
+          : t("automations.agentFailed");
+    if (owned && context) {
+      // The runtime may reject a scheduled turn before reserving its Thread and Run.
+      // Keep that attempt visible without duplicating a reserved Run or a resumed turn.
+      // Revoked principals cannot acquire a new Thread. Their denial is recorded by the audit log.
+      if (!runId && !resume && !denied) {
+        const threadId = randomUUID();
+        const failedId = randomUUID();
+        await runtime.db.transaction(async (tx) => {
+          const [owner] = await tx
+            .select({ deptId: schema.sysUsers.deptId })
+            .from(schema.sysUsers)
+            .where(eq(schema.sysUsers.id, rule.userId));
+          await tx.insert(threads).values({
+            id: threadId,
+            userId: rule.userId,
+            agentId: rule.agentSlug,
+            deptId: owner!.deptId,
+            runtimeMode: "automation",
+          });
+          await tx.insert(runs).values({
+            runId: failedId,
+            threadId,
+            automationId: rule.id,
+            startedAt: started,
+            finishedAt: Date.now(),
+            status: "failed",
+            details: { automation: context, failure },
+          });
+        });
+        runId = failedId;
+      } else if (runId) {
+        await runtime.db
+          .update(runs)
+          .set({ details: sql`${runs.details} || jsonb_build_object('failure',${failure}::text)` })
+          .where(and(eq(runs.runId, runId), eq(runs.automationId, rule.id)));
+      }
+    }
     if (owned)
-      await failAutomation(
-        runtime,
-        rule,
-        locale,
-        accessLost || statusCode === 403 || statusCode === 404,
-        runId ?? resume?.parentRunId,
-      );
+      await failAutomation(runtime, rule, locale, denied, failure, runId ?? resume?.parentRunId);
     throw error;
   } finally {
     if (owned)

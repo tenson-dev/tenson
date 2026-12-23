@@ -8,14 +8,14 @@ icon: KeyRound
 
 管理画面は `@tenson/api-client` と同一オリジンのプロキシを通して Hono を呼び出します。スキーマは `/reference` の Scalar で確認できます。ADR-0011 に従い、`modules/sessions` が Node.js 標準の Argon2id でパスワードを検証し、RBAC、データ範囲、認可スナップショットでアクセスを管理します。
 
-| エンドポイント                   | 処理                                                                             |
-| -------------------------------- | -------------------------------------------------------------------------------- |
-| `GET /api/auth-config`           | CAPTCHA プロバイダーとサイト公開鍵を取得                                         |
-| `POST /api/auth/sign-in`         | JSON の `username` と `password` を確認し、ユーザー情報と HttpOnly Cookie を返す |
-| `POST /api/auth/sign-out`        | セッションを失効し、期限切れでも Cookie を削除                                   |
-| `POST /api/auth/forgot-password` | レート制限と CAPTCHA を確認し、再設定要求に共通の応答を返す                      |
-| `POST /api/auth/reset-password`  | 一度限りの認証情報を消費し、既存セッションを失効                                 |
-| `GET /api/me`                    | ユーザー、セッション、認可スナップショット、`locale`、`timezone` を取得          |
+| エンドポイント                   | 処理                                                                                               |
+| -------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `GET /api/auth-config`           | CAPTCHA プロバイダー、サイト公開鍵、メール設定状態 `mailConfigured` を取得                         |
+| `POST /api/auth/sign-in`         | JSON の `username` と `password` を確認し、ユーザー情報と HttpOnly Cookie を返す                   |
+| `POST /api/auth/sign-out`        | セッションを失効し、期限切れでも Cookie を削除                                                     |
+| `POST /api/auth/forgot-password` | レート制限と CAPTCHA の確認後、メール未設定なら一律 503 を返し、アドレスの登録有無は開示しません。 |
+| `POST /api/auth/reset-password`  | 一度限りの認証情報を消費し、既存セッションを失効                                                   |
+| `GET /api/me`                    | ユーザー、セッション、認可スナップショット、`locale`、`timezone` を取得                            |
 
 管理操作では権限とデータ範囲を検証します。無効化やパスワード再設定と同じトランザクション内でセッションを失効し、コミット後に SSE で通知します。
 

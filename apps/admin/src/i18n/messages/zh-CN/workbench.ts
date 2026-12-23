@@ -1,4 +1,10 @@
 export default {
+  setupTitle: "首次使用指南",
+  setupRole: "创建普通角色，分配菜单权限和数据范围",
+  setupEmail: "在用户管理中设置管理员的实际邮箱",
+  setupMail:
+    "邮件服务尚未配置。在部署环境设置 MAIL_PROVIDER、MAIL_FROM 和 SMTP 或 Resend 凭据，重启 API 和 Worker 即可启用密码找回和邮件通知。",
+
   ok: "正常",
   degraded: "异常",
   checkPassed: "服务健康检查通过",

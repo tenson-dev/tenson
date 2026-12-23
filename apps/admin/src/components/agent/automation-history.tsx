@@ -101,6 +101,7 @@ function BriefingCard({
             </div>
           )}
         </div>
+        {run.failure && <p className="text-sm text-destructive">{run.failure}</p>}
         {run.summary ? (
           <div className="rounded-lg border border-border/60 bg-muted/25 px-3.5 py-3 text-foreground">
             <MessageText text={run.summary} />

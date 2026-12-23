@@ -102,7 +102,9 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
             }),
           );
         } else if (request.url === "/api/auth-config") {
-          response.end(JSON.stringify({ captcha: { provider: "none", siteKey: null } }));
+          response.end(
+            JSON.stringify({ mailConfigured: false, captcha: { provider: "none", siteKey: null } }),
+          );
         } else {
           const status = request.headers.cookie === "sid=forbidden" ? 403 : 503;
           response.writeHead(status);
@@ -120,6 +122,14 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
       const branded = await fetch(`${baseUrl}/login`);
       const html = await branded.text();
       expect(branded.status).toBe(200);
+      const styles = Array.from(html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/gu));
+      expect(styles.length).toBeGreaterThan(0);
+      for (const [, href] of styles) {
+        const css = await fetch(new URL(href!, baseUrl));
+        expect(css.status).toBe(200);
+        expect(css.headers.get("content-type")).toContain("text/css");
+        expect((await css.text()).length).toBeGreaterThan(0);
+      }
       expect(html).toContain('data-brand-primary="emerald"');
       expect(html).toContain('data-brand-radius="compact"');
       expect(html).toContain('rel="icon" href="/favicon.svg?brand"');

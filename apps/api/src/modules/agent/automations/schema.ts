@@ -38,6 +38,7 @@ export const options = z
   .object({
     agents: z.array(z.object({ slug: z.string(), name: z.string() })),
     userEmail: z.string(),
+    mailConfigured: z.boolean(),
     defaultTimezone: z.string(),
     defaultTimeoutMs: z.int().positive().optional(),
     defaultApprovalTimeoutMinutes: z.int().positive().optional(),
@@ -93,6 +94,7 @@ export const briefing = z
     durationMs: z.int().nullable(),
     triggerType: automationTriggerType,
     skipDelivery: z.boolean(),
+    failure: z.string().nullable(),
     summary: z.string(),
     deliveryResults: automationDeliveryResult.array(),
     modelId: z.string().nullable(),

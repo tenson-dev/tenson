@@ -86,6 +86,7 @@ it("protects chat and Agent routes without requiring injected adapters", async (
   }
   expect((await standalone.app.request(feedback, { method: "POST" })).status).toBe(401);
   expect(await (await standalone.app.request("/api/auth-config")).json()).toEqual({
+    mailConfigured: false,
     captcha: { provider: "none", siteKey: null },
   });
   expect((await alice.json(path, "POST", {})).status).toBe(400);

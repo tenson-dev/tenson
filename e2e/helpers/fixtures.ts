@@ -1,4 +1,10 @@
+import { existsSync } from "node:fs";
+
 import { type APIRequestContext, expect, type Locator, type Page, request } from "@playwright/test";
+
+// Playwright does not load the development Mailpit URL or test credentials from .env.
+const envFile = new URL("../../.env", import.meta.url);
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 export const E2E_CONFIG = {
   baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
@@ -309,11 +315,7 @@ export async function confirmDiscard(page: Page) {
 }
 
 export async function selectAccountSection(page: Page, name: string) {
-  const section = page.getByRole("navigation").getByRole("button", { name, exact: true });
-  await expect(async () => {
-    await section.click();
-    await expect(section).toHaveAttribute("aria-current", "page", { timeout: 500 });
-  }).toPass({ timeout: 15_000 });
+  await selectTab(page.getByRole("tab", { name, exact: true }));
 }
 
 export async function selectTab(tab: Locator) {

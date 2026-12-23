@@ -82,7 +82,10 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
 
     const configRes = await app.request("/api/auth-config");
     expect(configRes.status).toBe(200);
-    expect(await configRes.json()).toEqual({ captcha: { provider: "none", siteKey: null } });
+    expect(await configRes.json()).toEqual({
+      mailConfigured: false,
+      captcha: { provider: "none", siteKey: null },
+    });
 
     const alice = await harness.signIn("alice", "Password123!");
     const meRes = await alice.request("/api/me");

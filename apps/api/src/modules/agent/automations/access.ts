@@ -3,7 +3,10 @@ import { type AuthzSnapshot, PERMISSIONS } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
+import type { ApiRuntime } from "../../../lib/runtime";
 import { visibleTo } from "../definitions/access";
+import { chatConfig } from "../definitions/service";
+import { loadAgentCapabilities } from "../models/scenes";
 
 const { sysUsers: users, agentDefinitions: definitions } = schema;
 
@@ -27,6 +30,21 @@ export async function agentAutomationOptions(db: DbSelectable, actor: AuthzSnaps
   return { agents, userEmail: user!.email };
 }
 
+export async function requireAutomationModel(
+  db: DbSelectable,
+  runtime: Pick<ApiRuntime, "settings" | "modelAccess">,
+  definition: typeof definitions.$inferSelect,
+) {
+  const capabilities = await loadAgentCapabilities(
+    db,
+    runtime.settings,
+    runtime.modelAccess,
+    chatConfig(definition),
+  );
+  if (!capabilities.chatEnabled) throw DomainError.conflict("errors.chatPaused");
+  if (!capabilities.chatReady) throw DomainError.conflict("errors.chatUnconfigured");
+}
+
 export async function authorizeAutomation(
   db: DbSelectable,
   actor: AuthzSnapshot,
@@ -35,9 +53,10 @@ export async function authorizeAutomation(
   if (!actor.permissions.includes(PERMISSIONS.AGENT_CHAT))
     throw DomainError.forbidden("errors.forbidden");
   const [definition] = await db
-    .select({ slug: definitions.slug })
+    .select()
     .from(definitions)
     .where(and(eq(definitions.slug, agentSlug), visibleTo(actor)))
     .for("share");
   if (!definition) throw DomainError.forbidden("validation.agentAutomationSlug");
+  return definition;
 }

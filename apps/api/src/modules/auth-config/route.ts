@@ -4,6 +4,7 @@ import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 
 export const authConfigResponseSchema = z
   .object({
+    mailConfigured: z.boolean(),
     captcha: z.object({
       provider: z.enum(["none", "cloudflare-turnstile", "altcha"]),
       siteKey: z.string().nullable(),
@@ -25,7 +26,10 @@ const getAuthConfigRoute = createRoute({
 
 export const authConfigRouteContracts = [getAuthConfigRoute];
 
-export function createAuthConfigRoute(captchaConfig?: PublicCaptchaConfig) {
+export function createAuthConfigRoute(
+  mailConfigured: boolean,
+  captchaConfig?: PublicCaptchaConfig,
+) {
   const router = createOpenAPIApp();
   const resolved: PublicCaptchaConfig = captchaConfig ?? {
     provider: "none",
@@ -34,7 +38,7 @@ export function createAuthConfigRoute(captchaConfig?: PublicCaptchaConfig) {
 
   router.openapi(getAuthConfigRoute, (c) => {
     c.header("Cache-Control", "no-store");
-    return c.json({ captcha: resolved }, 200);
+    return c.json({ captcha: resolved, mailConfigured }, 200);
   });
 
   return router;
