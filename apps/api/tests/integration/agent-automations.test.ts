@@ -754,6 +754,12 @@ it("resumes confirmed writes with delivery and limits grants to the owner's appr
   expect(Date.parse(item.expiresAt) - Date.parse(item.requestedAt)).toBe(900000);
   const resumed = await finished(id, 1, interrupted.runId);
   expect(resumed).toMatchObject({ status: "completed", deliveryResults: [{ status: "sent" }] });
+  expect((await history(id)).find((row) => row.runId === interrupted.runId)).toMatchObject({
+    status: "completed",
+    finishedAt: expect.any(String),
+    durationMs: expect.any(Number),
+    deliveryResults: [],
+  });
   expect(await (await admin.request("/api/notices/inbox")).text()).toContain(
     "automationId=" + id + "&runId=" + resumed.runId,
   );

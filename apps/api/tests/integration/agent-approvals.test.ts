@@ -275,7 +275,12 @@ it.each(["expire", "resume"])("keeps a partial batch pending until %s", async (o
     items: { runId: string }[];
   };
   expect(mine.items.filter((entry) => entry.runId === runId)).toHaveLength(1);
-  expect((await run()).pendingInterruptCount).toBe(2);
+  expect(await run()).toMatchObject({
+    status: "interrupted",
+    finishedAt: null,
+    durationMs: null,
+    pendingInterruptCount: 2,
+  });
   expect(await drafts()).toMatchObject({ total: 0 });
   if (outcome === "expire") {
     await h.db
@@ -296,6 +301,15 @@ it.each(["expire", "resume"])("keeps a partial batch pending until %s", async (o
   }
   await decide("second", "reject");
   await waitForCondition(async () => (await run()).pendingInterruptCount === 0);
+  expect(await run()).toMatchObject({
+    status: "completed",
+    finishedAt: expect.any(String),
+    durationMs: expect.any(Number),
+    approvedInterruptCount: 1,
+    rejectedInterruptCount: 1,
+  });
+  const waiting = await admin.request("/api/agent/runs?status=interrupted&keyword=" + runId);
+  expect(await waiting.json()).toMatchObject({ total: 0 });
   expect(await drafts()).toMatchObject({
     total: 1,
     items: [{ title: runId + " first" }],

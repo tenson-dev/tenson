@@ -197,6 +197,20 @@ async function proposeRenames(threadId: string, ...names: string[]) {
   return { adapter, profile, registry, auth, pending, resume, write };
 }
 
+it("finishes the original Run only when its last approval is resolved", async () => {
+  const { pending } = await proposeRenames("finish-approvals", "Bob", "Dan");
+  const { runs, interrupts } = store.persistence.stores;
+  const [first, second] = pending;
+  const original = () => runs.get(first!.runId);
+  await interrupts.resolve(first!.interruptId, { approved: true });
+  expect(await original()).toMatchObject({ status: "interrupted" });
+  expect((await original())?.finishedAt).toBeUndefined();
+  await interrupts.resolve(second!.interruptId, { approved: false });
+  const last = await interrupts.get(second!.interruptId);
+  expect(last?.resolvedAt).toEqual(expect.any(Number));
+  expect(await original()).toMatchObject({ status: "completed", finishedAt: last!.resolvedAt });
+});
+
 it("rejects an expired approval before cleanup even with a valid decision", async () => {
   const threadId = "approval-expiry";
   const { auth, pending, registry, resume } = await proposeRenames(threadId, "Bob");

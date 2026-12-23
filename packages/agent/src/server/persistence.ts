@@ -275,8 +275,58 @@ export function createChatPersistence(options: StoreOptions) {
           eq(interrupts.status, "pending"),
         ),
       )
-      .returning({ id: interrupts.interruptId });
+      .returning({ runId: interrupts.runId });
   }
+
+  async function commitInterrupts(input: InterruptCommitEntry | readonly InterruptCommitEntry[]) {
+    const single = "interruptId" in input;
+    const entries = single ? [input] : input;
+    await db.transaction(async (tx) => {
+      const runIds = new Set<string>();
+      for (const entry of entries) {
+        const [changed] = await terminal(tx, entry);
+        // Single receipts are idempotent. The SDK requires a stale batch to roll back in full.
+        if (!changed && !single) throw new Error("Interrupt not pending");
+        if (changed && entry.status === "resolved") runIds.add(changed.runId);
+      }
+      if (!runIds.size) return;
+
+      const runs = schema.agentRuns;
+      // Serialize sibling resolutions before reading the whole batch. The resumed
+      // Run owns its own outcome, even when it fails or asks for another approval.
+      await tx
+        .select({ id: runs.runId })
+        .from(runs)
+        .where(and(inArray(runs.runId, [...runIds]), eq(runs.status, "interrupted")))
+        .orderBy(runs.runId)
+        .for("update");
+      const resolved = tx
+        .select({
+          runId: interrupts.runId,
+          threadId: interrupts.threadId,
+          lastResolvedAt: sql<number>`max(${interrupts.resolvedAt})`.as("last_resolved_at"),
+        })
+        .from(interrupts)
+        .where(inArray(interrupts.runId, [...runIds]))
+        .groupBy(interrupts.threadId, interrupts.runId)
+        .having(
+          sql`bool_or(${interrupts.kind} = 'tool-approval') and bool_and(${interrupts.status} = 'resolved' and ${interrupts.resolvedAt} is not null)`,
+        )
+        .as("resolved_approvals");
+      await tx
+        .update(runs)
+        .set({ status: "completed", finishedAt: sql`${resolved.lastResolvedAt}` })
+        .from(resolved)
+        .where(
+          and(
+            eq(runs.threadId, resolved.threadId),
+            eq(runs.runId, resolved.runId),
+            eq(runs.status, "interrupted"),
+          ),
+        );
+    });
+  }
+
   const stores: ChatPersistenceStores = {
     metadata: metadataStore(db, scope),
     messages: {
@@ -380,18 +430,12 @@ export function createChatPersistence(options: StoreOptions) {
       async get(id) {
         return (await list(eq(interrupts.interruptId, id)))[0] ?? null;
       },
-      async resolve(interruptId, response) {
-        await terminal(db, { interruptId, response, status: "resolved" });
-      },
+      resolve: (interruptId, response) =>
+        commitInterrupts({ interruptId, response, status: "resolved" }),
       async cancel(interruptId) {
         await terminal(db, { interruptId, status: "cancelled" });
       },
-      async commitBatch(entries) {
-        await db.transaction(async (tx) => {
-          for (const entry of entries)
-            if (!(await terminal(tx, entry)).length) throw new Error("Interrupt not pending");
-        });
-      },
+      commitBatch: commitInterrupts,
       list: (id) => list(eq(interrupts.threadId, id)),
       listPending: (id) => list(eq(interrupts.threadId, id), true),
       listByRun: (id) => list(eq(interrupts.runId, id)),
