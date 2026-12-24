@@ -36,7 +36,6 @@ export default {
     sourceSheet: "シート #{sheet}",
   },
   cacheNamespaces: {
-    agentMemory: { label: "メモリ", description: "会話で保存した個人の設定。" },
     agent: { label: "会話", description: "保護された会話ロックと生成中の応答。" },
     metering: {
       label: "使用量の上限",

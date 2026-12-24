@@ -32,7 +32,6 @@ export interface FieldCryptoKeyRing {
   readonly currentVersion: string;
   readonly keys: Readonly<Record<string, KeyObject>>;
   readonly blindIndexes: readonly [BlindIndexKey, ...BlindIndexKey[]];
-  readonly allowLegacyFormats: boolean;
 }
 
 interface BlindIndexKey {
@@ -60,7 +59,6 @@ export interface CreateFieldCryptoKeyRingOptions {
   blindIndexBits?: number;
   /** Readable on both sides of a rolling key promotion. Only the active key writes indexes. */
   secondaryBlindIndex?: { version: string; bits: number; keyHex: string };
-  allowLegacyFormats?: boolean;
 }
 
 function parseHexKey(hex: string, label: string): Buffer {
@@ -178,7 +176,6 @@ export function createFieldCryptoKeyRing(
     currentVersion,
     keys: Object.freeze(keys),
     blindIndexes: Object.freeze(blindIndexes),
-    allowLegacyFormats: options.allowLegacyFormats ?? true,
   });
 }
 
@@ -222,8 +219,7 @@ export function decryptField(
   context: FieldEncryptionContext,
 ): string {
   const [version = "", ...body] = payload.split(":");
-  const contextual = body.length === 4 && body[0] === CONTEXT_FORMAT;
-  if (!contextual && !(body.length === 3 && keyRing.allowLegacyFormats)) {
+  if (body.length !== 4 || body[0] !== CONTEXT_FORMAT) {
     throw new FieldCryptoError("Malformed encrypted field payload");
   }
   if (!KEY_VERSION_PATTERN.test(version)) {
@@ -235,11 +231,7 @@ export function decryptField(
     throw new FieldCryptoError("Unknown encrypted field key version");
   }
 
-  const [ivEncoded, authTagEncoded, ciphertextEncoded] = (contextual ? body.slice(1) : body) as [
-    string,
-    string,
-    string,
-  ];
+  const [ivEncoded, authTagEncoded, ciphertextEncoded] = body.slice(1) as [string, string, string];
   const iv = Buffer.from(ivEncoded, "base64url");
   const authTag = Buffer.from(authTagEncoded, "base64url");
   const ciphertext = Buffer.from(ciphertextEncoded, "base64url");
@@ -252,8 +244,7 @@ export function decryptField(
     const decipher = createDecipheriv(AES_GCM_ALGORITHM, key, iv, {
       authTagLength: AES_GCM_AUTH_TAG_BYTES,
     });
-    // Select the AAD from the framing, never retry with legacy AAD after authentication fails.
-    decipher.setAAD(contextual ? fieldAad(version, context) : Buffer.from(version));
+    decipher.setAAD(fieldAad(version, context));
     decipher.setAuthTag(authTag);
     const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
     return decrypted.toString("utf8");
@@ -289,13 +280,5 @@ export function computeBlindIndexCandidates(
   scope: string,
 ): string[] {
   const normalized = value.trim().toLowerCase();
-  return keyRing.blindIndexes.flatMap((index) => {
-    const candidate = versionedBlindIndex(normalized, scope, index);
-    if (!keyRing.allowLegacyFormats) return [candidate];
-    // Pre-versioned indexes stored the entire digest using the configured key at the time.
-    const historical = createHmac("sha256", index.key)
-      .update(`${scope}:${normalized}`)
-      .digest("hex");
-    return [candidate, historical];
-  });
+  return keyRing.blindIndexes.map((index) => versionedBlindIndex(normalized, scope, index));
 }

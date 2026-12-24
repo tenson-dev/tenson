@@ -4,7 +4,7 @@ description: Publish the static docs site, build the API and Admin images and pl
 icon: Server
 ---
 
-Under **ADR-0007**, the website and documentation (`apps/web`) build and deploy independently from the production Admin stack (`api`, `admin` and `caddy`).
+The website and documentation (`apps/web`) build and deploy independently from the production Admin stack (`api`, `admin` and `caddy`).
 
 ## Hosting the website and docs
 
@@ -64,7 +64,7 @@ Both builds use `node:24-alpine` and `turbo prune --docker`.
 
 ### Pre-release migrations
 
-Before migration `0057`, install pgvector on PostgreSQL 17 and allow the migration role to create the `vector` extension. Both Compose stacks use `pgvector/pgvector:pg17`. Back up existing databases and check volume permissions and collations. Refresh permission seeds after migrating and run the API and Worker with matching storage, encryption keys and model network settings.
+Both Compose stacks use `pgvector/pgvector:pg17`. On external PostgreSQL 17 servers, install `ltree` and `vector`. Grant the migration user permission to create the extensions or have an administrator enable them in the target database first.
 
 <Callout type="warning">
   Run migrations once before a release. API and Worker startup must never run them automatically,
@@ -72,64 +72,14 @@ Before migration `0057`, install pgvector on PostgreSQL 17 and allow the migrati
   PostgreSQL advisory lock and works without `drizzle-kit`.
 </Callout>
 
-Use the Compose migration service.
-
 ```bash
-# Fresh deployment or single-phase release (default DB_MIGRATION_PHASE=all)
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 
-# Existing 0024 -> 0029 zero-downtime rolling upgrade (run expand first, roll out, then contract)
-DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
-```
-
-With your own orchestrator, override the API image command.
-
-```bash
+# Or override the API image command in your own orchestrator
 node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.js
 ```
 
-## Migration and password recovery
-
-Migration `0017` preserves Users, Role assignments and business data. It invalidates legacy passwords, Sessions and password reset links. Fill in missing `username` values before migrating. Afterwards, recover passwords by email or have an administrator with access reset them. `pnpm db:seed` preserves existing administrator passwords.
-
-Before starting the API, set `AUTH_SECRET` to at least 32 characters and match `APP_URL` to the browser address.
-
-`pnpm infra:up` starts the [Mailpit inbox](http://127.0.0.1:18025). New development environments use SMTP at `127.0.0.1:11025`. Messages stay local. For an existing setup copy the mail settings from `.env.example` and restart API and Worker.
-
-```dotenv
-MAIL_PROVIDER=smtp
-MAIL_FROM=tenson@example.test
-SMTP_HOST=127.0.0.1
-SMTP_PORT=11025
-SMTP_SECURE=false
-```
-
-Start the API and request a reset on the sign-in page with the administrator's existing email address. Open the link in the [Mailpit inbox](http://127.0.0.1:18025) and set a new password.
-
-### Upgrading from `0024` to `0029` (zero-downtime expand/contract rollout)
-
-Migrations `0025` through `0029` follow a standard **Expand / Contract online rollout** to introduce **User** soft-delete archival (`sys_users.deleted_at`), concurrent FK/composite/active-unique indexes, unified `text` IP columns (zero permanent compatibility operators and zero table rewrites with unchanged `pg_relation_filenode` across all three tables), non-blocking `CREATE OR REPLACE TRIGGER` write-time IP validation, short-attempt `SET LOCAL lock_timeout` DDL retries, and the `sys_export_biz_types` foreign-key registry:
-
-1. **Read-only pre-checks → Expand phase (`DB_MIGRATION_PHASE=expand`, applies `0025 → 0028`)**: While pre-0025 API replicas remain live, `sys_audit_logs.ip` stays `inet` (keeping legacy `host(ip)` keyword searches uninterrupted), `sys_login_logs.ip` / `sys_sessions.ip_address` stay `text` without rewrites (keeping legacy `ILIKE` and **Session** lookups uninterrupted), and legacy `sys_users_{username,email}_unique` constraints remain intact until Contract. `validate_inet_ip_text` accepts standard PostgreSQL `inet` and RFC 4007 zoned IPv6 (`fe80::1%eth0`, `fe80::1%eth0:1`), while `sys_sessions_block_archived_user_trg` and `sys_users_protect_archived_delete_trg` block issuing **Sessions** for or hard-deleting archived **Users** at the database layer.
-2. **Roll out new API and Worker replicas**: New API replicas canonicalize IPv6 addresses to RFC 5952 form and normalize full host masks (`/32`, `/128`) in **Audit Log** searches so results remain identical across `0028` (`inet`) and `0029` (`text`). Archiving a **User** sets both `deleted_at` and `banned = true`, keeping mixed-version archival safe while archived username/email reuse unlocks automatically in Contract once legacy replicas exit.
-3. **Contract phase (`DB_MIGRATION_PHASE=contract`, applies `0029`)**: Run after all legacy replicas exit to retire legacy `sys_users_{username,email}_unique` constraints (enabling archived username/email reuse) and unify `sys_audit_logs.ip` to `text` via a zero-rewrite online column swap (add `ip_text`, sync trigger, committed 5,000-row batched backfill, and sub-millisecond metadata column swap preserving `pg_relation_filenode` without blocking reads/writes). Fresh databases run `0000 through the latest migration in the release` in a single default `migrate` command.
-
-```bash
-# 1. Expand (stops at 0028 while legacy replicas remain live)
-DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
-# 2. Roll out new API / Admin / Caddy replicas and wait for legacy replicas to drain
-pnpm prod:up
-# 3. Contract (online batched 0029 unifying sys_audit_logs.ip to text)
-DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
-```
-
-Verify these pre-upgrade prerequisites before running `migrate` (the migrator never silently mutates or nullifies business data and aborts on violations):
-
-- No case-insensitive duplicate `sys_users.username` or `sys_users.email`, and no duplicate `sys_departments.path`.
-- `sys_audit_logs.ip`, `sys_login_logs.ip`, and `sys_sessions.ip_address` are unified to `text` after `0029` with all historical values preserved intact; `validate_inet_ip_text` triggers enforce PostgreSQL `inet` or RFC 4007 IPv6 zone syntax (`22P02` on invalid input) across all three tables.
-- No pre-existing same-name index with a conflicting definition (table, access method such as `HASH` vs `btree`, uniqueness, key expression, or `WHERE` predicate); the migrator aborts without recording the migration and preserves legacy constraints.
-- `sys_translations` contains neither default **Locale** (`zh-CN`) rows nor empty `'{}'::jsonb` translation objects (`sys_translations_non_default_locale_chk` and `sys_translations_non_empty_json_chk` reject violating legacy rows without auto-deleting them).
-- Every `sys_export_jobs.biz_type` references a registered export type (`'users'` is seeded automatically; for custom ADR-0013 export modules, pass any non-blank NUL-free codes losslessly via a JSON string array `DB_MIGRATION_EXPORT_BIZ_TYPES='["projects","sales,west","salesReports","sales.v2"]'`, `\,`-escaped CSV, or repeatable `--export-biz-type <code...>` CLI flags on upgrade and retries so the migrator registers them in `sys_export_biz_types` before adding the `NOT VALID` FK constraint while still rejecting unregistered values).
+For an existing installation, plan the backup and maintenance window using [Upgrades and migrations](/en-US/docs/upgrade-and-migrations).
 
 ## Production Compose and HTTPS
 
@@ -150,11 +100,9 @@ Standalone Workers always consume the mail queue. Job alerts require neither `AU
 
 For a separate browser client, set `CORS_ALLOWED_ORIGINS=https://client.example.com`. Separate origins with commas and include only the scheme, host and optional port. Object storage has its own CORS policy.
 
-When upgrading to tagged Redis keys, pause producers, drain the old queues and finish in-flight requests before switching the API and workers together. The new prefixes do not read old jobs, idempotency records or rate limits.
+Set the global Locale and Time Zone under **System settings → Basic settings**. An empty database starts with `zh-CN` and `Asia/Shanghai`. Changes apply immediately to [preference resolution](/en-US/docs/auth-and-sessions#preferences), background tasks and alerts. Cron uses UTC.
 
-Set the global Locale and Time Zone under **System settings → Basic settings**. `APP_DEFAULT_LOCALE` and `APP_DEFAULT_TIMEZONE` have been removed. An empty database starts with `zh-CN` and `Asia/Shanghai`. Changes apply immediately to [preference resolution](/en-US/docs/auth-and-sessions#preferences), background tasks and alerts. Cron uses UTC.
-
-Validate the configuration, migrate and start the stack (for existing `0024` rolling upgrades, pass `DB_MIGRATION_PHASE=expand` before rollout and run `DB_MIGRATION_PHASE=contract` once legacy replicas exit).
+With the target images ready, validate the configuration, migrate the database, sync permissions and start the services in this order.
 
 For a custom HTTPS port keep `APP_DOMAIN` hostname-only. Include the published `CADDY_HTTPS_PORT` in both `APP_URL` and `S3_PUBLIC_ENDPOINT`. Caddy listens on 443 internally. Rerun `rustfs-init` to update bucket CORS after changing origins.
 
@@ -162,14 +110,11 @@ Before initial setup export a real administrator address in `SEED_SUPER_ADMIN_EM
 
 ```bash
 pnpm prod:config
-# Fresh DB: applies 0000 through the latest migration in the release; existing 0024 rolling upgrade: prepend DB_MIGRATION_PHASE=expand
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
   --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
   api node --conditions=production apps/api/dist/scripts/seed.js
 pnpm prod:up
-# Existing 0024 rolling upgrade (after all legacy replicas exit):
-# DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 Configure SMTP or Resend in `.env.production` and restart the API and Worker. Without email, users can ask an administrator to reset their password. For a Super Admin, run this command in a private interactive terminal on the server, replacing `admin` with the username. Open the single-use link within 30 minutes. Never share or log it. A reset revokes existing sessions and preserves MFA.
@@ -233,7 +178,7 @@ kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
 helm upgrade --install tenson "$chart" -n admin -f values.production.yaml
 ```
 
-Wait for the migration Job to succeed before running the upgrade command. For rolling upgrades select the applicable Expand or Contract phase. API probes use `/livez` and `/readyz`. Admin uses `/livez` and `/healthz`. Monitor Workers through their Redis heartbeats. Set termination grace above the shutdown timeout and the shutdown timeout above the drain delay. [Helm template](https://helm.sh/docs/helm/helm_template/)
+Wait for the migration Job to succeed before running the upgrade command. API probes use `/livez` and `/readyz`. Admin uses `/livez` and `/healthz`. Monitor Workers through their Redis heartbeats. Set termination grace above the shutdown timeout and the shutdown timeout above the drain delay. [Helm template](https://helm.sh/docs/helm/helm_template/)
 
 ## GitHub Actions CI/CD
 
@@ -267,6 +212,6 @@ pnpm --filter @tenson/web build
 ```
 
 - `VITE_SITE_URL`: Canonical base URL for the docs site (defaults to `https://tenson.dev`). Used for `rel="canonical"`, Open Graph `og:url`, absolute `hrefLang` / `x-default` links, and the prerendered `sitemap.xml`.
-- `VITE_ADMIN_URL`: External link to the deployed Admin console (defaults to `http://localhost:3000`).
-- `VITE_API_REFERENCE_URL`: External link to the Scalar API Reference (defaults to `http://localhost:3001/reference`).
+- `VITE_ADMIN_URL` sets the Admin link. Leave it empty to link to the source repository.
+- `VITE_API_REFERENCE_URL` sets the Scalar reference URL. Leave it empty to open the localized API guide.
 - The prerendered bundle includes static `/404.html`, `/sitemap.xml`, `/api/search`, and localized `/llms.txt` / `/llms-full.txt` files for direct CDN or object-storage hosting.

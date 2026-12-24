@@ -111,7 +111,6 @@ describe("Profile-scoped startup environment validation", () => {
       BLIND_INDEX_KEY_VERSION: "v2",
       BLIND_INDEX_BITS: "13",
       BLIND_INDEX_SECONDARY_KEY: `v1:16:${"44".repeat(32)}`,
-      FIELD_CRYPTO_ALLOW_LEGACY_FORMATS: "false",
     };
     for (const parse of [parseApiEnv, parseWorkerEnv]) {
       const ring = parse(input).fieldCryptoKeyRing;
@@ -119,7 +118,6 @@ describe("Profile-scoped startup environment validation", () => {
         ["v2", 13],
         ["v1", 16],
       ]);
-      expect(ring?.allowLegacyFormats).toBe(false);
       expect(() => parse({ ...input, BLIND_INDEX_KEY_VERSION: "v1" })).toThrow(/different version/);
       expect(() => parse({ ...input, BLIND_INDEX_BITS: "65" })).toThrow(/BLIND_INDEX_BITS/);
       const badSecret = "test-secret-value";

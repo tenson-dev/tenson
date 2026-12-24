@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { createRunNamespace, signIn, waitForTableReady } from "../helpers/fixtures";
+import { createRunNamespace, openMenu, signIn, waitForTableReady } from "../helpers/fixtures";
 
 test("定时任务的操作列在各档密度下都保留按钮两侧的内边距", async ({ page }) => {
   await signIn(page.request);
@@ -109,10 +109,17 @@ test("只保存备注时保留另一窗口刚暂停的调度", async ({ page }) 
   try {
     await page.goto("/monitor/jobs");
     await waitForTableReady(page);
-    await page.getByPlaceholder("搜索任务名称、分组、处理器或备注…").fill("系统健康巡检");
-    await expect(page).toHaveURL((url) => url.searchParams.get("keyword") === "系统健康巡检");
+    // The same row is visible before filtering. Wait for the new list before opening its menu.
+    const keyword = "系统健康巡检";
+    const filtered = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/monitor/jobs" && url.searchParams.get("keyword") === keyword;
+    });
+    await page.getByPlaceholder("搜索任务名称、分组、处理器或备注…").fill(keyword);
+    await expect(page).toHaveURL((url) => url.searchParams.get("keyword") === keyword);
+    expect((await filtered).ok()).toBe(true);
     const row = page.getByRole("row").filter({ hasText: name });
-    await row.getByRole("button", { name: "行操作" }).click();
+    await openMenu(row.getByRole("button", { name: "行操作" }));
     await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox", { name: "备注" }).fill("维护中");

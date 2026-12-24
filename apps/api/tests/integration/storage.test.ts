@@ -9,7 +9,7 @@ import {
   FILE_STATUSES,
   PERMISSIONS,
 } from "@tenson/shared";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createConfigValues } from "../../src/modules/configs/values";
@@ -136,18 +136,12 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     expect((await reserve()).status).toBe(400);
   });
 
-  it("does not publish or sign historical records from the retired upload source", async () => {
+  it("rejects an unknown file source at the database boundary", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
-    const id = await uploadAttachment(admin, "legacy", "legacy.txt");
-    await harness.db
-      .update(schema.sysFiles)
-      .set({ bizType: sql`'user_avatar'` })
-      .where(eq(schema.sysFiles.id, id));
-    const path = `/api/files/${id}`;
-    expect((await admin.json(path + "/confirm", "POST")).status).toBe(404);
-    for (const action of ["download-url", "preview-url", "upload-status"]) {
-      expect((await admin.request(path + "/" + action)).status).toBe(404);
-    }
+    const id = await uploadAttachment(admin, "file", "file.txt");
+    await expect(
+      harness.pool.query("UPDATE sys_files SET biz_type = 'unknown' WHERE id = $1", [id]),
+    ).rejects.toMatchObject({ code: "23514", constraint: "sys_files_biz_type_chk" });
   });
 
   it("rejects first and repeated confirmation after the attachment deadline", async () => {
@@ -248,13 +242,13 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     });
     expect(badMimeRes.status).toBe(400);
 
-    const retired = await adminSession.json("/api/files/presign-upload", "POST", {
+    const unsupported = await adminSession.json("/api/files/presign-upload", "POST", {
       fileName: "photo.png",
       mimeType: "image/png",
-      bizType: "user_avatar",
+      bizType: "unknown",
       sizeBytes: 128,
     });
-    expect(retired.status).toBe(400);
+    expect(unsupported.status).toBe(400);
 
     const mismatchRes = await adminSession.json("/api/files/presign-upload", "POST", {
       fileName: "trojan.exe",
@@ -439,14 +433,14 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
       payloadBytes.toString("utf8"),
     );
 
-    // Existing permanent files still follow the uploader's Department scope.
+    // A missing deadline cannot turn an unlinked attachment into a standalone file.
     await harness.db
       .update(schema.sysFiles)
       .set({ expiresAt: null })
       .where(eq(schema.sysFiles.id, presignData.fileId));
-    const legacyPath = `/api/files/${presignData.fileId}/download-url`;
-    expect((await userAColleague.session.request(legacyPath)).status).toBe(200);
-    expect((await userB.session.request(legacyPath)).status).toBe(403);
+    const orphanPath = `/api/files/${presignData.fileId}/download-url`;
+    expect((await userAColleague.session.request(orphanPath)).status).toBe(404);
+    expect((await userB.session.request(orphanPath)).status).toBe(404);
 
     // Excel artifacts can only be signed by their business routes, even for the uploader.
     const storageService = createFileStorageService({

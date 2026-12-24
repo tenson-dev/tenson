@@ -53,7 +53,7 @@ pnpm check && pnpm openapi:check && pnpm architecture:check
 
 ## 4. Customizing AI Coding Guidance
 
-The business-agnostic foundation boundary in the root `AGENTS.md` (**ADR-0028**) protects upstream core and shared generic layers (`packages/*` and built-in system modules) from vertical coupling—it **does not restrict downstream teams from building domain features**:
+The business-agnostic foundation boundary in the root `AGENTS.md` protects upstream core and shared generic layers (`packages/*` and built-in system modules) from vertical coupling—it **does not restrict downstream teams from building domain features**:
 
 1. **Build vertical modules freely**: When using AI coding agents for domain work (such as orders, CRM, custom approvals, or external IM channel adapters), place business code in isolated module directories (for example via `pnpm gen:module`) and declarative extension entrypoints rather than modifying generic core packages.
 2. **Add your own domain context**: Create a dedicated business context file (for example `docs/business.md`), add a single pointer line to it in the root `AGENTS.md`, and append your domain terms to `GLOSSARY.md`. This gives AI agents clear product context while minimizing merge conflicts on future upstream syncs.

@@ -28,7 +28,7 @@ status: updated
 
 在助手中选择目标用户和处置方式后，核对或修订变更并批准。批准时，服务端重新校验权限和数据范围。模拟登录期间不能审批。每次恢复请求都要携带 `Idempotency-Key`，同一审批不能重复执行。
 
-在操作审计日志中将执行方设为「助手」，输入审批卡片上的审批编号。列表和导出接口均支持 `actorType=agent` 和 `interruptId` 精确筛选。助手异步写入脱敏差异，`user_id` 记录审批人。原有记录的 `actor_type` 默认为 `user`。
+在操作审计日志中将执行方设为「助手」，输入审批卡片上的审批编号。列表和导出接口均支持 `actorType=agent` 和 `interruptId` 精确筛选。助手异步写入脱敏差异，`user_id` 记录审批人。
 
 ### 只读查询接口与后台页面
 
@@ -59,7 +59,7 @@ status: updated
 
 ## 字段加密与盲索引
 
-**User** 的手机号以 AES-256-GCM 保存在 `sys_users.phone_encrypted`。新密文格式为 `v<N>:aad1:<iv>:<tag>:<ciphertext>`，认证时绑定密钥版本、表名、列名和 User ID。迁移期间仍可读取只绑定版本号的历史密文。
+**User** 的手机号以 AES-256-GCM 保存在 `sys_users.phone_encrypted`。密文格式为 `v<N>:aad1:<iv>:<tag>:<ciphertext>`，认证时绑定密钥版本、表名、列名和 User ID。
 
 `phone_hash` 保存带版本与位宽的 HMAC-SHA256 盲索引。列表和导出先在 **Data Scope** 内匹配索引，再解密核对完整号码，最后计算总数与分页。检索手机号时输入以 `+` 开头、带国际区号的完整号码，可含空格、连字符、圆括号或点。`phone` 参数格式有误时返回 HTTP 400。`keyword` 也可搜索用户名、姓名和邮箱。列表与导出显示脱敏号码。查看完整号码需要 `system:user:view-phone` 和对应的 **Data Scope**，并记录 **Audit Log**。
 
@@ -67,10 +67,9 @@ status: updated
 
 生产环境为 `FIELD_ENCRYPTION_KEY` 与 `BLIND_INDEX_KEY` 分别提供 64 位十六进制随机密钥。两者的写入版本分别由 `FIELD_ENCRYPTION_KEY_VERSION` 和 `BLIND_INDEX_KEY_VERSION` 指定，默认均为 `v1`。`BLIND_INDEX_BITS` 默认 16，可设 8 至 64。位宽越窄，候选碰撞越多，应结合数据量评估检索开销。
 
-1. 首次升级时，先让使用旧程序的 API 与 Worker 停止处理相关读写，再切换到支持 `aad1` 的副本。保留原来的字段加密密钥和盲索引密钥，使新副本仍能读取和搜索存量。后续密钥轮换可滚动进行。
-2. 预装待启用的密钥。`FIELD_ENCRYPTION_LEGACY_KEYS` 使用逗号分隔的 `v<N>:<64-hex>`，`BLIND_INDEX_SECONDARY_KEY` 使用 `v<N>:<bits>:<64-hex>`。先在全部 API 与 Worker 保留原主键，同时启用新密钥的读取能力。
-3. 提升新密钥为写入主键，同时将原主键、原版本及位宽保留给读取。全部写入副本都在用新主键后，运行 CLI。位宽变更随新盲索引版本生效。
-4. 全量回填后，从头预演，确认 `complete=true` 与 `changed=0`。随后移除旧密钥，并设置 `FIELD_CRYPTO_ALLOW_LEGACY_FORMATS=false` 结束历史格式读取。
+1. 预装待启用的密钥。`FIELD_ENCRYPTION_LEGACY_KEYS` 使用逗号分隔的 `v<N>:<64-hex>`，`BLIND_INDEX_SECONDARY_KEY` 使用 `v<N>:<bits>:<64-hex>`。先在全部 API 与 Worker 保留原写入密钥，同时启用新密钥的读取能力。
+2. 切换到新密钥写入，读取时保留旧密钥、版本及位宽。所有副本切换完成后，运行 CLI。位宽变更随新盲索引版本生效。
+3. 全量重写后，从头预演，确认 `complete=true` 与 `changed=0`。待临时转写片段的密钥保留期结束后，再移除旧密钥。
 
 ```sh
 pnpm --filter @tenson/api db:reencrypt --dry-run
@@ -81,3 +80,9 @@ pnpm --filter @tenson/api db:reencrypt --batch-size 200 --after-id '<已提交�
 生产构建可在 API 镜像内运行 `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run`，沿用服务的数据库与密钥环境变量。CLI 扫描所有含密文的 **User**（涵盖手机号与 MFA TOTP 密钥密文，包括已归档记录）。每个批次提交后输出 `afterId`、`scanned`、`changed`、`unchanged` 和 `complete`。写入遇到解密错误时回滚该批，可修正配置后从上一次提交的 `afterId` 继续。成功后的重跑不会改写已更新的行。实际改写时，数据库会更新该行的 `updated_at`。
 
 附件转写的临时片段使用记录绑定密文，写入后 24 小时过期。轮换字段密钥时，自最后一个 Worker 切换写入密钥起，API 与 Worker 应继续保留旧版读取密钥至少 24 小时。临时片段按过期时间清理，不进入批量重写。
+
+## 日志导出与冷归档
+
+导出操作日志和登录日志分别需要 `log:audit:export` 与 `log:login:export`。导出供人工查阅，冷归档则在留存清理时自动执行。
+
+冷归档默认关闭。启用 `sys.log.coldArchiveEnabled` 并设置 `sys.log.coldArchivePrefix` 后，清理任务在删除每批过期操作日志或登录日志之前，先将压缩的 NDJSON 上传至对象存储。上传失败时保留该批记录，可在任务日志查看原因。试运行不会上传或删除数据。

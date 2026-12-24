@@ -110,33 +110,24 @@ Docker ソケットはゲートウェイだけにマウントします。本番�
 
 ## 業務に合わせて権限を付与する
 
-| 画面                                                 | 管理画面のパス       | 権限                    |
-| ---------------------------------------------------- | -------------------- | ----------------------- |
-| [ワークスペースと個人メモリ](/ja-JP/docs/agent-chat) | `/agent/chat`        | `agent:chat`            |
-| エージェント定義                                     | `/agent/definitions` | `agent:definition:list` |
-| ナレッジベース                                       | `/agent/knowledge`   | `agent:knowledge:list`  |
-| モデル管理                                           | `/agent/models`      | `agent:model:list`      |
-| [エージェントスキル](/ja-JP/docs/agent-skills)       | `/agent/skills`      | `agent:skill:list`      |
-| [MCP ツールソース](/ja-JP/docs/agent-mcp)            | `/agent/mcp`         | `agent:mcp:list`        |
-| [実行と承認](/ja-JP/docs/agent-runs)                 | `/agent/runs`        | `agent:run:list`        |
-| [上限と使用量](/ja-JP/docs/agent-metering)           | `/agent/metering`    | `agent:metering:list`   |
-| エージェント設定                                     | `/agent/settings`    | `agent:setting:read`    |
-
-`/agent/definitions` で指示、既定のチャットモデル、ツール、スキル、MCP ツールソース、利用可能なロールを設定します。作成、編集、削除にはそれぞれ `agent:definition:create`、`agent:definition:update`、`agent:definition:delete` が必要です。ロールを選択しない場合、チャット権限を持つ全員が有効なエージェントを利用できます。実行ごとにユーザーの権限でリソースを絞り込みます。モデル未指定の場合はチャットのシーン設定を使用します。セッションでの上書きはエージェント設定で制御します。削除後は識別子を再利用できず、履歴にもアクセスできません。
-
-エージェント定義で有効なサブエージェントを選びます。委任は最大 1～5 階層（既定 2）、実行全体で 1～20 回（既定 5）に設定できます。自己委任と循環は許可されません。サブエージェントは依頼したユーザーの権限とデータ範囲内で読み取り専用の処理を行い、利用量は同じユーザーと部門に計上されます。ワークスペースと実行詳細で委任先、状態、所要時間を確認できます。
+| 画面                                                    | 管理画面のパス       | 権限                    |
+| ------------------------------------------------------- | -------------------- | ----------------------- |
+| [ワークスペースと個人メモリ](/ja-JP/docs/agent-chat)    | `/agent/chat`        | `agent:chat`            |
+| [エージェント定義と委任](/ja-JP/docs/agent-definitions) | `/agent/definitions` | `agent:definition:list` |
+| [ナレッジベースと検索](/ja-JP/docs/agent-knowledge)     | `/agent/knowledge`   | `agent:knowledge:list`  |
+| モデル管理                                              | `/agent/models`      | `agent:model:list`      |
+| [エージェントスキル](/ja-JP/docs/agent-skills)          | `/agent/skills`      | `agent:skill:list`      |
+| [MCP ツールソース](/ja-JP/docs/agent-mcp)               | `/agent/mcp`         | `agent:mcp:list`        |
+| [自分の自動化](/ja-JP/docs/agent-automations)           | `/agent/automations` | `agent:automation:list` |
+| [実行と承認](/ja-JP/docs/agent-runs)                    | `/agent/runs`        | `agent:run:list`        |
+| [上限と使用量](/ja-JP/docs/agent-metering)              | `/agent/metering`    | `agent:metering:list`   |
+| エージェント設定                                        | `/agent/settings`    | `agent:setting:read`    |
 
 表は画面を開く権限です。作成、変更、削除、接続テストには個別の権限が必要です。ツールの実行にも現在のユーザーの[権限とデータ範囲](/ja-JP/docs/org-rbac-datascope)が適用されます。会話だけを使うユーザーに管理権限は不要です。
 
 ### ナレッジベース
 
-データ範囲内で所有部署と公開ロールを選択します。作成、更新、削除にはそれぞれ `agent:knowledge:create`、`agent:knowledge:update`、`agent:knowledge:delete` が必要です。検査済みの PDF、DOCX、XLSX、PPTX、Markdown、テキストの取り込みにはファイル一覧とダウンロード権限が必要です。新規アップロードにはアップロード権限も必要です。参照中の元ファイルは削除できず、ドキュメントの削除後も保持されます。埋め込みモデルの変更後は古いプレビューが停止します。ドキュメント管理から索引を再構築してください。
-
-ドキュメント管理で「検索テスト」を開きます。最小類似度はコサイン類似度の下限です。空欄にすると制限しません。キーワードとベクトルの順位を統合し、設定したモデルで再順位付けして上位 K 件を表示します。再順位付けが利用できない場合は、ハイブリッド順であることを表示します。
-
-エージェント定義には複数のナレッジベースを紐付けられます。編集には一覧権限と対象へのアクセス権が必要です。チャットでは利用者のデータ範囲とロールに応じて、使用可能な紐付け先だけを検索します。ワークスペースと Copilot で出典を展開すると、位置と抜粋を確認できます。
-
-現在の索引・検索の適用範囲：キーワード検索には PostgreSQL 標準の `simple` 構成を使用しているため、日本語や中国語などの分かち書きがない言語では主にベクトル類似度と任意の再ランキングモデルで検索精度を確保します。また、取り込み時はファイル内のテキストを直接抽出し、スキャン画像のみの PDF に対する OCR は行いません（一時的なスキャン PDF の参照は、チャット添付と画像入力対応モデルを組み合わせて利用してください）。
+[ナレッジベースと検索](/ja-JP/docs/agent-knowledge)で索引作成、検索テスト、出典の確認方法を説明します。
 
 ## 最初の会話を確認する
 

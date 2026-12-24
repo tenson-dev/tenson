@@ -163,10 +163,10 @@ describe("Workspace source boundaries", () => {
     expect(
       checkSource(
         "apps/api/src/test.ts",
-        'import "@tenson/db/testing"; import "../tests/support/harness"',
+        'import "@tenson/agent/testing"; import "../tests/support/harness"',
       ),
     ).toHaveLength(2);
-    expect(checkSource("apps/api/tests/example.ts", 'import "@tenson/db/testing"')).toEqual([]);
+    expect(checkSource("apps/api/tests/example.ts", 'import "@tenson/agent/testing"')).toEqual([]);
     expect(
       checkSource(
         "apps/api/src/task.ts",

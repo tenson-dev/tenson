@@ -63,11 +63,17 @@
 .dark .module {
   background-image: url(/architecture/graphite.webp);
 }
-.engine[data-wire="true"] .module {
+.engine .module.wire {
   background-image: url(/architecture/mesh-day.svg);
   filter: none;
 }
-.dark .engine[data-wire="true"] .module {
+.engine[data-wire="false"] .wire,
+.engine[data-wire="true"] .solid,
+.only[data-visible="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.dark .module.wire {
   background-image: url(/architecture/mesh-night.svg);
 }
 .shadow-plane {
@@ -391,7 +397,7 @@
   height: 15px;
 }
 .mode-switch button[aria-pressed="true"] {
-  background: var(--wash);
+  background: var(--selection-fill, var(--wash));
   color: var(--vivid);
   font-weight: 570;
 }
@@ -493,7 +499,7 @@
   gap: 10px;
   border-radius: 5px;
 }
-.switches button:hover {
+.switches button[aria-pressed="false"]:hover {
   background: var(--soft);
 }
 .switches button > svg {
@@ -512,7 +518,7 @@
   color: var(--muted);
 }
 .switches [aria-pressed="true"] {
-  background: var(--wash);
+  background: var(--selection-fill, var(--wash));
   font-weight: 600;
   color: var(--vivid);
 }
@@ -613,8 +619,14 @@
   border-color: color-mix(in srgb, var(--brand) 52%, var(--line));
   background: color-mix(in srgb, var(--paper) 65%, var(--wash));
 }
-.unit.on svg:last-child {
+.unit svg:last-child {
   width: 15px;
+}
+.unit:not(.on) svg:last-child {
+  width: 0;
+  margin-inline-start: -8px;
+  opacity: 0;
+  scale: 0.7;
 }
 .only {
   inset: 0;
@@ -662,7 +674,7 @@
   color: #a3a3a3;
 }
 .console-head div button[aria-pressed="true"] {
-  border-color: var(--brand-teal);
+  border-color: var(--selection-line, var(--brand-teal));
   color: var(--brand-mist);
 }
 .console-head .ico {
@@ -677,6 +689,7 @@
 }
 .shell-lines {
   display: grid;
+  align-content: start;
   padding: 24px 28px;
   font-size: 14px;
   line-height: 2.15;
@@ -723,7 +736,7 @@
 }
 .lib-groups [aria-pressed="true"] {
   color: var(--vivid);
-  border-color: var(--brand);
+  border-color: var(--selection-line, var(--brand));
 }
 .lib-groups [aria-pressed="true"] .group-count {
   color: var(--vivid);
@@ -731,6 +744,7 @@
 }
 #dir-list {
   display: grid;
+  align-content: start;
   grid-template-columns: repeat(3, 1fr);
   column-gap: 38px;
   row-gap: 18px;
@@ -789,7 +803,7 @@
   color: #f2634b;
 }
 .console-head div button[aria-pressed="true"] {
-  border-color: var(--brand-teal);
+  border-color: var(--selection-line, var(--brand-teal));
   color: var(--brand-mist);
 }
 .console-head .ico:hover {
@@ -898,7 +912,7 @@
   .unit > svg {
     font-size: 14px;
   }
-  .unit.on svg:last-child {
+  .unit svg:last-child {
     display: none;
   }
   .diagram-top,
@@ -1368,5 +1382,220 @@
   .tech .wrapper button {
     font-size: 10px;
     gap: 3px;
+  }
+}
+
+.agent-examples {
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+}
+.agent-examples .feature {
+  align-items: start;
+}
+.agent-examples fieldset {
+  display: grid;
+  gap: 4px;
+  margin-top: 24px;
+}
+.agent-examples button,
+.agent-trace header,
+.agent-trace header span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.agent-examples button {
+  padding: 12px 15px;
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 15px;
+  text-align: start;
+}
+.agent-examples button:hover {
+  background: var(--pale);
+}
+.agent-examples button[aria-pressed="true"] {
+  background: var(--selection-fill, var(--wash));
+  color: var(--vivid);
+  font-weight: 600;
+}
+.agent-examples button svg:last-child {
+  translate: -5px 0;
+  margin-left: auto;
+  opacity: 0;
+}
+.agent-examples button[aria-pressed="true"] svg:last-child {
+  translate: 0;
+  opacity: 1;
+}
+.agent-trace {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 6px;
+  padding: 0 clamp(18px, 2.4vw, 32px) 24px;
+}
+.agent-trace header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  padding: 16px 0;
+  color: var(--muted);
+}
+.agent-trace header span {
+  color: var(--vivid);
+}
+.agent-trace > p {
+  font-weight: 600;
+  line-height: 1.55;
+  font-size: clamp(17px, 1.4vw, 21px);
+  margin-block: 24px;
+}
+.agent-trace li {
+  display: flex;
+  gap: 15px;
+  position: relative;
+  padding-bottom: 20px;
+  font-size: 15px;
+}
+.agent-trace li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 29px;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+}
+.agent-trace li span {
+  flex: none;
+  width: 29px;
+  height: 29px;
+  font: 12px/27px var(--mono);
+  text-align: center;
+  color: var(--vivid);
+  background: var(--soft);
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+.agent-trace li p {
+  font-size: 14px;
+  line-height: 1.65;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.agent-trace > a {
+  margin-left: 44px;
+}
+@media (max-width: 860px) {
+  .agent-examples fieldset {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .agent-examples button {
+    justify-content: center;
+    padding: 12px 3px;
+    font-size: 13px;
+    text-align: center;
+    flex-direction: column;
+  }
+  .agent-examples button svg:last-child {
+    display: none;
+  }
+}
+
+.admin-guides {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  padding-block: 34px 52px;
+  gap: 32px;
+}
+.admin-guides a {
+  display: block;
+  height: 100%;
+}
+.admin-guides a > svg {
+  font-size: 22px;
+  color: var(--vivid);
+}
+.admin-guides strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 7px;
+  font-size: 16px;
+}
+.admin-guides a:is(:hover, :focus-visible) strong {
+  color: var(--vivid);
+}
+.admin-guides span {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+@media (max-width: 920px) {
+  .admin-guides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+}
+@media (max-width: 490px) {
+  .admin-guides {
+    grid-template-columns: 1fr;
+  }
+  .admin-guides a {
+    display: grid;
+    grid-template-columns: 24px 1fr;
+    column-gap: 14px;
+  }
+  .admin-guides strong {
+    margin-top: 0;
+  }
+  .admin-guides span {
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .engine .module,
+  .example .only {
+    transition: opacity 200ms ease-out;
+  }
+  .diagram path {
+    transition: stroke 150ms ease-out;
+  }
+  .unit,
+  .switches button > svg,
+  .lib-groups .group-count {
+    transition:
+      color 150ms ease-out,
+      border-color 150ms ease-out,
+      background-color 150ms ease-out;
+  }
+  .unit svg:last-child {
+    transition:
+      opacity 150ms ease-out,
+      scale 150ms ease-out,
+      width 150ms ease-out,
+      margin-inline-start 150ms ease-out;
+  }
+  .agent-examples button svg:last-child {
+    transition:
+      opacity 150ms ease-out,
+      translate 150ms ease-out;
+  }
+  .example p span {
+    animation: scope-caption 150ms ease-out;
+  }
+  .landing :is(.more, .admin-guides a, #dir-list a) .lucide-arrow-right {
+    transition: translate 150ms ease-out;
+  }
+  .landing :is(.more, .admin-guides a, #dir-list a):is(:hover, :focus-visible) .lucide-arrow-right {
+    translate: 3px 0;
+  }
+}
+
+@keyframes scope-caption {
+  from {
+    opacity: 0;
+    translate: 0 3px;
   }
 }

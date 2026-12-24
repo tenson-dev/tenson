@@ -23,7 +23,7 @@ import { Button } from "@tenson/ui/components/button";
 import { Kbd } from "@tenson/ui/components/kbd";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { Separator } from "@tenson/ui/components/separator";
-import { SidebarProvider, SidebarTrigger } from "@tenson/ui/components/sidebar";
+import { SidebarProvider, SidebarTrigger, useSidebar } from "@tenson/ui/components/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@tenson/ui/components/tooltip";
 import { cn } from "@tenson/ui/lib/utils";
 import { useShortcutHint } from "@ui-sdk/react/shortcuts";
@@ -121,19 +121,45 @@ function HeaderBreadcrumb({ menuTree }: { menuTree: readonly AdminMenuItem[] }) 
   );
 }
 
+function NavigationTrigger() {
+  const t = useTranslations("shell");
+  const { isMobile, open, openMobile } = useSidebar();
+  const sidebarShortcutHint = useShortcutHint("mod+b");
+  const sidebarToggleLabel = isMobile
+    ? t("openNav")
+    : open
+      ? t("collapseSidebar")
+      : t("expandSidebar");
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <SidebarTrigger
+            aria-expanded={isMobile ? openMobile : open}
+            aria-keyshortcuts={sidebarShortcutHint.ariaKeyshortcuts}
+            aria-label={sidebarToggleLabel}
+            className="shrink-0"
+          />
+        }
+      />
+      <TooltipContent side="bottom">
+        <span>{sidebarToggleLabel}</span>
+        <Kbd className="bg-background/15 px-1.5 text-[10px] text-background">
+          {sidebarShortcutHint.text}
+        </Kbd>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 function DashboardShell() {
   const t = useTranslations("shell");
   const { session, publicSettings } = Route.useRouteContext();
   const authz = useAuthz();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const {
-    collapsed: sidebarCollapsed,
-    open: sidebarOpen,
-    setOpen: setSidebarOpen,
-  } = useSidebarCollapsed();
+  const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebarCollapsed();
   const { collapsedGroups, toggleGroup, expandGroup } = useSidebarCollapsedGroups();
-  const sidebarShortcutHint = useShortcutHint("mod+b");
 
   const signOutAction = useApiAction();
   const stopImpersonationAction = useApiAction();
@@ -186,7 +212,6 @@ function DashboardShell() {
   };
 
   const displayTarget = `${session.name} (@${session.username})`;
-  const sidebarToggleLabel = sidebarCollapsed ? t("expandSidebar") : t("collapseSidebar");
 
   return (
     <ScheduleLaunch
@@ -250,24 +275,7 @@ function DashboardShell() {
           <header className="h-14 shrink-0 border-b bg-card px-4 sm:px-6">
             <div className="mx-auto flex h-full w-full items-center justify-between gap-3">
               <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <SidebarTrigger
-                        aria-expanded={sidebarOpen}
-                        aria-keyshortcuts={sidebarShortcutHint.ariaKeyshortcuts}
-                        aria-label={sidebarToggleLabel}
-                        className="shrink-0"
-                      />
-                    }
-                  />
-                  <TooltipContent side="bottom">
-                    <span>{sidebarToggleLabel}</span>
-                    <Kbd className="bg-background/15 px-1.5 text-[10px] text-background">
-                      {sidebarShortcutHint.text}
-                    </Kbd>
-                  </TooltipContent>
-                </Tooltip>
+                <NavigationTrigger />
                 <Separator
                   className="hidden h-4 md:block data-vertical:self-center"
                   orientation="vertical"

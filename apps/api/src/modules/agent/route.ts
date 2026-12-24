@@ -212,11 +212,9 @@ export const agentRouteContracts = [
   feedback,
 ];
 
-export function agentMemory(runtime: Pick<ApiRuntime, "db" | "redis">) {
+export function agentMemory(runtime: Pick<ApiRuntime, "db">) {
   return createAgentMemory({
     db: runtime.db,
-    client: runtime.redis,
-    prefix: REDIS_KEY_PREFIXES.agentMemory,
     onError: reportAgentStoreError,
   });
 }

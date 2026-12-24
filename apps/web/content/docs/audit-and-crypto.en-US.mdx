@@ -25,7 +25,7 @@ For `PATCH /api/configs/{id}` the service reports sensitivity after reading the 
 
 Choose the User and action in the copilot, then review or edit the proposal before approving it. The server rechecks Permission and Data Scope at approval time. Approval is blocked during Impersonation. Each resume request requires an `Idempotency-Key`; an approval cannot execute twice.
 
-In Audit Logs, select **Assistant** and enter the approval ID from the card. Both list and export accept the exact filters `actorType=agent` and `interruptId`. The redacted change is recorded asynchronously with the approver as `user_id`. Existing rows default to `actor_type=user`.
+In Audit Logs, select **Assistant** and enter the approval ID from the card. Both list and export accept the exact filters `actorType=agent` and `interruptId`. The redacted change is recorded asynchronously with the approver as `user_id`.
 
 ### Read-only queries
 
@@ -55,7 +55,7 @@ The inclusive cutoff is start time minus retention. Only `success` and `failed` 
 
 ## Field encryption and blind indexes
 
-AES-256-GCM protects **User** phone numbers in `sys_users.phone_encrypted`. The new `v<N>:aad1:<iv>:<tag>:<ciphertext>` format authenticates the key version, table, column and User ID. Version-only ciphertext remains readable during migration.
+AES-256-GCM protects **User** phone numbers in `sys_users.phone_encrypted`. The `v<N>:aad1:<iv>:<tag>:<ciphertext>` format authenticates the key version, table, column and User ID.
 
 `phone_hash` stores a truncated HMAC-SHA256 blind index with its version and width. Lists and exports look up candidates within **Data Scope** and verify the decrypted number before counting or paging. Phone search takes the full international number with `+` and the calling code. Spaces, hyphens, parentheses and dots are accepted. An invalid `phone` filter returns HTTP 400. The `keyword` filter also searches usernames, names and email addresses. Lists and exports display masked numbers. Revealing the full number requires `system:user:view-phone` and matching **Data Scope**, and creates an **Audit Log**.
 
@@ -63,10 +63,9 @@ AES-256-GCM protects **User** phone numbers in `sys_users.phone_encrypted`. The 
 
 Use separate random 64-digit hexadecimal values for `FIELD_ENCRYPTION_KEY` and `BLIND_INDEX_KEY`. The write versions come from `FIELD_ENCRYPTION_KEY_VERSION` and `BLIND_INDEX_KEY_VERSION`, both defaulting to `v1`. `BLIND_INDEX_BITS` defaults to 16 and accepts 8–64. Shorter indexes admit more candidates. Choose a width based on dataset size and lookup latency.
 
-1. For the initial upgrade, drain API and Worker replicas that only support the old format before routing phone reads or writes to the `aad1` release. Keep the existing encryption and blind index keys to read and search existing records. Subsequent key rotations can roll across replicas.
-2. Preload the incoming keys as readers on every API and Worker while retaining the current write keys. Use comma-separated `v<N>:<64-hex>` entries in `FIELD_ENCRYPTION_LEGACY_KEYS` and `v<N>:<bits>:<64-hex>` in `BLIND_INDEX_SECONDARY_KEY`.
-3. Promote the new write keys and retain the prior keys, versions and width for reads. Run the CLI after all writers have promoted. A width change takes effect with the new blind index version.
-4. After rewriting, run a fresh dry run from the beginning. Verify `complete=true` and `changed=0`. Remove the retired keys and set `FIELD_CRYPTO_ALLOW_LEGACY_FORMATS=false` to end the historical format window.
+1. Preload the incoming keys as readers on every API and Worker while retaining the current write keys. Use comma-separated `v<N>:<64-hex>` entries in `FIELD_ENCRYPTION_LEGACY_KEYS` and `v<N>:<bits>:<64-hex>` in `BLIND_INDEX_SECONDARY_KEY`.
+2. Promote the new write keys and retain the prior keys, versions and width for reads. Run the CLI after all writers have promoted. A width change takes effect with the new blind index version.
+3. After rewriting, run a fresh dry run from the beginning. Verify `complete=true` and `changed=0`. Wait for the transcription key retention period described below before removing the previous keys.
 
 ```sh
 pnpm --filter @tenson/api db:reencrypt --dry-run
@@ -77,3 +76,9 @@ pnpm --filter @tenson/api db:reencrypt --batch-size 200 --after-id '<committed a
 In the API image, run `node --conditions=production apps/api/dist/scripts/reencrypt-fields.js --dry-run` with the service's database and key configuration. The CLI scans all **Users** with ciphertext, including archived records. Each committed batch reports `afterId`, `scanned`, `changed`, `unchanged` and `complete`. A decryption error rolls back the batch. Fix the configuration and resume from the last committed `afterId`. Rerunning leaves current rows untouched. PostgreSQL advances `updated_at` for rows that are rewritten.
 
 Temporary transcription segments use record-bound encryption and expire 24 hours after creation. Keep the previous field key available for reads on the API and Worker for at least 24 hours after the last Worker switches its write key. The Worker expires these segments independently of the batch rewrite.
+
+## Log exports and cold archives
+
+Exporting audit logs and login logs requires `log:audit:export` and `log:login:export` respectively. Exports are for review. Cold archiving runs during retention cleanup.
+
+Archiving is off by default. Enable `sys.log.coldArchiveEnabled` and set `sys.log.coldArchivePrefix` to upload each expired batch of audit or login logs as compressed NDJSON to object storage before deletion. If the upload fails, the batch stays in the database. Check the job log for details. Dry runs neither upload nor delete records.

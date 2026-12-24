@@ -44,7 +44,7 @@
 
 - **Profile and regional preferences** let Users edit their profile, change their password, and manage signed-in devices. The admin console and API support Simplified Chinese, US English, and Japanese. Users can save their **Locale** and **Time Zone** for interface text, date filters, and export formatting.
 - **Table views** retain column visibility, order, width, and row density per **User** and table in the current browser.
-- **File and Excel workflows** support direct uploads and downloads through S3 presigned URLs, validated bulk **User** imports, and filtered or cross-page selected Excel exports. BullMQ runs large exports asynchronously as **Export Jobs**. See [Add Excel to a business list](./apps/web/content/docs/storage-and-excel-io.en-US.mdx#add-excel-to-a-business-list).
+- **File and Excel workflows** support direct uploads and downloads through S3 presigned URLs, validated bulk **User** imports, and filtered or cross-page selected Excel exports. BullMQ runs large exports asynchronously as **Export Jobs**. See [Add Excel to a business list](./apps/web/content/docs/excel-import-export.en-US.mdx).
 - **Scheduled Jobs and realtime events** let operators configure and manually trigger jobs and review their **Job Logs**. SSE delivers notifications for published **Notices**, completed exports, and revoked **Sessions**.
 - **Operations monitoring** shows active **Sessions**, server status, and Redis cache metrics. The API provides structured Pino logs and OpenTelemetry tracing. Both the API and admin console support Sentry error monitoring.
 
@@ -133,7 +133,7 @@ pnpm dev
 
 Examples are off by default. Set both `ENABLE_DEMO_MODULES=true` and `VITE_ENABLE_DEMO_MODULES=true` in the local `.env`, run `pnpm db:migrate` and `pnpm db:seed` in order, then restart API, Worker and Admin. Production images omit the examples by default.
 
-After signing in, open **Record attachments example** (`/examples/attachments`) from `/components`. Search for the record number in `/system/files`. See the [attachment guide](./apps/web/content/docs/storage-and-excel-io.en-US.mdx#run-the-attachment-example) for field rules, permissions, transactional saves and cleanup checks.
+After signing in, open **Record attachments example** (`/examples/attachments`) from `/components`. Search for the record number in `/system/files`. See the [attachment guide](./apps/web/content/docs/files-and-attachments.en-US.mdx#run-the-attachment-example) for field rules, permissions, transactional saves and cleanup checks.
 
 > [!TIP]
 > Run `pnpm dev:web` to start the docs site on its own, or `pnpm dev:all` to launch Admin, API, and Web together.
@@ -149,12 +149,6 @@ After signing in, open **Record attachments example** (`/examples/attachments`) 
 
 > [!NOTE]
 > After seeding a fresh local development database, the default **Super Admin** has username `admin` and password `Aa123456!`.
-
-## Upgrading an existing local database
-
-Migration `0017` preserves existing **Users**, **Role** bindings, and business data. Legacy passwords, **Sessions**, and password reset links expire at cutover. Fill in any missing login usernames before migrating.
-
-Before starting the upgraded API, set `AUTH_SECRET` to at least 32 characters in your existing `.env` and set `APP_URL` to the admin address used in the browser. The seed command preserves existing passwords. To regain administrator access through email recovery, enable local SMTP such as Mailpit and request a reset for the administrator's saved email address.
 
 ## Common Commands
 
@@ -192,7 +186,7 @@ pnpm openapi:check      # Check the OpenAPI contract and generated SDK for drift
 
 Keep Vitest tests in each workspace’s `tests` directory alongside `src`, grouped by feature. Cross-workspace checks live in `tests/architecture` at the repository root. Browser flows live in `e2e`. For example, table rendering belongs in `packages/ui/tests/blocks/data-table`, view storage for each **User** in `apps/admin/tests/lib`, and persistence across reloads in `e2e/table-view-preferences.spec.ts`.
 
-Before running the browser suite, start the services separately with `pnpm --filter @tenson/api dev:e2e` and `pnpm --filter @tenson/admin dev`. The test API uses `fakeText()` for chat and needs no model credentials. Run `pnpm test:e2e` for the full suite or `pnpm test:e2e e2e/agent.spec.ts` for Copilot alone. See the [CI E2E configuration](./.github/workflows/ci.yml) for environment variables and service setup.
+Run the browser suite against a disposable database, Redis and private storage. Export `DATABASE_URL` and `E2E_ISOLATED_DATABASE=true` for the test API and Playwright. Run `pnpm db:migrate` and `pnpm db:seed`, then start `pnpm --filter @tenson/api dev:e2e` and `pnpm --filter @tenson/admin dev` separately. The isolated test API creates a local model connection and uses a fake chat adapter. Run `pnpm test:e2e` for the full suite or `pnpm test:e2e e2e/agent.spec.ts` for Copilot.
 
 To verify uploads to a fresh bucket, start the admin in an isolated local Compose environment. This test uploads two files, reruns `rustfs-init` for the current Compose project, uploads a third file and checks the downloaded bytes and anonymous access restrictions. Enable it only when the test target uses this project's private bucket.
 
@@ -234,19 +228,16 @@ Create a production `.env.production` from `.env.production.example` at the repo
 | `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY` | Separate random 64-character hexadecimal values for field encryption and blind indexes.                                                                                        |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY`          | Production credentials for object storage.                                                                                                                                     |
 
-Set `S3_ENDPOINT` to the private S3 endpoint. To run bundled RustFS, set `COMPOSE_PROFILES=rustfs` and `S3_ENDPOINT=http://rustfs:9000`. The bundled RustFS endpoint `http://rustfs:9000` is private to Compose. Set `S3_PUBLIC_ENDPOINT` to a separate HTTPS hostname pointing to Caddy. Caddy serves the dedicated object storage site and preserves the signed host, path and query. Bucket CORS must allow `PUT` and `GET` from `APP_URL` with `Content-Type` and `If-None-Match`. Set `CLAMAV_HOST` and `CLAMAV_PORT` (default 3310) on the API and Worker to enable asynchronous scans. Before upgrading, review [validation, scanning and legacy cleanup](apps/web/content/docs/storage-and-excel-io.en-US.mdx).
+Set `S3_ENDPOINT` to the private S3 endpoint. To run bundled RustFS, set `COMPOSE_PROFILES=rustfs` and `S3_ENDPOINT=http://rustfs:9000`. The bundled RustFS endpoint `http://rustfs:9000` is private to Compose. Set `S3_PUBLIC_ENDPOINT` to a separate HTTPS hostname pointing to Caddy. Caddy serves the dedicated object storage site and preserves the signed host, path and query. Bucket CORS must allow `PUT` and `GET` from `APP_URL` with `Content-Type` and `If-None-Match`. Set `CLAMAV_HOST` and `CLAMAV_PORT` (default 3310) on the API and Worker to enable asynchronous scans. Before upgrading, review [validation and scanning](apps/web/content/docs/files-and-attachments.en-US.mdx).
 
 ### 2. Build images and migrate the database
 
-Run the standalone migration service before starting the API. Fresh deployments run the default single-pass migration; existing `0024` zero-downtime rolling upgrades use the two-phase expand/contract sequence (`DB_MIGRATION_PHASE=expand`, roll out new replicas, then `DB_MIGRATION_PHASE=contract`). See [database migration and upgrade guide](./apps/web/content/docs/deployment.en-US.mdx#migration-and-password-recovery).
+Run the standalone migration against the PostgreSQL 17 primary before starting the API and Worker. Provision `ltree` and `vector` on external databases. For existing deployments, see [Upgrades and migrations](./apps/web/content/docs/upgrade-and-migrations.en-US.mdx).
 
 ```bash
-pnpm prod:config --quiet
+pnpm prod:config
 docker compose --env-file .env.production -f docker-compose.prod.yml build api admin
-# Fresh deployment (single-pass 0000 through the latest migration in the release)
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
-# Existing 0024 zero-downtime rolling upgrade: run expand first (stops at 0028), roll out in Step 4, then run contract (0029)
-# DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### 3. Initialize the first Super Admin

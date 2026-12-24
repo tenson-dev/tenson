@@ -1,19 +1,29 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
-import { ArrowDown, ArrowRight, ArrowUpRight, GitBranch } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUpRight,
+  Scale,
+  Fingerprint,
+  FileSpreadsheet,
+  History,
+  CalendarClock,
+} from "lucide-react";
 
 import { AccessDiagram } from "@/components/access-diagram";
+import { AgentExamples } from "@/components/agent-examples";
 import { DataScope } from "@/components/data-scope";
 import { DocsDirectory } from "@/components/docs-directory";
 import { CopyCommand, HomeTerminal } from "@/components/home-terminal";
-import { Brand } from "@/components/site-header";
+import { ApiLink, Brand, ProjectLink } from "@/components/site-header";
 import { TechStackShowcase } from "@/components/tech-stack-showcase";
 import { alternates, canonicalLink, type Locale, openGraphMeta } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { routeLocale, useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
-import { appName, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
+import { appName, adminUrl, repositoryUrl } from "@/lib/shared";
 import { staticFunctionMiddleware } from "@/lib/static-fn-middleware";
 
 const directory = createServerFn({ method: "GET" })
@@ -50,6 +60,13 @@ export const Route = createFileRoute("/{-$locale}/")({
   component: HomePage,
 });
 
+const capabilities = [
+  ["identity", "identityNote", "auth-and-sessions", Fingerprint],
+  ["files", "filesNote", "files-and-attachments", FileSpreadsheet],
+  ["audit", "auditNote", "audit-and-crypto", History],
+  ["operations", "operationsNote", "async-jobs-and-scheduler", CalendarClock],
+] as const;
+
 function HomePage() {
   const { base, t, labels } = useSite();
   const { pageTree } = useFumadocsLoader(Route.useLoaderData());
@@ -71,8 +88,8 @@ function HomePage() {
                   <strong>❯</strong>
                   <code>~/tenson</code>
                   <span>
-                    <GitBranch aria-hidden />
-                    develop
+                    <Scale aria-hidden />
+                    MIT License
                   </span>
                 </div>
                 <h1>
@@ -80,7 +97,6 @@ function HomePage() {
                   <br />
                   {t.lead}
                   <em>{t.focus}</em>
-                  {t.end}
                   <span className="cursor" aria-hidden />
                 </h1>
                 <p>
@@ -94,10 +110,7 @@ function HomePage() {
                     {t.start}
                     <ArrowRight aria-hidden />
                   </Link>
-                  <a href={localAdminUrl} target="_blank" rel="noreferrer" className="btn">
-                    {t.admin}
-                    <ArrowUpRight aria-hidden />
-                  </a>
+                  <ProjectLink className="btn" />
                 </div>
                 <div className="cli-line">
                   <CopyCommand text="pnpm dev">
@@ -115,7 +128,22 @@ function HomePage() {
           </div>
         </section>
         <TechStackShowcase />
+        <AgentExamples />
         <DataScope />
+        <ul className="wrapper admin-guides">
+          {capabilities.map(([title, note, slug, Icon]) => (
+            <li key={slug}>
+              <Link to={base + "/docs/" + slug}>
+                <Icon aria-hidden />
+                <strong>
+                  {t[title]}
+                  <ArrowRight aria-hidden />
+                </strong>
+                <span>{t[note]}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
         <HomeTerminal />
         <DocsDirectory tree={pageTree} />
       </main>
@@ -125,14 +153,15 @@ function HomePage() {
           <div>
             <Link to={base + "/docs"}>{t.docs}</Link>
             <Link to={base + "/docs/getting-started"}>{t.start}</Link>
-            <a href={localAdminUrl} target="_blank" rel="noreferrer">
-              {t.admin}
-              <ArrowUpRight aria-hidden />
-            </a>
-            <a href={localApiReferenceUrl} target="_blank" rel="noreferrer">
-              {t.api}
-              <ArrowUpRight aria-hidden />
-            </a>
+            <Link to={base + "/docs/deployment"}>{t.deployment}</Link>
+            <ProjectLink />
+            {adminUrl && (
+              <a href={repositoryUrl} target="_blank" rel="noreferrer">
+                GitHub
+                <ArrowUpRight aria-hidden />
+              </a>
+            )}
+            <ApiLink />
             <a href={withBasePath(base + "/llms.txt")}>llms.txt</a>
             <a href={withBasePath(base + "/llms-full.txt")}>llms-full.txt</a>
           </div>

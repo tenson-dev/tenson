@@ -1,0 +1,26 @@
+---
+title: Agent definitions and delegation
+description: Set model defaults, role visibility, allowed tools and delegation limits.
+icon: Bot
+status: new
+---
+
+Verify chat with a working model first. Give each agent the resources its task needs. An onboarding assistant can search a handbook without access to tools that edit users.
+
+## Create an agent
+
+Use `/agent/definitions` to configure instructions, a default chat model, tools, skills, MCP sources and visible roles. Creating, editing and deleting require `agent:definition:create`, `agent:definition:update` and `agent:definition:delete`, respectively. With no roles selected, everyone with chat permission can access the enabled agent. Each run filters its resources by the caller’s permissions. An agent without a model uses the chat assignment. Agent Settings still controls session overrides. Deleting an agent reserves its slug and makes its history inaccessible.
+
+Describe the task and expected answer in the instructions. Skills describe procedures, while tools perform actions. Link an indexed knowledge base if the answer must cite sources.
+
+- [Knowledge bases and retrieval](/en-US/docs/agent-knowledge)
+- [Agent skills](/en-US/docs/agent-skills)
+- [MCP tool sources](/en-US/docs/agent-mcp)
+
+## Delegate read-only tasks
+
+Select active subagents in Agent Definitions. Set the maximum depth from 1 to 5 levels (default 2) and the shared limit from 1 to 20 delegations per Agent Run (default 5). Self-delegation and cycles are prohibited. Subagents perform read-only tasks within the requesting User’s Permissions and Data Scope. AI Metering charges the same User and Department. Agent Workspace and run details show each delegation’s name, status and duration.
+
+## Verify access
+
+Sign in as a regular user with an allowed role and select the agent in the workspace. Check visibility with an excluded role as well. Access to an agent does not grant access to every linked document.

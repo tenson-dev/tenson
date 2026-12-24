@@ -112,6 +112,7 @@ describe.each(["import", "export", "both"] as const)("Project Excel routes (%s)"
         : [
             upload,
             upload + "/error-reports/{fileId}/download-url",
+            upload + "/jobs",
             upload + "/jobs/{jobId}",
             upload + "/template",
           ]),
@@ -123,6 +124,7 @@ describe.each(["import", "export", "both"] as const)("Project Excel routes (%s)"
     );
     const expectedImport = mode === "export" ? 404 : 403;
     expect((await request(reader, upload + "/template")).status).toBe(expectedImport);
+    expect((await request(reader, upload + "/jobs")).status).toBe(expectedImport);
     expect((await request(reader, upload + "/error-reports/1/download-url")).status).toBe(
       expectedImport,
     );

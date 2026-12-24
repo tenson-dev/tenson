@@ -36,7 +36,7 @@ pnpm install
 - `ADMIN_PORT=3000`, `API_PORT=3001`
 - `CAPTCHA_PROVIDER=none`
 
-`pnpm infra:up` で [Mailpit 受信箱](http://127.0.0.1:18025) を起動します。開発用 SMTP は `127.0.0.1:11025` です。メールはローカルにのみ保存されます。既存環境では `.env.example` のメール設定を反映して API と Worker を再起動します。
+`pnpm infra:up` を実行すると、開発用メールをローカル受信する [Mailpit 受信箱](http://127.0.0.1:18025)（SMTP `127.0.0.1:11025`）も起動します。
 
 </Step>
 <Step>
@@ -51,8 +51,6 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
-API は `S3_ENDPOINT` で非公開バケットに接続します。ブラウザーの PUT、ダウンロード、プレビューの署名には `S3_PUBLIC_ENDPOINT` を使用し、未設定時は `S3_ENDPOINT` を使います。プロキシでは署名対象の Host、パス、クエリを保持してください。CORS で `APP_URL` からの `PUT` と `GET`、`Content-Type` と `If-None-Match` ヘッダーを許可します。ローカルのアドレス変更後は `pnpm infra:up` を再実行します。
-
 `pnpm db:seed` は何度実行しても同じ状態になります。次の順に処理します。
 
 1. ルート部門を作成します。
@@ -61,7 +59,7 @@ API は `S3_ENDPOINT` で非公開バケットに接続します。ブラウザ�
 
 <Callout>
 
-既存環境を更新する前に[移行とパスワード復旧](/ja-JP/docs/deployment#移行とパスワード復旧)を確認してください。
+既存環境を更新する前に[アップグレードと移行](/ja-JP/docs/upgrade-and-migrations)を確認してください。
 
 </Callout>
 </Step>
@@ -108,3 +106,12 @@ pnpm openapi:check
 
 </Step>
 </Steps>
+
+## 初回ログイン後
+
+初期データで作成した管理者でログインし、メールアドレスを確認します。一般ロールを作り、ユーザーに部門と権限を割り当てます。管理画面の起動にモデルの認証情報は不要です。言語モデルを追加し会話用に割り当てると、チャットを使えます。
+
+- [部門ツリーと RBAC](/ja-JP/docs/org-rbac-datascope)
+- [AI エージェントの設定](/ja-JP/docs/ai-agent)
+- [モジュールの自動生成](/ja-JP/docs/scaffolding)
+- [デプロイとホスティング](/ja-JP/docs/deployment)

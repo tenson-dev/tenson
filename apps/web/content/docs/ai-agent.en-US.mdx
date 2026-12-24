@@ -110,33 +110,24 @@ Only the gateway mounts the Docker socket. In production, use a dedicated Docker
 
 ## Assign access by responsibility
 
-| Page                                                 | Admin path           | Permission              |
-| ---------------------------------------------------- | -------------------- | ----------------------- |
-| [Agent Workspace and memory](/en-US/docs/agent-chat) | `/agent/chat`        | `agent:chat`            |
-| Agent Definitions                                    | `/agent/definitions` | `agent:definition:list` |
-| Knowledge Bases                                      | `/agent/knowledge`   | `agent:knowledge:list`  |
-| Model Management                                     | `/agent/models`      | `agent:model:list`      |
-| [Agent Skills](/en-US/docs/agent-skills)             | `/agent/skills`      | `agent:skill:list`      |
-| [MCP Tool Sources](/en-US/docs/agent-mcp)            | `/agent/mcp`         | `agent:mcp:list`        |
-| [Runs and approvals](/en-US/docs/agent-runs)         | `/agent/runs`        | `agent:run:list`        |
-| [Metering](/en-US/docs/agent-metering)               | `/agent/metering`    | `agent:metering:list`   |
-| Agent Settings                                       | `/agent/settings`    | `agent:setting:read`    |
-
-Use `/agent/definitions` to configure instructions, a default chat model, tools, skills, MCP sources and visible roles. Creating, editing and deleting require `agent:definition:create`, `agent:definition:update` and `agent:definition:delete`, respectively. With no roles selected, everyone with chat permission can access the enabled agent. Each run filters its resources by the caller’s permissions. An agent without a model uses the chat assignment. Agent Settings still controls session overrides. Deleting an agent reserves its slug and makes its history inaccessible.
-
-Select active subagents in Agent Definitions. Set the maximum depth from 1 to 5 levels (default 2) and the shared limit from 1 to 20 delegations per Agent Run (default 5). Self-delegation and cycles are prohibited. Subagents perform read-only tasks within the requesting User’s Permissions and Data Scope. AI Metering charges the same User and Department. Agent Workspace and run details show each delegation’s name, status and duration.
+| Page                                                              | Admin path           | Permission              |
+| ----------------------------------------------------------------- | -------------------- | ----------------------- |
+| [Agent Workspace and memory](/en-US/docs/agent-chat)              | `/agent/chat`        | `agent:chat`            |
+| [Agent definitions and delegation](/en-US/docs/agent-definitions) | `/agent/definitions` | `agent:definition:list` |
+| [Knowledge bases and retrieval](/en-US/docs/agent-knowledge)      | `/agent/knowledge`   | `agent:knowledge:list`  |
+| Model Management                                                  | `/agent/models`      | `agent:model:list`      |
+| [Agent Skills](/en-US/docs/agent-skills)                          | `/agent/skills`      | `agent:skill:list`      |
+| [MCP Tool Sources](/en-US/docs/agent-mcp)                         | `/agent/mcp`         | `agent:mcp:list`        |
+| [My automations](/en-US/docs/agent-automations)                   | `/agent/automations` | `agent:automation:list` |
+| [Runs and approvals](/en-US/docs/agent-runs)                      | `/agent/runs`        | `agent:run:list`        |
+| [Metering](/en-US/docs/agent-metering)                            | `/agent/metering`    | `agent:metering:list`   |
+| Agent Settings                                                    | `/agent/settings`    | `agent:setting:read`    |
 
 These Permissions open the pages. Creating, changing, deleting and testing resources have separate Permissions. Tool execution still respects the current User's [Permissions and Data Scope](/en-US/docs/org-rbac-datascope). Chat users do not need administrative access.
 
 ### Knowledge Bases
 
-Choose an owning department and restrict roles within data scope. Creation, maintenance and deletion require `agent:knowledge:create`, `agent:knowledge:update` and `agent:knowledge:delete` respectively. Import checked PDF, DOCX, XLSX, PPTX, Markdown or plain text files with file list and download permissions. Uploading also requires upload permission. Linked originals cannot be deleted and remain in Files after removal from a base. Changing the embedding model blocks old previews. Rebuild the index from Documents.
-
-Open **Test retrieval** in Documents. Minimum similarity filters by cosine similarity. Leave it blank to apply no cutoff. The service combines keyword and vector ranks, runs the configured reranker and returns the top K chunks. If reranking is unavailable, the panel identifies the hybrid ranking.
-
-Agent Definitions can link multiple knowledge bases. Editors need list permission and access within their data scope. Chat searches only ready, linked bases accessible to the current user. Expand a source in Agent Workspace or Copilot to read the excerpt and its location.
-
-Current indexing and retrieval scope: keyword search uses PostgreSQL's built-in `simple` text-search configuration (so CJK queries primarily rely on vector similarity and optional reranking for recall), and ingestion extracts embedded text without running OCR on scanned image-only PDFs (for ad-hoc scanned PDFs, attach them directly in chat with a vision-enabled model).
+[Knowledge bases and retrieval](/en-US/docs/agent-knowledge) covers indexing, retrieval tests and citations.
 
 ## Verify the first conversation
 

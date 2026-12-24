@@ -5,7 +5,7 @@ icon: CodeXml
 status: updated
 ---
 
-## Static OpenAPI 3.1 contract and SDK (ADR-0002)
+## Static OpenAPI 3.1 contract and SDK
 
 A static contract keeps TypeScript compilation fast as the number of endpoints grows.
 
@@ -77,7 +77,7 @@ Use the repository's `GLOSSARY.md` for code, database tables, API contracts and 
 | Attachment Field     | A named part of a record that defines file count, format and size limits and whether standalone files are allowed.           | Upload control / File picker |
 | Attachment Reference | An ordered link from a field on one record to a file. The User who created the link can differ from the uploader.            | File copy / Upload           |
 
-In the [attachment example](/en-US/docs/storage-and-excel-io#run-the-attachment-example), two records use `A.pdf` as their main document. Saving both creates two Attachment References to one Standalone File. Its source stays **Standalone upload** and its link status becomes **Linked**.
+In the [attachment example](/en-US/docs/files-and-attachments#run-the-attachment-example), two records use `A.pdf` as their main document. Saving both creates two Attachment References to one Standalone File. Its source stays **Standalone upload** and its link status becomes **Linked**.
 
 ### Excel imports and exports
 
@@ -91,7 +91,7 @@ In the [attachment example](/en-US/docs/storage-and-excel-io#run-the-attachment-
 | Export Job             | A background operation that streams data to private storage and notifies the requesting User on completion.                                                     | Download task / Report job        |
 | Export Artifact        | The workbook an Export Job saves. It preserves the data the requesting User could export when the job ran.                                                      | Export task / Attachment          |
 
-The [Excel integration guide](/en-US/docs/storage-and-excel-io#add-excel-to-a-business-list) illustrates when to use a Match Key. User management rejects the batch if an email address is already in use. The project example matches records by project code so authorized Users can skip or update them.
+The [Excel integration guide](/en-US/docs/excel-import-export#add-excel-to-a-business-list) illustrates when to use a Match Key. User management rejects the batch if an email address is already in use. The project example matches records by project code so authorized Users can skip or update them.
 
 ## Agent Workspace, memories and governance consoles
 
@@ -133,3 +133,9 @@ pnpm test:build
 ```
 
 The same-origin Playwright suite uses `zh-CN` and `Asia/Shanghai`. Run `pnpm test:e2e e2e/i18n.spec.ts` for first render, live switching, cross-browser preferences, Impersonation, Dictionary and error translations and calendar-day filters.
+
+## Outbound webhooks
+
+Open `/system/webhooks` with `system:webhook:list` to inspect subscriptions and deliveries. Subscribe to user, role or department changes or notice publication. Set the destination, timeout and maximum attempts. The signing secret appears once after creation or rotation. Use it on the receiver to verify `X-Webhook-Signature`.
+
+Send a test event with `system:webhook:test`, then check the delivery record. Queue acceptance does not confirm delivery. After fixing a receiver issue, use `system:webhook:replay` to replay failed or dead-letter events.

@@ -36,7 +36,7 @@ pnpm install
 - `ADMIN_PORT=3000`, `API_PORT=3001`
 - `CAPTCHA_PROVIDER=none`
 
-`pnpm infra:up` starts the [Mailpit inbox](http://127.0.0.1:18025). New development environments use SMTP at `127.0.0.1:11025`. Messages stay local. For an existing setup copy the mail settings from `.env.example` and restart API and Worker.
+`pnpm infra:up` also starts the local [Mailpit inbox](http://127.0.0.1:18025) to capture development email over SMTP (`127.0.0.1:11025`).
 
 </Step>
 <Step>
@@ -51,8 +51,6 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
-The API uses `S3_ENDPOINT` for private storage. Browser PUT, download and preview URLs use `S3_PUBLIC_ENDPOINT` when configured, otherwise `S3_ENDPOINT`. Preserve the signed Host, path and query at the proxy. Bucket CORS must allow `PUT` and `GET` from `APP_URL` with `Content-Type` and `If-None-Match`. Rerun `pnpm infra:up` after changing the local origin.
-
 `pnpm db:seed` is idempotent. It performs these steps in order.
 
 1. Create the root Department.
@@ -61,7 +59,7 @@ The API uses `S3_ENDPOINT` for private storage. Browser PUT, download and previe
 
 <Callout>
 
-Before upgrading an existing database, read [Migration and password recovery](/en-US/docs/deployment#migration-and-password-recovery).
+Before upgrading an existing database, read [Upgrades and migrations](/en-US/docs/upgrade-and-migrations).
 
 </Callout>
 </Step>
@@ -108,3 +106,12 @@ pnpm openapi:check
 
 </Step>
 </Steps>
+
+## After the first sign-in
+
+Sign in with the administrator created by the seed script. Check the email address, create a regular role and assign users to departments and roles. The console starts without model credentials. To chat, add one language model and assign it to the chat scene.
+
+- [Departments and RBAC](/en-US/docs/org-rbac-datascope)
+- [Configure AI Agent](/en-US/docs/ai-agent)
+- [Module scaffolding](/en-US/docs/scaffolding)
+- [Deployment and hosting](/en-US/docs/deployment)

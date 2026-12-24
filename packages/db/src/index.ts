@@ -69,7 +69,6 @@ export {
   DEFAULT_MIGRATION_STATEMENT_TIMEOUT_MS,
   MIGRATION_ADVISORY_LOCK_KEY,
   migrateDatabase,
-  type MigrationPhase,
   resolveMigrationsFolder,
   runDatabaseMigrations,
   type RunDatabaseMigrationsOptions,

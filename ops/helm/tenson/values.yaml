@@ -6,7 +6,6 @@ shutdownTimeoutMs: 30000
 terminationGracePeriodSeconds: 35
 databaseJob:
   operation: ""
-  migrationPhase: all
   seedSecret: tenson-seed
 ingress:
   enabled: false

@@ -16,6 +16,7 @@ import {
   TEST_BASE_URL,
   type TestSession,
 } from "../support/harness";
+import { seedTestChatModel } from "../support/test-chat-model";
 
 async function startEphemeralMcpServer(otherOrigin: string) {
   const executedTools: Array<{
@@ -474,6 +475,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
         })
       ).status,
     ).toBe(200);
+    await seedTestChatModel(h.db);
     await h.agentAutomations!.start();
     const created = await admin.json("/api/agent/automations", "POST", {
       name: "Ticket report",

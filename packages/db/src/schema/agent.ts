@@ -283,7 +283,7 @@ const memoryOwner = () => ({
   apiKeyId: text("api_key_id").notNull().default(""),
 });
 
-// The revision and Redis import marker must survive deletion of the last Agent Memory.
+// The revision must survive deletion of the last Agent Memory to reject stale writes.
 export const agentMemoryOwners = pgTable(
   "agent_memory_owners",
   {
@@ -291,7 +291,6 @@ export const agentMemoryOwners = pgTable(
     revision: bigint("revision", { mode: "bigint" })
       .notNull()
       .default(sql`0`),
-    legacyImported: boolean("legacy_imported").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.apiKeyId] })],
 );

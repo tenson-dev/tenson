@@ -224,6 +224,11 @@ export function AdminSidebar({
     onNavigate?.();
   }, [isMobile, onNavigate, setOpenMobile]);
 
+  // Returning to a narrow viewport must not reopen a drawer dismissed by the desktop layout.
+  useEffect(() => {
+    if (!isMobile) setOpenMobile(false);
+  }, [isMobile, setOpenMobile]);
+
   // When navigating to a route inside a collapsed parent (e.g. via Cmd+K or deep link),
   // reveal that parent automatically without preventing manual collapse on the same route.
   useEffect(() => {

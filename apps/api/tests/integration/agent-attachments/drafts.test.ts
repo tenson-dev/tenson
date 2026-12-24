@@ -325,9 +325,12 @@ it("reserves draft capacity before confirmation and releases it after confirmed 
   expect(await harness.db.$count(schema.usageEvents)).toBe(0);
 });
 
-it("keeps cleanup independent of AI and rechecks global references", async ({ harness, admin }) => {
+it("cleans expired drafts without a model and rechecks global references", async ({
+  harness,
+  admin,
+}) => {
   const threadId = randomUUID();
-  expect((await admin.request(agentAttachmentPath(threadId) + "/capabilities")).status).toBe(404);
+  expect((await admin.request(agentAttachmentPath(threadId) + "/capabilities")).status).toBe(200);
   const actor = harness.seeded!.superAdminUserId;
   const [unknown, linked] = await harness.db
     .insert(files)

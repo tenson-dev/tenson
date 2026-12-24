@@ -9,76 +9,61 @@ status: updated
 
 ## 数据字典（Dictionary & Dictionary Item）
 
-为避免状态标签与表单下拉选项在各业务模块间硬编码漂移，平台提供统一的字典目录与字典项管理（后台入口：`/system/dictionaries`）：
+在「数据字典」（`/system/dictionaries`）统一维护状态标签与表单选项：
 
-- **数据表与约束**：
-  - `sys_dict_types` 维护唯一字典编码 `code`（格式 `^[a-z][a-z0-9_]{1,63}$`）、名称、启用状态与备注。
-  - `sys_dict_data` 通过 `ON DELETE RESTRICT` 外键关联 `sys_dict_types`，对 `(dict_type_id, value)` 建立唯一索引，并通过部分唯一索引 `sys_dict_data_single_default_uidx`（`WHERE is_default = true`）在数据库层保证同一字典下至多存在一个默认项。
-- 管理页面隐藏**内置字典及其字典项**的删除入口。调用接口删除内置字典、内置字典项或仍有字典项的自定义字典时，接口返回 `409 Conflict`。删除自定义字典前，请先删除其全部字典项。
-- 新增或编辑字典项时，勾选「默认」会在同一事务内通过 `FOR UPDATE` 锁定父字典并清除其他默认项。
-- **Redis 按键缓存与精准失效**：
-  - 只读查询 `GET /api/dictionaries/by-code/{code}` 对任意已登录 **User** 开放，按 `{dict}:type:{code}` 缓存启用字典项（TTL 3600s；停用字典短缓存 300s；非法或不存在的 `code` 不写入 Redis，防止低权限缓存穿透）。
-  - 任意字典或字典项写变更在数据库事务 **commit 之后** 精准删除对应 `{dict}:type:{code}` 键；手动刷新接口 `POST /api/dictionaries/refresh-cache`（需 `system:dict:refresh`）通过渐进式 `SCAN` + 分批 `UNLINK` 清理，严禁 `KEYS *`。
-
-内置字典仅接受业务已定义的编码，可以调整显示文字和翻译。新建公告使用已启用的公告类型默认项，编辑时保留原类型。其他内置字典的默认标记不改变业务状态和筛选条件。
+- `sys_dict_types` 维护唯一字典编码 `code`（`^[a-z][a-z0-9_]{1,63}$`）、名称、启用状态与备注；`sys_dict_data` 通过 `ON DELETE RESTRICT` 关联字典，并保证同字典下 `value` 唯一、至多存在一个默认项。
+- 管理页面隐藏内置字典及字典项的删除入口；调用接口删除内置字典、内置字典项或仍有子项的自定义字典均返回 `409 Conflict`。切换默认项时在同一事务内原子更新。
+- 任意已登录 **User** 可调用 `GET /api/dictionaries/by-code/{code}`。Redis 按 `{dict}:type:{code}` 缓存启用字典（TTL 3600s；停用字典 300s；未知或非法 `code` 不缓存）。写变更在事务提交后精准失效缓存；`POST /api/dictionaries/refresh-cache`（需 `system:dict:refresh`）通过 `SCAN` 与分批 `UNLINK` 刷新。
+- 内置字典仅接受业务已定义的编码，可修改显示名称与译文；新建公告使用已启用的公告类型默认项，编辑时保留原类型。
 
 ### 字典名称与标签翻译
 
-在 **Dictionary** 和 **Dictionary Item** 的编辑弹窗录入英文和日文译文。默认简体中文名称和标签仍由主表保存。其他语种的 **Entity Translation** 统一存入 `sys_translations`，按实体类型、实体 ID 与 **Locale** 唯一；译文缺失时返回主表原文。实体写入、译文更新与删除在同一事务内完成。
-
-按编码查询返回当前请求语种的 `label` 与所有已存语种的 `labels`。Redis 按字典编码缓存原文与译文，管理端从同一份数据选择标签，切换语种即时更新。字典名称搜索同时匹配编码、原文和译文，名称排序使用当前语种的有效名称。
+在编辑弹窗录入英文和日文译文。主表保存默认简体中文，非默认语种的 **Entity Translation** 存入 `sys_translations` 并在同一事务内读写，译文缺失时回退主表原文。按编码查询同时返回当前语种 `label` 与全量 `labels`，切换语种即时更新；搜索匹配编码、原文与译文，排序使用当前语种有效名称。
 
 ### 前端字典复用组件
 
-`apps/admin` 封装了基于 TanStack Query 的 `useDict(code)`、`<DictTag/>` 与 `<DictSelect/>`，部门、角色与用户管理页的列表状态、工具栏筛选及编辑表单均由字典驱动：
+`apps/admin` 提供基于 TanStack Query 的 `useDict(code)`、`<DictTag/>` 与 `<DictSelect/>`：
 
 ```tsx
 import { DICT_CODES } from "@tenson/shared";
 import { DictSelect, DictTag } from "@/components/dict-tag";
 
-// 状态列渲染语义标签（自动处理加载态与未知值回退）
 <DictTag code={DICT_CODES.USER_STATUS} value={row.original.status} />
-
-// 列表筛选或表单下拉（保留未知当前值回退选项，防止筛选卡死）
-<DictSelect
-  code={DICT_CODES.COMMON_STATUS}
-  includeAll
-  onChange={setStatus}
-  value={status}
-/>
+<DictSelect code={DICT_CODES.COMMON_STATUS} includeAll onChange={setStatus} value={status} />
 ```
 
 ## 系统设置（System Setting）
 
-在「系统设置」（`/system/settings`）按业务分组查看和修改受管设置。查看需要 `system:setting:read`，保存与恢复默认需要 `system:setting:update`。可单独授予这两个权限。
+在「系统设置」（`/system/settings`）按分组查看和修改受管设置。查看需 `system:setting:read`，保存与恢复默认需 `system:setting:update`，两项权限相互独立。
 
-| 分组           | 设置及生效范围                                                                                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 基础设置       | 站点名称用于认证页、后台导航、浏览器标题和密码重置邮件主题。全局默认 **Locale** 与 **Time Zone** 用于地区偏好解析和后台告警。                                       |
-| 品牌外观       | 配置站点 Logo、浏览器标签图标、登录页副标题和背景、页脚版权、主题主色及圆角。图片地址支持 HTTPS 和以 `/` 开头的站内路径。登录页首屏与工作台会读取已保存的品牌设置。 |
-| 安全策略       | 密码最小长度即时用于创建 **User**、批量导入、管理员重置、个人改密和找回密码。已有密码仍可用于登录。                                                                 |
-| 数据留存       | 导出文件和三类日志的留存期。清理时优先使用任务载荷中的显式天数。日志填 0 表示永久保留。                                                                             |
-| 容量与导出限制 | 采用 `strict-db` 的单次导出最大行数（`sys.export.maxRows`）与受控文件存储容量上限（`sys.storage.maxBytes`），0 表示不限制，独立于 AI 计量生效。                     |
+| 分组           | 说明                                                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 基础设置       | 站点名称（认证页、导航、标题与重置邮件主题）、全局默认 **Locale** 与 **Time Zone**。                                                      |
+| 品牌外观       | 站点 Logo、标签图标、登录页副标题与背景、页脚版权、主题主色与圆角（图片支持 HTTPS 或 `/` 开头站内路径），登录页与工作台首屏生效。         |
+| 安全策略       | 密码最小长度，即时用于创建、导入、重置、改密与找回密码；已有密码仍可登录。                                                                |
+| 数据留存       | 导出文件与三类日志留存期（任务载荷显式天数优先；日志填 `0` 表示永久保留）。                                                               |
+| 容量与导出限制 | 采用 `strict-db` 的单次导出最大行数（`sys.export.maxRows`）与受控文件存储上限（`sys.storage.maxBytes`），`0` 表示不限制，独立于 AI 计量。 |
 
-默认值由代码注册表提供。初始化播种时各项显示「默认」，保存覆盖值时才在 `sys_configs` 写入对应行（Override-on-Write）。单项恢复或确认恢复整组会删除相应行，重新使用注册表默认值。重跑播种会保留已保存的覆盖值，已恢复的设置继续使用代码默认值。
+默认值由代码注册表提供，仅在保存覆盖值时写入 `sys_configs`（Override-on-Write）；恢复默认会删除对应覆盖行，重跑种子脚本保留既有覆盖值。
 
-- **保存与修复**。保存只提交本组已编辑的字段。后端校验通过后在一个事务内保存，记录一条差异 **Audit Log**，并在提交后使缓存失效。存在非法覆盖值时，该项显示「配置异常」（`invalid`），其当前值返回 `null`。可另存同组有效改动、为异常项保存合规值，或恢复默认。
-- **敏感值**。来自注册表标记或共享敏感键名规则的敏感设置，管理端只显示是否已配置。输入新值可替换，留空可保持当前值。管理接口、异常值诊断、写入结果、成功或失败的 **Audit Log** 和缓存预览均执行脱敏。
-- **管理接口**。`GET /api/settings` 按分组返回值、来源与覆盖状态。使用 `PATCH /api/settings/{group}` 发送部分字段，例如 `{"sys.name":"团队门户"}`。向 `POST /api/settings/{group}/reset` 提交 `{"keys":["sys.name"]}` 恢复单项，提交空对象则恢复整个分组。
-- **公开投影**。`GET /api/public/settings` 允许未登录访问，按注册表投影显式声明为公开的设置。Admin 在 SSR 中读取此接口，保存或恢复后重新载入设置，使当前页面的站点名称和浏览器标题同步更新。
+- **原子保存与异常恢复**：保存仅提交本组改动，在单一事务内落库、记录差异 **Audit Log** 并在提交后失效缓存。存在非法覆盖值时该项显示「配置异常」（`invalid`）且返回 `null`，可单独修复、恢复默认或保存同组其他有效改动。
+- **敏感值保护**：敏感设置仅展示是否已配置，留空保持原值；接口响应、异常诊断、**Audit Log** 与缓存预览均自动脱敏。
+
+| 接口                               | 用途                                                        |
+| ---------------------------------- | ----------------------------------------------------------- |
+| `GET /api/settings`                | 按分组读取值、来源与覆盖状态                                |
+| `PATCH /api/settings/{group}`      | 局部更新字段，如 `{"sys.name":"团队门户"}`                  |
+| `POST /api/settings/{group}/reset` | 传 `{"keys":["sys.name"]}` 恢复单项，传 `{}` 恢复整组       |
+| `GET /api/public/settings`         | 未登录可读的公开设置投影，供 Admin SSR 与保存后实时刷新使用 |
 
 ### 新增业务设置
 
-1. 在 `packages/shared/src/settings/` 用 `defineSetting` 声明唯一键名、分组、值类型、Zod 校验和代码默认值。选择 `string`、`integer`、`boolean` 或 `enum`，枚举补充选项，时区可选用 `widget: "timezone"`。声明 `name`、`labelKey` 和 `descriptionKey`，并在共享目录补齐三语文案。
-2. 将声明加入已有分组，或用 `defineSettingGroup` 建立分组并加入 `settings/index.ts` 的 `defineSettingsRegistry`。内部设置使用 `visibility: "internal"`，需要匿名读取的设置显式使用 `visibility: "public"` 并声明唯一 `publicName`。敏感设置声明 `sensitive: true` 并使用内部可见性。注册表同时检查敏感键名、默认值及键名重复。
-3. 在后端业务入口使用运行时注入的 `SettingsReader` 读取声明。缓存读取用 `settings.get(definition)` 获取类型化值，或用 `settings.resolve(definition)` 同时获取来源。采用 `strict-db` 时使用 `resolve` 判断 `invalid`，再处理有效值。注册表驱动管理接口和分组表单。公开投影发生变化时执行 `pnpm openapi:sync` 和 `pnpm openapi:check`。
-
-`cached-fallback` 按键读 Redis。缓存不可用时读取 PostgreSQL，配置行缺失或值非法时读取注册表默认值。缓存失效更新代际，防止并发读取回填提交前的值。`strict-db` 直接读取 PostgreSQL，区分 `default`、`config` 和 `invalid`。导出留存使用缓存读取，三类[日志留存设置](/docs/audit-and-crypto#日志留存自动清理)使用严格读取。日志清理发现非法值时跳过对应日志表并记录任务失败。
+1. 在 `packages/shared/src/settings/` 使用 `defineSetting` 声明唯一键、分组、值类型（`string` / `integer` / `boolean` / `enum`，时区可用 `widget: "timezone"`）、Zod 校验、默认值与三语标签键，并补齐三语词条。
+2. 通过 `defineSettingGroup` 加入 `defineSettingsRegistry`。公开读取需显式声明 `visibility: "public"` 与唯一 `publicName`；敏感项需 `sensitive: true` 且仅限内部可见。公开投影变更后运行 `pnpm openapi:sync` 与 `pnpm openapi:check`。
+3. 后端通过注入的 `SettingsReader` 调用 `settings.get(definition)` 或 `settings.resolve(definition)` 读取。导出留存走 `cached-fallback`（Redis → PostgreSQL → 注册表默认值，带代际防脏回填）；[日志留存](/docs/audit-and-crypto#日志留存自动清理)与容量/导出上限走 `strict-db`，严格区分 `default`、`config` 与 `invalid`。
 
 ## 系统参数（System Config）
 
-在「系统参数」（`/system/configs`）管理自定义文本键值。持有相应权限的管理员可通过 `GET /api/configs/by-key/{key}` 按键读取参数，敏感值返回脱敏标记。已落库的受管设置显示「受系统设置托管」。持有设置查看权限的管理员可通过行内链接打开对应分组。
+在「系统参数」（`/system/configs`）管理自定义文本键值，`GET /api/configs/by-key/{key}` 对敏感值返回脱敏标记。已注册的受管设置显示「受系统设置托管」且锁定内置标记，删除、重复创建或将自定义键改名为已注册键均返回 `409 Conflict`，受管项需在「系统设置」中恢复默认。
 
-对受管键写入时，服务端按设置注册表校验配置值。创建受管键时会标为内置。受管键及其内置标记锁定，删除受管键或把自定义键改名为任何已注册键都会返回 `409 Conflict`，包括尚无覆盖行的键。受管项可在「系统设置」恢复默认。
-
-运行时参数缓存使用 `{config}:key:{key}`。分组设置与参数管理共用写入顺序，先提交 PostgreSQL，再记录已提交的 **Audit Log**，随后失效相关缓存。同值重试或重复创建受管键时也会失效缓存，确保先前已提交的覆盖值能被读取。重复创建返回 `409 Conflict`。管理员可凭 `system:config:update` 通过 `POST /api/configs/refresh-cache` 手动刷新。
+两组入口统一按「提交 PostgreSQL → 记录 **Audit Log** → 失效 `{config}:key:{key}` 缓存」顺序执行（含同值重试与重复创建冲突）；管理员可凭 `system:config:update` 调用 `POST /api/configs/refresh-cache` 手动刷新。

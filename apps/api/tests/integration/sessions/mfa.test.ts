@@ -963,7 +963,6 @@ describe("Multi-factor authentication (TOTP, WebAuthn/Passkey, Recovery Codes, P
               BLIND_INDEX_KEY_VERSION: "v2",
               BLIND_INDEX_BITS: "16",
               BLIND_INDEX_SECONDARY_KEY: `v1:16:${INDEX_V1}`,
-              FIELD_CRYPTO_ALLOW_LEGACY_FORMATS: "true",
             },
           },
         );
@@ -1009,7 +1008,6 @@ describe("Multi-factor authentication (TOTP, WebAuthn/Passkey, Recovery Codes, P
           primaryKeyHex: AES_V2,
           blindIndexVersion: "v2",
           blindIndexKeyHex: INDEX_V2,
-          allowLegacyFormats: false,
         }),
       });
       try {

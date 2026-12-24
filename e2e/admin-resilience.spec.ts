@@ -66,7 +66,10 @@ test("redirects an expired Session when route preloading receives a 401", async 
   const unauthorized = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/api/me" && response.status() === 401,
   );
-  await page.locator("aside").getByRole("link", { name: "工作台", exact: true }).hover();
+  await page
+    .getByRole("navigation", { name: "后台导航" })
+    .getByRole("link", { name: "工作台", exact: true })
+    .hover();
   await unauthorized;
   await expect(page).toHaveURL(
     (url) => url.pathname === "/login" && url.searchParams.get("redirect") === "/account",
@@ -224,7 +227,7 @@ test("finds a User in the command palette and clears the mobile drawer state on 
   const originalSize = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: 844 });
   const trigger = page.getByRole("button", { name: "打开导航菜单" });
-  const drawer = page.getByRole("dialog", { name: "Tenson" });
+  const drawer = page.getByRole("dialog", { name: "侧边栏" });
   await expect(async () => {
     if (!(await drawer.isVisible())) await trigger.click();
     await expect(drawer).toBeVisible({ timeout: 500 });

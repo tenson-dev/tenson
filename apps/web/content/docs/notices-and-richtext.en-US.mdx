@@ -35,8 +35,6 @@ The management list and preview show the creator and the latest publisher separa
 
 In Audit Logs, select the Notices module and compare `id`, `publicationNumber` and `status` before and after each change to verify who acted and when. Audit Logs follow the existing retention policy even after the Notice and its receipts are deleted.
 
-The migration restores an actor only when one successful Audit Log entry matches the Notice ID, publication time and state transition. Unknown names and times appear as “No record”.
-
 ## Inbox
 
 `GET /api/notices/inbox` lists only published Notices. Requests for details or read receipts on draft or withdrawn Notices return `404 Not Found`.
@@ -46,8 +44,6 @@ The migration restores an actor only when one successful Audit Log entry matches
 Each publication increments the Notice’s `publicationNumber`. Withdrawing a Notice retains its receipts. Republishing resets the reader count to zero and makes the Notice unread for everyone, even if its content is unchanged. Drafts and withdrawn Notices have no current reader count.
 
 Opening a Notice leaves its read status unchanged. The home inbox and the header bell share the same status. To mark a Notice as read, send the publication number shown in the inbox list or detail view in the JSON body of `POST /api/notices/inbox/{id}/read`, for example `{"publicationNumber": 2}`. Repeated confirmations preserve the first read time. After republication, a request with an old number returns `409 Conflict`. Review the latest content before confirming it.
-
-The migration assigns existing published Notices and their receipts to publication 1. It preserves publication and first read times without sending notifications. Drafts and any legacy receipts stay at 0, separate from the first subsequent publication.
 
 ## View readers of the current publication
 

@@ -11,7 +11,7 @@
 
 ### 1. Audit Log & Login Log Export (Unified Excel Pipeline)
 
-- Register `audit_logs` and `login_logs` in `EXPORT_BIZ_TYPES` and `sys_export_biz_types` (migration `0035_add_outbound_webhooks.sql`), reusing ADR-0013 and ADR-0014's unified Excel export pipeline (`POST /api/logs/audit/export` and `POST /api/logs/login/export`).
+- Register `audit_logs` and `login_logs` in `EXPORT_BIZ_TYPES` and `sys_export_biz_types`, reusing ADR-0013 and ADR-0014's unified Excel export pipeline (`POST /api/logs/audit/export` and `POST /api/logs/login/export`).
 - Enforce dedicated **Permissions** (`log:audit:export` and `log:login:export`), owner-only Export Job download isolation, keyset cursor batching, and automatic sync-to-async fallback via BullMQ when row count exceeds the configured threshold.
 - Keep `AUDIT_LOG_EXPORT_COLUMNS` and `LOGIN_LOG_EXPORT_COLUMNS` aligned with the Admin table column IDs (`actor` expands to actor display name, username, and **Impersonation** actor).
 

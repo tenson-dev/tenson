@@ -8,7 +8,7 @@ import { messages } from "@/i18n/messages";
 import { ui } from "@/i18n/ui";
 import { normalizeBasePath, withBasePath } from "@/lib/base-path";
 import { extractRootRelativeMarkdownLinks } from "@/lib/markdown-links";
-import { appName, docsRoute, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
+import { appName, docsRoute, adminUrl, apiReferenceUrl, repositoryUrl } from "@/lib/shared";
 
 import { docUrls, useDocsSource, WEB_ROOT } from "../support/docs";
 import { expectSearchIndex } from "../support/search";
@@ -53,8 +53,24 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       expect(home).toContain(appName);
       expect(home).toContain(labels["Search(search trigger)"]);
       expect(home).toContain(labels["Choose a language(language switcher)"]);
-      expect(home).toContain(localAdminUrl);
-      expect(home).toContain(localApiReferenceUrl);
+      expect(home).toContain(`href="${repositoryUrl}"`);
+      if (adminUrl) expect(home).toContain(`href="${adminUrl}"`);
+      else expect(home).not.toContain('href="http://localhost:3000');
+      const apiLink =
+        apiReferenceUrl ?? withBasePath(base + "/docs/api-and-conventions", configuredBasePath);
+      expect(home).toContain(`href="${apiLink}"`);
+      expect(home).toContain(messages[locale].agentHeading);
+      for (const slug of [
+        "ai-agent",
+        "agent-knowledge",
+        "agent-metering",
+        "deployment",
+        "scaffolding",
+      ]) {
+        expect(home).toContain(
+          `href="${withBasePath(base + "/docs/" + slug, configuredBasePath)}"`,
+        );
+      }
       expect(home).toContain(messages[locale].scopes);
       expect(home).toContain("pnpm dev");
 
@@ -125,9 +141,12 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     expect(security).toContain('class="doc-code-language">TEXT</span>');
 
     const deployment = readOutput("docs/deployment/index.html");
-    for (const language of ["BASH", "NGINX", "DOTENV"]) {
+    for (const language of ["BASH", "NGINX"]) {
       expect(deployment).toContain(`class="doc-code-language">${language}</span>`);
     }
+
+    const upgrades = readOutput("docs/upgrade-and-migrations/index.html");
+    expect(upgrades).toContain('class="doc-code-language">BASH</span>');
 
     const overview = readOutput("docs.md");
     expect(overview).toContain("### 快速上手");

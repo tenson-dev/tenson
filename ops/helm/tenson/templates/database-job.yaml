@@ -24,9 +24,7 @@ spec:
                 name: {{ $.Values.runtimeSecret }}
           env:
             - {name: NODE_ENV, value: production}
-            {{- if eq . "migrate" }}
-            - {name: DB_MIGRATION_PHASE, value: {{ $.Values.databaseJob.migrationPhase | quote }}}
-            {{- else }}
+            {{- if eq . "seed" }}
             - name: SEED_SUPER_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:

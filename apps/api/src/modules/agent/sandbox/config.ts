@@ -130,7 +130,7 @@ export async function saveSettings(
   return diff.after;
 }
 function decrypt(value: string, keys: FieldCryptoKeyRing) {
-  return decryptField(value, { ...keys, allowLegacyFormats: false }, aad);
+  return decryptField(value, keys, aad);
 }
 export async function* rotateSandboxCredential(
   db: Database,

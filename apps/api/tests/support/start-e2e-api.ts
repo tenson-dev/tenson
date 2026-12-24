@@ -9,7 +9,7 @@ const { startApiProcess } = await import("../../src/lib/process-host");
 const agent = (await import("./e2e-agent")).createE2EAgent();
 const recording =
   process.env.E2E_ISOLATED_DATABASE === "true"
-    ? await (await import("./e2e-transcription")).startE2ETranscription(process.env.DATABASE_URL!)
+    ? await (await import("./e2e-models")).startE2EModels(process.env.DATABASE_URL!)
     : undefined;
 if (recording) process.env.AI_MODEL_ALLOWED_HOSTS = recording.host;
 const { server } = await startApiProcess({

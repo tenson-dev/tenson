@@ -6,12 +6,13 @@ icon: KeyRound
 
 ## 認証 API
 
-管理画面は `@tenson/api-client` と同一オリジンのプロキシを通して Hono を呼び出します。スキーマは `/reference` の Scalar で確認できます。ADR-0011 に従い、`modules/sessions` が Node.js 標準の Argon2id でパスワードを検証し、RBAC、データ範囲、認可スナップショットでアクセスを管理します。
+管理画面は `@tenson/api-client` と同一オリジンのプロキシを通して Hono を呼び出します。スキーマは `/reference` の Scalar で確認できます。`modules/sessions` が Node.js 標準の Argon2id でパスワードを検証し、RBAC、データ範囲、認可スナップショットでアクセスを管理します。
 
 | エンドポイント                   | 処理                                                                                               |
 | -------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `GET /api/auth-config`           | CAPTCHA プロバイダー、サイト公開鍵、メール設定状態 `mailConfigured` を取得                         |
-| `POST /api/auth/sign-in`         | JSON の `username` と `password` を確認し、ユーザー情報と HttpOnly Cookie を返す                   |
+| `POST /api/auth/sign-in`         | `username` と `password` を検証。`mfaRequired: true` の場合は追加認証の完了後にセッションを発行。  |
+| `POST /api/auth/mfa/verify`      | TOTP、パスキー、リカバリーコードのいずれかを検証し、HttpOnly のセッション Cookie を発行。          |
 | `POST /api/auth/sign-out`        | セッションを失効し、期限切れでも Cookie を削除                                                     |
 | `POST /api/auth/forgot-password` | レート制限と CAPTCHA の確認後、メール未設定なら一律 503 を返し、アドレスの登録有無は開示しません。 |
 | `POST /api/auth/reset-password`  | 一度限りの認証情報を消費し、既存セッションを失効                                                   |
@@ -61,6 +62,12 @@ Turnstile またはセルフホストの ALTCHA を有効にすると、検証�
 - 言語の優先順位は明示した `Accept-Language`、`admin-locale`、`sys_users.locale`、ブラウザー言語、全体の既定値です。
 - タイムゾーンは `X-Timezone`、固定の `admin-timezone`、`sys_users.timezone`、端末 Cookie、全体の既定値の順です。匿名の初回 SSR では既定値を使い、その後ブラウザーが `browser:<IANA>` を記録します。固定設定から自動検出に戻せます。
 - [システム設定](/ja-JP/docs/dicts-and-configs)の初期値は `zh-CN` と `Asia/Shanghai` です。代理ログインでは実行者の Cookie を使い、対象ユーザーの設定変更を API が拒否します。
+
+## 多要素認証とリカバリーコード
+
+セキュリティ設定の `sys.security.mfaPolicy` を無効（`off`）、任意（`optional`）、全員必須（`required_all`）、指定ロール必須（`required_roles`）から選びます。ロールを指定する場合は `sys.security.mfaRequiredRoles` にロールコードを登録します。
+
+個人設定で認証アプリ（TOTP）またはパスキー（WebAuthn）を登録します。リカバリーコードは一度だけ全文が表示され、各コードは一回限り有効です。再発行すると以前のコードは無効になります。パスワードを再設定しても MFA は残ります。認証手段もコードも使えない場合、`system:user:reset-mfa` 権限を持つ管理者はユーザー管理で MFA をリセットできます。認証要素とコードが削除され、有効なセッションが失効します。
 
 ## API キーと企業向けシングルサインオン
 

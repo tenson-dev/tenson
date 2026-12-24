@@ -4,20 +4,21 @@ description: Hono OpenAPI 认证入口、原生 Argon2id、PostgreSQL 会话、�
 icon: KeyRound
 ---
 
-遵循 **ADR-0011**，Hono OpenAPI 提供显式认证入口。API 的 `modules/sessions` 使用 Node.js 原生 Argon2id 校验密码，以 PostgreSQL 为 **Session** 的权威存储。业务授权由 RBAC、五级 **Data Scope** 与 Redis 中的 **Authorization Snapshot** 承担。
+Hono OpenAPI 提供显式认证入口。API 的 `modules/sessions` 使用 Node.js 原生 Argon2id 校验密码，以 PostgreSQL 为 **Session** 的权威存储。业务授权由 RBAC、五级 **Data Scope** 与 Redis 中的 **Authorization Snapshot** 承担。
 
 ## 认证 API
 
 后台工作台通过同源代理和 `@tenson/api-client` 访问这些 OpenAPI 端点。完整请求和响应定义见 API 的 Scalar `/reference` 页面。
 
-| 方法与路径                       | 行为                                                                                                                |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/auth-config`           | 读取 CAPTCHA 提供商、站点公钥和邮件配置状态 `mailConfigured`                                                        |
-| `POST /api/auth/sign-in`         | 校验 JSON 请求中的 `username` 与 `password`，成功返回用户身份并通过 `Set-Cookie` 签发 `HttpOnly` **Session** Cookie |
-| `POST /api/auth/sign-out`        | 吊销当前 **Session** 并通过 `Set-Cookie` 清除 Cookie。已有 **Session** 和已失效 **Session** 均可完成登出            |
-| `POST /api/auth/forgot-password` | 通过限流和 CAPTCHA 校验后，邮件未配置时统一返回 503。已配置时不透露邮箱是否存在。                                   |
-| `POST /api/auth/reset-password`  | 使用一次性凭证设置新密码并吊销既有 **Session**                                                                      |
-| `GET /api/me`                    | 读取当前用户资料、**Session** 与 **Authorization Snapshot**                                                         |
+| 方法与路径                       | 行为                                                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `GET /api/auth-config`           | 读取 CAPTCHA 提供商、站点公钥和邮件配置状态 `mailConfigured`                                             |
+| `POST /api/auth/sign-in`         | 校验 `username` 与 `password`。若返回 `mfaRequired: true`，需完成第二步验证才能获得 Session。            |
+| `POST /api/auth/mfa/verify`      | 验证 TOTP、通行密钥或恢复码，成功后签发 HttpOnly 会话 Cookie。                                           |
+| `POST /api/auth/sign-out`        | 吊销当前 **Session** 并通过 `Set-Cookie` 清除 Cookie。已有 **Session** 和已失效 **Session** 均可完成登出 |
+| `POST /api/auth/forgot-password` | 通过限流和 CAPTCHA 校验后，邮件未配置时统一返回 503。已配置时不透露邮箱是否存在。                        |
+| `POST /api/auth/reset-password`  | 使用一次性凭证设置新密码并吊销既有 **Session**                                                           |
+| `GET /api/me`                    | 读取当前用户资料、**Session** 与 **Authorization Snapshot**                                              |
 
 `GET /api/me` 同时返回 **User** 已保存的 `locale` 和 `timezone`。`PATCH /api/me/preferences` 支持局部更新这两个字段，写入会记入 **Audit Log**。
 
@@ -71,6 +72,12 @@ icon: KeyRound
 - **Time Zone** 的优先级依次为显式 `X-Timezone`、固定的 `admin-timezone` Cookie、已保存的 `sys_users.timezone`、自动模式下的设备时区 Cookie、全局默认时区。匿名无 Cookie 首访时，SSR 首帧使用全局默认时区。页面挂载后探测设备时区，写入 `browser:<IANA>` 格式的 `admin-timezone` Cookie，供当前页面和后续 SSR 使用。同步设备时区仅写 Cookie。
 - 全局默认语言和时区从[系统设置](/docs/dicts-and-configs)读取。缺少覆盖值时使用注册表的 `zh-CN` 和 `Asia/Shanghai`。
 - **Impersonation** 期间继续使用操作者 Cookie 中的语言与时区。偏好调整仅写入当前浏览器的 Cookie，API 拒绝模拟 **Session** 写入目标 **User** 的偏好。
+
+## 多因素认证与恢复码
+
+在系统设置的安全策略中配置 `sys.security.mfaPolicy`。可关闭（`off`）、由用户选择（`optional`）、要求所有用户启用（`required_all`）或只要求指定角色启用（`required_roles`）。最后一种方式还需通过 `sys.security.mfaRequiredRoles` 指定角色编码。
+
+在个人中心绑定身份验证器（TOTP）或通行密钥（Passkey / WebAuthn）。一次性恢复码只完整显示一次，重新生成会使旧码失效。重置密码会保留多因素认证。用户无法使用已绑定的验证方式和恢复码时，拥有 `system:user:reset-mfa` 的管理员可在用户管理中重置 MFA。此操作会清除验证因子和恢复码，并撤销该用户的活跃会话。
 
 ## API Key 和企业单点登录
 

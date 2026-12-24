@@ -608,7 +608,6 @@ describe("Agent Model management", () => {
     const v2Only = createFieldCryptoKeyRing({
       primaryVersion: "v2",
       primaryKeyHex: v2,
-      allowLegacyFormats: false,
     });
     const context = {
       table: "agent_model_connections",

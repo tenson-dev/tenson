@@ -237,7 +237,7 @@ async function readDownloadFile(
   const target = downloadOptions.attachment;
   const visible = visibleAttachmentReferences(db, actor, enableDemoModules);
   // Read the lifecycle and both reference checks in one snapshot. An unreadable
-  // attachment must never be treated as an unlinked historical file.
+  // attachment must never inherit the permissions of a standalone file.
   const [result] = await db
     .select({
       file: sysFiles,
@@ -278,7 +278,9 @@ async function readDownloadFile(
 
   if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && result.linked) {
     if (!result.readable) throw DomainError.forbidden("errors.fileOutsideDataScope");
-  } else if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && row.expiresAt !== null) {
+  } else if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT) {
+    // Clearing the temporary deadline is only valid when a business record owns the file.
+    if (row.expiresAt === null) throw DomainError.notFound("errors.fileRecordNotFound");
     if (row.createdBy !== actor.userId) {
       throw DomainError.forbidden("errors.temporaryDownloadOwnerOnly");
     }

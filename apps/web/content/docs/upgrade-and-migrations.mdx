@@ -1,0 +1,36 @@
+---
+title: 版本升级与数据库迁移
+description: 准备数据库、执行版本迁移、验证服务并在升级失败时恢复。
+icon: CircleArrowUp
+---
+
+## 首次部署
+
+使用 PostgreSQL 17，确保目标库已启用 `ltree` 和 `vector`，或允许迁移用户创建这两个扩展。使用内置 Compose 时，镜像已包含扩展文件。按[部署与托管指南](/docs/deployment)完成配置、建表和管理员初始化。本地开发请按[快速开始](/docs/getting-started)操作。
+
+## 升级前
+
+1. 阅读目标版本的发布说明，核对环境变量、数据库要求和需要手动执行的步骤。准备同一版本的 API、Worker 和 Admin 镜像，记录当前镜像版本。
+2. 安排维护窗口，暂停写入，等待在途任务结束并停止旧版 API 和 Worker。按照[备份与恢复演练](/docs/deployment#备份与恢复演练)保存 PostgreSQL、Redis、对象存储和对应的密钥配置，确认备份可恢复。
+3. 确认 `.env.production` 指向原有数据库和数据卷。迁移器使用会话级咨询锁，请直连 PostgreSQL 主库，避开事务池。
+
+## 执行迁移
+
+在项目根目录使用目标版本的镜像执行以下命令。迁移器按顺序执行尚未应用的脚本，API 和 Worker 启动时不会自动迁移。
+
+```bash
+pnpm prod:config
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+```
+
+迁移成功后，若权限目录有变化，按[部署指南](/docs/deployment)运行种子脚本。它会同步权限并保留已有管理员密码。完成后运行 `pnpm prod:up`。
+
+## 验证与恢复
+
+检查 API 的 `/readyz` 返回成功，确认 Worker 正常消费任务。登录后台，核对用户权限、文件访问和一项后台任务，再恢复流量。
+
+若迁移失败，先保持停写并检查迁移日志。核对连接、扩展权限和锁占用，确认已执行的步骤后再重试。若需回退，先确认旧版应用能否读取当前结构。结构不兼容时，恢复同一备份点的数据、配置和原版本镜像，再做上述验证。
+
+## 二次开发
+
+修改 `packages/db/src/schema` 后执行 `pnpm db:generate`，审查生成的 SQL 和快照。自定义函数与触发器需在新迁移中显式维护。分别在空库和上一版数据库的副本上执行 `pnpm db:migrate`，验证通过后一起提交。已发布的迁移保持不变。

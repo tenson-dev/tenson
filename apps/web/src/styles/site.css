@@ -140,7 +140,7 @@ button {
 #mobile-nav a[aria-current] {
   color: var(--vivid);
 }
-.bar nav a[aria-current]::after {
+.bar nav:not([data-track]) a[aria-current]::after {
   content: "";
   position: absolute;
   bottom: -1px;
@@ -449,7 +449,9 @@ button {
     scroll-behavior: auto;
   }
   .landing *,
-  .site-header * {
+  .site-header *,
+  .locale-menu,
+  .locale-menu * {
     animation: none !important;
     transition: none !important;
   }
@@ -537,5 +539,93 @@ button {
 @media (pointer: coarse) {
   .locale-menu button {
     min-height: 44px;
+  }
+}
+
+/* Keep the selected control styled during SSR. Once measured, one marker moves between controls. */
+:where(.selection-line, .selection-fill) {
+  position: relative;
+}
+[data-track] {
+  isolation: isolate;
+  --selection-fill: transparent;
+  --selection-line: transparent;
+}
+[data-track]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  top: 0;
+  left: 0;
+  width: var(--track-w);
+  height: var(--track-h);
+  translate: var(--track-x) var(--track-y);
+  border-radius: 5px;
+  background: var(--wash);
+}
+.selection-line[data-track]::before {
+  height: 2px;
+  translate: var(--track-x) calc(var(--track-y) + var(--track-h) - 2px);
+  background: var(--brand-teal);
+}
+.bar .selection-line::before {
+  top: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-track]::before {
+    transition:
+      translate 150ms ease-out,
+      width 150ms ease-out,
+      height 150ms ease-out;
+  }
+  .bar nav a:not([aria-current])::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    background: var(--wire);
+    scale: 0 1;
+    transition: scale 150ms ease-out;
+  }
+  .bar nav a:not([aria-current]):is(:hover, :focus-visible)::after {
+    scale: 1;
+  }
+  #mobile-nav,
+  .stack-details,
+  .stack-details::backdrop {
+    transition:
+      opacity 150ms ease-in,
+      translate 150ms ease-in,
+      display 150ms allow-discrete,
+      overlay 150ms allow-discrete;
+    opacity: 0;
+  }
+  #mobile-nav {
+    translate: 0 -6px;
+  }
+  .stack-details {
+    translate: 0 8px;
+  }
+  #mobile-nav:popover-open,
+  .stack-details[open],
+  .stack-details[open]::backdrop {
+    opacity: 1;
+    translate: 0;
+    transition-duration: 200ms;
+    transition-timing-function: ease-out;
+  }
+  @starting-style {
+    #mobile-nav:popover-open,
+    .stack-details[open],
+    .stack-details[open]::backdrop {
+      opacity: 0;
+    }
+    #mobile-nav:popover-open {
+      translate: 0 -6px;
+    }
+    .stack-details[open] {
+      translate: 0 8px;
+    }
   }
 }

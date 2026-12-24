@@ -1,1 +1,0 @@
-ALTER TABLE "sys_export_jobs" ADD COLUMN "preferences" jsonb;

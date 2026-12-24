@@ -102,11 +102,16 @@ test.describe.serial("Core E2E Regression Suite", () => {
 
     await expect(users).toHaveAccessibleDescription("");
     await page.getByRole("button", { name: "收起侧边栏", expanded: true }).click();
-    await users.hover();
-    await expect(page.getByRole("tooltip", { name: "用户管理" })).toBeVisible();
-    await users.press("ControlOrMeta+b");
+    const group = sidebarNav.getByRole("button", { name: "系统管理", exact: true });
+    await group.hover();
+    await expect(page.getByRole("tooltip", { name: "系统管理" })).toBeVisible();
+    await group.click();
+    await expect(page.getByRole("menuitem", { name: "用户管理" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(group).toBeFocused();
+    await group.press("ControlOrMeta+b");
     await expect(page.getByRole("button", { name: "收起侧边栏", expanded: true })).toBeVisible();
-    await expect(users).toBeFocused();
+    await expect(users).toBeVisible();
     await expect(users).toHaveAccessibleDescription("");
 
     await page.getByRole("button", { name: "用户菜单" }).click();

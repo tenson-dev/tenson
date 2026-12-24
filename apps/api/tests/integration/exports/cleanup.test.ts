@@ -113,7 +113,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
     expect(afterReseedJobs).toHaveLength(1);
     expect(await retentionOverrides()).toEqual([]);
 
-    // 2. Seed 5 real S3 objects + DB records across expired, active-3d, error-report, pending, and permanent attachment
+    // 2. Seed 5 real S3 objects + DB records across expired, active-3d, error-report, pending, and standalone file
     const now = Date.now();
     const putSampleObject = async (key: string) => {
       await rustfs.storage.putObject({
@@ -127,14 +127,14 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
     const threeDayExportKey = "export_artifact/2026/05/29/three-day-export.xlsx";
     const expiredReportKey = "import_error_report/2026/01/01/expired-report.xlsx";
     const stalePendingKey = "general_attachment/2026/01/01/stale-pending.png";
-    const permanentKey = "general_attachment/2026/05/01/permanent-doc.pdf";
+    const standaloneKey = "standalone/2026/05/01/standalone-doc.pdf";
 
     await Promise.all([
       putSampleObject(expiredExportKey),
       putSampleObject(threeDayExportKey),
       putSampleObject(expiredReportKey),
       putSampleObject(stalePendingKey),
-      putSampleObject(permanentKey),
+      putSampleObject(standaloneKey),
     ]);
 
     const [expiredExportFile] = await harness.db
@@ -201,14 +201,14 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       })
       .returning();
 
-    const [permanentFile] = await harness.db
+    const [standaloneFile] = await harness.db
       .insert(schema.sysFiles)
       .values({
-        objectKey: permanentKey,
-        originalName: "permanent-doc.pdf",
+        objectKey: standaloneKey,
+        originalName: "standalone-doc.pdf",
         mimeType: "application/pdf",
         sizeBytes: 64,
-        bizType: FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+        bizType: FILE_BIZ_TYPES.STANDALONE,
         status: FILE_STATUSES.READY,
         deptId: rootDeptId,
         createdBy: adminId,
@@ -303,7 +303,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
         .where(eq(schema.sysExportJobs.id, expiredJobRow!.id));
       expect(stillCompleted?.status).toBe(EXPORT_JOB_STATUSES.COMPLETED);
 
-      // 4. Switch to real cleanup (dryRun=false) -> purges the 3 expired items, keeps 3-day export & permanent attachment
+      // 4. Switch to real cleanup (dryRun=false) -> purges the 3 expired items, keeps 3-day export & standalone file
       const patchLive = await admin.json(`/api/monitor/jobs/${cleanupJob.id}`, "PATCH", {
         payload: { dryRun: false },
       });
@@ -318,7 +318,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect((await rustfs.storage.headObject(expiredReportKey)).exists).toBe(false);
       expect((await rustfs.storage.headObject(stalePendingKey)).exists).toBe(false);
       expect((await rustfs.storage.headObject(threeDayExportKey)).exists).toBe(true);
-      expect((await rustfs.storage.headObject(permanentKey)).exists).toBe(true);
+      expect((await rustfs.storage.headObject(standaloneKey)).exists).toBe(true);
 
       const checkJobStatus = async (id: number) => {
         const [row] = await harness.db
@@ -341,7 +341,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect(await checkFileStatus(stalePendingFile!.id)).toBe(FILE_STATUSES.CLEANED);
       expect(await checkJobStatus(threeDayJobRow!.id)).toBe(EXPORT_JOB_STATUSES.COMPLETED);
       expect(await checkFileStatus(threeDayExportFile!.id)).toBe(FILE_STATUSES.READY);
-      expect(await checkFileStatus(permanentFile!.id)).toBe(FILE_STATUSES.READY);
+      expect(await checkFileStatus(standaloneFile!.id)).toBe(FILE_STATUSES.READY);
 
       // The running Export Job Worker uses the new default when assigning expiry to new artifacts.
       const updateCfgRes = await admin.json("/api/settings/retention", "PATCH", { [key]: 2 });
@@ -389,10 +389,10 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect(await checkFileStatus(threeDayExportFile!.id)).toBe(FILE_STATUSES.CLEANED);
       expect((await rustfs.storage.headObject(threeDayExportKey)).exists).toBe(false);
 
-      // Newly created Export Job and permanent attachment remain untouched
+      // Newly created Export Job and standalone file remain untouched
       expect(await checkJobStatus(freshAccepted.job.id)).toBe(EXPORT_JOB_STATUSES.COMPLETED);
-      expect(await checkFileStatus(permanentFile!.id)).toBe(FILE_STATUSES.READY);
-      expect((await rustfs.storage.headObject(permanentKey)).exists).toBe(true);
+      expect(await checkFileStatus(standaloneFile!.id)).toBe(FILE_STATUSES.READY);
+      expect((await rustfs.storage.headObject(standaloneKey)).exists).toBe(true);
     } finally {
       await Promise.allSettled([scheduledWorker.close(), exportWorker.close()]);
     }

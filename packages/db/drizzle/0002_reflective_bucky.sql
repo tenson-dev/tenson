@@ -1,1 +1,0 @@
-CREATE INDEX "session_impersonated_by_idx" ON "session" USING btree ("impersonated_by") WHERE "session"."impersonated_by" IS NOT NULL;

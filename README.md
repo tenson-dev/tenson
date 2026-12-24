@@ -44,7 +44,7 @@
 
 - **个人中心与地区偏好**支持编辑个人资料、修改密码和管理登录设备。后台和 API 支持简体中文、美国英语和日语。**User** 可保存 **Locale** 与 **Time Zone**，用于界面文案、日期筛选和导出格式化。
 - **表格视图**在当前浏览器按 **User** 和表格保存列显隐、列顺序、列宽与行密度。
-- **文件与 Excel** 支持普通附件直传、整批校验后导入 **User**，以及按筛选结果或跨页勾选导出。大批量导出由 **Export Job** 异步执行。参见 [Excel 业务模块接入指南](./apps/web/content/docs/storage-and-excel-io.mdx#为业务列表接入-excel)。
+- **文件与 Excel** 支持普通附件直传、整批校验后导入 **User**，以及按筛选结果或跨页勾选导出。大批量导出由 **Export Job** 异步执行。参见 [Excel 业务模块接入指南](./apps/web/content/docs/excel-import-export.mdx)。
 - **定时任务与实时推送**支持配置和手动触发 **Scheduled Job**，并查看 **Job Log**。SSE 实时通知公告发布、导出完成和 **Session** 吊销。
 - **运维监控**展示在线 **Session**、服务器和 Redis 缓存状态。API 提供 Pino 结构化日志与 OpenTelemetry 追踪，前后台支持 Sentry 错误监控。
 
@@ -133,7 +133,7 @@ pnpm dev
 
 本地示例默认关闭。先在 `.env` 同时设置 `ENABLE_DEMO_MODULES=true` 和 `VITE_ENABLE_DEMO_MODULES=true`，依次执行 `pnpm db:migrate`、`pnpm db:seed`，重启 API、Worker 和 Admin。生产镜像默认不提供示例页。
 
-登录后从 `/components` 打开「业务附件示例」(`/examples/attachments`)，在 `/system/files` 按单号追溯。参见[业务附件接入指南](./apps/web/content/docs/storage-and-excel-io.mdx#运行业务附件示例)，了解字段规则、权限、事务内保存和回收验证。
+登录后从 `/components` 打开「业务附件示例」(`/examples/attachments`)，在 `/system/files` 按单号追溯。参见[业务附件接入指南](./apps/web/content/docs/files-and-attachments.mdx#运行业务附件示例)，了解字段规则、权限、事务内保存和回收验证。
 
 > [!TIP]
 > 如需单独启动文档站，运行 `pnpm dev:web`；如需一次性启动全部应用（Admin + API + Web），运行 `pnpm dev:all`。
@@ -149,12 +149,6 @@ pnpm dev
 
 > [!NOTE]
 > 本地开发首次初始化数据库后，默认 **Super Admin** 的用户名为 `admin`，密码为 `Aa123456!`。
-
-## 升级已有本地数据库
-
-迁移 `0017` 保留已有 **User**、角色关联和业务数据。旧密码、会话与密码重置链接在升级后失效。旧库中缺少 `username` 的记录须在迁移前补齐登录用户名。
-
-启动新版 API 前，在已有 `.env` 中设置至少 32 个字符的 `AUTH_SECRET`，并确认 `APP_URL` 为浏览器访问的后台地址。已有管理员的密码不会被 `pnpm db:seed` 覆盖。需要通过邮件恢复管理员访问时，请启用本地 SMTP（例如 Mailpit），并使用旧库中已有管理员的邮箱申请重置。
 
 ## 常用命令
 
@@ -192,7 +186,7 @@ pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
 
 各工作区的 Vitest 用例放在与 `src` 同级的 `tests`，按业务归档。跨工作区约束在根目录 `tests/architecture`，浏览器流程在 `e2e`。例如，表格渲染归 `packages/ui/tests/blocks/data-table`，按 **User** 保存视图归 `apps/admin/tests/lib`，刷新恢复归 `e2e/table-view-preferences.spec.ts`。
 
-运行浏览器测试前，用 `pnpm --filter @tenson/api dev:e2e` 和 `pnpm --filter @tenson/admin dev` 分别启动两个服务。测试 API 使用 `fakeText()` 模拟对话，无需模型密钥。运行 `pnpm test:e2e` 验证完整流程，或运行 `pnpm test:e2e e2e/agent.spec.ts` 单独验证副驾驶。环境变量和服务准备步骤见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
+浏览器验收请使用独立的测试数据库、Redis 和私有对象存储。为测试 API 和 Playwright 导出 `DATABASE_URL` 和 `E2E_ISOLATED_DATABASE=true`，执行 `pnpm db:migrate`、`pnpm db:seed` 后分别启动 `pnpm --filter @tenson/api dev:e2e` 和 `pnpm --filter @tenson/admin dev`。隔离模式下测试 API 会创建本地模型连接，并使用模拟对话适配器。运行 `pnpm test:e2e` 验证完整流程，或运行 `pnpm test:e2e e2e/agent.spec.ts` 单独验证副驾驶。
 
 在独立的本地 Compose 环境启动后台后，可以验证新桶直传。测试会在上传两份文件后重跑当前项目的 `rustfs-init`，再上传一份文件，逐一核对下载内容和匿名访问限制。仅在测试目标使用当前 Compose 项目的私有桶时开启该测试。
 
@@ -234,19 +228,16 @@ import { Button } from "@tenson/ui/components/button";
 | `FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY` | 分别生成 64 个十六进制字符的随机值，用于字段加密和盲索引。                                                             |
 | `S3_ACCESS_KEY`、`S3_SECRET_KEY`          | 对象存储的生产访问凭据。                                                                                               |
 
-配置 `S3_ENDPOINT` 指向对象存储的内网入口。使用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs` 与 `S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为与 Admin 不同、同样指向 Caddy 的 HTTPS 域名，Caddy 会启用独立对象存储站点。桶的 CORS 需允许 `APP_URL` 来源的 `PUT` 和 `GET`，允许请求头 `Content-Type` 和 `If-None-Match`。可在 API 和 Worker 上配置 `CLAMAV_HOST` 和 `CLAMAV_PORT`（默认 3310）启用异步扫描。升级前请阅读[文件校验、扫描与历史数据清理](apps/web/content/docs/storage-and-excel-io.mdx)。
+配置 `S3_ENDPOINT` 指向对象存储的内网入口。使用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs` 与 `S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为与 Admin 不同、同样指向 Caddy 的 HTTPS 域名，Caddy 会启用独立对象存储站点。桶的 CORS 需允许 `APP_URL` 来源的 `PUT` 和 `GET`，允许请求头 `Content-Type` 和 `If-None-Match`。可在 API 和 Worker 上配置 `CLAMAV_HOST` 和 `CLAMAV_PORT`（默认 3310）启用异步扫描。参阅[文件校验与扫描](apps/web/content/docs/files-and-attachments.mdx)。
 
 ### 2. 构建镜像并迁移数据库
 
-API 启动前先运行独立迁移服务。全新部署直接运行单步迁移；存量 `0024` 零停机滚动升级请按两阶段执行（先 `DB_MIGRATION_PHASE=expand`、滚动切新后再 `DB_MIGRATION_PHASE=contract`），详情见 [部署与升级指南](./apps/web/content/docs/deployment.mdx#旧库迁移与密码恢复)。
+启动 API 和 Worker 前，先在 PostgreSQL 17 主库上执行独立迁移。使用外部数据库时，请提前安装 `ltree` 和 `vector` 扩展。升级已有实例前请阅读[版本升级与数据库迁移](./apps/web/content/docs/upgrade-and-migrations.mdx)。
 
 ```bash
-pnpm prod:config --quiet
+pnpm prod:config
 docker compose --env-file .env.production -f docker-compose.prod.yml build api admin
-# 全新部署（单步执行 0000 → 当前版本的最后一个迁移）
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
-# 存量 0024 零停机滚动升级：先执行 Expand（停在 0028），完成第 4 步滚动切新后再执行 Contract（0029）
-# DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 ### 3. 初始化首个 Super Admin

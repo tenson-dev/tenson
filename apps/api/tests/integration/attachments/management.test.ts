@@ -305,7 +305,7 @@ describe("File management queries and references", () => {
     expect((await writer.session.request(original)).status).toBe(200);
   });
 
-  it("keeps historical and special-purpose files out of management and standalone candidates", async ({
+  it("keeps unlinked attachments and special-purpose files out of management and standalone candidates", async ({
     admin,
     participant,
     harness,
@@ -335,7 +335,7 @@ describe("File management queries and references", () => {
       .insert(schema.sysFiles)
       .values([
         { ...file, objectKey: "unreadable-business" },
-        { ...file, objectKey: "permanent", expiresAt: null },
+        { ...file, objectKey: "unlinked", expiresAt: null },
         { ...file, objectKey: "pending", status: FILE_STATUSES.PENDING },
         { ...file, objectKey: "cleaned", status: FILE_STATUSES.CLEANED },
         { ...file, objectKey: "export", expiresAt: null, bizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT },
@@ -495,7 +495,7 @@ describe("File management queries and references", () => {
       total: 1,
       items: [{ id: temporary, bizType: "general_attachment" }],
     });
-    expect((await admin.request("/api/files?bizType=user_avatar")).status).toBe(400);
+    expect((await admin.request("/api/files?bizType=unknown")).status).toBe(400);
   });
 
   it("filters and sorts the file list across local midnights using an exclusive end, a literal keyword, format and status", async ({

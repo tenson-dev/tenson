@@ -7928,7 +7928,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -8140,7 +8140,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
                 };
                 cookie?: never;
             };
@@ -22133,7 +22133,7 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             label: string;
             prefix: string;
             description: string;
@@ -22142,7 +22142,7 @@ export interface components {
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -22152,7 +22152,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             type: string;
             ttlSeconds: number;
         };
@@ -22160,7 +22160,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -22172,11 +22172,11 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "agentMemory" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             prefix: string;
             clearedKeys: number;
         };

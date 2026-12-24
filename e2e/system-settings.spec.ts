@@ -71,10 +71,12 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
   for (const [tab, count] of [
     ["基础设置", 3],
     ["安全策略", 8],
-    ["数据留存", 6],
+    ["数据留存", 9],
   ] as const) {
     await selectTab(page.getByRole("tab", { name: tab, exact: true }));
-    await expect(page.getByRole("tabpanel").getByText("默认", { exact: true })).toHaveCount(count);
+    const panel = page.getByRole("tabpanel", { name: tab });
+    await expect(panel.locator('[data-slot="field"]')).toHaveCount(count);
+    await expect(panel.getByRole("button", { name: "恢复本组默认" })).toBeDisabled();
   }
 
   try {
@@ -83,7 +85,9 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
     await expect(name).toHaveValue(original);
     await name.fill(siteName);
     await page.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(page.locator("aside").getByText(siteName, { exact: true })).toBeVisible();
+    await expect(
+      page.locator('[data-slot="sidebar-header"]').getByText(siteName, { exact: true }),
+    ).toBeVisible();
     await expect(page).toHaveTitle("系统设置 - " + siteName);
 
     const publicSettingsRequests: string[] = [];
@@ -96,7 +100,10 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
       const intent = page.waitForResponse(
         (response) => new URL(response.url()).pathname === "/api/me",
       );
-      await page.locator("aside").getByRole("link", { name: "系统参数", exact: true }).hover();
+      await page
+        .getByRole("navigation", { name: "后台导航" })
+        .getByRole("link", { name: "系统参数", exact: true })
+        .hover();
       expect((await intent).ok()).toBe(true);
       expect(publicSettingsRequests).toEqual([]);
       await expect(page).toHaveTitle("系统设置 - " + siteName);
@@ -113,7 +120,7 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
     await expect(currentPage).toBeVisible();
     await expect(currentPage).toHaveAttribute("aria-current", "page");
     await expect(page).toHaveTitle("系统设置 - " + siteName);
-    await expect(page.locator("aside")).toBeHidden();
+    await expect(page.getByRole("navigation", { name: "后台导航" })).toBeHidden();
     await page.setViewportSize(desktopViewport);
 
     await signOut(page);
@@ -126,8 +133,10 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
     await openSettings(page);
     await page.getByRole("button", { name: "恢复站点名称的默认值" }).click();
     await expect(name).toHaveValue(original);
-    await expect(page.getByRole("tabpanel").getByText("默认", { exact: true })).toHaveCount(3);
-    await expect(page.locator("aside").getByText(original, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "恢复本组默认" })).toBeDisabled();
+    await expect(
+      page.locator('[data-slot="sidebar-header"]').getByText(original, { exact: true }),
+    ).toBeVisible();
     await expect(page).toHaveTitle("系统设置 - " + original);
     await signOut(page);
     await expect(page.getByRole("img", { name: original, exact: true })).toBeVisible();
@@ -155,14 +164,21 @@ test("品牌外观保存后立即生效，登录首屏直接输出品牌设置",
       .getByRole("textbox", { name: "登录背景图片", exact: true })
       .fill("/favicon.svg?backdrop");
     await page.getByRole("textbox", { name: "页脚版权", exact: true }).fill("© 品牌门户");
-    await page.getByRole("combobox", { name: "主题主色" }).click();
-    await page.getByRole("option", { name: "蓝色", exact: true }).click();
-    await page.getByRole("combobox", { name: "圆角预设" }).click();
-    await page.getByRole("option", { name: "圆润", exact: true }).click();
+    await page
+      .getByRole("radiogroup", { name: "主题主色" })
+      .getByRole("radio", { name: "蓝色", exact: true })
+      .click();
+    await page
+      .getByRole("radiogroup", { name: "圆角预设" })
+      .getByRole("radio", { name: "圆润", exact: true })
+      .click();
     await page.getByRole("button", { name: "保存", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-brand-primary", "blue");
     await expect(page.locator("html")).toHaveAttribute("data-brand-radius", "rounded");
-    await expect(page.locator("aside img")).toHaveAttribute("src", "/favicon.svg?logo");
+    await expect(page.locator('[data-slot="sidebar-header"] img')).toHaveAttribute(
+      "src",
+      "/favicon.svg?logo",
+    );
     await expect(page.locator("link[rel=icon]")).toHaveAttribute("href", "/favicon.svg?brand");
     await expect(page.locator("footer")).toHaveText("© 品牌门户");
     await expect
@@ -344,7 +360,7 @@ test("更新全局地区偏好后匿名首帧与设备时区同步，新会话�
     await page.getByRole("button", { name: "恢复本组默认", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: "恢复本组默认？" });
     await confirm.getByRole("button", { name: "确认恢复", exact: true }).click();
-    await expect(page.getByRole("tabpanel").getByText("默认", { exact: true })).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "恢复本组默认" })).toBeDisabled();
   } finally {
     await Promise.all([anonymous.close(), freshSession.close(), personal.close()]);
     try {
@@ -457,7 +473,9 @@ test("通过参数管理创建和编辑站点名称后立即更新当前页面",
     await create.getByRole("textbox", { name: "参数名称" }).fill("E2E 站点名称");
     await create.getByRole("textbox", { name: "参数值" }).fill(createdName);
     await create.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(page.locator("aside").getByText(createdName, { exact: true })).toBeVisible();
+    await expect(
+      page.locator('[data-slot="sidebar-header"]').getByText(createdName, { exact: true }),
+    ).toBeVisible();
     await expect(page).toHaveTitle("系统参数 - " + createdName);
 
     const row = page.getByRole("row").filter({ hasText: configKey });
@@ -465,7 +483,9 @@ test("通过参数管理创建和编辑站点名称后立即更新当前页面",
     const edit = page.getByRole("dialog", { name: "编辑系统参数" });
     await edit.getByRole("textbox", { name: "参数值" }).fill(updatedName);
     await edit.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(page.locator("aside").getByText(updatedName, { exact: true })).toBeVisible();
+    await expect(
+      page.locator('[data-slot="sidebar-header"]').getByText(updatedName, { exact: true }),
+    ).toBeVisible();
     await expect(page).toHaveTitle("系统参数 - " + updatedName);
   } finally {
     await restoreDefaults(settingsAdmin, "general");

@@ -39,7 +39,7 @@ icon: ShieldCheck
 
 担当者が自分で作成した伝票の「補足資料」に、自分でアップロードしたファイルと同僚の単独ファイルを追加します。その後、データ範囲が `SELF` に狭まると、伝票は編集できても同僚のファイルは見えなくなります。API は閲覧できるファイルだけを返し、`supplements` を `restrictedFields` に含めます。他の項目を更新するときは `supplements` を省略してください。見えている分だけを送るとフィールド全体の置き換えになるため、API は保存を拒否します。
 
-同僚も自分の原本を閲覧できても、その原本を使う伝票は閲覧できない場合があります。[ファイルと伝票の閲覧範囲](/ja-JP/docs/storage-and-excel-io#ファイルと伝票の閲覧範囲)を参照してください。
+同僚も自分の原本を閲覧できても、その原本を使う伝票は閲覧できない場合があります。[ファイルと伝票の閲覧範囲](/ja-JP/docs/files-and-attachments#ファイルと伝票の閲覧範囲)を参照してください。
 
 ## Redis の認可スナップショット
 
@@ -51,4 +51,4 @@ Redis の `{authz}:user:{userId}` に有効な権限、ロール、部門パス�
 
 ## 権限と静的ルート
 
-ADR-0005 に従い、`@tenson/shared` で `PERMISSIONS` と `PERMISSION_CATALOG` を親から `DIR`、`MENU`、`ACTION` の順に定義し、シード時に `sys_permissions` へ同期します。TanStack Router は型付き静的ルートを使います。管理画面の `beforeLoad` と `<Can>` は表示を調整し、API の `requirePermission` と `buildDataScopeFilter` がアクセスを制御します。
+`@tenson/shared` で `PERMISSIONS` と `PERMISSION_CATALOG` を親から `DIR`、`MENU`、`ACTION` の順に定義し、シード時に `sys_permissions` へ同期します。TanStack Router は型付き静的ルートを使います。管理画面の `beforeLoad` と `<Can>` は表示を調整し、API の `requirePermission` と `buildDataScopeFilter` がアクセスを制御します。

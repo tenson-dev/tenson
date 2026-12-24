@@ -1,5 +1,4 @@
-import { migrateDatabase, schema } from "@tenson/db";
-import { migrateTestDatabaseThrough } from "@tenson/db/testing";
+import { schema } from "@tenson/db";
 import {
   DATA_SCOPES,
   type ImportValidationFailure,
@@ -13,7 +12,6 @@ import { expect, it } from "vitest";
 
 import { createApiTestHarness, type TestSession } from "../../support/harness";
 import { createInMemoryObjectStorageClient } from "../../support/in-memory-object-storage";
-import { seedPreSoftDeleteSystem } from "../../support/legacy-seed";
 
 function reportPath(id: number) {
   return `/api/users/import/error-reports/${id}/download-url`;
@@ -65,44 +63,6 @@ it("does not turn a database failure publishing the report into a validation res
     expect(await response.json()).toMatchObject({ code: "INTERNAL_ERROR" });
     expect(storage.objects.size).toBe(0);
     expect(await harness.db.$count(schema.sysFiles)).toBe(0);
-  } finally {
-    await harness.dispose();
-  }
-});
-
-it("retains the original owner and expiry of a legacy report without trusting its name as a module", async () => {
-  const storage = createInMemoryObjectStorageClient();
-  const harness = await createApiTestHarness({ migrate: false, objectStorage: storage });
-  const { db, pool } = harness;
-  try {
-    await migrateTestDatabaseThrough(db, 22);
-    const { superAdminUserId, rootDepartment } = await seedPreSoftDeleteSystem({
-      db,
-      pool,
-      superAdmin: { password: "Admin123!" },
-    });
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
-    const legacy = await pool.query<{ id: string }>(
-      `INSERT INTO sys_files(object_key, original_name, mime_type, size_bytes, biz_type, status, dept_id, created_by, expires_at)
-       VALUES ('legacy.xlsx', '用户导入错误报告_20261212.xlsx', $1, 123, 'import_error_report', 'ready', $2, $3, $4)
-       RETURNING id`,
-      [XLSX_MIME_TYPE, rootDepartment.id, superAdminUserId, expiresAt],
-    );
-    const id = Number(legacy.rows[0]!.id);
-    await migrateDatabase(db);
-    await migrateDatabase(db);
-    const admin = await harness.signIn("admin", "Admin123!");
-    await expectDenied(admin, id, 404);
-    const [file] = await db.select().from(schema.sysFiles).where(eq(schema.sysFiles.id, id));
-    expect(file).toMatchObject({
-      createdBy: superAdminUserId,
-      expiresAt,
-      objectKey: "legacy.xlsx",
-      status: "ready",
-      importModule: null,
-    });
-    expect(storage.objects.size).toBe(0);
-    expect((await admin.request(`/api/files/${id}/download-url`)).status).toBe(404);
   } finally {
     await harness.dispose();
   }

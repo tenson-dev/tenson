@@ -65,7 +65,7 @@ function importError(file: string, dir: string, specifier: string) {
     const reason = dependencyError(dir, name, usage);
     if (reason) return reason;
   }
-  if (!test && (specifier === "@tenson/db/testing" || specifier === "@tenson/agent/testing")) {
+  if (!test && specifier === "@tenson/agent/testing") {
     return "测试工具只能由 tests 引用";
   }
   if (name === "@tenson/agent" && !test) {

@@ -1,1 +1,0 @@
-CREATE UNIQUE INDEX "sys_departments_single_root_idx" ON "sys_departments" USING btree ((1)) WHERE "sys_departments"."parent_id" IS NULL;

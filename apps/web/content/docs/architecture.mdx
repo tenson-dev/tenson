@@ -1,10 +1,10 @@
 ---
-title: 系统架构与 ADR
-description: 系统整体拓扑、同源代理策略以及仓库中记录的核心架构决策。
+title: 系统架构
+description: 系统整体拓扑、同源代理策略、核心边界约束与关键架构设计原则。
 icon: Layers
 ---
 
-Tenson 将每一项关键架构边界都记录在仓库根目录的 `docs/adr/` 目录中，以确保新功能演进不会破坏既定的安全隔离与构建解耦原则。
+Tenson 通过清晰的应用边界、同源会话策略与静态类型契约，在安全隔离、构建解耦与可扩展性之间保持平衡。
 
 ## 运行时拓扑与同源策略
 
@@ -34,23 +34,28 @@ Tenson 将每一项关键架构边界都记录在仓库根目录的 `docs/adr/` 
 
 1. **后台工作台**通过同源代理和 `@tenson/api-client` 调用认证与业务 API。SSR 通过 HTTP 转发 **Session** Cookie，API 通过 PostgreSQL 校验与续期会话。SSR 会将续期 Cookie 返回给浏览器。
 2. **Hono OpenAPI 认证边界**显式注册登录、登出与找回密码路由。Hono 统一执行来源校验、限流和人机验证。`modules/sessions` 使用 Node.js 原生 Argon2id 校验密码，Redis 则承担 Authorization Snapshot、限流、幂等、队列和实时事件分发。
-3. **官网与文档站**独立构建，使用 `fumadocs-ui` 和 Tailwind CSS v4。文档中的 API 参考入口指向 `apps/api` 的 Scalar 页面。
+3. 官网独立构建。默认链接到站内 API 指南，也可通过 `VITE_API_REFERENCE_URL` 指向部署后的 Scalar 文档。
+4. 生产部署的独立 Worker 从 Redis 队列处理定时任务、异步导入导出、自动化和 Webhook。评估消费者运行在 API 进程。
 
 ## AI 智能体控制台、动态 MCP 与 AI 计量
 
 配置与操作步骤见[配置 AI 智能体](/docs/ai-agent)。
 
-**AI 智能体**是紧随「系统管理」之后的独立一级模块（`/agent/*`，权限命名空间 `agent:*`），整合七个页面：**对话工作台**（`/agent/chat`，与全局右侧副驾驶抽屉共享线程和状态）、**模型管理**（`/agent/models`）、**智能体设置**（`/agent/settings`）、**智能体技能**（`/agent/skills`）、**MCP 工具源**（`/agent/mcp`）、**运行与审批**（`/agent/runs`）与 **配额与用量**（`/agent/metering`）。个人 **Agent Memory** 管理按 ADR-0023 仅保留在个人中心（`/account?tab=memories`）。
+后台按职责提供不同的智能体入口。对话工作台与侧边副驾驶共享会话。
 
-API 始终挂载 `/api/agents/*` 和 `/api/metering/*`。侧栏与快捷搜索根据 `agent:*` 权限展示页面。API 校验权限、数据范围和模拟登录限制。关闭 `agent.chatEnabled` 可暂停新的对话生成，管理接口保持可用。
+- [对话工作台与个人记忆](/docs/agent-chat) · [我的自动化](/docs/agent-automations)
+- [智能体定义与委派](/docs/agent-definitions) · [知识库与检索](/docs/agent-knowledge) · [智能体技能](/docs/agent-skills) · [MCP 工具源](/docs/agent-mcp)
+- [运行与审批](/docs/agent-runs) · [配额与用量](/docs/agent-metering)
 
-在 **智能体设置 → 场景分配** 中指定必需的对话模型，按需配置记忆、评估和附件转写（ADR-0027）。API 加密保存模型密钥。模型与观测密钥不得写入 `VITE_*`。导出行数和文件存储容量上限由 **System Setting**（`/system/settings`）独立控制。
+API 始终挂载 `/api/agent/*`、`/api/agents/*` 和 `/api/metering/*`。侧栏与快捷搜索根据 `agent:*` 权限展示页面。API 校验权限、数据范围和模拟登录限制。关闭 `agent.chatEnabled` 可暂停新的对话生成，管理接口保持可用。
+
+在 **智能体设置 → 场景分配** 中指定必需的对话模型，按需配置记忆、评估和附件转写。API 加密保存模型密钥。模型与观测密钥不得写入 `VITE_*`。导出行数和文件存储容量上限由 **System Setting**（`/system/settings`）独立控制。
 
 Admin 只用 `@tenson/agent/client` 和 `@tenson/agent/ui`，严禁引入 `@tenson/agent/mcp` 或 `@tanstack/ai-mcp`。API 通过 `defineAgentTool` 声明内置工具权限和风险等级，并可通过 `@tenson/agent/mcp` 动态接入受管远程 MCP 服务（仅允许 `http` / `sse`，禁用 `stdio`，默认执行 SSRF 拦截并支持 `AI_MCP_ALLOWED_HOSTS` 白名单、记录绑定字段加密认证头、管理员审批工具白名单与写入工具人工审批）。查询复用当前 **User** 的 **Data Scope**；变更状态或执行写入型 MCP 工具时先经人工审批，可在 `/agent/runs` 按 **Data Scope** 审阅审批决策与参数差异并跳转 **Audit Log**（不含私人对话正文）。
 
 刷新页面后，`GET /api/agents/copilot/chat` 按 `threadId` 恢复历史，活跃流按 `runId` 和偏移量续传。收到 SIGTERM 后，`/readyz` 返回 503。等待 `SHUTDOWN_DRAIN_DELAY_MS` 后，API 关闭 SSE，再排空后台任务与队列，最后断开 Redis 和 PostgreSQL。`SHUTDOWN_TIMEOUT_MS` 包含摘流等待时间，容器宽限期应长于总超时。
 
-开发时在仓库根目录执行 `pnpm exec intent list` 和 `pnpm exec intent load @tanstack/ai#ai-core`。工具与计量接入见 `.agents/skills/agent-tool-metering/SKILL.md`。运行时同时加载 `packages/agent/skills/` 中的内置技能和 `/agent/skills` 中已启用的技能，按智能体和用户权限筛选。
+运行时同时加载 `packages/agent/skills/` 中的内置技能和 `/agent/skills` 中已启用的技能，按智能体和用户权限筛选。
 
 ## 全栈国际化与用户时区
 
@@ -58,33 +63,12 @@ Admin 只用 `@tenson/agent/client` 和 `@tenson/agent/ui`，严禁引入 `@tens
 
 `@tenson/shared/i18n` 提供纯数据词条与偏好解析，管理端使用 `use-intl` 的 React Provider 和 hooks，API 与 Worker 使用 `use-intl/core` 创建独立翻译器和格式化器。管理端和 API 分别持有各自的词条，只有两端复用的 **Permission**、**Data Scope**、审计模块和校验等词条进入共享包。完整规范与门禁见 [国际化与时区](/docs/i18n-and-timezone)。
 
-## 架构决策记录
+## 核心设计原则
 
-| ADR          | 标题                                                   | 核心结论                                                                                                                       |
-| ------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| **ADR-0001** | 独立 Hono API 与 Admin 前端边界                        | `apps/api` 独立部署。后台工作台通过同源代理访问 API。                                                                          |
-| **ADR-0002** | 静态 OpenAPI 契约生成优先于 Hono RPC / tRPC            | 使用 `@hono/zod-openapi` 导出 `openapi.json` 并生成静态 `.d.ts` 客户端，在大规模接口下保持 IDE/编译速度并强制显式响应 DTO      |
-| **ADR-0004** | PostgreSQL `ltree` 组织树与应用层 Data Scope 过滤      | 以 `ltree` + GiST 索引替代递归 CTE，以类型安全的 `buildDataScopeFilter` 统一约束读/写操作，默认 Fail-Closed                    |
-| **ADR-0005** | 代码即权限目录与静态路由                               | `PERMISSION_CATALOG` 声明在 `@tenson/shared` 中，TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking                     |
-| **ADR-0006** | 单租户优先与独立多租户 SaaS 演进                       | 核心模块聚焦单租户洁净实现，所有查询经由集中式边界，在多租户版本引入 `tenant_id` 与 PostgreSQL RLS                             |
-| **ADR-0007** | 基于 Fumadocs on TanStack Start 的官网与文档站         | `apps/web` 采用 TanStack Start + Fumadocs MDX，与工作区共用 Vite / Tailwind v4 / React 19 工具链，静态预渲染并输出 `/llms.txt` |
-| **ADR-0008** | 偏好驱动的全栈国际化                                   | 静态路由、按语种加载的管理端词条与请求级 API 翻译共用偏好契约。                                                                |
-| **ADR-0009** | 用户时区与 UTC 调度                                    | 展示、自然日筛选与 Excel 使用有效 **Time Zone**，**Scheduled Job** 的 Cron 以 UTC 执行。                                       |
-| **ADR-0010** | 动态实体翻译                                           | **Entity Translation** 写入 `sys_translations`，主表保存默认语种原文。                                                         |
-| **ADR-0011** | 原生 Cookie Session 与 Argon2id                        | Hono OpenAPI 提供认证入口。PostgreSQL 保存会话与凭证摘要，自定义 RBAC 和 Data Scope 控制业务访问。                             |
-| **ADR-0012** | 系统设置与配置覆盖                                     | 代码声明设置类型和默认值，系统配置只保存覆盖值。                                                                               |
-| **ADR-0013** | 模块化 Excel 导入与导出                                | <span id="adr-0013">模块独立声明导入和导出。整批校验后，在同一事务中复核授权并写入。同步与异步导出共用查询规则。</span>        |
-| **ADR-0014** | <span id="adr-0014">Excel 文件下载授权</span>          | 导出时按当前数据范围读取。每次签发下载链接都核对本人和来源模块的权限，通用文件接口不签发导出文件或导入错误报告的链接。         |
-| **ADR-0015** | <span id="adr-0015">通用附件引用与业务事务</span>      | 各模块共用附件引用表，按记录和字段保存顺序。业务模块在同一事务中提交记录与引用，任一步失败都回滚。                             |
-| **ADR-0016** | <span id="adr-0016">按文件来源决定留存</span>          | 解除最后一条引用后，独立文件继续保留，业务附件立即退出文件管理。后台回收原件前复查全部引用。                                   |
-| **ADR-0017** | <span id="adr-0017">文件和记录分别授权</span>          | 读取记录不会扩大独立文件的数据范围。只展示可读记录的引用，隐藏引用同样阻止删除原件。                                           |
-| **ADR-0018** | <span id="adr-0018">Cookie 会话来源与可选 CORS</span>  | 后台保持同源。跨域访问和使用 Cookie 的写请求分别校验来源。                                                                     |
-| **ADR-0018** | <span id="adr-0018-upload">直传文件的校验与放行</span> | 启用扫描后，确认上传的文件先隔离。检查通过后才能下载、预览和关联。                                                             |
-| **ADR-0023** | 个人中心独立管理 Agent Memory                          | 个人 **Agent Memory** 管理仅保留在个人中心（`/account?tab=memories`），模拟登录期间禁用。                                      |
-| **ADR-0024** | AI 智能体独立模块与控制台架构                          | 拆分独立 `agent:*` 模块与 `/agent/*` 控制台、仅支持远程 `http`/`sse` MCP 工具源、并将配额收敛为 AI 专用计量。                  |
-| **ADR-0025** | 受管模型连接与服务配置                                 | 服务商凭证加密存储在数据库并支持多模型共享连接，出站调用执行 SSRF 防护与允许列表校验。                                         |
-| **ADR-0026** | 按场景原子快照分配智能体模型                           | 单次运行从单一数据库快照解析场景模型分配，热切换只作用于新运行。                                                               |
-| **ADR-0027** | 面向首聊启动的可选场景模型分配                         | 仅 **对话** 场景为必填，记忆（对话+向量成对）、评估与附件转写均可选且优雅降级，并通过 `/capabilities` 向前端暴露运行时能力。   |
-| **ADR-0028** | 业务无关的通用型开发底座边界                           | 核心仓库仅承载跨业务基础设施、权限/治理底座与声明式扩展点，不内置垂直行业业务逻辑、硬绑定外部渠道或重型垂直工作流引擎。        |
-
-用[业务附件示例](/docs/storage-and-excel-io#运行业务附件示例)验证这三项决策。两名用户分别上传和引用同一份文件，再解除引用，观察各自能看到的记录和原件的留存状态。
+- **独立 API 与同源代理**：`apps/api` 与 `apps/admin` 物理隔离部署，后台始终通过同源代理调用接口，使 `HttpOnly` **Session** Cookie 在无需放宽 CORS 或 `SameSite=None` 的前提下安全传输；确需跨域接入时单独配置 CORS 与写请求来源白名单。详见[认证与会话治理](/docs/auth-and-sessions)与[接口安全、限流与幂等](/docs/api-security)。
+- **静态 OpenAPI 契约优于 RPC 泛型**：后端使用 `@hono/zod-openapi` 显式声明请求与响应 DTO，导出 `openapi.json` 并生成扁平的 `.d.ts` 客户端，在大规模接口下保持 IDE 与编译速度，同时防止敏感数据库列意外透出。详见[API 契约、术语与门禁](/docs/api-and-conventions)。
+- **`ltree` 组织树与 Fail-Closed 数据范围**：以 PostgreSQL `ltree` 与 GiST 索引替代递归 CTE，在应用层通过 `buildDataScopeFilter` 统一约束读、写与管理变更；未分配有效规则时默认拒绝访问。详见[组织树与 RBAC](/docs/org-rbac-datascope)。
+- **代码即权限目录与静态路由**：全部权限码集中声明于 `@tenson/shared` 的 `PERMISSION_CATALOG` 并同步至数据库，后台采用 TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking，服务端始终作为唯一可信鉴权边界。
+- **配置驱动与事务级一致性**：系统设置类型与默认值由代码声明、数据库仅保存覆盖值；附件引用、Excel 批量写入、文件隔离校验与敏感字段盲索引均在受控边界与单一事务内完成，并与记录权限独立校验。详见[文件与附件管理](/docs/files-and-attachments)、[Excel 导入与导出](/docs/excel-import-export)与[审计日志与字段加密](/docs/audit-and-crypto)。
+- **业务无关底座与单租户优先**：核心仓库只承载跨业务基础设施、权限与智能体治理及声明式扩展点，不耦合垂直行业逻辑；当前版本聚焦单租户洁净实现，下游团队可通过脚手架独立开发与演进业务模块。详见[下游团队定制与上游同步](/docs/downstream-customization)。
+- **默认内置 AI 治理与按需启用**：AI 智能体与专属计量随系统默认就绪且无需模型凭据即可启动；单次运行从单一数据库快照解析场景模型分配，热切换仅影响后续运行；个人 **Agent Memory** 仅在个人中心管理并在模拟登录期间禁用。

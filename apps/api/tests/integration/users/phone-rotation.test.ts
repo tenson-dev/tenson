@@ -1,9 +1,8 @@
 import { execFile } from "node:child_process";
-import { createHmac } from "node:crypto";
 import { promisify } from "node:util";
 
 import { createFieldCryptoKeyRing, type FieldCryptoKeyRing, schema } from "@tenson/db";
-import { asc, eq, isNotNull } from "drizzle-orm";
+import { asc, isNotNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";
@@ -23,7 +22,6 @@ const INDEX_V1 = "33".repeat(32);
 const INDEX_V2 = "44".repeat(32);
 const PHONE = "+8613812348888";
 const COLLISION = "+8613812350943";
-const LEGACY_PAYLOAD = "v1:AAAAAAAAAAAAAAAA:Z5mmOZrHVo_bkZe9hVtVZA:7_IoVtKXrKsyLoU948o";
 
 const promoted = {
   primaryKeyHex: AES_V2,
@@ -128,7 +126,6 @@ describe("Online User phone key rotation", () => {
           BLIND_INDEX_KEY_VERSION: "v2",
           BLIND_INDEX_BITS: "8",
           BLIND_INDEX_SECONDARY_KEY: `v1:16:${INDEX_V1}`,
-          FIELD_CRYPTO_ALLOW_LEGACY_FORMATS: "true",
         },
       },
     );
@@ -160,19 +157,12 @@ describe("Online User phone key rotation", () => {
         })
       ).status,
     ).toBe(200);
-    const first = await createUser(old, "a_legacy_user_phone", PHONE);
+    const first = await createUser(old, "a_previous_key_phone", PHONE);
     const duplicate = await createUser(next, "c_current_user_phone", PHONE);
     for (const session of [old, next]) {
       expect((await list(session, "phone")).items[0]?.id).toBe(first);
       expect((await list(session, "phone", 2)).items[0]?.id).toBe(duplicate);
     }
-    const legacyHash = createHmac("sha256", Buffer.from(INDEX_V1, "hex"))
-      .update(`user.phone:${PHONE}`)
-      .digest("hex");
-    await harness.db
-      .update(schema.sysUsers)
-      .set({ phoneEncrypted: LEGACY_PAYLOAD, phoneHash: legacyHash })
-      .where(eq(schema.sysUsers.id, first));
     const colliding = await createUser(next, "b_colliding_user_phone", COLLISION);
     const textMatch = await createUser(
       next,
@@ -186,9 +176,9 @@ describe("Online User phone key rotation", () => {
     expect(stateBefore.find(({ id }) => id === duplicate)?.phoneHash).toBe("v2:8:b7");
 
     for (const session of [old, next]) {
-      const legacy = await session.request(`/api/users/${first}/phone`);
-      expect(legacy.status).toBe(200);
-      expect(await legacy.json()).toMatchObject({ phone: PHONE, phoneMasked: "+86138****8888" });
+      const previous = await session.request(`/api/users/${first}/phone`);
+      expect(previous.status).toBe(200);
+      expect(await previous.json()).toMatchObject({ phone: PHONE, phoneMasked: "+86138****8888" });
       expect(await list(session, "phone")).toEqual({
         page: 1,
         pageSize: 1,
@@ -214,7 +204,7 @@ describe("Online User phone key rotation", () => {
     const { rows } = await parseXlsxResponse(filteredExport);
     expect(rows).toHaveLength(2);
     expect(rows.flat()).toEqual(
-      expect.arrayContaining(["a_legacy_user_phone", "c_current_user_phone"]),
+      expect.arrayContaining(["a_previous_key_phone", "c_current_user_phone"]),
     );
     expect(rows.flat()).not.toContain(PHONE);
 
@@ -250,10 +240,7 @@ describe("Online User phone key rotation", () => {
     ).toBe(true);
 
     const { legacyKeys: _legacy, secondaryBlindIndex: _secondary, ...active } = promoted;
-    const retired = replicaSession(
-      createFieldCryptoKeyRing({ ...active, allowLegacyFormats: false }),
-      old,
-    );
+    const retired = replicaSession(createFieldCryptoKeyRing(active), old);
     const reveal = await retired.request(`/api/users/${first}/phone`);
     expect(reveal.status).toBe(200);
     expect(await reveal.json()).toMatchObject({ phone: PHONE });

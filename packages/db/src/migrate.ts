@@ -15,24 +15,12 @@ const MIGRATIONS_SCHEMA = "drizzle";
 const MIGRATIONS_TABLE = "__drizzle_migrations";
 const CONCURRENT_DDL_RE = /\b(?:CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+INDEX)\s+CONCURRENTLY\b/iu;
 const PER_STATEMENT_DIRECTIVE_RE = /--\s*drizzle-migration:\s*per-statement\b/iu;
-const CONTRACT_PHASE_DIRECTIVE_RE = /--\s*drizzle-migration:\s*phase=contract\b/iu;
-const BATCH_BACKFILL_AUDIT_LOG_IP_DIRECTIVE_RE =
-  /--\s*drizzle-migration:\s*batch-backfill-audit-log-ip\b/iu;
 const CREATE_CONCURRENT_INDEX_HEADER_RE =
   /\bCREATE\s+(UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))\s+ON\s+(?:(?:"[^"]+"|[a-z_][a-z0-9_$]*)\.)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))(?:\s+USING\s+([a-z_][a-z0-9_$]*))?\s*\(/iu;
 const INDEXDEF_USING_RE = /\bUSING\s+[a-z_][a-z0-9_$]*\s*\(/iu;
-const ADD_EXPORT_BIZ_TYPE_FK_RE =
-  /\bALTER\s+TABLE\s+"sys_export_jobs"\s+ADD\s+CONSTRAINT\s+"sys_export_jobs_biz_type_sys_export_biz_types_code_fk"/iu;
-const VALIDATE_EXPORT_BIZ_TYPE_FK_RE =
-  /\bALTER\s+TABLE\s+"sys_export_jobs"\s+VALIDATE\s+CONSTRAINT\s+"sys_export_jobs_biz_type_sys_export_biz_types_code_fk"/iu;
-const DEMO_ATTACHMENT_TABLE_RE = /"example_attachment_records"/iu;
 const ADVISORY_LOCK_POLL_INTERVAL_MS = 50;
 const DDL_LOCK_ATTEMPT_TIMEOUT_MS = 100;
 const DDL_LOCK_RETRY_BACKOFF_MS = 50;
-const AUDIT_LOG_IP_BACKFILL_BATCH_SIZE = 5_000;
-
-export type MigrationPhase = "all" | "expand" | "contract";
-
 export const DEFAULT_MIGRATION_LOCK_TIMEOUT_MS = 10_000;
 export const DEFAULT_MIGRATION_STATEMENT_TIMEOUT_MS = 120_000;
 
@@ -90,9 +78,7 @@ export function resolveMigrationsFolder(): string {
 
 export interface ApplyMigrationsOptions {
   readonly migrationsFolder?: string;
-  readonly exportBizTypes?: readonly string[];
   readonly lockTimeoutMs?: number;
-  readonly phase?: MigrationPhase;
   /** Create optional demo/example tables (e.g. `example_attachment_records`). Defaults to `false`. */
   readonly includeDemoModules?: boolean;
 }
@@ -101,126 +87,8 @@ export interface RunDatabaseMigrationsOptions {
   readonly lockTimeoutMs?: number;
   readonly statementTimeoutMs?: number;
   readonly ssl?: DbSslOptions;
-  readonly exportBizTypes?: readonly string[];
-  readonly phase?: MigrationPhase;
   readonly includeDemoModules?: boolean;
   readonly onPoolError?: (error: Error) => void;
-}
-
-function normalizeExportBizTypes(raw: readonly string[] | undefined): string[] {
-  if (!raw?.length) return [];
-  const unique = new Set<string>();
-  for (const item of raw) {
-    if (item.includes("\0")) {
-      throw new Error("Invalid export biz_type code: NUL byte is not allowed");
-    }
-    if (item.trim().length === 0) {
-      continue;
-    }
-    unique.add(item);
-  }
-  return [...unique];
-}
-
-function isContractPhaseMigration(statements: readonly string[]): boolean {
-  return statements.some((stmt) => CONTRACT_PHASE_DIRECTIVE_RE.test(stmt));
-}
-
-async function runAuditLogIpBackfillBatch(
-  db: Database,
-  cursorId: string | null,
-): Promise<string | null> {
-  const batch = await db.execute<{ max_id: string | number | null; updated: string | number }>(
-    cursorId === null
-      ? sql`
-        WITH candidate AS (
-          SELECT "id"
-          FROM "sys_audit_logs"
-          ORDER BY "id"
-          LIMIT ${AUDIT_LOG_IP_BACKFILL_BATCH_SIZE}
-        ),
-        updated_rows AS (
-          UPDATE "sys_audit_logs" AS target
-          SET "ip_text" = CASE
-            WHEN masklen(target."ip") = CASE WHEN family(target."ip") = 4 THEN 32 ELSE 128 END
-              THEN host(target."ip")
-            ELSE text(target."ip")
-          END
-          FROM candidate
-          WHERE target."id" = candidate."id"
-            AND target."ip" IS NOT NULL
-            AND target."ip_text" IS NULL
-          RETURNING target."id"
-        )
-        SELECT
-          (SELECT MAX("id")::text FROM candidate) AS max_id,
-          (SELECT COUNT(*) FROM updated_rows) AS updated
-      `
-      : sql`
-        WITH candidate AS (
-          SELECT "id"
-          FROM "sys_audit_logs"
-          WHERE "id" > ${cursorId}::bigint
-          ORDER BY "id"
-          LIMIT ${AUDIT_LOG_IP_BACKFILL_BATCH_SIZE}
-        ),
-        updated_rows AS (
-          UPDATE "sys_audit_logs" AS target
-          SET "ip_text" = CASE
-            WHEN masklen(target."ip") = CASE WHEN family(target."ip") = 4 THEN 32 ELSE 128 END
-              THEN host(target."ip")
-            ELSE text(target."ip")
-          END
-          FROM candidate
-          WHERE target."id" = candidate."id"
-            AND target."ip" IS NOT NULL
-            AND target."ip_text" IS NULL
-          RETURNING target."id"
-        )
-        SELECT
-          (SELECT MAX("id")::text FROM candidate) AS max_id,
-          (SELECT COUNT(*) FROM updated_rows) AS updated
-      `,
-  );
-  const maxIdRaw = batch.rows[0]?.max_id;
-  return maxIdRaw === null || maxIdRaw === undefined ? null : String(maxIdRaw);
-}
-
-/**
- * Backfills `sys_audit_logs.ip_text` from `sys_audit_logs.ip` (`inet`) in committed batches of
- * `AUDIT_LOG_IP_BACKFILL_BATCH_SIZE` rows using primary-key cursor pagination so large audit
- * tables never take a long table-wide lock or block concurrent reads/writes.
- */
-async function batchBackfillAuditLogIpText(db: Database): Promise<void> {
-  const columnCheck = await db.execute<{ ready: boolean }>(sql`
-    SELECT (
-      EXISTS (
-        SELECT 1 FROM information_schema.columns
-        WHERE table_schema = current_schema()
-          AND table_name = 'sys_audit_logs'
-          AND column_name = 'ip'
-          AND udt_name = 'inet'
-      )
-      AND EXISTS (
-        SELECT 1 FROM information_schema.columns
-        WHERE table_schema = current_schema()
-          AND table_name = 'sys_audit_logs'
-          AND column_name = 'ip_text'
-      )
-    ) AS ready
-  `);
-  if (columnCheck.rows[0]?.ready !== true) {
-    return;
-  }
-
-  let cursorId: string | null = null;
-  for (;;) {
-    const nextCursor = await runAuditLogIpBackfillBatch(db, cursorId);
-    if (nextCursor === null || (cursorId !== null && BigInt(nextCursor) <= BigInt(cursorId))) {
-      break;
-    }
-    cursorId = nextCursor;
-  }
 }
 
 function extractPgErrorCode(error: unknown): string | undefined {
@@ -271,22 +139,6 @@ async function executeStatementWithLockRetry(
         hasDeadline ? Math.min(DDL_LOCK_RETRY_BACKOFF_MS, leftMs) : DDL_LOCK_RETRY_BACKOFF_MS,
       );
     }
-  }
-}
-
-async function seedConfiguredExportBizTypes(
-  db: Database,
-  exportBizTypes: readonly string[],
-): Promise<void> {
-  if (exportBizTypes.length === 0) return;
-  const exists = await db.execute<{ exists: boolean }>(
-    sql`SELECT to_regclass('public.sys_export_biz_types') IS NOT NULL AS exists`,
-  );
-  if (exists.rows[0]?.exists !== true) return;
-  for (const code of exportBizTypes) {
-    await db.execute(
-      sql`INSERT INTO "sys_export_biz_types" ("code") VALUES (${code}) ON CONFLICT ("code") DO NOTHING`,
-    );
   }
 }
 
@@ -488,10 +340,6 @@ async function executeNonTransactionalStatement(
   statement: string,
   lockTimeoutMs: number,
 ): Promise<void> {
-  if (BATCH_BACKFILL_AUDIT_LOG_IP_DIRECTIVE_RE.test(statement)) {
-    await batchBackfillAuditLogIpText(db);
-    return;
-  }
   const spec = parseCreateConcurrentIndexSpec(statement);
   if (!spec) {
     if (CONCURRENT_DDL_RE.test(statement)) {
@@ -506,7 +354,7 @@ async function executeNonTransactionalStatement(
   // `IF NOT EXISTS` would silently skip it on retry, so drop any invalid remnant before rebuilding.
   // Conversely, if a valid index with the same name already exists with a different definition
   // (e.g. non-unique, wrong table, wrong key expression, or wrong predicate), abort immediately
-  // without mutating existing objects or data so downstream migrations never drop legacy constraints.
+  // without changing the existing index.
   const existing = await queryIndexMetadata(db, spec.indexName);
   if (existing.exists) {
     if (!existing.isValid || !existing.isReady) {
@@ -587,9 +435,7 @@ async function ensureDemoAttachmentTable(db: Database): Promise<void> {
 async function applyMigrationsToDb(
   db: Database,
   migrationsFolder: string,
-  exportBizTypes: readonly string[] = [],
   lockTimeoutMs: number = DEFAULT_MIGRATION_LOCK_TIMEOUT_MS,
-  phase: MigrationPhase = "all",
   includeDemoModules = false,
 ): Promise<void> {
   const migrations = readMigrationFiles({ migrationsFolder });
@@ -622,22 +468,10 @@ async function applyMigrationsToDb(
     if (appliedHashes.has(migration.hash) || appliedCreatedAts.has(migration.folderMillis)) {
       continue;
     }
-    if (phase === "expand" && isContractPhaseMigration(migration.sql)) {
-      continue;
-    }
 
     if (requiresNonTransactionalExecution(migration.sql)) {
       for (const stmt of migration.sql) {
-        if (!includeDemoModules && DEMO_ATTACHMENT_TABLE_RE.test(stmt)) {
-          continue;
-        }
         if (stmt.trim().length > 0) {
-          if (
-            exportBizTypes.length > 0 &&
-            (ADD_EXPORT_BIZ_TYPE_FK_RE.test(stmt) || VALIDATE_EXPORT_BIZ_TYPE_FK_RE.test(stmt))
-          ) {
-            await seedConfiguredExportBizTypes(db, exportBizTypes);
-          }
           await executeNonTransactionalStatement(db, stmt, lockTimeoutMs);
         }
       }
@@ -659,9 +493,6 @@ async function applyMigrationsToDb(
         await db.transaction(async (tx) => {
           await tx.execute(sql.raw(`SET LOCAL lock_timeout = '${attemptMs}ms'`));
           for (const stmt of migration.sql) {
-            if (!includeDemoModules && DEMO_ATTACHMENT_TABLE_RE.test(stmt)) {
-              continue;
-            }
             if (stmt.trim().length > 0) {
               await tx.execute(sql.raw(stmt));
             }
@@ -689,7 +520,6 @@ async function applyMigrationsToDb(
     }
   }
 
-  await seedConfiguredExportBizTypes(db, exportBizTypes);
   if (includeDemoModules) {
     await ensureDemoAttachmentTable(db);
   }
@@ -704,7 +534,6 @@ export async function migrateDatabase(
   db: Database,
   options: ApplyMigrationsOptions = {},
 ): Promise<void> {
-  const exportBizTypes = normalizeExportBizTypes(options.exportBizTypes);
   const lockTimeoutMs = Math.max(
     0,
     Math.trunc(options.lockTimeoutMs ?? DEFAULT_MIGRATION_LOCK_TIMEOUT_MS),
@@ -712,9 +541,7 @@ export async function migrateDatabase(
   await applyMigrationsToDb(
     db,
     options.migrationsFolder ?? resolveMigrationsFolder(),
-    exportBizTypes,
     lockTimeoutMs,
-    options.phase ?? "all",
     options.includeDemoModules ?? false,
   );
 }
@@ -736,7 +563,6 @@ export async function runDatabaseMigrations(
   options: RunDatabaseMigrationsOptions = {},
 ): Promise<RunDatabaseMigrationsResult> {
   const migrationsFolder = resolveMigrationsFolder();
-  const exportBizTypes = normalizeExportBizTypes(options.exportBizTypes);
   const startedAt = Date.now();
   const lockTimeoutMs = Math.max(
     0,
@@ -770,9 +596,7 @@ export async function runDatabaseMigrations(
     await applyMigrationsToDb(
       db,
       migrationsFolder,
-      exportBizTypes,
       lockTimeoutMs,
-      options.phase ?? "all",
       options.includeDemoModules ?? false,
     );
 

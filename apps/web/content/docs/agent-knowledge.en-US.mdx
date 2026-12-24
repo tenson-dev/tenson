@@ -1,0 +1,28 @@
+---
+title: Knowledge bases and retrieval
+description: Index documents, test retrieval and check citations and access.
+icon: Library
+status: new
+---
+
+Enable an embedding model in Model Management, then open **Knowledge Bases** at `/agent/knowledge`. Listing requires `agent:knowledge:list`. A reranking model is optional.
+
+## Create a knowledge base and add documents
+
+Choose an owning department and restrict roles within data scope. Creation, maintenance and deletion require `agent:knowledge:create`, `agent:knowledge:update` and `agent:knowledge:delete` respectively. Import checked PDF, DOCX, XLSX, PPTX, Markdown or plain text files with file list and download permissions. Uploading also requires upload permission. Linked originals cannot be deleted and remain in Files after removal from a base. Changing the embedding model blocks old previews. Rebuild the index from Documents.
+
+## Test retrieval
+
+Choose a known answer in a handbook, such as the onboarding checklist. Ask in your own words and verify that the results contain the full list. Top-K controls how many passages each knowledge base returns, from 1 to 20.
+
+Open **Test retrieval** in Documents. Minimum similarity filters by cosine similarity. Leave it blank to apply no cutoff. The service combines keyword and vector ranks, runs the configured reranker and returns the top K chunks. If reranking is unavailable, the panel identifies the hybrid ranking.
+
+## Verify citations in chat
+
+Agent Definitions can link multiple knowledge bases. Editors need list permission and access within their data scope. Chat searches only ready, linked bases accessible to the current user. Expand a source in Agent Workspace or Copilot to read the excerpt and its location.
+
+[Agent definitions and delegation](/en-US/docs/agent-definitions)
+
+## Indexing limits
+
+Current indexing and retrieval scope: keyword search uses PostgreSQL's built-in `simple` text-search configuration (so CJK queries primarily rely on vector similarity and optional reranking for recall), and ingestion extracts embedded text without running OCR on scanned image-only PDFs (for ad-hoc scanned PDFs, attach them directly in chat with a vision-enabled model).

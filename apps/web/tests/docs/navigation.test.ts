@@ -5,20 +5,22 @@ import { i18n, localeFromPath, prefix, stripBasePath, withBasePath } from "@/i18
 import { messages } from "@/i18n/messages";
 import { ui } from "@/i18n/ui";
 import { extractRootRelativeMarkdownLinks, prefixMarkdownLinks } from "@/lib/markdown-links";
-import { appName, docsRoute, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
+import { appName, docsRoute, adminUrl, apiReferenceUrl, repositoryUrl } from "@/lib/shared";
 
 import { docUrls, useDocsSource } from "../support/docs";
 
 describe("apps/web localized docs, Markdown, search and navigation", () => {
   const getSource = useDocsSource();
 
-  it("provides Chinese branding, local links, and type-checked Fumadocs i18n keys", () => {
+  it("provides Chinese branding, project links, and type-checked Fumadocs i18n keys", () => {
     expect(appName).toBe("Tenson");
     const zhCnTranslations = ui["zh-CN"];
     expect(messages["zh-CN"].title).toContain("RBAC");
     expect(docsRoute).toBe("/docs");
-    expect(localAdminUrl).toBe("http://localhost:3000");
-    expect(localApiReferenceUrl).toBe("http://localhost:3001/reference");
+    expect(messages["zh-CN"].title).toContain("AI 智能体");
+    expect(repositoryUrl).toBe("https://github.com/huanancaoo/tenson");
+    expect(adminUrl).toBe(process.env.VITE_ADMIN_URL?.trim() || undefined);
+    expect(apiReferenceUrl).toBe(process.env.VITE_API_REFERENCE_URL?.trim() || undefined);
 
     expect(zhCnTranslations["Search(search trigger)"]).toBe("搜索文档");
     expect(zhCnTranslations["On this page(table of contents)"]).toBe("本页目录");
@@ -62,6 +64,11 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
           .join("\n");
         expect(linesOutsideAvoidRow, `${page.url} used forbidden term "账号"`).not.toContain(
           "账号",
+        );
+
+        // 公开官方文档不暴露内部 ADR / Spec 编号或决策锚点。
+        expect(markdown, `${page.url} leaked internal ADR or Spec reference`).not.toMatch(
+          /\bADR-\d{4}\b|#adr-|\bSpec\s+\d+\b/i,
         );
       }
     },

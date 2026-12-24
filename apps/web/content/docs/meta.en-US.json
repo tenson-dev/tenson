@@ -13,8 +13,11 @@
     "---AI Agent---",
     "ai-agent",
     "agent-chat",
+    "agent-definitions",
+    "agent-knowledge",
     "agent-skills",
     "agent-mcp",
+    "agent-automations",
     "agent-runs",
     "agent-metering",
     "---Operations---",
@@ -23,7 +26,8 @@
     "realtime-sse",
     "system-monitor",
     "async-jobs-and-scheduler",
-    "storage-and-excel-io",
+    "files-and-attachments",
+    "excel-import-export",
     "---Engineering and deployment---",
     "frontend-and-ui",
     "i18n-and-timezone",
@@ -31,6 +35,7 @@
     "observability",
     "scaffolding",
     "downstream-customization",
-    "deployment"
+    "deployment",
+    "upgrade-and-migrations"
   ]
 }

@@ -7,7 +7,7 @@ status: updated
 
 本页说明 Tenson 的接口契约流程、统一领域术语以及每次提交前必须通过的工程门禁。
 
-## OpenAPI 3.1 静态契约与前端 SDK（ADR-0002）
+## OpenAPI 3.1 静态契约与前端 SDK
 
 为在大规模后台接口场景下兼顾类型安全与 TypeScript 编译速度，前后端采用 **静态 OpenAPI 契约生成** 而非 Hono RPC 链式泛型或 tRPC：
 
@@ -77,7 +77,7 @@ API 根据请求的有效 **Locale** 输出 `Content-Language` 与已翻译的 `
 | **Attachment Field**     | **附件字段**是记录中接收文件的位置，规定数量、格式、大小和是否允许选择独立文件。         | Upload control / File picker |
 | **Attachment Reference** | **附件引用**表示某条记录的某个字段以何种顺序使用一份原件。建立引用的人可以与上传者不同。 | File copy / Upload           |
 
-在[业务附件示例](/docs/storage-and-excel-io#运行业务附件示例)中，两条记录的正文都选了 `A.pdf`。保存后共有一份独立文件、两条附件引用。文件来源仍是「独立上传」，关联状态变为「已关联」。
+在[业务附件示例](/docs/files-and-attachments#运行业务附件示例)中，两条记录的正文都选了 `A.pdf`。保存后共有一份独立文件、两条附件引用。文件来源仍是「独立上传」，关联状态变为「已关联」。
 
 ### Excel 导入与导出
 
@@ -91,7 +91,7 @@ API 根据请求的有效 **Locale** 输出 `Content-Language` 与已翻译的 `
 | **Export Job**             | **导出任务**在后台将数据流式写入私有存储，完成后通知发起人。                                                         | Download task / Report job        |
 | **Export Artifact**        | **导出产物**是导出任务生成并保存的工作簿，保留任务执行时发起人有权导出的数据。                                       | Export task / Attachment          |
 
-[Excel 接入指南](/docs/storage-and-excel-io#为业务列表接入-excel)用两个例子说明匹配键的作用。用户管理用邮箱检查重复，遇到重复就整批报错。项目示例用项目编码匹配已有记录，允许按权限跳过或更新。
+[Excel 接入指南](/docs/excel-import-export#为业务列表接入-excel)用两个例子说明匹配键的作用。用户管理用邮箱检查重复，遇到重复就整批报错。项目示例用项目编码匹配已有记录，允许按权限跳过或更新。
 
 ## AI 智能体工作台、记忆与工具源
 
@@ -133,3 +133,9 @@ pnpm test:build
 ```
 
 Playwright 同源回归固定使用 `zh-CN` 和 `Asia/Shanghai`。独立国际化用例覆盖三语首帧、热切换、跨浏览器偏好、**Impersonation**、字典与错误翻译以及时区自然日筛选，可用 `pnpm test:e2e e2e/i18n.spec.ts` 运行。
+
+## 出站 Webhook
+
+在 `/system/webhooks` 查看事件订阅和投递记录（`system:webhook:list`）。选择要接收的用户、角色、部门变更或公告发布事件，填写接收地址、超时和最大尝试次数。创建订阅或轮换密钥后，签名密钥只显示一次。接收端用它校验 `X-Webhook-Signature`。
+
+使用 `system:webhook:test` 发送测试事件，再到投递记录确认结果。进入队列只表示已接收任务。投递失败时先核对接收端状态，排除故障后可用 `system:webhook:replay` 重放失败或死信事件。

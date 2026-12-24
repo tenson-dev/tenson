@@ -151,7 +151,7 @@ function decryptSecret(
   keys: FieldCryptoKeyRing,
   aad: typeof phoenixAad | typeof langfuseAad,
 ) {
-  return decryptField(value, { ...keys, allowLegacyFormats: false }, aad);
+  return decryptField(value, keys, aad);
 }
 
 export function resolveEffectiveObservers(

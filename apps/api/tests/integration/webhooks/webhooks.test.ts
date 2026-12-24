@@ -777,7 +777,6 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
             BLIND_INDEX_KEY_VERSION: "v2",
             BLIND_INDEX_BITS: "16",
             BLIND_INDEX_SECONDARY_KEY: `v1:16:${INDEX_V1}`,
-            FIELD_CRYPTO_ALLOW_LEGACY_FORMATS: "true",
           },
         },
       );
@@ -835,7 +834,6 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
         primaryKeyHex: AES_V2,
         blindIndexVersion: "v2",
         blindIndexKeyHex: INDEX_V2,
-        allowLegacyFormats: false,
       }),
       webhooks: {
         retryBaseDelayMs: 80,

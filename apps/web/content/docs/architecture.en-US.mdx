@@ -1,6 +1,6 @@
 ---
-title: Architecture and ADRs
-description: Runtime layout, same-origin routing and the decisions recorded in `docs/adr/`.
+title: Architecture
+description: Runtime layout, same-origin routing, application boundaries and core design principles.
 icon: Layers
 ---
 
@@ -30,55 +30,39 @@ Production
 
 1. Admin uses `@tenson/api-client`. SSR forwards cookies to the API and passes renewed cookies back to the browser. PostgreSQL validates Sessions.
 2. Hono registers sign-in, sign-out and recovery routes, checks origins and enforces rate limits and CAPTCHA. `modules/sessions` uses native Argon2id. Redis handles Authorization Snapshots, rate limits, idempotency, queues and events.
-3. The public site builds independently with `fumadocs-ui` and Tailwind CSS v4. Its API reference links to Scalar in `apps/api`.
+3. The website builds independently. The API link opens the guide unless `VITE_API_REFERENCE_URL` points to a deployed Scalar reference.
+4. In production, a separate worker processes scheduled jobs, imports, exports, automations and webhooks from Redis queues. Evaluation jobs run in the API process.
 
 ## AI Agent console, dynamic MCP and AI metering
 
 For setup and console workflows, see [Configure AI Agent](/en-US/docs/ai-agent).
 
-**AI Agent** is a standalone top-level module placed immediately after **System** (`/agent/*`, governed by the `agent:*` Permission namespace) with seven operational surfaces: **Agent Workspace** (`/agent/chat`, sharing threads and stream resumption with the global Copilot drawer), **Model Management** (`/agent/models`), **Agent Settings** (`/agent/settings`), **Agent Skills** (`/agent/skills`), **MCP Tool Sources** (`/agent/mcp`), **Runs & approvals** (`/agent/runs`), and **Metering** (`/agent/metering`). Personal **Agent Memory** remains exclusively in Account Center (`/account?tab=memories`) per ADR-0023.
+The workspace and the side-panel Copilot share conversations. Choose a console by task.
 
-The API always mounts `/api/agents/*` and `/api/metering/*`. The sidebar and command palette reflect `agent:*` Permissions. The API enforces Permissions, Data Scope and Impersonation restrictions. Turning off `agent.chatEnabled` pauses new chat generation while management endpoints remain available.
+- [Agent Workspace and memory](/en-US/docs/agent-chat) · [My automations](/en-US/docs/agent-automations)
+- [Agent definitions and delegation](/en-US/docs/agent-definitions) · [Knowledge bases and retrieval](/en-US/docs/agent-knowledge) · [Agent Skills](/en-US/docs/agent-skills) · [MCP Tool Sources](/en-US/docs/agent-mcp)
+- [Runs and approvals](/en-US/docs/agent-runs) · [Metering](/en-US/docs/agent-metering)
 
-Assign the required chat model under **Agent Settings → Model assignments**. Memory, evaluation and attachment transcription are optional (ADR-0027). The API encrypts model credentials. Keep model and observability credentials out of `VITE_*`. **System Settings** (`/system/settings`) independently control export row and managed file storage limits.
+The API always mounts `/api/agent/*`, `/api/agents/*` and `/api/metering/*`. The sidebar and command palette reflect `agent:*` Permissions. The API enforces Permissions, Data Scope and Impersonation restrictions. Turning off `agent.chatEnabled` pauses new chat generation while management endpoints remain available.
+
+Assign the required chat model under **Agent Settings → Model assignments**. Memory, evaluation and attachment transcription are optional. The API encrypts model credentials. Keep model and observability credentials out of `VITE_*`. **System Settings** (`/system/settings`) independently control export row and managed file storage limits.
 
 Admin uses only `@tenson/agent/client` and `@tenson/agent/ui`; architecture and bundle tests forbid importing `@tenson/agent/mcp` or `@tanstack/ai-mcp` in browser or Admin bundles. The API declares built-in tools with `defineAgentTool` and dynamically loads authorized remote **MCP Tool Sources** through `@tenson/agent/mcp` (`http` and `sse` only — `stdio` is rejected everywhere — with SSRF protection, optional `AI_MCP_ALLOWED_HOSTS` allowlist, record-bound encrypted auth headers, administrator-approved tool allowlists, and human-in-the-loop approval for write tools). Operational runs and approval diffs are inspectable at `/agent/runs` within **Data Scope** without exposing raw conversation transcripts.
 
 After a reload, `GET /api/agents/copilot/chat` restores history by `threadId` and resumes an active stream by `runId` and offset. On SIGTERM, `/readyz` returns 503. After `SHUTDOWN_DRAIN_DELAY_MS`, the API closes SSE streams, drains workers and queues, then disconnects Redis and PostgreSQL. The delay counts toward `SHUTDOWN_TIMEOUT_MS`; set the container grace period longer than that timeout.
 
-Run `pnpm exec intent list` and `pnpm exec intent load @tanstack/ai#ai-core` at the repository root. See `.agents/skills/agent-tool-metering/SKILL.md` for tools and quotas. At runtime, agents combine packaged skills from `packages/agent/skills/` with enabled skills from `/agent/skills`, filtered by agent and User Permissions.
+At runtime, agents combine packaged skills from `packages/agent/skills/` with enabled skills from `/agent/skills`, filtered by agent and User Permissions.
 
 ## Localization and time zones
 
 Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use the same [preferences](/en-US/docs/auth-and-sessions#preferences). Admin loads messages on demand with `use-intl`. API and workers create independent translators with `use-intl/core`. Only shared domain labels and preference utilities live in `@tenson/shared/i18n`. See [Localization](/en-US/docs/i18n-and-timezone).
 
-## Architecture decisions
+## Core design principles
 
-| ADR  | Decision                                                                                                                                             |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0001 | Separate Hono API behind the same-origin admin proxy.                                                                                                |
-| 0002 | Export `openapi.json` via `@hono/zod-openapi` and generate static `.d.ts` types with explicit response DTOs.                                         |
-| 0004 | Use `ltree` and GiST for Departments. Apply `buildDataScopeFilter` to reads and writes, denying by default.                                          |
-| 0005 | Define `PERMISSION_CATALOG` in shared code and use static, typed TanStack routes.                                                                    |
-| 0006 | Deliver a single-tenant core first. Reserve `tenant_id` and PostgreSQL RLS for SaaS.                                                                 |
-| 0007 | Prerender Fumadocs MDX with TanStack Start, Vite and React 19. Export `llms.txt`.                                                                    |
-| 0008 | Admin and the API share preferences with per-request translation.                                                                                    |
-| 0009 | Use the effective Time Zone for display, filters and Excel. Schedule Cron in UTC.                                                                    |
-| 0010 | Store Entity Translations in `sys_translations` and originals in the base table.                                                                     |
-| 0011 | Authenticate via Hono and Argon2id. PostgreSQL stores Sessions and credential digests.                                                               |
-| 0012 | Declare typed System Settings and defaults in code. Store only overrides in System Configs.                                                          |
-| 0013 | <span id="adr-0013">Define Excel imports and exports separately. Commit validated batches atomically.</span>                                         |
-| 0014 | <span id="adr-0014">Only owners with current module permission can get export or error report links.</span>                                          |
-| 0015 | <span id="adr-0015">Commit the record and its ordered attachment references in one transaction.</span>                                               |
-| 0016 | <span id="adr-0016">When the last link is removed, business attachments leave file management immediately. Standalone files remain available.</span> |
-| 0017 | <span id="adr-0017">Check file and record access separately. Hidden references block deletion.</span>                                                |
-| 0018 | <span id="adr-0018">Keep Admin same-origin. Configure API CORS separately from Cookie Session write origins.</span>                                  |
-| 0018 | <span id="adr-0018-upload">Release direct uploads only after content validation and any configured scan.</span>                                      |
-| 0023 | Keep personal **Agent Memory** management exclusively in Account Center (`/account?tab=memories`), blocked during Impersonation.                     |
-| 0024 | Separate `agent:*` module and `/agent/*` consoles, remote-only `http`/`sse` MCP Tool Sources, and AI-only metering retiring `/system/metering`.      |
-| 0025 | Store encrypted **Model Connections** in PostgreSQL, allow multiple models per connection, and guard outbound calls with SSRF allowlists.            |
-| 0026 | Resolve **Model Assignments** from a single database snapshot per run so hot reassignments apply cleanly to subsequent runs only.                    |
-| 0027 | Require only the `chat` **Model Assignment** for chat-first startup; make `memory` (paired), `evaluation`, and `attachmentTranscription` optional.   |
-| 0028 | Keep **Tenson** a business-agnostic general-purpose foundation: core owns cross-cutting infrastructure and extension seams, not vertical domains.    |
-
-[Run the attachment example](/en-US/docs/storage-and-excel-io#run-the-attachment-example) with two Users. Have one upload a file and the other link it to two records. Compare what each User can see and which files remain after both records are deleted.
+- **Separate API behind a same-origin proxy** — `apps/api` and `apps/admin` deploy independently, while Admin calls the API through a same-origin proxy so HttpOnly **Session** cookies never require relaxing CORS or `SameSite=None`. Cross-origin API access and cookie write origins are configured separately. See [Authentication and Sessions](/en-US/docs/auth-and-sessions) and [API security and idempotency](/en-US/docs/api-security).
+- **Static OpenAPI contracts over RPC generics** — Routes declare explicit request and response DTOs with `@hono/zod-openapi`, export `openapi.json` and generate flat `.d.ts` client types, keeping TypeScript fast at scale while preventing accidental leakage of sensitive columns. See [API contracts and conventions](/en-US/docs/api-and-conventions).
+- **`ltree` Departments and fail-closed Data Scope** — PostgreSQL `ltree` with GiST indexes replaces recursive CTEs, and `buildDataScopeFilter` enforces row-level isolation across reads, writes and administrative updates, denying access by default when no rule applies. See [Departments and RBAC](/en-US/docs/org-rbac-datascope).
+- **Code-owned permissions and static routes** — `PERMISSION_CATALOG` lives in `@tenson/shared` and syncs to the database by seed, while TanStack Router keeps static typed routes for compile-time safety and tree-shaking. The API remains the sole security boundary.
+- **Transactional consistency for files, Excel and security** — Typed **System Settings** live in code with database overrides only; attachment links, validated Excel batches, direct-upload quarantine checks and record-bound encrypted fields commit atomically with independent file and record authorization. See [Files and attachments](/en-US/docs/files-and-attachments), [Excel import and export](/en-US/docs/excel-import-export) and [Audit Logs and field encryption](/en-US/docs/audit-and-crypto).
+- **Business-agnostic core and single-tenant focus** — The core repository owns cross-cutting infrastructure, access governance and declarative extension seams without vertical domain coupling. The current release focuses on a clean single-tenant core while downstream teams build isolated business modules. See [Downstream customization and upstream sync](/en-US/docs/downstream-customization).
+- **Built-in AI governance with incremental setup** — Agents and AI metering ship enabled and boot without model credentials. Each run resolves **Model Assignments** from a single database snapshot so hot updates affect only subsequent runs, and personal **Agent Memory** stays in Account Center (`/account?tab=memories`) and is blocked during Impersonation.

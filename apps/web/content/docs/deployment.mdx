@@ -4,7 +4,7 @@ description: apps/web 静态托管、双服务 turbo prune 多阶段容器、发
 icon: Server
 ---
 
-遵循 **ADR-0007**，项目官网与文档站（`apps/web`）与后台生产拓扑（`api` + `admin` + `caddy`）彻底解耦，可按静态站点独立构建与发布。
+项目官网与文档站（`apps/web`）与后台生产拓扑（`api` + `admin` + `caddy`）彻底解耦，可按静态站点独立构建与发布。
 
 ## 托管官网与文档站（`apps/web`）
 
@@ -70,7 +70,7 @@ API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --doc
 
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
 
-迁移 `0057` 前，确认 PostgreSQL 17 已安装 pgvector，迁移账户可创建 `vector` 扩展。两个 Compose 配置均使用 `pgvector/pgvector:pg17`。已有数据库请先备份并验证卷权限和排序规则。迁移后同步权限种子，启动使用相同存储、加密密钥和模型网络配置的 API 与 Worker。
+开发和生产 Compose 均使用 `pgvector/pgvector:pg17`。自建 PostgreSQL 17 需支持 `ltree` 和 `vector`，并允许迁移用户创建这两个扩展，或由管理员提前在目标库启用。
 
 <Callout type="warning">
 
@@ -79,58 +79,13 @@ API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --doc
 </Callout>
 
 ```bash
-# 全新部署或常规单阶段发版（默认 DB_MIGRATION_PHASE=all）
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
-
-# 存量 0024 → 0029 零停机两阶段滚动升级（先 expand 停在 0028，再切新副本，最后 contract 执行 0029）
-DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 
 # 或在自有编排中直接覆写 API 镜像命令执行
 node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.js
 ```
 
-#### 旧库迁移与密码恢复
-
-迁移 `0017` 保留 **User**、角色关联与业务数据，并使旧密码、会话和密码重置链接失效。迁移前请为缺少 `username` 的旧记录补齐登录用户名。迁移后通过邮件找回密码，或由恢复访问的管理员重置密码。`pnpm db:seed` 保留已有管理员的密码。
-
-启动新版 API 前，请确认 `AUTH_SECRET` 至少 32 个字符，`APP_URL` 与浏览器访问的地址一致。
-
-`pnpm infra:up` 启动 [Mailpit 收件箱](http://127.0.0.1:18025)。新建的开发环境通过 `127.0.0.1:11025` 发送测试邮件，邮件只保存在本机。已有环境按 `.env.example` 更新邮件配置后重启 API 和 Worker。
-
-```dotenv
-MAIL_PROVIDER=smtp
-MAIL_FROM=tenson@example.test
-SMTP_HOST=127.0.0.1
-SMTP_PORT=11025
-SMTP_SECURE=false
-```
-
-启动 API 后，在登录页使用旧库中已有管理员的邮箱申请重置密码，从 [Mailpit 收件箱](http://127.0.0.1:18025) 打开邮件链接并设置新密码。
-
-#### `0024 → 0029` 存量零停机滚动升级与前置只读核查
-
-迁移 `0025` 至 `0029` 采用标准 **Expand / Contract 两阶段在线升级**，引入 **User** 软删除归档（`sys_users.deleted_at`）、并发外键/复合/活跃集唯一索引、统一 `text` IP 列类型（无永久兼容操作符，三表零重写且 `pg_relation_filenode` 均不变）、非阻塞 `CREATE OR REPLACE TRIGGER` 写入期 IP 校验触发器、短尝试 `SET LOCAL lock_timeout` 重试以及 `sys_export_biz_types` 注册表外键：
-
-1. **前置只读核查 → Expand 阶段（`DB_MIGRATION_PHASE=expand` 执行 `0025 → 0028`）**：旧版 API 副本运行期间，`sys_audit_logs.ip` 保持 `inet`（旧版 `host(ip)` 关键词搜索零中断），`sys_login_logs.ip` 与 `sys_sessions.ip_address` 保持 `text` 零重写（旧版 `ILIKE` 与 **Session** 校验零中断），`sys_users_username_unique` 与 `sys_users_email_unique` 保持生效（防止混跑期旧副本查重异常）；`validate_inet_ip_text` 兼容标准 `inet` 与 RFC 4007 带作用域 IPv6（如 `fe80::1%eth0`、`fe80::1%eth0:1`），`sys_sessions_block_archived_user_trg` 与 `sys_users_protect_archived_delete_trg` 分别阻止向已归档 **User** 签发 **Session** 及旧副本硬删除已归档 **User**。
-2. **滚动替换新版 API 与 Worker**：新版 API 统一将 IPv6 规范为 RFC 5952 压缩格式并在 **Audit Log** 搜索中统一归一化 `/32`、`/128` 满掩码，使 `0028`（`inet`）与 `0029`（`text`）跨阶段搜索结果完全一致；新版归档 **User** 同步置位 `deleted_at` 与 `banned = true`，混跑期归档安全且不破坏历史外键；归档后的登录名/邮箱复用在下一阶段 Contract 移除旧唯一约束后自动开放。
-3. **Contract 阶段（`DB_MIGRATION_PHASE=contract` 执行 `0029`）**：待全部旧副本下线后执行，先核验并移除旧 `sys_users_{username,email}_unique` 约束（正式开放归档标识复用），再通过「新增 `ip_text` 列 → 同步触发器 → 5,000 行分批回填 → 亚毫秒元数据列交换」将 `sys_audit_logs.ip` 在线平滑统一为 `text`（大表不触发全表重写、不改变 `pg_relation_filenode`、不阻塞读写）。全新空库直接运行一次默认 `migrate` 即可完成 `0000 → 当前版本的最后一个迁移`。
-
-```bash
-# 1. Expand（停在 0028，旧副本持续服务）
-DB_MIGRATION_PHASE=expand docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
-# 2. 滚动替换新版 API / Admin / Caddy 并等待旧副本全部退出
-pnpm prod:up
-# 3. Contract（在线分批执行 0029，统一 sys_audit_logs.ip 为 text）
-DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
-```
-
-执行 `migrate` 前请先用只读 SQL 核对以下存量前提（迁移器不会自动清理或改写业务数据，违规时会直接中止）：
-
-- `sys_users` 无忽略大小写冲突的 `username` 或 `email`；`sys_departments` 无重复 `path`。
-- `sys_audit_logs.ip`、`sys_login_logs.ip` 与 `sys_sessions.ip_address` 在完成 `0029` 后统一为 `text` 列类型且历史原值完整保留；三表新写入或修改的 IP 由 `validate_inet_ip_text` 触发器校验必须符合 PostgreSQL `inet` 或 RFC 4007 IPv6 zone 格式（非法值报 `22P02`）。
-- 存量库未手动创建与目标并发索引同名但定义不符（如非唯一、非 `btree` 访问方法或缺少 `WHERE deleted_at IS NULL` 谓词）的索引；如存在冲突定义，迁移器将直接中止并保留旧约束。
-- `sys_translations` 不包含默认 **Locale**（`zh-CN`）行，也不包含空对象 `'{}'::jsonb` 译文行（`sys_translations_non_default_locale_chk` 与 `sys_translations_non_empty_json_chk` 会拒绝违规存量行，请由运维按业务确认后手工处理）。
-- `sys_export_jobs.biz_type` 仅包含已注册类型（内置默认注册 `'users'`；若按 ADR-0013 扩展了自定义导出模块，首次升级及重试时可通过 `DB_MIGRATION_EXPORT_BIZ_TYPES='["projects","sales,west","salesReports","sales.v2"]'` JSON 数组、`\,` 转义 CSV 或可重复 `--export-biz-type <原值>` 参数无损传入任意非空无 NUL 编码，迁移器会在添加 `NOT VALID` 外键约束前写入 `sys_export_biz_types`，确保升级窗口内持续可写且保留全部历史记录，未声明的非法类型仍会被外键拒绝）。
+升级已有实例前，请先阅读[版本升级与数据库迁移](/docs/upgrade-and-migrations)，安排备份和维护时间。
 
 ### 3. 启动生产编排与自动 HTTPS
 
@@ -151,11 +106,9 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 
 独立浏览器客户端可通过 `CORS_ALLOWED_ORIGINS=https://client.example.com` 访问 API。多个来源用逗号分隔，只填写协议、主机和可选端口。此设置独立于对象存储的 CORS。
 
-升级到带 Hash Tag 的 Redis 键时，先暂停入队，排空旧队列并等待在途请求结束，再一起切换 API 和 Worker。新前缀不会读取原有的任务、幂等记录和限流计数。
+在后台「系统设置 → 基础设置」在线调整全局默认 **Locale** 和 **Time Zone**。空库的代码默认值为 `zh-CN` 和 `Asia/Shanghai`。设置用于 [API 与 Admin 地区偏好解析](/docs/auth-and-sessions#个人偏好)及无请求上下文的后台任务和告警，保存后即时生效。Cron 调度统一使用 UTC。
 
-部署已移除 `APP_DEFAULT_LOCALE` 和 `APP_DEFAULT_TIMEZONE`。在后台「系统设置 → 基础设置」在线调整全局默认 **Locale** 和 **Time Zone**。空库的代码默认值为 `zh-CN` 和 `Asia/Shanghai`。设置用于 [API 与 Admin 地区偏好解析](/docs/auth-and-sessions#个人偏好)及无请求上下文的后台任务和告警，保存后即时生效。Cron 调度统一使用 UTC。
-
-校验、执行发版前迁移并启动生产编排（存量 `0024` 升级请按上节顺序先传 `DB_MIGRATION_PHASE=expand`，切换完成后再执行 `DB_MIGRATION_PHASE=contract`）：
+准备好目标版本的镜像后，按以下顺序校验配置、迁移数据库、同步权限并启动服务。
 
 自定义 HTTPS 端口时，`APP_DOMAIN` 仅填主机名，`APP_URL` 和 `S3_PUBLIC_ENDPOINT` 均包含 `CADDY_HTTPS_PORT` 的对外端口。Caddy 容器内监听 443。更改来源后重跑 `rustfs-init` 更新桶的 CORS。
 
@@ -163,14 +116,11 @@ DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-
 
 ```bash
 pnpm prod:config
-# 全新环境：单步执行 0000 → 当前版本的最后一个迁移；存量 0024 滚动升级请改为 DB_MIGRATION_PHASE=expand
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
   --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
   api node --conditions=production apps/api/dist/scripts/seed.js
 pnpm prod:up
-# 存量 0024 滚动升级待旧副本全部下线后补跑 Contract（0029）：
-# DB_MIGRATION_PHASE=contract docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 ```
 
 生产环境在 `.env.production` 配置 SMTP 或 Resend 后重启 API 和 Worker。未配置时，普通用户请联系管理员重置密码。超级管理员可在服务器的私密交互终端运行下方命令，将末尾的 `admin` 替换为实际用户名。打开输出的一次性链接，在 30 分钟内完成重置。链接等同于凭据，勿转发或记录。重置会撤销已有会话，保留 MFA。
@@ -237,7 +187,7 @@ kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
 helm upgrade --install tenson "$chart" -n admin -f values.production.yaml
 ```
 
-执行升级命令前，先确认迁移 Job 已成功。滚动升级使用对应的 Expand/Contract 阶段。探针直接检查 API 的 `/livez`、`/readyz` 以及 Admin 的 `/livez`、`/healthz`。Worker 通过服务器监控的 Redis 心跳查看。终止宽限期应大于停机超时，停机超时应大于摘流延迟。 [Helm template](https://helm.sh/docs/helm/helm_template/)
+执行升级命令前，先确认迁移 Job 已成功。探针直接检查 API 的 `/livez`、`/readyz` 以及 Admin 的 `/livez`、`/healthz`。Worker 通过服务器监控的 Redis 心跳查看。终止宽限期应大于停机超时，停机超时应大于摘流延迟。 [Helm template](https://helm.sh/docs/helm/helm_template/)
 
 ## GitHub Actions CI/CD 质量门禁
 
@@ -271,6 +221,6 @@ pnpm --filter @tenson/web build
 ```
 
 - `VITE_SITE_URL`：文档站规范域名（默认 `https://tenson.dev`），用于生成 `rel="canonical"`、Open Graph `og:url`、绝对路径 `hrefLang` / `x-default` 以及静态 `sitemap.xml`。
-- `VITE_ADMIN_URL`：文档站头部与首页指向后台系统的外部链接（默认 `http://localhost:3000`）。
-- `VITE_API_REFERENCE_URL`：文档站指向 Scalar API 文档的外部链接（默认 `http://localhost:3001/reference`）。
+- `VITE_ADMIN_URL` 指定后台访问地址。留空时显示项目源码入口。
+- `VITE_API_REFERENCE_URL` 指定 Scalar 文档地址。留空时链接到当前语言的 API 指南。
 - 预渲染产物同时包含静态 `/404.html`、`/sitemap.xml`、`/api/search` 与多语言 `/llms.txt` / `/llms-full.txt`，可直接托管到任意静态对象存储或 CDN。

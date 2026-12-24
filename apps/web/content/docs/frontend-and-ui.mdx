@@ -5,65 +5,55 @@ icon: Component
 status: new
 ---
 
-本页说明 `apps/admin` 与 `@tenson/ui` 在前端架构与共享组件库上的单栈收敛实践、SSR Hydration 安全守则及核心原语设计亮点。
+本页说明 `apps/admin` 与 `@tenson/ui` 的前端单栈收敛规范、`DataTable` 视图状态管理、SSR 安全约束与无障碍底线。
 
-## 前端单栈生态收敛（严禁同类库并存）
+## 前端单栈生态
 
-为控制打包体积并避免状态管理与样式体系分裂，`apps/admin` 围绕唯一技术栈构建（并由 `oxlint` 与架构边界测试强制守卫）：
+`apps/admin` 围绕单一技术栈构建，并由 `oxlint` 与架构测试强制守卫：
 
-| 能力域     | 唯一选型                                                      | 说明与机械守卫                                                                    |
-| ---------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 表单校验   | `@tanstack/react-form` + `zod`                                | 业务弹窗与登录表单通过 `src/components/admin-form.tsx` 绑定 Zod v4 校验与失焦提示 |
-| 通知轻提示 | `@tenson/ui/components/toast`                                 | 基于 `@ui-sdk/react/toast` 实现，`oxlint` 硬禁重新引入 `sonner`                   |
-| 图表渲染   | `@tenson/ui/blocks/chart`                                     | 按需注册 ECharts 组件与 `CanvasRenderer`，`oxlint` 硬禁重新引入 `recharts`        |
-| 日期处理   | `date-fns` 与 `@date-fns/tz`                                  | 使用有效 **Time Zone** 进行时间格式化与自然日换算                                 |
-| 国际化     | `use-intl`                                                    | SSR 和客户端使用相同的 **Locale**、**Time Zone** 与词条                           |
-| SSE & 人机 | `@microsoft/fetch-event-source` / `@marsidev/react-turnstile` | 标准断连重连与 Turnstile 集成，不手写脆弱原生流/脚本加载器                        |
-| 快捷键导航 | `@ui-sdk/react/shortcuts` / `activeProps`                     | 统一快捷键监听与 TanStack Router 激活态样式                                       |
+| 能力域       | 选型                                                            |
+| ------------ | --------------------------------------------------------------- |
+| 表单校验     | `@tanstack/react-form`、Zod v4、`src/components/admin-form.tsx` |
+| 轻提示       | `@tenson/ui/components/toast`（基于 `@ui-sdk/react/toast`）     |
+| 图表渲染     | `@tenson/ui/blocks/chart`（ECharts + `CanvasRenderer`）         |
+| 日期与本地化 | `date-fns`、`@date-fns/tz`、`use-intl`                          |
+| SSE 与人机   | `@microsoft/fetch-event-source`、`@marsidev/react-turnstile`    |
+| 快捷键与导航 | `@ui-sdk/react/shortcuts`、TanStack Router `activeProps`        |
 
 ## 管理端文案与格式化
 
-- 管理端业务词条按模块放入 `apps/admin/src/i18n/messages/<Locale>/`，分别在对应语种的 `index.ts` 注册。组件通过 `useTranslations(namespace)` 读取词条，路由 `head()` 使用 `createAdminTranslator`。共享词条从当前语种的 `@tenson/shared/i18n/messages/<Locale>` 加载。
-- 为表单规则声明 `validationMessage`，由 `useAdminForm` 的绑定字段以当前语种渲染字段问题。新增或修改 ICU 词条时同步三个词条目录并运行 `pnpm i18n:check`。
-- 使用 `useAdminDateTime` 与 `useAdminFormat` 展示时间戳、时长、数字和文件大小。日期范围筛选使用 `LogDateRangeFilter`，在用户的 **Time Zone** 计算起止自然日后提交 UTC ISO 时间戳，覆盖夏令时切换日。
-- `@tenson/ui` 的原语默认继承 `<html lang>`，提供三语内置标签。需要改变术语时由调用方传入已翻译的 `labels`。全栈词条架构、偏好解析、实体翻译与静态门禁详见 [国际化与时区](/docs/i18n-and-timezone)。
+业务词条按模块维护在 `apps/admin/src/i18n/messages/<Locale>/` 并注册至各自 `index.ts`。组件调用 `useTranslations(namespace)`，路由 `head()` 使用 `createAdminTranslator`，表单校验通过 `validationMessage` 搭配 `useAdminForm` 按当前语种渲染；修改词条后运行 `pnpm i18n:check`。
 
-## `@tenson/ui` 原语架构亮点
+使用 `useAdminDateTime`、`useAdminFormat` 格式化时间与数值，日期区间筛选复用 `LogDateRangeFilter`（按用户 **Time Zone** 换算 UTC 边界并覆盖夏令时）。`@tenson/ui` 原语默认继承 `<html lang>` 并支持传入已翻译的 `labels`，详见 [国际化与时区](/docs/i18n-and-timezone)。
+
+## `@tenson/ui` 核心组件约定
 
 ### 1. TanStack Table v9 部分受控 `DataTable`
 
-`@tenson/ui/blocks/data-table` 基于 `@tanstack/react-table` v9 与 `@tanstack/react-virtual` 构建：
+`@tenson/ui/blocks/data-table` 基于 `@tanstack/react-table` v9 与 `@tanstack/react-virtual`：`viewState` 受控管理列显隐、顺序、列宽与密度，`defaultViewState` 定义初始值与重置值，`onViewStateChange` 负责即时响应，`onViewStateCommit` 负责持久化提交；排序、勾选、展开与分页独立控制。
 
-- `DataTable` 通过 `viewState` 受控管理列显隐、列顺序、列宽及密度，通过 `defaultViewState` 设置初始值与重置值。使用 `onViewStateChange` 接收即时更新，持久化由 `onViewStateCommit` 通知。排序、行勾选、展开和分页继续独立控制。
-- 启用 `showViewOptions` 可切换密度、勾选列显隐、调整可调列宽，并通过拖拽或上移、下移按钮调整列顺序。表格至少保留一列数据列可见，工具列保留默认位置。拖拽列宽时即时更新表格，松手后提交快照。重置视图恢复默认列显隐、顺序、列宽、列固定和密度。
-- `enableColumnResizing` 启用表头拖拽调宽，拖动期间可实时查看宽度，双击句柄恢复该列默认宽度。表格至少铺满容器，列总宽度超过容器时可横向滚动，固定列保持定位。内置交互文案在 `packages/ui/src/blocks/data-table/labels.ts` 提供中文、英文和日文。
+启用 `showViewOptions` 提供密度、列显隐、列宽与列序控制（至少保留一列数据列可见）；`enableColumnResizing` 支持表头实时拖拽调宽与双击复位，超宽时横向滚动并保持固定列定位。内置三语标签位于 `packages/ui/src/blocks/data-table/labels.ts`。
 
-### 2. 后台表格的视图偏好
+### 2. 后台表格视图偏好
 
-服务端分页列表使用默认启用列宽拖拽的 `ServerDataTable`。它和 Department 树等非分页表格使用的 `AdminDataTable` 通过 `AdminTableScope` 共享视图偏好。`apps/admin` 在浏览器的 `localStorage` 中按 **User** ID 和表格标识保存列显隐、列顺序、列宽与行密度。表格标识默认取静态路由的 `pathname`，同一路由有多张表格时为各表传入稳定且唯一的 `preferenceKey`。可通过 `persistPreferences={false}` 关闭持久化，或通过 `defaultDensity` 指定默认密度。
+`ServerDataTable` 与 `AdminDataTable` 通过 `AdminTableScope` 在 `localStorage` 按 **User** ID 与静态路由 `pathname` 保存列显隐、顺序、列宽和密度；同路由多表须传入唯一 `preferenceKey`，可通过 `persistPreferences={false}` 关闭持久化或通过 `defaultDensity` 指定默认密度。
 
-SSR 和客户端首帧都使用默认视图。挂载后按当前列定义校验已保存偏好，剔除已删除的列并展示新增列。偏好损坏时使用默认视图，存储受限时调整仍可在当前页面生效。**Impersonation** 期间使用内存中的视图状态，当次调整和重置均只作用于当前表格。拖拽调宽在松手时保存，重置视图会清除当前 **User** 的对应表格记录。
-
-分页、排序与筛选继续由 `defineTableSearch(...).createControls(...)` 从 URL 查询参数驱动。
+SSR 与客户端首帧统一使用默认视图，挂载后按当前列定义校验恢复（剔除失效列、展示新增列，配置损坏或存储受限时自动回退）；**Impersonation** 期间仅保存在当前表格内存状态中。分页、排序与筛选统一由 `defineTableSearch(...).createControls(...)` 驱动 URL 参数。
 
 ### 3. 服务端分页表格的批量操作
 
-需要批量操作的 `ServerDataTable` 同时传入稳定的 `getRowId` 和 `selection`。用 `selection.canSelect` 指定可选行，`selection.selectRowLabel` 为每行提供可访问名称。`selection.actions` 接收跨页勾选的 `selectedRows` 和清空全部勾选的 `clearSelection`。服务端分页时，`table.getSelectedRowModel()` 只含当前加载的行。
+需要批量操作的 `ServerDataTable` 同时传入稳定 `getRowId` 与 `selection`（`canSelect`、`selectRowLabel`、`actions`）。表头只切换本页可选行；翻页、调整每页条数与排序保留跨页勾选，变更搜索或筛选条件及切换用户/模拟身份时清空。
 
-表头只切换本页可选行。翻页、调整每页条数或排序会保留勾选，变更搜索、部门等筛选条件会清空勾选。勾选只保存在当前表格的内存中，切换用户或模拟身份后清空。
+在用户管理中，`system:user:export` 允许勾选所有可见用户（含本人与受保护超级管理员），工具栏导出筛选结果、勾选栏导出跨页已选 ID，参见 [Excel 接入指南](/docs/excel-import-export#为业务列表接入-excel)。批量启停需要 `system:user:update`：确认后 `POST /api/users/status` 仅提交目标用户 ID 与状态，服务端逐人校验权限与数据范围，任一失败整批回滚，已处于目标状态者跳过，停用即时吊销会话；成功后刷新并清空勾选，取消或失败时保留勾选。
 
-在用户管理中，`system:user:export` 允许勾选所有可见用户，包括本人和受保护的超级管理员。工具栏导出筛选结果，勾选栏按全部已选 ID 导出。两处均可选择标准列或按当前显示顺序导出可见业务列。参见 [Excel 接入指南](/docs/storage-and-excel-io#为业务列表接入-excel)。
+### 4. `@ui-sdk/react` 样式合并与 SSR Hydration 防护
 
-批量启停需要 `system:user:update`。只有该权限时，只能勾选可以修改状态的人。同时拥有两种权限时，导出统计全部勾选项，启用和停用分别只统计能改变状态的人。单行修改或删除成功后只移除对应勾选。确认后，`POST /api/users/status` 只接收本次操作的用户 ID 和目标状态。服务端逐人校验权限和数据范围，任一用户未通过校验时整批不写入。已达到目标状态的用户会跳过。停用会立即结束相关会话。成功后刷新列表并清空勾选，取消或失败时保留勾选。
+- 对支持 `(state) => string` 回调的槽位组件统一使用 `mergePartClassName`，Tailwind v4 状态选择器使用 `has-data-disabled:*`。
+- `DateTimePicker` 在打开弹层时才捕获 `nowSnapshot` 以避免 SSR 水合漂移；映射查表使用 `Object.hasOwn`。
+- `RichTextEditor` 默认不注册图片/视频节点，仅在显式配置 `image` / `video` 时启用（内联视频仅允许 `mp4` / `webm` / `ogg`）。
 
-### 4. `@ui-sdk/react` 函数式 `className` 与 SSR Hydration 防护
+## 交互与无障碍规范
 
-- **Slot 状态函数合并（`mergePartClassName`）**：针对 `@ui-sdk/react` 支持 `(state) => string` 回调的槽位组件（`Button`、`Input`、`Checkbox`、`Tabs`、`Popover` 等），统一通过 `mergePartClassName` 合并默认类名与外部类名，防止将函数传入 `cn()` 造成样式丢失；同时在 Tailwind v4 中严格使用 `has-data-disabled:*` 属性选择语法。
-- **零 SSR 水合漂移（`DateTimePicker` / `Select`）**：`DateTimePicker` 不在组件渲染期直接读取 `getCurrentDateTime()`，而是延迟至打开弹层事件时记录 `nowSnapshot`，确保 SSR HTML 与客户端首帧水合一致；`DictBadge` 等映射查表统一使用 `Object.hasOwn(...)` 防止原型链污染。
-- **默认零媒体扩展 `RichTextEditor`**：默认不注册 `SafeImage` / `Video` 节点扩展，仅当传入 `image` / `video` 配置时启用，且视频 `data:` URI 仅允许 `mp4`/`webm`/`ogg`。
-
-## `apps/admin` 交互与无障碍规范
-
-- **原语优先与 `oxlint` 禁令**：`oxlint.config.ts` 通过 `react/forbid-elements` 在生产 JSX 硬禁原生 `<input>` / `<select>` / `<textarea>` / `<table>` / `<dialog>` / `<progress>` / `<hr>`，强制统一走 `@tenson/ui`。
-- **写后刷新容错与弹窗卸载**：`useApiAction` 搭配 `INVALIDATE_SCOPES` 实现类型安全失效；导入/导出等异步动作在 HTTP `200`/`202` 成功后对 Query invalidation 单独捕获容错，不因列表刷新抖动误报提交失败；表单与导入弹窗统一在外层 `if (!open) return null` 门控卸载内部表单体。
-- **可访问性底线**：`Checkbox` 配对 `<label htmlFor>`，禁止 `<Link><Button>` 嵌套交互元素（导航按钮样式使用 `<Link className={buttonVariants(...)}>`）。
+- 生产 JSX 统一使用 `@tenson/ui` 原语，`oxlint` 禁止原生 `<input>` / `<select>` / `<textarea>` / `<table>` / `<dialog>` / `<progress>` / `<hr>`。
+- 写操作使用 `useApiAction` 搭配 `INVALIDATE_SCOPES`，HTTP `200`/`202` 后的刷新异常单独容错；表单与导入弹窗在关闭时卸载内部表单体。
+- `Checkbox` 配对 `<label htmlFor>`；导航按钮使用 `<Link className={buttonVariants(...)}>`，不嵌套 `<Link><Button>`。

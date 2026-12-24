@@ -19,7 +19,7 @@ export function encryptCredential(value: string, id: string, keyRing: FieldCrypt
 export function decryptCredential(value: string, id: string, keyRing: FieldCryptoKeyRing) {
   // Connections have always used record binding. A User migration may still
   // allow older ciphertext globally, but it cannot authenticate this connection.
-  return decryptField(value, { ...keyRing, allowLegacyFormats: false }, credentialContext(id));
+  return decryptField(value, keyRing, credentialContext(id));
 }
 
 export async function* rotateModelCredentials(

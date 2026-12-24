@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import {
   createDb,
@@ -9,9 +9,7 @@ import {
   type DbPool,
 } from "@tenson/db";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { RedisContainer } from "@testcontainers/redis";
 import { eq, and } from "drizzle-orm";
-import { Redis } from "ioredis";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import {
@@ -28,22 +26,15 @@ import { chat, fakeText } from "../src/testing";
 let postgres: Awaited<ReturnType<PostgreSqlContainer["start"]>>;
 let db: Database;
 let pool: DbPool;
-let cache: Awaited<ReturnType<RedisContainer["start"]>>;
-let client: Redis;
 beforeAll(async () => {
-  [postgres, cache] = await Promise.all([
-    new PostgreSqlContainer("pgvector/pgvector:pg17").start(),
-    new RedisContainer("redis:7-alpine").start(),
-  ]);
+  postgres = await new PostgreSqlContainer("pgvector/pgvector:pg17").start();
   pool = createDbPool(postgres.getConnectionUri());
   db = createDb(pool);
   await migrateDatabase(db);
-  client = new Redis(cache.getConnectionUrl());
 }, 120_000);
 afterAll(async () => {
-  client?.disconnect();
   await pool?.end();
-  await Promise.all([postgres?.stop(), cache?.stop()]);
+  await postgres?.stop();
 });
 
 type Model = ReturnType<MemoryModels>;
@@ -70,7 +61,7 @@ async function conversation() {
     .insert(schema.sysUsers)
     .values({ id, username: id, name: id, email: id + "@example.com" });
   const onError = vi.fn();
-  const store = createAgentMemory({ db, client, prefix: "test:memory:", onError });
+  const store = createAgentMemory({ db, onError });
   const decide = vi.fn<Model["decide"]>(async () => ({ action: "ADD", targets: [] }));
   const extract = vi.fn<Model["extract"]>(async (text) =>
     text === forget ? [{ kind: "forget", text: "咖啡偏好", importance: 0 }] : [preference(text)],
@@ -243,65 +234,17 @@ async function issueKey(userId: string) {
   return id;
 }
 
-async function seedLegacy({ userId, tenantId, apiKeyId }: AgentAuthContext) {
-  const threadId = createHash("sha256")
-    .update(JSON.stringify([tenantId, userId, apiKeyId]))
-    .digest("hex");
-  const key = "test:memory:" + threadId;
+async function savePreference({ userId }: AgentAuthContext) {
   const fact = {
-    ...preference(latte),
     id: randomUUID(),
-    scope: { threadId, userId, tenantId },
+    userId,
+    ...preference(latte),
     embeddingModel: "original",
     embedding: [1, 0, 0],
-    createdAt: Date.now() - 5000,
-    updatedAt: Date.now() - 2000,
   };
-  await client.hset(key, fact.id, JSON.stringify(fact));
-  return { key, fact };
+  await db.insert(schema.agentMemories).values(fact);
+  return fact;
 }
-
-it.each(["list", "delete", "recall"])(
-  "imports Redis on first %s and never resurrects an Agent Memory",
-  async (operation) => {
-    const { auth, store, send, embed, extract, decide, reembed } = await conversation();
-    const actor = { ...auth, tenantId: "tenant", apiKeyId: await issueKey(auth.userId) };
-    const { key, fact } = await seedLegacy(actor);
-    if (operation === "delete") {
-      expect(await store.delete(actor, fact.id)).toBe(true);
-    } else {
-      if (operation === "recall") expect(await send("coffee", true, actor)).toContain(latte);
-      else {
-        const lists = await Promise.all([store.list(actor), store.list(actor)]);
-        for (const list of lists) expect(list).toEqual([{ id: fact.id, text: latte }]);
-      }
-      const [row] = await db
-        .select()
-        .from(schema.agentMemories)
-        .where(eq(schema.agentMemories.id, fact.id));
-      expect(row).toEqual({
-        userId: auth.userId,
-        tenantId: "tenant",
-        apiKeyId: actor.apiKeyId,
-        id: fact.id,
-        ...preference(latte),
-        embeddingModel: fact.embeddingModel,
-        embedding: fact.embedding,
-        createdAt: new Date(fact.createdAt),
-        updatedAt: new Date(fact.updatedAt),
-      });
-      expect(await store.delete(actor, fact.id)).toBe(true);
-    }
-    expect(await client.exists(key)).toBe(0);
-    // Simulate Redis restoring a snapshot from before the PostgreSQL commit.
-    await client.hset(key, fact.id, JSON.stringify(fact));
-    expect(await store.delete(actor, fact.id)).toBe(false);
-    expect(await store.list(actor)).toEqual([]);
-    expect(await send("coffee", true, actor)).not.toContain(latte);
-    expect(embed).toHaveBeenCalledTimes(operation === "recall" ? 1 : 0);
-    for (const call of [extract, reembed, decide]) expect(call).not.toHaveBeenCalled();
-  },
-);
 
 it("keeps Session, API Keys, Tenants and Users isolated in recall, reconciliation and Account Center", async () => {
   const { auth, store, send, decide } = await conversation();
@@ -328,14 +271,13 @@ it("keeps Session, API Keys, Tenants and Users isolated in recall, reconciliatio
   }
 });
 
-it("blocks Impersonation before Redis migration, model calls or PostgreSQL writes", async () => {
+it("blocks Impersonation before model calls or PostgreSQL writes", async () => {
   const { auth, store, send, extract, decide, embed, reembed } = await conversation();
-  const { key, fact } = await seedLegacy(auth);
+  const fact = await savePreference(auth);
   const actor = { ...auth, impersonatedBy: "operator" };
   expect(await send("coffee", false, actor)).not.toContain(latte);
   expect(await store.list(actor)).toEqual([]);
   expect(await store.delete(actor, fact.id)).toBe(false);
-  expect(await client.exists(key)).toBe(1);
   expect(
     await db.$count(schema.agentMemoryOwners, eq(schema.agentMemoryOwners.userId, auth.userId)),
   ).toBe(0);
@@ -463,14 +405,13 @@ it("meters a new endpoint and a missing vector on demand, and rejects saves by t
   }
 });
 
-it("migrates Redis before save and keeps the first target ID when merging preferences", async () => {
+it("keeps the first target ID when merging preferences", async () => {
   const { auth, list, extract, embed, decide, reembed } = await conversation();
-  const { fact, key } = await seedLegacy(auth);
-  const store = memoryStore({ db, client, prefix: "test:memory:", onError: vi.fn() }, auth);
+  const fact = await savePreference(auth);
+  const store = memoryStore({ db, onError: vi.fn() }, auth);
   const model = { extract, embed, decide, reembed, embeddingModel: "original" };
   decide.mockResolvedValueOnce({ action: "UPDATE", targets: [0] });
   await reconcileMemory(store, model, black);
-  expect(await client.exists(key)).toBe(0);
   expect(await list()).toEqual([{ id: fact.id, text: black }]);
   await reconcileMemory(store, model, code);
   decide.mockImplementationOnce(async (_, __, hits) => ({
@@ -663,13 +604,12 @@ it("reports a conflict after exhausting bounded retries without writing a new fa
   );
 });
 
-it("refreshes migrated Redis vectors during reconciliation if the recall model call failed", async () => {
+it("refreshes stored vectors during reconciliation if the recall model call failed", async () => {
   const { auth, send, list, switchModel, embed, reembed, onError } = await conversation();
-  const { key, fact } = await seedLegacy(auth);
+  const fact = await savePreference(auth);
   switchModel();
   embed.mockRejectedValueOnce(new Error("transient recall failure"));
   await send(code);
-  expect(await client.exists(key)).toBe(0);
   expect(reembed.mock.calls.map(([texts]) => texts)).toEqual([[latte]]);
   expect(await list()).toEqual(
     expect.arrayContaining([

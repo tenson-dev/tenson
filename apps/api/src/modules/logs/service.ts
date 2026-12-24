@@ -98,13 +98,11 @@ export function createLogsService(db: Database) {
       normalizedKeywordIp && normalizedKeywordIp !== trimmedKeyword?.toLowerCase()
         ? normalizedKeywordIp
         : undefined;
-    // Canonicalize valid inet/IPv6 strings so keyword searches match consistently across 0028/0029.
-    const canonicalAuditIpSql = sql`CASE WHEN pg_input_is_valid(${audit.ip}::text, 'inet') THEN CASE WHEN (family(${audit.ip}::inet) = 4 AND masklen(${audit.ip}::inet) = 32) OR (family(${audit.ip}::inet) = 6 AND masklen(${audit.ip}::inet) = 128) THEN host(${audit.ip}::inet) ELSE text(${audit.ip}::inet) END ELSE ${audit.ip}::text END`;
     const primaryKeywordFilter = matchesKeyword(
       input.keyword,
       audit.action,
       audit.path,
-      canonicalAuditIpSql,
+      audit.ip,
       actor.username,
       actor.name,
       impersonator.username,
@@ -112,7 +110,7 @@ export function createLogsService(db: Database) {
     );
     const keywordFilter =
       canonicalIpKeyword && primaryKeywordFilter
-        ? or(primaryKeywordFilter, matchesKeyword(canonicalIpKeyword, canonicalAuditIpSql))
+        ? or(primaryKeywordFilter, matchesKeyword(canonicalIpKeyword, audit.ip))
         : primaryKeywordFilter;
     const trimmedModule = input.modulePrefix?.trim().replace(/:+$/, "");
     const moduleFilter = trimmedModule

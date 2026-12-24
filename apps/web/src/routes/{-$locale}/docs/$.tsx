@@ -11,17 +11,18 @@ import {
   ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
 import { SidebarTrigger, useSidebar } from "fumadocs-ui/layouts/docs/slots/sidebar";
-import { ArrowLeft, ArrowRight, PanelLeft, ChevronRight, ArrowUpRight, Braces } from "lucide-react";
+import { ArrowLeft, ArrowRight, PanelLeft, ChevronRight } from "lucide-react";
 import { Suspense, use } from "react";
 
 import { DocStatusBadge } from "@/components/doc-status-badge";
 import { useMDXComponents } from "@/components/mdx";
+import { ApiLink, ProjectLink } from "@/components/site-header";
 import { alternates, canonicalLink, type Locale, openGraphMeta, prefix } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { routeLocale, useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
 import { docs, type DocStatus } from "@/lib/docs";
-import { appName, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
+import { appName } from "@/lib/shared";
 import type { DocNavigation } from "@/lib/source";
 import { staticFunctionMiddleware } from "@/lib/static-fn-middleware";
 
@@ -178,14 +179,8 @@ function Content({
         style: "normal",
         footer: (
           <div className="doc-resources">
-            <a href={localAdminUrl} target="_blank" rel="noreferrer">
-              <ArrowUpRight aria-hidden />
-              {t.admin}
-            </a>
-            <a href={localApiReferenceUrl} target="_blank" rel="noreferrer">
-              <Braces aria-hidden />
-              {t.api}
-            </a>
+            <ProjectLink />
+            <ApiLink />
           </div>
         ),
       }}

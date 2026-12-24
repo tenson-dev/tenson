@@ -40,4 +40,4 @@ The native Cookie **Session** architecture (ADR-0011, ADR-0019) provides Argon2i
 ## Consequences
 
 - Existing non-MFA logins keep the exact `{ userId, username, name }` response contract.
-- Deploying MFA requires only running the standard Drizzle migration (`0033_add_mfa_tables.sql`); default `sys.security.mfaPolicy = "optional"` enables opt-in MFA immediately without disrupting existing accounts.
+- The default `sys.security.mfaPolicy = "optional"` enables opt-in MFA immediately without disrupting existing accounts.

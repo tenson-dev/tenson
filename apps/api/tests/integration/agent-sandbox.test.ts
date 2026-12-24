@@ -16,6 +16,7 @@ import { attachmentTest } from "../support/attachments";
 import { createAttachmentParticipantFactory } from "../support/file-upload";
 import { createApiTestHarness, type ApiTestHarness, type TestSession } from "../support/harness";
 import { createInMemoryObjectStorageClient } from "../support/in-memory-object-storage";
+import { seedTestChatModel } from "../support/test-chat-model";
 
 let available = true;
 let dispatches = 0;
@@ -272,6 +273,7 @@ it("returns redacted streams without persisting files for a reader or a read-onl
   await harness.startWorkers(
     parseWorkerEnv({ DATABASE_URL: harness.databaseUrl, REDIS_URL: harness.redisUri }),
   );
+  await seedTestChatModel(harness.db);
   const owner = await harness.signIn("admin", "Admin123!");
   await enableCode(owner);
   expect((await owner.json(path, "PUT", settings)).status).toBe(200);

@@ -234,7 +234,6 @@ const cryptoEnvFields = {
     .regex(keyVersionPattern, "FIELD_ENCRYPTION_KEY_VERSION must match v<N> (e.g. v1)")
     .default("v1"),
   FIELD_ENCRYPTION_LEGACY_KEYS: z.string().optional().default(""),
-  FIELD_CRYPTO_ALLOW_LEGACY_FORMATS: booleanTrueDefaultSchema,
   BLIND_INDEX_KEY: z
     .string()
     .refine(
@@ -668,7 +667,6 @@ function buildFieldCryptoKeyRingFromEnv(data: CryptoEnv): FieldCryptoKeyRing {
     blindIndexVersion: data.BLIND_INDEX_KEY_VERSION,
     blindIndexBits: data.BLIND_INDEX_BITS,
     secondaryBlindIndex: data.BLIND_INDEX_SECONDARY_KEY,
-    allowLegacyFormats: data.FIELD_CRYPTO_ALLOW_LEGACY_FORMATS,
   });
 }
 

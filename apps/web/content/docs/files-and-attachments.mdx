@@ -1,0 +1,258 @@
+---
+title: 文件与附件管理
+description: 私有对象存储安全直传、文件来源与留存规则、跨部门复用、业务表单接入附件与定时回收。
+icon: HardDrive
+status: new
+---
+
+在「文件管理」上传一次，就能把同一份原件选入多条业务记录。表单里的本地上传适合只随记录保存的附件。先用[业务附件示例](#运行业务附件示例)验证两种来源的权限和留存，再接入自己的表单。
+
+## 存储容量限制
+
+受控文件存储容量限制由 **System Setting**（`/system/settings` 的「容量与导出限制」分组，采用 `strict-db` 策略直读 PostgreSQL）直接管控（设为 `0` 表示不限制）：
+
+- `sys.storage.maxBytes` 按字节限制受控文件的总占用量。申请上传时，系统在同一事务内检查并预留容量。未过期的 `pending` 文件计入占用，确认时重新检查额度，已预留的容量只计算一次。`pending_cleanup` 文件在清理完成并转为 `cleaned` 后释放容量。
+
+## 私有对象存储与安全直传协议
+
+本地 Compose 启动私有 RustFS 桶。生产环境通过 `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY` 和 `S3_FORCE_PATH_STYLE` 配置兼容 S3 的存储。服务端用 AWS SDK v3 对接。`sys_files` 保存用途、对象路径 `biz_type/YYYY/MM/DD/<uuid>.<ext>`、原名、MIME、字节数、状态、所属部门、上传者和可选的过期时间。
+
+1. `POST /api/files/presign-upload` 校验上传权限、用途、扩展名、MIME 和体积。文件管理传 `bizType: "standalone"`，业务表单本地上传用 `general_attachment`。服务端登记 `pending` 并签发 5 分钟有效的上传地址。
+2. 浏览器将文件原样 `PUT` 到签名地址，带上返回的 `Content-Type` 和 `If-None-Match: *`。浏览器自动生成 `Content-Length`，必须与申请字节数相同。存储需支持条件写入，防止在确认或检查后覆盖原件。
+3. 两种来源都通过 `POST /api/files/{id}/confirm` 核对对象大小、MIME、扩展名和前 64 KiB 的文件签名。文本和 CSV 检查 UTF-8 文本特征，旧版 Office 识别共用的复合文档签名。类型或大小不符会拒绝确认并标记 `pending_cleanup`。
+
+默认校验通过即为 `ready`。在所有 API 和 Worker 上配置相同的内网 `CLAMAV_HOST` 和 `CLAMAV_PORT`（默认 3310）后，确认返回 `pending_scan`。Worker 通过 `file-scans` 队列将文件流发送到 clamd。上传者可用 `GET /api/files/{id}/upload-status` 查询。只有扫描通过才能下载、预览和关联。扫描出错时保留隔离，队列最多尝试 3 次。检出后状态改为 `quarantined`，写入 `system:file:quarantine` 审计并等待清理。未确认或待扫描的文件保留原申请起 24 小时的期限，重复确认不延长。
+
+文件管理支持上传 Word（DOC、DOCX）、Excel（XLS、XLSX）和 PowerPoint（PPT、PPTX）原件。扩展名必须与 MIME 类型匹配。Office 文档可按权限下载，不提供在线预览。
+
+### 文件来源与留存
+
+「关联状态」只有「已关联」和「未关联」，任何引用都计入，包括当前用户无权查看的引用。删除或到期后，文件立即从列表、搜索结果和总数中移除，详情返回 404。后台回收原件的进度不影响这些结果。
+
+[对话](/docs/agent-chat)引用会阻止删除正在使用的独立文件，文件管理不展示私聊信息。表单上传的业务附件解除最后一条业务引用时，依附它的对话引用一并解除。对话直接上传的文件仅通过对话访问，图片、PDF 和音视频还须通过对话检查才可发送。
+
+同样显示「未关联」的两份文件，留存规则可能不同。判断时先看[文件来源](/docs/api-and-conventions#文件与附件)，再看引用和到期时间。`ready` 表示上传已通过所有已启用的检查，不能据此判断文件会保留多久。
+
+| 阶段                   | 独立上传 `standalone`        | 表单本地上传 `general_attachment`              |
+| ---------------------- | ---------------------------- | ---------------------------------------------- |
+| 检查通过，尚未保存记录 | 长期保留，可下载和复用       | 从申请时起暂存 24 小时，仅上传者可申请下载     |
+| 取消编辑或保存失败     | 原件与已有引用不变           | 原引用不变，新上传仍按原期限暂存               |
+| 业务保存               | 新增引用，原件和上传归属不变 | 绑定本人未过期、未关联的暂存附件，解除暂存期限 |
+| 解除最后引用           | 恢复「未关联」，可再次选择   | 立即退出文件管理，停止签发新链接               |
+| 手动删除               | 全局无引用时可确认删除       | 从原业务记录维护关联                           |
+
+`GET /api/files/{id}/download-url` 需要 `system:file:download`。独立文件按原上传者和所属部门检查 **Data Scope**，已绑定的本地附件要求至少一个可读引用。未确认、已到期或已删除的文件不能取得新链接。已签发的短期链接保留原有效期。签名下载使用 `content-disposition` 和 RFC 5987 文件名。
+
+通用文件接口不为导出文件（`export_artifact`）和导入错误报告（`import_error_report`）签发链接。这两类文件只能由发起人凭对应模块的导出或导入权限从业务入口下载，无需文件管理权限。
+
+导入工作簿通过 multipart 直接提交到业务接口。导出文件和错误报告由服务端通过 `createManagedFileFromStream` 登记、上传并发布，来源由服务端确定，不写入 `sys_attachments`。发布失败时只清理确认未发布的对象。删除未成功时保留待处理记录，到期后重试。
+
+### 文件预览
+
+在文件管理、业务表单和记录详情中点击文件名，或在文件选择器中点击「预览」。支持 JPG、JPEG、PNG、WebP、GIF、PDF、UTF-8 文本和 CSV。图片详情会自动加载原图，点击可放大。左右方向键切换同组中可预览的文件，Esc 关闭。PDF 可搜索已有文字，CSV 保留首行和前导零。浏览器读取完整文件，预览不等于缩略图传输。
+
+文件管理和选择器通过 `GET /api/files/{id}/preview-url` 申请地址，要求列表和下载权限。仅可用的独立文件和有可读引用的业务附件可预览。已保存的业务附件使用 `GET /api/attachment-examples/{recordNo}/{field}/{fileId}/preview-url`，按原记录、字段引用和下载权限校验，无需文件管理菜单。表单中刚选择的本地文件直接读取本地内容。预览签发记为 `system:file:preview`，点击下载才申请下载地址。跨域部署时，私有桶还须允许来自 `APP_URL` 的 `GET` 请求。
+
+## 运行业务附件示例
+
+在全新的本地目录里按[快速开始](/docs/getting-started)准备 Node.js、pnpm 和 Docker。从仓库根目录运行以下命令，启动 PostgreSQL、Redis、私有 RustFS 桶、API 和后台。
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+API 从 `S3_ENDPOINT` 访问私有桶。浏览器上传、下载和预览使用 `S3_PUBLIC_ENDPOINT` 签名，缺省使用 `S3_ENDPOINT`。反向代理保留签名的 Host、路径和查询参数。桶的 CORS 允许 `APP_URL` 来源的 `PUT`、`GET` 和请求头 `Content-Type`、`If-None-Match`。本地更改地址后重新运行 `pnpm infra:up`。
+
+### 分开授予业务权限和文件权限
+
+本地示例默认关闭。先在 `.env` 同时设置 `ENABLE_DEMO_MODULES=true` 和 `VITE_ENABLE_DEMO_MODULES=true`，依次执行 `pnpm db:migrate`、`pnpm db:seed`，重启 API、Worker 和 Admin。生产镜像默认不提供示例页。
+
+准备分属两个 **Department** 的普通 **User**。两人都授予 `system:file:list`、`system:file:upload`、`system:file:download` 和 `example:attachment:read`，分别用两个浏览器上下文登录。
+
+| 操作者         | Data Scope             | 额外权限                                                                              |
+| -------------- | ---------------------- | ------------------------------------------------------------------------------------- |
+| 甲，上传者     | `SELF`，限本人         | `system:file:delete`                                                                  |
+| 乙，业务经办人 | `CUSTOM`，包括两个部门 | `example:attachment:create`、`example:attachment:update`、`example:attachment:delete` |
+
+1. 甲在「系统管理 → 文件管理」(`/system/files`) 点「上传文件」，拖入 `A.pdf`、`B.csv` 并开始上传。部分失败时只重试失败项。刷新后每份原件各占一行，均为「未关联」，下载并比对内容。
+2. 乙从「组件展示」(`/components`) 打开「业务附件示例」(`/examples/attachments`)。新建 `HT-2026-0186`，用「从文件管理选择」选 A 作正文、B 作补充材料。本地再加内容不同的 `C.csv`，把 C 上移到 B 前面。保存并刷新，核对顺序和下载内容。A、B 仍归甲，有权查看审计的用户可在 `/logs/audit` 核对关联操作者为乙。
+3. 乙新建 `HT-2026-0187`，选 A 后先取消，再选并保存。取消不增加引用。保存后 A 仍只有一行，乙在详情中能看到两条记录。单号区分大小写，去除首尾空格后允许 1 到 64 位英文字母、数字、下划线和连字符。
+4. 甲查看 A 的详情。可见「已关联」，看不到单号、摘要、字段、引用数和跳转。按乙的单号搜索没有结果。删除入口隐藏，直接请求删除返回 409。
+5. 乙在第一条记录移除正文，再撤销并核对原件。再次移除后保存，第二条记录仍能下载 A。
+6. 乙删除两条记录。A、B 恢复「未关联」并可再次选择，C 立即从文件管理消失。执行回收后，核对 C 的原件已从存储中删除。
+7. 甲从 A 的行操作菜单确认删除。页面提示「文件已删除」，A 立即从列表和选择器消失，详情返回 404，无法再申请预览或下载。再次回收后核对 A 的原件已删除，B 仍可使用。
+
+### 文件与记录的可见范围
+
+第 4 步中，甲的 `SELF` 范围包括自己上传的 A，却不包括乙创建的两条记录。由于文件与记录分别授权，详情只列出甲能读的记录，删除检查则包含全部引用。因此，甲看不到任何单号，仍不能删除 A。
+
+每次请求按当前 **Authorization Snapshot** 校验。独立上传的申请和确认需要 `system:file:list` 与 `system:file:upload`。表单本地上传只要求上传权限，申请人须有所属部门，确认人须为上传者或 **Super Admin**。
+
+- `GET /api/files` 和 `GET /api/files/{id}` 需要列表权限。独立文件按原件的数据范围展示，已关联的本地附件需有可读记录，暂存期内尚未关联的业务附件仅上传者和 **Super Admin** 可见。搜索、摘要和数量只计算可读记录。来源、类型、关联状态与日期可组合筛选。按当前 **Time Zone** 换算 UTC，包含 `startAt`，不含 `endBefore`。
+- 选择和新增独立引用需要列表、下载权限，原件在文件数据范围内，字段允许选择，还要有目标记录的创建或修改权限和相应数据范围。无需上传权限。保留原字段已有引用无需重新选取，移到另一字段或记录须重新授权。
+- 读取记录需要 `example:attachment:read` 和记录的数据范围，无需文件管理菜单。`GET /api/attachment-examples/{recordNo}/{field}/{fileId}/download-url` 还要求下载权限和真实字段引用。读取业务记录不会扩大独立文件的数据范围。
+- `DELETE /api/files/{id}` 需要列表、删除权限以及原件的数据范围。任何引用都会阻止删除，包括隐藏引用。**Super Admin** 也不能跳过这项检查。
+
+## 在业务模块接入附件
+
+### 1. 声明字段和可见记录
+
+在 `packages/shared/src/schemas/attachment-example.ts` 查看 `ATTACHMENT_EXAMPLE_FIELDS`。前后端共用 `maxFiles`、`maxSizeBytes` 和 `allowedExtensions`。字段只能收紧全局 20 MiB 上限及扩展名与 MIME 对应规则。
+
+| 字段                   | 数量 | 每个文件上限 | 允许的扩展名                                                              |
+| ---------------------- | ---- | ------------ | ------------------------------------------------------------------------- |
+| 正文 `body`            | 0–1  | 5 MiB        | PDF、DOC、DOCX、TXT                                                       |
+| 补充材料 `supplements` | 0–5  | 10 MiB       | PDF、DOC、DOCX、XLS、XLSX、PPT、PPTX、PNG、JPG、JPEG、WEBP、GIF、TXT、CSV |
+
+示例的两个字段都启用了 `allowFileSelection`。要让正文既能本地上传也能选择已有文件，补充材料只接受本地上传，可以在自己的业务定义中共享以下规则。
+
+```ts
+import { ATTACHMENT_EXAMPLE_FIELDS } from "@tenson/shared";
+
+const fields = {
+  body: { ...ATTACHMENT_EXAMPLE_FIELDS.body, allowFileSelection: true },
+  supplements: { ...ATTACHMENT_EXAMPLE_FIELDS.supplements, allowFileSelection: false },
+};
+```
+
+将同一份 `fields` 交给 API 实体定义和 Admin 表单。设为 `false` 或省略该选项时，不传 `queryCandidates`，服务端也拒绝查询候选和新增独立引用。两种来源和已保存文件共用数量、扩展名、大小及排序规则。
+
+用 `runtime.protect({ permission: FILE_SELECTION_PERMISSIONS })` 保护候选接口。`GET /api/attachment-examples/{field}/candidates` 在新建时验证创建权限和所属部门，编辑时传 `recordNo` 校验修改权限及目标记录范围。服务端用 `listFileCandidates` 按文件数据范围、来源、可用性和字段规则过滤，再按 `keyword`、`fileType`、`page`、`pageSize` 返回结果和总数。已被使用的独立文件仍可选，同名原件以 ID 区分。表单暂存文件和导入导出产物均不进入选择器。
+
+以 `apps/api/src/modules/attachment-examples/definition.ts` 为模板。声明稳定的 `entityType`、`fields`、四个业务权限和静态 `detailPath`。用 `runtime.protect` 校验操作权限，用 `inScope` 包装 `withDataScope` 限定目标记录。
+
+- `visibleRecords(db, actor)` 同时校验读权限和 **Data Scope**，只选出可读记录的字符串主键 `entityId` 和业务单号 `recordNo`。在 `summary(recordNo, locale)` 返回本地化的 `entityName`、`fieldNames` 和原单号。
+- 把定义加入 `apps/api/src/modules/attachments/references.ts` 的 `entities`。文件查询和下载通过 `visibleAttachmentReferences` 复用该范围。详情用 `attachmentReferenceSummary` 生成可见摘要。原记录链接将 `detailPath` 与 `search={{ recordNo }}` 分开，保留 `1e3` 这样的字符串单号。
+
+### 2. 与业务记录一起提交
+
+对照 `attachment-examples/route.ts`、`schema.ts` 和 `service.ts`。浏览器提交业务参数和有序文件 ID，同字段不能重复。下表中 11 和 12 来自选择器，13 和 14 来自本地上传确认。
+
+| 请求                                           | 请求体与结果                                                                                                                                                                       |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/attachment-examples`                | `{"recordNo":"HT-2026-0186","body":[11],"supplements":[13,12]}`。正文可省略，补充材料必传，允许 `[]`。                                                                             |
+| `PATCH /api/attachment-examples/HT-2026-0186`  | `{"expected":{"supplements":[13,12]},"supplements":[13,14]}` 保留正文，移除 12，按顺序保留 13 和新增 14。传 `{"expected":{"supplements":[13,14]},"supplements":[]}` 清空补充材料。 |
+| `GET /api/attachment-examples/HT-2026-0186`    | 先查可读记录，再将其主键传给 `readAttachments(db, entity, entityIds, actor)` 批量读取。按记录和字段分组，保留排序。每项包含 `id`、`originalName`、`mimeType`、`sizeBytes`。        |
+| `DELETE /api/attachment-examples/HT-2026-0186` | 无请求体。删除记录并解除全部关联。                                                                                                                                                 |
+
+业务模块在同一个 `db.transaction` 中保存记录和附件引用。服务端确定目标记录并校验权限后，用记录主键调用 `await syncAttachments(tx, attachmentExample, String(record.id), fields, actor, { expected })`。单号只用于查找记录。上传确认和选择文件都不会单独写入引用。
+
+更新时第六个参数传 `{ expected }`，新建时传 `"create"`。`expected` 只包含本次修改字段在打开编辑窗口时的有序文件 ID。若其中任何一个字段的文件或顺序发生变化，接口返回 409，保留已保存的引用。重新打开记录并核对后再提交。
+
+- 新建时用 `isDeptInDataScope` 校验所属部门，插入记录后取得主键。更新时用 `FOR UPDATE` 锁定范围内的目标，仅同步请求中出现的字段。删除时用带范围条件的 `DELETE … RETURNING` 取得主键，将全部字段置为 `[]`，以第六个参数 `"deleteRecord"` 调用 `syncAttachments`，解除包括隐藏文件在内的全部引用。
+- 保存时在事务内重新检查文件、字段与新增引用的授权。文件被删除或授权失效时整次提交回滚，提示重新选择。提交后通过 `recordAuditDiff` 记录变更前后的文件 ID。
+- `readAttachments` 的第四个参数 `actor` 来自当前请求的 `requireAuthzContext(c)`。当 `file` 为 `null` 时，将字段名放入 `restrictedFields`，只向浏览器返回可见文件。表单只读展示该字段，更新时省略整个字段。传 `[]` 表示清空，提交部分可见的数组也会被拒绝。
+- 在 `apps/api/src/app-routes.ts` 注册路由契约和工厂。新增权限后运行 `pnpm db:seed`。API 契约变更后运行 `pnpm openapi:sync`，后台通过生成的客户端调用。
+
+业务下载路由先校验读取和下载权限，再传入服务端声明的实体、单号和字段。这样即使其他记录可读，也无法从错误的字段下载同一文件。
+
+```ts
+const result = await runtime.fileStorage.createControlledDownloadUrl(fileId, actor, {
+  attachment: { entityType: attachmentExample.entityType, recordNo, field },
+});
+```
+
+### 3. 绑定表单和只读详情
+
+参考 `apps/admin/src/components/attachment-example.tsx` 的 `RecordDialog`。每个字段各调用一次 `useAttachmentField`。编辑时传入已保存文件和按记录、字段申请预览和下载的 `accessFor`，新建时省略 `saved`。用 `useAdminForm` 将各字段的初始值设为已保存的文件 ID 数组，字段类型为 `AttachmentValue`。用 `form.AppField` 和 `field.Control` 绑定标签、失焦及校验错误。
+
+以下片段只渲染正文这个字段。`AttachmentField` 收到候选查询后显示共享 `FilePicker`。多选字段沿用相同接法，搜索或翻页不会丢失已选项。确认选择只更新草稿，取消或 Escape 会将焦点归还原按钮。
+
+```tsx
+const rule = ATTACHMENT_EXAMPLE_FIELDS.body;
+const body = useAttachmentField({
+  ...rule,
+  onValueChange: (value) => form.setFieldValue("body", value),
+  saved: record && { files: record.body, ...accessFor(record.recordNo, "body") },
+});
+
+if (record?.restrictedFields?.includes("body")) {
+  return (
+    <AttachmentList
+      label={t("body")}
+      files={record.body}
+      restricted
+      {...accessFor(record.recordNo, "body")}
+    />
+  );
+}
+
+return (
+  <form.AppField name="body">
+    {(field) => (
+      <field.Control group label={t("body")}>
+        {() => (
+          <AttachmentField
+            field={body}
+            disabled={submitting}
+            queryCandidates={
+              rule.allowFileSelection
+                ? (query) =>
+                    $api.queryOptions("get", "/api/attachment-examples/{field}/candidates", {
+                      params: {
+                        path: { field: "body" },
+                        query: { ...query, recordNo: record?.recordNo },
+                      },
+                    })
+                : undefined
+            }
+          />
+        )}
+      </field.Control>
+    )}
+  </form.AppField>
+);
+```
+
+提交前等待各字段的 `prepare()`。它会启动排队项并等待上传。任何字段返回 `null` 就停止本次提交，重试或移除失败项。失败项不计入显示数量，但保留重试名额。待移除项不占名额，撤销时若已满，先移除新选项。多文件字段可混排已保存和新选文件，更新时只发送 `changed` 字段的原始顺序与最终顺序。取消时卸载表单。每次编辑前重读记录，读取失败时不打开旧副本。
+
+只读详情用 `AttachmentList`，传入 `label`、`files`、`requestPreview`、`requestDownload`。只在点击下载时申请短期地址。表单、列表和 Sheet 共用 `FileTypeIcon`，按最后一个扩展名识别，忽略大小写。省略 `variant` 为内嵌式 `inset`，改成 `stacked` 将格式标记移到下方。图标不影响字段校验。
+
+```tsx
+import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
+
+<FileTypeIcon fileName="quote.v2.PDF" variant="stacked" size={32} />;
+```
+
+### 4. 验证解绑和回收
+
+`sys_files` 记录来源和存储状态，`sys_attachments` 保存记录主键、字段、顺序和关联人 `linked_by`。最后解绑只把本地附件的 `expires_at` 设为解绑时间。独立文件在手动删除成功时退出文件管理。删除接口返回 202 和文件 ID，后台任务在锁内重新检查来源、到期时间和全部引用，再回收原件。
+
+只在隔离的本地库中核对元数据。将示例数字替换为实际文件 ID。确认响应的 `expiresAt` 是文件保存期限，长期保留时为 `null`。预签名响应的同名字段表示上传地址的有效期。
+
+```sql
+SELECT id, original_name, biz_type, status, expires_at, object_key
+FROM sys_files
+WHERE id IN (11, 12, 13, 14)
+ORDER BY id;
+```
+
+由有权管理任务的 **User** 在 `/monitor/jobs` 找到 `cleanup-expired-exports` 并点「立即执行」。到 `/monitor/job-logs` 核对本次任务的扫描、跳过、成功和失败数。回收成功后，`sys_files.status` 变为 `cleaned`。按 `object_key` 在 RustFS 控制台核实对象已消失。仅凭不能申请下载链接无法确认对象已删除。
+
+保持后台运行，另开终端执行测试。按需设置 `E2E_BASE_URL`、`E2E_ADMIN_USERNAME` 和 `E2E_ADMIN_PASSWORD`。最后两条命令只在隔离的 PostgreSQL、Redis 和私有 RustFS 环境中运行。七步测试会中断 B 的首次直传、运行两次全实例回收，并用回收前签发且已核对字节的链接验证对象返回 404。最后一条命令会重新初始化当前 Compose 项目的桶。
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e e2e/file-attachments.spec.ts
+E2E_FILE_CLEANUP=1 pnpm test:e2e e2e/standalone-file-reuse.spec.ts --workers=1
+E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
+```
+
+以下集成测试通过 Testcontainers 验证权限收回、跨部门共享引用、保存失败回滚、到期边界、清理重试和任务日志，无需手动等待 24 小时。
+
+```bash
+pnpm --filter @tenson/api test:integration tests/integration/attachments tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
+```
+
+## 过期清理定时任务与 System Config 联动
+
+- **导出留存设置**。管理员可在「系统设置 → 数据留存」调整 `sys.export.retentionDays`。保存的值用于新生成的 **Export Job** 过期时间与定时清理扫描窗口。缺少覆盖值时使用注册表默认的 7 天。
+- **每日内置定时任务** `cleanup-expired-exports` 默认启用，每日 03:00 UTC 执行。任务参数 `retentionDays` 可覆盖导出留存设置。
+  - 扫描已过期的 **Export Job** 产物、导入错误报告、超期未确认的上传、暂存到期或已解除最后引用的普通附件，以及已受理删除的独立文件。锁内复查到期条件及全部引用，提交 `pending_cleanup` 后释放行锁，再向存储批量删除。删除异常会记录结构化错误和失败数。导出留存天数不影响附件期限。
+  - 逐项核对批量删除结果。只对已删除或已确认不存在的对象标记 `cleaned`。失败项留待下次任务重试，对应的导出任务在清理成功后标记为 `expired`。
+  - 「系统监控 → 任务日志」记录扫描、跳过、成功和失败数量。`{"dryRun": true}` 分别列出扫描、跳过和待清理数量。仍有引用的文件计入跳过。预演不会删除对象或变更文件状态。

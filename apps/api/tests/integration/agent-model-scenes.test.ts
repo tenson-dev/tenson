@@ -1,4 +1,3 @@
-import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -8,7 +7,6 @@ import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
-import { REDIS_KEY_PREFIXES } from "../../src/lib/redis-namespaces";
 import { createAgentModelSource } from "../../src/modules/agent/models/runtime";
 import type { AgentModelScenes } from "../../src/modules/agent/models/schema";
 import { agentTurn } from "../support/agent-turn";
@@ -219,27 +217,13 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
     .update(schema.agentModelConnections)
     .set({ baseUrl: embeddingConnection!.baseUrl })
     .where(eq(schema.agentModelConnections.id, embeddingConnection!.id));
-  // Account Center is the first access after upgrade, with both models enabled.
   const userId = h.seeded!.superAdminUserId;
-  const threadId = createHash("sha256")
-    .update(JSON.stringify([null, userId, null]))
-    .digest("hex");
-  const key = REDIS_KEY_PREFIXES.agentMemory + threadId;
-  const id = randomUUID();
+  const id = crypto.randomUUID();
   const memories = "/api/agents/memories";
-  const legacy = JSON.stringify({
-    id,
-    scope: { threadId, userId },
-    kind: "fact",
-    text: "Legacy fact",
-    importance: 0.7,
-    embedding: [0, 0, 1],
-    embeddingModel: "retired",
-    createdAt: Date.now(),
-  });
-  await h.redis.hset(key, id, legacy);
-  expect(await (await admin.request(memories)).json()).toEqual([{ id, text: "Legacy fact" }]);
-  expect(await h.redis.exists(key)).toBe(0);
+  await h.db
+    .insert(schema.agentMemories)
+    .values({ id, userId, kind: "fact", text: "Stored fact", embeddingModel: "test" });
+  expect(await (await admin.request(memories)).json()).toEqual([{ id, text: "Stored fact" }]);
   expect(await h.db.$count(schema.agentMemories, eq(schema.agentMemories.id, id))).toBe(1);
   const target = memories + "?id=" + id;
   expect((await admin.json(target, "DELETE")).status).toBe(200);

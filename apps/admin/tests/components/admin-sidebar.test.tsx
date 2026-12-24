@@ -13,7 +13,7 @@ import {
   useSidebarCollapsedGroups,
 } from "@/components/admin-sidebar";
 import zh from "@/i18n/messages/zh-CN";
-import { buildAdminMenuTree } from "@/lib/menu";
+import { buildAdminMenuTree, MENU_LEAF_SECTIONS } from "@/lib/menu";
 
 const locationState = vi.hoisted(() => ({ pathname: "/" }));
 
@@ -105,7 +105,7 @@ describe("AdminSidebar UI and UX behavior", () => {
     render(<SidebarHarness />);
     const nav = screen.getByRole("navigation", { name: zh.shell.navigation });
     const groupButtons = Array.from(nav.querySelectorAll("button[aria-expanded]"));
-    expect(groupButtons.map((button) => button.textContent?.trim())).toEqual([
+    expect(groupButtons.slice(0, 4).map((button) => button.textContent?.trim())).toEqual([
       "AI 智能体",
       "系统管理",
       "系统监控",
@@ -115,8 +115,19 @@ describe("AdminSidebar UI and UX behavior", () => {
       // Every top-level parent menu has both a leading directory icon and trailing chevron
       expect(button.querySelectorAll("svg").length).toBe(2);
     }
-    expect(nav.querySelectorAll("[data-sidebar-submenu]").length).toBe(4);
-    expect(nav.querySelectorAll("[data-sidebar-section-divider]").length).toBe(6);
+    expect(nav.querySelectorAll("[data-sidebar-submenu]")).toHaveLength(groupButtons.length);
+    // Generated modules may add a group or follow the last built-in section.
+    const sectionStarts = Array.from(nav.querySelectorAll("[data-sidebar-section-divider] + li a"))
+      .map((link) => link.getAttribute("href")!)
+      .filter((to) => Object.hasOwn(MENU_LEAF_SECTIONS, to));
+    expect(sectionStarts).toEqual([
+      "/agent/definitions",
+      "/agent/automations",
+      "/agent/models",
+      "/system/notices",
+      "/system/dictionaries",
+      "/monitor/jobs",
+    ]);
   });
 
   it("auto-expands a collapsed group when navigating into it, while allowing manual collapse on the same route", () => {

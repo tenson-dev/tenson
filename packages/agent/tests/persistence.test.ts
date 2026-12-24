@@ -89,8 +89,6 @@ it("finishes a reserved Agent Run when the stream cannot start and releases the 
       profile: { tools: [] },
       memory: createAgentMemory({
         db: createDb(pool),
-        client: redis,
-        prefix: "memory:",
         onError: vi.fn(),
       }).withModels(fakeMemoryModels),
     }),
@@ -258,8 +256,6 @@ it("retries an interrupted resume only if the User's write has not passed the gu
       profile,
       memory: createAgentMemory({
         db: createDb(pool),
-        client: redis,
-        prefix: "memory:",
         onError,
       }).withModels(fakeMemoryModels),
     }),
@@ -606,7 +602,7 @@ it("releases the thread before Agent Memory extraction and cancels pending saves
   const started = Promise.withResolvers<void>();
   const stopped = Promise.withResolvers<void>();
   const onError = vi.fn();
-  const memory = createAgentMemory({ db, client: redis, prefix: "memory:", onError });
+  const memory = createAgentMemory({ db, onError });
   const admissionStarted = Promise.withResolvers<void>();
   const releaseAdmission = Promise.withResolvers<void>();
   let admissions = 0;

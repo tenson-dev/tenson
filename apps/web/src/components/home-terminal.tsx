@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useSite } from "@/i18n/site";
 
+import { useSelectionTrack, useSwitchPanel } from "./selection-motion";
+
 const commands = {
   adminApi: [
     "cp .env.example .env",
@@ -53,21 +55,26 @@ export function CopyCommand({ text, children }: { text: string; children?: React
 
 export function HomeTerminal() {
   const { t, base } = useSite();
-  const [mode, setMode] = useState<keyof typeof commands>("adminApi");
+  const [mode, setMode, panel] = useSwitchPanel<keyof typeof commands>("adminApi");
+  const track = useSelectionTrack<HTMLDivElement>(mode);
   return (
     <section className="run" id="local">
       <div className="wrapper feature">
         <div>
-          <small className="topic">// 02　 QUICK START</small>
+          <small className="topic">// 03　 QUICK START</small>
           <h2>{t.local}</h2>
           <p>{t.localIntro}</p>
           <div className="run-links">
+            <Link to={base + "/docs/deployment"} className="more">
+              {t.deployment}
+              <ArrowRight aria-hidden />
+            </Link>
             <Link to={base + "/docs/getting-started"} className="more">
               {t.fullSteps}
               <ArrowRight aria-hidden />
             </Link>
-            <Link to={base + "/docs/architecture"} className="more">
-              {t.viewArch}
+            <Link to={base + "/docs/scaffolding"} className="more">
+              {t.moduleGuide}
               <ArrowRight aria-hidden />
             </Link>
           </div>
@@ -75,7 +82,7 @@ export function HomeTerminal() {
         <div id="console">
           <div className="console-head">
             <Terminal aria-hidden />
-            <div>
+            <div className="selection-line" ref={track}>
               {(["adminApi", "docsOnly"] as const).map((tab) => (
                 <button
                   key={tab}
@@ -89,7 +96,7 @@ export function HomeTerminal() {
             </div>
             <CopyCommand key={mode} text={commands[mode].join("\n")} />
           </div>
-          <div className="shell-lines">
+          <div ref={panel} className="shell-lines">
             {commands[mode].map((cmd) => (
               <code key={cmd}>
                 <span aria-hidden>$</span> {cmd}

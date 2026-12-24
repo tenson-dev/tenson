@@ -8,7 +8,6 @@ import {
   DICT_CODES,
   DICT_TAG_VARIANTS,
   type DictTagVariant,
-  EXPORT_CLEANUP_BUILTIN_KEY,
   getPermissionCatalog,
   LOG_CLEANUP_BUILTIN_KEY,
   type PermissionCatalogEntry,
@@ -17,7 +16,7 @@ import {
 } from "@tenson/shared";
 import { ENTITY_TRANSLATION_LOCALES, type EntityTranslationLocale } from "@tenson/shared/i18n";
 import zhCNMessages from "@tenson/shared/i18n/messages/zh-CN";
-import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 
 import type { Database } from "./client";
 import { DEPT_TREE_ADVISORY_LOCK_KEY } from "./data-scope";
@@ -466,28 +465,6 @@ export async function seedRbacCore(
         .onConflictDoNothing({
           target: [sysTranslations.entityType, sysTranslations.entityId, sysTranslations.locale],
         });
-    }
-
-    // 5. Backfill missing builtinKey on legacy export cleanup jobs before seeding defaults so
-    //    operator-renamed or regrouped built-in jobs stay idempotent instead of being duplicated on re-seed.
-    const [existingExportBuiltin] = await tx
-      .select({ id: sysJobs.id })
-      .from(sysJobs)
-      .where(eq(sysJobs.builtinKey, EXPORT_CLEANUP_BUILTIN_KEY))
-      .limit(1);
-    if (!existingExportBuiltin) {
-      const [legacyExportJob] = await tx
-        .select({ id: sysJobs.id })
-        .from(sysJobs)
-        .where(and(isNull(sysJobs.builtinKey), eq(sysJobs.handlerKey, EXPORT_CLEANUP_BUILTIN_KEY)))
-        .orderBy(asc(sysJobs.id))
-        .limit(1);
-      if (legacyExportJob) {
-        await tx
-          .update(sysJobs)
-          .set({ builtinKey: EXPORT_CLEANUP_BUILTIN_KEY })
-          .where(eq(sysJobs.id, legacyExportJob.id));
-      }
     }
 
     // Ensure built-in Scheduled Jobs exist (preserve operator cron/status/name edits via onConflictDoNothing)

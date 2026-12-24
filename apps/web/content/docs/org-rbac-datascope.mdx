@@ -4,28 +4,27 @@ description: PostgreSQL ltree 无限级部门树、五级行级数据范围、Re
 icon: ShieldCheck
 ---
 
-本页汇总 **ADR-0004** 与 **ADR-0005** 落地的核心权限模型：从组织树存储、五级行级数据隔离，到事务提交后的 Redis **Authorization Snapshot** 失效与防提权校验。
+本页说明 Tenson 的核心权限模型：从 `ltree` 组织树、五级行级数据隔离，到事务提交后的 Redis **Authorization Snapshot** 失效与防提权校验。
 
 ## PostgreSQL `ltree` 无限级组织树
 
-传统后台常使用逗号拼接的祖先字符串或递归 CTE 处理多级部门，既难索引也易在移动节点时产生数据漂移。Tenson 采用 PostgreSQL 原生 `ltree` 类型：
+相比逗号拼接祖先路径或递归 CTE，PostgreSQL 原生 `ltree` 兼具紧凑索引与原子移动能力：
 
-- **主键边界**：`sys_departments.id` 使用 `BIGINT` 保证 `ltree` 路径紧凑（例如 `1.12.48`），而 `sys_users.id` 使用 `TEXT`，所有用户外键（`sys_user_roles.user_id`、`created_by` 等）统一为 `TEXT`。
-- **GiST 索引子树查询与批量 CUSTOM 校验**：查找某部门及全部子孙部门仅需单条 `ltree <@` 谓词，无需递归 CTE；多部门范围归属校验（`findFirstOutOfScopeDeptId`）先在内存判定直属部门，再以单次 `inArray` + `ltree <@` 批量查询完成剩余节点检查，杜绝串行 N+1 查库。
-- **单句事务加锁与联合查 Scope（`users/service.ts`）**：用户更新/删除场景通过单次 `LEFT JOIN sys_departments ... FOR UPDATE OF "sys_users"` 联合查询同时获取行锁、`deptPath` 与 `inScope` 标志，省去重复查表与冗余事务。
-- **事务级防循环原子移动**：部门变更父节点时通过 `DEPT_TREE_ADVISORY_LOCK_KEY` 获取 PostgreSQL 事务级 Advisory Lock，阻止并发移动交错，校验目标父节点不在当前子树内，并原子更新整个子树的 `ltree` 路径。
+- **主键边界**：`sys_departments.id` 使用 `BIGINT` 保证 `ltree` 路径紧凑（如 `1.12.48`）；`sys_users.id` 及所有用户外键（`sys_user_roles.user_id`、`created_by` 等）统一为 `TEXT`。
+- **高效子树与批量范围校验**：借助 GiST 索引，查询某部门及全部子孙仅需单条 `ltree <@` 谓词；多部门范围归属校验与用户更新/删除行锁均通过单次批量或联合查询完成，避免 N+1 查库。
+- **原子移动与防循环**：变更父节点时通过事务级 Advisory Lock 阻止并发交错，校验目标父节点不在当前子树内，并原子更新整个子树的 `ltree` 路径。
 
 ## 五级 Data Scope 行级隔离
 
-每个 **Role** 绑定一条 **Data Scope** 规则；当一个 **User** 持有多个角色时，系统在应用层通过集中式的 `buildDataScopeFilter` 将全部有效规则做 **逻辑并集（OR Union）**，并且统一覆盖 **查询、更新、删除与管理变更**。
+每个 **Role** 绑定一条 **Data Scope** 规则；当 **User** 持有多个角色时，应用层通过集中式的 `buildDataScopeFilter` 对全部有效规则取 **逻辑并集（OR Union）**，统一约束查询、更新、删除与管理变更。
 
-| 枚举值           | 含义         | 说明                                                    |
-| ---------------- | ------------ | ------------------------------------------------------- |
-| `ALL`            | 全部数据     | 不附加部门或创建人过滤条件                              |
-| `CUSTOM`         | 自定义部门   | 仅允许访问角色在关联表中显式勾选的 `Department` 集合    |
-| `DEPT`           | 本部门数据   | 仅允许访问当前用户所属 `dept_id` 的记录                 |
-| `DEPT_AND_CHILD` | 本部门及以下 | 基于当前用户部门的 `ltree` 路径匹配本部门及全部子孙部门 |
-| `SELF`           | 仅本人数据   | 仅允许访问 `created_by` 等于当前 `user.id` 的记录       |
+| 枚举值           | 含义         | 说明                                              |
+| ---------------- | ------------ | ------------------------------------------------- |
+| `ALL`            | 全部数据     | 不附加部门或创建人过滤条件                        |
+| `CUSTOM`         | 自定义部门   | 仅允许访问角色显式勾选的 **Department** 集合      |
+| `DEPT`           | 本部门数据   | 仅允许访问当前用户所属 `dept_id` 的记录           |
+| `DEPT_AND_CHILD` | 本部门及以下 | 基于 `ltree` 路径匹配本部门及全部子孙部门         |
+| `SELF`           | 仅本人数据   | 仅允许访问 `created_by` 等于当前 `user.id` 的记录 |
 
 ### 安全底线（Fail-Closed）
 
@@ -35,29 +34,23 @@ icon: ShieldCheck
 
 </Callout>
 
-- **标准数据列约定**：所有需要行级隔离的业务表必须包含 `dept_id BIGINT NOT NULL` 与 `created_by TEXT NOT NULL`。
-- **Super Admin 绕过与保护**：持有内置 `super_admin` 角色的 **Super Admin** 绕过权限与数据范围限制；同时系统在服务层强制防提权——非 Super Admin 不能授予超出自身集合的权限，也不能修改、禁用或模拟 Super Admin。
+- **标准数据列约定**：需要行级隔离的业务表必须包含 `dept_id BIGINT NOT NULL` 与 `created_by TEXT NOT NULL`。
+- **Super Admin 保护与防提权**：内置 `super_admin` 角色绕过权限与数据范围限制；非 Super Admin 不能授予超出自身集合的权限，也不能修改、停用或模拟 Super Admin。系统始终至少保留一名活跃超级管理员，移除最后一名活跃超级管理员或停用/删除自身均会被拒绝（返回 `409` 并回滚）。
 
-系统至少保留一名已启用的超级管理员。更换角色、停用（含批量）或删除用户时，API 在同一事务内串行检查剩余人数。会移除最后一名活跃超级管理员的变更返回 `409`，整笔操作回滚。原有的禁止停用或删除自己的规则仍然生效。
+### 记录与附件的局部可见
 
-### 记录可编辑，附件只看得到一部分
-
-乙在一条记录的「补充材料」里放了自己上传的文件和甲的独立文件。后来乙的数据范围缩小到 `SELF`，仍能编辑自己创建的记录，却看不到甲的原件。此时接口只返回乙能看的文件，并把 `supplements` 列入 `restrictedFields`。修改其他字段时，表单必须省略 `supplements`，否则会将局部列表当成完整的替换请求，服务端会拒绝保存。
-
-反过来，甲能查看自己的原件，也可能看不到引用它的记录。参见[文件与记录的可见范围](/docs/storage-and-excel-io#文件与记录的可见范围)。
+当用户可编辑某条记录但无权查看其中部分附件时，接口仅返回可见文件并将对应字段列入 `restrictedFields`；修改其他字段时表单须省略受限字段，服务端会拒绝用局部列表覆盖保存。反之，文件拥有者也可能看不到引用该文件的业务记录，详见[文件与记录的可见范围](/docs/files-and-attachments#文件与记录的可见范围)。
 
 ## Redis 权限快照（Authorization Snapshot）
 
-API 通过 `modules/authz/bindings.ts` 读写用户角色、角色权限和角色自定义部门三类绑定。修改用户或角色时，业务模块将当前事务传给绑定函数，确保主体记录与绑定一起提交或回滚。
+API 通过 `modules/authz/bindings.ts` 在业务事务内同步读写用户角色、角色权限与自定义部门绑定，确保主体记录与绑定一同提交或回滚。
 
-为避免每次 API 请求都多次联表查询角色、权限与部门路径，服务端将每个用户的有效授权信息聚合为 **Authorization Snapshot** 并缓存在 Redis：
+服务端将用户的有效权限、角色与部门路径聚合为 **Authorization Snapshot** 缓存在 Redis（`{authz}:user:{userId}`，默认 TTL `3600` 秒，由 `AUTHZ_SNAPSHOT_TTL_SECONDS` 控制）：
 
-- **Key 规则**：`{authz}:user:{userId}`，默认 TTL `3600` 秒（`AUTHZ_SNAPSHOT_TTL_SECONDS`）。
-- **事务提交后精准失效**：所有角色权限变更、用户角色绑定调整与部门子树移动均通过 `AuthzInvalidationQueue` 收集受影响的 `userId`、`roleId` 或 `deptPath`，在数据库事务 **commit 之后** 批量删除对应快照键，既避免回滚导致的误删，也避免读写竞态下的脏缓存。
-- **无感刷新**：失效快照不会终止用户当前 **Session**，下一次请求会自动从数据库重建最新授权快照。
+- **事务提交后精准失效**：角色权限、用户角色与部门子树变更经 `AuthzInvalidationQueue` 在数据库事务 **commit 之后** 批量删除受影响快照键，避免回滚误删与脏缓存。
+- **无感刷新**：快照失效不会终止当前 **Session**，下一次请求自动从 PostgreSQL 重建最新快照。
 
-## 代码即权限与静态路由（ADR-0005）
+## 代码即权限与静态路由
 
-- **单一真相源**：全部权限码统一声明在 `@tenson/shared` 的 `PERMISSIONS` 与 `PERMISSION_CATALOG` 中（按 `DIR` / `MENU` / `ACTION` 分层并保持父节点在前），由幂等种子脚本同步至 `sys_permissions` 供后台角色授权界面勾选。
-- **静态路由优势**：`apps/admin` 使用 TanStack Router 静态文件路由与前端菜单树，保障编译期路径类型推导、自动补全与 Tree-Shaking，不提供运行时动态拼装组件路径的“菜单管理 CRUD”。
-- **前后端职责划分**：前端 `beforeLoad` 路由守卫与 `<Can>` 按钮组件仅负责界面体验裁剪，`apps/api` 的 `requirePermission(...)` 与 `buildDataScopeFilter` 才是唯一可信的安全边界。
+- **单一真相源**：全部权限码集中声明在 `@tenson/shared` 的 `PERMISSIONS` 与 `PERMISSION_CATALOG`（按父节点在前的 `DIR` / `MENU` / `ACTION` 排序），经幂等种子脚本同步至 `sys_permissions`。
+- **静态路由与安全边界**：`apps/admin` 采用 TanStack Router 静态路由保障类型安全与 Tree-Shaking；前端 `beforeLoad` 守卫与 `<Can>` 仅用于界面裁剪，`apps/api` 的 `requirePermission(...)` 与 `buildDataScopeFilter` 是唯一可信的安全边界。

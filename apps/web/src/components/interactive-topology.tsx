@@ -1,4 +1,4 @@
-import { BookOpen, LayoutDashboard, Server } from "lucide-react";
+import { Blocks, BookOpen, LayoutDashboard, Server } from "lucide-react";
 import { useState } from "react";
 
 import { useSite } from "@/i18n/site";
@@ -10,7 +10,7 @@ const apps = [
     note: "adminInfo",
     icon: LayoutDashboard,
     port: 3000,
-    deps: ["api-client", "shared", "ui"],
+    deps: ["api-client", "shared", "ui", "agent"],
   },
   {
     name: "api",
@@ -18,7 +18,15 @@ const apps = [
     note: "apiInfo",
     icon: Server,
     port: 3001,
-    deps: ["db", "shared"],
+    deps: ["db", "shared", "agent", "metering"],
+  },
+  {
+    name: "worker",
+    title: "queue",
+    note: "workerInfo",
+    icon: Blocks,
+    port: null,
+    deps: ["db", "shared", "agent", "metering"],
   },
   { name: "web", title: "website", note: "webInfo", icon: BookOpen, port: 3002, deps: [] },
 ] as const;
@@ -38,13 +46,15 @@ export function InteractiveTopology() {
           >
             <app.icon aria-hidden />
             {t[app.title]}
-            <small>apps/{app.name}</small>
+            <small>{app.name === "worker" ? "apps/api" : "apps/" + app.name}</small>
           </button>
         ))}
       </fieldset>
       <section aria-live="polite">
-        <strong>apps/{active.name}</strong>
-        <code>localhost:{active.port}</code>
+        <strong>
+          {active.name === "worker" ? "apps/api/src/worker.ts" : "apps/" + active.name}
+        </strong>
+        {active.port && <code>localhost:{active.port}</code>}
         <p>{t[active.note]}</p>
         {active.deps.length
           ? active.deps.map((dep) => <code key={dep}>@tenson/{dep}</code>)

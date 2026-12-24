@@ -157,11 +157,7 @@ function client(
   const config = row.oauthConfig!;
   const secret =
     row.oauthClientSecretEncrypted &&
-    decryptField(
-      row.oauthClientSecretEncrypted,
-      { ...options.fieldCryptoKeyRing, allowLegacyFormats: false },
-      secretAad(row.id),
-    );
+    decryptField(row.oauthClientSecretEncrypted, options.fieldCryptoKeyRing, secretAad(row.id));
   const client = new oauth.Configuration(
     {
       issuer: config.issuer ?? new URL(config.authorizationUrl).origin,
@@ -232,11 +228,7 @@ export async function accessToken(
       return;
     const { token } = saved;
     const payload = JSON.parse(
-      decryptField(
-        token.tokenPayloadEncrypted,
-        { ...options.fieldCryptoKeyRing, allowLegacyFormats: false },
-        tokenAad(token.id),
-      ),
+      decryptField(token.tokenPayloadEncrypted, options.fieldCryptoKeyRing, tokenAad(token.id)),
     ) as Payload;
     const ttl = token.expiresAt ? token.expiresAt.getTime() - Date.now() : Infinity;
     function grant(value: string, ciphertext: string) {

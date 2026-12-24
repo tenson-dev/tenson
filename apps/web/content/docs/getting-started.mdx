@@ -36,7 +36,7 @@ pnpm install
 - `ADMIN_PORT=3000`、`API_PORT=3001`
 - `CAPTCHA_PROVIDER=none`
 
-`pnpm infra:up` 启动 [Mailpit 收件箱](http://127.0.0.1:18025)。新建的开发环境通过 `127.0.0.1:11025` 发送测试邮件，邮件只保存在本机。已有环境按 `.env.example` 更新邮件配置后重启 API 和 Worker。
+`pnpm infra:up` 会同时启动本地 [Mailpit 收件箱](http://127.0.0.1:18025) 接收开发邮件（SMTP `127.0.0.1:11025`）。
 
 </Step>
 <Step>
@@ -51,8 +51,6 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
-API 从 `S3_ENDPOINT` 访问私有桶。浏览器上传、下载和预览使用 `S3_PUBLIC_ENDPOINT` 签名，缺省使用 `S3_ENDPOINT`。反向代理保留签名的 Host、路径和查询参数。桶的 CORS 允许 `APP_URL` 来源的 `PUT`、`GET` 和请求头 `Content-Type`、`If-None-Match`。本地更改地址后重新运行 `pnpm infra:up`。
-
 `pnpm db:seed` 具有完全幂等性，会按顺序完成三项初始化：
 
 1. 创建根 **Department**（默认总部门）。
@@ -64,7 +62,7 @@ API 从 `S3_ENDPOINT` 访问私有桶。浏览器上传、下载和预览使用 
 
 <Callout>
 
-升级已有本地数据库时，先阅读[旧库迁移与密码恢复](/docs/deployment#旧库迁移与密码恢复)。
+升级已有本地数据库时，先阅读[版本升级与数据库迁移](/docs/upgrade-and-migrations)。
 
 </Callout>
 
@@ -112,3 +110,12 @@ pnpm openapi:check
 
 </Step>
 </Steps>
+
+## 首次登录后
+
+打开后台工作台，用种子脚本创建的管理员登录。按工作台提示核对邮箱、创建普通角色，并为用户分配部门和权限。无需模型凭据即可使用后台。添加一个可用语言模型并分配到对话场景，即可开始对话。
+
+- [组织树与 RBAC](/docs/org-rbac-datascope)
+- [配置 AI 智能体](/docs/ai-agent)
+- [代码生成脚手架（Plop CLI）](/docs/scaffolding)
+- [部署与托管指南](/docs/deployment)

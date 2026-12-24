@@ -8,9 +8,9 @@ function readWebEnv(key: string): string | undefined {
 export const appName = "Tenson";
 export const docsRoute = "/docs";
 export const siteUrl = (readWebEnv("VITE_SITE_URL") || "https://tenson.dev").replace(/\/+$/, "");
-export const localAdminUrl = readWebEnv("VITE_ADMIN_URL") || "http://localhost:3000";
-export const localApiReferenceUrl =
-  readWebEnv("VITE_API_REFERENCE_URL") || "http://localhost:3001/reference";
+export const repositoryUrl = "https://github.com/huanancaoo/tenson";
+export const adminUrl = readWebEnv("VITE_ADMIN_URL");
+export const apiReferenceUrl = readWebEnv("VITE_API_REFERENCE_URL");
 
 export function absoluteUrl(pathname: string): string {
   const normalized = pathname.startsWith("/") ? pathname : `/${pathname}`;

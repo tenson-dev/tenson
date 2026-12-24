@@ -983,11 +983,8 @@ it("recalls a Department in a new conversation, isolates memories and accepts on
 });
 
 it("retains more than 50 extracted memories without expiry and recalls related Chinese preferences", async () => {
-  const prefix = REDIS_KEY_PREFIXES.agentMemory + "retention:";
   const memory = createAgentMemory({
     db: h.db,
-    client: h.redis,
-    prefix,
     onError: (cause) => {
       throw cause;
     },
@@ -1046,7 +1043,6 @@ it("retains more than 50 extracted memories without expiry and recalls related C
   await expect.poll(async () => (await memory.list(auth)).length).toBe(51);
   const records = await memory.list(auth);
   const target = records.find((row) => row.text === preference)!;
-  expect(await h.redis.keys(prefix + "*")).toEqual([]);
   expect(
     await h.db.$count(schema.agentMemories, eq(schema.agentMemories.tenantId, auth.tenantId)),
   ).toBe(51);

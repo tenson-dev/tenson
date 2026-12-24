@@ -22,7 +22,6 @@ export const sysFiles = pgTable(
     bizType: text("biz_type", { enum: FILE_BIZ_TYPE_VALUES })
       .notNull()
       .default(FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
-    // Legacy reports have no verifiable origin. They expire normally but cannot be signed.
     importModule: text("import_module"),
     status: text("status", { enum: FILE_STATUS_VALUES }).notNull().default(FILE_STATUSES.PENDING),
     deptId: bigint("dept_id", { mode: "number" })
@@ -48,7 +47,7 @@ export const sysFiles = pgTable(
     index("sys_files_biz_type_created_at_idx").on(table.bizType, table.createdAt),
     check(
       "sys_files_biz_type_chk",
-      sql`${table.bizType} IN ('general_attachment', 'agent_attachment', 'standalone', 'user_avatar', 'export_artifact', 'import_error_report', 'import_source')`,
+      sql`${table.bizType} IN ('general_attachment', 'agent_attachment', 'standalone', 'export_artifact', 'import_error_report', 'import_source')`,
     ),
     check(
       "sys_files_status_chk",

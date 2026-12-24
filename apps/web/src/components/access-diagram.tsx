@@ -4,16 +4,18 @@ import { useState } from "react";
 
 import { useSite } from "@/i18n/site";
 
+import { useSelectionTrack } from "./selection-motion";
+
 const layers = [
   {
-    label: "SESSION",
-    key: "session",
-    page: "auth-and-sessions",
+    label: "AI AGENT",
+    key: "agentNode",
+    page: "ai-agent",
     x: 93,
     y: 102,
     pin: [224, 157],
     line: "M224 157H181L143 119H92",
-    hash: { "zh-CN": "认证-api", "en-US": "authentication-api", "ja-JP": "認証-api" },
+    hash: undefined,
   },
   {
     label: "RBAC",
@@ -24,7 +26,7 @@ const layers = [
     pin: [536, 246],
     line: "M536 246H565L607 204H666",
     hash: {
-      "zh-CN": "代码即权限与静态路由adr-0005",
+      "zh-CN": "代码即权限与静态路由",
       "en-US": "permissions-and-static-routes",
       "ja-JP": "権限と静的ルート",
     },
@@ -128,11 +130,13 @@ function Circuit() {
 export function AccessDiagram() {
   const { locale, t, base } = useSite();
   const [wire, setWire] = useState(false);
+  const track = useSelectionTrack<HTMLFieldSetElement>(wire);
   return (
     <figure className="engine" data-wire={wire} aria-label={t.model}>
       <Circuit />
       <span className="shadow-plane" />
-      <div className="module" />
+      <div className="module solid" aria-hidden />
+      <div className="module wire" aria-hidden />
       <svg className="paths pins" viewBox="0 0 720 540" fill="none" aria-hidden>
         {layers.map(({ key, line, pin }) => (
           <g key={key}>
@@ -152,7 +156,7 @@ export function AccessDiagram() {
         <Link
           key={key}
           to={base + "/docs/" + page}
-          hash={hash[locale]}
+          hash={hash?.[locale]}
           className={`node idx${i}`}
           style={{ left: `${x / 7.2}%`, top: `${y / 5.4}%` }}
         >
@@ -165,7 +169,7 @@ export function AccessDiagram() {
           </span>
         </Link>
       ))}
-      <fieldset className="mode-switch" aria-label={t.mode}>
+      <fieldset ref={track} className="mode-switch selection-fill" aria-label={t.mode}>
         <button type="button" aria-pressed={!wire} onClick={() => setWire(false)}>
           <Box aria-hidden />
           {t.solid}

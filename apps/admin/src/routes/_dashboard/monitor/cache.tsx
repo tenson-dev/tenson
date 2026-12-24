@@ -103,7 +103,6 @@ const NAMESPACE_ICONS: Record<CacheNamespaceId, IconSvgElement> = {
   mcpOAuthState: ShieldKeyIcon,
   metering: ShieldKeyIcon,
   agent: ShieldKeyIcon,
-  agentMemory: ShieldKeyIcon,
 };
 
 export const Route = createFileRoute("/_dashboard/monitor/cache")({

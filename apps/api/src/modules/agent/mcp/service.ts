@@ -123,9 +123,7 @@ function decryptAuthHeaders(
   recordId: number,
 ): Record<string, string> | undefined {
   if (!ciphertext) return undefined;
-  const parsed = JSON.parse(
-    decryptField(ciphertext, { ...keyRing, allowLegacyFormats: false }, mcpHeadersAad(recordId)),
-  ) as unknown;
+  const parsed = JSON.parse(decryptField(ciphertext, keyRing, mcpHeadersAad(recordId))) as unknown;
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Decrypted MCP auth headers payload is invalid.");
   }
@@ -830,7 +828,7 @@ export async function* rotateMcpAuthHeaders(
 ) {
   function rotate(value: string | null, aad: ReturnType<typeof tokenAad>) {
     if (!value) return;
-    const raw = decryptField(value, { ...keyRing, allowLegacyFormats: false }, aad);
+    const raw = decryptField(value, keyRing, aad);
     if (!isCurrentFieldCiphertext(value, keyRing)) return encryptField(raw, keyRing, aad);
   }
   const tokens = schema.agentMcpUserTokens;

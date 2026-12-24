@@ -158,13 +158,7 @@ export async function readSegments(
     )
   )
     return;
-  return rows.map((row) =>
-    decryptField(
-      row.textEncrypted,
-      { ...keyRing, allowLegacyFormats: false },
-      binding(source, row),
-    ),
-  );
+  return rows.map((row) => decryptField(row.textEncrypted, keyRing, binding(source, row)));
 }
 
 export async function storeSegment(

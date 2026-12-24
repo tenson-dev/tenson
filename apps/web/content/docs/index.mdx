@@ -1,21 +1,29 @@
 ---
 title: 项目概览
-description: Tenson 的架构定位、核心能力、Monorepo 目录结构与演进路线。
+description: 了解 Tenson 的企业后台、AI 智能体、部署方式和业务扩展入口。
 icon: BookOpen
 ---
 
-**Tenson** 是一个**业务无关的通用型企业级后台与 AI 智能体开发底座** Monorepo，围绕 **层级组织树（Department）**、**动态角色权限（Role / Permission）**、**五级行级数据范围（Data Scope）**、**强治理会话（Session）** 与 **可扩展 AI Agent 运行时** 构建；核心仓库只沉淀跨业务通用基础设施与声明式扩展点，不耦合特定垂直行业业务逻辑（见 **ADR-0028**）。
+**Tenson** 是可自部署的开源企业后台与 AI 智能体开发底座。团队可以直接使用组织管理、RBAC、五种数据范围、审计、文件和任务管理。智能体使用当前用户的权限访问数据，工具写入可通过审批和运行记录追溯。
+
+## 选择起点
+
+- **首次部署**　[部署与托管指南](/docs/deployment) → [认证与会话治理](/docs/auth-and-sessions) → [组织树与 RBAC](/docs/org-rbac-datascope)
+- **配置智能体**　[配置 AI 智能体](/docs/ai-agent) → [智能体定义与委派](/docs/agent-definitions) → [我的自动化](/docs/agent-automations)
+- **开发业务模块**　[快速开始](/docs/getting-started) → [代码生成脚手架（Plop CLI）](/docs/scaffolding) → [下游团队定制与上游同步](/docs/downstream-customization)
 
 ## 技术栈总览
 
-| 分层                      | 技术选型                                                 | 职责                                                                                                      |
-| ------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 后端 API (`apps/api`)     | Hono + `@hono/zod-openapi` + Zod v4 + Redis 7            | 独立 REST API、参数/响应校验、双层审计、限流防重、多副本 SSE 总线与系统监控                               |
-| 身份认证（`apps/api`）    | Hono OpenAPI + Node.js 24 原生 Argon2id + PostgreSQL 17  | Hono 处理登录、登出、限流和人机验证。API 签发 HttpOnly Session Cookie，以 PostgreSQL 校验会话和即时吊销。 |
-| 数据层 (`packages/db`)    | Drizzle ORM + PostgreSQL 17 (`ltree` / `jsonb` / `inet`) | 关系建模、组织树 GiST 索引、AES-256-GCM 字段加解密/盲索引与 `buildDataScopeFilter`                        |
-| 后台工作台 (`apps/admin`) | TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui  | 企业后台管理界面、静态路由权限守卫与强类型 API 调用                                                       |
-| 官网与文档 (`apps/web`)   | Fumadocs + TanStack Start + Fumadocs MDX                 | 静态预渲染官网、中英日三语静态全文检索与 `/llms.txt` AI 文档输出                                          |
-| 工程质量                  | pnpm 11 Catalog + Turborepo + Oxlint + Oxfmt + Vitest    | 统一依赖版本、类型感知 Lint、格式化与共享 Testcontainers 集成测试                                         |
+| 分层                      | 技术选型                                                   | 职责                                                                                                      |
+| ------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 后端 API (`apps/api`)     | Hono + `@hono/zod-openapi` + Zod v4 + Redis 7              | 独立 REST API、参数/响应校验、双层审计、限流防重、多副本 SSE 总线与系统监控                               |
+| 身份认证（`apps/api`）    | Hono OpenAPI + Node.js 24 原生 Argon2id + PostgreSQL 17    | Hono 处理登录、登出、限流和人机验证。API 签发 HttpOnly Session Cookie，以 PostgreSQL 校验会话和即时吊销。 |
+| 数据层 (`packages/db`)    | Drizzle ORM + PostgreSQL 17 (`ltree` / `jsonb` / `vector`) | 关系建模、组织树 GiST 索引、AES-256-GCM 字段加解密/盲索引与 `buildDataScopeFilter`                        |
+| AI Agent                  | `@tenson/agent` · `@tenson/metering`                       | 模型调用、知识库检索、工具审批、评估与配额                                                                |
+| Worker                    | BullMQ · Redis · S3                                        | 异步导入导出、定时任务、自动化与 Webhook 投递                                                             |
+| 后台工作台 (`apps/admin`) | TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui    | 企业后台管理界面、静态路由权限守卫与强类型 API 调用                                                       |
+| 官网与文档 (`apps/web`)   | Fumadocs + TanStack Start + Fumadocs MDX                   | 静态预渲染官网、中英日三语静态全文检索与 `/llms.txt` AI 文档输出                                          |
+| 工程质量                  | pnpm 11 Catalog + Turborepo + Oxlint + Oxfmt + Vitest      | 统一依赖版本、类型感知 Lint、格式化与共享 Testcontainers 集成测试                                         |
 
 ## Monorepo 目录结构
 
@@ -33,16 +41,12 @@ tenson/
 │   ├── metering/       # 用量记录与配额
 │   └── ui/                  # apps/admin 专用的 shadcn/ui 与 Tiptap 3 共享组件库
 ├── docker/                  # PostgreSQL 初始化脚本与生产 Caddyfile
-├── docs/adr/                # 架构决策记录（ADR）
 └── GLOSSARY.md              # 项目统一领域术语表
 ```
 
-## 单租户优先与演进路线
+## 部署与扩展
 
-依据 **ADR-0006**，平台采用清晰的两阶段交付策略，不在单租户代码路径中混入条件化的多租户分支：
-
-1. **单租户企业版（核心底座）**：优先交付基础设施与契约骨架、认证与会话治理、组织树与 RBAC / Data Scope、审计与系统运维模块（字典、系统配置、通知公告、定时任务、异步导出任务等）。
-2. **多租户 SaaS 版（独立演进阶段）**：在所有业务读写已统一收口于 Repository 与 `buildDataScopeFilter` 之后，再引入原生 **Tenant** 表、`tenant_id` 外键与 PostgreSQL RLS 作为租户隔离边界。
+当前版本面向单租户部署。组织内按部门和角色分配权限，多租户隔离属于后续独立演进方向。核心仓库保持业务无关，业务模块由下游项目自行生成和维护，详见[下游团队定制与上游同步](/docs/downstream-customization)。
 
 ## 下一步阅读
 
@@ -50,7 +54,7 @@ tenson/
 <Card title="快速上手">
 
 - [快速开始](/docs/getting-started)
-- [系统架构与 ADR](/docs/architecture)
+- [系统架构](/docs/architecture)
 
 </Card>
 <Card title="身份与安全边界">
@@ -65,8 +69,11 @@ tenson/
 
 - [配置 AI 智能体](/docs/ai-agent)
 - [对话工作台与个人记忆](/docs/agent-chat)
+- [智能体定义与委派](/docs/agent-definitions)
+- [知识库与检索](/docs/agent-knowledge)
 - [智能体技能](/docs/agent-skills)
 - [MCP 工具源](/docs/agent-mcp)
+- [我的自动化](/docs/agent-automations)
 - [运行与审批](/docs/agent-runs)
 - [配额与用量](/docs/agent-metering)
 
@@ -78,7 +85,8 @@ tenson/
 - [实时推送（SSE）](/docs/realtime-sse)
 - [系统与缓存监控](/docs/system-monitor)
 - [定时任务与 BullMQ](/docs/async-jobs-and-scheduler)
-- [对象存储与 Excel IO](/docs/storage-and-excel-io)
+- [文件与附件管理](/docs/files-and-attachments)
+- [Excel 导入与导出](/docs/excel-import-export)
 
 </Card>
 <Card title="前端与工程门禁">
@@ -86,7 +94,11 @@ tenson/
 - [前端工程与共享组件](/docs/frontend-and-ui)
 - [国际化与时区](/docs/i18n-and-timezone)
 - [API 契约、术语与门禁](/docs/api-and-conventions)
+- [可观测性与异常告警](/docs/observability)
+- [代码生成脚手架（Plop CLI）](/docs/scaffolding)
+- [下游团队定制与上游同步](/docs/downstream-customization)
 - [部署与托管指南](/docs/deployment)
+- [版本升级与数据库迁移](/docs/upgrade-and-migrations)
 
 </Card>
 </Cards>

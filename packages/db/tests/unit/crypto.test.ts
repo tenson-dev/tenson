@@ -16,7 +16,7 @@ const KEY_V2 = "22".repeat(32);
 const BLIND_KEY = "33".repeat(32);
 const CONTEXT = { table: "sys_users", column: "phone_encrypted", recordId: "user-1" };
 const PHONE = "+8613812348888";
-const HISTORICAL_CIPHERTEXT = "v1:AAAAAAAAAAAAAAAA:Z5mmOZrHVo_bkZe9hVtVZA:7_IoVtKXrKsyLoU948o";
+const UNBOUND_CIPHERTEXT = "v1:AAAAAAAAAAAAAAAA:Z5mmOZrHVo_bkZe9hVtVZA:7_IoVtKXrKsyLoU948o";
 
 describe("Record-bound field encryption and blind index rotation", () => {
   it("authenticates the table, column and stable record ID", () => {
@@ -61,7 +61,7 @@ describe("Record-bound field encryption and blind index rotation", () => {
     expect(() => decryptField("malformed-payload", ring, CONTEXT)).toThrow(FieldCryptoError);
   });
 
-  it("reads historical version-only AAD during promotion and can retire the format", () => {
+  it("accepts only record-bound ciphertext across key rotation", () => {
     const v1 = createFieldCryptoKeyRing({ primaryKeyHex: KEY_V1 });
     const oldContextual = encryptField(PHONE, v1, CONTEXT);
     const options = {
@@ -70,11 +70,11 @@ describe("Record-bound field encryption and blind index rotation", () => {
       legacyKeys: parseLegacyEncryptionKeys(`v1:${KEY_V1}`),
     };
     const promoted = createFieldCryptoKeyRing(options);
-    expect(decryptField(HISTORICAL_CIPHERTEXT, promoted, CONTEXT)).toBe(PHONE);
+    expect(() => decryptField(UNBOUND_CIPHERTEXT, promoted, CONTEXT)).toThrow(FieldCryptoError);
     expect(decryptField(oldContextual, promoted, CONTEXT)).toBe(PHONE);
 
-    const retired = createFieldCryptoKeyRing({ ...options, allowLegacyFormats: false });
-    expect(() => decryptField(HISTORICAL_CIPHERTEXT, retired, CONTEXT)).toThrow(FieldCryptoError);
+    const retired = createFieldCryptoKeyRing({ primaryKeyHex: KEY_V2, primaryVersion: "v2" });
+    expect(() => decryptField(oldContextual, retired, CONTEXT)).toThrow(FieldCryptoError);
     const rewritten = encryptField(PHONE, promoted, CONTEXT);
     expect(decryptField(rewritten, retired, CONTEXT)).toBe(PHONE);
   });
@@ -89,7 +89,6 @@ describe("Record-bound field encryption and blind index rotation", () => {
         blindIndexVersion: primary.version,
         blindIndexBits: primary.bits,
         secondaryBlindIndex: secondary,
-        allowLegacyFormats: false,
       });
     const before = makeRing(old, next);
     const after = makeRing(next, old);

@@ -14,7 +14,9 @@ import { flushSync } from "react-dom";
 
 import { useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
-import { appName, localApiReferenceUrl, localAdminUrl } from "@/lib/shared";
+import { appName, apiReferenceUrl, adminUrl, repositoryUrl } from "@/lib/shared";
+
+import { useSelectionTrack } from "./selection-motion";
 
 export function Brand() {
   const { base } = useSite();
@@ -76,6 +78,36 @@ function getServerShortcutLabel(): string {
   return "⌘ K";
 }
 
+export function ApiLink({ onClick }: { onClick?: () => void }) {
+  const { base, t } = useSite();
+  return apiReferenceUrl ? (
+    <a onClick={onClick} href={apiReferenceUrl} target="_blank" rel="noreferrer">
+      {t.api}
+      <ArrowUpRight aria-hidden />
+    </a>
+  ) : (
+    <Link onClick={onClick} to={base + "/docs/api-and-conventions"}>
+      {t.apiGuide}
+    </Link>
+  );
+}
+
+export function ProjectLink({ onClick, className }: { onClick?: () => void; className?: string }) {
+  const { t } = useSite();
+  return (
+    <a
+      onClick={onClick}
+      href={adminUrl ?? repositoryUrl}
+      target="_blank"
+      rel="noreferrer"
+      className={className}
+    >
+      {adminUrl ? t.admin : t.code}
+      <ArrowUpRight aria-hidden />
+    </a>
+  );
+}
+
 export function SiteHeader() {
   const { base, t, labels } = useSite();
   const { resolvedTheme, setTheme } = useTheme();
@@ -87,13 +119,17 @@ export function SiteHeader() {
     getServerShortcutLabel,
   );
   const menu = useRef<HTMLElement>(null);
+  const track = useSelectionTrack<HTMLElement>(path);
   const closeMenu = () => menu.current?.hidePopover();
   const links = [
     [base || "/", t.home],
     [base + "/docs", t.docs],
+    [base + "/docs/ai-agent", t.agents],
     [base + "/docs/architecture", t.architecture],
     [base + "/docs/deployment", t.deployment],
+    ...(!apiReferenceUrl ? [[base + "/docs/api-and-conventions", t.apiGuide] as const] : []),
   ] as const;
+  const isAgentGuide = path.startsWith(base + "/docs/agent-");
   const nav = links.map(([url, title]) => (
     <Link
       key={url}
@@ -102,7 +138,11 @@ export function SiteHeader() {
       activeOptions={{ exact: true }}
       aria-current={
         path === url ||
-        (title === t.docs && path.startsWith(url + "/") && !links.some(([u]) => u === path))
+        (title === t.agents && isAgentGuide) ||
+        (title === t.docs &&
+          !isAgentGuide &&
+          path.startsWith(url + "/") &&
+          !links.some(([u]) => u === path))
           ? "page"
           : undefined
       }
@@ -110,17 +150,12 @@ export function SiteHeader() {
       {title}
     </Link>
   ));
-  const api = (
-    <a onClick={closeMenu} href={localApiReferenceUrl} target="_blank" rel="noreferrer">
-      {t.api}
-      <ArrowUpRight aria-hidden />
-    </a>
-  );
+  const api = apiReferenceUrl && <ApiLink onClick={closeMenu} />;
   return (
     <header className="site-header">
       <div className="wrapper bar">
         <Brand />
-        <nav aria-label={t.nav}>
+        <nav ref={track} className="selection-line" aria-label={t.nav}>
           {nav}
           {api}
         </nav>
@@ -185,10 +220,7 @@ export function SiteHeader() {
       <nav id="mobile-nav" ref={menu} popover="auto" aria-label={t.nav}>
         {nav}
         {api}
-        <a onClick={closeMenu} href={localAdminUrl} target="_blank" rel="noreferrer">
-          {t.admin}
-          <ArrowUpRight aria-hidden />
-        </a>
+        <ProjectLink onClick={closeMenu} />
       </nav>
     </header>
   );

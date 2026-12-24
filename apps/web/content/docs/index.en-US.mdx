@@ -1,10 +1,16 @@
 ---
 title: Project overview
-description: Explore the platform, repository layout and delivery stages.
+description: Explore the admin console, AI agents, deployment and module development.
 icon: BookOpen
 ---
 
-**Tenson** is a **business-agnostic, general-purpose enterprise administration and AI Agent development foundation** in one TypeScript monorepo. It combines hierarchical Departments, role-based Permissions, five row-level Data Scopes, revocable Sessions, and an extensible AI Agent runtime—keeping core focused on reusable infrastructure and declarative extension points rather than vertical business logic (**ADR-0028**).
+**Tenson** is an open-source, self-hosted foundation for enterprise admin tools and AI agents. It includes departments, RBAC, five data scopes, audit logs, files and background jobs. Agents operate with the current user’s access. You can review tool writes through approvals and run history.
+
+## Where to start
+
+- **Self-host**　[Deployment and hosting](/en-US/docs/deployment) → [Authentication and Sessions](/en-US/docs/auth-and-sessions) → [Departments and RBAC](/en-US/docs/org-rbac-datascope)
+- **Configure agents**　[Configure AI Agent](/en-US/docs/ai-agent) → [Agent definitions and delegation](/en-US/docs/agent-definitions) → [My automations](/en-US/docs/agent-automations)
+- **Build a module**　[Quick start](/en-US/docs/getting-started) → [Module scaffolding](/en-US/docs/scaffolding) → [Downstream customization and upstream sync](/en-US/docs/downstream-customization)
 
 ## Technology stack
 
@@ -12,7 +18,9 @@ icon: BookOpen
 | -------------- | ---------------------------------------------------- | ------------------------------------------------------------------------- |
 | API            | Hono, `@hono/zod-openapi`, Zod v4, Redis 7           | REST validation, auditing, rate limits, deduplication, SSE and monitoring |
 | Authentication | Node.js 24, Argon2id, PostgreSQL 17                  | Sign-in, verification, HttpOnly cookies and immediate Session revocation  |
-| Data           | Drizzle ORM, PostgreSQL `ltree`, `jsonb`, `inet`     | GiST indexes, AES-256-GCM, blind indexes and `buildDataScopeFilter`       |
+| Data           | Drizzle ORM, PostgreSQL `ltree`, `jsonb`, `vector`   | GiST indexes, AES-256-GCM, blind indexes and `buildDataScopeFilter`       |
+| AI Agent       | `@tenson/agent` · `@tenson/metering`                 | Model calls, retrieval, approvals, evaluation and quotas                  |
+| Worker         | BullMQ · Redis · S3                                  | Background imports and exports, jobs, automations and webhooks            |
 | Admin          | TanStack Start, React 19, Tailwind CSS v4, shadcn/ui | Static route guards and typed API calls                                   |
 | Website        | Fumadocs MDX, TanStack Start                         | Prerendered pages, multilingual static search and `llms.txt`              |
 | Quality        | pnpm 11, Turborepo, Oxlint, Oxfmt, Vitest            | Shared versions, type-aware checks and Testcontainers                     |
@@ -33,16 +41,12 @@ tenson/
 │   ├── metering/       # Usage and quotas
 │   └── ui/          # shadcn/ui, Tiptap 3
 ├── docker/          # PostgreSQL, Caddyfile
-├── docs/adr/
 └── GLOSSARY.md
 ```
 
-## Delivery stages
+## Deployment and customization
 
-ADR-0006 separates the single-tenant release from the future SaaS edition.
-
-1. The single-tenant platform establishes API contracts, authentication, organizational controls, auditing, Dictionaries, settings, Notices, scheduling and exports.
-2. Once all data access goes through repositories and `buildDataScopeFilter`, the SaaS edition can add a Tenant table, `tenant_id` foreign keys and PostgreSQL row-level security.
+The current release serves a single tenant, with departments and roles governing access within that organization. Multi-tenancy is planned as a separate evolution. The core stays business-agnostic while downstream projects own their generated business modules—see [Downstream customization and upstream sync](/en-US/docs/downstream-customization).
 
 ## Explore the docs
 
@@ -50,7 +54,7 @@ ADR-0006 separates the single-tenant release from the future SaaS edition.
 <Card title="Getting started">
 
 - [Quick start](/en-US/docs/getting-started)
-- [Architecture and ADRs](/en-US/docs/architecture)
+- [Architecture](/en-US/docs/architecture)
 
 </Card>
 <Card title="Identity and security">
@@ -65,8 +69,11 @@ ADR-0006 separates the single-tenant release from the future SaaS edition.
 
 - [Configure AI Agent](/en-US/docs/ai-agent)
 - [Agent Workspace and memory](/en-US/docs/agent-chat)
+- [Agent definitions and delegation](/en-US/docs/agent-definitions)
+- [Knowledge bases and retrieval](/en-US/docs/agent-knowledge)
 - [Agent Skills](/en-US/docs/agent-skills)
 - [MCP Tool Sources](/en-US/docs/agent-mcp)
+- [My automations](/en-US/docs/agent-automations)
 - [Runs and approvals](/en-US/docs/agent-runs)
 - [Metering](/en-US/docs/agent-metering)
 
@@ -78,7 +85,8 @@ ADR-0006 separates the single-tenant release from the future SaaS edition.
 - [Server-sent events](/en-US/docs/realtime-sse)
 - [System and cache monitoring](/en-US/docs/system-monitor)
 - [Scheduled Jobs and BullMQ](/en-US/docs/async-jobs-and-scheduler)
-- [Object storage and Excel](/en-US/docs/storage-and-excel-io)
+- [Files and attachments](/en-US/docs/files-and-attachments)
+- [Excel import and export](/en-US/docs/excel-import-export)
 
 </Card>
 <Card title="Engineering and deployment">
@@ -88,7 +96,9 @@ ADR-0006 separates the single-tenant release from the future SaaS edition.
 - [API contracts and conventions](/en-US/docs/api-and-conventions)
 - [Observability and alerts](/en-US/docs/observability)
 - [Module scaffolding](/en-US/docs/scaffolding)
+- [Downstream customization and upstream sync](/en-US/docs/downstream-customization)
 - [Deployment and hosting](/en-US/docs/deployment)
+- [Upgrades and migrations](/en-US/docs/upgrade-and-migrations)
 
 </Card>
 </Cards>

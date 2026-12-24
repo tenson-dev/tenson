@@ -1,10 +1,16 @@
 ---
 title: プロジェクト概要
-description: 主要機能、リポジトリの構成、今後の開発方針を紹介します。
+description: 管理画面、AI エージェント、デプロイ方法と業務モジュールの開発手順を紹介します。
 icon: BookOpen
 ---
 
-**Tenson** は、**特定業務に依存しない汎用型の企業向け管理画面・AI エージェント開発基盤**の TypeScript モノレポです。階層型の部門、ロールによる権限管理、5 種類の行単位のデータ範囲、取り消し可能なセッション、拡張可能な AI エージェント実行基盤を備え、コアリポジトリは共通インフラと宣言的な拡張ポイントに専念します（**ADR-0028**）。
+**Tenson** はセルフホストできるオープンソースの業務管理・AI エージェント開発基盤です。部門管理、RBAC、5 種類のデータ範囲、監査ログ、ファイル管理、ジョブを利用できます。エージェントは利用者の権限で動作し、書き込みは承認記録と実行履歴で確認できます。
+
+## 目的から選ぶ
+
+- **初回の導入**　[デプロイとホスティング](/ja-JP/docs/deployment) → [認証とセッション管理](/ja-JP/docs/auth-and-sessions) → [部門ツリーと RBAC](/ja-JP/docs/org-rbac-datascope)
+- **AI の設定**　[AI エージェントの設定](/ja-JP/docs/ai-agent) → [エージェント定義と委任](/ja-JP/docs/agent-definitions) → [自分の自動化](/ja-JP/docs/agent-automations)
+- **業務開発**　[クイックスタート](/ja-JP/docs/getting-started) → [モジュールの自動生成](/ja-JP/docs/scaffolding) → [ダウンストリームカスタマイズとアップストリーム同期](/ja-JP/docs/downstream-customization)
 
 ## 技術構成
 
@@ -12,7 +18,9 @@ icon: BookOpen
 | -------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
 | API      | Hono、`@hono/zod-openapi`、Zod v4、Redis 7           | REST の検証、監査、レート制限、重複防止、SSE、監視                             |
 | 認証     | Node.js 24、Argon2id、PostgreSQL 17                  | ログイン、本人確認、HttpOnly Cookie、セッションの即時失効                      |
-| データ   | Drizzle ORM、PostgreSQL `ltree`、`jsonb`、`inet`     | GiST インデックス、AES-256-GCM、ブラインドインデックス、`buildDataScopeFilter` |
+| データ   | Drizzle ORM、PostgreSQL `ltree`、`jsonb`、`vector`   | GiST インデックス、AES-256-GCM、ブラインドインデックス、`buildDataScopeFilter` |
+| AI Agent | `@tenson/agent` · `@tenson/metering`                 | モデル呼び出し、検索、承認、評価と利用上限                                     |
+| Worker   | BullMQ · Redis · S3                                  | 非同期の入出力、定期ジョブ、自動化、Webhook 配信                               |
 | 管理画面 | TanStack Start、React 19、Tailwind CSS v4、shadcn/ui | 静的ルートの保護、型安全な API 呼び出し                                        |
 | サイト   | Fumadocs MDX、TanStack Start                         | 静的生成、多言語の全文検索、`llms.txt`                                         |
 | 品質管理 | pnpm 11、Turborepo、Oxlint、Oxfmt、Vitest            | バージョン統一、型を考慮した検査、Testcontainers                               |
@@ -33,16 +41,12 @@ tenson/
 │   ├── metering/       # 使用量と上限
 │   └── ui/          # shadcn/ui, Tiptap 3
 ├── docker/          # PostgreSQL, Caddyfile
-├── docs/adr/
 └── GLOSSARY.md
 ```
 
-## 段階的な開発
+## デプロイと拡張
 
-ADR-0006 では、シングルテナント版と将来の SaaS 版を分けて開発します。
-
-1. シングルテナント版で API 契約、認証、組織管理、監査、辞書、設定、お知らせ、定期実行、エクスポートを整備します。
-2. 読み書きをリポジトリと `buildDataScopeFilter` に集約した後、SaaS 版でテナントテーブル、`tenant_id` 外部キー、PostgreSQL の行レベルセキュリティを導入します。
+現行版はシングルテナント向けで、組織内では部門とロールで権限を管理します。マルチテナントは別途拡張する方針です。コア基盤は特定業務に依存せず、業務モジュールは導入先で生成・管理します。詳細は[ダウンストリームカスタマイズとアップストリーム同期](/ja-JP/docs/downstream-customization)を参照してください。
 
 ## 関連ドキュメント
 
@@ -50,7 +54,7 @@ ADR-0006 では、シングルテナント版と将来の SaaS 版を分けて�
 <Card title="クイックスタート">
 
 - [クイックスタート](/ja-JP/docs/getting-started)
-- [システム構成と ADR](/ja-JP/docs/architecture)
+- [システム構成](/ja-JP/docs/architecture)
 
 </Card>
 <Card title="認証とセキュリティ">
@@ -65,8 +69,11 @@ ADR-0006 では、シングルテナント版と将来の SaaS 版を分けて�
 
 - [AI エージェントの設定](/ja-JP/docs/ai-agent)
 - [ワークスペースと個人メモリ](/ja-JP/docs/agent-chat)
+- [エージェント定義と委任](/ja-JP/docs/agent-definitions)
+- [ナレッジベースと検索](/ja-JP/docs/agent-knowledge)
 - [エージェントスキル](/ja-JP/docs/agent-skills)
 - [MCP ツールソース](/ja-JP/docs/agent-mcp)
+- [自分の自動化](/ja-JP/docs/agent-automations)
 - [実行と承認](/ja-JP/docs/agent-runs)
 - [上限と使用量](/ja-JP/docs/agent-metering)
 
@@ -78,7 +85,8 @@ ADR-0006 では、シングルテナント版と将来の SaaS 版を分けて�
 - [リアルタイム配信（SSE）](/ja-JP/docs/realtime-sse)
 - [システムとキャッシュの監視](/ja-JP/docs/system-monitor)
 - [定期ジョブと BullMQ](/ja-JP/docs/async-jobs-and-scheduler)
-- [オブジェクトストレージと Excel](/ja-JP/docs/storage-and-excel-io)
+- [ファイルと添付](/ja-JP/docs/files-and-attachments)
+- [Excel のインポートとエクスポート](/ja-JP/docs/excel-import-export)
 
 </Card>
 <Card title="開発とデプロイ">
@@ -88,7 +96,9 @@ ADR-0006 では、シングルテナント版と将来の SaaS 版を分けて�
 - [API 契約と開発規約](/ja-JP/docs/api-and-conventions)
 - [可観測性とアラート](/ja-JP/docs/observability)
 - [モジュールの自動生成](/ja-JP/docs/scaffolding)
+- [ダウンストリームカスタマイズとアップストリーム同期](/ja-JP/docs/downstream-customization)
 - [デプロイとホスティング](/ja-JP/docs/deployment)
+- [アップグレードと移行](/ja-JP/docs/upgrade-and-migrations)
 
 </Card>
 </Cards>

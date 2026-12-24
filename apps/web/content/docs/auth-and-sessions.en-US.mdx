@@ -6,16 +6,17 @@ icon: KeyRound
 
 ## Authentication API
 
-Admin calls Hono through `@tenson/api-client` and a same-origin proxy. See Scalar at `/reference` for the schemas. Under ADR-0011, `modules/sessions` uses Node.js Argon2id for passwords. RBAC, Data Scopes and Authorization Snapshots govern access.
+Admin calls Hono through `@tenson/api-client` and a same-origin proxy. See Scalar at `/reference` for the schemas. `modules/sessions` uses Node.js Argon2id for passwords, while RBAC, Data Scopes and Authorization Snapshots govern access.
 
-| Endpoint                         | Behavior                                                                                                        |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `GET /api/auth-config`           | Public CAPTCHA provider, site key and `mailConfigured` status                                                   |
-| `POST /api/auth/sign-in`         | Verify `username` and `password` in JSON. Return the User and set an HttpOnly cookie.                           |
-| `POST /api/auth/sign-out`        | Revoke the Session and clear the cookie, even if the Session expired.                                           |
-| `POST /api/auth/forgot-password` | After rate limits and CAPTCHA, return 503 if email is not configured. Never disclose whether an address exists. |
-| `POST /api/auth/reset-password`  | Consume the one-time credential and revoke existing Sessions.                                                   |
-| `GET /api/me`                    | Read the User, Session, Authorization Snapshot, `locale` and `timezone`.                                        |
+| Endpoint                         | Behavior                                                                                                                |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/auth-config`           | Public CAPTCHA provider, site key and `mailConfigured` status                                                           |
+| `POST /api/auth/sign-in`         | Verify `username` and `password`. If `mfaRequired: true` is returned, complete verification before receiving a session. |
+| `POST /api/auth/mfa/verify`      | Verify TOTP, a passkey or a recovery code and issue an HttpOnly session cookie.                                         |
+| `POST /api/auth/sign-out`        | Revoke the Session and clear the cookie, even if the Session expired.                                                   |
+| `POST /api/auth/forgot-password` | After rate limits and CAPTCHA, return 503 if email is not configured. Never disclose whether an address exists.         |
+| `POST /api/auth/reset-password`  | Consume the one-time credential and revoke existing Sessions.                                                           |
+| `GET /api/me`                    | Read the User, Session, Authorization Snapshot, `locale` and `timezone`.                                                |
 
 Administrative changes require Permission and Data Scope checks. Disabling a User or resetting a password revokes Sessions in the same transaction. SSE notifies browsers after commit.
 
@@ -61,6 +62,12 @@ Switch languages on the sign-in screen or in the User menu. `PATCH /api/me/prefe
 - Locale priority is explicit `Accept-Language`, `admin-locale`, `sys_users.locale`, browser language and the global default.
 - Time Zone priority is `X-Timezone`, fixed `admin-timezone`, `sys_users.timezone`, device cookie and global default. On a first anonymous visit SSR uses the default. The browser then writes `browser:<IANA>`. Choose a fixed zone or restore automatic detection.
 - [System Settings](/en-US/docs/dicts-and-configs) default to `zh-CN` and `Asia/Shanghai`. Impersonation uses the operator’s cookies. The API rejects writes to the target’s preferences.
+
+## Multi-factor authentication and recovery codes
+
+Set `sys.security.mfaPolicy` to `off`, `optional`, `required_all` or `required_roles` under security settings. For the last option, list the role codes in `sys.security.mfaRequiredRoles`.
+
+Register an authenticator app (TOTP) or a passkey (WebAuthn) in Account Center. Single-use recovery codes appear in full once. Generating new codes invalidates the previous set. Resetting a password preserves MFA. If the user loses access to both factors and recovery codes, an administrator with `system:user:reset-mfa` can reset MFA in User Management. This removes factors and recovery codes and revokes the user’s active sessions.
 
 ## API keys and enterprise single sign-on
 

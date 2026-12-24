@@ -1,0 +1,155 @@
+---
+title: Excel のインポートとエクスポート
+description: 宣言的なストリーム出力、非同期 Export Job、一括インポート、重複処理方針、業務モジュールへの組み込み手順を説明します。
+icon: FileSpreadsheet
+status: new
+---
+
+## エクスポート行数の上限設定
+
+エクスポート行数の上限は計測台帳ではなく、「システム管理 → システム設定」（`/system/settings` の「エクスポート・容量上限」グループ、`strict-db` 読み込み）で直接制御します（`0` で無制限）。
+
+- `sys.export.maxRows`：1 回の同期エクスポートおよび非同期 **Export Job** の最大行数を制限します。ジョブ投入前と完了時の公開前の両方で確認し、超過時はドメインエラーを返します。
+
+## アシスタントでの部門エクスポートとスキル管理
+
+チャットモデルが割り当てられ、`agent.chatEnabled` がオンで、`agent:chat`、`system:user:list`、`system:user:export` の権限があれば、**エージェントワークスペース**（`/agent/chat`）または Copilot ドロワーから「部門の監査手順に従い、過去 7 日間に利用停止となったユーザーを Excel に出力して」と依頼できます。既定の対象は所属部門とその配下のうち閲覧できる範囲で、過去 168 時間に利用停止となり現在も停止中のユーザーを集計します。1 行でも非同期の **Export Job** として処理され、`sys.export.maxRows` の上限が適用されます。
+
+組み込みスキルと有効な登録スキルは同じ一覧に表示されます。利用できる手順は `GET /api/agents/copilot/skills` で確認できます。管理者は「AI エージェント → エージェントスキル」（`/agent/skills`、API `/api/agents/skills`、細粒度権限 `agent:skill:{list,create,update,delete}`）から Markdown 手順を管理できます。編集者自身の権限範囲外は必要権限に指定できず、組み込みの `dept-audit-export` も上書きできません。手順は説明文のみでローカルスクリプトは実行しません。
+
+## 業務一覧に Excel を組み込む
+
+必要に応じてインポート定義（`import`）とエクスポート定義（`export`）を個別に登録します。例えば、ユーザーの新規登録には初期パスワードが必要です。エクスポート時にはパスワードを除外し、電話番号をマスクします。モジュールは読み取りと書き込みのルールを別々に定義し、フレームワークが全行を検証した後、1 つのトランザクションで権限を再確認して保存します。
+
+次の表で[照合キーと重複処理方針](/ja-JP/docs/api-and-conventions#excel-のインポートとエクスポート)の使い方を比較します。ユーザー管理と前述の添付ファイル例はアプリに含まれます。プロジェクト例は専用のテーブル、権限、翻訳を持つテスト環境だけで動作します。
+
+### 1. 業務ルールを宣言する
+
+| 設定項目   | ユーザー管理                                                                                                                                               | プロジェクト例                                                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 定義の場所 | `apps/api/src/modules/users/`                                                                                                                              | `apps/api/tests/support/excel-projects/`                                                                                                                                           |
+| 入力列     | ユーザー名、氏名、メール、初期パスワード、部門が必須。電話番号、ロールコード、状態は任意。電話番号は `+` と国番号を含む文字列（例 `+8613800138000`）で入力 | コード、名称、備考。新規登録にはコードと名称が必須                                                                                                                                 |
+| 権限と照合 | `system:user:import` は `error` のみ。ユーザー名とメールは前後の空白を除いて小文字にし、それぞれ重複を確認                                                 | `example:project:import` で `error`、`skip`、`update` を利用可能。前後の空白を除いた `code` で照合し、更新には `example:project:update` も必要。変更対象は `name` と `remark` のみ |
+| 辞書と参照 | 状態は `DICT_CODES.USER_STATUS`。部門は ID または一意の名称、ロールはコードで解決し、割り当て権限を確認                                                    | 辞書なし。部門と作成者はサーバーが決定                                                                                                                                             |
+| 出力       | `system:user:export`。ユーザー名列はユーザー名とメールに展開。ロール名とマスクした電話番号を出力し、パスワードは除外                                       | `example:project:export`。標準列はコード、名称、備考。`project` は `code` と `name`、備考は `remark` に対応                                                                        |
+
+`import.ts` で `ImportDefinition` を実装します。`columns(locale)` に固定キー、各言語の見出し、`required`、`textFormat`、列幅を指定します。一意の列には `unique.normalize` と重複メッセージ、機密列には `sanitizeValue` を設定します。`template` には記入例、説明、利用可能な参照先を渡します。`dictCode` は有効なコードを先に照合し、次に 3 言語のラベルを確認します。複数項目に一致した場合はエラーです。
+
+`preload` と `matching.load` の第 2 引数から入力行 `rows` と `unique.normalize` で正規化して重複を除いた `candidates(key)` を取得できます。`preload` で設定、参照先、重複確認用データをまとめて読み、行の検証関数を返します。スキップや更新には `matching.keys` と `matching.load` が必要です。権限範囲外の一致は操作不可として扱います。更新には `matching.update` で権限、許可列、検証を定義します。既存プロジェクトはコードと備考だけで更新でき、空欄は元の値を維持します。未登録の行は新規登録の必須項目を確認し、1 行でも不正なら業務データを変更しません。
+
+`commit` の書き込みトランザクション内で `plan.authorize(tx)` を呼び出し、最新の権限とデータ範囲を取得して参照先を再確認します。プロジェクト例では ID 順にロックし、元の対象と他の一意キーに一致した行を `plan.verifyMatches(locked)` に渡します。`match.unique` には更新不可の列も含めて正規化済みの一意キーが残ります。実際の更新はバージョン、スキップは元の対象、変更なしの場合は入力済みの値を再確認します。一意制約の競合や対象の消失時は全件を取り消して 409 を返します。
+
+`export.ts` で `defineExportRequest(filtersSchema, idSchema, pageColumns)` を宣言し、`defineExportDefinition` で標準列、辞書、`countRows`、`iterateBatches` を指定します。件数と取得処理で一覧の条件、`withDataScope`、選択 ID を共用します。一覧順に分割取得し、同値の行は固定 ID 順で処理します。完全性を確認できるように各行の主キーも返します。
+
+### 2. 起動前に登録する
+
+本番モジュールは `apps/api/src/lib/excel-modules.ts` の `productionExcelModules` に登録します。次のテスト例は両方の操作を有効にします。プロジェクト定義の片方を省略すると、もう一方だけを検証できます。
+
+```ts
+const users = {
+  import: createImportRoutes(userImportDefinition),
+  export: { endpoint: userExportEndpoint, createDefinition: createUserExportDefinition },
+};
+
+const projects = {
+  import: createImportRoutes(createProjectImportDefinition()),
+  export: projectExport,
+};
+
+const excel = createExcelModules([users, projects]);
+```
+
+ミドルウェア登録前に `createAppWithRuntime` に `excel` と専用の `permissionCodes` を渡します。独立した Worker は同じモジュールと権限から `createBackgroundRuntime` を別途構築します。専用上限を適用する POST の完全パス、API 仕様、エクスポート登録はこの定義から生成します。テストで 3 通りの構成、トランザクション、ジョブ一覧、RustFS のファイルを確認できます。
+
+本番では `@tenson/shared` に権限、共有スキーマ、列の対応、出力時の業務種別を登録し、`pnpm db:seed` で権限を同期します。API が認可、データ範囲、トランザクション、ブック生成を担当します。Admin は生成済みの `@tenson/api-client` を参照し、3 言語の `exports` に業務種別をキーとして名称を登録します。`@tenson/ui` は汎用部品を提供します。Excel エンジン、Worker、出力履歴、Plop の変更は不要です。
+
+### 3. 一覧に操作を追加する
+
+`apps/admin/src/components/system/user-import-dialog.tsx` を参照します。インポート権限がある場合に `ImportDialog` を表示し、`templateUrl`、`requestImport`、各言語の説明、`requestReport`、`invalidateKeys` を渡します。`requestImport` から `uploadWorkbook({ path, file, conflictPolicy })` を呼び出します。パスと処理方針は生成済みの API 契約に従います。登録専用なら既定の方針を使います。更新を許可する場合は `policies` を渡し、現在の更新権限から `canUpdate` を決めます。ダイアログは通常の更新キャッシュを経由せず multipart を直接送信します。テンプレートと同期出力は `useBinaryDownload`、レポートと非同期出力は専用 API が発行した URL を使います。
+
+`apps/admin/src/routes/_dashboard/system/users.tsx` と同様に、生成された POST 本文から `UserExportRequest` を取得し、一覧条件からページ情報を除きます。出力権限がある場合に `ServerDataTable.toolbarActions` と `selection.actions` にそれぞれボタンを配置します。`getRowId` には固定の主キーを指定します。
+
+```tsx
+const transfer = useBinaryDownload();
+const { page, pageSize, ...filters } = query;
+const exportOptions = {
+  pageColumns: USER_EXPORT_COLUMNS,
+  pending: transfer.pending,
+  onExport: ({ rows, columns }: Pick<UserExportRequest, "rows" | "columns">) =>
+    transfer.download({
+      url: "/api/users/export",
+      exportBody: { filters, rows, columns } satisfies UserExportRequest,
+      fallbackFileName: tSystem("users.exportFileName"),
+      errorPrefix: tSystem("users.exportFailed"),
+    }),
+};
+
+const toolbarActions = (
+  <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+    <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />
+  </Can>
+);
+const selectedAction = (
+  <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+    <TableExportButton
+      {...exportOptions}
+      rows={{ kind: "selected", ids: selection.selectedRows.map((row) => row.id) }}
+    />
+  </Can>
+);
+```
+
+```bash
+pnpm --filter @tenson/api test:integration tests/integration/excel
+pnpm --filter @tenson/admin test tests/lib/export-center.test.ts
+pnpm openapi:sync
+pnpm openapi:check
+pnpm check
+```
+
+## Excel のストリーム出力
+
+`ExcelColumnDef<TRow>` で列幅、配置、複数段の見出し、`dictCode`、`maskPhoneCell` などを定義します。ExcelJS の `WorkbookWriter` は行ごとに出力し、空白や制御文字に続く数式の開始文字も無効化します。ファイル名、シート、見出し、辞書ラベル、真偽値は現在の言語、日時は現在のタイムゾーンを使います。
+
+`POST /api/users/export` にページ指定を除いた `filters`、行範囲 `rows`、列範囲 `columns` を送ります。次の例では有効なユーザーを氏名の昇順に並べ、部門、ユーザー名、メールの順で出力します。
+
+```json
+{
+  "filters": { "status": "active", "sortBy": "name", "sortOrder": "asc" },
+  "rows": { "kind": "filtered" },
+  "columns": { "kind": "visible", "ids": ["deptName", "username"] }
+}
+```
+
+ツールバーでは `filtered`、選択時は `selected` と全ページの重複しない `rows.ids` を送ります。ページや並べ替えの変更では選択を維持し、絞り込みを変えると解除します。5,000 件の上限は選択した ID にのみ適用します。列は既定の `standard` または `visible` を指定します。後者では対応する業務列の ID を表示順で `columns.ids` に渡し、サーバーは展開後の重複列を最初の位置にだけ残します。
+
+`SYNC_EXPORT_MAX_ROWS` の既定値は 5,000 です。上限以内なら 200 とブックを返し、超過時はリクエスト、言語、タイムゾーンを保存して 202 とジョブを返します。選択した行に過不足がある場合、同期処理は 409 を返します。非同期処理は `EXPORT_SELECTION_CHANGED` で失敗し、再選択を促してファイルを公開しません。
+
+エクスポート履歴はページごとに表示します。履歴が空の場合、`GET /api/exports` が返す `SYNC_EXPORT_MAX_ROWS` の上限を表示します。
+
+## 非同期エクスポート
+
+**Export Job** はバックグラウンドで実行する処理で、**Export Artifact** はその処理で生成して保存したブックです。作成元のモジュールは URL の発行時に所有者本人であることと現在の権限を確認します。出力ファイルにはエクスポート権限、エラーレポートにはインポート権限が必要です。汎用ファイル API ではどちらの URL も発行しません。
+
+`pnpm --filter @tenson/api worker` に S3 と鍵を設定します。`export-jobs` は `/api/monitor/queues` で確認できます。ワーカーは再起動後に未投入分を再確認し、固定 ID を使い、再試行後も未完了なら `failed` にします。実行前に PostgreSQL からユーザーと認可スナップショットを再取得し、削除、無効化、`system:user:export` の取り消し時は処理を中止します。
+
+アップロード後、ファイル公開とジョブ完了を一括コミットし、SSE で `export.completed` を送信します。履歴は本人分だけを表示し、`GET /api/exports/{id}/download-url` で有効期限付きのダウンロード先を取得します。
+
+完了通知の `GET /api/exports/{id}/download` は `Cache-Control: no-store` を付けて HTTP 302 でリダイレクトします。どちらの API も本人の完了済みジョブと準備済みのエクスポートファイルを対象とし、両方の有効期限と現在のエクスポート権限を毎回確認します。データ範囲が狭くなっても元のファイルを取得できます。権限を取り消すと新しい URL の発行が止まります。発行済みの URL は期限まで使える場合があります。代理ログイン中は対象ユーザーがジョブとファイルを所有し、書式には操作者の言語とタイムゾーンを使います。
+
+## 一括インポート
+
+1. `system:user:import` 権限で `GET /api/users/import/template` を取得します。データシートには列の見出しだけが入ります。入力例、辞書の値、利用可能な部門とロールは説明シートに表示されます。
+2. `POST /api/users/import` で XLSX の拡張子、MIME、ZIP 署名を検証します。展開前に `fflate` でエントリー数とバイト数、読取中に 5000 行の上限とセル・全体の文字数を確認します。
+3. 辞書、部門、ロール、重複の照合結果を一括で再利用します。エラーが 1 行でもあれば全件を取り消します。HTTP 422 でエラーのある行数、エラーの総数、先頭 200 件の詳細と元の行番号を返します。
+4. Argon2id と電話番号の暗号化を先に済ませます。ユーザー作成サービスがトランザクション内で部門とロールを再確認し、`sys_users`、`sys_user_roles`、監査ログを書き込みます。
+
+`202` の後、再ログインしてもユーザーのインポート画面で自分の非同期処理の進捗、結果、有効期限内のレポートを確認できます。一覧は `GET /api/users/import/jobs` の `page` と `pageSize`、詳細は `GET /api/users/import/jobs/{jobId}` を使います。いずれも本人のジョブのみが対象で、`system:user:import` 権限が必要です。
+
+ユーザーのインポートは新規追加のみです。`POST /api/users/import` に `file` を 1 件送信します。`conflictPolicy` は省略するか `error` を指定します。ファイルは 10 MiB、リクエスト全体は 11 MiB が上限です。先頭シートの 1 行目には項目 ID または日中英の見出しを任意の順序で記入できます。補助列も文字数制限の対象です。データは最大 5,000 件で、10,001 行目より後の行は書式のみの空行も削除してください。ユーザー名やメールアドレスの重複があると全件を取り消します。完了後は新規追加、更新、スキップした件数を表示します。
+
+### エラーレポート
+
+非公開ストレージを設定すると、エクスポートの保存期間にかかわらずレポートを 24 時間保存します。レポートにはエラーのあるすべての行と原因を記載し、パスワードと電話番号をマスクします。インポートを実行した本人が現在も `system:user:import` 権限を持つ場合に限り、`GET /api/users/import/error-reports/{fileId}/download-url` で URL を取得できます。サーバーは作成元のモジュールを確認します。
+
+ストレージが未設定の場合やアップロードに失敗した場合、`errorReportFileId` と `errorReportFileName` はどちらも `null` です。ダイアログにはエラーの詳細が残り、ダウンロードボタンは表示されません。アップロードに失敗した場合のみ `errorReportUploadFailed` が `true` になり、レポートを一時的に利用できないことをお知らせします。

@@ -165,8 +165,6 @@ export interface ApiTestHarnessOptions extends Pick<
     sampleRate?: number;
     attachmentInputs?: AttachmentInputs;
   };
-  /** Whether to clone/apply DB migrations. Defaults to true. */
-  migrate?: boolean;
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
   seed?: boolean;
   authSecret?: string;
@@ -252,7 +250,7 @@ function withRedisDatabase(redisUrl: string, dbIndex: number): string {
   return url.toString();
 }
 
-async function createIsolatedDatabase(adminUri: string, templateDb?: string): Promise<string> {
+async function createIsolatedDatabase(adminUri: string, templateDb: string): Promise<string> {
   const dbName = `test_${randomBytes(6).toString("hex")}`;
   const adminPool = createDbPool(adminUri, { max: 1 });
   const client = await adminPool.connect();
@@ -261,8 +259,7 @@ async function createIsolatedDatabase(adminUri: string, templateDb?: string): Pr
     // never raises 55006 ("source database is being accessed by other users").
     await client.query("SELECT pg_advisory_lock($1)", [PG_CREATE_DB_ADVISORY_LOCK]);
     try {
-      const templateClause = templateDb ? ` TEMPLATE "${templateDb}"` : "";
-      await client.query(`CREATE DATABASE "${dbName}"${templateClause}`);
+      await client.query(`CREATE DATABASE "${dbName}" TEMPLATE "${templateDb}"`);
     } finally {
       await client
         .query("SELECT pg_advisory_unlock($1)", [PG_CREATE_DB_ADVISORY_LOCK])
@@ -325,14 +322,11 @@ async function releaseRedisDbIndex(redisUrl: string, dbIndex: number): Promise<v
 export async function createApiTestHarness(
   options: ApiTestHarnessOptions = {},
 ): Promise<ApiTestHarness> {
-  const shouldMigrate = options.migrate ?? true;
   const shouldSeed = options.seed ?? false;
 
-  // The integration project owns the containers. Migration tests need a blank database
-  // so they can replay an earlier schema before exercising the current migration.
   const adminUri = inject("testPgAdminUri");
   const redisUrl = inject("testRedisUrl");
-  const templateDb = shouldMigrate ? inject("testPgTemplateDb") : undefined;
+  const templateDb = inject("testPgTemplateDb");
   const [dbResult, redisIndexResult] = await Promise.allSettled([
     createIsolatedDatabase(adminUri, templateDb),
     allocateRedisDbIndex(redisUrl),
@@ -375,7 +369,7 @@ export async function createApiTestHarness(
   };
 
   try {
-    if (shouldMigrate && options.enableDemoModules) {
+    if (options.enableDemoModules) {
       await migrateDatabase(db, { includeDemoModules: true });
     }
     await redis.flushdb();

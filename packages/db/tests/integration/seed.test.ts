@@ -21,7 +21,7 @@ describe("@tenson/db seed idempotency and Permission sync", () => {
     await pgContainer?.stop();
   });
 
-  it("backfills builtinKey on legacy cleanup-expired-exports jobs and avoids duplicates after rename, regroup, and pause", async () => {
+  it("preserves the built-in cleanup job after rename, regroup, and pause", async () => {
     await seedRbacCore(db);
 
     const exportJobsBefore = await db
@@ -31,15 +31,12 @@ describe("@tenson/db seed idempotency and Permission sync", () => {
     expect(exportJobsBefore).toHaveLength(1);
     expect(exportJobsBefore[0]?.builtinKey).toBe(EXPORT_CLEANUP_BUILTIN_KEY);
 
-    // Simulate a legacy row created before builtinKey existed, then renamed, moved to another
-    // group, and paused by an operator.
     await db
       .update(schema.sysJobs)
       .set({
         name: "自定义名称-过期导出清理",
         jobGroup: "maintenance",
         status: "paused",
-        builtinKey: null,
         cronExpression: "30 3 * * *",
       })
       .where(eq(schema.sysJobs.id, exportJobsBefore[0]!.id));

@@ -39,7 +39,7 @@ At least one Super Admin must remain active. The API serializes checks for Role 
 
 An editor adds a local upload and a colleague's standalone file to the supporting documents on a record they created. Their Data Scope later narrows to `SELF`. They can still edit the record but can no longer see the colleague's file. The API returns only the visible file and lists `supplements` in `restrictedFields`. Omit `supplements` when editing other fields. Submitting the visible subset would replace the entire field, so the API rejects the request.
 
-The colleague can also see their original without being able to read the record. See [file and record visibility](/en-US/docs/storage-and-excel-io#file-and-record-visibility).
+The colleague can also see their original without being able to read the record. See [file and record visibility](/en-US/docs/files-and-attachments#file-and-record-visibility).
 
 ## Redis Authorization Snapshots
 
@@ -51,4 +51,4 @@ When assignments, Permissions or subtrees change, `AuthzInvalidationQueue` colle
 
 ## Permissions and static routes
 
-ADR-0005 defines `PERMISSIONS` and `PERMISSION_CATALOG` in `@tenson/shared` in parent-first `DIR`, `MENU` and `ACTION` order. Seeding syncs them to `sys_permissions`. TanStack Router uses typed static routes. The admin `beforeLoad` guard and `<Can>` tailor the UI. The API enforces access with `requirePermission` and `buildDataScopeFilter`.
+`PERMISSIONS` and `PERMISSION_CATALOG` live in `@tenson/shared` in parent-first `DIR`, `MENU` and `ACTION` order. Seeding syncs them to `sys_permissions`. TanStack Router uses typed static routes. The admin `beforeLoad` guard and `<Can>` tailor the UI. The API enforces access with `requirePermission` and `buildDataScopeFilter`.

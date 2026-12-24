@@ -5,52 +5,39 @@ icon: Clock
 status: new
 ---
 
-本页说明 Tenson 基于 Redis 7 与 BullMQ 构建的 **Scheduled Job**（定时任务）持久化模型、零反射白名单处理器注册表及动态调度同步机制。
+本页说明基于 Redis 7 与 BullMQ 的 **Scheduled Job**（定时任务）持久化模型、白名单处理器注册表、动态调度同步与队列看板边界。
 
 ## 持久化模型与队列基础设施
 
-- **`sys_jobs`（`@tenson/db`）**：持久化每个 **Scheduled Job** 的元数据（`id`、`name`、`job_group`、`handler_key`、`cron_expression`、`payload`、`status`、`retry_attempts`、`timeout_ms`、`remark`、`created_by`、`created_at`、`updated_at`），并对 `(job_group, name)` 建立唯一约束。
-- **共享队列注册表**。`scheduled-jobs` 与异步 **Export Job** 的 `export-jobs` 共用 `QueueRegistry`。队列生产者使用有限的 Redis 重试。Worker 的阻塞消费连接使用 `maxRetriesPerRequest: null`。
-- **只读 `{bull}:` Redis 命名空间**：`{bull}:` 前缀已登记至统一 Redis 命名空间注册表（`apps/api/src/lib/redis-namespaces.ts`）并标记为 `readOnly: true`——允许在 `/monitor/cache` 中经非阻塞 `SCAN` 只读巡检，但禁止经缓存监控执行单键或整前缀 `UNLINK` 清理，防止误删活跃调度元数据。
+- `sys_jobs` 持久化 **Scheduled Job** 元数据（含唯一 `(job_group, name)`、处理器键、Cron 表达式、参数载荷、状态、重试次数与超时设置）。
+- `QueueRegistry` 共享管理 `scheduled-jobs` 与 `export-jobs` 队列。生产者使用有限 Redis 重试，阻塞消费 Worker 使用 `maxRetriesPerRequest: null`。
+- `{bull}:` 命名空间在缓存监控（`/monitor/cache`）中标记为只读：允许非阻塞 `SCAN` 巡检，禁止执行单键或前缀 `UNLINK`，防止误删活跃调度元数据。
 
-## 零反射白名单处理器注册表
+## 白名单处理器注册表
 
-为根治动态反射执行或任意 Shell 注入漏洞，后台禁止由页面输入脚本命令或反射类名，所有可执行处理器必须在 `apps/api/src/modules/jobs/registry.ts` 中显式注册：
+后台禁止输入脚本命令或反射类名，所有可执行处理器必须在 `apps/api/src/modules/jobs/registry.ts` 中显式声明（含唯一 `handlerKey`、名称、描述、Zod v4 参数 Schema、默认模板与执行函数）。创建、更新或恢复任务时校验 `handlerKey`、5/6 段 UTC Cron 与 `payload`，非法输入返回 `400`。
 
-- 每个处理器声明唯一 `handlerKey`、中文名称、描述、参数 Zod v4 Schema、默认参数模板与异步执行函数。
-- 内置处理器
-  - `cleanup-expired-auth-records`（清理过期认证记录）分批清理 PostgreSQL 中过期的 **Session** 和密码重置凭证。种子默认启用，每日 02:00 UTC 执行。支持 `batchSize`（默认 1000）、`maxDeletePerTable` 和 `dryRun`。有效模拟会话引用的原会话会延后清理，结果和超时进度记录在 **Job Log**。
-  - `system.health-check`（系统健康巡检）：校验 PostgreSQL 与 Redis 连通性并输出摘要。
-  - `cleanup-expired-exports` 清理过期的导出产物、导入错误报告和超期未确认的上传。对已确认的文件，任务按[文件来源与留存规则](/docs/storage-and-excel-io#文件来源与留存)回收到期的业务附件和已受理删除的独立文件。删除前复查全部引用。`retentionDays` 可覆盖 `sys.export.retentionDays`，不改变附件期限。`dryRun: true` 只预演。
-  - `cleanup-expired-logs`（清理过期日志）按[日志留存策略](/docs/audit-and-crypto#日志留存自动清理)清理过期的 **Audit Log**、**Login Log** 和终态 **Job Log**。内置任务默认启用，每日 04:00 UTC 执行。
-- 创建、更新或恢复 **Scheduled Job** 时，后端同时校验 `handlerKey` 是否在白名单内、Cron 表达式是否符合 5/6 段标准格式（统一按 `UTC` 解析计算触发时间），以及 `payload` 是否满足对应处理器的 Zod v4 Schema；任意不合法输入直接返回 `400`。
+- `cleanup-expired-auth-records`：每日 02:00 UTC 分批清理过期 **Session** 与密码重置凭证（保留活跃 **Impersonation** 引用的原会话），支持 `batchSize`（默认 1000）、`maxDeletePerTable` 与 `dryRun`。
+- `system.health-check`：检查 PostgreSQL 与 Redis 连通性并输出摘要。
+- `cleanup-expired-exports`：清理过期导出产物、导入错误报告、超期未确认上传，并按[文件来源与留存规则](/docs/files-and-attachments#文件来源与留存)回收到期业务附件与已受理删除的独立文件（删除前复查全部引用；`retentionDays` 优先于 `sys.export.retentionDays` 且不影响附件期限；支持 `dryRun: true`）。
+- `cleanup-expired-logs`：每日 04:00 UTC 按[日志留存策略](/docs/audit-and-crypto#日志留存自动清理)清理过期 **Audit Log**、**Login Log** 与终态 **Job Log**。
 
 ## 动态调度同步与对账
 
-- **标准调度与触发预测**。新增、编辑、暂停、恢复与删除先提交 PostgreSQL，落盘 **Audit Log**，再同步 BullMQ Job Scheduler。请求与对账按 **Scheduled Job** ID 共用 PostgreSQL 事务级咨询锁，读取已提交状态并应用到调度器。列表的下次触发时间由 `cron-parser` 计算。
-- **启动与运行期对账**。API 和独立 Worker 在启动时对账，运行期间复查调度差异。对账补齐缺失的启用任务，移除暂停或删除任务的调度器，并保留符合当前配置的下一次触发时间。Redis 恢复后，后续对账会修复同步失败留下的差异。
-- **全量权限与审计**：所有接口经 `runtime.protect()` 统一挂载 `monitor:job:list` / `monitor:job:create` / `monitor:job:update` / `monitor:job:delete` 守卫，写操作记录含 `before`/`after` 差异的脱敏 **Audit Log**。
+新增、编辑、暂停、恢复与删除统一按「提交 PostgreSQL → 记录脱敏 **Audit Log** → 同步 BullMQ Job Scheduler」顺序执行，请求与对账按任务 ID 共用事务级咨询锁。API 与独立 Worker 在启动时及运行期定期对账，补齐缺失的启用任务、移除已暂停或删除的任务，并在 Redis 恢复后自动修复漂移。
 
 ## 后台管理界面（`/monitor/jobs` 与 `/monitor/job-logs`）
 
-Cron 输入旁标明 UTC 调度基准，下次执行时间、未来五次执行预览及 **Job Log** 时间戳按当前 **User** 的 **Time Zone** 显示。
+接口统一通过 `runtime.protect()` 校验 `monitor:job:{list,create,update,delete}`。Cron 调度固定以 `UTC` 执行，下次触发时间、未来五次预览与 **Job Log** 时间戳按当前 **User** 的 **Time Zone** 展示。
 
-- **定时任务（`/monitor/jobs`）**：严格基于 `@tenson/ui` 原语构建，支持按关键字、分组、调度状态与白名单处理器筛选分页查看参数载荷与下次触发时间；提供新增/编辑弹窗（白名单处理器下拉、常用 Cron 表达式预设与防抖触发预览、JSON 参数模板填充、重试与超时配置）、一键暂停/恢复、手工「立即执行一次」（`POST /api/monitor/jobs/{id}/run`）与「查看日志」联动跳转。
-- **任务日志（`/monitor/job-logs`）**：基于 `sys_job_logs`（按 `(job_id, started_at)` 建立索引，状态复用既有 `sys_job_status` **Dictionary**）提供按任务、字典状态、触发方式（定时/手动）与日期区间筛选检索，并支持在详情抽屉查看完整输出摘要与脱敏错误堆栈。
+- **定时任务（`/monitor/jobs`）**：支持按关键字、分组、状态与处理器筛选，弹窗配置 Cron 预设、JSON 参数、重试与超时，并支持暂停/恢复与手工立即执行（`POST /api/monitor/jobs/{id}/run`）。
+- **任务日志（`/monitor/job-logs`）**：按任务、`sys_job_status` 字典状态、触发方式与日期区间检索 `sys_job_logs`，抽屉内查看输出摘要与脱敏错误堆栈。
 
-## 统一 Worker 执行管线与独立进程形态
+## 独立 Worker 与最终失败告警
 
-- **统一 Worker 执行**。Worker 消费 `SCHEDULED` 与 `MANUAL` 作业，从白名单注册表查找处理器，按 `timeout_ms` 中止超时执行，按 `retry_attempts` 重试，并对 **Job Log** 脱敏。自动触发开始前读取 PostgreSQL，仅在 **Scheduled Job** 处于启用状态时执行。
-- **多副本防重与独立运行**：基于 Redis BullMQ Job Scheduler 保障多副本部署下同一触发时刻全集群仅消费一次；提供独立进程启动脚本 `pnpm --filter @tenson/api worker`（`apps/api/src/worker.ts`），同时暴露幂等 `close()` 排空方法供优雅停机编排复用。
+- 启动独立进程 `pnpm --filter @tenson/api worker`，多副本下由 BullMQ 保证同一触发时刻仅执行一次。自动触发前复查数据库启用状态，`SCHEDULED` 与 `MANUAL` 统一按 `timeout_ms`、`retry_attempts` 执行并在关闭时通过 `close()` 安全排空。
+- 任务耗尽全部重试后仅发送一次告警邮件，按全局默认 **Locale** 与 **Time Zone** 渲染并经 `redactSensitiveText` 脱敏。`MAIL_PROVIDER` 支持 `none`、`resend` 与 `smtp`，缺少配置时降级为结构化日志；发送超时与异常隔离处理，不阻断 Worker 与日志落盘。
 
-## 可选降级邮件通知与最终失败告警
+## Super Admin 专属队列看板
 
-- **统一邮件通知端口（`apps/api/src/lib/mail.ts`）**：支持通过 `MAIL_PROVIDER` 环境变量在 `none`（默认降级日志）、`resend`（Resend）与 `smtp`（Nodemailer SMTP）间无缝切换，并透传超时控制 `AbortSignal` 至 Resend 请求及 SMTP 传输层，防止外部通道悬挂阻塞告警流程。
-- **零阻断优雅降级**：当 `MAIL_PROVIDER=none`、缺少必要凭据（`MAIL_FROM` / `RESEND_API_KEY` / `SMTP_HOST`）或未配置 `JOB_ALERT_EMAIL_TO` 时，自动降级为结构化告警日志输出，绝不阻断服务启动或任务消费。
-- **重试耗尽单次告警（`apps/api/src/modules/jobs/alerts.ts`）**：仅当 **Scheduled Job** 耗尽全部 `retry_attempts` 并进入最终失败态时触发单次告警。Worker 渲染无请求上下文的告警邮件时读取当前全局默认 **Locale** 与 **Time Zone**，设置变更无需重启。Cron 调度固定使用 UTC。邮件正文经 `@tenson/shared` 的 `redactSensitiveText` 脱敏并截断，且邮件发送异常被安全隔离，不影响 Worker 与 `sys_job_logs` 落盘。
-
-## Super Admin 专属 `@bull-board/hono` 队列看板
-
-- **同源挂载与自动接入（`apps/api/src/modules/jobs/board.ts`）**：队列看板挂载于 `/api/monitor/queues`，直接复用 Vite 开发代理与生产 Caddy `/api/*` 同源反代；看板订阅共享 `QueueRegistry`，自动展示 `scheduled-jobs` 与 Spec 08 `export-jobs` 队列。
-- **双重安全隔离与操作审计**：`/api/monitor/queues` 及其全部子路径/静态资源/内部操作 API 强制经过会话鉴权（未登录返回 `401`）与显式 **Super Admin** 守卫（位于幂等中间件之前，任何非 **Super Admin** **User** 即便拥有全部 `monitor:job:*` **Permission** 仍返回 `403`）；对看板内的 `POST`/`PUT`/`PATCH`/`DELETE` 运维写操作自动落盘 `monitor:queue:mutate` **Audit Log**（只读轮询与静态资源不记审计）；前端仅在 `isSuperAdmin === true` 时于 `/monitor/jobs` 顶部展示外链入口。
-- **路径级 CSP**：仅对 `/api/monitor/queues` 及 `/api/monitor/queues/*` 放宽看板 SPA 所需的最小内联样式与本地静态资源策略（维持 `script-src 'self'`、`base-uri 'self'`、`form-action 'self'`、`frame-ancestors 'none'` 与 `object-src 'none'`），其余 `/api/*` 接口维持默认严苛安全响应头不变。
+`@bull-board/hono` 挂载于 `/api/monitor/queues` 并复用同源反代，自动展示 `QueueRegistry` 已注册队列。所有路径均需有效 **Session** 与 **Super Admin** 身份（未登录返回 `401`，非 Super Admin 即便拥有 `monitor:job:*` 也返回 `403`）。运维写操作记录 `monitor:queue:mutate` **Audit Log**，并采用仅对看板生效的最小放宽 CSP。

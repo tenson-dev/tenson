@@ -14,6 +14,8 @@ import { useState } from "react";
 
 import { useSite } from "@/i18n/site";
 
+import { useSelectionTrack } from "./selection-motion";
+
 const units = [
   { id: "hq", x: 50, y: 15, icon: Building2 },
   { id: "east", x: 32, y: 50, icon: Network },
@@ -35,14 +37,15 @@ const cities = "M166 128V172H88V217M166 172H244V217";
 export function DataScope() {
   const { t, base } = useSite();
   const [scope, setScope] = useState<(typeof examples)[number]>(examples[3]);
+  const track = useSelectionTrack<HTMLFieldSetElement>(scope.code);
   const selected = new Set<string>(scope.units);
   return (
     <section className="wrapper feature range">
       <div>
-        <small className="topic">// 01　 DATA SCOPE</small>
+        <small className="topic">// 02　 DATA SCOPE</small>
         <h2>{t.scopes}</h2>
         <p>{t.scopeIntro}</p>
-        <fieldset className="switches" aria-label={t.scopes}>
+        <fieldset ref={track} className="switches selection-fill" aria-label={t.scopes}>
           {examples.map((item) => (
             <button
               key={item.code}
@@ -90,19 +93,17 @@ export function DataScope() {
             >
               <Icon />
               {t[id]}
-              {selected.has(id) && <CircleCheck />}
+              <CircleCheck />
             </span>
           ))}
-          {scope.code === "SELF" && (
-            <div className="only">
-              <UserRoundCheck />
-              <b>{t.own}</b>
-            </div>
-          )}
+          <div className="only" data-visible={scope.code === "SELF"}>
+            <UserRoundCheck />
+            <b>{t.own}</b>
+          </div>
         </div>
         <p aria-live="polite">
           <Eye aria-hidden />
-          {t[scope.note]}
+          <span key={scope.code}>{t[scope.note]}</span>
         </p>
       </div>
     </section>
