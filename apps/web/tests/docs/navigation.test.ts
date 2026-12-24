@@ -18,7 +18,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     expect(messages["zh-CN"].title).toContain("RBAC");
     expect(docsRoute).toBe("/docs");
     expect(messages["zh-CN"].title).toContain("AI 智能体");
-    expect(repositoryUrl).toBe("https://github.com/huanancaoo/tenson");
+    expect(repositoryUrl).toBe("https://github.com/tenson-dev/tenson");
     expect(adminUrl).toBe(process.env.VITE_ADMIN_URL?.trim() || undefined);
     expect(apiReferenceUrl).toBe(process.env.VITE_API_REFERENCE_URL?.trim() || undefined);
 

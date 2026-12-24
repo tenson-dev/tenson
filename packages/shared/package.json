@@ -11,15 +11,15 @@
     "typescript",
     "zod"
   ],
-  "homepage": "https://github.com/huanancaoo/tenson#readme",
+  "homepage": "https://github.com/tenson-dev/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tenson/issues"
+    "url": "https://github.com/tenson-dev/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tenson.git",
+    "url": "https://github.com/tenson-dev/tenson.git",
     "directory": "packages/shared"
   },
   "type": "module",

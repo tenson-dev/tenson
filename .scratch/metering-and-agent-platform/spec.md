@@ -192,15 +192,15 @@ tenson/
   "private": true,
   "description": "Permission-native AI Agent runtime, memory, evaluators, and headless UI bindings for Tenson",
   "keywords": ["agent", "ai", "rbac", "tanstack-ai", "typescript"],
-  "homepage": "https://github.com/huanancaoo/tenson#readme",
+  "homepage": "https://github.com/tenson-dev/tenson#readme",
   "bugs": {
-    "url": "https://github.com/huanancaoo/tenson/issues"
+    "url": "https://github.com/tenson-dev/tenson/issues"
   },
   "license": "MIT",
   "author": "Alan Cao <huanan.caoo@gmail.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/huanancaoo/tenson.git",
+    "url": "https://github.com/tenson-dev/tenson.git",
     "directory": "packages/agent"
   },
   "type": "module",

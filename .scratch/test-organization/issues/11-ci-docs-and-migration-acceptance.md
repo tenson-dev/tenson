@@ -54,6 +54,6 @@
 
 ### 按提交核对 CI 与本地复验
 
-- `1ce7e1b` 已包含测试迁移、命令编排和 Playwright 拆分。[PR #14 的完整 CI 记录](https://github.com/huanancaoo/tenson/actions/runs/48960899075) 显示四个主要作业均通过。常规与集成测试通过 627 项，产物检查通过 7 项，独立脚手架验证通过 8 项，Playwright 通过 41 项，无跳过或重试后才通过的场景。质量检查与 Docker 多阶段构建通过。Sentry 上传仅在符合条件的主分支推送中执行，本次 PR 按条件跳过。
+- `1ce7e1b` 已包含测试迁移、命令编排和 Playwright 拆分。[PR #14 的完整 CI 记录](https://github.com/tenson-dev/tenson/actions/runs/48960899075) 显示四个主要作业均通过。常规与集成测试通过 627 项，产物检查通过 7 项，独立脚手架验证通过 8 项，Playwright 通过 41 项，无跳过或重试后才通过的场景。质量检查与 Docker 多阶段构建通过。Sentry 上传仅在符合条件的主分支推送中执行，本次 PR 按条件跳过。
 - `38bbfd6` 合入三语文档和工作区指引后，在集成工作树通过 `pnpm check`、`pnpm openapi:check`，禁用缓存运行 `pnpm test` 通过 627 项。执行 `pnpm build` 后，`pnpm test:build` 通过 7 项。
-- 后续提交的远端结果见 [PR #14 最新检查](https://github.com/huanancaoo/tenson/pull/14/checks)。
+- 后续提交的远端结果见 [PR #14 最新检查](https://github.com/tenson-dev/tenson/pull/14/checks)。

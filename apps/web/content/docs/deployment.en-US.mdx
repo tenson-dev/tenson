@@ -62,6 +62,8 @@ Both builds use `node:24-alpine` and `turbo prune --docker`.
 - `docker/api.Dockerfile` builds `@tenson/shared`, `@tenson/db`, `@tenson/metering`, `@tenson/agent` and `apps/api`. It ships built-in SOPs in `packages/agent/dist/skills/` and excludes the test adapter. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/readyz`.
 - `docker/admin.Dockerfile` builds `apps/admin` with `@tenson/shared`, `@tenson/api-client`, `@tenson/ui` and the Agent client entry points for SSR and the browser. The image excludes Agent server dependencies and browser `.map` files. A non-root user runs `apps/admin/server.mjs` with `/healthz` and graceful `SIGTERM` handling.
 
+For source deployments, Compose builds `ghcr.io/tenson-dev/tenson-api:0.0.1` and `ghcr.io/tenson-dev/tenson-admin:0.0.1` by default. The Worker and migration job share the API image. To deploy published images from a [GitHub Release](https://github.com/tenson-dev/tenson/releases), set `API_IMAGE` and `ADMIN_IMAGE` to matching tags in `.env.production` and run `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` in place of the build command.
+
 ### Pre-release migrations
 
 Both Compose stacks use `pgvector/pgvector:pg17`. On external PostgreSQL 17 servers, install `ltree` and `vector`. Grant the migration user permission to create the extensions or have an administrator enable them in the target database first.
@@ -110,6 +112,7 @@ Before initial setup export a real administrator address in `SEED_SUPER_ADMIN_EM
 
 ```bash
 pnpm prod:config
+docker compose --env-file .env.production -f docker-compose.prod.yml build api admin
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
   --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
@@ -155,6 +158,8 @@ Install the PostgreSQL client tools, `redis-cli`, `redis-check-rdb`, `rclone`, a
 ## Kubernetes and Helm reference
 
 `ops/helm/tenson` defines separate API, Admin and Worker Deployments, internal Services, NetworkPolicies and optional HTTPS Ingress. Create the target namespace and provision PostgreSQL, Redis and S3. Create the `tenson-runtime` Secret with `DATABASE_URL`, `REDIS_URL`, `AUTH_SECRET`, encryption and blind-index keys, and `S3_*` settings. Add `METRICS_TOKEN` to enable scraping. Set image tags, public origin, TLS Secret, and proxy and monitoring namespaces in your values file. Configure Ingress to replace forwarded headers with a single client IP and the canonical origin, disable SSE response buffering, and keep proxy timeouts above the SSE heartbeat interval. Set `apiTrustedProxies` to the actual Ingress and Admin network ranges. [Kubernetes probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+
+Before deploying, verify that `api.image`, `admin.image`, and `worker.image` refer to matching release images that your cluster can pull. The Worker uses the API image. Migration and seed jobs also use `api.image`.
 
 ```bash
 chart=ops/helm/tenson

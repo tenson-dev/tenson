@@ -62,6 +62,8 @@ server {
 - `docker/api.Dockerfile` は `@tenson/shared`、`@tenson/db`、`@tenson/metering`、`@tenson/agent`、`apps/api` をビルドします。組み込み SOP は `packages/agent/dist/skills/` に配置し、テスト用アダプターはイメージに含めません。API は Node.js の Argon2id と PostgreSQL によるセッション検証を使います。イメージには本番依存、ビルド成果物、ソースマップ、SQL マイグレーションを含めます。UID `1001` で実行し、`/readyz` を公開します。
 - `docker/admin.Dockerfile` は `apps/admin` と `@tenson/shared`、`@tenson/api-client`、`@tenson/ui`、Agent のクライアント用エントリーポイントから SSR とブラウザー用のファイルを生成します。イメージには Agent のサーバー用依存関係とブラウザー用 `.map` を含めません。一般ユーザーで `apps/admin/server.mjs` を起動し、`/healthz` と `SIGTERM` による正常終了をサポートします。
 
+ソースからデプロイする場合、Compose は既定で `ghcr.io/tenson-dev/tenson-api:0.0.1` と `ghcr.io/tenson-dev/tenson-admin:0.0.1` をビルドします。Worker と移行ジョブは API イメージを共用します。[GitHub Release](https://github.com/tenson-dev/tenson/releases) の公開済みイメージを使う場合は、`.env.production` の `API_IMAGE` と `ADMIN_IMAGE` に同じバージョンのタグを設定し、ビルドコマンドの代わりに `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` を実行します。
+
 ### リリース前のマイグレーション
 
 開発用と本番用の Compose はどちらも `pgvector/pgvector:pg17` を使います。外部の PostgreSQL 17 では `ltree` と `vector` を用意し、移行ユーザーに拡張の作成権限を付与するか、管理者が対象のデータベースで有効にしてください。
@@ -110,6 +112,7 @@ HTTPS ポートを変更する場合は `APP_DOMAIN` にホスト名のみを指
 
 ```bash
 pnpm prod:config
+docker compose --env-file .env.production -f docker-compose.prod.yml build api admin
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
   --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
@@ -155,6 +158,8 @@ PostgreSQL クライアント、`redis-cli`、`redis-check-rdb`、`rclone`、`sh
 ## Kubernetes と Helm の参考構成
 
 `ops/helm/tenson` は API・Admin・Worker の独立した Deployment、内部 Service、NetworkPolicy、任意の HTTPS Ingress を定義します。名前空間、外部 PostgreSQL、Redis、S3 を準備します。`tenson-runtime` Secret に `DATABASE_URL`、`REDIS_URL`、`AUTH_SECRET`、暗号化キー、ブラインドインデックスキー、`S3_*` を設定します。収集を有効にするには `METRICS_TOKEN` を追加します。values にイメージ、公開オリジン、TLS Secret、プロキシと監視の名前空間を設定します。Ingress は転送ヘッダーを単一のクライアント IP と公開オリジンで上書きし、SSE のバッファリングを無効にし、ハートビート間隔を超えるタイムアウトを設定します。`apiTrustedProxies` には Ingress と Admin の実際の CIDR を指定します。 [Kubernetes のプローブ](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+
+デプロイ前に、`api.image`、`admin.image`、`worker.image` が同じバージョンを指し、クラスターが取得できることを確認します。Worker は API イメージを使い、移行ジョブとシードジョブも `api.image` を参照します。
 
 ```bash
 chart=ops/helm/tenson

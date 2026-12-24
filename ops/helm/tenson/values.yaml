@@ -16,19 +16,19 @@ ingress:
 metricsNamespace: monitoring
 
 api:
-  image: tenson/api:0.0.1
+  image: ghcr.io/tenson-dev/tenson-api:0.0.1
   replicas: 2
   resources:
     requests: { cpu: 250m, memory: 256Mi }
     limits: { cpu: "1", memory: 512Mi }
 admin:
-  image: tenson/admin:0.0.1
+  image: ghcr.io/tenson-dev/tenson-admin:0.0.1
   replicas: 2
   resources:
     requests: { cpu: 250m, memory: 256Mi }
     limits: { cpu: "1", memory: 512Mi }
 worker:
-  image: tenson/api:0.0.1
+  image: ghcr.io/tenson-dev/tenson-api:0.0.1
   replicas: 1
   resources:
     requests: { cpu: 250m, memory: 256Mi }

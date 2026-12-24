@@ -8,7 +8,7 @@ function readWebEnv(key: string): string | undefined {
 export const appName = "Tenson";
 export const docsRoute = "/docs";
 export const siteUrl = (readWebEnv("VITE_SITE_URL") || "https://tenson.dev").replace(/\/+$/, "");
-export const repositoryUrl = "https://github.com/huanancaoo/tenson";
+export const repositoryUrl = "https://github.com/tenson-dev/tenson";
 export const adminUrl = readWebEnv("VITE_ADMIN_URL");
 export const apiReferenceUrl = readWebEnv("VITE_API_REFERENCE_URL");
 

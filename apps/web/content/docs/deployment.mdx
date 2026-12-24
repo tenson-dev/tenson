@@ -68,6 +68,8 @@ API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --doc
 - **`docker/api.Dockerfile`** 裁剪并构建 `@tenson/shared`、`@tenson/db`、`@tenson/metering`、`@tenson/agent` 与 `apps/api`。内置 SOP 随镜像发布到 `packages/agent/dist/skills/`，测试适配器不进入运行时镜像。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/readyz` 探针。
 - **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@tenson/shared`、`@tenson/api-client`、`@tenson/ui` 与 Agent 客户端入口，构建 SSR 和客户端静态产物。运行时镜像不含 Agent 服务端依赖和客户端 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
 
+从源码部署时，Compose 默认把 API 和 Admin 构建为 `ghcr.io/tenson-dev/tenson-api:0.0.1` 和 `ghcr.io/tenson-dev/tenson-admin:0.0.1`。Worker 和迁移任务与 API 共用镜像。使用 [GitHub Release](https://github.com/tenson-dev/tenson/releases) 对应的已发布镜像时，在 `.env.production` 中将 `API_IMAGE`、`ADMIN_IMAGE` 设为同一版本，用 `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` 取代构建命令。
+
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
 
 开发和生产 Compose 均使用 `pgvector/pgvector:pg17`。自建 PostgreSQL 17 需支持 `ltree` 和 `vector`，并允许迁移用户创建这两个扩展，或由管理员提前在目标库启用。
@@ -116,6 +118,7 @@ node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.j
 
 ```bash
 pnpm prod:config
+docker compose --env-file .env.production -f docker-compose.prod.yml build api admin
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
   --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
@@ -164,6 +167,8 @@ Admin 收到同样的信号后，`/healthz` 和新进来的页面请求先返回
 ## Kubernetes 与 Helm 参考部署
 
 工作树中的 `ops/helm/tenson` 提供独立的 API、Admin、Worker Deployment，以及 Service、NetworkPolicy 和可选 HTTPS Ingress。先建立目标命名空间、外部 PostgreSQL、Redis 和 S3。创建 `tenson-runtime` Secret，写入 `DATABASE_URL`、`REDIS_URL`、`AUTH_SECRET`、字段加密与盲索引密钥及 `S3_*` 配置。按需添加 `METRICS_TOKEN`。在自己的 values 文件中设置镜像标签、公开来源、Ingress TLS Secret、代理与监控命名空间。Ingress 需覆盖转发头为单一客户端 IP 和规范来源、关闭 SSE 缓冲，并将代理超时设为大于 SSE 心跳间隔。将 `apiTrustedProxies` 设置为 Admin 与 Ingress 的实际地址段。 [Kubernetes 探针](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+
+部署前确认 `api.image`、`admin.image` 和 `worker.image` 对应的同版本镜像已发布，且集群有拉取权限。Worker 使用 API 镜像，迁移和初始化任务也读取 `api.image`。
 
 ```bash
 chart=ops/helm/tenson

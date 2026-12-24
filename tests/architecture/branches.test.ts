@@ -86,7 +86,7 @@ it("distinguishes external fork PRs from same-repo PRs even when the repository 
   expect(
     isExternalForkEvent(
       { pull_request: { head: { repo: { fork: true, full_name: "contributor/tenson" } } } },
-      "huanancaoo/tenson",
+      "tenson-dev/tenson",
     ),
   ).toBe(true);
   expect(
@@ -109,16 +109,16 @@ it("distinguishes external fork PRs from same-repo PRs even when the repository 
   expect(
     isExternalForkEvent(
       { pull_request: { head: { repo: { fork: false, full_name: "other-org/tenson" } } } },
-      "huanancaoo/tenson",
+      "tenson-dev/tenson",
     ),
   ).toBe(true);
   expect(
     isExternalForkEvent(
-      { pull_request: { head: { repo: { fork: false, full_name: "huanancaoo/tenson" } } } },
-      "huanancaoo/tenson",
+      { pull_request: { head: { repo: { fork: false, full_name: "tenson-dev/tenson" } } } },
+      "tenson-dev/tenson",
     ),
   ).toBe(false);
-  expect(isExternalForkEvent(undefined, "huanancaoo/tenson")).toBe(false);
+  expect(isExternalForkEvent(undefined, "tenson-dev/tenson")).toBe(false);
 });
 
 it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_EVENT_PATH while rejecting same-repo exceptions", () => {
@@ -137,7 +137,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
               default_branch: "stable/current",
             },
           },
-          base: { repo: { fork: false, full_name: "huanancaoo/tenson" } },
+          base: { repo: { fork: false, full_name: "tenson-dev/tenson" } },
         },
       }),
     );
@@ -146,7 +146,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
       currentBranchError({
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: externalEventPath,
-        GITHUB_REPOSITORY: "huanancaoo/tenson",
+        GITHUB_REPOSITORY: "tenson-dev/tenson",
         GITHUB_HEAD_REF: "patch-1",
       }),
     ).toBeUndefined();
@@ -155,7 +155,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
       currentBranchError({
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: externalEventPath,
-        GITHUB_REPOSITORY: "huanancaoo/tenson",
+        GITHUB_REPOSITORY: "tenson-dev/tenson",
         GITHUB_HEAD_REF: "stable/current",
       }),
     ).toBeUndefined();
@@ -164,7 +164,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
       currentBranchError({
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: externalEventPath,
-        GITHUB_REPOSITORY: "huanancaoo/tenson",
+        GITHUB_REPOSITORY: "tenson-dev/tenson",
         GITHUB_HEAD_REF: "main",
       }),
     ).toBeUndefined();
@@ -175,8 +175,8 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
       JSON.stringify({
         pull_request: {
           user: { login: "dependabot[bot]" },
-          head: { repo: { fork: false, full_name: "huanancaoo/tenson" } },
-          base: { repo: { fork: false, full_name: "huanancaoo/tenson" } },
+          head: { repo: { fork: false, full_name: "tenson-dev/tenson" } },
+          base: { repo: { fork: false, full_name: "tenson-dev/tenson" } },
         },
       }),
     );
@@ -186,7 +186,7 @@ it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_
         GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: dependabotEventPath,
         GITHUB_ACTOR: "dependabot[bot]",
-        GITHUB_REPOSITORY: "huanancaoo/tenson",
+        GITHUB_REPOSITORY: "tenson-dev/tenson",
         GITHUB_HEAD_REF: "dependabot/npm_and_yarn/pnpm-11.25.0",
       }),
     ).toBeUndefined();

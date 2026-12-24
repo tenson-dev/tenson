@@ -2,9 +2,9 @@
   <h1><img src="./apps/admin/public/tenson.svg" alt="Tenson" width="220" /></h1>
   <p><strong>基于 TanStack Start、Hono 与 Drizzle 的企业级 RBAC 后台管理平台 Monorepo</strong></p>
   <p>
-    <a href="https://github.com/huanancaoo/tenson/actions/workflows/ci.yml"><img src="https://github.com/huanancaoo/tenson/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/tenson-dev/tenson/actions/workflows/ci.yml"><img src="https://github.com/tenson-dev/tenson/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
-    <a href="https://github.com/huanancaoo/tenson/releases"><img src="https://img.shields.io/github/v/release/huanancaoo/tenson?include_prereleases&amp;label=Release" alt="Release" /></a>
+    <a href="https://github.com/tenson-dev/tenson/releases"><img src="https://img.shields.io/github/v/release/tenson-dev/tenson?include_prereleases&amp;label=Release" alt="Release" /></a>
     <img src="https://img.shields.io/badge/Node.js-%3E%3D24.10-339933?logo=node.js&logoColor=white" alt="Node.js >= 24.10" />
     <img src="https://img.shields.io/badge/pnpm-11.25-F69220?logo=pnpm&logoColor=white" alt="pnpm 11" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
@@ -233,6 +233,8 @@ import { Button } from "@tenson/ui/components/button";
 ### 2. 构建镜像并迁移数据库
 
 启动 API 和 Worker 前，先在 PostgreSQL 17 主库上执行独立迁移。使用外部数据库时，请提前安装 `ltree` 和 `vector` 扩展。升级已有实例前请阅读[版本升级与数据库迁移](./apps/web/content/docs/upgrade-and-migrations.mdx)。
+
+Compose 默认将源码构建为 `ghcr.io/tenson-dev/tenson-api:0.0.1` 和 `ghcr.io/tenson-dev/tenson-admin:0.0.1`。API、Worker 和迁移任务共用 API 镜像。使用 [GitHub Release](https://github.com/tenson-dev/tenson/releases) 对应的已发布镜像时，在 `.env.production` 中将 `API_IMAGE`、`ADMIN_IMAGE` 设为同一版本，用 `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` 取代下方的构建命令。
 
 ```bash
 pnpm prod:config

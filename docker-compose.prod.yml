@@ -15,7 +15,7 @@ x-hardening: &hardening
       max-file: "3"
 
 x-api-image: &api-image
-  image: ${API_IMAGE:-tenson/api:0.0.1}
+  image: ${API_IMAGE:-ghcr.io/tenson-dev/tenson-api:0.0.1}
   build:
     context: .
     dockerfile: docker/api.Dockerfile
@@ -306,7 +306,7 @@ services:
 
   admin:
     <<: *hardening
-    image: ${ADMIN_IMAGE:-tenson/admin:0.0.1}
+    image: ${ADMIN_IMAGE:-ghcr.io/tenson-dev/tenson-admin:0.0.1}
     build:
       context: .
       dockerfile: docker/admin.Dockerfile

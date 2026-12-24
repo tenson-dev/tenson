@@ -10,7 +10,7 @@ Use PostgreSQL 17 with `ltree` and `vector` enabled, or grant the migration user
 
 ## Before upgrading
 
-1. Check the target release notes for configuration changes, database requirements and manual steps. Prepare matching API, Worker and Admin images and record the running versions.
+1. Check the notes for your target [GitHub Release](https://github.com/tenson-dev/tenson/releases) for configuration changes, database requirements and manual steps. Prepare matching API, Worker and Admin images and record the running versions.
 2. Schedule a maintenance window. Pause writes, drain in-flight work and stop the old API and Worker. Follow the [backup and restore procedure](/en-US/docs/deployment#backup-and-recovery-drill) for PostgreSQL, Redis and object storage. Keep the corresponding keys and configuration available and verify that the backup can be restored.
 3. Check that `.env.production` points to the existing database and volumes. Connect directly to the PostgreSQL primary because the migrator uses a session advisory lock that requires a dedicated connection.
 
