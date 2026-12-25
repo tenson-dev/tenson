@@ -207,7 +207,7 @@ _Avoid_: Chat history, prompt cache, user profile notes
 The managed identity of an agent, addressed by an immutable slug. It sets the instructions, optional chat **Model Assignment**, enabled status, visible **Roles**, built-in tools, **Agent Skills**, **MCP Tool Sources** and **Knowledge Bases**. A definition cannot grant **Permissions** to its caller.
 
 **Knowledge Base**:
-A collection of indexed documents owned by a **Department**. Its role policy narrows **Data Scope**. It binds an embedding **Agent Model** and optionally a reranking model.
+A collection of indexed documents owned by a **Department**. Its role policy narrows **Data Scope**. Indexing and retrieval use the global knowledge **Model Assignment** and **System Settings**.
 
 **Knowledge Document**:
 A **Standalone File** imported into one **Knowledge Base** with an **Attachment Reference**. Each indexing attempt tracks its status, chunk count and embedding space.
@@ -234,7 +234,7 @@ A named provider or gateway endpoint with a write-only credential shared by one 
 A model ID on a **Model Connection** registered for one model type (`llm`, `embedding`, `rerank`, or `asr`). A language model (`llm`) can additionally enable vision input (`supportsVision`) for images and scanned PDFs. Its display name and enabled state belong to the catalog. Registration alone does not select a model for an **Agent Run**.
 
 **Model Assignment**:
-The selection of an enabled **Agent Model** for a specific purpose. Conversation (`chat`) is required. Memory extraction and reconciliation (`memory`) paired with memory embeddings (`memoryEmbedding`), evaluation (`evaluation`), and attachment transcription (`attachmentTranscription`) are optional and degrade cleanly when absent. Only language model assignments specify an API protocol, optional reasoning effort, an optional **Model Fallback Chain** and an optional timeout per attempt. When enabled, the evaluation assignment also sets the percentage of eligible replies sampled for model evaluation.
+The selection of an enabled **Agent Model** for a specific purpose. Conversation (`chat`) is required. Memory extraction and reconciliation (`memory`) paired with memory embeddings (`memoryEmbedding`), knowledge indexing and search (`knowledgeEmbedding`, optionally paired with `knowledgeRerank`), evaluation (`evaluation`), and attachment transcription (`attachmentTranscription`) are optional and degrade cleanly when absent. Only language model assignments specify an API protocol, optional reasoning effort, an optional **Model Fallback Chain** and an optional timeout per attempt. When enabled, the evaluation assignment also sets the percentage of eligible replies sampled for model evaluation.
 
 **Model Fallback Chain**:
 An ordered list of distinct, enabled language models excluding the primary **Agent Model**. A retryable upstream failure can advance the chain only before the first reply content or tool call. The **Agent Run** records the selected model and the reasons for switching.
