@@ -1,6 +1,7 @@
 import { remark } from "remark";
 
 import { siteBasePath } from "@/lib/base-path";
+import { siteUrl } from "@/lib/shared";
 
 interface MdastNode {
   type: string;
@@ -35,39 +36,36 @@ function walkMarkdownNodes(node: MdastNode, visit: (current: MdastNode) => void)
   }
 }
 
-export function extractRootRelativeMarkdownLinks(markdown: string): string[] {
+export function extractMarkdownLinks(markdown: string): string[] {
   const tree = markdownParser.parse(markdown) as unknown as MdastNode;
   const links: string[] = [];
   walkMarkdownNodes(tree, (node) => {
-    if (LINK_NODE_TYPES.has(node.type) && isRootRelativeUrl(node.url)) {
+    if (LINK_NODE_TYPES.has(node.type) && node.url !== undefined) {
       links.push(node.url);
     }
   });
   return links;
 }
 
-/**
- * Rewrites every root-relative CommonMark link, image, and definition destination by recording
- * exact destination token offsets directly from remark/micromark's `fromMarkdownExtensions`.
- *
- * Because spans are keyed by the live mdast node in a `WeakMap` and applied only to nodes that
- * survive in the final AST, inline code spans of arbitrary backtick length, titles containing
- * `](`, nested images, autolinks, inline HTML attributes, and entity-encoded characters (`&#47;`,
- * `&#41;`, `&#32;`, `&amp;`) are all handled with full CommonMark fidelity and zero manual
- * bracket scanning.
- */
-export function prefixMarkdownLinks(markdown: string, basePath = siteBasePath): string {
-  if (!basePath) return markdown;
-
-  const destinationOffsets = new WeakMap<MdastNode, number>();
+// 仅修改最终 AST 中真实链接的目标区间，保留示例代码、标题和嵌套图片的原始 Markdown。
+export function resolveMarkdownLinks(
+  markdown: string,
+  pagePath: string,
+  root = siteUrl + siteBasePath,
+): string {
+  const destinations = new WeakMap<MdastNode, { start: number; end: number }>();
   const recordDestination = (isAngleBracketed: boolean) =>
     function (this: FromMarkdownContext, token: MicromarkToken) {
       const node = this.stack.at(-1);
-      const tokenStart = token.start?.offset;
-      if (!node || typeof tokenStart !== "number") return;
-      const insertOffset =
-        isAngleBracketed && markdown[tokenStart] === "<" ? tokenStart + 1 : tokenStart;
-      destinationOffsets.set(node, insertOffset);
+      const start = token.start?.offset;
+      const end = token.end?.offset;
+      if (!node || start === undefined || end === undefined) return;
+      destinations.set(
+        node,
+        isAngleBracketed && markdown[start] === "<"
+          ? { start: start + 1, end: end - 1 }
+          : { start, end },
+      );
     };
 
   const processor = remark().data("fromMarkdownExtensions", [
@@ -82,22 +80,25 @@ export function prefixMarkdownLinks(markdown: string, basePath = siteBasePath): 
   ]);
 
   const tree = processor.parse(markdown) as unknown as MdastNode;
-  const insertOffsets: number[] = [];
-
+  const edits: { start: number; end: number; text: string }[] = [];
   walkMarkdownNodes(tree, (node) => {
-    if (!LINK_NODE_TYPES.has(node.type) || !isRootRelativeUrl(node.url)) return;
-    const offset = destinationOffsets.get(node);
-    if (offset !== undefined) {
-      insertOffsets.push(offset);
+    const destination = destinations.get(node);
+    if (!destination || !node.url || URL.canParse(node.url)) return;
+    const { start, end } = destination;
+    // 根相对路径只插入站点前缀，避免重新编码查询串和 Markdown 字符实体。
+    if (isRootRelativeUrl(node.url)) {
+      edits.push({ start, end: start, text: root });
+    } else {
+      const text = new URL(node.url, root + pagePath).href
+        .replaceAll("(", "%28")
+        .replaceAll(")", "%29");
+      edits.push({ start, end, text });
     }
   });
 
-  if (insertOffsets.length === 0) return markdown;
-
-  insertOffsets.sort((a, b) => b - a);
   let output = markdown;
-  for (const offset of insertOffsets) {
-    output = output.slice(0, offset) + basePath + output.slice(offset);
+  for (const { start, end, text } of edits.sort((a, b) => b.start - a.start)) {
+    output = output.slice(0, start) + text + output.slice(end);
   }
   return output;
 }

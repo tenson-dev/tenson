@@ -4,8 +4,15 @@ import { describe, expect, it } from "vitest";
 import { i18n, localeFromPath, prefix, stripBasePath, withBasePath } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { ui } from "@/i18n/ui";
-import { extractRootRelativeMarkdownLinks, prefixMarkdownLinks } from "@/lib/markdown-links";
-import { appName, docsRoute, adminUrl, apiReferenceUrl, repositoryUrl } from "@/lib/shared";
+import { extractMarkdownLinks, resolveMarkdownLinks } from "@/lib/markdown-links";
+import {
+  appName,
+  docsRoute,
+  adminUrl,
+  apiReferenceUrl,
+  repositoryUrl,
+  siteUrl,
+} from "@/lib/shared";
 
 import { docUrls, useDocsSource } from "../support/docs";
 
@@ -77,21 +84,32 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
   it.each(i18n.languages)("generates llms indexes and per-page Markdown for %s", async (locale) => {
     const loadedSource = getSource();
     const pages = loadedSource.source.getPages(locale);
-    const base = "http://localhost:3002" + prefix(locale);
+    const base = "http://localhost:3002" + withBasePath(prefix(locale) + "/");
 
     const llmsFiles = await loadedSource.docsLlms.files(locale);
     expect(llmsFiles).toContain("/llms.txt");
     expect(llmsFiles).toContain("/llms-full.txt");
 
-    const llmsTxtRes = await loadedSource.serveLlmsDocument(new Request(base + "/llms.txt"));
+    const llmsTxtRes = await loadedSource.serveLlmsDocument(new Request(base + "llms.txt"));
     expect(llmsTxtRes.status).toBe(200);
     const llmsTxt = await llmsTxtRes.text();
-    const links = Array.from(llmsTxt.matchAll(/\]\((\/[^)]+\.md)\)/g), (match) => match[1]);
-    expect(links).toEqual(docUrls(locale).map((url) => url + ".md"));
+    expect(llmsTxt).toMatch(/^# Tenson\n\n> .+/u);
+    expect(llmsTxt).toContain(messages[locale === "zh-CN" ? "en-US" : locale].description);
+    expect(llmsTxt).toContain(`](${repositoryUrl})`);
+    for (const target of i18n.languages) {
+      for (const file of ["llms.txt", "llms-full.txt"]) {
+        expect(llmsTxt).toContain(`](${siteUrl}${withBasePath(prefix(target) + "/" + file)})`);
+      }
+    }
+    expect(llmsTxt.match(/^## .+/gmu)).toHaveLength(6);
+    const links = Array.from(llmsTxt.matchAll(/\]\(([^)]+\.md)\)/g), (match) => match[1]);
+    expect(links).toEqual(docUrls(locale).map((url) => siteUrl + withBasePath(url + ".md")));
 
-    const llmsFullRes = await loadedSource.serveLlmsDocument(new Request(base + "/llms-full.txt"));
+    const llmsFullRes = await loadedSource.serveLlmsDocument(new Request(base + "llms-full.txt"));
     expect(llmsFullRes.status).toBe(200);
     const llmsFullTxt = await llmsFullRes.text();
+    const headingId = /^#{1,6} .+ \[#.+\]$/mu;
+    expect(headingId.test(llmsFullTxt)).toBe(false);
 
     for (const page of pages) {
       const mdPath = `${page.url}.md`;
@@ -100,16 +118,50 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       expect(llmsFullTxt).toContain(page.data.title);
 
       const mdRes = await loadedSource.serveLlmsDocument(
-        new Request(`http://localhost:3002${mdPath}`),
+        new Request(`http://localhost:3002${withBasePath(mdPath)}`),
       );
       expect(mdRes.status, `expected 200 for ${mdPath}`).toBe(200);
-      expect(await mdRes.text()).toContain(page.data.title);
+      const markdown = await mdRes.text();
+      const heading = `# ${page.data.title} (${siteUrl}${withBasePath(page.url)})`;
+      expect(markdown.split("\n")[0]).toBe(heading);
+      expect(llmsFullTxt).toContain(heading);
+      expect(
+        extractMarkdownLinks(markdown).every((url) => URL.canParse(url)),
+        mdPath,
+      ).toBe(true);
+      expect(headingId.test(markdown), mdPath).toBe(false);
     }
 
     const notFoundRes = await loadedSource.serveLlmsDocument(
-      new Request(base + "/docs/does-not-exist.md"),
+      new Request(base + "docs/does-not-exist.md"),
     );
     expect(notFoundRes.status).toBe(404);
+  });
+
+  it("resolves page-relative and fragment links without rewriting examples or external URLs", () => {
+    const example = [
+      "`[link](./ignored)`",
+      "",
+      "~~~md",
+      "## Heading [#example]",
+      "[link](#example)",
+      "~~~",
+      "[GitHub](https://github.com/tenson-dev/tenson)",
+    ].join("\n");
+    const markdown = [
+      "[Audit](./audit-and-crypto) [Section](#section)",
+      '[ref]: <../docs> "Docs"',
+      example,
+    ].join("\n\n");
+    const page = "/en-US/docs/deployment";
+    const base = siteUrl + withBasePath("/en-US/docs");
+    expect(resolveMarkdownLinks(markdown, page)).toBe(
+      [
+        `[Audit](${base}/audit-and-crypto) [Section](${base}/deployment#section)`,
+        `[ref]: <${base}> "Docs"`,
+        example,
+      ].join("\n\n"),
+    );
   });
 
   it("prefixes Markdown AST links safely for colliding base paths, titled links, and inline/fenced code", () => {
@@ -129,33 +181,38 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       '[ref]: /docs/deployment?from=ref&amp;lang=ja "Deploy"',
     ].join("\n");
 
-    const rewritten = prefixMarkdownLinks(sample, "/docs");
-    expect(rewritten).toContain('[Quick start](/docs/docs/getting-started "Quick start")');
+    const rewritten = resolveMarkdownLinks(sample, "/docs", "https://example.com/docs");
+    expect(rewritten).toContain(
+      '[Quick start](https://example.com/docs/docs/getting-started "Quick start")',
+    );
     expect(rewritten).toContain("`[code](/docs/ignored)`");
     expect(rewritten).toContain("[Fenced](/docs/fenced)");
     expect(rewritten).toContain(
-      '[部署](/docs/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+      '[部署](https://example.com/docs/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
     );
     expect(rewritten).toContain(
-      '[Angle](</docs/docs/deployment?from=readme&amp;lang=en> "/docs/deployment?from=readme&lang=en")',
+      '[Angle](<https://example.com/docs/docs/deployment?from=readme&amp;lang=en> "/docs/deployment?from=readme&lang=en")',
     );
-    expect(rewritten).toContain('[ref]: /docs/docs/deployment?from=ref&amp;lang=ja "Deploy"');
-    expect(extractRootRelativeMarkdownLinks(rewritten)).toEqual([
-      "/docs/docs/getting-started",
-      "/docs/docs/deployment?from=readme&lang=en",
-      "/docs/docs/deployment?from=readme&lang=en",
-      "/docs/docs/deployment?from=ref&lang=ja",
+    expect(rewritten).toContain(
+      '[ref]: https://example.com/docs/docs/deployment?from=ref&amp;lang=ja "Deploy"',
+    );
+    expect(extractMarkdownLinks(rewritten)).toEqual([
+      "https://example.com/docs/docs/getting-started",
+      "https://example.com/docs/docs/deployment?from=readme&lang=en",
+      "https://example.com/docs/docs/deployment?from=readme&lang=en",
+      "https://example.com/docs/docs/deployment?from=ref&lang=ja",
     ]);
 
-    const tensonRewritten = prefixMarkdownLinks(
+    const tensonRewritten = resolveMarkdownLinks(
       '[部署](/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
-      "/tenson",
+      "/docs",
+      "https://example.com/tenson",
     );
     expect(tensonRewritten).toBe(
-      '[部署](/tenson/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
+      '[部署](https://example.com/tenson/docs/deployment?from=readme&amp;lang=en "/docs/deployment?from=readme&lang=en")',
     );
-    expect(extractRootRelativeMarkdownLinks(tensonRewritten)).toEqual([
-      "/tenson/docs/deployment?from=readme&lang=en",
+    expect(extractMarkdownLinks(tensonRewritten)).toEqual([
+      "https://example.com/tenson/docs/deployment?from=readme&lang=en",
     ]);
 
     // Image alt containing nested bracketed link, image wrapped in link (including title with `](`),
@@ -179,16 +236,18 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       '[code `[x](/bad)` text](/docs/getting-started "title")',
     ].join("\n");
 
-    const rewrittenTricky = prefixMarkdownLinks(tricky, "/tenson");
-    expect(rewrittenTricky).toContain('![view [docs](/docs)](/tenson/favicon.svg "logo")');
+    const rewrittenTricky = resolveMarkdownLinks(tricky, "/docs", "https://example.com/tenson");
     expect(rewrittenTricky).toContain(
-      '[![view docs](/tenson/favicon.svg "logo")](/tenson/docs/deployment "/docs/deployment")',
+      '![view [docs](/docs)](https://example.com/tenson/favicon.svg "logo")',
     );
     expect(rewrittenTricky).toContain(
-      '[围栏示例 `a ``` ](/docs/getting-started)` 和说明](/tenson/docs "Code example review")',
+      '[![view docs](https://example.com/tenson/favicon.svg "logo")](https://example.com/tenson/docs/deployment "/docs/deployment")',
     );
     expect(rewrittenTricky).toContain(
-      '[![标记](/tenson/favicon.svg "literal ](")](/tenson/docs "Image link review")',
+      '[围栏示例 `a ``` ](/docs/getting-started)` 和说明](https://example.com/tenson/docs "Code example review")',
+    );
+    expect(rewrittenTricky).toContain(
+      '[![标记](https://example.com/tenson/favicon.svg "literal ](")](https://example.com/tenson/docs "Image link review")',
     );
     expect(rewrittenTricky).toContain("`[x](/bad)`");
 
@@ -232,56 +291,56 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     expect(collected).toEqual([
       {
         type: "image",
-        url: "/tenson/favicon.svg",
+        url: "https://example.com/tenson/favicon.svg",
         title: "logo",
         alt: "view docs",
       },
       {
         type: "link",
-        url: "/tenson/docs/deployment",
+        url: "https://example.com/tenson/docs/deployment",
         title: "/docs/deployment",
       },
       {
         type: "image",
-        url: "/tenson/favicon.svg",
+        url: "https://example.com/tenson/favicon.svg",
         title: "logo",
         alt: "view docs",
       },
       {
         type: "link",
-        url: "/tenson/docs",
+        url: "https://example.com/tenson/docs",
         title: "Code example review",
         inlineCodes: ["a ``` ](/docs/getting-started)"],
       },
       {
         type: "link",
-        url: "/tenson/docs",
+        url: "https://example.com/tenson/docs",
         title: "Image link review",
       },
       {
         type: "image",
-        url: "/tenson/favicon.svg",
+        url: "https://example.com/tenson/favicon.svg",
         title: "literal ](",
         alt: "标记",
       },
       {
         type: "link",
-        url: "/tenson/docs/deployment?q=a)b",
+        url: "https://example.com/tenson/docs/deployment?q=a)b",
         title: "search",
       },
       {
         type: "link",
-        url: "/tenson/docs/deployment?q=hello world",
+        url: "https://example.com/tenson/docs/deployment?q=hello world",
         title: "space",
       },
       {
         type: "link",
-        url: "/tenson/",
+        url: "https://example.com/tenson/",
         title: null,
       },
       {
         type: "link",
-        url: "/tenson/docs/getting-started",
+        url: "https://example.com/tenson/docs/getting-started",
         title: "title",
         inlineCodes: ["[x](/bad)"],
       },

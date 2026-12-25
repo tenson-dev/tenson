@@ -19,7 +19,7 @@ import { DocsDirectory } from "@/components/docs-directory";
 import { CopyCommand, HomeTerminal } from "@/components/home-terminal";
 import { ApiLink, Brand, ProjectLink } from "@/components/site-header";
 import { TechStackShowcase } from "@/components/tech-stack-showcase";
-import { alternates, canonicalLink, type Locale, openGraphMeta } from "@/i18n/config";
+import { alternates, canonicalLink, canonicalUrl, type Locale, openGraphMeta } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { routeLocale, useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
@@ -54,7 +54,16 @@ export const Route = createFileRoute("/{-$locale}/")({
           type: "website",
         }),
       ],
-      links: [canonicalLink(loaderData.locale, ""), ...alternates("")],
+      links: [
+        canonicalLink(loaderData.locale, ""),
+        ...alternates(""),
+        {
+          rel: "alternate",
+          type: "text/plain",
+          title: "llms.txt",
+          href: canonicalUrl(loaderData.locale, "/llms.txt"),
+        },
+      ],
     };
   },
   component: HomePage,

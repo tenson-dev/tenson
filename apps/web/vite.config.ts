@@ -1,3 +1,6 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
@@ -27,6 +30,7 @@ const nitroRoutes = [
       ),
     )
   ).flat(),
+  withBasePath("/robots.txt", basePath),
   withBasePath("/sitemap.xml", basePath),
 ];
 
@@ -70,6 +74,17 @@ export default defineConfig({
     nitro({
       baseURL: basePath || "/",
       prerender: { routes: nitroRoutes },
+      hooks: {
+        async compiled({ options }) {
+          if (!basePath) return;
+          // Nitro 预渲染和最终构建都会触发此钩子，始终从源文件生成，避免叠加部署前缀。
+          const headers = await readFile(new URL("./public/_headers", import.meta.url), "utf8");
+          await writeFile(
+            join(options.output.publicDir, "_headers"),
+            headers.replace(/^\//gmu, () => `${basePath}/`),
+          );
+        },
+      },
     }),
   ],
   resolve: {
