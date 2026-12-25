@@ -17,6 +17,7 @@ export const docs = defineDocs({
     postprocess: {
       includeProcessedMarkdown: {
         output: "string",
+        headingIds: false,
         filterElement(node) {
           if (
             node.type === "mdxJsxFlowElement" &&

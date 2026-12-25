@@ -22,7 +22,7 @@ import { messages } from "@/i18n/messages";
 import { routeLocale, useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
 import { docs, type DocStatus } from "@/lib/docs";
-import { appName } from "@/lib/shared";
+import { absoluteUrl, appName } from "@/lib/shared";
 import type { DocNavigation } from "@/lib/source";
 import { staticFunctionMiddleware } from "@/lib/static-fn-middleware";
 
@@ -39,7 +39,11 @@ export const Route = createFileRoute("/{-$locale}/docs/$")({
     const relativePath = loaderData.url.slice(prefix(loaderData.locale).length);
     const title = `${loaderData.title} — ${appName} ${messages[loaderData.locale].docs}`;
     return {
-      links: [canonicalLink(loaderData.locale, relativePath), ...alternates(relativePath)],
+      links: [
+        canonicalLink(loaderData.locale, relativePath),
+        ...alternates(relativePath),
+        { rel: "alternate", type: "text/markdown", href: absoluteUrl(loaderData.markdownUrl) },
+      ],
       meta: [
         { title },
         ...(loaderData.description
