@@ -8,10 +8,10 @@ updates:
       day: "monday"
       time: "09:00"
       timezone: "Asia/Shanghai"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 5
     ignore:
-      # Repository runtime and CI are pinned to Node.js 24 LTS.
-      - dependency-name: "@types/node"
+      # Major npm upgrades are planned and verified manually to avoid noisy breaking PRs.
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     groups:
       dev-tooling:
@@ -35,7 +35,11 @@ updates:
       day: "monday"
       time: "09:00"
       timezone: "Asia/Shanghai"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     commit-message:
       prefix: "ci(deps)"
 
