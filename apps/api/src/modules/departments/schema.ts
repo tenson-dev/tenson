@@ -55,7 +55,7 @@ export const updateDepartmentBodySchema = z
   })
   .refine(
     (data) => data.name !== undefined || data.sortOrder !== undefined || data.status !== undefined,
-    { message: validationMessage("validation.updateRequired") },
+    { error: validationMessage("validation.updateRequired") },
   )
   .openapi("UpdateDepartmentBody");
 

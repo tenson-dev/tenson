@@ -60,17 +60,17 @@ const fieldsSchema = z
   })
   .refine((draft) => draft.provider !== "cloudflare" || /^[0-9a-f]{32}$/i.test(draft.accountId), {
     path: ["accountId"],
-    message: validationMessage("validation.agentModelAccountInvalid"),
+    error: validationMessage("validation.agentModelAccountInvalid"),
   })
   .refine((draft) => draft.provider !== "cloudflare" || /^[A-Za-z0-9-]+$/.test(draft.gatewayId), {
     path: ["gatewayId"],
-    message: validationMessage("validation.agentModelGatewayInvalid"),
+    error: validationMessage("validation.agentModelGatewayInvalid"),
   });
 
 export function connectionSchema(saved?: ModelConnection) {
   return fieldsSchema.refine((draft) => !requiresKey(draft, saved) || draft.apiKey.length > 0, {
     path: ["apiKey"],
-    message: validationMessage("validation.agentModelApiKeyRequired"),
+    error: validationMessage("validation.agentModelApiKeyRequired"),
   });
 }
 

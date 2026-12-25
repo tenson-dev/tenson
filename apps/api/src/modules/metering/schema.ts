@@ -18,7 +18,7 @@ export const createQuotaSchema = z
         return /^[1-9]\d*$/.test(scopeId) && Number.isSafeInteger(Number(scopeId));
       return scopeId !== "*";
     },
-    { path: ["scopeId"], message: validationMessage("validation.quotaScopeId") },
+    { path: ["scopeId"], error: validationMessage("validation.quotaScopeId") },
   )
   .openapi("CreateQuota");
 export const updateQuotaSchema = z.strictObject({ limit }).openapi("UpdateQuota");

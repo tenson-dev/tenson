@@ -183,7 +183,7 @@ export const updateNoticeBodySchema = z
   .refine(
     (value) =>
       value.title !== undefined || value.noticeType !== undefined || value.content !== undefined,
-    { message: validationMessage("validation.noticeUpdateRequired") },
+    { error: validationMessage("validation.noticeUpdateRequired") },
   )
   .openapi("UpdateNoticeRequest");
 

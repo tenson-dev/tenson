@@ -107,7 +107,7 @@ export const updateRoleBodySchema = z
       data.status !== undefined ||
       data.permissionCodes !== undefined ||
       data.customDeptIds !== undefined,
-    { message: validationMessage("validation.updateRequired") },
+    { error: validationMessage("validation.updateRequired") },
   )
   .openapi("UpdateRoleBody");
 

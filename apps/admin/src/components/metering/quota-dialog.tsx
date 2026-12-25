@@ -24,7 +24,7 @@ const validation = z
   })
   .refine((value) => value.scopeType === "global" || !!value.scopeId, {
     path: ["scopeId"],
-    message: validationMessage("validation.scaffoldFieldRequired"),
+    error: validationMessage("validation.scaffoldFieldRequired"),
   });
 
 export function QuotaDialog({

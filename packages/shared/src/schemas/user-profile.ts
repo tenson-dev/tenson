@@ -13,5 +13,5 @@ export const optionalPhoneInputSchema = z
   .string()
   .trim()
   .refine((value) => value === "" || isValidPhoneNumber(value), {
-    message: validationMessage("validation.phoneFormat"),
+    error: validationMessage("validation.phoneFormat"),
   });
