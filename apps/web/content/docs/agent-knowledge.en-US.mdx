@@ -1,28 +1,70 @@
 ---
 title: Knowledge bases and retrieval
-description: Index documents, test retrieval and check citations and access.
+description: Import Knowledge Documents, test multilingual retrieval, verify citations and configure OCR for scanned PDFs.
 icon: Library
 status: new
 ---
 
-Enable an embedding model in Model Management, then open **Knowledge Bases** at `/agent/knowledge`. Listing requires `agent:knowledge:list`. A reranking model is optional.
+In **Agent Settings → Model Assignments** (`/agent/settings?group=scenes`), select an embedding model (`knowledgeEmbedding`) and, optionally, a reranking model (`knowledgeRerank`). These assignments apply to all Knowledge Bases and cannot be overridden per Knowledge Base.
+
+Changing the global embedding model marks indexed Knowledge Bases as `needs_reindex`. Rebuild their indexes to resume retrieval and previews. Empty Knowledge Bases stay `ready`. Changing only the reranking model does not trigger `needs_reindex`.
 
 ## Create a knowledge base and add documents
 
-Choose an owning department and restrict roles within data scope. Creation, maintenance and deletion require `agent:knowledge:create`, `agent:knowledge:update` and `agent:knowledge:delete` respectively. Import checked PDF, DOCX, XLSX, PPTX, Markdown or plain text files with file list and download permissions. Uploading also requires upload permission. Linked originals cannot be deleted and remain in Files after removal from a base. Changing the embedding model blocks old previews. Rebuild the index from Documents.
+Open **Knowledge Bases** at `/agent/knowledge`. When creating or editing a Knowledge Base, you can set only its name, description, owning Department and visible Roles within your Data Scope. Listing requires `agent:knowledge:list`. Creation, maintenance and deletion require `agent:knowledge:create`, `agent:knowledge:update` and `agent:knowledge:delete` respectively.
+
+Import checked PDF, DOCX, XLSX, PPTX, Markdown or plain text files with file list and download permissions. Uploading also requires upload permission. Each Knowledge Document references its original File. You cannot delete the original while it is linked. Removing the Knowledge Document leaves the original in Files.
+
+## Choose a chunking strategy
+
+Configure chunking and retrieval in **Agent Settings → Knowledge Base** (`/agent/settings?group=knowledge`). These settings apply globally with no per-base overrides. A read-only runtime summary shows the active `KNOWLEDGE_FTS` engine and Document Parser mode (`KNOWLEDGE_PARSER_MODE`) configured on the server.
+
+Choose a strategy with `chunkStrategy`. Set the chunk length with `chunkSize` and the number of characters shared by adjacent chunks with `chunkOverlap`. The overlap cannot exceed half the chunk length.
+
+The default **structure-aware** strategy (`structure`) groups content by headings and tables into Knowledge Sections. Each section retains its heading path and source location and contains one or more Knowledge Chunks. The target section length (`parentMaxChars`) defaults to 2,000 characters and accepts 400–8,000. Choose `fixed` to keep fixed-length sliding windows.
+
+Structure-aware chunking preserves tables as Markdown. Small tables stay together. Larger tables split between rows, repeating the header in every Knowledge Section and Knowledge Chunk. A single row that exceeds the section target with its header stays intact in its own section. Document and cell character limits still apply.
+
+Chunking changes apply to new imports and manual index rebuilds. They do not trigger `needs_reindex`. Existing Knowledge Documents remain searchable. To apply the changes to them, rebuild the index in **Documents**.
+
+## Adjust retrieval settings
+
+Changes to retrieval settings in **Agent Settings → Knowledge Base** take effect immediately.
+
+- `retrievalTopK` (Top-K) limits both single-base results and merged results across Knowledge Bases. It defaults to 5 and accepts 1–20.
+- `minScorePercent` sets the minimum cosine similarity. The default of 0% disables this filter.
+- `rerankMinScorePercent` sets the minimum reranking score for chat results. It defaults to 5% and applies only when reranking runs.
+- `excerptMaxChars` limits the length of each source excerpt. It defaults to 2,000 characters and allows up to 8,000.
 
 ## Test retrieval
 
-Choose a known answer in a handbook, such as the onboarding checklist. Ask in your own words and verify that the results contain the full list. Top-K controls how many passages each knowledge base returns, from 1 to 20.
+Open **Test retrieval** in **Documents**. Ask a question with a known answer in your own words, such as what to bring on your first day. The Recall Test uses the global Top-K and minimum similarity by default. You can override either value for a single test without changing the global settings. Leave minimum similarity blank to disable the filter.
 
-Open **Test retrieval** in Documents. Minimum similarity filters by cosine similarity. Leave it blank to apply no cutoff. The service combines keyword and vector ranks, runs the configured reranker and returns the top K chunks. If reranking is unavailable, the panel identifies the hybrid ranking.
+The service combines lexical and vector ranks for Knowledge Chunks, then applies the configured reranker. The panel indicates when reranking is unavailable and hybrid ranking is used. Only the highest-ranked child of each Knowledge Section counts toward Top-K. Results include its parent context. Chunks without a parent return their own text. Jump to the matching chunk in the preview and expand the section when it contains additional context.
 
 ## Verify citations in chat
 
-Agent Definitions can link multiple knowledge bases. Editors need list permission and access within their data scope. Chat searches only ready, linked bases accessible to the current user. Expand a source in Agent Workspace or Copilot to read the excerpt and its location.
+Agent Definitions can link multiple Knowledge Bases. Editors need list permission and access within their Data Scope. Chat searches only ready, linked Knowledge Bases accessible to the current User. Expand a source in Agent Workspace or Copilot to check the location and excerpt.
 
 [Agent definitions and delegation](/en-US/docs/agent-definitions)
 
-## Indexing limits
+## Configure multilingual lexical search
 
-Current indexing and retrieval scope: keyword search uses PostgreSQL's built-in `simple` text-search configuration (so CJK queries primarily rely on vector similarity and optional reranking for recall), and ingestion extracts embedded text without running OCR on scanned image-only PDFs (for ad-hoc scanned PDFs, attach them directly in chat with a vision-enabled model).
+Set the same `KNOWLEDGE_FTS` on the API and Worker. The default `builtin` requires no extra text search extension. It stores normalized Latin words and overlapping CJK character pairs (2-grams) in one PostgreSQL `tsvector`. For example, 知识库 produces 知识 and 识库. Either pair can contribute to the ranking. An isolated CJK character is indexed on its own.
+
+- Use `regconfig:<name>` to select a PostgreSQL text search configuration. The name is required, for example `KNOWLEDGE_FTS=regconfig:english`. Rebuild the index after a configuration change to apply it to existing documents.
+- `pg_bigm` matches content by similarity. Provision the extension and run `docker/postgres/optional/knowledge-fts-pg-bigm.sql` outside a transaction.
+- `pgroonga` runs multi-term queries on content. Provision the extension and run `docker/postgres/optional/knowledge-fts-pgroonga.sql`.
+
+Operators run the optional index scripts before switching engines. Startup fails if the selected text search configuration or extension is missing.
+
+## Configure a Document Parser for scanned PDFs
+
+The Knowledge Base Worker uses the pluggable `DocumentParser` interface to read headings, paragraphs, tables, code and lists with source locations. The built-in Document Parser runs without external services. The optional self-hosted adapters run separately and handle PDFs only. Other formats retain their native sheet, row, paragraph, slide or line coordinates. Chat attachments use a separate workflow.
+
+Set `KNOWLEDGE_PARSER_PROVIDER` to `docling` for docling-serve, `mineru` for MinerU or `paddleocr-vl` for PaddleOCR-VL. Set `KNOWLEDGE_PARSER_URL` to the trusted service’s HTTP(S) base URL. The Worker automatically allows the host and port from that URL, pins the resolved IP address and rejects redirects. Supply `KNOWLEDGE_PARSER_API_KEY` if authentication is required. The Compose profile `doc-parser` starts docling-serve. GPU deployment templates are in `docker/doc-parsers/`.
+
+The default `KNOWLEDGE_PARSER_MODE` is `fallback`. The Worker reads the PDF text layer first and uses external results only for pages without text, preserving original page numbers. In `always` mode, the configured external Document Parser processes every PDF. Each Worker defaults to two concurrent external parsing requests and a 300-second timeout.
+
+- `ocr_required` means a page requires OCR. Configure an OCR-capable Document Parser and retry.
+- `parser_unavailable` indicates a failed request, timeout or incomplete output. Check the service and returned page numbers before retrying. The Worker never publishes a Knowledge Document with missing pages.

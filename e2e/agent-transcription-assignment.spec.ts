@@ -96,6 +96,7 @@ test("saves attachment transcription, keeps a rejected choice and shows the next
   const choice = { modelId: id, api: "responses", reasoningEffort: null };
   const scenes = {
     chat: choice,
+    knowledge: null,
     memory: { ...choice, embeddingModelId },
     evaluation: { ...choice, samplePercent: 10 },
     attachmentTranscriptionModelId: null,

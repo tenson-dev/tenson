@@ -176,6 +176,10 @@ export const modelScenes = z
   .strictObject({
     chat: languageModel,
     memory: languageModel.extend({ embeddingModelId: id }).nullable(),
+    knowledge: z
+      .strictObject({ embeddingModelId: id, rerankModelId: id.nullable() })
+      .nullable()
+      .default(null),
     evaluation: languageModel
       .extend({
         samplePercent: z.int(sampleError).min(0, sampleError).max(100, sampleError),
@@ -227,7 +231,7 @@ const sceneModel = z
     id,
     name: modelFields.name,
     displayName: modelFields.displayName,
-    type: modelType.exclude(["rerank"]),
+    type: modelType,
     connectionName: connectionFields.name,
     provider: connectionFields.provider,
   })

@@ -1,0 +1,12 @@
+# Build the GPU image with the upstream MinerU 2.x Dockerfile.
+# For a Worker on the host, set KNOWLEDGE_PARSER_PROVIDER=mineru and KNOWLEDGE_PARSER_URL=http://127.0.0.1:8000
+services:
+  mineru:
+    image: ${MINERU_IMAGE:-mineru:2}
+    gpus: all
+    shm_size: 32gb
+    entrypoint: ["mineru-api"]
+    command: ["--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      MINERU_MODEL_SOURCE: local
+    ports: ["127.0.0.1:8000:8000"]

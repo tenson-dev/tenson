@@ -110,6 +110,7 @@ async function configureAsr(
     chat: { modelId: chatId, api: "chat-completions", reasoningEffort: null },
     memory: null,
     evaluation: null,
+    knowledge: null,
     attachmentTranscriptionModelId: asrId,
   });
   expect(saved.status).toBe(200);

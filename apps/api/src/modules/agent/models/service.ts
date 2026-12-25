@@ -170,11 +170,7 @@ export function createAgentModelService({
             : locked.find((row) => row.id === connectionId)!.provider;
         const { name } = items[0]!;
         const nextEfforts = "items" in body ? null : (body.reasoningEfforts ?? null);
-        if (
-          !enabled ||
-          before.type !== type ||
-          (type !== "rerank" && !supportsScene(provider, type, name))
-        ) {
+        if (!enabled || before.type !== type || !supportsScene(provider, type, name)) {
           await assertModelChangeAllowed(tx, before.id);
         } else if (
           name !== before.name ||

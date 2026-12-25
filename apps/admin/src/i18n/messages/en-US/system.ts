@@ -37,6 +37,8 @@ export default {
         "Manage chat availability, approval timeouts, tool caching, and context compaction rules.",
       memory:
         "Control personal memory recall count, relevance threshold, recency decay, and per-owner cap.",
+      knowledge:
+        "Chunking and retrieval settings apply across all Knowledge Bases. Chunking changes apply only when documents are imported or reindexed.",
       media: "Control attachment count, document/PDF/audio budgets, and voice dictation limits.",
       governance:
         "Manage automation quotas, failure circuit breakers, evaluation criteria, and AI Metering mode.",
@@ -50,6 +52,8 @@ export default {
       retentionPeriods: "Retention periods",
       retentionAgent: "Agent history retention",
       retentionArchive: "Log cold archive",
+      agentKnowledgeChunking: "Document chunking",
+      agentKnowledgeRetrieval: "Retrieval policy",
       agentChat: "Chat & interaction",
       agentExecution: "Execution & approvals",
       agentContext: "Context compaction",

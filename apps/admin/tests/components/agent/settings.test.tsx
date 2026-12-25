@@ -10,7 +10,11 @@ import {
 } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
-import { allowSessionModelOverrideSetting, agentSettingsRegistry } from "@tenson/shared/settings";
+import {
+  agentKnowledgeSettings,
+  allowSessionModelOverrideSetting,
+  agentSettingsRegistry,
+} from "@tenson/shared/settings";
 import { Toaster } from "@tenson/ui/components/toast";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -165,7 +169,95 @@ function group(configured: boolean): ApiComponents["schemas"]["SystemSettingGrou
   };
 }
 
+const knowledgeGroup: ApiComponents["schemas"]["SystemSettingGroup"] = {
+  id: agentKnowledgeSettings.id,
+  items: agentKnowledgeSettings.settings.map(({ key, defaultValue }) => ({
+    key,
+    configured: false,
+    defaultValue,
+    value: defaultValue,
+    sensitive: false,
+    source: "default",
+    updatedByName: null,
+    updatedAt: null,
+    updatedByArchived: false,
+  })),
+};
+
 describe("Agent Settings (/agent/settings)", () => {
+  it.each([
+    { ftsEngine: "regconfig", ftsConfig: "english", parserConfigured: true, parserMode: "always" },
+    { ftsEngine: "builtin", ftsConfig: null, parserConfigured: false, parserMode: "fallback" },
+  ] as const)(
+    "shows the read-only $ftsEngine and Document Parser status on ?group=knowledge",
+    async (runtime) => {
+      server.use(
+        api.get("/api/agents/settings", ({ response }) =>
+          response(200).json({ groups: [knowledgeGroup] }),
+        ),
+        api.get("/api/agents/settings/knowledge-runtime", ({ response }) =>
+          response(200).json(runtime),
+        ),
+      );
+      renderSettings([PERMISSIONS.AGENT_SETTING_READ], "?group=knowledge");
+      const t = en.agent.settings.knowledgeRuntime;
+      const strip = await screen.findByLabelText(t.title);
+      expect(
+        screen.getByRole("tab", { name: en.settings.groups.agentKnowledge, selected: true }),
+      ).toBeDefined();
+      expect(strip.textContent).toContain(runtime.ftsConfig ? "regconfig (english)" : "builtin");
+      expect(strip.textContent).toContain(runtime.parserConfigured ? t.configured : t.unconfigured);
+      expect(strip.textContent).toContain(t[runtime.parserMode]);
+      expect(strip.querySelector("input,button,select,textarea")).toBeNull();
+      await screen.findByText(en.system.settings.sections.agentKnowledgeRetrieval);
+      expect(screen.getAllByRole("textbox")).toHaveLength(7);
+      expect(screen.queryByRole("button", { name: common.save })).toBeNull();
+    },
+  );
+
+  it("excludes the Knowledge Section limit from fixed chunking and refreshes Recall Test defaults", async () => {
+    const patches: unknown[] = [];
+    server.use(
+      api.get("/api/agents/settings", ({ response }) =>
+        response(200).json({ groups: [knowledgeGroup] }),
+      ),
+      api.get("/api/agents/settings/knowledge-runtime", ({ response }) =>
+        response(200).json({
+          ftsEngine: "builtin",
+          ftsConfig: null,
+          parserConfigured: false,
+          parserMode: "fallback",
+        }),
+      ),
+      api.patch("/api/agents/settings/{group}", async ({ request, response }) => {
+        patches.push(await request.json());
+        return response(200).json(knowledgeGroup);
+      }),
+    );
+    const client = renderSettings(writer, "?group=knowledge");
+    const optionsKey = ["get", "/api/agents/knowledge/options"];
+    client.setQueryData(optionsKey, {});
+    const fields = en.settings.fields;
+    const parent = { name: fields.agentKnowledgeParentMaxChars.label };
+    const input = await screen.findByRole("textbox", parent);
+    fireEvent.input(input, { target: { value: "4000" } });
+    fireEvent.click(
+      screen.getByRole("radio", { name: fields.agentKnowledgeChunkStrategy.options.fixed }),
+    );
+    expect(screen.queryByRole("textbox", parent)).toBeNull();
+    fireEvent.input(
+      screen.getByRole("textbox", { name: fields.agentKnowledgeRetrievalTopK.label }),
+      { target: { value: "9" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(patches).toEqual([
+        { "agent.knowledge.chunkStrategy": "fixed", "agent.knowledge.retrievalTopK": 9 },
+      ]),
+    );
+    await waitFor(() => expect(client.getQueryState(optionsKey)?.isInvalidated).toBe(true));
+  });
+
   it("opens ?group=agent directly, saves a changed policy and confirms reset, refreshing Copilot each time", async () => {
     let current = group(false);
     const patches: unknown[] = [];
@@ -226,7 +318,7 @@ describe("Agent Settings (/agent/settings)", () => {
     expect(screen.queryByRole("button", { name: /Restore/ })).toBeNull();
   });
 
-  it.each(["", "?group=agent"])(
+  it.each(["", "?group=agent", "?group=knowledge"])(
     "blocks Impersonation without fetching settings %s",
     async (search) => {
       renderSettings(writer, search, true);
@@ -275,6 +367,7 @@ describe("Agent Settings (/agent/settings)", () => {
             chat,
             memory: { ...chat, embeddingModelId: "b" },
             evaluation: { ...chat, samplePercent: 50 },
+            knowledge: { embeddingModelId: "b", rerankModelId: null },
             attachmentTranscriptionModelId: "speech",
           },
         }),
@@ -284,7 +377,7 @@ describe("Agent Settings (/agent/settings)", () => {
     await screen.findByText(labels.readOnly);
     expect(screen.getAllByText(/Assistant · Sales/)).toHaveLength(3);
     expect(screen.getAllByText("High")).toHaveLength(3);
-    expect(screen.getByText(/Knowledge · Operations/)).toBeDefined();
+    expect(screen.getAllByText(/Knowledge · Operations/)).toHaveLength(2);
     expect(screen.getByText(/Voice · Operations/)).toBeDefined();
     expect(screen.getByRole("textbox", { name: labels.samplePercent })).toHaveProperty(
       "value",
@@ -419,6 +512,7 @@ describe("Agent Settings (/agent/settings)", () => {
           chat: { modelId: "a", api: "responses", reasoningEffort: null },
           memory: null,
           evaluation: null,
+          knowledge: null,
           attachmentTranscriptionModelId: null,
         },
       ]),
@@ -434,22 +528,85 @@ describe("Agent Settings (/agent/settings)", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
-  it("allows chat-only setup without an embedding model and warns when memory is toggled on", async () => {
+  it("requires an embedding model for knowledge and saves optional reranking independently", async () => {
+    const saved: ApiComponents["schemas"]["AgentModelScenes"][] = [];
+    const initial = {
+      chat: { modelId: "a", api: "responses", reasoningEffort: null },
+      memory: null,
+      knowledge: null,
+      evaluation: null,
+      attachmentTranscriptionModelId: null,
+    } as const;
     server.use(
       api.get(scenesPath, ({ response }) =>
         response(200).json({
           ...catalog,
-          models: catalog.models.filter((model) => model.type !== "embedding"),
+          scenes: saved.at(-1) ?? initial,
+          models: [
+            ...catalog.models,
+            { ...catalog.models[1]!, id: "rank", type: "rerank", displayName: "Reranker" },
+          ],
         }),
       ),
+      api.put(scenesPath, async ({ request, response }) => {
+        const next = await request.json();
+        saved.push(next);
+        return response(200).json(next);
+      }),
     );
     const { user, panel } = await renderScenes();
-    expect(panel.queryByText(labels.missing)).toBeNull();
-    expect(panel.getByRole("button", { name: common.save })).toHaveProperty("disabled", false);
-    await user.click(panel.getByRole("switch", { name: labels.enableMemory }));
-    expect(panel.getByText(labels.missingEmbedding)).toBeDefined();
-    expect(panel.getByRole("button", { name: common.save })).toHaveProperty("disabled", true);
+    const card = within(panel.getByRole("region", { name: labels.knowledge }));
+    const toggle = card.getByRole("switch", { name: labels.enableKnowledge });
+    const save = panel.getByRole("button", { name: common.save });
+    expect(card.getByText(labels.knowledgeDisabledHint)).toBeDefined();
+    await user.click(toggle);
+    expect(card.getByText(labels.knowledgeReindex)).toBeDefined();
+    await user.click(save);
+    await card.findByText(en.validation.agentModelSelectionRequired);
+    expect(saved).toHaveLength(0);
+    await user.click(card.getByRole("combobox", { name: labels.embedding }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "Knowledge · Operations",
+    ]);
+    await user.click(screen.getByRole("option", { name: /Knowledge/ }));
+    await user.click(card.getByRole("combobox", { name: labels.rerank }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      labels.off,
+      "Reranker · Operations",
+    ]);
+    await user.click(screen.getByRole("option", { name: /Reranker/ }));
+    async function submit(knowledge: ApiComponents["schemas"]["AgentModelScenes"]["knowledge"]) {
+      await user.click(save);
+      await waitFor(() => expect(saved.at(-1)).toEqual({ ...initial, knowledge }));
+      await waitFor(() => expect(save).toHaveProperty("disabled", false));
+    }
+    await submit({ embeddingModelId: "b", rerankModelId: "rank" });
+    await user.click(card.getByRole("combobox", { name: labels.rerank }));
+    await user.click(await screen.findByRole("option", { name: labels.off }));
+    await submit({ embeddingModelId: "b", rerankModelId: null });
+    await user.click(toggle);
+    await submit(null);
   });
+
+  it.each([labels.enableMemory, labels.enableKnowledge])(
+    "allows chat-only setup without an embedding model and warns on %s",
+    async (name) => {
+      server.use(
+        api.get(scenesPath, ({ response }) =>
+          response(200).json({
+            ...catalog,
+            models: catalog.models.filter((model) => model.type !== "embedding"),
+          }),
+        ),
+      );
+      const { user, panel } = await renderScenes();
+      expect(panel.queryByText(labels.missing)).toBeNull();
+      expect(panel.getByRole("button", { name: common.save })).toHaveProperty("disabled", false);
+      await user.click(panel.getByRole("switch", { name }));
+      expect(panel.getByText(labels.missingEmbedding)).toBeDefined();
+      expect(panel.getByRole("button", { name: common.save })).toHaveProperty("disabled", true);
+    },
+  );
 
   it("independently toggles memory and evaluation off and saves explicit nulls", async () => {
     const language = { modelId: "a", api: "responses", reasoningEffort: null } as const;
@@ -457,6 +614,7 @@ describe("Agent Settings (/agent/settings)", () => {
       chat: language,
       memory: { ...language, embeddingModelId: "b" },
       evaluation: { ...language, samplePercent: 25 },
+      knowledge: null,
       attachmentTranscriptionModelId: null,
     };
     const saved: unknown[] = [];
@@ -487,6 +645,7 @@ describe("Agent Settings (/agent/settings)", () => {
           chat: language,
           memory: null,
           evaluation: null,
+          knowledge: null,
           attachmentTranscriptionModelId: null,
         },
       ]),
@@ -499,6 +658,7 @@ describe("Agent Settings (/agent/settings)", () => {
       chat: language,
       memory: { ...language, embeddingModelId: "d" },
       evaluation: { ...language, samplePercent: 25 },
+      knowledge: null,
       attachmentTranscriptionModelId: null,
     };
     const saved: unknown[] = [];
@@ -579,6 +739,7 @@ describe("Agent Settings (/agent/settings)", () => {
       chat: language,
       memory: { ...language, embeddingModelId: "b" },
       evaluation: { ...language, samplePercent: 25 },
+      knowledge: null,
       attachmentTranscriptionModelId: "speech",
     };
     const saved: unknown[] = [];
@@ -641,6 +802,7 @@ describe("Agent Settings (/agent/settings)", () => {
             chat: choice,
             memory: { ...choice, embeddingModelId: "b" },
             evaluation: { ...choice, api: "chat-completions", samplePercent: 10 },
+            knowledge: null,
             attachmentTranscriptionModelId: null,
           },
         }),
@@ -673,6 +835,7 @@ describe("Agent Settings (/agent/settings)", () => {
     const scenes = {
       chat: { modelId: "c", api: "responses", reasoningEffort: "none" },
       memory: { modelId: "c", api: "responses", reasoningEffort: "max", embeddingModelId: "b" },
+      knowledge: null,
       attachmentTranscriptionModelId: null,
       // A previously saved effort can disappear when a provider revises its model.
       evaluation: {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { knowledgeChunkStrategies } from "../agent-knowledge";
 import { defineSetting, defineSettingGroup } from "./registry";
 
 export const METERING_ENFORCEMENT_MODES = ["off", "observe", "enforce"] as const;
@@ -544,6 +545,154 @@ export const meteringEnforcementModeSetting = defineSetting({
   descriptionKey: "settings.fields.agentMeteringEnforcementMode.description",
   visibility: "internal",
   readPolicy: "strict-db",
+});
+
+export const knowledgeChunkStrategySetting = defineSetting({
+  key: "agent.knowledge.chunkStrategy",
+  group: "knowledge",
+  name: "分块策略",
+  type: "enum",
+  widget: "segmented",
+  schema: z.enum(knowledgeChunkStrategies),
+  options: knowledgeChunkStrategies.map((value) => ({
+    value,
+    labelKey: `settings.fields.agentKnowledgeChunkStrategy.options.${value}`,
+  })),
+  defaultValue: "structure",
+  labelKey: "settings.fields.agentKnowledgeChunkStrategy.label",
+  descriptionKey: "settings.fields.agentKnowledgeChunkStrategy.description",
+  visibility: "internal",
+  readPolicy: "strict-db",
+});
+
+export const knowledgeChunkSizeSetting = defineSetting({
+  key: "agent.knowledge.chunkSize",
+  group: "knowledge",
+  name: "子块大小",
+  type: "integer",
+  ...intRange(32, 4096),
+  defaultValue: 512,
+  labelKey: "settings.fields.agentKnowledgeChunkSize.label",
+  descriptionKey: "settings.fields.agentKnowledgeChunkSize.description",
+  visibility: "internal",
+  readPolicy: "strict-db",
+});
+
+export const knowledgeChunkOverlapSetting = defineSetting({
+  key: "agent.knowledge.chunkOverlap",
+  group: "knowledge",
+  name: "子块重叠长度",
+  type: "integer",
+  ...intRange(0, 2048),
+  defaultValue: 64,
+  labelKey: "settings.fields.agentKnowledgeChunkOverlap.label",
+  descriptionKey: "settings.fields.agentKnowledgeChunkOverlap.description",
+  visibility: "internal",
+  readPolicy: "strict-db",
+});
+
+export const knowledgeParentMaxCharsSetting = defineSetting({
+  key: "agent.knowledge.parentMaxChars",
+  group: "knowledge",
+  name: "父块最大字符数",
+  type: "integer",
+  ...intRange(400, 8000),
+  defaultValue: 2000,
+  dependsOn: { key: knowledgeChunkStrategySetting.key, equals: "structure" },
+  labelKey: "settings.fields.agentKnowledgeParentMaxChars.label",
+  descriptionKey: "settings.fields.agentKnowledgeParentMaxChars.description",
+  visibility: "internal",
+  readPolicy: "strict-db",
+});
+
+export const knowledgeRetrievalTopKSetting = defineSetting({
+  key: "agent.knowledge.retrievalTopK",
+  group: "knowledge",
+  name: "召回数量",
+  type: "integer",
+  ...intRange(1, 20),
+  defaultValue: 5,
+  labelKey: "settings.fields.agentKnowledgeRetrievalTopK.label",
+  descriptionKey: "settings.fields.agentKnowledgeRetrievalTopK.description",
+  visibility: "internal",
+  readPolicy: "cached-fallback",
+});
+
+export const knowledgeMinScorePercentSetting = defineSetting({
+  key: "agent.knowledge.minScorePercent",
+  group: "knowledge",
+  name: "最低召回分数（%）",
+  type: "integer",
+  ...intRange(0, 100),
+  defaultValue: 0,
+  labelKey: "settings.fields.agentKnowledgeMinScorePercent.label",
+  descriptionKey: "settings.fields.agentKnowledgeMinScorePercent.description",
+  visibility: "internal",
+  readPolicy: "cached-fallback",
+});
+
+export const knowledgeRerankMinScorePercentSetting = defineSetting({
+  key: "agent.knowledge.rerankMinScorePercent",
+  group: "knowledge",
+  name: "最低重排分数（%）",
+  type: "integer",
+  ...intRange(0, 100),
+  defaultValue: 5,
+  labelKey: "settings.fields.agentKnowledgeRerankMinScorePercent.label",
+  descriptionKey: "settings.fields.agentKnowledgeRerankMinScorePercent.description",
+  visibility: "internal",
+  readPolicy: "cached-fallback",
+});
+
+export const knowledgeExcerptMaxCharsSetting = defineSetting({
+  key: "agent.knowledge.excerptMaxChars",
+  group: "knowledge",
+  name: "摘录最大字符数",
+  type: "integer",
+  ...intRange(100, 8000),
+  defaultValue: 2000,
+  labelKey: "settings.fields.agentKnowledgeExcerptMaxChars.label",
+  descriptionKey: "settings.fields.agentKnowledgeExcerptMaxChars.description",
+  visibility: "internal",
+  readPolicy: "cached-fallback",
+});
+
+export const agentKnowledgeSettings = defineSettingGroup({
+  id: "knowledge",
+  labelKey: "settings.groups.agentKnowledge",
+  descriptionKey: "system.settings.groupDescriptions.knowledge",
+  sections: [
+    {
+      id: "chunking",
+      titleKey: "system.settings.sections.agentKnowledgeChunking",
+      keys: [
+        knowledgeChunkStrategySetting.key,
+        knowledgeChunkSizeSetting.key,
+        knowledgeChunkOverlapSetting.key,
+        knowledgeParentMaxCharsSetting.key,
+      ],
+    },
+    {
+      id: "retrieval",
+      titleKey: "system.settings.sections.agentKnowledgeRetrieval",
+      keys: [
+        knowledgeRetrievalTopKSetting.key,
+        knowledgeMinScorePercentSetting.key,
+        knowledgeRerankMinScorePercentSetting.key,
+        knowledgeExcerptMaxCharsSetting.key,
+      ],
+    },
+  ],
+  settings: [
+    knowledgeChunkStrategySetting,
+    knowledgeChunkSizeSetting,
+    knowledgeChunkOverlapSetting,
+    knowledgeParentMaxCharsSetting,
+    knowledgeRetrievalTopKSetting,
+    knowledgeMinScorePercentSetting,
+    knowledgeRerankMinScorePercentSetting,
+    knowledgeExcerptMaxCharsSetting,
+  ],
 });
 
 export const agentGovernanceSettings = defineSettingGroup({

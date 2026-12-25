@@ -1,0 +1,21 @@
+# Supply matching NVIDIA GPU image tags from the PaddleOCR-VL release.
+# For a Worker on the host, set KNOWLEDGE_PARSER_PROVIDER=paddleocr-vl and KNOWLEDGE_PARSER_URL=http://127.0.0.1:8080
+services:
+  paddleocr-vl-api:
+    image: ${PADDLEOCR_API_IMAGE:?Set the PaddleOCR-VL API image}
+    gpus: all
+    shm_size: 64gb
+    depends_on:
+      paddleocr-vlm-server:
+        condition: service_healthy
+    command: ["paddlex", "--serve", "--pipeline", "/home/paddleocr/pipeline_config_vllm.yaml"]
+    environment:
+      VLM_BACKEND: vllm
+    ports: ["127.0.0.1:8080:8080"]
+  paddleocr-vlm-server:
+    image: ${PADDLEOCR_VLM_IMAGE:?Set the PaddleOCR GenAI vLLM image}
+    gpus: all
+    shm_size: 64gb
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      start_period: 300s

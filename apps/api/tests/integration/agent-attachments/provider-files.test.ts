@@ -247,6 +247,7 @@ const it = attachmentTest.extend("provider", async ({ rustfs }, { onCleanup }) =
       chat: { api, modelId, reasoningEffort },
       memory: { ...language, embeddingModelId: vector.id },
       evaluation: { ...language, samplePercent: 0 },
+      knowledge: null,
       attachmentTranscriptionModelId: null,
     });
     expect(saved.status).toBe(200);

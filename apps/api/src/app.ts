@@ -143,6 +143,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     sseLimits: deps.sseLimits,
     objectStorage: deps.objectStorage,
     fileScanner: deps.fileScanner,
+    knowledge: deps.knowledge,
     rateLimit: deps.rateLimit,
     enableDemoModules: deps.enableDemoModules,
     webhooks: deps.webhooks,

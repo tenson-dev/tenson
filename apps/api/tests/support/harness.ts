@@ -191,6 +191,7 @@ export interface ApiTestHarnessOptions extends Pick<
   /** Optional S3-compatible object storage client override (e.g. RustFS Testcontainer). */
   objectStorage?: ObjectStorageClient;
   fileScanner?: AppDeps["fileScanner"];
+  knowledge?: AppDeps["knowledge"];
   /** Optional sync export row-count threshold override for tests. */
   syncExportMaxRows?: number;
   /** Optional async import byte threshold override for tests. */
@@ -411,6 +412,7 @@ export async function createApiTestHarness(
       permissionCodes: options.permissionCodes,
       objectStorage: options.objectStorage,
       fileScanner: options.fileScanner,
+      knowledge: options.knowledge,
       syncExportMaxRows: options.syncExportMaxRows,
       asyncImportThresholdBytes: options.asyncImportThresholdBytes,
       sseHeartbeatMs: options.sseHeartbeatMs,

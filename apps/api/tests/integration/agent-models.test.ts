@@ -886,6 +886,7 @@ describe("Agent Model management", () => {
       chat: choice,
       memory: { ...choice, embeddingModelId },
       evaluation: { ...choice, samplePercent: 10 },
+      knowledge: null,
       attachmentTranscriptionModelId: null,
     };
     expect((await admin.json(scenesPath, "PUT", scenes)).status).toBe(200);
@@ -950,6 +951,7 @@ describe("Agent Model management", () => {
         api: "responses",
         reasoningEffort: "none",
       },
+      knowledge: null,
       attachmentTranscriptionModelId: null,
     };
     const save = (body: unknown) => admin.json(scenesPath, "PUT", body);

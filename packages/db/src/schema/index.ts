@@ -119,5 +119,6 @@ export {
   agentDefinitionKnowledgeBases,
   agentKnowledgeBases,
   agentKnowledgeDocuments,
+  agentKnowledgeSections,
   agentKnowledgeChunks,
 } from "./knowledge";

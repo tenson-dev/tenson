@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import type { UIMessage } from "@tenson/agent/client";
 import {
   attachmentLocationSchema,
+  knowledgeHitKey,
   knowledgeSourcesSchema,
   messageAttachmentSchema,
 } from "@tenson/shared";
@@ -25,7 +26,7 @@ function sourceScore(source: KnowledgeSource) {
 }
 
 export function normalizeKnowledgeSources(sources: readonly KnowledgeSource[]): KnowledgeSource[] {
-  const byChunk = new Map<string, KnowledgeSource>();
+  const bestSources = new Map<string, KnowledgeSource>();
   for (const source of sources) {
     if (
       source.rerankStatus === "applied" &&
@@ -34,13 +35,13 @@ export function normalizeKnowledgeSources(sources: readonly KnowledgeSource[]): 
     ) {
       continue;
     }
-    const key = `${source.documentId}:${source.ordinal}`;
-    const existing = byChunk.get(key);
+    const key = knowledgeHitKey(source);
+    const existing = bestSources.get(key);
     if (!existing || sourceScore(source) > sourceScore(existing)) {
-      byChunk.set(key, source);
+      bestSources.set(key, source);
     }
   }
-  return [...byChunk.values()].sort((a, b) => sourceScore(b) - sourceScore(a));
+  return [...bestSources.values()].sort((a, b) => sourceScore(b) - sourceScore(a));
 }
 
 export interface MessageKnowledgeSources {
@@ -151,8 +152,8 @@ export function KnowledgeSources({ sources }: { sources: KnowledgeSource[] }) {
           {t("sources")} ({normalized.length})
         </span>
       </div>
-      {normalized.map(({ documentId, documentName, ordinal, location, excerpt }) => {
-        const id = `${prefix}-${documentId}-${ordinal}`;
+      {normalized.map((source) => {
+        const id = `${prefix}-${source.documentId}-${source.ordinal}`;
         const open = expanded === id;
         return (
           <div key={id} className="min-w-0">
@@ -166,8 +167,8 @@ export function KnowledgeSources({ sources }: { sources: KnowledgeSource[] }) {
               onClick={() => setExpanded(open ? undefined : id)}
             >
               <span className="wrap-anywhere">
-                <strong className="font-medium text-foreground">{documentName}</strong> ·{" "}
-                <KnowledgeLocation ordinal={ordinal} location={location} />
+                <strong className="font-medium text-foreground">{source.documentName}</strong> ·{" "}
+                <KnowledgeLocation {...source} />
               </span>
               <HugeiconsIcon
                 aria-hidden="true"
@@ -180,7 +181,7 @@ export function KnowledgeSources({ sources }: { sources: KnowledgeSource[] }) {
               hidden={!open}
               className="mt-0.5 rounded-lg bg-background/80 px-2.5 py-2 text-sm wrap-anywhere whitespace-pre-wrap text-foreground"
             >
-              {open && excerpt}
+              {open && source.excerpt}
             </p>
           </div>
         );

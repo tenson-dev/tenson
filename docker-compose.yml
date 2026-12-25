@@ -1,6 +1,15 @@
 name: tenson
 
 services:
+  # For a Worker on the host, set KNOWLEDGE_PARSER_PROVIDER=docling and KNOWLEDGE_PARSER_URL=http://127.0.0.1:5001
+  docling-serve:
+    profiles: [doc-parser]
+    image: ${DOCLING_IMAGE:-quay.io/docling-project/docling-serve-cpu:latest}
+    ports: ["127.0.0.1:5001:5001"]
+    environment:
+      DOCLING_SERVE_MAX_SYNC_WAIT: "300"
+      DOCLING_SERVE_API_KEY: ${KNOWLEDGE_PARSER_API_KEY:-}
+
   # A one-shot build target keeps the runner image local to the same daemon.
   sandbox-runner:
     profiles: [sandbox]

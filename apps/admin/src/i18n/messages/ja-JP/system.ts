@@ -35,6 +35,8 @@ export default {
       agent: "対話の有効化、承認タイムアウト、ツールキャッシュ、コンテキスト圧縮を管理します。",
       memory:
         "パーソナルメモリのリコール件数、関連度しきい値、鮮度減衰、ユーザーごとの保持上限を制御します。",
+      knowledge:
+        "すべてのナレッジベースの分割方法と検索条件を設定します。分割方法の変更は新規取り込み時と索引の再構築時に適用されます。",
       media: "対話添付ファイル数、ドキュメント・PDF・音声解析の上限、音声入力の上限を制御します。",
       governance: "自動化タスク上限、連続失敗の一時停止、自動評価基準、AI 計量モードを管理します。",
     },
@@ -47,6 +49,8 @@ export default {
       retentionPeriods: "保持期間",
       retentionAgent: "エージェント履歴の保持",
       retentionArchive: "ログのコールドアーカイブ",
+      agentKnowledgeChunking: "ドキュメントの分割",
+      agentKnowledgeRetrieval: "検索条件",
       agentChat: "対話とインタラクション",
       agentExecution: "実行と承認",
       agentContext: "コンテキスト圧縮",

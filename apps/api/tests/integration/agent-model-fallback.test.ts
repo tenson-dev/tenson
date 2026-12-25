@@ -89,6 +89,7 @@ it("switches in order before content, records only routing metadata and never sp
       },
       memory: null,
       evaluation: null,
+      knowledge: null,
       attachmentTranscriptionModelId: null,
     });
     expect(saved.status).toBe(200);

@@ -5,14 +5,15 @@ import {
   type DatabaseTransaction,
 } from "@tenson/db";
 import type { AuthzSnapshot } from "@tenson/shared";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
-import { supportsScene } from "../models/scenes";
+import type { SettingsReader } from "../../settings/reader";
 import { knowledgeScope, knowledgeReference } from "./access";
-import { indexStatusAfterEdit } from "./index-state";
+import { embeddingModel, embeddingSlot, rerankAssignment } from "./assignments";
 import type { KnowledgeFields } from "./route";
+import { retrievalDefaults } from "./settings";
 
 const {
   agentKnowledgeBases: bases,
@@ -20,7 +21,7 @@ const {
   sysDepartments: departments,
   sysRoles: roles,
   agentModels: models,
-  agentModelConnections: connections,
+  agentModelAssignments: assignments,
   sysAttachments: links,
 } = schema;
 
@@ -46,32 +47,7 @@ export async function releaseDocuments(tx: DatabaseTransaction, ids: number[]) {
       );
 }
 
-const selection = {
-  id: models.id,
-  name: models.name,
-  displayName: models.displayName,
-  type: models.type,
-  provider: connections.provider,
-  connection: connections.name,
-};
-function choices(db: Database | DatabaseTransaction, ids?: string[]) {
-  return db
-    .select(selection)
-    .from(models)
-    .innerJoin(connections, eq(connections.id, models.connectionId))
-    .where(
-      and(
-        eq(models.enabled, true),
-        inArray(models.type, ["embedding", "rerank"]),
-        ids ? inArray(models.id, ids) : undefined,
-      ),
-    );
-}
-function usable(model: Pick<typeof models.$inferSelect, "name" | "type"> & { provider: string }) {
-  return model.type === "rerank" || supportsScene(model.provider, model.type, model.name);
-}
-
-export function knowledgeService(db: Database) {
+export function knowledgeService(db: Database, settings: SettingsReader) {
   return {
     list(actor: AuthzSnapshot) {
       return db
@@ -81,14 +57,6 @@ export function knowledgeService(db: Database) {
           description: bases.description,
           deptId: bases.deptId,
           allowedRoleIds: bases.allowedRoleIds,
-          embeddingModelId: bases.embeddingModelId,
-          rerankModelId: bases.rerankModelId,
-          chunkSize: bases.chunkSize,
-          chunkOverlap: bases.chunkOverlap,
-          retrievalTopK: bases.retrievalTopK,
-          minScore: bases.minScore,
-          rerankMinScore: bases.rerankMinScore,
-          excerptMaxChars: bases.excerptMaxChars,
           status: bases.status,
         })
         .from(bases)
@@ -96,13 +64,17 @@ export function knowledgeService(db: Database) {
         .orderBy(desc(bases.id));
     },
     async options(actor: AuthzSnapshot) {
-      const [all, roleChoices, modelChoices] = await Promise.all([
+      const [all, roleChoices, assigned, defaults] = await Promise.all([
         db
           .select({ id: departments.id, name: departments.name })
           .from(departments)
           .orderBy(departments.name),
         db.select({ id: roles.id, name: roles.name }).from(roles).orderBy(roles.name),
-        choices(db).orderBy(models.name),
+        db
+          .select({ slot: assignments.slot, name: models.name, displayName: models.displayName })
+          .from(assignments)
+          .innerJoin(models, or(and(embeddingSlot, embeddingModel), rerankAssignment)),
+        retrievalDefaults(settings),
       ]);
       const scope = await filterDeptIdsInDataScope(
         db,
@@ -110,19 +82,20 @@ export function knowledgeService(db: Database) {
         all.map((r) => r.id),
         { allowOwnDeptForSelf: true },
       );
+      const embedding = assigned.find((row) => row.slot === "knowledgeEmbedding");
+      const rerank = assigned.find((row) => row.slot === "knowledgeRerank");
       return {
         departments: all.filter((r) => scope.has(r.id)),
         roles: roleChoices,
-        models: modelChoices.filter(usable).map(({ id, name, displayName, type, connection }) => ({
-          id,
-          name: `${connection} / ${displayName || name}`,
-          type,
-        })),
+        knowledgeReady: !!embedding,
+        embeddingModelName: embedding ? embedding.displayName || embedding.name : null,
+        rerankModelName: rerank ? rerank.displayName || rerank.name : null,
+        defaults: { retrievalTopK: defaults.retrievalTopK, minScore: defaults.minScore ?? null },
       };
     },
     async save(actor: AuthzSnapshot, input: KnowledgeFields, id?: number) {
       const { before, after } = await db.transaction(async (tx) => {
-        const { deptId, allowedRoleIds, embeddingModelId, rerankModelId } = input;
+        const { deptId, allowedRoleIds } = input;
         const invalid = () => DomainError.badRequest("errors.knowledgeInvalid");
         const scope = await filterDeptIdsInDataScope(tx, actor, [deptId], {
           allowOwnDeptForSelf: true,
@@ -148,28 +121,12 @@ export function knowledgeService(db: Database) {
             .for("key share");
           if (found.length !== allowedRoleIds.length) throw invalid();
         }
-        // Take the same model locks as the catalog editor, before locking the base.
-        const selected = await choices(
-          tx,
-          rerankModelId ? [embeddingModelId, rerankModelId] : [embeddingModelId],
-        )
-          .orderBy(models.id)
-          .for("share", { of: models });
-        if (
-          !selected.some((r) => r.id === embeddingModelId && r.type === "embedding" && usable(r)) ||
-          (rerankModelId && !selected.some((r) => r.id === rerankModelId && r.type === "rerank"))
-        )
-          throw invalid();
         const before = id ? await lockBase(tx, actor, id) : null;
         const data = { ...input, updatedBy: actor.userId };
         const [after] = before
           ? await tx
               .update(bases)
-              .set({
-                ...data,
-                updatedAt: new Date(),
-                status: indexStatusAfterEdit(before, embeddingModelId),
-              })
+              .set({ ...data, updatedAt: new Date() })
               .where(eq(bases.id, before.id))
               .returning()
           : await tx

@@ -18,6 +18,7 @@ const configValues = [
   ["get", "/api/configs/by-key/{key}"],
 ] as const satisfies readonly ApiQueryKey[];
 const agentSettings = [
+  ["get", "/api/agents/knowledge/options"],
   ["get", "/api/agents/settings"],
   ["get", "/api/agents/{agentId}/capabilities"],
 ] as const satisfies readonly ApiQueryKey[];

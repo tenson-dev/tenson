@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -67,7 +73,12 @@ function renderConsole({
     <QueryClientProvider client={queryClient}>
       <IntlProvider locale="en-US" messages={en} timeZone="UTC">
         <AuthzProvider initialAuthz={authz}>
-          <Page />
+          <RouterProvider
+            router={createRouter({
+              routeTree: createRootRoute({ component: Page }),
+              history: createMemoryHistory(),
+            })}
+          />
         </AuthzProvider>
       </IntlProvider>
     </QueryClientProvider>,
@@ -80,24 +91,22 @@ const base: ApiComponents["schemas"]["KnowledgeBase"] = {
   description: "",
   deptId: 1,
   allowedRoleIds: [],
-  embeddingModelId: "a",
-  rerankModelId: null,
   status: "ready",
-  chunkSize: 512,
-  chunkOverlap: 64,
-  retrievalTopK: 5,
-  minScore: null,
-  rerankMinScore: 0.05,
-  excerptMaxChars: 800,
 };
 const t = en.agent.knowledge;
 const options = {
   departments: [{ id: 1, name: "HQ" }],
   roles: [{ id: 2, name: "Ops" }],
-  models: [
-    { id: "a", type: "embedding", name: "Text V1" },
-    { id: "b", type: "rerank", name: "Rank" },
-  ],
+  knowledgeReady: true,
+  embeddingModelName: "Text V1",
+  rerankModelName: "Rank",
+  defaults: { retrievalTopK: 8, minScore: 0.23 },
+} satisfies ApiComponents["schemas"]["KnowledgeOptions"];
+const unconfigured = {
+  ...options,
+  knowledgeReady: false,
+  embeddingModelName: null,
+  rerankModelName: null,
 };
 const path = "/api/agents/knowledge";
 const docs = "/api/agents/knowledge/{id}/documents";
@@ -107,7 +116,7 @@ beforeEach(() =>
     api.get("/api/agents/knowledge/options", ({ response }) => response(200).json(options)),
   ),
 );
-it("creates a role-restricted Knowledge Base with separate model choices", async () => {
+it("creates a Knowledge Base with only name, description, Department and Roles", async () => {
   let submitted: unknown;
   server.use(
     api.post(path, async ({ request, response }) => {
@@ -116,28 +125,139 @@ it("creates a role-restricted Knowledge Base with separate model choices", async
     }),
   );
   renderConsole();
-  await screen.findByText("Manual");
+  await screen.findByText("HQ");
+  expect(
+    screen.queryByRole("columnheader", { name: en.agent.settings.scenes.embedding }),
+  ).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: t.create }));
   const form = within(await screen.findByRole("dialog"));
+  expect(form.getAllByRole("combobox")).toHaveLength(1);
+  expect(form.getAllByRole("textbox")).toHaveLength(2);
+  expect(form.queryByRole("radio")).toBeNull();
+  fireEvent.change(form.getByLabelText(en.agent.definitions.description), {
+    target: { value: "Instructions" },
+  });
   fireEvent.change(form.getByLabelText(/Knowledge base name/i), { target: { value: "Safety" } });
   fireEvent.click(form.getByRole("combobox", { name: /Department/ }));
   fireEvent.click(await screen.findByRole("option", { name: "HQ" }));
-  fireEvent.click(form.getByRole("combobox", { name: /Embedding/ }));
-  expect(screen.queryByRole("option", { name: "Rank" })).toBeNull();
-  fireEvent.click(await screen.findByRole("option", { name: "Text V1" }));
   fireEvent.click(form.getByRole("checkbox", { name: "Ops" }));
   fireEvent.click(form.getByRole("button", { name: en.system.common.save }));
   await waitFor(() =>
-    expect(submitted).toMatchObject({
+    expect(submitted).toEqual({
       name: "Safety",
+      description: "Instructions",
       deptId: 1,
-      embeddingModelId: "a",
-      rerankModelId: null,
       allowedRoleIds: [2],
     }),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+
+it("allows editing Knowledge Base metadata without a knowledge Model Assignment", async () => {
+  let submitted: unknown;
+  server.use(
+    api.get("/api/agents/knowledge/options", ({ response }) => response(200).json(unconfigured)),
+    api.put("/api/agents/knowledge/{id}", async ({ request, response }) => {
+      submitted = await request.json();
+      return response(200).json({ id: base.id });
+    }),
+  );
+  renderConsole();
+  await screen.findByText(t.notReady);
+  expect(screen.queryByRole("link", { name: t.openScenes })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: en.system.common.edit }));
+  const form = within(await screen.findByRole("dialog"));
+  fireEvent.change(form.getByLabelText(/Knowledge base name/i), { target: { value: "Updated" } });
+  fireEvent.click(form.getByRole("button", { name: en.system.common.save }));
+  await waitFor(() =>
+    expect(submitted).toEqual({
+      name: "Updated",
+      description: "",
+      deptId: 1,
+      allowedRoleIds: [],
+    }),
+  );
+});
+
+it("links to model assignments with read permission and disables indexing and retrieval until ready", async () => {
+  server.use(
+    api.get("/api/agents/knowledge/options", ({ response }) => response(200).json(unconfigured)),
+    api.get(docs, ({ response }) =>
+      response(200).json([
+        {
+          id: 4,
+          fileId: 3,
+          name: "guide.pdf",
+          status: "failed",
+          error: "embedding",
+          chunkCount: 0,
+          embeddingFingerprint: null,
+        },
+      ]),
+    ),
+  );
+  const authz = makeAuthz();
+  renderConsole({
+    authz: { ...authz, permissions: [...authz.permissions, PERMISSIONS.AGENT_SETTING_READ] },
+  });
+  const link = await screen.findByRole("link", { name: t.openScenes });
+  expect(link.getAttribute("href")).toBe("/agent/settings?group=scenes");
+  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  await screen.findByText(t.errors.embedding);
+  expect(screen.getByText(t.notReady)).toBeDefined();
+  expect(screen.getByRole("link", { name: t.openScenes })).toBeDefined();
+  for (const name of [t.importFiles, t.rebuild, t.retry]) {
+    expect(
+      screen
+        .getByRole("button", { name })
+        .matches(":disabled, [aria-disabled=true], [data-disabled]"),
+    ).toBe(true);
+  }
+  const recall = screen.getByRole("tab", { name: t.recall });
+  expect(recall.matches(":disabled, [aria-disabled=true], [data-disabled]")).toBe(true);
+  expect(screen.getByRole("button", { name: t.settings })).toHaveProperty("disabled", false);
+});
+
+it("disables first import and the stale index rebuild when knowledge is unavailable", async () => {
+  server.use(
+    api.get(path, ({ response }) => response(200).json([{ ...base, status: "needs_reindex" }])),
+    api.get("/api/agents/knowledge/options", ({ response }) => response(200).json(unconfigured)),
+    api.get(docs, ({ response }) => response(200).json([])),
+  );
+  renderConsole();
+  await screen.findByText(t.notReady);
+  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  await screen.findByText(t.emptyDocumentsTitle);
+  for (const name of [t.importFirst, t.rebuild]) {
+    expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
+  }
+});
+
+it("explains OCR and Document Parser failures on the affected Knowledge Documents", async () => {
+  const errors = ["ocr_required", "parser_unavailable"] as const;
+  server.use(
+    api.get(docs, ({ response }) =>
+      response(200).json(
+        errors.map((error, index) => ({
+          id: index + 1,
+          fileId: index + 1,
+          name: `scan-${index}.pdf`,
+          status: "failed" as const,
+          error,
+          chunkCount: 0,
+          embeddingFingerprint: null,
+        })),
+      ),
+    ),
+  );
+  renderConsole();
+  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  for (const [index, error] of errors.entries()) {
+    const row = await screen.findByRole("row", { name: new RegExp(`scan-${index}`) });
+    expect(within(row).getByText(t.errors[error])).toBeDefined();
+  }
+});
+
 it("shows a failed document, retries it, pages through the chunks and confirms deletion", async () => {
   let rows: ApiComponents["schemas"]["KnowledgeDocument"][] = [
     {
@@ -163,6 +283,16 @@ it("shows a failed document, retries it, pages through the chunks and confirms d
         items: [
           {
             ordinal: next ? 11 : 1,
+            headingPath: [],
+            sectionId: next ? 42 : null,
+            section: next
+              ? {
+                  ordinal: 2,
+                  headingPath: [],
+                  content: "Second page",
+                  location: { unit: "page", start: 1, end: 1 },
+                }
+              : null,
             content: next ? "Second page" : "First page",
             location: { unit: "page", start: 1, end: 1 },
           },
@@ -180,8 +310,10 @@ it("shows a failed document, retries it, pages through the chunks and confirms d
   fireEvent.click(screen.getByRole("button", { name: t.retry }));
   fireEvent.click(await screen.findByRole("button", { name: t.preview }));
   await screen.findByText("First page");
+  expect(screen.queryByRole("button", { name: t.sectionContext })).toBeNull();
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: t.next }));
   await screen.findByText("Second page");
+  expect(screen.queryByRole("button", { name: t.sectionContext })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: t.close }));
   fireEvent.click(await screen.findByRole("button", { name: /row actions/i }));
   fireEvent.click(await screen.findByRole("menuitem", { name: en.system.common.delete }));
@@ -313,6 +445,14 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
         items: [
           {
             ordinal: 2,
+            sectionId: 42,
+            headingPath: ["Benefits", "Time off"],
+            section: {
+              ordinal: 1,
+              content: "Annual leave and vacation allowance details",
+              headingPath: ["Benefits", "Time off"],
+              location: { unit: "page", start: 3, end: 5 },
+            },
             content: "Vacation allowance full text",
             location: { unit: "page", start: 4, end: 5 },
           },
@@ -330,6 +470,8 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
             knowledgeBaseId: 5,
             documentId: 3,
             ordinal: 2,
+            sectionId: 42,
+            headingPath: ["Benefits", "Time off"],
             documentName: "guide.pdf",
             location: { unit: "page", start: 4, end: 5 },
             content: "Vacation allowance",
@@ -342,8 +484,13 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
   );
   renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_KNOWLEDGE_LIST] }) });
   fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  await screen.findByText("Text V1");
   fireEvent.click(await screen.findByRole("tab", { name: t.recall }));
   const panel = within(await screen.findByRole("tabpanel"));
+  expect(screen.getAllByText(/Text V1/)).toHaveLength(1);
+  expect(screen.getAllByText(/Rerank \(Rank\)/)).toHaveLength(1);
+  expect(panel.getByRole("textbox", { name: /Top-K/ })).toHaveProperty("value", "8");
+  expect(panel.getByRole("textbox", { name: t.minScore })).toHaveProperty("value", "0.23");
   const query = panel.getByLabelText(/Question/);
   fireEvent.change(query, { target: { value: "Vacation" } });
   fireEvent.input(panel.getByRole("textbox", { name: /Top-K/ }), { target: { value: "3" } });
@@ -355,11 +502,20 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
   expect(submitted).toEqual({ query: "Vacation", topK: 3, minScore: 0.6 });
   expect(panel.getByText(/guide.pdf/)).toBeDefined();
   expect(panel.getByText(/Page 4–5/)).toBeDefined();
+  expect(panel.getByText(/Benefits > Time off/)).toBeDefined();
   expect(panel.getByText(/0.0325/)).toBeDefined();
   expect(panel.getByText(/0.981/)).toBeDefined();
   fireEvent.click(panel.getByRole("button", { name: t.viewInDocument }));
   const preview = within(await screen.findByRole("dialog"));
   await preview.findByText("Vacation allowance full text");
+  expect(preview.getByText(/Benefits > Time off/)).toBeDefined();
+  const toggle = preview.getByRole("button", { name: t.sectionContext, expanded: false });
+  const context = "Annual leave and vacation allowance details";
+  expect(preview.queryByText(context)).toBeNull();
+  fireEvent.click(toggle);
+  expect(await preview.findByText(context)).toBeDefined();
+  fireEvent.click(toggle);
+  await waitFor(() => expect(preview.queryByText(context)).toBeNull());
   fireEvent.click(preview.getByRole("button", { name: t.close }));
   fireEvent.change(query, { target: { value: "offline" } });
   fireEvent.click(panel.getByRole("button", { name: t.runSearch }));

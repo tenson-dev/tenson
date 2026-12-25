@@ -164,6 +164,7 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
   });
   const scenes = {
     chat: await language("chat"),
+    knowledge: null,
     memory: {
       ...(await language("extract-primary")),
       fallbackModelIds: [await register("extract")],
@@ -361,6 +362,7 @@ it("saves, reassigns and clears attachment transcription atomically with the oth
   const choice = { modelId: id, api, reasoningEffort: null } as const;
   const required = {
     chat: choice,
+    knowledge: null,
     memory: { ...choice, embeddingModelId: await add("vector", "embedding") },
     evaluation: { ...choice, samplePercent: 25 },
   };
@@ -709,6 +711,7 @@ it("allows chat-only Model Assignments, rejects partial memory configs, and stre
   const chatChoice = { modelId: chatId, api: "chat-completions", reasoningEffort: null } as const;
   const chatOnly = {
     chat: chatChoice,
+    knowledge: null,
     memory: null,
     evaluation: null,
     attachmentTranscriptionModelId: null,
@@ -834,6 +837,7 @@ it("allows chat-only Model Assignments, rejects partial memory configs, and stre
   // Enabling optional slots updates capabilities and keeps 409 deletion/disable protection.
   const allOn = {
     chat: chatChoice,
+    knowledge: null,
     memory: { ...chatChoice, embeddingModelId: embedId },
     evaluation: {
       modelId: evalId,
