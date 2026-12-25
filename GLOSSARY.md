@@ -212,8 +212,16 @@ A collection of indexed documents owned by a **Department**. Its role policy nar
 **Knowledge Document**:
 A **Standalone File** imported into one **Knowledge Base** with an **Attachment Reference**. Each indexing attempt tracks its status, chunk count and embedding space.
 
+**Knowledge Section**:
+A bounded parent unit of a **Knowledge Document**—such as a heading section or a complete table with its heading path—returned as retrieval context when one or more of its **Knowledge Chunks** match.
+_Avoid_: Parent chunk, context block
+
 **Knowledge Chunk**:
-A numbered text span from a **Knowledge Document**, with a source location, search terms and an embedding. Only completed documents in the current embedding space can publish chunks.
+A numbered text span from a **Knowledge Document**—optionally belonging to a **Knowledge Section**—with a source location, search terms and an embedding. Only completed documents in the current embedding space can publish chunks.
+
+**Document Parser**:
+A pluggable reader that converts a **File** into structured text blocks with source locations and structural hierarchy—and optionally performs OCR on scanned pages—before chunking into a **Knowledge Base**.
+_Avoid_: OCR engine, text extractor, doc reader
 
 **Agent Workspace**:
 The dedicated full-page multi-thread conversation view (`/agent/chat`) under the **AI Agent** module that switches between visible agents. Only the `copilot` threads and runtime state are shared with the global right-hand Copilot drawer.
