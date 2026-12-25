@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7.1
 
-FROM node:24.24.0-alpine AS base
+FROM node:26.15.1-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 ENV LEFTHOOK="0"
@@ -32,7 +32,7 @@ WORKDIR /app
 COPY --from=pruner /app/out/json/ .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --prod --ignore-scripts
 
-FROM node:24.24.0-alpine AS runner
+FROM node:26.15.1-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV API_PORT=3001
