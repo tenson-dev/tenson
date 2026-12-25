@@ -11,6 +11,9 @@ const {{upperSnakePlural}}_PERMISSIONS = {
   {{permissionConstBase}}_CREATE: "{{permissionPrefix}}:create",
   {{permissionConstBase}}_UPDATE: "{{permissionPrefix}}:update",
   {{permissionConstBase}}_DELETE: "{{permissionPrefix}}:delete",
+  {{#each excelActions}}
+  {{../permissionConstBase}}_{{suffix}}: "{{../permissionPrefix}}:{{code}}",
+  {{/each}}
 } as const;
 
 export const {{camelPlural}}PermissionModule = definePermissionModule({
@@ -60,6 +63,16 @@ export const {{camelPlural}}PermissionModule = definePermissionModule({
       icon: null,
       sortOrder: 30,
     },
+    {{#each excelActions}}
+    {
+      code: {{../upperSnakePlural}}_PERMISSIONS.{{../permissionConstBase}}_{{suffix}},
+      parentCode: {{../upperSnakePlural}}_PERMISSIONS.{{../permissionConstBase}}_LIST,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: {{order}},
+    },
+    {{/each}}
   ],
   auditModules: [{ value: "{{permissionPrefix}}:" }],
 });

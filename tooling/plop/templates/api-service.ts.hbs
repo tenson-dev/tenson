@@ -2,8 +2,12 @@ import {
   {{#if enableDataScope}}
   buildDataScopeFilter,
   type DataScopeColumns,
-  type DbSelectable,
   isDeptInDataScope,
+  {{/if}}
+  {{#if (or enableDataScope hasDeptField hasDictField)}}
+  type DbSelectable,
+  {{/if}}
+  {{#if (or enableDataScope hasDeptFilterField)}}
   resolveDeptSubtreeFilter,
   {{/if}}
   type Database,
@@ -15,11 +19,25 @@ import {
   withDataScope,
   {{/if}}
 } from "@tenson/db";
-{{#if enableDataScope}}
-import type { AuthzSnapshot } from "@tenson/shared";
+{{#if (or enableDataScope hasAttachments)}}
+import { type AuthzSnapshot{{#if hasAttachments}}, hasPermissions, PERMISSIONS{{/if}} } from "@tenson/shared";
 {{/if}}
-import { and, asc, desc, eq{{#if enableDataScope}}, sql{{/if}} } from "drizzle-orm";
+{{#if hasTranslations}}
+import { DEFAULT_LOCALE, type Locale } from "@tenson/shared/i18n";
+{{/if}}
+{{#if hasDeptField}}
+import { alias } from "drizzle-orm/pg-core";
+{{/if}}
+import { and, asc, desc, eq{{#if (or withExport hasDeptField)}}, inArray{{/if}}{{#if (or enableDataScope hasDeptFilterField)}}, sql{{/if}}{{#if hasTranslations}}, or{{/if}} } from "drizzle-orm";
 import type { z } from "zod";
+{{#if hasAttachments}}
+import { listFileCandidates } from "../attachments/candidates";
+import { readAttachments, syncAttachments } from "../attachments/service";
+import { {{camelSingular}}Attachments } from "./attachments";
+{{/if}}
+{{#if hasTranslations}}
+import { deleteByEntity, effectiveEntityTranslation, listEntityTranslations, matchesEntityTranslation, pickEntityTranslations, upsertEntityRecordTranslations } from "../translations/service";
+{{/if}}
 
 import { DomainError{{#if hasUniqueField}}, extractPgErrorCode{{/if}} } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -27,6 +45,10 @@ import { recordAuditDiff } from "../../middlewares/audit";
 import type { DatabaseTransaction } from "../authz/service";
 {{/if}}
 import type {
+  {{#if hasAttachments}}
+  {{pascalSingular}}DetailDto,
+  {{camelSingular}}CandidateQuerySchema,
+  {{/if}}
   create{{pascalSingular}}BodySchema,
   delete{{pascalSingular}}ResponseSchema,
   list{{pascalPlural}}QuerySchema,
@@ -55,6 +77,9 @@ export type List{{pascalPlural}}Input = z.infer<typeof list{{pascalPlural}}Query
 export type Create{{pascalSingular}}Input = z.infer<typeof create{{pascalSingular}}BodySchema>;
 export type Update{{pascalSingular}}Input = z.infer<typeof update{{pascalSingular}}BodySchema>;
 
+{{#each departmentFields}}
+const {{name}}Department = alias(schema.sysDepartments, "{{name}}_department");
+{{/each}}
 const {{camelSingular}}Columns = {
   id: schema.{{tableExport}}.id,
   {{#each fields}}
@@ -74,7 +99,10 @@ const {{camelSingular}}Columns = {
   {{/if}}
 };
 
-type Raw{{pascalSingular}}Row = Pick<typeof schema.{{tableExport}}.$inferSelect, keyof typeof {{camelSingular}}Columns>{{#if (or hasDeptId hasCreatedBy)}} & {
+type Raw{{pascalSingular}}Row = Pick<typeof schema.{{tableExport}}.$inferSelect, keyof typeof {{camelSingular}}Columns>{{#if (or hasDeptId hasCreatedBy hasDeptField)}} & {
+  {{#each departmentFields}}
+  {{departmentName}}?: string | null;
+  {{/each}}
   {{#if hasDeptId}}
   deptName?: {{pascalSingular}}ItemDto["deptName"];
   {{/if}}
@@ -83,9 +111,12 @@ type Raw{{pascalSingular}}Row = Pick<typeof schema.{{tableExport}}.$inferSelect,
   {{/if}}
 }{{/if}};
 
-{{#if (or hasDeptId hasCreatedBy)}}
+{{#if (or hasDeptId hasCreatedBy hasDeptField)}}
 const {{camelSingular}}Select = {
   ...{{camelSingular}}Columns,
+  {{#each departmentFields}}
+  {{departmentName}}: {{name}}Department.name,
+  {{/each}}
   {{#if hasDeptId}}
   deptName: schema.sysDepartments.name,
   {{/if}}
@@ -121,6 +152,9 @@ function to{{pascalSingular}}AuditSnapshot(row: Raw{{pascalSingular}}Row) {
 function to{{pascalSingular}}Dto(row: Raw{{pascalSingular}}Row): {{pascalSingular}}ItemDto {
   return {
     ...to{{pascalSingular}}AuditSnapshot(row),
+    {{#each departmentFields}}
+    {{departmentName}}: row.{{departmentName}} ?? null,
+    {{/each}}
     {{#if hasDeptId}}
     deptName: row.deptName ?? null,
     {{/if}}
@@ -179,6 +213,26 @@ async function assertTargetDepartment(db: DbSelectable, actor: AuthzSnapshot, de
 }
 {{/if}}
 
+{{#if hasDeptField}}
+async function assertBusinessDepartment(db: DbSelectable, deptId: number | null | undefined) {
+  if (deptId == null) return;
+  const [department] = await db.select({ id: schema.sysDepartments.id })
+    .from(schema.sysDepartments).where(eq(schema.sysDepartments.id, deptId)).limit(1);
+  if (!department) throw DomainError.badRequest("errors.departmentNotFound");
+}
+{{/if}}
+{{#if hasDictField}}
+async function assertDictionaryItem(db: DbSelectable, code: string, value: string | null | undefined) {
+  if (value == null) return;
+  const [item] = await db.select({ id: schema.sysDictData.id })
+    .from(schema.sysDictData)
+    .innerJoin(schema.sysDictTypes, eq(schema.sysDictTypes.id, schema.sysDictData.dictTypeId))
+    .where(and(eq(schema.sysDictTypes.code, code), eq(schema.sysDictTypes.status, "active"),
+      eq(schema.sysDictData.value, value), eq(schema.sysDictData.status, "active"))).for("share").limit(1);
+  if (!item) throw DomainError.badRequest("errors.dictionaryItemNotFound");
+}
+{{/if}}
+
 export function create{{pascalSingular}}Service(db: Database) {
   async function hydrateRow(row: Raw{{pascalSingular}}Row): Promise<{{pascalSingular}}ItemDto> {
     {{#if hasDeptId}}
@@ -204,8 +258,32 @@ export function create{{pascalSingular}}Service(db: Database) {
     }
     {{/if}}
 
+    {{#if hasDeptField}}
+    const missingDeptIds = Array.from(
+      new Set(
+        [
+          {{#each departmentFields}}
+          row.{{departmentName}} == null && row.{{name}} !== null ? row.{{name}} : null,
+          {{/each}}
+        ].filter((id): id is number => id !== null),
+      ),
+    );
+    const deptNameMap = missingDeptIds.length
+      ? new Map(
+          (
+            await db
+              .select({ id: schema.sysDepartments.id, name: schema.sysDepartments.name })
+              .from(schema.sysDepartments)
+              .where(inArray(schema.sysDepartments.id, missingDeptIds))
+          ).map((item) => [item.id, item.name]),
+        )
+      : new Map<number, string>();
+    {{/if}}
     return to{{pascalSingular}}Dto({
       ...row,
+      {{#each departmentFields}}
+      {{departmentName}}: row.{{departmentName}} ?? (row.{{name}} !== null ? (deptNameMap.get(row.{{name}}) ?? null) : null),
+      {{/each}}
       {{#if hasDeptId}}
       deptName,
       {{/if}}
@@ -215,39 +293,111 @@ export function create{{pascalSingular}}Service(db: Database) {
     });
   }
 
-  return {
-    async list(input: List{{pascalPlural}}Input{{#if enableDataScope}}, actor: AuthzSnapshot{{/if}}) {
+  {{#if hasAttachments}}
+  async function withAttachments(record: {{pascalSingular}}ItemDto, actor: AuthzSnapshot): Promise<{{pascalSingular}}DetailDto> {
+    const links = await readAttachments(db, {{camelSingular}}Attachments, [String(record.id)], actor);
+    const byField = Object.groupBy(links, (link) => link.field);
+    const fields = Object.keys({{camelSingular}}Attachments.fields) as (keyof typeof {{camelSingular}}Attachments.fields)[];
+    const restrictedFields = fields.filter((field) => byField[field]?.some(({ file }) => !file));
+    return {
+      ...record,
+      ...(restrictedFields.length > 0 && { restrictedFields }),
+      {{#each attachmentFields}}
+      {{this}}: byField.{{this}}?.flatMap(({ file }) => file ?? []) ?? [],
+      {{/each}}
+    };
+  }
+  {{/if}}
+
+  {{#if (or enableDataScope hasDeptFilterField)}}async {{/if}}function buildListFilter({{#if (or enableDataScope hasFilterableField hasSearchableField)}}input{{else}}_input{{/if}}: List{{pascalPlural}}Input{{#if enableDataScope}}, actor: AuthzSnapshot{{/if}}{{#if withExport}}, selectedIds?: readonly {{pascalSingular}}ItemDto["id"][]{{/if}}) {
       {{#if enableDataScope}}
       const scopeFilter = buildDataScopeFilter({{upperSnakePlural}}_DATA_SCOPE_COLS, actor);
       const deptFilter = input.deptId === undefined
         ? undefined
         : await resolveDeptSubtreeFilter(db, schema.{{tableExport}}.deptId, input.deptId);
       if (deptFilter === null) {
-        return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
+        return sql`false`;
       }
       {{/if}}
-      const whereClause = and(
+      {{#each filterableFields}}
+      {{#if (eq kind "dept")}}
+      const {{name}}Filter = input.{{name}} === undefined ? undefined : await resolveDeptSubtreeFilter(db, schema.{{../tableExport}}.{{name}}, input.{{name}});
+      if ({{name}}Filter === null) return sql`false`;
+      {{/if}}
+      {{/each}}
+      return and(
+        {{#if withExport}}
+        selectedIds && inArray(schema.{{tableExport}}.id, selectedIds),
+        {{/if}}
         {{#if enableDataScope}}
         scopeFilter,
         deptFilter,
         {{/if}}
         {{#if hasSearchableField}}
+        {{#if hasTranslations}}or({{/if}}
         matchesKeyword(input.keyword,
           {{#each searchableFields}}
           schema.{{../tableExport}}.{{name}},
           {{/each}}
         ),
+        {{#if hasTranslations}}
+        {{#each searchableFields}}
+        {{#if translatable}}
+        input.keyword?.trim() ? matchesEntityTranslation(db, "{{../snakeSingular}}", schema.{{../tableExport}}.id, "{{name}}", input.keyword.trim()) : undefined,
+        {{/if}}
+        {{/each}}
+        ),
+        {{/if}}
         {{/if}}
         {{#each filterableFields}}
+        {{#if (eq kind "dept")}}
+        {{name}}Filter,
+        {{else}}
         input.{{name}} !== undefined ? eq(schema.{{../tableExport}}.{{name}}, input.{{name}}) : undefined,
+        {{/if}}
         {{/each}}
       );
+  }
+
+  return {
+    {{#if hasAttachments}}
+    async candidates(field: keyof typeof {{camelSingular}}Attachments.fields, { id, ...query }: z.infer<typeof {{camelSingular}}CandidateQuerySchema>, actor: AuthzSnapshot) {
+      const permission = id === undefined ? PERMISSIONS.{{permissionConstBase}}_CREATE : PERMISSIONS.{{permissionConstBase}}_UPDATE;
+      if (!hasPermissions(actor.permissions, actor.isSuperAdmin, permission)) throw DomainError.forbidden("errors.forbidden");
+      if (id !== undefined) {
+        const [record] = await db.select({ id: schema.{{tableExport}}.id }).from(schema.{{tableExport}})
+          .where({{#if enableDataScope}}withDataScope({{upperSnakePlural}}_DATA_SCOPE_COLS, actor, eq(schema.{{tableExport}}.id, id)){{else}}eq(schema.{{tableExport}}.id, id){{/if}});
+        if (!record) throw DomainError.notFound("errors.notFound");
+      {{#if enableDataScope}}
+      } else {
+        if (actor.deptId === null) throw DomainError.forbidden("errors.recordDepartmentRequired");
+        await assertTargetDepartment(db, actor, actor.deptId);
+      {{/if}}
+      }
+      return listFileCandidates(db, actor, {{camelSingular}}Attachments.fields[field], query);
+    },
+    {{/if}}
+    {{#if withExport}}
+    async count(input: List{{pascalPlural}}Input{{#if enableDataScope}}, actor: AuthzSnapshot{{/if}}, selectedIds?: readonly {{pascalSingular}}ItemDto["id"][]) {
+      return db.$count(schema.{{tableExport}}, {{#if (or enableDataScope hasDeptFilterField)}}await {{/if}}buildListFilter(input{{#if enableDataScope}}, actor{{/if}}, selectedIds));
+    },
+    {{/if}}
+    async list(input: List{{pascalPlural}}Input{{#if enableDataScope}}, actor: AuthzSnapshot{{/if}}{{#if hasTranslations}}, locale: Locale = DEFAULT_LOCALE{{/if}}{{#if withExport}}, selectedIds?: readonly {{pascalSingular}}ItemDto["id"][]{{/if}}) {
+      const whereClause = {{#if (or enableDataScope hasDeptFilterField)}}await {{/if}}buildListFilter(input{{#if enableDataScope}}, actor{{/if}}{{#if withExport}}, selectedIds{{/if}});
       const order = input.sortOrder === "asc" ? asc : desc;
+      {{#if hasTranslations}}
+      const sortColumn = {
+        ...{{camelSingular}}Columns,
+        {{#each translatableFields}}
+        {{name}}: effectiveEntityTranslation(db, "{{../snakeSingular}}", schema.{{../tableExport}}.id, "{{name}}", locale, schema.{{../tableExport}}.{{name}}),
+        {{/each}}
+      }[input.sortBy];
+      {{/if}}
 
       const [total, rows] = await Promise.all([
         db.$count(schema.{{tableExport}}, whereClause),
         db
-          .select({{camelSingular}}{{#if (or hasDeptId hasCreatedBy)}}Select{{else}}Columns{{/if}})
+          .select({{camelSingular}}{{#if (or hasDeptId hasCreatedBy hasDeptField)}}Select{{else}}Columns{{/if}})
           .from(schema.{{tableExport}})
           {{#if hasDeptId}}
           .leftJoin(
@@ -258,14 +408,20 @@ export function create{{pascalSingular}}Service(db: Database) {
           {{#if hasCreatedBy}}
           .leftJoin(schema.sysUsers, eq(schema.{{tableExport}}.createdBy, schema.sysUsers.id))
           {{/if}}
+          {{#each departmentFields}}
+          .leftJoin({{name}}Department, eq(schema.{{../tableExport}}.{{name}}, {{name}}Department.id))
+          {{/each}}
           .where(whereClause)
-          .orderBy(order(schema.{{tableExport}}[input.sortBy]), desc(schema.{{tableExport}}.id))
+          .orderBy(order({{#if hasTranslations}}sortColumn{{else}}schema.{{tableExport}}[input.sortBy]{{/if}}), desc(schema.{{tableExport}}.id))
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
       ]);
 
+      {{#if hasTranslations}}
+      const translations = await listEntityTranslations(db, "{{snakeSingular}}", rows.map((row) => row.id));
+      {{/if}}
       return {
-        items: rows.map(to{{pascalSingular}}Dto),
+        items: {{#if hasTranslations}}rows.map((row) => ({ ...to{{pascalSingular}}Dto(row), translations: pickEntityTranslations(translations, "{{snakeSingular}}", row.id) })){{else}}rows.map(to{{pascalSingular}}Dto){{/if}},
         total,
         page: input.page,
         pageSize: input.pageSize,
@@ -274,8 +430,8 @@ export function create{{pascalSingular}}Service(db: Database) {
 
     async getById(
       id: {{pascalSingular}}ItemDto["id"],
-      {{#if enableDataScope}}actor: AuthzSnapshot,{{/if}}
-    ): Promise<{{pascalSingular}}ItemDto> {
+      {{#if (or enableDataScope hasAttachments)}}actor: AuthzSnapshot,{{/if}}
+    ): Promise<{{pascalSingular}}{{#if hasAttachments}}Detail{{else}}Item{{/if}}Dto> {
       {{#if enableDataScope}}
       const [row] = await db
         .select({
@@ -292,6 +448,9 @@ export function create{{pascalSingular}}Service(db: Database) {
         {{#if hasCreatedBy}}
         .leftJoin(schema.sysUsers, eq(schema.{{tableExport}}.createdBy, schema.sysUsers.id))
         {{/if}}
+        {{#each departmentFields}}
+        .leftJoin({{name}}Department, eq(schema.{{../tableExport}}.{{name}}, {{name}}Department.id))
+        {{/each}}
         .where(eq(schema.{{tableExport}}.id, id))
         .limit(1);
 
@@ -302,11 +461,25 @@ export function create{{pascalSingular}}Service(db: Database) {
         throw DomainError.forbidden("errors.recordOutsideDataScope");
       }
 
-      return to{{pascalSingular}}Dto(row);
+      {{#if hasTranslations}}
+      const translations = await listEntityTranslations(db, "{{snakeSingular}}", [id]);
+      return {{#if hasAttachments}}withAttachments({{/if}}{ ...to{{pascalSingular}}Dto(row), translations: pickEntityTranslations(translations, "{{snakeSingular}}", id) }{{#if hasAttachments}}, actor){{/if}};
+      {{else}}
+      return {{#if hasAttachments}}withAttachments({{/if}}to{{pascalSingular}}Dto(row){{#if hasAttachments}}, actor){{/if}};
+      {{/if}}
       {{else}}
       const [row] = await db
-        .select()
+        .select({{camelSingular}}{{#if (or hasDeptId hasCreatedBy hasDeptField)}}Select{{else}}Columns{{/if}})
         .from(schema.{{tableExport}})
+        {{#if hasDeptId}}
+        .leftJoin(schema.sysDepartments, eq(schema.{{tableExport}}.deptId, schema.sysDepartments.id))
+        {{/if}}
+        {{#if hasCreatedBy}}
+        .leftJoin(schema.sysUsers, eq(schema.{{tableExport}}.createdBy, schema.sysUsers.id))
+        {{/if}}
+        {{#each departmentFields}}
+        .leftJoin({{name}}Department, eq(schema.{{../tableExport}}.{{name}}, {{name}}Department.id))
+        {{/each}}
         .where(eq(schema.{{tableExport}}.id, id))
         .limit(1);
 
@@ -314,23 +487,37 @@ export function create{{pascalSingular}}Service(db: Database) {
         throw DomainError.notFound("errors.notFound");
       }
 
-      return hydrateRow(row);
+      {{#if hasTranslations}}
+      const translations = await listEntityTranslations(db, "{{snakeSingular}}", [id]);
+      return {{#if hasAttachments}}withAttachments({{/if}}{ ...to{{pascalSingular}}Dto(row), translations: pickEntityTranslations(translations, "{{snakeSingular}}", id) }{{#if hasAttachments}}, actor){{/if}};
+      {{else}}
+      return {{#if hasAttachments}}withAttachments({{/if}}to{{pascalSingular}}Dto(row){{#if hasAttachments}}, actor){{/if}};
+      {{/if}}
       {{/if}}
     },
 
     async create(
       input: Create{{pascalSingular}}Input,
-      {{#if enableDataScope}}actor: AuthzSnapshot{{else}}actorUserId: string | null{{/if}},
+      {{#if (or enableDataScope hasAttachments)}}actor: AuthzSnapshot{{else}}{{#if hasCreatedBy}}actorUserId{{else}}_actorUserId{{/if}}: string | null{{/if}},
     ): Promise<{{pascalSingular}}ItemDto> {
+      {{#if (or hasTranslations hasAttachments hasDictField)}}
+      const created = await db.transaction(async (tx) => {
+      {{/if}}
       {{#if enableDataScope}}
       const targetDeptId = input.deptId ?? actor.deptId;
       if (targetDeptId === null) {
         throw DomainError.badRequest("errors.recordDepartmentRequired");
       }
 
-      await assertTargetDepartment(db, actor, targetDeptId);
+      await assertTargetDepartment({{#if (or hasTranslations hasAttachments hasDictField)}}tx{{else}}db{{/if}}, actor, targetDeptId);
       {{/if}}
 
+      {{#each departmentFields}}
+      await assertBusinessDepartment({{#if (or hasTranslations hasAttachments hasDictField)}}tx{{else}}db{{/if}}, input.{{name}});
+      {{/each}}
+      {{#each dictFields}}
+      await assertDictionaryItem(tx, "{{dictCode}}", input.{{name}});
+      {{/each}}
       {{#each uniqueFields}}
       {{#if (or (eq kind "string") (eq kind "text"))}}
       {{#if required}}
@@ -352,7 +539,7 @@ export function create{{pascalSingular}}Service(db: Database) {
       {{/if}}
       {{/if}}
       {{#if required}}
-      const [existing{{pascalName}}] = await db
+      const [existing{{pascalName}}] = await {{#if (or hasTranslations hasAttachments hasDictField)}}tx{{else}}db{{/if}}
         .select({ id: schema.{{../tableExport}}.id })
         .from(schema.{{../tableExport}})
         .where(eq(schema.{{../tableExport}}.{{name}}, normalized{{pascalName}}))
@@ -363,7 +550,7 @@ export function create{{pascalSingular}}Service(db: Database) {
       }
       {{else}}
       if (normalized{{pascalName}} !== null) {
-        const [existing{{pascalName}}] = await db
+        const [existing{{pascalName}}] = await {{#if (or hasTranslations hasAttachments hasDictField)}}tx{{else}}db{{/if}}
           .select({ id: schema.{{../tableExport}}.id })
           .from(schema.{{../tableExport}})
           .where(eq(schema.{{../tableExport}}.{{name}}, normalized{{pascalName}}))
@@ -379,7 +566,7 @@ export function create{{pascalSingular}}Service(db: Database) {
       {{#if hasUniqueField}}
       let created: typeof schema.{{tableExport}}.$inferSelect | undefined;
       try {
-        [created] = await db
+        [created] = await {{#if (or hasTranslations hasAttachments hasDictField)}}tx{{else}}db{{/if}}
           .insert(schema.{{tableExport}})
           .values({
             {{#each fields}}
@@ -389,7 +576,7 @@ export function create{{pascalSingular}}Service(db: Database) {
             {{else}}
             {{name}}: input.{{name}} ? new Date(input.{{name}}) : null,
             {{/if}}
-            {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum"))}}
+            {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum") (eq kind "dept") (eq kind "dict"))}}
             {{#if required}}
             {{name}}: input.{{name}},
             {{else}}
@@ -407,7 +594,7 @@ export function create{{pascalSingular}}Service(db: Database) {
             deptId: targetDeptId,
             createdBy: actor.userId,
             {{else if hasCreatedBy}}
-            createdBy: actorUserId,
+            createdBy: {{#if hasAttachments}}actor.userId{{else}}actorUserId{{/if}},
             {{/if}}
           })
           .returning();
@@ -425,7 +612,7 @@ export function create{{pascalSingular}}Service(db: Database) {
         throw error;
       }
       {{else}}
-      const [created] = await db
+      const [created] = await {{#if (or hasTranslations hasAttachments hasDictField)}}tx{{else}}db{{/if}}
         .insert(schema.{{tableExport}})
         .values({
           {{#each fields}}
@@ -435,7 +622,7 @@ export function create{{pascalSingular}}Service(db: Database) {
           {{else}}
           {{name}}: input.{{name}} ? new Date(input.{{name}}) : null,
           {{/if}}
-          {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum"))}}
+          {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum") (eq kind "dept") (eq kind "dict"))}}
           {{#if required}}
           {{name}}: input.{{name}},
           {{else}}
@@ -453,7 +640,7 @@ export function create{{pascalSingular}}Service(db: Database) {
           deptId: targetDeptId,
           createdBy: actor.userId,
           {{else if hasCreatedBy}}
-          createdBy: actorUserId,
+          createdBy: {{#if hasAttachments}}actor.userId{{else}}actorUserId{{/if}},
           {{/if}}
         })
         .returning();
@@ -463,14 +650,53 @@ export function create{{pascalSingular}}Service(db: Database) {
         throw new Error("Failed to insert {{camelSingular}}");
       }
 
-      recordAuditDiff({ before: null, after: to{{pascalSingular}}AuditSnapshot(created) });
-      return hydrateRow(created);
+      {{#if hasTranslations}}
+      const translationDiff = await upsertEntityRecordTranslations(tx, "{{snakeSingular}}", created.id, input.translations);
+      {{/if}}
+      {{#if hasAttachments}}
+      const attachmentSelection = {
+        {{#each attachmentFields}}
+        ...(input.{{this}} !== undefined && { {{this}}: input.{{this}} }),
+        {{/each}}
+      };
+      await syncAttachments(tx, {{camelSingular}}Attachments, String(created.id), attachmentSelection, actor, "create");
+      {{/if}}
+      {{#if (or hasTranslations hasAttachments hasDictField)}}
+      return {
+        created,
+        {{#if hasTranslations}}
+        translationsAfter: translationDiff.after,
+        {{/if}}
+        {{#if hasAttachments}}
+        attachmentsAfter: attachmentSelection,
+        {{/if}}
+      };
+      });
+      {{/if}}
+      recordAuditDiff({
+        before: null,
+        after: {
+          ...to{{pascalSingular}}AuditSnapshot({{#if (or hasTranslations hasAttachments hasDictField)}}created.created{{else}}created{{/if}}),
+          {{#if hasTranslations}}
+          translations: created.translationsAfter,
+          {{/if}}
+          {{#if hasAttachments}}
+          ...created.attachmentsAfter,
+          {{/if}}
+        },
+      });
+      {{#if hasTranslations}}
+      const translations = await listEntityTranslations(db, "{{snakeSingular}}", [created.created.id]);
+      return { ...await hydrateRow(created.created), translations: pickEntityTranslations(translations, "{{snakeSingular}}", created.created.id) };
+      {{else}}
+      return hydrateRow({{#if (or hasAttachments hasDictField)}}created.created{{else}}created{{/if}});
+      {{/if}}
     },
 
     async update(
       id: {{pascalSingular}}ItemDto["id"],
       input: Update{{pascalSingular}}Input,
-      {{#if enableDataScope}}actor: AuthzSnapshot,{{/if}}
+      {{#if (or enableDataScope hasAttachments)}}actor: AuthzSnapshot,{{/if}}
     ): Promise<{{pascalSingular}}ItemDto> {
       const result = await db.transaction(async (tx) => {
         {{#if enableDataScope}}
@@ -491,6 +717,13 @@ export function create{{pascalSingular}}Service(db: Database) {
           throw DomainError.notFound("errors.notFound");
         }
         {{/if}}
+
+        {{#each departmentFields}}
+        if (input.{{name}} !== undefined && input.{{name}} !== locked.{{name}}) await assertBusinessDepartment(tx, input.{{name}});
+        {{/each}}
+        {{#each dictFields}}
+        if (input.{{name}} !== undefined && input.{{name}} !== locked.{{name}}) await assertDictionaryItem(tx, "{{dictCode}}", input.{{name}});
+        {{/each}}
 
         {{#each uniqueFields}}
         if (input.{{name}} !== undefined) {
@@ -529,7 +762,7 @@ export function create{{pascalSingular}}Service(db: Database) {
               ...(input.{{name}} !== undefined
                 ? { {{name}}: {{#if required}}new Date(input.{{name}}){{else}}input.{{name}} ? new Date(input.{{name}}) : null{{/if}} }
                 : {}),
-              {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum"))}}
+              {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum") (eq kind "dept") (eq kind "dict"))}}
               ...(input.{{name}} !== undefined ? { {{name}}: input.{{name}} } : {}),
               {{else}}
               ...(input.{{name}} !== undefined
@@ -574,7 +807,7 @@ export function create{{pascalSingular}}Service(db: Database) {
             ...(input.{{name}} !== undefined
               ? { {{name}}: {{#if required}}new Date(input.{{name}}){{else}}input.{{name}} ? new Date(input.{{name}}) : null{{/if}} }
               : {}),
-            {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum"))}}
+            {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum") (eq kind "dept") (eq kind "dict"))}}
             ...(input.{{name}} !== undefined ? { {{name}}: input.{{name}} } : {}),
             {{else}}
             ...(input.{{name}} !== undefined
@@ -604,19 +837,68 @@ export function create{{pascalSingular}}Service(db: Database) {
           {{/if}}
         }
 
-        return { previous: locked, saved };
+        {{#if hasTranslations}}
+        const translationDiff = await upsertEntityRecordTranslations(tx, "{{snakeSingular}}", id, input.translations);
+        {{/if}}
+        {{#if hasAttachments}}
+        const attachmentSelection = {
+          {{#each attachmentFields}}
+          ...(input.{{this}} !== undefined && { {{this}}: input.{{this}} }),
+          {{/each}}
+        };
+        const attachmentsBefore = await syncAttachments(
+          tx,
+          {{camelSingular}}Attachments,
+          String(id),
+          attachmentSelection,
+          actor,
+          { expected: input.expected ?? {} },
+        );
+        {{/if}}
+        return {
+          previous: locked,
+          saved,
+          {{#if hasTranslations}}
+          translationDiff,
+          {{/if}}
+          {{#if hasAttachments}}
+          attachmentsBefore,
+          attachmentsAfter: attachmentSelection,
+          {{/if}}
+        };
       });
 
       recordAuditDiff({
-        before: to{{pascalSingular}}AuditSnapshot(result.previous),
-        after: to{{pascalSingular}}AuditSnapshot(result.saved),
+        before: {
+          ...to{{pascalSingular}}AuditSnapshot(result.previous),
+          {{#if hasTranslations}}
+          translations: result.translationDiff.before,
+          {{/if}}
+          {{#if hasAttachments}}
+          ...result.attachmentsBefore,
+          {{/if}}
+        },
+        after: {
+          ...to{{pascalSingular}}AuditSnapshot(result.saved),
+          {{#if hasTranslations}}
+          translations: result.translationDiff.after,
+          {{/if}}
+          {{#if hasAttachments}}
+          ...result.attachmentsAfter,
+          {{/if}}
+        },
       });
+      {{#if hasTranslations}}
+      const translations = await listEntityTranslations(db, "{{snakeSingular}}", [id]);
+      return { ...await hydrateRow(result.saved), translations: pickEntityTranslations(translations, "{{snakeSingular}}", id) };
+      {{else}}
       return hydrateRow(result.saved);
+      {{/if}}
     },
 
     async remove(
       id: {{pascalSingular}}ItemDto["id"],
-      {{#if enableDataScope}}actor: AuthzSnapshot,{{/if}}
+      {{#if (or enableDataScope hasAttachments)}}actor: AuthzSnapshot,{{/if}}
     ): Promise<z.infer<typeof delete{{pascalSingular}}ResponseSchema>> {
       {{#if enableDataScope}}
       const removed = await db.transaction(async (tx) => {
@@ -635,20 +917,86 @@ export function create{{pascalSingular}}Service(db: Database) {
         if (!deleted) {
           throw DomainError.forbidden("errors.recordOutsideDataScope");
         }
-        return deleted;
+        {{#if hasTranslations}}
+        const translationsBefore = pickEntityTranslations(
+          await listEntityTranslations(tx, "{{snakeSingular}}", [id]),
+          "{{snakeSingular}}",
+          id,
+        );
+        await deleteByEntity(tx, "{{snakeSingular}}", id);
+        {{/if}}
+        {{#if hasAttachments}}
+        const attachmentsBefore = await syncAttachments(tx, {{camelSingular}}Attachments, String(id), {
+          {{#each attachmentFields}}
+          {{this}}: [],
+          {{/each}}
+        }, actor, "deleteRecord");
+        {{/if}}
+        return {
+          deleted,
+          {{#if hasTranslations}}
+          translationsBefore,
+          {{/if}}
+          {{#if hasAttachments}}
+          attachmentsBefore,
+          {{/if}}
+        };
       });
       {{else}}
-      const [removed] = await db
+      {{#if (or hasAttachments hasTranslations)}}
+      const removed = await db.transaction(async (tx) => {
+      {{/if}}
+      const [deleted] = await {{#if (or hasAttachments hasTranslations)}}tx{{else}}db{{/if}}
         .delete(schema.{{tableExport}})
         .where(eq(schema.{{tableExport}}.id, id))
         .returning();
 
-      if (!removed) {
+      if (!deleted) {
         throw DomainError.notFound("errors.notFound");
       }
+      {{#if hasTranslations}}
+      const translationsBefore = pickEntityTranslations(
+        await listEntityTranslations(tx, "{{snakeSingular}}", [id]),
+        "{{snakeSingular}}",
+        id,
+      );
+      await deleteByEntity(tx, "{{snakeSingular}}", id);
+      {{/if}}
+      {{#if hasAttachments}}
+      const attachmentsBefore = await syncAttachments(tx, {{camelSingular}}Attachments, String(id), {
+        {{#each attachmentFields}}
+        {{this}}: [],
+        {{/each}}
+      }, actor, "deleteRecord");
+      {{/if}}
+      {{#if (or hasAttachments hasTranslations)}}
+      return {
+        deleted,
+        {{#if hasTranslations}}
+        translationsBefore,
+        {{/if}}
+        {{#if hasAttachments}}
+        attachmentsBefore,
+        {{/if}}
+      };
+      });
+      {{else}}
+      const removed = { deleted };
+      {{/if}}
       {{/if}}
 
-      recordAuditDiff({ before: to{{pascalSingular}}AuditSnapshot(removed), after: null });
+      recordAuditDiff({
+        before: {
+          ...to{{pascalSingular}}AuditSnapshot(removed.deleted),
+          {{#if hasTranslations}}
+          translations: removed.translationsBefore,
+          {{/if}}
+          {{#if hasAttachments}}
+          ...removed.attachmentsBefore,
+          {{/if}}
+        },
+        after: null,
+      });
       return { deleted: true, id };
     },
   };

@@ -1,5 +1,15 @@
+{{#if hasAttachments}}
+import { {{upperSnakePlural}}_ATTACHMENT_FIELDS, validationMessage } from "@tenson/shared";
+import { useSelector } from "@tanstack/react-form";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@tenson/ui/components/dialog";
+import { ScrollArea } from "@tenson/ui/components/scroll-area";
+import { $api, apiFetchClient } from "../../lib/api";
+import { AttachmentField, type AttachmentValue, useAttachmentField } from "../attachment-field";
+import { AttachmentList } from "../attachment-list";
+import type { FileAccess } from "../file-preview";
+{{/if}}
 import type { ApiComponents } from "@tenson/api-client";
-{{#if needsFormValidation}}
+{{#if (and needsFormValidation (ne hasAttachments true))}}
 import { validationMessage } from "@tenson/shared";
 {{/if}}
 {{#if hasDatetimeField}}
@@ -11,7 +21,7 @@ import { Checkbox } from "@tenson/ui/components/checkbox";
 {{#if hasDatetimeField}}
 import { DateTimePicker } from "@tenson/ui/blocks/datetime-picker";
 {{/if}}
-{{#if enableDataScope}}
+{{#if (or enableDataScope hasDeptField)}}
 import type { DeptTreeNode } from "@tenson/ui/blocks/dept-tree-select";
 {{/if}}
 import { useTranslations{{#if hasDatetimeField}}, useTimeZone{{/if}} } from "use-intl";
@@ -21,14 +31,49 @@ import { z } from "zod";
 import { DATE_TIME_INPUT_PATTERN, parseDateTimeInput, useAdminDateTime } from "../../lib/date";
 {{/if}}
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+{{#if hasNumberField}}
 {{#if hasIntegerLikeField}}
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
+{{/if}}
+{{/if}}
+{{#if hasDictField}}
+import { DictSelect } from "../dict-tag";
 {{/if}}
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 
 export type {{pascalSingular}}Item = ApiComponents["schemas"]["{{pascalSingular}}Item"];
 
+{{#if hasAttachments}}
+export type {{pascalSingular}}Detail = ApiComponents["schemas"]["{{pascalSingular}}Detail"];
+type FieldName = keyof typeof {{upperSnakePlural}}_ATTACHMENT_FIELDS;
+function accessFor(id: {{pascalSingular}}Detail["id"], field: FieldName): FileAccess {
+  return {
+    requestDownload: (fileId) => apiFetchClient.GET("{{apiBasePath}}/{id}/{field}/{fileId}/download-url", { params: { path: { id, field, fileId } } }),
+    requestPreview: (fileId, signal) => apiFetchClient.GET("{{apiBasePath}}/{id}/{field}/{fileId}/preview-url", { params: { path: { id, field, fileId } }, signal }),
+  };
+}
+const attachmentSchema = z.array(z.union([z.number(), z.file()])).nullable().refine((value) => value !== null, validationMessage("validation.attachmentUploadFailed"));
+
+export function {{pascalSingular}}AttachmentDialog({ record, onOpenChange }: { record: {{pascalSingular}}Detail; onOpenChange: (open: boolean) => void }) {
+  const t = useTranslations("{{camelPlural}}");
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{t("viewAttachments")}</DialogTitle></DialogHeader>
+        <ScrollArea className="min-h-0">
+          {{#each attachmentFields}}
+          <AttachmentList label={t("attachments.{{this}}")} files={record.{{this}} } restricted={record.restrictedFields?.includes("{{this}}")} {...accessFor(record.id, "{{this}}")} />
+          {{/each}}
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+}
+{{/if}}
 const {{camelSingular}}FormSchema = z.object({
+  {{#each attachmentFields}}
+  {{this}}: attachmentSchema,
+  {{/each}}
   {{#if enableDataScope}}
   deptId: z
     .number()
@@ -37,6 +82,13 @@ const {{camelSingular}}FormSchema = z.object({
     .nullable()
     .refine((value) => value !== null, validationMessage("validation.scaffoldFieldRequired")),
   {{/if}}
+  {{#if hasTranslations}}
+  translations: z.object({
+    {{#each translatableFields}}
+    {{name}}: z.object({ "en-US": z.string().trim().max({{#if (eq kind "text")}}2000{{else}}200{{/if}}), "ja-JP": z.string().trim().max({{#if (eq kind "text")}}2000{{else}}200{{/if}}) }),
+    {{/each}}
+  }),
+  {{/if}}
   {{#each fields}}
   {{#if (eq kind "boolean")}}
   {{#if required}}
@@ -44,6 +96,8 @@ const {{camelSingular}}FormSchema = z.object({
   {{else}}
   {{name}}: z.enum(["", "true", "false"]),
   {{/if}}
+  {{else if (eq kind "dept")}}
+  {{name}}: z.number().int().positive().nullable(){{#if required}}.refine((value) => value !== null, validationMessage("validation.scaffoldFieldRequired")){{/if}},
   {{else if (eq kind "number")}}
   {{#if required}}
   {{name}}: z
@@ -75,9 +129,11 @@ const {{camelSingular}}FormSchema = z.object({
 
 export interface {{pascalSingular}}FormDialogProps {
   open: boolean;
-  editing: {{pascalSingular}}Item | null;
+  editing: {{pascalSingular}}{{#if hasAttachments}}Detail{{else}}Item{{/if}} | null;
   {{#if enableDataScope}}
   defaultDeptId: number | null;
+  {{/if}}
+  {{#if (or enableDataScope hasDeptField)}}
   deptTreeOptions: readonly DeptTreeNode[];
   {{/if}}
   onOpenChange: (open: boolean) => void;
@@ -93,6 +149,8 @@ function {{pascalSingular}}FormDialogBody({
   editing,
   {{#if enableDataScope}}
   defaultDeptId,
+  {{/if}}
+  {{#if (or enableDataScope hasDeptField)}}
   deptTreeOptions,
   {{/if}}
   onOpenChange,
@@ -106,8 +164,18 @@ function {{pascalSingular}}FormDialogBody({
 
   const form = useAdminForm({
     defaultValues: {
+      {{#each attachmentFields}}
+      {{this}}: (editing?.{{this}}.map(({ id }) => id) ?? []) as AttachmentValue,
+      {{/each}}
       {{#if enableDataScope}}
       deptId: editing?.deptId ?? defaultDeptId,
+      {{/if}}
+      {{#if hasTranslations}}
+      translations: {
+        {{#each translatableFields}}
+        {{name}}: { "en-US": editing?.translations?.["en-US"]?.{{name}} ?? "", "ja-JP": editing?.translations?.["ja-JP"]?.{{name}} ?? "" },
+        {{/each}}
+      },
       {{/if}}
       {{#each fields}}
       {{#if (eq kind "boolean")}}
@@ -119,6 +187,8 @@ function {{pascalSingular}}FormDialogBody({
         | "true"
         | "false",
       {{/if}}
+      {{else if (eq kind "dept")}}
+      {{name}}: editing?.{{name}} ?? null as number | null,
       {{else if (eq kind "number")}}
       {{name}}: (editing?.{{name}} ?? {{#if required}}0{{else}}null{{/if}}) as number | null,
       {{else if (eq kind "enum")}}
@@ -134,7 +204,35 @@ function {{pascalSingular}}FormDialogBody({
     },
     ...formValidation({{camelSingular}}FormSchema),
     onSubmit: async ({ value }) => {
+      {{#if hasTranslations}}
+      // Submit only touched Entity Translation fields so concurrent edits to other Locales survive.
+      const enChanges = {
+        {{#each translatableFields}}
+        ...(value.translations.{{name}}["en-US"].trim() !== (editing?.translations?.["en-US"]?.{{name}} ?? "") ? { {{name}}: value.translations.{{name}}["en-US"].trim() } : {}),
+        {{/each}}
+      };
+      const jaChanges = {
+        {{#each translatableFields}}
+        ...(value.translations.{{name}}["ja-JP"].trim() !== (editing?.translations?.["ja-JP"]?.{{name}} ?? "") ? { {{name}}: value.translations.{{name}}["ja-JP"].trim() } : {}),
+        {{/each}}
+      };
+      const changedTranslations =
+        Object.keys(enChanges).length > 0 || Object.keys(jaChanges).length > 0
+          ? {
+              ...(Object.keys(enChanges).length > 0 ? { "en-US": enChanges } : {}),
+              ...(Object.keys(jaChanges).length > 0 ? { "ja-JP": jaChanges } : {}),
+            }
+          : undefined;
+      {{/if}}
+      {{#each departmentFields}}
+      {{#if required}}
+      if (value.{{name}} === null) return;
+      {{/if}}
+      {{/each}}
       const payload = {
+        {{#if hasTranslations}}
+        ...(changedTranslations ? { translations: changedTranslations } : {}),
+        {{/if}}
         {{#if enableDataScope}}
         ...(value.deptId !== null ? { deptId: value.deptId } : {}),
         {{/if}}
@@ -145,6 +243,8 @@ function {{pascalSingular}}FormDialogBody({
         {{else}}
         {{name}}: value.{{name}} === "true" ? true : value.{{name}} === "false" ? false : null,
         {{/if}}
+        {{else if (eq kind "dept")}}
+        {{name}}: value.{{name}},
         {{else if (eq kind "number")}}
         {{#if required}}
         {{name}}: value.{{name}} ?? 0,
@@ -173,12 +273,28 @@ function {{pascalSingular}}FormDialogBody({
         {{/each}}
       };
 
+      {{#each attachmentFields}}
+      const {{this}} = await {{this}}Field.prepare();
+      if ({{this}} === null) return;
+      {{/each}}
       if (editing) {
         await action.run(
           (api) =>
             api.PATCH("{{apiBasePath}}/{id}", {
               params: { path: { id: editing.id } },
-              body: payload,
+              body: {
+                ...payload,
+                {{#if hasAttachments}}
+                expected: {
+                  {{#each attachmentFields}}
+                  ...({{this}}Field.changed && !editing.restrictedFields?.includes("{{this}}") && { {{this}}: editing.{{this}}.map(({ id }) => id) }),
+                  {{/each}}
+                },
+                {{#each attachmentFields}}
+                ...({{this}}Field.changed && !editing.restrictedFields?.includes("{{this}}") && { {{this}} }),
+                {{/each}}
+                {{/if}}
+              },
             }),
           {
             fallbackError: t("updateFailed"),
@@ -192,7 +308,7 @@ function {{pascalSingular}}FormDialogBody({
       await action.run(
         (api) =>
           api.POST("{{apiBasePath}}", {
-            body: payload,
+            body: { ...payload{{#each attachmentFields}}, {{this}}{{/each}} },
           }),
         {
           fallbackError: t("createFailed"),
@@ -202,6 +318,17 @@ function {{pascalSingular}}FormDialogBody({
       );
     },
   });
+
+  {{#if hasAttachments}}
+  const submitting = useSelector(form.store, (state) => state.isSubmitting);
+  {{/if}}
+  {{#each attachmentFields}}
+  const {{this}}Field = useAttachmentField({
+    ...{{../upperSnakePlural}}_ATTACHMENT_FIELDS.{{this}},
+    saved: editing ? { files: editing.{{this}}, ...accessFor(editing.id, "{{this}}") } : undefined,
+    onValueChange: (value) => form.setFieldValue("{{this}}", value),
+  });
+  {{/each}}
 
   return (
     <form.AppForm>
@@ -267,6 +394,13 @@ function {{pascalSingular}}FormDialogBody({
               value={field.state.value || null}
             />
             {{/if}}
+            {{else if (eq kind "dept")}}
+            <field.Department id="{{../kebabSingular}}-{{name}}" label={t("fields.{{name}}")}
+              labelClassName="text-xs" nodes={deptTreeOptions} {{#if required}}required{{/if}} />
+            {{else if (eq kind "dict")}}
+            <field.Control id="{{../kebabSingular}}-{{name}}" label={t("fields.{{name}}")} labelClassName="text-xs" {{#if required}}required{{/if}}>
+              {(attrs) => <DictSelect {...attrs} code="{{dictCode}}" value={field.state.value} onChange={field.handleChange} size="sm" {{#unless required}}includeAll allLabel={t("unassigned")}{{/unless}} />}
+            </field.Control>
             {{else if (eq kind "number")}}
             <field.Number
               id="{{../kebabSingular}}-{{name}}"
@@ -335,6 +469,31 @@ function {{pascalSingular}}FormDialogBody({
             {{/if}}
           )}
         </form.AppField>
+        {{#if translatable}}
+        <form.AppField name="translations.{{name}}.en-US">
+          {(field) => {{#if (eq kind "text")}}<field.Textarea id="{{../kebabSingular}}-{{name}}-en-US" label={t("fields.{{name}}") + " (en-US)"} labelClassName="text-xs" className="min-h-20 p-2.5 text-xs" maxLength={2000} />{{else}}<field.Text id="{{../kebabSingular}}-{{name}}-en-US" label={t("fields.{{name}}") + " (en-US)"} labelClassName="text-xs" className="text-xs" maxLength={200} />{{/if}} }
+        </form.AppField>
+        <form.AppField name="translations.{{name}}.ja-JP">
+          {(field) => {{#if (eq kind "text")}}<field.Textarea id="{{../kebabSingular}}-{{name}}-ja-JP" label={t("fields.{{name}}") + " (ja-JP)"} labelClassName="text-xs" className="min-h-20 p-2.5 text-xs" maxLength={2000} />{{else}}<field.Text id="{{../kebabSingular}}-{{name}}-ja-JP" label={t("fields.{{name}}") + " (ja-JP)"} labelClassName="text-xs" className="text-xs" maxLength={200} />{{/if}} }
+        </form.AppField>
+        {{/if}}
+        {{/each}}
+        {{#each attachmentFields}}
+        {editing?.restrictedFields?.includes("{{this}}") ? (
+          <AttachmentList label={t("attachments.{{this}}")} files={editing.{{this}} } restricted {...accessFor(editing.id, "{{this}}")} />
+        ) : (
+          <form.AppField name="{{this}}">
+            {(field) => (
+              <field.Control group label={t("attachments.{{this}}")} fieldClassName="border-t pt-4">
+                {() => <AttachmentField field={ {{this}}Field } disabled={submitting} queryCandidates={(query) =>
+                  $api.queryOptions("get", "{{../apiBasePath}}/{field}/candidates", {
+                    params: { path: { field: "{{this}}" }, query: { ...query, id: editing?.id } },
+                  })
+                } />}
+              </field.Control>
+            )}
+          </form.AppField>
+        )}
         {{/each}}
       </form.Dialog>
     </form.AppForm>

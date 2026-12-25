@@ -1,0 +1,77 @@
+import { z } from "@hono/zod-openapi";
+import type { Database } from "@tenson/db";
+import { EXPORT_BIZ_TYPES, PERMISSIONS, {{upperSnakePlural}}_EXPORT_COLUMNS } from "@tenson/shared";
+{{#if hasTranslations}}
+import { DEFAULT_LOCALE } from "@tenson/shared/i18n";
+{{/if}}
+import { buildTimestampedExcelFileName } from "../excel";
+import { defineExportDefinition } from "../exports/registry";
+import { defineExportRequest } from "../exports/schema";
+import { {{camelPlural}}ExportFilters, type {{pascalSingular}}ItemDto } from "./schema";
+import { create{{pascalSingular}}Service, type List{{pascalPlural}}Input } from "./service";
+import { {{camelSingular}}Translator } from "./messages";
+
+type Filters = z.output<typeof {{camelPlural}}ExportFilters>;
+const endpoint = {
+  tag: "{{pascalPlural}}",
+  path: "{{apiBasePath}}/export",
+  permission: PERMISSIONS.{{permissionConstBase}}_EXPORT,
+  bizType: EXPORT_BIZ_TYPES.{{upperSnakePlural}},
+  ...defineExportRequest({{camelPlural}}ExportFilters, {{#if idIsText}}z.string(){{else}}z.int().positive(){{/if}}, {{upperSnakePlural}}_EXPORT_COLUMNS),
+} as const;
+
+function listInput(filters: Filters, page: number, pageSize: number): List{{pascalPlural}}Input {
+  return {
+    ...filters,
+    page, pageSize,
+    {{#each booleanFilters}}
+    {{name}}: filters.{{name}} === undefined ? undefined : filters.{{name}} === "true",
+    {{/each}}
+  };
+}
+
+export const {{camelPlural}}Export = {
+  endpoint,
+  createDefinition({ db }: { db: Database }) {
+    const service = create{{pascalSingular}}Service(db);
+    return defineExportDefinition<Filters, {{pascalSingular}}ItemDto>({
+      ...endpoint,
+      dictCodes: [{{#each dictFields}}"{{dictCode}}",{{/each}}],
+      presentation({ locale, timezone }) {
+        const t = {{camelSingular}}Translator(locale);
+        const sheetName = t("entityName");
+        return {
+          sheetName,
+          buildFileName: (now) => buildTimestampedExcelFileName(sheetName, timezone, now),
+          columns: [
+            {{#each fields}}
+            { key: "{{#if (eq kind "dept")}}{{departmentName}}{{else}}{{name}}{{/if}}", header: t("fields.{{name}}"), width: 24,
+              {{#if (eq kind "dict")}}dictCode: "{{dictCode}}",{{/if}}
+              value: (row) => {{#if translatable}}(locale === DEFAULT_LOCALE ? undefined : row.translations?.[locale]?.{{name}}) ?? {{/if}}row.{{#if (eq kind "dept")}}{{departmentName}}{{else}}{{name}}{{/if}} },
+            {{/each}}
+            {{#if hasDeptId}}
+            { key: "deptName", header: t("department"), value: (row) => row.deptName },
+            {{/if}}
+            {{#if hasCreatedAt}}
+            { key: "createdAt", header: t("createdAt"), value: (row) => new Date(row.createdAt) },
+            {{/if}}
+            {{#if hasUpdatedAt}}
+            { key: "updatedAt", header: t("updatedAt"), value: (row) => new Date(row.updatedAt) },
+            {{/if}}
+          ],
+        };
+      },
+      countRows(filters, {{#if enableDataScope}}actor{{else}}_actor{{/if}}, selectedIds) {
+        return service.count(listInput(filters, 1, 1){{#if enableDataScope}}, actor{{/if}}, selectedIds);
+      },
+      async *iterateBatches(filters, {{#if enableDataScope}}actor{{else}}_actor{{/if}}, { batchSize = 200, selectedIds{{#if hasTranslations}}, preferences{{/if}} } = {}) {
+        for (let page = 1; ; page++) {
+          const { items } = await service.list(listInput(filters, page, batchSize){{#if enableDataScope}}, actor{{/if}}{{#if hasTranslations}}, preferences?.locale{{/if}}, selectedIds);
+          if (!items.length) return;
+          yield items;
+          if (items.length < batchSize) return;
+        }
+      },
+    });
+  },
+};
