@@ -111,9 +111,17 @@ _Avoid_: Cron, task, worker
 An execution record of a single **Scheduled Job** run capturing trigger source, outcome status, duration, redacted summary, and optional error stack until automated retention purge.
 _Avoid_: Task log, execution history, run log
 
+**Domain Event**:
+A code-declared, typed business occurrence emitted after a state change commits and fanned out in-process to registered subscribers such as **Outbound Webhooks**.
+_Avoid_: Webhook event, message, trigger
+
 **Outbound Webhook**:
-A configured HTTP(S) callback subscription that receives HMAC-SHA256 signed domain event notifications asynchronously via BullMQ, protected against SSRF and backed by delivery logs, exponential retry, dead-letter tracking, and manual replay.
+A configured HTTP(S) callback subscription that receives HMAC-SHA256 signed **Domain Event** notifications asynchronously via BullMQ, protected against SSRF and backed by delivery logs, exponential retry, dead-letter tracking, manual or batch replay, and sliding-window health alerting.
 _Avoid_: Hook, callback, push notification
+
+**Diagnostic Snapshot**:
+A redacted, allowlist-assembled operational report capturing runtime health, dependency status, queue counts, and non-sensitive configuration for troubleshooting without exposing credentials, personal data, or raw payloads.
+_Avoid_: Debug dump, env dump, system backup
 
 ### Files & Attachments
 
@@ -152,6 +160,10 @@ _Avoid_: Failed scan, pending scan
 **Pending Cleanup**:
 An internal retention stage for a deleted or expired **File** awaiting removal from storage. The **File** has already left file management.
 _Avoid_: Unlinked, recycle bin
+
+**Orphan Object**:
+A stored object under a managed storage prefix past the upload grace period that has no owning database record, distinct from a retained archive without database tracking and an unmanaged external prefix.
+_Avoid_: Unlinked file, dangling file, junk object
 
 ### Excel Import & Export
 
