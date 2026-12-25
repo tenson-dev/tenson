@@ -8,6 +8,7 @@ import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig, runnerImport } from "vite";
 
+import workspace from "../../package.json" with { type: "json" };
 import { i18n, normalizeBasePath, prefix, withBasePath } from "./src/i18n/config.ts";
 import type * as sourceModule from "./src/lib/source";
 
@@ -41,6 +42,8 @@ const prerenderPaths = [
 ];
 
 export default defineConfig({
+  // 仅注入公开版本号，避免将根包的个人信息带入浏览器模块。
+  define: { __TENSON_VERSION__: JSON.stringify(workspace.version) },
   base: basePath ? `${basePath}/` : "/",
   environments: { ssr: { build: { target: "node24" } } },
   server: {

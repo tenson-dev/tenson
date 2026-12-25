@@ -1,6 +1,7 @@
 import { defineI18n } from "fumadocs-core/i18n";
 
 import { absoluteUrl, appName } from "../lib/shared";
+import { messages } from "./messages";
 
 export function normalizeBasePath(raw?: string): string {
   const trimmed = raw?.trim() ?? "";
@@ -86,6 +87,7 @@ export function openGraphMeta(options: {
   readonly path: string;
   readonly type?: "website" | "article";
 }) {
+  const image = absoluteUrl(withBasePath(`/og/${options.locale}.png`));
   return [
     { property: "og:title", content: options.title },
     ...(options.description ? [{ property: "og:description", content: options.description }] : []),
@@ -93,5 +95,13 @@ export function openGraphMeta(options: {
     { property: "og:url", content: canonicalUrl(options.locale, options.path) },
     { property: "og:locale", content: options.locale.replace("-", "_") },
     { property: "og:site_name", content: appName },
+    { property: "og:image", content: image },
+    { property: "og:image:width", content: "1200" },
+    { property: "og:image:height", content: "630" },
+    { property: "og:image:alt", content: `${appName} — ${messages[options.locale].title}` },
+    { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:title", content: options.title },
+    ...(options.description ? [{ name: "twitter:description", content: options.description }] : []),
+    { name: "twitter:image", content: image },
   ];
 }

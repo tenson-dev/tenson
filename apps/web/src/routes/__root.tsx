@@ -4,6 +4,7 @@ import {
   Link,
   Outlet,
   Scripts,
+  useMatches,
   useParams,
   useRouter,
   useRouterState,
@@ -85,7 +86,10 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1" },
     ],
     links: [
+      { rel: "icon", href: withBasePath("/favicon.ico") },
       { rel: "icon", type: "image/svg+xml", href: withBasePath("/favicon.svg") },
+      { rel: "apple-touch-icon", href: withBasePath("/apple-touch-icon.png") },
+      { rel: "manifest", href: withBasePath("/site.webmanifest") },
       { rel: "stylesheet", href: appCss },
     ],
   }),
@@ -94,10 +98,27 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   const { locale } = useSite();
+  const hasOpenGraph = useMatches({
+    select: (matches) =>
+      matches.some((match) =>
+        match.meta?.some((tag) => tag && "property" in tag && tag.property === "og:locale"),
+      ),
+  });
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
         <HeadContent />
+        {/* HeadContent 按 property 去重，两个备用语言必须直接写入 head。 */}
+        {hasOpenGraph &&
+          i18n.languages
+            .filter((language) => language !== locale)
+            .map((language) => (
+              <meta
+                key={language}
+                property="og:locale:alternate"
+                content={language.replace("-", "_")}
+              />
+            ))}
       </head>
       <body className="flex min-h-screen flex-col">
         <BasePathAwareFrameworkProvider>

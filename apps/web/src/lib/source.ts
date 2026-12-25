@@ -43,11 +43,17 @@ function getDocLink(url: string | undefined) {
 export function getDocNavigation(url: string, locale: Locale) {
   const tree = source.getPageTree(locale);
   const path = findPath(tree.children, (node) => node.type === "page" && node.url === url);
-  const group = path?.findLast((node) => node.type === "separator")?.name;
+  const group = path?.findLast((node) => node.type === "separator");
+  // 分组是目录中的分隔符，没有独立路由，面包屑用组内首篇文档作为入口。
+  const firstPage = group && tree.children[tree.children.indexOf(group) + 1];
+  if (typeof group?.name !== "string" || firstPage?.type !== "page") {
+    throw new Error(`Missing documentation group for ${url}`);
+  }
   const { previous, next } = findNeighbour(tree, url);
 
   return {
-    group: typeof group === "string" ? group : undefined,
+    group: group.name,
+    groupUrl: firstPage.url,
     previous: getDocLink(previous?.url),
     next: getDocLink(next?.url),
   };

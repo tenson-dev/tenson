@@ -5,6 +5,7 @@ import path from "node:path";
 import { expect, it } from "vitest";
 
 import { i18n, normalizeBasePath, prefix } from "@/i18n/config";
+import { messages } from "@/i18n/messages";
 
 import { docUrls, useDocsSource, WEB_ROOT } from "../support/docs";
 
@@ -70,4 +71,164 @@ it("publishes only available document modification dates in the sitemap", () => 
   }
   if (fullHistory) expect(dateCount).toBeGreaterThan(0);
   expect(sitemap.match(/<lastmod>/g) ?? []).toHaveLength(dateCount);
+});
+
+it("ships localized social images and base-path-aware browser and mobile icons", () => {
+  const asset = (file: string) => readFileSync(path.join(WEB_ROOT, ".output/public", file));
+  expect([...asset("favicon.ico").subarray(0, 4)]).toEqual([0, 0, 1, 0]);
+  const touchIcon = asset("apple-touch-icon.png");
+  expect([touchIcon.readUInt32BE(16), touchIcon.readUInt32BE(20)]).toEqual([180, 180]);
+  expect(JSON.parse(readOutput("site.webmanifest"))).toMatchObject({
+    name: "Tenson",
+    icons: expect.arrayContaining([expect.objectContaining({ src: "./apple-touch-icon.png" })]),
+  });
+  for (const locale of i18n.languages) {
+    const image = asset(`og/${locale}.png`);
+    expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([1200, 630]);
+    const head = readOutput(prefix(locale) + "/index.html").split("</head>")[0]!;
+    for (const [rel, file] of [
+      ["icon", "favicon.svg"],
+      ["icon", "favicon.ico"],
+      ["apple-touch-icon", "apple-touch-icon.png"],
+      ["manifest", "site.webmanifest"],
+    ]) {
+      expect(head).toMatch(new RegExp(`<link rel="${rel}"[^>]*href="${basePath}/${file}"`));
+    }
+  }
+});
+
+it.each(i18n.languages)(
+  "publishes localized Open Graph and Twitter Cards on every %s page",
+  (locale) => {
+    const image = `${site}/og/${locale}.png`;
+    const alternates = i18n.languages
+      .filter((language) => language !== locale)
+      .map((language) => language.replace("-", "_"));
+    for (const page of [prefix(locale), ...docUrls(locale)]) {
+      const head = readOutput(page + "/index.html").split("</head>")[0]!;
+      const meta = Object.fromEntries(
+        Array.from(
+          head.matchAll(/<meta (?:property|name)="([^"]+)" content="([^"]+)"/g),
+          ([, key, content]) => [key, content],
+        ),
+      );
+      const title = head.match(/<title>([^<]+)<\/title>/)?.[1];
+      expect(meta, page).toMatchObject({
+        "og:url": site + (page || "/"),
+        "og:locale": locale.replace("-", "_"),
+        "og:image": image,
+        "og:image:width": "1200",
+        "og:image:height": "630",
+        "og:image:alt": `Tenson — ${messages[locale].title}`,
+        "twitter:card": "summary_large_image",
+        "twitter:title": title,
+        "twitter:description": meta.description,
+        "twitter:image": image,
+      });
+      expect(
+        Array.from(
+          head.matchAll(/property="og:locale:alternate" content="([^"]+)"/g),
+          ([, lang]) => lang,
+        ),
+        page,
+      ).toEqual(alternates);
+    }
+  },
+);
+
+function readGraph(page: string) {
+  const head = readOutput(page + "/index.html").split("</head>")[0]!;
+  const scripts = Array.from(
+    head.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g),
+  );
+  expect(scripts, page).toHaveLength(1);
+  const payload = JSON.parse(scripts[0]![1]!) as {
+    "@context": string;
+    "@graph": Record<string, unknown>[];
+  };
+  expect(payload["@context"]).toBe("https://schema.org");
+  return Object.fromEntries(payload["@graph"].map((node) => [node["@type"], node]));
+}
+
+it.each(i18n.languages)(
+  "links the project, website and released software on the %s homepage",
+  (locale) => {
+    const graph = readGraph(prefix(locale));
+    const home = site + (prefix(locale) || "/");
+    const publisher = { "@id": site + "/#organization" };
+    const repository = "https://github.com/tenson-dev/tenson";
+    const { version } = JSON.parse(
+      readFileSync(path.join(WEB_ROOT, "../../package.json"), "utf8"),
+    ) as { version: string };
+    expect(graph.Organization).toEqual({
+      "@type": "Organization",
+      ...publisher,
+      name: "Tenson",
+      url: site + "/",
+      logo: site + "/apple-touch-icon.png",
+      sameAs: [repository],
+    });
+    expect(graph.WebSite).toMatchObject({
+      "@id": home + "#website",
+      url: home,
+      inLanguage: locale,
+      publisher,
+    });
+    expect(graph.SoftwareApplication).toMatchObject({
+      "@id": site + "/#software",
+      name: "Tenson",
+      publisher,
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "Cross-platform",
+      license: "https://opensource.org/license/mit",
+      codeRepository: repository,
+      softwareVersion: version,
+      offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+    });
+  },
+);
+
+it.each(i18n.languages)(
+  "publishes the article, modification date and breadcrumb trail for every %s document",
+  (locale) => {
+    const home = site + (prefix(locale) || "/");
+    const docs = site + prefix(locale) + "/docs";
+    const publisher = { "@id": site + "/#organization" };
+    const labels = messages[locale];
+    const { source } = getSource();
+    let group;
+    let firstPage;
+    for (const node of source.getPageTree(locale).children) {
+      if (node.type === "separator") {
+        group = node.name;
+        firstPage = undefined;
+        continue;
+      }
+      if (node.type !== "page") continue;
+      firstPage ??= site + node.url;
+      const { data } = source.getPageByUrl(node.url)!;
+      const { TechArticle, BreadcrumbList } = readGraph(node.url);
+      expect(TechArticle, node.url).toMatchObject({
+        headline: data.title,
+        description: data.description,
+        url: site + node.url,
+        inLanguage: locale,
+        author: publisher,
+        publisher,
+        isPartOf: { "@id": home + "#website" },
+      });
+      expect(TechArticle?.dateModified, node.url).toBe(data.lastModified);
+      expect(BreadcrumbList?.itemListElement, node.url).toEqual([
+        { "@type": "ListItem", position: 1, name: labels.home, item: home },
+        { "@type": "ListItem", position: 2, name: labels.docs, item: docs },
+        { "@type": "ListItem", position: 3, name: group, item: firstPage },
+        { "@type": "ListItem", position: 4, name: data.title, item: site + node.url },
+      ]);
+    }
+  },
+);
+
+it("keeps social metadata off the unlocalized 404 page", () => {
+  const head = readOutput("404.html").split("</head>")[0]!;
+  expect(head.match(/<meta property="og:[^"]+"/g)).toBeNull();
 });

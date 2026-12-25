@@ -25,6 +25,7 @@ import { routeLocale, useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
 import { appName, adminUrl, repositoryUrl } from "@/lib/shared";
 import { staticFunctionMiddleware } from "@/lib/static-fn-middleware";
+import { homeGraph } from "@/lib/structured-data";
 
 const directory = createServerFn({ method: "GET" })
   .validator((locale: Locale) => locale)
@@ -46,6 +47,7 @@ export const Route = createFileRoute("/{-$locale}/")({
       meta: [
         { title },
         { name: "description", content: description },
+        { "script:ld+json": homeGraph(loaderData.locale) },
         ...openGraphMeta({
           title,
           description,

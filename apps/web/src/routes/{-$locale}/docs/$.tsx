@@ -25,6 +25,7 @@ import { docs, type DocStatus } from "@/lib/docs";
 import { absoluteUrl, appName } from "@/lib/shared";
 import type { DocNavigation } from "@/lib/source";
 import { staticFunctionMiddleware } from "@/lib/static-fn-middleware";
+import { articleGraph } from "@/lib/structured-data";
 
 export const Route = createFileRoute("/{-$locale}/docs/$")({
   component: Page,
@@ -46,6 +47,7 @@ export const Route = createFileRoute("/{-$locale}/docs/$")({
       ],
       meta: [
         { title },
+        { "script:ld+json": articleGraph(loaderData) },
         ...(loaderData.description
           ? [
               {
@@ -82,6 +84,7 @@ const loader = createServerFn({
       url: page.url,
       path: page.path,
       title: page.data.title,
+      lastModified: page.data.lastModified,
       description: page.data.description ?? "",
       status: page.data.status,
       navigation: getDocNavigation(page.url, locale),
