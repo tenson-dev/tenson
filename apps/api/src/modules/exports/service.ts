@@ -98,7 +98,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
             : summary,
       });
       const presentation = resolveExportPresentation(definition, preferences, request.columns);
-      const reader = createExportReader(definition, request, actor);
+      const reader = createExportReader(definition, request, actor, preferences);
       const maxExportRows = await resolveExportMaxRows(settings);
       let total = await reader.count();
       const fileName = presentation.buildFileName();
