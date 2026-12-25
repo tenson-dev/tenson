@@ -4,8 +4,8 @@ packages:
   - "tooling/*"
 
 catalog:
-  "@fontsource-variable/inter": ^5.3.0
-  use-intl: ^4.16.1
+  "@fontsource-variable/inter": ^5.3.2
+  use-intl: ^4.16.2
   "@date-fns/tz": ^1.5.0
   typescript: ^6.0.2
   zod: ^4.6.7
@@ -13,15 +13,15 @@ catalog:
   drizzle-orm: ^0.45.4
   content-disposition: ^3.1.0
   exceljs: ^4.4.0
-  openai: 7.76.0
+  openai: 7.80.0
   "@napi-rs/canvas": 1.2.1
   pdfjs-dist: 6.5.438
-  papaparse: ^5.7.1
-  "@types/papaparse": ^5.5.2
+  papaparse: ^5.7.2
+  "@types/papaparse": ^5.5.3
   saxes: 5.0.1
   openid-client: ^6.8.1
-  ioredis: ^6.1.1
-  rate-limiter-flexible: ^11.8.0
+  ioredis: ^6.2.0
+  rate-limiter-flexible: ^11.9.0
   react: ^19.3.1
   react-dom: ^19.3.1
   "@opentelemetry/api": ^1.10.0
@@ -37,36 +37,36 @@ catalog:
   "@tanstack/ai-react": 1.5.0
   "@tanstack/ai-skills": ^1.0.8
   "@tanstack/react-ai-devtools": 1.0.2
-  "@tanstack/pacer-lite": ^0.1.1
-  "@tanstack/react-query": ^5.108.4
-  "@tanstack/react-router": 1.170.46
-  "@tanstack/react-start": 1.170.0
-  "@tanstack/react-table": ^9.3.1
-  "@tanstack/react-virtual": ^3.14.32
+  "@tanstack/pacer-lite": ^0.3.0
+  "@tanstack/react-query": ^5.108.9
+  "@tanstack/react-router": 1.171.0
+  "@tanstack/react-start": 1.170.1
+  "@tanstack/react-table": ^9.3.4
+  "@tanstack/react-virtual": ^3.15.4
   "@ui-sdk/core": 0.1.0-beta.24
   "@ui-sdk/react": 0.1.0-beta.24
-  "@hugeicons/core-free-icons": ^4.4.0
-  "@hugeicons/react": ^1.1.10
+  "@hugeicons/core-free-icons": ^4.5.1
+  "@hugeicons/react": ^1.1.11
   "@tailwindcss/vite": ^4.3.5
   tailwindcss: ^4.3.5
-  vite: ^8.4.1
+  vite: ^8.4.5
   "@vitejs/plugin-react": ^6.3.1
-  "@aws-sdk/client-s3": ^3.1185.0
-  "@aws-sdk/lib-storage": ^3.1185.0
-  "@aws-sdk/s3-request-presigner": ^3.1185.0
-  "@opentelemetry/exporter-metrics-otlp-http": ^0.302.0
-  "@opentelemetry/exporter-prometheus": ^0.302.0
+  "@aws-sdk/client-s3": ^3.1195.0
+  "@aws-sdk/lib-storage": ^3.1195.0
+  "@aws-sdk/s3-request-presigner": ^3.1195.0
+  "@opentelemetry/exporter-metrics-otlp-http": ^0.303.0
+  "@opentelemetry/exporter-prometheus": ^0.303.0
   "@opentelemetry/sdk-metrics": ^2.12.0
   "@opentelemetry/sdk-trace-base": ^2.12.0
-  "@testcontainers/postgresql": ^12.2.2
-  "@testcontainers/redis": ^12.2.2
-  testcontainers: ^12.2.2
+  "@testcontainers/postgresql": ^12.2.3
+  "@testcontainers/redis": ^12.2.3
+  testcontainers: ^12.2.3
   "@testing-library/dom": ^10.4.2
   "@testing-library/react": ^16.3.3
   "@types/node": 24.10.0
   "@types/react": ^19
   "@types/react-dom": ^19
-  tsx: ^4.23.15
+  tsx: ^4.23.16
   vitest: ^5.1.2
   happy-dom: ^21.0.4
   esbuild: ^0.28.2
