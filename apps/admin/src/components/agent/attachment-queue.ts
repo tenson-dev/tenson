@@ -433,7 +433,9 @@ export function useAgentAttachmentQueue(
   useEffect(() => {
     if (!refreshKey) return;
     const request = new AbortController();
-    void refresh(request.signal);
+    queueMicrotask(() => {
+      if (!request.signal.aborted) void refresh(request.signal);
+    });
     return () => request.abort();
   }, [refreshKey, checkedModel]);
 
