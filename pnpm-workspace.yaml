@@ -63,7 +63,7 @@ catalog:
   testcontainers: ^12.2.2
   "@testing-library/dom": ^10.4.2
   "@testing-library/react": ^16.3.3
-  "@types/node": 24.10.0
+  "@types/node": 26.6.12
   "@types/react": ^19
   "@types/react-dom": ^19
   tsx: ^4.23.15
