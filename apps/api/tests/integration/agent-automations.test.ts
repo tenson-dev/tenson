@@ -61,9 +61,10 @@ async function role(code: string, permissionCodes: string[]) {
 }
 
 beforeAll(async () => {
+  const modelHost = "127.0.0.1:9090";
   h = await createApiTestHarness({
     seed: true,
-    modelAllowedHosts: ["review-model:9090"],
+    modelAllowedHosts: [modelHost],
     rateLimit: { mutation: { max: 120, windowMs: 60000 } },
     mail,
     agent: { adapter },
@@ -85,7 +86,7 @@ beforeAll(async () => {
     connection: {
       name: "Test",
       provider: "custom",
-      baseUrl: "http://review-model:9090/v1",
+      baseUrl: `http://${modelHost}/v1`,
       accountId: "",
       gatewayId: "",
       apiKey: "test-only",

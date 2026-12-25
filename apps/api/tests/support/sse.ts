@@ -131,11 +131,12 @@ export async function openTestSseStream(
 export async function waitForCondition(
   predicate: () => boolean | Promise<boolean>,
   timeoutMs = 3_000,
+  intervalMs = 25,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await predicate()) return;
-    await delay(25);
+    await delay(intervalMs);
   }
   expect(await predicate()).toBe(true);
 }

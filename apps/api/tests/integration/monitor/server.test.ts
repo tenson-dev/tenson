@@ -103,10 +103,16 @@ describe("Server Monitor across API and Worker replicas", () => {
       expect((await fetch(firstUrl + path)).status).toBe(401);
       expect((await fetch(secondUrl + path, { headers: regular.headers })).status).toBe(403);
 
-      await waitForCondition(async () => {
-        if (child.exitCode !== null) throw new Error(stderr);
-        return (await readNodes(firstUrl)).length === 3;
-      }, 12_000);
+      // Both replicas share the 300 requests/minute limit, even during slow Worker startup.
+      const monitorIntervalMs = 250;
+      await waitForCondition(
+        async () => {
+          if (child.exitCode !== null || child.signalCode !== null) throw new Error(stderr);
+          return (await readNodes(firstUrl)).length === 3;
+        },
+        12_000,
+        monitorIntervalMs,
+      );
       const nodes = await readNodes(firstUrl);
       expect(nodes.map(({ role }) => role)).toEqual(["api", "api", "worker"]);
       expect(new Set(nodes.map(({ id }) => id)).size).toBe(3);
@@ -116,8 +122,10 @@ describe("Server Monitor across API and Worker replicas", () => {
       expect((await readNodes(secondUrl)).map(({ id }) => id)).toEqual(nodes.map(({ id }) => id));
 
       const stopping = processes[0]!.shutdown();
-      await waitForCondition(async () =>
-        (await readNodes(secondUrl)).some((node) => node.state === "draining"),
+      await waitForCondition(
+        async () => (await readNodes(secondUrl)).some((node) => node.state === "draining"),
+        3_000,
+        monitorIntervalMs,
       );
       await stopping;
       expect((await readNodes(secondUrl)).map(({ role }) => role)).toEqual(["api", "worker"]);
