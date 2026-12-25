@@ -27,7 +27,7 @@ export const updateMeProfileBodySchema = z
     phone: optionalPhoneInputSchema.nullable().optional(),
   })
   .refine(({ name, phone }) => name !== undefined || phone !== undefined, {
-    message: validationMessage("validation.updateRequired"),
+    error: validationMessage("validation.updateRequired"),
   })
   .openapi("UpdateMeProfileBody");
 
@@ -41,6 +41,6 @@ export const updateMePreferencesBodySchema = z
       .optional(),
   })
   .refine(({ locale, timezone }) => locale !== undefined || timezone !== undefined, {
-    message: validationMessage("validation.preferencesRequired"),
+    error: validationMessage("validation.preferencesRequired"),
   })
   .openapi("UpdateMePreferencesBody");

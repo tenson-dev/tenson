@@ -167,7 +167,7 @@ export const updateUserBodySchema = z
       data.phone !== undefined ||
       data.deptId !== undefined ||
       data.roleIds !== undefined,
-    { message: validationMessage("validation.updateRequired") },
+    { error: validationMessage("validation.updateRequired") },
   )
   .openapi("UpdateUserBody");
 

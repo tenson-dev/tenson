@@ -674,6 +674,7 @@ export function initTelemetry(options: TelemetryOptions = {}): TelemetryHandle {
   }
 
   if (options.registerEsmHook !== false && !esmHookRegistered) {
+    // oxlint-disable-next-line typescript/no-deprecated -- @opentelemetry/instrumentation/hook.mjs is an async ESM loader hook
     register("@opentelemetry/instrumentation/hook.mjs", import.meta.url);
     esmHookRegistered = true;
   }

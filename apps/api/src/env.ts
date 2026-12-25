@@ -222,7 +222,7 @@ const secondaryBlindIndexSchema = z
     return { version, bits: Number(bits), keyHex };
   })
   .refine(({ bits }) => bits >= MIN_BLIND_INDEX_BITS && bits <= MAX_BLIND_INDEX_BITS, {
-    message: `Blind index width must be from ${MIN_BLIND_INDEX_BITS} to ${MAX_BLIND_INDEX_BITS} bits`,
+    error: `Blind index width must be from ${MIN_BLIND_INDEX_BITS} to ${MAX_BLIND_INDEX_BITS} bits`,
   });
 
 const cryptoEnvFields = {
