@@ -1,0 +1,15 @@
+# Squash-only pull request merges, Conventional Commits, and Keep a Changelog generation
+
+Pull requests targeting `develop` and `main` are merged exclusively via **Squash Merge** with `squash_merge_commit_title = PR_TITLE`, `squash_merge_commit_message = BLANK`, and `delete_branch_on_merge = true`. Every PR title (enforced by `.github/workflows/pr-title.yml` on `opened`, `reopened`, `edited`, and `synchronize`) and every local commit (enforced via Lefthook `commit-msg` using `tooling/check-commit.ts`, allowing Git-generated merge/revert/autosquash subjects locally) must follow Conventional Commits 1.0.0 (`feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`; optional lowercase comma-separated scope; optional `!` or `BREAKING CHANGE:` footer; 120-character subject limit). GitHub Branch Rulesets protect both `main` and `develop` against deletion, force-push, and non-linear history while granting Repository Admins bypass privileges so releases continue syncing `develop` into `main` with `git merge --ff-only develop` rather than squashing `develop` through a PR. Release notes are generated from the clean squash history via `pnpm changelog:generate` (`tooling/generate-changelog.ts`) into `CHANGELOG.md` (`## [Unreleased]`), keeping `CHANGELOG.md` and `tooling/validate-release.ts` as the single source of truth for tagged releases.
+
+## Considered Options
+
+- **Keep `PR_BODY` or `COMMIT_MESSAGES` as the squash commit body**: Preserves extra context in `git log`, but pollutes commit bodies with PR template checklists, local verification snippets, or noisy WIP branch commits; breaking changes are expressed cleanly via `!` in the PR title.
+- **Collapse `develop` into a single-trunk `main` branch**: Simplifies release sync, but couples everyday PR merges directly to Cloudflare Pages production docs publishing on `main` and bypasses the release-readiness staging window in `tenson-release`.
+- **Adopt `release-please` or third-party commitlint/action stacks**: Automates release PRs, but still requires custom coordination across 12 workspace `package.json` manifests, production Compose, Helm charts, and trilingual deployment guides, and adds external dependency/action supply-chain surface compared to zero-dependency scripts under `tooling/`.
+
+## Consequences
+
+- `develop` and `main` maintain strictly linear, one-commit-per-PR history with Conventional Commit subjects and `(#PR)` references, enabling deterministic `pnpm changelog:generate` output while keeping `develop → main` fast-forwardable.
+- Never open a Squash PR from `develop` to `main`: squashing `develop` would collapse individual Conventional Commits and diverge the two long-lived branches; release promotion uses local `git merge --ff-only develop` under Admin bypass.
+- Both `Protect main` (full CI & Security checks) and `Protect develop` (`Conventional PR Title`, `Quality Gates & Scaffold Tests`, `Dependency Vulnerability Audit`, `Secret Scan (Gitleaks)`) enforce PR title compliance before merge and prevent accidental branch deletion when `delete_branch_on_merge` is enabled.

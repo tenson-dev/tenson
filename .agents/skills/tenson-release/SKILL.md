@@ -34,7 +34,7 @@ Inspect the repository before touching version numbers:
 Read [`references/release-checklist.md`](references/release-checklist.md) and align every release artifact to the target SemVer `X.Y.Z` (strict SemVer 2.0.0 core + optional prerelease; omit `+build` metadata for OCI/GHCR tag compatibility):
 
 1. Update `"version"` in all 12 workspace `package.json` manifests (enforced by `tests/architecture/oss-readiness.test.ts`).
-2. Move `## [Unreleased]` items in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD`, leaving an empty `## [Unreleased]` heading at the top.
+2. Generate the release notes draft from Squash-merged Conventional Commits via `pnpm changelog:generate --write` (use `--include-all` to inspect maintenance commits if needed), review/polish the `## [Unreleased]` items in `CHANGELOG.md`, and move them into `## [X.Y.Z] - YYYY-MM-DD`, leaving an empty `## [Unreleased]` heading at the top.
 3. Update default image tags and chart `appVersion` across `docker-compose.prod.yml`, `.env.production.example`, `ops/helm/tenson/{Chart,values}.yaml`, `README*.md`, and `apps/web/content/docs/deployment*.mdx`.
 4. Validate release metadata against a temporary notes path so no `release-notes.md` is left untracked in the repo:
    ```bash

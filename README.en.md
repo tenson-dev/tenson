@@ -206,7 +206,7 @@ The [deployment guide](https://tenson.dev/en-US/docs/deployment) ([repository co
 - [Domain Glossary](./GLOSSARY.md) · [Design System](./DESIGN.md)
 
 <details>
-<summary>Architecture Decision Records (31 entries, ADR-0001 through ADR-0032)</summary>
+<summary>Architecture Decision Records (36 entries, ADR-0001 through ADR-0037)</summary>
 
 - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · Standalone API & Admin Same-Origin Boundary
 - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · OpenAPI Static Codegen over RPC
@@ -239,6 +239,11 @@ The [deployment guide](https://tenson.dev/en-US/docs/deployment) ([repository co
 - [ADR-0030](./docs/adr/0030-upload-validation-and-scan.md) · Direct Upload Validation and Scan Policy
 - [ADR-0031](./docs/adr/0031-credential-lifecycle.md) · Password Lifecycle and Credential Delivery
 - [ADR-0032](./docs/adr/0032-bearer-credentials-and-enterprise-sso.md) · Bearer Credentials and Enterprise Single Sign-On
+- [ADR-0033](./docs/adr/0033-knowledge-base-multilingual-fts-parent-child-and-parsers.md) · Knowledge Base Multilingual FTS, Parent-Child Sections and Document Parsers
+- [ADR-0034](./docs/adr/0034-web-seo-geo-and-indexation-boundaries.md) · Public SEO/GEO Surface and Cross-App Indexation Boundaries
+- [ADR-0035](./docs/adr/0035-domain-event-registry-and-webhook-ops.md) · Code-First Domain Event Registry and Outbound Webhook Operations
+- [ADR-0036](./docs/adr/0036-native-queue-ops-and-storage-prefix-ownership.md) · Redacted Native BullMQ Queue Operations and Declarative Storage Prefix Ownership
+- [ADR-0037](./docs/adr/0037-squash-merge-conventional-commits-and-changelog.md) · Squash-Only Pull Request Merges, Conventional Commits and Changelog Generation
 
 </details>
 

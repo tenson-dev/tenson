@@ -206,7 +206,7 @@ pnpm prod:up
 - [领域术语表](./GLOSSARY.md) · [设计系统](./DESIGN.md)
 
 <details>
-<summary>架构决策记录（ADR-0001 至 ADR-0032，共 31 份）</summary>
+<summary>架构决策记录（ADR-0001 至 ADR-0037，共 36 份）</summary>
 
 - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · 独立 API 与 Admin 同源边界
 - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · 采用 OpenAPI 静态代码生成而非 RPC
@@ -239,6 +239,11 @@ pnpm prod:up
 - [ADR-0030](./docs/adr/0030-upload-validation-and-scan.md) · 直传文件的内容校验与扫描放行
 - [ADR-0031](./docs/adr/0031-credential-lifecycle.md) · 密码生命周期与凭据投递
 - [ADR-0032](./docs/adr/0032-bearer-credentials-and-enterprise-sso.md) · Bearer 凭据与企业单点登录
+- [ADR-0033](./docs/adr/0033-knowledge-base-multilingual-fts-parent-child-and-parsers.md) · 知识库多语言全文检索、父子分节与可插拔文档解析器
+- [ADR-0034](./docs/adr/0034-web-seo-geo-and-indexation-boundaries.md) · 官网 SEO/GEO 暴露面与跨应用收录边界
+- [ADR-0035](./docs/adr/0035-domain-event-registry-and-webhook-ops.md) · 代码优先的领域事件注册表与出站 Webhook 运维
+- [ADR-0036](./docs/adr/0036-native-queue-ops-and-storage-prefix-ownership.md) · 脱敏原生 BullMQ 队列运维与声明式存储前缀归属
+- [ADR-0037](./docs/adr/0037-squash-merge-conventional-commits-and-changelog.md) · 仅 Squash Merge、Conventional Commits 与更新日志生成流程
 
 </details>
 

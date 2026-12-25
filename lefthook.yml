@@ -4,6 +4,11 @@ reference-transaction:
       use_stdin: true
       run: node tooling/check-branch.ts {1}
 
+commit-msg:
+  commands:
+    conventional-commit:
+      run: node tooling/check-commit.ts {1}
+
 pre-commit:
   piped: true
   commands:
