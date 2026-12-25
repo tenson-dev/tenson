@@ -96,6 +96,7 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
       expect(cssRes.headers.get("cache-control")).toContain("immutable");
       expect(cssRes.headers.get("strict-transport-security")).toBe("max-age=31536000");
       expect(cssRes.headers.get("x-frame-options")).toBe("DENY");
+      expect(cssRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
       expect(cssRes.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
       expect(cssRes.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
       expect(cssRes.headers.get("permissions-policy")).toBe(
