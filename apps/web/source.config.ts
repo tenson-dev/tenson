@@ -5,7 +5,9 @@ import { defineConfig } from "fumadocs-mdx/config";
 
 import { createLastModifiedResolver } from "./src/lib/last-modified";
 
-const resolveLastModified = createLastModifiedResolver(path.resolve("content/docs"));
+const resolveLastModified = createLastModifiedResolver(
+  path.resolve(import.meta.dirname, "content/docs"),
+);
 
 type MarkdownNode = Parameters<typeof replaceSource>[1];
 

@@ -127,6 +127,17 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     }
   });
 
+  it("links localized homepages from the unlocalized 404 header", () => {
+    const header = readOutput("404.html").match(/<header\b[^>]*>[\s\S]*?<\/header>/u)?.[0];
+    const links = header?.match(/<a\b[^>]* hreflang="[^"]+"[^>]*>/giu);
+    expect(links).toHaveLength(i18n.languages.length);
+    for (const target of i18n.languages) {
+      const href = withBasePath(prefix(target) || "/", configuredBasePath);
+      const link = links?.find((tag) => tag.match(/ hreflang="([^"]+)"/iu)?.[1] === target);
+      expect(link).toContain(` href="${href}"`);
+    }
+  });
+
   it.each(i18n.languages)("prerenders all five docs groups on the %s homepage", (locale) => {
     const html = readOutput(prefix(locale) + "/index.html");
     const directory = html.match(/<[^>]+ id="dir-list"[^>]*>([\s\S]*?)<\/section>/u)?.[1];

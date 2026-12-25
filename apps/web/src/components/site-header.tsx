@@ -25,7 +25,9 @@ export function Brand() {
 
 function LocaleMenu({ path }: { path: string }) {
   const { base, labels, locale } = useSite();
-  const route = path.slice(base.length).replace(/\/$/u, "");
+  const rawRoute = path.slice(base.length).replace(/\/$/u, "");
+  const isNotFound = rawRoute === "/404";
+  const route = isNotFound ? "" : rawRoute;
   const title = labels["Choose a language(language switcher)"];
   const menu = useRef<HTMLElement>(null);
   // 原生弹层关闭时仍保留链接，让预渲染 HTML 与交互时使用同一组导航。
@@ -50,41 +52,44 @@ function LocaleMenu({ path }: { path: string }) {
           <span aria-hidden>//</span>
           {title}
         </p>
-        {i18n.languages.map((target, index) => (
-          <Link
-            key={target}
-            to={prefix(target) + route || "/"}
-            hrefLang={target}
-            lang={target}
-            aria-label={ui[target].displayName}
-            aria-current={locale === target ? "true" : undefined}
-            autoFocus={index === 0}
-            onBlur={({ relatedTarget }) => {
-              // 点击触发按钮时，浏览器会在焦点转移后切换弹层，提前关闭会让它重新打开。
-              if (!relatedTarget || relatedTarget.matches(".locale-trigger:active")) return;
-              if (!menu.current?.contains(relatedTarget)) menu.current?.hidePopover();
-            }}
-            onClick={(event) => {
-              if (
-                locale === target &&
-                !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
-              ) {
-                event.preventDefault();
-              }
-              menu.current?.hidePopover();
-            }}
-            onKeyDown={(event) => {
-              if (event.key === " ") {
-                event.preventDefault();
-                event.currentTarget.click();
-              }
-            }}
-          >
-            <code aria-hidden>{target}</code>
-            <span>{ui[target].displayName}</span>
-            {locale === target && <Check aria-hidden />}
-          </Link>
-        ))}
+        {i18n.languages.map((target, index) => {
+          const isCurrent = !isNotFound && locale === target;
+          return (
+            <Link
+              key={target}
+              to={prefix(target) + route || "/"}
+              hrefLang={target}
+              lang={target}
+              aria-label={ui[target].displayName}
+              aria-current={isCurrent ? "true" : undefined}
+              autoFocus={index === 0}
+              onBlur={({ relatedTarget }) => {
+                // 点击触发按钮时，浏览器会在焦点转移后切换弹层，提前关闭会让它重新打开。
+                if (!relatedTarget || relatedTarget.matches(".locale-trigger:active")) return;
+                if (!menu.current?.contains(relatedTarget)) menu.current?.hidePopover();
+              }}
+              onClick={(event) => {
+                if (
+                  isCurrent &&
+                  !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+                ) {
+                  event.preventDefault();
+                }
+                menu.current?.hidePopover();
+              }}
+              onKeyDown={(event) => {
+                if (event.key === " ") {
+                  event.preventDefault();
+                  event.currentTarget.click();
+                }
+              }}
+            >
+              <code aria-hidden>{target}</code>
+              <span>{ui[target].displayName}</span>
+              {isCurrent && <Check aria-hidden />}
+            </Link>
+          );
+        })}
       </section>
     </>
   );

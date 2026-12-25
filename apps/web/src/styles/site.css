@@ -478,6 +478,7 @@ button {
 }
 .locale-menu {
   position-anchor: auto;
+  inset: calc(var(--head) - 6px) var(--pad) auto auto;
   inset: calc(anchor(bottom) + 10px) anchor(right) auto auto;
   margin: 0;
   max-width: 98vw;
