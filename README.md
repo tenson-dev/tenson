@@ -1,314 +1,239 @@
 <div align="center">
   <h1><img src="./apps/admin/public/tenson.svg" alt="Tenson" width="220" /></h1>
-  <p><strong>基于 TanStack Start、Hono 与 Drizzle 的企业级 RBAC 后台管理平台 Monorepo</strong></p>
+  <p><strong>业务无关的通用开发底座，集成企业级 RBAC 后台与 AI Agent 平台</strong></p>
   <p>
     <a href="https://github.com/tenson-dev/tenson/actions/workflows/ci.yml"><img src="https://github.com/tenson-dev/tenson/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
     <a href="https://github.com/tenson-dev/tenson/releases"><img src="https://img.shields.io/github/v/release/tenson-dev/tenson?include_prereleases&amp;label=Release" alt="Release" /></a>
-    <img src="https://img.shields.io/badge/Node.js-%3E%3D24.10-339933?logo=node.js&logoColor=white" alt="Node.js >= 24.10" />
-    <img src="https://img.shields.io/badge/pnpm-11.25-F69220?logo=pnpm&logoColor=white" alt="pnpm 11" />
-    <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 17" />
-    <img src="https://img.shields.io/badge/OpenAPI-3.1-6BA539?logo=openapiinitiative&logoColor=white" alt="OpenAPI 3.1" />
   </p>
   <p>
-    <strong>简体中文</strong> · <a href="./README.en.md">English</a>
+    <img src="https://img.shields.io/badge/Node.js-%3E%3D24.10-339933?logo=node.js&amp;logoColor=white" alt="Node.js >= 24.10" />
+    <img src="https://img.shields.io/badge/pnpm-11.25-F69220?logo=pnpm&amp;logoColor=white" alt="pnpm 11.25" />
+    <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&amp;logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-4169E1?logo=postgresql&amp;logoColor=white" alt="PostgreSQL 17 + pgvector" />
+    <img src="https://img.shields.io/badge/OpenAPI-3.1-6BA539?logo=openapiinitiative&amp;logoColor=white" alt="OpenAPI 3.1" />
   </p>
+  <p>
+    <a href="https://tenson.dev/docs">官网与文档</a> · <a href="#快速开始">快速开始</a> · <a href="#生产部署">生产部署</a> · <a href="https://github.com/tenson-dev/tenson/issues/54">产品路线图</a> · <a href="./CHANGELOG.md">更新日志</a>
+  </p>
+  <p><strong>简体中文</strong> · <a href="./README.en.md">English</a> · <a href="./README.ja.md">日本語</a></p>
 </div>
 
----
+Tenson 让后台操作和 AI 智能体共用一套权限规则。智能体调用工具时，仍受发起人的权限和数据范围约束。团队可以独立开发业务模块，再把其中的能力开放给智能体。
 
-**Tenson** 是一个**业务无关的通用型企业级后台与 AI 智能体开发底座**，提供**层级组织树**、**动态角色权限**、**五级行级数据隔离（Data Scope）**、**Session 治理**与**可扩展 AI Agent 运行时**，并通过 OpenAPI 静态契约连接前后台，供团队在其上自由构建任意垂直业务系统。
+## 核心能力
 
-## 核心特性
+### 组织与 RBAC 治理
 
-### 组织与权限治理
+- **部门树** — PostgreSQL `ltree` 支持祖先与子树查询，移动部门时在同一事务中更新所有下级路径。
+- **权限目录** — 代码中的 `PERMISSION_CATALOG` 统一定义权限。后台静态路由守卫和 API 鉴权使用同一套权限码。
+- **行级数据范围（Data Scope）** — 每个角色可选全部、自定义部门、本部门、本部门及下级或仅本人创建的记录。读写时合并所有角色授予的范围。
 
-- **PostgreSQL `ltree` 组织树**：借助 GiST 索引高效支持任意深度部门的祖先/子树查询与结构调整。
-- **动态 RBAC 权限目录**：代码内声明统一 `PERMISSION_CATALOG` 与静态路由守卫，前后端权限语义一致。
-- **五级行级 Data Scope**：通过统一 `buildDataScopeFilter` 收口数据读写边界，支持全部、本部门、本部门及以下、自定义部门与仅本人隔离。
+### 身份、安全与合规
 
-### 认证、加密与接口安全
+- **登录与会话** — PostgreSQL 保存原生 Cookie Session，密码使用 Argon2id 哈希。管理员可即时吊销会话，模拟登录（Impersonation）会记录实际操作者。
+- **多因素认证与单点登录** — 支持 TOTP、WebAuthn 通行密钥、一次性恢复码和企业 OIDC 单点登录。
+- **程序化访问** — 为用户和服务用户（Service Account）签发可撤销的 API Key，按用途限定权限和有效期。
+- **数据保护** — AES-256-GCM 将加密字段绑定到记录，盲索引支持等值检索，两者均可轮换密钥。
+- **审计与合规** — 审计日志和登录日志只追加写入，可在清理前冷归档。
+- **接口与事件** — Redis 提供分级限流与请求幂等控制。出站 Webhook 使用 HMAC-SHA256 签名，校验目标地址以防范 SSRF，并支持失败重放。
 
-- **原生 Cookie Session 与 Argon2id**。Hono OpenAPI 提供登录、登出和密码找回。PostgreSQL 管理 **Session**，支持即时吊销和模拟登录。
-- **字段级加密与盲索引**：敏感字段（如手机号）采用 AES-256-GCM 密文存储，并结合盲索引实现精确检索与脱敏输出。
-- **双层操作审计与防线**：自动记录业务操作 Diff 审计日志，内置 Redis 分级限流与请求幂等防重。
+### AI Agent 平台与 AI 计量
 
-### 契约驱动的全栈体验
+- **智能体定义** — 在 `/agent/definitions` 为多个智能体分别设置指令、工具和可见角色。子智能体只能在发起人的权限内执行只读任务，委派深度和次数均受限。
+- **对话工作台** — 在 `/agent/chat` 切换智能体，或从任意页面打开全局 Copilot 抽屉。两处共享 Copilot 对话，断线后可重放持久化的 SSE 事件，长对话支持上下文压缩。
+- **多模态输入** — 上传文档，用视觉模型读取图片和 PDF，转写音频或视频中的语音，也可直接听写消息。
+- **模型管理** — 在 `/agent/models` 通过模型连接管理 `llm`、`embedding`、`rerank` 和 `asr` 模型，发现并拉取本地 Ollama 模型，或进行 A/B 测试。在 `/agent/settings` 按用途分配模型并配置语言模型回退链。
+- **知识库** — `/agent/knowledge` 结合 PostgreSQL 全文检索和 pgvector 向量检索，可选重排。检索结果同时受部门数据范围和知识库可见角色限制。
+- **技能与代码沙箱** — 在 `/agent/skills` 管理按需加载的智能体技能。需要隔离执行脚本时，可自行部署[容器沙箱网关](./services/sandbox-gateway)。
+- **MCP 工具源** — 在 `/agent/mcp` 接入远程服务。平台加密保存凭据，支持按用户授权的 OAuth 2.1、SSRF 主机白名单和逐项审核的工具白名单。
+- **个人记忆与自动化** — 用户可查看和删除自己的跨对话记忆，在 `/agent/automations` 安排任务，并在通知中心异步处理人工审批（HITL）请求。
+- **运行与评测** — 在 `/agent/runs` 查看运行状态与审批记录，接入 Phoenix 或 Langfuse 追踪调用，用离线评测数据集比较模型和提示词。
+- **AI 计量** — 计量模块常驻，默认记录请求、词元和模型评测用量。在 `/agent/metering` 查看用量，按全局、部门、用户和智能体四个范围设置配额。
+- **业务扩展** — 按 [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) 在独立模块实现业务工具和表单，通过 [`custom-tools.ts`](./apps/api/src/modules/agent/custom-tools.ts) 声明式注册。
 
-- **OpenAPI 3.1 静态契约**：`apps/api` 基于 Hono + `@hono/zod-openapi` 生成规范并内置 Scalar `/reference` 交互文档。
-- **端到端强类型 SDK**：`packages/api-client` 静态生成 `openapi-fetch` + React Query 客户端，CI 通过 `pnpm openapi:check` 杜绝前后端契约漂移。
-- **现代后台与内容能力**：`apps/admin` 基于 TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui，内置 Redis 缓存字典/系统参数与 Tiptap 3 JSON 通知公告。
+### 后台工作台、内容与工程
 
-### 后台工作台与运维
-
-- **个人中心与地区偏好**支持编辑个人资料、修改密码和管理登录设备。后台和 API 支持简体中文、美国英语和日语。**User** 可保存 **Locale** 与 **Time Zone**，用于界面文案、日期筛选和导出格式化。
-- **表格视图**在当前浏览器按 **User** 和表格保存列显隐、列顺序、列宽与行密度。
-- **文件与 Excel** 支持普通附件直传、整批校验后导入 **User**，以及按筛选结果或跨页勾选导出。大批量导出由 **Export Job** 异步执行。参见 [Excel 业务模块接入指南](./apps/web/content/docs/excel-import-export.mdx)。
-- **定时任务与实时推送**支持配置和手动触发 **Scheduled Job**，并查看 **Job Log**。SSE 实时通知公告发布、导出完成和 **Session** 吊销。
-- **运维监控**展示在线 **Session**、服务器和 Redis 缓存状态。API 提供 Pino 结构化日志与 OpenTelemetry 追踪，前后台支持 Sentry 错误监控。
-
-### 工程化与文档体系
-
-- **高速工具链**：pnpm 11 Catalog + Turborepo + Oxlint（type-aware）+ Oxfmt + Vitest（含 Testcontainers 集成测试）+ Lefthook。
-- **独立官网与中文文档站**：`apps/web` 基于 Fumadocs（TanStack Start + MDX），支持静态预渲染、中文离线全文检索与 `/llms.txt` AI 文档输出。
-- **生产级容器编排**：内置 Docker Compose 生产覆盖配置，集成 Caddy 自动 HTTPS 与同源代理，基础设施默认隔离在内网。
+- **API 契约** — Hono 生成静态 OpenAPI 3.1 契约，用于生成 React Query SDK 和 Scalar 交互文档（`/reference`）。
+- **界面与内容** — 后台基于 TanStack Start、React 19 和 Tailwind CSS v4 构建。`@tenson/ui` 封装 shadcn/ui、`@ui-sdk/react` 与 Tiptap 3，提供表格、对话和富文本公告组件。
+- **语言与时区** — 后台和 API 支持 `zh-CN`、`en-US`、`ja-JP`。个人时区偏好统一应用于时间显示、日期筛选和导出。
+- **文件与 Excel** — 文件保存在私有 S3 存储中，通过附件引用关联记录，可启用 ClamAV 扫描。Excel 导入前整批校验，大批量导出由 BullMQ 异步执行。
+- **任务与监控** — 配置定时任务，查看服务器与 Redis 状态。SSE 实时推送公告、导出完成和会话吊销事件。
+- **开发工具与文档** — 运行 `pnpm gen:module` 用 Plop 生成全栈模块。[三语官网与文档](https://tenson.dev)使用 Fumadocs 构建，托管在 Cloudflare Pages。
 
 ## 系统架构
 
 ```mermaid
-flowchart LR
-  Browser["Browser"] -->|HTTPS / Same-Origin| Proxy["Caddy / Dev Proxy"]
-  Proxy -->|"/"| Admin["apps/admin<br/>TanStack Start :3000"]
-  Proxy -->|"/api/*"| Api["apps/api<br/>Hono OpenAPI :3001"]
-  Admin -. "openapi-fetch + React Query<br/>(packages/api-client)" .-> Proxy
-  Api --> PG["PostgreSQL 17<br/>Session / ltree / Drizzle"]
-  Api --> Redis["Redis 7<br/>Authorization Snapshot / Cache / Rate Limit"]
-  Api --> RustFS["RustFS (S3)<br/>Object Storage"]
+flowchart TB
+  Browser --> Edge["Caddy / Vite Dev Proxy"]
+  Edge -->|Pages| Admin["apps/admin · TanStack Start :3000"]
+  Edge -->|"/api/* · /doc · /reference"| API["apps/api · Hono :3001"]
+  Admin -->|SSR| API
+  API -->|Enqueue| Redis["Redis 7 · BullMQ"]
+  Redis -->|Dispatch| Worker["Dedicated Worker · apps/api<br/>Scheduled Jobs · Knowledge Indexing<br/>Exports · Mail · Webhooks"]
+  API & Worker --> DB["PostgreSQL 17<br/>ltree · pgvector"]
+  API & Worker --> Files["S3 / RustFS"]
+  API & Worker -.-> Models["LLM Providers / Ollama"]
+  API -.-> Tools["MCP Servers<br/>Sandbox Gateway"]
+  API -.-> Traces["Phoenix / Langfuse"]
 ```
 
-- **同源边界**：`apps/admin` 通过同源 `/api` 代理访问 `apps/api`，天然规避跨站 Cookie 复杂度（见 [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md)）。
-- **单租户优先演进**：核心底座坚持清晰的单租户数据模型，待业务读写全面收口后再作为独立阶段演进多租户 SaaS（见 [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md)）。
-- **业务无关的通用底座边界**：核心仓库只沉淀跨业务通用基础设施、治理能力与声明式扩展点，不内置垂直行业业务逻辑或特定外部渠道硬绑定（见 [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md)）。
+生产环境通过 Caddy 分流请求，独立 Worker 消费 BullMQ 队列。本地默认使用 Vite 代理，Worker 在 API 进程内运行。虚线表示可选集成。
+
+- [同源边界 · ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) — 浏览器通过同源路径访问 API，Admin 服务端渲染也通过 HTTP 读取数据。
+- [单租户优先 · ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) — v0.1.0 采用单租户模型，业务数据读写统一执行数据范围检查。
+- [业务无关的通用底座 · ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) — 核心提供通用能力与声明式扩展点，行业逻辑和渠道适配留在下游模块。
 
 ## 工作区结构
 
-Tenson 是独立维护的开源项目。根包名为 `tenson`，各工作区使用 `@tenson/<目录名>`，例如 `@tenson/admin` 和 `@tenson/ui`。
-
-| 路径                  | 端口   | 说明                                                                                    |
-| :-------------------- | :----- | :-------------------------------------------------------------------------------------- |
-| `apps/admin`          | `3000` | TanStack Start 企业级后台工作台（通过同源 `/api` 代理访问后端）                         |
-| `apps/api`            | `3001` | 独立 Hono OpenAPI 认证与业务 API，提供原生 **Session** 管理和 Scalar `/reference` 文档  |
-| `apps/web`            | `3002` | Fumadocs（TanStack Start + MDX）项目官网与中文文档站，支持离线检索与 `/llms.txt`        |
-| `packages/shared`     | —      | 跨端共享 Zod v4 校验、错误码、`PERMISSION_CATALOG`、`DataScope`、脱敏与 Tiptap AST 校验 |
-| `packages/db`         | —      | Drizzle ORM Schema、迁移、PostgreSQL `ltree`/`jsonb`、AES-256-GCM 加解密与 Data Scope   |
-| `packages/api-client` | —      | 基于 OpenAPI 3.1 静态生成的强类型 `openapi-fetch` + React Query SDK                     |
-| `packages/ui`         | —      | `apps/admin` 专用的 shadcn/ui 与 Tiptap 3 共享组件库                                    |
-| `packages/metering`   | —      | 服务端配额守卫与用量事件契约                                                            |
-| `packages/agent`      | —      | Agent 服务端运行时、客户端与 UI 入口、内置 SOP                                          |
-| `tooling/plop`        | —      | 全栈业务模块生成器                                                                      |
-| `tooling/tsconfig`    | —      | 共享 TypeScript 配置                                                                    |
-| `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                   |
-| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0032）                                                 |
-| `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                      |
-
-## 副驾驶与计量
-
-AI 智能体与 AI 计量始终挂载。侧栏和快捷搜索按 `agent:*` 权限展示入口。使用副驾驶需要 `agent:chat` 权限，模拟登录期间不可用。关闭 `agent.chatEnabled` 可立即暂停新的对话生成，无需重启 API。默认记录 AI 用量，只有命中显式配置的配额规则才会因超限被拦截。
-
-在 **AI 智能体 → 模型管理** 中添加服务配置，启用语言模型。打开 **智能体设置 → 场景分配**（`/agent/settings`），选择默认对话模型，按需开启记忆、评估和附件转写。查看需要 `agent:setting:read`，保存需要 `agent:setting:update`。保存后，新请求直接使用这些设置。切换向量模型后，系统在用户下次使用记忆时用原文重新生成向量，可能产生费用。用户可以在对话中明确要求遗忘某条记忆，或在个人中心删除。密钥由 API 加密保存，不要添加到 `VITE_*` 变量。
-
-从仓库根目录运行 `pnpm exec intent list`，再用 `pnpm exec intent load @tanstack/ai#ai-core` 读取当前版本的官方指南。新增工具或接入配额时参阅[开发期框架指南](./.agents/skills/agent-tool-metering/SKILL.md)。业务 SOP 位于 `packages/agent/skills/`，随 API 镜像发布。
+| 路径                       | 职责                                                                             |
+| :------------------------- | :------------------------------------------------------------------------------- |
+| `apps/admin`               | TanStack Start 后台、静态路由守卫与智能体工作台                                  |
+| `apps/api`                 | Hono OpenAPI 服务、身份认证、授权与 Worker 入口                                  |
+| `apps/web`                 | 基于 Fumadocs 和 MDX 的三语官网与文档站                                          |
+| `packages/shared`          | 共享 Zod 校验、权限目录、数据范围类型与错误码                                    |
+| `packages/db`              | Drizzle ORM 模型、迁移、字段加密与数据范围查询                                   |
+| `packages/api-client`      | 基于 OpenAPI 生成的 `openapi-fetch` 与 React Query SDK                           |
+| `packages/ui`              | shadcn/ui、`@ui-sdk/react`、Tiptap 3 与 AI 交互组件，遵循[设计系统](./DESIGN.md) |
+| `packages/metering`        | AI 用量事件与服务端配额检查                                                      |
+| `packages/agent`           | 智能体运行时、客户端、UI 接口与内置技能                                          |
+| `services/sandbox-gateway` | 可选的自托管容器代码沙箱网关                                                     |
+| `tooling/plop`             | 全栈模块生成器                                                                   |
+| `tooling/tsconfig`         | 共享 TypeScript 配置                                                             |
+| `docker/`                  | API 与 Admin 多阶段构建 Dockerfile、PostgreSQL 初始化脚本和 Caddy 配置           |
+| `ops/`                     | Helm Chart（`ops/helm/tenson`）与备份、恢复脚本                                  |
+| `docs/adr/`                | 架构决策记录（ADR-0001 至 ADR-0032，共 31 份）                                   |
+| `GLOSSARY.md`              | 统一领域术语与定义                                                               |
 
 ## 快速开始
 
-### 环境要求
+### 本地开发
 
-- **Node.js** 24 LTS (`>= 24.10.0`)
-- **pnpm** `11.25.0`（推荐通过 Corepack 管理）
-- **Docker**（用于启动 PostgreSQL 17、Redis 7 与 RustFS）
-- **FFmpeg** 本地 Worker 处理音视频及相关集成测试和浏览器测试需要 `ffmpeg` 和 `ffprobe`。发行镜像已包含这两个命令。
-
-### 本地启动
+准备 Node.js 24 LTS（`>= 24.10.0`）、pnpm `11.25.0` 和 Docker Compose。仅在本地处理音视频时需要 FFmpeg（`ffmpeg` 和 `ffprobe`）。在仓库根目录运行以下命令。
 
 ```bash
-# 1. 复制环境变量并安装依赖
-cp .env.example .env
-pnpm install
-
-# 2. 启动本地基础设施 (PostgreSQL 17 + Redis 7 + RustFS)
+cp .env.example .env && pnpm install
 pnpm infra:up
-
-# 3. 执行数据库迁移并写入种子数据
-pnpm db:migrate
-pnpm db:seed
-
-# 4. 启动 API (3001) + Admin (3000)
+pnpm db:migrate && pnpm db:seed
 pnpm dev
 ```
 
-`pnpm infra:up` 在本地 RustFS 创建私有桶，允许 `APP_URL` 来源使用预签名 `PUT` 上传和 `GET` 预览。API 使用 `S3_ENDPOINT` 读写，浏览器使用 `S3_PUBLIC_ENDPOINT`（留空时使用 `S3_ENDPOINT`）。更改后台地址后，重新运行 `pnpm infra:up` 会重设本地桶的跨域规则，保留已有对象。
-
-`pnpm infra:up` 启动 [Mailpit 收件箱](http://127.0.0.1:18025)。新建的开发环境通过 `127.0.0.1:11025` 发送测试邮件，邮件只保存在本机。已有环境按 `.env.example` 更新邮件配置后重启 API 和 Worker。
-
-本地示例默认关闭。先在 `.env` 同时设置 `ENABLE_DEMO_MODULES=true` 和 `VITE_ENABLE_DEMO_MODULES=true`，依次执行 `pnpm db:migrate`、`pnpm db:seed`，重启 API、Worker 和 Admin。生产镜像默认不提供示例页。
-
-登录后从 `/components` 打开「业务附件示例」(`/examples/attachments`)，在 `/system/files` 按单号追溯。参见[业务附件接入指南](./apps/web/content/docs/files-and-attachments.mdx#运行业务附件示例)，了解字段规则、权限、事务内保存和回收验证。
-
-> [!TIP]
-> 如需单独启动文档站，运行 `pnpm dev:web`；如需一次性启动全部应用（Admin + API + Web），运行 `pnpm dev:all`。
-
-### 本地服务入口
-
-| 服务                        | 地址                            | 说明                         |
-| :-------------------------- | :------------------------------ | :--------------------------- |
-| 后台工作台 (`apps/admin`)   | http://localhost:3000           | 企业级管理后台               |
-| API 交互文档 (`apps/api`)   | http://localhost:3001/reference | Scalar OpenAPI 3.1 文档      |
-| 项目官网与文档 (`apps/web`) | http://localhost:3002/docs      | 完整中文架构与开发文档       |
-| RustFS 控制台               | http://localhost:9001           | 本地 S3 兼容对象存储管理界面 |
-
 > [!NOTE]
-> 本地开发首次初始化数据库后，默认 **Super Admin** 的用户名为 `admin`，密码为 `Aa123456!`。
+> 新建的本地开发库默认超级管理员（Super Admin）用户名为 `admin`，密码为 `Aa123456!`。仅限本地开发使用。
 
-## 常用命令
+### 本地服务
 
-```bash
-# 开发与构建
-pnpm dev                # 启动 API (3001) + Admin (3000)
-pnpm dev:web            # 单独启动官网与文档站 (3002)
-pnpm dev:all            # 启动全部工作区应用
-pnpm build              # 全工作区构建（含 apps/web 静态预渲染）
-pnpm gen:module         # 打开业务模块生成向导
+| 服务                              | 地址                            |
+| :-------------------------------- | :------------------------------ |
+| 后台工作台                        | http://localhost:3000           |
+| API 就绪检查                      | http://localhost:3001/readyz    |
+| Scalar API 文档                   | http://localhost:3001/reference |
+| RustFS 控制台                     | http://localhost:9001           |
+| Mailpit 收件箱                    | http://127.0.0.1:18025          |
+| 官网与文档（另启 `pnpm dev:web`） | http://localhost:3002/docs      |
 
-# 数据库
-pnpm db:generate        # 根据 Drizzle Schema 生成迁移文件
-pnpm db:migrate         # 执行数据库迁移
-pnpm db:seed            # 初始化系统数据并同步 Permission 目录
+启动无需模型密钥。首次对话前，在[模型管理](https://tenson.dev/docs/ai-agent)中启用语言模型，再到 `/agent/settings` 指定默认对话模型。更多环境配置见[本地开发指南](https://tenson.dev/docs/getting-started)。
 
-# 质量门禁与契约校验
-pnpm check              # 格式、类型感知 Lint、架构、TypeScript 和国际化检查
-pnpm architecture:check # 单独运行仓库和应用架构测试，无需 Docker
-pnpm i18n:check         # 单独校验三语词条 Key 与 ICU 占位符
-pnpm openapi:sync       # 重新生成 OpenAPI 3.1 静态 SDK
-pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
-```
-
-### 如何选择测试命令
-
-| 根目录命令               | 检查内容                                                 | 运行条件                                                                            |
-| ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `pnpm test:unit`         | 独立规则、组件、应用行为、架构、词条检查器和 Plop 生成器 | 无需 Docker 或 Admin、Web 构建产物                                                  |
-| `pnpm test:integration`  | API 与 DB 的真实服务场景                                 | Docker 可用，Testcontainers 按需启动 PostgreSQL、Redis 和 RustFS                    |
-| `pnpm test`              | 普通组与集成组的并集，含仓库和工具检查                   | Docker 可用                                                                         |
-| `pnpm test:build`        | Admin 生产服务器与客户端产物、Web 预渲染页面和搜索索引   | 先运行 `pnpm build`。缺少必要产物时检查失败                                         |
-| `pnpm test:e2e`          | Playwright 浏览器业务流程                                | Chromium、同源 API 与 Admin、已迁移并写入种子数据的数据库、Redis、RustFS 和 Mailpit |
-| `pnpm test:scaffold-e2e` | 实际生成业务模块并复核编译、词条、测试和架构约束         | 单独运行。生成期间会临时改写当前工作树，结束后恢复                                  |
-
-各工作区的 Vitest 用例放在与 `src` 同级的 `tests`，按业务归档。跨工作区约束在根目录 `tests/architecture`，浏览器流程在 `e2e`。例如，表格渲染归 `packages/ui/tests/blocks/data-table`，按 **User** 保存视图归 `apps/admin/tests/lib`，刷新恢复归 `e2e/table-view-preferences.spec.ts`。
-
-浏览器验收请使用独立的测试数据库、Redis 和私有对象存储。为测试 API 和 Playwright 导出 `DATABASE_URL` 和 `E2E_ISOLATED_DATABASE=true`，执行 `pnpm db:migrate`、`pnpm db:seed` 后分别启动 `pnpm --filter @tenson/api dev:e2e` 和 `pnpm --filter @tenson/admin dev`。隔离模式下测试 API 会创建本地模型连接，并使用模拟对话适配器。运行 `pnpm test:e2e` 验证完整流程，或运行 `pnpm test:e2e e2e/agent.spec.ts` 单独验证副驾驶。
-
-在独立的本地 Compose 环境启动后台后，可以验证新桶直传。测试会在上传两份文件后重跑当前项目的 `rustfs-init`，再上传一份文件，逐一核对下载内容和匿名访问限制。仅在测试目标使用当前 Compose 项目的私有桶时开启该测试。
+### 常用命令
 
 ```bash
-pnpm exec playwright install chromium
-E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
+pnpm dev                # 启动后台与 API
+pnpm build              # 构建所有工作区
+pnpm gen:module         # 生成全栈模块
+
+pnpm db:generate        # 根据 Drizzle 模型生成迁移
+pnpm db:migrate         # 执行迁移
+pnpm db:seed            # 初始化系统数据并同步权限目录
+
+pnpm check              # 格式、静态分析、架构、类型与翻译检查
+pnpm architecture:check # 运行架构测试
+pnpm i18n:check         # 校验三语词条与 ICU 占位符
+pnpm openapi:check      # 重新生成 SDK 并检查差异
 ```
 
-<details>
-<summary>添加 shadcn/ui 组件到 <code>@tenson/ui</code></summary>
-
-`@tenson/ui` 仅服务于 `apps/admin` 后台工作台（`apps/web` 独立使用 `fumadocs-ui`，不混用 `@tenson/ui` 样式变量）。新增组件请以 `apps/admin` 为上下文执行：
-
-```bash
-pnpm dlx shadcn@latest add button -c apps/admin
-```
-
-组件会生成到 `packages/ui/src/components` 目录，在 `apps/admin` 中通过如下方式引入：
-
-```tsx
-import { Button } from "@tenson/ui/components/button";
-```
-
-</details>
+| 测试命令                 | 范围与前提                                            |
+| :----------------------- | :---------------------------------------------------- |
+| `pnpm test:unit`         | 单元、组件和架构测试，无需 Docker                     |
+| `pnpm test:integration`  | API 与数据库集成测试，需要 Docker                     |
+| `pnpm test`              | 单元和集成测试及仓库检查，需要 Docker                 |
+| `pnpm test:build`        | 验证后台与文档站产物，先运行 `pnpm build`             |
+| `pnpm test:e2e`          | Playwright 浏览器流程，需要 Chromium 和隔离的测试环境 |
+| `pnpm test:scaffold-e2e` | 验证模块生成流程，会临时改动工作区，请单独运行        |
 
 ## 生产部署
 
-生产 Docker Compose 通过 Caddy 提供后台 HTTPS 入口，并将 `/api` 请求代理到同源 API。PostgreSQL、Redis 和内置 RustFS 位于 Docker 内网。官网与文档站可独立静态部署，详见 [部署指南](./apps/web/content/docs/deployment.mdx)。
+v0.1.0 在 GHCR 发布 `linux/amd64` 和 `linux/arm64` 双架构镜像。Worker 和数据库迁移复用 API 镜像。
 
-### 1. 配置生产环境
+- `ghcr.io/tenson-dev/tenson-api:0.1.0`
+- `ghcr.io/tenson-dev/tenson-admin:0.1.0`
 
-将仓库根目录的 `.env.production.example` 复制为 `.env.production`，填入独立的生产密钥，并将 `APP_DOMAIN` 对应的域名指向部署主机。使用默认端口时，Caddy 通过主机的 `80` 和 `443` 对外提供服务。升级现有 Compose 部署时，将 `COMPOSE_PROJECT_NAME` 设为当前生产项目名，以继续使用原有数据卷。
+首次部署时，在仓库根目录复制配置模板。已有实例请先阅读[版本升级与数据库迁移](https://tenson.dev/docs/upgrade-and-migrations)（[仓库版](./apps/web/content/docs/upgrade-and-migrations.mdx)）。
 
-| 环境变量                                  | 配置                                                                                                                   |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `APP_DOMAIN`、`APP_URL`                   | 后台域名及其完整 HTTPS 地址，例如 `admin.example.com` 和 `https://admin.example.com`。                                 |
-| `POSTGRES_PASSWORD`、`REDIS_PASSWORD`     | 给 Compose 内的服务设置生产密码。显式配置 `DATABASE_URL` 或 `REDIS_URL` 时，连接地址须能从容器访问，凭据须与服务一致。 |
-| `AUTH_SECRET`                             | 至少 32 个字符的随机值，用于派生 **Session** 和密码重置凭证摘要。                                                      |
-| `FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY` | 分别生成 64 个十六进制字符的随机值，用于字段加密和盲索引。                                                             |
-| `S3_ACCESS_KEY`、`S3_SECRET_KEY`          | 对象存储的生产访问凭据。                                                                                               |
+```bash
+cp .env.production.example .env.production
+```
 
-配置 `S3_ENDPOINT` 指向对象存储的内网入口。使用内置 RustFS 时设置 `COMPOSE_PROFILES=rustfs` 与 `S3_ENDPOINT=http://rustfs:9000`。将 `S3_PUBLIC_ENDPOINT` 设为与 Admin 不同、同样指向 Caddy 的 HTTPS 域名，Caddy 会启用独立对象存储站点。桶的 CORS 需允许 `APP_URL` 来源的 `PUT` 和 `GET`，允许请求头 `Content-Type` 和 `If-None-Match`。可在 API 和 Worker 上配置 `CLAMAV_HOST` 和 `CLAMAV_PORT`（默认 3310）启用异步扫描。参阅[文件校验与扫描](apps/web/content/docs/files-and-attachments.mdx)。
-
-### 2. 构建镜像并迁移数据库
-
-启动 API 和 Worker 前，先在 PostgreSQL 17 主库上执行独立迁移。使用外部数据库时，请提前安装 `ltree` 和 `vector` 扩展。升级已有实例前请阅读[版本升级与数据库迁移](./apps/web/content/docs/upgrade-and-migrations.mdx)。
-
-Compose 默认将源码构建为 `ghcr.io/tenson-dev/tenson-api:0.1.0` 和 `ghcr.io/tenson-dev/tenson-admin:0.1.0`。API、Worker 和迁移任务共用 API 镜像。使用 [GitHub Release](https://github.com/tenson-dev/tenson/releases) 对应的已发布镜像时，在 `.env.production` 中将 `API_IMAGE`、`ADMIN_IMAGE` 设为同一版本，用 `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` 取代下方的构建命令。
+在 `.env.production` 中指定 `API_IMAGE` 和 `ADMIN_IMAGE` 为上述镜像，配置域名、HTTPS 地址、数据库与 Redis 密码、独立密钥和私有 S3 存储。在当前 Shell 导出 `SEED_SUPER_ADMIN_EMAIL` 和 `SEED_SUPER_ADMIN_PASSWORD`，用于创建首位超级管理员。
 
 ```bash
 pnpm prod:config
-docker compose --env-file .env.production -f docker-compose.prod.yml build api admin
+docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
-```
-
-### 3. 初始化首个 Super Admin
-
-首次部署前，在当前 Shell 导出管理员的真实邮箱 `SEED_SUPER_ADMIN_EMAIL` 和强密码 `SEED_SUPER_ADMIN_PASSWORD`。默认用户名为 `admin`。权限目录变化后重跑 Seed，不会覆盖已有密码。
-
-```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps \
   --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
   api node --conditions=production --enable-source-maps apps/api/dist/scripts/seed.js
-```
-
-生产环境在 `.env.production` 配置 SMTP 或 Resend 后重启 API 和 Worker。未配置时，普通用户请联系管理员重置密码。超级管理员可在服务器的私密交互终端运行下方命令，将末尾的 `admin` 替换为实际用户名。打开输出的一次性链接，在 30 分钟内完成重置。链接等同于凭据，勿转发或记录。重置会撤销已有会话，保留 MFA。
-
-```bash
-docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps api node --conditions=production apps/api/dist/scripts/recover-admin.js admin
-```
-
-自定义 HTTPS 端口时，`APP_DOMAIN` 仅填主机名，`APP_URL` 和 `S3_PUBLIC_ENDPOINT` 均包含 `CADDY_HTTPS_PORT` 的对外端口。Caddy 容器内监听 443。更改来源后重跑 `rustfs-init` 更新桶的 CORS。
-
-### 4. 启动并验证服务
-
-```bash
 pnpm prod:up
 ```
 
-通过 `APP_URL` 打开后台并登录，依次查看 `/livez` 与 `/readyz`，核对 API 存活、依赖连通和排水状态。Compose 默认启动独立 Worker。使用 `pnpm prod:down` 停止生产服务栈。
+启动后访问 `APP_URL`，检查 `/livez` 和 `/readyz`。
 
-## 文档与架构决策
+[部署指南](https://tenson.dev/docs/deployment)（[仓库版](./apps/web/content/docs/deployment.mdx)）涵盖源码构建、Kubernetes 与 [Helm](./ops/helm/tenson)、[备份](./ops/backup.sh)与[恢复](./ops/restore.sh)，以及可选的[沙箱网关](./services/sandbox-gateway/README.md)。
 
-- **完整文档站**：运行 `pnpm dev:web` 后访问 http://localhost:3002/docs，涵盖快速开始、认证与会话治理、组织树与 RBAC / Data Scope、系统配置与通知公告、审计与接口安全。
-- **产品路线图**：[Product Roadmap (#54)](https://github.com/tenson-dev/tenson/issues/54) · [GitHub Milestones](https://github.com/tenson-dev/tenson/milestones)（统筹底座治理、工作台体验、开发者生态、运维/多租户与 AI Agent 五大演进主线）
-- **领域术语表**：[GLOSSARY.md](./GLOSSARY.md)
-- **架构决策记录（ADR）**：
-  - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · 独立 API 与 Admin 同源边界
-  - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · 采用 OpenAPI 静态代码生成而非 RPC
-  - [ADR-0004](./docs/adr/0004-ltree-org-tree-and-app-layer-datascope.md) · `ltree` 组织树与应用层 Data Scope
-  - [ADR-0005](./docs/adr/0005-code-owned-permissions-and-static-routes.md) · 代码归属的权限目录与静态路由
-  - [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) · 单租户优先与多租户版本演进路线
-  - [ADR-0007](./docs/adr/0007-fumadocs-web-docs-site.md) · Fumadocs 官网与文档站方案
-  - [ADR-0008](./docs/adr/0008-preference-driven-fullstack-i18n.md) · 偏好驱动的全栈国际化
-  - [ADR-0009](./docs/adr/0009-user-timezone-preferences-and-cron-utc-boundary.md) · 用户时区与 UTC 调度
-  - [ADR-0010](./docs/adr/0010-polymorphic-entity-translations-for-dynamic-data.md) · 动态实体翻译
-  - [ADR-0011](./docs/adr/0011-native-cookie-session-authn-and-argon2id.md) · 原生 Cookie Session 与 Argon2id
-  - [ADR-0012](./docs/adr/0012-code-owned-system-settings-over-system-configs.md) · 代码声明的系统设置与配置覆盖
-  - [ADR-0013](./docs/adr/0013-module-defined-excel-imports-and-exports.md) · 业务模块独立声明 Excel 导入和导出
-  - [ADR-0014](./docs/adr/0014-module-authorization-for-excel-files.md) · 按来源模块授权下载导出文件和导入错误报告
-  - [ADR-0015](./docs/adr/0015-polymorphic-attachment-references.md) · 通用附件引用与业务事务
-  - [ADR-0016](./docs/adr/0016-source-based-file-retention.md) · 按文件来源决定留存与回收
-  - [ADR-0017](./docs/adr/0017-file-and-record-authorization.md) · 文件和业务记录分别授权
-  - [ADR-0018](./docs/adr/0018-cookie-session-origins-and-optional-cors.md) · Cookie Session 可信来源与可选 API CORS
-  - [ADR-0019](./docs/adr/0019-user-soft-delete-and-db-runtime-hardening.md) · 用户软删除归档与数据库运行时加固
-  - [ADR-0020](./docs/adr/0020-record-bound-field-encryption-and-blind-index-rotation.md) · 字段加密与记录绑定、盲索引密钥轮换
-  - [ADR-0021](./docs/adr/0021-multi-factor-authentication-and-policy.md) · 多因素认证与策略执行
-  - [ADR-0022](./docs/adr/0022-log-cold-archive-and-outbound-webhooks.md) · 日志导出、清理前冷归档与出站 Webhook
-  - [ADR-0023](./docs/adr/0023-user-scoped-agent-memory-in-account-center.md) · 个人中心按用户管理智能体记忆
-  - [ADR-0024](./docs/adr/0024-ai-agent-module-and-console-architecture.md) · AI 智能体模块、控制台架构与 AI 专属计量
-  - [ADR-0025](./docs/adr/0025-agent-model-connections.md) · 通过模型连接共享凭据
-  - [ADR-0026](./docs/adr/0026-agent-model-assignments.md) · 对话、记忆、评测与附件转写的模型分配
-  - [ADR-0027](./docs/adr/0027-optional-agent-model-assignments.md) · 按需配置对话以外的模型用途
-  - [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) · 业务无关的通用底座边界
-  - [ADR-0029](./docs/adr/0029-always-on-agent-and-metering.md) · 常驻的 AI 智能体与 AI 计量
-  - [ADR-0030](./docs/adr/0030-upload-validation-and-scan.md) · 直传文件的内容校验与扫描放行
-  - [ADR-0031](./docs/adr/0031-credential-lifecycle.md) · 密码生命周期与凭据投递
-  - [ADR-0032](./docs/adr/0032-bearer-credentials-and-enterprise-sso.md) · Bearer 凭据与企业单点登录
+## 文档、路线图与架构决策
 
-## 参与贡献、安全与许可证
+- [在线文档](https://tenson.dev/docs) · 运行 `pnpm dev:web` 在本地预览
+- [产品路线图（#54）](https://github.com/tenson-dev/tenson/issues/54) · [GitHub 里程碑](https://github.com/tenson-dev/tenson/milestones)
+- [领域术语表](./GLOSSARY.md) · [设计系统](./DESIGN.md)
 
-- **参与贡献**：欢迎提交 Issue 与 Pull Request，贡献流程、分支规范与本地门禁详见 [CONTRIBUTING.md](./CONTRIBUTING.md)，社区互动请遵守 [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)。
-- **安全披露**：如发现安全漏洞，请勿在公开 Issue 中披露，请按 [SECURITY.md](./SECURITY.md) 指引通过私密渠道报告。
-- **变更日志**：各版本更新记录见 [CHANGELOG.md](./CHANGELOG.md)。
-- **开源协议**：本项目基于 [MIT License](./LICENSE) 开源。
+<details>
+<summary>架构决策记录（ADR-0001 至 ADR-0032，共 31 份）</summary>
+
+- [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · 独立 API 与 Admin 同源边界
+- [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · 采用 OpenAPI 静态代码生成而非 RPC
+- [ADR-0004](./docs/adr/0004-ltree-org-tree-and-app-layer-datascope.md) · `ltree` 组织树与应用层 Data Scope
+- [ADR-0005](./docs/adr/0005-code-owned-permissions-and-static-routes.md) · 代码归属的权限目录与静态路由
+- [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) · 单租户优先与多租户版本演进路线
+- [ADR-0007](./docs/adr/0007-fumadocs-web-docs-site.md) · Fumadocs 官网与文档站方案
+- [ADR-0008](./docs/adr/0008-preference-driven-fullstack-i18n.md) · 偏好驱动的全栈国际化
+- [ADR-0009](./docs/adr/0009-user-timezone-preferences-and-cron-utc-boundary.md) · 用户时区与 UTC 调度
+- [ADR-0010](./docs/adr/0010-polymorphic-entity-translations-for-dynamic-data.md) · 动态实体翻译
+- [ADR-0011](./docs/adr/0011-native-cookie-session-authn-and-argon2id.md) · 原生 Cookie Session 与 Argon2id
+- [ADR-0012](./docs/adr/0012-code-owned-system-settings-over-system-configs.md) · 代码声明的系统设置与配置覆盖
+- [ADR-0013](./docs/adr/0013-module-defined-excel-imports-and-exports.md) · 业务模块独立声明 Excel 导入和导出
+- [ADR-0014](./docs/adr/0014-module-authorization-for-excel-files.md) · 按来源模块授权下载导出文件和导入错误报告
+- [ADR-0015](./docs/adr/0015-polymorphic-attachment-references.md) · 通用附件引用与业务事务
+- [ADR-0016](./docs/adr/0016-source-based-file-retention.md) · 按文件来源决定留存与回收
+- [ADR-0017](./docs/adr/0017-file-and-record-authorization.md) · 文件和业务记录分别授权
+- [ADR-0018](./docs/adr/0018-cookie-session-origins-and-optional-cors.md) · Cookie Session 可信来源与可选 API CORS
+- [ADR-0019](./docs/adr/0019-user-soft-delete-and-db-runtime-hardening.md) · 用户软删除归档与数据库运行时加固
+- [ADR-0020](./docs/adr/0020-record-bound-field-encryption-and-blind-index-rotation.md) · 字段加密与记录绑定、盲索引密钥轮换
+- [ADR-0021](./docs/adr/0021-multi-factor-authentication-and-policy.md) · 多因素认证与策略执行
+- [ADR-0022](./docs/adr/0022-log-cold-archive-and-outbound-webhooks.md) · 日志导出、清理前冷归档与出站 Webhook
+- [ADR-0023](./docs/adr/0023-user-scoped-agent-memory-in-account-center.md) · 个人中心按用户管理智能体记忆
+- [ADR-0024](./docs/adr/0024-ai-agent-module-and-console-architecture.md) · AI 智能体模块、控制台架构与 AI 专属计量
+- [ADR-0025](./docs/adr/0025-agent-model-connections.md) · 通过模型连接共享凭据
+- [ADR-0026](./docs/adr/0026-agent-model-assignments.md) · 对话、记忆、评测与附件转写的模型分配
+- [ADR-0027](./docs/adr/0027-optional-agent-model-assignments.md) · 按需配置对话以外的模型用途
+- [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) · 业务无关的通用底座边界
+- [ADR-0029](./docs/adr/0029-always-on-agent-and-metering.md) · 常驻的 AI 智能体与 AI 计量
+- [ADR-0030](./docs/adr/0030-upload-validation-and-scan.md) · 直传文件的内容校验与扫描放行
+- [ADR-0031](./docs/adr/0031-credential-lifecycle.md) · 密码生命周期与凭据投递
+- [ADR-0032](./docs/adr/0032-bearer-credentials-and-enterprise-sso.md) · Bearer 凭据与企业单点登录
+
+</details>
+
+## 贡献、安全与许可
+
+提交 Issue 或 Pull Request 前，请阅读[贡献指南](./CONTRIBUTING.md)与[行为准则](./CODE_OF_CONDUCT.md)。发现安全漏洞时，请按[安全策略](./SECURITY.md)私下报告。
+
+[更新日志](./CHANGELOG.md) · [MIT 许可证](./LICENSE)

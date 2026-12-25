@@ -179,27 +179,25 @@ describe("Open-source baseline and repository hygiene", () => {
     expect(findForbiddenTrackedFiles(tracked)).toEqual([]);
   });
 
-  it("keeps relative Markdown links in README.md and README.en.md valid and locale-aligned", () => {
-    const linkRe = /\[[^\]]+\]\((\.\/[^)#\s]+)(?:#[^)\s]+)?\)/gu;
-    for (const readme of ["README.md", "README.en.md"]) {
-      const content = readFileSync(resolve(repoRoot, readme), "utf8");
-      const matches = [...content.matchAll(linkRe)];
-      expect(matches.length).toBeGreaterThan(0);
-      for (const [, relPath] of matches) {
-        if (!relPath) continue;
-        expect(existsSync(resolve(repoRoot, relPath)), `${readme} broken link: ${relPath}`).toBe(
-          true,
-        );
-        if (
-          readme === "README.en.md" &&
-          relPath.endsWith(".mdx") &&
-          !relPath.endsWith(".en-US.mdx")
-        ) {
-          const englishCounterpart = relPath.replace(/\.mdx$/u, ".en-US.mdx");
-          expect(
-            existsSync(resolve(repoRoot, englishCounterpart)),
-            `README.en.md should link to ${englishCounterpart} instead of ${relPath}`,
-          ).toBe(false);
+  it.each([
+    ["README.md", ".mdx"],
+    ["README.en.md", ".en-US.mdx"],
+    ["README.ja.md", ".ja-JP.mdx"],
+  ])("keeps relative links in %s valid and locale-aligned", (readme, mdxSuffix) => {
+    const linkRe = /(?:\[[^\]]+\]\(|(?:href|src)=")(\.\/[^)#"\s]+)/gu;
+    const content = readFileSync(resolve(repoRoot, readme), "utf8");
+    const matches = [...content.matchAll(linkRe)];
+    expect(matches.length).toBeGreaterThan(0);
+    for (const [, relPath] of matches) {
+      if (!relPath) continue;
+      expect(existsSync(resolve(repoRoot, relPath)), `${readme} broken link: ${relPath}`).toBe(
+        true,
+      );
+      if (relPath.endsWith(".mdx")) {
+        // Strip the current locale first so links to another translation are checked too.
+        const localizedPath = relPath.replace(/(?:\.(?:en-US|ja-JP))?\.mdx$/u, mdxSuffix);
+        if (existsSync(resolve(repoRoot, localizedPath))) {
+          expect(relPath, `${readme} should link to ${localizedPath}`).toBe(localizedPath);
         }
       }
     }
