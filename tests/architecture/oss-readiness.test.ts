@@ -273,6 +273,14 @@ describe("Open-source baseline and repository hygiene", () => {
     );
     expect(securityWorkflow).toContain("--log-opts=--all");
     expect(securityWorkflow).toContain("zricethezav/gitleaks:v8.24.3@sha256:");
+
+    const prTitleWorkflow = readFileSync(
+      resolve(repoRoot, ".github/workflows/pr-title.yml"),
+      "utf8",
+    );
+    expect(prTitleWorkflow).toContain("name: Conventional PR Title");
+    expect(prTitleWorkflow).toContain("edited");
+    expect(prTitleWorkflow).toContain("node tooling/check-commit.ts --pr-title");
   });
 
   it("enforces strict SemVer 2.0.0 core/prerelease tags (without +build), manifest alignment, and non-empty release notes", () => {

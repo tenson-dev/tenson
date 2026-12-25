@@ -5,6 +5,7 @@
 
 ## Checklist
 
+- [ ] PR title follows Conventional Commits (`<type>(<scope>): <description>`, e.g. `feat(api): ...` or `fix(admin)!: ...`)
 - [ ] Followed `AGENTS.md`, `GLOSSARY.md` domain terms, and relevant ADRs in `docs/adr/`
 - [ ] Synced `zh-CN`, `en-US`, and `ja-JP` translations (if user-facing copy changed)
 - [ ] Ran `pnpm openapi:check` (if API routes or Zod schemas changed)

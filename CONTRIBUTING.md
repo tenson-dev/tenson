@@ -33,6 +33,9 @@ pnpm dev
 - **Domain Glossary**: Follow the canonical terminology in [GLOSSARY.md](./GLOSSARY.md) (**User**, **Session**, **Department**, **Data Scope**, **Authorization Snapshot**, **Scheduled Job**, **Job Log**, etc.).
 - **Architecture Decisions**: Review relevant records in [docs/adr/](./docs/adr/) before changing architectural boundaries.
 - **Branch Naming**: For repository branches other than `main` and `develop`, use `<type>/<short-description>` (for example `feat/audit-export` or `fix/session-timeout`). External fork pull requests using default or web-editor `patch-*` branches are accepted by CI.
+- **Commit Messages & PR Titles (Conventional Commits)**: All pull request titles (enforced by `.github/workflows/pr-title.yml`) and local commits (enforced by Lefthook `commit-msg` via `tooling/check-commit.ts`) must follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/): `<type>(<scope>): <description>` or `<type>(<scope>)!: <description>` for breaking changes (max 120 characters, no trailing period).
+  - Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+  - Scope is optional and uses lowercase identifiers (comma-separated scopes such as `feat(api,admin): ...` are supported). Common scopes include `api`, `admin`, `web`, `db`, `ui`, `agent`, `knowledge`, `metering`, `shared`, `plop`, `deps`, `docker`, `adr`, `docs`, `release`.
 - **Shared Dependencies**: Put shared dependency versions in `pnpm-workspace.yaml` under `catalog:`.
 - **OpenAPI Contract**: After changing API routes or Zod schemas, run `pnpm openapi:check` to keep `packages/api-client` in sync.
 - **Internationalization**: Keep `zh-CN`, `en-US`, and `ja-JP` catalogs in sync and verified via `pnpm i18n:check`.
@@ -51,10 +54,14 @@ pnpm test:integration   # API and DB integration tests (requires Docker)
 ## Pull Request Process
 
 1. Open an issue first for substantial features or architectural changes so we can align on scope.
-2. Fill out the pull request template with context, testing evidence, and any breaking changes.
-3. Ensure all CI jobs pass and address review feedback cleanly.
+2. Title your PR using Conventional Commits (`<type>(<scope>): <description>` or `<type>(<scope>)!: <description>`). All PRs are merged via **Squash Merge** using the PR title as the commit subject (blank commit body) and source branches are deleted automatically on merge.
+3. Fill out the pull request template with context, testing evidence, and any breaking changes.
+4. Ensure all required CI checks (`Conventional PR Title`, `Quality Gates & Scaffold Tests`, security scans, and tests) pass and address review feedback cleanly.
 
 ## Hosting and Release Prerequisites (Maintainers & Forks)
+
+- **Branch Rulesets & Merge Policy**: Protect both `main` and `develop` with GitHub Branch Rulesets (block deletion, block force pushes, require linear history, require squash-only PRs and required status checks, with Repository Admin bypass on `main`/`develop` so releases continue syncing `develop → main` via local `git merge --ff-only develop` instead of squashing `develop` through a PR). See [ADR-0037](./docs/adr/0037-squash-merge-conventional-commits-and-changelog.md).
+- **Changelog Generation**: Run `pnpm changelog:generate` (or `pnpm changelog:generate --write`) to draft `CHANGELOG.md` entries under `## [Unreleased]` from the Squash-merged Conventional Commits since the previous `v*.*.*` tag (pass `--include-all` to also inspect maintenance commits). Review and polish the draft before cutting a release tag.
 
 - **Cloudflare Pages** uses native Git integration to publish the docs from `main` independently of release tags. Connect the repository, use its root as the build directory, set `NODE_VERSION=24`, run `pnpm --filter @tenson/web build` and publish `apps/web/.output/public`. The default site URL is `https://tenson.dev`. No public demo URLs are required. Leave `VITE_ADMIN_URL` and `VITE_API_REFERENCE_URL` unset to link to the repository and localized API guide.
 - **Release Tag Protection**: Configure a GitHub Tag Ruleset protecting `v*.*.*` against force-updates and deletions so tags remain immutable while `.github/workflows/release.yml` runs (the workflow verifies that the remote tag resolves to the validated commit SHA inside `validate-release` before any external publish job starts, and re-verifies before the GHCR image push and GitHub Release creation). Release tags use SemVer 2.0.0 core + optional prerelease (`vMAJOR.MINOR.PATCH[-PRERELEASE]`, excluding `+build` metadata for OCI/GHCR image tag compatibility).
